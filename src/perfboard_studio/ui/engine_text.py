@@ -60,6 +60,8 @@ TEMPLATES: tuple[str, ...] = (
     "Move {count} components to another side",
     "Move {count} component",
     "Move {count} components",
+    "Turn {count} part together",
+    "Turn {count} parts together",
     "Rotate {count} component",
     "Rotate {count} components",
     "Mirror {count} component",

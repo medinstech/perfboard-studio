@@ -234,7 +234,6 @@ from perfboard_studio.commands import (
     ReshapeLooseWirePayload,
     ReshapeSheetWirePayload,
     RotateComponentPayload,
-    RotateComponentsPayload,
     SetComponentSidePayload,
     SetComponentSidesPayload,
     SheetAlignMode,
@@ -253,6 +252,7 @@ from perfboard_studio.commands import (
     next_net_name,
     preset_payload,
     rename_net_payload,
+    turned_together,
 )
 from perfboard_studio.connectivity import FootprintLookup, extract_physical_nets
 from perfboard_studio.drc import (
@@ -15933,18 +15933,30 @@ class MainWindow(QMainWindow):
         components = self._require_selection(t("rotate it"))
         if not components:
             return
-        turns = tuple(
-            RotateComponentPayload(id=c.id, rotation=_rotation_after(c.rotation, delta))
-            for c in components
-        )
-        result = (
-            self.bus.dispatch("component.rotate", turns[0])
-            if len(turns) == 1
-            else self.bus.dispatch("component.rotateMany", RotateComponentsPayload(rotations=turns))
-        )
-        self._report_group(
-            result, counted(len(turns), t("Rotated {count} part"), t("Rotated {count} parts"))
-        )
+        if len(components) == 1:
+            turn = RotateComponentPayload(
+                id=components[0].id, rotation=_rotation_after(components[0].rotation, delta)
+            )
+            self._report_group(
+                self.bus.dispatch("component.rotate", turn), counted(1, t("Rotated {count} part"), t("Rotated {count} parts"))
+            )
+            return
+        # Several parts turn as one piece, keeping their places relative to one another,
+        # rather than each about its own pin 1 (``commands.turned_together``).
+        try:
+            together = turned_together(
+                self.bus.document,
+                [c.id for c in components],
+                90 if delta > 0 else -90,
+                self.lookup,
+            )
+        except CommandError as err:
+            self.statusBar().showMessage(err.message, 8000)
+            return
+        result = self.bus.dispatch("component.moveMany", together)
+        self._report_group(result, counted(
+                len(components), t("Rotated {count} part"), t("Rotated {count} parts")
+            ))
 
     def _report_group(self, result: DispatchResult, done: str) -> None:
         """Say what a group gesture did, or why it did nothing at all.

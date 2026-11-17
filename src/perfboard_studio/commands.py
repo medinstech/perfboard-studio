@@ -51,6 +51,7 @@ from .command import (
     NextId,
     create_id_generator,
 )
+from .connectivity import FootprintLookup
 from .footprints import footprint_lookup, get_footprint
 from .geometry import (
     OUTSIDE_FINGER_MIN_MM,
@@ -2482,6 +2483,83 @@ def _each_component(
     for member in members:
         doc = single.apply(doc, member, ctx)
     return doc
+
+
+#: Which way the pivot of ``turned_together`` moves by half a hole when the group's span
+#: is odd one way and even the other, by turn and by the parity of the doubled pivot
+#: column. Found by search rather than reasoned out: these are the choices for which a
+#: turn and its opposite cancel, and four turns either way come back to the start.
+_PIVOT_NUDGE: dict[tuple[int, int], tuple[int, int]] = {
+    (90, 0): (1, 0),
+    (90, 1): (-1, 0),
+    (-90, 0): (0, -1),
+    (-90, 1): (0, 1),
+}
+
+
+def turned_together(
+    doc: PerfDocument,
+    ids: Sequence[ComponentId],
+    delta: Literal[90, -90],
+    lookup: FootprintLookup,
+) -> MoveComponentsPayload:
+    """Several parts turned AS ONE PIECE, a quarter turn about the middle of their pins:
+    each part turns by ``delta`` and its anchor travels round the middle with it, so the
+    parts keep where they are relative to one another. ``component.rotateMany`` turns
+    each part about its own pin 1 instead, which scatters a block that was laid out.
+
+    The middle is the centre of the box round every pin, moved by half a hole when it
+    would fall between holes one way and on them the other (``_PIVOT_NUDGE``): a quarter
+    turn takes holes to holes only about a hole or the middle of four. A group that would
+    turn off the board is slid back onto it, which keeps it in one piece; one larger than
+    the board turned is refused. The result is one ``component.moveMany``, so the group
+    is one undo step and a locked part refuses all of it.
+    """
+    if not ids:
+        raise CommandError("nothing-to-do", "Select the parts to turn first.")
+    parts = [require_component(doc, i) for i in ids]
+
+    def holes_of(component: ComponentInstance) -> list[HoleCoord]:
+        footprint = lookup(component.footprint_id)
+        if footprint is None:
+            return [component.anchor]
+        return [hole for _pin, hole in all_pin_holes(component, footprint)] or [component.anchor]
+
+    pins = [hole for c in parts for hole in holes_of(c)]
+    # Doubled, so the middle of four holes is a whole number.
+    x = min(h.col for h in pins) + max(h.col for h in pins)
+    y = min(h.row for h in pins) + max(h.row for h in pins)
+    if (x - y) % 2:
+        nudge_x, nudge_y = _PIVOT_NUDGE[(delta, x % 2)]
+        x, y = x + nudge_x, y + nudge_y
+
+    def turned(hole: HoleCoord) -> HoleCoord:
+        if delta == 90:
+            return HoleCoord((x + y) // 2 - hole.row, (y - x) // 2 + hole.col)
+        return HoleCoord((x - y) // 2 + hole.row, (x + y) // 2 - hole.col)
+
+    moved = [turned(h) for h in pins]
+    cols = [h.col for h in moved]
+    rows = [h.row for h in moved]
+    if max(cols) - min(cols) >= doc.board.cols or max(rows) - min(rows) >= doc.board.rows:
+        raise CommandError(
+            "does-not-fit", "Turned, these parts would not fit on the board."
+        )
+    shift_col = max(0, -min(cols)) or min(0, doc.board.cols - 1 - max(cols))
+    shift_row = max(0, -min(rows)) or min(0, doc.board.rows - 1 - max(rows))
+    placements = tuple(
+        ComponentPlacement(
+            id=c.id,
+            anchor=HoleCoord(
+                turned(c.anchor).col + shift_col, turned(c.anchor).row + shift_row
+            ),
+            rotation=cast(Rotation, (int(c.rotation) + delta) % 360),
+        )
+        for c in parts
+    )
+    return MoveComponentsPayload(
+        placements=placements, label=f"Turn {count_noun(len(parts), 'part')} together"
+    )
 
 
 class _RotateComponents:
