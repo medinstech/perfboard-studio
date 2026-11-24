@@ -1568,7 +1568,7 @@ CHINESE: Mapping[str, str] = {
     "P-channel, -55 V, -19 A": "P 沟道，-55 V，-19 A",
     "The tab is the drain.": "散热片（tab）是漏极。",
     "The tab is the drain. Not fully on from a 3.3 V or 5 V pin.": "散热片（tab）是漏极。由 3.3 V 或 5 V 引脚驱动时不能完全导通。",
-    "The tab is the drain. A high-side switch: source to the supply.": "散热片（tab）是漏极。用作高边开关：源极接电源。",
+    "The tab is the drain. As a high-side switch: source to the supply. As reverse-polarity protection: drain to the input, source to the load.": "散热片（tab）是漏极。用作高边开关：源极接电源。用作防反接保护：漏极接输入，源极接负载。",
     "Linear regulator, +5 V, 1.5 A": "线性稳压器，+5 V，1.5 A",
     "Linear regulator, +9 V, 1.5 A": "线性稳压器，+9 V，1.5 A",
     "Linear regulator, +12 V, 1.5 A": "线性稳压器，+12 V，1.5 A",

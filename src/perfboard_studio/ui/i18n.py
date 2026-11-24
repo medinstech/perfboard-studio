@@ -2741,8 +2741,9 @@ TURKISH: Mapping[str, str] = {
     "The tab is the drain. Not fully on from a 3.3 V or 5 V pin.": (
         "Tırnak drain'e bağlıdır. 3,3 V ya da 5 V'luk bir pinden tam iletime geçmez."
     ),
-    "The tab is the drain. A high-side switch: source to the supply.": (
-        "Tırnak drain'e bağlıdır. Üst taraf anahtarı: source beslemeye bağlanır."
+    "The tab is the drain. As a high-side switch: source to the supply. As reverse-polarity protection: drain to the input, source to the load.": (
+        "Tırnak drain'e bağlıdır. Üst taraf anahtarı olarak: source beslemeye bağlanır. "
+        "Ters kutup koruması olarak: drain girişe, source yüke bağlanır."
     ),
     "Linear regulator, +5 V, 1.5 A": "Lineer regülatör, +5 V, 1,5 A",
     "Linear regulator, +9 V, 1.5 A": "Lineer regülatör, +9 V, 1,5 A",
