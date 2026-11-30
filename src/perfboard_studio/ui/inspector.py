@@ -525,6 +525,7 @@ class _StepCard(QWidget):
 
         self.controls_heading = QLabel(theme.heading(t("Layout and Wiring")))
         self.controls_heading.setTextFormat(Qt.TextFormat.RichText)
+        self.controls_heading.setWordWrap(True)
         controls_layout.addWidget(self.controls_heading)
 
         run_row = QHBoxLayout()
@@ -540,6 +541,8 @@ class _StepCard(QWidget):
             t("Wire missing connections, or redo all wiring with the preferences below.")
         )
         self.autowire_btn.clicked.connect(lambda: inspector.hooks.quick_autowire())
+        for btn in (self.autoplace_btn, self.autowire_btn):
+            btn.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         run_row.addWidget(self.autoplace_btn, 1)
         run_row.addWidget(self.autowire_btn, 1)
         controls_layout.addLayout(run_row)
@@ -547,31 +550,35 @@ class _StepCard(QWidget):
         prefs_form = _form()
         self.style_combo = QComboBox()
         _narrow(self.style_combo)
+        self.style_combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.style_combo.setToolTip(t("Which kind of connection Auto-wire prefers first."))
         self.style_combo.currentIndexChanged.connect(self._on_style_changed)
         prefs_form.addRow(t("Style"), self.style_combo)
 
         self.crossing_combo = QComboBox()
         _narrow(self.crossing_combo)
+        self.crossing_combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.crossing_combo.setToolTip(t("What a solder trace does when it must cross another net."))
         self.crossing_combo.currentIndexChanged.connect(self._on_crossing_changed)
         prefs_form.addRow(t("Crossings"), self.crossing_combo)
 
         self.wire_shape_combo = QComboBox()
         _narrow(self.wire_shape_combo)
+        self.wire_shape_combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.wire_shape_combo.setToolTip(
             t("Straight (0 bends), single L-bend (max 1 bend, no zigzags), or multi-bend grid.")
         )
         self.wire_shape_combo.currentIndexChanged.connect(self._on_wire_shape_changed)
         prefs_form.addRow(t("Wire shape"), self.wire_shape_combo)
+        controls_layout.addLayout(prefs_form)
 
         self.both_faces_check = QCheckBox(t("Wire on both faces"))
+        self.both_faces_check.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.both_faces_check.setToolTip(
             t("Allow Auto-wire to route on the component side on double-sided boards.")
         )
         self.both_faces_check.toggled.connect(self._on_both_faces_toggled)
-        prefs_form.addRow("", self.both_faces_check)
-        controls_layout.addLayout(prefs_form)
+        controls_layout.addWidget(self.both_faces_check)
 
         tools_row = QHBoxLayout()
         tools_row.setContentsMargins(0, 0, 0, 0)
@@ -582,6 +589,8 @@ class _StepCard(QWidget):
         self.settings_btn = QPushButton(t("Settings…"))
         self.settings_btn.setToolTip(t("Open all application preferences (Ctrl+,)."))
         self.settings_btn.clicked.connect(lambda: inspector.hooks.open_settings())
+        for btn in (self.bom_btn, self.settings_btn):
+            btn.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         tools_row.addWidget(self.bom_btn, 1)
         tools_row.addWidget(self.settings_btn, 1)
         controls_layout.addLayout(tools_row)
