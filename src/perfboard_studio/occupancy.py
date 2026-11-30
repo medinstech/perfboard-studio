@@ -449,15 +449,40 @@ def _stack(
         }
     )
 
-    # Ready once everything it lies above, outside its own loop, is placed; the earliest in
-    # id order whenever several are.
+    # Critical-path height: how many wires sit strictly above each wire along the longest
+    # ``above`` chain outside its loop. Placing deeper-chain wires earlier when several are
+    # ready keeps tall straight-wire stacks compact instead of letting an unconstrained wire
+    # claim a low level and push an entire dependent chain upward. Ties still go by id order,
+    # so the result stays completely deterministic across save/open.
+    below_of: list[set[int]] = [set() for _ in wires]
+    for index in range(len(wires)):
+        for other in above[index] - loop_of[index]:
+            below_of[other].add(index)
+    depth: dict[int, int] = {}
+
+    def _chain_depth(index: int) -> int:
+        cached = depth.get(index)
+        if cached is not None:
+            return cached
+        best = 0
+        for upper in below_of[index]:
+            cand = 1 + _chain_depth(upper)
+            if cand > best:
+                best = cand
+        depth[index] = best
+        return best
+
+    for index in range(len(wires)):
+        _chain_depth(index)
+
+    # Ready once everything it lies above, outside its own loop, is placed; deepest dependent
+    # chain first, earliest in id order on ties.
     order: list[int] = []
     done: set[int] = set()
     while len(order) < len(wires):
         index = min(
-            i
-            for i in range(len(wires))
-            if i not in done and above[i] - loop_of[i] <= done
+            (i for i in range(len(wires)) if i not in done and above[i] - loop_of[i] <= done),
+            key=lambda i: (-depth[i], i),
         )
         done.add(index)
         order.append(index)

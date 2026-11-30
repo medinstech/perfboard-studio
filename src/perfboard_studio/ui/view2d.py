@@ -361,15 +361,16 @@ REF_HALO = QColor(10, 12, 16, 210)
 #: A body's contact shadow (the nearer of its two layers; the farther is half) and the
 #: light across it from the top left, as alpha out of 255. Screen-only, like the pads:
 #: paper gets the flat part.
-CONTACT_SHADOW_ALPHA = 85
-CONTACT_SHADOW_MM = (0.28, 0.55)
-BODY_LIGHT_ALPHA = 40
-#: Copper on the face away from the viewer, drawn at this opacity on screen: at full
-#: strength it fought the pads in front of it.
-FAR_SIDE_OPACITY = 0.55
+CONTACT_SHADOW_ALPHA = 105
+CONTACT_SHADOW_MM = (0.34, 0.68)
+BODY_LIGHT_ALPHA = 44
+#: Copper on the face away from the viewer, drawn at this opacity on screen: quiet enough
+#: to tell apart from the near face, vivid enough to trace every wire without muddying its
+#: colour across the pad grid.
+FAR_SIDE_OPACITY = 0.76
 #: The edge round far-side copper on screen (``ConductorItem._paint_back_layer``): what
-#: makes a silver wire readable across the pale pads it passes over.
-FAR_SIDE_EDGE = QColor(20, 26, 34, 210)
+#: makes a wire readable across the tinned pads it passes over.
+FAR_SIDE_EDGE = QColor(14, 18, 24, 225)
 SELECTED = QColor(CANVAS_SELECTED)
 ERROR_OUTLINE = QColor(CANVAS_ERROR)
 WARNING_OUTLINE = QColor(CANVAS_WARNING)
@@ -726,6 +727,69 @@ def _local_offset(x0: float, y0: float, comp: ComponentInstance, side: BoardSide
     return dx, dy
 
 
+# ------------------------------------------------------------------ board substrate
+
+
+class BoardSubstrateItem(QGraphicsItem):
+    """The board laminate on the canvas: soft drop shadow, subtle directional satin sheen
+    and inner bevel on screen; flat fill and crisp outline on the 1:1 paper print."""
+
+    def __init__(self, outline: QRectF, fill: str, edge: str, *, breadboard: bool = False) -> None:
+        super().__init__()
+        self._outline = outline
+        self._fill = QColor(fill)
+        self._edge = QColor(edge)
+        self._breadboard = breadboard
+        self.setZValue(-100)
+
+    def boundingRect(self) -> QRectF:
+        return self._outline.adjusted(-2.5, -2.5, 3.5, 4.0)
+
+    def paint(self, painter: QPainter, option: Any, widget: Any = None) -> None:
+        rect = self._outline
+        if _on_paper(painter):
+            painter.setPen(QPen(self._edge, 0.4))
+            painter.setBrush(QBrush(self._fill))
+            painter.drawRect(rect)
+            return
+
+        corner = 0.7 if self._breadboard else 0.45
+        # Soft multi-layer ambient drop shadow so the PCB sits cleanly above the dark canvas.
+        painter.save()
+        painter.setPen(Qt.PenStyle.NoPen)
+        for dx, dy, grow, alpha in (
+            (1.1, 1.8, 0.9, 28),
+            (0.6, 1.0, 0.45, 46),
+            (0.25, 0.45, 0.15, 70),
+        ):
+            painter.setBrush(QColor(0, 0, 0, alpha))
+            painter.drawRoundedRect(
+                rect.adjusted(-grow + dx, -grow + dy, grow + dx, grow + dy),
+                corner + grow * 0.4,
+                corner + grow * 0.4,
+            )
+        painter.restore()
+
+        # Subtle directional satin sheen across the solder mask (top-left lit, bottom-right rich).
+        grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
+        if self._breadboard:
+            grad.setColorAt(0.0, self._fill.lighter(102))
+            grad.setColorAt(1.0, self._fill.darker(104))
+        else:
+            grad.setColorAt(0.0, self._fill.lighter(106))
+            grad.setColorAt(0.5, self._fill)
+            grad.setColorAt(1.0, self._fill.darker(108))
+        painter.setPen(QPen(self._edge, 0.38))
+        painter.setBrush(QBrush(grad))
+        painter.drawRoundedRect(rect, corner, corner)
+
+        # Delicate top-left bevel catch along the milled board edge.
+        inner = rect.adjusted(0.22, 0.22, -0.22, -0.22)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor(255, 255, 255, 34 if self._breadboard else 28), 0.18))
+        painter.drawRoundedRect(inner, max(0.1, corner - 0.12), max(0.1, corner - 0.12))
+
+
 # ------------------------------------------------------------------ pad grid item
 
 
@@ -826,32 +890,35 @@ class PadGridItem(QGraphicsItem):
         inset = long_side * 0.03
         ring = QRectF(inset, inset, width - 2 * inset, height - 2 * inset)
         scheme = scheme_for(self.board)
-        painter.setPen(QPen(QColor(scheme.pad_ring), max(1.0, long_side * 0.05)))
-        painter.setBrush(QBrush(QColor(scheme.pad)))
+        pad_grad = QLinearGradient(ring.topLeft(), ring.bottomRight())
+        pad_grad.setColorAt(0.0, QColor(scheme.pad_sheen))
+        pad_grad.setColorAt(0.42, QColor(scheme.pad))
+        pad_grad.setColorAt(1.0, QColor(scheme.pad_ring).lighter(118))
+        painter.setPen(QPen(QColor(scheme.pad_ring), max(1.0, long_side * 0.045)))
+        painter.setBrush(QBrush(pad_grad))
         # Radius = half the short side, which turns the rounded rect into a true stadium
         # and, on a square pad, into the circle this used to draw.
         radius = min(ring.width(), ring.height()) / 2
         painter.drawRoundedRect(ring, radius, radius)
 
-        # The sheen reads as tinned copper catching the light rather than a flat yellow
-        # disc, and it is what makes the board look like a board. Skipped only when the
-        # pad is too small on screen for the arc to be more than a smudge.
+        # Delicate top-left specular catch so the pad reads as satin metal catching the light.
         if long_side >= 20:
+            sheen = QColor(scheme.pad_sheen)
+            sheen.setAlpha(185)
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(QColor(scheme.pad_sheen), max(1.0, long_side * 0.055)))
+            painter.setPen(QPen(sheen, max(1.0, long_side * 0.045)))
             sheen_w, sheen_h = width * 0.68, height * 0.68
             painter.drawArc(
                 QRectF((width - sheen_w) / 2, (height - sheen_h) / 2, sheen_w, sheen_h),
-                60 * 16,
-                100 * 16,
+                55 * 16,
+                105 * 16,
             )
 
         drill_w = long_side * (self.board.drill_diameter / longest)
-        painter.setPen(Qt.PenStyle.NoPen)
+        drill_rect = QRectF((width - drill_w) / 2, (height - drill_w) / 2, drill_w, drill_w)
+        painter.setPen(QPen(QColor(scheme.pad_ring).darker(145), max(0.8, long_side * 0.025)))
         painter.setBrush(QBrush(DRILL))
-        painter.drawEllipse(
-            QRectF((width - drill_w) / 2, (height - drill_w) / 2, drill_w, drill_w)
-        )
+        painter.drawEllipse(drill_rect)
         painter.end()
 
         self._pads[long_side] = pixmap
@@ -2997,18 +3064,23 @@ class ConductorItem(QGraphicsItem):
         joints are smaller than the beads of copper in front, and it sits under the parts.
         Paper keeps the hatch (``_paint_through_the_board``).
         """
-        casing = QPen(SELECTED if self.isSelected() else FAR_SIDE_EDGE, width + 0.24)
+        casing = QPen(SELECTED if self.isSelected() else FAR_SIDE_EDGE, width + 0.28)
         casing.setCapStyle(Qt.PenCapStyle.RoundCap)
         casing.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         painter.setPen(casing)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawPath(path)
         band_colour = QColor(colour)
-        band_colour.setAlphaF(0.75)
+        band_colour.setAlphaF(0.96)
         band = QPen(band_colour, width)
         band.setCapStyle(Qt.PenCapStyle.RoundCap)
         band.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         painter.setPen(band)
+        painter.drawPath(path)
+        highlight = QPen(QColor(255, 255, 255, 48), max(0.12, width * 0.24))
+        highlight.setCapStyle(Qt.PenCapStyle.RoundCap)
+        highlight.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        painter.setPen(highlight)
         painter.drawPath(path)
         self._paint_far_joints(painter, width, colour)
 
@@ -3488,13 +3560,15 @@ def _paint_resistor_bands(
     painter.restore()
 
 
-#: The ink a pin name on the board is printed in, and what it is printed on. White on a
-#: grid of white pad rings is unreadable wherever the name crosses one, so a name off a
-#: module sits on a tag -- a label stuck to the board, which is also what the builder
-#: will put there. LIGHT, dark ink on a pale chip, chosen on 2026-10-28 with the board's
-#: look: the dark tags were the largest dark shapes on a zoomed board after the chips.
-PIN_NAME_INK = "#15171c"
-PIN_NAME_TAG = QColor(236, 239, 244, 225)
+#: The ink a pin name on the board is printed in, and what it is printed on. Dark translucent
+#: pills on screen match the net-name plates and stay legible without throwing stark white
+#: boxes across a green board or an IC body; paper prints keep a pale toner-friendly tag.
+PIN_NAME_INK = "#eef2f8"
+PIN_NAME_TAG = QColor(18, 22, 29, 218)
+PIN_NAME_TAG_BODY = QColor(12, 15, 20, 72)
+PIN_NAME_TAG_EDGE = QColor(255, 255, 255, 42)
+PIN_NAME_INK_PAPER = "#15171c"
+PIN_NAME_TAG_PAPER = QColor(236, 239, 244, 225)
 
 
 def _ink_frame(comp: ComponentInstance, from_below: bool) -> tuple[float, bool]:
@@ -3546,18 +3620,27 @@ def _paint_pin_names(
         # side on the XIAO and the two Pololu carriers -- it reads the same over a can, a
         # chip or bare board.
         tagged = not label.on_module or label.backed
+        on_paper = _on_paper(painter)
         if tagged:
             painter.save()
             painter.rotate(rotation)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QBrush(PIN_NAME_TAG))
+            if on_paper:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QBrush(PIN_NAME_TAG_PAPER))
+            elif label.on_body:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QBrush(PIN_NAME_TAG_BODY))
+            else:
+                painter.setPen(QPen(PIN_NAME_TAG_EDGE, 0.06))
+                painter.setBrush(QBrush(PIN_NAME_TAG))
             tag_h = PIN_NAME_TAG_HEIGHT_MM
             pad = PIN_NAME_TAG_PAD_MM
             painter.drawRoundedRect(
                 QRectF(-width / 2 - pad, -tag_h / 2, width + 2 * pad, tag_h), 0.3, 0.3
             )
             painter.restore()
-        painter.setPen(QPen(QColor(PIN_NAME_INK if tagged else module_ink)))
+        tag_ink = PIN_NAME_INK_PAPER if on_paper else PIN_NAME_INK
+        painter.setPen(QPen(QColor(tag_ink if tagged else module_ink)))
         draw_physical_label(
             painter,
             QPointF(0.0, 0.0),
@@ -7445,12 +7528,14 @@ class BoardScene(QGraphicsScene):
 
         scheme = scheme_for(board)
         breadboard = is_breadboard(board)
-        substrate = self.addRect(
-            outline,
-            QPen(QColor(BREADBOARD.edge if breadboard else scheme.edge), 0.4),
-            QBrush(QColor(BREADBOARD.body if breadboard else scheme.fill)),
+        self.addItem(
+            BoardSubstrateItem(
+                outline,
+                BREADBOARD.body if breadboard else scheme.fill,
+                BREADBOARD.edge if breadboard else scheme.edge,
+                breadboard=breadboard,
+            )
         )
-        substrate.setZValue(-100)
 
         # A breadboard is plastic with holes and print, and none of the copper below: no
         # pads, no strips, no legend, no fingers or bores (commands refuse those on one).

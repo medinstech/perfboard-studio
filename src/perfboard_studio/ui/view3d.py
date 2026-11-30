@@ -1135,21 +1135,21 @@ WIRE_BEND_END_MM = 0.85
 #: resting on the copper, which is also what leaves room under it for the contact shadow
 #: and for the solder joint of a neighbour. Everything stacks from here, so a stacking
 #: step is measured from a lifted wire, not from one on the board.
-WIRE_LIFT_MM = 0.38
+WIRE_LIFT_MM = 0.16
 
 #: Dressed by hand a wire is not a ruler: a long run bows up a little, by this share of its
 #: length up to a limit, and a top jumper -- which goes OVER parts -- more so. The limits
 #: are in ``STACK_STEP_MM``: two wires crossing differ by that much at worst and still clear
 #: each other, which is what ``test_no_two_conductors_are_drawn_in_the_same_place`` holds.
-WIRE_ARC = 0.02
-WIRE_ARC_MAX_MM = 0.18
-JUMPER_ARC = 0.035
-JUMPER_ARC_MAX_MM = 0.36
+WIRE_ARC = 0.012
+WIRE_ARC_MAX_MM = 0.08
+JUMPER_ARC = 0.022
+JUMPER_ARC_MAX_MM = 0.20
 
-#: 24 AWG tinned wire for a bare link, and the PVC jacket of a hookup wire on the board
-#: (the cables between boards keep ``INSULATED_RADIUS_MM``, a thicker jacket).
+#: 24 AWG tinned wire for a bare link, and 28 AWG PVC jacket for a hookup wire on the
+#: board (cables between boards keep ``INSULATED_RADIUS_MM``, a thicker jacket).
 BARE_WIRE_RADIUS_MM = 0.28
-HOOKUP_RADIUS_MM = 0.44
+HOOKUP_RADIUS_MM = 0.30
 INSULATED_RADIUS_MM = 0.55
 
 #: The contact shadow under a wire: how dark, and how far the sun throws it per mm of height.
@@ -1193,8 +1193,12 @@ BEAD_RESOLUTION = 20
 _RUN_STANDS_MM = max(w * h for w, h in TRACE_BUILDUP.values()) * TRACE_JOINT_RADIUS_MM * TRACE_FLATTEN
 STACK_STEP_MM = max(
     2 * max(HOOKUP_RADIUS_MM, BARE_WIRE_RADIUS_MM) + 0.15 + max(WIRE_ARC_MAX_MM, JUMPER_ARC_MAX_MM),
-    _RUN_STANDS_MM + HOOKUP_RADIUS_MM + 0.15,
+    _RUN_STANDS_MM + INSULATED_RADIUS_MM + 0.04,
 )
+#: Additional step for wires stacked over wires (``stack >= 2``): solder runs live only at
+#: level 0, so higher layers only need to clear another wire's jacket plus its bow.
+WIRE_STACK_STEP_MM = 2 * HOOKUP_RADIUS_MM + WIRE_ARC_MAX_MM + 0.05
+JUMPER_STACK_STEP_MM = 2 * HOOKUP_RADIUS_MM + JUMPER_ARC_MAX_MM + 0.05
 
 
 def conductor_radius(cond: Conductor) -> float:
@@ -1244,7 +1248,11 @@ def conductor_z(cond: Conductor, board: Board, stack: int = 0) -> float:
     # conductors the stacker had deliberately separated back at one height -- one at
     # layer_z 1 and stack 0, the other at layer_z 0 and stack 1 -- and drew them straight
     # through each other on four of the fifteen golden fixtures.
-    lift = STACK_STEP_MM * stack
+    if stack <= 1:
+        lift = STACK_STEP_MM * stack
+    else:
+        extra = JUMPER_STACK_STEP_MM if cond.kind == "top-jumper" else WIRE_STACK_STEP_MM
+        lift = STACK_STEP_MM + extra * (stack - 1)
     # A RUN IS IN THE SURFACE; A WIRE IS ON IT. Solder wets the copper and stands as a
     # half-round ridge over it, so a run's centreline is the pad plane itself and only its
     # outer half shows -- which is also why a joint swells concentrically out of it instead
@@ -7267,9 +7275,9 @@ def _conductor_centreline(
         *flat,
         (last[0], last[1], joint_z),
     ]
-    end_bend = min(3.2, max(WIRE_BEND_END_MM, abs(run_z - joint_z) * 0.45))
+    end_bend = min(5.5, max(WIRE_BEND_END_MM, abs(run_z - joint_z) * 0.52))
     radii = [0.0, end_bend, *([WIRE_BEND_MID_MM] * (len(flat) - 2)), end_bend, 0.0]
-    line = _densify(_rounded(waypoints, radii), WIRE_SAMPLE_MM)
+    line = _densify(_rounded(waypoints, radii, steps=8), WIRE_SAMPLE_MM)
     return _bowed(cond, line)
 
 

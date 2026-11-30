@@ -109,7 +109,7 @@ LEGEND_WHITE_RGB = (0.92, 0.93, 0.95)
 #: view2d's conductor table). They are nearly the same metal on a real board, and telling
 #: them apart is the one thing this whole application is about -- so the pad keeps a warm
 #: cast and a dark ring, and the run stays cool and unringed.
-_TINNED = ("#d4d2cc", "#85837c", "#efeee9", (0.831, 0.824, 0.800))
+_TINNED = ("#b6b8b2", "#686c66", "#dadbda", (0.78, 0.79, 0.76))
 
 #: BARE copper, unmasked and unplated, which is what a phenolic board has: pale warm
 #: metal rather than yellow gold.

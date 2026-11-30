@@ -27,9 +27,17 @@ closed without a bump.
   buttons to the top header bar, and a live **Layout and Wiring** section to the right-hand
   Properties panel with one-click *Style*, *Crossings*, *Wire shape*, *Wire on both faces*,
   *Auto-Place*, *Auto-Wire / Redo Wiring*, *BOM and Wires…*, and *Settings…* controls.
-- **Lower, smoother 3D wire stacking.** Reduced excess 3D wire arc headroom (`STACK_STEP_MM`
-  1.95 → 1.61 mm while preserving full tube clearance) and scaled end-bend radii with lift
-  height so elevated wires sweep smoothly instead of forming tall square towers.
+- **Compact 3D wire stacking and realistic wire gauge.** Critical-path tie-breaking in
+  `occupancy.stacking_layers`, realistic 28 AWG hookup wire gauge (`HOOKUP_RADIUS_MM` 0.30 mm),
+  and dedicated wire-over-wire vertical spacing (`WIRE_STACK_STEP_MM` 0.73 mm above level 1)
+  with smooth 8-step arched end bends cut dense straight-wire stack heights roughly in half
+  while preserving full tube clearance.
+- **2D Board visual polish.** Added a soft board drop shadow, subtle directional satin FR-4
+  gradient and top-left bevel to `BoardSubstrateItem` (screen only; 1:1 prints stay flat),
+  shaded metallic HASL pads with calmer luminance, boosted far-side wire legibility in *Both
+  Faces* view (removed double alpha washout and added specular highlight), and switched
+  on-screen pin-name pills to dark translucent tags matching net flags (with borderless subtle
+  tags on DIP IC bodies).
 - **Interactive BOM & Wire Summary dialog (*View ▸ BOM and Wire Summary…*).** Modeless
   two-tab viewer showing grouped BOM lines and every wire's net, type, endpoints, cut length,
   gauge, colour swatch, and bend count (`Straight`, `1 bend (L)`, `2+ (Zigzag)`). Clicking a
