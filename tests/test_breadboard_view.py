@@ -360,3 +360,59 @@ def test_in_3d_a_lead_stops_in_its_clip() -> None:
     assert -doc.board.thickness < body.lead_bottom_z < 0
     perfboard = view3d._world_body(LOOKUP, doc.components[0], DEFAULT_BOARD)
     assert perfboard is not None and perfboard.lead_bottom_z < -DEFAULT_BOARD.thickness
+
+
+def test_in_3d_breadboard_wires_plug_in_without_solder_fillets(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Jumper wires on a solderless breadboard push into the socket clips; no solder fillet
+    is built on their ends, unlike wires on a soldered perfboard."""
+    from perfboard_studio.model import HoleCoord, WireConductor
+    from perfboard_studio.ui import view3d
+
+    wire = WireConductor(
+        id="w1",
+        path=(HoleCoord(col=5, row=4), HoleCoord(col=12, row=4)),
+        kind="top-jumper",
+        side="top",
+    )
+    perf_actors = view3d.build_conductor(wire, DEFAULT_BOARD)
+    assert len(perf_actors) == 3  # core, sleeve, solder fillets
+
+    monkeypatch.setattr(
+        view3d,
+        "_fillet_source",
+        lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("breadboard wire drew a solder fillet")),
+    )
+    bb_actors = view3d.build_conductor(wire, breadboard("830"))
+    assert len(bb_actors) == 2  # tinned pin core + sleeve only, no fillets
+    core = bb_actors[0]
+    assert core.GetBounds()[4] < -2.0  # pin reaches down into the spring clip
+
+
+def test_in_2d_breadboard_wires_draw_no_solder_domes(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """On a breadboard the 2D view shows a small pin tip inside the hole rather than a
+    domed solder fillet over the socket."""
+    _app()
+    from perfboard_studio.model import HoleCoord, WireConductor
+    from perfboard_studio.ui import view2d
+
+    called: list[int] = []
+    real_domes = view2d._paint_domes
+
+    def record(*args, **kwargs):  # type: ignore[no-untyped-def]
+        called.append(1)
+        return real_domes(*args, **kwargs)
+
+    monkeypatch.setattr(view2d, "_paint_domes", record)
+    wire = WireConductor(
+        id="w1",
+        path=(HoleCoord(col=5, row=4), HoleCoord(col=12, row=4)),
+        kind="top-jumper",
+        side="top",
+    )
+    doc = PerfDocument(
+        meta=DocumentMeta(name="t", created="", modified=""),
+        board=breadboard("830"),
+        conductors=(wire,),
+    )
+    _paint(view2d.BoardScene(doc, LOOKUP, side="top"))
+    assert not called, "breadboard wire drew solder domes in 2D"

@@ -3213,6 +3213,15 @@ class ConductorItem(QGraphicsItem):
             painter.drawPath(path)
 
         contacts = self.contact_points()
+        if is_breadboard(self.board):
+            # Plugged into a spring-clip socket, not soldered: draw a small metallic pin tip
+            # inside the hole instead of a wet solder fillet.
+            painter.setPen(QPen(QColor("#2a2e35"), 0.08))
+            painter.setBrush(QBrush(WIRE_END_TIN))
+            for p in contacts:
+                painter.drawEllipse(p, 0.24, 0.24)
+            return
+
         every_hole = contacts_every_path_hole(self.conductor)
         if every_hole:
             # A bead at every pad: this trace is soldered down all along its length.
@@ -3290,7 +3299,9 @@ class ConductorItem(QGraphicsItem):
             _paint_domes(painter, pts, min(width * 0.85, self.board.pad_diameter * 0.42), colour)
             return
 
-        # A wire, a lead bend or a jumper: a joint at each end only.
+        # A wire, a lead bend or a jumper: a joint at each end on a soldered board, or a
+        # neat plugged-in pin tip inside the hole on a solderless breadboard.
+        breadboard = is_breadboard(self.board)
         sleeved = kind in ("insulated-wire", "top-jumper")
         if kind == "top-jumper":
             painter.setPen(_stroke_pen(QColor(0, 0, 0, 80), width + 0.25))
@@ -3298,7 +3309,8 @@ class ConductorItem(QGraphicsItem):
         if sleeved:
             painter.setPen(_stroke_pen(WIRE_END_TIN.darker(120), 0.36))
             painter.drawPath(path)
-            sleeve = _trimmed(pts, SLEEVE_STRIP_MM)
+            strip_mm = 0.45 if breadboard else SLEEVE_STRIP_MM
+            sleeve = _trimmed(pts, strip_mm)
             if len(sleeve) > 1:
                 body = _polyline(sleeve)
                 painter.setPen(_stroke_pen(QColor(0, 0, 0, 150), width + 0.2))
@@ -3316,7 +3328,13 @@ class ConductorItem(QGraphicsItem):
             if zoomed:
                 painter.setPen(_stroke_pen(QColor(255, 255, 255, 190), width * 0.28))
                 painter.drawPath(path.translated(-0.05, -0.07))
-        _paint_domes(painter, [pts[0], pts[-1]], min(width * 0.95, self.board.pad_diameter * 0.40), WIRE_END_TIN)
+        if breadboard:
+            painter.setPen(QPen(QColor(22, 24, 28, 210), 0.08))
+            painter.setBrush(QBrush(WIRE_END_TIN))
+            for p in (pts[0], pts[-1]):
+                painter.drawEllipse(p, 0.24, 0.24)
+        else:
+            _paint_domes(painter, [pts[0], pts[-1]], min(width * 0.95, self.board.pad_diameter * 0.40), WIRE_END_TIN)
 
 
 # --------------------------------------------------------------- component bodies

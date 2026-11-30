@@ -7405,6 +7405,7 @@ def build_conductor(
     if reveal <= 0:
         return []
     drawing = reveal < 1.0
+    breadboard = is_breadboard(board)
     is_trace = contacts_every_path_hole(cond)
     z = conductor_z(cond, board, stack)
     joint_z = pad_z(board, cond.side)
@@ -7416,25 +7417,33 @@ def build_conductor(
     insulated = cond.kind in ("insulated-wire", "top-jumper")
     radius = conductor_radius(cond)
     # A wire's core goes on down into its holes, through the board, past the pad where the
-    # solder is: the line it is bent along stops at the copper.
+    # solder is -- or on a breadboard, straight down into the plastic socket's spring clip.
     into_hole = centreline
     if not is_trace and len(centreline) > 1:
         down = 1.0 if cond.side == "bottom" else -1.0
+        depth = CLIP_DEPTH_MM if breadboard else WIRE_IN_HOLE_MM
         (x0, y0, _z0), (x1, y1, _z1) = centreline[0], centreline[-1]
         into_hole = [
-            (x0, y0, joint_z + down * WIRE_IN_HOLE_MM),
+            (x0, y0, joint_z + down * depth),
             *centreline,
-            *(() if drawing else ((x1, y1, joint_z + down * WIRE_IN_HOLE_MM),)),
+            *(() if drawing else ((x1, y1, joint_z + down * depth),)),
         ]
     if insulated:
-        # The sleeve stops short of each end and the copper core runs on into the hole:
-        # the sleeve along the trimmed centreline, the core along all of it.
+        # The sleeve stops short of each end and the pin/core runs on into the hole:
+        # the sleeve along the trimmed centreline, the core along all of it. On a breadboard
+        # the jacket runs closer to the socket and the exposed pin is tinned wire pushed into
+        # the clip rather than stripped bare copper awaiting solder.
         length = sum(math.dist(a, b) for a, b in pairwise(centreline))
-        sleeve = _trimmed(centreline, min(WIRE_STRIP_MM, WIRE_STRIP_SHARE * length))
+        strip_mm = 1.05 if breadboard else WIRE_STRIP_MM
+        sleeve = _trimmed(centreline, min(strip_mm, WIRE_STRIP_SHARE * length))
         body = _tube_actor(sleeve, radius) if len(sleeve) > 1 else None
         core = _tube_actor(into_hole, WIRE_CORE_RADIUS_MM)
-        core.GetProperty().SetColor(*WIRE_CORE_RGB)
-        _finish(core.GetProperty(), WIRE_CORE_MAT)
+        if breadboard:
+            core.GetProperty().SetColor(0.78, 0.80, 0.82)
+            _finish(core.GetProperty(), BRIGHT_TIN)
+        else:
+            core.GetProperty().SetColor(*WIRE_CORE_RGB)
+            _finish(core.GetProperty(), WIRE_CORE_MAT)
         actors = [core]
         if body is not None:
             rgb = wire_rgb(cond, net_class, signal_index)
@@ -7464,40 +7473,41 @@ def build_conductor(
     # a corner shows as a sliced-off face. At exactly the radius the tube already has there
     # and squashed as the run is, a sphere is tangent to it and the seam does not exist.
     #
-    # A wire's two ends are fillets -- solder, on the ends of something that is not, and the
-    # cone of it round each end is how you see where a wire is actually attached.
-    ends = vtk.vtkPoints()
-    for hole in (cond.path[0],) if drawing else (cond.path[0], cond.path[-1]):
-        x, y = _place_xy(board, hole, cells)
-        # AT THE PAD, not at the conductor. A fillet is centred on the copper and wicks
-        # into the hole; drawn at a lifted wire's own height it would hang in the air above
-        # the pad it is supposedly made on.
-        ends.InsertNextPoint(x, y, joint_z)
-    end_data = vtk.vtkPolyData()
-    end_data.SetPoints(ends)
-    if is_trace:
-        sphere = vtk.vtkSphereSource()
-        sphere.SetRadius(radius)
-        sphere.SetThetaResolution(BEAD_RESOLUTION)
-        sphere.SetPhiResolution(BEAD_RESOLUTION)
-        sphere.Update()
-        cap: vtk.vtkPolyData = sphere.GetOutput()
-    else:
-        cap = _fillet_source(radius if not insulated else WIRE_CORE_RADIUS_MM, cond.side)
-    glyph = vtk.vtkGlyph3DMapper()
-    glyph.SetInputData(end_data)
-    glyph.SetSourceData(cap)
-    glyph.SetOrient(False)
-    glyph.SetScaling(False)
-    beads = vtk.vtkActor()
-    beads.SetMapper(glyph)
-    if is_trace:
-        _flatten_about(beads, joint_z, _buildup(cond)[1])
-    beads.GetProperty().SetColor(*SOLDER_RGB)
-    # The same material as the run it swells out of -- a joint and the solder leading into
-    # it are one piece of metal, and two finishes would draw a seam that is not there.
-    _finish(beads.GetProperty(), SOLDER_MAT)
-    actors.append(beads)
+    # A wire's two ends are fillets on a soldered board; on a solderless breadboard the wire
+    # simply plugs straight into the plastic socket holes with no solder at all.
+    if not breadboard:
+        ends = vtk.vtkPoints()
+        for hole in (cond.path[0],) if drawing else (cond.path[0], cond.path[-1]):
+            x, y = _place_xy(board, hole, cells)
+            # AT THE PAD, not at the conductor. A fillet is centred on the copper and wicks
+            # into the hole; drawn at a lifted wire's own height it would hang in the air above
+            # the pad it is supposedly made on.
+            ends.InsertNextPoint(x, y, joint_z)
+        end_data = vtk.vtkPolyData()
+        end_data.SetPoints(ends)
+        if is_trace:
+            sphere = vtk.vtkSphereSource()
+            sphere.SetRadius(radius)
+            sphere.SetThetaResolution(BEAD_RESOLUTION)
+            sphere.SetPhiResolution(BEAD_RESOLUTION)
+            sphere.Update()
+            cap: vtk.vtkPolyData = sphere.GetOutput()
+        else:
+            cap = _fillet_source(radius if not insulated else WIRE_CORE_RADIUS_MM, cond.side)
+        glyph = vtk.vtkGlyph3DMapper()
+        glyph.SetInputData(end_data)
+        glyph.SetSourceData(cap)
+        glyph.SetOrient(False)
+        glyph.SetScaling(False)
+        beads = vtk.vtkActor()
+        beads.SetMapper(glyph)
+        if is_trace:
+            _flatten_about(beads, joint_z, _buildup(cond)[1])
+        beads.GetProperty().SetColor(*SOLDER_RGB)
+        # The same material as the run it swells out of -- a joint and the solder leading into
+        # it are one piece of metal, and two finishes would draw a seam that is not there.
+        _finish(beads.GetProperty(), SOLDER_MAT)
+        actors.append(beads)
     if cond.kind == "solder-trace-wired" and not drawing:
         spine = _spine_actor(cond, board, joint_z, cells)
         if spine is not None:

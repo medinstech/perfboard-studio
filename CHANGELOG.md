@@ -20,6 +20,12 @@ closed without a bump.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Solderless breadboard wire ends.** Stopped drawing solder fillets (3D) and wet solder domes
+  (2D) at wire endpoints on solderless breadboards; breadboard jumper wires now plug straight
+  into the plastic socket holes with tinned solid-core pin tips extending into the spring clips.
+
 ### Added
 
 - **Always-visible Settings, repeatable Auto-Place / Auto-Wire, and live Wiring Preferences.**
