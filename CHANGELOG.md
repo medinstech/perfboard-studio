@@ -20,11 +20,7 @@ closed without a bump.
 
 ## [Unreleased]
 
-### Fixed
-
-- **Solderless breadboard wire ends.** Stopped drawing solder fillets (3D) and wet solder domes
-  (2D) at wire endpoints on solderless breadboards; breadboard jumper wires now plug straight
-  into the plastic socket holes with tinned solid-core pin tips extending into the spring clips.
+## [0.27.0] - 2026-11-30
 
 ### Added
 
@@ -96,6 +92,15 @@ closed without a bump.
 - Updated the draft winget and Scoop manifests to the signed `0.26.0` Windows installer and
   brought `PLAN.md` and `packaging/README.md` up to date with Windows code signing and
   Simplified Chinese installer support.
+
+### Fixed
+
+- **Solderless breadboard wire ends.** Stopped drawing solder fillets (3D) and wet solder domes
+  (2D) at wire endpoints on solderless breadboards; breadboard jumper wires now plug straight
+  into the plastic socket holes with tinned solid-core pin tips extending into the spring clips.
+- **Properties panel vertical fit on 720p displays.** Hid the empty pinout-card row when a part
+  has no pinout diagram and tightened `_PartEditor` spacing so the last row stays visible at
+  720 px height on macOS as well as Windows and Linux.
 
 ## [0.26.0] - 2026-11-27
 
@@ -6973,7 +6978,8 @@ was introduced during 0.4.0 development, so they are accurate but were not writt
 release time. Their compare links point at commits rather than tags for the same reason;
 from v0.4.0 onwards every release is tagged.
 
-[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.26.0...HEAD
+[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.27.0...HEAD
+[0.27.0]: https://github.com/medinstech/perfboard-studio/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/medinstech/perfboard-studio/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/medinstech/perfboard-studio/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/medinstech/perfboard-studio/compare/v0.23.0...v0.24.0
