@@ -22,6 +22,12 @@ closed without a bump.
 
 ### Added
 
+- **KiCad (`.net`) and SPICE (`.cir`) netlist export.** *File ▸ Export* now writes the
+  whole circuit (all boards plus unplaced schematic parts) either as a KiCad Eeschema
+  S-expression netlist with standard through-hole footprints and pin functions (round-tripping
+  cleanly through Perfboard Studio's own importer) or as a SPICE3 / ngspice / LTspice deck
+  with ground mapped to node `0`, normalised passive values (including `4k7` → `4.7k` and
+  `1M` → `1meg`), pin-name-ordered diodes/BJTs/MOSFETs, and `.model`/`.subckt` stub comments.
 - **Update existing parts from a re-imported KiCad netlist.** Re-importing an updated `.net`
   file now compares every part already on the board or on the schematic against the netlist
   and opens a checkable preview (*Update Parts from Netlist*) listing each changed value,

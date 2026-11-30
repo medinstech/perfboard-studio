@@ -1,0 +1,678 @@
+"""Netlist exporters: KiCad Eeschema (``.net``) and SPICE3 / ngspice / LTspice (``.cir``).
+
+Perfboard Studio already imports KiCad netlists (``parsers.kicad`` + ``parsers.kicad_parts``);
+this module is the other half of the loop. A circuit drawn in the built-in schematic editor
+(or edited on the board) can be handed back to KiCad for PCB layout, or opened in a SPICE
+simulator (ngspice, LTspice, KiCad's integrated simulator) to check voltages and waveforms
+before heating the soldering iron.
+
+Both exporters read the whole circuit — every component placed on any board plus every
+unplaced part in ``doc.parts`` (``system.circuit_parts``) — and are pure engine functions:
+no Qt, no filesystem, no wall clock, no RNG, deterministic output order, LF line endings.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+
+from .connectivity import FootprintLookup
+from .footprints import AXIAL_RESISTOR_BODIES
+from .model import (
+    ComponentInstance,
+    Footprint,
+    Net,
+    NetClass,
+    PerfDocument,
+    SchematicPart,
+    pin_name_of,
+    pin_number_sort_key,
+)
+from .system import circuit_parts
+from .version import __version__
+
+type _Part = ComponentInstance | SchematicPart
+
+_PITCH_MM = 2.54
+
+_CLASS_ORDER: dict[NetClass, int] = {"ground": 0, "power": 1, "signal": 2}
+
+_REF_TOKEN_RE = re.compile(r"(\d+)")
+
+_AXIAL_RE = re.compile(
+    r"^axial-(?P<holes>\d+)h-(?P<length>[\d.]+)x(?P<diameter>[\d.]+)"
+    r"(?P<pol>-pol)?(?P<vert>-v2|-v)?$"
+)
+_R_AXIAL_RE = re.compile(r"^r-axial-(?P<holes>\d+)$")
+_C_ELEC_RE = re.compile(r"^c-elec-d(?P<diameter>[\d.]+)-p(?P<holes>\d+)(?:-h[\d.]+)?$")
+_C_DISC_EXACT_RE = re.compile(
+    r"^c-disc-d(?P<diameter>[\d.]+)-p(?P<holes>\d+)-t(?P<width>[\d.]+)$"
+)
+_C_DISC_SIMPLE_RE = re.compile(r"^c-disc-p(?P<holes>\d+)$")
+_C_FILM_EXACT_RE = re.compile(
+    r"^c-film-(?P<length>[\d.]+)x(?P<width>[\d.]+)x[\d.]+-p(?P<holes>\d+)$"
+)
+_C_FILM_SIMPLE_RE = re.compile(r"^c-film-p(?P<holes>\d+)$")
+_DIP_RE = re.compile(r"^dip-(?P<pins>\d+)(?P<wide>-wide)?$")
+_HDR_RE = re.compile(r"^(?P<kind>hdr|skt)-(?P<a>\d+)x(?P<b>\d+)(?P<ra>-ra)?$")
+_IDC_RE = re.compile(r"^idc-2x(?P<n>\d+)$")
+_TERM_RE = re.compile(r"^screw-terminal-(?P<ways>\d+)(?P<vert>-v)?$")
+_LED_RE = re.compile(r"^led-(?P<d>3|5|10)mm$")
+_WIRE_RE = re.compile(r"^wire-(?P<wires>\d+)(?:-p(?P<step>\d+))?$")
+
+#: Reverse table from axial diode body ``(length_mm, diameter_mm)`` to KiCad JEDEC package name.
+_DIODE_PACKAGE_BY_BODY: dict[tuple[float, float], str] = {
+    (4.0, 2.0): "DO-35",
+    (5.2, 2.7): "DO-41",
+    (7.6, 3.6): "DO-15",
+    (9.5, 5.3): "DO-201",
+    (9.1, 9.1): "P600",
+}
+
+#: Reverse table from axial resistor body ``(length_mm, diameter_mm)`` to DIN code.
+_DIN_BY_BODY: dict[tuple[float, float], str] = {
+    (round(length, 2), round(diameter, 2)): din
+    for din, (length, diameter) in AXIAL_RESISTOR_BODIES.items()
+}
+
+
+# ---------------------------------------------------------------------------
+# Shared sorting & pin lookup helpers
+# ---------------------------------------------------------------------------
+
+
+def _ref_sort_key(ref: str) -> tuple[tuple[int, int | str], ...]:
+    """Natural sort key for component references: ``R2`` before ``R10``."""
+    tokens = _REF_TOKEN_RE.split(ref)
+    out: list[tuple[int, int | str]] = []
+    for tok in tokens:
+        if not tok:
+            continue
+        if tok.isdigit():
+            out.append((1, int(tok)))
+        else:
+            out.append((0, tok.casefold()))
+    return tuple(out)
+
+
+def _net_sort_key(net: Net) -> tuple[int, str, str]:
+    """Ground nets first, power second, signal third, then alphabetical by name."""
+    return (_CLASS_ORDER.get(net.net_class, 2), net.name.casefold(), net.id)
+
+
+def _sorted_parts(doc: PerfDocument) -> list[_Part]:
+    """Every part in the circuit, deduplicated by ref and sorted naturally."""
+    by_ref: dict[str, _Part] = {}
+    for part in circuit_parts(doc):
+        if part.ref not in by_ref:
+            by_ref[part.ref] = part
+    return sorted(by_ref.values(), key=lambda p: _ref_sort_key(p.ref))
+
+
+def _pin_order(
+    part: _Part,
+    fp: Footprint | None,
+    net_pins: dict[str, set[str]],
+) -> list[str]:
+    """Ordered pin numbers for ``part``, using its footprint plus any pins seen in nets."""
+    pins: list[str] = [p.number for p in fp.pins] if fp is not None else []
+    seen = set(pins)
+    extras = sorted(net_pins.get(part.ref, set()) - seen, key=pin_number_sort_key)
+    pins.extend(extras)
+    return pins
+
+
+def _resolved_pin_name(part: _Part, fp: Footprint | None, pin_number: str) -> str:
+    """Return the effective name for ``pin_number`` on ``part``, or ``""`` if unnamed."""
+    if fp is not None:
+        for fp_pin in fp.pins:
+            if fp_pin.number == pin_number:
+                return pin_name_of(part, fp_pin) or ""
+    for pnum, pname in part.pin_names:
+        if pnum == pin_number and pname:
+            return pname
+    return ""
+
+
+# ---------------------------------------------------------------------------
+# KiCad Eeschema S-expression netlist (.net)
+# ---------------------------------------------------------------------------
+
+
+def _sexpr_quote(text: str) -> str:
+    """Double-quoted KiCad S-expression string literal."""
+    cleaned = text.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+    escaped = cleaned.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
+def _pitch_str(holes: int) -> str:
+    return f"{holes * _PITCH_MM:.2f}"
+
+
+def kicad_footprint_name(footprint_id: str, fp: Footprint | None = None) -> str:
+    """Map a Perfboard Studio footprint id to a standard KiCad through-hole footprint name.
+
+    Returns a ``Library:Footprint`` string that KiCad PCBNew understands and that
+    ``parsers.kicad_parts`` maps straight back on re-import. Packages with no standard
+    KiCad equivalent fall back to ``PerfboardStudio:<footprint_id>``.
+    """
+    if footprint_id == "d-do35":
+        return "Diode_THT:D_DO-35_SOD27_P7.62mm_Horizontal"
+    if footprint_id == "d-do41":
+        return "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal"
+    if footprint_id == "to92":
+        return "Package_TO_SOT_THT:TO-92_Inline"
+    if footprint_id == "to92-s":
+        return "Package_TO_SOT_THT:TO-92_HandSolder"
+    if footprint_id == "to220":
+        return "Package_TO_SOT_THT:TO-220-3_Vertical"
+    if footprint_id == "xtal-hc49":
+        return "Crystal:Crystal_HC49-U_Vertical"
+    if footprint_id == "sw-tactile-6x6":
+        return "Button_Switch_THT:SW_PUSH_6mm"
+    if footprint_id == "sw-tactile-12x12":
+        return "Button_Switch_THT:SW_PUSH-12mm"
+    if footprint_id == "relay-srd":
+        return "Relay_THT:Relay_SPDT_SANYOU_SRD_Series_Form_C"
+
+    if m := _R_AXIAL_RE.match(footprint_id):
+        holes = int(m["holes"])
+        length = float(fp.body.dims.get("length", 6.3)) if fp is not None else 6.3
+        diameter = float(fp.body.dims.get("diameter", 2.5)) if fp is not None else 2.5
+        din = _DIN_BY_BODY.get((round(length, 2), round(diameter, 2)), "0207")
+        return (
+            f"Resistor_THT:R_Axial_DIN{din}_L{length:g}mm_D{diameter:g}mm_"
+            f"P{_pitch_str(holes)}mm_Horizontal"
+        )
+
+    if m := _AXIAL_RE.match(footprint_id):
+        holes = int(m["holes"])
+        length = float(m["length"])
+        diameter = float(m["diameter"])
+        vert = m["vert"]
+        if m["pol"]:
+            pkg = _DIODE_PACKAGE_BY_BODY.get((round(length, 2), round(diameter, 2)))
+            if pkg is not None:
+                if vert == "-v":
+                    return f"Diode_THT:D_{pkg}_P{_pitch_str(holes)}mm_Vertical_AnodeUp"
+                if vert == "-v2":
+                    return f"Diode_THT:D_{pkg}_P{_pitch_str(holes)}mm_Vertical_CathodeUp"
+                return f"Diode_THT:D_{pkg}_P{_pitch_str(holes)}mm_Horizontal"
+        else:
+            din = _DIN_BY_BODY.get((round(length, 2), round(diameter, 2)), "0207")
+            orient = "Vertical" if vert else "Horizontal"
+            return (
+                f"Resistor_THT:R_Axial_DIN{din}_L{length:g}mm_D{diameter:g}mm_"
+                f"P{_pitch_str(holes)}mm_{orient}"
+            )
+
+    if m := _C_ELEC_RE.match(footprint_id):
+        diameter = float(m["diameter"])
+        holes = int(m["holes"])
+        return f"Capacitor_THT:CP_Radial_D{diameter:g}mm_P{_pitch_str(holes)}mm"
+
+    if m := _C_DISC_EXACT_RE.match(footprint_id):
+        diameter = float(m["diameter"])
+        width = float(m["width"])
+        holes = int(m["holes"])
+        return f"Capacitor_THT:C_Disc_D{diameter:g}mm_W{width:g}mm_P{_pitch_str(holes)}mm"
+
+    if m := _C_DISC_SIMPLE_RE.match(footprint_id):
+        holes = int(m["holes"])
+        return f"Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P{_pitch_str(holes)}mm"
+
+    if m := _C_FILM_EXACT_RE.match(footprint_id):
+        length = float(m["length"])
+        width = float(m["width"])
+        holes = int(m["holes"])
+        return f"Capacitor_THT:C_Rect_L{length:g}mm_W{width:g}mm_P{_pitch_str(holes)}mm"
+
+    if m := _C_FILM_SIMPLE_RE.match(footprint_id):
+        holes = int(m["holes"])
+        return f"Capacitor_THT:C_Rect_L7.2mm_W2.5mm_P{_pitch_str(holes)}mm"
+
+    if m := _DIP_RE.match(footprint_id):
+        row = "15.24" if m["wide"] else "7.62"
+        return f"Package_DIP:DIP-{int(m['pins'])}_W{row}mm"
+
+    if m := _HDR_RE.match(footprint_id):
+        a, b = int(m["a"]), int(m["b"])
+        orient = "Horizontal" if m["ra"] else "Vertical"
+        if m["kind"] == "skt":
+            return f"Connector_PinSocket_2.54mm:PinSocket_{a}x{b:02d}_P2.54mm_{orient}"
+        return f"Connector_PinHeader_2.54mm:PinHeader_{a}x{b:02d}_P2.54mm_{orient}"
+
+    if m := _IDC_RE.match(footprint_id):
+        return f"Connector_IDC:IDC-Header_2x{int(m['n']):02d}_P2.54mm_Vertical"
+
+    if m := _TERM_RE.match(footprint_id):
+        ways = int(m["ways"])
+        orient = "Vertical" if m["vert"] else "Horizontal"
+        return (
+            f"TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-{ways}-5.08_"
+            f"1x{ways:02d}_P5.08mm_{orient}"
+        )
+
+    if m := _LED_RE.match(footprint_id):
+        return f"LED_THT:LED_D{m['d']}.0mm"
+
+    if m := _WIRE_RE.match(footprint_id):
+        wires = int(m["wires"])
+        step = int(m["step"]) if m["step"] else 1
+        return f"Connector_Wire:SolderWire-0.5sqmm_1x{wires:02d}_P{_pitch_str(step)}mm"
+
+    return f"PerfboardStudio:{footprint_id}"
+
+
+def export_kicad_netlist(
+    doc: PerfDocument,
+    lookup: FootprintLookup,
+    *,
+    tool: str | None = None,
+) -> str:
+    """Export ``doc``'s circuit as a KiCad Eeschema Version E S-expression netlist (``.net``)."""
+    source_name = doc.meta.name.strip() or "Untitled"
+    tool_name = tool if tool is not None else f"Perfboard Studio {__version__}"
+
+    parts = _sorted_parts(doc)
+    part_by_ref: dict[str, _Part] = {p.ref: p for p in parts}
+    fp_by_ref: dict[str, Footprint | None] = {p.ref: lookup(p.footprint_id) for p in parts}
+
+    lines: list[str] = [
+        '(export (version "E")',
+        "  (design",
+        f"    (source {_sexpr_quote(source_name)})",
+        f"    (tool {_sexpr_quote(tool_name)}))",
+        "  (components",
+    ]
+    for part in parts:
+        fp = fp_by_ref[part.ref]
+        fp_name = kicad_footprint_name(part.footprint_id, fp)
+        lib_part = part.value.strip() or part.footprint_id
+        lines.append(f"    (comp (ref {_sexpr_quote(part.ref)})")
+        lines.append(f"      (value {_sexpr_quote(part.value)})")
+        lines.append(f"      (footprint {_sexpr_quote(fp_name)})")
+        lines.append(
+            f'      (libsource (lib "PerfboardStudio") (part {_sexpr_quote(lib_part)})))'
+        )
+    lines.append("  )")
+
+    lines.append("  (nets")
+    nets = sorted((n for n in doc.nets if n.nodes), key=_net_sort_key)
+    for code, net in enumerate(nets, start=1):
+        lines.append(f'    (net (code "{code}") (name {_sexpr_quote(net.name)})')
+        sorted_nodes = sorted(
+            net.nodes,
+            key=lambda nd: (_ref_sort_key(nd.component_ref), pin_number_sort_key(nd.pin)),
+        )
+        for node in sorted_nodes:
+            part_opt = part_by_ref.get(node.component_ref)
+            fp_opt = fp_by_ref.get(node.component_ref)
+            pin_fn: str | None = None
+            if part_opt is not None:
+                name = _resolved_pin_name(part_opt, fp_opt, node.pin)
+                if name and name != node.pin:
+                    pin_fn = name
+            if pin_fn is not None:
+                lines.append(
+                    f"      (node (ref {_sexpr_quote(node.component_ref)}) "
+                    f"(pin {_sexpr_quote(node.pin)}) "
+                    f"(pinfunction {_sexpr_quote(pin_fn)}))"
+                )
+            else:
+                lines.append(
+                    f"      (node (ref {_sexpr_quote(node.component_ref)}) "
+                    f"(pin {_sexpr_quote(node.pin)}))"
+                )
+        lines.append("    )")
+    lines.append("  )")
+    lines.append(")")
+    return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# SPICE3 / ngspice / LTspice netlist (.cir)
+# ---------------------------------------------------------------------------
+
+_SPICE_IDENT_BAD = re.compile(r"[^A-Za-z0-9_+-]+")
+_SPICE_MODEL_BAD = re.compile(r"[^A-Za-z0-9_.-]+")
+
+#: European RKM shorthand (e.g. ``4k7``, ``2R2``, ``1M5``, ``4u7``, ``3p3``).
+_RKM_RE = re.compile(
+    r"^(?P<whole>\d+)(?P<unit>[rRkKmMuUµμnNpPfF])(?P<frac>\d+)(?:[Ωω]|ohm|ohms|F|H)?$"
+)
+#: Standard value with SI prefix + optional physical unit (e.g. ``10kΩ``, ``100nF``, ``1M``).
+_VAL_UNIT_RE = re.compile(
+    r"^(?P<num>\d+(?:\.\d+)?)\s*(?P<prefix>meg|Meg|MEG|[GMkKmMuUµμnNpPfFrR])?\s*"
+    r"(?P<unit>Ω|ω|ohm|ohms|F|f|H|h)?$"
+)
+
+_PRIMARY_GROUND_NAMES = frozenset({"GND", "0"})
+
+
+def _sanitize_spice_node(name: str) -> str:
+    cleaned = _SPICE_IDENT_BAD.sub("_", name.strip()).strip("_")
+    if not cleaned:
+        return "N"
+    if cleaned == "0":
+        return "N_0"
+    return cleaned
+
+
+def _sanitize_spice_model(name: str, fallback: str) -> str:
+    cleaned = _SPICE_MODEL_BAD.sub("_", name.strip()).strip("_")
+    if not cleaned:
+        return fallback
+    # JEDEC names like 1N4148 and 2N3904 are valid SPICE model identifiers and match
+    # ngspice/LTspice libraries verbatim; only guard purely numeric values (e.g. "7805").
+    if re.fullmatch(r"\d+(?:\.\d+)?", cleaned):
+        return f"M_{cleaned}"
+    return cleaned
+
+
+def _spice_ref(ref: str, prefix: str) -> str:
+    """Ensure a SPICE element name starts with ``prefix`` (``R``, ``C``, ``L``, ``D``, ``Q``, ``M``, ``X``)."""
+    cleaned = _SPICE_IDENT_BAD.sub("_", ref.strip()).strip("_") or "1"
+    if cleaned[0].upper() == prefix.upper():
+        return prefix.upper() + cleaned[1:]
+    return f"{prefix.upper()}_{cleaned}"
+
+
+def spice_value(raw: str, kind: str) -> str:
+    """Normalise a human schematic value (``4k7``, ``100µF``, ``1MΩ``) into SPICE syntax.
+
+    Crucially maps resistor ``M`` / ``MΩ`` to ``meg`` (because SPICE reads bare ``1M`` as
+    ``1e-3``, i.e. milliohms).
+    """
+    token = raw.strip().split()[0] if raw.strip() else ""
+    if not token:
+        return {"R": "1k", "C": "100n", "L": "10u"}.get(kind, "1")
+
+    if m := _RKM_RE.match(token):
+        whole, unit, frac = m["whole"], m["unit"], m["frac"]
+        num = f"{whole}.{frac}"
+        if unit in ("r", "R"):
+            return num
+        if unit == "M" and kind == "R":
+            return f"{num}meg"
+        if unit in ("µ", "μ", "u", "U"):
+            return f"{num}u"
+        if unit in ("k", "K"):
+            return f"{num}k"
+        return f"{num}{unit.lower()}"
+
+    if m := _VAL_UNIT_RE.match(token):
+        num = m["num"]
+        prefix = m["prefix"] or ""
+        unit = m["unit"] or ""
+        # Handle bare "100F" or "10m" where a single letter fell into prefix or unit.
+        if prefix in ("r", "R"):
+            return num
+        if prefix.lower() == "meg":
+            return f"{num}meg"
+        if prefix == "M":
+            return f"{num}meg" if kind == "R" else f"{num}m"
+        if prefix == "m":
+            return f"{num}m"
+        if prefix in ("µ", "μ", "u", "U"):
+            return f"{num}u"
+        if prefix in ("k", "K"):
+            return f"{num}k"
+        if prefix == "G":
+            return f"{num}g"
+        if prefix in ("n", "N"):
+            return f"{num}n"
+        if prefix in ("p", "P"):
+            return f"{num}p"
+        if prefix in ("f", "F"):
+            # "10F" on a capacitor is 10 Farads (no prefix), not 10 femtofarads!
+            if kind == "C" and not unit and prefix == "F":
+                return num
+            return f"{num}f"
+        return num
+
+    return _SPICE_MODEL_BAD.sub("_", token)
+
+
+def _spice_element_kind(part: _Part) -> str:
+    """Classify a part into a SPICE element letter: ``R``, ``C``, ``L``, ``D``, ``Q``, ``M``, or ``X``."""
+    sym = part.symbol
+    if sym == "inductor":
+        return "L"
+    if sym in ("led", "zener"):
+        return "D"
+    if sym in ("npn", "pnp"):
+        return "Q"
+    if sym in ("nmos", "pmos"):
+        return "M"
+
+    fid = part.footprint_id.lower()
+    if fid.startswith("r-axial-"):
+        return "R"
+    if fid.startswith(("c-elec-", "c-disc-", "c-film-")):
+        return "C"
+    if fid.startswith(("d-", "led-")):
+        return "D"
+
+    prefix = re.match(r"^[A-Za-z]+", part.ref)
+    letters = prefix.group(0).upper() if prefix else ""
+    if letters == "R":
+        return "R"
+    if letters == "C":
+        return "C"
+    if letters == "L":
+        return "L"
+    if letters in ("D", "LED"):
+        return "D"
+    if letters == "Q":
+        return "Q"
+    if letters == "M":
+        return "M"
+    return "X"
+
+
+def _find_pin_by_names(
+    pins: Sequence[str],
+    pin_names: dict[str, str],
+    candidates: frozenset[str],
+) -> str | None:
+    for pin in pins:
+        name = pin_names.get(pin, "").strip().upper()
+        if name in candidates:
+            return pin
+    return None
+
+
+def _build_spice_node_map(doc: PerfDocument) -> tuple[dict[tuple[str, str], str], list[str]]:
+    """Map ``(ref, pin) -> spice_node_name`` and collect header notes about ground mapping."""
+    nets = sorted((n for n in doc.nets if n.nodes), key=_net_sort_key)
+    ground_nets = [n for n in nets if n.net_class == "ground"]
+
+    zero_net_id: str | None = None
+    if len(ground_nets) == 1:
+        zero_net_id = ground_nets[0].id
+    elif len(ground_nets) > 1:
+        for g in ground_nets:
+            if g.name.strip().upper() in _PRIMARY_GROUND_NAMES:
+                zero_net_id = g.id
+                break
+        if zero_net_id is None:
+            zero_net_id = ground_nets[0].id
+
+    used_names: set[str] = {"0"}
+    node_map: dict[tuple[str, str], str] = {}
+    notes: list[str] = []
+
+    for net in nets:
+        if net.id == zero_net_id:
+            spice_name = "0"
+            notes.append(f"* Ground net '{net.name}' mapped to SPICE node 0")
+        else:
+            base = _sanitize_spice_node(net.name)
+            spice_name = base
+            suffix = 2
+            while spice_name in used_names:
+                spice_name = f"{base}_{suffix}"
+                suffix += 1
+            used_names.add(spice_name)
+        for node in net.nodes:
+            node_map[(node.component_ref, node.pin)] = spice_name
+
+    return node_map, notes
+
+
+def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
+    """Export ``doc``'s circuit as a SPICE3 / ngspice / LTspice netlist (``.cir``)."""
+    title = (doc.meta.name.strip() or "Untitled").replace("\r", " ").replace("\n", " ")
+    parts = _sorted_parts(doc)
+
+    net_pins: dict[str, set[str]] = {}
+    for net in doc.nets:
+        for node in net.nodes:
+            net_pins.setdefault(node.component_ref, set()).add(node.pin)
+
+    node_map, ground_notes = _build_spice_node_map(doc)
+
+    lines: list[str] = [
+        f"* {title} — Perfboard Studio {__version__}",
+        *ground_notes,
+    ]
+
+    diode_models: dict[str, str] = {}
+    bjt_models: dict[str, str] = {}
+    mos_models: dict[str, str] = {}
+    subckts: dict[str, list[str]] = {}
+
+    for part in parts:
+        fp = lookup(part.footprint_id)
+        pins = _pin_order(part, fp, net_pins)
+        if not pins:
+            lines.append(f"* {part.ref} ({part.footprint_id}): no pins")
+            continue
+
+        pin_names: dict[str, str] = {p: _resolved_pin_name(part, fp, p) for p in pins}
+
+        def _node_for(pin: str, ref: str = part.ref) -> str:
+            return node_map.get((ref, pin), f"NC_{_sanitize_spice_node(ref)}_{pin}")
+
+        kind = _spice_element_kind(part)
+        # Only emit primitive 2-pin/3-pin SPICE cards when the pin count matches; otherwise
+        # fall back to a subcircuit call (e.g. a resistor network or 4-pin bridge rectifier).
+        if kind in ("R", "C", "L") and len(pins) == 2:
+            ordered = list(pins)
+            if kind == "C" and fp is not None and fp.polarized:
+                pos = _find_pin_by_names(pins, pin_names, frozenset({"+", "POS", "ANODE"}))
+                neg = _find_pin_by_names(pins, pin_names, frozenset({"-", "NEG", "CATHODE"}))
+                if pos is not None and neg is not None and pos != neg:
+                    ordered = [pos, neg]
+            n1, n2 = _node_for(ordered[0]), _node_for(ordered[1])
+            val = spice_value(part.value, kind)
+            lines.append(f"{_spice_ref(part.ref, kind)} {n1} {n2} {val}")
+            continue
+
+        if kind == "D" and len(pins) == 2:
+            anode = _find_pin_by_names(pins, pin_names, frozenset({"A", "+", "ANODE"}))
+            cathode = _find_pin_by_names(pins, pin_names, frozenset({"K", "C", "-", "CATHODE"}))
+            if anode is not None and cathode is not None and anode != cathode:
+                ordered = [anode, cathode]
+            elif part.footprint_id.lower().startswith("led-") or part.symbol == "led":
+                # Perfboard Studio LEDs have pin 1 = anode, pin 2 = cathode.
+                ordered = [pins[0], pins[1]]
+            else:
+                # Standard axial diodes (d-do35, d-do41) have pin 1 = cathode, pin 2 = anode.
+                ordered = [pins[1], pins[0]]
+            model = _sanitize_spice_model(part.value, "D_DEFAULT")
+            diode_models.setdefault(model, "D")
+            lines.append(
+                f"{_spice_ref(part.ref, 'D')} {_node_for(ordered[0])} {_node_for(ordered[1])} {model}"
+            )
+            continue
+
+        if kind == "Q" and len(pins) == 3:
+            c_pin = _find_pin_by_names(pins, pin_names, frozenset({"C", "COLLECTOR"}))
+            b_pin = _find_pin_by_names(pins, pin_names, frozenset({"B", "BASE"}))
+            e_pin = _find_pin_by_names(pins, pin_names, frozenset({"E", "EMITTER"}))
+            if (
+                c_pin is not None
+                and b_pin is not None
+                and e_pin is not None
+                and len({c_pin, b_pin, e_pin}) == 3
+            ):
+                ordered = [c_pin, b_pin, e_pin]
+            else:
+                ordered = list(pins)
+            model = _sanitize_spice_model(part.value, "Q_DEFAULT")
+            bjt_type = "PNP" if part.symbol == "pnp" else "NPN"
+            bjt_models.setdefault(model, bjt_type)
+            nodes_str = " ".join(_node_for(p) for p in ordered)
+            lines.append(f"{_spice_ref(part.ref, 'Q')} {nodes_str} {model}")
+            continue
+
+        if kind == "M" and len(pins) in (3, 4):
+            d_pin = _find_pin_by_names(pins, pin_names, frozenset({"D", "DRAIN"}))
+            g_pin = _find_pin_by_names(pins, pin_names, frozenset({"G", "GATE"}))
+            s_pin = _find_pin_by_names(pins, pin_names, frozenset({"S", "SOURCE"}))
+            if (
+                d_pin is not None
+                and g_pin is not None
+                and s_pin is not None
+                and len({d_pin, g_pin, s_pin}) == 3
+            ):
+                b_node = _node_for(pins[3]) if len(pins) == 4 else _node_for(s_pin)
+                nodes_str = f"{_node_for(d_pin)} {_node_for(g_pin)} {_node_for(s_pin)} {b_node}"
+            else:
+                nodes = [_node_for(p) for p in pins]
+                if len(nodes) == 3:
+                    nodes.append(nodes[2])
+                nodes_str = " ".join(nodes)
+            model = _sanitize_spice_model(part.value, "M_DEFAULT")
+            mos_type = "PMOS" if part.symbol == "pmos" else "NMOS"
+            mos_models.setdefault(model, mos_type)
+            lines.append(f"{_spice_ref(part.ref, 'M')} {nodes_str} {model}")
+            continue
+
+        # Subcircuit fallback (ICs, regulators, connectors, switches, relays, modules, crystals).
+        subckt = _sanitize_spice_model(part.value or part.footprint_id, "SUBCKT")
+        pin_labels = [
+            f"{p}={pin_names[p]}" if pin_names.get(p) and pin_names[p] != p else p for p in pins
+        ]
+        subckts.setdefault(subckt, pin_labels)
+        nodes_str = " ".join(_node_for(p) for p in pins)
+        comment = f" ; {' '.join(pin_labels)}" if any("=" in lbl for lbl in pin_labels) else ""
+        lines.append(f"{_spice_ref(part.ref, 'X')} {nodes_str} {subckt}{comment}")
+
+    if diode_models or bjt_models or mos_models or subckts:
+        lines.append("*")
+        lines.append("* Model and subcircuit stubs (replace with .include <library> as needed):")
+        for model, mtype in sorted(diode_models.items()):
+            lines.append(f"* .model {model} {mtype}()")
+        for model, mtype in sorted(bjt_models.items()):
+            lines.append(f"* .model {model} {mtype}()")
+        for model, mtype in sorted(mos_models.items()):
+            lines.append(f"* .model {model} {mtype}()")
+        for subckt, pin_labels in sorted(subckts.items()):
+            seen_ports: set[str] = set()
+            ports: list[str] = []
+            for lbl in pin_labels:
+                base = _sanitize_spice_node(lbl.split("=", 1)[-1])
+                pname = base
+                n = 2
+                while pname in seen_ports:
+                    pname = f"{base}_{n}"
+                    n += 1
+                seen_ports.add(pname)
+                ports.append(pname)
+            lines.append(f"* .subckt {subckt} {' '.join(ports)}")
+            lines.append(f"* .ends {subckt}")
+
+    lines.append(".end")
+    return "\n".join(lines) + "\n"
+
+
+__all__ = [
+    "export_kicad_netlist",
+    "export_spice_netlist",
+    "kicad_footprint_name",
+    "spice_value",
+]

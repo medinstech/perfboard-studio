@@ -7315,6 +7315,21 @@ TURKISH: Mapping[str, str] = {
     "TO-92 lead layout: all three legs in one row, or middle leg one row back.": (
         "TO-92 bacak düzeni: üç bacak tek sırada veya orta bacak bir satır geride."
     ),
+    "&KiCad Netlist (.net)…": "&KiCad Netlisti (.net)…",
+    "SP&ICE Netlist (.cir)…": "SP&ICE Netlisti (.cir)…",
+    "Write the circuit as a KiCad Eeschema netlist (.net) with footprints, pin names and nets — ready to open in KiCad or re-import later.": (
+        "Devreyi kılıflar, bacak adları ve net'lerle birlikte KiCad Eeschema netlisti (.net) olarak yazar — KiCad'de açmaya veya yeniden içe aktarmaya hazır."
+    ),
+    "Write the circuit as a SPICE netlist (.cir) for ngspice or LTspice: ground mapped to node 0, R/C/L values normalised, and diode/transistor leads ordered by pin name.": (
+        "Devreyi ngspice veya LTspice için SPICE netlisti (.cir) olarak yazar: toprak düğüm 0'a eşlenir, R/C/L değerleri düzenlenir ve diyot/transistör bacakları pin adına göre sıralanır."
+    ),
+    "This document has no parts or nets to export yet.": (
+        "Bu belgede henüz dışa aktarılacak parça veya net yok."
+    ),
+    "Export KiCad Netlist": "KiCad Netlistini Dışa Aktar",
+    "Export SPICE Netlist": "SPICE Netlistini Dışa Aktar",
+    "KiCad netlist (*.net)": "KiCad netlisti (*.net)",
+    "SPICE netlist (*.cir *.sp *.net)": "SPICE netlisti (*.cir *.sp *.net)",
 }
 
 CATALOGUES: Mapping[str, Mapping[str, str]] = {"tr": TURKISH, "zh": CHINESE}

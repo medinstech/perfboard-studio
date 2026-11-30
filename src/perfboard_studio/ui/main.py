@@ -355,6 +355,7 @@ from perfboard_studio.model import (
     contacts_every_path_hole,
     has_component_side_copper,
 )
+from perfboard_studio.netlist_export import export_kicad_netlist, export_spice_netlist
 from perfboard_studio.occupancy import build_occupancy, conductors_touching
 from perfboard_studio.parsers.kicad import infer_net_class, parse_kicad_netlist
 from perfboard_studio.parsers.kicad_parts import (  # noqa: F401 - guess_footprint_id re-exported
@@ -6274,6 +6275,28 @@ class MainWindow(QMainWindow):
             )
         )
         act_step.triggered.connect(self.on_export_step)
+        export_menu.addSeparator()
+        act_kicad_net = self.act_export_kicad_netlist = export_menu.addAction(
+            t("&KiCad Netlist (.net)…")
+        )
+        act_kicad_net.setToolTip(
+            t(
+                "Write the circuit as a KiCad Eeschema netlist (.net) with footprints, "
+                "pin names and nets — ready to open in KiCad or re-import later."
+            )
+        )
+        act_kicad_net.triggered.connect(self.on_export_kicad_netlist)
+        act_spice_net = self.act_export_spice_netlist = export_menu.addAction(
+            t("SP&ICE Netlist (.cir)…")
+        )
+        act_spice_net.setToolTip(
+            t(
+                "Write the circuit as a SPICE netlist (.cir) for ngspice or LTspice: "
+                "ground mapped to node 0, R/C/L values normalised, and diode/transistor "
+                "leads ordered by pin name."
+            )
+        )
+        act_spice_net.triggered.connect(self.on_export_spice_netlist)
         file_menu.addSeparator()
         act_quit = file_menu.addAction(t("&Quit"))
         # Ctrl+Q rather than StandardKey.Quit: on Windows that standard key resolves to no
@@ -18957,6 +18980,76 @@ class MainWindow(QMainWindow):
         except OSError as err:
             QMessageBox.critical(
                 self, t("Export failed"), t("Could not write {path}: {reason}").format(path=out, reason=err)
+            )
+            return
+        self.statusBar().showMessage(t("Exported {path}").format(path=out), 8000)
+
+    def on_export_kicad_netlist(self) -> None:
+        """Write the whole circuit (all boards and unplaced schematic parts) as KiCad .net."""
+        doc = self.bus.system_document
+        if not circuit_parts(doc) and not doc.nets:
+            QMessageBox.information(
+                self,
+                t("Nothing to export"),
+                t("This document has no parts or nets to export yet."),
+            )
+            return
+        chosen = self._ask_where_to_export(
+            t("Export KiCad Netlist"),
+            f"{self._export_stem()}.net",
+            t("KiCad netlist (*.net)"),
+        )
+        if chosen is None:
+            return
+        out = chosen if chosen.suffix.lower() == ".net" else chosen.with_suffix(".net")
+        try:
+            out.write_text(
+                export_kicad_netlist(doc, self.lookup),
+                encoding="utf-8",
+                newline="\n",
+            )
+        except OSError as err:
+            QMessageBox.critical(
+                self,
+                t("Export failed"),
+                t("Could not write {path}: {reason}").format(path=out, reason=err),
+            )
+            return
+        self.statusBar().showMessage(t("Exported {path}").format(path=out), 8000)
+
+    def on_export_spice_netlist(self) -> None:
+        """Write the whole circuit (all boards and unplaced schematic parts) as SPICE .cir."""
+        doc = self.bus.system_document
+        if not circuit_parts(doc) and not doc.nets:
+            QMessageBox.information(
+                self,
+                t("Nothing to export"),
+                t("This document has no parts or nets to export yet."),
+            )
+            return
+        chosen = self._ask_where_to_export(
+            t("Export SPICE Netlist"),
+            f"{self._export_stem()}.cir",
+            t("SPICE netlist (*.cir *.sp *.net)"),
+        )
+        if chosen is None:
+            return
+        out = (
+            chosen
+            if chosen.suffix.lower() in (".cir", ".sp", ".net")
+            else chosen.with_suffix(".cir")
+        )
+        try:
+            out.write_text(
+                export_spice_netlist(doc, self.lookup),
+                encoding="utf-8",
+                newline="\n",
+            )
+        except OSError as err:
+            QMessageBox.critical(
+                self,
+                t("Export failed"),
+                t("Could not write {path}: {reason}").format(path=out, reason=err),
             )
             return
         self.statusBar().showMessage(t("Exported {path}").format(path=out), 8000)

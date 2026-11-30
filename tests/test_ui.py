@@ -13516,6 +13516,71 @@ def test_inspector_toggles_to92_leads_and_axial_standing_in_one_undo_step() -> N
         _close(window)
 
 
+def test_export_kicad_and_spice_netlist_menu_actions_write_valid_files(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """File > Export > KiCad Netlist (.net) and SPICE Netlist (.cir) write parseable files."""
+    from perfboard_studio.commands import (
+        ImportNetlistPayload,
+        PlaceComponentPayload,
+        create_empty_document,
+    )
+    from perfboard_studio.model import DocumentMeta, HoleCoord, Net, NetNode
+    from perfboard_studio.parsers.kicad import parse_kicad_netlist
+
+    doc = create_empty_document(DocumentMeta(name="Divider", created="", modified=""))
+    window = _window_on(doc)
+    try:
+        window.bus.dispatch(
+            "component.place",
+            PlaceComponentPayload(
+                ref="R1", footprint_id="r-axial-4", anchor=HoleCoord(2, 2), value="10k"
+            ),
+        )
+        window.bus.dispatch(
+            "component.place",
+            PlaceComponentPayload(
+                ref="R2", footprint_id="r-axial-4", anchor=HoleCoord(2, 4), value="10k"
+            ),
+        )
+        window.bus.dispatch(
+            "netlist.import",
+            ImportNetlistPayload(
+                nets=(
+                    Net(
+                        id="n-mid",
+                        name="MID",
+                        nodes=(NetNode("R1", "2"), NetNode("R2", "1")),
+                        net_class="signal",
+                    ),
+                    Net(
+                        id="n-gnd",
+                        name="GND",
+                        nodes=(NetNode("R2", "2"),),
+                        net_class="ground",
+                    ),
+                )
+            ),
+        )
+
+        kicad_out = tmp_path / "divider.net"
+        spice_out = tmp_path / "divider.cir"
+
+        monkeypatch.setattr(window, "_ask_where_to_export", lambda *_a, **_kw: kicad_out)
+        window.act_export_kicad_netlist.trigger()
+        parsed = parse_kicad_netlist(kicad_out.read_text(encoding="utf-8"))
+        assert {c.ref for c in parsed.components} == {"R1", "R2"}
+        assert {n.name for n in parsed.nets} == {"GND", "MID"}
+
+        monkeypatch.setattr(window, "_ask_where_to_export", lambda *_a, **_kw: spice_out)
+        window.act_export_spice_netlist.trigger()
+        cir = spice_out.read_text(encoding="utf-8")
+        assert "R2 MID 0 10k" in cir
+        assert cir.rstrip().endswith(".end")
+    finally:
+        _close(window)
+
+
 def test_right_clicking_a_conductor_offers_to_delete_it() -> None:
     """The menu used to offer the bare-board list over a trace, with no way to delete the
     trace from it."""

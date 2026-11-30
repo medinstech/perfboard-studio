@@ -3080,6 +3080,15 @@ CHINESE: Mapping[str, str] = {
     "Inline": "一字排开",
     "Staggered": "错位",
     "TO-92 lead layout: all three legs in one row, or middle leg one row back.": "TO-92 引脚排布：三只引脚排成一行，或中间引脚后移一行。",
+    "&KiCad Netlist (.net)…": "KiCad 网表(&K) (.net)…",
+    "SP&ICE Netlist (.cir)…": "SPICE 网表(&I) (.cir)…",
+    "Write the circuit as a KiCad Eeschema netlist (.net) with footprints, pin names and nets — ready to open in KiCad or re-import later.": "将电路导出为包含封装、引脚名称和网络的 KiCad Eeschema 网表（.net），可在 KiCad 中打开或稍后重新导入。",
+    "Write the circuit as a SPICE netlist (.cir) for ngspice or LTspice: ground mapped to node 0, R/C/L values normalised, and diode/transistor leads ordered by pin name.": "将电路导出为适用于 ngspice 或 LTspice 的 SPICE 网表（.cir）：地网络映射为节点 0，规范化 R/C/L 数值，并按引脚名称排列二极管和晶体管引脚。",
+    "This document has no parts or nets to export yet.": "当前文档中还没有可导出的元件或网络。",
+    "Export KiCad Netlist": "导出 KiCad 网表",
+    "Export SPICE Netlist": "导出 SPICE 网表",
+    "KiCad netlist (*.net)": "KiCad 网表 (*.net)",
+    "SPICE netlist (*.cir *.sp *.net)": "SPICE 网表 (*.cir *.sp *.net)",
 }
 
 __all__ = ['CHINESE']
