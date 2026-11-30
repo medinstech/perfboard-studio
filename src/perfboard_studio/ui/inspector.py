@@ -1420,6 +1420,7 @@ class _PartEditor(QWidget):
         self.older_problem = _Problem()
         package_column.addWidget(self.older_problem)
         form.addRow(t("Package"), package)
+        self._form = form
         self.pinout_card = _pinout_link()
         self.pinout_card.linkActivated.connect(lambda _href: self._on_pinout())
         form.addRow("", self.pinout_card)
@@ -1592,10 +1593,12 @@ class _PartEditor(QWidget):
             )
             self.change_part.setEnabled(not component.locked)
             self.locked_note.setVisible(component.locked)
-            self.pinout_card.setVisible(
+            has_pinout = (
                 self._inspector.hooks.pinout_card(component.footprint_id, component.value)
                 is not None
             )
+            self._form.setRowVisible(self.pinout_card, has_pinout)
+            self.pinout_card.setVisible(has_pinout)
             superseded = SUPERSEDED_FOOTPRINTS.get(component.footprint_id)
             self.older.setVisible(superseded is not None)
             self.use_current.setEnabled(not component.locked)
@@ -1824,6 +1827,7 @@ class _DesignPartEditor(QWidget):
         package_row.addWidget(self.package, 1)
         package_row.addWidget(self.change_part, 0, Qt.AlignmentFlag.AlignTop)
         form.addRow(t("Package"), package)
+        self._form = form
         self.pinout_card = _pinout_link()
         self.pinout_card.linkActivated.connect(lambda _href: self._on_pinout())
         form.addRow("", self.pinout_card)
