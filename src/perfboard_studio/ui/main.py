@@ -470,6 +470,7 @@ from .clipboard import block_from_json, block_to_json, paste_payload, paste_posi
 from .drawcheck import DrawCheck, DrawProblem
 from .emptystate import EmptyOverlay, EmptyState
 from .engine_text import finding_text, names_in, net_class_word, say, say_finding
+from .export_image import export_png
 from .export_pdf import export_pdf
 from .export_schematic import SchematicRenderError, svg_to_pdf, svg_to_png
 from .export_step import export_step
@@ -6292,6 +6293,14 @@ class MainWindow(QMainWindow):
             t("1:1 &PDF (component side + solder side)…")
         )
         act_pdf.triggered.connect(self.on_export_pdf)
+        act_board_png = export_menu.addAction(t("Board Ima&ge (PNG)…"))
+        act_board_png.setToolTip(
+            t(
+                "Write the side of the board in view as a PNG, drawn as the 2D view shows "
+                "it but whole and without the panels, selection or problem markers."
+            )
+        )
+        act_board_png.triggered.connect(self.on_export_board_png)
         act_png = export_menu.addAction(t("3D S&napshot…"))
         act_png.triggered.connect(self.on_export_3d_png)
         act_step = self.act_export_step = export_menu.addAction(t("3D &Model (STEP)…"))
@@ -19155,6 +19164,52 @@ class MainWindow(QMainWindow):
         its reference when the view shows them, since the sheet is what the board is
         checked against at the bench."""
         return print_scene(doc, self.lookup, side, show_values=self.act_values.isChecked())
+
+    def on_export_board_png(self) -> None:
+        """The side in view as a picture, with what View > Show on the Board shows.
+
+        A fresh scene rather than the live one, so the selection, the pointer's hover and
+        the DRC markers stay out of it. The name says the side, as the 1:1 sheets do, and
+        keeps clear of the 3D snapshot's ``<board>.png``.
+        """
+        side = self.side
+        face = "solder_side" if side == "bottom" else "component_side"
+        chosen = self._ask_where_to_export(
+            t("Export Board Image"), f"{self._export_stem()}_{face}.png", t("PNG image (*.png)")
+        )
+        if chosen is None:
+            return
+        out = chosen.with_suffix(".png")
+        live = self.scene
+        scene = BoardScene(
+            self.bus.document,
+            self.lookup,
+            side=side,
+            show_ratsnest=live.show_ratsnest,
+            show_rulers=live.show_rulers,
+            show_far_side=live.show_far_side,
+            show_pin_names=live.show_pin_names,
+            show_references=live.show_references,
+            show_values=live.show_values,
+            show_vias=live.show_vias,
+            show_net_names=live.show_net_names,
+            # Off, as in every picture made from a scene: the parts drawn beside the board
+            # are the window's place to keep them, not part of the board.
+            show_off_board=False,
+        )
+        if not live.show_board_notes:
+            scene.set_show_board_notes(False)
+        try:
+            export_png(scene, out)
+        except OSError:
+            QMessageBox.critical(
+                self,
+                t("Export failed"),
+                t("Could not write {path}. Is the folder writable?").format(path=out),
+            )
+            return
+        self.statusBar().showMessage(t("Exported {path}").format(path=out.name), 8000)
+        self._offer_to_open([out], title=t("Image written"), open_label=t("Open the Image"))
 
     def on_export_3d_png(self) -> None:
         suggested = f"{self.current_path.stem}.png" if self.current_path else "board_3d.png"

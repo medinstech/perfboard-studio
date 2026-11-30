@@ -2154,6 +2154,7 @@ def test_every_export_asks_where_and_suggests_what_it_used_to_write(tmp_path, mo
     monkeypatch.setattr(view3d, "offscreen_gl_available", lambda: True)
 
     window.on_export_pdf()
+    window.on_export_board_png()
     window.on_export_3d_png()
     window.on_export_guide()
     window.on_export_schematic()
@@ -2161,12 +2162,46 @@ def test_every_export_asks_where_and_suggests_what_it_used_to_write(tmp_path, mo
 
     assert [name for name, _filter in asked] == [
         "board_component_side.pdf",
+        "board_component_side.png",
         "board.png",
         "board_guide.html",
         "board_schematic.pdf",
         "board.step",
     ]
     assert list(tmp_path.iterdir()) == [], "a cancelled export wrote something"
+    _close(window)
+
+
+def test_the_board_image_is_the_side_in_view_with_what_the_view_shows(tmp_path, monkeypatch) -> None:
+    """The 2D view without the window: the side in view, named for it, drawn whole at
+    twelve pixels a millimetre, and leaving out what View > Show on the Board turns off."""
+    from PySide6.QtGui import QImage
+
+    from perfboard_studio.ui import main as main_module
+
+    window = _window_on(_golden_document("ne555"))
+    monkeypatch.setattr(main_module.MainWindow, "_offer_to_open", lambda self, written, **kwargs: None)
+    monkeypatch.setattr(
+        main_module.MainWindow,
+        "_ask_where_to_export",
+        lambda self, title, suggested, file_filter: tmp_path / suggested,
+    )
+
+    window.on_export_board_png()
+    window.act_rulers.setChecked(False)
+    window.on_flip_board()
+    window.on_export_board_png()
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "board_component_side.png",
+        "board_solder_side.png",
+    ]
+    top = QImage(str(tmp_path / "board_component_side.png"))
+    bottom = QImage(str(tmp_path / "board_solder_side.png"))
+    rect = window.scene.sceneRect()
+    assert (bottom.width(), bottom.height()) == (round(rect.width() * 12), round(rect.height() * 12))
+    # Without the ruler the scene keeps no room for it, so the picture is smaller.
+    assert bottom.width() < top.width() and bottom.height() < top.height()
     _close(window)
 
 
