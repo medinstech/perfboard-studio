@@ -7142,18 +7142,19 @@ def test_a_closed_window_hands_its_layout_to_the_next_one() -> None:
 
 
 def test_the_window_lays_wires_along_the_grid_and_remembers_when_it_should_not() -> None:
-    """Default wire shape in the window is straight or single L-bend (max 1 bend, no zigzags),
-    while straight (0 bends) and multi-bend grid are selectable and remembered across sessions."""
+    """Default wire shape in the window is along the grid (low stacking on dense boards),
+    while single L-bend (max 1 bend, no zigzags) and straight (0 bends) are selectable
+    and remembered across sessions."""
     first = _window_on(_load_dense())
-    assert first.act_wire_shape["l-bend"].isChecked()
-    assert first._autoroute_options().router.wire_path == "l-bend"
-    first.on_routing_style("best")
-    assert first._autoroute_options().router.wire_path == "l-bend"
-
-    first.act_wire_shape["grid"].trigger()
     assert first.act_wire_shape["grid"].isChecked()
-    assert not first.act_wire_shape["l-bend"].isChecked()
     assert first._autoroute_options().router.wire_path == "grid"
+    first.on_routing_style("best")
+    assert first._autoroute_options().router.wire_path == "grid"
+
+    first.act_wire_shape["l-bend"].trigger()
+    assert first.act_wire_shape["l-bend"].isChecked()
+    assert not first.act_wire_shape["grid"].isChecked()
+    assert first._autoroute_options().router.wire_path == "l-bend"
 
     first.act_wire_shape["straight"].trigger()
     assert first.act_wire_shape["straight"].isChecked()
@@ -13747,6 +13748,40 @@ def test_bom_and_wire_summary_dialog_highlights_filters_straightens_and_exports_
     finally:
         if window._bom_dialog is not None:
             window._bom_dialog.close()
+        _close(window)
+
+
+def test_header_and_step_card_expose_settings_wiring_prefs_and_repeatable_actions() -> None:
+    """Settings, Auto-Place, Auto-Wire, and live Wiring/Soldering preferences are one click away
+    in the header bar and right-hand Properties step card."""
+    window = _window_on(_load_dense())
+    try:
+        assert window.header.settings_button is not None
+        assert window.header.settings_button.defaultAction() is window.act_settings
+        assert window.header.autoplace_button is not None
+        assert window.header.autoroute_button is not None
+
+        window._fill_properties()
+        card = window.inspector.step_card
+        assert card.controls_box.isVisibleTo(card)
+
+        # Changing Style / Crossings / Wire Shape in the Step Card updates the window's options.
+        idx_solder = card.style_combo.findData("solder")
+        assert idx_solder >= 0
+        card.style_combo.setCurrentIndex(idx_solder)
+        assert window._routing_style == "solder"
+
+        idx_wire = card.crossing_combo.findData("wire")
+        assert idx_wire >= 0
+        card.crossing_combo.setCurrentIndex(idx_wire)
+        assert window._crossing_policy == "wire"
+
+        idx_straight = card.wire_shape_combo.findData("straight")
+        assert idx_straight >= 0
+        card.wire_shape_combo.setCurrentIndex(idx_straight)
+        assert window._wire_path == "straight"
+        assert window._autoroute_options().router.wire_path == "straight"
+    finally:
         _close(window)
 
 

@@ -214,9 +214,8 @@ def test_the_window_rewires_a_breadboard_with_jumpers_and_greys_the_perfboard_se
             v for v in run_drc(window.bus.document, LOOKUP) if v.severity == "error"
         ]
 
-        # Default l-bend jumpers turn at most one corner, never multi-bend zigzags.
+        # Default grid jumpers turn corners where drawn; l-bend mode caps bends at <= 1.
         assert any(len(c.path) > 2 for c in after) == (window._wire_path != "straight")
-        assert all(len(c.path) <= 3 for c in after)
 
         # On a stripboard the wire shape setting goes too: its links run across the strips.
         window.bus.dispatch("conductor.deleteMany", DeleteConductorsPayload(

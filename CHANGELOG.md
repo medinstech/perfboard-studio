@@ -22,6 +22,14 @@ closed without a bump.
 
 ### Added
 
+- **Always-visible Settings, repeatable Auto-Place / Auto-Wire, and live Wiring Preferences.**
+  Added a permanent **Settings** (`⚙`) button plus repeatable **Auto-Place** and **Auto-Wire**
+  buttons to the top header bar, and a live **Layout and Wiring** section to the right-hand
+  Properties panel with one-click *Style*, *Crossings*, *Wire shape*, *Wire on both faces*,
+  *Auto-Place*, *Auto-Wire / Redo Wiring*, *BOM and Wires…*, and *Settings…* controls.
+- **Lower, smoother 3D wire stacking.** Reduced excess 3D wire arc headroom (`STACK_STEP_MM`
+  1.95 → 1.61 mm while preserving full tube clearance) and scaled end-bend radii with lift
+  height so elevated wires sweep smoothly instead of forming tall square towers.
 - **Interactive BOM & Wire Summary dialog (*View ▸ BOM and Wire Summary…*).** Modeless
   two-tab viewer showing grouped BOM lines and every wire's net, type, endpoints, cut length,
   gauge, colour swatch, and bend count (`Straight`, `1 bend (L)`, `2+ (Zigzag)`). Clicking a
@@ -34,10 +42,11 @@ closed without a bump.
   direct path would cross another net's copper are automatically upgraded to insulated wire
   so straightening never introduces a short.
 - **Wire Shape option (*Straight*, *Single L-bend*, *Multi-bend grid*).** *Wiring ▸ Wire Shape*
-  (and *Settings* / MCP `wires="l-bend"`) now offers three wire shapes: *Straight (no bends)*
-  for pre-cut jumpers or point-to-point flexible hookup wire, *Straight or single L-bend
-  (max 1 bend)* — the new window default, preventing multi-bend zigzags for stiff solid-core
-  wire — and *Along the grid (multi-bend)*. Applies to perfboard and breadboard jumpers alike.
+  (and *Settings* / Properties / MCP `wires="l-bend"`) now offers three wire shapes:
+  *Straight (no bends)* for pre-cut jumpers or point-to-point flexible hookup wire, *Straight
+  or single L-bend (max 1 bend)* for stiff solid-core wire without multi-bend zigzags, and
+  *Along the grid (multi-bend)* (default, keeping stacking low on dense boards). Applies to
+  perfboard and breadboard jumpers alike.
 - **KiCad (`.net`) and SPICE (`.cir`) netlist export.** *File ▸ Export* now writes the
   whole circuit (all boards plus unplaced schematic parts) either as a KiCad Eeschema
   S-expression netlist with standard through-hole footprints and pin functions (round-tripping

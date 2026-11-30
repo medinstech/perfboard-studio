@@ -1141,10 +1141,10 @@ WIRE_LIFT_MM = 0.38
 #: length up to a limit, and a top jumper -- which goes OVER parts -- more so. The limits
 #: are in ``STACK_STEP_MM``: two wires crossing differ by that much at worst and still clear
 #: each other, which is what ``test_no_two_conductors_are_drawn_in_the_same_place`` holds.
-WIRE_ARC = 0.03
-WIRE_ARC_MAX_MM = 0.35
-JUMPER_ARC = 0.05
-JUMPER_ARC_MAX_MM = 0.7
+WIRE_ARC = 0.02
+WIRE_ARC_MAX_MM = 0.18
+JUMPER_ARC = 0.035
+JUMPER_ARC_MAX_MM = 0.36
 
 #: 24 AWG tinned wire for a bare link, and the PVC jacket of a hookup wire on the board
 #: (the cables between boards keep ``INSULATED_RADIUS_MM``, a thicker jacket).
@@ -7260,14 +7260,15 @@ def _conductor_centreline(
         return flat
 
     # Straight down out of each hole to the height the wire runs at, round the corner at
-    # the top (tight: over pliers) and along the path (wide: over a finger).
+    # the top (gentle arch when lifted high, tight over pliers when low) and along the path.
     first, last = flat[0], flat[-1]
     waypoints = [
         (first[0], first[1], joint_z),
         *flat,
         (last[0], last[1], joint_z),
     ]
-    radii = [0.0, WIRE_BEND_END_MM, *([WIRE_BEND_MID_MM] * (len(flat) - 2)), WIRE_BEND_END_MM, 0.0]
+    end_bend = min(3.2, max(WIRE_BEND_END_MM, abs(run_z - joint_z) * 0.45))
+    radii = [0.0, end_bend, *([WIRE_BEND_MID_MM] * (len(flat) - 2)), end_bend, 0.0]
     line = _densify(_rounded(waypoints, radii), WIRE_SAMPLE_MM)
     return _bowed(cond, line)
 

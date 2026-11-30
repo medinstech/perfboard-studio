@@ -351,8 +351,8 @@ TURKISH: Mapping[str, str] = {
     "One straight run from pad to pad with zero bends — best for pre-cut straight jumpers or flexible hookup wire pulled point to point.": (
         "Lehim noktasından diğerine sıfır kıvrımlı tek düz tel — hazır düz jumper'lar veya uçtan uca çekilen esnek kablolar için en uygunu."
     ),
-    "Straight along a row or column, or at most one 90° L-bend — never produces multi-bend zigzags. Ideal for stiff solid-core wire. The default.": (
-        "Satır veya sütun boyunca düz ya da en fazla tek bir 90° L-kıvrımı — asla çok kıvrımlı zikzak üretmez. Sert tek damarlı tel için idealdir. Varsayılan."
+    "Straight along a row or column, or at most one 90° L-bend — never produces multi-bend zigzags. Ideal for stiff solid-core wire.": (
+        "Satır veya sütun boyunca düz ya da en fazla tek bir 90° L-kıvrımı — asla çok kıvrımlı zikzak üretmez. Sert tek damarlı tel için idealdir."
     ),
     "Route wires square to the grid with two or more bends when needed to step around pads and components — best for flexible wire.": (
         "Gerektiğinde pad'lerin ve parçaların etrafından dolanmak için ızgaraya dik iki veya daha fazla kıvrımla tel çeker — esnek kablo için en uygunu."
@@ -7392,6 +7392,44 @@ TURKISH: Mapping[str, str] = {
     "Export BOM CSV": "BOM CSV Dışa Aktar",
     "Export Wire Cut List CSV": "Tel Kesim Listesi CSV Dışa Aktar",
     "CSV file (*.csv)": "CSV dosyası (*.csv)",
+    "Layout and Wiring": "Yerleşim ve Kablolama",
+    "Auto-Place": "Otomatik Yerleştir",
+    "Auto-Wire": "Otomatik Kablola",
+    "Place unplaced parts or rearrange parts on the board (can be run repeatedly).": (
+        "Yerleştirilmemiş parçaları karta koyar veya mevcut parçaları yeniden düzenler (tekrar tekrar çalıştırılabilir)."
+    ),
+    "Wire missing connections, or redo all wiring with the preferences below.": (
+        "Eksik bağlantıları kablolar veya aşağıdaki tercihlerle tüm kablolamayı baştan yapar."
+    ),
+    "Style": "Tarz",
+    "Which kind of connection Auto-wire prefers first.": (
+        "Otomatik kablolamanın önce hangi bağlantı türünü tercih edeceği."
+    ),
+    "Crossings": "Kesişmeler",
+    "What a solder trace does when it must cross another net.": (
+        "Bir lehim yolunun başka bir net'i kesmesi gerektiğinde ne yapacağı."
+    ),
+    "Straight (0 bends), single L-bend (max 1 bend, no zigzags), or multi-bend grid.": (
+        "Düz (0 kıvrım), tek L-kıvrımı (en fazla 1 kıvrım, zikzaksız) veya çok kıvrımlı ızgara."
+    ),
+    "Wire on both faces": "İki yüzde kablola",
+    "Allow Auto-wire to route on the component side on double-sided boards.": (
+        "Çift yüzlü kartlarda otomatik kablolamanın parça yüzünde de yol çekmesine izin verir."
+    ),
+    "BOM and Wires…": "BOM ve Teller…",
+    "Open the interactive Bill of Materials and Wire Cut List.": (
+        "İnteraktif Malzeme Listesi ve Tel Kesim Listesi penceresini açar."
+    ),
+    "Settings…": "Ayarlar…",
+    "Open all application preferences (Ctrl+,).": (
+        "Tüm uygulama ayarlarını açar (Ctrl+,)."
+    ),
+    "Auto-place or rearrange parts on the board (can be run repeatedly).": (
+        "Parçaları karta otomatik yerleştirir veya yeniden düzenler (tekrar tekrar çalıştırılabilir)."
+    ),
+    "Auto-wire missing connections, or redo all wiring with current preferences (can be run repeatedly).": (
+        "Eksik bağlantıları kablolar veya geçerli tercihlerle tüm kablolamayı yeniden yapar (tekrar tekrar çalıştırılabilir)."
+    ),
 }
 
 CATALOGUES: Mapping[str, Mapping[str, str]] = {"tr": TURKISH, "zh": CHINESE}

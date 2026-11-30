@@ -92,6 +92,9 @@ class HeaderBar(QWidget):
         redo: QAction,
         save: QAction,
         search: QAction,
+        settings: QAction | None = None,
+        autoplace: QAction | None = None,
+        autoroute: QAction | None = None,
         quick: Sequence[QuickAction] = (),
         themes: Mapping[str, QAction] | None = None,
         leading: Sequence[QAction] = (),
@@ -268,10 +271,25 @@ class HeaderBar(QWidget):
         self._show_theme()
         layout.addWidget(self.theme_button)
 
+        self.autoplace_button: QToolButton | None = None
+        if autoplace is not None:
+            self.autoplace_button = self._action_button(autoplace, "autoplace")
+            self.autoplace_button.setObjectName("headerAutoplace")
+            layout.addWidget(self.autoplace_button)
+        self.autoroute_button: QToolButton | None = None
+        if autoroute is not None:
+            self.autoroute_button = self._action_button(autoroute, "autoroute")
+            self.autoroute_button.setObjectName("headerAutoroute")
+            layout.addWidget(self.autoroute_button)
         self.undo_button = self._action_button(undo, "undo")
         self.redo_button = self._action_button(redo, "redo")
         layout.addWidget(self.undo_button)
         layout.addWidget(self.redo_button)
+        self.settings_button: QToolButton | None = None
+        if settings is not None:
+            self.settings_button = self._action_button(settings, "settings")
+            self.settings_button.setObjectName("headerSettings")
+            layout.addWidget(self.settings_button)
         layout.addSpacing(4)
         layout.addWidget(steps.next_button)
 
@@ -284,8 +302,10 @@ class HeaderBar(QWidget):
         for button in (
             self.menu_button,
             self.home_button,
+            *(b for b in (self.autoplace_button, self.autoroute_button) if b is not None),
             self.undo_button,
             self.redo_button,
+            *(b for b in (self.settings_button,) if b is not None),
             *self.quick_buttons,
             self.theme_button,
         ):
@@ -371,7 +391,9 @@ class HeaderBar(QWidget):
         left = margins.left() + span_of(
             [self.menu_button, self.app_icon, self.app_name]
         ) + 8  # the two spacings either side of the icon
-        right = margins.right() + span_of([*self.quick_buttons, self.theme_button])
+        right = margins.right() + span_of(
+            [*self.quick_buttons, self.theme_button, *(b for b in (self.settings_button,) if b is not None)]
+        )
         search = self.search.sizeHint().width() + 2 * spacing
         return search + 2 * max(left, right) <= self.width()
 
@@ -401,7 +423,11 @@ class HeaderBar(QWidget):
         wanted = (self.width() - search_width) // 2 - spacing - gap_left
         right_side = sum(
             widget.sizeHint().width() + spacing
-            for widget in (*self.quick_buttons, self.theme_button)
+            for widget in (
+                *self.quick_buttons,
+                self.theme_button,
+                *(b for b in (self.settings_button,) if b is not None),
+            )
             if not widget.isHidden()
         ) + layout.contentsMargins().right()
         room = self.width() - gap_left - search_width - right_side - 2 * spacing
@@ -488,8 +514,16 @@ class HeaderBar(QWidget):
         Home used to take the whole header away, and with it every menu: Check for Updates
         could only be reached by opening an example first (the release-candidate sitting)."""
         self._on_home = on
-        for widget in (self.home_button, self.crumb, self.title, self.steps,
-                       self.undo_button, self.redo_button, self.steps.next_button):
+        for widget in (
+            self.home_button,
+            self.crumb,
+            self.title,
+            self.steps,
+            *(b for b in (self.autoplace_button, self.autoroute_button) if b is not None),
+            self.undo_button,
+            self.redo_button,
+            self.steps.next_button,
+        ):
             widget.setVisible(not on)
         self.gap.setVisible(on)
         self.gap_right.setVisible(on)

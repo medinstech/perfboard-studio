@@ -484,6 +484,7 @@ from .inspector import (
     InspectorActions,
     InspectorHooks,
     StepNote,
+    WiringPrefs,
 )
 from .numberbox import NumberBox
 from .palette import ALSO as PALETTE_ALSO
@@ -3310,10 +3311,10 @@ class MainWindow(QMainWindow):
         #: StylePreference for the extra "best" value that measures rather than assumes.
         self._routing_style: StylePreference = "balanced"
         #: Whether the router lays its wires along the grid (router.WirePath). On here and
-        #: Default wire shape in the window: straight or single L-bend (at most one 90-degree
-        #: corner, never multi-bend zigzags — matches stiff solid-core wire). Users can switch
-        #: to completely straight (0 bends) or multi-bend grid in Wiring > Wire Shape.
-        self._wire_path: WirePath = "l-bend"
+        #: Default wire shape in the window: along the grid (keeps stacking low on dense
+        #: boards); Straight (0 bends) and Single L-bend (max 1 bend, no zigzags for stiff
+        #: wire) are one click away in Properties and Wiring > Wire Shape.
+        self._wire_path: WirePath = "grid"
         self._bom_dialog: BomSummaryDialog | None = None
         #: Wire on Both Faces (router.RouterFaces "both"): every net may lay copper on the
         #: component side. Off by default, which is the engine's default and every golden
@@ -3835,6 +3836,19 @@ class MainWindow(QMainWindow):
         # Its key closes it again: a palette is put away the way it was called.
         self.act_palette.triggered.connect(lambda _checked=False: self.command_palette.toggle())
         self.addAction(self.act_palette)
+        self.act_quick_autoplace = QAction(t("Auto-Place"), self)
+        self.act_quick_autoplace.setToolTip(
+            t("Auto-place or rearrange parts on the board (can be run repeatedly).")
+        )
+        self.act_quick_autoplace.triggered.connect(self.on_quick_autoplace)
+        self.act_quick_autoroute = QAction(t("Auto-Wire"), self)
+        self.act_quick_autoroute.setToolTip(
+            t(
+                "Auto-wire missing connections, or redo all wiring with current preferences "
+                "(can be run repeatedly)."
+            )
+        )
+        self.act_quick_autoroute.triggered.connect(self.on_quick_autowire)
         self.header = HeaderBar(
             self.workflow_bar,
             self._top_menus,
@@ -3842,6 +3856,9 @@ class MainWindow(QMainWindow):
             redo=self.act_redo,
             save=self.act_save,
             search=self.act_palette,
+            settings=self.act_settings,
+            autoplace=self.act_quick_autoplace,
+            autoroute=self.act_quick_autoroute,
             # Home's own doors, said again at the header's right while Home is up: each
             # goes through Home's signal, so it does exactly what the sidebar's does.
             quick=(
@@ -4311,6 +4328,7 @@ class MainWindow(QMainWindow):
                     ),
                     # Ready: what is worth a look is offered, folded, not listed first.
                     notes_optional=key == "build",
+                    wiring_prefs=self._current_wiring_prefs(),
                 )
             )
 
@@ -6787,7 +6805,7 @@ class MainWindow(QMainWindow):
                 t("Straight or single &L-bend (max 1 bend)"),
                 t(
                     "Straight along a row or column, or at most one 90° L-bend — never "
-                    "produces multi-bend zigzags. Ideal for stiff solid-core wire. The default."
+                    "produces multi-bend zigzags. Ideal for stiff solid-core wire."
                 ),
             ),
             (
@@ -11475,6 +11493,14 @@ class MainWindow(QMainWindow):
                 show_pinout=lambda card: self.show_pinout(card),
                 try_every_style=lambda: self.on_try_every_style(),
                 shows_steps=True,
+                quick_autoplace=lambda: self.on_quick_autoplace(),
+                quick_autowire=lambda: self.on_quick_autowire(),
+                open_settings=lambda: self.on_settings(),
+                open_bom_summary=lambda: self.on_bom_summary(),
+                set_routing_style=lambda style: self.on_routing_style(style),
+                set_crossing_policy=lambda policy: self.on_crossing_policy(policy),
+                set_wire_path=lambda shape: self._set_wire_path_str(shape),
+                set_both_faces=lambda on: self.act_both_faces.setChecked(on),
             ),
             InspectorActions(
                 route_selected=self.act_route_selected,
@@ -14771,6 +14797,7 @@ class MainWindow(QMainWindow):
             f" — {t("applies the next time you auto-wire")}",
             8000,
         )
+        self._refresh_workflow()
 
     def on_wire_path(self, shape: WirePath) -> None:
         """Choose how auto-wire shapes wires (straight, max 1 L-bend, or multi-bend grid)."""
@@ -14782,6 +14809,62 @@ class MainWindow(QMainWindow):
             f"{t('Wire shape')}: {label} — {t('applies the next time you auto-wire')}",
             8000,
         )
+        self._refresh_workflow()
+
+    def _set_wire_path_str(self, shape: str) -> None:
+        if shape == "straight":
+            self.on_wire_path("straight")
+        elif shape == "l-bend":
+            self.on_wire_path("l-bend")
+        elif shape == "grid":
+            self.on_wire_path("grid")
+
+    def _current_wiring_prefs(self) -> WiringPrefs:
+        """Snapshot of live wiring/soldering preferences and repeatable action states."""
+        doc = self.bus.document
+        joined = board_joins_holes(doc.board)
+        jumpers = has_breadboard_pattern(doc.board)
+        two_faced = has_component_side_copper(doc.board)
+        has_parts = bool(doc.components or doc.parts)
+        has_nets = bool(doc.nets)
+        has_wiring = bool(doc.conductors)
+        if hasattr(self, "act_quick_autoplace"):
+            self.act_quick_autoplace.setEnabled(has_parts)
+        if hasattr(self, "act_quick_autoroute"):
+            self.act_quick_autoroute.setEnabled(has_parts and has_nets)
+        return WiringPrefs(
+            style=self._routing_style,
+            styles=tuple((k, _plain(a.text())) for k, a in self.act_style.items()),
+            crossing=self._crossing_policy,
+            crossings=tuple((k, _plain(a.text())) for k, a in self.act_crossing.items()),
+            wire_path=self._wire_path,
+            wire_paths=tuple((k, _plain(a.text())) for k, a in self.act_wire_shape.items()),
+            both_faces=self._both_faces,
+            style_enabled=not joined,
+            wire_path_enabled=not joined or jumpers,
+            both_faces_enabled=two_faced,
+            can_autoplace=has_parts,
+            can_autowire=has_parts and has_nets,
+            has_wiring=has_wiring,
+        )
+
+    def on_quick_autoplace(self) -> None:
+        """Repeatable one-click Auto-Place: place unplaced parts, or rearrange placed ones."""
+        doc = self.bus.document
+        if doc.parts:
+            self.act_sch_place.trigger()
+        elif doc.components:
+            self.on_autoplace()
+
+    def on_quick_autowire(self) -> None:
+        """Repeatable one-click Auto-Wire: wire missing links, or redo all wiring immediately."""
+        doc = self.bus.document
+        if not doc.nets:
+            return
+        if not doc.conductors or summarize(self._last_ratsnest).links > 0:
+            self.on_autoroute_all()
+        else:
+            self.on_reroute(None, asked=True)
 
     def on_straighten_wires(self, conductor_ids: Sequence[str] | None = None) -> int:
         """Straighten bent wires on the current board in one undo step. Returns count straightened."""
@@ -14869,6 +14952,7 @@ class MainWindow(QMainWindow):
             f"{t('on') if checked else t('off')} — {t("applies the next time you auto-wire")}",
             8000,
         )
+        self._refresh_workflow()
 
     def _autoroute_options(self, style: str | None = None) -> AutorouteOptions:
         """Options for a single planned route, in ``style`` when one is named (one net's

@@ -195,6 +195,15 @@ class InspectorHooks:
     #: selected is then the step, and the board's editor waits for Board Settings. Left out,
     #: nothing selected is the board, as it always was.
     shows_steps: bool = False
+    #: Quick repeatable actions and live wiring preferences shown right on the Step Card.
+    quick_autoplace: Callable[[], object] = lambda: None
+    quick_autowire: Callable[[], object] = lambda: None
+    open_settings: Callable[[], object] = lambda: None
+    open_bom_summary: Callable[[], object] = lambda: None
+    set_routing_style: Callable[[str], object] = lambda _style: None
+    set_crossing_policy: Callable[[str], object] = lambda _policy: None
+    set_wire_path: Callable[[str], object] = lambda _path: None
+    set_both_faces: Callable[[bool], object] = lambda _on: None
 
 
 def _pinout_link() -> QLabel:
@@ -205,6 +214,25 @@ def _pinout_link() -> QLabel:
     link.setToolTip(t("Every pin of this part where its pad is, with what it can do."))
     link.hide()
     return link
+
+
+@dataclass(frozen=True, slots=True)
+class WiringPrefs:
+    """Live soldering/wiring preferences and repeatable quick-action states for ``_StepCard``."""
+
+    style: str
+    styles: tuple[tuple[str, str], ...]
+    crossing: str
+    crossings: tuple[tuple[str, str], ...]
+    wire_path: str
+    wire_paths: tuple[tuple[str, str], ...]
+    both_faces: bool
+    style_enabled: bool = True
+    wire_path_enabled: bool = True
+    both_faces_enabled: bool = False
+    can_autoplace: bool = True
+    can_autowire: bool = True
+    has_wiring: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -231,6 +259,8 @@ class StepNote:
     #: The board is ready to build: the counts and the offer are folded under a "Worth a
     #: look" link rather than listed, so the card leads with ready and the rest is optional.
     notes_optional: bool = False
+    #: Live wiring & layout preferences + repeatable Auto-Place / Auto-Wire buttons.
+    wiring_prefs: WiringPrefs | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -485,6 +515,80 @@ class _StepCard(QWidget):
         layout.addWidget(self.next, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.board_settings, 0, Qt.AlignmentFlag.AlignLeft)
 
+        # Quick repeatable layout/wiring actions and live preferences right in Properties,
+        # so builders never have to hunt through menus to tweak style/shape and re-run.
+        self._loading_prefs = False
+        self.controls_box = QWidget()
+        controls_layout = QVBoxLayout(self.controls_box)
+        controls_layout.setContentsMargins(0, theme.SPACE["sm"], 0, 0)
+        controls_layout.setSpacing(theme.SPACE["sm"])
+
+        self.controls_heading = QLabel(theme.heading(t("Layout and Wiring")))
+        self.controls_heading.setTextFormat(Qt.TextFormat.RichText)
+        controls_layout.addWidget(self.controls_heading)
+
+        run_row = QHBoxLayout()
+        run_row.setContentsMargins(0, 0, 0, 0)
+        run_row.setSpacing(theme.SPACE["xs"])
+        self.autoplace_btn = QPushButton(t("Auto-Place"))
+        self.autoplace_btn.setToolTip(
+            t("Place unplaced parts or rearrange parts on the board (can be run repeatedly).")
+        )
+        self.autoplace_btn.clicked.connect(lambda: inspector.hooks.quick_autoplace())
+        self.autowire_btn = QPushButton(t("Auto-Wire"))
+        self.autowire_btn.setToolTip(
+            t("Wire missing connections, or redo all wiring with the preferences below.")
+        )
+        self.autowire_btn.clicked.connect(lambda: inspector.hooks.quick_autowire())
+        run_row.addWidget(self.autoplace_btn, 1)
+        run_row.addWidget(self.autowire_btn, 1)
+        controls_layout.addLayout(run_row)
+
+        prefs_form = _form()
+        self.style_combo = QComboBox()
+        _narrow(self.style_combo)
+        self.style_combo.setToolTip(t("Which kind of connection Auto-wire prefers first."))
+        self.style_combo.currentIndexChanged.connect(self._on_style_changed)
+        prefs_form.addRow(t("Style"), self.style_combo)
+
+        self.crossing_combo = QComboBox()
+        _narrow(self.crossing_combo)
+        self.crossing_combo.setToolTip(t("What a solder trace does when it must cross another net."))
+        self.crossing_combo.currentIndexChanged.connect(self._on_crossing_changed)
+        prefs_form.addRow(t("Crossings"), self.crossing_combo)
+
+        self.wire_shape_combo = QComboBox()
+        _narrow(self.wire_shape_combo)
+        self.wire_shape_combo.setToolTip(
+            t("Straight (0 bends), single L-bend (max 1 bend, no zigzags), or multi-bend grid.")
+        )
+        self.wire_shape_combo.currentIndexChanged.connect(self._on_wire_shape_changed)
+        prefs_form.addRow(t("Wire shape"), self.wire_shape_combo)
+
+        self.both_faces_check = QCheckBox(t("Wire on both faces"))
+        self.both_faces_check.setToolTip(
+            t("Allow Auto-wire to route on the component side on double-sided boards.")
+        )
+        self.both_faces_check.toggled.connect(self._on_both_faces_toggled)
+        prefs_form.addRow("", self.both_faces_check)
+        controls_layout.addLayout(prefs_form)
+
+        tools_row = QHBoxLayout()
+        tools_row.setContentsMargins(0, 0, 0, 0)
+        tools_row.setSpacing(theme.SPACE["xs"])
+        self.bom_btn = QPushButton(t("BOM and Wires…"))
+        self.bom_btn.setToolTip(t("Open the interactive Bill of Materials and Wire Cut List."))
+        self.bom_btn.clicked.connect(lambda: inspector.hooks.open_bom_summary())
+        self.settings_btn = QPushButton(t("Settings…"))
+        self.settings_btn.setToolTip(t("Open all application preferences (Ctrl+,)."))
+        self.settings_btn.clicked.connect(lambda: inspector.hooks.open_settings())
+        tools_row.addWidget(self.bom_btn, 1)
+        tools_row.addWidget(self.settings_btn, 1)
+        controls_layout.addLayout(tools_row)
+
+        self.controls_box.hide()
+        layout.addWidget(self.controls_box)
+
     def load(self, note: StepNote) -> None:
         self.step.setText(t("Step {number} of 6").format(number=note.number))
         # A step's name is the interface's own word, never something typed.
@@ -539,6 +643,66 @@ class _StepCard(QWidget):
             self.wiring_links.setVisible(self._has_links)
         else:
             self._show_notes()
+        self._load_wiring_prefs(note.wiring_prefs)
+
+    def _load_wiring_prefs(self, prefs: WiringPrefs | None) -> None:
+        self.controls_box.setVisible(prefs is not None)
+        if prefs is None:
+            return
+        self._loading_prefs = True
+        try:
+            self._fill_combo(self.style_combo, prefs.styles, prefs.style)
+            self.style_combo.setEnabled(prefs.style_enabled)
+            self._fill_combo(self.crossing_combo, prefs.crossings, prefs.crossing)
+            self.crossing_combo.setEnabled(prefs.style_enabled)
+            self._fill_combo(self.wire_shape_combo, prefs.wire_paths, prefs.wire_path)
+            self.wire_shape_combo.setEnabled(prefs.wire_path_enabled)
+            self.both_faces_check.setChecked(prefs.both_faces)
+            self.both_faces_check.setEnabled(prefs.both_faces_enabled)
+            self.autoplace_btn.setEnabled(prefs.can_autoplace)
+            self.autowire_btn.setEnabled(prefs.can_autowire)
+            self.autowire_btn.setText(t("Redo Wiring") if prefs.has_wiring else t("Auto-Wire"))
+        finally:
+            self._loading_prefs = False
+
+    @staticmethod
+    def _fill_combo(
+        combo: QComboBox, items: tuple[tuple[str, str], ...], selected: str
+    ) -> None:
+        existing = [(combo.itemData(i), combo.itemText(i)) for i in range(combo.count())]
+        if existing != list(items):
+            combo.clear()
+            for key, label in items:
+                combo.addItem(label, key)
+        idx = combo.findData(selected)
+        if idx >= 0:
+            combo.setCurrentIndex(idx)
+
+    def _on_style_changed(self, index: int) -> None:
+        if self._loading_prefs or index < 0:
+            return
+        value = self.style_combo.itemData(index)
+        if isinstance(value, str):
+            self._inspector.hooks.set_routing_style(value)
+
+    def _on_crossing_changed(self, index: int) -> None:
+        if self._loading_prefs or index < 0:
+            return
+        value = self.crossing_combo.itemData(index)
+        if isinstance(value, str):
+            self._inspector.hooks.set_crossing_policy(value)
+
+    def _on_wire_shape_changed(self, index: int) -> None:
+        if self._loading_prefs or index < 0:
+            return
+        value = self.wire_shape_combo.itemData(index)
+        if isinstance(value, str):
+            self._inspector.hooks.set_wire_path(value)
+
+    def _on_both_faces_toggled(self, checked: bool) -> None:
+        if self._loading_prefs:
+            return
+        self._inspector.hooks.set_both_faces(checked)
 
     def _toggle_notes(self, _href: str = "") -> None:
         self._notes_open = not self._notes_open
@@ -781,7 +945,7 @@ class _SystemEditor(QWidget):
         self._inspector = inspector
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(theme.SPACE["lg"])
+        layout.setSpacing(theme.SPACE["sm"])
         self.title = QLabel(theme.heading(t("System")))
         self.title.setTextFormat(Qt.TextFormat.RichText)
         layout.addWidget(self.title)
@@ -826,7 +990,7 @@ class _SystemBoardEditor(QWidget):
         self._board_id: BoardId | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(theme.SPACE["lg"])
+        layout.setSpacing(theme.SPACE["sm"])
         self.title = QLabel()
         self.title.setTextFormat(Qt.TextFormat.RichText)
         layout.addWidget(self.title)
@@ -955,7 +1119,7 @@ class _CableEditor(QWidget):
         self._loading = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(theme.SPACE["lg"])
+        layout.setSpacing(theme.SPACE["sm"])
         self.title = QLabel()
         self.title.setTextFormat(Qt.TextFormat.RichText)
         layout.addWidget(self.title)
@@ -1350,7 +1514,7 @@ class _PartEditor(QWidget):
         self._loading = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(theme.SPACE["lg"])
+        layout.setSpacing(theme.SPACE["sm"])
 
         self.title = QLabel()
         self.title.setTextFormat(Qt.TextFormat.RichText)
@@ -1793,7 +1957,7 @@ class _DesignPartEditor(QWidget):
         self._loading = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(theme.SPACE["lg"])
+        layout.setSpacing(theme.SPACE["sm"])
         self.title = QLabel()
         self.title.setTextFormat(Qt.TextFormat.RichText)
         self.where = _fact(t("In the design, not on the board yet."))
@@ -2005,7 +2169,7 @@ class _PartsEditor(QWidget):
         self._loading = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(theme.SPACE["lg"])
+        layout.setSpacing(theme.SPACE["sm"])
         self.title = QLabel()
         self.title.setTextFormat(Qt.TextFormat.RichText)
         self.refs = _fact()
@@ -2134,7 +2298,7 @@ class _PlacingEditor(QWidget):
         self._inspector = inspector
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(theme.SPACE["lg"])
+        layout.setSpacing(theme.SPACE["sm"])
         self.title = QLabel()
         self.title.setTextFormat(Qt.TextFormat.RichText)
         self.line = _fact(t("Click the board where pin 1 goes. Esc cancels."))
@@ -2177,7 +2341,7 @@ class _NetEditor(QWidget):
         self._loading = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(theme.SPACE["lg"])
+        layout.setSpacing(theme.SPACE["sm"])
         self.title = QLabel()
         self.title.setTextFormat(Qt.TextFormat.RichText)
         layout.addWidget(self.title)
@@ -2415,7 +2579,7 @@ class _BoardNoteEditor(QWidget):
         self._loading = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(theme.SPACE["lg"])
+        layout.setSpacing(theme.SPACE["sm"])
         self.title = QLabel(theme.heading(t("Board Label")))
         self.title.setTextFormat(Qt.TextFormat.RichText)
         layout.addWidget(self.title)
@@ -2546,7 +2710,7 @@ class _SheetNoteEditor(QWidget):
         self._loading = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(theme.SPACE["lg"])
+        layout.setSpacing(theme.SPACE["sm"])
         self.title = QLabel()
         self.title.setTextFormat(Qt.TextFormat.RichText)
         layout.addWidget(self.title)
@@ -2795,7 +2959,7 @@ class _ConductorEditor(QWidget):
         self._loading = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(theme.SPACE["lg"])
+        layout.setSpacing(theme.SPACE["sm"])
         self.title = QLabel()
         self.title.setTextFormat(Qt.TextFormat.RichText)
         layout.addWidget(self.title)
@@ -3057,7 +3221,7 @@ class _ConductorsEditor(QWidget):
         self._loading = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(theme.SPACE["lg"])
+        layout.setSpacing(theme.SPACE["sm"])
         self.title = QLabel()
         self.title.setTextFormat(Qt.TextFormat.RichText)
         layout.addWidget(self.title)
