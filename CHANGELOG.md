@@ -22,6 +22,22 @@ closed without a bump.
 
 ### Added
 
+- **Interactive BOM & Wire Summary dialog (*View ▸ BOM and Wire Summary…*).** Modeless
+  two-tab viewer showing grouped BOM lines and every wire's net, type, endpoints, cut length,
+  gauge, colour swatch, and bend count (`Straight`, `1 bend (L)`, `2+ (Zigzag)`). Clicking a
+  row highlights the matching parts or wires on the board; includes live search, a *Show bent
+  wires only* filter, one-click *Straighten Selected* / *Straighten All Bent*, and CSV copy
+  and export.
+- **One-click *Straighten Wire* and *Straighten All Bent Wires*.** Bent wires now offer a
+  *Straighten Wire* button in Properties (single or multi-selection) and *Wiring ▸ Straighten
+  All Bent Wires* to remove all intermediate corners in one undo step; bare wires whose
+  direct path would cross another net's copper are automatically upgraded to insulated wire
+  so straightening never introduces a short.
+- **Wire Shape option (*Straight*, *Single L-bend*, *Multi-bend grid*).** *Wiring ▸ Wire Shape*
+  (and *Settings* / MCP `wires="l-bend"`) now offers three wire shapes: *Straight (no bends)*
+  for pre-cut jumpers or point-to-point flexible hookup wire, *Straight or single L-bend
+  (max 1 bend)* — the new window default, preventing multi-bend zigzags for stiff solid-core
+  wire — and *Along the grid (multi-bend)*. Applies to perfboard and breadboard jumpers alike.
 - **KiCad (`.net`) and SPICE (`.cir`) netlist export.** *File ▸ Export* now writes the
   whole circuit (all boards plus unplaced schematic parts) either as a KiCad Eeschema
   S-expression netlist with standard through-hole footprints and pin functions (round-tripping

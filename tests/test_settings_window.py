@@ -186,7 +186,7 @@ def test_every_row_is_one_of_the_windows_own_actions() -> None:
             window.act_ratsnest, window.act_rulers, window.act_pin_names, window.act_values,
             window.act_board_labels, window.act_far_side, window.act_net_names,
             window.act_off_board,
-            *window.act_style.values(), *window.act_crossing.values(), window.act_grid_wires,
+            *window.act_style.values(), *window.act_crossing.values(), *window.act_wire_shape.values(),
             window.act_both_faces, window.act_autosave_file, window.act_auto_updates,
         ]
         assert bound == expected

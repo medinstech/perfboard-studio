@@ -199,7 +199,7 @@ def test_the_window_rewires_a_breadboard_with_jumpers_and_greys_the_perfboard_se
     try:
         assert not window.style_menu.menuAction().isEnabled()
         assert not window.crossing_menu.menuAction().isEnabled()
-        assert window.act_grid_wires.isEnabled()
+        assert window.wire_shape_menu.menuAction().isEnabled()
         moved =next(c for c in window.bus.document.components if c.ref == "R2")
         anchor = dataclasses.replace(moved.anchor, col=30)
         assert window.bus.dispatch(
@@ -214,16 +214,17 @@ def test_the_window_rewires_a_breadboard_with_jumpers_and_greys_the_perfboard_se
             v for v in run_drc(window.bus.document, LOOKUP) if v.severity == "error"
         ]
 
-        # A grid jumper turns its corners where it is drawn, in no hole.
-        assert any(len(c.path) > 2 for c in after) == window._grid_wires
+        # Default l-bend jumpers turn at most one corner, never multi-bend zigzags.
+        assert any(len(c.path) > 2 for c in after) == (window._wire_path != "straight")
+        assert all(len(c.path) <= 3 for c in after)
 
-        # On a stripboard the grid setting goes too: its links run across the strips.
+        # On a stripboard the wire shape setting goes too: its links run across the strips.
         window.bus.dispatch("conductor.deleteMany", DeleteConductorsPayload(
             ids=tuple(c.id for c in after)
         ))
         strips = dataclasses.replace(DEFAULT_BOARD, type="stripboard", strip_axis="horizontal")
         assert window.bus.dispatch("board.set", SetBoardPayload(board=strips)).ok
-        assert not window.act_grid_wires.isEnabled()
+        assert not window.wire_shape_menu.menuAction().isEnabled()
         after = window.bus.document.conductors
 
         # Back on a perfboard the settings are the router's again.
@@ -231,7 +232,7 @@ def test_the_window_rewires_a_breadboard_with_jumpers_and_greys_the_perfboard_se
             ids=tuple(c.id for c in after)
         ))
         assert window.bus.dispatch("board.set", SetBoardPayload(board=DEFAULT_BOARD)).ok
-        assert window.style_menu.menuAction().isEnabled() and window.act_grid_wires.isEnabled()
+        assert window.style_menu.menuAction().isEnabled() and window.wire_shape_menu.menuAction().isEnabled()
     finally:
         window._saved_document = window.bus.document
         window.close()

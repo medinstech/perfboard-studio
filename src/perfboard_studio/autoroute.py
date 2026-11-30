@@ -1480,7 +1480,7 @@ def _relay_wires(
     finished board, which counts what the first price could not see -- and its new
     explanation.
     """
-    if options.router.wire_path != "grid" or not attempt.conductors:
+    if options.router.wire_path not in ("grid", "l-bend") or not attempt.conductors:
         return attempt
     base = len(doc.conductors)
     preview = attempt.document

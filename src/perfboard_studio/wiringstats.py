@@ -29,11 +29,15 @@ Pure: no clock, no filesystem, no Qt.
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Literal
 
+from .commands import NewConductor, NewWireConductor, ReplaceConductorsPayload
 from .connectivity import FootprintLookup
-from .geometry import hole_key, holes_under_line, path_length_mm
+from .geometry import hole_key, holes_under_line, path_length_mm, same_hole
 from .model import (
     BoardSide,
     Conductor,
@@ -41,6 +45,7 @@ from .model import (
     ConductorKind,
     HoleCoord,
     PerfDocument,
+    WireConductor,
     contacts_every_path_hole,
 )
 from .occupancy import OccupancyIndex, build_occupancy, stacking_layers, stacking_loops
@@ -235,3 +240,97 @@ def _box(path: tuple[HoleCoord, ...]) -> tuple[int, int, int, int]:
 
 def _boxes_meet(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
     return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
+
+
+@dataclass(frozen=True, slots=True)
+class StraightenPlan:
+    """Replacing one or more bent wires with direct point-to-point runs in one undo step."""
+
+    payload: ReplaceConductorsPayload
+    straightened: tuple[ConductorId, ...]
+    #: Bare wires that would cross another net's copper if laid straight and were upgraded
+    #: to insulated wire automatically so straightening never creates a short.
+    upgraded_to_insulated: tuple[ConductorId, ...]
+    bends_removed: int
+    length_saved_mm: float
+
+    @property
+    def is_empty(self) -> bool:
+        return not self.straightened
+
+
+def plan_straighten_wires(
+    doc: PerfDocument,
+    lookup: FootprintLookup,
+    conductor_ids: Sequence[ConductorId] | None = None,
+) -> StraightenPlan:
+    """Plan straightening bent ``WireConductor``s (``len(path) > 2``) to direct 0-bend runs.
+
+    Preserves every conductor's ID, colour, gauge and net in one ``conductor.replace``
+    payload. For a ``bare-wire``, checks intermediate holes along the straight chord against
+    every other conductor/pin on its face and automatically upgrades it to
+    ``insulated-wire`` when the direct path would cross foreign copper.
+    """
+    wanted = set(conductor_ids) if conductor_ids is not None else None
+    remove_ids: list[ConductorId] = []
+    specs: list[NewConductor] = []
+    upgraded: list[ConductorId] = []
+    bends_removed = 0
+    length_saved = 0.0
+
+    for idx, conductor in enumerate(doc.conductors):
+        if not isinstance(conductor, WireConductor):
+            continue
+        if wanted is not None and conductor.id not in wanted:
+            continue
+        if len(conductor.path) <= 2:
+            continue
+        start, end = conductor.path[0], conductor.path[-1]
+        if same_hole(start, end):
+            continue
+        straight = (start, end)
+        new_kind: Literal["bare-wire", "insulated-wire", "top-jumper"] = conductor.kind
+        new_layer_z = conductor.layer_z
+
+        if conductor.kind == "bare-wire":
+            without = dataclasses.replace(
+                doc, conductors=doc.conductors[:idx] + doc.conductors[idx + 1 :]
+            )
+            occ = build_occupancy(without, lookup)
+            crossed = holes_under_line(start, end)
+            blocked = any(
+                not same_hole(h, start)
+                and not same_hole(h, end)
+                and occ.is_copper_blocked(h, conductor.side)
+                for h in crossed
+            )
+            if blocked:
+                new_kind = "insulated-wire"
+                new_layer_z = 1
+                upgraded.append(conductor.id)
+
+        old_mm = path_length_mm(conductor.path, doc.board)
+        new_mm = path_length_mm(straight, doc.board)
+        bends_removed += len(conductor.path) - 2
+        length_saved += max(0.0, old_mm - new_mm)
+        remove_ids.append(conductor.id)
+        specs.append(
+            NewWireConductor(
+                path=straight,
+                kind=new_kind,
+                side=conductor.side,
+                gauge_awg=conductor.gauge_awg,
+                color=conductor.color,
+                net_id=conductor.net_id,
+                layer_z=new_layer_z,
+            )
+        )
+
+    ids = tuple(remove_ids)
+    return StraightenPlan(
+        payload=ReplaceConductorsPayload(remove_ids=ids, conductors=tuple(specs), ids=ids),
+        straightened=ids,
+        upgraded_to_insulated=tuple(upgraded),
+        bends_removed=bends_removed,
+        length_saved_mm=length_saved,
+    )

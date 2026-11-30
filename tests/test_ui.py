@@ -7142,21 +7142,26 @@ def test_a_closed_window_hands_its_layout_to_the_next_one() -> None:
 
 
 def test_the_window_lays_wires_along_the_grid_and_remembers_when_it_should_not() -> None:
-    """On in the window, off in the engine: the engine's default is what every golden route
-    records, and square wires are what somebody building the board wants handed to them.
-    It is how a wire is laid, not which primitive, so it reaches the "best" sweep too."""
+    """Default wire shape in the window is straight or single L-bend (max 1 bend, no zigzags),
+    while straight (0 bends) and multi-bend grid are selectable and remembered across sessions."""
     first = _window_on(_load_dense())
-    assert first.act_grid_wires.isChecked()
-    assert first._autoroute_options().router.wire_path == "grid"
+    assert first.act_wire_shape["l-bend"].isChecked()
+    assert first._autoroute_options().router.wire_path == "l-bend"
     first.on_routing_style("best")
+    assert first._autoroute_options().router.wire_path == "l-bend"
+
+    first.act_wire_shape["grid"].trigger()
+    assert first.act_wire_shape["grid"].isChecked()
+    assert not first.act_wire_shape["l-bend"].isChecked()
     assert first._autoroute_options().router.wire_path == "grid"
 
-    first.act_grid_wires.setChecked(False)
+    first.act_wire_shape["straight"].trigger()
+    assert first.act_wire_shape["straight"].isChecked()
     assert first._autoroute_options().router.wire_path == "straight"
     _close(first)
 
     second = _window_on(_load_dense())
-    assert second.act_grid_wires.isChecked() is False
+    assert second.act_wire_shape["straight"].isChecked()
     assert second._autoroute_options().router.wire_path == "straight"
     _close(second)
 
@@ -13578,6 +13583,170 @@ def test_export_kicad_and_spice_netlist_menu_actions_write_valid_files(
         assert "R2 MID 0 10k" in cir
         assert cir.rstrip().endswith(".end")
     finally:
+        _close(window)
+
+
+def test_straighten_wire_removes_bends_upgrades_crossing_bare_wire_and_undoes_in_one_step() -> None:
+    """Properties > Straighten Wire and Wiring > Straighten All Bent Wires remove bends in one
+    undo step and upgrade a bare wire to insulated if straightening crosses foreign copper."""
+    from perfboard_studio.commands import (
+        AddConductorPayload,
+        NewSolderTraceConductor,
+        NewWireConductor,
+        create_empty_document,
+    )
+    from perfboard_studio.model import DocumentMeta, HoleCoord, WireConductor
+
+    doc = create_empty_document(DocumentMeta(name="Straighten", created="", modified=""))
+    window = _window_on(doc)
+    try:
+        # Foreign trace running vertically through column 4 (blocks a straight chord from (2,2) to (6,2)).
+        window.bus.dispatch(
+            "conductor.add",
+            AddConductorPayload(
+                conductor=NewSolderTraceConductor(
+                    path=(HoleCoord(4, 1), HoleCoord(4, 2), HoleCoord(4, 3)),
+                    side="bottom",
+                )
+            ),
+        )
+        # Bent bare wire stepping around the foreign trace: (2,2) -> (2,5) -> (6,5) -> (6,2).
+        r_bare = window.bus.dispatch(
+            "conductor.add",
+            AddConductorPayload(
+                conductor=NewWireConductor(
+                    path=(HoleCoord(2, 2), HoleCoord(2, 5), HoleCoord(6, 5), HoleCoord(6, 2)),
+                    kind="bare-wire",
+                    side="bottom",
+                )
+            ),
+        )
+        # Bent insulated wire with 2 bends.
+        r_ins = window.bus.dispatch(
+            "conductor.add",
+            AddConductorPayload(
+                conductor=NewWireConductor(
+                    path=(HoleCoord(1, 7), HoleCoord(5, 7), HoleCoord(5, 9), HoleCoord(9, 9)),
+                    kind="insulated-wire",
+                    side="bottom",
+                )
+            ),
+        )
+        assert r_bare.ok and r_ins.ok
+        bare_id = window.bus.document.conductors[1].id
+        ins_id = window.bus.document.conductors[2].id
+
+        # Single-wire Properties straighten on the insulated wire.
+        window._fill_properties()
+        cond_ed = window.inspector.conductor_editor
+        cond_ed.load(window.bus.document, window.bus.document.conductors[2])
+        assert cond_ed.straighten.isVisibleTo(cond_ed)
+        cond_ed.straighten.click()
+        ins_after = next(c for c in window.bus.document.conductors if c.id == ins_id)
+        assert ins_after.path == (HoleCoord(1, 7), HoleCoord(9, 9))
+        window.bus.undo()
+        assert len(next(c for c in window.bus.document.conductors if c.id == ins_id).path) == 4
+
+        # Straighten All Bent Wires straightens both in ONE undo step and upgrades bare -> insulated.
+        window.act_straighten_wires.trigger()
+        bare_after = next(c for c in window.bus.document.conductors if c.id == bare_id)
+        ins_after = next(c for c in window.bus.document.conductors if c.id == ins_id)
+        assert isinstance(bare_after, WireConductor)
+        assert bare_after.path == (HoleCoord(2, 2), HoleCoord(6, 2))
+        assert bare_after.kind == "insulated-wire"
+        assert ins_after.path == (HoleCoord(1, 7), HoleCoord(9, 9))
+
+        window.bus.undo()
+        bare_undone = next(c for c in window.bus.document.conductors if c.id == bare_id)
+        assert isinstance(bare_undone, WireConductor)
+        assert bare_undone.kind == "bare-wire"
+        assert len(bare_undone.path) == 4
+    finally:
+        _close(window)
+
+
+def test_bom_and_wire_summary_dialog_highlights_filters_straightens_and_exports_csv(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """View > BOM and Wire Summary shows BOM + cut list, highlights on click, filters bent wires,
+    straightens them live, and exports CSV."""
+    from perfboard_studio.commands import (
+        AddConductorPayload,
+        NewWireConductor,
+        PlaceComponentPayload,
+        create_empty_document,
+    )
+    from perfboard_studio.model import DocumentMeta, HoleCoord
+
+    doc = create_empty_document(DocumentMeta(name="SummaryTest", created="", modified=""))
+    window = _window_on(doc)
+    try:
+        window.bus.dispatch(
+            "component.place",
+            PlaceComponentPayload(
+                ref="R1", footprint_id="r-axial-4", anchor=HoleCoord(2, 2), value="10k"
+            ),
+        )
+        window.bus.dispatch(
+            "component.place",
+            PlaceComponentPayload(
+                ref="R2", footprint_id="r-axial-4", anchor=HoleCoord(2, 4), value="10k"
+            ),
+        )
+        window.bus.dispatch(
+            "conductor.add",
+            AddConductorPayload(
+                conductor=NewWireConductor(
+                    path=(HoleCoord(2, 2), HoleCoord(6, 2)),
+                    kind="insulated-wire",
+                    side="bottom",
+                )
+            ),
+        )
+        window.bus.dispatch(
+            "conductor.add",
+            AddConductorPayload(
+                conductor=NewWireConductor(
+                    path=(HoleCoord(2, 4), HoleCoord(5, 4), HoleCoord(5, 7), HoleCoord(8, 7)),
+                    kind="insulated-wire",
+                    side="bottom",
+                )
+            ),
+        )
+
+        window.act_bom_summary.trigger()
+        dlg = window._bom_dialog
+        assert dlg is not None and dlg.isVisible()
+        assert dlg.bom_table.rowCount() == 1
+        assert dlg.wire_table.rowCount() == 2
+
+        # Selecting the BOM row highlights both R1 and R2 on the board.
+        dlg.bom_table.selectRow(0)
+        assert len(window.scene.selected_component_ids()) == 2
+
+        # Filtering bent wires hides the straight wire and leaves the 2-bend zigzag visible.
+        dlg.bent_only.setChecked(True)
+        visible_rows = [
+            r for r in range(dlg.wire_table.rowCount()) if not dlg.wire_table.isRowHidden(r)
+        ]
+        assert len(visible_rows) == 1
+        dlg.wire_table.selectRow(visible_rows[0])
+        assert dlg.btn_straighten_selected.isEnabled()
+
+        # Straighten Selected removes bends live and refreshes the dialog.
+        dlg.btn_straighten_selected.click()
+        assert not dlg.btn_straighten_all.isEnabled()
+        assert all(len(c.path) == 2 for c in window.bus.document.conductors)
+
+        # Export BOM CSV writes a valid CSV file.
+        out_csv = tmp_path / "bom.csv"
+        monkeypatch.setattr(window, "_ask_where_to_export", lambda *_a, **_kw: out_csv)
+        dlg.btn_export_bom.click()
+        csv_text = out_csv.read_text(encoding="utf-8")
+        assert "10k" in csv_text and "R1" in csv_text and "R2" in csv_text
+    finally:
+        if window._bom_dialog is not None:
+            window._bom_dialog.close()
         _close(window)
 
 

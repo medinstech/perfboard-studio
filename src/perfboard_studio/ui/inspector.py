@@ -121,6 +121,7 @@ from perfboard_studio.system import (
     extra_board,
 )
 from perfboard_studio.wirecolour import COLOR_BY_NET_CLASS, SIGNAL_COLORS, net_colours
+from perfboard_studio.wiringstats import plan_straighten_wires
 
 from . import hover, theme
 from .boardfeatures import FeatureEditor, FeaturesGroup
@@ -2829,6 +2830,17 @@ class _ConductorEditor(QWidget):
         form.addRow(t("Via"), self.joins_other_face)
         self._form = form
         layout.addLayout(form)
+        self.straighten = QPushButton(t("Straighten Wire"))
+        self.straighten.setAutoDefault(False)
+        self.straighten.setToolTip(
+            t(
+                "Remove all bends and run this wire straight from end to end (upgrades bare "
+                "wire to insulated if it would cross another net)."
+            )
+        )
+        self.straighten.clicked.connect(self._on_straighten)
+        self.straighten.hide()
+        layout.addWidget(self.straighten)
         buttons = QHBoxLayout()
         buttons.setContentsMargins(0, 0, 0, 0)
         buttons.addWidget(_action_button(actions.route_selected))
@@ -2940,6 +2952,7 @@ class _ConductorEditor(QWidget):
         via = self._inspector.hooks.joins_other_face(conductor.id)
         self.joins_other_face.setText(via)
         self._form.setRowVisible(self.joins_other_face, bool(via))
+        self.straighten.setVisible(isinstance(conductor, WireConductor) and len(conductor.path) > 2)
 
     def _on_net_action(self, what: str) -> None:
         if self._net_id is None:
@@ -3020,6 +3033,18 @@ class _ConductorEditor(QWidget):
         if problem:
             self.load(document, conductor)
 
+    def _on_straighten(self) -> None:
+        conductor, document = self._conductor, self._document
+        if conductor is None or document is None:
+            return
+        plan = plan_straighten_wires(document, self._inspector.lookup, (conductor.id,))
+        if plan.is_empty:
+            return
+        problem = self._inspector.dispatch("conductor.replace", plan.payload)
+        self.kind_problem.show_problem(problem or "")
+        if problem:
+            self.load(document, conductor)
+
 
 class _ConductorsEditor(QWidget):
     """Several conductors selected together: wire colour in one command, plus Delete / Auto-wire."""
@@ -3051,6 +3076,17 @@ class _ConductorsEditor(QWidget):
         self._colour_row = _add_field(form, t("Colour"), colour_box, _Problem())
         self._form = form
         layout.addLayout(form)
+        self.straighten = QPushButton()
+        self.straighten.setAutoDefault(False)
+        self.straighten.setToolTip(
+            t(
+                "Remove all bends and run each selected wire straight from end to end "
+                "(upgrades bare wire to insulated if it would cross another net)."
+            )
+        )
+        self.straighten.clicked.connect(self._on_straighten)
+        self.straighten.hide()
+        layout.addWidget(self.straighten)
         buttons = QHBoxLayout()
         buttons.setContentsMargins(0, 0, 0, 0)
         buttons.addWidget(_action_button(actions.route_selected))
@@ -3081,6 +3117,16 @@ class _ConductorsEditor(QWidget):
                 )
             if another:
                 self.colour_problem.show_problem("")
+            bent = [w for w in wires if len(w.path) > 2]
+            self.straighten.setVisible(bool(bent))
+            if bent:
+                self.straighten.setText(
+                    counted(
+                        len(bent),
+                        t("Straighten {count} Wire"),
+                        t("Straighten {count} Wires"),
+                    )
+                )
         finally:
             self._loading = False
 
@@ -3092,6 +3138,19 @@ class _ConductorsEditor(QWidget):
         if not wires:
             return
         problem = _replace_wire_colours(self._inspector, wires, color)
+        self.colour_problem.show_problem(problem or "")
+        if problem:
+            self.load(document, self._conductors)
+
+    def _on_straighten(self) -> None:
+        document = self._document
+        if document is None:
+            return
+        ids = tuple(c.id for c in self._conductors if isinstance(c, WireConductor) and len(c.path) > 2)
+        plan = plan_straighten_wires(document, self._inspector.lookup, ids)
+        if plan.is_empty:
+            return
+        problem = self._inspector.dispatch("conductor.replace", plan.payload)
         self.colour_problem.show_problem(problem or "")
         if problem:
             self.load(document, self._conductors)

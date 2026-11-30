@@ -422,14 +422,16 @@ def test_no_two_entries_in_a_menu_claim_the_same_accelerator() -> None:
         "wiring": ["&Solder Trace", "&Reinforced Solder Trace", "&Bare Wire",
                    "&Insulated Wire", "&Jumper Over the Parts", "C&ut Strip",
                    "Sto&p the Current Tool", "&Auto-wire Everything", "Auto-wire the S&election",
-                   "Wiring St&yle", "When a Trace Must &Cross", "Lay Wires Along the &Grid",
+                   "Wiring St&yle", "When a Trace Must &Cross", "Wire S&hape",
                    "Wire on Both &Faces",
                    "Redo All &Wiring", "Redo Wiring of the Se&lection",
+                   "Strai&ghten All Bent Wires",
                    "Remove Ou&t-of-Date Wiring", "Remo&ve All Wiring…", "Co&mpare With Before"],
         # View is the longest menu and the one the three panel toggles joined; it had a
         # clash in each language before it was listed here.
         "view": ["Show &Board", "Show &Schematic", "Show &3D View", "Show B&uild Guide",
                  "Show &Library", "Show &Nets", "Show &Problems", "Show P&arts",
+                 "BOM and Wire Summar&y…",
                  "&Reset the Panel Layout", "&Fit Board", "Zoom &In", "Zoom &Out",
                  "Sho&w on the Board", "Measure &Distance", "E&xploded View",
                  "Reset 3D Ca&mera", "Settin&gs…"],
@@ -449,6 +451,8 @@ def test_no_two_entries_in_a_menu_claim_the_same_accelerator() -> None:
                           "Bend component &legs where possible"],
         "crossings": ["&Hop over it with a short jumper", "Make the whole connection one &wire",
                       "&Never use wire; leave it unwired"],
+        "wire shape": ["&Straight (no bends)", "Straight or single &L-bend (max 1 bend)",
+                       "Along the &grid (multi-bend)"],
         # The sheet's three context menus (`MainWindow.sheet_menu`). The pin entry is not a
         # fourth menu -- a pin is always on a symbol, so "Disconnect ..." sits on top of the
         # symbol's list and shares its letters. The two last entries are alternatives

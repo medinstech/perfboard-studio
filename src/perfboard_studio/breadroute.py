@@ -257,8 +257,17 @@ def plan_breadboard(
             # The ends were chosen by what a jumper costs on its own; its shape is chosen
             # knowing the ones already laid, so that it takes a lane of its own.
             path = (
-                _grid_path(a, b, doc, occupancy, lanes, cover, price)[1]
-                if wire_path == "grid"
+                _grid_path(
+                    a,
+                    b,
+                    doc,
+                    occupancy,
+                    lanes,
+                    cover,
+                    price,
+                    max_bends=1 if wire_path == "l-bend" else None,
+                )[1]
+                if wire_path in ("grid", "l-bend")
                 else route(a, b)[1]
             )
             lanes.update(_steps(path))
@@ -509,8 +518,9 @@ def _router(
     again for the jumper it chose."""
     if cover is None:
         cover = cover_of(doc, occupancy)
-    if wire_path != "grid":
+    if wire_path == "straight":
         return straight_router(occupancy, cover, price)
+    max_bends = 1 if wire_path == "l-bend" else None
     seen: dict[tuple[str, str], tuple[int, JumperRoute]] = {}
 
     def route(a: HoleCoord, b: HoleCoord) -> tuple[int, JumperRoute]:
@@ -518,7 +528,9 @@ def _router(
         found = seen.get(key)
         if found is None:
             covered = sum(occupancy.body_covers(end) is not None for end in (a, b))
-            cost, path = _grid_path(a, b, doc, occupancy, cover=cover, price=price)
+            cost, path = _grid_path(
+                a, b, doc, occupancy, cover=cover, price=price, max_bends=max_bends
+            )
             found = seen[key] = (cost + UNDER_BODY_COST * covered, path)
         return found
 
@@ -561,11 +573,13 @@ def _grid_path(
     lanes: set[Step] | None = None,
     cover: Cover | None = None,
     price: UnderPrice | None = None,
+    max_bends: int | None = None,
 ) -> tuple[int, JumperRoute]:
     """The cheapest jumper from a to b that runs only along rows and columns, the parts it
     passes under priced by ``price`` (:func:`under_price`).
 
-    Every path with at most two bends, which is every shape the pre-bent kits come in:
+    Every path with at most two bends (or at most one when ``max_bends=1``), which is every
+    shape the pre-bent kits come in:
     straight when the ends share a row or a column, an L, and a U or a Z through any row
     or column of the board, so a jumper can step round a part rather than under it, and off
     the lanes other jumpers already run (``lanes``, :data:`ALONG_COST`). The
@@ -579,9 +593,19 @@ def _grid_path(
     """
     if cover is None:
         cover = cover_of(doc, occupancy)
-    candidates = {
-        _corners((a, HoleCoord(a.col, row), HoleCoord(b.col, row), b)) for row in range(doc.board.rows)
-    } | {_corners((a, HoleCoord(col, a.row), HoleCoord(col, b.row), b)) for col in range(doc.board.cols)}
+    if max_bends is not None and max_bends <= 1:
+        candidates = {
+            _corners((a, HoleCoord(b.col, a.row), b)),
+            _corners((a, HoleCoord(a.col, b.row), b)),
+        }
+    else:
+        candidates = {
+            _corners((a, HoleCoord(a.col, row), HoleCoord(b.col, row), b))
+            for row in range(doc.board.rows)
+        } | {
+            _corners((a, HoleCoord(col, a.row), HoleCoord(col, b.row), b))
+            for col in range(doc.board.cols)
+        }
     best: tuple[tuple[int, int, tuple[tuple[int, int], ...]], JumperRoute] | None = None
     for path in candidates:
         bends = len(path) - 2

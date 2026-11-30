@@ -258,11 +258,14 @@ DEFAULT_ROUTER_COSTS = RouterCosts()
 #:               over pad centres and is refused where any of them is a pin, a joint or
 #:               copper; an insulated one may pass over anything, and is laid square only so
 #:               the board can be read.
-type WirePath = Literal["straight", "grid"]
+#: ``"l-bend"``: square along the grid with AT MOST ONE 90-degree bend (straight when the
+#:               ends share a row or column, or a single L-corner). Never produces multi-bend
+#:               zigzags, matching stiff solid-core / pre-cut hookup wire.
+type WirePath = Literal["straight", "l-bend", "grid"]
 
 #: Every :data:`WirePath`, for a caller that has to check a name it was handed. Spelled out
 #: rather than read with ``get_args``, which answers an empty tuple for a ``type`` alias.
-WIRE_PATHS: tuple[WirePath, ...] = ("straight", "grid")
+WIRE_PATHS: tuple[WirePath, ...] = ("straight", "l-bend", "grid")
 
 
 #: Which faces the router may lay solder on.
@@ -724,15 +727,27 @@ def _candidates(
         if hopped is not None:
             candidates.append(hopped)
     if policy != "refuse":
-        wire = _grid_wire_candidate if options.wire_path == "grid" else _straight_wire_candidate
+        if options.wire_path == "grid":
+            wire = _grid_wire_candidate
+        elif options.wire_path == "l-bend":
+            wire = _l_bend_wire_candidate
+        else:
+            wire = _straight_wire_candidate
         bare = wire(ctx, from_, to, "bare-wire")
         if bare is not None:
             candidates.append(bare)
         insulated = wire(ctx, from_, to, "insulated-wire")
         if insulated is not None:
             candidates.append(insulated)
-        if two_faces and options.wire_path == "grid":
-            over = _component_side_wire_candidate(doc, lookup, ctx, from_, to)
+        if two_faces and options.wire_path in ("grid", "l-bend"):
+            over = _component_side_wire_candidate(
+                doc,
+                lookup,
+                ctx,
+                from_,
+                to,
+                max_bends=1 if options.wire_path == "l-bend" else None,
+            )
             if over is not None:
                 candidates.append(over)
         if options.allow_top_jumper:
@@ -931,10 +946,17 @@ def relay_grid_wire(
     ctx = _route_context(doc, lookup, request, options, _dead_hole_keys(doc) | avoided)
     bare = kind == "bare-wire"
     per_mm = ctx.opts.costs.bare_wire_per_mm if bare else ctx.opts.costs.insulated_wire_per_mm
-    found = _find_grid_wire_path(ctx, request.from_, request.to, bare=bare, per_mm=per_mm)
-    if found is None or found[1] >= _grid_path_cost(ctx, path, bare=bare, per_mm=per_mm):
-        return None
-    candidate = _grid_wire_candidate(ctx, request.from_, request.to, kind)
+    current_cost = _grid_path_cost(ctx, path, bare=bare, per_mm=per_mm)
+    if options.wire_path == "l-bend":
+        found_l = _find_l_bend_wire_path(ctx, request.from_, request.to, bare=bare, per_mm=per_mm)
+        if found_l is None or found_l[1] >= current_cost:
+            return None
+        candidate = _l_bend_wire_candidate(ctx, request.from_, request.to, kind)
+    else:
+        found = _find_grid_wire_path(ctx, request.from_, request.to, bare=bare, per_mm=per_mm)
+        if found is None or found[1] >= current_cost:
+            return None
+        candidate = _grid_wire_candidate(ctx, request.from_, request.to, kind)
     if candidate is not None and avoided and _touches(candidate, avoided):
         return None
     return candidate
@@ -2240,6 +2262,8 @@ def _component_side_wire_candidate(
     ctx: _RouteContext,
     from_: HoleCoord,
     to: HoleCoord,
+    *,
+    max_bends: int | None = None,
 ) -> RouteCandidate | None:
     """A jumper over the component side, laid along the grid like a solder-side wire.
 
@@ -2262,7 +2286,7 @@ def _component_side_wire_candidate(
     covered_steps = _covered_steps(doc, "top")
     joint_holes = _joint_holes(doc, occupancy, "top")
     end_levels = _end_levels(doc, lookup, "top") if costs.wire_over_stack else {}
-    best: tuple[float, HoleCoord, HoleCoord, list[HoleCoord]] | None = None
+    best: tuple[float, HoleCoord, HoleCoord, tuple[HoleCoord, ...]] | None = None
     for start in starts:
         for end in ends:
             if same_hole(start, end):
@@ -2281,12 +2305,21 @@ def _component_side_wire_candidate(
                 endpoint_own_nets={},
                 face_traversable={},
             )
-            found = _find_grid_wire_path(
-                top, start, end, bare=False, per_mm=costs.insulated_wire_per_mm
-            )
-            if found is None:
-                continue
-            holes, laying = found
+            if max_bends == 1:
+                found_l = _find_l_bend_wire_path(
+                    top, start, end, bare=False, per_mm=costs.insulated_wire_per_mm
+                )
+                if found_l is None:
+                    continue
+                corners, laying = found_l
+            else:
+                found = _find_grid_wire_path(
+                    top, start, end, bare=False, per_mm=costs.insulated_wire_per_mm
+                )
+                if found is None:
+                    continue
+                holes, laying = found
+                corners = _corners(holes)
             stubs = sum(
                 1 for pin, landing in ((from_, start), (to, end)) if not same_hole(pin, landing)
             )
@@ -2297,11 +2330,10 @@ def _component_side_wire_candidate(
                 + stubs * (costs.bare_wire_fixed + doc.board.pitch * costs.bare_wire_per_mm)
             )
             if best is None or cost < best[0]:
-                best = (cost, start, end, holes)
+                best = (cost, start, end, corners)
     if best is None:
         return None
-    cost, start, end, holes = best
-    path = _corners(holes)
+    cost, start, end, path = best
     length_mm = path_length_mm(path, doc.board)
     jumper = NewWireConductor(
         path=path,
@@ -2548,6 +2580,101 @@ def _straight_wire_candidate(
 #: The four steps along the grid, and which of them turns straight back on each.
 _GRID_STEPS: tuple[tuple[int, int], ...] = ((1, 0), (-1, 0), (0, 1), (0, -1))
 _REVERSE = (1, 0, 3, 2)
+
+
+def _l_bend_paths(from_: HoleCoord, to: HoleCoord) -> tuple[tuple[HoleCoord, ...], ...]:
+    """Every orthogonal corner path from ``from_`` to ``to`` with at most one 90-degree bend."""
+    if from_.col == to.col or from_.row == to.row:
+        return ((from_, to),)
+    return (
+        (from_, HoleCoord(to.col, from_.row), to),
+        (from_, HoleCoord(from_.col, to.row), to),
+    )
+
+
+def _orthogonal_joint_count(ctx: _RouteContext, path: tuple[HoleCoord, ...]) -> int:
+    """Intermediate holes along an orthogonal corner path that sit on a joint."""
+    goal = _key(path[-1])
+    here = _key(path[0])
+    joints = 0
+    for corner in path[1:]:
+        target = _key(corner)
+        d_col, d_row = _sign(target[0] - here[0]), _sign(target[1] - here[1])
+        while here != target:
+            nxt = (here[0] + d_col, here[1] + d_row)
+            if nxt != goal and nxt in ctx.joint_holes:
+                joints += 1
+            here = nxt
+    return joints
+
+
+def _find_l_bend_wire_path(
+    ctx: _RouteContext, from_: HoleCoord, to: HoleCoord, *, bare: bool, per_mm: float
+) -> tuple[tuple[HoleCoord, ...], float] | None:
+    """Cheapest legal orthogonal wire from ``from_`` to ``to`` with at most one bend."""
+    best: tuple[float, int, int, tuple[HoleCoord, ...]] | None = None
+    for idx, path in enumerate(_l_bend_paths(from_, to)):
+        cost = _grid_path_cost(ctx, path, bare=bare, per_mm=per_mm)
+        if not math.isfinite(cost):
+            continue
+        joints = _orthogonal_joint_count(ctx, path)
+        key = (cost, joints, idx, path)
+        if best is None or key[:3] < best[:3]:
+            best = key
+    if best is None:
+        return None
+    return best[3], best[0]
+
+
+def _l_bend_wire_candidate(
+    ctx: _RouteContext,
+    from_: HoleCoord,
+    to: HoleCoord,
+    kind: Literal["bare-wire", "insulated-wire", "top-jumper"],
+) -> RouteCandidate | None:
+    """A wire laid straight or with at most one 90-degree L-bend — never a multi-bend zigzag.
+
+    Matches stiff solid-core hookup wire or pre-cut jumpers. If both orthogonal L-corners are
+    blocked (e.g. by a mounting bore), bare wire declines and insulated wire falls back to a
+    straight 0-bend run rather than introducing a zigzag.
+    """
+    if kind == "top-jumper":
+        return _straight_wire_candidate(ctx, from_, to, kind)
+    bare = kind == "bare-wire"
+    costs = ctx.opts.costs
+    per_mm = costs.bare_wire_per_mm if bare else costs.insulated_wire_per_mm
+    fixed = costs.bare_wire_fixed if bare else costs.insulated_wire_fixed
+    found = _find_l_bend_wire_path(ctx, from_, to, bare=bare, per_mm=per_mm)
+    if found is None:
+        return None if bare else _straight_wire_candidate(ctx, from_, to, kind)
+    path, laying = found
+    bends = len(path) - 2
+    length_mm = path_length_mm(path, ctx.doc.board)
+
+    conductor: NewConductor = NewWireConductor(
+        path=path,
+        kind=kind,
+        side="bottom",
+        gauge_awg=ctx.wire_gauge_awg,
+        color=None,
+        net_id=ctx.own_net_id,
+        layer_z=0 if bare else 1,
+    )
+    note = (
+        "on the solder side, clear of every other net's pad"
+        if bare
+        else "insulated, so it may pass over other conductors"
+    )
+    return RouteCandidate(
+        strategy=kind,
+        conductors=(conductor,),
+        cost=fixed + laying,
+        explanation=(
+            f"{kind.replace('-', ' ', 1).capitalize()}: {length_mm:.1f} mm from "
+            f"{format_hole(from_, ctx.doc.board)} to {format_hole(to, ctx.doc.board)} with {bends} bend(s) — {note}."
+        ),
+        risk_holes=(),
+    )
 
 
 def _grid_wire_candidate(

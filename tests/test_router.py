@@ -873,6 +873,37 @@ def test_the_default_is_still_one_straight_run() -> None:
     assert _wire(result, "bare-wire").path == (h(2, 2), h(8, 6))
 
 
+def test_l_bend_mode_never_exceeds_one_bend_even_around_obstacles() -> None:
+    """wire_path='l-bend' produces at most one 90-degree corner — never multi-bend zigzags."""
+    l_bend = RouterOptions(wire_path="l-bend")
+    # Put foreign copper on BOTH L-corners (8, 2) and (2, 6): grid mode zigzags around them,
+    # whereas l-bend declines bare-wire and keeps insulated-wire at <= 1 bend.
+    board = doc(
+        (comp("a", "A", h(2, 2)), comp("b", "B", h(8, 6))),
+        conductors=(
+            trace("t1", (h(8, 1), h(8, 2), h(8, 3))),
+            trace("t2", (h(1, 6), h(2, 6), h(3, 6))),
+        ),
+    )
+
+    result = route_connection(board, _lookup, RouteRequest(from_=h(2, 2), to=h(8, 6)), l_bend)
+
+    # Bare wire cannot cross foreign copper on either L-corner and must not zigzag.
+    assert not any(a.strategy == "bare-wire" for a in result.alternatives)
+    insulated = _wire(result, "insulated-wire")
+    assert len(insulated.path) <= 3, insulated.path
+    assert (insulated.path[0], insulated.path[-1]) == (h(2, 2), h(8, 6))
+
+    # Aligned endpoints stay straight (0 bends).
+    aligned = route_connection(
+        doc((comp("a", "A", h(2, 2)), comp("b", "B", h(8, 2)))),
+        _lookup,
+        RouteRequest(from_=h(2, 2), to=h(8, 2)),
+        l_bend,
+    )
+    assert _wire(aligned, "insulated-wire").path == (h(2, 2), h(8, 2))
+
+
 def test_a_bare_wire_on_the_grid_goes_round_a_foreign_pin() -> None:
     """X sits on the row between A and B. A straight bare wire is refused outright; one on the
     grid steps round it, and never lies on the pin."""

@@ -340,7 +340,23 @@ TURKISH: Mapping[str, str] = {
     ),
     "Wiring style": "Kablolama tarzı",
     "applies the next time you auto-wire": "bir sonraki otomatik kablolamada geçerli olur",
-    "Lay Wires Along the &Grid": "Telleri &Izgara Boyunca Döşe",
+    "Wire S&hape": "Tel Şekl&i",
+    "Wire shape": "Tel şekli",
+    "&Straight (no bends)": "&Düz (kıvrımsız)",
+    "Straight or single &L-bend (max 1 bend)": "Düz veya tek &L-kıvrımı (en fazla 1 kıvrım)",
+    "Along the &grid (multi-bend)": "&Izgara boyunca (çok kıvrımlı)",
+    "How auto-wire shapes each wire: completely straight (0 bends), at most one 90° L-bend for stiff solid-core wire (no zigzags), or multi-bend along the grid.": (
+        "Otomatik kablolamanın telleri nasıl şekillendireceği: tamamen düz (0 kıvrım), sert tek damarlı tel için en fazla bir 90° L-kıvrımı (zikzaksız) veya ızgara boyunca çok kıvrımlı."
+    ),
+    "One straight run from pad to pad with zero bends — best for pre-cut straight jumpers or flexible hookup wire pulled point to point.": (
+        "Lehim noktasından diğerine sıfır kıvrımlı tek düz tel — hazır düz jumper'lar veya uçtan uca çekilen esnek kablolar için en uygunu."
+    ),
+    "Straight along a row or column, or at most one 90° L-bend — never produces multi-bend zigzags. Ideal for stiff solid-core wire. The default.": (
+        "Satır veya sütun boyunca düz ya da en fazla tek bir 90° L-kıvrımı — asla çok kıvrımlı zikzak üretmez. Sert tek damarlı tel için idealdir. Varsayılan."
+    ),
+    "Route wires square to the grid with two or more bends when needed to step around pads and components — best for flexible wire.": (
+        "Gerektiğinde pad'lerin ve parçaların etrafından dolanmak için ızgaraya dik iki veya daha fazla kıvrımla tel çeker — esnek kablo için en uygunu."
+    ),
     "Wire on Both &Faces": "İki Y&üzde Kablola",
     "Wire on Both Faces laid nothing on the component side, where no net came out "
     "shorter: a net's Face set to Component Side puts it there": (
@@ -385,15 +401,6 @@ TURKISH: Mapping[str, str] = {
         "yolun yapamadığı bağlantı, istemediğiniz bir telle yapılmak yerine kablolanmadan "
         "bırakılır ve adıyla bildirilir. Kalabalık bir kartta bunlar birkaç tane olabilir; "
         "çözüm çoğu zaman parçaları taşımaktır."
-    ),
-    "Run every wire square to the grid, along the rows and columns of holes, "
-    "with as few bends as the board allows — the way wire is dressed on "
-    "perfboard. Off, a wire is one straight run at whatever angle, which is "
-    "shorter and crosses everything near it.": (
-        "Her teli ızgaraya dik olarak, delik satırları ve sütunları boyunca, kartın izin "
-        "verdiği en az bükümle döşer — perfboard'da tel böyle döşenir. Kapalıyken tel, "
-        "açısı ne olursa olsun tek bir düz parçadır; daha kısadır ve yakınındaki her şeyi "
-        "keser."
     ),
     "on": "açık",
     "off": "kapalı",
@@ -815,12 +822,10 @@ TURKISH: Mapping[str, str] = {
         "Bu kartı kendi planlayıcısı kurar — şeritli kartta kesim ve köprü, breadboard'da "
         "jumper — bu yüzden bu ayar ona uygulanmaz."
     ),
-    "On a breadboard this shapes the jumpers: along a row and down a column, the way the "
-    "pre-bent kits are made, and round a part rather than under it. Off, each jumper is "
-    "one straight run from clip to clip.": (
-        "Breadboard'da jumper'ların biçimini belirler: hazır bükülmüş setlerdeki gibi bir "
-        "satır boyunca ve bir sütun aşağı, bir parçanın altından değil etrafından. "
-        "Kapalıyken her jumper klipsten klipse tek bir düz parçadır."
+    "On a breadboard this shapes the jumpers: straight from clip to clip, at most one "
+    "L-bend, or multi-bend along rows and columns around parts.": (
+        "Breadboard'da jumper'ların biçimini belirler: klipsten klipse düz, en fazla bir "
+        "L-kıvrımı veya parçaların etrafından satır ve sütunlar boyunca çok kıvrımlı."
     ),
     "Planned again, and it came out exactly as it is. "
     "Moving a part is what gives a different one.": (
@@ -7330,6 +7335,63 @@ TURKISH: Mapping[str, str] = {
     "Export SPICE Netlist": "SPICE Netlistini Dışa Aktar",
     "KiCad netlist (*.net)": "KiCad netlisti (*.net)",
     "SPICE netlist (*.cir *.sp *.net)": "SPICE netlisti (*.cir *.sp *.net)",
+    "Straighten Wire": "Teli Düzleştir",
+    "Straighten {count} Wire": "{count} Teli Düzleştir",
+    "Straighten {count} Wires": "{count} Teli Düzleştir",
+    "Remove all bends and run this wire straight from end to end (upgrades bare wire to insulated if it would cross another net).": (
+        "Tüm kıvrımları kaldırır ve bu teli uçtan uca düz çeker (çıplak tel başka bir net'i kesiyorsa otomatik izole tele yükseltir)."
+    ),
+    "Remove all bends and run each selected wire straight from end to end (upgrades bare wire to insulated if it would cross another net).": (
+        "Tüm kıvrımları kaldırır ve seçili telleri uçtan uca düz çeker (çıplak tel başka bir net'i kesiyorsa otomatik izole tele yükseltir)."
+    ),
+    "Strai&ghten All Bent Wires": "Kı&vrımlı Telleri Düzleştir",
+    "Remove all bends from every bent wire on this board so each runs straight from end to end in one Undo step. Bare wires that would cross another net are upgraded to insulated automatically.": (
+        "Bu karttaki tüm kıvrımlı tellerin kıvrımlarını tek Geri Al adımında kaldırıp uçtan uca düz yapar. Başka bir net'i kesecek çıplak teller otomatik izole tele yükseltilir."
+    ),
+    "No bent wires to straighten on this board.": "Bu kartta düzleştirilecek kıvrımlı tel yok.",
+    "Straightened {count} wire ({bends} bends removed).": "{count} tel düzleştirildi ({bends} kıvrım kaldırıldı).",
+    "Straightened {count} wires ({bends} bends removed).": "{count} tel düzleştirildi ({bends} kıvrım kaldırıldı).",
+    "{count} bare wire upgraded to insulated to avoid a crossing.": "Çakışmayı önlemek için {count} çıplak tel izole tele yükseltildi.",
+    "{count} bare wires upgraded to insulated to avoid crossings.": "Çakışmayı önlemek için {count} çıplak tel izole tele yükseltildi.",
+    "BOM and Wire Summar&y…": "Malzeme Listesi ve &Tel Özeti…",
+    "BOM and Wire Summary": "Malzeme Listesi ve Tel Özeti",
+    "Inspect parts and wire cut lengths side by side, highlight items on the board, straighten bent wires, and copy or export CSV.": (
+        "Parça listesini ve tel kesim uzunluklarını yan yana inceleyin, öğeleri kartta vurgulayın, kıvrımlı telleri düzleştirin ve CSV olarak kopyalayın veya dışa aktarın."
+    ),
+    "Filter parts or wires…": "Parça veya tel filtrele…",
+    "Qty": "Adet",
+    "References": "Referanslar",
+    "Copy BOM CSV": "BOM CSV Kopyala",
+    "Export BOM CSV…": "BOM CSV Dışa Aktar…",
+    "Bill of Materials": "Malzeme Listesi (BOM)",
+    "Show bent wires only": "Yalnızca kıvrımlı telleri göster",
+    "Click a row to highlight on the board; straighten bent wires for stiff wire.": (
+        "Kartta vurgulamak için bir satıra tıklayın; sert tel için kıvrımlı telleri düzleştirin."
+    ),
+    "Type": "Tür",
+    "From → To": "Başlangıç → Bitiş",
+    "Cut (mm)": "Kesim (mm)",
+    "Gauge (AWG)": "Kalınlık (AWG)",
+    "Bends": "Kıvrım",
+    "Straighten Selected": "Seçilileri Düzleştir",
+    "Straighten All Bent": "Tüm Kıvrımlıları Düzleştir",
+    "Copy Cut List CSV": "Kesim Listesi CSV Kopyala",
+    "Export Cut List CSV…": "Kesim Listesi CSV Dışa Aktar…",
+    "Wires and Cut List": "Teller ve Kesim Listesi",
+    "Top jumper": "Üst jumper",
+    "Insulated": "İzoleli",
+    "Bare": "Çıplak",
+    "Straight": "Düz",
+    "1 bend (L)": "1 kıvrım (L)",
+    "{count} (Zigzag)": "{count} (Zikzak)",
+    "all straight": "tümü düz",
+    "{bent} bent ({zigzags} zigzag)": "{bent} kıvrımlı ({zigzags} zikzak)",
+    "{bent} L-bend": "{bent} L-kıvrımı",
+    "Copied BOM CSV to clipboard.": "BOM CSV panoya kopyalandı.",
+    "Copied wire cut list CSV to clipboard.": "Tel kesim listesi CSV panoya kopyalandı.",
+    "Export BOM CSV": "BOM CSV Dışa Aktar",
+    "Export Wire Cut List CSV": "Tel Kesim Listesi CSV Dışa Aktar",
+    "CSV file (*.csv)": "CSV dosyası (*.csv)",
 }
 
 CATALOGUES: Mapping[str, Mapping[str, str]] = {"tr": TURKISH, "zh": CHINESE}

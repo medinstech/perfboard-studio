@@ -880,7 +880,9 @@ def autoroute(
 
     `wires` is how each wire is laid: "grid" (the default) runs it square along the rows
     and columns of holes with as few bends as it can, the way wire is dressed on perfboard;
-    "straight" is one run at whatever angle, shorter and crossing everything near it.
+    "l-bend" allows at most one 90-degree L-corner and never produces multi-bend zigzags
+    (ideal for stiff solid-core hookup wire); "straight" is one direct run with zero bends,
+    shorter and crossing everything near it.
 
     `crossings` is what a solder trace does where it meets something it may not cross:
     "hop" (the default) carries it over on a short insulated jumper; "wire" makes the whole

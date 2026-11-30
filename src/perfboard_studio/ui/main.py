@@ -394,7 +394,13 @@ from perfboard_studio.placer import (
 from perfboard_studio.project import DOCUMENT_SUFFIX, document_in, project_name
 from perfboard_studio.ratsnest import NetRatsnest, ratsnest, summarize
 from perfboard_studio.recovery import RecoveryRecord, is_worth_offering
-from perfboard_studio.router import CrossingPolicy, RouterOptions, RoutingStyle, options_for_style
+from perfboard_studio.router import (
+    CrossingPolicy,
+    RouterOptions,
+    RoutingStyle,
+    WirePath,
+    options_for_style,
+)
 from perfboard_studio.schematic import (
     GRID_MM,
     SchematicDrawing,
@@ -426,7 +432,7 @@ from perfboard_studio.system import (
 from perfboard_studio.updates import RELEASES_PAGE_URL, Release, highlights, is_check_due
 from perfboard_studio.version import __version__
 from perfboard_studio.version import describe as describe_version
-from perfboard_studio.wiringstats import WiringStats, wiring_stats
+from perfboard_studio.wiringstats import WiringStats, plan_straighten_wires, wiring_stats
 
 from . import icons, motion, planner_pool, theme, updater, whatsnew
 from .arrangements import (
@@ -455,6 +461,7 @@ from .boardcolors import choose as choose_board_colour
 from .boardcolors import chosen_key as chosen_board_colour
 from .boardpreview import render_board, with_arrangement, with_board
 from .boardstrip import SYSTEM_ENTRY, BoardStrip
+from .bomsummary import BomSummaryDialog
 from .brand import URL as BRAND_URL
 from .brand import BrandLink, open_home_page
 from .cabledialog import CableDialog
@@ -1007,6 +1014,7 @@ BOARD_LABELS_KEY = "session/showBoardLabels"
 WHEEL_SCROLLS_KEY = "session/wheelScrolls"
 ROUTING_STYLE_KEY = "session/routingStyle"
 GRID_WIRES_KEY = "session/gridWires"
+WIRE_PATH_KEY = "session/wirePath"
 #: Wire on Both Faces: a view setting like the grid one, never written to the document.
 BOTH_FACES_KEY = "session/wireBothFaces"
 CROSSINGS_KEY = "session/crossings"
@@ -3302,9 +3310,11 @@ class MainWindow(QMainWindow):
         #: StylePreference for the extra "best" value that measures rather than assumes.
         self._routing_style: StylePreference = "balanced"
         #: Whether the router lays its wires along the grid (router.WirePath). On here and
-        #: off in the engine: the engine's default is what every golden route records, and
-        #: this is what somebody building the board wants to be handed.
-        self._grid_wires = True
+        #: Default wire shape in the window: straight or single L-bend (at most one 90-degree
+        #: corner, never multi-bend zigzags — matches stiff solid-core wire). Users can switch
+        #: to completely straight (0 bends) or multi-bend grid in Wiring > Wire Shape.
+        self._wire_path: WirePath = "l-bend"
+        self._bom_dialog: BomSummaryDialog | None = None
         #: Wire on Both Faces (router.RouterFaces "both"): every net may lay copper on the
         #: component side. Off by default, which is the engine's default and every golden
         #: route's -- one face is what most builders mean, and a net that wants the other
@@ -6752,18 +6762,50 @@ class MainWindow(QMainWindow):
             self.act_crossing[policy] = action
 
         # HOW a wire is laid, which is a separate question from WHICH primitive is chosen
-        # and applies to every style: a wire style still wants its wires square.
-        self.act_grid_wires = route_menu.addAction(t("Lay Wires Along the &Grid"))
-        self.act_grid_wires.setCheckable(True)
-        self.act_grid_wires.setChecked(self._grid_wires)
-        self._grid_wires_tip = t(
-            "Run every wire square to the grid, along the rows and columns of holes, "
-            "with as few bends as the board allows — the way wire is dressed on "
-            "perfboard. Off, a wire is one straight run at whatever angle, which is "
-            "shorter and crosses everything near it."
+        # and applies to every style: straight (0 bends), at most one L-bend (for stiff
+        # solid-core wire without zigzags), or multi-bend along the grid.
+        self._wire_shape_tip = t(
+            "How auto-wire shapes each wire: completely straight (0 bends), at most one "
+            "90° L-bend for stiff solid-core wire (no zigzags), or multi-bend along the grid."
         )
-        self.act_grid_wires.setToolTip(self._grid_wires_tip)
-        self.act_grid_wires.toggled.connect(self.on_grid_wires)
+        wire_shape_menu = route_menu.addMenu(t("Wire S&hape"))
+        wire_shape_menu.setToolTipsVisible(True)
+        wire_shape_menu.menuAction().setToolTip(self._wire_shape_tip)
+        self.wire_shape_menu = wire_shape_menu
+        self.act_wire_shape: dict[str, QAction] = {}
+        shape_choices: tuple[tuple[WirePath, str, str], ...] = (
+            (
+                "straight",
+                t("&Straight (no bends)"),
+                t(
+                    "One straight run from pad to pad with zero bends — best for pre-cut "
+                    "straight jumpers or flexible hookup wire pulled point to point."
+                ),
+            ),
+            (
+                "l-bend",
+                t("Straight or single &L-bend (max 1 bend)"),
+                t(
+                    "Straight along a row or column, or at most one 90° L-bend — never "
+                    "produces multi-bend zigzags. Ideal for stiff solid-core wire. The default."
+                ),
+            ),
+            (
+                "grid",
+                t("Along the &grid (multi-bend)"),
+                t(
+                    "Route wires square to the grid with two or more bends when needed to "
+                    "step around pads and components — best for flexible wire."
+                ),
+            ),
+        )
+        for shape, label, tip in shape_choices:
+            action = wire_shape_menu.addAction(label)
+            action.setCheckable(True)
+            action.setChecked(shape == self._wire_path)
+            action.setToolTip(tip)
+            action.triggered.connect(lambda _checked, s=shape: self.on_wire_path(s))
+            self.act_wire_shape[shape] = action
 
         # Which faces: a separate question from how a wire is laid, and like it a setting of
         # the window, not of the board.
@@ -6793,6 +6835,15 @@ class MainWindow(QMainWindow):
         self.act_reroute_all.triggered.connect(lambda: self.on_reroute(None))
         self.act_reroute_selected = route_menu.addAction(t("Redo Wiring of the Se&lection"))
         self.act_reroute_selected.setShortcut(QKeySequence("Ctrl+Alt+R"))
+        self.act_straighten_wires = route_menu.addAction(t("Strai&ghten All Bent Wires"))
+        self.act_straighten_wires.setToolTip(
+            t(
+                "Remove all bends from every bent wire on this board so each runs straight "
+                "from end to end in one Undo step. Bare wires that would cross another net "
+                "are upgraded to insulated automatically."
+            )
+        )
+        self.act_straighten_wires.triggered.connect(lambda: self.on_straighten_wires())
         self.act_reroute_selected.setToolTip(
             t("Take up the wiring of the selected parts or nets and lay it again. Asked "
               "first; one Ctrl+Z puts it back.")
@@ -6913,6 +6964,14 @@ class MainWindow(QMainWindow):
         self.act_part_list_panel.setText(t("Show P&arts"))
         self.act_part_list_panel.setShortcut(QKeySequence("Ctrl+8"))
         view_menu.addAction(self.act_part_list_panel)
+        self.act_bom_summary = view_menu.addAction(t("BOM and Wire Summar&y…"))
+        self.act_bom_summary.setToolTip(
+            t(
+                "Inspect parts and wire cut lengths side by side, highlight items on the "
+                "board, straighten bent wires, and copy or export CSV."
+            )
+        )
+        self.act_bom_summary.triggered.connect(self.on_bom_summary)
         view_menu.addSeparator()
         panels = view_menu.addMenu(t("Panels"))
         panels.setToolTipsVisible(True)
@@ -8326,6 +8385,8 @@ class MainWindow(QMainWindow):
             return
         if self._part_list_stale:
             self._refresh_part_list()
+        if self._bom_dialog is not None and self._bom_dialog.isVisible():
+            self._bom_dialog.refresh(self.bus.document)
         else:
             # The document did not change while it was behind Nets, but the selection may
             # have: it is marked only while the list is showing.
@@ -12944,6 +13005,8 @@ class MainWindow(QMainWindow):
         self._refresh_drc_panel(self._last_violations, self._last_lvs)
         self._refresh_nets_panel(self._last_ratsnest)
         self._refresh_part_list()
+        if self._bom_dialog is not None and self._bom_dialog.isVisible():
+            self._bom_dialog.refresh(self.bus.document)
         self._refresh_status()
         self._refresh_workflow()
         # After the rebuild, so it reads the fresh document: a rotate has to show its new
@@ -13077,7 +13140,7 @@ class MainWindow(QMainWindow):
         # three settings said "applies to the next route" there and applied to nothing.
         # Except the grid setting on a breadboard, whose planner lays its jumpers straight or
         # along the grid by it; a stripboard's links run across the strips either way.
-        if hasattr(self, "act_grid_wires"):
+        if hasattr(self, "wire_shape_menu"):
             joined = board_joins_holes(self.bus.document.board)
             jumpers = has_breadboard_pattern(self.bus.document.board)
             own_planner = t(
@@ -13087,7 +13150,7 @@ class MainWindow(QMainWindow):
             for key, menu in (("style", self.style_menu), ("crossing", self.crossing_menu)):
                 menu.menuAction().setEnabled(not joined)
                 menu.menuAction().setToolTip(own_planner if joined else self._style_menu_tips[key])
-            self.act_grid_wires.setEnabled(not joined or jumpers)
+            self.wire_shape_menu.menuAction().setEnabled(not joined or jumpers)
             two_faced = has_component_side_copper(self.bus.document.board)
             self.act_both_faces.setEnabled(two_faced)
             self.act_both_faces.setToolTip(
@@ -13095,16 +13158,15 @@ class MainWindow(QMainWindow):
                 if two_faced
                 else t("This board has no copper on the component side.")
             )
-            self.act_grid_wires.setToolTip(
+            self.wire_shape_menu.menuAction().setToolTip(
                 t(
-                    "On a breadboard this shapes the jumpers: along a row and down a column, "
-                    "the way the pre-bent kits are made, and round a part rather than under "
-                    "it. Off, each jumper is one straight run from clip to clip."
+                    "On a breadboard this shapes the jumpers: straight from clip to clip, "
+                    "at most one L-bend, or multi-bend along rows and columns around parts."
                 )
                 if jumpers
                 else own_planner
                 if joined
-                else self._grid_wires_tip
+                else self._wire_shape_tip
             )
 
         # A breadboard takes a wire pushed in from above and nothing else: solder, a lead
@@ -14710,14 +14772,94 @@ class MainWindow(QMainWindow):
             8000,
         )
 
-    def on_grid_wires(self, checked: bool) -> None:
-        """Lay wires along the grid, or straight. Like the style, it applies to the next route."""
-        self._grid_wires = checked
+    def on_wire_path(self, shape: WirePath) -> None:
+        """Choose how auto-wire shapes wires (straight, max 1 L-bend, or multi-bend grid)."""
+        self._wire_path = shape
+        for name, action in self.act_wire_shape.items():
+            action.setChecked(name == shape)
+        label = self.act_wire_shape[shape].text().replace("&", "")
         self.statusBar().showMessage(
-            f"{self.act_grid_wires.text().replace('&', '')}: "
-            f"{t('on') if checked else t('off')} — {t("applies the next time you auto-wire")}",
+            f"{t('Wire shape')}: {label} — {t('applies the next time you auto-wire')}",
             8000,
         )
+
+    def on_straighten_wires(self, conductor_ids: Sequence[str] | None = None) -> int:
+        """Straighten bent wires on the current board in one undo step. Returns count straightened."""
+        plan = plan_straighten_wires(self.bus.document, self.lookup, conductor_ids)
+        if plan.is_empty:
+            self.statusBar().showMessage(t("No bent wires to straighten on this board."), 5000)
+            return 0
+        outcome = self.bus.dispatch("conductor.replace", plan.payload)
+        if not outcome.ok:
+            self.statusBar().showMessage(say(outcome.message), 8000)
+            return 0
+        msg = counted(
+            len(plan.straightened),
+            t("Straightened {count} wire ({bends} bends removed)."),
+            t("Straightened {count} wires ({bends} bends removed)."),
+            bends=plan.bends_removed,
+        )
+        if plan.upgraded_to_insulated:
+            msg += " " + counted(
+                len(plan.upgraded_to_insulated),
+                t("{count} bare wire upgraded to insulated to avoid a crossing."),
+                t("{count} bare wires upgraded to insulated to avoid crossings."),
+            )
+        self.statusBar().showMessage(msg, 8000)
+        return len(plan.straightened)
+
+    def on_bom_summary(self) -> None:
+        """Open (or raise and refresh) the modeless Interactive BOM & Wire Summary dialog."""
+        if self._bom_dialog is None:
+            self._bom_dialog = BomSummaryDialog(
+                self,
+                self.lookup,
+                on_select_refs=self._bom_select_refs,
+                on_select_conductors=self._bom_select_conductors,
+                on_straighten=self.on_straighten_wires,
+                on_export_csv=self._bom_export_csv,
+                on_status=lambda message: self.statusBar().showMessage(message, 5000),
+            )
+        self._bom_dialog.refresh(self.bus.document)
+        self._bom_dialog.show()
+        self._bom_dialog.raise_()
+        self._bom_dialog.activateWindow()
+
+    def _bom_select_refs(self, refs: tuple[str, ...]) -> None:
+        wanted = set(refs)
+        ids = [c.id for c in self.bus.document.components if c.ref in wanted]
+        if not ids:
+            return
+        self._raise_view(self.dock_board)
+        self.scene.select_components(ids)
+
+    def _bom_select_conductors(self, ids: tuple[str, ...]) -> None:
+        if not ids:
+            return
+        self._raise_view(self.dock_board)
+        self.scene.select_conductors(ids)
+
+    def _bom_export_csv(self, kind: str, csv_text: str) -> None:
+        title = t("Export BOM CSV") if kind == "bom" else t("Export Wire Cut List CSV")
+        suffix = "bom" if kind == "bom" else "wires"
+        chosen = self._ask_where_to_export(
+            title,
+            f"{self._export_stem()}-{suffix}.csv",
+            t("CSV file (*.csv)"),
+        )
+        if chosen is None:
+            return
+        out = chosen if chosen.suffix.lower() == ".csv" else chosen.with_suffix(".csv")
+        try:
+            out.write_text(csv_text, encoding="utf-8", newline="\n")
+        except OSError as err:
+            QMessageBox.critical(
+                self,
+                t("Export failed"),
+                t("Could not write {path}: {reason}").format(path=out, reason=err),
+            )
+            return
+        self.statusBar().showMessage(t("Exported {path}").format(path=out), 8000)
 
     def on_both_faces(self, checked: bool) -> None:
         """Wire every net on both faces, or on the solder side. Applies to the next route."""
@@ -14739,7 +14881,7 @@ class MainWindow(QMainWindow):
         does not set.
         """
         base = RouterOptions(
-            wire_path="grid" if self._grid_wires else "straight",
+            wire_path=self._wire_path,
             crossing_policy=self._crossing_policy,
             faces="both" if self._both_faces else "solder",
         )
@@ -18615,7 +18757,7 @@ class MainWindow(QMainWindow):
         settings.setValue(BOARD_LABELS_KEY, self.act_board_labels.isChecked())
         settings.setValue(WHEEL_SCROLLS_KEY, self.view.wheel_scrolls)
         settings.setValue(ROUTING_STYLE_KEY, self._routing_style)
-        settings.setValue(GRID_WIRES_KEY, self._grid_wires)
+        settings.setValue(WIRE_PATH_KEY, self._wire_path)
         settings.setValue(BOTH_FACES_KEY, self._both_faces)
         settings.setValue(CROSSINGS_KEY, self._crossing_policy)
 
@@ -18696,7 +18838,17 @@ class MainWindow(QMainWindow):
             self._routing_style = cast("StylePreference", style)
             for name, action in self.act_style.items():
                 action.setChecked(name == style)
-        self.act_grid_wires.setChecked(_stored_bool(settings, GRID_WIRES_KEY, True))
+        stored_path = settings.value(WIRE_PATH_KEY, None)
+        if stored_path == "straight":
+            self._wire_path = "straight"
+        elif stored_path == "l-bend":
+            self._wire_path = "l-bend"
+        elif stored_path == "grid":
+            self._wire_path = "grid"
+        elif settings.contains(GRID_WIRES_KEY):
+            self._wire_path = "grid" if _stored_bool(settings, GRID_WIRES_KEY, True) else "straight"
+        for name, action in self.act_wire_shape.items():
+            action.setChecked(name == self._wire_path)
         self.act_both_faces.setChecked(_stored_bool(settings, BOTH_FACES_KEY, False))
         policy = settings.value(CROSSINGS_KEY, self._crossing_policy)
         if isinstance(policy, str) and policy in self.act_crossing:
@@ -19928,8 +20080,8 @@ class MainWindow(QMainWindow):
             SettingRow("wiring", plain_text(self.crossing_menu.title()),
                        self._style_menu_tips["crossing"], SettingChoice(self.act_crossing),
                        "When a Trace Must Cross jumper hop"),
-            SettingRow("wiring", plain_text(self.act_grid_wires.text()), self._grid_wires_tip,
-                       SettingToggle(self.act_grid_wires), "Lay Wires Along the Grid"),
+            SettingRow("wiring", plain_text(self.wire_shape_menu.title()), self._wire_shape_tip,
+                       SettingChoice(self.act_wire_shape), "Wire Shape straight l-bend grid bends"),
             SettingRow("wiring", plain_text(self.act_both_faces.text()), self._both_faces_tip,
                        SettingToggle(self.act_both_faces), "Wire on Both Faces"),
             SettingRow("files", plain_text(self.act_autosave_file.text()),
