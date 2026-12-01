@@ -22,6 +22,12 @@ closed without a bump.
 
 ### Changed
 
+- **Several parts turn as one piece.** R and Shift+R over a selection of several parts turn
+  the group a quarter turn about the middle of its pins, each part keeping its place
+  relative to the others, where each used to turn about its own pin 1 and the group came
+  apart. It is one undo step that a locked part refuses whole; a group turned past the edge
+  slides back on in one piece, and one too big for the board turned is refused. A single
+  part still turns about pin 1.
 - Updated the draft winget and Scoop manifests to the signed `0.27.0` Windows installer.
 
 ## [0.27.0] - 2026-11-30
