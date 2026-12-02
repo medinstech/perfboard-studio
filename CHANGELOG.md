@@ -27,6 +27,11 @@ closed without a bump.
   with twelve upright 330 Ω current-limiting resistors, a `MODE` push button, a `5V IN`
   header, and a 100 µF decoupling capacitor — ERC-clean, LVS-clean, 0 DRC errors, and
   registered on the Home page (EN / TR / ZH).
+- **Battery-powered 555 + 4017 LED Heart example (`examples/led-heart-555.perf` / `.net`).**
+  A microcontroller-free LED heart chaser on a 6 × 8 cm board: an NE555 clock with a
+  100 kΩ speed potentiometer drives a CD4017 decade counter chasing ten 5 mm red LEDs in a
+  heart, powered by a 9 V battery clip behind an SS-12D00 slide power switch (0 ERC
+  findings, 0 DRC errors, LVS-clean, EN / TR / ZH).
 
 ### Changed
 

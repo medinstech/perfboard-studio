@@ -338,6 +338,71 @@ CATALOGUE: tuple[Example, ...] = (
             "R12": (3, 2, 180),
         },
     ),
+    Example(
+        stem="led-heart-555",
+        title="Battery LED Heart (555 + 4017)",
+        # Microcontroller-free, 9 V battery-powered LED heart chaser: an NE555 astable clock
+        # with a 100k speed pot drives a CD4017 decade counter whose ten outputs chase round
+        # ten 5 mm red LEDs shaped into a heart, sharing one 470 ohm cathode resistor because
+        # only one CD4017 output is high at a time, behind an SS-12D00 slide power switch.
+        footprints={
+            "U1": "dip-8",
+            "U2": "dip-16",
+            "BT1": "wire-2",
+            "SW1": "box-3x1-p1-r1-8.5x3.5x3.5",
+            "RV1": "pot-3",
+            "R1": "r-axial-3",
+            "R2": "r-axial-3",
+            "R3": "r-axial-3",
+            "C1": "c-elec-d5-p2",
+            "C2": "c-disc-p2",
+            "C3": "c-disc-p2",
+            "C4": "c-elec-d6.3-p2",
+            "LED1": "led-5mm",
+            "LED2": "led-5mm",
+            "LED3": "led-5mm",
+            "LED4": "led-5mm",
+            "LED5": "led-5mm",
+            "LED6": "led-5mm",
+            "LED7": "led-5mm",
+            "LED8": "led-5mm",
+            "LED9": "led-5mm",
+            "LED10": "led-5mm",
+        },
+        pin_names={"BT1": {"1": "+", "2": "-"}},
+        labels=(("9V", "BT1"), ("SPEED", "RV1")),
+        values={"SW1": "POWER"},
+        board_size="6 x 8 cm",
+        placements={
+            # 10 red 5 mm LEDs clockwise from the top centre V-dip (rows 1..13, centred on col 13).
+            "LED1": (13, 3, 90),
+            "LED2": (17, 1, 90),
+            "LED3": (21, 3, 90),
+            "LED4": (20, 7, 90),
+            "LED5": (17, 11, 90),
+            "LED6": (13, 13, 90),
+            "LED7": (9, 11, 90),
+            "LED8": (6, 7, 90),
+            "LED9": (5, 3, 90),
+            "LED10": (9, 1, 90),
+            # 9 V battery clip, slide power switch, and bulk decoupling along the left edge.
+            "BT1": (1, 13, 90),
+            "SW1": (1, 17, 90),
+            "C4": (2, 6, 90),
+            # NE555 clock + RC timing components.
+            "U1": (9, 17, 90),
+            "R1": (1, 1, 90),
+            "R2": (6, 15, 0),
+            "C1": (3, 11, 90),
+            "C2": (4, 18, 90),
+            # CD4017 decade counter + decoupling + shared 470 ohm LED resistor.
+            "U2": (18, 17, 90),
+            "C3": (16, 15, 0),
+            "R3": (24, 5, 90),
+            # 100k speed trimmer in the bottom-right corner.
+            "RV1": (22, 16, 0),
+        },
+    ),
 )
 
 
