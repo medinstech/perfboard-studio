@@ -41,6 +41,19 @@ closed without a bump.
   part still turns about pin 1.
 - Updated the draft winget and Scoop manifests to the signed `0.27.0` Windows installer.
 
+### Fixed
+
+- **Unwritable or locked PDF targets no longer fail silently.** `export_pdf` and
+  `svg_to_pdf` now check `QPainter.isActive()` and raise `OSError` when Qt cannot open the
+  output PDF (for example, overwriting a PDF currently open in a viewer on Windows), instead
+  of logging painter warnings and reporting success against a stale file.
+- **Dotted filenames keep their version suffix on save and export.** Saving or exporting
+  under a name such as `amp_v1.2` without typing an extension now appends the extension
+  (`amp_v1.2.perf`, `amp_v1.2.png`, `amp_v1.2.pdf`, `amp_v1.2.step`) instead of replacing
+  `.2` via `Path.with_suffix`.
+- **3D Snapshot export** now offers to open the written image and shows its filename in the
+  status bar, matching the other image and document exports.
+
 ## [0.27.0] - 2026-11-30
 
 ### Added

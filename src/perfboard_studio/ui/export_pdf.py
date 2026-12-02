@@ -85,6 +85,8 @@ def export_pdf(board: Board, scene: Any, path: str | Path, mirrored: bool = Fals
     writer.setTitle(f"Perfboard Studio — {board.cols}x{board.rows} {board.material}")
 
     painter = QPainter(writer)
+    if not painter.isActive():
+        raise OSError(f"could not write {out}")
     px_per_mm = writer.resolution() / MM_PER_INCH
 
     outline = board_outline_mm(board)

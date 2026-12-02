@@ -560,6 +560,25 @@ if TYPE_CHECKING:
     # (tests/test_startup.py).
     from . import view3d
 
+def _ensure_suffix(path: Path, suffix: str, accepted: tuple[str, ...] = ()) -> Path:
+    """Append ``suffix`` unless ``path`` already ends with it or an ``accepted`` alias.
+
+    Unlike ``Path.with_suffix``, dots in the name itself (``amp_v1.2``) are kept rather
+    than replaced with the extension (``amp_v1.png``).
+    """
+    valid = {suffix.lower(), *(s.lower() for s in accepted)}
+    if path.suffix.lower() in valid:
+        return path
+    return path.with_name(path.name + suffix)
+
+
+def _base_without_suffix(path: Path, accepted: tuple[str, ...]) -> str:
+    """``path.name`` with its extension removed only if it is one of ``accepted``."""
+    if path.suffix.lower() in {s.lower() for s in accepted}:
+        return path.stem
+    return path.name
+
+
 #: How close a click has to land to a drawn wire to be about that wire, in millimetres of
 #: sheet. The panel's own ``PICK_MM``, which is what the click that opened the menu was
 #: measured against -- two different distances would mean a menu offering to rub out a wire
@@ -14941,7 +14960,7 @@ class MainWindow(QMainWindow):
         )
         if chosen is None:
             return
-        out = chosen if chosen.suffix.lower() == ".csv" else chosen.with_suffix(".csv")
+        out = _ensure_suffix(chosen, ".csv")
         try:
             out.write_text(csv_text, encoding="utf-8", newline="\n")
         except OSError as err:
@@ -18320,9 +18339,7 @@ class MainWindow(QMainWindow):
         )
         if not path_str:
             return False
-        path = Path(path_str)
-        if path.suffix != ".perf":
-            path = path.with_suffix(".perf")
+        path = _ensure_suffix(Path(path_str), ".perf")
         previous = self.current_path
         self.current_path = path
         if not self._save_to(path):
@@ -19128,13 +19145,14 @@ class MainWindow(QMainWindow):
         )
         if chosen is None:
             return
-        stem = chosen.stem.removesuffix("_component_side")
+        base = _base_without_suffix(chosen, (".pdf",))
+        stem = base.removesuffix("_component_side")
         # Overlays off: the 1:1 sheet is a soldering template held against the real board,
         # and the ratsnest draws what is NOT built yet. Printing it would put dashed lines
         # across the very sheet someone is using to decide where to put solder.
         top_scene = self._export_scene(doc, "top")
         try:
-            written = [export_pdf(doc.board, top_scene, chosen.with_suffix(".pdf"))]
+            written = [export_pdf(doc.board, top_scene, _ensure_suffix(chosen, ".pdf"))]
             if not plastic:
                 bottom_scene = self._export_scene(doc, "bottom")
                 written.append(
@@ -19191,7 +19209,7 @@ class MainWindow(QMainWindow):
         )
         if chosen is None:
             return
-        out = chosen.with_suffix(".png")
+        out = _ensure_suffix(chosen, ".png")
         live = self.scene
         scene = BoardScene(
             self.bus.document,
@@ -19230,7 +19248,7 @@ class MainWindow(QMainWindow):
         )
         if chosen is None:
             return
-        out = chosen.with_suffix(".png")
+        out = _ensure_suffix(chosen, ".png")
         from . import view3d
 
         # The same guard the guide export has, for the same reason: on a machine with no
@@ -19261,7 +19279,8 @@ class MainWindow(QMainWindow):
                 t("Could not write {path}. Is the folder writable?").format(path=out),
             )
             return
-        self.statusBar().showMessage(t("Exported {path}").format(path=out), 8000)
+        self.statusBar().showMessage(t("Exported {path}").format(path=out.name), 8000)
+        self._offer_to_open([out], title=t("Image written"), open_label=t("Open the Image"))
 
     def on_export_step(self) -> None:
         """The board as solids, for whoever draws its enclosure (``step_export``).
@@ -19277,7 +19296,7 @@ class MainWindow(QMainWindow):
         )
         if chosen is None:
             return
-        out = chosen if chosen.suffix.lower() in (".step", ".stp") else chosen.with_suffix(".step")
+        out = _ensure_suffix(chosen, ".step", (".stp",))
         try:
             export_step(self.bus.document, self.lookup, out)
         except OSError as err:
@@ -19304,7 +19323,7 @@ class MainWindow(QMainWindow):
         )
         if chosen is None:
             return
-        out = chosen if chosen.suffix.lower() == ".net" else chosen.with_suffix(".net")
+        out = _ensure_suffix(chosen, ".net")
         try:
             out.write_text(
                 export_kicad_netlist(doc, self.lookup),
@@ -19337,11 +19356,7 @@ class MainWindow(QMainWindow):
         )
         if chosen is None:
             return
-        out = (
-            chosen
-            if chosen.suffix.lower() in (".cir", ".sp", ".net")
-            else chosen.with_suffix(".cir")
-        )
+        out = _ensure_suffix(chosen, ".cir", (".sp", ".net"))
         try:
             out.write_text(
                 export_spice_netlist(doc, self.lookup),
@@ -19584,7 +19599,8 @@ class MainWindow(QMainWindow):
         )
         if chosen is None:
             return
-        stem = chosen.stem.removesuffix("_guide")
+        base = _base_without_suffix(chosen, (".html", ".htm"))
+        stem = base.removesuffix("_guide")
         guide = build_guide(
             self.bus.document, self.lookup, GuideOptions(language=self._guide_language())
         )
@@ -19596,7 +19612,7 @@ class MainWindow(QMainWindow):
         written: list[Path] = []
         try:
             for path, text in (
-                (chosen.with_suffix(".html"), guide_to_html(guide, images)),
+                (_ensure_suffix(chosen, ".html", (".htm",)), guide_to_html(guide, images)),
                 (chosen.with_name(f"{stem}_cut_list.csv"), cut_list_to_csv(guide)),
                 (chosen.with_name(f"{stem}_bom.csv"), bom_to_csv(guide)),
                 (chosen.with_name(f"{stem}_guide.json"), guide_to_json(guide)),
@@ -19703,19 +19719,20 @@ class MainWindow(QMainWindow):
         # happening. Not worth a dialog; worth a cursor.
         failure: Exception | None = None
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        base = _base_without_suffix(chosen, (".pdf", ".svg", ".png"))
         try:
-            sheet = chosen.with_suffix(".svg")
+            sheet = chosen.with_name(f"{base}.svg")
             sheet.write_text(svg, encoding="utf-8")
             written.append(sheet)
             written.append(
                 svg_to_pdf(
                     svg,
-                    chosen.with_suffix(".pdf"),
+                    chosen.with_name(f"{base}.pdf"),
                     title=self.bus.system_document.meta.name,
                     page_size=page_size,
                 )
             )
-            written.append(svg_to_png(svg, chosen.with_suffix(".png")))
+            written.append(svg_to_png(svg, chosen.with_name(f"{base}.png")))
         except (OSError, SchematicRenderError) as err:
             failure = err
         finally:

@@ -2205,6 +2205,58 @@ def test_the_board_image_is_the_side_in_view_with_what_the_view_shows(tmp_path, 
     _close(window)
 
 
+def test_pdf_exporters_raise_oserror_when_target_cannot_be_opened(tmp_path) -> None:
+    """When QPdfWriter cannot open its target (unwritable folder or locked PDF on Windows),
+    both the 1:1 board sheet and the schematic PDF must raise OSError instead of silently
+    returning while leaving a stale file behind."""
+    from perfboard_studio.schematic import build_schematic
+    from perfboard_studio.schematic_export import drawing_to_svg
+    from perfboard_studio.ui.export_pdf import export_pdf
+    from perfboard_studio.ui.export_schematic import svg_to_pdf
+
+    doc = _golden_document("ne555")
+    window = _window_on(doc)
+    missing = tmp_path / "no-such-folder" / "board.pdf"
+    try:
+        with pytest.raises(OSError):
+            export_pdf(doc.board, window._export_scene(doc, "top"), missing)
+        svg = drawing_to_svg(build_schematic(doc, window.lookup))
+        with pytest.raises(OSError):
+            svg_to_pdf(svg, missing)
+    finally:
+        _close(window)
+
+
+def test_exports_keep_dots_in_filenames_without_stripping_version_numbers(tmp_path, monkeypatch) -> None:
+    """A name like 'amp_v1.2' typed without an extension must become 'amp_v1.2.png',
+    'amp_v1.2.pdf', 'amp_v1.2.step', etc. — never 'amp_v1.png'."""
+    from perfboard_studio.ui import main as main_module
+
+    window = _window_on(_golden_document("ne555"))
+    monkeypatch.setattr(main_module.MainWindow, "_offer_to_open", lambda self, written, **kwargs: None)
+    monkeypatch.setattr(
+        main_module.MainWindow,
+        "_ask_where_to_export",
+        lambda self, title, suggested, file_filter: tmp_path / "amp_v1.2",
+    )
+
+    try:
+        window.on_export_board_png()
+        window.on_export_pdf()
+        window.on_export_step()
+        window.on_export_schematic()
+    finally:
+        _close(window)
+
+    names = sorted(p.name for p in tmp_path.iterdir())
+    assert "amp_v1.2.png" in names
+    assert "amp_v1.2.pdf" in names
+    assert "amp_v1.2_solder_side.pdf" in names
+    assert "amp_v1.2.step" in names
+    assert "amp_v1.2.svg" in names
+    assert not any(n.startswith("amp_v1.") and not n.startswith("amp_v1.2") for n in names)
+
+
 def test_the_step_model_is_written_where_asked_and_needs_no_gl(tmp_path, monkeypatch) -> None:
     """Nothing in it renders, so it is not behind the GL guard the snapshot is: a machine
     that cannot draw the 3D view can still hand the board to a CAD program. A name typed

@@ -156,6 +156,8 @@ def svg_to_pdf(
         writer.setTitle(title)
 
     painter = QPainter(writer)
+    if not painter.isActive():
+        raise OSError(f"could not write {out}")
     page = writer.pageLayout().paintRectPixels(resolution)
     renderer.render(
         painter,
