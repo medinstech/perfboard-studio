@@ -30,6 +30,9 @@ closed without a bump.
   selected board components along their left, right, top, or bottom pin edges, or evenly
   distribute three or more parts horizontally or vertically on the hole grid in a single undo
   step (with visual left/right respected on the solder side).
+- **MCP `export_netlist` tool (73 tools total).** Agents can now export the whole circuit as
+  KiCad (`.net`) or SPICE (`.cir`), either returned inline as text for simulation/inspection
+  or written to a path, with no Qt or GL dependency.
 
 ### Changed
 

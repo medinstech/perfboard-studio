@@ -1085,7 +1085,11 @@ def test_the_tool_surface_is_registered_and_stays_narrow() -> None:
     # two whole-sheet design operations that cannot be composed from any other MCP tools
     # (an agent that built a circuit could render it, but could neither arrange it by
     # functional blocks nor renumber references in reading order as one undo step).
-    assert len(tools) <= 72, f"{len(tools)} tools; see the note in server.py before adding more"
+    #
+    # And 73, for export_netlist: KiCad (.net) and SPICE (.cir) export in one tool, so an
+    # agent that designed a circuit can hand it to a simulator or PCB tool without leaving
+    # the server or touching Qt/GL.
+    assert len(tools) <= 73, f"{len(tools)} tools; see the note in server.py before adding more"
     for critical in ("render_2d_view", "render_3d_view", "snapshot", "restore"):
         assert critical in names, f"{critical} is named in PLAN.md Sec 9.2 as load-bearing"
     assert all(tool.description for tool in tools), "a tool with no description is unusable"
@@ -2181,3 +2185,38 @@ def test_render_schematic_supports_paper_page_size_and_title_block(
 
     with pytest.raises(SessionError, match="page_size"):
         loaded.render_schematic(page_size="Letter")
+
+
+def test_export_netlist_returns_text_or_writes_kicad_and_spice(
+    loaded: BoardSession, session: BoardSession, tmp_path: Path
+) -> None:
+    """``export_netlist`` exports KiCad (.net) and SPICE (.cir) either inline or to disk,
+    keeps dotted version names intact, refuses empty documents, and rejects bad formats."""
+    empty = session.export_netlist()
+    assert empty["ok"] is False and empty["code"] == "nothing-to-export"
+
+    kicad_inline = loaded.export_netlist("kicad")
+    assert kicad_inline["ok"] is True
+    assert kicad_inline["format"] == "kicad"
+    assert "(export" in kicad_inline["text"]
+    assert kicad_inline["parts"] == 8
+
+    spice_inline = loaded.export_netlist("spice")
+    assert spice_inline["ok"] is True
+    assert spice_inline["format"] == "spice"
+    assert ".end" in spice_inline["text"].lower()
+
+    out_k = loaded.export_netlist("kicad", str(tmp_path / "ne555_v1.2"))
+    assert out_k["ok"] is True
+    k_path = Path(out_k["written"][0])
+    assert k_path.name == "ne555_v1.2.net"
+    assert "(export" in k_path.read_text(encoding="utf-8")
+
+    out_s = loaded.export_netlist("spice", str(tmp_path / "ne555_v1.2"))
+    assert out_s["ok"] is True
+    s_path = Path(out_s["written"][0])
+    assert s_path.name == "ne555_v1.2.cir"
+    assert s_path.read_text(encoding="utf-8").strip()
+
+    with pytest.raises(SessionError, match="format"):
+        loaded.export_netlist("gerber")

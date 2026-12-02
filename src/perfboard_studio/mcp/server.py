@@ -1073,6 +1073,18 @@ def export_step(path: str | None = None) -> dict[str, Any]:
     return session.export_step(path)
 
 
+@mcp.tool()
+def export_netlist(format: str = "kicad", path: str | None = None) -> dict[str, Any]:
+    """Export the whole circuit (every board and unplaced schematic part) as a KiCad
+    (`.net`) or SPICE (`.cir`) netlist. Needs neither Qt nor GL.
+
+    `format`: `"kicad"` (default) or `"spice"`.
+    `path`: optional output path. When omitted, returns the netlist `text` directly so an
+    agent can inspect or simulate it without writing to disk; when given, writes the file
+    (appending `.net` or `.cir` when missing) and returns `written`."""
+    return session.export_netlist(format=format, path=path)
+
+
 # ---------------------------------------------------------------------------
 # State
 # ---------------------------------------------------------------------------

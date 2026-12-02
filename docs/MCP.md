@@ -143,11 +143,11 @@ conductor at a time.
 | **Editing** | `place_component` · `move_component` · `rotate_component` · `set_component_side` · `set_component_locked` · `delete_component` · `add_wire` · `add_solder_trace` · `add_rail` · `delete_conductors` · `remove_stale_conductors` · `set_height_limit` · `set_body_clearance` |
 | **Planning** | `autoroute` · `reroute` · `optimize_placement` |
 | **Verifying** | `run_erc` · `run_drc` · `run_lvs` · `check_heights` |
-| **Output** | `generate_guide` · `export_pdf` · `export_step` |
+| **Output** | `generate_guide` · `export_pdf` · `export_step` · `export_netlist` |
 | **State** | `snapshot` · `restore` · `undo` · `redo` |
 | **Several boards** | `select_board` · `add_board` · `rename_board` · `remove_board` · `move_to_board` · `add_cable` · `remove_cable` · `get_system_info` |
 
-72 tools, against the original plan's "~25, deliberately narrow". Each is a verb that cannot
+73 tools, against the original plan's "~25, deliberately narrow". Each is a verb that cannot
 be composed from the others, and the surface was trimmed rather than grown where it
 could be: the history listing folded into `get_status`, there is no separate "add solder
 bridge" because a bridge is a two-pad solder trace and one concept should not have two
@@ -328,9 +328,15 @@ one it has, otherwise has the board's size from `get_board_info` and each part's
 from `check_heights` and nothing that puts them together. The STEP model is solids -- the
 board with its holes, every part as the room it takes, every lead and every wire -- and
 the outline and height of each part are the very numbers DRC measured, so the file and
-`run_drc` cannot disagree about whether something sticks out. It is the only file tool
-that needs neither Qt nor GL: the engine writes the text, and the views' colours are added
-only when the UI is there to give them.
+`run_drc` cannot disagree about whether something sticks out. It needs neither Qt nor GL:
+the engine writes the text, and the views' colours are added only when the UI is there to
+give them.
+
+`export_netlist` is the circuit leaving for a simulator or a PCB layout: `format="kicad"`
+writes a KiCad S-expression `.net` netlist (every board and unplaced schematic part), and
+`format="spice"` writes a SPICE `.cir` deck. Like `export_step`, it needs neither Qt nor GL;
+without `path` it returns the netlist `text` directly so an agent can inspect or run it
+without touching disk.
 
 ## Things worth knowing
 

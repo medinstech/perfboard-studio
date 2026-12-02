@@ -2549,6 +2549,68 @@ class BoardSession:
             ),
         )
 
+    def export_netlist(
+        self,
+        format: str = "kicad",
+        path: str | None = None,
+    ) -> dict[str, Any]:
+        """Export the whole circuit (every board and unplaced schematic part) as a KiCad
+        ``.net`` or SPICE ``.cir`` netlist.
+
+        When ``path`` is omitted, returns the generated text directly so an agent can
+        inspect it or pipe it into a simulator without touching disk. When ``path`` is
+        given, writes the file (appending ``.net`` or ``.cir`` if missing) and returns
+        ``written`` alongside the part and net counts.
+        """
+        fmt = format.strip().lower()
+        if fmt not in ("kicad", "spice"):
+            raise SessionError(
+                f"Unknown netlist format {format!r}: expected 'kicad' or 'spice'."
+            )
+        from perfboard_studio.netlist_export import (
+            export_kicad_netlist,
+            export_spice_netlist,
+        )
+        from perfboard_studio.system import circuit_parts
+
+        doc = self.system_document
+        parts = circuit_parts(doc)
+        if not parts and not doc.nets:
+            return _refused(
+                "nothing-to-export",
+                "This document has no parts or nets to export yet.",
+            )
+        text = (
+            export_kicad_netlist(doc, self.lookup)
+            if fmt == "kicad"
+            else export_spice_netlist(doc, self.lookup)
+        )
+        if path is None or not path.strip():
+            return _ok(
+                format=fmt,
+                parts=len(parts),
+                nets=len(doc.nets),
+                text=text,
+            )
+        target = _path_arg(path, "export_netlist")
+        if fmt == "kicad":
+            if target.suffix.lower() != ".net":
+                target = target.with_name(f"{target.name}.net")
+        elif target.suffix.lower() not in (".cir", ".sp", ".net"):
+            target = target.with_name(f"{target.name}.cir")
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8", newline="\n")
+        except OSError as err:
+            raise SessionError(f"Cannot write {target}: {err.strerror or err}.") from err
+        return _ok(
+            format=fmt,
+            written=[str(target)],
+            parts=len(parts),
+            nets=len(doc.nets),
+            bytes=len(text.encode("utf-8")),
+        )
+
     def render_2d(self, side: str = "top", px_per_mm: int = 12) -> tuple[bytes, dict[str, Any]]:
         """A PNG of the board as the editor draws it. Returns (png_bytes, metadata).
 
