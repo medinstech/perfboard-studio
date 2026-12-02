@@ -26,8 +26,17 @@ closed without a bump.
   as the 2D view shows it, with what *Show on the Board* turns on, but whole, at 12 pixels a
   millimetre, and without the panels, the selection, the hover or the problem markers. The
   name it suggests says the side, as the 1:1 sheets do.
+- **2D Board Align & Distribute (*Edit ▸ Align on Board* and board context menu).** Line up
+  selected board components along their left, right, top, or bottom pin edges, or evenly
+  distribute three or more parts horizontally or vertically on the hole grid in a single undo
+  step (with visual left/right respected on the solder side).
 
 ### Changed
+
+- **Several parts mirror as one piece.** Pressing `M` over a selection of several parts now
+  mirrors the group horizontally about the middle of its pins in one undo step, keeping the
+  parts' layout intact (matching `R` / `Shift+R` group rotation) rather than mirroring each
+  part about its own pin 1.
 
 - **The P-channel MOSFETs say how to wire them as reverse-polarity protection.** The
   IRF9540N's, IRF4905's and IRF9Z34N's check named only the high-side switch; it now also

@@ -888,11 +888,12 @@ class RotateComponentPayload:
 
 @dataclass(frozen=True, slots=True)
 class ComponentPlacement:
-    """Where one component ends up. ``rotation`` of None leaves it as it is."""
+    """Where one component ends up. ``rotation`` or ``mirrored`` of None leaves it as it is."""
 
     id: ComponentId
     anchor: HoleCoord
     rotation: Rotation | None = None
+    mirrored: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -2265,6 +2266,12 @@ class _MoveComponents:
             assert_hole_on_board(placement.anchor, doc.board, f"Pin 1 of {existing.ref} at")
             if placement.rotation is not None:
                 assert_rotation(placement.rotation)
+            if placement.mirrored is not None and existing.side == "bottom" and not placement.mirrored:
+                raise CommandError(
+                    "solder-side-unmirrored",
+                    f"{existing.ref} is on the solder side, which is what mirrors it; "
+                    "move it to the component side instead.",
+                )
             updates[placement.id] = placement
 
         # All-or-nothing, like the batch conductor commands: everything above is checked
@@ -2274,7 +2281,8 @@ class _MoveComponents:
             if update is None:
                 return c
             rotation = update.rotation if update.rotation is not None else c.rotation
-            return dataclasses.replace(c, anchor=update.anchor, rotation=rotation)
+            mirrored = update.mirrored if update.mirrored is not None else c.mirrored
+            return dataclasses.replace(c, anchor=update.anchor, rotation=rotation, mirrored=mirrored)
 
         return dataclasses.replace(doc, components=tuple(placed(c) for c in doc.components))
 
@@ -2560,6 +2568,151 @@ def turned_together(
     return MoveComponentsPayload(
         placements=placements, label=f"Turn {count_noun(len(parts), 'part')} together"
     )
+
+
+def mirrored_together(
+    doc: PerfDocument,
+    ids: Sequence[ComponentId],
+    lookup: FootprintLookup,
+) -> MoveComponentsPayload:
+    """Several parts mirrored horizontally AS ONE PIECE about the middle of their pins.
+
+    Each part's ``mirrored`` flips, its rotation becomes ``(360 - rotation) % 360`` so
+    its pin offsets reflect ``(dx, dy) -> (-dx, dy)`` in world space (since ``geometry``
+    mirrors before rotating), and its anchor reflects across the group's horizontal
+    midpoint ``min_col + max_col``. Every pin stays within the group's original column
+    span, and mirroring twice returns every part to its exact starting place.
+    """
+    if not ids:
+        raise CommandError("nothing-to-do", "Select the parts to mirror first.")
+    parts = [require_component(doc, i) for i in ids]
+
+    def holes_of(component: ComponentInstance) -> list[HoleCoord]:
+        footprint = lookup(component.footprint_id)
+        if footprint is None:
+            return [component.anchor]
+        return [hole for _pin, hole in all_pin_holes(component, footprint)] or [component.anchor]
+
+    pins = [hole for c in parts for hole in holes_of(c)]
+    x_sum = min(h.col for h in pins) + max(h.col for h in pins)
+    placements = tuple(
+        ComponentPlacement(
+            id=c.id,
+            anchor=HoleCoord(x_sum - c.anchor.col, c.anchor.row),
+            rotation=cast(Rotation, (360 - int(c.rotation)) % 360),
+            mirrored=not c.mirrored,
+        )
+        for c in parts
+    )
+    return MoveComponentsPayload(
+        placements=placements, label=f"Mirror {count_noun(len(parts), 'part')} together"
+    )
+
+
+BoardAlignMode = Literal["left", "right", "top", "bottom", "distribute-h", "distribute-v"]
+
+_BOARD_ALIGN_LABELS: dict[BoardAlignMode, str] = {
+    "left": "Align left on the board",
+    "right": "Align right on the board",
+    "top": "Align top on the board",
+    "bottom": "Align bottom on the board",
+    "distribute-h": "Distribute horizontally on the board",
+    "distribute-v": "Distribute vertically on the board",
+}
+
+
+def aligned_on_board(
+    doc: PerfDocument,
+    ids: Sequence[ComponentId],
+    mode: BoardAlignMode,
+    lookup: FootprintLookup,
+) -> MoveComponentsPayload:
+    """Line up or evenly space several board components on the hole grid as one undo step.
+
+    Alignment snaps each part's pin bounding box to the outermost edge of the group;
+    distribution keeps the outer two parts fixed and spaces the ones between them evenly
+    by pin-box centre in integer hole steps. Returns a ``component.moveMany`` payload so
+    a locked part refuses the whole group cleanly.
+    """
+    min_parts = 3 if mode in ("distribute-h", "distribute-v") else 2
+    if len(ids) < min_parts:
+        raise CommandError(
+            "too-few-items",
+            f"Select at least {min_parts} parts on the board to align or distribute them.",
+        )
+    parts = [require_component(doc, i) for i in ids]
+
+    def bbox_of(component: ComponentInstance) -> tuple[int, int, int, int]:
+        footprint = lookup(component.footprint_id)
+        holes = (
+            [hole for _pin, hole in all_pin_holes(component, footprint)]
+            if footprint is not None
+            else []
+        ) or [component.anchor]
+        return (
+            min(h.col for h in holes),
+            max(h.col for h in holes),
+            min(h.row for h in holes),
+            max(h.row for h in holes),
+        )
+
+    boxes = {c.id: bbox_of(c) for c in parts}
+    shifts: dict[ComponentId, tuple[int, int]] = {c.id: (0, 0) for c in parts}
+
+    if mode == "left":
+        target = min(boxes[c.id][0] for c in parts)
+        for c in parts:
+            shifts[c.id] = (target - boxes[c.id][0], 0)
+    elif mode == "right":
+        target = max(boxes[c.id][1] for c in parts)
+        for c in parts:
+            shifts[c.id] = (target - boxes[c.id][1], 0)
+    elif mode == "top":
+        target = min(boxes[c.id][2] for c in parts)
+        for c in parts:
+            shifts[c.id] = (0, target - boxes[c.id][2])
+    elif mode == "bottom":
+        target = max(boxes[c.id][3] for c in parts)
+        for c in parts:
+            shifts[c.id] = (0, target - boxes[c.id][3])
+    elif mode == "distribute-h":
+        ordered = sorted(parts, key=lambda c: (boxes[c.id][0] + boxes[c.id][1], boxes[c.id][2], c.id))
+        first_sum = boxes[ordered[0].id][0] + boxes[ordered[0].id][1]
+        last_sum = boxes[ordered[-1].id][0] + boxes[ordered[-1].id][1]
+        span = len(ordered) - 1
+        for idx, c in enumerate(ordered):
+            if idx in (0, span):
+                continue
+            min_c, max_c, _min_r, _max_r = boxes[c.id]
+            desired_sum = first_sum + idx * (last_sum - first_sum) / span
+            dc = round((desired_sum - (min_c + max_c)) / 2)
+            dc = max(-min_c, min(doc.board.cols - 1 - max_c, dc))
+            shifts[c.id] = (dc, 0)
+    elif mode == "distribute-v":
+        ordered = sorted(parts, key=lambda c: (boxes[c.id][2] + boxes[c.id][3], boxes[c.id][0], c.id))
+        first_sum = boxes[ordered[0].id][2] + boxes[ordered[0].id][3]
+        last_sum = boxes[ordered[-1].id][2] + boxes[ordered[-1].id][3]
+        span = len(ordered) - 1
+        for idx, c in enumerate(ordered):
+            if idx in (0, span):
+                continue
+            _min_c, _max_c, min_r, max_r = boxes[c.id]
+            desired_sum = first_sum + idx * (last_sum - first_sum) / span
+            dr = round((desired_sum - (min_r + max_r)) / 2)
+            dr = max(-min_r, min(doc.board.rows - 1 - max_r, dr))
+            shifts[c.id] = (0, dr)
+
+    if all(dc == 0 and dr == 0 for dc, dr in shifts.values()):
+        raise CommandError("nothing-to-do", "Those parts are already lined up.")
+
+    placements = tuple(
+        ComponentPlacement(
+            id=c.id,
+            anchor=HoleCoord(c.anchor.col + shifts[c.id][0], c.anchor.row + shifts[c.id][1]),
+        )
+        for c in parts
+    )
+    return MoveComponentsPayload(placements=placements, label=_BOARD_ALIGN_LABELS[mode])
 
 
 class _RotateComponents:

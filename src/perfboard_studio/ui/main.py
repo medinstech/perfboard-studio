@@ -197,6 +197,7 @@ from perfboard_studio.commands import (
     AlignSheetPayload,
     ApplyBoardPresetPayload,
     ArrangeSheetPayload,
+    BoardAlignMode,
     ConnectPinsPayload,
     CutSheetWiresPayload,
     DeleteBoardNotesPayload,
@@ -217,7 +218,6 @@ from perfboard_studio.commands import (
     LockComponentsPayload,
     MergeNetsPayload,
     MirrorComponentPayload,
-    MirrorComponentsPayload,
     MoveComponentPayload,
     MoveSheetPortPayload,
     MoveSymbolsPayload,
@@ -242,6 +242,7 @@ from perfboard_studio.commands import (
     UpdateComponentsPayload,
     UpdateNetPayload,
     UpdatePartPayload,
+    aligned_on_board,
     count_noun,
     create_document_id_generator,
     create_standard_registry,
@@ -249,6 +250,7 @@ from perfboard_studio.commands import (
     design_on_a_new_board,
     layout_on_a_solderable_breadboard,
     left_off_board,
+    mirrored_together,
     next_net_name,
     preset_payload,
     rename_net_payload,
@@ -6440,6 +6442,32 @@ class MainWindow(QMainWindow):
         self.act_lock = edit_menu.addAction(t("Toggle &Lock"))
         self.act_lock.setShortcut(QKeySequence("L"))
         self.act_lock.triggered.connect(self.on_toggle_lock_selection)
+        self.menu_board_align = edit_menu.addMenu(t("Alig&n on Board"))
+        self.menu_board_align.setToolTipsVisible(True)
+        self.act_board_align: dict[BoardAlignMode, QAction] = {}
+        board_align_rows: tuple[tuple[BoardAlignMode, str, str], ...] = (
+            ("left", t("Align &Left"), t("Line up the selected parts' left edges on the board.")),
+            ("right", t("Align &Right"), t("Line up the selected parts' right edges on the board.")),
+            ("top", t("Align &Top"), t("Line up the selected parts' top edges on the board.")),
+            ("bottom", t("Align &Bottom"), t("Line up the selected parts' bottom edges on the board.")),
+            (
+                "distribute-h",
+                t("Distribute &Horizontally"),
+                t("Space the selected parts evenly left to right on the board."),
+            ),
+            (
+                "distribute-v",
+                t("Distribute &Vertically"),
+                t("Space the selected parts evenly top to bottom on the board."),
+            ),
+        )
+        for board_mode, align_label, align_tip in board_align_rows:
+            align_act = self.menu_board_align.addAction(align_label)
+            align_act.setToolTip(align_tip)
+            align_act.triggered.connect(
+                lambda _checked=False, m=board_mode: self.on_board_align(m)
+            )
+            self.act_board_align[board_mode] = align_act
         self.act_delete = edit_menu.addAction(t("&Delete"))
         self.act_delete.setShortcut(QKeySequence.StandardKey.Delete)
         self.act_delete.triggered.connect(self.on_delete_selection)
@@ -11740,6 +11768,8 @@ class MainWindow(QMainWindow):
             menu.addAction(self.act_mirror)
             menu.addAction(self.act_side)
             menu.addAction(self.act_lock)
+            if len(self.scene.selected_component_ids()) >= 2:
+                menu.addMenu(self.menu_board_align)
             menu.addSeparator()
             menu.addAction(self.act_copy)
             menu.addAction(self.act_duplicate)
@@ -16019,15 +16049,57 @@ class MainWindow(QMainWindow):
                 8000,
             )
             return
-        flips = tuple(MirrorComponentPayload(id=c.id, mirrored=not c.mirrored) for c in components)
-        result = (
-            self.bus.dispatch("component.mirror", flips[0])
-            if len(flips) == 1
-            else self.bus.dispatch("component.mirrorMany", MirrorComponentsPayload(mirrors=flips))
-        )
+        if len(components) == 1:
+            flip = MirrorComponentPayload(id=components[0].id, mirrored=not components[0].mirrored)
+            self._report_group(
+                self.bus.dispatch("component.mirror", flip),
+                counted(1, t("Mirrored {count} part"), t("Mirrored {count} parts")),
+            )
+            return
+        # Several parts mirror horizontally AS ONE PIECE about the middle of their pins,
+        # keeping their layout intact rather than mirroring each part about its own pin 1.
+        try:
+            together = mirrored_together(
+                self.bus.document,
+                [c.id for c in components],
+                self.lookup,
+            )
+        except CommandError as err:
+            self.statusBar().showMessage(say(err.message), 8000)
+            return
+        result = self.bus.dispatch("component.moveMany", together)
         self._report_group(
-            result, counted(len(flips), t("Mirrored {count} part"), t("Mirrored {count} parts"))
+            result, counted(len(components), t("Mirrored {count} part"), t("Mirrored {count} parts"))
         )
+
+    def on_board_align(self, mode: BoardAlignMode) -> None:
+        """Align or evenly distribute the selected parts on the 2D board in one undo step."""
+        components = self._selected_components()
+        # On the solder side the board is mirrored horizontally, so visual left and right
+        # swap relative to document columns — matching arrow nudges and R / Shift+R.
+        effective: BoardAlignMode = mode
+        if self.side == "bottom":
+            if mode == "left":
+                effective = "right"
+            elif mode == "right":
+                effective = "left"
+        try:
+            payload = aligned_on_board(
+                self.bus.document,
+                [c.id for c in components],
+                effective,
+                self.lookup,
+            )
+        except CommandError as err:
+            self.statusBar().showMessage(say(err.message), 8000)
+            return
+        result = self.bus.dispatch("component.moveMany", payload)
+        done = (
+            t("Distributed {count} parts").format(count=len(components))
+            if mode in ("distribute-h", "distribute-v")
+            else t("Aligned {count} parts").format(count=len(components))
+        )
+        self._report_group(result, done)
 
     def _side_to_move_to(self, components: list[ComponentInstance]) -> BoardSide:
         """Where Move to … Side sends a selection: back to the component side when every
