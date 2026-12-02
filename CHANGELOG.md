@@ -20,6 +20,8 @@ closed without a bump.
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-02
+
 ### Added
 
 - **File ▸ Export ▸ Board Image (PNG).** The side of the board in view as a picture, drawn
@@ -46,7 +48,6 @@ closed without a bump.
   mirrors the group horizontally about the middle of its pins in one undo step, keeping the
   parts' layout intact (matching `R` / `Shift+R` group rotation) rather than mirroring each
   part about its own pin 1.
-
 - **The P-channel MOSFETs say how to wire them as reverse-polarity protection.** The
   IRF9540N's, IRF4905's and IRF9Z34N's check named only the high-side switch; it now also
   says drain to the input and source to the load, the way round in which the body diode
@@ -7035,7 +7036,8 @@ was introduced during 0.4.0 development, so they are accurate but were not writt
 release time. Their compare links point at commits rather than tags for the same reason;
 from v0.4.0 onwards every release is tagged.
 
-[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.27.0...HEAD
+[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.28.0...HEAD
+[0.28.0]: https://github.com/medinstech/perfboard-studio/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/medinstech/perfboard-studio/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/medinstech/perfboard-studio/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/medinstech/perfboard-studio/compare/v0.24.0...v0.25.0
