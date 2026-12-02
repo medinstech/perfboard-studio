@@ -6524,6 +6524,8 @@ TURKISH: Mapping[str, str] = {
     "Place {ref} at {hole}": "{ref} parçasını {hole} deliğine yerleştir",
     "Move {count} component": "{count} parçayı taşı",
     "Move {count} components": "{count} parçayı taşı",
+    "Turn {count} part together": "{count} parçayı birlikte döndür",
+    "Turn {count} parts together": "{count} parçayı birlikte döndür",
     "Rotate {count} component": "{count} parçayı döndür",
     "Rotate {count} components": "{count} parçayı döndür",
     "Mirror {count} component": "{count} parçayı aynala",

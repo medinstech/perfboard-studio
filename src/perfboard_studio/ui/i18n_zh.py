@@ -2544,6 +2544,8 @@ CHINESE: Mapping[str, str] = {
     "Place {ref} at {hole}": "把 {ref} 放在 {hole}",
     "Move {count} component": "移动 {count} 个元件",
     "Move {count} components": "移动 {count} 个元件",
+    "Turn {count} part together": "一起旋转 {count} 个元件",
+    "Turn {count} parts together": "一起旋转 {count} 个元件",
     "Rotate {count} component": "旋转 {count} 个元件",
     "Rotate {count} components": "旋转 {count} 个元件",
     "Mirror {count} component": "镜像 {count} 个元件",

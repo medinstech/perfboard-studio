@@ -896,7 +896,7 @@ def test_rotating_a_selection_is_one_undo_step() -> None:
         steps = len(window.bus.history())
         window.on_rotate_selection(90)
         assert len(window.bus.history()) == steps + 1
-        assert window.bus.history()[-1] == "Rotate 3 components"
+        assert window.bus.history()[-1] == "Turn 3 parts together"
         window.on_undo()
         assert window.bus.document == before
     finally:
