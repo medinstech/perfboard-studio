@@ -2906,6 +2906,8 @@ CHINESE: Mapping[str, str] = {
     "There is already a mounting hole at {hole}.": "{hole} 处已经有安装孔。",
     "A breadboard has no tracks to cut; its clips are fixed.": "面包板没有可割开的铜箔条；它的簧片是固定的。",
     "{listed} would fall outside a {cols}x{rows} board.": "{listed} 会落在 {cols}x{rows} 的电路板之外。",
+    "Select the parts to turn first.": "请先选择要旋转的元件。",
+    "Turned, these parts would not fit on the board.": "旋转后，这些元件无法放进电路板内。",
     "A board needs a name; it cannot be blank.": "电路板需要一个名称，不能留空。",
     "A text note needs something in it.": "文字注释里必须有内容。",
     "A label with nothing in it is an invisible thing on the board that still has to be found to be deleted.": "内容为空的标签在板上是看不见的东西，却仍要找到它才能删除。",

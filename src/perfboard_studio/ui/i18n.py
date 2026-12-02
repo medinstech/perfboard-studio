@@ -7068,6 +7068,8 @@ TURKISH: Mapping[str, str] = {
     'There is already a mounting hole at {hole}.': '{hole} deliğinde zaten bir montaj deliği var.',
     'A breadboard has no tracks to cut; its clips are fixed.': "Breadboard'da kesilecek şerit yok; klipsleri sabittir.",
     '{listed} would fall outside a {cols}x{rows} board.': '{listed}, {cols}x{rows} bir kartın dışında kalır.',
+    'Select the parts to turn first.': 'Önce döndürülecek parçaları seçin.',
+    'Turned, these parts would not fit on the board.': 'Döndürüldüğünde bu parçalar karta sığmaz.',
     'A board needs a name; it cannot be blank.': 'Kartın bir adı olmalı; boş bırakılamaz.',
     'A text note needs something in it.': 'Bir yazı notunun içinde bir şey olmalı.',
     'A label with nothing in it is an invisible thing on the board that still has to be found to be deleted.': 'İçi boş bir etiket, kartta görünmeyen ama silinmek için yine de bulunması gereken bir şeydir.',

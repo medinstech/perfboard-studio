@@ -422,6 +422,8 @@ TEMPLATES: tuple[str, ...] = (
     "There is already a mounting hole at {hole}.",
     "A breadboard has no tracks to cut; its clips are fixed.",
     "{listed} would fall outside a {cols}x{rows} board.",
+    "Select the parts to turn first.",
+    "Turned, these parts would not fit on the board.",
     "A board needs a name; it cannot be blank.",
     "A text note needs something in it.",
     "A label with nothing in it is an invisible thing on the board that still has to be found to be deleted.",

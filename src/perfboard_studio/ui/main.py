@@ -15951,7 +15951,7 @@ class MainWindow(QMainWindow):
                 self.lookup,
             )
         except CommandError as err:
-            self.statusBar().showMessage(err.message, 8000)
+            self.statusBar().showMessage(say(err.message), 8000)
             return
         result = self.bus.dispatch("component.moveMany", together)
         self._report_group(result, counted(
