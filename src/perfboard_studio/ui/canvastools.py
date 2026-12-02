@@ -133,6 +133,7 @@ class FloatingBar(QFrame):
         vertical: bool,
         name: str,
         names: bool = False,
+        avoid: tuple[QWidget, ...] = (),
     ) -> None:
         super().__init__(host)
         self.setObjectName(name)
@@ -140,6 +141,7 @@ class FloatingBar(QFrame):
         self._host = host
         #: The corner it keeps to, or None for a bar that follows a rectangle (``follow``).
         self._corner = corner
+        self._avoid = avoid
         self._over: QRect | None = None
         #: For a bar that follows something: where that something is now, asked again
         #: whenever ``_watched`` repaints (``track``).
@@ -380,6 +382,13 @@ class FloatingBar(QFrame):
                 y = self._over.bottom() + gap
             x = max(MARGIN, min(x, width - self.width() - MARGIN))
             y = max(MARGIN, min(y, height - self.height() - MARGIN))
+            rect = QRect(x, y, self.width(), self.height())
+            for other in self._avoid:
+                if other.isVisible() and rect.intersects(other.geometry().adjusted(-4, -4, 4, 4)):
+                    above = other.geometry().top() - self.height() - gap
+                    if above >= MARGIN:
+                        y = above
+                        rect.moveTop(y)
             self.move(QPoint(x, y))
             self.raise_()
             return

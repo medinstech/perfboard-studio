@@ -276,6 +276,7 @@ class InspectorActions:
     delete_net: QAction
     place_design: QAction
     remove_design: QAction
+    align_menu: QMenu | None = None
 
 
 #: A net's classes: the value, the label a form shows with the reason attached, and the
@@ -542,6 +543,7 @@ class _StepCard(QWidget):
         )
         self.autowire_btn.clicked.connect(lambda: inspector.hooks.quick_autowire())
         for btn in (self.autoplace_btn, self.autowire_btn):
+            btn.setProperty("compact", True)
             btn.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         run_row.addWidget(self.autoplace_btn, 1)
         run_row.addWidget(self.autowire_btn, 1)
@@ -590,6 +592,7 @@ class _StepCard(QWidget):
         self.settings_btn.setToolTip(t("Open all application preferences (Ctrl+,)."))
         self.settings_btn.clicked.connect(lambda: inspector.hooks.open_settings())
         for btn in (self.bom_btn, self.settings_btn):
+            btn.setProperty("compact", True)
             btn.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         tools_row.addWidget(self.bom_btn, 1)
         tools_row.addWidget(self.settings_btn, 1)
@@ -2217,6 +2220,15 @@ class _PartsEditor(QWidget):
         turns.setContentsMargins(0, 0, 0, 0)
         turns.addWidget(_action_button(actions.rotate))
         turns.addWidget(_action_button(actions.mirror))
+        if actions.align_menu is not None:
+            align_btn = QToolButton()
+            align_btn.setObjectName("alignMenuBtn")
+            align_btn.setText(t("Align"))
+            align_btn.setToolTip(t("Align or evenly distribute the selected parts on the board."))
+            align_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+            align_btn.setMenu(actions.align_menu)
+            align_btn.setAutoRaise(True)
+            turns.addWidget(align_btn)
         turns.addStretch(1)
         layout.addLayout(turns)
         buttons = QHBoxLayout()

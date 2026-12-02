@@ -1087,7 +1087,7 @@ TURKISH: Mapping[str, str] = {
     "Cancel": "İptal",
     "Delete parts": "Parçaları sil",
     "Redo the wiring?": "Kablolama yeniden yapılsın mı?",
-    "Redo Wiring": "Kablolamayı Yeniden Yap",
+    "Redo Wiring": "Yeniden Kablola",
     # Hand copper: what the step being drawn would do, what was drawn, what went.
     "{hole}: this would join {a} to {b}, a short": "{hole}: bu, {a} ile {b} netlerini birleştirir; kısa devre",
     "{hole}: this would cross {other}, and they would touch": "{hole}: bu, {other} ile kesişir ve birbirlerine değerler",
@@ -7434,8 +7434,15 @@ TURKISH: Mapping[str, str] = {
     "Export Wire Cut List CSV": "Tel Kesim Listesi CSV Dışa Aktar",
     "CSV file (*.csv)": "CSV dosyası (*.csv)",
     "Layout and Wiring": "Yerleşim ve Kablolama",
-    "Auto-Place": "Otomatik Yerleştir",
+    "Auto-Place": "Otomatik Diz",
     "Auto-Wire": "Otomatik Kablola",
+    "Align": "Hizala",
+    "Align or evenly distribute the selected parts on the board.": "Seçili parçaları kartta hizalar veya eşit dağıtır.",
+    "Short jumper hop": "Kısa atlama teli",
+    "One insulated wire": "Tek izoleli tel",
+    "Traces only": "Yalnızca lehim yolu",
+    "Single L-bend": "Tek L-kıvrımı",
+    "Along the grid": "Izgara boyunca",
     "Place unplaced parts or rearrange parts on the board (can be run repeatedly).": (
         "Yerleştirilmemiş parçaları karta koyar veya mevcut parçaları yeniden düzenler (tekrar tekrar çalıştırılabilir)."
     ),

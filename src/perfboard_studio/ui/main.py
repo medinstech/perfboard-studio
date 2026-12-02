@@ -7535,7 +7535,9 @@ class MainWindow(QMainWindow):
         self.act_selection_more = QAction(icons.icon("more"), t("More"), self)
         self.act_selection_more.setToolTip(t("Everything a right-click on the selection offers."))
         self.act_selection_more.triggered.connect(self._on_selection_more)
-        bar = FloatingBar(self.view, None, vertical=False, name="selectionBar")
+        bar = FloatingBar(
+            self.view, None, vertical=False, name="selectionBar", avoid=(view,)
+        )
         bar.add_action(self.act_rotate_cw)
         bar.add_action(self.act_mirror)
         bar.add_action(self.act_lock)
@@ -11567,6 +11569,7 @@ class MainWindow(QMainWindow):
                 delete_net=self.act_delete_net,
                 place_design=self.act_sch_place,
                 remove_design=self.act_sch_delete,
+                align_menu=self.menu_board_align,
             ),
         )
         # The value the parts placed next are given: typed in Properties while a library
@@ -14890,13 +14893,27 @@ class MainWindow(QMainWindow):
             self.act_quick_autoplace.setEnabled(has_parts)
         if hasattr(self, "act_quick_autoroute"):
             self.act_quick_autoroute.setEnabled(has_parts and has_nets)
+        crossing_short: dict[str, str] = {
+            "hop": t("Short jumper hop"),
+            "wire": t("One insulated wire"),
+            "refuse": t("Traces only"),
+        }
+        shape_short: dict[str, str] = {
+            "straight": t("Straight"),
+            "l-bend": t("Single L-bend"),
+            "grid": t("Along the grid"),
+        }
         return WiringPrefs(
             style=self._routing_style,
             styles=tuple((k, _plain(a.text())) for k, a in self.act_style.items()),
             crossing=self._crossing_policy,
-            crossings=tuple((k, _plain(a.text())) for k, a in self.act_crossing.items()),
+            crossings=tuple(
+                (k, crossing_short.get(k, _plain(a.text()))) for k, a in self.act_crossing.items()
+            ),
             wire_path=self._wire_path,
-            wire_paths=tuple((k, _plain(a.text())) for k, a in self.act_wire_shape.items()),
+            wire_paths=tuple(
+                (k, shape_short.get(k, _plain(a.text()))) for k, a in self.act_wire_shape.items()
+            ),
             both_faces=self._both_faces,
             style_enabled=not joined,
             wire_path_enabled=not joined or jumpers,

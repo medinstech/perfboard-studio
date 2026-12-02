@@ -57,6 +57,11 @@ closed without a bump.
   apart. It is one undo step that a locked part refuses whole; a group turned past the edge
   slides back on in one piece, and one too big for the board turned is refused. A single
   part still turns about pin 1.
+- **UI/UX polish across Properties, dark-mode checkboxes, and floating selection bar.**
+  Unchecked checkbox and radio-button borders are now higher contrast in dark mode; the
+  300 px Properties panel's *Layout and Wiring* buttons and dropdowns use compact labels
+  and padding so Turkish and English text no longer clips; multi-selection Properties adds
+  an *Align* menu button; and the floating selection bar clears the bottom-right view bar.
 - Updated the draft winget and Scoop manifests to the signed `0.27.0` Windows installer.
 
 ### Fixed

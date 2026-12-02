@@ -629,6 +629,12 @@ QPushButton {{
     border-radius: {RADIUS_MD}px;
     padding: {s["sm"]}px {s["lg"]}px;
 }}
+QPushButton[compact="true"] {{
+    padding: {s["xs"] + 1}px {s["md"]}px;
+}}
+QToolButton#alignMenuBtn {{
+    padding-right: {s["xl"]}px;
+}}
 QPushButton:hover {{ background: {k.bg_hover}; }}
 QPushButton:pressed {{ background: {k.bg_pressed}; }}
 QPushButton:focus {{ border-color: {k.accent}; }}
@@ -1362,8 +1368,12 @@ class _Style(QProxyStyle):
 
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        edge = k.accent if filled or (hover and enabled) else k.border_strong
-        painter.setPen(QPen(QColor(edge), 1))
+        edge = (
+            k.accent
+            if filled or (hover and enabled)
+            else (k.text_tertiary if enabled else k.border_strong)
+        )
+        painter.setPen(QPen(QColor(edge), 1.25))
         painter.setBrush(QColor(k.accent if filled else k.bg_input))
         if radio:
             painter.drawEllipse(QRectF(x + 0.5, y + 0.5, side - 1, side - 1))
