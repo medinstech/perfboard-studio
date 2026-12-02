@@ -20,6 +20,10 @@ closed without a bump.
 
 ## [Unreleased]
 
+### Changed
+
+- Updated the draft winget and Scoop manifests to the signed `0.28.0` Windows installer.
+
 ## [0.28.0] - 2026-12-02
 
 ### Added
