@@ -22,6 +22,10 @@ closed without a bump.
 
 ### Changed
 
+- **The P-channel MOSFETs say how to wire them as reverse-polarity protection.** The
+  IRF9540N's, IRF4905's and IRF9Z34N's check named only the high-side switch; it now also
+  says drain to the input and source to the load, the way round in which the body diode
+  conducts while the supply is connected correctly.
 - Updated the draft winget and Scoop manifests to the signed `0.27.0` Windows installer.
 
 ## [0.27.0] - 2026-11-30

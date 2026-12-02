@@ -260,6 +260,8 @@ def _two_columns(left: tuple[str, ...], right: tuple[str, ...]) -> PinNames:
 
 _TO92_ORDER = "TO-92 legs 1-2-3 left to right, flat face towards you, legs down"
 _TO220_ORDER = "TO-220 legs 1-2-3 left to right, printed face towards you, tab behind"
+_PMOS_CHECK = ("The tab is the drain. As a high-side switch: source to the supply. As "
+               "reverse-polarity protection: drain to the input, source to the load.")
 _CHECK_LEGS = "Check the legs against the datasheet of the part you have before soldering."
 _DIODE = _legs("K", "A")  # pin 1 is the banded end: the registry's and KiCad's convention
 #: Four two-input gates and six inverters, as TI names a 74HC's pins.
@@ -528,13 +530,13 @@ CATALOG: tuple[CatalogPart, ...] = (
                 check="The tab is the drain."),
     CatalogPart("irf9540n", "IRF9540N", "mosfet", "to220", "P-channel, -100 V, -23 A",
                 _legs("G", "D", "S"), "pmos", source=f"Infineon IRF9540N; {_TO220_ORDER}",
-                check="The tab is the drain. A high-side switch: source to the supply."),
+                check=_PMOS_CHECK),
     CatalogPart("irf4905", "IRF4905", "mosfet", "to220", "P-channel, -55 V, -74 A",
                 _legs("G", "D", "S"), "pmos", source=f"Infineon IRF4905; {_TO220_ORDER}",
-                check="The tab is the drain. A high-side switch: source to the supply."),
+                check=_PMOS_CHECK),
     CatalogPart("irf9z34n", "IRF9Z34N", "mosfet", "to220", "P-channel, -55 V, -19 A",
                 _legs("G", "D", "S"), "pmos", source=f"Infineon IRF9Z34N; {_TO220_ORDER}",
-                check="The tab is the drain. A high-side switch: source to the supply."),
+                check=_PMOS_CHECK),
     # -- regulators and references ----------------------------------------------------
     CatalogPart("7805", "7805", "regulator", "to220", "Linear regulator, +5 V, 1.5 A",
                 _legs("IN", "GND", "OUT"), ref_prefix="U", symbol="regulator",
