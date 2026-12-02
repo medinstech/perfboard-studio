@@ -6338,6 +6338,7 @@ TURKISH: Mapping[str, str] = {
     "Arduino I/O shield": "Arduino giriş/çıkış kartı",
     "Guitar booster pedal": "Gitar booster pedalı",
     "Arduino Nano relay switch": "Arduino Nano röle anahtarı",
+    "LED heart (Arduino Nano)": "LED kalp (Arduino Nano)",
     "ATmega328 relay controller": "ATmega328 röle kontrolcüsü",
     "Relay driver and its supply, two boards": "Röle sürücüsü ve beslemesi, iki kart",
     # The shipped examples' own names, said in the window's language when one is opened
@@ -6347,6 +6348,7 @@ TURKISH: Mapping[str, str] = {
     "LM317 Adjustable Supply": "LM317 Ayarlı Güç Kaynağı",
     "One-Transistor Guitar Booster": "Tek Transistörlü Gitar Booster'ı",
     "Arduino Nano Relay Driver": "Arduino Nano Röle Sürücüsü",
+    "Arduino Nano LED Heart": "Arduino Nano LED Kalp",
     "NE555 Astable": "NE555 Astabil",
     "NE555 Blinker": "NE555 Flaşör",
     "Relay Driver and Its Supply": "Röle Sürücüsü ve Beslemesi",

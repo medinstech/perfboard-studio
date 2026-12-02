@@ -384,6 +384,7 @@ def test_the_arrangement_lays_out_a_breadboard_as_one_is_built(example: str) -> 
 RAIL_JUMPER_COLUMNS_AT_MOST: dict[tuple[str, str], int] = {
     ("830", "arduino-io-shield"): 8,
     ("830", "atmega328-relay"): 11,
+    ("830", "led-heart"): 2,
     ("830", "lm317-supply"): 7,
     ("830", "lpb1-booster"): 3,
     ("830", "nano-relay"): 18,
@@ -402,6 +403,7 @@ RAIL_JUMPER_COLUMNS_AT_MOST: dict[tuple[str, str], int] = {
 SEATED_JUMPERS_AT_MOST: dict[tuple[str, str], int] = {
     ("830", "arduino-io-shield"): 0,
     ("830", "atmega328-relay"): 18,
+    ("830", "led-heart"): 2,
     ("830", "lm317-supply"): 0,
     ("830", "lpb1-booster"): 4,
     ("830", "nano-relay"): 4,

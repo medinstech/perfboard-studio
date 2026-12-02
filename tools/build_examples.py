@@ -31,6 +31,7 @@ sys.path.insert(0, str(REPO_ROOT / "src"))
 from perfboard_studio import persist  # noqa: E402
 from perfboard_studio.autoroute import AutorouteOptions, plan_autoroute  # noqa: E402
 from perfboard_studio.boardbus import BoardBus  # noqa: E402
+from perfboard_studio.boardfamily import STANDARD_PRESETS, board_from_preset  # noqa: E402
 from perfboard_studio.boardfit import BoardChoice, choose_board  # noqa: E402
 from perfboard_studio.command import CommandBus, CommandContext  # noqa: E402
 from perfboard_studio.commands import (  # noqa: E402
@@ -40,6 +41,8 @@ from perfboard_studio.commands import (  # noqa: E402
     AddPartPayload,
     AddPartsPayload,
     ImportNetlistPayload,
+    PartPlacement,
+    PlacePartsPayload,
     RenameBoardPayload,
     create_document_id_generator,
     create_empty_document,
@@ -130,6 +133,8 @@ class Example:
         labels: tuple[tuple[str, str], ...] = (),
         values: dict[str, str] | None = None,
         seed: int = 0,
+        board_size: str | None = None,
+        placements: dict[str, tuple[int, int, int]] | None = None,
     ) -> None:
         self.stem = stem
         self.title = title
@@ -152,6 +157,11 @@ class Example:
         #: they judge the tool by. The board is still chosen at seed 0, as the Board step
         #: chooses it.
         self.seed = seed
+        #: Optional stock board size name (e.g. ``"7 x 9 cm"``) and explicit
+        #: ``ref -> (col, row, rotation)`` placements for decorative layouts whose geometry
+        #: IS the design (such as an LED heart) rather than an auto-placer output.
+        self.board_size = board_size
+        self.placements = placements
 
 
 CATALOGUE: tuple[Example, ...] = (
@@ -283,6 +293,51 @@ CATALOGUE: tuple[Example, ...] = (
         labels=(("12V IN", "J1"), ("LOAD", "J2")),
         values={"A1": "Arduino Nano", "SW1": "BUTTON"},
     ),
+    Example(
+        stem="led-heart",
+        title="Arduino Nano LED Heart",
+        # Twelve 5 mm blue LEDs shaped into a symmetric heart above a horizontal Arduino Nano,
+        # with twelve upright 330 ohm resistors flanking the heart, a MODE push button and a
+        # 5 V power header. Imported from the KiCad netlist without naming footprints, and
+        # placed explicitly because the heart silhouette is the point of the board.
+        footprints={},
+        pin_names={"J1": {"1": "+5V", "2": "GND"}},
+        labels=(("5V IN", "J1"), ("MODE", "SW1")),
+        values={"A1": "Arduino Nano", "SW1": "MODE"},
+        board_size="7 x 9 cm",
+        placements={
+            "A1": (22, 19, 90),
+            "SW1": (25, 20, 0),
+            "J1": (3, 18, 90),
+            "C1": (2, 23, 0),
+            # 12 blue LEDs clockwise from the top centre V-dip (rows 1..15, centred on col 15).
+            "LED1": (15, 4, 90),
+            "LED2": (19, 1, 90),
+            "LED3": (23, 2, 90),
+            "LED4": (24, 6, 90),
+            "LED5": (22, 10, 90),
+            "LED6": (19, 14, 90),
+            "LED7": (15, 15, 90),
+            "LED8": (11, 14, 90),
+            "LED9": (8, 10, 90),
+            "LED10": (6, 6, 90),
+            "LED11": (7, 2, 90),
+            "LED12": (11, 1, 90),
+            # 12 upright 330 ohm current-limiting resistors in two mirror-symmetric banks.
+            "R1": (27, 2, 0),
+            "R2": (27, 4, 0),
+            "R3": (27, 6, 0),
+            "R4": (27, 8, 0),
+            "R5": (27, 10, 0),
+            "R6": (27, 12, 0),
+            "R7": (3, 12, 180),
+            "R8": (3, 10, 180),
+            "R9": (3, 8, 180),
+            "R10": (3, 6, 180),
+            "R11": (3, 4, 180),
+            "R12": (3, 2, 180),
+        },
+    ),
 )
 
 
@@ -313,13 +368,21 @@ def build(example: Example, lookup, *, write: bool) -> bool:
 
 
 @dataclass(frozen=True)
+class _FixedBoard:
+    """A chosen stock preset for an example whose decorative layout sets the board size."""
+
+    preset: object
+    board: Board
+
+
+@dataclass(frozen=True)
 class _Placed:
     """An example's circuit placed on the board the board question chose, not yet routed --
     and what went into it, so a system can put the same design on one of its boards."""
 
     bus: CommandBus
     chosen: object  # boardfit's recommended board: ``.preset`` and ``.board``
-    placement: DesignPlacement
+    placement: DesignPlacement | None
     parts: tuple[AddPartPayload, ...]
     nets: tuple[Net, ...]
 
@@ -349,21 +412,58 @@ def _placed(example: Example, parsed, lookup) -> _Placed | None:
         return None
     parts, nets = design
 
-    choice = choose_board(bus.document, lookup)
-    _print_choice(example, choice)
-    chosen = choice.recommended
-    if chosen is None:
-        print(f"  {example.stem}: no stock board takes this circuit")
-        return None
-    result = bus.dispatch("board.applyPreset", preset_payload(chosen.preset, chosen.board))
+    choice: BoardChoice | None = None
+    if example.board_size is not None:
+        preset = next(
+            (
+                p
+                for p in STANDARD_PRESETS
+                if p.name == example.board_size and p.single_sided == phenolic
+            ),
+            None,
+        )
+        if preset is None:
+            print(f"  {example.stem}: no stock preset named {example.board_size!r}")
+            return None
+        chosen: object = _FixedBoard(preset=preset, board=board_from_preset(preset, blank))
+        print(f"  {example.stem}: fixed stock board {preset.name} ({preset.cols}x{preset.rows})")
+    else:
+        choice = choose_board(bus.document, lookup)
+        _print_choice(example, choice)
+        chosen = choice.recommended
+        if chosen is None:
+            print(f"  {example.stem}: no stock board takes this circuit")
+            return None
+    result = bus.dispatch("board.applyPreset", preset_payload(chosen.preset, chosen.board))  # type: ignore[attr-defined]
     if not result.ok:
         print(f"  {example.stem}: board refused [{result.code}] {result.message}")
         return None
 
+    if example.placements is not None:
+        by_ref = {p.ref: p.id for p in bus.document.parts}
+        missing = [ref for ref in by_ref if ref not in example.placements]
+        if missing:
+            print(f"  {example.stem}: explicit placements missing {sorted(missing)}")
+            return None
+        explicit = tuple(
+            PartPlacement(
+                id=by_ref[ref],
+                anchor=HoleCoord(col, row),
+                rotation=rot,  # type: ignore[arg-type]
+            )
+            for ref, (col, row, rot) in example.placements.items()
+            if ref in by_ref
+        )
+        result = bus.dispatch("part.place", PlacePartsPayload(placements=explicit))
+        if not result.ok:
+            print(f"  {example.stem}: placing refused [{result.code}] {result.message}")
+            return None
+        return _Placed(bus, chosen, None, parts, nets)
+
     # What was judged is what lands, exactly as Place on the Board does after the Board
     # step -- and when the reference was already the smallest board, nothing was tried,
     # and the design is placed the way the window places it then.
-    verdict = choice.verdict_for(chosen.preset)
+    verdict = choice.verdict_for(chosen.preset) if choice is not None else None  # type: ignore[attr-defined]
     placed: DesignPlacement | None = None
     if (
         example.seed == 0
@@ -375,7 +475,7 @@ def _placed(example: Example, parsed, lookup) -> _Placed | None:
     if placed is None:
         placed = place_design(bus.document, lookup, PlacementOptions(seed=example.seed))
     if placed.unplaced:
-        print(f"  {example.stem}: no room on {chosen.preset.name} for {list(placed.unplaced)}")
+        print(f"  {example.stem}: no room on {chosen.preset.name} for {list(placed.unplaced)}")  # type: ignore[attr-defined]
         return None
     result = bus.dispatch("part.place", placed.payload())
     if not result.ok:

@@ -2606,6 +2606,7 @@ def _example_names() -> dict[str, str]:
         "LM317 Adjustable Supply": t("LM317 Adjustable Supply"),
         "One-Transistor Guitar Booster": t("One-Transistor Guitar Booster"),
         "Arduino Nano Relay Driver": t("Arduino Nano Relay Driver"),
+        "Arduino Nano LED Heart": t("Arduino Nano LED Heart"),
         "NE555 Astable": t("NE555 Astable"),
         "NE555 Blinker": t("NE555 Blinker"),
         "Relay Driver and Its Supply": t("Relay Driver and Its Supply"),

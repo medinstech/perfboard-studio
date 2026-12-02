@@ -20,6 +20,14 @@ closed without a bump.
 
 ## [Unreleased]
 
+### Added
+
+- **Arduino Nano LED Heart example (`examples/led-heart.perf` / `.net`).** Twelve 5 mm blue
+  LEDs arranged in a symmetric heart above a horizontal Arduino Nano on a 7 × 9 cm board,
+  with twelve upright 330 Ω current-limiting resistors, a `MODE` push button, a `5V IN`
+  header, and a 100 µF decoupling capacitor — ERC-clean, LVS-clean, 0 DRC errors, and
+  registered on the Home page (EN / TR / ZH).
+
 ### Changed
 
 - Updated the draft winget and Scoop manifests to the signed `0.28.0` Windows installer.
