@@ -713,6 +713,12 @@ TURKISH: Mapping[str, str] = {
     "Row digits": "Satır basamağı",
     "Columns printed as": "Sütunlarda basılı",
     "Rows printed as": "Satırlarda basılı",
+    "Use printed numbering as hole addresses": "Basılı numaralandırmayı delik adresi olarak kullan",
+    "Make the rulers, status bar, DRC messages and build guide speak the board's printed numbering (for example A1–L46) instead of A1–AT12. Works only when every hole has a unique printed label.": (
+        "Cetvellerin, durum çubuğunun, DRC mesajlarının ve montaj rehberinin A1–AT12 yerine "
+        "kartın basılı numaralandırmasını (örneğin A1–L46) kullanmasını sağlar. Yalnızca her "
+        "deliğin benzersiz bir basılı etiketi olduğunda çalışır."
+    ),
     "marked every": "işaret aralığı",
     "digits": "basamak",
     "What the board prints along its columns when that is not the addresses: runs of "
@@ -7098,6 +7104,8 @@ TURKISH: Mapping[str, str] = {
     'Select the parts to mirror first.': 'Önce aynalanacak parçaları seçin.',
     'Select at least {count} parts on the board to align or distribute them.': 'Hizalamak veya dağıtmak için kartta en az {count} parça seçin.',
     'Those parts are already lined up.': 'Bu parçalar zaten hizalı.',
+    'Cannot use the printed numbering as hole addresses: some holes have no printed label.': 'Basılı numaralandırma delik adresi olarak kullanılamaz: bazı deliklerin basılı etiketi yok.',
+    'Cannot use the printed numbering as hole addresses: a label repeats on the same axis.': 'Basılı numaralandırma delik adresi olarak kullanılamaz: aynı eksende bir etiket tekrar ediyor.',
     'A board needs a name; it cannot be blank.': 'Kartın bir adı olmalı; boş bırakılamaz.',
     'A text note needs something in it.': 'Bir yazı notunun içinde bir şey olmalı.',
     'A label with nothing in it is an invisible thing on the board that still has to be found to be deleted.': 'İçi boş bir etiket, kartta görünmeyen ama silinmek için yine de bulunması gereken bir şeydir.',

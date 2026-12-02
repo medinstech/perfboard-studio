@@ -58,6 +58,7 @@ from .geometry import (
     FingerCell,
     all_pin_holes,
     board_edge_margin_mm,
+    board_labels_problem,
     board_text_problem,
     bridge_needs_spine,
     default_finger_length_mm,
@@ -3426,6 +3427,8 @@ class _SetBoard:
                 "invalid-board", "A printed row label cannot be narrower than one digit."
             )
         if b.labels is not None and (problem := legend_problem(b.labels)) is not None:
+            raise CommandError("invalid-board", problem)
+        if (problem := board_labels_problem(b)) is not None:
             raise CommandError("invalid-board", problem)
         if (problem := board_text_problem(b)) is not None:
             raise CommandError("invalid-board", problem)

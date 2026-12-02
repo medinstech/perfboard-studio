@@ -13184,7 +13184,7 @@ class MainWindow(QMainWindow):
         or nothing. Its numbering whether or not the hole is marked, which is what somebody
         counting from the nearest mark arrives at."""
         labels = self.bus.document.board.labels
-        if labels is None or (labels.columns is None and labels.rows is None):
+        if labels is None or labels.use_as_addresses or (labels.columns is None and labels.rows is None):
             return None
         across = legend_label("columns", col, labels) or "–"
         down = legend_label("rows", row, labels) or "–"

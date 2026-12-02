@@ -281,6 +281,89 @@ def printed_label(axis: LegendAxis, index: int, labels: BoardLabels) -> str | No
     return legend_label(axis, index, labels)
 
 
+def _normalize_axis_token(token: str) -> str:
+    """Canonical form of a single axis label for address formatting and uniqueness checks."""
+    return str(int(token)) if token.isdigit() else token.upper()
+
+
+def board_labels_problem(board: Board) -> str | None:
+    """Why ``board.labels`` cannot serve as the board's hole addresses, or None.
+
+    Only boards whose printed runs label EVERY column and EVERY row uniquely can use
+    ``use_as_addresses=True``; a repeating run such as ``A–Z, A–P`` or a run shorter
+    than the grid cannot name a hole without ambiguity.
+    """
+    labels = board.labels
+    if labels is None or not labels.use_as_addresses:
+        return None
+    axes: tuple[tuple[LegendAxis, int], ...] = (("columns", board.cols), ("rows", board.rows))
+    for axis, count in axes:
+        seen: set[str] = set()
+        for idx in range(count):
+            lbl = legend_label(axis, idx, labels)
+            if lbl is None:
+                return (
+                    "Cannot use the printed numbering as hole addresses: "
+                    "some holes have no printed label."
+                )
+            norm = _normalize_axis_token(lbl)
+            if norm in seen:
+                return (
+                    "Cannot use the printed numbering as hole addresses: "
+                    "a label repeats on the same axis."
+                )
+            seen.add(norm)
+    return None
+
+
+def printed_hole_ref(c: HoleCoord, board: Board) -> str | None:
+    """The board's own printed hole address for an in-bounds coordinate when
+    ``board.labels.use_as_addresses`` is enabled, or None otherwise."""
+    labels = board.labels
+    if labels is None or not labels.use_as_addresses:
+        return None
+    if not (0 <= c.col < board.cols and 0 <= c.row < board.rows):
+        return None
+    col_lbl = legend_label("columns", c.col, labels)
+    row_lbl = legend_label("rows", c.row, labels)
+    if col_lbl is None or row_lbl is None:
+        return None
+    col_norm = _normalize_axis_token(col_lbl)
+    row_norm = _normalize_axis_token(row_lbl)
+    if col_norm.isalpha() and row_norm.isdigit():
+        return f"{col_norm}{row_norm}"
+    if col_norm.isdigit() and row_norm.isalpha():
+        return f"{row_norm}{col_norm}"
+    return f"{col_norm}·{row_norm}"
+
+
+def _parse_printed_hole(text: str, board: Board) -> HoleCoord | None:
+    """Resolve a printed hole address on a board with ``labels.use_as_addresses=True``."""
+    labels = board.labels
+    if labels is None or not labels.use_as_addresses:
+        return None
+    raw = text.strip().upper()
+    if not raw:
+        return None
+    # Normalize any zero-padded numeric suffix/part (e.g. "A01" -> "A1", "01·05" -> "1·5").
+    m_alpha_num = re.fullmatch(r"([A-Z]+)([0-9]+)", raw)
+    if m_alpha_num is not None:
+        key = f"{m_alpha_num.group(1)}{int(m_alpha_num.group(2))}"
+    elif "·" in raw or "." in raw or ":" in raw:
+        parts = re.split(r"[·.:]", raw, maxsplit=1)
+        if len(parts) != 2 or not parts[0] or not parts[1]:
+            return None
+        key = f"{_normalize_axis_token(parts[0])}·{_normalize_axis_token(parts[1])}"
+    else:
+        key = raw
+    for col in range(board.cols):
+        for row in range(board.rows):
+            coord = HoleCoord(col, row)
+            if printed_hole_ref(coord, board) == key:
+                return coord
+    return None
+
+
 def legend_run_spans(legend: AxisLegend, count: int) -> tuple[tuple[int, int], ...]:
     """The holes each run of ``legend`` prints on an axis ``count`` holes long, as (first,
     last) 0-indexed and inclusive; a run that starts past the end of the axis is left out
@@ -355,6 +438,32 @@ def parse_hole(text: str, board: Board | None = None) -> HoleCoord:
     other board it is :func:`hole_ref_to_coord`, in either case. Raises ValueError.
     """
     stripped = text.strip()
+    if (
+        board is not None
+        and not has_breadboard_pattern(board)
+        and board.labels is not None
+        and board.labels.use_as_addresses
+    ):
+        upper = stripped.upper()
+        if "/" in upper:
+            head, _, tail = upper.rpartition("/")
+            if tail in _LETTER_EDGES:
+                beside_opt = _parse_printed_hole(head, board)
+                edge = _LETTER_EDGES[tail]
+                if beside_opt is None or not _on_edge(beside_opt, edge, board):
+                    raise ValueError(
+                        f"{text!r} names the place past the {edge} edge beside {head}, "
+                        f"which is not a hole on that edge of this {board.cols}x{board.rows} board."
+                    )
+                return step_outside(beside_opt, edge)
+        found_printed = _parse_printed_hole(stripped, board)
+        if found_printed is not None:
+            return found_printed
+        sample = printed_hole_ref(HoleCoord(0, 0), board) or "A1"
+        raise ValueError(
+            f"{text!r} is not a hole on this board. Its holes use its printed numbering "
+            f"(for example {sample!r})."
+        )
     edge_ref = _EDGE_REF_PATTERN.match(stripped.upper())
     if edge_ref is not None and board is not None and not has_breadboard_pattern(board):
         beside = hole_ref_to_coord(edge_ref.group(1))
@@ -403,6 +512,13 @@ def format_hole(c: HoleCoord, board: Board | None = None) -> str:
             return name
         if 0 <= c.col < board.cols and 0 <= c.row < board.rows:
             return f"column {c.col + 1} (no hole)"
+    elif board is not None and board.labels is not None and board.labels.use_as_addresses:
+        if (printed_ref := printed_hole_ref(c, board)) is not None:
+            return printed_ref
+        if (outside := edge_beside(c, board)) is not None:
+            beside_ref = printed_hole_ref(outside[0], board)
+            if beside_ref is not None:
+                return f"{beside_ref}/{_EDGE_LETTERS[outside[1]]}"
     elif board is not None and (outside := edge_beside(c, board)) is not None:
         # One step past the grid beside an outermost hole, where an outside finger stands:
         # "A7/L", which parse_hole reads back. A breadboard keeps its own words above.

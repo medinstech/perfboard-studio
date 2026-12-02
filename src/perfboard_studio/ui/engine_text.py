@@ -448,6 +448,8 @@ TEMPLATES: tuple[str, ...] = (
     "or a number to a number (1–60), one kind to a run.",
     "{first}–{last} cannot be printed: in doubled letters a label is one letter repeated (A, BB, CCC).",
     "A printed {axis} legend's letters go on past Z as one of: spreadsheet, doubled; not {letters}.",
+    "Cannot use the printed numbering as hole addresses: some holes have no printed label.",
+    "Cannot use the printed numbering as hole addresses: a label repeats on the same axis.",
 )
 
 #: Every DRC and LVS finding as the findings panel shows it in English, after

@@ -33,6 +33,12 @@ closed without a bump.
 - **MCP `export_netlist` tool (73 tools total).** Agents can now export the whole circuit as
   KiCad (`.net`) or SPICE (`.cir`), either returned inline as text for simulation/inspection
   or written to a path, with no Qt or GL dependency.
+- **Printed numbering as hole addresses (Issue #16).** Under *Board ▸ Design the Board… ▸
+  Legend and text*, boards with a unique custom legend (such as `1–46` across and `A–L`
+  down, or doubled letters `AA, BB, CC…`) can now opt into *Use printed numbering as hole
+  addresses*: rulers, status bar hover readout, DRC/LVS messages, build guide steps, and
+  `parse_hole` / MCP tools all speak the board's own printed addresses (persisted as
+  `board.labels.useAsAddresses`, omitted when `false`).
 
 ### Changed
 

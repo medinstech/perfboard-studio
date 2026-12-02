@@ -38,7 +38,12 @@ from decimal import Decimal
 from typing import Any, Literal, cast, get_args
 
 from .breadboard import board_problem, has_breadboard_pattern, is_breadboard
-from .geometry import board_text_problem, legend_problem, validate_orthogonal_chain
+from .geometry import (
+    board_labels_problem,
+    board_text_problem,
+    legend_problem,
+    validate_orthogonal_chain,
+)
 from .model import (
     DEFAULT_BOARD_NOTE_SIZE_MM,
     DEFAULT_NOTE_SIZE_MM,
@@ -307,7 +312,14 @@ BOARD_KEY_ORDER: tuple[str, ...] = (
 )
 BOARD_TEXT_KEY_ORDER: tuple[str, ...] = ("text", "edge", "along", "heightMm", "face")
 BOARD_LABELS_KEY_ORDER: tuple[str, ...] = (
-    "face", "rowDigits", "allEdges", "columns", "rows", "letterEdges", "numberEdges"
+    "face",
+    "rowDigits",
+    "allEdges",
+    "columns",
+    "rows",
+    "letterEdges",
+    "numberEdges",
+    "useAsAddresses",
 )
 AXIS_LEGEND_KEY_ORDER: tuple[str, ...] = ("runs", "every", "digits", "letters")
 MOUNTING_HOLE_KEY_ORDER: tuple[str, ...] = (
@@ -436,6 +448,7 @@ def _ordered_board(b: Board) -> JsonObj:
                 },
                 **({"letterEdges": b.labels.letter_edges} if b.labels.letter_edges else {}),
                 **({"numberEdges": b.labels.number_edges} if b.labels.number_edges else {}),
+                **({"useAsAddresses": True} if b.labels.use_as_addresses else {}),
             },
         )
     if b.narrow_channel_cols:
@@ -1452,6 +1465,11 @@ def _parse_board_labels(raw: object, path: str, warnings: list[str]) -> BoardLab
             None if obj.get("numberEdges") is None
             else _expect_enum(obj["numberEdges"], _field_path(path, "numberEdges"), NUMBER_EDGES)  # type: ignore[arg-type]
         ),
+        use_as_addresses=(
+            False
+            if obj.get("useAsAddresses") is None
+            else _expect_boolean(obj["useAsAddresses"], _field_path(path, "useAsAddresses"))
+        ),
     )
     # What board.set refuses, in its words: a legend no board can print does not load.
     if (problem := legend_problem(labels)) is not None:
@@ -1630,6 +1648,8 @@ def _parse_board(raw: object, warnings: list[str]) -> Board:
     )
     if (problem := board_problem(board)) is not None:
         raise ValidationError("invalid-board", problem, path)
+    if (problem := board_labels_problem(board)) is not None:
+        raise ValidationError("invalid-board", problem, _field_path(path, "labels"))
     # What board.set refuses, in its words.
     if (problem := board_text_problem(board)) is not None:
         raise ValidationError("invalid-board", problem, _field_path(path, "printed"))

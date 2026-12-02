@@ -217,6 +217,11 @@ class BoardLabels:
     letter_edges: LetterEdges | None = None
     #: Which edges the numbers are printed down, None for what ``all_edges`` says.
     number_edges: NumberEdges | None = None
+    #: Speak the board's own printed numbering as its hole addresses (rulers, hover,
+    #: DRC/LVS messages, build guide, and ``parse_hole``) instead of canonical A1.. coordinates.
+    #: Allowed only when the printed runs give every hole a unique label; omitted from the
+    #: file at its default ``False``.
+    use_as_addresses: bool = False
 
 
 @dataclass(frozen=True, slots=True)

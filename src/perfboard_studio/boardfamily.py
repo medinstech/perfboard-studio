@@ -43,6 +43,7 @@ from .breadboard import (
 from .geometry import (
     MAX_LEGEND_DIGITS,
     OUTSIDE_FINGER_MIN_MM,
+    board_labels_problem,
     board_size_mm,
     board_text_problem,
     corner_mounting_holes,
@@ -156,6 +157,7 @@ class Legend:
     #: (``BoardLabels.columns`` / ``rows``): None prints the addresses.
     columns: AxisLegend | None = None
     rows: AxisLegend | None = None
+    use_as_addresses: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -282,6 +284,7 @@ def family_board(family: BoardFamily, size: BoardSize, base: Board) -> Board:
                 rows=legend.rows,
                 letter_edges=legend.letter_edges,
                 number_edges=legend.number_edges,
+                use_as_addresses=legend.use_as_addresses,
             )
         ),
         narrow_channel_cols=0,
@@ -521,6 +524,8 @@ def family_problem(family: BoardFamily) -> tuple[str, str] | None:
         if size.cols * family.pitch_mm > size.width_mm + 1e-9 or size.rows * family.pitch_mm > size.height_mm + 1e-9:
             return (where, f"{size.cols} x {size.rows} holes do not fit on {size.name}.")
         design = board_for(family, size, _PROBE_BOARD)
+        if (problem := board_labels_problem(design.board)) is not None:
+            return ("legend.use_as_addresses", problem)
         if family.strip is not None and size.strip:
             for connector in design.edge_connectors:
                 if connector.count < 1:

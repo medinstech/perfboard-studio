@@ -144,6 +144,7 @@ from perfboard_studio.geometry import (
     holes_without_grid_pad,
     is_inside_board,
     legend_ink_width_mm,
+    legend_label,
     legend_layout,
     manhattan,
     mounting_hole_centre_mm,
@@ -1013,18 +1014,24 @@ class HoleRulerItem(QGraphicsItem):
         step = ruler_label_step(board.pitch, painter.transform().m11() or 1.0)
 
         outline = _outline_rect(board)
+        use_printed = board.labels is not None and board.labels.use_as_addresses
         for col in range(board.cols):
             if ruler_skips(col, step):
                 continue
             major = (col + 1) % 5 == 0 or col == 0
             painter.setPen(QPen(RULER_TEXT_MAJOR if major else RULER_TEXT))
             x = hole_to_screen(HoleCoord(col, 0), board, self.side).x()
+            col_text = (
+                legend_label("columns", col, board.labels) or column_label(col)
+                if use_printed and board.labels is not None
+                else column_label(col)
+            )
             # ``draw_label`` aligns inside a box centred on the anchor (see viewsch.label_alignment):
             # AlignTop puts text ABOVE the anchor, AlignLeft puts text LEFT of it.
             draw_label(
                 painter,
                 QPointF(x, outline.top()),
-                column_label(col),
+                col_text,
                 RULER_LABEL_PX,
                 Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop,
                 bold=major,
@@ -1036,10 +1043,15 @@ class HoleRulerItem(QGraphicsItem):
                 continue
             major = (row + 1) % 5 == 0 or row == 0
             painter.setPen(QPen(RULER_TEXT_MAJOR if major else RULER_TEXT))
+            row_text = (
+                legend_label("rows", row, board.labels) or row_label(row)
+                if use_printed and board.labels is not None
+                else row_label(row)
+            )
             draw_label(
                 painter,
                 QPointF(outline.left(), row * board.pitch),
-                row_label(row),
+                row_text,
                 RULER_LABEL_PX,
                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                 bold=major,
@@ -7411,13 +7423,19 @@ class BoardScene(QGraphicsScene):
             return self.side == "top"
         labels = self.document.board.labels
         # A board printing its OWN numbering (A..Z and then A..P again) is not printing
-        # the addresses, so the ruler is then the one thing on screen that says them.
-        return (
-            labels is not None
-            and labels.face in ("both", self.side)
-            and labels.columns is None
-            and labels.rows is None
-        )
+        # the addresses, so the ruler is then the one thing on screen that says them --
+        # unless ``use_as_addresses`` makes that numbering the addresses and every hole
+        # carries a mark on the side in view.
+        if labels is None or labels.face not in ("both", self.side):
+            return False
+        if labels.columns is None and labels.rows is None:
+            return True
+        if labels.use_as_addresses:
+            return (
+                (labels.columns is None or labels.columns.every == 1)
+                and (labels.rows is None or labels.rows.every == 1)
+            )
+        return False
 
     def set_highlighted_nets(self, net_ids: Sequence[str]) -> None:
         """Light up the given schematic nets: what is left to route, and the copper laid.

@@ -327,6 +327,7 @@ def this_board(board: Board, features: Features) -> tuple[BoardFamily, BoardSize
             face=labels.face,
             columns=labels.columns,
             rows=labels.rows,
+            use_as_addresses=labels.use_as_addresses,
         )
         family = BoardFamily(
             id=THIS_BOARD, name="This board", material=board.material,
@@ -859,6 +860,16 @@ class BoardDesigner(QDialog):
             ),
         )
         self._row(legend, t("Rows printed as"), self.legend_rows.row, "legend.rows")
+        self.legend_as_addresses = QCheckBox(t("Use printed numbering as hole addresses"))
+        self.legend_as_addresses.setToolTip(
+            t(
+                "Make the rulers, status bar, DRC messages and build guide speak the "
+                "board's printed numbering (for example A1–L46) instead of A1–AT12. "
+                "Works only when every hole has a unique printed label."
+            )
+        )
+        self.legend_as_addresses.toggled.connect(changed)
+        self._row(legend, "", self.legend_as_addresses, "legend.use_as_addresses")
         self.printed = QLineEdit()
         self.printed.editingFinished.connect(changed)
         self._row(legend, t("Printed on it"), self.printed, "printed")
@@ -974,6 +985,7 @@ class BoardDesigner(QDialog):
         if not numbers_across:
             self.legend_columns.runs.setText("")
             self.legend_rows.runs.setText("")
+            self.legend_as_addresses.setChecked(False)
             return
         row_style: LegendLetters = self.legend_rows.letters.currentData() or "spreadsheet"
         self.legend_columns.runs.setText(f"1-{self.cols.value()}")
@@ -1118,6 +1130,7 @@ class BoardDesigner(QDialog):
                 fields.every.setEnabled(typed)
                 fields.digits.setEnabled(typed)
                 fields.letters.setEnabled(typed)
+            self.legend_as_addresses.setChecked(bool(legend and legend.use_as_addresses))
             self._show_printed(family, size)
             self.mask_kind.setCurrentIndex(
                 0 if family.mask is None else max(0, self.mask_kind.findData(family.mask)))
@@ -1170,6 +1183,14 @@ class BoardDesigner(QDialog):
             "legend.axes": not pattern and not self._legend_off(),
             "legend.columns": not pattern and not self._legend_off(),
             "legend.rows": not pattern and not self._legend_off(),
+            "legend.use_as_addresses": (
+                not pattern
+                and not self._legend_off()
+                and bool(
+                    self.legend_columns.runs.text().strip()
+                    or self.legend_rows.runs.text().strip()
+                )
+            ),
         }
         for path, shown in rows.items():
             form, holder = self._rows[path]
@@ -1306,12 +1327,18 @@ class BoardDesigner(QDialog):
         text = self.printed.text().strip()
         if printed and text and text != self._resolved:
             printed = (dataclasses.replace(printed[0], text=text), *printed[1:])
+        cols_axis = self._axis(self.legend_columns)
+        rows_axis = self._axis(self.legend_rows)
         legend = (
             dataclasses.replace(
                 legend,
                 row_digits=self.row_digits.value(),
-                columns=self._axis(self.legend_columns),
-                rows=self._axis(self.legend_rows),
+                columns=cols_axis,
+                rows=rows_axis,
+                use_as_addresses=(
+                    self.legend_as_addresses.isChecked()
+                    and (cols_axis is not None or rows_axis is not None)
+                ),
             )
             if legend
             else None
