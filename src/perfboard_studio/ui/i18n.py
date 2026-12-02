@@ -149,6 +149,7 @@ TURKISH: Mapping[str, str] = {
     "&Build Guide…": "Montaj &Rehberi…",
     "&Schematic…": "Ş&ema…",
     "1:1 &PDF (component side + solder side)…": "1:1 &PDF (parça + lehim yüzü)…",
+    "Board Ima&ge (PNG)…": "K&art Resmi (PNG)…",
     "3D S&napshot…": "3D &Görüntü…",
     "3D &Model (STEP)…": "3D &Model (STEP)…",
     # -- file ----------------------------------------------------------------
@@ -1049,6 +1050,13 @@ TURKISH: Mapping[str, str] = {
         "1:1 PDF Dışa Aktar — lehim yüzü yanına yazılır"
     ),
     "PDF (*.pdf)": "PDF belgesi (*.pdf)",
+    "Export Board Image": "Kart Resmini Dışa Aktar",
+    "Image written": "Resim yazıldı",
+    "Open the Image": "Resmi Aç",
+    "Write the side of the board in view as a PNG, drawn as the 2D view shows it but whole and without the panels, selection or problem markers.": (
+        "Kartın görünen yüzünü PNG olarak yazar: 2D görünümdeki gibi çizilir, ama "
+        "bütün olarak ve paneller, seçim ya da sorun işaretleri olmadan."
+    ),
     "Export 3D Snapshot": "3D Görüntüyü Dışa Aktar",
     "PNG image (*.png)": "PNG görüntüsü (*.png)",
     "Export 3D Model (STEP)": "3D Modeli Dışa Aktar (STEP)",

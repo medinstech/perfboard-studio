@@ -20,6 +20,13 @@ closed without a bump.
 
 ## [Unreleased]
 
+### Added
+
+- **File ▸ Export ▸ Board Image (PNG).** The side of the board in view as a picture, drawn
+  as the 2D view shows it, with what *Show on the Board* turns on, but whole, at 12 pixels a
+  millimetre, and without the panels, the selection, the hover or the problem markers. The
+  name it suggests says the side, as the 1:1 sheets do.
+
 ### Changed
 
 - **The P-channel MOSFETs say how to wire them as reverse-polarity protection.** The
