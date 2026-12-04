@@ -20,6 +20,8 @@ closed without a bump.
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-04
+
 ### Added
 
 - **Arduino Nano LED Heart example (`examples/led-heart.perf` / `.net`).** Twelve 5 mm blue
@@ -35,7 +37,28 @@ closed without a bump.
 
 ### Changed
 
+- **2D board visual overhaul for cleaner EDA legibility.** Deepened the FR-4 green and blue
+  solder masks with a softer satin HASL pad finish, milled mounting-hole collars, and
+  metallic-gradient edge fingers so empty pads no longer visually overpower components and
+  wiring; recessed far-side copper (`FAR_SIDE_OPACITY = 0.54`, softer outline) for clear
+  front/back hierarchy; upgraded near-side solder traces, domed joints, and lifted insulated
+  wires; replaced hard-edged component sheen bands with smooth cylindrical and spherical
+  gradients (including shaded resistor colour bands, glossy LED lenses, and 3-step contact
+  shadows); added a subtle workbench dot grid behind the board; and refined net flags and
+  pin-name tags.
 - Updated the draft winget and Scoop manifests to the signed `0.28.0` Windows installer.
+
+### Fixed
+
+- **Net flags on the solder side no longer collide with component references or duplicate nearby.**
+  `NetNameLayerItem` now avoids settled component reference labels and board notes, and spaces
+  repeated flags for the same net at least 130 px apart when zoomed in.
+- **Documentation and packaging metadata consistency.** Synced all three READMEs to list all
+  nine finished examples (including `led-heart` and `led-heart-555`), fixed the schematic
+  shortcut (`Ctrl+2`) and current boardfit/guide numbers in `examples/ne555-blinker/README.md`,
+  updated `SECURITY.md` supported versions, aligned Python install instructions on
+  `uv tool install` / `pipx`, and added `Chinese (Simplified)` and `Python 3.14` trove
+  classifiers in `pyproject.toml`.
 
 ## [0.28.0] - 2026-12-02
 
@@ -7053,7 +7076,8 @@ was introduced during 0.4.0 development, so they are accurate but were not writt
 release time. Their compare links point at commits rather than tags for the same reason;
 from v0.4.0 onwards every release is tagged.
 
-[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.28.0...HEAD
+[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.29.0...HEAD
+[0.29.0]: https://github.com/medinstech/perfboard-studio/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/medinstech/perfboard-studio/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/medinstech/perfboard-studio/compare/v0.26.0...v0.27.0
 [0.26.0]: https://github.com/medinstech/perfboard-studio/compare/v0.25.0...v0.26.0
