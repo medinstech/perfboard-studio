@@ -50,6 +50,12 @@ closed without a bump.
 
 ### Fixed
 
+- **Schematic auto-layout keeps multi-hub blocks separate and wraps tall columns.** In
+  `schlayout.py`, laying out a second hub (such as `U1` beside `U2` on `led-heart-555`) now
+  shifts the whole hub block right of the previous block instead of letting its left-side
+  columns collide with the prior hub's right-side parts; tall columns of six or more parts
+  (such as the ten LEDs on `led-heart`) split into balanced interleaved sub-columns so the
+  sheet stays landscape.
 - **Net flags on the solder side no longer collide with component references or duplicate nearby.**
   `NetNameLayerItem` now avoids settled component reference labels and board notes, and spaces
   repeated flags for the same net at least 130 px apart when zoomed in.

@@ -642,31 +642,57 @@ class _Layout:
             column = columns[key]
             for part in column:
                 _orient(part, self.wants(part, inward), self.targets(part))
-            if side == "right" and any(
-                pin.side == "left" and self.rail_want(part.ref, pin.number) is not None
-                for part in column
-                for pin in part.shape.pins
-            ):
-                # A supply drawn off a left-hand pin points back at the last column, where a
-                # part stood on end prints its reference and value past its right edge: on
-                # atmega328-relay D2's "1N4148" was printed on the "+5V" at K1's coil once U1
-                # was drawn by what its pins do and the columns moved up against each other.
-                reach += max(0.0, overhang + RAIL_LABEL_ROOM * GRID_MM - COLUMN_GAP * GRID_MM)
-            width = max(p.shape.width for p in column)
-            x_of = {}
-            for part in column:
-                # Centred in its column.
-                left = reach - width if side == "left" else reach
-                x_of[part.ref] = left + (width - part.shape.width) / 2
-            self.stack(column, x_of, hub.y)
-            overhang = max(
-                (x_of[p.ref] + p.shape.width + self.side_label_room(p) - (reach + width)
-                 for p in column),
-                default=0.0,
+            # A column of many tall parts (e.g. a 10-LED array hanging off a bus) stacks
+            # into a skyscraper taller than the sheet is wide. Split it into balanced
+            # sub-columns interleaved by desired y so every wire stays short and the sheet
+            # stays landscape.
+            col_height = sum(
+                p.shape.height + sum(self.glyph_room(p)) + STACK_GAP * GRID_MM for p in column
             )
-            reach = reach - width - COLUMN_GAP * GRID_MM if side == "left" else (
-                reach + width + COLUMN_GAP * GRID_MM
-            )
+            max_height = max(220.0, hub.shape.height * 2.2)
+            if len(column) >= 6 and col_height > max_height:
+                chunks = math.ceil(col_height / max_height)
+                ordered = sorted(
+                    column,
+                    key=lambda p: (
+                        (t[1].y if (t := self.target_of(p)) is not None else hub.y),
+                        _ref_sort_key(p.ref),
+                    ),
+                )
+                sub_columns = [ordered[i::chunks] for i in range(chunks)]
+            else:
+                sub_columns = [column]
+            for sub in sub_columns:
+                if side == "right" and any(
+                    pin.side == "left" and self.rail_want(part.ref, pin.number) is not None
+                    for part in sub
+                    for pin in part.shape.pins
+                ):
+                    # A supply drawn off a left-hand pin points back at the last column, where a
+                    # part stood on end prints its reference and value past its right edge: on
+                    # atmega328-relay D2's "1N4148" was printed on the "+5V" at K1's coil once U1
+                    # was drawn by what its pins do and the columns moved up against each other.
+                    reach += max(0.0, overhang + RAIL_LABEL_ROOM * GRID_MM - COLUMN_GAP * GRID_MM)
+                width = max(p.shape.width for p in sub)
+                x_of = {}
+                for part in sub:
+                    # Centred in its column.
+                    left = reach - width if side == "left" else reach
+                    x_of[part.ref] = left + (width - part.shape.width) / 2
+                self.stack(sub, x_of, hub.y)
+                overhang = max(
+                    (
+                        x_of[p.ref] + p.shape.width + self.side_label_room(p) - (reach + width)
+                        for p in sub
+                    ),
+                    default=0.0,
+                )
+                extra_gap = max(0.0, overhang) if side == "right" and len(sub_columns) > 1 else 0.0
+                reach = (
+                    reach - width - COLUMN_GAP * GRID_MM
+                    if side == "left"
+                    else reach + width + COLUMN_GAP * GRID_MM + extra_gap
+                )
 
     def side_label_room(self, part: _Part) -> float:
         """Horizontal room a turned part's side reference and value need past its right edge."""
@@ -862,16 +888,28 @@ class _Layout:
             )
             hub_groups[hub_ref][side].append(group)
         top = 0.0
+        prev_right: float | None = None
         for hub in self.hubs:
-            hub.x, hub.y, hub.done = _grid(x), 0.0, True
+            before = {ref for ref, part in self.parts.items() if part.done}
+            hub.x, hub.y, hub.done = 0.0, 0.0, True
             hub.body = hub.placed.body
             for side in ("left", "right"):
                 self.lay_side(hub, side, hub_groups[hub.ref].get(side, []))
             self.lay_row(loose_rows.get(hub.ref, []), hub)
-            right = max(
-                (p.x + p.shape.width for p in self.parts.values() if p.done), default=x
+            block = [part for ref, part in self.parts.items() if part.done and ref not in before]
+            if prev_right is not None and block:
+                block_left = min(p.x for p in block)
+                shift_x = _grid(prev_right + HUB_GAP * GRID_MM - block_left)
+                for part in block:
+                    part.x = _grid(part.x + shift_x)
+            prev_right = max(
+                (
+                    p.x + p.shape.width + self.side_label_room(p)
+                    for p in self.parts.values()
+                    if p.done
+                ),
+                default=0.0,
             )
-            x = right + HUB_GAP * GRID_MM
         if self.hubs:
             placed = [p for p in self.parts.values() if p.done]
             top = min(p.y - self.glyph_room(p)[0] for p in placed)
