@@ -669,3 +669,37 @@ def test_a_modules_art_is_never_cached_on_paper(tmp_path: Path) -> None:
     export_pdf(doc.board, scene, tmp_path / "board.pdf")
     export_pdf(doc.board, scene, tmp_path / "board.pdf")
     assert all(item.art_cache._image is None for item in scene.component_items.values())
+
+
+def test_net_flags_keep_clear_of_references_and_nearby_duplicates() -> None:
+    """Net flags on the solder side must never collide with component references (such as
+    GND printing over R3) and must not repeat the same net name right beside itself."""
+    import math
+
+    doc = _example("ne555-astable")
+    scene = view2d.BoardScene(doc, LOOKUP, side="bottom", show_net_names=True)
+    assert scene.net_name_layer is not None
+    transform = QTransform.fromScale(14.0, 14.0)
+    ref_places = scene.reference_placements(transform)
+    ref_rects = [
+        item.reference_rect(transform.map(placement[0]), placement[1])
+        for item in scene.component_items.values()
+        if item.show_reference
+        and item.isVisible()
+        and (placement := ref_places.get(item.comp.id)) is not None
+    ]
+    placed = scene.net_name_layer.placed(transform)
+    assert placed, "expected at least one net flag on the solder side"
+    for run, box in placed:
+        assert not any(box.intersects(r) for r in ref_rects), (
+            f"net flag {run.text!r} collided with a component reference"
+        )
+    by_net: dict[str, list[tuple[float, float]]] = {}
+    for run, box in placed:
+        c = box.center()
+        by_net.setdefault(run.net_id, []).append((c.x(), c.y()))
+    for net_id, centres in by_net.items():
+        for i, (x0, y0) in enumerate(centres):
+            for x1, y1 in centres[i + 1 :]:
+                dist = math.hypot(x1 - x0, y1 - y0)
+                assert dist >= view2d.NET_NAME_SAME_NET_GAP_PX - 1e-6, (net_id, dist)

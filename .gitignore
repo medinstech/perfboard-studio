@@ -50,3 +50,4 @@ examples/*.perf.bak
 # Agent notes and internal planning, kept local.
 CLAUDE.md
 PLAN.md
+docs/reports/

@@ -383,7 +383,7 @@ sequence the screenshots above come out of — see
 
 ### Or open one that is already built
 
-[Seven examples](https://github.com/medinstech/perfboard-studio/blob/main/examples/README.md) ship as both the netlist and the finished board:
+[Nine examples](https://github.com/medinstech/perfboard-studio/blob/main/examples/README.md) ship as both the netlist and the finished board:
 
 ```sh
 perfboard-studio examples/lm317-supply.perf
@@ -397,9 +397,11 @@ perfboard-studio examples/lm317-supply.perf
 | `arduino-io-shield` | two headers, which is what a shield mostly is |
 | `atmega328-relay` | scale: twenty-four parts, and every rule at once |
 | `nano-relay` | real parts from a KiCad netlist — a Nano on header strips, the catalog's BC547 and 7805, names on the pins, labels on the board |
+| `led-heart` | a decorative build: twelve blue LEDs in a heart above an Arduino Nano, imported from KiCad with automatic pin renumbering |
+| `led-heart-555` | microcontroller-free and battery-powered: a 555 and CD4017 chasing ten red LEDs in a heart, with a speed pot and slide power switch |
 | `relay-and-supply` | several boards: the relay driver and its supply on two boards, joined by a cable, checked as one system |
 
-All seven route to completion, match their schematics under LVS and carry no DRC error —
+All nine route to completion, match their schematics under LVS and carry no DRC error —
 `tests/test_examples.py` asserts it on every commit.
 
 ### From an agent

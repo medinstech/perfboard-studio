@@ -39,11 +39,13 @@ classifiers = [
     "Environment :: X11 Applications :: Qt",
     "Intended Audience :: Manufacturing",
     "Intended Audience :: Science/Research",
+    "Natural Language :: Chinese (Simplified)",
     "Natural Language :: English",
     "Natural Language :: Turkish",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Electronic Design Automation (EDA)",
 ]
 

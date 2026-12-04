@@ -109,7 +109,7 @@ LEGEND_WHITE_RGB = (0.92, 0.93, 0.95)
 #: view2d's conductor table). They are nearly the same metal on a real board, and telling
 #: them apart is the one thing this whole application is about -- so the pad keeps a warm
 #: cast and a dark ring, and the run stays cool and unringed.
-_TINNED = ("#b6b8b2", "#686c66", "#dadbda", (0.78, 0.79, 0.76))
+_TINNED = ("#a3a8a2", "#59635c", "#cbd0cb", (0.76, 0.77, 0.74))
 
 #: BARE copper, unmasked and unplated, which is what a phenolic board has: pale warm
 #: metal rather than yellow gold.
@@ -144,8 +144,8 @@ SCHEMES: tuple[BoardScheme, ...] = (
     # 5 x 7 board beside a photograph of it: the photograph's mask measures #19844e, the
     # green drawn until then was #2e6b3f, and this is halfway between them in HSV -- the
     # board in the hand, without its brightness drowning the parts on it.
-    BoardScheme("green", "Green (FR-4)", "#257845", "#09170e", (0.13, 0.42, 0.24), "#e8f0ea", *_TINNED),
-    BoardScheme("blue", "Blue", "#1f4e8c", "#0b1a2e", (0.10, 0.26, 0.50), "#e6edf7", *_TINNED),
+    BoardScheme("green", "Green (FR-4)", "#1e663c", "#0a2214", (0.11, 0.37, 0.21), "#e8f0ea", *_TINNED),
+    BoardScheme("blue", "Blue", "#1b467e", "#09172b", (0.09, 0.24, 0.46), "#e6edf7", *_TINNED),
     BoardScheme("black", "Black", "#232529", "#0a0b0d", (0.11, 0.12, 0.14), "#d8dbe0", *_TINNED),
     BoardScheme("red", "Red", "#8c2a26", "#2e0b0a", (0.50, 0.13, 0.12), "#f6e6e5", *_TINNED),
     BoardScheme("purple", "Purple", "#4a2a72", "#170d24", (0.26, 0.14, 0.42), "#ece4f6", *_TINNED),

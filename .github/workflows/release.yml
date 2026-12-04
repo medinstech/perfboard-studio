@@ -380,9 +380,9 @@ jobs:
           deletes the install. Clearing the flag first avoids the dialog entirely. On an
           Intel Mac, install from source.
 
-          **Anywhere with Python 3.12+**: `pip install -U perfboard-studio`, then `perfboard-studio`.
-          Same release, no installer and no SmartScreen warning; Qt and VTK are most of a
-          400 MB download the first time.
+          **Anywhere with Python 3.12+**: `uv tool install perfboard-studio` (or
+          `pipx install perfboard-studio`), then `perfboard-studio`. Same release, no installer
+          and no SmartScreen warning; Qt and VTK are most of a 400 MB download the first time.
 
           **Checking your download** - `SHA256SUMS` carries the SHA-256 of all three
           files. `sha256sum -c SHA256SUMS` on Linux, `shasum -a 256 -c SHA256SUMS` on

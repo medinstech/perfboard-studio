@@ -321,7 +321,7 @@ Qt 和 VTK 占了那 400 MB 的大部分。没有更小的构建，因为 3D 视
 
 ### 或者打开一块已经做好的板
 
-[七个示例](https://github.com/medinstech/perfboard-studio/blob/main/examples/README.md)同时提供网表和做好的板：
+[九个示例](https://github.com/medinstech/perfboard-studio/blob/main/examples/README.md)同时提供网表和做好的板：
 
 ```sh
 perfboard-studio examples/lm317-supply.perf
@@ -335,9 +335,11 @@ perfboard-studio examples/lm317-supply.perf
 | `arduino-io-shield` | 两排排针，盾板基本上就是这个 |
 | `atmega328-relay` | 规模：二十四个元件，所有规则同时出现 |
 | `nano-relay` | 来自 KiCad 网表的真实元件——排针上的 Nano、目录里的 BC547 和 7805、引脚上的名字、板上的标签 |
+| `led-heart` | 装饰板：Arduino Nano 上方排列成心形的十二颗蓝色 LED，直接从 KiCad 导入并自动重排引脚编号 |
+| `led-heart-555` | 无单片机、电池供电：由 555 和 CD4017 驱动的十颗心形红色流水 LED，带调速电位器和滑动电源开关 |
 | `relay-and-supply` | 多块板：继电器驱动和它的电源在两块板上，用线缆连接，作为一个系统检查 |
 
-七个示例都能布通、在 LVS 下与原理图一致、没有 DRC 错误——
+九个示例都能布通、在 LVS 下与原理图一致、没有 DRC 错误——
 `tests/test_examples.py` 在每次提交时都会断言这一点。
 
 ### 从 agent 开始
@@ -436,7 +438,7 @@ KiCad 网表里的 SOIC、SSOP、TSSOP 和 MSOP 封装都作为同一种到来�
 原理图/3D 并排且共享一个选择、带引脚名并印在板上的真实元件目录、排针上的模块按实际
 内容绘制、写在板上的标签、逐元件读取 KiCad 网表、元件库没有时按自身尺寸描述元件、
 面板元件接到板上、免焊面包板（在上面试电路再转到洞洞板，或在可焊接面包板上逐孔焊接）、
-崩溃恢复、MCP 服务器、TR/EN 本地化、`v*` tag 触发的三平台打包，以及告诉你新版本
+崩溃恢复、MCP 服务器、TR/EN/ZH 本地化、`v*` tag 触发的三平台打包，以及告诉你新版本
 存在并获取它的更新检查（**Help ▸ Check for Updates…**；它会用发布版的 `SHA256SUMS`
 校验下载，Windows 上 **Install and Restart** 在系统自己的提示后面安装——没有你的点击
 什么都不会运行）。

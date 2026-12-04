@@ -1,6 +1,6 @@
 # NE555 Blinker — a project with nothing built yet
 
-The other four examples are finished boards. This one is the state a project is actually
+The other nine examples are finished boards. This one is the state a project is actually
 in when you have just drawn a circuit: **ten parts in the design, nothing on the board.**
 
 It is here to be walked through rather than looked at.
@@ -14,7 +14,7 @@ thing said the other way: a project is a directory built around exactly one `.pe
 
 ## What to press
 
-1. **Ctrl+5** — the Schematic panel. Ten symbols, ground and power drawn as rail glyphs
+1. **Ctrl+2** — the Schematic panel. Ten symbols, ground and power drawn as rail glyphs
    rather than as wires. Click a symbol to select that part; click a wire to select its
    net everywhere. Nothing is on the board yet, so every symbol is drawn as unplaced.
 2. **Place on the Board.** It asks which board first — and only now, while the board is
@@ -24,23 +24,22 @@ thing said the other way: a project is a directory built around exactly one `.pe
 
    | | | |
    |---|---|---|
-   | 7 × 9 cm | 27 × 35 | fits, 21% full |
-   | 6 × 8 cm | 22 × 30 | the roomy board the smaller ones are measured against |
-   | 5 × 7 cm | 18 × 24 | builds as well, at 93% of its wiring cost |
-   | 4 × 6 cm | 14 × 20 | builds as well, at 80% of its wiring cost |
-   | 3 × 7 cm | 10 × 24 | builds as well, at 92% of its wiring cost |
-   | **2 × 8 cm** | **5 × 30** | **builds as well, at 101% of its wiring cost — suggested** |
+   | 7 × 9 cm | 31 × 26 | the roomy board the smaller ones are measured against |
+   | 6 × 8 cm | 27 × 22 | builds as well, at 94% of its wiring cost |
+   | 5 × 7 cm | 24 × 18 | builds as well, at 88% of its wiring cost |
+   | 4 × 6 cm | 20 × 14 | builds as well, at 107% of its wiring cost |
+   | **3 × 7 cm** | **24 × 10** | **builds as well, at 108% of its wiring cost — suggested** |
 
    The suggestion is the smallest board it builds as well on: every part placed, every
    connection made, no warning the roomy board does not have, and at most 20% dearer to
-   wire. Here that is the 2 × 8 cm strip. Take it, take a bigger one, or keep the 60 × 40
+   wire. Here that is the 3 × 7 cm board. Take it, take a bigger one, or keep the 60 × 40
    blank — it is your board.
 
    Then the placement that board was tried with goes down, exactly as the picture showed
    it: J1 and J2 **on the edge** where something can be plugged into them, RV1's body at
    the edge where a finger can turn it. One Ctrl+Z takes the whole thing back.
 3. **Ctrl+R** — route. Seven nets, all closed, no DRC error and no LVS mismatch.
-4. **Ctrl+4** — the build guide: 33 steps across 7 phases, 50 checkpoints.
+4. **Ctrl+4** — the build guide: 34 steps across 9 phases, 47 checkpoints.
 5. **Ctrl+Alt+S** — Save Project. The board, plus everything generated from it, into
    `outputs/` beside it: the 1:1 sheets, the schematic as SVG/PDF/PNG, the guide, the
    bill of materials and the cut list.
@@ -71,7 +70,7 @@ same thing from the other direction.
 ## Regenerating it
 
 ```sh
-python tools/build_examples.py            # rebuilds this alongside the other four
+python tools/build_examples.py            # rebuilds this alongside the other nine
 python tools/build_examples.py --check     # verify only, write nothing
 ```
 

@@ -282,7 +282,7 @@ def _outlined_text(painter: QPainter, box: QRectF, text: str, font: QFont, colou
 
 #: How far the halo round outlined text reaches, in device pixels each side of a glyph's
 #: edge -- the stroke is centred on the edge, so half of it is outside the letter.
-OUTLINE_PX = 3.0
+OUTLINE_PX = 2.6
 
 
 def draw_outlined_label(
@@ -336,10 +336,10 @@ def draw_flag_label(
     painter.resetTransform()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     edge = QColor(colour)
-    edge.setAlpha(150)
+    edge.setAlpha(115)
     painter.setPen(QPen(edge, 1.0))
     painter.setBrush(fill)
-    radius = QFontMetricsF(font).height() * 0.25
+    radius = QFontMetricsF(font).height() * 0.30
     painter.drawRoundedRect(plate, radius, radius)
     painter.restore()
     painter.setPen(QPen(colour))

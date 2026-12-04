@@ -25,7 +25,7 @@ body:
       label: Version
       description: The output of `perfboard-studio --version`. It names the Python, the Qt and the document format as well, which is usually the part that matters.
       render: text
-      placeholder: Perfboard Studio 0.4.0.dev0 (document format 1) [Python 3.12.4 on win32, PySide6 6.10.0]
+      placeholder: Perfboard Studio 0.28.0 (document format 1) [Python 3.12.10 on win32, PySide6 6.12.0]
     validations:
       required: true
 
@@ -46,13 +46,14 @@ body:
       label: Which part
       options:
         - "2D editor"
+        - "Schematic editor"
         - "3D view"
         - "Router / autoroute"
         - "Placement"
-        - "DRC or LVS"
+        - "ERC, DRC or LVS"
         - "Build guide"
         - "Import (KiCad netlist)"
-        - "Export (PDF / HTML / CSV)"
+        - "Export (PDF / SVG / PNG / STEP / HTML / CSV)"
         - "MCP server"
         - "Saving or loading a document"
         - "Something else / not sure"

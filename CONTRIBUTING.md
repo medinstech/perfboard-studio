@@ -97,12 +97,13 @@ its material is sold with. Everything else that is only appearance (the theme, n
 values on parts) is chosen in the window and never saved; `ui/boardcolors.py` and
 `ui/theme.py` own those.
 
-**Adding a menu item means adding its Turkish.** `ui/i18n.py` is a dict whose keys are the
-English strings. `tests/test_i18n.py` fails if the catalogue names a string the interface
-no longer has, if a translation loses its `&` accelerator, or if two items in one menu
-claim the same accelerator. Engine-generated text — DRC/LVS messages, rule ids, hole
-addresses, net and component names — is deliberately **not** translated: it is compared
-byte-for-byte by fixtures, and the addresses are the tool's vocabulary in every language.
+**Adding a menu item means adding its Turkish and Chinese.** `ui/i18n.py` (Turkish) and
+`ui/i18n_zh.py` (Simplified Chinese) are dicts whose keys are the English strings.
+`tests/test_i18n.py` fails if a catalogue names a string the interface no longer has, if a
+translation loses its `&` accelerator, or if two items in one menu claim the same
+accelerator. Engine-generated text — DRC/LVS messages, rule ids, hole addresses, net and
+component names — is deliberately **not** translated: it is compared byte-for-byte by
+fixtures, and the addresses are the tool's vocabulary in every language.
 
 **Versions.** `version.py` is the single source for the application version;
 `model.DOCUMENT_FORMAT_VERSION` tracks the `.perf` format and moves only when an older

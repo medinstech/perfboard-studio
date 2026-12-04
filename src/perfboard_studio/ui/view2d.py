@@ -317,7 +317,7 @@ SUBSTRATE_EDGE = QColor("#0d1a12")
 PAD = QColor("#c8a951")
 PAD_RING = QColor("#8a7331")
 PAD_SHEEN = QColor("#e4cd83")
-DRILL = QColor("#22232a")
+DRILL = QColor("#15181e")
 BODY_LINE = QColor("#31313a")
 #: Tinned component lead, and the pin markers drawn over a body.
 LEAD = QColor("#c2c8d0")
@@ -347,13 +347,13 @@ FLYING_LEAD_MARKER_FILL = QColor("#eceae4")
 FLYING_LEAD_MARKER_EDGE = QColor("#2a2c31")
 FLYING_LEAD_MARKER_INK = QColor("#15151a")
 LABEL = QColor("#15151a")
-REF_LABEL = QColor("#eef1f8")
+REF_LABEL = QColor("#f4f7fc")
 #: The plate behind a reference ON PAPER: dark enough to carry light text over tinned
 #: pads. On screen a reference is outlined instead (``REF_HALO``).
 REF_PLATE = QColor(14, 16, 22, 185)
 #: The outline round a reference's letters on screen, in place of a plate. Chosen on
 #: 2026-10-28 from three rendered looks: the plates were a dark pill beside every part.
-REF_HALO = QColor(10, 12, 16, 210)
+REF_HALO = QColor(10, 13, 18, 225)
 
 #: EVERY PAD IS TIN, used or not, on screen as on the board and the 1:1 print. Pads nothing
 #: landed in were drawn quieter for a while (2026-10-28), mixed toward the substrate so the
@@ -362,24 +362,24 @@ REF_HALO = QColor(10, 12, 16, 210)
 #: A body's contact shadow (the nearer of its two layers; the farther is half) and the
 #: light across it from the top left, as alpha out of 255. Screen-only, like the pads:
 #: paper gets the flat part.
-CONTACT_SHADOW_ALPHA = 105
-CONTACT_SHADOW_MM = (0.34, 0.68)
-BODY_LIGHT_ALPHA = 44
+CONTACT_SHADOW_ALPHA = 76
+CONTACT_SHADOW_MM = (0.16, 0.34, 0.56)
+BODY_LIGHT_ALPHA = 38
 #: Copper on the face away from the viewer, drawn at this opacity on screen: quiet enough
 #: to tell apart from the near face, vivid enough to trace every wire without muddying its
 #: colour across the pad grid.
-FAR_SIDE_OPACITY = 0.76
+FAR_SIDE_OPACITY = 0.54
 #: The edge round far-side copper on screen (``ConductorItem._paint_back_layer``): what
-#: makes a wire readable across the tinned pads it passes over.
-FAR_SIDE_EDGE = QColor(14, 18, 24, 225)
+#: makes a wire readable across the tinned pads it passes over without reading as near-side.
+FAR_SIDE_EDGE = QColor(10, 14, 20, 145)
 SELECTED = QColor(CANVAS_SELECTED)
 ERROR_OUTLINE = QColor(CANVAS_ERROR)
 WARNING_OUTLINE = QColor(CANVAS_WARNING)
 #: The part on the far side, seen through the board. Dim on purpose: on the solder side
 #: the pads are the subject, and anything that competes with them for attention is a way
 #: to solder the wrong pad.
-BODY_SHADOW = QColor("#95a3b8")
-BODY_SHADOW_EDGE = QColor("#6d7a8c")
+BODY_SHADOW = QColor(185, 210, 232, 85)
+BODY_SHADOW_EDGE = QColor(195, 218, 238, 130)
 RISK_RING = QColor(CANVAS_ERROR)
 #: A finding the build guide checks at the bench (``guide.is_bench_check``) is not a problem,
 #: and its rings say so: in the dim colour the Problems drawer counts it in, and UNDER the
@@ -508,7 +508,7 @@ VIA_DOT_EDGE_MM = 0.06
 #: joint at every pad. One colour for both run kinds: the brass spine, not a slightly
 #: different grey, is what tells a wired run apart. Darker than the paper's silver because
 #: the highlight has to have somewhere to go; a run as bright as a pad read as a white bar.
-RUN_SCREEN_COLOUR = QColor("#a9afba")
+RUN_SCREEN_COLOUR = QColor("#bcc4cf")
 
 #: A run's width on screen follows its ``buildup``, the way the 3D view's bead is built up:
 #: light solder is a thin ridge, heavy a fat one. The paper keeps ``CONDUCTOR_STYLE``'s
@@ -601,13 +601,16 @@ REF_LABEL_MIN_SCALE = 3.0
 #: ``NET_NAME_MIN_RUN_PITCHES`` holes or more. Chosen 2026-11-18 from rendered candidates:
 #: one flag per net at fit and one per run zoomed in, over a flag on every run at every zoom
 #: (crowded at fit) and over plain text beside the run (lost against the copper).
-NET_NAME_PX = 11
+NET_NAME_PX = 10
 NET_NAME_MIN_SCALE = 4.5
 NET_NAME_EVERY_RUN_SCALE = 9.0
 NET_NAME_MIN_RUN_PITCHES = 3
+#: Minimum screen-pixel distance between two flags naming the same net when zoomed in,
+#: so a short zigzag never repeats its own label right beside itself.
+NET_NAME_SAME_NET_GAP_PX = 130.0
 #: The flag's ground, the sheet's dark plate: a name in its net's colour on its own ground
 #: reads over solder, over a wire of any colour and over a part's body alike.
-NET_NAME_FILL = QColor("#1c2026")
+NET_NAME_FILL = QColor(16, 20, 27, 232)
 #: A black wire's black is the one colour that does not read on that ground, so its name is
 #: written a step lighter: still the darkest name on the board.
 NET_NAME_BLACK = QColor("#8b93a0")
@@ -754,20 +757,21 @@ class BoardSubstrateItem(QGraphicsItem):
             painter.drawRect(rect)
             return
 
-        corner = 0.7 if self._breadboard else 0.45
-        # Soft multi-layer ambient drop shadow so the PCB sits cleanly above the dark canvas.
+        corner = 0.75 if self._breadboard else 0.55
+        # Soft multi-layer ambient drop shadow so the PCB sits cleanly above the canvas.
         painter.save()
         painter.setPen(Qt.PenStyle.NoPen)
         for dx, dy, grow, alpha in (
-            (1.1, 1.8, 0.9, 28),
-            (0.6, 1.0, 0.45, 46),
-            (0.25, 0.45, 0.15, 70),
+            (1.4, 2.4, 1.45, 16),
+            (0.9, 1.5, 0.85, 28),
+            (0.45, 0.8, 0.38, 44),
+            (0.18, 0.32, 0.12, 62),
         ):
             painter.setBrush(QColor(0, 0, 0, alpha))
             painter.drawRoundedRect(
                 rect.adjusted(-grow + dx, -grow + dy, grow + dx, grow + dy),
-                corner + grow * 0.4,
-                corner + grow * 0.4,
+                corner + grow * 0.45,
+                corner + grow * 0.45,
             )
         painter.restore()
 
@@ -777,18 +781,22 @@ class BoardSubstrateItem(QGraphicsItem):
             grad.setColorAt(0.0, self._fill.lighter(102))
             grad.setColorAt(1.0, self._fill.darker(104))
         else:
-            grad.setColorAt(0.0, self._fill.lighter(106))
-            grad.setColorAt(0.5, self._fill)
-            grad.setColorAt(1.0, self._fill.darker(108))
-        painter.setPen(QPen(self._edge, 0.38))
+            grad.setColorAt(0.0, self._fill.lighter(109))
+            grad.setColorAt(0.48, self._fill)
+            grad.setColorAt(1.0, self._fill.darker(110))
+        painter.setPen(QPen(self._edge, 0.34))
         painter.setBrush(QBrush(grad))
         painter.drawRoundedRect(rect, corner, corner)
 
-        # Delicate top-left bevel catch along the milled board edge.
-        inner = rect.adjusted(0.22, 0.22, -0.22, -0.22)
+        # Delicate milled-edge bevel: subtle bright catch on top-left, darker lip bottom-right.
+        inner = rect.adjusted(0.20, 0.20, -0.20, -0.20)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(QColor(255, 255, 255, 34 if self._breadboard else 28), 0.18))
-        painter.drawRoundedRect(inner, max(0.1, corner - 0.12), max(0.1, corner - 0.12))
+        bevel_grad = QLinearGradient(inner.topLeft(), inner.bottomRight())
+        bevel_grad.setColorAt(0.0, QColor(255, 255, 255, 42 if self._breadboard else 36))
+        bevel_grad.setColorAt(0.5, QColor(255, 255, 255, 0))
+        bevel_grad.setColorAt(1.0, QColor(0, 0, 0, 48))
+        painter.setPen(QPen(QBrush(bevel_grad), 0.20))
+        painter.drawRoundedRect(inner, max(0.1, corner - 0.14), max(0.1, corner - 0.14))
 
 
 # ------------------------------------------------------------------ pad grid item
@@ -893,31 +901,33 @@ class PadGridItem(QGraphicsItem):
         scheme = scheme_for(self.board)
         pad_grad = QLinearGradient(ring.topLeft(), ring.bottomRight())
         pad_grad.setColorAt(0.0, QColor(scheme.pad_sheen))
-        pad_grad.setColorAt(0.42, QColor(scheme.pad))
-        pad_grad.setColorAt(1.0, QColor(scheme.pad_ring).lighter(118))
-        painter.setPen(QPen(QColor(scheme.pad_ring), max(1.0, long_side * 0.045)))
+        pad_grad.setColorAt(0.45, QColor(scheme.pad))
+        pad_grad.setColorAt(1.0, QColor(scheme.pad_ring).lighter(124))
+        ring_colour = QColor(scheme.pad_ring)
+        ring_colour.setAlpha(185)
+        painter.setPen(QPen(ring_colour, max(0.9, long_side * 0.032)))
         painter.setBrush(QBrush(pad_grad))
         # Radius = half the short side, which turns the rounded rect into a true stadium
         # and, on a square pad, into the circle this used to draw.
         radius = min(ring.width(), ring.height()) / 2
         painter.drawRoundedRect(ring, radius, radius)
 
-        # Delicate top-left specular catch so the pad reads as satin metal catching the light.
+        # Delicate top-left specular catch so the pad reads as satin metal without glaring.
         if long_side >= 20:
             sheen = QColor(scheme.pad_sheen)
-            sheen.setAlpha(185)
+            sheen.setAlpha(120)
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(sheen, max(1.0, long_side * 0.045)))
-            sheen_w, sheen_h = width * 0.68, height * 0.68
+            painter.setPen(QPen(sheen, max(0.9, long_side * 0.032)))
+            sheen_w, sheen_h = width * 0.70, height * 0.70
             painter.drawArc(
                 QRectF((width - sheen_w) / 2, (height - sheen_h) / 2, sheen_w, sheen_h),
                 55 * 16,
-                105 * 16,
+                100 * 16,
             )
 
         drill_w = long_side * (self.board.drill_diameter / longest)
         drill_rect = QRectF((width - drill_w) / 2, (height - drill_w) / 2, drill_w, drill_w)
-        painter.setPen(QPen(QColor(scheme.pad_ring).darker(145), max(0.8, long_side * 0.025)))
+        painter.setPen(QPen(QColor(0, 0, 0, 95), max(0.7, long_side * 0.022)))
         painter.setBrush(QBrush(DRILL))
         painter.drawEllipse(drill_rect)
         painter.end()
@@ -1558,8 +1568,32 @@ class MountingHoleItem(QGraphicsItem):
             painter.drawEllipse(centre, head_r, head_r)
 
         bore_r = self.mount.diameter / 2
-        painter.setPen(QPen(MOUNT_EDGE, 0.15))
-        painter.setBrush(QBrush(MOUNT_BORE))
+        if _on_paper(painter):
+            painter.setPen(QPen(MOUNT_EDGE, 0.15))
+            painter.setBrush(QBrush(MOUNT_BORE))
+            painter.drawEllipse(centre, bore_r, bore_r)
+            return
+
+        # Milled fiberglass collar around the bore, plus deep shaded inner wall.
+        collar_r = bore_r + 0.18
+        collar_grad = QLinearGradient(
+            QPointF(centre.x() - collar_r, centre.y() - collar_r),
+            QPointF(centre.x() + collar_r, centre.y() + collar_r),
+        )
+        collar_grad.setColorAt(0.0, QColor(0, 0, 0, 110))
+        collar_grad.setColorAt(1.0, QColor(255, 255, 255, 42))
+        painter.setPen(QPen(QBrush(collar_grad), 0.22))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawEllipse(centre, collar_r, collar_r)
+
+        bore_grad = QRadialGradient(
+            centre, bore_r, QPointF(centre.x() + bore_r * 0.22, centre.y() + bore_r * 0.22)
+        )
+        bore_grad.setColorAt(0.0, QColor("#181b22"))
+        bore_grad.setColorAt(0.75, MOUNT_BORE)
+        bore_grad.setColorAt(1.0, QColor("#07080c"))
+        painter.setPen(QPen(MOUNT_EDGE, 0.10))
+        painter.setBrush(QBrush(bore_grad))
         painter.drawEllipse(centre, bore_r, bore_r)
 
 
@@ -1950,9 +1984,20 @@ class EdgeConnectorItem(QGraphicsItem):
         # under a 3.2 mm hole.
         scheme = scheme_for(self.board)
         fingers = self._fingers()
+        on_paper = _on_paper(painter)
+        ring_colour = QColor(scheme.pad_ring)
+        if not on_paper:
+            ring_colour.setAlpha(185)
         for rect, radius in fingers:
-            painter.setPen(QPen(QColor(scheme.pad_ring), 0.08))
-            painter.setBrush(QBrush(QColor(scheme.pad) if self.near_side else FINGER_FAR))
+            painter.setPen(QPen(ring_colour, 0.06 if not on_paper else 0.08))
+            if self.near_side and not on_paper:
+                f_grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
+                f_grad.setColorAt(0.0, QColor(scheme.pad_sheen))
+                f_grad.setColorAt(0.48, QColor(scheme.pad))
+                f_grad.setColorAt(1.0, QColor(scheme.pad_ring).lighter(124))
+                painter.setBrush(QBrush(f_grad))
+            else:
+                painter.setBrush(QBrush(QColor(scheme.pad) if self.near_side else FINGER_FAR))
             painter.drawRoundedRect(rect, radius, radius)
         if fingers and self.isSelected() and not _on_paper(painter):
             around = fingers[0][0]
@@ -2835,17 +2880,18 @@ def _dome_brush(rgba: int) -> QBrush:
     box, so one brush serves every joint of that colour at any size and the painter never
     builds a gradient per pad -- the cost that mattered, on a board with a few hundred."""
     colour = QColor.fromRgba(rgba)
-    gradient = QRadialGradient(0.5, 0.5, 0.5, 0.31, 0.30)
+    gradient = QRadialGradient(0.5, 0.5, 0.5, 0.32, 0.30)
     gradient.setCoordinateMode(QRadialGradient.CoordinateMode.ObjectBoundingMode)
-    gradient.setColorAt(0.0, colour.lighter(190))
-    gradient.setColorAt(0.45, colour.lighter(112))
-    gradient.setColorAt(1.0, colour.darker(135))
+    gradient.setColorAt(0.0, QColor(250, 252, 255))
+    gradient.setColorAt(0.28, colour.lighter(122))
+    gradient.setColorAt(0.75, colour)
+    gradient.setColorAt(1.0, colour.darker(132))
     return QBrush(gradient)
 
 
 @lru_cache(maxsize=64)
 def _dome_rim(rgba: int) -> QPen:
-    return QPen(QColor.fromRgba(rgba).darker(165), 0.07)
+    return QPen(QColor.fromRgba(rgba).darker(150), 0.06)
 
 
 def _paint_domes(painter: QPainter, centres: Sequence[QPointF], radius: float, colour: QColor) -> None:
@@ -3076,23 +3122,18 @@ class ConductorItem(QGraphicsItem):
         joints are smaller than the beads of copper in front, and it sits under the parts.
         Paper keeps the hatch (``_paint_through_the_board``).
         """
-        casing = QPen(SELECTED if self.isSelected() else FAR_SIDE_EDGE, width + 0.28)
+        casing = QPen(SELECTED if self.isSelected() else FAR_SIDE_EDGE, width + 0.16)
         casing.setCapStyle(Qt.PenCapStyle.RoundCap)
         casing.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         painter.setPen(casing)
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawPath(path)
         band_colour = QColor(colour)
-        band_colour.setAlphaF(0.96)
+        band_colour.setAlphaF(0.94)
         band = QPen(band_colour, width)
         band.setCapStyle(Qt.PenCapStyle.RoundCap)
         band.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
         painter.setPen(band)
-        painter.drawPath(path)
-        highlight = QPen(QColor(255, 255, 255, 48), max(0.12, width * 0.24))
-        highlight.setCapStyle(Qt.PenCapStyle.RoundCap)
-        highlight.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
-        painter.setPen(highlight)
         painter.drawPath(path)
         self._paint_far_joints(painter, width, colour)
 
@@ -3296,13 +3337,13 @@ class ConductorItem(QGraphicsItem):
             painter.drawPath(path)
 
         if contacts_every_path_hole(self.conductor):
-            painter.setPen(_stroke_pen(QColor(34, 38, 46, 205), width + 0.22))
+            painter.setPen(_stroke_pen(QColor(18, 22, 28, 155), width + 0.18))
             painter.drawPath(path)
             painter.setPen(_stroke_pen(colour, width))
             painter.drawPath(path)
             if zoomed:
-                painter.setPen(_stroke_pen(colour.lighter(128), width * 0.30))
-                painter.drawPath(path.translated(-0.07, -0.10))
+                painter.setPen(_stroke_pen(QColor(246, 250, 255, 165), width * 0.26))
+                painter.drawPath(path.translated(-0.07, -0.09))
             if kind == "solder-trace-wired":
                 painter.setPen(_stroke_pen(SPINE_CORE, 0.3))
                 painter.drawPath(path)
@@ -3316,29 +3357,32 @@ class ConductorItem(QGraphicsItem):
         breadboard = is_breadboard(self.board)
         sleeved = kind in ("insulated-wire", "top-jumper")
         if kind == "top-jumper":
-            painter.setPen(_stroke_pen(QColor(0, 0, 0, 80), width + 0.25))
-            painter.drawPath(path.translated(0.20, 0.30))
+            painter.setPen(_stroke_pen(QColor(0, 0, 0, 72), width + 0.24))
+            painter.drawPath(path.translated(0.22, 0.34))
+        elif sleeved:
+            painter.setPen(_stroke_pen(QColor(0, 0, 0, 52), width + 0.16))
+            painter.drawPath(path.translated(0.10, 0.14))
         if sleeved:
-            painter.setPen(_stroke_pen(WIRE_END_TIN.darker(120), 0.36))
+            painter.setPen(_stroke_pen(WIRE_END_TIN.darker(118), 0.36))
             painter.drawPath(path)
             strip_mm = 0.45 if breadboard else SLEEVE_STRIP_MM
             sleeve = _trimmed(pts, strip_mm)
             if len(sleeve) > 1:
                 body = _polyline(sleeve)
-                painter.setPen(_stroke_pen(QColor(0, 0, 0, 150), width + 0.2))
+                painter.setPen(_stroke_pen(QColor(10, 14, 20, 140), width + 0.16))
                 painter.drawPath(body)
                 painter.setPen(_stroke_pen(colour, width))
                 painter.drawPath(body)
                 if zoomed:
-                    painter.setPen(_stroke_pen(colour.lighter(150), width * 0.3))
-                    painter.drawPath(body.translated(-0.05, -0.08))
+                    painter.setPen(_stroke_pen(QColor(255, 255, 255, 92), width * 0.24))
+                    painter.drawPath(body.translated(-0.06, -0.09))
         else:
-            painter.setPen(_stroke_pen(QColor(30, 34, 42, 120), width + 0.14))
+            painter.setPen(_stroke_pen(QColor(18, 22, 28, 110), width + 0.14))
             painter.drawPath(path)
             painter.setPen(_stroke_pen(colour, width))
             painter.drawPath(path)
             if zoomed:
-                painter.setPen(_stroke_pen(QColor(255, 255, 255, 190), width * 0.28))
+                painter.setPen(_stroke_pen(QColor(255, 255, 255, 185), width * 0.26))
                 painter.drawPath(path.translated(-0.05, -0.07))
         if breadboard:
             painter.setPen(QPen(QColor(22, 24, 28, 210), 0.08))
@@ -3524,34 +3568,63 @@ def _paint_body_sheen(
     placement: BodyPlacement,
     style: BodyStyle,
 ) -> None:
-    """A highlight along the top of the body, so it reads as a solid object.
+    """A smooth directional highlight across the body, so it reads as a solid object.
 
-    A flat fill is what made every part look like a sticker printed on the board. Real
-    parts are round or moulded and catch the light along one edge, and how MUCH they catch
-    is the difference between a plastic case and a metal can -- which is a fact
-    ``bodies.surface_for`` owns, so the 3D view shades the same part the same way.
-
-    Drawn across the body's SHORT axis, because that is the direction a cylinder curves
-    in: a resistor lying on the board is lit along its length, not around its ends.
+    A flat fill makes every part look like a sticker printed on the board; a sharp-edged
+    stripe looks cartoonish on round domes and axial cylinders. Real parts are curved or
+    moulded and roll smoothly across the light, and how much they catch comes from
+    ``bodies.surface_for`` (shared with the 3D view).
     """
     sheen = surface_for(style).sheen
     if sheen <= 0.0:
         return
-    highlight = QColor(style.fill).lighter(100 + int(sheen * 120))
-    highlight.setAlphaF(min(1.0, 0.35 + sheen * 0.5))
-    band = QRectF(rect)
-    if placement.axis == "x":
-        band.setHeight(rect.height() * 0.34)
-        band.moveTop(rect.top() + rect.height() * 0.13)
-    else:
-        band.setWidth(rect.width() * 0.34)
-        band.moveLeft(rect.left() + rect.width() * 0.13)
     painter.save()
     painter.setClipPath(path)
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QBrush(highlight))
-    radius = min(band.width(), band.height()) * 0.5
-    painter.drawRoundedRect(band, radius, radius)
+
+    if style.lens:
+        # Smooth spherical epoxy lens: soft bright specular catch top-left, rich rim falloff.
+        radius = max(rect.width(), rect.height()) / 2
+        centre = rect.center()
+        focal = QPointF(centre.x() - radius * 0.28, centre.y() - radius * 0.30)
+        dome = QRadialGradient(centre, radius, focal)
+        dome.setColorAt(0.0, QColor(255, 248, 244, 185))
+        dome.setColorAt(0.22, QColor(255, 255, 255, 85))
+        dome.setColorAt(0.62, QColor(255, 255, 255, 0))
+        dome.setColorAt(1.0, QColor(0, 0, 0, 88))
+        painter.setBrush(QBrush(dome))
+        painter.drawPath(path)
+        painter.restore()
+        return
+
+    if placement.silhouette in ("circle", "dcut"):
+        radius = max(rect.width(), rect.height()) / 2
+        centre = rect.center()
+        focal = QPointF(centre.x() - radius * 0.25, centre.y() - radius * 0.28)
+        cap = QRadialGradient(centre, radius, focal)
+        hi = QColor(style.fill).lighter(100 + int(sheen * 115))
+        hi.setAlphaF(min(0.85, 0.28 + sheen * 0.42))
+        cap.setColorAt(0.0, hi)
+        cap.setColorAt(0.55, QColor(255, 255, 255, 0))
+        cap.setColorAt(1.0, QColor(0, 0, 0, int(42 + sheen * 30)))
+        painter.setBrush(QBrush(cap))
+        painter.drawPath(path)
+        painter.restore()
+        return
+
+    # Cylindrical / moulded body: smooth cross-axis roll from specular ridge to soft underside.
+    if placement.axis == "x":
+        grad = QLinearGradient(QPointF(rect.center().x(), rect.top()), QPointF(rect.center().x(), rect.bottom()))
+    else:
+        grad = QLinearGradient(QPointF(rect.left(), rect.center().y()), QPointF(rect.right(), rect.center().y()))
+    hi = QColor(style.fill).lighter(100 + int(sheen * 125))
+    hi.setAlphaF(min(0.88, 0.30 + sheen * 0.44))
+    grad.setColorAt(0.0, QColor(255, 255, 255, int(18 + sheen * 24)))
+    grad.setColorAt(0.24, hi)
+    grad.setColorAt(0.56, QColor(255, 255, 255, 0))
+    grad.setColorAt(1.0, QColor(0, 0, 0, int(44 + sheen * 32)))
+    painter.setBrush(QBrush(grad))
+    painter.drawPath(path)
     painter.restore()
 
 
@@ -3587,16 +3660,28 @@ def _paint_resistor_bands(
             band.moveTop(rect.top() + along * fraction)
         painter.setBrush(QBrush(QColor(colour)))
         painter.drawRect(band)
+    # Soft cylindrical shading pass over the bands on screen so they wrap around the body.
+    if not _on_paper(painter):
+        if placement.axis == "x":
+            wrap = QLinearGradient(QPointF(rect.center().x(), rect.top()), QPointF(rect.center().x(), rect.bottom()))
+        else:
+            wrap = QLinearGradient(QPointF(rect.left(), rect.center().y()), QPointF(rect.right(), rect.center().y()))
+        wrap.setColorAt(0.0, QColor(255, 255, 255, 18))
+        wrap.setColorAt(0.24, QColor(255, 255, 255, 62))
+        wrap.setColorAt(0.55, QColor(255, 255, 255, 0))
+        wrap.setColorAt(1.0, QColor(0, 0, 0, 72))
+        painter.setBrush(QBrush(wrap))
+        painter.drawPath(path)
     painter.restore()
 
 
 #: The ink a pin name on the board is printed in, and what it is printed on. Dark translucent
 #: pills on screen match the net-name plates and stay legible without throwing stark white
 #: boxes across a green board or an IC body; paper prints keep a pale toner-friendly tag.
-PIN_NAME_INK = "#eef2f8"
-PIN_NAME_TAG = QColor(18, 22, 29, 218)
-PIN_NAME_TAG_BODY = QColor(12, 15, 20, 72)
-PIN_NAME_TAG_EDGE = QColor(255, 255, 255, 42)
+PIN_NAME_INK = "#e8edf5"
+PIN_NAME_TAG = QColor(15, 19, 26, 202)
+PIN_NAME_TAG_BODY = QColor(12, 15, 20, 68)
+PIN_NAME_TAG_EDGE = QColor(255, 255, 255, 28)
 PIN_NAME_INK_PAPER = "#15171c"
 PIN_NAME_TAG_PAPER = QColor(236, 239, 244, 225)
 
@@ -3711,15 +3796,18 @@ def _screen_offset(painter: QPainter, dx_mm: float, dy_mm: float) -> QPointF:
 
 
 def _paint_contact_shadow(painter: QPainter, path: QPainterPath) -> None:
-    """The body's own outline twice, dark and offset down-right on screen: what stands a
-    part ON the board instead of printing it there. Two hard layers rather than a blur,
-    which costs a filter pass per part per frame."""
-    near, far = CONTACT_SHADOW_MM
+    """The body's own outline feathered in three soft steps down-right on screen: what
+    stands a part ON the board without the harsh double-step edge or per-part blur cost."""
+    near, mid, far = CONTACT_SHADOW_MM
     painter.save()
     painter.setPen(Qt.PenStyle.NoPen)
-    for distance, alpha in ((far, CONTACT_SHADOW_ALPHA // 2), (near, CONTACT_SHADOW_ALPHA)):
+    for distance, alpha in (
+        (far, round(CONTACT_SHADOW_ALPHA * 0.28)),
+        (mid, round(CONTACT_SHADOW_ALPHA * 0.58)),
+        (near, CONTACT_SHADOW_ALPHA),
+    ):
         painter.setBrush(QColor(0, 0, 0, alpha))
-        painter.drawPath(path.translated(_screen_offset(painter, distance, distance * 1.3)))
+        painter.drawPath(path.translated(_screen_offset(painter, distance, distance * 1.25)))
     painter.restore()
 
 
@@ -4044,7 +4132,11 @@ def _paint_top_view(
     # After the light, so the mark is flat and reads at a glance on screen and on paper alike.
     if not view.polarity.isEmpty():
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QBrush(QColor(style.accent)))
+        pol = QColor(style.accent)
+        if style.lens and on_screen:
+            # Translucent epoxy flat edge on an LED dome: readable cathode cue without a harsh sticker look.
+            pol.setAlpha(155)
+        painter.setBrush(QBrush(pol))
         painter.drawPath(view.polarity)
     if bands and not case.isEmpty():
         _paint_resistor_bands(painter, case, case.boundingRect(), placement, bands)
@@ -6344,22 +6436,25 @@ class ComponentItem(QGraphicsItem):
         solder_side = not self.faces_the_viewer()
         # Under a round LED's dome the leads are what the lens shows of them: quiet marks.
         dome = not solder_side and self.fp.body.archetype == "led-round"
-        radius = 0.62 if solder_side else (LED_LEAD_MARK_MM if dome else 0.5)
-        lead = QColor(style_for(self.fp, self.comp.value).fill).darker(LED_LEAD_SHADE) if dome else PIN_MARKER
+        style = style_for(self.fp, self.comp.value)
+        radius = 0.62 if solder_side else (0.26 if dome else 0.5)
+        lead = QColor(style.fill).darker(LED_LEAD_SHADE) if dome else PIN_MARKER
+        dome_anode = QColor(255, 246, 240, 175)
         for pin in self.fp.pins:
             dx, dy = _local_offset(pin.d_col, pin.d_row, self.comp, self.side)
             centre = QPointF(dx * self.board.pitch, dy * self.board.pitch)
             marked = pin.number == "1" and keyed is not None
             if self.isSelected():
                 edge = SELECTED
+            elif dome:
+                edge = QColor(style.edge) if marked else lead
             elif marked:
                 edge = QColor("#1b1d22")
-            elif dome:
-                edge = lead
             else:
                 edge = QColor("#42464b")
-            painter.setPen(QPen(edge, 0.18 if solder_side else (0.08 if dome else 0.14)))
-            painter.setBrush(QBrush(PIN_ONE if marked else lead))
+            painter.setPen(QPen(edge, 0.18 if solder_side else (0.06 if dome else 0.14)))
+            fill = (dome_anode if dome else PIN_ONE) if marked else lead
+            painter.setBrush(QBrush(fill))
             painter.drawEllipse(centre, radius, radius)
 
     def set_drag_blocked(self, blocked: bool) -> None:
@@ -6854,18 +6949,43 @@ class NetNameLayerItem(QGraphicsItem):
         return found
 
     def placed(self, transform: QTransform) -> list[tuple[NetNameRun, QRectF]]:
-        """The runs named at this zoom, each with the flag's box in device pixels."""
+        """The runs named at this zoom, each with the flag's box in device pixels.
+
+        Avoids settled component references, board notes and other net flags, and keeps
+        repeated flags of the same net apart so a short zigzag never echoes its own label."""
         scale = abs(transform.m11()) or abs(transform.m12()) or 1.0
         if scale < NET_NAME_MIN_SCALE:
             return []
         every_run = scale >= NET_NAME_EVERY_RUN_SCALE
         metrics = QFontMetricsF(label_font(NET_NAME_PX, True))
         height = metrics.height()
-        named: set[str] = set()
+        named: dict[str, list[QPointF]] = {}
         taken: list[QRectF] = []
+        # Keep net flags clear of component references and board notes.
+        if scale >= REF_LABEL_MIN_SCALE:
+            ref_places = self._board_scene.reference_placements(transform)
+            for item in self._board_scene.component_items.values():
+                if not item.show_reference or not item.isVisible():
+                    continue
+                placement = ref_places.get(item.comp.id)
+                if placement is not None:
+                    taken.append(
+                        item.reference_rect(transform.map(placement[0]), placement[1]).adjusted(
+                            -3, -3, 3, 3
+                        )
+                    )
+        if getattr(self._board_scene, "show_board_notes", False):
+            for note in self._board_scene.board_note_items.values():
+                if note.isVisible():
+                    taken.append(
+                        transform.mapRect(note.mapToScene(note.shape()).boundingRect()).adjusted(
+                            -3, -3, 3, 3
+                        )
+                    )
         out: list[tuple[NetNameRun, QRectF]] = []
         for run in self.runs:
-            if not every_run and run.net_id in named:
+            prev_centres = named.get(run.net_id, ())
+            if not every_run and prev_centres:
                 continue
             width = metrics.horizontalAdvance(run.text)
             across = abs(run.end.x() - run.start.x()) >= abs(run.end.y() - run.start.y())
@@ -6874,13 +6994,19 @@ class NetNameLayerItem(QGraphicsItem):
             if run.length * scale < need:
                 continue
             centre = transform.map(run.middle())
+            if any(
+                math.hypot(centre.x() - prev.x(), centre.y() - prev.y())
+                < NET_NAME_SAME_NET_GAP_PX
+                for prev in prev_centres
+            ):
+                continue
             box = QRectF(
-                centre.x() - (width + 14) / 2, centre.y() - (height + 6) / 2, width + 14, height + 6
+                centre.x() - (width + 12) / 2, centre.y() - (height + 5) / 2, width + 12, height + 5
             )
             if any(box.intersects(other) for other in taken):
                 continue
             taken.append(box.adjusted(-4, -4, 4, 4))
-            named.add(run.net_id)
+            named.setdefault(run.net_id, []).append(centre)
             out.append((run, box))
         return out
 
@@ -10493,6 +10619,24 @@ class BoardView(QGraphicsView):
         painter.setPen(QPen(self._preview_frame, 2, Qt.PenStyle.DashLine))
         painter.drawRect(self.viewport().rect().adjusted(1, 1, -2, -2))
         painter.end()
+
+    def drawBackground(self, painter: QPainter, rect: QRectF | QRect) -> None:
+        super().drawBackground(painter, rect)
+        # Subtle engineering dot grid on the dark/light workbench canvas behind the board.
+        view_rect = self.viewport().rect()
+        step = 24
+        dot = QColor(255, 255, 255, 13) if BACKGROUND.lightness() < 128 else QColor(0, 0, 0, 16)
+        painter.save()
+        painter.resetTransform()
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(dot)
+        offset = self.mapFromScene(QPointF(0.0, 0.0))
+        x0 = offset.x() % step
+        y0 = offset.y() % step
+        for x in range(x0, view_rect.width(), step):
+            for y in range(y0, view_rect.height(), step):
+                painter.drawRect(x, y, 1, 1)
+        painter.restore()
 
     def drawForeground(self, painter: QPainter, rect: QRectF | QRect) -> None:
         super().drawForeground(painter, rect)

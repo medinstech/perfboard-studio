@@ -57,7 +57,7 @@ with a genetic algorithm ("Topo-GA"), and of using uniform-cost search restricte
 the board's connection axes, informed our thinking about search over a constrained
 grid. Our router is an independent implementation: A*/Lee maze routing with rip-up
 and reroute over a layered cost graph, with a cost model specific to the six
-conductor kinds described in PLAN.md §4.4.
+conductor kinds in `model.py` (`ConductorKind`).
 
 **InteractiveHtmlBom (openscopeproject, MIT)** — the pattern of a single
 self-contained offline HTML file for board assembly, with click-to-correlate between

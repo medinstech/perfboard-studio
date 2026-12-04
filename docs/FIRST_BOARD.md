@@ -4,7 +4,7 @@ About ten minutes, and no soldering yet: this takes the 555 LED blinker from a d
 circuit to a board you can build, in the window and in the order the window offers it.
 The soldering takes longer, and the guide at the end is what it is for.
 
-You need Perfboard Studio ([installers or `pip install perfboard-studio`](../README.md#running-it))
+You need Perfboard Studio ([installers or `uv tool install perfboard-studio`](../README.md#running-it))
 and nothing else. The circuit is one of the examples that ship with it.
 
 ## What you will build

@@ -6,7 +6,7 @@ command bus the desktop app does — undo works, the journal is shared, and the 
 cannot reach the document by any other route.
 
 ```sh
-pip install "perfboard-studio[mcp]"     # ...or pip install -e ".[mcp]" from a clone
+uv tool install "perfboard-studio[mcp]" # or pipx; from a clone: pip install -e ".[mcp]"
 perfboard-studio-mcp                    # stdio, the primary transport
 perfboard-studio-mcp board.perf         # ...opening a document
 perfboard-studio-mcp --http             # streamable HTTP on localhost
@@ -160,11 +160,11 @@ Properties does it.
 
 **That table and this count are now read by a test**
 (`test_every_tool_is_named_in_the_documentation_and_nothing_else_is`), which is why the
-number is a digit rather than the word it used to be. PLAN.md §13's answer to the
-tool-count risk was never the ceiling — it was the rule that every tool is tied here to a
-group and a reason. Nothing measured the rule, so it slipped: `reroute` was registered and
-undocumented, and the count read forty-four here and fifty in the plan while the server
-had fifty. Three numbers in three files is what a rule nobody checks decays into.
+number is a digit rather than the word it used to be. The answer to the
+tool-count risk was never an arbitrary ceiling — it was the rule that every tool is tied here to a
+group and a reason. Nothing measured the rule at first, so it slipped: `reroute` was registered and
+undocumented, and the count fell behind the server. Numbers repeated across files without a check
+are what a rule quietly decays into.
 
 **Several boards are one document, and every board tool acts on the board in front.** A
 circuit built on a supply board and a controller board joined by a cable is one document
@@ -242,7 +242,7 @@ pins nobody named is not checked, which is the argument for placing from the cat
 (`part=`): its parts arrive named. `get_status` carries the two counts, and the guide
 warns (`erc-error`) when it is describing a circuit with an error in it.
 
-`check_heights` is the one from PLAN.md §9.2's list that neither render tool can stand
+`check_heights` is the check that neither render tool can stand
 in for: a part too tall for the case looks exactly like one that fits, from every angle
 a picture is taken from. It reports every part tallest-first whether or not a limit is
 set, because "what decides the enclosure height" is a question worth asking before there
@@ -259,7 +259,7 @@ it is refused (`invalid-body-clearance`), and `null` goes back to courtyards.
 `get_board_info` carries `body_clearance_mm` only when it is set, as it does
 `height_limit_mm`, and it goes through the command bus like the height limit.
 
-The two that matter most are the ones PLAN.md §9.2 calls out. `render_2d_view` /
+The two pairs that matter most are `render_2d_view` /
 `render_3d_view`, because an agent editing a board it cannot see is working blind — the
 solder-side render in particular shows what you would actually see holding the board up,
 which is where people make mistakes. And `snapshot` / `restore`, because it has to be
@@ -515,8 +515,8 @@ spans, so it goes over a wire spine, and DRC warns of one that does not
 (`rail-without-bridge`). The router reaches a rail of the net it is wiring as it reaches a
 pin, and never another net's.
 
-**Unrouted connections are never summarised away.** PLAN.md §13 names "it routed most of
-it and left four connections" as the trap every previous perfboard autorouter fell into.
+**Unrouted connections are never summarised away.** "It routed most of
+it and left four connections" is the trap every previous perfboard autorouter fell into.
 `autoroute` returns each failure with the router's own reason. Usually the answer is
 `optimize_placement`, not more routing.
 
