@@ -6439,7 +6439,7 @@ class ComponentItem(QGraphicsItem):
         style = style_for(self.fp, self.comp.value)
         radius = 0.62 if solder_side else (0.26 if dome else 0.5)
         lead = QColor(style.fill).darker(LED_LEAD_SHADE) if dome else PIN_MARKER
-        dome_anode = QColor(255, 246, 240, 175)
+        dome_anode = QColor(255, 248, 244, 228)
         for pin in self.fp.pins:
             dx, dy = _local_offset(pin.d_col, pin.d_row, self.comp, self.side)
             centre = QPointF(dx * self.board.pitch, dy * self.board.pitch)
