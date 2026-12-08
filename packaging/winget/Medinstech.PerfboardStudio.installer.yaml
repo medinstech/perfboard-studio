@@ -9,7 +9,7 @@
 # associates .perf. A silent install is NSIS's own `/S`, which winget passes for
 # `nullsoft` without being told.
 PackageIdentifier: Medinstech.PerfboardStudio
-PackageVersion: 0.28.0
+PackageVersion: 0.29.0
 InstallerLocale: en-US
 Platform:
   - Windows.Desktop
@@ -29,11 +29,11 @@ AppsAndFeaturesEntries:
   - DisplayName: Perfboard Studio
     Publisher: Medinstech
     ProductCode: Perfboard Studio
-ReleaseDate: 2026-12-02
+ReleaseDate: 2026-12-08
 Installers:
   - Architecture: x64
-    InstallerUrl: https://github.com/medinstech/perfboard-studio/releases/download/v0.28.0/PerfboardStudio_v0.28.0_Setup.exe
+    InstallerUrl: https://github.com/medinstech/perfboard-studio/releases/download/v0.29.0/PerfboardStudio_v0.29.0_Setup.exe
     # From the release's own SHA256SUMS.
-    InstallerSha256: B96C7CD4672B54F204D5CA7C819D30AA2E0839963D20C5E6C285B102D499AE21
+    InstallerSha256: 02A919B4D2BD55C33C50573763CB8F3E3CE849C2330089AB42B7AC4786E3DBE5
 ManifestType: installer
 ManifestVersion: 1.10.0

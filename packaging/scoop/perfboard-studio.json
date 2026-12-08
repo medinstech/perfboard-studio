@@ -7,7 +7,7 @@
         "removed. No file association and no Start menu entry beyond Scoop's own shortcut:",
         "those are the installer's, and Scoop never runs it."
     ],
-    "version": "0.28.0",
+    "version": "0.29.0",
     "description": "Perfboard layout designer: netlist-driven placement and routing, perfboard-specific design rules, layout-vs-schematic verification, and a step-by-step soldering guide with measurement checkpoints.",
     "homepage": "https://github.com/medinstech/perfboard-studio",
     "license": {
@@ -16,8 +16,8 @@
     },
     "architecture": {
         "64bit": {
-            "url": "https://github.com/medinstech/perfboard-studio/releases/download/v0.28.0/PerfboardStudio_v0.28.0_Setup.exe#/dl.7z",
-            "hash": "b96c7cd4672b54f204d5ca7c819d30aa2e0839963d20c5e6c285b102d499ae21"
+            "url": "https://github.com/medinstech/perfboard-studio/releases/download/v0.29.0/PerfboardStudio_v0.29.0_Setup.exe#/dl.7z",
+            "hash": "02a919b4d2bd55c33c50573763cb8f3e3ce849c2330089ab42b7ac4786e3dbe5"
         }
     },
     "pre_install": "Remove-Item \"$dir\\`$PLUGINSDIR\" -Recurse -Force -ErrorAction SilentlyContinue",
