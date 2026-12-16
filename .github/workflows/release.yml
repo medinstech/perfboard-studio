@@ -236,7 +236,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           mypy --strict src
-          pytest -q
+          pytest -n auto -q
 
       - name: Build the bundle
         run: python -m PyInstaller perfboard-studio.spec --noconfirm

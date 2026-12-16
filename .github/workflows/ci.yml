@@ -37,7 +37,7 @@ jobs:
       - run: mypy --strict src
 
   test:
-    name: tests · ${{ matrix.os }} · py${{ matrix.python }}
+    name: tests · ${{ matrix.os }} · py${{ matrix.python }} · ${{ matrix.shard }}
     runs-on: ${{ matrix.os }}
     strategy:
       # Every platform reports, rather than the first failure hiding the others. A
@@ -58,10 +58,15 @@ jobs:
         # weaker property than it sounds when a release is where they were seen.
         os: ["ubuntu-latest", "windows-latest", "macos-latest"]
         python: ["3.12"]
+        shard: ["engine", "ui"]
         include:
           # The floor is what pyproject promises; the ceiling is what breaks first.
           - os: ubuntu-latest
             python: "3.13"
+            shard: engine
+          - os: ubuntu-latest
+            python: "3.13"
+            shard: ui
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -89,12 +94,18 @@ jobs:
       # Qt runs offscreen (tests/test_ui.py sets QT_QPA_PLATFORM itself), but VTK opens a
       # real GL context for the build guide's step images, and offscreen is not the same
       # thing as headless. xvfb gives it one.
-      - name: pytest
-        if: runner.os == 'Linux'
-        run: xvfb-run -a pytest -q
-      - name: pytest
-        if: runner.os != 'Linux'
-        run: pytest -q
+      - name: pytest (engine)
+        if: matrix.shard == 'engine' && runner.os == 'Linux'
+        run: xvfb-run -a pytest -n auto --ignore=tests/test_ui.py -q
+      - name: pytest (engine)
+        if: matrix.shard == 'engine' && runner.os != 'Linux'
+        run: pytest -n auto --ignore=tests/test_ui.py -q
+      - name: pytest (ui)
+        if: matrix.shard == 'ui' && runner.os == 'Linux'
+        run: xvfb-run -a pytest -n auto tests/test_ui.py -q
+      - name: pytest (ui)
+        if: matrix.shard == 'ui' && runner.os != 'Linux'
+        run: pytest -n auto tests/test_ui.py -q
 
       # The end-to-end path, and the only thing that exercises 2D, 3D and the PDF export
       # against a real board rather than against assertions about them. It renders,
@@ -105,14 +116,14 @@ jobs:
       # `view3d.offscreen_gl_available` first and reports what it could not draw instead
       # of dying, so a non-zero exit here means something is actually wrong again.
       - name: headless render, DRC, LVS and guide
-        if: runner.os == 'Linux'
+        if: matrix.shard == 'ui' && runner.os == 'Linux'
         run: xvfb-run -a python -m perfboard_studio.ui.main --headless tools/diffcheck/golden/dense.perf
       - name: headless render, DRC, LVS and guide
-        if: runner.os != 'Linux'
+        if: matrix.shard == 'ui' && runner.os != 'Linux'
         run: python -m perfboard_studio.ui.main --headless tools/diffcheck/golden/dense.perf
 
       - name: Keep what it drew
-        if: always()
+        if: always() && matrix.shard == 'ui'
         uses: actions/upload-artifact@v7
         with:
           name: headless-${{ matrix.os }}-py${{ matrix.python }}
