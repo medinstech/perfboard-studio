@@ -20,6 +20,24 @@ closed without a bump.
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-16
+
+### Added
+
+- **PCB Fabrication Files export (Gerber X2 + Excellon drill ZIP, #22).** *File ▸ Export ▸
+  PCB Fabrication Files (Gerber)…* turns the placed parts and wiring of the board in front
+  into a fab-ready 2-layer through-hole PCB archive (`F_Cu.gtl`, `B_Cu.gbl`, `F_Mask.gts`,
+  `B_Mask.gbs`, `F_Silkscreen.gto`, `B_Silkscreen.gbo`, `Edge_Cuts.gm1`, `PTH.drl`, plus
+  `NPTH.drl` when mounting holes are present) ready to upload directly to JLCPCB, PCBWay, or
+  OSH Park. Conflict-free perfboard paths keep their face, while crossing or over-pin wires
+  are routed cleanly across both copper layers on a half-pitch grid with plated vias so the
+  fabricated PCB has no shorts. Also written by `--headless` (`board_gerber.zip`) and
+  exposed in the MCP server as `export_gerber` (74 tools total, needing neither Qt nor GL).
+
+### Changed
+
+- Updated the draft winget and Scoop manifests to the signed `0.29.0` Windows installer.
+
 ## [0.29.0] - 2026-12-04
 
 ### Added
@@ -7082,7 +7100,8 @@ was introduced during 0.4.0 development, so they are accurate but were not writt
 release time. Their compare links point at commits rather than tags for the same reason;
 from v0.4.0 onwards every release is tagged.
 
-[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.29.0...HEAD
+[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/medinstech/perfboard-studio/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/medinstech/perfboard-studio/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/medinstech/perfboard-studio/compare/v0.27.0...v0.28.0
 [0.27.0]: https://github.com/medinstech/perfboard-studio/compare/v0.26.0...v0.27.0
