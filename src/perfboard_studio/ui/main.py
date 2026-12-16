@@ -300,6 +300,7 @@ from perfboard_studio.geometry import (
     pin_hole,
     strip_cells,
 )
+from perfboard_studio.gerber_export import export_gerber_package
 from perfboard_studio.guide import (
     Checkpoint,
     ConductorStep,
@@ -6335,6 +6336,16 @@ class MainWindow(QMainWindow):
             )
         )
         act_step.triggered.connect(self.on_export_step)
+        act_gerber = self.act_export_gerber = export_menu.addAction(
+            t("PCB &Fabrication Files (Gerber)…")
+        )
+        act_gerber.setToolTip(
+            t(
+                "Turn the placed parts and wiring into a 2-layer through-hole PCB and write a "
+                "Gerber X2 + Excellon drill ZIP ready for a fab house (JLCPCB, PCBWay…)."
+            )
+        )
+        act_gerber.triggered.connect(self.on_export_gerber)
         export_menu.addSeparator()
         act_kicad_net = self.act_export_kicad_netlist = export_menu.addAction(
             t("&KiCad Netlist (.net)…")
@@ -19395,6 +19406,47 @@ class MainWindow(QMainWindow):
                 self, t("Export failed"), t("Could not write {path}: {reason}").format(path=out, reason=err)
             )
             return
+        self.statusBar().showMessage(t("Exported {path}").format(path=out), 8000)
+
+    def on_export_gerber(self) -> None:
+        """Convert the board in front into a 2-layer PCB Gerber X2 + Excellon drill ZIP."""
+        doc = self.bus.document
+        if not doc.components and not doc.conductors:
+            QMessageBox.information(
+                self,
+                t("Nothing to export"),
+                t("Place at least one part before exporting PCB fabrication files."),
+            )
+            return
+        chosen = self._ask_where_to_export(
+            t("Export PCB Fabrication Files (Gerber)"),
+            f"{self._export_stem()}_gerber.zip",
+            t("Gerber ZIP archive (*.zip)"),
+        )
+        if chosen is None:
+            return
+        out = _ensure_suffix(chosen, ".zip")
+        ts = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+        pkg = export_gerber_package(doc, self.lookup, name=out.stem, timestamp=ts)
+        try:
+            out.write_bytes(pkg.to_zip_bytes(timestamp=ts))
+        except OSError as err:
+            QMessageBox.critical(
+                self,
+                t("Export failed"),
+                t("Could not write {path}: {reason}").format(path=out, reason=err),
+            )
+            return
+        if pkg.board.warnings:
+            QMessageBox.warning(
+                self,
+                t("Exported with warnings"),
+                t("Wrote {path}, with {count} warning(s):\n\n{details}").format(
+                    path=out.name,
+                    count=len(pkg.board.warnings),
+                    details="\n".join(f"• {w}" for w in pkg.board.warnings),
+                ),
+            )
         self.statusBar().showMessage(t("Exported {path}").format(path=out), 8000)
 
     def on_export_kicad_netlist(self) -> None:

@@ -4671,3 +4671,26 @@ loaded. `tests/test_phrasebook.py` reads `pinout_export.py` and its word tables.
 side. The first card ran IO12's two warnings, strapping (2) and ADC2 (5), into one triangle
 that read "25". `test_a_pin_with_two_warnings_gets_two_triangles_not_one_reading_25` counts
 the triangles and checks the number each one carries.
+
+## A perfboard converted to Gerber is routed on two layers so wires never short
+
+`gerber_export.py` writes a fab-ready 2-layer through-hole PCB package (Gerber X2 copper,
+solder mask, silkscreen, board outline and metric Excellon PTH/NPTH drill files packed into
+one ZIP) with no Qt, VTK or external CAD dependency.
+
+**Why not copy perfboard paths literally.** On a perfboard an insulated wire carries a PVC
+jacket, so it routinely crosses a bare solder trace on the bottom face and runs straight over
+another net's pin. Etched PCB copper has no jacket and every plated through-hole pad exists on
+both faces, so a literal copy produces dead shorts on almost every real example board (even
+`ne555-astable.perf` has three insulated wires passing straight over foreign pins, and
+`atmega328-relay.perf` has 69 cross-net wire crossings).
+
+Instead, `build_fab_board` preserves every conflict-free perfboard path on its own face (and
+promotes a bottom insulated wire straight to `F_Cu` whenever its exact path is clear there),
+then routes only the remaining colliding or over-pin connections with a 2-layer A* router on
+a half-pitch (`1.27 mm`) grid with plated vias (`0.80 mm` pad / `0.40 mm` drill) and exact
+pad/via/mounting-bore clearance checks (`>= 0.16 mm`). Component pad diameters are clamped to
+leave a clean half-pitch routing channel (`1.80 mm` at `2.54 mm` pitch, `>= 0.25 mm` annular
+ring). `tests/test_gerber_export.py` checks geometric clearances, Gerber X2 / Excellon syntax
+and full electrical netlist equivalence against `connectivity.extract_physical_nets` across
+all example boards.

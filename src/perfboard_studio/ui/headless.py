@@ -51,6 +51,7 @@ from perfboard_studio.drc import run_drc
 from perfboard_studio.erc import run_erc
 from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.geometry import board_outline_mm, hole_span_mm
+from perfboard_studio.gerber_export import export_gerber_package
 from perfboard_studio.guide import GuideOptions, build_guide
 from perfboard_studio.guide import describe as describe_guide
 from perfboard_studio.guide_export import bom_to_csv, cut_list_to_csv, guide_to_html, guide_to_json
@@ -436,6 +437,15 @@ def _run_board(
     step = export_step(doc, lookup, out_dir / "board.step")
     t_step = (time.perf_counter() - t0) * 1000
     print(f"STEP model   {t_step:6.1f} ms   {step.stat().st_size // 1024} KB -> {step.name}")
+    t0 = time.perf_counter()
+    gerber_pkg = export_gerber_package(doc, lookup, name=doc.meta.name or "board")
+    gerber_zip = out_dir / "board_gerber.zip"
+    gerber_zip.write_bytes(gerber_pkg.to_zip_bytes())
+    t_gerber = (time.perf_counter() - t0) * 1000
+    print(
+        f"Gerber ZIP   {t_gerber:6.1f} ms   "
+        f"{max(1, gerber_zip.stat().st_size // 1024)} KB -> {gerber_zip.name}"
+    )
     _write_pinouts(doc, lookup, out_dir)
 
     if system is None:

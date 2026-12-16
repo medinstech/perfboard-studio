@@ -2611,6 +2611,67 @@ class BoardSession:
             bytes=len(text.encode("utf-8")),
         )
 
+    def export_gerber(
+        self,
+        path: str | None = None,
+        include_silkscreen: bool = True,
+    ) -> dict[str, Any]:
+        """Export the board in front as a 2-layer PCB fabrication ZIP (Gerber X2 + Excellon).
+
+        Turns every placed component pin into a plated through-hole pad and converts solder
+        traces and wires into short-free top/bottom copper tracks with plated vias where
+        needed. Needs neither Qt nor GL.
+        """
+        if not path or not path.strip():
+            return _refused(
+                "no-path",
+                "export_gerber writes a ZIP archive, so it needs a path to write it to. "
+                "Nothing is written without one.",
+            )
+        doc = self.document
+        if not doc.components and not doc.conductors:
+            return _refused(
+                "nothing-to-export",
+                "This board has no placed components or wiring to fabricate yet.",
+            )
+        target = _path_arg(path, "export_gerber")
+        if target.suffix.lower() != ".zip":
+            target = target.with_name(f"{target.name}.zip")
+        from perfboard_studio.gerber_export import FabOptions, export_gerber_package
+
+        ts = _now_iso()
+        pkg = export_gerber_package(
+            doc,
+            self.lookup,
+            name=target.stem,
+            timestamp=ts,
+            options=FabOptions(include_silkscreen=bool(include_silkscreen)),
+        )
+        zip_bytes = pkg.to_zip_bytes(timestamp=ts)
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(zip_bytes)
+        except OSError as err:
+            raise SessionError(f"Cannot write {target}: {err.strerror or err}.") from err
+        fab = pkg.board
+        stats = fab.stats
+        return _ok(
+            written=[str(target)],
+            files=[fname for fname, _ in pkg.files],
+            board_mm=[round(fab.width_mm, 3), round(fab.height_mm, 3)],
+            pads=stats.component_pads,
+            vias=stats.vias,
+            edge_fingers=stats.edge_fingers,
+            mounting_holes=stats.mounting_holes,
+            top_tracks=stats.top_tracks,
+            bottom_tracks=stats.bottom_tracks,
+            direct_conductors=stats.direct_conductors,
+            rerouted_conductors=stats.rerouted_conductors,
+            unrouted_conductors=stats.unrouted_conductors,
+            warnings=list(fab.warnings),
+            bytes=len(zip_bytes),
+        )
+
     def render_2d(self, side: str = "top", px_per_mm: int = 12) -> tuple[bytes, dict[str, Any]]:
         """A PNG of the board as the editor draws it. Returns (png_bytes, metadata).
 

@@ -398,6 +398,7 @@ def test_no_two_entries_in_a_menu_claim_the_same_accelerator() -> None:
                  "&Export", "&Quit"],
         "export": ["&Build Guide…", "&Schematic…", "1:1 &PDF (component side + solder side)…",
                    "Board Ima&ge (PNG)…", "3D S&napshot…", "3D &Model (STEP)…",
+                   "PCB &Fabrication Files (Gerber)…",
                    "&KiCad Netlist (.net)…", "SP&ICE Netlist (.cir)…"],
         "help": ["Help for What's Under the &Pointer", "What's &This?", "&Glossary…",
                  "Getting Started T&our", "What &Moved in 0.23",

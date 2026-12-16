@@ -24442,3 +24442,40 @@ def test_inspector_resistor_body_and_span_controls() -> None:
         assert r2.footprint_id == axial_resistor_id(3, "0204")
     finally:
         _close(window)
+
+
+def test_export_gerber_menu_writes_zip_and_handles_empty_board(tmp_path, monkeypatch) -> None:
+    """File ▸ Export ▸ PCB Fabrication Files (Gerber)… writes a fab ZIP and keeps dotted stems."""
+    import zipfile
+
+    from PySide6.QtWidgets import QMessageBox
+
+    from perfboard_studio.ui import main as main_module
+
+    # Empty board tells the user there is nothing to export.
+    blank = _blank_window()
+    infos: list[str] = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *args: infos.append(str(args[2])))
+    try:
+        blank.on_export_gerber()
+        assert infos and "at least one part" in infos[0]
+    finally:
+        _close(blank)
+
+    # Real board writes a valid Gerber + Excellon ZIP preserving dotted version suffixes.
+    window = _window_on(_golden_document("ne555"))
+    target = tmp_path / "ne555_v1.2"
+    monkeypatch.setattr(main_module.MainWindow, "_ask_where_to_export", lambda self, *a, **kw: target)
+    try:
+        window.act_export_gerber.trigger()
+        out = tmp_path / "ne555_v1.2.zip"
+        assert out.is_file()
+        with zipfile.ZipFile(out) as zf:
+            assert zf.testzip() is None
+            names = set(zf.namelist())
+            assert "ne555_v1.2-F_Cu.gtl" in names
+            assert "ne555_v1.2-B_Cu.gbl" in names
+            assert "ne555_v1.2-Edge_Cuts.gm1" in names
+            assert "ne555_v1.2-PTH.drl" in names
+    finally:
+        _close(window)

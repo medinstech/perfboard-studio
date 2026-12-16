@@ -7367,6 +7367,20 @@ TURKISH: Mapping[str, str] = {
     ),
     "&KiCad Netlist (.net)…": "&KiCad Netlisti (.net)…",
     "SP&ICE Netlist (.cir)…": "SP&ICE Netlisti (.cir)…",
+    "PCB &Fabrication Files (Gerber)…": "PC&B Üretim Dosyaları (Gerber)…",
+    "Turn the placed parts and wiring into a 2-layer through-hole PCB and write a Gerber X2 + Excellon drill ZIP ready for a fab house (JLCPCB, PCBWay…).": (
+        "Yerleştirilen parçaları ve kablolamayı 2 katmanlı delik içi PCB'ye dönüştürür ve "
+        "üretime hazır (JLCPCB, PCBWay…) bir Gerber X2 + Excellon delik ZIP'i yazar."
+    ),
+    "Place at least one part before exporting PCB fabrication files.": (
+        "PCB üretim dosyalarını dışa aktarmadan önce en az bir parça yerleştirin."
+    ),
+    "Export PCB Fabrication Files (Gerber)": "PCB Üretim Dosyalarını Dışa Aktar (Gerber)",
+    "Gerber ZIP archive (*.zip)": "Gerber ZIP arşivi (*.zip)",
+    "Exported with warnings": "Uyarılarla dışa aktarıldı",
+    "Wrote {path}, with {count} warning(s):\n\n{details}": (
+        "{path} yazıldı, {count} uyarı var:\n\n{details}"
+    ),
     "Write the circuit as a KiCad Eeschema netlist (.net) with footprints, pin names and nets — ready to open in KiCad or re-import later.": (
         "Devreyi kılıflar, bacak adları ve net'lerle birlikte KiCad Eeschema netlisti (.net) olarak yazar — KiCad'de açmaya veya yeniden içe aktarmaya hazır."
     ),

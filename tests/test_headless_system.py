@@ -31,7 +31,7 @@ REPO = Path(__file__).resolve().parents[1]
 #: the 555's RESET to VCC moved them.
 ONE_BOARD_SECTIONS = [
     "Perfboard", "document", "board", "substrate", "parts", "2D", "pads", "1:1", "PDF", "PDF",
-    "schematic", "schematic.svg,", "STEP", "pinouts", "ERC", "DRC", "LVS", "ratsnest", "autoroute", "0",
+    "schematic", "schematic.svg,", "STEP", "Gerber", "pinouts", "ERC", "DRC", "LVS", "ratsnest", "autoroute", "0",
     "would", "style", "balanced", "*", "solder", "wire", "lead-bend", "auto-place",
     "Placement", "HPWL", "build", "8", "step", "!", "3D", "outputs",
 ]
@@ -107,7 +107,7 @@ def test_several_boards_are_listed_checked_once_and_run_one_at_a_time(tmp_path, 
     assert len(headings) == 2 and "(main)" in headings[0] and "Controller (b2)" in headings[1]
     assert sum(line.startswith("DRC ") for line in lines) == 2
     for folder in (out, out / "b2"):
-        for name in ("board_1to1_component_side.pdf", "board.step", "guide.html", "guide.json", "out_2d.png"):
+        for name in ("board_1to1_component_side.pdf", "board.step", "board_gerber.zip", "guide.html", "guide.json", "out_2d.png"):
             assert (folder / name).is_file(), folder / name
     assert (out / "schematic.svg").is_file() and not (out / "b2" / "schematic.svg").exists()
     # Each board's bill of materials is its own parts.

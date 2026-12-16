@@ -1085,6 +1085,23 @@ def export_netlist(format: str = "kicad", path: str | None = None) -> dict[str, 
     return session.export_netlist(format=format, path=path)
 
 
+@mcp.tool()
+def export_gerber(path: str | None = None, include_silkscreen: bool = True) -> dict[str, Any]:
+    """Export the board in front as a fab-ready 2-layer through-hole PCB package
+    (Gerber X2 copper, solder mask, silkscreen, board outline + Excellon PTH/NPTH drill
+    files) packed into a single `.zip` ready to upload to JLCPCB, PCBWay or OSH Park.
+    Needs neither Qt nor GL.
+
+    Every component pin becomes a plated through-hole pad; conflict-free perfboard paths
+    stay on their face, and crossing or over-pin wires are cleanly routed onto top/bottom
+    copper with plated vias so the fabricated PCB has no shorts.
+
+    `path` is required, as for `export_step`; `.zip` is appended if missing.
+    `include_silkscreen`: include component outlines, pin-1 markers, refs and board notes
+    (default true)."""
+    return session.export_gerber(path=path, include_silkscreen=include_silkscreen)
+
+
 # ---------------------------------------------------------------------------
 # State
 # ---------------------------------------------------------------------------

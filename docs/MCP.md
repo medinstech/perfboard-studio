@@ -143,11 +143,11 @@ conductor at a time.
 | **Editing** | `place_component` · `move_component` · `rotate_component` · `set_component_side` · `set_component_locked` · `delete_component` · `add_wire` · `add_solder_trace` · `add_rail` · `delete_conductors` · `remove_stale_conductors` · `set_height_limit` · `set_body_clearance` |
 | **Planning** | `autoroute` · `reroute` · `optimize_placement` |
 | **Verifying** | `run_erc` · `run_drc` · `run_lvs` · `check_heights` |
-| **Output** | `generate_guide` · `export_pdf` · `export_step` · `export_netlist` |
+| **Output** | `generate_guide` · `export_pdf` · `export_step` · `export_gerber` · `export_netlist` |
 | **State** | `snapshot` · `restore` · `undo` · `redo` |
 | **Several boards** | `select_board` · `add_board` · `rename_board` · `remove_board` · `move_to_board` · `add_cable` · `remove_cable` · `get_system_info` |
 
-73 tools, against the original plan's "~25, deliberately narrow". Each is a verb that cannot
+74 tools, against the original plan's "~25, deliberately narrow". Each is a verb that cannot
 be composed from the others, and the surface was trimmed rather than grown where it
 could be: the history listing folded into `get_status`, there is no separate "add solder
 bridge" because a bridge is a two-pad solder trace and one concept should not have two
@@ -331,6 +331,16 @@ the outline and height of each part are the very numbers DRC measured, so the fi
 `run_drc` cannot disagree about whether something sticks out. It needs neither Qt nor GL:
 the engine writes the text, and the views' colours are added only when the UI is there to
 give them.
+
+`export_gerber` turns the placed parts and wiring of the board in front into a fab-ready
+2-layer through-hole PCB package — Gerber X2 copper (`F_Cu`, `B_Cu`), solder mask (`F_Mask`,
+`B_Mask`), silkscreen (`F_Silkscreen`, `B_Silkscreen`), board outline (`Edge_Cuts`) and
+Excellon drill files (`PTH.drl`, plus `NPTH.drl` when mounting holes are present) — packed
+into a single `.zip` ready to upload to JLCPCB, PCBWay or OSH Park. Conflict-free perfboard
+paths stay on their face, while crossing or over-pin wires are routed cleanly on a 2-layer
+half-pitch grid with plated vias so the fabricated PCB has no shorts. Like `export_step`, it
+needs neither Qt nor GL, takes a required `path` (appending `.zip` when missing), and refuses
+an empty board (`nothing-to-export`).
 
 `export_netlist` is the circuit leaving for a simulator or a PCB layout: `format="kicad"`
 writes a KiCad S-expression `.net` netlist (every board and unplaced schematic part), and

@@ -1089,7 +1089,10 @@ def test_the_tool_surface_is_registered_and_stays_narrow() -> None:
     # And 73, for export_netlist: KiCad (.net) and SPICE (.cir) export in one tool, so an
     # agent that designed a circuit can hand it to a simulator or PCB tool without leaving
     # the server or touching Qt/GL.
-    assert len(tools) <= 73, f"{len(tools)} tools; see the note in server.py before adding more"
+    #
+    # And 74, for export_gerber: turns the placed perfboard layout into a fab-ready 2-layer
+    # Gerber X2 + Excellon drill ZIP (Issue #22), needing neither Qt nor GL.
+    assert len(tools) <= 74, f"{len(tools)} tools; see the note in server.py before adding more"
     for critical in ("render_2d_view", "render_3d_view", "snapshot", "restore"):
         assert critical in names, f"{critical} is named in PLAN.md Sec 9.2 as load-bearing"
     assert all(tool.description for tool in tools), "a tool with no description is unusable"
@@ -2220,3 +2223,40 @@ def test_export_netlist_returns_text_or_writes_kicad_and_spice(
 
     with pytest.raises(SessionError, match="format"):
         loaded.export_netlist("gerber")
+
+
+def test_export_gerber_writes_fab_zip_and_validates_inputs(
+    loaded: BoardSession, session: BoardSession, tmp_path: Path
+) -> None:
+    """``export_gerber`` refuses missing paths and empty boards, preserves dotted names,
+    and writes a fab-ready Gerber X2 + Excellon drill ZIP without touching Qt or GL."""
+    import zipfile
+
+    no_path = loaded.export_gerber()
+    assert no_path["ok"] is False and no_path["code"] == "no-path"
+
+    empty = session.export_gerber(str(tmp_path / "empty.zip"))
+    assert empty["ok"] is False and empty["code"] == "nothing-to-export"
+
+    # Dotted version filename keeps its version suffix and appends .zip.
+    result = loaded.export_gerber(str(tmp_path / "ne555_v1.2"))
+    assert result["ok"] is True
+    out = Path(result["written"][0])
+    assert out.name == "ne555_v1.2.zip"
+    assert out.is_file()
+    assert result["pads"] == 24
+    assert result["unrouted_conductors"] == 0
+    assert result["bytes"] > 500
+    with zipfile.ZipFile(out) as zf:
+        assert zf.testzip() is None
+        names = set(zf.namelist())
+        assert "ne555_v1.2-F_Cu.gtl" in names
+        assert "ne555_v1.2-B_Cu.gbl" in names
+        assert "ne555_v1.2-Edge_Cuts.gm1" in names
+        assert "ne555_v1.2-PTH.drl" in names
+
+    # include_silkscreen=False leaves silkscreen empty.
+    no_silk = loaded.export_gerber(str(tmp_path / "nosilk.zip"), include_silkscreen=False)
+    assert no_silk["ok"] is True
+    with zipfile.ZipFile(Path(no_silk["written"][0])) as zf:
+        assert b"D01*" not in zf.read("nosilk-F_Silkscreen.gto")
