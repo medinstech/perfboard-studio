@@ -20,6 +20,17 @@ closed without a bump.
 
 ## [Unreleased]
 
+### Fixed
+
+- **DRC now measures parts as tall as the 3D view draws them.** Some parts were drawn
+  from KiCad's model taller than the height the design rules checked: a screw terminal
+  by 3.8 mm (13.8 mm, not 10), a TO-92 and the round LEDs standing on their legs by 2–3.5
+  mm, the 5 mm film capacitor by 4 mm, the DO-35 / DO-41 diodes and disc capacitors by a
+  fraction of a millimetre. A part under a raised module or a lid could pass DRC while
+  colliding on screen. Each now takes its model's top as its height, and a test holds every
+  part drawn from a model under the height DRC measures. A diode drawn without its model
+  stands its barrel off the board to the same height, as the STEP envelope already did.
+
 ## [0.30.0] - 2026-12-16
 
 ### Added

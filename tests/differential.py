@@ -45,7 +45,9 @@ DIVERGES_FROM_TYPESCRIPT: dict[str, str] = {
             "the body is the real package's -- the datasheet maximum, or KiCad's model where "
             "that is larger -- where the original's was smaller than the part drawn in 3D, and "
             "a DIP's courtyard holds its body's length where the original's held its pins "
-            "alone; pinned by test_a_body_is_the_real_package"
+            "alone; pinned by test_a_body_is_the_real_package. Where the model also stands "
+            "taller than the original's height (a terminal, a TO-92, an LED, the DO-35), the "
+            "height is the model's top, pinned by tests/test_model_heights.py"
         )
         for footprint_id in (
             "dip-8",
@@ -68,6 +70,15 @@ DIVERGES_FROM_TYPESCRIPT: dict[str, str] = {
             "screw-terminal-2",
             "screw-terminal-3",
         )
+    },
+    **{
+        footprint_id: (
+            "the height is the top of KiCad's model of the part, which the original's was "
+            "under -- the 3D view and the STEP export draw the model, and DRC must not "
+            "measure a lower part than that; the outline is the original's. Pinned by "
+            "test_a_height_taken_from_a_model_is_its_top"
+        )
+        for footprint_id in ("d-do41", "c-disc-p2", "c-disc-p3", "c-film-p2", "c-film-p3")
     },
 }
 

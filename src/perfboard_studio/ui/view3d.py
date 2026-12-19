@@ -2420,16 +2420,18 @@ def _through_hole_pieces(
     ]
 
 
-def _lead_pieces(body: _WorldBody, radius: float = LEAD_RADIUS_MM) -> list[_Piece]:
+def _lead_pieces(
+    body: _WorldBody, radius: float = LEAD_RADIUS_MM, *, raised: float = 0.0
+) -> list[_Piece]:
     """Tinned wire from each pin to the body edge, and down through the hole from there.
 
     This is most of what makes a resistor read as a resistor: the horizontal run says the
     part is standing on its own leads, and the bend down at each end says which holes
-    those leads are in.
+    those leads are in. ``raised`` lifts the run with a barrel that stands off the board.
     """
     pieces: list[_Piece] = []
     half = body.along / 2
-    z = min(body.across, 1.4) / 2 + _LIFT
+    z = min(body.across, 1.4) / 2 + _LIFT + raised
     for pin_x, pin_y in body.pins:
         if body.axis == "x":
             offset = pin_x - body.x
@@ -2476,7 +2478,8 @@ def _axial_pieces(body: _WorldBody) -> list[_Piece]:
     working circuit and a dead one.
     """
     radius = body.across / 2
-    z = radius + _LIFT
+    raised = _axial_raise(body)
+    z = radius + _LIFT + raised
     orientation = _ALONG_X if body.axis == "x" else _ALONG_Y
     surface = body.surface
     # A resistor's body is not a tin can: it is moulded with a shoulder at each end, and a
@@ -2509,7 +2512,15 @@ def _axial_pieces(body: _WorldBody) -> list[_Piece]:
             )
         )
 
-    return pieces + _axial_markings(body) + _lead_pieces(body)
+    return pieces + _axial_markings(body) + _lead_pieces(body, raised=raised)
+
+
+def _axial_raise(body: _WorldBody) -> float:
+    """How far a lying barrel stands off the board: enough for its top to be the height
+    the footprint gives -- the model's top (``footprints.MODEL_TOP_MM``), a DO-35 is 2.51 mm
+    on legs 2 mm across -- and nothing for a height under its own diameter, which rests it
+    on the board. The STEP envelope stands an axial part the same way."""
+    return max(body.height - body.across, 0.0)
 
 
 def _axial_markings(
@@ -2532,7 +2543,9 @@ def _axial_markings(
     # 9 mm resistor's placement says 3.6 mm across where KiCad's DIN0309 is 3.2. Printed at
     # the footprint's size the bands stand off the barrel; printed at a size smaller than the
     # barrel they are INSIDE it, which is not a subtle failure: they vanish.
-    radius, z, along = barrel or (body.across / 2, body.across / 2 + _LIFT, body.along)
+    radius, z, along = barrel or (
+        body.across / 2, body.across / 2 + _LIFT + _axial_raise(body), body.along
+    )
     orientation = _ALONG_X if body.axis == "x" else _ALONG_Y
     pieces: list[_Piece] = []
     # Same layout as the 2D view draws: three bands in the near half and the tolerance band

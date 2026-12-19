@@ -222,6 +222,37 @@ def _format_mm_token(value: Mm) -> str:
 
 
 # ---------------------------------------------------------------------------
+# How high a part with a borrowed model reaches
+# ---------------------------------------------------------------------------
+#
+# The 3D view draws the model, the STEP export writes it, and DRC measures ``body_height`` --
+# so DRC must not measure a LOWER part than the one on screen, the same rule the bodies'
+# footprints already keep (``_LED_FLANGE_MAX_MM``, ``SCREW_TERMINAL_BODY_OFFSET_MM``). These
+# registry parts reached above the height they were given, and by more than a rounding: a
+# Phoenix MKDS 1,5 is 13.8 mm tall where the original said 10, KiCad stands a TO-92 and an
+# LED on 2.5 and 3 mm of lead and a horizontal DO-35 / DO-41 half a millimetre off the board,
+# and the 5 mm boxed film the index draws ``c-film-p2`` with is 10 mm tall.
+#
+# Each value is the top of the model as the index measures it (``ui/models/index.json``,
+# every piece's box), rounded UP to a hundredth: a tessellation lies on the surface it was
+# cut from, so a dome's B-rep top can be a few hundredths above its mesh's, and the rounding
+# is the room for that. ``tests/test_model_heights.py`` holds every borrowed piece under its
+# footprint's height and each of these at the model's top.
+MODEL_TOP_MM: dict[str, Mm] = {
+    "d-do35": 2.51,
+    "d-do41": 3.21,
+    "c-disc-p2": 5.1,
+    "c-disc-p3": 7.6,
+    "c-film-p2": 10.0,
+    "c-film-p3": 9.0,
+    "to92": 7.3,
+    "led-3mm": 8.3,
+    "led-5mm": 11.6,
+    "led-10mm": 16.5,
+}
+
+
+# ---------------------------------------------------------------------------
 # Axial two-lead parts: resistors, DO-41 / DO-35 diodes
 # ---------------------------------------------------------------------------
 
@@ -234,10 +265,15 @@ def axial_footprint(
     lead_diameter_mm: Mm | None = None,
     polarized: bool = False,
     upright: Literal[1, 2] | None = None,
+    body_height_mm: Mm | None = None,
     id: str | None = None,
     name: str | None = None,
 ) -> Footprint:
     """Axial two-lead part lying flat on the board: resistors, DO-41/DO-35 diodes.
+
+    ``body_height_mm`` is how high the part reaches off the board, when that is more than
+    its diameter -- a package whose model holds the body up off the board (``MODEL_TOP_MM``).
+    Lying parts only: a standing one's height is its own (``_upright_axial_footprint``).
     Pin 1 is the anchor at (0,0); pin 2 sits `span_holes` grid steps to the right on
     the same row. The body is centred between the leads and the courtyard covers
     the full lead span even when it is longer than the body itself.
@@ -273,7 +309,7 @@ def axial_footprint(
         name=fp_name,
         pins=pins,
         body_outline=outline,
-        body_height=body_diameter_mm,
+        body_height=body_diameter_mm if body_height_mm is None else body_height_mm,
         body=BodySpec(archetype="axial-cylinder", dims={"length": body_length_mm, "diameter": body_diameter_mm}),
         lead_diameter=lead_diameter,
         polarized=polarized,
@@ -645,11 +681,13 @@ def disc_ceramic_footprint(
     body_diameter_mm: Mm,
     body_thickness_mm: Mm | None = None,
     lead_diameter_mm: Mm | None = None,
+    body_height_mm: Mm | None = None,
     id: str | None = None,
     name: str | None = None,
 ) -> Footprint:
     """Disc ceramic capacitor: a flat round disc standing on edge, two leads down.
     Pin 1 is the anchor at (0,0); pin 2 sits `pitch_holes` grid steps to the right.
+    ``body_height_mm`` is its top when that is above its diameter (``MODEL_TOP_MM``).
     """
     body_thickness = 2.5 if body_thickness_mm is None else body_thickness_mm
     lead_diameter = 0.5 if lead_diameter_mm is None else lead_diameter_mm
@@ -665,7 +703,7 @@ def disc_ceramic_footprint(
         name=fp_name,
         pins=pins,
         body_outline=outline,
-        body_height=body_diameter_mm,
+        body_height=body_diameter_mm if body_height_mm is None else body_height_mm,
         body=BodySpec(archetype="disc-ceramic", dims={"diameter": body_diameter_mm, "thickness": body_thickness}),
         lead_diameter=lead_diameter,
         polarized=False,
@@ -800,6 +838,7 @@ def to92_footprint(
     *,
     staggered: bool = False,
     lead_diameter_mm: Mm | None = None,
+    body_height_mm: Mm | None = None,
     id: str | None = None,
     name: str | None = None,
 ) -> Footprint:
@@ -810,6 +849,10 @@ def to92_footprint(
     one row back toward the rounded back of the D-shaped case (pins at ``(0, 0)``,
     ``(1, -1)`` and ``(2, 0)``), keeping pins 1-2-3 left to right with the flat face on
     local +y.
+
+    The inline one is drawn from KiCad's model, which stands the case on 2.5 mm of leg, so
+    its height is that model's top (``MODEL_TOP_MM``); the staggered one has no model and
+    keeps the case's own 5.2 mm. ``body_height_mm`` overrides either.
     """
     lead_diameter = 0.45 if lead_diameter_mm is None else lead_diameter_mm
     if staggered:
@@ -831,7 +874,7 @@ def to92_footprint(
         name=fp_name,
         pins=pins,
         body_outline=outline,
-        body_height=5.2,
+        body_height=(5.2 if staggered else MODEL_TOP_MM["to92"]) if body_height_mm is None else body_height_mm,
         body=BodySpec(
             archetype="to92",
             dims=dims,
@@ -895,8 +938,14 @@ def to220_footprint(
 # LEDs
 # ---------------------------------------------------------------------------
 
-#: Typical total height above the board for each standard round LED size.
-_LED_HEIGHT_BY_DIAMETER_MM: dict[int, Mm] = {3: 4.8, 5: 8.6, 10: 13.0}
+#: Total height above the board for each round LED size: KiCad's model of it, which stands
+#: the lens on its legs (``MODEL_TOP_MM``). Every round LED id is one of these three, so the
+#: generator and the registry cannot give one id two heights.
+_LED_HEIGHT_BY_DIAMETER_MM: dict[int, Mm] = {d: MODEL_TOP_MM[f"led-{d}mm"] for d in (3, 5, 10)}
+
+#: The four-legged 5 mm one is KiCad's LED_D5.0mm-4_RGB_Wide_Pins, which stands lower than
+#: the two-legged one: its model's top.
+_RGB_LED_HEIGHT_MM: Mm = 8.6
 
 
 #: A round LED's flange -- the rim at its base, wider than the dome it is named for -- at its
@@ -930,7 +979,12 @@ def led_footprint(
     names the rest, part by part.
     """
     lead_diameter = 0.5 if lead_diameter_mm is None else lead_diameter_mm
-    body_height = _LED_HEIGHT_BY_DIAMETER_MM[diameter_mm] if body_height_mm is None else body_height_mm
+    if body_height_mm is not None:
+        body_height = body_height_mm
+    elif rgb:
+        body_height = _RGB_LED_HEIGHT_MM
+    else:
+        body_height = _LED_HEIGHT_BY_DIAMETER_MM[diameter_mm]
     pins: tuple[FootprintPin, ...]
     if rgb:
         pins = (
@@ -1373,6 +1427,11 @@ _PDIP_LENGTH_MAX_MM: dict[tuple[int, bool], float] = {
 #: the TO-92's.
 SCREW_TERMINAL_BODY_OFFSET_MM = -0.3
 
+#: And it stands 13.8 mm tall, screws included -- the same mesh's top, at every length, because
+#: a block of any length is drawn from the 3-way model's slices (``ui/partmodels``). The
+#: original said 10 (see ``MODEL_TOP_MM`` for why that is not kept).
+SCREW_TERMINAL_HEIGHT_MM: Mm = 13.8
+
 
 def screw_terminal_footprint(
     *,
@@ -1408,13 +1467,13 @@ def screw_terminal_footprint(
         name=fp_name,
         pins=pins_t,
         body_outline=outline,
-        body_height=10,
+        body_height=SCREW_TERMINAL_HEIGHT_MM,
         body=BodySpec(
             archetype="screw-terminal",
             dims={
                 "length": body_length_mm,
                 "width": body_width_mm,
-                "height": 10,
+                "height": SCREW_TERMINAL_HEIGHT_MM,
                 "offsetY": SCREW_TERMINAL_BODY_OFFSET_MM,
             },
         ),
@@ -2438,6 +2497,7 @@ def _build_standard_footprints() -> dict[str, Footprint]:
             body_length_mm=5.2,
             body_diameter_mm=2.7,
             polarized=True,
+            body_height_mm=MODEL_TOP_MM["d-do41"],
             id="d-do41",
             name="Diode, DO-41",
         )
@@ -2449,6 +2509,7 @@ def _build_standard_footprints() -> dict[str, Footprint]:
             body_length_mm=4.0,
             body_diameter_mm=2.0,
             polarized=True,
+            body_height_mm=MODEL_TOP_MM["d-do35"],
             id="d-do35",
             name="Diode, DO-35",
         )
@@ -2477,6 +2538,7 @@ def _build_standard_footprints() -> dict[str, Footprint]:
         disc_ceramic_footprint(
             pitch_holes=2,
             body_diameter_mm=5,
+            body_height_mm=MODEL_TOP_MM["c-disc-p2"],
             id="c-disc-p2",
             name="Disc ceramic capacitor, 2-hole pitch",
         )
@@ -2485,6 +2547,7 @@ def _build_standard_footprints() -> dict[str, Footprint]:
         disc_ceramic_footprint(
             pitch_holes=3,
             body_diameter_mm=7.5,
+            body_height_mm=MODEL_TOP_MM["c-disc-p3"],
             id="c-disc-p3",
             name="Disc ceramic capacitor, 3-hole pitch",
         )
@@ -2496,7 +2559,7 @@ def _build_standard_footprints() -> dict[str, Footprint]:
             pitch_holes=2,
             body_length_mm=7,
             body_width_mm=4,
-            body_height_mm=6,
+            body_height_mm=MODEL_TOP_MM["c-film-p2"],
             id="c-film-p2",
             name="Film capacitor, 2-hole pitch",
         )
@@ -2506,7 +2569,7 @@ def _build_standard_footprints() -> dict[str, Footprint]:
             pitch_holes=3,
             body_length_mm=10,
             body_width_mm=5,
-            body_height_mm=8,
+            body_height_mm=MODEL_TOP_MM["c-film-p3"],
             id="c-film-p3",
             name="Film capacitor, 3-hole pitch",
         )

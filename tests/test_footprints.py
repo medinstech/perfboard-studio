@@ -304,7 +304,11 @@ def test_the_divergences_are_real_ones() -> None:
     for footprint_id in DIVERGES_FROM_TYPESCRIPT:
         golden = ORIGINAL_FOOTPRINTS[footprint_id]
         actual = REGISTRY[footprint_id]
-        assert (golden.body.dims, golden.body_outline) != (actual.body.dims, actual.body_outline)
+        assert (golden.body.dims, golden.body_outline, golden.body_height) != (
+            actual.body.dims,
+            actual.body_outline,
+            actual.body_height,
+        )
 
 
 #: Every body made the real package's, as ``body_extent`` measures it (across the columns,
@@ -345,7 +349,12 @@ NOT_IN_THE_ORIGINAL: frozenset[str] = frozenset({"dip-4", "dip-24"})
 
 
 def test_every_divergence_but_the_crystal_is_a_real_package() -> None:
-    assert set(REAL_PACKAGES) - NOT_IN_THE_ORIGINAL | {"xtal-hc49"} == set(DIVERGES_FROM_TYPESCRIPT)
+    """Or a height taken from the part's model (``MODEL_TOP_MM``, held by
+    ``tests/test_model_heights.py``) -- some ids are both."""
+    from perfboard_studio.footprints import MODEL_TOP_MM
+
+    expected = set(REAL_PACKAGES) - NOT_IN_THE_ORIGINAL | {"xtal-hc49"} | set(MODEL_TOP_MM)
+    assert expected == set(DIVERGES_FROM_TYPESCRIPT)
     assert not NOT_IN_THE_ORIGINAL & set(ORIGINAL_FOOTPRINTS)
 
 
@@ -727,11 +736,11 @@ def test_an_rgb_led_is_the_round_led_with_four_legs_in_a_row() -> None:
         ("1", 0, 0), ("2", 1, 0), ("3", 2, 0), ("4", 3, 0),
     ]
     assert [pin.name for pin in rgb.pins] == ["R", None, None, None]
-    # The same lens and height; the dome is diffused, milky, where a one-colour LED is the
-    # colour it shines.
-    assert (rgb.body.archetype, rgb.body.dims, rgb.body_height, rgb.polarized) == (
-        plain.body.archetype, plain.body.dims, plain.body_height, True
-    )
+    # The same lens; the dome is diffused, milky, where a one-colour LED is the colour it
+    # shines. Not the same height: KiCad stands the four-legged one lower, and each is its
+    # own model's top (tests/test_model_heights.py).
+    assert (rgb.body.archetype, rgb.body.dims, rgb.polarized) == (plain.body.archetype, plain.body.dims, True)
+    assert (rgb.body_height, plain.body_height) == (8.6, 11.6)
     assert rgb.body.color == RGB_LED_DOME and plain.body.color is None
     assert rgb.name == "RGB LED, 5 mm round, 4 legs"
     assert get_footprint("led-05mm-rgb") is None and get_footprint("led-5mm-RGB") is None
