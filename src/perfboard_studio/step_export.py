@@ -7,21 +7,28 @@ radius, and a mouse can pick either. That is the format an enclosure is designed
 and it is what KiCad hands a mechanical engineer. VTK writes meshes and cannot write STEP,
 and OpenCASCADE would be a hundred megabytes of dependency for a file that is, underneath,
 a few kinds of text entity -- so this module writes ISO 10303-21 itself, under AP214
-(``AUTOMOTIVE_DESIGN``), the protocol every mechanical CAD program reads, from three shapes:
-a box, a cylinder and a plate with holes through it.
+(``AUTOMOTIVE_DESIGN``), the protocol every mechanical CAD program reads, from four shapes:
+a box, a cylinder, a plate with holes through it and a closed mesh. The first three are
+exact faces a mouse can pick; the mesh is a part's own model, a faceted solid of flat
+triangles -- still a solid, which is what an interference check measures.
 
 **WHAT IS IN IT.**
 
 * **The board**, at ``board_outline_mm`` -- the substrate, border included -- with every
   drilled hole and every mounting bore cut through it as a real cylindrical face. A finger
   has no bore (``undrilled_holes``) and gets none here either.
-* **Every part on the board, as the body DRC measures**: ``drc.placed_body_box`` for the
-  outline and ``Footprint.body_height`` for the height, a vertical cylinder where the
-  courtyard is round, a barrel lying along its leads for an axial part, a box otherwise.
-  That is deliberately the ENVELOPE and not the shape: what an enclosure needs is the room
-  each part takes, and these are the very numbers ``component-overhangs-edge`` and
-  ``component-too-tall`` judged. A STEP that disagreed with them would let a lid be drawn
-  round a board the checker had just called too tall for it.
+* **Every part on the board, as its own 3D model** where the host has one to give
+  (``models``, which ``ui/step_models`` builds from the 3D view's meshes), written as
+  faceted solids: the shape the part is, which is what a person checking a lid against it
+  in a CAD program expects to see. The models stand as tall as DRC measures each part
+  (``footprints.MODEL_TOP_MM``), so a lid drawn round the model is a lid the checker agrees
+  with.
+* **Otherwise as the body DRC measures**: ``drc.placed_body_box`` for the outline and
+  ``Footprint.body_height`` for the height, a vertical cylinder where the courtyard is
+  round, a barrel lying along its leads for an axial part, a box otherwise. That is the
+  ENVELOPE and not the shape: the very numbers ``component-overhangs-edge`` and
+  ``component-too-tall`` judged, and all an engine with no meshes can say -- a bare call,
+  and an export asked for envelopes.
 * **Every lead**, down through its hole and ``LEAD_TRIM_MM`` past the solder side, because
   that is how far the board has to stand off whatever it is screwed to.
 * **Every wire**, on the face it is laid on: a cylinder per straight run of its path, as
@@ -54,7 +61,7 @@ needs is passed in by the host, and the result is a string.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from itertools import pairwise
 
@@ -152,7 +159,19 @@ class Plate:
     holes: tuple[tuple[float, float, float], ...]
 
 
-type Shape = Box | Cylinder | Plate
+@dataclass(frozen=True, slots=True)
+class Mesh:
+    """A closed solid of flat triangles: a part's own model (``models`` in
+    :func:`board_model`). Every edge is two triangles', run opposite ways, and each
+    triangle is wound anticlockwise seen from outside -- the whole of what makes a faceted
+    solid one rather than a surface with a hole in it."""
+
+    points: tuple[Vec, ...]
+    #: Indices into ``points``.
+    triangles: tuple[tuple[int, int, int], ...]
+
+
+type Shape = Box | Cylinder | Plate | Mesh
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,10 +226,17 @@ class Palette:
 
 
 def board_model(
-    doc: PerfDocument, lookup: FootprintLookup, palette: Palette | None = None
+    doc: PerfDocument,
+    lookup: FootprintLookup,
+    palette: Palette | None = None,
+    models: Mapping[str, tuple[Solid, ...]] | None = None,
 ) -> tuple[ModelPart, ...]:
     """The board and every part on it as solids, in the file's frame -- see the module
-    docstring for what is included and what is left out."""
+    docstring for what is included and what is left out.
+
+    ``models`` maps a component's id to its own model, already in the file's frame and
+    already coloured: it stands in for that part's envelope AND its leads, because the
+    model draws its leads. A part missing from it is written as its envelope."""
     palette = palette or Palette()
     board = doc.board
     outline = board_outline_mm(board)
@@ -263,7 +289,8 @@ def board_model(
         footprint = lookup(comp.footprint_id)
         if footprint is None:
             continue
-        solids = _part_solids(
+        model = (models or {}).get(comp.id)
+        solids = model or _part_solids(
             comp, footprint, doc, place, top, drilled, lead_radius, palette
         )
         parts.append(ModelPart(comp.ref or comp.id, solids))
@@ -717,7 +744,30 @@ def _plate_faces(w: _Writer, plate: Plate) -> list[str]:
     return _box_faces(w, plate.low, plate.high, {0: bottoms, 1: tops}) + walls
 
 
+def _mesh_faces(w: _Writer, mesh: Mesh) -> list[str]:
+    """A face per triangle, bounded by a ``POLY_LOOP`` of its three corners -- the faceted
+    form, which a reader takes as written rather than intersecting edge curves -- on a plane
+    shared by every triangle that lies in it, so a flat side is one plane however many
+    triangles it took to draw."""
+    planes: dict[tuple[float, float, float, float], str] = {}
+    faces: list[str] = []
+    for a, b, c in mesh.triangles:
+        p0, p1, p2 = mesh.points[a], mesh.points[b], mesh.points[c]
+        normal = _unit(_cross(_sub(p1, p0), _sub(p2, p0)))
+        offset = normal[0] * p0[0] + normal[1] * p0[1] + normal[2] * p0[2]
+        key = (round(normal[0], 6), round(normal[1], 6), round(normal[2], 6), round(offset, 5))
+        if key not in planes:
+            planes[key] = w.add(f"PLANE('',{w.placement(p0, normal, _unit(_sub(p1, p0)))})")
+        loop = w.add(f"POLY_LOOP('',({w.point(p0)},{w.point(p1)},{w.point(p2)}))")
+        bound = w.add(f"FACE_OUTER_BOUND('',{loop},.T.)")
+        faces.append(w.add(f"FACE_SURFACE('',({bound}),{planes[key]},.T.)"))
+    return faces
+
+
 def _solid(w: _Writer, name: str, shape: Shape) -> str:
+    if isinstance(shape, Mesh):
+        shell = w.add(f"CLOSED_SHELL('',({','.join(_mesh_faces(w, shape))}))")
+        return w.add(f"FACETED_BREP({step_string(name)},{shell})")
     if isinstance(shape, Box):
         faces = _box_faces(w, shape.low, shape.high)
     elif isinstance(shape, Cylinder):
@@ -726,6 +776,18 @@ def _solid(w: _Writer, name: str, shape: Shape) -> str:
         faces = _plate_faces(w, shape)
     shell = w.add(f"CLOSED_SHELL('',({','.join(faces)}))")
     return w.add(f"MANIFOLD_SOLID_BREP({step_string(name)},{shell})")
+
+
+def _representation(part: ModelPart) -> str:
+    """The kind of representation a part's solids may sit in: AP214 keeps a faceted solid
+    out of an advanced one, so a model is a faceted representation, an envelope an advanced
+    one, and the two together -- which nothing here builds -- the plain kind both may."""
+    meshes = sum(isinstance(solid.shape, Mesh) for solid in part.solids)
+    if meshes == 0:
+        return "ADVANCED_BREP_SHAPE_REPRESENTATION"
+    if meshes == len(part.solids):
+        return "FACETED_BREP_SHAPE_REPRESENTATION"
+    return "SHAPE_REPRESENTATION"
 
 
 def model_to_step(
@@ -785,7 +847,7 @@ def model_to_step(
             (_solid(w, part.name, solid.shape), solid.rgb) for solid in part.solids
         ]
         rep = w.add(
-            f"ADVANCED_BREP_SHAPE_REPRESENTATION({step_string(part.name)},({part_origin},"
+            f"{_representation(part)}({step_string(part.name)},({part_origin},"
             f"{','.join(item for item, _ in items)}),{part_context})"
         )
         w.add(f"SHAPE_DEFINITION_REPRESENTATION({shape},{rep})")
@@ -831,10 +893,11 @@ def document_to_step(
     timestamp: str,
     palette: Palette | None = None,
     file_name: str = "",
+    models: Mapping[str, tuple[Solid, ...]] | None = None,
 ) -> str:
     """The board as a STEP file: :func:`board_model` written by :func:`model_to_step`."""
     return model_to_step(
-        board_model(doc, lookup, palette),
+        board_model(doc, lookup, palette, models),
         name=doc.meta.name or "board",
         timestamp=timestamp,
         file_name=file_name,
@@ -848,6 +911,7 @@ __all__ = [
     "WIRES_NAME",
     "Box",
     "Cylinder",
+    "Mesh",
     "ModelPart",
     "Palette",
     "Plate",

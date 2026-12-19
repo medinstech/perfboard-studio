@@ -950,7 +950,9 @@ def test_export_step_writes_the_board_as_a_named_assembly(
     refs = [c["ref"] for c in loaded.list_components()]
     assert result["parts"][0] == "Board"
     assert set(refs) <= set(result["parts"])
-    assert result["solids"] == text.count("MANIFOLD_SOLID_BREP(")
+    assert result["solids"] == text.count("MANIFOLD_SOLID_BREP(") + text.count("FACETED_BREP(")
+    # Every part the 3D view draws is written as its own model.
+    assert result["modelled"] == sorted(refs)
     info = loaded.get_board_info()
     assert result["board_mm"][2] == pytest.approx(info["thickness_mm"])
     assert "z = 0" in result["frame"]
