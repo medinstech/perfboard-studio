@@ -190,7 +190,7 @@ from perfboard_studio.router import (
     RoutingStyle,
     options_for_style,
 )
-from perfboard_studio.step_export import Plate, board_model, model_to_step
+from perfboard_studio.step_export import Mesh, Plate, board_model, model_to_step
 from perfboard_studio.stripboard import board_joins_holes
 from perfboard_studio.striproute import describe_plan as describe_strip_plan
 from perfboard_studio.system import (
@@ -2501,12 +2501,14 @@ class BoardSession:
             scale_error_um=round(check.error_mm * 1000, 3),
         )
 
-    def export_step(self, path: str | None = None) -> dict[str, Any]:
+    def export_step(self, path: str | None = None, envelope: bool = False) -> dict[str, Any]:
         """The board as a STEP model: solids for a mechanical CAD program (``step_export``).
 
         Text the engine writes, so unlike the renders it needs no GL and cannot take the
-        server down. The colours are the views' when the UI imports and neutral ones when
-        it does not -- a model without its colours is still the whole model.
+        server down. The colours and each part's own model are the views' when the UI
+        imports, and neutral colours and envelopes when it does not -- a model without
+        them is still the whole board. ``envelope`` asks for the envelopes anyway: the
+        room DRC measured each part taking, as boxes and cylinders.
         """
         if not path or not path.strip():
             return _refused(
@@ -2524,7 +2526,17 @@ class BoardSession:
             palette = step_palette(self.document)
         except Exception:  # pragma: no cover - only on a Qt- or VTK-less install
             palette = None
-        model = board_model(self.document, self.lookup, palette)
+        models = None
+        if not envelope:
+            try:
+                from perfboard_studio.ui.step_models import part_models
+            except ImportError:  # pragma: no cover - only on a VTK-less install
+                pass
+            else:
+                # Not inside the guard: a model that cannot be built is a fault to see,
+                # not a reason to write envelopes and say nothing.
+                models = part_models(self.document, self.lookup)
+        model = board_model(self.document, self.lookup, palette, models)
         text = model_to_step(
             model,
             name=self.document.meta.name or "board",
@@ -2542,6 +2554,11 @@ class BoardSession:
             written=[str(target)],
             parts=[part.name for part in model],
             solids=sum(len(part.solids) for part in model),
+            modelled=sorted(
+                part.name
+                for part in model[1:]
+                if any(isinstance(solid.shape, Mesh) for solid in part.solids)
+            ),
             board_mm=[round(board.high[0], 3), round(board.high[1], 3), round(board.high[2], 3)],
             frame=(
                 "millimetres, z up, the solder side on z = 0 and the board's corner at the "

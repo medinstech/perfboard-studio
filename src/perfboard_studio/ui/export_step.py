@@ -4,8 +4,10 @@
 engine module, so it has no clock to stamp the header with and no opinion about colour.
 This gives it both -- the colours the 2D view, the 3D view and the guide already share
 (``bodies.style_for``, ``boardcolors.scheme_for``), so a resistor is the same beige in the
-CAD program it is in the editor -- and puts the result on disk. The window, the headless
-run and a project save all come through here, which is what keeps the three files alike.
+CAD program it is in the editor -- each part's own model, from the 3D view's meshes
+(``step_models``), so a terminal block is the shape it is rather than its envelope -- and
+puts the result on disk. The window, the headless run and a project save all come through
+here, which is what keeps the three files alike.
 """
 
 from __future__ import annotations
@@ -79,12 +81,16 @@ def export_step(doc: PerfDocument, lookup: FootprintLookup, path: Path) -> Path:
     ASCII on purpose rather than by accident: ISO 10303-21 is an ASCII format, and
     ``step_export.step_string`` has already escaped every character outside it.
     """
+    # Here and not at the top, as for the palette: the models are the 3D view's meshes.
+    from .step_models import part_models
+
     text = document_to_step(
         doc,
         lookup,
         timestamp=datetime.now().astimezone().isoformat(timespec="seconds"),
         palette=step_palette(doc),
         file_name=path.name,
+        models=part_models(doc, lookup),
     )
     path.write_text(text, encoding="ascii", newline="\n")
     return path

@@ -1061,16 +1061,18 @@ def export_pdf(directory: str | None = None) -> dict[str, Any]:
 
 
 @mcp.tool()
-def export_step(path: str | None = None) -> dict[str, Any]:
+def export_step(path: str | None = None, envelope: bool = False) -> dict[str, Any]:
     """Write the board as a STEP model — solids a mechanical CAD program (FreeCAD, Fusion,
     SolidWorks, KiCad) can measure and draw an enclosure round: the board with its holes and
-    mounting bores, every part as the room it takes (the outline and height DRC measures),
-    every lead through its hole and every wire. No copper or solder traces. Millimetres,
+    mounting bores, every part as its own 3D model (closed faceted solids, as tall as DRC
+    measures it) with its leads, and every wire. No copper or solder traces. Millimetres,
     z up, the solder side on z = 0, the board's corner at the origin. Needs no GL.
+    `modelled` lists the parts written as their model.
 
     `path` is required, as for everything that writes: without one this is refused. A path
-    that does not end in .step or .stp has .step added."""
-    return session.export_step(path)
+    that does not end in .step or .stp has .step added. `envelope=true` writes every part
+    as the room DRC measured it taking (boxes and cylinders) instead of its model."""
+    return session.export_step(path, envelope)
 
 
 @mcp.tool()

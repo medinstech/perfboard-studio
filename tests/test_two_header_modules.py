@@ -155,8 +155,9 @@ def test_the_step_file_has_a_lead_for_each_pin_the_module_has(tmp_path: Path) ->
             "D5",
         )
     })
-    assert full.export_step(str(tmp_path / "full.step"))["solids"] - two.export_step(
-        str(tmp_path / "two.step")
+    # The envelopes, where a lead is one solid: the module's model draws its pins its own way.
+    assert full.export_step(str(tmp_path / "full.step"), envelope=True)["solids"] - two.export_step(
+        str(tmp_path / "two.step"), envelope=True
     )["solids"] == 4
 
 
