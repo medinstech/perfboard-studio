@@ -190,8 +190,14 @@ def _weld(points: np.ndarray, triangles: np.ndarray) -> tuple[np.ndarray, np.nda
 
 
 def _pieces(triangles: np.ndarray) -> list[np.ndarray]:
-    """The triangles in sets that share a vertex, in the order they first appear."""
-    parent = list(range(int(triangles.max()) + 1))
+    """The triangles in sets joined across edges, in the order they first appear.
+
+    Two triangles are of one piece when they are the only two on an edge. Shells that
+    meet only at a vertex, or along an edge four triangles share, are separate pieces:
+    written as one, a CAD program reads one shell and splits it into two solids, which is
+    what a chip package's two touching blocks did.
+    """
+    parent = list(range(len(triangles)))
 
     def root(a: int) -> int:
         while parent[a] != a:
@@ -199,13 +205,16 @@ def _pieces(triangles: np.ndarray) -> list[np.ndarray]:
             a = parent[a]
         return a
 
-    for a, b, c in triangles.tolist():
-        ra = root(a)
-        parent[root(b)] = ra
-        parent[root(c)] = ra
+    faces: dict[tuple[int, int], list[int]] = {}
+    for i, (a, b, c) in enumerate(triangles.tolist()):
+        for u, v in ((a, b), (b, c), (c, a)):
+            faces.setdefault((min(u, v), max(u, v)), []).append(i)
+    for pair in faces.values():
+        if len(pair) == 2:
+            parent[root(pair[1])] = root(pair[0])
     groups: dict[int, list[int]] = {}
-    for i, a in enumerate(triangles[:, 0].tolist()):
-        groups.setdefault(root(a), []).append(i)
+    for i in range(len(triangles)):
+        groups.setdefault(root(i), []).append(i)
     return [np.array(group) for group in groups.values()]
 
 

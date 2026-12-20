@@ -140,6 +140,33 @@ def test_a_modelled_part_takes_the_place_of_its_envelope_and_leads() -> None:
     assert modelled["Board"] == plain["Board"]
 
 
+def _cube(at: tuple[float, float, float]) -> tuple[np.ndarray, np.ndarray]:
+    pts = np.array([[x, y, z] for x in (0.0, 1.0) for y in (0.0, 1.0) for z in (0.0, 1.0)])
+    quads = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+    tris = np.array([t for a, b, c, d in quads for t in ((a, b, c), (a, c, d))])
+    return pts + np.array(at), tris
+
+
+@pytest.mark.parametrize(
+    "offset", [(1.0, 1.0, 1.0), (1.0, 1.0, 0.0)], ids=["at-a-corner", "along-an-edge"]
+)
+def test_shells_that_only_touch_are_separate_solids(offset) -> None:
+    """A chip package's two blocks touched at a corner and went out as one shell, which a
+    CAD program split into two solids of its own. Each closed shell is its own solid."""
+    from perfboard_studio.ui import step_models
+
+    (pa, ta), (pb, tb) = _cube((0.0, 0.0, 0.0)), _cube(offset)
+    pts, tris = np.r_[pa, pb], np.r_[ta, tb + len(pa)]
+
+    solids = step_models._solids(pts, tris, [(0.5, 0.5, 0.5)] * len(tris))
+
+    assert len(solids) == 2
+    for solid in solids:
+        mesh = solid.shape
+        assert len(mesh.triangles) == 12
+        assert is_closed(np.array(mesh.triangles))
+
+
 def test_a_hull_that_falls_short_of_its_points_is_written_as_their_box(monkeypatch) -> None:
     """VTK's Delaunay once closed a terminal block's open body round part of it, 2.9 mm
     short: sound, and smaller than the part. Whatever the hull, the solid is never smaller

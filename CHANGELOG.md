@@ -27,7 +27,8 @@ closed without a bump.
   box or cylinder DRC measures, so the board looks in a CAD program the way it does on
   screen and a lid checked against it is checked against the part. Every model is a closed
   faceted solid, never a surface: the view's actors are welded per part and split into
-  the pieces that touch, a piece that does not close is written as its convex hull, and a
+  pieces joined across their edges (shells touching only at a corner are two solids,
+  not one a CAD program splits), a piece that does not close is written as its convex hull, and a
   heavy one is thinned while its box stays within 0.05 mm. A board's file is a few
   megabytes and imports in seconds. The MCP `export_step` lists the parts written as a
   model in `modelled`, and still writes envelopes with `envelope=true`.
