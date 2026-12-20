@@ -43,6 +43,10 @@ closed without a bump.
   colliding on screen. Each now takes its model's top as its height, and a test holds every
   part drawn from a model under the height DRC measures. A diode drawn without its model
   stands its barrel off the board to the same height, as the STEP envelope already did.
+- **The STEP model no longer draws one wire post inside another.** Two lifted wires soldered
+  in one hole each brought a post down to it, the same post twice or a short one inside a
+  tall one, and Inventor dropped the inner solid on import. A post another one in the same
+  hole and face holds is no longer written.
 
 ## [0.30.0] - 2026-12-16
 

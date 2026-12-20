@@ -324,8 +324,11 @@ def _wire_solids(
     Lifted by its stacking level -- ``occupancy.stacking_layers``, what it crosses -- in
     steps of the thickest wire on the board, so two that cross pass one over the other
     rather than through it; a lifted wire then gets a post down to the board at each end,
-    where it is soldered. Each run is lengthened by its radius at every corner, so the two
-    meet in a solid elbow rather than leaving a notch on the outside of the bend.
+    where it is soldered. A post that another one in the same hole holds -- as thick and as
+    tall, on the same face -- is not written: it is the same copper drawn twice, and a CAD
+    program drops a solid that lies wholly inside another. Each run is lengthened by its
+    radius at every corner, so the two meet in a solid elbow rather than leaving a notch on
+    the outside of the bend.
 
     A path point is placed where the 3D view draws it (``geometry.path_point_mm``): a hole's
     centre, or the copper of an outside finger for a cell. ``conductor.add`` refuses a wire a
@@ -338,17 +341,35 @@ def _wire_solids(
     radii = {c.id: wire_radius_mm(doc, c) for c in wires}
     step = 2 * max(radii.values()) + WIRE_STACK_GAP_MM
     layers = stacking_layers(doc, lookup=lookup)
+    lifts = {c.id: step * layers.get(c.id, c.layer_z) for c in wires}
+    paths = {
+        c.id: [
+            place(centre.x, centre.y)
+            for hole in c.path
+            for centre in [path_point_mm(hole, doc.board, cells)]
+        ]
+        for c in wires
+    }
+    posts = _kept_posts(
+        [
+            (
+                (round(x, 6), round(y, 6), c.side),
+                radii[c.id],
+                radii[c.id] + lifts[c.id],
+                (c.id, end),
+            )
+            for c in wires
+            if lifts[c.id] > 0
+            for end, (x, y) in enumerate((paths[c.id][0], paths[c.id][-1]))
+        ]
+    )
     solids: list[Solid] = []
     for cond in wires:
         radius = radii[cond.id]
-        lift = step * layers.get(cond.id, cond.layer_z)
+        lift = lifts[cond.id]
         z = top + radius + lift if cond.side == "top" else -(radius + lift)
         rgb = palette.wire_rgb(cond)
-        points = [
-            place(centre.x, centre.y)
-            for hole in cond.path
-            for centre in [path_point_mm(hole, doc.board, cells)]
-        ]
+        points = paths[cond.id]
         last = len(points) - 2
         for index, ((ax, ay), (bx, by)) in enumerate(pairwise(points)):
             length = math.hypot(bx - ax, by - ay)
@@ -360,12 +381,35 @@ def _wire_solids(
             base = (ax - axis[0] * before, ay - axis[1] * before, z)
             solids.append(Solid(Cylinder(base, axis, length + before + after, radius), rgb))
         if lift > 0:
-            for x, y in (points[0], points[-1]):
+            for end, (x, y) in enumerate((points[0], points[-1])):
+                if (cond.id, end) not in posts:
+                    continue
                 foot = top if cond.side == "top" else z
                 solids.append(
                     Solid(Cylinder((x, y, foot), (0.0, 0.0, 1.0), radius + lift, radius), rgb)
                 )
     return tuple(solids)
+
+
+def _kept_posts(
+    posts: list[tuple[tuple[float, float, str], float, float, tuple[str, int]]],
+) -> set[tuple[str, int]]:
+    """Which of the posts (hole, radius, height, which wire end) to write: in each hole and
+    face, those no other post there holds -- as thick and as tall -- with the first of
+    equal ones kept."""
+    kept: set[tuple[str, int]] = set()
+    for index, (hole, radius, height, end) in enumerate(posts):
+        held = any(
+            other_hole == hole
+            and other_radius >= radius
+            and other_height >= height
+            and (other_radius > radius or other_height > height or other < index)
+            for other, (other_hole, other_radius, other_height, _) in enumerate(posts)
+            if other != index
+        )
+        if not held:
+            kept.add(end)
+    return kept
 
 
 def _part_solids(

@@ -45,6 +45,7 @@ from perfboard_studio.step_export import (
     MIN_WEB_MM,
     ROUND_ARCHETYPES,
     SLEEVED_KINDS,
+    WIRE_STACK_GAP_MM,
     WIRES_NAME,
     Box,
     Cylinder,
@@ -483,6 +484,56 @@ def test_wires_that_cross_pass_over_one_another(path: Path) -> None:
             if proper:
                 gap = abs(first.base[2] - second.base[2])
                 assert gap >= first.radius + second.radius - 1e-9, (path.stem, first, second)
+
+
+@pytest.mark.parametrize("path", BOARDS, ids=lambda p: p.stem)
+def test_no_post_stands_inside_another(path: Path) -> None:
+    """Two lifted wires soldered in one hole each brought a post down to it, one inside the
+    other or the very same; Inventor dropped the inner one. Whatever posts a hole has, none
+    is held -- as thick and as tall, on the same face -- by another, and every lifted wire
+    end still has a post at least as thick and as tall as its own."""
+    doc = _load(path)
+    lookup = footprint_lookup()
+    posts = [
+        s.shape
+        for part in board_model(doc, lookup)
+        if part.name == WIRES_NAME
+        for s in part.solids
+        if isinstance(s.shape, Cylinder) and s.shape.axis == (0.0, 0.0, 1.0)
+    ]
+
+    def hole(post: Cylinder) -> tuple[float, float, bool]:
+        return (round(post.base[0], 6), round(post.base[1], 6), post.base[2] < 0)
+
+    for index, post in enumerate(posts):
+        for other in posts[index + 1 :]:
+            if hole(other) != hole(post):
+                continue
+            assert not (other.radius >= post.radius and other.length >= post.length), path.stem
+            assert not (post.radius >= other.radius and post.length >= other.length), path.stem
+
+    layers = stacking_layers(doc, lookup=lookup)
+    wires = [c for c in doc.conductors if not contacts_every_path_hole(c) and len(c.path) > 1]
+    radii = {c.id: wire_radius_mm(doc, c) for c in wires}
+    if not wires:
+        return
+    step = 2 * max(radii.values()) + WIRE_STACK_GAP_MM
+    outline = board_outline_mm(doc.board)
+    for cond in wires:
+        lift = step * layers.get(cond.id, cond.layer_z)
+        if lift <= 0:
+            continue
+        for end in (cond.path[0], cond.path[-1]):
+            at = hole_to_mm(end, doc.board)
+            x, y = at.x - outline.x, outline.y + outline.height - at.y
+            assert any(
+                abs(p.base[0] - x) < 1e-6
+                and abs(p.base[1] - y) < 1e-6
+                and (p.base[2] < 0) == (cond.side != "top")
+                and p.radius >= radii[cond.id] - 1e-9
+                and p.length >= radii[cond.id] + lift - 1e-9
+                for p in posts
+            ), (path.stem, cond.id)
 
 
 # ---------------------------------------------------------------------------
