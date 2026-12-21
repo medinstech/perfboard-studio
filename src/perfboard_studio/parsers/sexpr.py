@@ -20,6 +20,10 @@ _QUOTE = '"'
 #: "in" every string -- including this one -- which would make `_is_whitespace("")`
 #: True and send `_skip_whitespace` into an infinite loop at end-of-input.
 _WHITESPACE = frozenset(" \t\n\r\f\v")
+#: Deepest list nesting we accept. `_parse_form` recurses once per level, and a
+#: `RecursionError` is not a `ValueError`, so the importers' `except ValueError` never
+#: caught it. KiCad files nest about a dozen levels.
+MAX_DEPTH = 256
 
 
 class SExprSyntaxError(ValueError):
@@ -95,7 +99,7 @@ def _parse_quoted_string(input_: str, start: int) -> tuple[str, int]:
         i += 1
 
 
-def _parse_form(input_: str, pos: int) -> tuple[SExpr, int]:
+def _parse_form(input_: str, pos: int, depth: int = 0) -> tuple[SExpr, int]:
     """Parse one form (atom or list) starting at `input_[pos]`. Caller must have
     already skipped leading whitespace and verified `pos` is not past the end of
     input. Returns the parsed node and the index just past it.
@@ -103,6 +107,8 @@ def _parse_form(input_: str, pos: int) -> tuple[SExpr, int]:
     ch = _char_at(input_, pos)
 
     if ch == _OPEN:
+        if depth >= MAX_DEPTH:
+            raise SExprSyntaxError(f"Nested more than {MAX_DEPTH} levels deep", pos)
         items: list[SExpr] = []
         i = pos + 1
         while True:
@@ -112,7 +118,7 @@ def _parse_form(input_: str, pos: int) -> tuple[SExpr, int]:
                 raise SExprSyntaxError('Unbalanced parentheses: missing closing ")"', pos)
             if peek == _CLOSE:
                 return items, i + 1
-            node, i = _parse_form(input_, i)
+            node, i = _parse_form(input_, i, depth + 1)
             items.append(node)
 
     if ch == _CLOSE:

@@ -619,6 +619,19 @@ def test_a_path_argument_is_expanded_the_way_a_shell_would_expand_it(
     assert reopened.open_document("~/board.perf")["ok"]
 
 
+def test_a_binary_file_is_refused_with_a_message_rather_than_a_codec_error(
+    tmp_path: Path,
+) -> None:
+    """The window already says "not UTF-8 text"; these tools raised the codec's error."""
+    binary = tmp_path / "board.perf"
+    binary.write_bytes(b"\xff\xfe\x00not text\x80")
+
+    with pytest.raises(SessionError, match="not UTF-8"):
+        BoardSession().open_document(str(binary))
+    with pytest.raises(SessionError, match="not UTF-8"):
+        BoardSession().import_netlist(str(binary))
+
+
 def test_an_empty_path_is_refused_rather_than_read_as_the_current_directory() -> None:
     """``Path("")`` is ``Path(".")``, so an empty argument came back as "Cannot open .:
     Permission denied" -- a message about a directory nobody named."""

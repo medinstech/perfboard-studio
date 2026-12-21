@@ -18,7 +18,7 @@ import pathlib
 import pytest
 
 from perfboard_studio.parsers.kicad import ImportedComponent, infer_net_class, parse_kicad_netlist
-from perfboard_studio.parsers.sexpr import SExprSyntaxError, parse_sexpr
+from perfboard_studio.parsers.sexpr import MAX_DEPTH, SExprSyntaxError, parse_sexpr
 
 # ---------------------------------------------------------------------------
 # Fixture: ported verbatim (modulo JS-template-literal -> Python-string syntax) from
@@ -181,6 +181,20 @@ def test_parse_sexpr_unexpected_close_raises() -> None:
 def test_parse_sexpr_unterminated_string_raises() -> None:
     with pytest.raises(SExprSyntaxError):
         parse_sexpr('("unterminated')
+
+
+def test_parse_sexpr_deep_nesting_raises_syntax_error_not_recursion_error() -> None:
+    """A ``RecursionError`` got past the importers' ``except ValueError``."""
+    with pytest.raises(SExprSyntaxError, match="deep"):
+        parse_sexpr("(" * 5000 + ")" * 5000)
+    with pytest.raises(SExprSyntaxError):
+        parse_kicad_netlist("(" * 100_000)
+
+
+def test_parse_sexpr_accepts_nesting_up_to_the_limit() -> None:
+    assert parse_sexpr("(" * MAX_DEPTH + ")" * MAX_DEPTH)
+    with pytest.raises(SExprSyntaxError):
+        parse_sexpr("(" * (MAX_DEPTH + 1) + ")" * (MAX_DEPTH + 1))
 
 
 def test_parse_sexpr_does_not_hang_at_end_of_input() -> None:
