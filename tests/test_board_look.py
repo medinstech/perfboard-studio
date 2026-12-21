@@ -342,11 +342,13 @@ def test_an_echo_gives_way_to_a_reference_in_the_small_board_panel(monkeypatch) 
     assert legend.reference_plates(QTransform.fromScale(2.0, 2.0)) == []
 
 
-def test_an_echo_thins_as_the_ruler_does_and_an_editing_zoom_keeps_them_all() -> None:
+def test_an_echo_thins_as_the_ruler_does_and_an_editing_zoom_keeps_them_all(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """The echo stands in for the ruler, so it thins by the ruler's step: in the small panel
     (under 11 px a hole) one column or row in five and the long marks, where every hidden
-    letter was said and MNOPQ ran together. At an editing zoom the ruler labels every hole
-    and no echo meets a reference, so every hidden address is still said there."""
+    letter was said and ran together. At an editing zoom the ruler labels every hole, so
+    every hidden address clear of a reference is said there."""
     doc = _example("nano-relay")
     scene = view2d.BoardScene(doc, LOOKUP, side="top")
     echo = scene.legend_echo
@@ -363,26 +365,30 @@ def test_an_echo_thins_as_the_ruler_does_and_an_editing_zoom_keeps_them_all() ->
     ]
     assert columns and not [col for col in columns if view2d.ruler_skips(col, step)], columns
     hidden = {text for _centre, text, _rotation in echo.hidden(panel)}
-    assert {"M", "N", "P", "Q"} <= hidden, "hidden under J1, and thinned out"
-    assert not {"M", "N", "P", "Q"} & {text for _a, text, _al, _o in echo.shown(panel)}
+    assert {"D", "I", "M", "Q"} <= hidden, "hidden under K1/J2, and thinned out"
+    assert not {"D", "I", "M", "Q"} & {text for _a, text, _al, _o in echo.shown(panel)}
 
     editing = QTransform.fromScale(EDITING_ZOOM, EDITING_ZOOM)
     assert view2d.ruler_label_step(pitch, EDITING_ZOOM) == 1
+    assert {"D", "I", "M", "Q"} <= {text for _a, text, _al, _o in echo.shown(editing)}
+    assert scene.legend_item is not None
+    monkeypatch.setattr(scene.legend_item, "reference_plates", lambda _t: [])
+    echo._shown = None
     assert sorted(text for _a, text, _al, _o in echo.shown(editing)) == sorted(
         text for _c, text, _r in echo.hidden(editing)
     )
 
 
 def test_a_name_with_nowhere_else_to_go_still_crosses_the_legend() -> None:
-    """Only a DIP has a top to print a name on. nano-relay's J2 stands on the first column
+    """Only a DIP has a top to print a name on. nano-relay's J1 stands on the first column
     with its names behind it, where the row numbers are: kept off the legend they were
     lost, so they cross it after all, and the numbers they hide are said outside."""
     scene = view2d.BoardScene(_example("nano-relay"), LOOKUP, side="top")
-    j2 = next(item for item in scene.component_items.values() if item.comp.ref == "J2")
-    assert {label.name for label in j2.pin_names} == {"COM", "NO", "NC"}
+    j1 = next(item for item in scene.component_items.values() if item.comp.ref == "J1")
+    assert {label.name for label in j1.pin_names} == {"+12V", "GND"}
     assert scene.legend_echo is not None
     rows = {text for _centre, text, rotation in scene.legend_echo.hidden(QTransform()) if rotation}
-    assert {"08", "10", "12"} <= rows, rows
+    assert {"16", "18"} <= rows, rows
 
 
 def test_a_relay_is_a_case_with_square_shoulders() -> None:

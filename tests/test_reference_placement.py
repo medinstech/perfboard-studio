@@ -133,7 +133,29 @@ def test_nano_relays_j2_never_prints_on_its_load_note() -> None:
     """Close up J2's reference is over its terminal block, where it always was. At the zoom
     the guide's picture has the board at it would print on the "LOAD" over it, and under the
     block on K1's "NO": it yields there, and is in Properties."""
-    scene = _scene(ROOT / "examples" / "nano-relay.perf")
+    from dataclasses import replace
+
+    from perfboard_studio.model import BoardNote, HoleCoord
+    from perfboard_studio.ui.view2d import BoardScene
+
+    doc = persist.deserialize_document(
+        (ROOT / "examples" / "nano-relay.perf").read_text(encoding="utf-8")
+    ).document
+    j2_comp = replace(
+        next(c for c in doc.components if c.ref == "J2"),
+        anchor=HoleCoord(2, 11),
+        rotation=270,
+    )
+    k1_comp = replace(
+        next(c for c in doc.components if c.ref == "K1"),
+        anchor=HoleCoord(8, 17),
+        rotation=180,
+    )
+    load = BoardNote(
+        id="label-2", text="LOAD", at=HoleCoord(2, 4), offset_x_mm=-0.74, offset_y_mm=1.01
+    )
+    pinned = replace(doc, components=(j2_comp, k1_comp), conductors=(), board_notes=(load,))
+    scene = BoardScene(pinned, footprint_lookup(), side="top", show_ratsnest=False, show_rulers=False)
     j2 = next(item for item in scene.component_items.values() if item.comp.ref == "J2")
     near = j2.reference_placement(QTransform.fromScale(40.0, 40.0))
     assert near is not None and near[0] == j2.reference_anchor()
