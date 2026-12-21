@@ -14555,6 +14555,39 @@ def test_autosave_writes_the_file_itself_and_keeps_the_last_real_save_as_bak(
     _close(window)
 
 
+def test_a_failed_save_keeps_the_previous_file_and_says_so(tmp_path, monkeypatch) -> None:
+    """A full disk used to leave a truncated board where the saved one had been."""
+    import errno
+    import os
+
+    path = tmp_path / "board.perf"
+    window = _window_on(_load_dense())
+    window.current_path = path
+    assert window._save_to(path)
+    saved = path.read_text(encoding="utf-8")
+
+    boxes: list[tuple] = []
+    monkeypatch.setattr(
+        "perfboard_studio.ui.main.QMessageBox.critical", lambda *a, **k: boxes.append(a)
+    )
+
+    def disk_full(_descriptor: int) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(os, "fsync", disk_full)
+    window.bus.dispatch(
+        "component.move",
+        MoveComponentPayload(id=window.bus.document.components[0].id, anchor=HoleCoord(1, 1)),
+    )
+
+    assert not window._save_to(path)
+    assert len(boxes) == 1
+    assert path.read_text(encoding="utf-8") == saved
+    assert window.is_modified
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["board.perf"]
+    _close(window)
+
+
 def test_autosave_never_writes_over_a_file_somebody_else_changed(tmp_path) -> None:
     """A window with unsaved edits does not reload when the file changes underneath it,
     and autosave must not then settle the question by writing over the other version: an

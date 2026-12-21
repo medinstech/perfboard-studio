@@ -3543,6 +3543,16 @@ so, because losing somebody's work to a background event is the one outcome that
 happen. A save does not trigger a reload — `_disk_text` is what tells our own write from
 somebody else's.
 
+**A save is a rename, not a truncate.** `ui/atomicfile.py` writes the document to a hidden
+temporary file beside the target, flushes it to disk and renames it over the target, so a
+full disk or a crash leaves the previous file whole where `Path.write_text` would leave a
+truncated one. The window's Save and file autosave, Save Project and the MCP `save_document`
+all go through it. Where a rename is not possible it writes in place, as saves always did:
+a file that does not exist yet, a folder that only allows writing to existing files, or
+Windows refusing to replace a file that a scanner has open. A symlink is written through
+and an existing file keeps its permission bits. The rename leaves Qt watching the file it
+replaced, which is why autosave re-arms the watcher the way Save does.
+
 **Crash recovery is the other half of that sentence**, because the process can also stop
 without asking anybody. `recovery.py` is pure — what a record contains and whether one is
 worth offering back are questions about strings — and `ui/autosave.py` is the host with the

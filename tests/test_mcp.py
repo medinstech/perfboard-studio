@@ -29,8 +29,10 @@ corrupts the stdio protocol and produces a baffling, unrelated error at the clie
 from __future__ import annotations
 
 import dataclasses
+import errno
 import itertools
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -652,6 +654,24 @@ def test_save_round_trips_through_the_real_format(loaded: BoardSession, tmp_path
     reopened = BoardSession()
     assert reopened.open_document(str(target))["ok"]
     assert reopened.get_status()["components"] == loaded.get_status()["components"]
+
+
+def test_a_failed_save_leaves_the_file_it_was_replacing(
+    loaded: BoardSession, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``write_text`` truncates before it writes, so a full disk left a truncated board."""
+    target = tmp_path / "board.perf"
+    target.write_text("the previous save", encoding="utf-8")
+
+    def disk_full(_descriptor: int) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(os, "fsync", disk_full)
+    with pytest.raises(SessionError, match="Cannot write"):
+        loaded.save_document(str(target))
+
+    assert target.read_text(encoding="utf-8") == "the previous save"
+    assert [entry.name for entry in tmp_path.iterdir()] == ["board.perf"]
 
 
 def test_saving_a_never_saved_board_without_a_path_says_so(session: BoardSession) -> None:

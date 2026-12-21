@@ -437,6 +437,7 @@ from .arrangements import (
     card_lines,
     wiring_line,
 )
+from .atomicfile import write_text_atomic
 from .autosave import INTERVAL_MS as AUTOSAVE_INTERVAL_MS
 from .autosave import Autosave, disk_state
 from .benchguide import (
@@ -17555,13 +17556,16 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                     return False
             self._autosave_backed_up = True
         try:
-            path.write_text(text, encoding="utf-8", newline="\n")
+            write_text_atomic(path, text)
         except OSError:
             return False
         # Remembered so the file watcher can tell this write from somebody else's, exactly
         # as _save_to does -- otherwise the window reloads itself off its own autosave.
         self._disk_text = text
         self._mark_saved()
+        # The rename leaves Qt watching the file it replaced; _save_to re-arms for the same
+        # reason.
+        self._watch_current_path()
         return True
 
     def on_autosave_to_file_toggled(self, enabled: bool) -> None:
@@ -17903,9 +17907,10 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         # board still unsaved behind it. Said in a dialog, and reported to the close
         # guard as "not saved" so it does not let the window go. LF on every platform,
         # as every .perf is: persist's bytes are JSON.stringify's, and write_text would
-        # otherwise turn each \n into the platform's separator.
+        # otherwise turn each \n into the platform's separator. Written to a temporary
+        # file and renamed over this one, so a failure leaves the file it was replacing.
         try:
-            path.write_text(text, encoding="utf-8", newline="\n")
+            write_text_atomic(path, text)
         except OSError as err:
             QMessageBox.critical(
                 self,
