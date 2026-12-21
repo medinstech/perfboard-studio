@@ -77,29 +77,10 @@ def populate_part_tree(
     groups: list[tuple[int, QTreeWidgetItem, list[tuple[int, int, QTreeWidgetItem]], bool]] = []
 
     def group_item(title: str) -> QTreeWidgetItem:
-        group = QTreeWidgetItem([title, ""])
-        group.setFlags(group.flags() & ~Qt.ItemFlag.ItemIsSelectable)
-        # In full on hover: at the sidebar's width "Regülatörler ve referanslar" is
-        # "Regülatörler v…", and a group whose name is cut is a group nobody opens.
-        group.setToolTip(0, title)
-        return group
+        return _group_item(title)
 
     def package_leaf(footprint: Footprint) -> QTreeWidgetItem:
-        leaf = QTreeWidgetItem([footprint_label(footprint.name), str(len(footprint.pins))])
-        leaf.setData(0, _m().ROLE_FOOTPRINT_ID, footprint.id)
-        leaf.setTextAlignment(1, PINS_ALIGNMENT)
-        # In the colours the board draws it in, so finding the part you picked is
-        # recognition rather than reading -- see the note in icons.py.
-        leaf.setIcon(0, icons.part_icon(footprint))
-        # The NAME first, because the column it sits in is the one that gets elided:
-        # "Film capa…" in a 300 px dock is the string a tooltip has to finish, and the id
-        # alone was no help at all with that.
-        leaf.setToolTip(
-            0,
-            f"{footprint_label(footprint.name)}\n{footprint.id} — "
-            + _m().counted(len(footprint.pins), t("{count} pin"), t("{count} pins")),
-        )
-        return leaf
+        return _package_leaf(footprint)
 
     def package_rank(footprint: Footprint, *said: str) -> int | None:
         # In either language, as the catalog rows are: "direnç" finds a resistor as
@@ -188,29 +169,19 @@ def populate_part_tree(
 
     # Prepend Favorites and Recently Used at the top when browsing (not filtering).
     if not needle:
-        def _leaf_for_key(key: str) -> QTreeWidgetItem | None:
-            if key.startswith("cat:"):
-                part = catalog_part(key[4:])
-                return catalog_leaf(part) if part is not None else None
-            if key.startswith("fp:"):
-                fp_id = key[3:]
-                fp = standard_footprints().get(fp_id) or custom.get(fp_id)
-                return package_leaf(fp) if fp is not None else None
-            return None
-
         insert_at = 0
         for title, keys, icon_name in (
             (t("Favorites"), favorites, "star"),
             (t("Recently Used"), recent, "history"),
         ):
-            leaves: list[QTreeWidgetItem] = []
-            for k in keys:
-                maybe_leaf = _leaf_for_key(k)
-                if maybe_leaf is not None:
-                    leaves.append(maybe_leaf)
+            leaves = [
+                maybe_leaf
+                for k in keys
+                if (maybe_leaf := _leaf_for_key(k, custom)) is not None
+            ]
             if not leaves:
                 continue
-            grp = group_item(title)
+            grp = _group_item(title)
             grp.setIcon(0, icons.icon(icon_name))
             for leaf in leaves:
                 grp.addChild(leaf)
@@ -218,6 +189,91 @@ def populate_part_tree(
             tree.insertTopLevelItem(min(insert_at, tree.topLevelItemCount()), grp)
             grp.setExpanded(True)
             insert_at += 1
+
+
+def _group_item(title: str) -> QTreeWidgetItem:
+    group = QTreeWidgetItem([title, ""])
+    group.setFlags(group.flags() & ~Qt.ItemFlag.ItemIsSelectable)
+    # In full on hover: at the sidebar's width "Regülatörler ve referanslar" is
+    # "Regülatörler v…", and a group whose name is cut is a group nobody opens.
+    group.setToolTip(0, title)
+    return group
+
+
+def _package_leaf(footprint: Footprint) -> QTreeWidgetItem:
+    leaf = QTreeWidgetItem([footprint_label(footprint.name), str(len(footprint.pins))])
+    leaf.setData(0, _m().ROLE_FOOTPRINT_ID, footprint.id)
+    leaf.setTextAlignment(1, PINS_ALIGNMENT)
+    # In the colours the board draws it in, so finding the part you picked is
+    # recognition rather than reading -- see the note in icons.py.
+    leaf.setIcon(0, icons.part_icon(footprint))
+    # The NAME first, because the column it sits in is the one that gets elided:
+    # "Film capa…" in a 300 px dock is the string a tooltip has to finish, and the id
+    # alone was no help at all with that.
+    leaf.setToolTip(
+        0,
+        f"{footprint_label(footprint.name)}\n{footprint.id} — "
+        + _m().counted(len(footprint.pins), t("{count} pin"), t("{count} pins")),
+    )
+    return leaf
+
+
+def _leaf_for_key(key: str, custom: dict[str, Footprint]) -> QTreeWidgetItem | None:
+    if key.startswith("cat:"):
+        part = catalog_part(key[4:])
+        return catalog_leaf(part) if part is not None else None
+    if key.startswith("fp:"):
+        fp_id = key[3:]
+        fp = standard_footprints().get(fp_id) or custom.get(fp_id)
+        return _package_leaf(fp) if fp is not None else None
+    return None
+
+
+def _update_recent_group(
+    tree: QTreeWidget, recent: Sequence[str], custom: dict[str, Footprint]
+) -> None:
+    """Update only the top-level ``Recently Used`` group without clearing the tree."""
+    recent_title = t("Recently Used")
+    favorites_title = t("Favorites")
+    leaves = [
+        leaf for key in recent if (leaf := _leaf_for_key(key, custom)) is not None
+    ]
+    existing: QTreeWidgetItem | None = None
+    existing_index = -1
+    has_favorites = False
+    for idx in range(min(2, tree.topLevelItemCount())):
+        item = tree.topLevelItem(idx)
+        if item is None or item.data(0, _m().ROLE_FOOTPRINT_ID) is not None:
+            continue
+        if item.text(0) == favorites_title:
+            has_favorites = True
+        elif item.text(0) == recent_title:
+            existing = item
+            existing_index = idx
+
+    tree.blockSignals(True)
+    try:
+        if not leaves:
+            if existing is not None:
+                tree.takeTopLevelItem(existing_index)
+            return
+        if existing is None:
+            grp = _group_item(recent_title)
+            grp.setIcon(0, icons.icon("history"))
+            for leaf in leaves:
+                grp.addChild(leaf)
+            count_group(grp)
+            insert_at = 1 if has_favorites else 0
+            tree.insertTopLevelItem(min(insert_at, tree.topLevelItemCount()), grp)
+            grp.setExpanded(True)
+        else:
+            existing.takeChildren()
+            for leaf in leaves:
+                existing.addChild(leaf)
+            count_group(existing)
+            existing.setExpanded(True)
+    finally:
+        tree.blockSignals(False)
 
 
 def _load_str_list(settings: QSettings, key: str) -> list[str]:
@@ -422,14 +478,7 @@ class LibraryPanelMixin:
         del self._lib_recent[8:]
         _save_str_list(_m().app_settings(), "library/recent", self._lib_recent)
         if not self.library_filter.text().strip():
-            # Refresh library while keeping the currently armed board tool intact.
-            armed_fp = self.scene.armed_footprint_id
-            armed_part = self.scene.armed_part_id
-            armed_cat = self._armed_catalog_id
-            self._refresh_library()
-            self._armed_catalog_id = armed_cat
-            if armed_part is not None:
-                self.scene.arm_part(armed_part)
-            elif armed_fp is not None:
-                self.scene.arm_placement(armed_fp)
+            # Update only the Recently Used group in place so callers holding QTreeWidgetItem
+            # references to catalog/package entries keep valid C++ handles.
+            _update_recent_group(self.library_tree, self._lib_recent, self.custom_footprints())
 

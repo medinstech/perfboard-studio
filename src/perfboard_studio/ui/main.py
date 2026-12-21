@@ -6734,7 +6734,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         view.add_widget(self.face_switch)
         view.add_action(self.act_flip)
         view.add_separator()
-        spotlight_btn = view.add_action(self.act_net_spotlight)
+        view.add_action(self.act_net_spotlight)
         view.add_action(self.act_zoom_out)
         self.board_zoom_button = self._make_zoom_button(
             lambda pct: self.view.set_zoom_percent(pct),
@@ -6748,8 +6748,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         view.add_action(self.act_zoom_in)
         view.add_action(self.act_fit)
         # A view narrower than the pill -- a small window with both side panels open -- takes
-        # Show's word first, then zoom %, then Spotlight, and last the face switch, whose
-        # setting is still in Show's menu; the rest is one picture each and stays.
+        # Show's word first, then zoom %, and last the face switch, whose setting is still
+        # in Show's menu; the rest is one picture each and stays.
         view.when_narrow(
             lambda narrow: show_button.setToolButtonStyle(
                 Qt.ToolButtonStyle.ToolButtonIconOnly
@@ -6758,7 +6758,6 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             )
         )
         view.when_narrow(lambda narrow: self.board_zoom_button.setVisible(not narrow))
-        view.when_narrow(lambda narrow: spotlight_btn.setVisible(not narrow))
         view.when_narrow(
             lambda narrow: self.face_switch.setVisible(
                 not narrow and not is_breadboard(self.bus.document.board)
@@ -8014,6 +8013,10 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             ),
             document.nets,
             document.sheet,
+            document.sheet_wires,
+            document.sheet_ports,
+            document.sheet_loose_wires,
+            document.sheet_notes,
             document.cables,
             erc_shown,
         )
@@ -12323,18 +12326,10 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         shown = self.bus.document
         self.scene.set_document(shown)
 
-        # On normal boards run checks synchronously; on very large boards coalesce bursts
-        # while the 2D board scene stays immediately responsive.
-        items = len(shown.components) + len(shown.conductors)
-        if items >= 120 or self._last_checks_ms >= 30.0:
-            self._checks_pending = True
-            delay = min(250, max(80, int(self._last_checks_ms * 1.5)))
-            self._checks_timer.start(delay)
-        else:
-            if self._checks_pending:
-                self._checks_timer.stop()
-                self._checks_pending = False
-            self._run_board_checks(document)
+        if self._checks_pending:
+            self._checks_timer.stop()
+            self._checks_pending = False
+        self._run_board_checks(document)
         # After the rebuild, so it reads the fresh document: a rotate has to show its new
         # angle, and a deleted part has to stop being described as selected.
         self._refresh_selection_state()
