@@ -34,6 +34,7 @@ from perfboard_studio.project import EXPORTS, OUTPUT_DIR, ExportSpec, ProjectLay
 from perfboard_studio.schematic import build_schematic
 from perfboard_studio.schematic_export import drawing_to_svg
 
+from .atomicfile import write_text_atomic
 from .export_pdf import export_pdf
 from .export_schematic import SchematicRenderError, svg_to_pdf, svg_to_png
 from .export_step import export_step
@@ -85,7 +86,7 @@ def write_project(
     """
     layout = project_layout(document_path)
     # LF on every platform, as every .perf is: persist's bytes, untranslated.
-    document_path.write_text(document_text, encoding="utf-8", newline="\n")
+    write_text_atomic(document_path, document_text)
 
     outputs = document_path.parent / OUTPUT_DIR
     written: list[Path] = []

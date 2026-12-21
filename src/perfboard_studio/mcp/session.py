@@ -202,6 +202,7 @@ from perfboard_studio.system import (
     every_component,
     placed_components,
 )
+from perfboard_studio.ui.atomicfile import write_text_atomic
 from perfboard_studio.version import __version__
 from perfboard_studio.wiringstats import vias
 
@@ -872,10 +873,10 @@ class BoardSession:
         )
         try:
             # LF on every platform: persist's output is JSON.stringify's bytes, and
-            # write_text would turn each \n into the platform's separator.
-            target.write_text(
-                persist.serialize_document(stamped), encoding="utf-8", newline="\n"
-            )
+            # write_text would turn each \n into the platform's separator. Written to a
+            # temporary file and renamed over the target, so a failed save leaves the
+            # file it was replacing.
+            write_text_atomic(target, persist.serialize_document(stamped))
         except OSError as err:
             raise SessionError(f"Cannot write {target}: {err.strerror or err}.") from err
         self.path = target
