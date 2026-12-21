@@ -72,12 +72,17 @@ closed without a bump.
   `Viewport3DMixin` (`ui/viewport3d.py`), and `LibraryPanelMixin` (`ui/librarypanel.py`)
   from `ui/main.py` while keeping startup free of VTK/numpy imports.
 - **Large-board responsiveness.** Cached the schematic input signature to skip redundant
-  `build_schematic()` rebuilds on board-only edits, added adaptive 3D refresh debouncing
-  (150–450 ms), and coalesced ERC/DRC/LVS checks on very large boards with
-  `flush_pending_checks()` before save, analytics, guide refresh, and auto-wire.
+  `build_schematic()` rebuilds on board-only edits, and added adaptive 3D refresh debouncing
+  (150–450 ms).
 
 ### Fixed
 
+- **Non-UTF-8 files and deeply nested S-expressions now report errors instead of
+  tracebacks (#23).** MCP `open_document` and `import_netlist` now catch
+  `UnicodeDecodeError` and report `"not UTF-8 text"` as a `SessionError`, and
+  `parse_sexpr` enforces a 256-level nesting limit (`MAX_DEPTH`) that raises
+  `SExprSyntaxError` (`ValueError`) instead of `RecursionError` for malformed `.net` and
+  `.kicad_sch` files.
 - **DRC now measures parts as tall as the 3D view draws them.** Some parts were drawn
   from KiCad's model taller than the height the design rules checked: a screw terminal
   by 3.8 mm (13.8 mm, not 10), a TO-92 and the round LEDs standing on their legs by 2–3.5
