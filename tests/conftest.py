@@ -54,6 +54,62 @@ def _settings_in_a_temp_file(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _windows_are_freed_after_each_test():
+    """Delete every main window a test leaves behind, closed or not.
+
+    A closed ``MainWindow`` is never freed on its own: the lambdas its build connects to
+    its children's signals hold ``self``, and Qt holds the lambdas, so the window's
+    wrapper never reaches a refcount of zero. The application has one window and exits
+    with it; the suite builds hundreds, and ``tests/test_ui.py`` run in one process grew
+    past 8 GB with 576 of them alive and crashed in Qt near the end. Deleting the C++
+    window drops the connections, and the window with them.
+
+    Torn down after the test's own fixtures (an autouse fixture here is set up first), so
+    a fixture that closes its window has done so already. Nothing is imported for a test
+    that never touched Qt.
+    """
+    yield
+    import gc
+    import sys
+
+    if "perfboard_studio.ui.main" not in sys.modules:
+        return
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtWidgets import QApplication
+
+    from perfboard_studio.ui.main import MainWindow
+
+    app = QApplication.instance()
+    if app is None:
+        return
+    windows = [w for w in QApplication.topLevelWidgets() if isinstance(w, MainWindow)]
+    if not windows:
+        return
+    # First what the window has queued for the next turn of the event loop. Not all of it
+    # names a receiver Qt could cancel with the window: ``AssemblyMode.follow`` queues a
+    # plain Python method, and run a turn after the window was deleted it asked a deleted
+    # guide dock whether it was visible -- an access violation in whichever later test
+    # waited first (test_workflow's animation, after test_updater's Home test).
+    app.processEvents()
+    from PySide6.QtWidgets import QWidget
+
+    for window in windows:
+        # The 3D view is VTK's own native window inside Qt's, and VTK asks for it to be
+        # finalised before it is destroyed.
+        for widget in window.findChildren(QWidget):
+            finalize = getattr(widget, "Finalize", None)
+            if callable(finalize):
+                finalize()
+        window.deleteLater()
+    del window, windows
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    # What the window held that Qt does not own -- an update checker and its network
+    # manager -- is freed by the cyclic collector: here, rather than at whatever
+    # allocation trips its threshold inside a later test.
+    gc.collect()
+
+
+@pytest.fixture(autouse=True)
 def _recovery_in_a_temp_dir(tmp_path, monkeypatch):
     """Keep autosave records out of the real user data directory.
 
