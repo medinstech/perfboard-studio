@@ -828,6 +828,11 @@ class BoardSession:
             text = target.read_text(encoding="utf-8")
         except OSError as err:
             raise SessionError(f"Cannot open {target}: {err.strerror or err}.") from err
+        except UnicodeDecodeError as err:
+            # Not an OSError, so the branch above never sees it.
+            raise SessionError(
+                f"Cannot open {target}: not UTF-8 text. A .perf document is JSON."
+            ) from err
         result = persist.deserialize_document(text)
         if not result.ok:
             return _refused(result.code or "parse-error", result.message or "Unreadable document.")
@@ -896,6 +901,10 @@ class BoardSession:
             text = target.read_text(encoding="utf-8")
         except OSError as err:
             raise SessionError(f"Cannot open {target}: {err.strerror or err}.") from err
+        except UnicodeDecodeError as err:
+            raise SessionError(
+                f"Cannot open {target}: not UTF-8 text. A KiCad netlist is an S-expression file."
+            ) from err
         try:
             imported = parse_kicad_netlist(text)
         except ValueError as err:
