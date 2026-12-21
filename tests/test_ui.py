@@ -19299,6 +19299,26 @@ def test_assembly_mode_puts_the_panels_aside_and_back_as_they_were() -> None:
         _close(window)
 
 
+def test_a_settle_queued_by_a_deleted_window_does_not_run() -> None:
+    """The guide hidden, and the window deleted before the event loop came round: the
+    settle that was queued asked the deleted guide whether it was visible, an access
+    violation in whichever test waited next. Queued on the guide, it goes with it."""
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtWidgets import QApplication
+
+    window = _window_on(_example_document("ne555-astable"))
+    assembly = window._assembly
+    settled: list[bool] = []
+    assembly.settle = lambda: settled.append(True)  # type: ignore[method-assign]
+    assembly.follow(False)
+    window.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    del window
+    for _ in range(3):
+        QApplication.processEvents()
+    assert not settled
+
+
 def test_a_release_dismissed_on_the_bench_stays_dismissed_off_it() -> None:
     """The update strip is no panel: it stays up over the bench while it announces, and a
     release hidden there is not brought back by the panels coming back."""

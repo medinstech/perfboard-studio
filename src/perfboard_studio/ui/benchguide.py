@@ -1637,10 +1637,14 @@ class AssemblyMode:
         return self._photo is not None
 
     def follow(self, _visible: bool = True) -> None:
-        """The guide's visibility changed: settle once the event loop comes round."""
+        """The guide's visibility changed: settle once the event loop comes round.
+
+        Queued on the guide, not as a bare method: this object is not Qt's, and a turn
+        after its window was deleted the settle asked the deleted guide whether it was
+        visible -- an access violation. With the guide as its receiver, Qt drops it."""
         if not self._pending:
             self._pending = True
-            QTimer.singleShot(0, self.settle)
+            QTimer.singleShot(0, self._guide, self.settle)
 
     def settle(self) -> None:
         self._pending = False
