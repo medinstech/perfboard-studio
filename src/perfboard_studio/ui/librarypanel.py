@@ -1,0 +1,435 @@
+"""Part library tree, search, favorites, recently used, and placement template mixin."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, cast
+
+from PySide6.QtCore import QPoint, QSettings, Qt
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QMenu, QTreeWidget, QTreeWidgetItem, QWidget
+
+from perfboard_studio.catalog import (
+    CATALOG,
+    CATEGORY_ORDER,
+    CatalogPart,
+    catalog_part,
+    not_offered,
+    package_search_rank,
+    part_rank,
+    typed_value,
+)
+from perfboard_studio.erc import VALUE_ARCHETYPES
+from perfboard_studio.footprints import get_footprint, standard_footprints
+from perfboard_studio.model import BodyArchetype, Footprint
+
+from . import icons, theme
+from .i18n import t
+from .partnames import footprint_label
+
+if TYPE_CHECKING:
+    from .main import MainWindow  # noqa: F401
+
+
+def _m() -> Any:
+    from . import main as _main
+
+    return _main
+
+
+#: Where a part tree's pin count sits: right, under its heading, beside the name's room.
+PINS_ALIGNMENT = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+
+
+def populate_part_tree(
+    tree: QTreeWidget,
+    text: str,
+    custom: dict[str, Footprint],
+    *,
+    favorites: Sequence[str] = (),
+    recent: Sequence[str] = (),
+) -> None:
+    """Fill a two-column part tree: this board's own parts, the catalog, then the packages.
+
+    ONE TREE, TWO PLACES. The Parts panel and the Add a Part dialog ask the same question --
+    which part is this -- and the dialog used to answer it with a flat list of the sixty-one
+    PACKAGES, a crystal first and "Y1" in the reference box, while the panel beside it had
+    the catalog: NE555, BC547, 7805, each with its pinout. A part added from the dialog was
+    therefore a numbered box on the sheet however well known it was.
+
+    Every leaf carries its footprint in ``_m().ROLE_FOOTPRINT_ID``, and a catalog part its id in
+    ``_m().ROLE_CATALOG_ID`` as well; group headings carry neither and cannot be selected.
+
+    WHAT IS FOUND BEST COMES FIRST, by parts' one ranking (``catalog.search_rank``, and
+    ``part_rank`` for a catalog part): a name that starts with what was typed, then one
+    with every word at the start of a word of its names, then anywhere in them, then in
+    what it says about itself. The leaves of a group in that order, and the groups by
+    their best leaf -- "resistor" listed the Bourns inductor and the LDR before the
+    resistor, and Turkish "LED" opened on the battery holder (reach's walkthrough). With
+    nothing typed every rank is the same and the order is the catalog's.
+    """
+    needle = _m()._folded(text.strip())
+    tree.clear()
+    titles = tree.headerItem()
+    if titles is not None:
+        titles.setTextAlignment(1, PINS_ALIGNMENT)
+    #: (its place with nothing typed, the group, its leaves as (rank, place, leaf), open)
+    groups: list[tuple[int, QTreeWidgetItem, list[tuple[int, int, QTreeWidgetItem]], bool]] = []
+
+    def group_item(title: str) -> QTreeWidgetItem:
+        group = QTreeWidgetItem([title, ""])
+        group.setFlags(group.flags() & ~Qt.ItemFlag.ItemIsSelectable)
+        # In full on hover: at the sidebar's width "Regülatörler ve referanslar" is
+        # "Regülatörler v…", and a group whose name is cut is a group nobody opens.
+        group.setToolTip(0, title)
+        return group
+
+    def package_leaf(footprint: Footprint) -> QTreeWidgetItem:
+        leaf = QTreeWidgetItem([footprint_label(footprint.name), str(len(footprint.pins))])
+        leaf.setData(0, _m().ROLE_FOOTPRINT_ID, footprint.id)
+        leaf.setTextAlignment(1, PINS_ALIGNMENT)
+        # In the colours the board draws it in, so finding the part you picked is
+        # recognition rather than reading -- see the note in icons.py.
+        leaf.setIcon(0, icons.part_icon(footprint))
+        # The NAME first, because the column it sits in is the one that gets elided:
+        # "Film capa…" in a 300 px dock is the string a tooltip has to finish, and the id
+        # alone was no help at all with that.
+        leaf.setToolTip(
+            0,
+            f"{footprint_label(footprint.name)}\n{footprint.id} — "
+            + _m().counted(len(footprint.pins), t("{count} pin"), t("{count} pins")),
+        )
+        return leaf
+
+    def package_rank(footprint: Footprint, *said: str) -> int | None:
+        # In either language, as the catalog rows are: "direnç" finds a resistor as
+        # "resistor" does.
+        # With the words a beginner types for it in both languages ("kapasitör") and a
+        # value with its unit ("10uF") finding the package made for that value first.
+        return package_search_rank(
+            text,
+            footprint.body.archetype,
+            names=(footprint_label(footprint.name), footprint.name, footprint.id),
+            said=(footprint.body.archetype, *said),
+            fold=_m()._folded,
+        )
+
+    # The board's own parts, in a group of their own rather than filed under their
+    # archetype. A custom DIP-22 among the library's DIPs is the one part in the dock that
+    # cannot be found by knowing what it is, because the only thing that distinguishes it is
+    # that the library does not have it. Searched like the packages -- they once listed
+    # above every search, whatever was typed -- and the group's own name finds them all.
+    heading = t("This board")
+    mine = [
+        (rank, index, package_leaf(footprint))
+        for index, footprint in enumerate(sorted(custom.values(), key=lambda f: _m()._natural_key(f.name)))
+        if (rank := package_rank(footprint, heading)) is not None
+    ]
+    if mine:
+        groups.append((0, group_item(heading), mine, True))
+
+    # REAL PARTS, before the packages: what somebody holding a BC547 looks for is
+    # "BC547", not "to92". Each row places a part with its value, pin names and symbol
+    # already given -- see ``perfboard_studio.catalog``.
+    headings = _m()._catalog_headings()
+    for place, category in enumerate(CATEGORY_ORDER, start=1):
+        found: list[tuple[int, int, QTreeWidgetItem]] = []
+        for index, part in enumerate(p for p in CATALOG if p.category == category):
+            # Named in the window's language FIRST, so "direnç" starts "Direnç ...".
+            rank = part_rank(
+                part, text, names=(t(part.name),),
+                said=(t(part.summary), headings[category]), fold=_m()._folded,
+            )
+            if rank is None:
+                continue
+            found.append((rank, index, catalog_leaf(part)))
+        if found:
+            groups.append((place, group_item(headings[category]), found, bool(needle)))
+
+    families = _m()._archetype_headings()
+    order = list(families)
+    by_archetype: dict[BodyArchetype, list[tuple[int, int, QTreeWidgetItem]]] = {}
+    for index, footprint in enumerate(
+        sorted(standard_footprints().values(), key=lambda f: _m()._natural_key(f.name))
+    ):
+        archetype = footprint.body.archetype
+        rank = package_rank(footprint, families.get(archetype, ""))
+        if rank is not None:
+            by_archetype.setdefault(archetype, []).append((rank, index, package_leaf(footprint)))
+    after = 1 + len(CATEGORY_ORDER)
+    for archetype, found in by_archetype.items():
+        # Open only when the filter has narrowed things down, otherwise the twenty-eight
+        # pin headers bury everything else.
+        group = group_item(families[archetype])
+        # What a package IS, which a beginner holding the list cannot know: not a part
+        # with a value and named pins, as a catalog row is, but the shape any part of it
+        # takes -- the value and the pin names are theirs to give.
+        group.setToolTip(
+            0,
+            families[archetype]
+            + "\n"
+            + t("Packages: any part of this shape; you give it its value and pin names."),
+        )
+        groups.append((
+            after + order.index(archetype), group, found, bool(needle) or len(found) <= 4,
+        ))
+
+    for _place, group, found, opened in sorted(
+        groups, key=lambda entry: (min(rank for rank, _i, _leaf in entry[2]), entry[0])
+    ):
+        found.sort(key=lambda entry: (entry[0], entry[1]))
+        # The group takes the picture of its first member: an archetype's are all its shape.
+        group.setIcon(0, found[0][2].icon(0))
+        tree.addTopLevelItem(group)
+        for _rank, _index, leaf in found:
+            group.addChild(leaf)
+        count_group(group)
+        group.setExpanded(opened)
+
+    # Prepend Favorites and Recently Used at the top when browsing (not filtering).
+    if not needle:
+        def _leaf_for_key(key: str) -> QTreeWidgetItem | None:
+            if key.startswith("cat:"):
+                part = catalog_part(key[4:])
+                return catalog_leaf(part) if part is not None else None
+            if key.startswith("fp:"):
+                fp_id = key[3:]
+                fp = standard_footprints().get(fp_id) or custom.get(fp_id)
+                return package_leaf(fp) if fp is not None else None
+            return None
+
+        insert_at = 0
+        for title, keys, icon_name in (
+            (t("Favorites"), favorites, "star"),
+            (t("Recently Used"), recent, "history"),
+        ):
+            leaves: list[QTreeWidgetItem] = []
+            for k in keys:
+                maybe_leaf = _leaf_for_key(k)
+                if maybe_leaf is not None:
+                    leaves.append(maybe_leaf)
+            if not leaves:
+                continue
+            grp = group_item(title)
+            grp.setIcon(0, icons.icon(icon_name))
+            for leaf in leaves:
+                grp.addChild(leaf)
+            count_group(grp)
+            tree.insertTopLevelItem(min(insert_at, tree.topLevelItemCount()), grp)
+            grp.setExpanded(True)
+            insert_at += 1
+
+
+def _load_str_list(settings: QSettings, key: str) -> list[str]:
+    stored = settings.value(key, [])
+    if isinstance(stored, str):
+        return [stored] if stored else []
+    if isinstance(stored, (list, tuple)):
+        return [str(item) for item in stored if str(item)]
+    return []
+
+
+def _save_str_list(settings: QSettings, key: str, items: Sequence[str]) -> None:
+    if items:
+        settings.setValue(key, list(items))
+    else:
+        settings.remove(key)
+
+
+def count_group(group: QTreeWidgetItem) -> None:
+    """A heading says how many parts are under it, in its Pins column and quieter than a
+    part's own pin count: closed, "Sensors" said nothing of whether it held two or fifty."""
+    count = group.childCount()
+    group.setText(1, str(count))
+    group.setTextAlignment(1, PINS_ALIGNMENT)
+    group.setForeground(1, QColor(theme.ACTIVE.text_tertiary))
+    group.setToolTip(
+        1,
+        t("1 part in this group")
+        if count == 1
+        else t("{count} parts in this group").format(count=count),
+    )
+
+
+def catalog_leaf(part: CatalogPart) -> QTreeWidgetItem:
+    """One catalog part's row: its name, its pin count, its picture and what it places."""
+    packaged = get_footprint(part.footprint_id)
+    # A part NUMBER is the same in every language and has no entry; a name that describes
+    # the part -- "Tactile switch 6x6 mm" -- is said in the window's.
+    leaf = QTreeWidgetItem([t(part.name), str(len(packaged.pins)) if packaged is not None else ""])
+    leaf.setData(0, _m().ROLE_FOOTPRINT_ID, part.footprint_id)
+    leaf.setData(0, _m().ROLE_CATALOG_ID, part.id)
+    leaf.setTextAlignment(1, PINS_ALIGNMENT)
+    if packaged is not None:
+        leaf.setIcon(0, icons.part_icon(packaged))
+    leaf.setToolTip(0, _m()._catalog_tooltip(part))
+    return leaf
+
+class LibraryPanelMixin:
+    """Library panel filtering, favorites/recents persistence, and placement templates."""
+
+    if TYPE_CHECKING:
+        def __getattr__(self, name: str) -> Any: ...
+
+    def _refresh_library(self) -> None:
+        tree = self.library_tree
+        typed = self.library_filter.text().strip()
+        tree.blockSignals(True)
+        populate_part_tree(
+            tree,
+            self.library_filter.text(),
+            self.custom_footprints(),
+            favorites=self._lib_favorites,
+            recent=self._lib_recent,
+        )
+        found_nothing = bool(typed) and tree.topLevelItemCount() == 0
+        # A family the library leaves out on purpose -- JST PH is 2.0 mm a pin and goes
+        # into no 0.1 in board -- is said so, with what fits offered at the top, rather
+        # than a blank list or the nearest spelling (parts' ``catalog.not_offered``).
+        refused = not_offered(typed) if typed else None
+        if refused is not None:
+            offered = [part for part in map(catalog_part, refused.instead) if part is not None]
+            if offered:
+                group = QTreeWidgetItem([t("Offered instead"), ""])
+                group.setFlags(group.flags() & ~Qt.ItemFlag.ItemIsSelectable)
+                leaves = [catalog_leaf(part) for part in offered]
+                for leaf in leaves:
+                    group.addChild(leaf)
+                group.setIcon(0, leaves[0].icon(0))
+                count_group(group)
+                tree.insertTopLevelItem(0, group)
+                group.setExpanded(True)
+        tree.blockSignals(False)
+        if refused is not None:
+            said = t(refused.reason)
+        elif found_nothing:
+            said = t(
+                "No part matches “{query}”. Try a shorter word, or describe the part with "
+                "Custom Part…"
+            ).format(query=typed)
+        else:
+            said = ""
+        self.library_note.setText(said)
+        self.library_note.setVisible(bool(said))
+
+    def _on_placement_value_changed(self, text: str) -> None:
+        self.scene.placement_value = text.strip()
+        # The banner names the part about to be placed, and now its value with it.
+        self._refresh_mode_banner()
+
+    def _on_library_selection_changed(self) -> None:
+        items = self.library_tree.selectedItems()
+        item = items[0] if items else None
+        footprint_id = item.data(0, _m().ROLE_FOOTPRINT_ID) if item is not None else None
+        catalog_id = item.data(0, _m().ROLE_CATALOG_ID) if item is not None else None
+        self._armed_catalog_id = catalog_id if isinstance(catalog_id, str) and catalog_id else None
+        part = catalog_part(catalog_id) if isinstance(catalog_id, str) else None
+        # Before arming, so the banner that arming raises already names the part as it
+        # will be placed -- "Q3 (BC547 …)", not "Q3 (TO-92)".
+        self._apply_placement_template(part, footprint_id)
+        self.scene.arm_placement(footprint_id)
+
+    def _apply_placement_template(self, part: CatalogPart | None, footprint_id: object) -> None:
+        """Give the parts placed from here what the chosen catalog part says about itself,
+        or take it all back for a bare package."""
+        scene = self.scene
+        typed = self._typed_value_for(footprint_id)
+        if part is not None:
+            scene.placement_pin_names = part.pin_names
+            scene.placement_symbol = part.symbol
+            scene.placement_pin_roles = part.pin_roles
+            scene.placement_roles_footprint_id = part.footprint_id
+            scene.placement_prefix = part.reference_prefix
+            # A part with a value of its own (a 1N4007, a 3V3 zener) keeps it; one without
+            # takes the value typed to find it.
+            value = part.placed_value or typed
+            self._catalog_value = value
+            self.placing_value.setText(value)
+            return
+        scene.placement_pin_names = (
+            self._described_names.get(footprint_id, ()) if isinstance(footprint_id, str) else ()
+        )
+        scene.placement_symbol = None
+        scene.placement_pin_roles = ()
+        scene.placement_roles_footprint_id = None
+        scene.placement_prefix = None
+        # A value the catalog filled in belongs to the catalog part: a TO-92 picked after a
+        # BC547 is not a BC547. A value the user typed stays, as it always has.
+        if self._catalog_value and self.placing_value.text().strip() == self._catalog_value:
+            self.placing_value.clear()
+        self._catalog_value = ""
+        if typed:
+            # "10uF" typed in the Library: the electrolytic it found is placed as a 10 uF,
+            # rather than as a capacitor of no value the Circuit step then asks about. Kept
+            # like a catalog value, so a package chosen after it does not inherit it.
+            self._catalog_value = typed
+            self.placing_value.setText(typed)
+
+    def _typed_value_for(self, footprint_id: object) -> str:
+        """The value typed in the Library's search ("10uF", "4k7"), as ``catalog.typed_value``
+        spells it, when this package is one that value is fitted on; "" otherwise."""
+        found = typed_value(self.library_filter.text()) if hasattr(self, "library_filter") else None
+        footprint = self.lookup(footprint_id) if isinstance(footprint_id, str) else None
+        if found is None or footprint is None:
+            return ""
+        archetype = footprint.body.archetype
+        if archetype not in VALUE_ARCHETYPES or archetype not in _m().TYPED_VALUE_PACKAGES[found[0]]:
+            return ""
+        return found[1]
+
+    def _on_library_context_menu(self, pos: QPoint) -> None:
+        item = self.library_tree.itemAt(pos)
+        if item is None:
+            return
+        fp_id = item.data(0, _m().ROLE_FOOTPRINT_ID)
+        cat_id = item.data(0, _m().ROLE_CATALOG_ID)
+        if not isinstance(fp_id, str) and not isinstance(cat_id, str):
+            return
+        menu = QMenu(cast(QWidget, self))
+        key = f"cat:{cat_id}" if isinstance(cat_id, str) and cat_id else f"fp:{fp_id}"
+        pinned = key in self._lib_favorites
+        fav_act = menu.addAction(
+            t("Remove from Favorites") if pinned else t("Pin to Favorites")
+        )
+        fav_act.triggered.connect(lambda _c=False, k=key: self._toggle_lib_favorite(k))
+        if isinstance(cat_id, str) and cat_id:
+            card = _m().pinout_card_of("", "", self.lookup, catalog_id=cat_id)
+            if card is not None:
+                menu.addSeparator()
+                pinout_act = menu.addAction(t("Show Pinout"))
+                pinout_act.triggered.connect(lambda _c=False, c=card: self.show_pinout(c))
+        menu.exec(self.library_tree.viewport().mapToGlobal(pos))
+
+    def _toggle_lib_favorite(self, key: str) -> None:
+        if key in self._lib_favorites:
+            self._lib_favorites.remove(key)
+        else:
+            self._lib_favorites.insert(0, key)
+        _save_str_list(_m().app_settings(), "library/favorites", self._lib_favorites)
+        self._refresh_library()
+
+    def _record_lib_recent(self, *, catalog_id: object = None, footprint_id: object = None) -> None:
+        key = (
+            f"cat:{catalog_id}"
+            if isinstance(catalog_id, str) and catalog_id
+            else (f"fp:{footprint_id}" if isinstance(footprint_id, str) and footprint_id else "")
+        )
+        if not key:
+            return
+        if key in self._lib_recent:
+            self._lib_recent.remove(key)
+        self._lib_recent.insert(0, key)
+        del self._lib_recent[8:]
+        _save_str_list(_m().app_settings(), "library/recent", self._lib_recent)
+        if not self.library_filter.text().strip():
+            # Refresh library while keeping the currently armed board tool intact.
+            armed_fp = self.scene.armed_footprint_id
+            armed_part = self.scene.armed_part_id
+            armed_cat = self._armed_catalog_id
+            self._refresh_library()
+            self._armed_catalog_id = armed_cat
+            if armed_part is not None:
+                self.scene.arm_part(armed_part)
+            elif armed_fp is not None:
+                self.scene.arm_placement(armed_fp)
+

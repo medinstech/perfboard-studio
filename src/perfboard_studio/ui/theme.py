@@ -1006,11 +1006,93 @@ QDialog QListView, QDialog QTreeView, QDialog QTableView {{
     border-radius: {RADIUS_LG}px;
     padding: {s["xs"]}px;
 }}
+QDialog QTableView {{
+    gridline-color: transparent;
+}}
+QDialog QTableView::item {{
+    padding: 4px 8px;
+    border-bottom: 1px solid {k.border};
+}}
+QTabWidget::pane {{
+    border: none;
+    border-top: 1px solid {k.border};
+    background: transparent;
+    top: 0px;
+}}
+QDialog QTabBar {{
+    background: transparent;
+    qproperty-drawBase: 0;
+}}
+QDialog QTabBar::tab {{
+    background: transparent;
+    color: {k.text_secondary};
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 8px 16px;
+    margin-right: 4px;
+}}
+QDialog QTabBar::tab:hover:!selected {{
+    color: {k.text};
+}}
+QDialog QTabBar::tab:selected {{
+    background: transparent;
+    color: {k.text};
+    border-bottom: 2px solid {k.accent};
+    font-weight: {SEMIBOLD};
+}}
+QFrame#dialogSidebar {{
+    background: {k.bg_subtle};
+    border: none;
+    border-right: 1px solid {k.border};
+}}
+QFrame#ruleRow {{
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid {k.border};
+}}
+QFrame#ruleRow[last="true"] {{
+    border-bottom: none;
+}}
+QLabel#dialogHeading {{
+    font-size: {TITLE_PX}px;
+    font-weight: {SEMIBOLD};
+    color: {k.text};
+    background: transparent;
+}}
+QLabel#sectionHeading {{
+    font-size: {LEAD_PX}px;
+    font-weight: {SEMIBOLD};
+    color: {k.text};
+    background: transparent;
+}}
+QLabel#quietChip {{
+    background: {k.accent_subtle};
+    color: {k.accent_text};
+    font-size: {CAPTION_PX}px;
+    border-radius: 9px;
+    padding: 1px {s["md"]}px;
+}}
+QListWidget#snippetList, QListWidget#historyList {{
+    background: transparent;
+    border: none;
+    padding: 2px;
+    outline: none;
+}}
+QListWidget#snippetList::item, QListWidget#historyList::item {{
+    border-radius: {RADIUS_MD}px;
+    padding: 2px 4px;
+    margin: 1px 0px;
+}}
+QListWidget#snippetList::item:selected, QListWidget#historyList::item:selected {{
+    background: transparent;
+}}
 QHeaderView {{ background: {k.bg_surface}; }}
 QHeaderView::section {{
     background: {k.bg_surface};
     color: {k.text_tertiary};
     font-size: {CAPTION_PX}px;
+    font-weight: {SEMIBOLD};
+    text-align: left;
     padding: {s["sm"]}px {s["md"]}px;
     border: none;
     border-bottom: 1px solid {k.border};
@@ -1069,7 +1151,53 @@ QProgressBar {{
     text-align: center;
 }}
 QProgressBar::chunk {{ background: {k.accent}; border-radius: {RADIUS_SM}px; }}
+QProgressBar[slim="true"] {{
+    background: {k.bg_subtle};
+    border: none;
+    border-radius: 3px;
+    min-height: 6px;
+    max-height: 6px;
+}}
+QProgressBar[slim="true"]::chunk {{ border-radius: 3px; }}
+QProgressBar[slim="true"][status="success"]::chunk {{ background: {k.success}; }}
+QProgressBar[slim="true"][status="warning"]::chunk {{ background: {k.warning}; }}
+QProgressBar[slim="true"][status="danger"]::chunk {{ background: {k.danger}; }}
 QProgressDialog#plannerCard {{ background: transparent; }}
+
+QToolButton#zoomPercent {{
+    font-size: 11px;
+    min-width: 46px;
+    padding: 2px 14px 2px 6px;
+}}
+QWidget#drcFixBar QPushButton {{
+    background: {k.accent_subtle};
+    color: {k.accent_text};
+    border: 1px solid {k.accent};
+    border-radius: {RADIUS_SM}px;
+    padding: 3px 10px;
+    font-weight: {SEMIBOLD};
+}}
+QWidget#drcFixBar QPushButton:hover {{
+    background: {k.accent};
+    color: {k.text_on_accent};
+}}
+QWidget#drcFixBar QPushButton:pressed {{
+    background: {k.accent_pressed};
+    color: {k.text_on_accent};
+}}
+QFrame#cameraPresetGroup {{
+    background: {k.bg_subtle};
+    border: 1px solid {k.border};
+    border-radius: {RADIUS_SM}px;
+}}
+QFrame#cameraPresetGroup QToolButton {{
+    padding: 2px 6px;
+    border-radius: {RADIUS_SM}px;
+    font-size: 11px;
+}}
+QFrame#cameraPresetGroup QToolButton:hover {{
+    background: {k.bg_hover};
+}}
 
 /* The build guide's bench (ui/benchguide.py): three cards on the window's gutter -- the
    steps, the board, the instruction -- read from across a bench, so the headline is large

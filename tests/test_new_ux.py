@@ -1,0 +1,317 @@
+"""Offscreen UI tests for the new dialogs, spotlight, zoom indicator, favorites, and 3D controls."""
+
+from __future__ import annotations
+
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtWidgets import QApplication
+
+from perfboard_studio.commands import PlaceComponentPayload, create_empty_document
+from perfboard_studio.model import DocumentMeta, HoleCoord
+from perfboard_studio.ui.analyticsdialog import AnalyticsPanel
+from perfboard_studio.ui.historydialog import HistoryDialog
+from perfboard_studio.ui.main import ROLE_FINDING_KEY, MainWindow
+from perfboard_studio.ui.snippetsdialog import SnippetsDialog
+
+from .test_gl import requires_offscreen_gl
+
+
+def _app() -> QApplication:
+    inst = QApplication.instance()
+    if isinstance(inst, QApplication):
+        return inst
+    return QApplication([])
+
+
+def _window() -> MainWindow:
+    _app()
+    doc = create_empty_document(
+        DocumentMeta(name="UXTest", created="2026-01-01", modified="2026-01-01")
+    )
+    win = MainWindow(doc)
+    win._offer_to_save = lambda: True  # type: ignore[method-assign]
+    return win
+
+
+def test_history_dialog_jumps_to_step() -> None:
+    window = _window()
+    window.bus.dispatch(
+        "component.place",
+        PlaceComponentPayload(ref="R1", footprint_id="r-axial-4", value="10k", anchor=HoleCoord(2, 2)),
+    )
+    window.bus.dispatch(
+        "component.place",
+        PlaceComponentPayload(ref="R2", footprint_id="r-axial-4", value="10k", anchor=HoleCoord(4, 4)),
+    )
+    dlg = HistoryDialog(window, on_jump_to=window._jump_to_history_index)
+    dlg.refresh(window.bus.history(), window.bus.redo_history())
+    assert dlg.list_widget.count() == 3
+    window._jump_to_history_index(1)
+    assert len(window.bus.document.components) == 1
+    window._jump_to_history_index(2)
+    assert len(window.bus.document.components) == 2
+    dlg.close()
+    window.close()
+
+
+def test_snippets_dialog_lists_builtins_and_filters() -> None:
+    _app()
+    dlg = SnippetsDialog(None, [])
+    assert dlg.list_widget.count() >= 9
+    dlg.search.setText("7805")
+    assert dlg.list_widget.count() == 1
+    dlg._accept_current()
+    chosen = dlg.chosen()
+    assert chosen is not None and chosen.id == "reg-7805"
+
+
+def test_analytics_panel_and_bom_tab() -> None:
+    window = _window()
+    window.on_board_analytics()
+    assert window._bom_dialog is not None
+    assert window._bom_dialog.tabs.currentIndex() == 2
+    assert isinstance(window._bom_dialog.analytics_panel, AnalyticsPanel)
+    window._bom_dialog.close()
+    window.close()
+
+
+def test_net_spotlight_zoom_indicator_favorites_and_layouts() -> None:
+    window = _window()
+    window.act_net_spotlight.setChecked(True)
+    assert window.scene.net_spotlight is True
+    assert window.schematic_view._net_spotlight is True
+    window.act_net_spotlight.setChecked(False)
+    assert window.scene.net_spotlight is False
+
+    window.view.set_zoom_percent(150.0)
+    assert round(window.view.zoom_percent()) == 150
+    assert window.board_zoom_button.text() == "150%"
+
+    window._toggle_lib_favorite("cat:bc547")
+    assert "cat:bc547" in window._lib_favorites
+    window._toggle_lib_favorite("cat:bc547")
+    assert "cat:bc547" not in window._lib_favorites
+
+    for preset in ("sch-board", "board-3d", "bench", "single"):
+        window.on_workspace_layout(preset)
+    window.close()
+
+
+@requires_offscreen_gl
+def test_3d_camera_presets_xray_and_ceiling() -> None:
+    _app()
+    from perfboard_studio.commands import SetHeightLimitPayload
+    from perfboard_studio.footprints import footprint_lookup
+    from perfboard_studio.ui import view3d
+
+    window = _window()
+    res = window.bus.dispatch("height-limit.set", SetHeightLimitPayload(height_limit_mm=12.0))
+    assert res.ok
+    ren, _stats = view3d.build_renderer(
+        window.bus.document,
+        footprint_lookup(),
+        xray=True,
+        show_ceiling=True,
+    )
+    assert ren.GetActors().GetNumberOfItems() > 0
+    for preset in ("iso", "top", "bottom", "front", "side"):
+        view3d.apply_camera_preset(ren, preset)
+    window.close()
+
+
+def test_quick_fix_buttons_appear_on_leaf_rows_and_resolve_findings() -> None:
+    from PySide6.QtWidgets import QPushButton
+
+    from perfboard_studio.commands import AddConductorPayload, NewWireConductor
+
+    window = _window()
+    # Add a floating wire so LVS reports floating-conductor.
+    res = window.bus.dispatch(
+        "conductor.add",
+        AddConductorPayload(
+            conductor=NewWireConductor(
+                path=(HoleCoord(1, 1), HoleCoord(4, 1)),
+                kind="insulated-wire",
+            )
+        ),
+    )
+    assert res.ok
+
+    # Locate the leaf finding item inside LVS -> floating-conductor.
+    leaf = None
+    for i in range(window.drc_tree.topLevelItemCount()):
+        root = window.drc_tree.topLevelItem(i)
+        if root is None:
+            continue
+        for j in range(root.childCount()):
+            grp = root.child(j)
+            if grp is not None and grp.data(0, ROLE_FINDING_KEY) == "lvs:floating-conductor":
+                leaf = grp.child(0)
+                break
+
+    assert leaf is not None
+    window.drc_tree.setCurrentItem(leaf)
+    window._say_finding(leaf)
+    assert not window.drc_fix_bar.isHidden()
+    buttons = window.drc_fix_bar.findChildren(QPushButton)
+    assert buttons, "expected Quick Fix button for floating-conductor leaf"
+    buttons[0].click()
+    assert not window.bus.document.conductors
+    window.close()
+
+
+def test_recent_parts_at_top_when_no_favorites_and_live_theme_refresh() -> None:
+    window = _window()
+    window._lib_favorites = []
+    window._lib_recent = ["cat:bc547"]
+    window.library_filter.clear()
+    window._refresh_library()
+    first = window.library_tree.topLevelItem(0)
+    assert first is not None and first.text(0) == "Recently Used"
+
+    # Settings exposes Net Spotlight, X-Ray, and Height Limit.
+    setting_titles = {row.title for row in window._settings_rows()}
+    assert "Net Spotlight" in setting_titles
+    assert "X-Ray 3D Bodies" in setting_titles
+    assert "Show Height Limit Plane" in setting_titles
+
+    # Live theme switch refreshes open Analytics and History dialogs cleanly.
+    window.on_board_analytics()
+    window.on_history()
+    window.on_theme("light")
+    window.on_theme("dark")
+    assert window._bom_dialog is not None
+    assert window._history_dialog is not None
+    window._bom_dialog.close()
+    window._history_dialog.close()
+    window.close()
+
+
+def test_kicad_import_wizard_filter_override_and_apply_similar() -> None:
+    from perfboard_studio.parsers.kicad import ImportedComponent, KicadNetlistImport
+    from perfboard_studio.parsers.kicad_parts import plan_import
+    from perfboard_studio.ui.kicadimportdialog import KicadImportDialog
+
+    window = _window()
+    imp = KicadNetlistImport(
+        components=(
+            ImportedComponent(ref="R1", value="10k", footprint=None, lib_part="R", pin_functions=()),
+            ImportedComponent(ref="R2", value="10k", footprint=None, lib_part="R", pin_functions=()),
+            ImportedComponent(
+                ref="U1",
+                value="7805",
+                footprint="Package_TO_SOT_THT:TO-220-3_Vertical",
+                lib_part="L7805",
+                pin_functions=(("1", "VI"), ("2", "GND"), ("3", "VO")),
+            ),
+        ),
+        nets=(),
+        warnings=(),
+    )
+    plan = plan_import(imp, window.bus.document, window.lookup)
+    dlg = KicadImportDialog(window, imp, plan, window.lookup, "demo.kicad_sch")
+    assert dlg.table.rowCount() == 3
+
+    dlg.guessed_only.setChecked(True)
+    # Apply override to R1 and confirm R2 updates too.
+    r1_combo = dlg._combos["R1"]
+    target_idx = r1_combo.findData("r-axial-5")
+    if target_idx < 0:
+        target_idx = 0
+    chosen_fp = str(r1_combo.itemData(target_idx))
+    r1_combo.setCurrentIndex(target_idx)
+    updated = dlg.updated_plan()
+    assert updated.suggestions["R1"].footprint_id == chosen_fp
+    assert updated.suggestions["R2"].footprint_id == chosen_fp
+    dlg.close()
+    window.close()
+
+
+def test_snippets_dialog_preview_tags_and_edit_metadata() -> None:
+    from perfboard_studio.snippets import BUILTIN_SNIPPETS
+    from perfboard_studio.ui.snippetsdialog import SnippetsDialog
+
+    _app()
+    user_blk = BUILTIN_SNIPPETS[0]
+    from dataclasses import replace
+
+    saved = replace(user_blk, id="user-demo", name="Old Name", user=True, tags=("custom", "5v"))
+    dlg = SnippetsDialog(None, [saved])
+    # Preview widget renders without error and package names are humanized.
+    pix = dlg.preview_widget.grab()
+    assert not pix.isNull()
+    assert dlg.parts_table.item(0, 2) is not None
+    # Tag search narrows to matching blocks.
+    dlg.search.setText("debounce")
+    assert dlg.list_widget.count() == 1
+    dlg.search.clear()
+    # User block enables Edit Block button.
+    dlg.list_widget.setCurrentRow(0)
+    assert dlg.btn_edit.isEnabled()
+    assert dlg.btn_delete.isEnabled()
+    dlg.btn_delete.click()
+    assert dlg.user_snippets_modified() is True
+    assert dlg.user_snippets() == []
+    dlg.close()
+
+
+def test_header_narrow_and_analytics_empty_state_and_bom_search_visibility() -> None:
+    window = _window()
+    window.header.set_home(True)
+    assert window.header.history_button is not None
+    assert window.header.history_button.isHidden()
+    window.header.set_home(False)
+    window.resize(900, 700)
+    window.header.resize(900, window.header.height())
+    window.header._fit_search()
+
+    window.on_board_analytics()
+    assert window._bom_dialog is not None
+    assert window._bom_dialog.search.isHidden()
+    assert not window._bom_dialog.analytics_panel.elec_empty_label.isHidden()
+    window._bom_dialog.tabs.setCurrentIndex(0)
+    assert not window._bom_dialog.search.isHidden()
+    window._bom_dialog.close()
+    window.close()
+
+
+def test_large_board_caching_and_adaptive_3d_delay(monkeypatch) -> None:
+    from perfboard_studio.commands import AddConductorPayload, NewWireConductor
+
+    window = _window()
+    window.dock_schematic.show()
+    window._note_in_front(window.dock_schematic)
+    window._refresh_schematic_panel()
+
+    calls = 0
+    import perfboard_studio.ui.main as main_mod
+
+    orig_build = main_mod.build_schematic
+
+    def _counting_build(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return orig_build(*args, **kwargs)
+
+    monkeypatch.setattr(main_mod, "build_schematic", _counting_build)
+    # Board-only conductor edit should skip build_schematic().
+    res = window.bus.dispatch(
+        "conductor.add",
+        AddConductorPayload(
+            conductor=NewWireConductor(
+                path=(HoleCoord(1, 1), HoleCoord(3, 1)),
+                kind="insulated-wire",
+            )
+        ),
+    )
+    assert res.ok
+    assert calls == 0
+
+    # Adaptive 3D delay scales when _last_3d_ms is slow.
+    assert window._3d_refresh_delay_ms() == window.REFRESH_3D_AFTER_MS
+    window._last_3d_ms = 180.0
+    assert window._3d_refresh_delay_ms() >= 360
+    window.flush_pending_checks()
+    window.close()

@@ -760,6 +760,84 @@ def _moon(p: QPainter) -> None:
 
 
 #: Name -> drawing. The names are what the toolbar and the menus ask for.
+def _history(p: QPainter) -> None:
+    p.setPen(_pen(_ink.body))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawArc(QRectF(18, 18, 64, 64), 40 * 16, 285 * 16)
+    p.drawLine(QPointF(22, 22), QPointF(20, 42))
+    p.drawLine(QPointF(20, 42), QPointF(40, 38))
+    p.setPen(_pen(_ink.accent))
+    p.drawLine(QPointF(50, 34), QPointF(50, 52))
+    p.drawLine(QPointF(50, 52), QPointF(65, 60))
+
+
+def _xray(p: QPainter) -> None:
+    p.setPen(_pen(_ink.body))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRoundedRect(QRectF(18, 22, 64, 56), 8, 8)
+    p.setPen(_pen(_ink.accent))
+    _dashed_segment(p, 30, 50, 70, 50, dashes=3)
+    p.drawEllipse(QPointF(30, 50), 6, 6)
+    p.drawEllipse(QPointF(70, 50), 6, 6)
+
+
+def _spotlight(p: QPainter) -> None:
+    p.setPen(_pen(_ink.accent))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawEllipse(QPointF(50, 50), 26, 26)
+    p.setPen(_pen(_ink.body))
+    p.drawLine(QPointF(50, 12), QPointF(50, 22))
+    p.drawLine(QPointF(50, 78), QPointF(50, 88))
+    p.drawLine(QPointF(12, 50), QPointF(22, 50))
+    p.drawLine(QPointF(78, 50), QPointF(88, 50))
+    p.setBrush(QColor(_ink.accent))
+    p.drawEllipse(QPointF(50, 50), 7, 7)
+
+
+def _blocks(p: QPainter) -> None:
+    p.setPen(_pen(_ink.body))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRoundedRect(QRectF(16, 16, 30, 30), 6, 6)
+    p.drawRoundedRect(QRectF(16, 54, 30, 30), 6, 6)
+    p.drawRoundedRect(QRectF(54, 54, 30, 30), 6, 6)
+    p.setPen(_pen(_ink.accent))
+    p.drawRoundedRect(QRectF(54, 16, 30, 30), 6, 6)
+
+
+def _analytics(p: QPainter) -> None:
+    p.setPen(_pen(_ink.body))
+    p.drawLine(QPointF(16, 82), QPointF(84, 82))
+    p.drawLine(QPointF(28, 82), QPointF(28, 54))
+    p.drawLine(QPointF(72, 82), QPointF(72, 40))
+    p.setPen(_pen(_ink.accent))
+    p.drawLine(QPointF(50, 82), QPointF(50, 22))
+
+
+def _star(p: QPainter) -> None:
+    p.setPen(_pen(_ink.accent))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    pts: list[QPointF] = []
+    for i in range(10):
+        ang = math.radians(-90 + i * 36)
+        r = 34.0 if i % 2 == 0 else 15.0
+        pts.append(QPointF(50 + r * math.cos(ang), 52 + r * math.sin(ang)))
+    path = QPainterPath(pts[0])
+    for pt in pts[1:]:
+        path.lineTo(pt)
+    path.closeSubpath()
+    p.drawPath(path)
+
+
+def _ceiling(p: QPainter) -> None:
+    p.setPen(_pen(_ink.accent))
+    p.drawLine(QPointF(16, 26), QPointF(84, 26))
+    p.setPen(_pen(_ink.body))
+    p.drawLine(QPointF(50, 34), QPointF(50, 74))
+    p.drawLine(QPointF(38, 46), QPointF(50, 34))
+    p.drawLine(QPointF(62, 46), QPointF(50, 34))
+    p.drawLine(QPointF(22, 80), QPointF(78, 80))
+
+
 DRAWINGS: dict[str, Callable[[QPainter], None]] = {
     "save": _save,
     "undo": _undo,
@@ -814,6 +892,13 @@ DRAWINGS: dict[str, Callable[[QPainter], None]] = {
     "tour": _tour,
     "sun": _sun,
     "moon": _moon,
+    "history": _history,
+    "xray": _xray,
+    "spotlight": _spotlight,
+    "blocks": _blocks,
+    "analytics": _analytics,
+    "star": _star,
+    "ceiling": _ceiling,
 }
 
 

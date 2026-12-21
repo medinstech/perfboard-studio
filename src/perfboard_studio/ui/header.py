@@ -92,6 +92,7 @@ class HeaderBar(QWidget):
         redo: QAction,
         save: QAction,
         search: QAction,
+        history: QAction | None = None,
         settings: QAction | None = None,
         autoplace: QAction | None = None,
         autoroute: QAction | None = None,
@@ -285,6 +286,11 @@ class HeaderBar(QWidget):
         self.redo_button = self._action_button(redo, "redo")
         layout.addWidget(self.undo_button)
         layout.addWidget(self.redo_button)
+        self.history_button: QToolButton | None = None
+        if history is not None:
+            self.history_button = self._action_button(history, "history")
+            self.history_button.setObjectName("headerHistory")
+            layout.addWidget(self.history_button)
         self.settings_button: QToolButton | None = None
         if settings is not None:
             self.settings_button = self._action_button(settings, "settings")
@@ -305,7 +311,7 @@ class HeaderBar(QWidget):
             *(b for b in (self.autoplace_button, self.autoroute_button) if b is not None),
             self.undo_button,
             self.redo_button,
-            *(b for b in (self.settings_button,) if b is not None),
+            *(b for b in (self.history_button, self.settings_button) if b is not None),
             *self.quick_buttons,
             self.theme_button,
         ):
@@ -443,6 +449,8 @@ class HeaderBar(QWidget):
         are. With Home › before the board's name, a 1366 px window in Turkish lost "Montaj"
         while the search still said "Komut arayın ya da çalıştırın…" across 230 px. Below
         that width the search is the magnifier alone; Ctrl+K and its tooltip still say it.
+        At very narrow widths (e.g. 920 px at 150% DPI), secondary shortcut buttons yield
+        so the step bar never collapses.
         """
         if self._fitting or self._on_home:
             return
@@ -451,10 +459,22 @@ class HeaderBar(QWidget):
             return
         self._fitting = True
         try:
+            optional = [
+                b
+                for b in (self.history_button, self.autoplace_button, self.autoroute_button)
+                if b is not None
+            ]
+            for button in optional:
+                button.setVisible(True)
             self._narrow_search(False)
             layout.setGeometry(self.rect())
             if self.steps.fit_mode == "tiny":
                 self._narrow_search(True)
+                layout.setGeometry(self.rect())
+            for button in optional:
+                if layout.sizeHint().width() <= self.width():
+                    break
+                button.setVisible(False)
                 layout.setGeometry(self.rect())
         finally:
             self._fitting = False
@@ -522,6 +542,7 @@ class HeaderBar(QWidget):
             *(b for b in (self.autoplace_button, self.autoroute_button) if b is not None),
             self.undo_button,
             self.redo_button,
+            *(b for b in (self.history_button,) if b is not None),
             self.steps.next_button,
         ):
             widget.setVisible(not on)

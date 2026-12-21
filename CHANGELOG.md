@@ -20,6 +20,8 @@ closed without a bump.
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-21
+
 ### Added
 
 - **The STEP model carries each part's own 3D model.** A part is written as the shape the
@@ -32,6 +34,47 @@ closed without a bump.
   heavy one is thinned while its box stays within 0.05 mm. A board's file is a few
   megabytes and imports in seconds. The MCP `export_step` lists the parts written as a
   model in `modelled`, and still writes envelopes with `envelope=true`.
+- **DRC, LVS, and ERC Quick Fixes.** Selecting a finding leaf row in the Problems drawer now
+  surfaces one-click remediation buttons (reinforce trace, insulate wire, swap pins, remove
+  floating conductor, thinner AWG, and inline *Set Value…* for missing component values) as
+  well as matching context-menu actions.
+- **Reusable Circuit Blocks (Snippets).** Nine ERC-clean built-in subcircuits plus saving,
+  editing metadata (name, category, description, tags), deleting, and inserting user-defined
+  blocks as a single undoable `snippet.insert` command. The browser uses a native
+  Settings-style sidebar and renders a vector schematic mini-preview on schematic paper.
+- **Board Analytics & Design Summary tab.** Added a *Design Summary* tab inside *BOM and
+  Wire Summary* with design health score, dimensions, DRC/LVS/ERC summary, wiring totals,
+  hole utilization bar, conductor breakdown, net electrical resistance/drop/loss/AWG
+  estimates, and Markdown summary copy.
+- **Visual Undo/Redo History timeline.** Modeless History dialog with a quiet vertical
+  timeline rail, step numbers, search filtering, Undo/Redo buttons, and one-click jump to
+  any state.
+- **Direct KiCad Schematic (`.kicad_sch`) importer & review wizard.** Imports KiCad 6/7/8/9
+  schematics directly with hierarchical sub-sheet loading, per-sheet local label isolation,
+  `(extends ...)` derived symbols, `(instances ...)` reference/unit overrides, `(bus ...)` /
+  `(bus_entry ...)` merging, and an interactive symbol-to-package mapping review dialog
+  (*Show guessed only*, *Apply change to matching parts*).
+- **3D view controls, Net Spotlight, Workspace Layouts, Library Favorites & Recents.** Added
+  smooth 3D camera presets (`Iso`, `Top`, `Bottom`, `Front`, `Side`), X-Ray bodies, and
+  enclosure height-limit ceiling plane; `H` Net Spotlight across 2D/schematic/3D; interactive
+  `%` zoom indicator and workspace layout presets; Library Favorites and Recently Used
+  groups persisted in settings; and search, remaining-only filter, theme toggle, and phase
+  jump bar in the offline HTML build guide.
+
+### Changed
+
+- **Unified native UI design language across all dialogs.** Aligned *Design Summary / BOM*,
+  *Circuit Blocks*, *History*, and the *KiCad Import* review dialog with the window's calm
+  `Settings` and schematic aesthetic (open surface layouts, hairline separators, sentence-case
+  headings, quiet selection fills, and native schematic-paper previews) with zero inline
+  stylesheet overrides.
+- **Modularized `MainWindow` internals.** Extracted `DrcPanelMixin` (`ui/drcpanel.py`),
+  `Viewport3DMixin` (`ui/viewport3d.py`), and `LibraryPanelMixin` (`ui/librarypanel.py`)
+  from `ui/main.py` while keeping startup free of VTK/numpy imports.
+- **Large-board responsiveness.** Cached the schematic input signature to skip redundant
+  `build_schematic()` rebuilds on board-only edits, added adaptive 3D refresh debouncing
+  (150–450 ms), and coalesced ERC/DRC/LVS checks on very large boards with
+  `flush_pending_checks()` before save, analytics, guide refresh, and auto-wire.
 
 ### Fixed
 
@@ -47,6 +90,12 @@ closed without a bump.
   in one hole each brought a post down to it, the same post twice or a short one inside a
   tall one, and Inventor dropped the inner solid on import. A post another one in the same
   hole and face holds is no longer written.
+- **Problems bar clipping, theme refresh, and dialog polish.** Narrow windows now hide the
+  trailing board/side label in `ProblemsBar` cleanly on resize; Quick Fixes resolve from
+  leaf finding rows; Net Spotlight refreshes 3D on net change; 3D camera presets cancel
+  in-flight animations cleanly; live theme switching refreshes open Analytics, BOM, and
+  History dialogs; and *Recently Used* parts track board placements and render at the top
+  when no favorites exist.
 
 ## [0.30.0] - 2026-12-16
 
@@ -7128,7 +7177,8 @@ was introduced during 0.4.0 development, so they are accurate but were not writt
 release time. Their compare links point at commits rather than tags for the same reason;
 from v0.4.0 onwards every release is tagged.
 
-[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.30.0...HEAD
+[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/medinstech/perfboard-studio/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/medinstech/perfboard-studio/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/medinstech/perfboard-studio/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/medinstech/perfboard-studio/compare/v0.27.0...v0.28.0

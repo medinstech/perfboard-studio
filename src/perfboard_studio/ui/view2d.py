@@ -306,6 +306,10 @@ QWIDGETSIZE_MAX = (1 << 24) - 1
 
 # --------------------------------------------------------------------------- theme
 
+#: Opacity used when Net Spotlight dims non-highlighted items on screen.
+SPOTLIGHT_DIM_COPPER = 0.18
+SPOTLIGHT_DIM_PART = 0.30
+
 #: Around the board: the application's canvas, so it follows the theme. The board on it
 #: does not.
 BACKGROUND = QColor(theme.ACTIVE.canvas)
@@ -2941,6 +2945,8 @@ class ConductorItem(QGraphicsItem):
         self.stack = stack
         #: On the net selected in the Nets panel -- see BoardScene.set_highlighted_nets.
         self.net_lit = False
+        #: Dimmed by Net Spotlight while another net is highlighted.
+        self.spotlight_dim = False
         # Selectable, so a single bad route can be deleted instead of the whole autoroute
         # being undone or the entire board re-routed -- which were the only two options.
         self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
@@ -3031,6 +3037,11 @@ class ConductorItem(QGraphicsItem):
     def set_net_lit(self, lit: bool) -> None:
         if lit != self.net_lit:
             self.net_lit = lit
+            self.update()
+
+    def set_spotlight_dim(self, dim: bool) -> None:
+        if dim != self.spotlight_dim:
+            self.spotlight_dim = dim
             self.update()
 
     def shape(self) -> QPainterPath:
@@ -3170,7 +3181,21 @@ class ConductorItem(QGraphicsItem):
             and not on_paper
         ):
             painter.save()
-            painter.setOpacity(painter.opacity() * FAR_SIDE_OPACITY)
+            opacity = FAR_SIDE_OPACITY * (SPOTLIGHT_DIM_COPPER if self.spotlight_dim else 1.0)
+            painter.setOpacity(painter.opacity() * opacity)
+            try:
+                self._paint_conductor(painter)
+            finally:
+                painter.restore()
+            return
+        if (
+            self.spotlight_dim
+            and not self.isSelected()
+            and not self.net_lit
+            and not on_paper
+        ):
+            painter.save()
+            painter.setOpacity(painter.opacity() * SPOTLIGHT_DIM_COPPER)
             try:
                 self._paint_conductor(painter)
             finally:
@@ -5865,6 +5890,8 @@ class ComponentItem(QGraphicsItem):
         #: Dragged to where it cannot land (``BoardScene.report_drag``). Only ever true
         #: during a drag: a rebuild makes a fresh item.
         self.drag_blocked = False
+        #: Dimmed by Net Spotlight while another net is highlighted.
+        self.spotlight_dim = False
         # Locked components stay draggable on purpose: the bus (not the item flags) is
         # what refuses the move ("component-locked"), and that refusal has to be
         # reachable and its message surfaced, rather than the UI silently pre-empting
@@ -6304,7 +6331,23 @@ class ComponentItem(QGraphicsItem):
         self.update()
         super().hoverLeaveEvent(event)
 
+    def set_spotlight_dim(self, dim: bool) -> None:
+        if dim != self.spotlight_dim:
+            self.spotlight_dim = dim
+            self.update()
+
     def paint(self, painter: QPainter, option: Any, widget: Any = None) -> None:
+        dim_it = self.spotlight_dim and not self.isSelected() and not _on_paper(painter)
+        if dim_it:
+            painter.save()
+            painter.setOpacity(painter.opacity() * SPOTLIGHT_DIM_PART)
+        try:
+            self._paint_component_inner(painter, option, widget)
+        finally:
+            if dim_it:
+                painter.restore()
+
+    def _paint_component_inner(self, painter: QPainter, option: Any, widget: Any = None) -> None:
         placement = placement_for(self.fp, self.board.pitch)
         style = style_for(self.fp, self.comp.value)
         keyed = polarity_pin_offset(self.fp, self.board.pitch)
@@ -7175,6 +7218,8 @@ class BoardScene(QGraphicsScene):
         self.show_ratsnest = show_ratsnest
         self.show_rulers = show_rulers
         self.highlighted_nets: tuple[str, ...] = ()
+        #: Net Spotlight mode: dim non-highlighted copper and parts while a net is selected.
+        self.net_spotlight = False
         #: The conductors on the board, by id, so lighting a net touches only them.
         self.conductor_items: dict[str, ConductorItem] = {}
         #: Copper an Auto-wire just laid, fading in one conductor after another, by id --
@@ -7577,10 +7622,27 @@ class BoardScene(QGraphicsScene):
             self._rebuild_ratsnest()
             self._light_net_copper()
 
+    def set_net_spotlight(self, on: bool) -> None:
+        if on != self.net_spotlight:
+            self.net_spotlight = on
+            self._light_net_copper()
+
     def _light_net_copper(self) -> None:
         lit = self._conductors_on(self.highlighted_nets)
+        spot_active = self.net_spotlight and bool(self.highlighted_nets)
+        spot_refs: set[str] = set()
+        if spot_active:
+            wanted = set(self.highlighted_nets)
+            for net in self.document.nets:
+                if net.id in wanted:
+                    for node in net.nodes:
+                        spot_refs.add(node.component_ref)
         for conductor_id, item in self.conductor_items.items():
-            item.set_net_lit(conductor_id in lit)
+            in_lit = conductor_id in lit
+            item.set_net_lit(in_lit)
+            item.set_spotlight_dim(spot_active and not in_lit)
+        for comp_item in self.component_items.values():
+            comp_item.set_spotlight_dim(spot_active and comp_item.comp.ref not in spot_refs)
 
     def _conductors_on(self, net_ids: Sequence[str]) -> set[str]:
         """Every conductor electrically on one of these schematic nets.
@@ -7867,6 +7929,7 @@ class BoardScene(QGraphicsScene):
             self.component_items[comp.id] = item
             if comp.id in previously_selected:
                 item.setSelected(True)
+        self._light_net_copper()
         if self.show_off_board and self.side == "top":
             self._add_off_board_things(net_by_pin, colour_names)
 
@@ -10533,6 +10596,10 @@ class BoardView(QGraphicsView):
     #: menu bar about which of them are available.
     contextMenuRequested = Signal(QPoint)
 
+    #: Emitted with the current zoom percentage (relative to ``ZOOM_BASE_SCALE``).
+    zoomChanged = Signal(float)
+    ZOOM_BASE_SCALE = 6.0
+
     #: A part was dragged off the schematic and dropped on a hole. Carries the reference
     #: and the hole. The VIEW does not place it: which command that is depends on whether
     #: the part is in the design or already on the board, and that is the window's to know
@@ -10907,6 +10974,20 @@ class BoardView(QGraphicsView):
     def current_scale(self) -> float:
         return float(self.transform().m11())
 
+    def zoom_percent(self) -> float:
+        return (self.current_scale() / self.ZOOM_BASE_SCALE) * 100.0
+
+    def set_zoom_percent(self, pct: float) -> None:
+        current = self.current_scale()
+        if current <= 0:
+            return
+        target = min(MAX_SCALE, max(MIN_SCALE, self.ZOOM_BASE_SCALE * (pct / 100.0)))
+        factor = target / current
+        if abs(factor - 1.0) > 1e-4:
+            self._navigated()
+            self.scale(factor, factor)
+            self.zoomChanged.emit(self.zoom_percent())
+
     def _clamped_factor(self, factor: float) -> float:
         """The part of a zoom step that stays inside [MIN_SCALE, MAX_SCALE].
 
@@ -10937,6 +11018,7 @@ class BoardView(QGraphicsView):
             factor = self._clamped_factor(1.15**intent.zoom_steps)
             if factor != 1.0:
                 self.scale(factor, factor)
+                self.zoomChanged.emit(self.zoom_percent())
         elif intent.pan_x or intent.pan_y:
             self._pan_by(intent.pan_x, intent.pan_y)
         event.accept()
@@ -10967,6 +11049,7 @@ class BoardView(QGraphicsView):
             factor = self._clamped_factor(1.0 + event.value())
             if factor != 1.0:
                 self.scale(factor, factor)
+                self.zoomChanged.emit(self.zoom_percent())
             self._refresh_hover()
             event.accept()
             return True
@@ -10996,6 +11079,7 @@ class BoardView(QGraphicsView):
         self._camera.fly_to(
             target_center, target_scale, duration_ms=140, on_done=self._refresh_hover
         )
+        self.zoomChanged.emit((target_scale / self.ZOOM_BASE_SCALE) * 100.0)
 
     #: Widgets laid over the view's edges -- the tool rail at the left, the view bar at the
     #: bottom right (``FloatingBar``) -- that a fit leaves room for (``fit_board``).
@@ -11019,6 +11103,7 @@ class BoardView(QGraphicsView):
             self.fitInView(rect, Qt.AspectRatioMode.KeepAspectRatio)
             self._clamp_scale()
             self._fitted = True
+            self.zoomChanged.emit(self.zoom_percent())
             return
         scale = min((room.width() - 4) / rect.width(), (room.height() - 4) / rect.height())
         scale = min(MAX_SCALE, max(MIN_SCALE, scale))
@@ -11029,8 +11114,10 @@ class BoardView(QGraphicsView):
             def _landed() -> None:
                 self._fitted = True
                 self._refresh_hover()
+                self.zoomChanged.emit(self.zoom_percent())
 
             self._camera.fly_to(rect.center(), scale, duration_ms=260, on_done=_landed)
+            self.zoomChanged.emit((scale / self.ZOOM_BASE_SCALE) * 100.0)
             return
         self._camera.cancel()
         self.resetTransform()
@@ -11038,6 +11125,7 @@ class BoardView(QGraphicsView):
         self.centerOn(rect.center())
         self._clamp_scale()
         self._fitted = True
+        self.zoomChanged.emit(self.zoom_percent())
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         """Fit the board again if it was fitted and nobody has moved it since.

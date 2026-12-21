@@ -470,6 +470,13 @@ CHINESE: dict[str, str] = {
     "{title} user guide": "{title} 用户指南",
     "{title} board file": "{title} 电路板文件",
     "Read from: {documents}": "来源：{documents}",
+    "Search steps, parts, holes…": "搜索步骤、元件、孔位…",
+    "Remaining only": "仅显示未完成",
+    "Show all": "显示全部",
+    "Theme: Auto": "主题：自动",
+    "Theme: Dark": "主题：深色",
+    "Theme: Light": "主题：浅色",
+    "No matching steps.": "没有匹配的步骤。",
 }
 
 __all__ = ['CHINESE']

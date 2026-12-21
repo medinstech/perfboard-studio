@@ -1,0 +1,553 @@
+"""Reusable circuit blocks (snippets): built-in subcircuits and user-saved templates.
+
+Pure and deterministic: built-in snippets derive their pinouts and footprints directly from
+``catalog.py`` and ``footprints.py``, so inserting one places ordinary ``SchematicPart``s
+and ``Net``s — nothing in a saved ``.perf`` file ever refers back to this module.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Literal, cast
+
+from .catalog import catalog_part, free_reference
+from .commands import (
+    AddNetPayload,
+    AddPartPayload,
+    ConnectPinsPayload,
+    InsertSnippetPayload,
+)
+from .model import (
+    NetClass,
+    NetNode,
+    PartSymbol,
+    PerfDocument,
+    PinNames,
+    PinRoles,
+    Point2,
+    Rotation,
+)
+from .system import circuit_parts, references_in_use
+
+SnippetCategory = Literal["power", "driver", "timing", "interface", "input", "indicator", "custom"]
+
+SNIPPET_CATEGORY_ORDER: tuple[SnippetCategory, ...] = (
+    "power",
+    "driver",
+    "timing",
+    "interface",
+    "input",
+    "indicator",
+    "custom",
+)
+
+
+_ORIGIN = Point2(0.0, 0.0)
+
+
+@dataclass(frozen=True, slots=True)
+class SnippetPart:
+    """One part inside a circuit block, with a local reference such as ``U1`` or ``R1``."""
+
+    local_ref: str
+    footprint_id: str
+    value: str
+    pin_names: PinNames = ()
+    pin_roles: PinRoles = ()
+    symbol: PartSymbol | None = None
+    sheet_offset: Point2 = _ORIGIN
+    rotation: Rotation = 0
+
+
+@dataclass(frozen=True, slots=True)
+class SnippetNet:
+    """One net inside a circuit block.
+
+    When ``merge_by_name`` is True (power/ground rails and shared buses like ``SDA``/``SCL``),
+    inserting the snippet merges these pins into an existing net of the same name
+    (case-insensitive) if one is already present in the document.
+    """
+
+    name: str
+    net_class: NetClass
+    nodes: tuple[tuple[str, str], ...]
+    current_a: float | None = None
+    voltage_v: float | None = None
+    merge_by_name: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class CircuitSnippet:
+    id: str
+    name: str
+    category: str
+    summary: str
+    parts: tuple[SnippetPart, ...]
+    nets: tuple[SnippetNet, ...]
+    user: bool = False
+    tags: tuple[str, ...] = ()
+
+
+_REF_PREFIX = re.compile(r"^([A-Za-z]+)")
+
+
+def _ref_prefix(ref: str) -> str:
+    match = _REF_PREFIX.match(ref.strip())
+    return match.group(1).upper() if match else "U"
+
+
+def _cat_part(
+    local_ref: str,
+    catalog_id: str,
+    *,
+    value: str | None = None,
+    offset: Point2 = _ORIGIN,
+) -> SnippetPart:
+    part = catalog_part(catalog_id)
+    if part is None:
+        raise KeyError(f"Unknown catalog part for snippet: {catalog_id}")
+    return SnippetPart(
+        local_ref=local_ref,
+        footprint_id=part.footprint_id,
+        value=value if value is not None else part.placed_value,
+        pin_names=part.pin_names,
+        pin_roles=part.pin_roles,
+        symbol=part.symbol,
+        sheet_offset=offset,
+    )
+
+
+def _passive(
+    local_ref: str,
+    footprint_id: str,
+    value: str,
+    *,
+    pin_names: PinNames = (),
+    symbol: PartSymbol | None = None,
+    offset: Point2 = _ORIGIN,
+) -> SnippetPart:
+    return SnippetPart(
+        local_ref=local_ref,
+        footprint_id=footprint_id,
+        value=value,
+        pin_names=pin_names,
+        symbol=symbol,
+        sheet_offset=offset,
+    )
+
+
+def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
+    return (
+        CircuitSnippet(
+            id="reg-7805",
+            name="7805 5V Linear Regulator",
+            category="power",
+            summary="Fixed +5V regulated supply with input/output bulk and 100nF bypass capacitors.",
+            tags=("5v", "regulator", "linear", "power"),
+            parts=(
+                _cat_part("U1", "7805"),
+                _passive("C1", "c-elec-d6.3-p2", "100uF", pin_names=(("1", "+"), ("2", "-"))),
+                _passive("C2", "c-disc-p2", "100nF"),
+                _passive("C3", "c-elec-d6.3-p2", "10uF", pin_names=(("1", "+"), ("2", "-"))),
+            ),
+            nets=(
+                SnippetNet("VIN", "power", (("U1", "1"), ("C1", "1")), merge_by_name=True),
+                SnippetNet("+5V", "power", (("U1", "3"), ("C2", "1"), ("C3", "1")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("U1", "2"), ("C1", "2"), ("C2", "2"), ("C3", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="reg-lm317",
+            name="LM317 Adjustable Regulator",
+            category="power",
+            summary="Adjustable linear regulator with 240Ω reference resistor and 10kΩ trim potentiometer.",
+            tags=("adjustable", "regulator", "linear", "power"),
+            parts=(
+                _cat_part("U1", "lm317t"),
+                _passive("R1", "r-axial-4", "240"),
+                _passive("RV1", "pot-3", "10k"),
+                _passive("C1", "c-disc-p2", "100nF"),
+                _passive("C2", "c-elec-d6.3-p2", "10uF", pin_names=(("1", "+"), ("2", "-"))),
+            ),
+            nets=(
+                SnippetNet("VIN", "power", (("U1", "3"), ("C1", "1")), merge_by_name=True),
+                SnippetNet("VOUT", "power", (("U1", "2"), ("R1", "1"), ("C2", "1")), merge_by_name=True),
+                SnippetNet("ADJ", "signal", (("U1", "1"), ("R1", "2"), ("RV1", "1"), ("RV1", "2"))),
+                SnippetNet("GND", "ground", (("RV1", "3"), ("C1", "2"), ("C2", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="rev-polarity-pfet",
+            name="P-MOSFET Reverse-Polarity Protection",
+            category="power",
+            summary="Low-drop high-side reverse-polarity switch using an IRF9540N (drain=VIN, source=VPROT).",
+            tags=("mosfet", "protection", "reverse-polarity", "power"),
+            parts=(
+                _cat_part("Q1", "irf9540n"),
+                _passive("R1", "r-axial-4", "100k"),
+            ),
+            nets=(
+                SnippetNet("VIN", "power", (("Q1", "2"),), merge_by_name=True),
+                SnippetNet("VPROT", "power", (("Q1", "3"),), merge_by_name=True),
+                SnippetNet("GATE", "signal", (("Q1", "1"), ("R1", "1"))),
+                SnippetNet("GND", "ground", (("R1", "2"),), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="npn-relay-driver",
+            name="NPN Relay Driver (BC547 + 1N4148)",
+            category="driver",
+            summary="Low-side NPN transistor driving an SPDT relay coil with base resistor and flyback diode.",
+            tags=("npn", "relay", "flyback", "driver"),
+            parts=(
+                _cat_part("Q1", "bc547"),
+                _passive("R1", "r-axial-4", "1k"),
+                _passive("R2", "r-axial-4", "10k"),
+                _cat_part("D1", "1n4148"),
+                _passive("K1", "relay-spdt", "5V Relay"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("K1", "1"), ("D1", "1")), merge_by_name=True),
+                SnippetNet("COIL_LOW", "signal", (("K1", "2"), ("D1", "2"), ("Q1", "1"))),
+                SnippetNet("BASE", "signal", (("Q1", "2"), ("R1", "2"), ("R2", "1"))),
+                SnippetNet("TRIG", "signal", (("R1", "1"),)),
+                SnippetNet("GND", "ground", (("Q1", "3"), ("R2", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="mosfet-lowside",
+            name="Logic N-MOSFET Low-Side Load Driver",
+            category="driver",
+            summary="Logic-level IRLZ44N load switch with 100Ω gate resistor, 10kΩ pulldown, and 1N4007 flyback.",
+            tags=("mosfet", "low-side", "load", "driver"),
+            parts=(
+                _cat_part("Q1", "irlz44n"),
+                _passive("R1", "r-axial-4", "100"),
+                _passive("R2", "r-axial-4", "10k"),
+                _cat_part("D1", "1n4007"),
+            ),
+            nets=(
+                SnippetNet("+12V", "power", (("D1", "1"),), merge_by_name=True),
+                SnippetNet("LOAD_LOW", "signal", (("Q1", "2"), ("D1", "2"))),
+                SnippetNet("GATE", "signal", (("Q1", "1"), ("R1", "2"), ("R2", "1"))),
+                SnippetNet("CTRL", "signal", (("R1", "1"),)),
+                SnippetNet("GND", "ground", (("Q1", "3"), ("R2", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="ne555-astable",
+            name="NE555 Astable Oscillator",
+            category="timing",
+            summary="Classic 555 square-wave timer with timing resistors, 10uF timing cap, and 10nF control bypass.",
+            tags=("555", "timer", "oscillator", "pwm"),
+            parts=(
+                _cat_part("U1", "ne555"),
+                _passive("R1", "r-axial-4", "1k"),
+                _passive("R2", "r-axial-4", "10k"),
+                _passive("C1", "c-elec-d5-p2", "10uF", pin_names=(("1", "+"), ("2", "-"))),
+                _passive("C2", "c-disc-p2", "10nF"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("U1", "8"), ("U1", "4"), ("R1", "1")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("U1", "1"), ("C1", "2"), ("C2", "2")), merge_by_name=True),
+                SnippetNet("DIS", "signal", (("U1", "7"), ("R1", "2"), ("R2", "1"))),
+                SnippetNet("THR", "signal", (("U1", "6"), ("U1", "2"), ("R2", "2"), ("C1", "1"))),
+                SnippetNet("CTRL", "signal", (("U1", "5"), ("C2", "1"))),
+                SnippetNet("OUT", "signal", (("U1", "3"),)),
+            ),
+        ),
+        CircuitSnippet(
+            id="i2c-pullups",
+            name="I2C Bus Pull-Up Resistors (4.7k)",
+            category="interface",
+            summary="Dual 4.7kΩ pull-up resistors for SDA and SCL to +3V3.",
+            tags=("i2c", "sda", "scl", "pull-up"),
+            parts=(
+                _passive("R1", "r-axial-4", "4k7"),
+                _passive("R2", "r-axial-4", "4k7"),
+            ),
+            nets=(
+                SnippetNet("+3V3", "power", (("R1", "1"), ("R2", "1")), merge_by_name=True),
+                SnippetNet("SDA", "signal", (("R1", "2"),), merge_by_name=True),
+                SnippetNet("SCL", "signal", (("R2", "2"),), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="debounced-button",
+            name="RC Debounced Push Button",
+            category="input",
+            summary="6×6mm tactile button with 10kΩ pull-up, 1kΩ series resistor, and 100nF debounce capacitor.",
+            tags=("button", "debounce", "rc", "input"),
+            parts=(
+                _cat_part("SW1", "tact-6x6"),
+                _passive("R1", "r-axial-4", "10k"),
+                _passive("R2", "r-axial-4", "1k"),
+                _passive("C1", "c-disc-p2", "100nF"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("R1", "1"),), merge_by_name=True),
+                SnippetNet("SW_RAW", "signal", (("SW1", "1"), ("R1", "2"), ("R2", "1"))),
+                SnippetNet("BTN_OUT", "signal", (("R2", "2"), ("C1", "1"))),
+                SnippetNet("GND", "ground", (("SW1", "2"), ("C1", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="led-indicator",
+            name="LED Power Indicator (5mm + 330Ω)",
+            category="indicator",
+            summary="5mm LED with 330Ω current-limiting resistor between +5V and GND.",
+            tags=("led", "indicator", "5v"),
+            parts=(
+                _passive("R1", "r-axial-4", "330"),
+                _cat_part("D1", "led-5mm", value="Red LED"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("R1", "1"),), merge_by_name=True),
+                SnippetNet("LED_A", "signal", (("R1", "2"), ("D1", "1"))),
+                SnippetNet("GND", "ground", (("D1", "2"),), merge_by_name=True),
+            ),
+        ),
+    )
+
+
+BUILTIN_SNIPPETS: tuple[CircuitSnippet, ...] = _build_builtin_snippets()
+
+
+# ---------------------------------------------------------------------------
+# Serialization (for user-saved snippets in QSettings)
+# ---------------------------------------------------------------------------
+
+
+def snippet_to_json(snippet: CircuitSnippet) -> str:
+    payload = {
+        "id": snippet.id,
+        "name": snippet.name,
+        "category": snippet.category,
+        "summary": snippet.summary,
+        "user": snippet.user,
+        "tags": list(snippet.tags),
+        "parts": [
+            {
+                "local_ref": p.local_ref,
+                "footprint_id": p.footprint_id,
+                "value": p.value,
+                "pin_names": [[k, v] for k, v in p.pin_names],
+                "pin_roles": [[k, v] for k, v in p.pin_roles],
+                "symbol": p.symbol,
+                "sheet_offset": [p.sheet_offset.x, p.sheet_offset.y],
+                "rotation": p.rotation,
+            }
+            for p in snippet.parts
+        ],
+        "nets": [
+            {
+                "name": n.name,
+                "net_class": n.net_class,
+                "nodes": [[r, p] for r, p in n.nodes],
+                "current_a": n.current_a,
+                "voltage_v": n.voltage_v,
+                "merge_by_name": n.merge_by_name,
+            }
+            for n in snippet.nets
+        ],
+    }
+    return json.dumps(payload, ensure_ascii=False)
+
+
+def snippet_from_json(text: str) -> CircuitSnippet:
+    raw = json.loads(text)
+    if not isinstance(raw, dict):
+        raise ValueError("Snippet JSON must be an object")
+    parts: list[SnippetPart] = []
+    for p in raw.get("parts", []):
+        off = p.get("sheet_offset", [0.0, 0.0])
+        rot = int(p.get("rotation", 0))
+        rotation: Rotation = cast(Rotation, rot if rot in (0, 90, 180, 270) else 0)
+        pin_names = tuple((str(pair[0]), str(pair[1])) for pair in p.get("pin_names", []))
+        pin_roles = tuple((str(pair[0]), pair[1]) for pair in p.get("pin_roles", []))
+        parts.append(
+            SnippetPart(
+                local_ref=str(p["local_ref"]),
+                footprint_id=str(p["footprint_id"]),
+                value=str(p.get("value", "")),
+                pin_names=pin_names,
+                pin_roles=pin_roles,
+                symbol=p.get("symbol"),
+                sheet_offset=Point2(float(off[0]), float(off[1])),
+                rotation=rotation,
+            )
+        )
+    nets: list[SnippetNet] = []
+    for n in raw.get("nets", []):
+        nodes = tuple((str(pair[0]), str(pair[1])) for pair in n.get("nodes", []))
+        net_class = n.get("net_class", "signal")
+        if net_class not in ("signal", "ground", "power"):
+            net_class = "signal"
+        nets.append(
+            SnippetNet(
+                name=str(n["name"]),
+                net_class=cast(NetClass, net_class),
+                nodes=nodes,
+                current_a=float(n["current_a"]) if n.get("current_a") is not None else None,
+                voltage_v=float(n["voltage_v"]) if n.get("voltage_v") is not None else None,
+                merge_by_name=bool(n.get("merge_by_name", False)),
+            )
+        )
+    return CircuitSnippet(
+        id=str(raw["id"]),
+        name=str(raw["name"]),
+        category=str(raw.get("category", "custom")),
+        summary=str(raw.get("summary", "")),
+        parts=tuple(parts),
+        nets=tuple(nets),
+        user=bool(raw.get("user", True)),
+        tags=tuple(str(tag).strip() for tag in raw.get("tags", ()) if str(tag).strip()),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Extraction & Insertion Planning
+# ---------------------------------------------------------------------------
+
+
+def extract_snippet(
+    doc: PerfDocument,
+    refs: Sequence[str],
+    *,
+    name: str,
+    summary: str = "",
+    category: str = "custom",
+    tags: Sequence[str] = (),
+    snippet_id: str = "",
+) -> CircuitSnippet:
+    """Create a reusable :class:`CircuitSnippet` from selected references in ``doc``."""
+    wanted = set(refs)
+    chosen_parts: list[SnippetPart] = []
+    for item in circuit_parts(doc):
+        if item.ref not in wanted:
+            continue
+        chosen_parts.append(
+            SnippetPart(
+                local_ref=item.ref,
+                footprint_id=item.footprint_id,
+                value=item.value,
+                pin_names=item.pin_names,
+                pin_roles=item.pin_roles,
+                symbol=item.symbol,
+            )
+        )
+    chosen_parts.sort(key=lambda p: p.local_ref)
+    kept_refs = {p.local_ref for p in chosen_parts}
+
+    chosen_nets: list[SnippetNet] = []
+    for net in doc.nets:
+        inside = tuple((n.component_ref, n.pin) for n in net.nodes if n.component_ref in kept_refs)
+        if not inside:
+            continue
+        is_rail = net.net_class in ("ground", "power")
+        if len(inside) >= 2 or is_rail:
+            chosen_nets.append(
+                SnippetNet(
+                    name=net.name,
+                    net_class=net.net_class,
+                    nodes=inside,
+                    current_a=net.current_a,
+                    voltage_v=net.voltage_v,
+                    merge_by_name=is_rail,
+                )
+            )
+
+    slug = snippet_id or re.sub(r"[^a-z0-9]+", "-", name.strip().lower()).strip("-") or "block"
+    cleaned_tags = tuple(dict.fromkeys(tag.strip().lower() for tag in tags if tag.strip()))
+    return CircuitSnippet(
+        id=f"user-{slug}",
+        name=name.strip() or "Custom Block",
+        category=category,
+        summary=summary.strip(),
+        parts=tuple(chosen_parts),
+        nets=tuple(chosen_nets),
+        user=True,
+        tags=cleaned_tags,
+    )
+
+
+def _next_free_ref(used: set[str], prefix: str) -> str:
+    idx = 1
+    while f"{prefix}{idx}" in used:
+        idx += 1
+    chosen = f"{prefix}{idx}"
+    used.add(chosen)
+    return chosen
+
+
+def plan_insert_snippet(doc: PerfDocument, snippet: CircuitSnippet) -> InsertSnippetPayload:
+    """Assign collision-free references and net names and build one atomic command payload."""
+    used_refs = set(references_in_use(doc))
+    # Ensure deterministic reference allocation starting from free_reference for each prefix.
+    ref_map: dict[str, str] = {}
+    parts_payload: list[AddPartPayload] = []
+    for part in snippet.parts:
+        prefix = _ref_prefix(part.local_ref)
+        candidate = free_reference(doc, prefix)
+        if candidate in used_refs:
+            new_ref = _next_free_ref(used_refs, prefix)
+        else:
+            new_ref = candidate
+            used_refs.add(new_ref)
+        ref_map[part.local_ref] = new_ref
+        parts_payload.append(
+            AddPartPayload(
+                ref=new_ref,
+                footprint_id=part.footprint_id,
+                value=part.value,
+                pin_names=part.pin_names,
+                pin_roles=part.pin_roles,
+                symbol=part.symbol,
+            )
+        )
+
+    existing_by_name = {net.name.strip().casefold(): net for net in doc.nets}
+    used_net_names = set(existing_by_name.keys())
+    new_nets: list[AddNetPayload] = []
+    connect_existing: list[ConnectPinsPayload] = []
+
+    for snet in snippet.nets:
+        mapped_nodes = tuple(
+            NetNode(component_ref=ref_map[lref], pin=pin)
+            for lref, pin in snet.nodes
+            if lref in ref_map
+        )
+        if not mapped_nodes:
+            continue
+        key = snet.name.strip().casefold()
+        if snet.merge_by_name and key in existing_by_name:
+            target = existing_by_name[key]
+            connect_existing.append(ConnectPinsPayload(id=target.id, nodes=mapped_nodes))
+            continue
+
+        net_name = snet.name
+        if net_name.strip().casefold() in used_net_names:
+            suffix = 2
+            while f"{snet.name}_{suffix}".casefold() in used_net_names:
+                suffix += 1
+            net_name = f"{snet.name}_{suffix}"
+        used_net_names.add(net_name.casefold())
+        new_nets.append(
+            AddNetPayload(
+                name=net_name,
+                net_class=snet.net_class,
+                nodes=mapped_nodes,
+                current_a=snet.current_a,
+                voltage_v=snet.voltage_v,
+            )
+        )
+
+    return InsertSnippetPayload(
+        name=snippet.name,
+        parts=tuple(parts_payload),
+        new_nets=tuple(new_nets),
+        connect_existing=tuple(connect_existing),
+    )

@@ -1432,6 +1432,13 @@ TURKISH: dict[str, str] = {
     "{title} user guide": "{title} kullanım kılavuzu",
     "{title} board file": "{title} kart dosyası",
     "Read from: {documents}": "Kaynak: {documents}",
+    "Search steps, parts, holes…": "Adım, parça veya delik ara…",
+    "Remaining only": "Sadece kalanlar",
+    "Show all": "Tümünü göster",
+    "Theme: Auto": "Tema: Otomatik",
+    "Theme: Dark": "Tema: Koyu",
+    "Theme: Light": "Tema: Açık",
+    "No matching steps.": "Eşleşen adım bulunamadı.",
 }
 
 

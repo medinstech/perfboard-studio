@@ -297,12 +297,46 @@ _STYLE = """
   --warn: #f0b34a; --error: #ef6b6b; --trace: #d8a44a;
 }
 @media (prefers-color-scheme: light) {
-  :root {
+  :root:not([data-theme="dark"]) {
     --bg: #f6f7f9; --panel: #ffffff; --panel-2: #f0f2f5; --line: #d9dee6;
     --text: #1a1d23; --dim: #5d6673; --accent: #1667c8; --ok: #1d7a49;
     --warn: #8a5a00; --error: #b32020; --trace: #8a6100;
   }
 }
+:root[data-theme="light"] {
+  --bg: #f6f7f9; --panel: #ffffff; --panel-2: #f0f2f5; --line: #d9dee6;
+  --text: #1a1d23; --dim: #5d6673; --accent: #1667c8; --ok: #1d7a49;
+  --warn: #8a5a00; --error: #b32020; --trace: #8a6100;
+}
+:root[data-theme="dark"] {
+  --bg: #14161b; --panel: #1b1e25; --panel-2: #22262f; --line: #2e333d;
+  --text: #e7e9ee; --dim: #9aa3b2; --accent: #6fb3ff; --ok: #57c785;
+  --warn: #f0b34a; --error: #ef6b6b; --trace: #d8a44a;
+}
+.toolbar {
+  position: sticky; top: 0; z-index: 20;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: .6rem .75rem; margin: 1rem 0 1.2rem;
+  display: flex; flex-direction: column; gap: .5rem;
+}
+.toolbar-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.filter-input {
+  flex: 1; min-width: 12rem; font: inherit; color: var(--text);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+  padding: .3rem .65rem;
+}
+.toolbar button.active { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.phases-nav { display: flex; flex-wrap: wrap; gap: .35rem; }
+.phase-chip {
+  font-size: .8rem; text-decoration: none; color: var(--text);
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px;
+  padding: .15rem .55rem; white-space: nowrap;
+}
+.phase-chip:hover { border-color: var(--accent); color: var(--accent); }
+.phase-chip.done { opacity: .5; border-color: var(--ok); }
+.phase-chip .chip-count { color: var(--dim); margin-left: .25rem; font-variant-numeric: tabular-nums; }
+.is-hidden { display: none !important; }
+.empty-filter { color: var(--dim); font-style: italic; padding: 1rem 0; }
 * { box-sizing: border-box; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
@@ -369,7 +403,7 @@ button { font: inherit; color: var(--text); background: var(--panel-2);
     --text: #000; --dim: #444; --accent: #10305c; --ok: #14562f;
     --warn: #6b4300; --error: #8c1616; --trace: #6b4b00;
   }
-  .progress, input[type=checkbox] { display: none; }
+  .progress, .toolbar, .empty-filter, input[type=checkbox] { display: none; }
   body { background: #fff; color: #000; }
   .step, .check { break-inside: avoid; }
   .shot { break-inside: avoid; max-width: 20rem; }
@@ -395,11 +429,60 @@ button { font: inherit; color: var(--text); background: var(--panel-2);
 _SCRIPT = """
 (function () {
   var key = 'perfboard-studio-guide:' + document.body.dataset.doc;
+  var themeKey = 'perfboard-studio-guide:theme';
   var boxes = Array.prototype.slice.call(document.querySelectorAll('input[type=checkbox]'));
   var fill = document.querySelector('.bar > i');
   var count = document.querySelector('.count');
+  var search = document.querySelector('.filter-input');
+  var remBtn = document.querySelector('.remaining-btn');
+  var themeBtn = document.querySelector('.theme-btn');
+  var emptyMsg = document.querySelector('.empty-filter');
+  var phases = Array.prototype.slice.call(document.querySelectorAll('section.phase'));
+  var chips = Array.prototype.slice.call(document.querySelectorAll('.phase-chip'));
+  var remainingOnly = false;
+  var themes = ['auto', 'dark', 'light'];
+  var themeIdx = 0;
   var done = {};
   try { done = JSON.parse(localStorage.getItem(key) || '{}'); } catch (e) { done = {}; }
+  try {
+    var savedTheme = localStorage.getItem(themeKey);
+    var found = themes.indexOf(savedTheme);
+    if (found >= 0) themeIdx = found;
+  } catch (e) {}
+
+  function applyTheme() {
+    var mode = themes[themeIdx];
+    if (mode === 'auto') {
+      document.documentElement.removeAttribute('data-theme');
+    } else {
+      document.documentElement.setAttribute('data-theme', mode);
+    }
+    if (themeBtn) {
+      themeBtn.textContent = themeBtn.dataset['theme' + mode.charAt(0).toUpperCase() + mode.slice(1)] || mode;
+    }
+  }
+
+  function applyFilters() {
+    var q = search ? search.value.trim().toLowerCase() : '';
+    var shownCards = 0;
+    phases.forEach(function (phase) {
+      var cards = Array.prototype.slice.call(phase.querySelectorAll('.step, .check'));
+      if (!cards.length) return;
+      var visibleInPhase = 0;
+      cards.forEach(function (card) {
+        var box = card.querySelector('input[type=checkbox]');
+        var isDone = !!(box && box.checked);
+        var matchText = !q || card.textContent.toLowerCase().indexOf(q) >= 0;
+        var show = matchText && (!remainingOnly || !isDone);
+        card.classList.toggle('is-hidden', !show);
+        if (show) { visibleInPhase++; shownCards++; }
+      });
+      phase.classList.toggle('is-hidden', (q || remainingOnly) && visibleInPhase === 0);
+    });
+    if (emptyMsg) {
+      emptyMsg.classList.toggle('is-hidden', shownCards > 0 || (!q && !remainingOnly));
+    }
+  }
 
   function paint() {
     var n = 0;
@@ -409,6 +492,16 @@ _SCRIPT = """
     });
     if (fill) fill.style.width = (boxes.length ? (n / boxes.length) * 100 : 0) + '%';
     if (count) count.textContent = n + '__OF__' + boxes.length + '__DONE__';
+    chips.forEach(function (chip) {
+      var target = document.getElementById(chip.dataset.phase);
+      if (!target) return;
+      var cBoxes = Array.prototype.slice.call(target.querySelectorAll('input[type=checkbox]'));
+      var cDone = cBoxes.filter(function (b) { return b.checked; }).length;
+      var badge = chip.querySelector('.chip-count');
+      if (badge) badge.textContent = cDone + '/' + cBoxes.length;
+      chip.classList.toggle('done', cBoxes.length > 0 && cDone === cBoxes.length);
+    });
+    applyFilters();
   }
 
   boxes.forEach(function (box) {
@@ -420,6 +513,19 @@ _SCRIPT = """
     });
   });
 
+  if (search) search.addEventListener('input', applyFilters);
+  if (remBtn) remBtn.addEventListener('click', function () {
+    remainingOnly = !remainingOnly;
+    remBtn.classList.toggle('active', remainingOnly);
+    remBtn.textContent = remainingOnly ? remBtn.dataset.all : remBtn.dataset.remaining;
+    applyFilters();
+  });
+  if (themeBtn) themeBtn.addEventListener('click', function () {
+    themeIdx = (themeIdx + 1) % themes.length;
+    try { localStorage.setItem(themeKey, themes[themeIdx]); } catch (e) {}
+    applyTheme();
+  });
+
   var reset = document.querySelector('.reset');
   if (reset) reset.addEventListener('click', function () {
     done = {};
@@ -428,6 +534,7 @@ _SCRIPT = """
     paint();
   });
 
+  applyTheme();
   paint();
 })();
 """
@@ -514,6 +621,40 @@ def guide_to_html(guide: Guide, step_images: Mapping[str, bytes] | None = None) 
             f"{escape(warning.message)}</div>"
         )
 
+    phase_chips: list[str] = [
+        f'<a class="phase-chip" href="#phase-0" data-phase="phase-0">'
+        f'{escape(say("Phase {number}", number=0))} <span class="chip-count"></span></a>'
+    ]
+    for phase in guide.phases:
+        if phase.is_empty or phase.number == 0:
+            continue
+        pid = f"phase-{phase.number}"
+        phase_chips.append(
+            f'<a class="phase-chip" href="#{pid}" data-phase="{pid}">'
+            f'{escape(say("Phase {number}", number=phase.number))} <span class="chip-count"></span></a>'
+        )
+    if guide.harness:
+        phase_chips.append(
+            f'<a class="phase-chip" href="#phase-harness" data-phase="phase-harness">'
+            f'{escape(say("Harness"))} <span class="chip-count"></span></a>'
+        )
+
+    parts.append(
+        '<div class="toolbar">'
+        '<div class="toolbar-row">'
+        f'<input class="filter-input" type="search" placeholder="{escape(say("Search steps, parts, holes…"))}">'
+        f'<button class="remaining-btn" type="button" data-remaining="{escape(say("Remaining only"))}" '
+        f'data-all="{escape(say("Show all"))}">{escape(say("Remaining only"))}</button>'
+        f'<button class="theme-btn" type="button" '
+        f'data-theme-auto="{escape(say("Theme: Auto"))}" '
+        f'data-theme-dark="{escape(say("Theme: Dark"))}" '
+        f'data-theme-light="{escape(say("Theme: Light"))}">{escape(say("Theme: Auto"))}</button>'
+        '</div>'
+        f'<nav class="phases-nav">{"".join(phase_chips)}</nav>'
+        '</div>'
+        f'<p class="empty-filter is-hidden">{escape(say("No matching steps."))}</p>'
+    )
+
     parts.append(_html_preparation(guide, say))
 
     images = step_images or {}
@@ -522,7 +663,7 @@ def guide_to_html(guide: Guide, step_images: Mapping[str, bytes] | None = None) 
         if phase.is_empty or phase.number == 0:
             continue
         parts.append(
-            '<section class="phase"><h2><span class="phase-num">'
+            f'<section class="phase" id="phase-{phase.number}"><h2><span class="phase-num">'
             + say("Phase {number}", number=phase.number)
             + f"</span> — {escape(phase.title)}</h2>"
             f'<p class="sub">{escape(phase.summary)}</p>'
@@ -539,7 +680,7 @@ def guide_to_html(guide: Guide, step_images: Mapping[str, bytes] | None = None) 
 
     if guide.harness:
         parts.append(
-            '<section class="phase"><h2>'
+            '<section class="phase" id="phase-harness"><h2>'
             + escape(say("Harness"))
             + f'</h2><p class="sub">{escape(say("Fitted once every board is built: a cable joins connectors that are already soldered, and is checked end to end before anything is powered."))}</p>'
         )
@@ -612,7 +753,7 @@ def _html_preparation(guide: Guide, say: Phrasebook) -> str:
         _html_check(check, f"p0-{n}", say, board=guide.board) for n, check in enumerate(phase.checkpoints)
     )
     return (
-        '<section class="phase"><h2><span class="phase-num">'
+        '<section class="phase" id="phase-0"><h2><span class="phase-num">'
         + say("Phase {number}", number=0)
         + f"</span> — {escape(phase.title)}</h2>"
         f'<p class="sub">{escape(phase.summary)}</p>'

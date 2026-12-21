@@ -70,7 +70,6 @@ from PySide6.QtCore import (
     QTranslator,
     QUrl,
     QVariantAnimation,
-    qVersion,
 )
 from PySide6.QtGui import (
     QAction,
@@ -83,7 +82,6 @@ from PySide6.QtGui import (
     QKeySequence,
     QPixmap,
     QResizeEvent,
-    QShortcut,
     QShowEvent,
 )
 from PySide6.QtWidgets import (
@@ -113,7 +111,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
-    QSlider,
     QSpinBox,
     QStackedWidget,
     QStatusBar,
@@ -135,13 +132,10 @@ from perfboard_studio.autoroute import (
     AutoroutePlan,
     BestAutoroute,
     FaceNote,
-    ReroutePlan,
     UnroutedLink,
     describe_best,
     describe_reroute,
-    face_notes,
     holes_to_avoid,
-    nets_off_their_face,
     plan_autoroute,
     plan_best_autoroute,
     plan_reroute,
@@ -170,15 +164,10 @@ from perfboard_studio.breadboard import (
 )
 from perfboard_studio.breadroute import plan_joined_board, plan_joined_reroute
 from perfboard_studio.catalog import (
-    CATALOG,
-    CATEGORY_ORDER,
     CatalogPart,
     catalog_part,
     free_reference,
     names_part,
-    not_offered,
-    package_search_rank,
-    part_rank,
     typed_value,
 )
 from perfboard_studio.command import CommandContext, CommandError, DispatchResult, HistoryEntry
@@ -256,15 +245,14 @@ from perfboard_studio.commands import (
     rename_net_payload,
     turned_together,
 )
-from perfboard_studio.connectivity import FootprintLookup, extract_physical_nets
+from perfboard_studio.connectivity import FootprintLookup
 from perfboard_studio.drc import (
     BREADBOARD_CONDUCTOR_KINDS,
     DEFAULT_DRC_OPTIONS,
     DrcViolation,
     run_drc,
 )
-from perfboard_studio.erc import SEVERITY as ERC_SEVERITY
-from perfboard_studio.erc import VALUE_ARCHETYPES, ErcFinding, run_erc
+from perfboard_studio.erc import ErcFinding, run_erc
 from perfboard_studio.footprints import (
     MODULE_SEAT_SOCKETED_MM,
     MODULE_SEAT_SOLDERED_MM,
@@ -294,7 +282,6 @@ from perfboard_studio.geometry import (
     format_hole,
     hole_key,
     hole_span_mm,
-    is_inside_board,
     legend_label,
     path_length_mm,
     pin_hole,
@@ -303,12 +290,10 @@ from perfboard_studio.geometry import (
 from perfboard_studio.gerber_export import export_gerber_package
 from perfboard_studio.guide import (
     Checkpoint,
-    ConductorStep,
     Guide,
     GuideOptions,
     GuideStep,
     PartStep,
-    all_steps,
     build_guide,
     conductor_word,
     document_at_step,
@@ -318,8 +303,7 @@ from perfboard_studio.guide import (
 )
 from perfboard_studio.guide import describe as describe_guide
 from perfboard_studio.guide_export import bom_to_csv, cut_list_to_csv, guide_to_html, guide_to_json
-from perfboard_studio.harness import build_harness
-from perfboard_studio.lvs import LvsIssue, LvsResult, run_lvs, stale_conductor_ids
+from perfboard_studio.lvs import LvsResult, run_lvs, stale_conductor_ids
 from perfboard_studio.model import (
     UNTITLED_NAME,
     VALID_ROTATIONS,
@@ -369,7 +353,8 @@ from perfboard_studio.parsers.kicad_parts import (  # noqa: F401 - guess_footpri
     plan_import,
     plan_refresh,
 )
-from perfboard_studio.phrasebook import GuideLanguage, guide_language, phrasebook
+from perfboard_studio.parsers.kicad_sch import parse_kicad_schematic
+from perfboard_studio.phrasebook import GuideLanguage, phrasebook
 from perfboard_studio.pinout import PinoutCard
 from perfboard_studio.placer import (
     BoardSuggestion,
@@ -418,6 +403,11 @@ from perfboard_studio.schematic import (
     wires_as_drawn,
 )
 from perfboard_studio.schematic_export import PAPER, SheetPageSize, TitleBlock, drawing_to_svg
+from perfboard_studio.snippets import (
+    CircuitSnippet,
+    extract_snippet,
+    plan_insert_snippet,
+)
 from perfboard_studio.stripboard import board_joins_holes, is_stripboard
 from perfboard_studio.striproute import StripboardPlan
 from perfboard_studio.striproute import describe_plan as describe_strip_plan
@@ -471,13 +461,15 @@ from .cabledialog import CableDialog
 from .canvastools import FloatingBar, TwoWaySwitch
 from .clipboard import block_from_json, block_to_json, paste_payload, paste_position
 from .drawcheck import DrawCheck, DrawProblem
+from .drcpanel import DrcPanelMixin
 from .emptystate import EmptyOverlay, EmptyState
-from .engine_text import finding_text, names_in, net_class_word, say, say_finding
+from .engine_text import net_class_word, say, say_finding
 from .export_image import export_png
 from .export_pdf import export_pdf
 from .export_schematic import SchematicRenderError, svg_to_pdf, svg_to_png
 from .export_step import export_step
 from .header import HeaderBar, QuickAction
+from .historydialog import HistoryDialog
 from .home import WALKTHROUGH, Home, HomeExample, LastBoard, UpdateStatus
 from .i18n import counted, hole_grid, set_language, t
 from .i18n import language as current_language
@@ -489,6 +481,16 @@ from .inspector import (
     InspectorHooks,
     StepNote,
     WiringPrefs,
+)
+from .kicadimportdialog import KicadImportDialog
+from .librarypanel import (
+    PINS_ALIGNMENT,
+    LibraryPanelMixin,
+    _load_str_list,
+    _save_str_list,
+    catalog_leaf,
+    count_group,
+    populate_part_tree,
 )
 from .numberbox import NumberBox
 from .palette import ALSO as PALETTE_ALSO
@@ -508,7 +510,7 @@ from .pinoutview import (
 )
 from .plannercard import PlannerCard
 from .problems import BAR_HEIGHT as PROBLEMS_BAR_HEIGHT
-from .problems import ProblemsBar, advice, finding_tip, findings_tip
+from .problems import ProblemsBar, advice, findings_tip
 from .project import write_project
 from .properties import PANEL_WIDTH as PROPERTIES_WIDTH
 from .properties import PropertiesPanel
@@ -525,6 +527,12 @@ from .settings import Toggle as SettingToggle
 from .settings import plain as plain_text
 from .settings import section as menu_section
 from .sheet_clipboard import sheet_block_from_json, sheet_block_to_json
+from .snippetsdialog import (
+    SaveSnippetDialog,
+    SnippetsDialog,
+    load_user_snippets,
+    store_user_snippets,
+)
 from .systemview import SystemView
 from .toast import ToastCard, ToastHost, ToastKind
 from .tour import Spotlight, Tour
@@ -540,6 +548,7 @@ from .view2d import (
     picture_beside_the_pointer,
     print_scene,
 )
+from .viewport3d import Viewport3DMixin
 from .viewsch import WIRE_DELETE, SchematicView, SheetTool
 from .wiringreview import WiringNote, vias_said, wiring_notes, wiring_summary
 from .workflow import (
@@ -1313,177 +1322,6 @@ def _source_said(source: str) -> str:
     return source
 
 
-#: Where a part tree's pin count sits: right, under its heading, beside the name's room.
-PINS_ALIGNMENT = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-
-
-def populate_part_tree(tree: QTreeWidget, text: str, custom: dict[str, Footprint]) -> None:
-    """Fill a two-column part tree: this board's own parts, the catalog, then the packages.
-
-    ONE TREE, TWO PLACES. The Parts panel and the Add a Part dialog ask the same question --
-    which part is this -- and the dialog used to answer it with a flat list of the sixty-one
-    PACKAGES, a crystal first and "Y1" in the reference box, while the panel beside it had
-    the catalog: NE555, BC547, 7805, each with its pinout. A part added from the dialog was
-    therefore a numbered box on the sheet however well known it was.
-
-    Every leaf carries its footprint in ``ROLE_FOOTPRINT_ID``, and a catalog part its id in
-    ``ROLE_CATALOG_ID`` as well; group headings carry neither and cannot be selected.
-
-    WHAT IS FOUND BEST COMES FIRST, by parts' one ranking (``catalog.search_rank``, and
-    ``part_rank`` for a catalog part): a name that starts with what was typed, then one
-    with every word at the start of a word of its names, then anywhere in them, then in
-    what it says about itself. The leaves of a group in that order, and the groups by
-    their best leaf -- "resistor" listed the Bourns inductor and the LDR before the
-    resistor, and Turkish "LED" opened on the battery holder (reach's walkthrough). With
-    nothing typed every rank is the same and the order is the catalog's.
-    """
-    needle = _folded(text.strip())
-    tree.clear()
-    titles = tree.headerItem()
-    if titles is not None:
-        titles.setTextAlignment(1, PINS_ALIGNMENT)
-    #: (its place with nothing typed, the group, its leaves as (rank, place, leaf), open)
-    groups: list[tuple[int, QTreeWidgetItem, list[tuple[int, int, QTreeWidgetItem]], bool]] = []
-
-    def group_item(title: str) -> QTreeWidgetItem:
-        group = QTreeWidgetItem([title, ""])
-        group.setFlags(group.flags() & ~Qt.ItemFlag.ItemIsSelectable)
-        # In full on hover: at the sidebar's width "Regülatörler ve referanslar" is
-        # "Regülatörler v…", and a group whose name is cut is a group nobody opens.
-        group.setToolTip(0, title)
-        return group
-
-    def package_leaf(footprint: Footprint) -> QTreeWidgetItem:
-        leaf = QTreeWidgetItem([footprint_label(footprint.name), str(len(footprint.pins))])
-        leaf.setData(0, ROLE_FOOTPRINT_ID, footprint.id)
-        leaf.setTextAlignment(1, PINS_ALIGNMENT)
-        # In the colours the board draws it in, so finding the part you picked is
-        # recognition rather than reading -- see the note in icons.py.
-        leaf.setIcon(0, icons.part_icon(footprint))
-        # The NAME first, because the column it sits in is the one that gets elided:
-        # "Film capa…" in a 300 px dock is the string a tooltip has to finish, and the id
-        # alone was no help at all with that.
-        leaf.setToolTip(
-            0,
-            f"{footprint_label(footprint.name)}\n{footprint.id} — "
-            + counted(len(footprint.pins), t("{count} pin"), t("{count} pins")),
-        )
-        return leaf
-
-    def package_rank(footprint: Footprint, *said: str) -> int | None:
-        # In either language, as the catalog rows are: "direnç" finds a resistor as
-        # "resistor" does.
-        # With the words a beginner types for it in both languages ("kapasitör") and a
-        # value with its unit ("10uF") finding the package made for that value first.
-        return package_search_rank(
-            text,
-            footprint.body.archetype,
-            names=(footprint_label(footprint.name), footprint.name, footprint.id),
-            said=(footprint.body.archetype, *said),
-            fold=_folded,
-        )
-
-    # The board's own parts, in a group of their own rather than filed under their
-    # archetype. A custom DIP-22 among the library's DIPs is the one part in the dock that
-    # cannot be found by knowing what it is, because the only thing that distinguishes it is
-    # that the library does not have it. Searched like the packages -- they once listed
-    # above every search, whatever was typed -- and the group's own name finds them all.
-    heading = t("This board")
-    mine = [
-        (rank, index, package_leaf(footprint))
-        for index, footprint in enumerate(sorted(custom.values(), key=lambda f: _natural_key(f.name)))
-        if (rank := package_rank(footprint, heading)) is not None
-    ]
-    if mine:
-        groups.append((0, group_item(heading), mine, True))
-
-    # REAL PARTS, before the packages: what somebody holding a BC547 looks for is
-    # "BC547", not "to92". Each row places a part with its value, pin names and symbol
-    # already given -- see ``perfboard_studio.catalog``.
-    headings = _catalog_headings()
-    for place, category in enumerate(CATEGORY_ORDER, start=1):
-        found: list[tuple[int, int, QTreeWidgetItem]] = []
-        for index, part in enumerate(p for p in CATALOG if p.category == category):
-            # Named in the window's language FIRST, so "direnç" starts "Direnç ...".
-            rank = part_rank(
-                part, text, names=(t(part.name),),
-                said=(t(part.summary), headings[category]), fold=_folded,
-            )
-            if rank is None:
-                continue
-            found.append((rank, index, catalog_leaf(part)))
-        if found:
-            groups.append((place, group_item(headings[category]), found, bool(needle)))
-
-    families = _archetype_headings()
-    order = list(families)
-    by_archetype: dict[BodyArchetype, list[tuple[int, int, QTreeWidgetItem]]] = {}
-    for index, footprint in enumerate(
-        sorted(standard_footprints().values(), key=lambda f: _natural_key(f.name))
-    ):
-        archetype = footprint.body.archetype
-        rank = package_rank(footprint, families.get(archetype, ""))
-        if rank is not None:
-            by_archetype.setdefault(archetype, []).append((rank, index, package_leaf(footprint)))
-    after = 1 + len(CATEGORY_ORDER)
-    for archetype, found in by_archetype.items():
-        # Open only when the filter has narrowed things down, otherwise the twenty-eight
-        # pin headers bury everything else.
-        group = group_item(families[archetype])
-        # What a package IS, which a beginner holding the list cannot know: not a part
-        # with a value and named pins, as a catalog row is, but the shape any part of it
-        # takes -- the value and the pin names are theirs to give.
-        group.setToolTip(
-            0,
-            families[archetype]
-            + "\n"
-            + t("Packages: any part of this shape; you give it its value and pin names."),
-        )
-        groups.append((
-            after + order.index(archetype), group, found, bool(needle) or len(found) <= 4,
-        ))
-
-    for _place, group, found, opened in sorted(
-        groups, key=lambda entry: (min(rank for rank, _i, _leaf in entry[2]), entry[0])
-    ):
-        found.sort(key=lambda entry: (entry[0], entry[1]))
-        # The group takes the picture of its first member: an archetype's are all its shape.
-        group.setIcon(0, found[0][2].icon(0))
-        tree.addTopLevelItem(group)
-        for _rank, _index, leaf in found:
-            group.addChild(leaf)
-        count_group(group)
-        group.setExpanded(opened)
-
-
-def count_group(group: QTreeWidgetItem) -> None:
-    """A heading says how many parts are under it, in its Pins column and quieter than a
-    part's own pin count: closed, "Sensors" said nothing of whether it held two or fifty."""
-    count = group.childCount()
-    group.setText(1, str(count))
-    group.setTextAlignment(1, PINS_ALIGNMENT)
-    group.setForeground(1, QColor(theme.ACTIVE.text_tertiary))
-    group.setToolTip(
-        1,
-        t("1 part in this group")
-        if count == 1
-        else t("{count} parts in this group").format(count=count),
-    )
-
-
-def catalog_leaf(part: CatalogPart) -> QTreeWidgetItem:
-    """One catalog part's row: its name, its pin count, its picture and what it places."""
-    packaged = get_footprint(part.footprint_id)
-    # A part NUMBER is the same in every language and has no entry; a name that describes
-    # the part -- "Tactile switch 6x6 mm" -- is said in the window's.
-    leaf = QTreeWidgetItem([t(part.name), str(len(packaged.pins)) if packaged is not None else ""])
-    leaf.setData(0, ROLE_FOOTPRINT_ID, part.footprint_id)
-    leaf.setData(0, ROLE_CATALOG_ID, part.id)
-    leaf.setTextAlignment(1, PINS_ALIGNMENT)
-    if packaged is not None:
-        leaf.setIcon(0, icons.part_icon(packaged))
-    leaf.setToolTip(0, _catalog_tooltip(part))
-    return leaf
 
 
 class PartTree(QTreeWidget):
@@ -3226,7 +3064,18 @@ def _export_schematic_options_default(
     return dialog.page_size(), dialog.title_block()
 
 
-class MainWindow(QMainWindow):
+__all__ = [
+    "PINS_ALIGNMENT",
+    "MainWindow",
+    "_load_str_list",
+    "_save_str_list",
+    "catalog_leaf",
+    "count_group",
+    "populate_part_tree",
+]
+
+
+class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow):
     #: Where the selection was last made, so Properties describes that one
     #: (``_current_selection``).
     _selection_from: Literal["board", "sheet", "nets"]
@@ -3341,6 +3190,14 @@ class MainWindow(QMainWindow):
         #: wire) are one click away in Properties and Wiring > Wire Shape.
         self._wire_path: WirePath = "grid"
         self._bom_dialog: BomSummaryDialog | None = None
+        self._history_dialog: HistoryDialog | None = None
+        self._3d_xray = False
+        self._3d_ceiling = _stored_bool(app_settings(), "view/3dCeiling", True)
+        self._net_spotlight = _stored_bool(app_settings(), "view/netSpotlight", False)
+        self._armed_catalog_id: str | None = None
+        self._lib_favorites: list[str] = _load_str_list(app_settings(), "library/favorites")
+        self._lib_recent: list[str] = _load_str_list(app_settings(), "library/recent")
+        self._user_snippets: list[CircuitSnippet] = load_user_snippets(app_settings())
         #: Wire on Both Faces (router.RouterFaces "both"): every net may lay copper on the
         #: component side. Off by default, which is the engine's default and every golden
         #: route's -- one face is what most builders mean, and a net that wants the other
@@ -3369,6 +3226,14 @@ class MainWindow(QMainWindow):
         self._3d_refresh_timer.setSingleShot(True)
         self._3d_refresh_timer.setInterval(self.REFRESH_3D_AFTER_MS)
         self._3d_refresh_timer.timeout.connect(self._refresh_3d)
+        # Adaptive check coalescing on very large boards (120+ items or >= 30 ms).
+        self._last_checks_ms: float = 0.0
+        self._checks_pending: bool = False
+        self._checks_timer = QTimer(self)
+        self._checks_timer.setSingleShot(True)
+        self._checks_timer.timeout.connect(self.flush_pending_checks)
+        # Cached signature of schematic inputs so board-only edits skip build_schematic().
+        self._last_schematic_sig: tuple[object, ...] | None = None
         self._autosave = Autosave()
         self._autosave_timer = QTimer(self)
         self._autosave_timer.setInterval(AUTOSAVE_INTERVAL_MS)
@@ -3881,6 +3746,7 @@ class MainWindow(QMainWindow):
             redo=self.act_redo,
             save=self.act_save,
             search=self.act_palette,
+            history=self.act_history,
             settings=self.act_settings,
             autoplace=self.act_quick_autoplace,
             autoroute=self.act_quick_autoroute,
@@ -5294,642 +5160,6 @@ class MainWindow(QMainWindow):
         self._arranging_docks = False
         self.dock_3d.visibilityChanged.connect(self._on_3d_visibility_changed)
 
-    def _on_3d_visibility_changed(self, visible: bool) -> None:
-        # Which of the views' tab group is in front, as the board and the sheet record it.
-        if visible:
-            self._note_in_front(self.dock_3d)
-        else:
-            self._in_front.discard(self.dock_3d)
-        # Never while the panels are being arranged: the 3D view passes through "in front"
-        # on its way into the views' tab group, and in a window on screen that was enough
-        # to build VTK's pipeline for a board nobody had asked to see in 3D.
-        if visible and not self._arranging_docks:
-            if self.vtk_widget is None:
-                self._create_3d_widget()
-            elif self._3d_stale:
-                self._refresh_3d()
-        # The camera and exploded-view items follow the panel: live only while it is.
-        self._refresh_status()
-
-    def _create_3d_widget(self) -> None:
-        # Typed Any, not QWidget | None: the real runtime type is a
-        # QVTKRenderWindowInteractor (VTK ships no stubs), which has methods (like
-        # GetRenderWindow) QWidget itself does not declare.
-        try:
-            from vtkmodules.qt.QVTKRenderWindowInteractor import QVTKRenderWindowInteractor
-
-            from . import view3d
-
-            widget: Any = QVTKRenderWindowInteractor()  # type: ignore[no-untyped-call]
-            if not vtk_paints_on_screen(sys.platform, qVersion()):
-                widget.setAttribute(Qt.WidgetAttribute.WA_PaintOnScreen, False)
-            self._3d_owners.clear()
-            self._3d_tinted.clear()
-            # Built on the board in front; with System in front the refresh at the end
-            # puts every board in it and frames them.
-            self._3d_subject = self.bus.board_id
-            ren, _stats = view3d.build_renderer(
-                self.bus.document,
-                self.lookup,
-                flipped=(self.side == "bottom"),
-                pin_names=self._pin_names_shown(),
-                board_notes=self._board_labels_shown(),
-                owners=self._3d_owners,
-                background=self._3d_background_hex(),
-            )
-            widget.GetRenderWindow().AddRenderer(ren)
-            widget.Initialize()
-            widget.Start()
-            # Trackball, explicitly. VTK's default interactor style is a "switch" that can
-            # start in joystick mode, where holding the button keeps the camera spinning
-            # instead of following the pointer -- which feels broken rather than different,
-            # and is not something a user would think to go and change.
-            style = view3d.trackball_style()
-            widget.GetRenderWindow().GetInteractor().SetInteractorStyle(style)
-            # The first framing is a cut: there is no view yet to swing from.
-            _FrameOnFirstSize(widget, lambda: self._reset_3d_camera(swing=False))
-            # A drag or a wheel turn takes the camera from a swing where it stands.
-            style.AddObserver(
-                "StartInteractionEvent", lambda *_: self._stop_3d_camera(land=False)
-            )
-            self._vtk_renderer = ren
-            self._vtk_style = style
-            self.vtk_widget = widget
-            self._3d_placeholder.hide()
-            self._3d_layout.addWidget(widget)
-            self._3d_layout.addWidget(self._build_assembly_bar())
-            self._3d_stale = False
-            self._install_3d_picking(widget)
-            self._show_selection_in_3d()
-            if self._system_in_front():
-                self._refresh_3d()
-        except Exception as exc:  # pragma: no cover - environment dependent
-            # In the panel, where the person who opened it is looking. A packaged build
-            # has no console for a print to land in.
-            self._vtk_renderer = None
-            self._3d_placeholder.setText(f"{t('3D view unavailable:')}\n{exc}")
-
-    #: How far the pointer may move between press and release and still be a click: past
-    #: it, the button was dragging the camera round, and that is not a choice of a part.
-    CLICK_SLOP_PX = 4
-
-    def _install_3d_picking(self, widget: Any) -> None:
-        """A click in the 3D view chooses what it lands on; a drag still turns the camera.
-        Observers beside the trackball style rather than a style of our own, so the camera
-        handles exactly as it did."""
-        interactor = widget.GetRenderWindow().GetInteractor()
-        pressed_at: list[tuple[int, int]] = []
-
-        def pressed(_caller: Any, _event: str) -> None:
-            x, y = interactor.GetEventPosition()
-            pressed_at[:] = [(x, y)]
-
-        def released(_caller: Any, _event: str) -> None:
-            if not pressed_at:
-                return
-            (x0, y0), (x, y) = pressed_at.pop(), interactor.GetEventPosition()
-            if abs(x - x0) + abs(y - y0) <= self.CLICK_SLOP_PX:
-                self.pick_in_3d(x, y)
-
-        interactor.AddObserver("LeftButtonPressEvent", pressed)
-        interactor.AddObserver("LeftButtonReleaseEvent", released)
-
-    def pick_in_3d(self, x: int, y: int) -> None:
-        """A click at display position ``(x, y)`` of the 3D view, through the doors a click
-        on the sheet goes through: a part is selected on the board and the board brought to
-        it, and the build guide goes to the step that fits it; a conductor lights its net in
-        the Nets panel, which lights it everywhere else; the board or the room around it puts
-        the selection down, as a click on bare board does in 2D.
-
-        With System in front, the doors are System's own: a board or a cable is picked for
-        Properties as a click on its drawing picks it, and the room picks the system."""
-        if self._vtk_renderer is None:
-            return
-        from . import view3d
-
-        owner = view3d.owner_at(self._vtk_renderer, self._3d_owners, x, y)
-        if self._3d_subject == SYSTEM_ENTRY:
-            if owner is not None and owner[0] in ("board", "cable"):
-                self._pick_on_system(owner[0], owner[1])
-            else:
-                self._pick_on_system(None, None)
-            return
-        if owner is None:
-            self.scene.clearSelection()
-            return
-        kind, ident = owner
-        if kind == "component":
-            self.go_to_component(ident)
-            self._point_guide_at_part(ident)
-            return
-        net_id = self._net_of_conductor(ident)
-        if net_id is not None:
-            self._select_net(net_id)
-
-    def _net_of_conductor(self, conductor_id: str) -> str | None:
-        """The net a conductor is part of: the one it names, or else the one its copper
-        joins pins of. Most conductors name none -- the router and the hand alike lay copper
-        between holes and leave the net to connectivity -- so the second is the usual
-        answer, read the way LVS reads it."""
-        document = self.bus.document
-        conductor = next((c for c in document.conductors if c.id == conductor_id), None)
-        if conductor is None:
-            return None
-        if conductor.net_id is not None:
-            return conductor.net_id
-        physical = next(
-            (net for net in extract_physical_nets(document, self.lookup)
-             if conductor_id in net.conductor_ids),
-            None,
-        )
-        if physical is None:
-            return None
-        pins = {(pin.component_ref, pin.pin) for pin in physical.pins}
-        return next(
-            (
-                net.id
-                for net in document.nets
-                if any((node.component_ref, node.pin) in pins for node in net.nodes)
-            ),
-            None,
-        )
-
-    def _show_selection_in_3d(self) -> None:
-        """Tint in 3D what is selected anywhere: the parts selected on the board, or, with
-        no part selected, the wiring of the nets selected in the Nets panel. Not while the
-        slider is on a step, which is picked out already and would be muddled by a second
-        colour meaning something else."""
-        if self.vtk_widget is None or not self._3d_owners:
-            return
-        selected: set[str] = set()
-        if self._3d_subject == SYSTEM_ENTRY:
-            # Every solid there is a board's or a cable's, so their ids are all it holds.
-            picked = self.system_view.selected
-            if picked is not None:
-                selected = {picked[1]}
-        elif self._assembly_index() is None:
-            selected = {component.id for component in self._selected_components()}
-            if not selected:
-                nets = set(self._selected_net_ids())
-                selected = {c.id for c in self.bus.document.conductors if c.net_id in nets}
-        from . import view3d
-
-        changed = view3d.show_selection(self._3d_owners, selected, self._3d_tinted)
-        if changed and self._3d_is_live():
-            self.vtk_widget.GetRenderWindow().Render()
-
-    # -- assembly playback (PLAN.md D7) --------------------------------------
-    #
-    # THERE IS NO "ANIMATION MODE". The slider's maximum is the finished board, which is
-    # where it sits, so the panel behaves exactly as it did before anyone touches it.
-    # Dragging left rewinds the build. A mode would mean a way to be stuck in it, and a
-    # second thing to remember to turn off before the view means what it looks like it
-    # means.
-
-    #: One step per this many milliseconds while playing, for a step with no drop of its
-    #: own to wait for. Slow enough to read the caption, fast enough that a 40-step board
-    #: is not a chore.
-    ASSEMBLY_FRAME_MS = 650
-
-    #: How long a part sits where it landed before Play fits the next: the drop has its own
-    #: time (``arrival.ARRIVAL_MS``), and this is the pause after it.
-    ARRIVAL_HOLD_MS = 200
-
-    _assembly_timer: QTimer
-
-    #: The drop that is running, made on first use (it imports VTK, which a start does not
-    #: pay for), and whether the next move of the slider is one that should arrive: a step
-    #: forward by hand or by Play, never a drag, a step back or an edit.
-    _arrival: Any = None
-    _arrive_next = False
-
-    #: The 3D panel's foot, made with the panel: stood down while System is in front.
-    _assembly_bar: QWidget | None = None
-
-    #: What the 3D panel was last framed on: a board's id, or ``SYSTEM_ENTRY``.
-    _3d_subject: str | None = None
-
-    def _build_assembly_bar(self) -> QWidget:
-        bar = QWidget()
-        self._assembly_bar = bar
-        row = QHBoxLayout(bar)
-        row.setContentsMargins(6, 2, 6, 4)
-
-        self.act_play = QPushButton(t("Play"))
-        self.act_play.setCheckable(True)
-        self.act_play.setToolTip(t("Play the build from here, one step at a time."))
-        self.act_play.toggled.connect(self._on_play_toggled)
-
-        # ONE STEP AT A TIME, by hand, beside the playing. Playing is for watching the build
-        # go by; a person following it at the bench wants the next step when they have done
-        # this one, and the slider's one-pixel-per-step precision on a 40-step board is not
-        # a way to ask for that. The arrow keys do the same while the 3D view has the focus
-        # -- only then, because on the board they nudge parts.
-        self.act_step_back = QToolButton()
-        self.act_step_back.setArrowType(Qt.ArrowType.LeftArrow)
-        self.act_step_back.setToolTip(
-            t("Back one step. The left arrow key does the same while the 3D view has the focus.")
-        )
-        self.act_step_back.clicked.connect(lambda: self.step_assembly(-1))
-        self.act_step_next = QToolButton()
-        self.act_step_next.setArrowType(Qt.ArrowType.RightArrow)
-        self.act_step_next.setToolTip(
-            t("Forward one step. The right arrow key does the same while the 3D view has the focus.")
-        )
-        self.act_step_next.clicked.connect(lambda: self.step_assembly(1))
-        for key, delta in ((Qt.Key.Key_Left, -1), (Qt.Key.Key_Right, 1)):
-            shortcut = QShortcut(QKeySequence(key), self.dock_3d)
-            shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
-            shortcut.activated.connect(lambda delta=delta: self.step_assembly(delta))
-
-        self.assembly_slider = QSlider(Qt.Orientation.Horizontal)
-        self.assembly_slider.setToolTip(
-            t("Drag back to see the board part-way through the build.")
-        )
-        self.assembly_slider.valueChanged.connect(self._on_assembly_moved)
-        # A groove to drag, however long the step's words (``_StepLabel``).
-        self.assembly_slider.setMinimumWidth(96)
-
-        self.assembly_label = _StepLabel()
-
-        row.addWidget(self.act_step_back)
-        row.addWidget(self.act_play)
-        row.addWidget(self.act_step_next)
-        row.addWidget(self.assembly_slider, 1)
-        row.addWidget(self.assembly_label)
-        # WHAT THE 3D VIEW DOES, ON THE 3D VIEW, at its foot beside the playback. Not
-        # floating over it, as the board's and the sheet's tools do: the 3D view is a native
-        # OpenGL window, and Qt cannot paint a widget over one of those -- the bar would be
-        # under it. They are in the View menu too, where a keyboard looks for them.
-        row.addSpacing(theme.SPACE["lg"])
-        for action in (self.act_exploded, self.act_reset_3d):
-            button = QToolButton()
-            button.setDefaultAction(action)
-            button.setIconSize(QSize(icons.SIZE, icons.SIZE))
-            button.setAutoRaise(True)
-            row.addWidget(button)
-
-        # One shot, restarted after each step: a step with a drop waits for the drop and
-        # then for the hold, one without waits the old interval.
-        self._assembly_timer = QTimer(self)
-        self._assembly_timer.setSingleShot(True)
-        self._assembly_timer.timeout.connect(self._on_assembly_tick)
-
-        self._sync_assembly_range()
-        return bar
-
-    def current_guide(self) -> Guide:
-        """The build guide for the document as it stands, rebuilt when it changes.
-
-        Cached on the document OBJECT, which is free to compare because documents are
-        immutable and every edit produces a new one. Building it costs a couple of
-        milliseconds -- it runs DRC and LVS -- which is worth paying only once per edit.
-
-        ONE cache for both readers. The assembly slider and the Build Guide panel are two
-        views of the same list, and building it twice would let them disagree about how
-        many steps there are while showing the same board.
-        """
-        if self._assembly_doc is not self.bus.document or self._assembly_guide is None:
-            self._assembly_doc = self.bus.document
-            options = GuideOptions(language=self._guide_language())
-            guide = build_guide(self.bus.document, self.lookup, options)
-            if self.bus.system_document.cables:
-                # The board in front's guide ends with the system's harness: every board's
-                # guide ends with the same one, because a cable is fitted once all are built.
-                harness = build_harness(self.bus.system_document, options)
-                guide = dataclasses.replace(guide, harness=harness.cables)
-            self._assembly_guide = guide
-            self._assembly_cached = all_steps(self._assembly_guide)
-        return self._assembly_guide
-
-    @staticmethod
-    def _guide_language() -> GuideLanguage:
-        """The language every guide this window writes is written in: its own.
-
-        The window's language is chosen once, at start (``main._preferred_language``), and
-        every label is translated as the window is built -- so the guide follows the same
-        choice rather than having one of its own. A guide exported from a Turkish window is
-        a Turkish guide, and the panel, the 3D caption and the exported file agree.
-        """
-        return guide_language(current_language())
-
-    def _assembly_steps(self) -> tuple[GuideStep, ...]:
-        self.current_guide()
-        return self._assembly_cached
-
-    def _sync_assembly_range(self) -> None:
-        """Fit the slider to the current build and send it to the end.
-
-        Back to the end on every edit, deliberately. A position part-way through a build
-        that no longer exists is not a position: adding a part renumbers everything after
-        it, so holding the index would show a different moment than the one the user was
-        looking at, without saying so.
-        """
-        steps = self._assembly_steps()
-        blocked = self.assembly_slider.blockSignals(True)
-        # One past the number of steps, because the maximum means "the finished board"
-        # (see assembly_step_for) and step k sits at value k+1: with a maximum equal to
-        # the step count the LAST step had no position of its own, and picking it in the
-        # Build Guide panel showed the finished board with nothing picked out.
-        self.assembly_slider.setRange(0, len(steps) + 1 if steps else 1)
-        self.assembly_slider.setValue(self.assembly_slider.maximum())
-        self.assembly_slider.setEnabled(bool(steps))
-        self.assembly_slider.blockSignals(blocked)
-        self.act_play.setEnabled(bool(steps))
-        self._update_assembly_label()
-        self._sync_step_buttons()
-
-    def _assembly_index(self) -> int | None:
-        """Which step the slider is showing, or ``None`` for "the finished board".
-
-        Asks the slider and nothing else. It deliberately does NOT check whether the 3D
-        panel is live: this answer is also what the caption reads, and a caption that
-        depends on whether a renderer happens to exist is a caption that lies about where
-        the slider is. ``_refresh_3d`` does its own check before rendering anything.
-        """
-        if self.assembly_slider is None or not self.assembly_slider.isEnabled():
-            return None
-        return assembly_step_for(self.assembly_slider.value(), self.assembly_slider.maximum())
-
-    def _update_assembly_label(self) -> None:
-        steps = self._assembly_cached
-        index = self._assembly_index()
-        if index is None:
-            self.assembly_label.setText(t("Finished board"))
-        elif index < 0:
-            self.assembly_label.setText(t("Bare board"))
-        else:
-            self.assembly_label.setText(
-                f"{index + 1}/{len(steps)} · {_step_line(steps[index], self._guide_language())}"
-            )
-
-    def _on_assembly_moved(self, _value: int) -> None:
-        self._update_assembly_label()
-        self._sync_step_buttons()
-        self._follow_step_in_guide()
-        self._refresh_3d(arrive=self._arrive_next)
-
-    def _move_assembly(self, value: int, *, arrive: bool) -> None:
-        """Set the slider, saying whether the 3D view should lower the part that arrives."""
-        interrupted = self._cancel_arrival()
-        moves = value != self.assembly_slider.value()
-        self._arrive_next = arrive
-        try:
-            self.assembly_slider.setValue(value)
-        finally:
-            self._arrive_next = False
-        if interrupted and not moves:
-            # At an end of the build: nothing drew the step the cancelled drop was in.
-            self._refresh_3d()
-
-    def step_assembly(self, delta: int) -> None:
-        """One step back or forward through the build, by hand: playing stops, because a
-        step asked for and a timer stepping on past it are two people at one slider.
-
-        A step forward lowers its part; a step back does not, and a drop still running is
-        finished first -- the new input wins, and what it asked for is never waiting on a
-        picture of the one before.
-        """
-        if self.assembly_slider is None or not self.assembly_slider.isEnabled():
-            return
-        self.act_play.setChecked(False)
-        value = self.assembly_slider.value() + delta
-        self._move_assembly(
-            max(0, min(self.assembly_slider.maximum(), value)), arrive=delta > 0
-        )
-
-    def _cancel_arrival(self) -> bool:
-        """Drop a drop that is running, without drawing anything; whether there was one."""
-        arrival = self._arrival
-        if arrival is None or not arrival.running:
-            return False
-        arrival.cancel()
-        return True
-
-    def _finish_arrival(self) -> None:
-        """Land a part that is still coming down, now: drawn again as an ordinary step, so
-        its solder is there and nothing is left in the air."""
-        if self._cancel_arrival():
-            self._refresh_3d()
-
-    def _on_arrival_finished(self) -> None:
-        # The part has landed: the step drawn again, with its fillets, and then Play's
-        # pause before the next one.
-        self._refresh_3d()
-        if self.act_play.isChecked():
-            self._assembly_timer.start(self.ARRIVAL_HOLD_MS)
-
-    def _ensure_arrival(self) -> Any:
-        from . import arrival
-
-        if self._arrival is None:
-            self._arrival = arrival.ArrivalAnimation(self)
-            self._arrival.finished.connect(self._on_arrival_finished)
-        return self._arrival
-
-    def _start_drawing(self, drawing: Any) -> bool:
-        """Lay a conductor from its first hole to its last, if it has any length."""
-        render = self.vtk_widget.GetRenderWindow().Render
-        return bool(self._ensure_arrival().start_drawing(self._vtk_renderer, drawing, render))
-
-    def _start_arrival(self, actors: list[Any], board_top_z: float) -> bool:
-        """Lower ``actors`` from above the board, if anything is there to lower."""
-        from . import arrival
-
-        lift = arrival.start_lift_mm(actors, board_top_z)
-        render = self.vtk_widget.GetRenderWindow().Render
-        started = bool(self._ensure_arrival().start(actors, lift, render))
-        if started:
-            self._vtk_renderer.ResetCameraClippingRange()
-        return started
-
-    def _sync_step_buttons(self) -> None:
-        """Back and forward, each while there is somewhere to go: nothing before the bare
-        board, nothing after the finished one."""
-        slider = self.assembly_slider
-        if slider is None:
-            return
-        live = slider.isEnabled()
-        self.act_step_back.setEnabled(live and slider.value() > 0)
-        self.act_step_next.setEnabled(live and slider.value() < slider.maximum())
-
-    def _follow_step_in_guide(self) -> None:
-        """The build guide's row for the step the 3D view is showing, so the panel beside
-        it is at the same place in the build -- the other half of ``_on_guide_step_selected``,
-        which moves the slider when a row is picked."""
-        self._point_guide_at(self._assembly_index())
-
-    def _point_guide_at_part(self, component_id: str) -> None:
-        """The build guide's row for the step that fits this part, if it has one."""
-        steps = self._assembly_steps()
-        index = next(
-            (
-                number
-                for number, step in enumerate(steps)
-                if isinstance(step, PartStep) and step.component_id == component_id
-            ),
-            None,
-        )
-        if index is not None:
-            self._point_guide_at(index)
-
-    def _point_guide_at(self, index: int | None) -> None:
-        """Select the guide's row for step ``index`` -- or none, for the finished or the
-        bare board. Only the row: picking it would also select the step's parts on the
-        board and move the 3D view to that step, which nobody asked for by stepping or by
-        clicking a part.
-        """
-        # Not stale means filled, and filled means built: the panel is never made here.
-        if self._guide_stale or self.dock_guide.isHidden() or not self.guide_built:
-            return
-        tree = self.guide_tree
-        blocked = tree.blockSignals(True)
-        try:
-            tree.clearSelection()
-            if index is None or index < 0:
-                return
-            found = QTreeWidgetItemIterator(tree)
-            while found.value() is not None:
-                item = found.value()
-                if item.data(0, ROLE_STEP_INDEX) == index:
-                    item.setSelected(True)
-                    tree.setCurrentItem(item)
-                    tree.scrollToItem(item)
-                    return
-                found += 1
-        finally:
-            tree.blockSignals(blocked)
-
-    def _on_play_toggled(self, playing: bool) -> None:
-        if playing:
-            # From the beginning when the board is already finished, because "play" on a
-            # complete board can only sensibly mean "show me how it got there".
-            if self.assembly_slider.value() >= self.assembly_slider.maximum():
-                self.assembly_slider.setValue(0)
-            self._assembly_timer.start(self.ASSEMBLY_FRAME_MS)
-        else:
-            self._assembly_timer.stop()
-            self._finish_arrival()
-        self.act_play.setText(t("Pause") if playing else t("Play"))
-
-    def _on_assembly_tick(self) -> None:
-        if self.assembly_slider.value() >= self.assembly_slider.maximum():
-            self.act_play.setChecked(False)
-            return
-        self._move_assembly(self.assembly_slider.value() + 1, arrive=True)
-        if self._arrival is None or not self._arrival.running:
-            # Nothing came down, so nothing will say it is finished: the old pace.
-            self._assembly_timer.start(self.ASSEMBLY_FRAME_MS)
-
-    def _3d_is_live(self) -> bool:
-        return self.vtk_widget is not None and self.dock_3d.isVisible()
-
-    #: How long the 3D panel waits after an edit for the next one. Long enough to span a
-    #: keyboard repeat, short enough that a single edit still looks immediate.
-    REFRESH_3D_AFTER_MS = 150
-
-    def _schedule_3d_refresh(self) -> None:
-        """Redraw the 3D board once the edits stop coming -- see ``_3d_refresh_timer``."""
-        if not self._3d_is_live():
-            self._refresh_3d()  # cheap when nobody is looking: it only marks itself stale
-            return
-        self._3d_refresh_timer.start()
-
-    def _refresh_3d(self, *, arrive: bool = False) -> None:
-        """Re-actor the existing renderer. Deliberately does NOT touch the camera.
-
-        ``arrive`` lowers the step's part into its holes instead of setting it there
-        (``ui/arrival.py``). Every other way in -- an edit, a drag of the slider, Step back
-        -- draws the step as it is, and drops a drop that was still running: this replaces
-        the actors it was moving.
-
-        Marks itself stale and returns immediately when nobody is looking, so a closed panel
-        costs nothing per command; ``_on_3d_visibility_changed`` catches up on reopen.
-        """
-        if self.vtk_widget is None or self._vtk_renderer is None:
-            return
-        interrupted = self._cancel_arrival()
-        if interrupted and self.act_play.isChecked() and not self._assembly_timer.isActive():
-            # An edit, the exploded slider or a re-show replaced the actors a drop was
-            # moving. Nothing will say it landed, and Play waits for that: so it goes on
-            # from here, as it would have after the hold.
-            self._assembly_timer.start(self.ARRIVAL_HOLD_MS)
-        if not self.dock_3d.isVisible():
-            self._3d_stale = True
-            return
-        # System in front: every board and the cables between them. A build is one
-        # board's, so the assembly bar stands down while it is.
-        system_wide = self._system_in_front()
-        if self._assembly_bar is not None:
-            if system_wide and self.act_play.isChecked():
-                self.act_play.setChecked(False)
-            self._assembly_bar.setEnabled(not system_wide)
-        subject = SYSTEM_ENTRY if system_wide else self.bus.board_id
-        index = self._assembly_index()
-        steps: tuple[GuideStep, ...] = ()
-        if index is None:
-            document = self.bus.document
-            highlight = None
-        else:
-            steps = self._assembly_steps()
-            guide = self._assembly_guide
-            assert guide is not None  # _assembly_steps just built it
-            document = document_at_step(self.bus.document, guide, index)
-            # Nothing is picked out at the bare-board end: there is no step there yet.
-            highlight = step_focus(steps[index]) if 0 <= index < len(steps) else None
-
-        self._3d_owners.clear()
-        self._3d_tinted.clear()
-        from . import view3d
-
-        exploded_mm = view3d.EXPLODED_LIFT_MM if self.act_exploded.isChecked() else 0.0
-        if system_wide:
-            # Owned by board and by cable: a click here picks what a click on System's
-            # drawing picks (``pick_in_3d``).
-            view3d.populate_system_renderer(
-                self._vtk_renderer,
-                self.bus.system_document,
-                self.lookup,
-                exploded_mm=exploded_mm,
-                pin_names=self._pin_names_shown(),
-                board_notes=self._board_labels_shown(),
-                owners=self._3d_owners,
-            )
-        else:
-            # A part arriving is lowered and a conductor is laid, so what each needs is asked
-            # for: only on a step forward, and only on the board as it is (not exploded,
-            # where parts are already up in the air).
-            step = steps[index] if index is not None and 0 <= index < len(steps) else None
-            animate = arrive and exploded_mm <= 0
-            lowering = animate and isinstance(step, PartStep)
-            laying = animate and isinstance(step, ConductorStep)
-            arriving: list[Any] = []
-            drawing: list[Any] = []
-            view3d.populate_renderer(
-                self._vtk_renderer,
-                document,
-                self.lookup,
-                exploded_mm=exploded_mm,
-                highlight=highlight,
-                pin_names=self._pin_names_shown(),
-                board_notes=self._board_labels_shown(),
-                arriving=arriving if lowering else None,
-                drawing=drawing if laying else None,
-                owners=self._3d_owners,
-            )
-            if lowering:
-                self._start_arrival(arriving, view3d.pad_z(document.board, "top"))
-            elif laying and drawing:
-                self._start_drawing(drawing[0])
-        if subject != self._3d_subject:
-            # Something else is in front -- the System, another board: a request to look at
-            # it, as opening the panel is, so it is framed. An edit never gets here.
-            view3d.apply_default_camera(self._vtk_renderer, flipped=(self.side == "bottom"))
-            self._3d_subject = subject
-        self._show_selection_in_3d()
-        self.vtk_widget.GetRenderWindow().Render()
-        self._3d_stale = False
-
     def _board_labels_shown(self) -> bool:
         action = getattr(self, "act_board_labels", None)
         return action is None or action.isChecked()
@@ -5991,88 +5221,6 @@ class MainWindow(QMainWindow):
         self._selection_from = "board"
         self._refresh_properties()
         self.inspector.focus_field("text")
-    def _pin_names_shown(self) -> bool:
-        action = getattr(self, "act_pin_names", None)
-        return action is None or action.isChecked()
-
-    def _on_toggle_pin_names(self, show: bool) -> None:
-        self.scene.set_show_pin_names(show)
-        self._refresh_3d()
-
-    def on_toggle_exploded(self) -> None:
-        """Lift the parts off the board, or set them back down.
-
-        The camera is left where it is on purpose, as everywhere else in this view: a
-        person who has just framed the corner they care about does not want exploding the
-        board to throw that away. The parts rise in place and the leader lines show where
-        each one goes back down to.
-        """
-        self._refresh_3d()
-
-    #: How long the 3D camera takes to swing back to the standard view, or over with a flip.
-    CAMERA_3D_MS = 420
-
-    def on_reset_3d_camera(self) -> None:
-        """Back to the standard three-quarter view -- swung there, not cut to."""
-        self._reset_3d_camera(swing=True)
-
-    def _reset_3d_camera(self, *, swing: bool) -> None:
-        """Put the 3D camera at the standard view, swung there if ``swing``.
-
-        The camera goes round the board on a sphere about what it looks at
-        (``view3d.pose_between``), so a Reset after orbiting reads as the same board turning
-        back, and a flip tumbles it over. Where it lands is exactly where
-        ``apply_default_camera`` puts it, and with motion reduced or the panel hidden it is
-        put there at once. A drag or a wheel turn mid-swing stops it where it is.
-        """
-        if self._vtk_renderer is None:
-            return
-        from . import view3d
-
-        self._stop_3d_camera()
-        renderer = self._vtk_renderer
-        cam = renderer.GetActiveCamera()
-        start = view3d.camera_pose(cam)
-        view3d.apply_default_camera(renderer, flipped=(self.side == "bottom"))
-        end = view3d.camera_pose(cam)
-        widget = self.vtk_widget
-        if widget is None:
-            return
-        duration = motion.duration(self.CAMERA_3D_MS) if swing and widget.isVisible() else 0
-        if duration <= 0 or start == end:
-            widget.GetRenderWindow().Render()
-            return
-        curve = QEasingCurve(QEasingCurve.Type.InOutCubic)
-
-        def step(value: object) -> None:
-            if self._vtk_renderer is not renderer:
-                return
-            t = curve.valueForProgress(float(cast(float, value)))
-            view3d.set_camera_pose(cam, view3d.pose_between(start, end, t))
-            renderer.ResetCameraClippingRange()
-            widget.GetRenderWindow().Render()
-
-        animation = QVariantAnimation(self)
-        animation.setDuration(duration)
-        animation.setStartValue(0.0)
-        animation.setEndValue(1.0)
-        animation.valueChanged.connect(step)
-        animation.finished.connect(self._stop_3d_camera)
-        self._camera_motion = animation
-        step(0.0)
-        animation.start()
-
-    def _stop_3d_camera(self, *, land: bool = True) -> None:
-        """End a swing of the 3D camera: where it was going if ``land``, else where it
-        stands, for a hand that has just taken hold of the view."""
-        animation, self._camera_motion = self._camera_motion, None
-        if animation is None:
-            return
-        if land and animation.state() == QVariantAnimation.State.Running:
-            animation.setCurrentTime(animation.duration())
-        animation.stop()
-        animation.deleteLater()
-
     # -- menu ------------------------------------------------------------
 
     def _build_menu(self) -> None:
@@ -6289,6 +5437,9 @@ class MainWindow(QMainWindow):
         act_import = file_menu.addAction(t("&Import from KiCad…"))
         self.act_import = act_import
         act_import.setShortcut(QKeySequence("Ctrl+I"))
+        act_import.setToolTip(
+            t("Import a KiCad netlist (.net) or schematic (.kicad_sch) directly.")
+        )
         act_import.triggered.connect(self.on_import_netlist)
         # One Export submenu, whose name says the verb its entries no longer repeat.
         export_menu = file_menu.addMenu(t("&Export"))
@@ -6389,6 +5540,11 @@ class MainWindow(QMainWindow):
         # Their text carries the last command; the shortcut card names the action itself.
         for action, label in ((self.act_undo, t("&Undo")), (self.act_redo, t("&Redo"))):
             action.setProperty(SHORTCUT_LABEL, label)
+        self.act_history = QAction(icons.icon("history"), t("Hist&ory…"), self)
+        self.act_history.setShortcut(QKeySequence("Ctrl+H"))
+        self.act_history.setToolTip(t("Open the undo/redo timeline and jump to any step."))
+        self.act_history.triggered.connect(self.on_history)
+        edit_menu.addAction(self.act_history)
         edit_menu.addSeparator()
 
         # A perfboard project repeats itself in a way a PCB does not -- eight identical
@@ -6749,6 +5905,22 @@ class MainWindow(QMainWindow):
         )
         self.act_sheet_renumber.triggered.connect(self.on_sheet_renumber)
         schematic_menu.addSeparator()
+        self.act_insert_snippet = schematic_menu.addAction(
+            icons.icon("blocks"), t("In&sert Circuit Block…")
+        )
+        self.act_insert_snippet.setShortcut(QKeySequence("Ctrl+Shift+B"))
+        self.act_insert_snippet.setToolTip(
+            t("Insert a reusable subcircuit (7805, relay driver, NE555, I2C pull-ups, or saved blocks).")
+        )
+        self.act_insert_snippet.triggered.connect(self.on_insert_snippet)
+        self.act_save_snippet = schematic_menu.addAction(
+            icons.icon("star"), t("Save Selection as Circuit Bloc&k…")
+        )
+        self.act_save_snippet.setToolTip(
+            t("Save the selected parts and their shared nets as a reusable circuit block.")
+        )
+        self.act_save_snippet.triggered.connect(self.on_save_snippet)
+        schematic_menu.addSeparator()
         schematic_menu.addAction(self.act_sch_auto)
         schematic_menu.addAction(self.act_sch_fit)
         schematic_menu.addAction(self.act_sch_float)
@@ -7059,7 +6231,27 @@ class MainWindow(QMainWindow):
             )
         )
         self.act_bom_summary.triggered.connect(self.on_bom_summary)
+        self.act_board_analytics = view_menu.addAction(
+            icons.icon("analytics"), t("Board Analyti&cs…")
+        )
+        self.act_board_analytics.setToolTip(
+            t("Health score, hole utilization, conductor breakdown, and net resistance/loss estimate.")
+        )
+        self.act_board_analytics.triggered.connect(self.on_board_analytics)
         view_menu.addSeparator()
+        layout_menu = view_menu.addMenu(t("Wor&kspace Layout"))
+        layout_menu.setToolTipsVisible(True)
+        for preset_key, preset_label, preset_tip in (
+            ("single", t("&Single View (Tabbed)"), t("All four views tabbed in the main area.")),
+            ("sch-board", t("Schematic + &Board"), t("Place the schematic beside the board.")),
+            ("board-3d", t("Board + &3D View"), t("Place the 3D view beside the board.")),
+            ("bench", t("Bench Mode (&Guide + 3D)"), t("Place the build guide beside the 3D view.")),
+        ):
+            act_layout = layout_menu.addAction(preset_label)
+            act_layout.setToolTip(preset_tip)
+            act_layout.triggered.connect(
+                lambda _c=False, pk=preset_key: self.on_workspace_layout(pk)
+            )
         panels = view_menu.addMenu(t("Panels"))
         panels.setToolTipsVisible(True)
         for toggle in (self.act_board_panel, self.act_schematic, self.act_3d, self.act_guide_panel):
@@ -7202,6 +6394,18 @@ class MainWindow(QMainWindow):
         )
         self.act_off_board.toggled.connect(self.scene.set_show_off_board)
         self.act_off_board.setChecked(True)
+        self.act_net_spotlight = shown_menu.addAction(
+            icons.icon("spotlight"), t("Net Spotli&ght")
+        )
+        self.act_net_spotlight.setCheckable(True)
+        self.act_net_spotlight.setChecked(self._net_spotlight)
+        self.scene.set_net_spotlight(self._net_spotlight)
+        self.schematic_view.set_net_spotlight(self._net_spotlight)
+        self.act_net_spotlight.setShortcut(QKeySequence("H"))
+        self.act_net_spotlight.setToolTip(
+            t("Dim every other net and part so the highlighted net stands out clearly.")
+        )
+        self.act_net_spotlight.toggled.connect(self.on_net_spotlight)
 
         # Perfboard work is full of distances that have to be right before anything is
         # soldered -- how far apart to bend a resistor's legs, whether a TO-220 clears
@@ -7238,6 +6442,21 @@ class MainWindow(QMainWindow):
             t("Lift every part off the board, with a line down to the holes it goes in.")
         )
         self.act_exploded.toggled.connect(self.on_toggle_exploded)
+        self.act_3d_xray = view_menu.addAction(icons.icon("xray"), t("X-Ray 3D Bodi&es"))
+        self.act_3d_xray.setCheckable(True)
+        self.act_3d_xray.setToolTip(
+            t("Make 3D component bodies translucent to inspect pads, leads, and wires beneath them.")
+        )
+        self.act_3d_xray.toggled.connect(self.on_toggle_3d_xray)
+        self.act_3d_ceiling = view_menu.addAction(
+            icons.icon("ceiling"), t("Show &Height Limit Plane")
+        )
+        self.act_3d_ceiling.setCheckable(True)
+        self.act_3d_ceiling.setChecked(self._3d_ceiling)
+        self.act_3d_ceiling.setToolTip(
+            t("Draw a translucent ceiling plane in 3D when a height limit is set.")
+        )
+        self.act_3d_ceiling.toggled.connect(self.on_toggle_3d_ceiling)
         act_reset_3d = view_menu.addAction(icons.icon("camera"), t("Reset 3D Ca&mera"))
         act_reset_3d.triggered.connect(self.on_reset_3d_camera)
         self.act_reset_3d = act_reset_3d
@@ -7318,6 +6537,7 @@ class MainWindow(QMainWindow):
             file_menu, self.menu_recent, export_menu, edit_menu, circuit_menu, sheet_tools,
             align_menu, board_menu, route_menu, style_menu, view_menu, shown_menu,
             language_menu, colour_menu, help_menu, wheel_menu, settings_menu, theme_menu,
+            layout_menu,
         ]
         #: The menu bar's own menus, in its order: what ☰ holds (``_build_header``).
         self._top_menus = (
@@ -7513,9 +6733,23 @@ class MainWindow(QMainWindow):
         )
         view.add_widget(self.face_switch)
         view.add_action(self.act_flip)
+        view.add_separator()
+        spotlight_btn = view.add_action(self.act_net_spotlight)
+        view.add_action(self.act_zoom_out)
+        self.board_zoom_button = self._make_zoom_button(
+            lambda pct: self.view.set_zoom_percent(pct),
+            lambda: self.on_fit(),
+        )
+        view.add_widget(self.board_zoom_button)
+        self.view.zoomChanged.connect(
+            lambda pct: self.board_zoom_button.setText(f"{round(pct)}%")
+        )
+        self.board_zoom_button.setText(f"{round(self.view.zoom_percent())}%")
+        view.add_action(self.act_zoom_in)
+        view.add_action(self.act_fit)
         # A view narrower than the pill -- a small window with both side panels open -- takes
-        # Show's word first and then the switch, whose setting is still in Show's menu; the
-        # rest is one picture each and stays.
+        # Show's word first, then zoom %, then Spotlight, and last the face switch, whose
+        # setting is still in Show's menu; the rest is one picture each and stays.
         view.when_narrow(
             lambda narrow: show_button.setToolButtonStyle(
                 Qt.ToolButtonStyle.ToolButtonIconOnly
@@ -7523,15 +6757,13 @@ class MainWindow(QMainWindow):
                 else Qt.ToolButtonStyle.ToolButtonTextBesideIcon
             )
         )
+        view.when_narrow(lambda narrow: self.board_zoom_button.setVisible(not narrow))
+        view.when_narrow(lambda narrow: spotlight_btn.setVisible(not narrow))
         view.when_narrow(
             lambda narrow: self.face_switch.setVisible(
                 not narrow and not is_breadboard(self.bus.document.board)
             )
         )
-        view.add_separator()
-        view.add_action(self.act_zoom_out)
-        view.add_action(self.act_zoom_in)
-        view.add_action(self.act_fit)
         self.board_view_tools = view
         # A fit leaves their room, so neither bar sits over a corner of the board.
         self.view.overlays = (tools, view)
@@ -7665,6 +6897,15 @@ class MainWindow(QMainWindow):
         self.sheet_arrange_button = arrange
         corner.add_separator()
         corner.add_action(self.act_sch_zoom_out)
+        self.sheet_zoom_button = self._make_zoom_button(
+            lambda pct: self.schematic_view.set_zoom_percent(pct),
+            lambda: self.schematic_view.fit(animate=True),
+        )
+        corner.add_widget(self.sheet_zoom_button)
+        self.schematic_view.zoomChanged.connect(
+            lambda pct: self.sheet_zoom_button.setText(f"{round(pct)}%")
+        )
+        self.sheet_zoom_button.setText(f"{round(self.schematic_view.zoom_percent())}%")
         corner.add_action(self.act_sch_zoom_in)
         corner.add_action(self.act_sch_fit)
         self.sheet_view_tools = corner
@@ -7791,15 +7032,12 @@ class MainWindow(QMainWindow):
         header.setStretchLastSection(False)
         self.library_tree.itemSelectionChanged.connect(self._on_library_selection_changed)
         self.library_tree.itemActivated.connect(self._on_library_item_activated)
-        offer_pinout_on(
-            self.library_tree,
-            lambda item: pinout_card_of(
-                "", "", self.lookup, catalog_id=item.data(0, ROLE_CATALOG_ID)
-            ) if item.data(0, ROLE_CATALOG_ID) else None,
-            self.show_pinout,
-        )
+        self.library_tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.library_tree.customContextMenuRequested.connect(self._on_library_context_menu)
         layout.addWidget(self.library_tree)
 
+        lib_btn_row = QHBoxLayout()
+        lib_btn_row.setSpacing(6)
         self.button_custom_part = QPushButton(t("Custom Part…"))
         self.button_custom_part.setToolTip(
             t(
@@ -7808,7 +7046,14 @@ class MainWindow(QMainWindow):
             )
         )
         self.button_custom_part.clicked.connect(self.on_custom_part)
-        layout.addWidget(self.button_custom_part)
+        lib_btn_row.addWidget(self.button_custom_part)
+        self.button_snippets = QPushButton(t("Circuit Blocks…"))
+        self.button_snippets.setToolTip(
+            t("Insert a reusable subcircuit or saved block of parts and nets.")
+        )
+        self.button_snippets.clicked.connect(self.on_insert_snippet)
+        lib_btn_row.addWidget(self.button_snippets)
+        layout.addLayout(lib_btn_row)
 
         self.label_place_hint = QLabel(
             t(
@@ -7894,105 +7139,6 @@ class MainWindow(QMainWindow):
                     group.setExpanded(True)
                     tree.setCurrentItem(leaf)
                     return
-
-    def _refresh_library(self) -> None:
-        tree = self.library_tree
-        typed = self.library_filter.text().strip()
-        tree.blockSignals(True)
-        populate_part_tree(tree, self.library_filter.text(), self.custom_footprints())
-        found_nothing = bool(typed) and tree.topLevelItemCount() == 0
-        # A family the library leaves out on purpose -- JST PH is 2.0 mm a pin and goes
-        # into no 0.1 in board -- is said so, with what fits offered at the top, rather
-        # than a blank list or the nearest spelling (parts' ``catalog.not_offered``).
-        refused = not_offered(typed) if typed else None
-        if refused is not None:
-            offered = [part for part in map(catalog_part, refused.instead) if part is not None]
-            if offered:
-                group = QTreeWidgetItem([t("Offered instead"), ""])
-                group.setFlags(group.flags() & ~Qt.ItemFlag.ItemIsSelectable)
-                leaves = [catalog_leaf(part) for part in offered]
-                for leaf in leaves:
-                    group.addChild(leaf)
-                group.setIcon(0, leaves[0].icon(0))
-                count_group(group)
-                tree.insertTopLevelItem(0, group)
-                group.setExpanded(True)
-        tree.blockSignals(False)
-        if refused is not None:
-            said = t(refused.reason)
-        elif found_nothing:
-            said = t(
-                "No part matches “{query}”. Try a shorter word, or describe the part with "
-                "Custom Part…"
-            ).format(query=typed)
-        else:
-            said = ""
-        self.library_note.setText(said)
-        self.library_note.setVisible(bool(said))
-
-    def _on_placement_value_changed(self, text: str) -> None:
-        self.scene.placement_value = text.strip()
-        # The banner names the part about to be placed, and now its value with it.
-        self._refresh_mode_banner()
-
-    def _on_library_selection_changed(self) -> None:
-        items = self.library_tree.selectedItems()
-        item = items[0] if items else None
-        footprint_id = item.data(0, ROLE_FOOTPRINT_ID) if item is not None else None
-        catalog_id = item.data(0, ROLE_CATALOG_ID) if item is not None else None
-        part = catalog_part(catalog_id) if isinstance(catalog_id, str) else None
-        # Before arming, so the banner that arming raises already names the part as it
-        # will be placed -- "Q3 (BC547 …)", not "Q3 (TO-92)".
-        self._apply_placement_template(part, footprint_id)
-        self.scene.arm_placement(footprint_id)
-
-    def _apply_placement_template(self, part: CatalogPart | None, footprint_id: object) -> None:
-        """Give the parts placed from here what the chosen catalog part says about itself,
-        or take it all back for a bare package."""
-        scene = self.scene
-        typed = self._typed_value_for(footprint_id)
-        if part is not None:
-            scene.placement_pin_names = part.pin_names
-            scene.placement_symbol = part.symbol
-            scene.placement_pin_roles = part.pin_roles
-            scene.placement_roles_footprint_id = part.footprint_id
-            scene.placement_prefix = part.reference_prefix
-            # A part with a value of its own (a 1N4007, a 3V3 zener) keeps it; one without
-            # takes the value typed to find it.
-            value = part.placed_value or typed
-            self._catalog_value = value
-            self.placing_value.setText(value)
-            return
-        scene.placement_pin_names = (
-            self._described_names.get(footprint_id, ()) if isinstance(footprint_id, str) else ()
-        )
-        scene.placement_symbol = None
-        scene.placement_pin_roles = ()
-        scene.placement_roles_footprint_id = None
-        scene.placement_prefix = None
-        # A value the catalog filled in belongs to the catalog part: a TO-92 picked after a
-        # BC547 is not a BC547. A value the user typed stays, as it always has.
-        if self._catalog_value and self.placing_value.text().strip() == self._catalog_value:
-            self.placing_value.clear()
-        self._catalog_value = ""
-        if typed:
-            # "10uF" typed in the Library: the electrolytic it found is placed as a 10 uF,
-            # rather than as a capacitor of no value the Circuit step then asks about. Kept
-            # like a catalog value, so a package chosen after it does not inherit it.
-            self._catalog_value = typed
-            self.placing_value.setText(typed)
-
-    def _typed_value_for(self, footprint_id: object) -> str:
-        """The value typed in the Library's search ("10uF", "4k7"), as ``catalog.typed_value``
-        spells it, when this package is one that value is fitted on; "" otherwise."""
-        found = typed_value(self.library_filter.text()) if hasattr(self, "library_filter") else None
-        footprint = self.lookup(footprint_id) if isinstance(footprint_id, str) else None
-        if found is None or footprint is None:
-            return ""
-        archetype = footprint.body.archetype
-        if archetype not in VALUE_ARCHETYPES or archetype not in TYPED_VALUE_PACKAGES[found[0]]:
-            return ""
-        return found[1]
 
     def _on_placement_armed(self, footprint_id: str) -> None:
         # Properties shows a LIBRARY part armed for placing; a design part in hand is
@@ -8353,6 +7499,11 @@ class MainWindow(QMainWindow):
             )
             if self.scene.armed_part_id is not None:
                 self._hand_the_next_part()
+            elif self.scene.armed_footprint_id:
+                self._record_lib_recent(
+                    catalog_id=self._armed_catalog_id,
+                    footprint_id=self.scene.armed_footprint_id,
+                )
             self._on_placement_armed(self.scene.armed_footprint_id or "")
             self._remember_a_part_was_placed()
         else:
@@ -8852,24 +8003,48 @@ class MainWindow(QMainWindow):
         """
         return self._is_in_front(getattr(self, "dock_schematic", None))
 
+    def _schematic_signature(
+        self, document: PerfDocument, erc_shown: tuple[ErcFinding, ...]
+    ) -> tuple[object, ...]:
+        """Cheap structural signature of everything ``build_schematic`` reads."""
+        return (
+            tuple(
+                (p.ref, p.footprint_id, p.value, p.pin_names, p.pin_roles, p.symbol)
+                for p in circuit_parts(document)
+            ),
+            document.nets,
+            document.sheet,
+            document.cables,
+            erc_shown,
+        )
+
     def _refresh_schematic_panel(self) -> None:
         """Redraw the sheet, or mark it stale and do nothing.
 
         Rebuilt only while it is in front of somebody: ``build_schematic`` lays out the
         whole sheet, and paying for that on every keystroke to fill a tab nobody has
         selected is the mistake the 3D panel and the build guide both already avoid.
+        Board-only edits (such as laying copper or moving a component) keep the cached
+        drawing when the schematic signature has not changed.
         """
         if not hasattr(self, "schematic_view") or not self.schematic_is_showing():
             self._schematic_stale = True
             return
+        sys_doc = self.bus.system_document
+        erc_shown = self._erc_shown()
+        sig = self._schematic_signature(sys_doc, erc_shown)
+        if not self._schematic_stale and sig == self._last_schematic_sig:
+            self._sync_schematic_highlight()
+            return
         self._schematic_stale = False
-        drawing = build_schematic(self.bus.system_document, self.lookup)
+        self._last_schematic_sig = sig
+        drawing = build_schematic(sys_doc, self.lookup)
         # The circuit's findings ringed on the pins they are about: the sheet is where the
         # circuit is drawn, so it is where an unpowered VCC is looked for.
         # Said in the window's language: the ring's tooltip is the finding (engine_text).
         self.schematic_view.set_findings(
             tuple(
-                dataclasses.replace(f, message=say_finding(f.message)) for f in self._erc_shown()
+                dataclasses.replace(f, message=say_finding(f.message)) for f in erc_shown
             )
         )
         # On a sheet still being arranged, the wires it would keep if it were frozen now,
@@ -10008,6 +9183,7 @@ class MainWindow(QMainWindow):
         if self.scene.armed_footprint_id != footprint_id:
             # A generated or custom part that is not in the list -- arm it directly.
             self.scene.arm_placement(footprint_id)
+        self._record_lib_recent(catalog_id=self._armed_catalog_id, footprint_id=footprint_id)
         self.scene.place_armed(hole)
 
     def _on_schematic_part_activated(self, ref: str) -> None:
@@ -10090,6 +9266,9 @@ class MainWindow(QMainWindow):
         the design, on the sheet, and in Properties. With the board in front, choosing a
         part has already armed it to be placed, which is the board's own way in."""
         footprint_id = item.data(0, ROLE_FOOTPRINT_ID)
+        catalog_id = item.data(0, ROLE_CATALOG_ID)
+        if isinstance(footprint_id, str):
+            self._record_lib_recent(catalog_id=catalog_id, footprint_id=footprint_id)
         if not isinstance(footprint_id, str) or not self._is_in_front(self.dock_schematic):
             return
         ref = self._add_part_to_design(footprint_id)
@@ -10200,6 +9379,7 @@ class MainWindow(QMainWindow):
         ref = self._add_part_to_design(footprint_id)
         if ref is None:
             return
+        self._record_lib_recent(catalog_id=self._armed_catalog_id, footprint_id=footprint_id)
         self.scene.arm_part(self._id_of(ref))
         self._refresh_schematic_panel()
         self._dispatch_sheet_layout(
@@ -10993,6 +10173,7 @@ class MainWindow(QMainWindow):
         if not hasattr(self, "dock_guide") or not self._is_in_front(self.dock_guide):
             self._guide_stale = True
             return
+        self.flush_pending_checks()
         self._guide_stale = False
         guide = self.current_guide()
         steps = self._assembly_cached
@@ -11450,10 +10631,22 @@ class MainWindow(QMainWindow):
         detail.setFrameShape(QFrame.Shape.NoFrame)
         detail.setWidget(self.drc_detail)
         detail.setMinimumWidth(220)
+        self.drc_fix_bar = QWidget()
+        self.drc_fix_bar.setObjectName("drcFixBar")
+        self.drc_fix_layout = QHBoxLayout(self.drc_fix_bar)
+        self.drc_fix_layout.setContentsMargins(theme.SPACE["sm"], 2, 0, 2)
+        self.drc_fix_layout.setSpacing(6)
+        self.drc_fix_bar.hide()
+        detail_col = QWidget()
+        detail_col_layout = QVBoxLayout(detail_col)
+        detail_col_layout.setContentsMargins(0, 0, 0, 0)
+        detail_col_layout.setSpacing(2)
+        detail_col_layout.addWidget(detail, 1)
+        detail_col_layout.addWidget(self.drc_fix_bar)
         row = QHBoxLayout()
         row.setSpacing(theme.SPACE["sm"])
         row.addWidget(self.drc_tree, 3)
-        row.addWidget(detail, 2)
+        row.addWidget(detail_col, 2)
         layout.addLayout(row)
         self._say_finding(None)
 
@@ -12690,6 +11883,13 @@ class MainWindow(QMainWindow):
             if older:
                 current = menu.addAction(t("Use the C&urrent Package"))
                 current.triggered.connect(lambda: self._use_current_packages(older))
+            for fix in self._quick_fixes_for(item):
+                act_fix = menu.addAction(t(fix.label_key))
+                act_fix.triggered.connect(lambda _c=False, f=fix: self._apply_quick_fix(f))
+            if self._finding_key_of(item) == "erc:value-missing" and item.data(0, ROLE_REFS):
+                set_val = menu.addAction(t("Set Value…"))
+                val_ref = str(item.data(0, ROLE_REFS)[0])
+                set_val.triggered.connect(lambda _c=False, r=val_ref: self._focus_value_for_ref(r))
             menu.addSeparator()
             copy_one = menu.addAction(t("&Copy This Problem"))
             copy_one.triggered.connect(
@@ -13075,14 +12275,9 @@ class MainWindow(QMainWindow):
             self.properties.refresh(self.bus.document)
             self._refresh_properties()
 
-    def _redraw_for(self, document: PerfDocument, entry: HistoryEntry | None) -> None:
-        self._track_moved_nets(document, entry)
-        # ``document`` is the whole system, as the bus hands its listeners; the scene draws
-        # the board in front.
-        self.scene.set_document(self.bus.document)
-
-        # The circuit's check, ahead of the board's: it is what the Circuit step, the first
-        # rows of the findings and the status bar's first count are measured on.
+    def _run_board_checks(self, document: PerfDocument) -> None:
+        """Run ERC, DRC, LVS, ratsnest, and wiring stats and refresh their panels."""
+        t_all = time.perf_counter()
         self._last_erc = run_erc(document, self.lookup)
         if not any(f.rule in STILL_TO_DO_RULES for f in self._last_erc):
             self._circuit_left = False
@@ -13107,8 +12302,39 @@ class MainWindow(QMainWindow):
         self._refresh_part_list()
         if self._bom_dialog is not None and self._bom_dialog.isVisible():
             self._bom_dialog.refresh(self.bus.document)
+        if self._history_dialog is not None and self._history_dialog.isVisible():
+            self._history_dialog.refresh(self.bus.history(), self.bus.redo_history())
         self._refresh_status()
         self._refresh_workflow()
+        self._last_checks_ms = (time.perf_counter() - t_all) * 1000
+
+    def flush_pending_checks(self) -> None:
+        """Immediately execute any coalesced DRC/LVS/ERC checks."""
+        if not self._checks_pending:
+            return
+        self._checks_timer.stop()
+        self._checks_pending = False
+        self._run_board_checks(self.bus.system_document)
+
+    def _redraw_for(self, document: PerfDocument, entry: HistoryEntry | None) -> None:
+        self._track_moved_nets(document, entry)
+        # ``document`` is the whole system, as the bus hands its listeners; the scene draws
+        # the board in front.
+        shown = self.bus.document
+        self.scene.set_document(shown)
+
+        # On normal boards run checks synchronously; on very large boards coalesce bursts
+        # while the 2D board scene stays immediately responsive.
+        items = len(shown.components) + len(shown.conductors)
+        if items >= 120 or self._last_checks_ms >= 30.0:
+            self._checks_pending = True
+            delay = min(250, max(80, int(self._last_checks_ms * 1.5)))
+            self._checks_timer.start(delay)
+        else:
+            if self._checks_pending:
+                self._checks_timer.stop()
+                self._checks_pending = False
+            self._run_board_checks(document)
         # After the rebuild, so it reads the fresh document: a rotate has to show its new
         # angle, and a deleted part has to stop being described as selected.
         self._refresh_selection_state()
@@ -13389,674 +12615,6 @@ class MainWindow(QMainWindow):
     # -- DRC / LVS dock ----------------------------------------------------
 
     #: LVS issue kinds that mean the board is wired differently from the schematic, as
-    #: opposed to merely incomplete. An unrouted net is work left to do; a short is a
-    #: board that will not work, and the two should not be the same colour.
-    #: A part still in the design is work left to do as well: in red, it greeted every
-    #: circuit with an alarm under the Circuit step, before anything could be placed.
-    _LVS_WRONG = frozenset({"open", "short", "unknown-footprint"})
-
-    def _work_left(self) -> frozenset[str]:
-        """``work_left`` for the board in the window as it stands. What it names is shown
-        in the colour the status bar gives the connections left to route, whatever colour
-        it would be otherwise: amber said "look at this" about a board that merely was not
-        finished yet, beside the same count dimmed on the bar below it."""
-        return work_left(
-            wiring=summarize(self._last_ratsnest).links > 0,
-            stripboard=is_stripboard(self.bus.document.board),
-        )
-
-    def _refresh_drc_panel(self, violations: tuple[DrcViolation, ...], lvs: LvsResult) -> None:
-        """Rebuild the findings, keeping the reader's place.
-
-        This ran ``clear()`` and built the whole tree again on EVERY command, which threw
-        away the expanded groups and the selected row each time -- so working through a
-        rule meant re-expanding it after every edit, which is to say after every attempt
-        to fix what the rule was complaining about.
-        """
-        tree = self.drc_tree
-        expanded = self._expanded_drc_keys()
-        needle = _folded(self.drc_filter.text().strip()) if hasattr(self, "drc_filter") else ""
-        tree.clear()
-
-        self._add_erc_findings(needle, expanded)
-        self._add_lvs_findings(lvs, needle, expanded)
-        self._add_not_wired(needle)
-        self._add_face_notes(needle)
-        self._add_wiring_notes(needle, expanded)
-
-        # The pins nothing is wired to yet, while there are connections left to route, are
-        # the next step rather than anything wrong: the status bar and the step bar leave
-        # them out of their counts, so here they are said, coloured and counted as LVS's
-        # unwired nets are -- not "28 violation(s)" in amber under a bar reading "0 warn".
-        left = self._work_left()
-        to_do = left & UNWIRED_RULES
-        unwired = sum(1 for v in violations if v.rule in to_do)
-        bench = sum(1 for v in violations if is_bench_check(v))
-        #: Rules every finding of which the guide checks at the bench: their own group.
-        at_the_bench = _rules_at_the_bench(violations)
-        drc_count = counted(
-            len(violations) - unwired - bench, t("{count} problem"), t("{count} problems")
-        )
-        if unwired:
-            drc_count += " · " + counted(
-                unwired, t("{count} pin not wired yet"), t("{count} pins not wired yet")
-            )
-        if bench:
-            drc_count += " · " + t("{count} to check at the bench").format(count=bench)
-        drc_root = QTreeWidgetItem([t("Board check (DRC)"), drc_count])
-        drc_root.setData(0, ROLE_FINDING_KEY, "DRC")
-        tree.addTopLevelItem(drc_root)
-
-        def rule_title(rule: str, severity: str) -> str:
-            if rule in to_do:  # ``pin-not-connected``, the one rule in UNWIRED_RULES
-                return t("Pin not wired yet")
-            if rule in at_the_bench:
-                return t("To check at the bench")
-            return f"{_rule_title(rule)} ({_severity_word(severity)})"
-
-        by_rule: dict[str, list[DrcViolation]] = {}
-        for v in violations:
-            haystack = _folded(
-                f"{v.rule} {_rule_title(v.rule)} {rule_title(v.rule, v.severity)} {v.severity} "
-                f"{_severity_word(v.severity)} {self._finding_text(v.message, v.conductor_ids)}"
-            )
-            if needle and needle not in haystack:
-                continue
-            by_rule.setdefault(v.rule, []).append(v)
-        # What is wrong first, then the checks at the bench, then the work left to do.
-        quiet = to_do | at_the_bench
-        for rule in sorted(by_rule, key=lambda rule: (rule in to_do, rule in at_the_bench, rule)):
-            items = by_rule[rule]
-            severity = items[0].severity
-            rule_item = QTreeWidgetItem([rule_title(rule, severity), f"{len(items)}"])
-            # The id stays one hover away: it is what the documentation and the MCP
-            # server call the rule, and what somebody searching for it will type.
-            rule_item.setToolTip(0, rule)
-            self._explain_group(rule_item, advice("drc", rule))
-            if rule in at_the_bench:
-                # A check the guide makes at the bench, in its own group with the same go-to
-                # and menu -- listed, never hidden, just not among what is wrong.
-                rule_item.setToolTip(
-                    1,
-                    t("Not wrong: the build guide turns each of these into a check to make "
-                      "with a meter or by eye."),
-                )
-            # The colour the status bar already uses for the same count, so a warning
-            # reads the same whether it is a number on the bar or a row in this tree.
-            colour = theme.colour("danger" if severity == "error" else "warning")
-            rule_item.setForeground(0, QColor(theme.colour("secondary") if rule in quiet else colour))
-            rule_item.setData(0, ROLE_FINDING_KEY, f"drc:{rule}")
-            drc_root.addChild(rule_item)
-            self._add_drc_findings(rule_item, rule, items, expanded)
-            rule_item.setExpanded(f"drc:{rule}" in expanded)
-        drc_root.setExpanded("DRC" in expanded or not expanded)
-
-    def _add_lvs_findings(self, lvs: LvsResult, needle: str, expanded: set[str]) -> None:
-        """Whether the board is the circuit, as the tree's second group, under the circuit's
-        own: a board in pieces or shorted will not work whatever else is right, and this
-        group sat last, under every proximity warning DRC had (Sinan's dev4 walk)."""
-        tree = self.drc_tree
-        left = self._work_left()
-        s = lvs.summary
-        lvs_root = QTreeWidgetItem(
-            [
-                t("Matches circuit (LVS)"),
-                t("{matched} of {total} nets match · {opens} broken · {shorts} shorted").format(
-                    matched=s.matched_nets,
-                    total=s.schematic_nets,
-                    opens=s.opens,
-                    shorts=s.shorts,
-                ),
-            ]
-        )
-        lvs_root.setData(0, ROLE_FINDING_KEY, "LVS")
-        tree.addTopLevelItem(lvs_root)
-        by_kind: dict[str, list[LvsIssue]] = {}
-        for iss in lvs.issues:
-            if needle and needle not in _folded(
-                f"{iss.kind} {_lvs_title(iss.kind)} "
-                f"{self._finding_text(iss.message, iss.conductor_ids)}"
-            ):
-                continue
-            by_kind.setdefault(iss.kind, []).append(iss)
-        # What is wrong first -- broken, shorted, a package nobody knows, stray copper --
-        # then what is only left to do.
-        for kind in sorted(
-            by_kind,
-            key=lambda kind: (kind in left, kind not in self._LVS_WRONG, kind),
-        ):
-            kind_issues = by_kind[kind]
-            kind_item = QTreeWidgetItem([_lvs_title(kind), f"{len(kind_issues)}"])
-            kind_item.setToolTip(0, kind)
-            self._explain_group(kind_item, advice("lvs", kind))
-            colour = theme.colour("danger" if kind in self._LVS_WRONG else "warning")
-            kind_item.setForeground(0, QColor(theme.colour("secondary") if kind in left else colour))
-            kind_item.setData(0, ROLE_FINDING_KEY, f"lvs:{kind}")
-            lvs_root.addChild(kind_item)
-            for iss in kind_issues:
-                said = self._finding_text(iss.message, iss.conductor_ids)
-                leaf = QTreeWidgetItem(["", said])
-                self._explain(leaf, said, advice("lvs", iss.kind))
-                issue_refs = {p.component_ref for p in iss.pins}
-                issue_component_ids = tuple(c.id for c in self.bus.document.components if c.ref in issue_refs)
-                leaf.setData(0, ROLE_COMPONENT_IDS, issue_component_ids)
-                # Where it is, as a DRC finding says: a click frames it and the copper or
-                # the parts are selected. An LVS row used to select its parts and stay
-                # where the view was, and a stray island -- no part -- did nothing at all.
-                leaf.setData(0, ROLE_HOLES, self._lvs_holes(iss))
-                leaf.setData(0, ROLE_CONDUCTOR_IDS, iss.conductor_ids)
-                kind_item.addChild(leaf)
-            kind_item.setExpanded(f"lvs:{kind}" in expanded)
-        # Open on its own whenever the board is not the circuit, as the circuit's group is
-        # with an error in it: this is the group that says the board will not work.
-        wrong = any(kind in self._LVS_WRONG and kind not in left for kind in by_kind)
-        lvs_root.setExpanded("LVS" in expanded or not expanded or wrong)
-
-    def _lvs_holes(self, issue: LvsIssue) -> tuple[HoleCoord, ...]:
-        """The holes an LVS finding is about, on the board in front: its copper's and its
-        pins'."""
-        document = self.bus.document
-        conductors = {conductor.id: conductor for conductor in document.conductors}
-        holes = [
-            hole
-            for conductor_id in issue.conductor_ids
-            if (conductor := conductors.get(conductor_id)) is not None
-            for hole in conductor.path
-            if is_inside_board(hole, document.board)
-        ]
-        parts = {component.ref: component for component in document.components}
-        for pin in issue.pins:
-            component = parts.get(pin.component_ref)
-            footprint = self.lookup(component.footprint_id) if component is not None else None
-            if component is None or footprint is None:
-                continue
-            hole = pin_hole(component, footprint, pin.pin)
-            if hole is not None:
-                holes.append(hole)
-        return tuple(dict.fromkeys(holes))
-
-    def _add_erc_findings(self, needle: str, expanded: set[str]) -> None:
-        """The circuit's findings, as the tree's first group: the circuit comes before the
-        board, and an unpowered chip is wrong whatever the board does about it.
-
-        Open on its own whenever it has an error, unlike the other two -- an error here
-        means the circuit step is not done, and Next sends people to this group to read it.
-        """
-        findings = self._last_erc
-        shown = self._erc_shown()
-        errors = sum(1 for f in shown if f.severity == "error")
-        to_do = len(findings) - len(shown)
-        root = QTreeWidgetItem(
-            [
-                t("Circuit check (ERC)"),
-                counted(errors, t("{count} error"), t("{count} errors"))
-                + " · "
-                + counted(len(shown) - errors, t("{count} warning"), t("{count} warnings"))
-                + (" · " + t("{count} still to do").format(count=to_do) if to_do else ""),
-            ]
-        )
-        root.setToolTip(0, t("Whether the circuit itself is right, before any board is asked about."))
-        root.setData(0, ROLE_FINDING_KEY, "ERC")
-        self.drc_tree.addTopLevelItem(root)
-        components = {c.ref: c.id for c in self.bus.document.components}
-        by_rule: dict[str, list[ErcFinding]] = {}
-        for finding in findings:
-            haystack = _folded(
-                f"{finding.rule} {_erc_title(finding.rule)} {finding.severity} "
-                f"{_severity_word(finding.severity)} {say_finding(finding.message)}"
-            )
-            if needle and needle not in haystack:
-                continue
-            by_rule.setdefault(finding.rule, []).append(finding)
-        drawing = self._circuit_being_drawn()
-        for rule, items in by_rule.items():
-            severity = items[0].severity
-            # While the circuit is drawn, the work left: listed, in the plain voice.
-            waiting = drawing and rule in STILL_TO_DO_RULES
-            word = t("still to do") if waiting else _severity_word(severity)
-            rule_item = QTreeWidgetItem([f"{_erc_title(rule)} ({word})", f"{len(items)}"])
-            rule_item.setToolTip(0, rule)
-            rule_item.setForeground(
-                0,
-                QColor(
-                    theme.colour(
-                        "secondary" if waiting else "danger" if severity == "error" else "warning"
-                    )
-                ),
-            )
-            rule_item.setData(0, ROLE_FINDING_KEY, f"erc:{rule}")
-            self._explain_group(rule_item, advice("erc", rule))
-            root.addChild(rule_item)
-            for finding in items:
-                said = shown_finding(say_finding(finding.message))
-                leaf = QTreeWidgetItem(["", said])
-                self._explain(leaf, said, advice("erc", rule))
-                leaf.setData(0, ROLE_REFS, finding.refs)
-                leaf.setData(
-                    0, ROLE_COMPONENT_IDS, tuple(components[r] for r in finding.refs if r in components)
-                )
-                if finding.net_ids:
-                    leaf.setData(0, ROLE_NET_ID, finding.net_ids[0])
-                rule_item.addChild(leaf)
-            rule_item.setExpanded(f"erc:{rule}" in expanded)
-        root.setExpanded("ERC" in expanded or not expanded or errors > 0)
-
-    def show_circuit_findings(self) -> None:
-        """The findings panel, open on the circuit's group, with the sheet beside it."""
-        self.show_schematic()
-        self.set_problems_open(True)
-        root = self.drc_tree.topLevelItem(0)
-        if root is None or root.data(0, ROLE_FINDING_KEY) != "ERC":
-            return
-        root.setExpanded(True)
-        for index in range(root.childCount()):
-            child = root.child(index)
-            key = child.data(0, ROLE_FINDING_KEY) if child is not None else None
-            rule = str(key).removeprefix("erc:")
-            if child is not None and (
-                ERC_SEVERITY.get(rule) == "error" or (self._circuit_left and rule in JOIN_RULES)
-            ):
-                child.setExpanded(True)
-        self.drc_tree.scrollToItem(root)
-
-    #: Findings of one rule above which they are gathered by the conductor they are
-    #: about. Three, because two or three rows are quicker to read than a heading.
-    COLLAPSE_FINDINGS_ABOVE = 3
-
-    def _finding_text(self, message: str, conductor_ids: Sequence[str] = ()) -> str:
-        """A DRC or LVS finding as the panel says it (``engine_text.finding_text``): every
-        conductor named in it by its two ends and every part by its reference, rather than
-        by an id -- the ones the finding carries and the ones only its words name (the end
-        of another wire, the part a lead bend belongs to) -- in the window's language."""
-        return shown_finding(
-            finding_text(message, names_in(self.bus.document, message, conductor_ids))
-        )
-
-    def _reveal_finding_row(self, leaf: QTreeWidgetItem) -> None:
-        """Scroll the drawer to a finding gone to, with the rule it is under in view: the
-        row alone was an empty Problem cell beside a cut-off sentence, the rule that says
-        what it is scrolled out above it in a drawer four rows tall."""
-        parent = leaf.parent()
-        if parent is not None:
-            self.drc_tree.scrollToItem(parent, QAbstractItemView.ScrollHint.PositionAtTop)
-        self.drc_tree.scrollToItem(leaf)
-
-    def _add_drc_findings(
-        self,
-        rule_item: QTreeWidgetItem,
-        rule: str,
-        items: list[DrcViolation],
-        expanded: set[str],
-    ) -> None:
-        """A rule's findings, gathered by conductor when there are enough to bury the rest.
-
-        ``solder-trace-proximity`` is why this exists, and it is not the rule being wrong.
-        Two traces run side by side for eight pads and it reports one finding per pad, per
-        trace: sixteen rows saying the same sentence about the same pair of runs, and the
-        panel's other findings scrolled off the bottom. The rule is a WARNING about the
-        commonest way a perfboard build fails, and the engine's output is compared
-        byte-for-byte against the reference implementation the port is proved against
-        (tests/test_drc.py::test_matches_typescript_golden_drc), so the fix belongs here,
-        where the problem actually is -- one row per run, opened to the pads underneath.
-        """
-        by_conductor: dict[str, list[DrcViolation]] = {}
-        for violation in items:
-            key = violation.conductor_ids[0] if violation.conductor_ids else ""
-            by_conductor.setdefault(key, []).append(violation)
-
-        gathered = len(items) > self.COLLAPSE_FINDINGS_ABOVE and any(
-            key and len(group) > 1 for key, group in by_conductor.items()
-        )
-        if not gathered:
-            for violation in items:
-                rule_item.addChild(self._drc_leaf(violation))
-            return
-
-        for key, group in by_conductor.items():
-            if not key or len(group) == 1:
-                for violation in group:
-                    rule_item.addChild(self._drc_leaf(violation))
-                continue
-            # Named by WHERE it runs rather than by the conductor's id, which is a
-            # generated string a user has never seen. The addresses are the vocabulary
-            # every other message in this application already speaks.
-            holes = tuple(hole for violation in group for hole in violation.holes)
-            span = f"{format_hole(group[0].holes[0], self.bus.document.board)}–{format_hole(group[-1].holes[0], self.bus.document.board)}"
-            node = QTreeWidgetItem([span, f"{len(group)} {t('pads')}"])
-            self._explain(
-                node,
-                self._finding_text(group[0].message, group[0].conductor_ids),
-                advice("drc", rule),
-            )
-            node.setData(0, ROLE_HOLES, holes)
-            node.setData(0, ROLE_CONDUCTOR_IDS, (key,))
-            node.setData(0, ROLE_FINDING_KEY, f"drc:{rule}:{key}")
-            for violation in group:
-                node.addChild(self._drc_leaf(violation))
-            node.setExpanded(f"drc:{rule}:{key}" in expanded)
-            rule_item.addChild(node)
-
-    def _explain(self, item: QTreeWidgetItem, sentence: str, what_to_do: str) -> None:
-        """A finding's row says all of itself on hover and in the line under the list: the
-        sentence the column cuts off, and what to do (``problems.advice``)."""
-        item.setData(0, ROLE_ADVICE, what_to_do)
-        tip = finding_tip(sentence, what_to_do)
-        item.setToolTip(0, tip)
-        item.setToolTip(1, tip)
-
-    @staticmethod
-    def _explain_group(item: QTreeWidgetItem, what_to_do: str) -> None:
-        """A rule's row: what to do about every finding under it, beside the count. Its
-        name's tooltip stays the rule's id, which is what the docs and the MCP server say."""
-        item.setData(0, ROLE_ADVICE, what_to_do)
-        if what_to_do:
-            item.setToolTip(1, finding_tip("", what_to_do))
-
-    def _drc_leaf(self, violation: DrcViolation) -> QTreeWidgetItem:
-        said = self._finding_text(violation.message, violation.conductor_ids)
-        leaf = QTreeWidgetItem(["", said])
-        self._explain(leaf, said, advice("drc", violation.rule))
-        leaf.setData(0, ROLE_HOLES, violation.holes)
-        leaf.setData(0, ROLE_COMPONENT_IDS, violation.component_ids)
-        leaf.setData(0, ROLE_CONDUCTOR_IDS, violation.conductor_ids)
-        return leaf
-
-    def _add_face_notes(self, needle: str) -> None:
-        """The Faces group: each net the last Auto-wire wired mostly off the face it
-        prefers, and why. A preference is a price, never a rule (``Net.preferred_side``),
-        so this is said as information -- in the secondary colour, counted as nothing --
-        and a click on a row lights its net."""
-        notes = self._current_face_notes()
-        if not notes:
-            return
-        rows = [self._face_note_text(note, named=True) for note in notes]
-        off = len(self._off_face_notes())
-        root = QTreeWidgetItem([
-            t("Faces"),
-            counted(off, t("{count} net off its face"), t("{count} nets off their face"))
-            if off
-            else counted(
-                len(notes), t("{count} net kept its face"), t("{count} nets kept their face")
-            ),
-        ])
-        root.setToolTip(
-            1,
-            t("Not a problem: a face a net prefers is a price, not a rule, and Auto-wire "
-              "gave it up where it had to. Click a row to light its net."),
-        )
-        root.setData(0, ROLE_FINDING_KEY, "FACES")
-        root.setForeground(0, QColor(theme.colour("secondary")))
-        self.drc_tree.addTopLevelItem(root)
-        for note, text in zip(notes, rows, strict=True):
-            if needle and needle not in _folded(text):
-                continue
-            leaf = QTreeWidgetItem(["", text])
-            leaf.setToolTip(1, text)
-            leaf.setData(0, ROLE_NET_ID, note.net_id)
-            root.addChild(leaf)
-        root.setExpanded(True)
-
-    def _face_said(self, net_id: str) -> tuple[str, bool]:
-        """What the net's Face row says under its buttons, and whether it offers Redo
-        Wiring of the net there.
-
-        The last Auto-wire's note about the net while the board is the one it was said of;
-        otherwise, a net whose copper is all on the other face is told that the copper stays
-        until the net is wired again -- Auto-wire keeps the copper it finds (#14), so a Face
-        set on a wired board moved nothing and said nothing -- with the button that wires it
-        again. Not offered beside a note: that wiring was planned with the face set, and
-        planned again it comes back the same."""
-        document = self.bus.document
-        if not has_component_side_copper(document.board):
-            return "", False
-        note = next((n for n in self._current_face_notes() if n.net_id == net_id), None)
-        if note is not None:
-            return self._face_note_text(note), False
-        off = next((o for o in nets_off_their_face(document) if o.net_id == net_id), None)
-        if off is None:
-            return "", False
-        return (
-            t(
-                "All of its copper is {other}. Copper already laid stays where it is until "
-                "the net is wired again."
-            ).format(other=_on_face("bottom" if off.preferred == "top" else "top")),
-            True,
-        )
-
-    def _face_note_text(self, note: FaceNote, *, named: bool = False) -> str:
-        """``face_note_said`` with the pins it reached beside a body named from the board."""
-        return face_note_said(note, self._beside_pins(note), named=named)
-
-    def _beside_pins(self, note: FaceNote) -> tuple[str, ...]:
-        """The pins of ``note.beside``'s parts that the net reaches by an offcut on the other
-        face -- a bare wire one pitch long, as the router lays it beside a covered pin and
-        ``autoroute._reached_beside`` reads it -- as "J2.6", in board order. The note names
-        the parts; the copper says which pins."""
-        document = self.bus.document
-        ends = {
-            hole_key(hole)
-            for c in document.conductors
-            if c.net_id == note.net_id
-            and c.side != note.preferred
-            and c.kind == "bare-wire"
-            and len(c.path) == 2
-            for hole in c.path
-        }
-        pins: list[str] = []
-        for component in document.components:
-            if component.ref not in note.beside:
-                continue
-            footprint = self.lookup(component.footprint_id)
-            if footprint is None:
-                continue
-            pins.extend(
-                f"{component.ref}.{pin.number}"
-                for pin, hole in all_pin_holes(component, footprint)
-                if hole_key(hole) in ends
-            )
-        return tuple(pins)
-
-    def _already_off_face_said(self, only_net_ids: tuple[NetId, ...] | None = None) -> str:
-        """The nets wired before their Face was set, all their copper on the other face and
-        no note from this wiring to say why: Auto-wire keeps the copper it finds, so it
-        leaves them there, and says so with the way to move them. "" when there are none."""
-        noted = {note.net_id for note in self._current_face_notes()}
-        off = [
-            o for o in nets_off_their_face(self.bus.document)
-            if o.net_id not in noted and (only_net_ids is None or o.net_id in only_net_ids)
-        ]
-        if not off:
-            return ""
-        if len(off) > 1:
-            return t("{count} nets are already wired off their face: Redo Wiring moves them").format(
-                count=len(off)
-            )
-        [net] = off
-        return t("{net} is already wired {other}: Redo Wiring of {net} moves it").format(
-            net=net.net_name, other=_on_face("bottom" if net.preferred == "top" else "top")
-        )
-
-    def _face_set_said(self, entry: HistoryEntry) -> str:
-        """After a net's Face was set: what that does to the board, "" for any other
-        command. Copper already on the other face stays there until the net is wired again,
-        and that is said rather than left for the next Auto-wire to keep quiet about."""
-        if entry.record.type != "net.update":
-            return ""
-        payload = entry.record.payload
-        net_id = getattr(payload, "id", None)
-        if net_id is None and isinstance(payload, dict):
-            net_id = payload.get("id")
-        before = next((n for n in entry.before.nets if n.id == net_id), None)
-        after = next((n for n in entry.after.nets if n.id == net_id), None)
-        if before is None or after is None or before.preferred_side == after.preferred_side:
-            return ""
-        return self._already_off_face_said((after.id,)) or t(
-            "applies the next time you auto-wire"
-        )
-
-    def _off_face_notes(self) -> tuple[FaceNote, ...]:
-        """The current notes about a net wired off its face: not the ones about a net that
-        KEPT it ("kept"), which are news about copper on the other face, not about the face
-        given up -- counted as off its face, the NE555's GND on top throughout read as one."""
-        return tuple(note for note in self._current_face_notes() if note.reason != "kept")
-
-    def _current_face_notes(self) -> tuple[FaceNote, ...]:
-        """The last Auto-wire's face notes while the board is still the one they were said
-        of: any edit since may have moved the copper they are about."""
-        said_of, notes = self._face_notes
-        return notes if said_of is self.bus.document else ()
-
-    def _say_face_notes(
-        self, planned_on: PerfDocument, plan: AutoroutePlan | ReroutePlan
-    ) -> str:
-        """Keep what the plan did with each net's preferred face for the Problems drawer,
-        and return the status line's mention of it, or "". ``planned_on`` is the document
-        the plan was made FROM, before its copper was laid."""
-        notes = face_notes(planned_on, plan, self.lookup)
-        self._face_notes = (self.bus.document, notes) if notes else (None, ())
-        self._refresh_problems_bar()
-        # The net's Face row says the note too, and Properties was told about this
-        # document before the note was made. Its content is shown again, not only the
-        # selection: the panel takes the same selection as nothing to do, and after Redo
-        # Wiring of the net in front the row stayed empty until somebody clicked away.
-        if hasattr(self, "properties"):
-            self.properties.refresh(self.bus.document)
-        self._refresh_properties()
-        if not notes:
-            return ""
-        if self._last_lvs is not None:
-            self._refresh_drc_panel(self._last_violations, self._last_lvs)
-        off = len(self._off_face_notes())
-        said = [
-            counted(
-                off,
-                t("{count} net wired off the face it prefers: why is in Problems"),
-                t("{count} nets wired off the face they prefer: why is in Problems"),
-            )
-        ] if off else []
-        if len(notes) > off:
-            said.append(
-                counted(
-                    len(notes) - off,
-                    t("{count} net kept the face it prefers: how is in Problems"),
-                    t("{count} nets kept the face they prefer: how is in Problems"),
-                )
-            )
-        return "  ·  ".join(said)
-
-    def _add_wiring_notes(self, needle: str, expanded: set[str]) -> None:
-        """The Wiring group: what is worth a look in the copper, each row selecting the
-        wires it is about. Not DRC, and never counted as a problem (``wiringreview``)."""
-        notes = [
-            note for note in self._last_wiring
-            if not needle or needle in _folded(note.title)
-        ]
-        if not notes:
-            return
-        wires = {cid for note in notes for cid in note.conductor_ids}
-        root = QTreeWidgetItem([
-            t("Wiring"),
-            counted(len(wires), t("{count} wire to look at"), t("{count} wires to look at")),
-        ])
-        root.setToolTip(
-            1,
-            t("Not wrong: wiring that works and is harder to build than it has to be. "
-              "Click a row to select its wires."),
-        )
-        root.setData(0, ROLE_FINDING_KEY, "wiring")
-        root.setData(0, ROLE_CONDUCTOR_IDS, tuple(sorted(wires)))
-        root.setForeground(0, QColor(theme.colour("warning")))
-        self.drc_tree.addTopLevelItem(root)
-        for note in notes:
-            row = QTreeWidgetItem(["", note.title])
-            row.setData(0, ROLE_FINDING_KEY, f"wiring:{note.key}")
-            row.setData(0, ROLE_CONDUCTOR_IDS, note.conductor_ids)
-            row.setData(0, ROLE_HOLES, note.holes)
-            root.addChild(row)
-        root.setExpanded("wiring" in expanded or not expanded)
-
-    def _expanded_drc_keys(self) -> set[str]:
-        """Which groups are open, by NAME rather than by position.
-
-        A rule that gained a violation moves down the tree, and one that lost its last
-        one disappears -- so remembering row indices would restore the wrong groups
-        exactly when the list changed, which is the only time it matters.
-        """
-        found: set[str] = set()
-
-        def walk(item: QTreeWidgetItem | None) -> None:
-            if item is None:
-                return
-            key = item.data(0, ROLE_FINDING_KEY)
-            if item.isExpanded() and isinstance(key, str):
-                found.add(key)
-            for index in range(item.childCount()):
-                walk(item.child(index))
-
-        for index in range(self.drc_tree.topLevelItemCount()):
-            walk(self.drc_tree.topLevelItem(index))
-        return found
-
-    def _focus_drc_item(self, item: QTreeWidgetItem | None) -> None:
-        """The board shows the holes of the finding picked or hovered in the drawer, and
-        the line under the list says it."""
-        holes = item.data(0, ROLE_HOLES) if item is not None else None
-        self.scene.set_focused_holes(list(holes) if holes else [])
-        self._say_finding(item)
-
-    def _say_finding(self, item: QTreeWidgetItem | None) -> None:
-        """The pane beside the findings: what to do about the row picked or pointed at, and
-        the row whole -- or, with none, how to get it said. What to do comes first here,
-        unlike the tooltip: the drawer is 200 px tall, the row already shows how its
-        sentence starts, and the step is the one thing said nowhere else."""
-        if not hasattr(self, "drc_detail"):
-            return
-        what_to_do = str(item.data(0, ROLE_ADVICE) or "") if item is not None else ""
-        if item is None or (not what_to_do and item.childCount()):
-            self.drc_detail.setText(
-                theme.ink(
-                    escape(t("Point at a problem, or pick one: it is said here in full, "
-                             "with what to do about it.")),
-                    "secondary",
-                )
-            )
-            return
-        sentence = item.text(1) if not item.text(0) else item.text(0)
-        said = f"<p>{escape(sentence)}</p>"
-        if what_to_do:
-            said = f"<p><b>{escape(t('What to do:'))}</b> {escape(what_to_do)}</p>{said}"
-        self.drc_detail.setText(said)
-
-    def _on_drc_item_clicked(self, item: QTreeWidgetItem, _column: int) -> None:
-        holes = item.data(0, ROLE_HOLES)
-        if holes:
-            self.view.center_on_holes(holes, self.bus.document.board, self.side)
-        self._select_what_a_finding_names(item)
-
-    def _select_what_a_finding_names(self, item: QTreeWidgetItem) -> None:
-        """What a click on a finding's row selects, framing apart: a ring clicked on the
-        board selects the same, where the view already is (``_on_finding_picked``)."""
-        component_ids = item.data(0, ROLE_COMPONENT_IDS)
-        conductor_ids = item.data(0, ROLE_CONDUCTOR_IDS)
-        if component_ids:
-            self.scene.select_components(component_ids)
-        elif conductor_ids:
-            # About copper and no part: the copper, selected, so Properties says what it
-            # is and the Delete key and its net's Redo Wiring are one step away.
-            self.scene.select_conductors(conductor_ids)
-        # A circuit finding is about parts that may not be on the board yet, so it points
-        # at the first of them on the sheet the way clicking its symbol would -- and at its
-        # net, which the Nets dock then lights on the board and the sheet alike.
-        refs = item.data(0, ROLE_REFS)
-        if refs:
-            self._schematic_ref = str(refs[0])
-            self._sync_schematic_highlight()
-            if self.schematic_view.isVisible():
-                self.schematic_view.focus_symbol(str(refs[0]))
-        net_id = item.data(0, ROLE_NET_ID)
-        if net_id:
-            self._select_net(net_id)
-
     # -- nets dock ----------------------------------------------------------
 
     def _refresh_nets_panel(self, nets: tuple[NetRatsnest, ...]) -> None:
@@ -14198,6 +12756,8 @@ class MainWindow(QMainWindow):
         self._refresh_properties()
         self.scene.set_highlighted_nets(net_ids)
         self._sync_schematic_highlight()
+        if self._net_spotlight:
+            self._schedule_3d_refresh()
         self._refresh_net_actions()
         if not net_ids:
             return
@@ -14979,7 +13539,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(msg, 8000)
         return len(plan.straightened)
 
-    def on_bom_summary(self) -> None:
+    def on_bom_summary(self, *, tab: int = 0) -> None:
         """Open (or raise and refresh) the modeless Interactive BOM & Wire Summary dialog."""
         if self._bom_dialog is None:
             self._bom_dialog = BomSummaryDialog(
@@ -14990,11 +13550,163 @@ class MainWindow(QMainWindow):
                 on_straighten=self.on_straighten_wires,
                 on_export_csv=self._bom_export_csv,
                 on_status=lambda message: self.statusBar().showMessage(message, 5000),
+                on_select_net=self._select_net,
             )
         self._bom_dialog.refresh(self.bus.document)
+        self._bom_dialog.open_tab(tab)
         self._bom_dialog.show()
         self._bom_dialog.raise_()
         self._bom_dialog.activateWindow()
+
+    def on_board_analytics(self) -> None:
+        self.flush_pending_checks()
+        self.on_bom_summary(tab=2)
+
+    def _make_zoom_button(
+        self,
+        set_pct: Callable[[float], None],
+        fit_fn: Callable[[], None],
+    ) -> QToolButton:
+        button = QToolButton()
+        button.setObjectName("zoomPercent")
+        button.setText("100%")
+        button.setAutoRaise(True)
+        button.setToolTip(t("Current zoom level. Click for presets or Fit."))
+        menu = QMenu(button)
+        for pct in (50, 75, 100, 150, 200, 300):
+            act = menu.addAction(f"{pct}%")
+            act.triggered.connect(lambda _c=False, p=float(pct): set_pct(p))
+        menu.addSeparator()
+        act_fit = menu.addAction(t("Fit"))
+        act_fit.triggered.connect(lambda _c=False: fit_fn())
+        button.setMenu(menu)
+        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        return button
+
+    def on_history(self) -> None:
+        if self._history_dialog is None:
+            self._history_dialog = HistoryDialog(
+                self, on_jump_to=self._jump_to_history_index
+            )
+        self._history_dialog.refresh(self.bus.history(), self.bus.redo_history())
+        self._history_dialog.show()
+        self._history_dialog.raise_()
+        self._history_dialog.activateWindow()
+
+    def _jump_to_history_index(self, target_depth: int) -> None:
+        current = len(self.bus.history())
+        if target_depth < current:
+            for _ in range(current - target_depth):
+                if not self.bus.can_undo():
+                    break
+                self.bus.undo()
+        elif target_depth > current:
+            for _ in range(target_depth - current):
+                if not self.bus.can_redo():
+                    break
+                self.bus.redo()
+        if self._history_dialog is not None and self._history_dialog.isVisible():
+            self._history_dialog.refresh(self.bus.history(), self.bus.redo_history())
+
+    def on_insert_snippet(self) -> None:
+        dialog = SnippetsDialog(self, self._user_snippets)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            if dialog.user_snippets_modified():
+                self._user_snippets = dialog.user_snippets()
+                store_user_snippets(app_settings(), self._user_snippets)
+            return
+        if dialog.user_snippets_modified():
+            self._user_snippets = dialog.user_snippets()
+            store_user_snippets(app_settings(), self._user_snippets)
+        snippet = dialog.chosen()
+        if snippet is None:
+            return
+        payload = plan_insert_snippet(self.bus.system_document, snippet)
+        result = self.bus.dispatch("snippet.insert", payload)
+        if not result.ok:
+            self.statusBar().showMessage(refused(result), 8000)
+            return
+        inserted_refs = [p.ref for p in payload.parts]
+        self._refresh_schematic_panel()
+        if inserted_refs:
+            self.schematic_view.set_selection(inserted_refs)
+            if self.board_is_showing():
+                first_id = self._id_of(inserted_refs[0])
+                if first_id is not None:
+                    self.scene.arm_part(first_id)
+                self.notify(
+                    say(result.description),
+                    action_label=t("Show on Schematic"),
+                    action=self.show_schematic,
+                )
+            else:
+                self._show_symbol_in_properties(inserted_refs[0])
+                self.statusBar().showMessage(say(result.description), 6000)
+        else:
+            self.statusBar().showMessage(say(result.description), 6000)
+
+    def on_save_snippet(self) -> None:
+        refs: list[str] = []
+        if self._is_in_front(self.dock_schematic) and self.schematic_view.selected_refs:
+            refs = sorted(self.schematic_view.selected_refs)
+        else:
+            selected_ids = set(self.scene.selected_component_ids())
+            refs = sorted(c.ref for c in self.bus.document.components if c.id in selected_ids)
+        if not refs:
+            self.statusBar().showMessage(
+                t("Select one or more parts on the board or schematic first."), 6000
+            )
+            return
+        dialog = SaveSnippetDialog(len(refs), self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        snippet = extract_snippet(
+            self.bus.system_document,
+            refs,
+            name=dialog.block_name(),
+            summary=dialog.block_summary(),
+            category=dialog.block_category(),
+            tags=dialog.block_tags(),
+        )
+        self._user_snippets.insert(0, snippet)
+        store_user_snippets(app_settings(), self._user_snippets)
+        self.statusBar().showMessage(
+            t("Saved circuit block “{name}”.").format(name=snippet.name), 6000
+        )
+
+    def on_net_spotlight(self, on: bool) -> None:
+        self._net_spotlight = on
+        app_settings().setValue("view/netSpotlight", bool(on))
+        self.scene.set_net_spotlight(on)
+        self.schematic_view.set_net_spotlight(on)
+        self._refresh_3d()
+
+    def on_workspace_layout(self, preset: str) -> None:
+        if preset == "single":
+            self.on_reset_layout()
+            return
+        for dock in (self.dock_board, self.dock_schematic, self.dock_3d, self.dock_guide):
+            dock.setFloating(False)
+        if preset == "sch-board":
+            self.dock_schematic.show()
+            self.dock_board.show()
+            self.splitDockWidget(self.dock_board, self.dock_schematic, Qt.Orientation.Horizontal)
+            self.dock_board.raise_()
+            self.dock_schematic.raise_()
+        elif preset == "board-3d":
+            self.dock_board.show()
+            self.dock_3d.show()
+            self.splitDockWidget(self.dock_board, self.dock_3d, Qt.Orientation.Horizontal)
+            self.dock_board.raise_()
+            self.dock_3d.raise_()
+        elif preset == "bench":
+            self.dock_guide.show()
+            self.dock_3d.show()
+            self.splitDockWidget(self.dock_guide, self.dock_3d, Qt.Orientation.Horizontal)
+            self.dock_guide.raise_()
+            self.dock_3d.raise_()
+        self._refresh_schematic_float_button()
+        self._sync_central_hint()
 
     def _bom_select_refs(self, refs: tuple[str, ...]) -> None:
         wanted = set(refs)
@@ -15407,6 +14119,7 @@ class MainWindow(QMainWindow):
         ``conductor.addMany``, so a whole autoroute is one undo step -- and, like every other
         mutation in this application, it reaches the document only through the command bus.
         """
+        self.flush_pending_checks()
         if not self.bus.document.nets:
             self.statusBar().showMessage(t("There is no circuit yet, so there is nothing "
                                            "to wire."), 6000)
@@ -18218,15 +16931,18 @@ class MainWindow(QMainWindow):
         """
         path_str, _ = QFileDialog.getOpenFileName(
             self,
-            t("Import KiCad netlist"),
+            t("Import KiCad netlist or schematic"),
             str(self._documents_folder()),
-            t("KiCad netlists (*.net);;All files (*)"),
+            t(
+                "KiCad files (*.net *.kicad_sch);;KiCad netlists (*.net);;"
+                "KiCad schematics (*.kicad_sch);;All files (*)"
+            ),
         )
         if not path_str:
             return
-        self.import_netlist_from(Path(path_str))
+        self.import_netlist_from(Path(path_str), review_mappings=True)
 
-    def import_netlist_from(self, path: Path) -> None:
+    def import_netlist_from(self, path: Path, *, review_mappings: bool = False) -> None:
         """The import itself, without the file dialog in front of it.
 
         Split out because a netlist can arrive two ways -- chosen from the menu, or
@@ -18240,7 +16956,17 @@ class MainWindow(QMainWindow):
                 t("Import failed"), problem or t("Could not read the file."))
             return
         try:
-            imported = parse_kicad_netlist(text)
+            if path.suffix.lower() == ".kicad_sch" or text.lstrip().startswith("(kicad_sch"):
+                base_dir = path.parent
+
+                def _load_sheet(sheet_file: str) -> str | None:
+                    candidate = base_dir / sheet_file
+                    sheet_text, _err = read_document_text(candidate)
+                    return sheet_text
+
+                imported = parse_kicad_schematic(text, sheet_loader=_load_sheet)
+            else:
+                imported = parse_kicad_netlist(text)
         except ValueError as err:
             QMessageBox.critical(
                 self,
@@ -18251,6 +16977,11 @@ class MainWindow(QMainWindow):
         # called -- and renumbered where the schematic's symbol and the real part number
         # their pins differently. See parsers.kicad_parts.
         plan = plan_import(imported, self.bus.document, self.lookup)
+        if review_mappings and plan.suggestions:
+            wizard = KicadImportDialog(self, imported, plan, self.lookup, path.name)
+            if wizard.exec() != QDialog.DialogCode.Accepted:
+                return
+            plan = wizard.updated_plan()
         # Compare against parts ALREADY in the document before adding brand-new ones, so
         # newly added parts are never offered as updates.
         refreshes = plan_refresh(imported, self.bus.document, self.lookup)
@@ -18557,7 +17288,7 @@ class MainWindow(QMainWindow):
     #: What a dropped file is taken to be, by extension. `.net` is KiCad's exported
     #: netlist, which File ▸ Import already reads.
     DROPPED_DOCUMENTS = (".perf",)
-    DROPPED_NETLISTS = (".net",)
+    DROPPED_NETLISTS = (".net", ".kicad_sch")
 
     def _dropped_path(self, event: Any) -> Path | None:
         """The one local file being dragged, if it is a kind this window can open."""
@@ -18587,7 +17318,10 @@ class MainWindow(QMainWindow):
             return
         event.acceptProposedAction()
         if path.suffix.lower() in self.DROPPED_NETLISTS:
-            self.import_netlist_from(path)
+            if path.suffix.lower() == ".kicad_sch":
+                self.import_netlist_from(path, review_mappings=True)
+            else:
+                self.import_netlist_from(path)
             return
         # A board REPLACES what is in this window, so it goes through the same unsaved-work
         # guard the Open menu item does. Losing an hour of layout to a slip of the mouse is
@@ -18623,6 +17357,8 @@ class MainWindow(QMainWindow):
             self._autosave.clear()
             # A redraw still waiting on the last edit would land on a window being torn down.
             self._3d_refresh_timer.stop()
+            self._checks_timer.stop()
+            self._checks_pending = False
             # The placer's workers, if this session started any, end with it.
             planner_pool.shutdown()
             event.accept()
@@ -19160,6 +17896,7 @@ class MainWindow(QMainWindow):
         )
 
     def _save_to(self, path: Path) -> bool:
+        self.flush_pending_checks()
         # A board nobody has named takes its file's name, as a command so it undoes. It
         # used to keep "untitled" for good -- no route in the window changed it -- and that
         # is the title every guide, sheet and project folder then went out with.
@@ -19590,6 +18327,7 @@ class MainWindow(QMainWindow):
         self.scene.refresh_theme()
         self.view.refresh_theme()
         self.schematic_view.refresh_theme()
+        self._last_schematic_sig = None
         self.system_view.refresh_theme(language=current_language())
         if self._vtk_renderer is not None:
             from . import view3d
@@ -19611,6 +18349,10 @@ class MainWindow(QMainWindow):
         if self._last_lvs is not None:
             self._refresh_drc_panel(self._last_violations, self._last_lvs)
         self._say_finding(self.drc_tree.currentItem())
+        if self._bom_dialog is not None:
+            self._bom_dialog.refresh_theme()
+        if self._history_dialog is not None:
+            self._history_dialog.refresh_theme()
         if self._guide_pages_widget is not None:
             self._refresh_guide_tree_theme()
             if self._bench_widget is not None:
@@ -20381,9 +19123,27 @@ class MainWindow(QMainWindow):
             (self.act_far_side, self.act_far_side.toolTip()),
             (self.act_net_names, self.act_net_names.toolTip()),
             (self.act_off_board, self.act_off_board.toolTip()),
+            (self.act_net_spotlight, self.act_net_spotlight.toolTip()),
+            (self.act_3d_xray, self.act_3d_xray.toolTip()),
+            (self.act_3d_ceiling, self.act_3d_ceiling.toolTip()),
         )
         for action, why in shown:
-            rows.append(SettingRow("shown", plain_text(action.text()), why, SettingToggle(action)))
+            extra = (
+                "spotlight focus odak net"
+                if action is self.act_net_spotlight
+                else (
+                    "3d xray translucent transparan"
+                    if action is self.act_3d_xray
+                    else (
+                        "3d height ceiling limit yükseklik tavan"
+                        if action is self.act_3d_ceiling
+                        else ""
+                    )
+                )
+            )
+            rows.append(
+                SettingRow("shown", plain_text(action.text()), why, SettingToggle(action), extra)
+            )
         rows += [
             SettingRow("wiring", plain_text(self.style_menu.title()),
                        self._style_menu_tips["style"], SettingChoice(self.act_style),

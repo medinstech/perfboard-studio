@@ -1843,6 +1843,25 @@ class DisconnectPinsPayload:
 
 
 @dataclass(frozen=True, slots=True)
+class SwapPinsPayload:
+    """Swap two pins' net memberships on a single part (e.g. flipping LED or electrolytic polarity)."""
+
+    ref: str
+    pin_a: str
+    pin_b: str
+
+
+@dataclass(frozen=True, slots=True)
+class InsertSnippetPayload:
+    """Insert a reusable circuit block's parts and nets as ONE atomic command."""
+
+    name: str
+    parts: tuple[AddPartPayload, ...]
+    new_nets: tuple[AddNetPayload, ...] = ()
+    connect_existing: tuple[ConnectPinsPayload, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class AddCutPayload:
     at: HoleCoord
     id: str | None = None
@@ -5846,6 +5865,62 @@ class _DisconnectPins:
         return f"Disconnect {len(p.nodes)} pins from {name}"
 
 
+class _SwapPins:
+    type = "net.swapPins"
+
+    def apply(
+        self, doc: PerfDocument, p: SwapPinsPayload, ctx: CommandContext
+    ) -> PerfDocument:
+        ref = p.ref.strip()
+        pin_a = p.pin_a.strip()
+        pin_b = p.pin_b.strip()
+        if not ref or not pin_a or not pin_b:
+            raise CommandError("invalid-payload", "net.swapPins needs ref, pin_a, and pin_b.")
+        if pin_a == pin_b:
+            return doc
+
+        def _swap_node(node: NetNode) -> NetNode:
+            if node.component_ref != ref:
+                return node
+            if node.pin == pin_a:
+                return NetNode(component_ref=ref, pin=pin_b)
+            if node.pin == pin_b:
+                return NetNode(component_ref=ref, pin=pin_a)
+            return node
+
+        nets = tuple(
+            dataclasses.replace(net, nodes=tuple(_swap_node(n) for n in net.nodes))
+            for net in doc.nets
+        )
+        return dataclasses.replace(doc, nets=nets)
+
+    def describe(self, p: SwapPinsPayload, doc: PerfDocument) -> str:
+        return f"Swap pins {p.pin_a.strip()} and {p.pin_b.strip()} on {p.ref.strip()}"
+
+
+class _InsertSnippet:
+    type = "snippet.insert"
+
+    def apply(
+        self, doc: PerfDocument, p: InsertSnippetPayload, ctx: CommandContext
+    ) -> PerfDocument:
+        if not p.parts:
+            raise CommandError(
+                "empty-batch",
+                "snippet.insert needs at least one part.",
+            )
+        current = _AddParts().apply(doc, AddPartsPayload(parts=p.parts, label=p.name), ctx)
+        for net_payload in p.new_nets:
+            current = _AddNet().apply(current, net_payload, ctx)
+        for conn_payload in p.connect_existing:
+            current = _ConnectPins().apply(current, conn_payload, ctx)
+        return current
+
+    def describe(self, p: InsertSnippetPayload, doc: PerfDocument) -> str:
+        count = len(p.parts)
+        return f"Insert circuit block '{p.name}' ({count} {'part' if count == 1 else 'parts'})"
+
+
 class _AddCut:
     type = "cut.add"
 
@@ -6444,6 +6519,7 @@ DESIGN_COMMANDS = frozenset(
         "net.delete",
         "net.disconnect",
         "net.merge",
+        "net.swapPins",
         "net.update",
         "netlist.import",
         "part.add",
@@ -6471,6 +6547,7 @@ DESIGN_COMMANDS = frozenset(
         "sheet.wire.reconnect",
         "sheet.wire.delete",
         "sheet.wire.reshape",
+        "snippet.insert",
         "symbol.auto",
         "symbol.move",
     }
@@ -6952,6 +7029,8 @@ delete_net: CommandDefinition[DeleteNetPayload] = _DeleteNet()
 merge_nets: CommandDefinition[MergeNetsPayload] = _MergeNets()
 connect_pins: CommandDefinition[ConnectPinsPayload] = _ConnectPins()
 disconnect_pins: CommandDefinition[DisconnectPinsPayload] = _DisconnectPins()
+swap_pins: CommandDefinition[SwapPinsPayload] = _SwapPins()
+insert_snippet: CommandDefinition[InsertSnippetPayload] = _InsertSnippet()
 add_cut: CommandDefinition[AddCutPayload] = _AddCut()
 apply_stripboard_plan: CommandDefinition[ApplyStripboardPlanPayload] = _ApplyStripboardPlan()
 delete_cut: CommandDefinition[DeleteCutPayload] = _DeleteCut()
@@ -7042,6 +7121,8 @@ _COMMANDS: tuple[CommandDefinition[Any], ...] = (
     merge_nets,
     connect_pins,
     disconnect_pins,
+    swap_pins,
+    insert_snippet,
     add_cut,
     apply_stripboard_plan,
     delete_cut,

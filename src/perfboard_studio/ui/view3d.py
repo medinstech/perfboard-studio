@@ -8226,6 +8226,9 @@ def populate_renderer(
     highlight: str | None = None,
     pin_names: bool = True,
     board_notes: bool = True,
+    xray: bool = False,
+    show_ceiling: bool = False,
+    spotlight_nets: frozenset[str] = frozenset(),
     subject_actors: list[vtk.vtkActor] | None = None,
     arriving: list[vtk.vtkActor] | None = None,
     drawing: list[DrawOn] | None = None,
@@ -8331,12 +8334,24 @@ def populate_renderer(
 
         printed = lay_out_pin_names(doc, lookup, pin_name_width_mm)
     lead_colours = _flying_lead_colours(doc, lookup)
+    spot_active = bool(spotlight_nets)
+    spot_refs: set[str] = set()
+    if spot_active:
+        for net in doc.nets:
+            if net.id in spotlight_nets:
+                for node in net.nodes:
+                    spot_refs.add(node.component_ref)
     for comp in doc.components:
         subject = highlight is not None and comp.id == highlight
+        in_spot = (not spot_active) or (comp.ref in spot_refs)
         for actor in build_component(lookup, comp, board, lead_colours.get(comp.id)):
             _lift(actor, exploded_mm)
             if highlight is not None:
                 (_pick_out if subject else _dim)(actor)
+            elif not in_spot:
+                actor.GetProperty().SetOpacity(0.26)
+            if xray:
+                actor.GetProperty().SetOpacity(min(actor.GetProperty().GetOpacity(), 0.22))
             if subject and subject_actors is not None:
                 subject_actors.append(actor)
             if subject and arriving is not None:
@@ -8372,6 +8387,7 @@ def populate_renderer(
     cells = finger_cells(doc)
     for cond in doc.conductors:
         subject = highlight is not None and cond.id == highlight
+        in_spot = (not spot_active) or (cond.net_id in spotlight_nets)
         laid_actors: list[vtk.vtkActor] = []
         for actor in build_conductor(
             cond,
@@ -8383,6 +8399,8 @@ def populate_renderer(
         ):
             if highlight is not None:
                 (_pick_out if subject else _dim)(actor)
+            elif not in_spot:
+                actor.GetProperty().SetOpacity(0.18)
             if subject and subject_actors is not None:
                 subject_actors.append(actor)
             if subject and drawing is not None:
@@ -8427,9 +8445,102 @@ def populate_renderer(
     shadows = build_wire_shadows(doc, layers)
     if shadows is not None:
         ren.AddActor(shadows)
+    if show_ceiling and doc.height_limit_mm is not None:
+        for actor in build_height_limit_ceiling(doc, lookup):
+            ren.AddActor(actor)
 
     ren.ResetCameraClippingRange()
     return {"actors": ren.GetActors().GetNumberOfItems(), "pads": board.cols * board.rows}
+
+
+type CameraPreset = Literal["iso", "top", "bottom", "front", "side"]
+
+
+def build_height_limit_ceiling(
+    doc: PerfDocument, lookup: FootprintLookup
+) -> list[vtk.vtkActor]:
+    """Translucent enclosure-ceiling plane and border at ``board.thickness + height_limit_mm``."""
+    limit = doc.height_limit_mm
+    if limit is None or limit <= 0:
+        return []
+    x0, y0, x1, y1 = board_outline_rect(doc.board)
+    z = doc.board.thickness + limit
+    exceeded = any(
+        (fp := lookup(c.footprint_id)) is not None and fp.body_height > limit
+        for c in doc.components
+    )
+    colour = (0.94, 0.35, 0.35) if exceeded else (0.30, 0.72, 1.0)
+
+    plane = vtk.vtkPlaneSource()
+    plane.SetOrigin(x0, y0, z)
+    plane.SetPoint1(x1, y0, z)
+    plane.SetPoint2(x0, y1, z)
+    plane.Update()
+    mapper = vtk.vtkPolyDataMapper()
+    mapper.SetInputConnection(plane.GetOutputPort())
+    surface = vtk.vtkActor()
+    surface.SetMapper(mapper)
+    surface.GetProperty().SetColor(*colour)
+    surface.GetProperty().SetOpacity(0.14)
+    surface.GetProperty().LightingOff()
+    surface.PickableOff()
+
+    pts = vtk.vtkPoints()
+    pts.InsertNextPoint(x0, y0, z)
+    pts.InsertNextPoint(x1, y0, z)
+    pts.InsertNextPoint(x1, y1, z)
+    pts.InsertNextPoint(x0, y1, z)
+    pts.InsertNextPoint(x0, y0, z)
+    line = vtk.vtkPolyLine()
+    line.GetPointIds().SetNumberOfIds(5)
+    for i in range(5):
+        line.GetPointIds().SetId(i, i)
+    cells_vtk = vtk.vtkCellArray()
+    cells_vtk.InsertNextCell(line)
+    poly = vtk.vtkPolyData()
+    poly.SetPoints(pts)
+    poly.SetLines(cells_vtk)
+    edge_mapper = vtk.vtkPolyDataMapper()
+    edge_mapper.SetInputData(poly)
+    edge = vtk.vtkActor()
+    edge.SetMapper(edge_mapper)
+    edge.GetProperty().SetColor(*colour)
+    edge.GetProperty().SetLineWidth(1.8)
+    edge.GetProperty().LightingOff()
+    edge.PickableOff()
+    return [surface, edge]
+
+
+def apply_camera_preset(ren: vtk.vtkRenderer, preset: CameraPreset) -> None:
+    """Orient and fit the 3D camera to a named inspection angle."""
+    if preset == "iso":
+        apply_default_camera(ren, flipped=False)
+        return
+    cam = ren.GetActiveCamera()
+    cam.SetPosition(0.0, 0.0, 1.0)
+    cam.SetFocalPoint(0.0, 0.0, 0.0)
+    cam.SetViewUp(0.0, 1.0, 0.0)
+    if preset == "bottom":
+        cam.Elevation(180)
+    elif preset == "front":
+        cam.Elevation(-82)
+    elif preset == "side":
+        cam.Elevation(-82)
+        cam.Azimuth(90)
+    cam.OrthogonalizeViewUp()
+    cables = [actor for actor in _actors(ren) if actor.GetObjectName() == CABLE_ACTOR_NAME]
+    shown = [actor for actor in cables if actor.GetVisibility()]
+    if len(shown) < len(_actors(ren)):
+        for actor in shown:
+            actor.VisibilityOff()
+    else:
+        shown = []
+    ren.ResetCamera()
+    if _has_viewport(ren):
+        ren.ResetCameraScreenSpace(_FRAME_FILL)
+    for actor in shown:
+        actor.VisibilityOn()
+    ren.ResetCameraClippingRange()
 
 
 # ---------------------------------------------------------------------------
@@ -9454,6 +9565,9 @@ def build_renderer(
     highlight: str | None = None,
     pin_names: bool = True,
     board_notes: bool = True,
+    xray: bool = False,
+    show_ceiling: bool = False,
+    spotlight_nets: frozenset[str] = frozenset(),
     owners: dict[vtk.vtkActor, ActorOwner] | None = None,
     background: str | None = None,
 ) -> tuple[vtk.vtkRenderer, dict[str, int]]:
@@ -9469,6 +9583,9 @@ def build_renderer(
         highlight=highlight,
         pin_names=pin_names,
         board_notes=board_notes,
+        xray=xray,
+        show_ceiling=show_ceiling,
+        spotlight_nets=spotlight_nets,
         owners=owners,
     )
     apply_default_camera(ren, flipped)

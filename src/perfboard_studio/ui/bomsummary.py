@@ -39,6 +39,7 @@ from perfboard_studio.phrasebook import guide_language
 from perfboard_studio.wiringstats import wiring_stats
 
 from . import theme
+from .analyticsdialog import AnalyticsPanel
 from .i18n import counted, language, t
 from .view2d import explicit_colour, named_insulation
 
@@ -111,6 +112,7 @@ class BomSummaryDialog(QDialog):
         on_straighten: Callable[[Sequence[ConductorId] | None], int],
         on_export_csv: Callable[[str, str], None],
         on_status: Callable[[str], None],
+        on_select_net: Callable[[str], None] | None = None,
     ) -> None:
         super().__init__(parent)
         self._lookup = lookup
@@ -126,14 +128,17 @@ class BomSummaryDialog(QDialog):
         self._populating = False
 
         self.setWindowTitle(t("BOM and Wire Summary"))
-        self.resize(780, 520)
+        self.resize(840, 600)
 
         root = QVBoxLayout(self)
-        root.setSpacing(theme.SPACE["sm"])
+        root.setContentsMargins(20, 16, 20, 16)
+        root.setSpacing(10)
 
         top = QHBoxLayout()
+        top.setSpacing(12)
         self.summary_label = QLabel()
         self.summary_label.setWordWrap(True)
+        theme.tone(self.summary_label, "secondary")
         top.addWidget(self.summary_label, 1)
 
         self.search = QLineEdit()
@@ -150,7 +155,8 @@ class BomSummaryDialog(QDialog):
         # -- Tab 1: Bill of Materials -------------------------------------------------
         bom_page = QWidget()
         bom_layout = QVBoxLayout(bom_page)
-        bom_layout.setContentsMargins(0, theme.SPACE["xs"], 0, 0)
+        bom_layout.setContentsMargins(0, 12, 0, 0)
+        bom_layout.setSpacing(10)
 
         self.bom_table = QTableWidget(0, 4)
         self.bom_table.setHorizontalHeaderLabels(
@@ -159,6 +165,7 @@ class BomSummaryDialog(QDialog):
         self._configure_table(self.bom_table)
         self.bom_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         bom_header = self.bom_table.horizontalHeader()
+        bom_header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         bom_header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         bom_header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         bom_header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
@@ -169,9 +176,11 @@ class BomSummaryDialog(QDialog):
         bom_buttons = QHBoxLayout()
         bom_buttons.addStretch(1)
         self.btn_copy_bom = QPushButton(t("Copy BOM CSV"))
+        self.btn_copy_bom.setAutoDefault(False)
         self.btn_copy_bom.clicked.connect(self._on_copy_bom)
         bom_buttons.addWidget(self.btn_copy_bom)
         self.btn_export_bom = QPushButton(t("Export BOM CSV…"))
+        self.btn_export_bom.setAutoDefault(False)
         self.btn_export_bom.clicked.connect(self._on_export_bom)
         bom_buttons.addWidget(self.btn_export_bom)
         bom_layout.addLayout(bom_buttons)
@@ -181,7 +190,8 @@ class BomSummaryDialog(QDialog):
         # -- Tab 2: Wires & Cut List --------------------------------------------------
         wire_page = QWidget()
         wire_layout = QVBoxLayout(wire_page)
-        wire_layout.setContentsMargins(0, theme.SPACE["xs"], 0, 0)
+        wire_layout.setContentsMargins(0, 12, 0, 0)
+        wire_layout.setSpacing(10)
 
         wire_filter_row = QHBoxLayout()
         self.bent_only = QCheckBox(t("Show bent wires only"))
@@ -210,6 +220,7 @@ class BomSummaryDialog(QDialog):
         self._configure_table(self.wire_table)
         self.wire_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         wire_header = self.wire_table.horizontalHeader()
+        wire_header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         wire_header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         wire_header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         wire_header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
@@ -222,25 +233,40 @@ class BomSummaryDialog(QDialog):
 
         wire_buttons = QHBoxLayout()
         self.btn_straighten_selected = QPushButton(t("Straighten Selected"))
+        self.btn_straighten_selected.setAutoDefault(False)
         self.btn_straighten_selected.clicked.connect(self._on_straighten_selected)
         wire_buttons.addWidget(self.btn_straighten_selected)
         self.btn_straighten_all = QPushButton(t("Straighten All Bent"))
+        self.btn_straighten_all.setAutoDefault(False)
         self.btn_straighten_all.clicked.connect(self._on_straighten_all)
         wire_buttons.addWidget(self.btn_straighten_all)
         wire_buttons.addStretch(1)
         self.btn_copy_wires = QPushButton(t("Copy Cut List CSV"))
+        self.btn_copy_wires.setAutoDefault(False)
         self.btn_copy_wires.clicked.connect(self._on_copy_wires)
         wire_buttons.addWidget(self.btn_copy_wires)
         self.btn_export_wires = QPushButton(t("Export Cut List CSV…"))
+        self.btn_export_wires.setAutoDefault(False)
         self.btn_export_wires.clicked.connect(self._on_export_wires)
         wire_buttons.addWidget(self.btn_export_wires)
         wire_layout.addLayout(wire_buttons)
 
         self.tabs.addTab(wire_page, t("Wires and Cut List"))
 
+        # -- Tab 3: Design Summary & Analytics ---------------------------------------
+        self.analytics_panel = AnalyticsPanel(
+            self._lookup,
+            on_select_net=on_select_net or (lambda _net_id: None),
+            on_status=self._on_status,
+            parent=self,
+        )
+        self.tabs.addTab(self.analytics_panel, t("Design Summary"))
+        self.tabs.currentChanged.connect(lambda idx: self.search.setVisible(idx < 2))
+
         footer = QHBoxLayout()
         footer.addStretch(1)
         self.btn_close = QPushButton(t("Close"))
+        self.btn_close.setAutoDefault(False)
         self.btn_close.clicked.connect(self.close)
         footer.addWidget(self.btn_close)
         root.addLayout(footer)
@@ -249,9 +275,12 @@ class BomSummaryDialog(QDialog):
     def _configure_table(table: QTableWidget) -> None:
         table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        table.setShowGrid(False)
         table.setAlternatingRowColors(True)
         table.setSortingEnabled(True)
         table.verticalHeader().setVisible(False)
+        table.verticalHeader().setDefaultSectionSize(32)
+        table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
     def refresh(self, doc: PerfDocument) -> None:
         """Rebuild both tables from ``doc`` while preserving active tab and search text."""
@@ -321,6 +350,16 @@ class BomSummaryDialog(QDialog):
         self.btn_export_wires.setEnabled(bool(rows))
         self.btn_straighten_all.setEnabled(bent_count > 0)
         self._update_straighten_selected_button()
+        self.analytics_panel.refresh(doc)
+
+    def open_tab(self, index: int) -> None:
+        if 0 <= index < self.tabs.count():
+            self.tabs.setCurrentIndex(index)
+
+    def refresh_theme(self) -> None:
+        self.analytics_panel.refresh_theme()
+        if self._document is not None:
+            self.refresh(self._document)
 
     def _populate_bom(self, guide: Guide) -> None:
         table = self.bom_table

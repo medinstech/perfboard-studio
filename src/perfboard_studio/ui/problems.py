@@ -22,7 +22,7 @@ import re
 from collections.abc import Sequence
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtGui import QMouseEvent, QResizeEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QToolButton, QWidget
 
 from . import theme
@@ -388,6 +388,17 @@ class ProblemsBar(QWidget):
     def _fit_facts(self) -> None:
         """The facts, as many as the label's width holds: each in full, then each short,
         then the last ones dropped. Whatever is shortened or dropped is in the tooltip."""
+        # Hide the trailing board/side label when the bar itself is cramped so it never
+        # clips mid-word beside the problems badge at narrow widths / high DPI.
+        full_where = self.where.property("fullText")
+        if full_where is None:
+            full_where = self.where.text()
+        where_w = self.where.fontMetrics().horizontalAdvance(_plain(str(full_where)))
+        cramped = self.width() > 0 and self.width() < where_w + 520
+        if cramped and self.where.isVisible():
+            self.where.hide()
+        elif not cramped and str(full_where) and not self.where.isVisible():
+            self.where.show()
         room = self.facts.width()
         full = [said for said, _ in self._facts]
         short = [brief for _, brief in self._facts]
@@ -403,6 +414,10 @@ class ProblemsBar(QWidget):
         cut = chosen != full
         self.facts.setToolTip("\n".join(_plain(said) for said in full) if cut else "")
 
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._fit_facts()
+
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if watched is self.facts and event.type() == QEvent.Type.Resize:
             self._fit_facts()
@@ -410,5 +425,6 @@ class ProblemsBar(QWidget):
 
     def set_where(self, text: str) -> None:
         """The side being looked at and the board, at the bar's right end."""
+        self.where.setProperty("fullText", text)
         self.where.setText(text)
         self._fit_facts()

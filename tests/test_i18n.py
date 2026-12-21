@@ -105,6 +105,7 @@ def loop_built_labels() -> set[str]:
     pairs |= {text for row in NET_FACES for text in row[1:]}
     # Every sentence the engine's descriptions are recognised by (ui/engine_text.py): data,
     # read through ``t(template)`` when one is shown.
+    from perfboard_studio.quickfix import QUICKFIX_LABELS
     from perfboard_studio.ui.engine_text import FINDING_TEMPLATES, TEMPLATES
 
     return (
@@ -112,6 +113,7 @@ def loop_built_labels() -> set[str]:
         | tools
         | pairs
         | catalog_texts()
+        | set(QUICKFIX_LABELS)
         | set(TEMPLATES)
         | set(FINDING_TEMPLATES)
     )
@@ -219,10 +221,10 @@ def test_the_drawing_tool_labels_are_still_the_ones_the_catalogue_expects() -> N
 #: The strings that read the same in a language, and so have no entry on purpose: a
 #: column heading and a tool Turkish borrows as they are, and the product's name.
 SAME_IN_BOTH: dict[str, frozenset[str]] = {
-    "tr": frozenset({"Net", "Jumper"}),
+    "tr": frozenset({"Net", "Jumper", "KiCad"}),
     # Chinese keeps the entry even when the word is unchanged, so a technical term is
     # visible to the catalogue scan rather than silently absent.
-    "zh": frozenset(),
+    "zh": frozenset({"KiCad"}),
 }
 
 
@@ -404,7 +406,7 @@ def test_no_two_entries_in_a_menu_claim_the_same_accelerator() -> None:
                  "Getting Started T&our", "What &Moved in 0.23",
                  "&Keyboard Shortcuts…", "Check for &Updates…",
                  "Check Automatically at &Startup", "&About Perfboard Studio"],
-        "edit": ["&Undo", "&Redo", "Cop&y", "&Paste", "Dupl&icate", "Select &All",
+        "edit": ["&Undo", "&Redo", "Hist&ory…", "Cop&y", "&Paste", "Dupl&icate", "Select &All",
                  "Rotate &Clockwise",
                  "Rotate Counter-clock&wise", "&Mirror", "Move to &Solder Side",
                  "Toggle &Lock", "Alig&n on Board", "&Delete",
@@ -414,6 +416,7 @@ def test_no_two_entries_in_a_menu_claim_the_same_accelerator() -> None:
                     "&Finish Adding Pins", "&Edit Net…", "&Disconnect Selected Pins",
                     "De&lete Net", "Drawing &Tools", "R&otate", "Fl&ip",
                     "Remo&ve from the Design", "Align and Distri&bute", "Ren&umber Parts",
+                    "In&sert Circuit Block…", "Save Selection as Circuit Bloc&k…",
                     "Arran&ge the Sheet", "Fit the S&heet", "Float the &Panel"],
         "align": ["Align &Left", "Align &Right", "Align &Top", "Align &Bottom",
                   "Distribute &Horizontally", "Distribute &Vertically"],
@@ -432,17 +435,21 @@ def test_no_two_entries_in_a_menu_claim_the_same_accelerator() -> None:
         # clash in each language before it was listed here.
         "view": ["Show &Board", "Show &Schematic", "Show &3D View", "Show B&uild Guide",
                  "Show &Library", "Show &Nets", "Show &Problems", "Show P&arts",
-                 "BOM and Wire Summar&y…",
+                 "BOM and Wire Summar&y…", "Board Analyti&cs…", "Wor&kspace Layout",
                  "&Reset the Panel Layout", "&Fit Board", "Zoom &In", "Zoom &Out",
                  "Sho&w on the Board", "Measure &Distance", "E&xploded View",
+                 "X-Ray 3D Bodi&es", "Show &Height Limit Plane",
                  "Reset 3D Ca&mera", "Settin&gs…"],
+        "workspace layout": ["&Single View (Tabbed)", "Schematic + &Board",
+                             "Board + &3D View", "Bench Mode (&Guide + 3D)"],
         # What View held of the window's preferences, in Settings now (ui/settings.py) and in
         # a menu of their own the palette walks.
         "settings": ["Lan&guage", "&Theme", "R&educe Motion", "Board &Colour", "Start on &Home"],
         "show on the board": ["Show &Missing Connections", "Show Hole &Addresses",
                               "Sho&w Pin Names", "Show Part Val&ues",
                               "Show Labels on &the Board", "&Copper on the Far Side",
-                              "&Net Names on Wires", "Parts &Off the Board"],
+                              "&Net Names on Wires", "Parts &Off the Board",
+                              "Net Spotli&ght"],
         "theme": ["&Dark", "&Light"],
         # Route ▸ Preferred Connection. Five items in one submenu, and the one place in the
         # application where a user picks between whole routing strategies -- so an

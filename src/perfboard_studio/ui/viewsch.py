@@ -468,6 +468,8 @@ class SheetItem(QGraphicsItem):
         #: Full live drawing while symbols are dragged or G-stretched, so connected wires,
         #: free wires, port stems and junction dots all stretch together.
         self.live_drawing: SchematicDrawing | None = None
+        #: Net Spotlight mode: dim non-highlighted nets and symbols.
+        self.net_spotlight: bool = False
 
     def set_wire_selection(self, path: Sequence[Point2], hover: Sequence[Point2] = ()) -> None:
         path, hover = tuple(path), tuple(hover)
@@ -510,6 +512,12 @@ class SheetItem(QGraphicsItem):
         self.highlight_refs, self.highlight_nets = refs_set, nets_set
         self.update()
 
+    def set_net_spotlight(self, on: bool) -> None:
+        if getattr(self, "net_spotlight", False) == on:
+            return
+        self.net_spotlight = on
+        self.update()
+
     def set_findings(self, findings: Iterable[ErcFinding]) -> None:
         pins, parts = finding_marks(findings)
         if pins == self.pin_marks and parts == self.part_marks:
@@ -548,16 +556,48 @@ class SheetItem(QGraphicsItem):
         free_drawn = live.free_wires if live is not None else drawing.free_wires
         junctions_drawn = live.junctions if live is not None else drawing.junctions
 
+        spot_active = bool(self.net_spotlight and self.highlight_nets)
+        spot_refs: set[str] = set()
+        if spot_active:
+            lit_pts: set[tuple[int, int]] = set()
+            for wire in wires_drawn:
+                if wire.net_id in self.highlight_nets:
+                    for pt in (wire.path[0], wire.path[-1]):
+                        lit_pts.add((round(pt.x * 10), round(pt.y * 10)))
+            for rail in rails_drawn:
+                if rail.net_id in self.highlight_nets:
+                    for pt in (rail.path[0], rail.path[-1]):
+                        lit_pts.add((round(pt.x * 10), round(pt.y * 10)))
+            for sym in drawing.symbols:
+                for pin in sym.pins:
+                    if (round(pin.at.x * 10), round(pin.at.y * 10)) in lit_pts:
+                        spot_refs.add(sym.ref)
+                        break
+
         for wire in wires_drawn:
-            self._stroke(painter, wire.path, wire.net_class, wire.net_id in self.highlight_nets)
+            lit = wire.net_id in self.highlight_nets
+            painter.save()
+            if spot_active and not lit:
+                painter.setOpacity(0.20)
+            self._stroke(painter, wire.path, wire.net_class, lit)
+            painter.restore()
         for fw in free_drawn:
+            painter.save()
+            if spot_active:
+                painter.setOpacity(0.20)
             self._stroke(painter, fw.path, fw.net_class, False)
             self._free_end(painter, fw.path[-1], fw.net_class)
             if fw.free_start:
                 self._free_end(painter, fw.path[0], fw.net_class)
+            painter.restore()
         for rail in rails_drawn:
-            self._stroke(painter, rail.path, rail.net_class, rail.net_id in self.highlight_nets)
+            lit = rail.net_id in self.highlight_nets
+            painter.save()
+            if spot_active and not lit:
+                painter.setOpacity(0.20)
+            self._stroke(painter, rail.path, rail.net_class, lit)
             self._rail_glyph(painter, rail)
+            painter.restore()
 
         if self.hover_wire_path and self.hover_wire_path != self.selected_wire_path:
             self._stroke(painter, self.hover_wire_path, "signal", True)
@@ -588,7 +628,11 @@ class SheetItem(QGraphicsItem):
             self._annotation(painter, note, f"n{index}" in self.selected_notes)
 
         for symbol in drawing.symbols:
+            painter.save()
+            if spot_active and symbol.ref not in spot_refs and symbol.ref not in self.highlight_refs:
+                painter.setOpacity(0.32)
             self._symbol(painter, symbol)
+            painter.restore()
 
         # Over the symbols and the no-connect crosses -- an unpowered VCC is a crossed-out
         # pin, and the ring has to read through the cross -- and under the text, so the pin
@@ -1438,6 +1482,8 @@ class SchematicView(QGraphicsView):
         #: ERC's findings, kept here for the selection's reason: the item is thrown away on
         #: every rebuild, and the findings arrive from the window, not from the drawing.
         self.findings: tuple[ErcFinding, ...] = ()
+        #: Net Spotlight state, forwarded to each fresh SheetItem.
+        self._net_spotlight: bool = False
         self.setBackgroundBrush(QBrush(QColor(SHEET)))
         #: Where the press that might become a drag happened, in viewport coordinates, and
         #: what was under it. Held because a drag is a press PLUS movement: acting on the
@@ -1580,6 +1626,7 @@ class SchematicView(QGraphicsView):
         self._scene.clear()
         self.item = SheetItem(drawing)
         self.item.set_highlight(refs, nets)
+        self.item.set_net_spotlight(self._net_spotlight)
         # The SELECTION survives a rebuild, which the old panel never had to think about:
         # a drawing is rebuilt after every command, and a selection that vanished each time
         # would mean turning a symbol twice took two clicks on it. The refs are kept on the
@@ -2223,6 +2270,7 @@ class SchematicView(QGraphicsView):
             self.fitInView(sheet, Qt.AspectRatioMode.KeepAspectRatio)
             self._fitted = True
             self._user_framed = False
+            self.zoomChanged.emit(self.zoom_percent())
             return
         # Not clamped to the zoom limits: a fit shows the whole sheet, however small that makes
         # it, or a sheet that grew while fitted runs off the edge with nothing to scroll it by.
@@ -2234,8 +2282,10 @@ class SchematicView(QGraphicsView):
                 self._show_scroll_bars(False)
                 self._fitted = True
                 self._user_framed = False
+                self.zoomChanged.emit(self.zoom_percent())
 
             self._camera.fly_to(sheet.center(), scale, duration_ms=260, on_done=_landed)
+            self.zoomChanged.emit((scale / self.ZOOM_BASE_SCALE) * 100.0)
             return
         self._camera.cancel()
         self.resetTransform()
@@ -2244,6 +2294,7 @@ class SchematicView(QGraphicsView):
         self._fitted = True
         # Fit hands the view back to the sheet: the next resize fits it again.
         self._user_framed = False
+        self.zoomChanged.emit(self.zoom_percent())
 
     def _show_scroll_bars(self, shown: bool) -> None:
         policy = (
@@ -2380,6 +2431,7 @@ class SchematicView(QGraphicsView):
             factor = self._clamped_factor(1.18**intent.zoom_steps)
             if factor != 1.0:
                 self.scale(factor, factor)
+                self.zoomChanged.emit(self.zoom_percent())
             self._fitted = True
             self._hand_over_framing()
         elif intent.pan_x or intent.pan_y:
@@ -2393,6 +2445,7 @@ class SchematicView(QGraphicsView):
         factor = self._clamped_factor(factor)
         if factor != 1.0:
             self.scale(factor, factor)
+            self.zoomChanged.emit(self.zoom_percent())
         self._fitted = True
         self._hand_over_framing()
 
@@ -2403,6 +2456,29 @@ class SchematicView(QGraphicsView):
         vertical = self.verticalScrollBar()
         horizontal.setValue(horizontal.value() - round(dx))
         vertical.setValue(vertical.value() - round(dy))
+
+    #: Emitted with the current zoom percentage (relative to ``ZOOM_BASE_SCALE``).
+    zoomChanged = Signal(float)
+    ZOOM_BASE_SCALE = 4.5
+
+    def set_net_spotlight(self, on: bool) -> None:
+        self._net_spotlight = on
+        if self.item is not None:
+            self.item.set_net_spotlight(on)
+
+    def zoom_percent(self) -> float:
+        return (self.current_scale() / self.ZOOM_BASE_SCALE) * 100.0
+
+    def set_zoom_percent(self, pct: float) -> None:
+        target_scale = self._clamped_scale(self.ZOOM_BASE_SCALE * (pct / 100.0), 1.0)
+        current = self.current_scale()
+        if current <= 0 or abs(target_scale - current) < 1e-4:
+            return
+        factor = target_scale / current
+        self._fitted = True
+        self._hand_over_framing()
+        self.scale(factor, factor)
+        self.zoomChanged.emit(self.zoom_percent())
 
     def zoom_by(self, factor: float) -> None:
         """Zoom about the centre, for a keyboard shortcut."""
@@ -2418,6 +2494,7 @@ class SchematicView(QGraphicsView):
         self._fitted = True
         self._hand_over_framing()
         self._camera.fly_to(target_center, target_scale, duration_ms=140)
+        self.zoomChanged.emit((target_scale / self.ZOOM_BASE_SCALE) * 100.0)
 
     #: Every tool that draws a note by dragging a box out.
     SHAPE_TOOLS: tuple[str, ...] = ("line", "rectangle", "circle")

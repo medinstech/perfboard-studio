@@ -8,6 +8,7 @@ the MCP server. Ported from packages/parsers/src/*.ts.
 from __future__ import annotations
 
 from .kicad import ImportedComponent, KicadNetlistImport, infer_net_class, parse_kicad_netlist
+from .kicad_sch import parse_kicad_schematic
 from .sexpr import SExpr, SExprSyntaxError, parse_sexpr
 
 __all__ = [
@@ -17,5 +18,6 @@ __all__ = [
     "SExprSyntaxError",
     "infer_net_class",
     "parse_kicad_netlist",
+    "parse_kicad_schematic",
     "parse_sexpr",
 ]

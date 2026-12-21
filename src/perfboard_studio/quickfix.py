@@ -1,0 +1,417 @@
+"""Deterministic one-click quick fixes for DRC, LVS, and ERC findings.
+
+Pure and command-bus native: every fix returns a ``(command_type, payload)`` pair ready
+to be dispatched through ``CommandBus.dispatch`` as a single undo step.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from .commands import (
+    DeleteComponentPayload,
+    DeleteConductorsPayload,
+    DeleteNetPayload,
+    DeletePartPayload,
+    DisconnectPinsPayload,
+    NewConductor,
+    NewSolderTraceConductor,
+    NewWireConductor,
+    ReplaceConductorsPayload,
+    RotateComponentPayload,
+    SwapPinsPayload,
+)
+from .connectivity import FootprintLookup
+from .drc import placed_body_box, placed_entry
+from .footprints import wire_entry
+from .geometry import (
+    all_pin_holes,
+    entry_faces_away,
+    is_inside_board,
+    on_edge_reach_mm,
+    substrate_edges_mm,
+)
+from .model import (
+    NetNode,
+    PerfDocument,
+    Rotation,
+    SolderTraceConductor,
+    SpineSpec,
+    WireConductor,
+    pin_name_of,
+)
+from .system import circuit_parts
+from .wiregauge import HEAVIEST_AWG, STOCKED_AWG, fits_hole, minimum_awg_for_current
+
+DEFAULT_SPINE_GAUGE_MM = 0.6
+THINNEST_AWG = STOCKED_AWG[0]
+
+#: Every UI label key a QuickFix may return, so ``tests/test_i18n.py`` verifies coverage.
+QUICKFIX_LABELS: tuple[str, ...] = (
+    "Reinforce with Wire Spine",
+    "Convert to Insulated Wire",
+    "Upgrade Wire Gauge",
+    "Fit Wire to Hole Size",
+    "Rotate Terminal Outward",
+    "Delete Floating Copper",
+    "Delete Single-Pin Net",
+    "Disconnect NC Pin",
+    "Flip Polarity",
+    "Remove Unconnected Part",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class QuickFix:
+    """One actionable fix button / menu entry for a verification finding."""
+
+    id: str
+    #: English UI label key (passed through ``t()`` at the call site).
+    label_key: str
+    command_type: str
+    payload: Any
+    scope: Literal["board", "design"] = "board"
+
+
+def _reinforce_traces_fix(
+    doc: PerfDocument, conductor_ids: Sequence[str]
+) -> QuickFix | None:
+    wanted = set(conductor_ids)
+    remove_ids: list[str] = []
+    replacements: list[NewConductor] = []
+    for cond in doc.conductors:
+        if cond.id in wanted and isinstance(cond, SolderTraceConductor) and cond.spine is None:
+            remove_ids.append(cond.id)
+            replacements.append(
+                NewSolderTraceConductor(
+                    path=cond.path,
+                    buildup=cond.buildup,
+                    spine=SpineSpec(material="tinned-copper", gauge=DEFAULT_SPINE_GAUGE_MM),
+                    net_id=cond.net_id,
+                    layer_z=cond.layer_z,
+                    kind="solder-trace-wired",
+                    side=cond.side,
+                )
+            )
+    if not remove_ids:
+        return None
+    return QuickFix(
+        id="reinforce-spine",
+        label_key="Reinforce with Wire Spine",
+        command_type="conductor.replace",
+        payload=ReplaceConductorsPayload(
+            remove_ids=tuple(remove_ids),
+            conductors=tuple(replacements),
+            label=f"Reinforce {len(remove_ids)} trace with wire spine"
+            if len(remove_ids) == 1
+            else f"Reinforce {len(remove_ids)} traces with wire spine",
+        ),
+    )
+
+
+def _insulate_wires_fix(
+    doc: PerfDocument, conductor_ids: Sequence[str]
+) -> QuickFix | None:
+    wanted = set(conductor_ids)
+    remove_ids: list[str] = []
+    replacements: list[NewConductor] = []
+    for cond in doc.conductors:
+        if cond.id in wanted and isinstance(cond, WireConductor) and cond.kind == "bare-wire":
+            remove_ids.append(cond.id)
+            replacements.append(
+                NewWireConductor(
+                    path=cond.path,
+                    kind="insulated-wire",
+                    side=cond.side,
+                    gauge_awg=cond.gauge_awg,
+                    color=cond.color,
+                    net_id=cond.net_id,
+                    layer_z=cond.layer_z,
+                )
+            )
+    if not remove_ids:
+        return None
+    return QuickFix(
+        id="insulate-wire",
+        label_key="Convert to Insulated Wire",
+        command_type="conductor.replace",
+        payload=ReplaceConductorsPayload(
+            remove_ids=tuple(remove_ids),
+            conductors=tuple(replacements),
+            label=f"Convert {len(remove_ids)} bare wire to insulated"
+            if len(remove_ids) == 1
+            else f"Convert {len(remove_ids)} bare wires to insulated",
+        ),
+    )
+
+
+def _wire_gauge_fix(
+    doc: PerfDocument, conductor_ids: Sequence[str], *, fit_hole: bool
+) -> QuickFix | None:
+    wanted = set(conductor_ids)
+    net_by_id = {net.id: net for net in doc.nets}
+    remove_ids: list[str] = []
+    replacements: list[NewConductor] = []
+
+    target_fit: int = next(
+        (awg for awg in range(HEAVIEST_AWG, THINNEST_AWG + 1) if fits_hole(awg, doc.board.drill_diameter)),
+        THINNEST_AWG,
+    )
+
+    for cond in doc.conductors:
+        if cond.id not in wanted or not isinstance(cond, WireConductor):
+            continue
+        if fit_hole:
+            new_awg = target_fit
+        else:
+            net = net_by_id.get(cond.net_id) if cond.net_id is not None else None
+            if net is None or net.current_a is None:
+                continue
+            needed = minimum_awg_for_current(net.current_a)
+            if needed is None:
+                continue
+            new_awg = max(needed, target_fit) if not fits_hole(needed, doc.board.drill_diameter) else needed
+        if cond.gauge_awg == new_awg:
+            continue
+        remove_ids.append(cond.id)
+        replacements.append(
+            NewWireConductor(
+                path=cond.path,
+                kind=cond.kind,
+                side=cond.side,
+                gauge_awg=new_awg,
+                color=cond.color,
+                net_id=cond.net_id,
+                layer_z=cond.layer_z,
+            )
+        )
+    if not remove_ids:
+        return None
+    if fit_hole:
+        return QuickFix(
+            id="fit-wire-hole",
+            label_key="Fit Wire to Hole Size",
+            command_type="conductor.replace",
+            payload=ReplaceConductorsPayload(
+                remove_ids=tuple(remove_ids),
+                conductors=tuple(replacements),
+                label=f"Resize {len(remove_ids)} wire to fit hole"
+                if len(remove_ids) == 1
+                else f"Resize {len(remove_ids)} wires to fit hole",
+            ),
+        )
+    return QuickFix(
+        id="upgrade-wire-gauge",
+        label_key="Upgrade Wire Gauge",
+        command_type="conductor.replace",
+        payload=ReplaceConductorsPayload(
+            remove_ids=tuple(remove_ids),
+            conductors=tuple(replacements),
+            label=f"Upgrade gauge of {len(remove_ids)} wire"
+            if len(remove_ids) == 1
+            else f"Upgrade gauge of {len(remove_ids)} wires",
+        ),
+    )
+
+
+def _rotate_terminal_outward_fix(
+    doc: PerfDocument, lookup: FootprintLookup, component_ids: Sequence[str]
+) -> QuickFix | None:
+    if not component_ids:
+        return None
+    comp = next((c for c in doc.components if c.id == component_ids[0]), None)
+    if comp is None or comp.locked:
+        return None
+    fp = lookup(comp.footprint_id)
+    if fp is None or wire_entry(fp) is None:
+        return None
+
+    for rot in (0, 90, 180, 270):
+        if rot == comp.rotation:
+            continue
+        candidate_rot: Rotation = rot
+        candidate = type(comp)(
+            id=comp.id,
+            ref=comp.ref,
+            footprint_id=comp.footprint_id,
+            value=comp.value,
+            anchor=comp.anchor,
+            rotation=candidate_rot,
+            mirrored=comp.mirrored,
+            locked=comp.locked,
+            side=comp.side,
+            pin_names=comp.pin_names,
+            symbol=comp.symbol,
+            pin_roles=comp.pin_roles,
+            note=comp.note,
+        )
+        if not all(is_inside_board(h, doc.board) for _pin, h in all_pin_holes(candidate, fp)):
+            continue
+        entry = placed_entry(candidate, fp, doc.board)
+        if entry is None:
+            continue
+        _corridor, facing = entry
+        if not entry_faces_away(
+            placed_body_box(candidate, fp, doc.board),
+            facing,
+            substrate_edges_mm(doc.board),
+            on_edge_reach_mm(doc.board.pitch),
+        ):
+            return QuickFix(
+                id="rotate-terminal-out",
+                label_key="Rotate Terminal Outward",
+                command_type="component.rotate",
+                payload=RotateComponentPayload(id=comp.id, rotation=candidate_rot),
+            )
+    return None
+
+
+def suggest_quick_fixes(
+    doc: PerfDocument,
+    lookup: FootprintLookup,
+    *,
+    group: str,
+    rule: str,
+    component_ids: Sequence[str] = (),
+    conductor_ids: Sequence[str] = (),
+    refs: Sequence[str] = (),
+    net_id: str | None = None,
+) -> tuple[QuickFix, ...]:
+    """Return all safe, single-undo quick fixes applicable to one finding."""
+    fixes: list[QuickFix] = []
+
+    if group == "drc":
+        if rule in ("solder-trace-too-long", "pad-lifting-risk", "solder-gap-needs-spine"):
+            fix = _reinforce_traces_fix(doc, conductor_ids)
+            if fix is not None:
+                fixes.append(fix)
+        elif rule in ("conductor-crossing", "wire-over-joint"):
+            fix = _insulate_wires_fix(doc, conductor_ids)
+            if fix is not None:
+                fixes.append(fix)
+        elif rule == "current-capacity":
+            spine = _reinforce_traces_fix(doc, conductor_ids)
+            if spine is not None:
+                fixes.append(spine)
+            gauge = _wire_gauge_fix(doc, conductor_ids, fit_hole=False)
+            if gauge is not None:
+                fixes.append(gauge)
+        elif rule == "wire-too-thick-for-hole":
+            fix = _wire_gauge_fix(doc, conductor_ids, fit_hole=True)
+            if fix is not None:
+                fixes.append(fix)
+        elif rule == "terminal-entry-faces-in":
+            fix = _rotate_terminal_outward_fix(doc, lookup, component_ids)
+            if fix is not None:
+                fixes.append(fix)
+
+    elif group == "lvs":
+        if rule == "floating-conductor" and conductor_ids:
+            fixes.append(
+                QuickFix(
+                    id="delete-floating-copper",
+                    label_key="Delete Floating Copper",
+                    command_type="conductor.deleteMany",
+                    payload=DeleteConductorsPayload(
+                        ids=tuple(conductor_ids),
+                        label=f"Delete {len(conductor_ids)} floating conductor"
+                        if len(conductor_ids) == 1
+                        else f"Delete {len(conductor_ids)} floating conductors",
+                    ),
+                )
+            )
+
+    elif group == "erc":
+        if rule == "single-pin-net" and net_id is not None:
+            if any(net.id == net_id for net in doc.nets):
+                fixes.append(
+                    QuickFix(
+                        id="delete-single-pin-net",
+                        label_key="Delete Single-Pin Net",
+                        command_type="net.delete",
+                        payload=DeleteNetPayload(id=net_id),
+                        scope="design",
+                    )
+                )
+        elif rule == "nc-pin-connected" and net_id is not None and refs:
+            net = next((n for n in doc.nets if n.id == net_id), None)
+            if net is not None:
+                by_ref = {p.ref: p for p in circuit_parts(doc)}
+                nc_nodes: list[NetNode] = []
+                for ref in refs:
+                    part = by_ref.get(ref)
+                    if part is None:
+                        continue
+                    fp = lookup(part.footprint_id)
+                    if fp is None:
+                        continue
+                    fp_pins = {p.number: p for p in fp.pins}
+                    for node in net.nodes:
+                        if node.component_ref != ref:
+                            continue
+                        fp_pin = fp_pins.get(node.pin)
+                        if fp_pin is None:
+                            continue
+                        pin_name = pin_name_of(part, fp_pin)
+                        if pin_name and pin_name.strip().upper() == "NC":
+                            nc_nodes.append(node)
+                if nc_nodes:
+                    fixes.append(
+                        QuickFix(
+                            id="disconnect-nc-pin",
+                            label_key="Disconnect NC Pin",
+                            command_type="net.disconnect",
+                            payload=DisconnectPinsPayload(
+                                id=net_id,
+                                nodes=tuple(nc_nodes),
+                                label="Disconnect NC pin",
+                            ),
+                            scope="design",
+                        )
+                    )
+        elif rule == "polarity-reversed" and refs:
+            ref = refs[0]
+            part = next((p for p in circuit_parts(doc) if p.ref == ref), None)
+            if part is not None:
+                fp = lookup(part.footprint_id)
+                if fp is not None and len(fp.pins) == 2:
+                    pin_a, pin_b = fp.pins[0].number, fp.pins[1].number
+                    fixes.append(
+                        QuickFix(
+                            id="flip-polarity",
+                            label_key="Flip Polarity",
+                            command_type="net.swapPins",
+                            payload=SwapPinsPayload(ref=ref, pin_a=pin_a, pin_b=pin_b),
+                            scope="design",
+                        )
+                    )
+        elif rule == "part-unconnected" and refs:
+            ref = refs[0]
+            comp = next((c for c in doc.components if c.ref == ref), None)
+            if comp is not None:
+                if not comp.locked:
+                    fixes.append(
+                        QuickFix(
+                            id="remove-unconnected-part",
+                            label_key="Remove Unconnected Part",
+                            command_type="component.delete",
+                            payload=DeleteComponentPayload(id=comp.id),
+                            scope="board",
+                        )
+                    )
+            else:
+                design_part = next((p for p in doc.parts if p.ref == ref), None)
+                if design_part is not None:
+                    fixes.append(
+                        QuickFix(
+                            id="remove-unconnected-part",
+                            label_key="Remove Unconnected Part",
+                            command_type="part.delete",
+                            payload=DeletePartPayload(id=design_part.id),
+                            scope="design",
+                        )
+                    )
+
+    return tuple(fixes)
