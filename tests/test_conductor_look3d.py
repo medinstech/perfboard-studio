@@ -296,3 +296,53 @@ def test_the_scene_marks_the_engines_vias_and_only_those() -> None:
     from_run = len(view3d.build_conductor(doc.conductors[2], doc.board))
     # The plug and the rim, besides the solder-side run's own actors.
     assert marked.GetActors().GetNumberOfItems() - unmarked.GetActors().GetNumberOfItems() == 2 + from_run
+
+
+def test_top_wire_arches_clear_of_intervening_component_body() -> None:
+    """A component-side jumper crossing an intervening part clears the top of its body
+    instead of cutting straight through it."""
+    from perfboard_studio.commands import create_empty_document
+    from perfboard_studio.footprints import footprint_lookup
+    from perfboard_studio.model import ComponentInstance, DocumentMeta
+
+    lookup = footprint_lookup()
+    doc = create_empty_document(DocumentMeta(name="clear", created="", modified=""))
+    cap = ComponentInstance(
+        id="c1",
+        ref="C1",
+        footprint_id="c-elec-d5-p2",
+        value="10uF",
+        anchor=HoleCoord(col=5, row=4),
+        rotation=0,
+        side="top",
+    )
+    jumper = WireConductor(
+        id="j1",
+        path=(HoleCoord(col=2, row=4), HoleCoord(col=9, row=4)),
+        kind="top-jumper",
+        side="top",
+    )
+    doc = dataclasses.replace(doc, components=(cap,), conductors=(jumper,))
+    wb = view3d._world_body(lookup, cap, doc.board)
+    assert wb is not None
+    clearance = view3d._top_wire_clearance_mm(jumper, doc, lookup)
+    assert clearance > wb.height
+    pad_top = view3d.pad_z(doc.board, "top")
+    actors = view3d.build_conductor(jumper, doc.board, clearance_mm=clearance)
+    sleeve_top = max(a.GetBounds()[5] for a in actors)
+    assert sleeve_top > pad_top + wb.height
+
+
+def test_wire_shadows_use_feathered_per_vertex_alpha() -> None:
+    """Contact shadows carry 4-component RGBA vertex scalars fading to zero at edges."""
+    doc = _load_doc()
+    shadows = view3d.build_wire_shadows(doc)
+    assert shadows is not None and not shadows.GetPickable()
+    poly = shadows.GetMapper().GetInput()
+    scalars = poly.GetPointData().GetScalars()
+    assert scalars is not None
+    assert scalars.GetNumberOfComponents() == 4
+    alphas = [int(scalars.GetTuple4(i)[3]) for i in range(scalars.GetNumberOfTuples())]
+    assert min(alphas) == 0
+    assert max(alphas) > 0
+

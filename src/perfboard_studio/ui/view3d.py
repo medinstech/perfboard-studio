@@ -123,7 +123,7 @@ from perfboard_studio.system import board_document, board_ids, board_row, connec
 from perfboard_studio.wirecolour import net_colours
 from perfboard_studio.wiringstats import vias as board_vias
 
-from .boardcolors import BREADBOARD, scheme_for
+from .boardcolors import BREADBOARD, laminate_edge_rgb, scheme_for
 from .bodies import (
     BODY_STYLES,
     ELECTROLYTIC_STRIPE_SHARE,
@@ -638,6 +638,7 @@ def build_substrate(doc: PerfDocument) -> list[vtk.vtkActor]:
             mesh.rectangle(rect, z)
         for bore in bores:
             _patch(mesh, bore, z)
+    side_mesh = _Mesh()
     x0, y0, x1, y1 = board_outline_rect(board)
     for (ax, ay), (bx, by) in (
         ((x0, y0), (x1, y0)),
@@ -645,7 +646,7 @@ def build_substrate(doc: PerfDocument) -> list[vtk.vtkActor]:
         ((x1, y1), (x0, y1)),
         ((x0, y1), (x0, y0)),
     ):
-        mesh.polygon([(ax, ay, top), (bx, by, top), (bx, by, bottom), (ax, ay, bottom)])
+        side_mesh.polygon([(ax, ay, top), (bx, by, top), (bx, by, bottom), (ax, ay, bottom)])
 
     rgb = scheme_for(board).rgb
     actors: list[vtk.vtkActor] = []
@@ -664,6 +665,13 @@ def build_substrate(doc: PerfDocument) -> list[vtk.vtkActor]:
     for actor in actors:
         actor.GetProperty().SetColor(*rgb)
         _finish(actor.GetProperty(), MASK)
+    side_actor = vtk.vtkActor()
+    side_mapper = vtk.vtkPolyDataMapper()
+    side_mapper.SetInputData(side_mesh.data())
+    side_actor.SetMapper(side_mapper)
+    side_actor.GetProperty().SetColor(*laminate_edge_rgb(board))
+    _finish(side_actor.GetProperty(), LAMINATE)
+    actors.append(side_actor)
     return actors
 
 
@@ -922,15 +930,15 @@ BORE_UNDER_PAD_MM = 0.015
 # and drawing a seam that is not there.
 
 #: Moulded epoxy and ABS: a DIP's body, a TO-92, a header's shroud, a switch case.
-MOULDED = (0.0, 0.62)
+MOULDED = (0.0, 0.56)
 #: Glossy injection-moulded nylon: a screw terminal, a relay case, a potentiometer body.
-GLOSS = (0.0, 0.30)
+GLOSS = (0.0, 0.24)
 #: Ceramic and phenolic: a disc capacitor, a resistor's own body, the bands printed on it.
 CERAMIC = (0.0, 0.66)
 #: The printed PVC sleeve shrunk over an electrolytic's can.
-SLEEVE = (0.0, 0.28)
+SLEEVE = (0.0, 0.24)
 #: Tinned copper: a pad, a trimmed lead, a strip of stripboard.
-TINNED = (1.0, 0.34)
+TINNED = (1.0, 0.24)
 #: Bright tinned wire, which is what a bare-wire link is. Tighter than a pad because it is
 #: drawn wire rather than plated foil.
 BRIGHT_TIN = (1.0, 0.12)
@@ -939,21 +947,21 @@ BRIGHT_TIN = (1.0, 0.12)
 #: was a broad matte sheen (0.44) so that a run could not be mistaken for wire; what keeps
 #: the two apart now is the colour (a cooler, lighter grey than the wire's tin), the
 #: squashed section and the joints along it, which the tests below hold.
-SOLDER_MAT = (1.0, 0.24)
+SOLDER_MAT = (1.0, 0.18)
 #: Bare steel and aluminium: a TO-220 tab, a screw head, an electrolytic's crimped rim.
-STEEL = (1.0, 0.30)
+STEEL = (1.0, 0.24)
 #: A plated pin. The one part of a board with a mirror finish on it.
-PLATED = (1.0, 0.20)
+PLATED = (1.0, 0.16)
 #: Silkscreen ink and the printing on a sleeve: matte, and the only thing on a board that
 #: reflects nothing at all.
 INK = (0.0, 0.88)
 #: Solder mask over laminate. Glossier than anything else large on the board, which is
 #: what makes a bare board read as a board.
-MASK = (0.0, 0.36)
+MASK = (0.0, 0.28)
 #: The cut edge of the laminate and the wall of a drilled hole: raw glass-epoxy.
 LAMINATE = (0.0, 0.74)
-#: PVC insulation on a hook-up wire: glossy, like the wire you buy on a reel.
-INSULATION = (0.0, 0.13)
+#: PVC insulation on a hook-up wire: satin finish, like the wire you buy on a reel.
+INSULATION = (0.0, 0.34)
 #: An LED's epoxy lens: smoother than anything else on the board, because it is cast rather
 #: than moulded and it is transmitting rather than reflecting.
 LENS = (0.0, 0.06)
@@ -1012,9 +1020,9 @@ def _material_of(surface: Surface) -> tuple[float, float]:
 
 #: How far a contact shadow reaches, in millimetres of board. One hole's width: see
 #: ``apply_contact_shadows`` for why it is the whole setting.
-CONTACT_SHADOW_MM = 4.0
+CONTACT_SHADOW_MM = 3.2
 #: Enough to keep a flat face from shadowing itself, small next to anything real on a board.
-CONTACT_SHADOW_BIAS_MM = 0.02
+CONTACT_SHADOW_BIAS_MM = 0.015
 #: Samples per pixel. 32 is where the noise stops showing through the blur on a dense board.
 CONTACT_SHADOW_SAMPLES = 32
 
@@ -1059,14 +1067,14 @@ def bore_span_z(board: Board) -> tuple[float, float]:
 #: rather than a length of solder. It is one varying-radius surface now; see
 #: ``_trace_swell``.
 TRACE_JOINT_RADIUS_MM = 0.72
-TRACE_WAIST_RATIO = 0.46
+TRACE_WAIST_RATIO = 0.60
 
 #: How tall a run stands against how wide it is. Solder WETS copper and spreads: a run is a
 #: low bright ridge and a dome on each pad, not a pipe -- and a round tube, however its
 #: radius swells, read as grey plumbing laid on the board. Squashed about the copper it is
 #: fused to, so the joints and the bridges keep their silhouette from above and lose the
 #: height that made them tubes.
-TRACE_FLATTEN = 0.62
+TRACE_FLATTEN = 0.56
 
 #: What ``SolderTraceConductor.buildup`` does to a run: its width (a multiple of the
 #: radius) and its height (a multiple of the flatten), "normal" being exactly the run
@@ -1109,11 +1117,11 @@ SOLDER_FILLET_HEIGHT_MM = 0.62
 #: a coloured capsule sitting on two pads. Stripped long, like a wire somebody cut and
 #: stripped by hand, and never more than a third of a short wire, which would otherwise be
 #: all copper.
-WIRE_STRIP_MM = 2.0
+WIRE_STRIP_MM = 1.35
 WIRE_STRIP_SHARE = 0.3
-WIRE_CORE_RADIUS_MM = 0.26
-WIRE_CORE_RGB = (0.80, 0.47, 0.27)
-WIRE_CORE_MAT = (1.0, 0.30)
+WIRE_CORE_RADIUS_MM = 0.22
+WIRE_CORE_RGB = (0.76, 0.72, 0.66)
+WIRE_CORE_MAT = (1.0, 0.22)
 #: How far the core goes down into its hole, below the pad: it passes through the board,
 #: and the solder is where it meets the copper.
 WIRE_IN_HOLE_MM = 0.9
@@ -1141,21 +1149,21 @@ WIRE_LIFT_MM = 0.16
 #: length up to a limit, and a top jumper -- which goes OVER parts -- more so. The limits
 #: are in ``STACK_STEP_MM``: two wires crossing differ by that much at worst and still clear
 #: each other, which is what ``test_no_two_conductors_are_drawn_in_the_same_place`` holds.
-WIRE_ARC = 0.012
-WIRE_ARC_MAX_MM = 0.08
-JUMPER_ARC = 0.022
-JUMPER_ARC_MAX_MM = 0.20
+WIRE_ARC = 0.025
+WIRE_ARC_MAX_MM = 0.22
+JUMPER_ARC = 0.045
+JUMPER_ARC_MAX_MM = 0.45
 
 #: 24 AWG tinned wire for a bare link, and 28 AWG PVC jacket for a hookup wire on the
 #: board (cables between boards keep ``INSULATED_RADIUS_MM``, a thicker jacket).
-BARE_WIRE_RADIUS_MM = 0.28
-HOOKUP_RADIUS_MM = 0.30
+BARE_WIRE_RADIUS_MM = 0.26
+HOOKUP_RADIUS_MM = 0.46
 INSULATED_RADIUS_MM = 0.55
 
-#: The contact shadow under a wire: how dark, and how far the sun throws it per mm of height.
-WIRE_SHADOW_OPACITY = 0.27
-WIRE_SHADOW_THROW_X = 0.34
-WIRE_SHADOW_THROW_Y = -0.43
+#: The contact shadow under a wire: peak centre opacity, and tight sun throw per mm of height.
+WIRE_SHADOW_OPACITY = 0.24
+WIRE_SHADOW_THROW_X = 0.14
+WIRE_SHADOW_THROW_Y = -0.18
 
 #: A wire's two ends get a solder fillet and its length gets none, which is the distinction
 #: ``contacts_every_path_hole`` draws and the single most important thing this view says.
@@ -1172,7 +1180,7 @@ PAD_SEGMENTS = 40
 #: Facets round a tube and round a fillet. Ten and twelve were enough at the whole-board
 #: zoom the default camera gives and visibly polygonal as soon as anyone looked closely at
 #: a joint -- which is the thing they are most likely to want to look closely at.
-TUBE_SIDES = 20
+TUBE_SIDES = 24
 BEAD_RESOLUTION = 20
 
 #: How far one stacking level lifts a conductor clear of the one it crosses.
@@ -1294,8 +1302,14 @@ def _stadium_contour(extent_x: float, extent_y: float, count: int) -> list[tuple
     return points
 
 
-def _pad_annulus(board: Board) -> vtk.vtkPolyData:
-    """One pad as a flat ring: a stadium (or circle) outline with the drill punched out.
+#: Physical pad skirt height towards the board substrate (leaves 0.012 mm clear above z=0
+#: since PAD_LIFT_MM = 0.05, avoiding z-fighting while giving pads real thickness).
+PAD_SKIRT_MM = 0.038
+
+
+def _pad_annulus(board: Board, side: BoardSide = "top") -> vtk.vtkPolyData:
+    """One pad as a slightly raised ring: a stadium (or circle) face with an outer skirt
+    and inner collar extending towards the substrate.
 
     Built by hand rather than with ``vtkDiskSource`` because that source only makes
     circles, and an oblong pad is the shape the board actually has. Still ONE source,
@@ -1310,7 +1324,60 @@ def _pad_annulus(board: Board) -> vtk.vtkPolyData:
         (drill_r * math.cos(2 * math.pi * i / n), drill_r * math.sin(2 * math.pi * i / n))
         for i in range(n)
     ]
-    return _annulus(outer, inner)
+    dz = -PAD_SKIRT_MM if side == "top" else PAD_SKIRT_MM
+    outer_area = sum(
+        ax * by - bx * ay
+        for (ax, ay), (bx, by) in zip(outer, outer[1:] + outer[:1], strict=True)
+    )
+    outer_ccw = outer if outer_area >= 0 else list(reversed(outer))
+
+    points = vtk.vtkPoints()
+    for x, y in (*outer, *inner):
+        points.InsertNextPoint(x, y, 0.0)
+    base_os = 2 * n
+    for x, y in outer_ccw:
+        points.InsertNextPoint(x, y, 0.0)
+    base_os_d = 3 * n
+    for x, y in outer_ccw:
+        points.InsertNextPoint(x, y, dz)
+    base_in_d = 4 * n
+    for x, y in inner:
+        points.InsertNextPoint(x, y, dz)
+
+    polys = vtk.vtkCellArray()
+    # Flat face annulus.
+    for i in range(n):
+        j = (i + 1) % n
+        polys.InsertNextCell(4)
+        for index in (i, j, n + j, n + i):
+            polys.InsertCellPoint(index)
+    # Outer perimeter skirt (outward-facing winding).
+    for i in range(n):
+        j = (i + 1) % n
+        polys.InsertNextCell(4)
+        quad = (
+            (base_os + i, base_os_d + i, base_os_d + j, base_os + j)
+            if dz < 0
+            else (base_os + i, base_os + j, base_os_d + j, base_os_d + i)
+        )
+        for index in quad:
+            polys.InsertCellPoint(index)
+    # Inner barrel lip (inward-facing winding into the drill hole).
+    for i in range(n):
+        j = (i + 1) % n
+        polys.InsertNextCell(4)
+        quad = (
+            (n + i, n + j, base_in_d + j, base_in_d + i)
+            if dz < 0
+            else (n + i, base_in_d + i, base_in_d + j, n + j)
+        )
+        for index in quad:
+            polys.InsertCellPoint(index)
+
+    data = vtk.vtkPolyData()
+    data.SetPoints(points)
+    data.SetPolys(polys)
+    return data
 
 
 def _annulus(
@@ -1384,10 +1451,14 @@ def build_drills(board: Board, consumed: frozenset[str] = frozenset()) -> vtk.vt
 
     actor = _glyphed(points, _hole_wall(board, board.drill_diameter / 2))
     prop = actor.GetProperty()
-    # The cut edge of the laminate, in shadow: darker than the face, and the same hue --
-    # a hole in a brown phenolic board is not the same colour as one in green FR-4.
-    prop.SetColor(*(channel * 0.55 for channel in scheme_for(board).rgb))
-    _finish(prop, LAMINATE)
+    # Double-sided FR-4 boards carry plated through-hole tin barrels; single-sided boards
+    # expose the raw cut laminate wall inside the drill hole.
+    if not board.single_sided:
+        prop.SetColor(*(channel * 0.86 for channel in scheme_for(board).pad_rgb))
+        _finish(prop, TINNED)
+    else:
+        prop.SetColor(*(channel * 0.62 for channel in laminate_edge_rgb(board)))
+        _finish(prop, LAMINATE)
     return actor
 
 
@@ -1416,7 +1487,7 @@ def build_pads(
 
     glyph = vtk.vtkGlyph3DMapper()
     glyph.SetInputData(data)
-    glyph.SetSourceData(_pad_annulus(board))
+    glyph.SetSourceData(_pad_annulus(board, side))
     glyph.SetOrient(False)
     glyph.SetScaling(False)
 
@@ -1553,7 +1624,7 @@ def build_mounting_holes(doc: PerfDocument) -> list[vtk.vtkActor]:
         points.InsertNextPoint(bore.x, bore.y, -board.thickness / 2)
         actor = _glyphed(points, _hole_wall(board, bore.radius))
         prop = actor.GetProperty()
-        prop.SetColor(*(channel * 0.55 for channel in scheme_for(board).rgb))
+        prop.SetColor(*(channel * 0.70 for channel in laminate_edge_rgb(board)))
         _finish(prop, LAMINATE)
         actors.append(actor)
     return actors
@@ -6806,7 +6877,7 @@ def _module_rows_along_world_x(footprint: Any, comp: Any) -> bool:
 
 #: A label on the board in 3D: the 2D view's warm white ink on its dark tag.
 BOARD_NOTE_INK_RGB = (0.97, 0.95, 0.87)
-BOARD_NOTE_TAG_RGB = (0.09, 0.10, 0.12)
+BOARD_NOTE_TAG_RGB = (0.08, 0.10, 0.13)
 
 
 def _label_decal(
@@ -6818,6 +6889,7 @@ def _label_decal(
     bold: bool = True,
     pad_mm: float | None = None,
     tag_height_mm: float | None = None,
+    pill_alpha: float = 0.82,
 ) -> tuple[Any, float, float] | None:
     """A label drawn by Qt -- every character the font has, a Turkish one included -- on
     its own tag, as a texture, with the millimetres it spans.
@@ -6828,19 +6900,29 @@ def _label_decal(
     a bare engine test -- and the caller falls back to the vector glyphs.
 
     ``ground`` ``None`` leaves the tag clear, for ink printed straight onto something
-    (a module's own board). ``pad_mm`` and ``tag_height_mm`` size the tag in millimetres
-    where it has to match one drawn elsewhere; left out, it is sized from the letters.
+    (a module's own board, or a dark IC package). ``pad_mm`` and ``tag_height_mm`` size
+    the tag in millimetres where it has to match one drawn elsewhere; left out, it is
+    sized from the letters.
     """
     import numpy
     from PySide6.QtCore import QPointF as _Point
+    from PySide6.QtCore import QRectF as _Rect
     from PySide6.QtCore import Qt as _Qt
-    from PySide6.QtGui import QColor, QFont, QFontMetricsF, QGuiApplication, QImage, QPainter
+    from PySide6.QtGui import (
+        QColor,
+        QFont,
+        QFontMetricsF,
+        QGuiApplication,
+        QImage,
+        QPainter,
+        QPen,
+    )
 
     if QGuiApplication.instance() is None:
         return None
     font = QFont()
     font.setPixelSize(96)
-    font.setBold(bold)
+    font.setWeight(QFont.Weight.Bold if bold else QFont.Weight.DemiBold)
     metrics = QFontMetricsF(font)
     cap = metrics.capHeight() or 96 * 0.7
     px_per_mm = cap / height_mm
@@ -6848,10 +6930,18 @@ def _label_decal(
     width = max(1, math.ceil(metrics.horizontalAdvance(text) + 2 * pad))
     height = max(1, math.ceil(cap * 1.8 if tag_height_mm is None else tag_height_mm * px_per_mm))
     image = QImage(width, height, QImage.Format.Format_RGBA8888)
-    image.fill(_Qt.GlobalColor.transparent if ground is None else QColor.fromRgbF(*ground))
+    image.fill(_Qt.GlobalColor.transparent)
     painter = QPainter(image)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     painter.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+    if ground is not None:
+        pill_rect = _Rect(2.0, 2.0, max(1.0, width - 4.0), max(1.0, height - 4.0))
+        pill_radius = min(pill_rect.height() * 0.34, cap * 0.42)
+        bg = QColor.fromRgbF(*ground)
+        bg.setAlphaF(pill_alpha)
+        painter.setBrush(bg)
+        painter.setPen(QPen(QColor(255, 255, 255, 48), max(1.5, height * 0.028)))
+        painter.drawRoundedRect(pill_rect, pill_radius, pill_radius)
     painter.setFont(font)
     painter.setPen(QColor.fromRgbF(*ink))
     painter.drawText(_Point(pad, (height + cap) / 2), text)
@@ -6872,6 +6962,7 @@ def _label_decal(
     texture = vtk.vtkTexture()
     texture.SetInputData(data)
     texture.InterpolateOn()
+    texture.EdgeClampOn()
     per_px = height_mm / cap
     return texture, width * per_px, height * per_px
 
@@ -6967,7 +7058,7 @@ def build_board_notes(doc: PerfDocument) -> list[vtk.vtkActor]:
 
 
 #: The tag a pin name on this board is printed on: the 2D view's, nearly black.
-PIN_NAME_TAG_RGB = (0.07, 0.08, 0.09)
+PIN_NAME_TAG_RGB = (0.08, 0.10, 0.13)
 
 
 def build_pin_names(
@@ -7034,6 +7125,10 @@ def build_pin_names(
         lift = PAD_LIFT_MM + _DECAL_PROUD_MM
         ink = LEGEND_RGB
 
+    fill_rgb = _rgb(body.style.fill)
+    body_lum = 0.2126 * fill_rgb[0] + 0.7152 * fill_rgb[1] + 0.0722 * fill_rgb[2]
+    on_dark_body = labels[0].on_body and body_lum < 0.35
+
     actors: list[vtk.vtkActor] = []
     pad = PIN_NAME_TAG_PAD_MM
     for label in labels:
@@ -7041,10 +7136,9 @@ def build_pin_names(
             label.name,
             PIN_NAME_HEIGHT_MM,
             ink=ink,
-            # A module's names are printed on its own board, which needs no tag; names on
-            # THIS board need one, as in the 2D view: white ink over white pad rings is
-            # unreadable -- and so do names printed over a module's parts.
-            ground=None if on_module and not backed else PIN_NAME_TAG_RGB,
+            # A module's names and silkscreen on dark IC packages need no backing tag;
+            # names printed over the board's pad rings or light parts sit on a frosted pill.
+            ground=None if (on_module or on_dark_body) and not backed else PIN_NAME_TAG_RGB,
             bold=False,
             pad_mm=pad,
             tag_height_mm=PIN_NAME_TAG_HEIGHT_MM,
@@ -7232,6 +7326,78 @@ def _actor_for(piece: _Piece) -> vtk.vtkActor:
     return actor
 
 
+def _segment_hits_aabb(
+    ax: float,
+    ay: float,
+    bx: float,
+    by: float,
+    xmin: float,
+    ymin: float,
+    xmax: float,
+    ymax: float,
+) -> bool:
+    """Liang-Barsky 2D segment-vs-AABB intersection test."""
+    dx = bx - ax
+    dy = by - ay
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-dx, ax - xmin), (dx, xmax - ax), (-dy, ay - ymin), (dy, ymax - ay)):
+        if p == 0.0:
+            if q < 0.0:
+                return False
+        else:
+            r = q / p
+            if p < 0.0:
+                if r > t1:
+                    return False
+                if r > t0:
+                    t0 = r
+            else:
+                if r < t0:
+                    return False
+                if r < t1:
+                    t1 = r
+    return t0 <= t1
+
+
+def _top_wire_clearance_mm(
+    cond: Conductor,
+    doc: PerfDocument,
+    lookup: FootprintLookup,
+    cells: Mapping[str, FingerCell] | None = None,
+) -> float:
+    """Height above the top pad plane needed for a component-side wire to clear every
+    intervening top-side component body along its path."""
+    if cond.side != "top" or contacts_every_path_hole(cond) or len(cond.path) < 2:
+        return 0.0
+    pts = [_place_xy(doc.board, h, cells) for h in cond.path]
+    end_pts = (pts[0], pts[-1])
+    radius = conductor_radius(cond)
+    pad = radius + 0.35
+    clearance = 0.0
+    for comp in doc.components:
+        if comp.side != "top":
+            continue
+        wb = _world_body(lookup, comp, doc.board)
+        if wb is None:
+            continue
+        if any(
+            math.hypot(px - ex, py - ey) < 0.05
+            for px, py in wb.pins
+            for ex, ey in end_pts
+        ):
+            continue
+        xmin = wb.x - wb.size_x / 2 - pad
+        xmax = wb.x + wb.size_x / 2 + pad
+        ymin = wb.y - wb.size_y / 2 - pad
+        ymax = wb.y + wb.size_y / 2 + pad
+        if any(
+            _segment_hits_aabb(a[0], a[1], b[0], b[1], xmin, ymin, xmax, ymax)
+            for a, b in pairwise(pts)
+        ):
+            clearance = max(clearance, wb.height + 0.85 + radius)
+    return clearance
+
+
 def _conductor_centreline(
     cond: Conductor,
     board: Board,
@@ -7239,6 +7405,7 @@ def _conductor_centreline(
     joint_z: float,
     is_trace: bool,
     cells: Mapping[str, FingerCell] | None = None,
+    clearance_mm: float = 0.0,
 ) -> list[tuple[float, float, float]]:
     """The path a conductor's tube actually follows, in board mm.
 
@@ -7256,6 +7423,10 @@ def _conductor_centreline(
     This is also what keeps a wire lifted over an obstacle attached to the board at all --
     at one stacking level its ends are more than a bead's width above the pads.
     """
+    if clearance_mm > 0.0 and not is_trace and cond.side == "top":
+        base_z = joint_z + conductor_radius(cond) + WIRE_LIFT_MM
+        extra_stack = max(0.0, run_z - base_z)
+        run_z = max(run_z, joint_z + clearance_mm + extra_stack)
     flat = [(*_place_xy(board, hole, cells), run_z) for hole in cond.path]
     if is_trace:
         # A point at every pad and TRACE_SAMPLES_PER_STEP - 1 between each pair, so
@@ -7288,7 +7459,7 @@ def _conductor_centreline(
         *flat,
         (last[0], last[1], joint_z),
     ]
-    end_bend = min(5.5, max(WIRE_BEND_END_MM, abs(run_z - joint_z) * 0.52))
+    end_bend = min(5.5, max(WIRE_BEND_END_MM, abs(run_z - joint_z) * 0.48))
     radii = [0.0, end_bend, *([WIRE_BEND_MID_MM] * (len(flat) - 2)), end_bend, 0.0]
     line = _densify(_rounded(waypoints, radii, steps=8), WIRE_SAMPLE_MM)
     return _bowed(cond, line)
@@ -7400,6 +7571,7 @@ def build_conductor(
     signal_index: int = 0,
     cells: Mapping[str, FingerCell] | None = None,
     reveal: float = 1.0,
+    clearance_mm: float = 0.0,
 ) -> list[vtk.vtkActor]:
     """One conductor's solids.
 
@@ -7422,7 +7594,9 @@ def build_conductor(
     is_trace = contacts_every_path_hole(cond)
     z = conductor_z(cond, board, stack)
     joint_z = pad_z(board, cond.side)
-    centreline = _conductor_centreline(cond, board, z, joint_z, is_trace, cells)
+    centreline = _conductor_centreline(
+        cond, board, z, joint_z, is_trace, cells, clearance_mm=clearance_mm
+    )
     if drawing:
         centreline = _laid_part(centreline, reveal)
     swell = _trace_swell(cond, centreline) if is_trace else None
@@ -7679,68 +7853,118 @@ def build_via_marks(
 
 
 def build_wire_shadows(
-    doc: PerfDocument, layers: dict[str, int] | None = None
+    doc: PerfDocument,
+    layers: dict[str, int] | None = None,
+    lookup: FootprintLookup | None = None,
+    cells: Mapping[str, FingerCell] | None = None,
 ) -> vtk.vtkActor | None:
-    """The contact shadow of every wire on the board, as ONE actor: a flat, dark, unlit
-    ribbon on each face under each wire, thrown a little way from the sun. A wire stands
-    off the board, and without something under it it reads as floating in the air rather
-    than lying on the board. One actor and not one per wire, because it belongs to no wire
-    (it is not picked, tinted or dimmed with one) and a board has hundreds of them.
+    """The soft feathered contact shadow of every wire on the board, as ONE actor: a
+    per-vertex RGBA gradient ribbon on each face directly under each wire, fading cleanly
+    to zero at its edges and ends so it reads as ambient occlusion rather than a hard grey
+    clone strip.
 
     Not under a solder run: that is on the copper and throws nothing.
     """
     board = doc.board
     levels = layers if layers is not None else {}
-    parts = vtk.vtkAppendPolyData()
+    profile_u = (-1.0, -0.45, 0.0, 0.45, 1.0)
+    profile_a = (0.0, 0.52, 1.0, 0.52, 0.0)
+    cols = len(profile_u)
+
+    vtk_pts = vtk.vtkPoints()
+    polys = vtk.vtkCellArray()
+    rgba = vtk.vtkUnsignedCharArray()
+    rgba.SetName("shadow_rgba")
+    rgba.SetNumberOfComponents(4)
     count = 0
+
     for cond in doc.conductors:
         if contacts_every_path_hole(cond) or len(cond.path) < 2:
             continue
         joint_z = pad_z(board, cond.side)
         up = -1.0 if cond.side == "bottom" else 1.0
-        line = _conductor_centreline(
-            cond, board, conductor_z(cond, board, levels.get(cond.id, cond.layer_z)), joint_z, False
+        clearance = (
+            _top_wire_clearance_mm(cond, doc, lookup, cells)
+            if lookup is not None
+            else 0.0
         )
+        line = _conductor_centreline(
+            cond,
+            board,
+            conductor_z(cond, board, levels.get(cond.id, cond.layer_z)),
+            joint_z,
+            False,
+            cells,
+            clearance_mm=clearance,
+        )
+        if len(line) < 2:
+            continue
         radius = conductor_radius(cond)
-        shadow = []
+        proj: list[tuple[float, float, float, float]] = []
         for x, y, z in line:
             height = abs(z - joint_z)
-            if height > 6.0:
-                continue
-            shadow.append(
+            shift_scale = min(height, 2.2)
+            proj.append(
                 (
-                    x + WIRE_SHADOW_THROW_X * height * 1.6,
-                    y + WIRE_SHADOW_THROW_Y * height * 1.6,
-                    joint_z + up * 0.025,
+                    x + WIRE_SHADOW_THROW_X * shift_scale,
+                    y + WIRE_SHADOW_THROW_Y * shift_scale,
+                    joint_z + up * 0.018,
+                    height,
                 )
             )
-        if len(shadow) < 2:
-            continue
-        tube = vtk.vtkTubeFilter()
-        tube.SetInputData(_polyline(shadow))
-        tube.SetRadius(radius * 1.25)
-        tube.SetNumberOfSides(8)
-        squash = vtk.vtkTransform()
-        squash.Translate(0.0, 0.0, joint_z)
-        squash.Scale(1.0, 1.0, 0.02)
-        squash.Translate(0.0, 0.0, -joint_z)
-        flat = vtk.vtkTransformFilter()
-        flat.SetInputConnection(tube.GetOutputPort())
-        flat.SetTransform(squash)
-        flat.Update()
-        parts.AddInputData(flat.GetOutput())
+        n = len(proj)
+        base_idx = vtk_pts.GetNumberOfPoints()
+        for i, (sx, sy, sz, height) in enumerate(proj):
+            if i == 0:
+                tx, ty = proj[1][0] - sx, proj[1][1] - sy
+            elif i == n - 1:
+                tx, ty = sx - proj[i - 1][0], sy - proj[i - 1][1]
+            else:
+                tx, ty = proj[i + 1][0] - proj[i - 1][0], proj[i + 1][1] - proj[i - 1][1]
+            tlen = math.hypot(tx, ty)
+            if tlen < 1e-6:
+                nx, ny = 0.0, 1.0
+            else:
+                nx, ny = -ty / tlen, tx / tlen
+            half_w = radius * (1.65 + 0.35 * min(height, 3.0))
+            att = max(0.0, 1.0 - height / 5.5) ** 1.4
+            end_fade = min(1.0, i / 2.0, (n - 1 - i) / 2.0)
+            row_alpha = WIRE_SHADOW_OPACITY * att * end_fade
+            for u, w_alpha in zip(profile_u, profile_a, strict=True):
+                offset = u * half_w
+                vtk_pts.InsertNextPoint(sx + nx * offset, sy + ny * offset, sz)
+                alpha_byte = round(255.0 * row_alpha * w_alpha)
+                rgba.InsertNextTuple4(0, 0, 0, max(0, min(255, alpha_byte)))
+        for i in range(n - 1):
+            r0 = base_idx + i * cols
+            r1 = r0 + cols
+            for j in range(cols - 1):
+                a, b, c, d = r0 + j, r0 + j + 1, r1 + j + 1, r1 + j
+                polys.InsertNextCell(3)
+                polys.InsertCellPoint(a)
+                polys.InsertCellPoint(b)
+                polys.InsertCellPoint(c)
+                polys.InsertNextCell(3)
+                polys.InsertCellPoint(a)
+                polys.InsertCellPoint(c)
+                polys.InsertCellPoint(d)
         count += 1
+
     if count == 0:
         return None
-    parts.Update()
+    poly = vtk.vtkPolyData()
+    poly.SetPoints(vtk_pts)
+    poly.SetPolys(polys)
+    poly.GetPointData().SetScalars(rgba)
     mapper = vtk.vtkPolyDataMapper()
-    mapper.SetInputConnection(parts.GetOutputPort())
-    mapper.ScalarVisibilityOff()
+    mapper.SetInputData(poly)
+    mapper.ScalarVisibilityOn()
+    mapper.SetColorModeToDirectScalars()
+    mapper.SetScalarModeToUsePointData()
     actor = vtk.vtkActor()
     actor.SetMapper(mapper)
     prop = actor.GetProperty()
-    prop.SetColor(0.0, 0.0, 0.0)
-    prop.SetOpacity(WIRE_SHADOW_OPACITY)
+    prop.SetOpacity(1.0)
     prop.LightingOff()
     actor.PickableOff()
     return actor
@@ -8202,6 +8426,7 @@ def _laid_conductor(
     net_class: NetClass | None,
     signal_index: int,
     cells: Mapping[str, FingerCell] | None,
+    clearance_mm: float = 0.0,
 ) -> list[vtk.vtkActor]:
     actors = build_conductor(
         cond,
@@ -8211,6 +8436,7 @@ def _laid_conductor(
         signal_index=signal_index,
         cells=cells,
         reveal=reveal,
+        clearance_mm=clearance_mm,
     )
     for actor in actors:
         _pick_out(actor)
@@ -8388,6 +8614,7 @@ def populate_renderer(
     for cond in doc.conductors:
         subject = highlight is not None and cond.id == highlight
         in_spot = (not spot_active) or (cond.net_id in spotlight_nets)
+        clearance = _top_wire_clearance_mm(cond, doc, lookup, cells)
         laid_actors: list[vtk.vtkActor] = []
         for actor in build_conductor(
             cond,
@@ -8396,6 +8623,7 @@ def populate_renderer(
             net_class=net_class_by_id.get(cond.net_id or ""),
             signal_index=signal_index.get(cond.net_id or "", 0),
             cells=cells,
+            clearance_mm=clearance,
         ):
             if highlight is not None:
                 (_pick_out if subject else _dim)(actor)
@@ -8419,6 +8647,7 @@ def populate_renderer(
                         net_class=net_class_by_id.get(cond.net_id or ""),
                         signal_index=signal_index.get(cond.net_id or "", 0),
                         cells=cells,
+                        clearance_mm=clearance,
                     ),
                     actors=laid_actors,
                     marks=functools.partial(
@@ -8442,7 +8671,7 @@ def populate_renderer(
         if highlight is not None:
             _dim(actor)
         ren.AddActor(actor)
-    shadows = build_wire_shadows(doc, layers)
+    shadows = build_wire_shadows(doc, layers, lookup=lookup, cells=cells)
     if shadows is not None:
         ren.AddActor(shadows)
     if show_ceiling and doc.height_limit_mm is not None:
@@ -9168,13 +9397,23 @@ def owner_at(
 ) -> ActorOwner | None:
     """The part or conductor drawn at display position ``(x, y)`` -- VTK's, from the bottom
     left -- or ``None`` for the board, the room or nothing at all. On the System, the board
-    or the cable there (see :func:`populate_system_renderer`)."""
-    # A RAY CAST, not the hardware selector vtkPropPicker uses: that renders the scene
-    # again into an id buffer, and through this view's render passes it fails outright
-    # ("Too many props") and picks nothing.
+    or the cable there (see :func:`populate_system_renderer`).
+
+    Uses a two-stage ray cast so thin wires are effortless to click without ever stealing
+    picks from neighbouring components."""
     picker = vtk.vtkCellPicker()
-    picker.SetTolerance(0.0005)
+    picker.SetTolerance(0.0012)
     hit = owners.get(picker.GetActor()) if picker.Pick(x, y, 0, ren) else None
+    if hit is None:
+        conductors = [actor for actor, (kind, _id) in owners.items() if kind == "conductor"]
+        if conductors:
+            wire_picker = vtk.vtkCellPicker()
+            wire_picker.SetTolerance(0.0055)
+            wire_picker.PickFromListOn()
+            for actor in conductors:
+                wire_picker.AddPickList(actor)
+            if wire_picker.Pick(x, y, 0, ren):
+                hit = owners.get(wire_picker.GetActor())
     stand_ins = [actor for actor in owners if actor.GetObjectName() == BOARD_STAND_IN_NAME]
     if not stand_ins:
         return hit
@@ -9194,30 +9433,146 @@ def owner_at(
     return owners.get(plates.GetActor())
 
 
+#: Start (emerald) and End (amber) ring colours for 3D selected-wire tracing.
+TRACE_START_RGB: tuple[float, float, float] = (0.10, 0.88, 0.56)
+TRACE_END_RGB: tuple[float, float, float] = (1.0, 0.76, 0.18)
+#: Opaque matte charcoal-grey for unselected wires when tracing a selected wire.
+#: Avoids VTK alpha-blended transparency artefacts across overlapping tubes.
+TRACE_DIM_CONDUCTOR_RGB: tuple[float, float, float] = (0.11, 0.13, 0.15)
+TRACE_DIM_CONDUCTOR_ROUGHNESS = 0.92
+
+
+def focus_camera_on_holes(
+    ren: vtk.vtkRenderer,
+    doc: PerfDocument,
+    holes: Sequence[HoleCoord],
+    *,
+    flipped: bool = False,
+) -> None:
+    """Zoom and frame the 3D camera directly onto ``holes`` at a crisp 3/4 bench angle."""
+    if not holes:
+        apply_default_camera(ren, flipped=flipped)
+        return
+    board = doc.board
+    cells = finger_cells(doc)
+    pts = [_place_xy(board, h, cells) for h in holes]
+    cx = (min(p[0] for p in pts) + max(p[0] for p in pts)) / 2
+    cy = (min(p[1] for p in pts) + max(p[1] for p in pts)) / 2
+    cz = pad_z(board, "bottom") if flipped else pad_z(board, "top")
+    span = max(
+        (max(p[0] for p in pts) - min(p[0] for p in pts)) * 1.15,
+        (max(p[1] for p in pts) - min(p[1] for p in pts)) * 1.35,
+        board.pitch * 8.5,
+    )
+    cam = ren.GetActiveCamera()
+    dist = max(36.0, span * 2.85)
+    cam.SetFocalPoint(cx, cy, cz)
+    cam.SetPosition(cx, cy, cz + (-dist if flipped else dist))
+    cam.SetViewUp(0.0, 1.0, 0.0)
+    cam.Elevation(-28.0 if not flipped else 28.0)
+    cam.Azimuth(12.0 if not flipped else -12.0)
+    cam.OrthogonalizeViewUp()
+    ren.ResetCameraClippingRange()
+
+
+def build_conductor_trace_marks(
+    document: PerfDocument, conductor_ids: Collection[str]
+) -> list[vtk.vtkActor]:
+    """Build glowing start/end rings on both faces for each selected conductor."""
+    if not conductor_ids:
+        return []
+    wanted = set(conductor_ids)
+    board = document.board
+    cells = finger_cells(document)
+    extent_x, extent_y = pad_extent_mm(board)
+    pad_r = max(extent_x, extent_y) / 2
+    inner = pad_r + END_MARK_GAP_MM
+    outer = pad_r + END_MARK_GAP_MM + END_MARK_WIDTH_MM * 1.15
+    ring = _ring_polydata(inner, outer)
+    z_top = pad_z(board, "top") + END_MARK_LIFT_MM * 2.2
+    z_bot = pad_z(board, "bottom") - END_MARK_LIFT_MM * 2.2
+    actors: list[vtk.vtkActor] = []
+    for cond in document.conductors:
+        if cond.id not in wanted or not cond.path:
+            continue
+        ends = ((cond.path[0], TRACE_START_RGB), (cond.path[-1], TRACE_END_RGB))
+        for hole, rgb in ends:
+            x, y = _place_xy(board, hole, cells)
+            for z in (z_top, z_bot):
+                mapper = vtk.vtkPolyDataMapper()
+                mapper.SetInputData(ring)
+                actor = vtk.vtkActor()
+                actor.SetMapper(mapper)
+                actor.SetPosition(x, y, z)
+                prop = actor.GetProperty()
+                prop.SetColor(*rgb)
+                prop.SetLighting(False)
+                prop.SetOpacity(0.98)
+                actors.append(actor)
+    return actors
+
+
 def show_selection(
     owners: dict[vtk.vtkActor, ActorOwner],
     selected: Collection[str],
     tinted: dict[vtk.vtkActor, tuple[tuple[float, float, float], float]],
+    *,
+    dim_other_conductors: bool = False,
+    dimmed: dict[vtk.vtkActor, tuple[tuple[float, float, float], float, float]] | None = None,
 ) -> bool:
     """Tint the solids of whatever is selected and give the rest their own colour back,
-    in the actors already built -- a selection is a click, and rebuilding a few thousand
-    actors for one is what the debounce on an edit exists to avoid. ``tinted`` remembers
-    what each tinted solid looked like, and starts empty after every rebuild. Returns
-    whether anything changed, so the caller knows whether to draw a frame."""
+    in the actors already built.
+
+    When ``dim_other_conductors`` is True and ``dimmed`` is supplied, unrelated conductor
+    solids switch to opaque matte charcoal-grey (``TRACE_DIM_CONDUCTOR_RGB``) instead of
+    transparent ghosts, while the selected wire keeps its own vivid hue lifted cleanly."""
     changed = False
-    for actor, (_kind, ident) in owners.items():
+    for actor, (kind, ident) in owners.items():
         wanted = ident in selected
         if wanted and actor not in tinted:
             prop = actor.GetProperty()
-            tinted[actor] = (prop.GetColor(), prop.GetRoughness())
-            _pick_out(actor)
+            orig_color = prop.GetColor()
+            orig_rough = prop.GetRoughness()
+            orig_amb = prop.GetAmbient()
+            tinted[actor] = (orig_color, orig_rough)
+            if dim_other_conductors and kind == "conductor":
+                # Keep the wire's own hue vivid and glossy instead of washing it pale cyan.
+                if dimmed is not None:
+                    dimmed[actor] = (orig_color, orig_rough, orig_amb)
+                prop.SetColor(*(min(1.0, c * 1.18 + 0.14) for c in orig_color))
+                prop.SetRoughness(0.18)
+                prop.SetAmbient(0.42)
+                prop.SetOpacity(1.0)
+            else:
+                _pick_out(actor)
             changed = True
         elif not wanted and actor in tinted:
             colour, roughness = tinted.pop(actor)
             prop = actor.GetProperty()
             prop.SetColor(*colour)
             prop.SetRoughness(roughness)
+            if dimmed is not None and actor in dimmed:
+                _c, _r, amb = dimmed.pop(actor)
+                prop.SetAmbient(amb)
             changed = True
+
+        if dimmed is not None and not wanted:
+            want_dim = dim_other_conductors and kind == "conductor"
+            if want_dim and actor not in dimmed:
+                prop = actor.GetProperty()
+                dimmed[actor] = (prop.GetColor(), prop.GetRoughness(), prop.GetAmbient())
+                prop.SetColor(*TRACE_DIM_CONDUCTOR_RGB)
+                prop.SetRoughness(TRACE_DIM_CONDUCTOR_ROUGHNESS)
+                prop.SetAmbient(0.0)
+                prop.SetOpacity(1.0)
+                changed = True
+            elif not want_dim and actor in dimmed:
+                colour, roughness, amb = dimmed.pop(actor)
+                prop = actor.GetProperty()
+                prop.SetColor(*colour)
+                prop.SetRoughness(roughness)
+                prop.SetAmbient(amb)
+                changed = True
     return changed
 
 
@@ -9427,11 +9782,11 @@ _ENV_FACE_PX = 64
 
 #: The room, in the texture's own frame: +Y is up, and ``SetEnvironmentUp`` below tells the
 #: renderer that our world's up is +Z instead.
-_ENV_SKY = (1.05, 1.10, 1.22)
-_ENV_HORIZON = (0.60, 0.62, 0.68)
-_ENV_FLOOR = (0.16, 0.16, 0.18)
+_ENV_SKY = (1.12, 1.16, 1.28)
+_ENV_HORIZON = (0.64, 0.67, 0.74)
+_ENV_FLOOR = (0.34, 0.36, 0.40)
 #: The bench lamp. Wide and shallow, like a real softbox, so a can gets a streak.
-_ENV_LAMP = 8.0
+_ENV_LAMP = 9.2
 _ENV_LAMP_WIDE = 0.85
 _ENV_LAMP_DEEP = 0.30
 
@@ -9473,12 +9828,33 @@ def _env_colour(x: float, y: float, z: float) -> tuple[float, float, float]:
         t = (-y) ** 0.6
         base = [h + (f - h) * t for h, f in zip(_ENV_HORIZON, _ENV_FLOOR, strict=True)]
     if y > 0.25:
-        # An elliptical patch overhead, falling off smoothly rather than cut out: a hard
-        # edge on a light source shows up as a hard edge in every reflection of it.
-        d = math.sqrt((x / _ENV_LAMP_WIDE) ** 2 + (z / _ENV_LAMP_DEEP) ** 2)
+        # Main overhead warm-daylight key softbox, offset slightly for crisp form.
+        d = math.sqrt(((x + 0.22) / _ENV_LAMP_WIDE) ** 2 + ((z - 0.18) / _ENV_LAMP_DEEP) ** 2)
         if d < 1.0:
             glow = (1.0 - d) ** 2 * _ENV_LAMP * min(1.0, (y - 0.25) / 0.35)
-            base = [channel + glow for channel in base]
+            base[0] += glow * 1.02
+            base[1] += glow * 0.99
+            base[2] += glow * 0.95
+    if y > 0.08 and x > 0.15:
+        # Secondary cool side/rim softbox to carve highlights on pins, cans and solder.
+        d_rim = math.sqrt(
+            ((x - 0.70) / 0.55) ** 2
+            + ((y - 0.42) / 0.40) ** 2
+            + ((z + 0.28) / 0.55) ** 2
+        )
+        if d_rim < 1.0:
+            rim = (1.0 - d_rim) ** 2 * 3.4
+            base[0] += rim * 0.86
+            base[1] += rim * 0.94
+            base[2] += rim * 1.08
+    if y < -0.25:
+        # Lower bench bounce softbox so flipped solder-side metal gleams richly.
+        d_low = math.sqrt((x / 0.95) ** 2 + (z / 0.65) ** 2)
+        if d_low < 1.0:
+            bounce = (1.0 - d_low) ** 2 * 2.4 * min(1.0, (-y - 0.25) / 0.35)
+            base[0] += bounce * 0.95
+            base[1] += bounce * 0.97
+            base[2] += bounce * 1.02
     return (base[0], base[1], base[2])
 
 
@@ -9551,9 +9927,22 @@ def hex_to_rgb(colour: str) -> tuple[float, float, float]:
 
 
 def set_background_hex(ren: vtk.vtkRenderer, colour: str | None) -> None:
-    """Set ``ren``'s background to ``colour`` (``#rrggbb``), or :data:`DEFAULT_BACKGROUND`."""
+    """Set ``ren``'s background to a subtle radial studio vignette derived from ``colour``
+    (``#rrggbb``), or :data:`DEFAULT_BACKGROUND`."""
     rgb = DEFAULT_BACKGROUND if colour is None else hex_to_rgb(colour)
-    ren.SetBackground(*rgb)
+    lum = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+    if lum < 0.5:
+        center = (min(1.0, rgb[0] + 0.065), min(1.0, rgb[1] + 0.072), min(1.0, rgb[2] + 0.090))
+        edge = (rgb[0] * 0.68, rgb[1] * 0.68, rgb[2] * 0.74)
+    else:
+        center = (min(1.0, rgb[0] + 0.03), min(1.0, rgb[1] + 0.03), min(1.0, rgb[2] + 0.03))
+        edge = (rgb[0] * 0.88, rgb[1] * 0.89, rgb[2] * 0.92)
+    ren.SetBackground(*center)
+    ren.SetBackground2(*edge)
+    ren.GradientBackgroundOn()
+    ren.SetGradientMode(
+        vtk.vtkRenderer.GradientModes.VTK_GRADIENT_RADIAL_VIEWPORT_FARTHEST_CORNER
+    )
 
 
 def build_renderer(
@@ -9705,7 +10094,7 @@ def apply_contact_shadows(ren: vtk.vtkRenderer) -> bool:
 #: The exposure of the exponential tone curve -- see ``apply_contact_shadows``. Chosen so the
 #: board's mean colour lands where it was without tone mapping (atmega328-relay: 64/76/70
 #: before, 65/77/72 after), so what changes is the highlights and nothing else.
-TONE_EXPOSURE = 1.15
+TONE_EXPOSURE = 1.18
 
 
 def apply_default_lighting(ren: vtk.vtkRenderer) -> None:
@@ -9732,21 +10121,23 @@ def apply_default_lighting(ren: vtk.vtkRenderer) -> None:
 
     key = vtk.vtkLight()
     key.SetLightTypeToCameraLight()
-    key.SetPosition(-0.45, 0.55, 1.0)  # relative to the camera, in its own frame
+    key.SetPosition(-0.55, 0.62, 0.92)  # relative to the camera, in its own frame
     key.SetFocalPoint(0.0, 0.0, 0.0)
+    key.SetColor(1.0, 0.985, 0.96)
     # Dimmer than they were, and deliberately: with ``apply_environment`` there is now a
     # whole room doing the general lighting, and lamps left at their old strength on top of
     # it blow out every light-coloured part. What these two are still for is DIRECTION --
     # the shape of a solder fillet, which an environment lights evenly and therefore
     # flattens.
-    key.SetIntensity(0.78)
+    key.SetIntensity(0.86)
     ren.AddLight(key)
 
     fill = vtk.vtkLight()
     fill.SetLightTypeToCameraLight()
-    fill.SetPosition(0.6, -0.4, 0.7)
+    fill.SetPosition(0.72, -0.38, 0.58)
     fill.SetFocalPoint(0.0, 0.0, 0.0)
-    fill.SetIntensity(0.32)
+    fill.SetColor(0.88, 0.93, 1.0)
+    fill.SetIntensity(0.36)
     ren.AddLight(fill)
 
 
@@ -9829,6 +10220,8 @@ def render_offscreen(
     *,
     exploded_mm: float = 0.0,
     highlight: str | None = None,
+    focus_holes: Sequence[HoleCoord] | None = None,
+    trace_conductor: str | None = None,
 ) -> dict[str, int]:
     """Headless render. This is the path the build guide's step images take.
 
@@ -9836,15 +10229,26 @@ def render_offscreen(
     step card's illustration: the board as it stands at that point in the build, with the
     thing that step asks for picked out of it.
     """
+    owners: dict[vtk.vtkActor, ActorOwner] = {}
     ren, stats = build_renderer(
-        doc, lookup, flipped=flipped, exploded_mm=exploded_mm, highlight=highlight
+        doc, lookup, flipped=flipped, exploded_mm=exploded_mm, highlight=highlight, owners=owners
     )
+    if trace_conductor is not None:
+        tinted: dict[vtk.vtkActor, tuple[tuple[float, float, float], float]] = {}
+        dimmed: dict[vtk.vtkActor, tuple[tuple[float, float, float], float, float]] = {}
+        show_selection(
+            owners, {trace_conductor}, tinted, dim_other_conductors=True, dimmed=dimmed
+        )
+        for actor in build_conductor_trace_marks(doc, {trace_conductor}):
+            ren.AddActor(actor)
     win = vtk.vtkRenderWindow()
     win.SetOffScreenRendering(1)
     win.AddRenderer(ren)
     win.SetSize(width, height)
-    # Framed again now that the window has a shape to frame it in -- see apply_default_camera.
-    apply_default_camera(ren, flipped)
+    if focus_holes:
+        focus_camera_on_holes(ren, doc, focus_holes, flipped=flipped)
+    else:
+        apply_default_camera(ren, flipped)
     win.Render()
 
     w2i = vtk.vtkWindowToImageFilter()

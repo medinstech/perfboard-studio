@@ -50,8 +50,9 @@ when it is used, and ``refresh_theme`` reads them again: the bench follows a liv
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from html import escape
 from typing import Literal
 
@@ -62,7 +63,9 @@ from PySide6.QtGui import (
     QFont,
     QGuiApplication,
     QHideEvent,
+    QIcon,
     QKeyEvent,
+    QLinearGradient,
     QMouseEvent,
     QPainter,
     QPainterPath,
@@ -81,6 +84,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLayout,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
@@ -114,8 +118,26 @@ from perfboard_studio.model import Board, BoardSide, HoleCoord, PerfDocument, pi
 from perfboard_studio.phrasebook import Phrasebook, phrasebook
 
 from . import theme
+from .bodies import (
+    AXIAL_ARCHETYPES,
+    BAND_COLOUR_NAMES,
+    BODY_STYLES,
+    parse_resistance,
+    resistance_bands,
+)
 from .i18n import t
-from .view2d import hole_to_screen
+from .view2d import (
+    CONDUCTOR_STYLE,
+    LEAD,
+    RUN_SCREEN_COLOUR,
+    SPINE_CORE,
+    TRACE_END_COLOUR,
+    TRACE_START_COLOUR,
+    WIRE_END_TIN,
+    explicit_colour,
+    hole_to_screen,
+    named_insulation,
+)
 
 #: The harness's phase number on the bench: after the guide's last, Closing up (8).
 HARNESS_PHASE = 9
@@ -187,6 +209,24 @@ class BenchItem:
     ref: str = ""
     pin_holes: tuple[tuple[str, HoleCoord], ...] = ()
     board: Board | None = None
+    #: Rich visual metadata used by the Build Guide's step visual strip and callouts.
+    conductor_id: str | None = None
+    wire_color: str = ""
+    wire_kind: str = ""
+    wire_cut_mm: float | None = None
+    wire_strip_mm: float | None = None
+    wire_awg: int | None = None
+    resistor_bands: tuple[str, ...] = ()
+    endpoint_labels: tuple[str, str] = ("", "")
+    value: str = ""
+    total_pins: int = 0
+    #: Practical workbench context for the right pane.
+    #: Each entry is (pin, hole, net_name, connected_partner).
+    pin_connections: tuple[tuple[str, str, str, str], ...] = ()
+    #: (1-based index inside this phase, total items in this phase).
+    phase_position: tuple[int, int] = (0, 0)
+    next_step_preview: str = ""
+    electrical_summary: str = ""
 
     @property
     def heading(self) -> str:
@@ -199,12 +239,17 @@ def check_key(phase: BenchPhase, check: Checkpoint) -> str:
 
 
 def bench_items(
-    guide: Guide, steps: list[GuideStep], ends_here: Mapping[str, str] | None = None
+    guide: Guide,
+    steps: list[GuideStep],
+    ends_here: Mapping[str, str] | None = None,
+    pin_nets: Mapping[HoleCoord, tuple[str, str]] | None = None,
 ) -> list[BenchItem]:
     """Everything done at the bench, in the guide's order (see the module's note).
 
     ``ends_here`` is each cable's connector on this board, by cable id: where a cable's
-    step is pictured. A cable with no end on this board is pictured as the whole board."""
+    step is pictured. A cable with no end on this board is pictured as the whole board.
+    ``pin_nets`` maps a hole to ``(net_name, connected_partner_summary)`` for the right
+    pane's connections table."""
     say = phrasebook(guide.language)
     board = guide.board
     items: list[BenchItem] = []
@@ -215,13 +260,20 @@ def bench_items(
         for step in phase.steps
         if isinstance(step, PartStep)
     }
+    pin_at: dict[HoleCoord, str] = {}
+    for pstep in parts.values():
+        for pin, hole in pstep.pin_holes:
+            if hole not in pin_at:
+                pin_at[hole] = f"{pstep.ref}.{pin}"
     last = guide.phases[-1] if guide.phases else None
     for number, phase in enumerate(guide.phases):
         if number == 0:
             items.extend(_task_item(task, phase, board) for task in phase.tasks)
             items.extend(_cut_item(cut, phase, board, say) for cut in guide.track_cuts)
         for step in phase.steps:
-            items.append(_step_item(step, phase, index.get(id(step)), board, say))
+            items.append(
+                _step_item(step, phase, index.get(id(step)), board, say, pin_at, pin_nets)
+            )
         if phase is last and not phase.steps:
             if any(check.kind in MEASUREMENTS for check in phase.checkpoints):
                 items.append(_measure_item(phase, board))
@@ -240,7 +292,32 @@ def bench_items(
         for cable in guide.harness:
             connector = (ends_here or {}).get(cable.cable_id)
             items.append(_cable_item(cable, harness, by_id.get(connector or ""), say, board))
-    return items
+    return _enrich_bench_sequence(items)
+
+
+def _enrich_bench_sequence(items: list[BenchItem]) -> list[BenchItem]:
+    """Fill phase progress position (k / N) and 'Up next' preview onto every item."""
+    if not items:
+        return items
+    phase_totals: dict[int, int] = {}
+    for item in items:
+        phase_totals[id(item.phase)] = phase_totals.get(id(item.phase), 0) + 1
+    phase_seen: dict[int, int] = {}
+    enriched: list[BenchItem] = []
+    for idx, item in enumerate(items):
+        pid = id(item.phase)
+        pos = phase_seen.get(pid, 0) + 1
+        phase_seen[pid] = pos
+        nxt_item = items[idx + 1] if idx + 1 < len(items) else None
+        nxt = (
+            (nxt_item.heading if nxt_item.kind == "part" else nxt_item.title)
+            if nxt_item is not None
+            else ""
+        )
+        enriched.append(
+            replace(item, phase_position=(pos, phase_totals[pid]), next_step_preview=nxt)
+        )
+    return enriched
 
 
 def bench_phases(guide: Guide, items: Sequence[BenchItem]) -> list[BenchPhase]:
@@ -387,8 +464,15 @@ def _cable_item(
 
 
 def _step_item(
-    step: GuideStep, phase: GuidePhase, index: int | None, board: Board, say: Phrasebook
+    step: GuideStep,
+    phase: GuidePhase,
+    index: int | None,
+    board: Board,
+    say: Phrasebook,
+    pin_at: Mapping[HoleCoord, str] | None = None,
+    pin_nets: Mapping[HoleCoord, tuple[str, str]] | None = None,
 ) -> BenchItem:
+    net_map = pin_nets or {}
     if isinstance(step, PartStep):
         holes = tuple(hole for _pin, hole in step.pin_holes)
         facts: tuple[tuple[str, str], ...] = (
@@ -399,6 +483,23 @@ def _step_item(
             # Its notes give each lead by name and hole ("VCC in C4"); pin numbers beside
             # them said the same holes a second time in a language the module does not use.
             facts = facts[1:]
+        bands: tuple[str, ...] = ()
+        if step.archetype in AXIAL_ARCHETYPES and not step.polarity:
+            ohms = parse_resistance(step.value)
+            if ohms is not None:
+                found_bands = resistance_bands(ohms)
+                if found_bands is not None:
+                    bands = found_bands
+        conns: list[tuple[str, str, str, str]] = []
+        for pin, hole in step.pin_holes:
+            addr = format_hole(hole, board)
+            net_name, partner = net_map.get(hole, ("", ""))
+            # Drop self-reference from partner summary when present.
+            self_tok = f"{step.ref}.{pin}"
+            clean_parts = [
+                tok.strip() for tok in partner.split(",") if tok.strip() and tok.strip() != self_tok
+            ]
+            conns.append((str(pin), addr, net_name, ", ".join(clean_parts[:2])))
         return BenchItem(
             key=step_focus(step), phase=phase, title=step.title, step_index=index,
             # A part on the solder side is fitted from there, and pictured from there.
@@ -406,17 +507,50 @@ def _step_item(
             notes=step.notes, component_id=step.component_id, kind="part",
             headline=f"{step.ref}  {step.value}".strip(), subline=step.footprint_name,
             how=_part_how(step, board), ref=step.ref, pin_holes=step.pin_holes, board=board,
+            resistor_bands=bands, value=step.value, total_pins=len(step.pin_holes),
+            pin_connections=tuple(conns),
         )
     assert isinstance(step, ConductorStep)
     facts = ((t("Holes"), step.span),)
     if step.cut is not None:
         facts = (*facts, (t("Wire to cut"), f"{step.cut.cut_mm:.0f} mm · AWG {step.cut.awg}"))
+    endpoints = ("", "")
+    conns = []
+    if step.path:
+        p_map = pin_at or {}
+        a_hole, b_hole = step.path[0], step.path[-1]
+        a_addr = format_hole(a_hole, board)
+        b_addr = format_hole(b_hole, board)
+        a_pin = p_map.get(a_hole)
+        b_pin = p_map.get(b_hole)
+        endpoints = (
+            f"{a_addr} · {a_pin}" if a_pin else a_addr,
+            f"{b_addr} · {b_pin}" if b_pin else b_addr,
+        )
+        conns = [
+            ("1", a_addr, step.net_name, a_pin or "—"),
+            ("2", b_addr, step.net_name, b_pin or "—"),
+        ]
+    elec_bits: list[str] = [f"{step.length_mm:.1f} mm"]
+    if step.resistance_ohm is not None:
+        elec_bits.append(f"≈ {step.resistance_ohm * 1000:.1f} mΩ")
+    if step.drop_mv is not None:
+        elec_bits.append(f"{step.drop_mv:.0f} mV")
     return BenchItem(
         key=step_focus(step), phase=phase, title=step.title, step_index=index,
         holes=step.path, solder_side=step.side == "bottom", polarity=None, facts=facts,
         notes=step.notes, kind="conductor", headline=step.net_name,
         subline=f"{_conductor_word(step, say)} · {step.span}",
         how=_conductor_how(step, board, say), board=board,
+        conductor_id=step.conductor_id,
+        wire_color=step.cut.colour if step.cut is not None else "",
+        wire_kind=step.conductor_kind,
+        wire_cut_mm=step.cut.cut_mm if step.cut is not None else (step.spine.length_mm if step.spine is not None else None),
+        wire_strip_mm=step.cut.strip_mm if step.cut is not None and step.cut.insulated else None,
+        wire_awg=step.cut.awg if step.cut is not None else None,
+        endpoint_labels=endpoints,
+        pin_connections=tuple(conns),
+        electrical_summary="  ·  ".join(elec_bits),
     )
 
 
@@ -512,7 +646,7 @@ def crop_around(
         grow = area.width() / aspect - area.height()
         area.adjust(0, -grow / 2, 0, grow / 2)
     ends = [to_scene(hole) for hole in corners]
-    edge = board.pitch * 0.8
+    edge = board.pitch * 1.5 if board.labels is not None else board.pitch * 0.8
     left, right = min(p.x() for p in ends) - edge, max(p.x() for p in ends) + edge
     top, bottom = min(p.y() for p in ends) - edge, max(p.y() for p in ends) + edge
     # Larger than the board one way: the board in the middle of it that way, so the bare
@@ -610,11 +744,19 @@ def _render(
             hole_ = QPainterPath()
             hole_.addRoundedRect(focus, 10, 10)
             shade = QColor(tokens.bg_app)
-            shade.setAlpha(150 if tokens.name == "dark" else 130)
+            shade.setAlpha(150 if tokens.name == "dark" else 120)
             painter.fillPath(everything.subtracted(hole_), shade)
-        painter.setPen(QPen(accent, 2.0))
+        # Sleek 4-corner technical reticle brackets around the step focus area.
+        arm = max(8.0, min(18.0, min(focus.width(), focus.height()) * 0.22))
+        painter.setPen(QPen(accent, 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.drawRoundedRect(focus, 10, 10)
+        for cx, sx in ((focus.left(), 1.0), (focus.right(), -1.0)):
+            for cy, sy in ((focus.top(), 1.0), (focus.bottom(), -1.0)):
+                painter.drawLine(QPointF(cx, cy), QPointF(cx + sx * arm, cy))
+                painter.drawLine(QPointF(cx, cy), QPointF(cx, cy + sy * arm))
+        # Subtle directional flow cue along conductor steps.
+        if item.kind == "conductor" and len(points) >= 2 and not whole:
+            _draw_step_direction(painter, points, accent)
     if holes and not whole:
         laid = _callouts(painter, item, board, to_px, pitch_px, names, target)
         if said is not None:
@@ -624,6 +766,31 @@ def _render(
         _rulers(painter, board, holes, to_px, target, gutter_left, gutter_top)
     painter.end()
     return pixmap
+
+
+def _draw_step_direction(painter: QPainter, points: Sequence[QPointF], accent: QColor) -> None:
+    """Subtle directional chevron at the midpoint of a conductor step."""
+    best_len = 0.0
+    best_seg: tuple[QPointF, QPointF] | None = None
+    for a, b in itertools.pairwise(points):
+        d = (b.x() - a.x()) ** 2 + (b.y() - a.y()) ** 2
+        if d > best_len:
+            best_len = d
+            best_seg = (a, b)
+    if best_seg is None or best_len < 900.0:
+        return
+    a, b = best_seg
+    dist = best_len**0.5
+    ux, uy = (b.x() - a.x()) / dist, (b.y() - a.y()) / dist
+    nx, ny = -uy, ux
+    cx, cy = (a.x() + b.x()) / 2, (a.y() + b.y()) / 2
+    sz = 6.0
+    tip = QPointF(cx + ux * sz * 0.6, cy + uy * sz * 0.6)
+    left = QPointF(cx - ux * sz * 0.5 + nx * sz * 0.7, cy - uy * sz * 0.5 + ny * sz * 0.7)
+    right = QPointF(cx - ux * sz * 0.5 - nx * sz * 0.7, cy - uy * sz * 0.5 - ny * sz * 0.7)
+    painter.setPen(QPen(QColor(accent), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    painter.drawLine(left, tip)
+    painter.drawLine(right, tip)
 
 
 def _callouts(
@@ -658,7 +825,7 @@ def _callouts(
 
     def placed(at: QPointF, text: str, out: int, align: int = 0, tier: int = 0) -> QRectF:
         width = metrics.horizontalAdvance(text) + 14
-        offset = ring + 6 + tier * 24
+        offset = ring + 10 + tier * 24
         if column:
             x = at.x() + out * offset - (width if out < 0 else 0)
             y = at.y() - 10 if align == 0 else (at.y() - ring if align > 0 else at.y() + ring - 20)
@@ -672,13 +839,18 @@ def _callouts(
         return box
 
     laid: list[tuple[str, QRectF]] = []
-    for hole, at in zip(ends, points, strict=True):
+    conductor_ends = item.kind == "conductor" and len(ends) >= 2
+    for end_idx, (hole, at) in enumerate(zip(ends, points, strict=True)):
         address = format_hole(hole, board)
         name = names.get(hole)
         texts = [f"{name} · {address}", name] if name else [address]
         before = at.x() < cx if column else at.y() <= cy
         natural = -1 if before else 1
         away = (-1 if at.y() < cy else 1) if column else (-1 if at.x() < cx else 1)
+        if conductor_ends:
+            ring_colour = TRACE_START_COLOUR if end_idx == 0 else TRACE_END_COLOUR
+        else:
+            ring_colour = QColor(tokens.accent)
         clear = next(
             (
                 (text, box, tier)
@@ -695,17 +867,20 @@ def _callouts(
             text, box, tier = clear
             laid.append((text, box))
             if tier > 0:
-                painter.setPen(QPen(QColor(tokens.accent), 1.5))
+                painter.setPen(QPen(ring_colour, 1.4))
                 painter.drawLine(at, box.center())
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(tokens.accent))
-            painter.drawRoundedRect(box, 10, 10)
-            painter.setPen(QColor(tokens.text_on_accent))
+            # Frosted technical callout tag instead of heavy solid blue pills.
+            tag_bg = QColor(tokens.bg_surface)
+            tag_bg.setAlpha(232)
+            painter.setPen(QPen(ring_colour, 1.5))
+            painter.setBrush(tag_bg)
+            painter.drawRoundedRect(box, 6, 6)
+            painter.setPen(QColor(tokens.text))
             painter.drawText(box, Qt.AlignmentFlag.AlignCenter, text)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(QColor(tokens.text_on_accent), 2.5))
+        painter.setPen(QPen(QColor(tokens.text_on_accent), 2.2))
         painter.drawEllipse(at, ring, ring)
-        painter.setPen(QPen(QColor(tokens.accent), 1.5))
+        painter.setPen(QPen(ring_colour, 1.8))
         painter.drawEllipse(at, ring + 2, ring + 2)
     return laid
 
@@ -845,6 +1020,276 @@ class ProgressStrip(QWidget):
         painter.end()
 
 
+def _band_colour_name(hex_col: str) -> str:
+    """Translate a resistor colour-band hex value at runtime so live switches apply."""
+    name = BAND_COLOUR_NAMES.get(hex_col.lower())
+    if name == "Black":
+        return t("Black")
+    if name == "Brown":
+        return t("Brown")
+    if name == "Red":
+        return t("Red")
+    if name == "Orange":
+        return t("Orange")
+    if name == "Yellow":
+        return t("Yellow")
+    if name == "Green":
+        return t("Green")
+    if name == "Blue":
+        return t("Blue")
+    if name == "Violet":
+        return t("Violet")
+    if name == "Grey":
+        return t("Grey")
+    if name == "White":
+        return t("White")
+    if name == "Gold":
+        return t("Gold")
+    if name == "Silver":
+        return t("Silver")
+    return hex_col
+
+
+class _StepVisualStrip(QFrame):
+    """Compact contextual graphic inside the Build Guide right pane.
+
+    Shows:
+    - Resistor colour-code diagram with named bands for resistor steps.
+    - Wire cut/strip visual + FROM → TO endpoint route bar for conductor steps.
+    - Quick pin-to-hole chips for other components.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("benchVisualCard")
+        self._item: BenchItem | None = None
+        self._part_icon: QIcon | None = None
+        self.setMinimumHeight(0)
+        self.setVisible(False)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def set_item(self, item: BenchItem | None, *, icon: QIcon | None = None) -> None:
+        self._item = item
+        self._part_icon = icon
+        if item is None:
+            self.setVisible(False)
+            return
+        if item.resistor_bands:
+            self.setFixedHeight(78)
+            self.setVisible(True)
+        elif item.kind == "conductor" and item.holes:
+            self.setFixedHeight(86)
+            self.setVisible(True)
+        elif item.kind == "part" and (item.pin_holes or icon is not None):
+            has_icon = icon is not None and not icon.isNull()
+            if len(item.pin_holes) <= 8 and item.pin_holes:
+                rows = (len(item.pin_holes) + 1) // 2
+                self.setFixedHeight(max(60 if has_icon else 44, 16 + rows * 22))
+            else:
+                self.setFixedHeight(60 if has_icon else 42)
+            self.setVisible(True)
+        else:
+            self.setVisible(False)
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        super().paintEvent(event)
+        item = self._item
+        if item is None:
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if item.resistor_bands:
+            self._paint_resistor(painter, item)
+        elif item.kind == "conductor":
+            self._paint_wire(painter, item)
+        elif item.kind == "part" and item.pin_holes:
+            self._paint_pins(painter, item)
+        painter.end()
+
+    def _paint_resistor(self, painter: QPainter, item: BenchItem) -> None:
+        tokens = theme.ACTIVE
+        w = float(self.width())
+        cy = 28.0
+        body_w = min(170.0, max(110.0, w * 0.56))
+        body_h = 26.0
+        bx = (w - body_w) / 2
+        by = cy - body_h / 2
+
+        # Tinned axial leads (from view2d's shared physical lead colour).
+        painter.setPen(QPen(LEAD, 3.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.drawLine(QPointF(max(14.0, bx - 36.0), cy), QPointF(min(w - 14.0, bx + body_w + 36.0), cy))
+
+        # Rounded resistor body from bodies.BODY_STYLES with cylindrical sheen.
+        res_style = BODY_STYLES["axial-cylinder"]
+        body_rect = QRectF(bx, by, body_w, body_h)
+        body_path = QPainterPath()
+        body_path.addRoundedRect(body_rect, 8.0, 8.0)
+        painter.setPen(QPen(QColor(res_style.edge), 1.2))
+        painter.setBrush(QColor(res_style.fill))
+        painter.drawPath(body_path)
+
+        painter.save()
+        painter.setClipPath(body_path)
+        bands = item.resistor_bands
+        bw = body_w * 0.088
+        for idx, hex_col in enumerate(bands):
+            frac = 0.14 + idx * 0.145 if idx < len(bands) - 1 else 0.78
+            band_rect = QRectF(bx + body_w * frac, by, bw, body_h)
+            painter.fillRect(band_rect, QColor(hex_col))
+        sheen = QLinearGradient(bx, by, bx, by + body_h)
+        sheen.setColorAt(0.0, QColor(255, 255, 255, 35))
+        sheen.setColorAt(0.25, QColor(255, 255, 255, 110))
+        sheen.setColorAt(0.55, QColor(255, 255, 255, 0))
+        sheen.setColorAt(1.0, QColor(0, 0, 0, 80))
+        painter.fillRect(body_rect, QBrush(sheen))
+        painter.restore()
+        painter.setPen(QPen(QColor(res_style.edge), 1.1))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPath(body_path)
+
+        # Readable band colour names below.
+        names = [_band_colour_name(c) for c in bands]
+        label_font = QFont(self.font())
+        label_font.setPixelSize(11)
+        painter.setFont(label_font)
+        painter.setPen(QColor(tokens.text_secondary))
+        painter.drawText(
+            QRectF(10, 50, w - 20, 22),
+            Qt.AlignmentFlag.AlignCenter,
+            "  ·  ".join(names),
+        )
+
+    def _paint_wire(self, painter: QPainter, item: BenchItem) -> None:
+        tokens = theme.ACTIVE
+        w = float(self.width())
+        cy = 24.0
+        left_x, right_x = 18.0, w - 18.0
+        span = max(60.0, right_x - left_x)
+        sleeved = item.wire_kind in ("insulated-wire", "top-jumper")
+        colour = (
+            explicit_colour(item.wire_color)
+            or (named_insulation(item.wire_color) if item.wire_color else None)
+            or CONDUCTOR_STYLE["insulated-wire"][0]
+        )
+        if sleeved:
+            strip_px = min(28.0, span * 0.14)
+            painter.setPen(QPen(WIRE_END_TIN, 3.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawLine(QPointF(left_x, cy), QPointF(right_x, cy))
+            painter.setPen(QPen(QColor(15, 20, 28, 170), 11.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+            painter.drawLine(QPointF(left_x + strip_px, cy), QPointF(right_x - strip_px, cy))
+            painter.setPen(QPen(colour, 8.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+            painter.drawLine(QPointF(left_x + strip_px, cy), QPointF(right_x - strip_px, cy))
+            painter.setPen(QPen(QColor(255, 255, 255, 95), 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.FlatCap))
+            painter.drawLine(QPointF(left_x + strip_px + 2, cy - 2.0), QPointF(right_x - strip_px - 2, cy - 2.0))
+        elif item.wire_kind in ("solder-trace", "solder-trace-wired"):
+            painter.setPen(QPen(RUN_SCREEN_COLOUR.darker(145), 7.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawLine(QPointF(left_x, cy), QPointF(right_x, cy))
+            painter.setPen(QPen(WIRE_END_TIN, 4.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawLine(QPointF(left_x, cy - 0.8), QPointF(right_x, cy - 0.8))
+            if item.wire_kind == "solder-trace-wired":
+                painter.setPen(QPen(SPINE_CORE, 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+                painter.drawLine(QPointF(left_x - 3, cy), QPointF(right_x + 3, cy))
+        else:
+            painter.setPen(QPen(WIRE_END_TIN, 3.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawLine(QPointF(left_x, cy), QPointF(right_x, cy))
+            painter.setPen(QPen(QColor(255, 255, 255, 160), 1.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawLine(QPointF(left_x + 2, cy - 1.0), QPointF(right_x - 2, cy - 1.0))
+
+        specs: list[str] = []
+        if item.wire_cut_mm is not None:
+            specs.append(f"{item.wire_cut_mm:.0f} mm")
+        if item.wire_strip_mm is not None:
+            specs.append(t("strip {mm:g} mm").format(mm=item.wire_strip_mm))
+        if item.wire_awg is not None:
+            specs.append(f"AWG {item.wire_awg}")
+        spec_font = QFont(self.font())
+        spec_font.setPixelSize(11)
+        painter.setFont(spec_font)
+        if specs:
+            painter.setPen(QColor(tokens.text_tertiary))
+            painter.drawText(QRectF(10, 34, w - 20, 18), Qt.AlignmentFlag.AlignCenter, "  ·  ".join(specs))
+
+        a_lbl, b_lbl = item.endpoint_labels
+        y_end = 65.0
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(TRACE_START_COLOUR)
+        painter.drawEllipse(QPointF(16.0, y_end), 4.5, 4.5)
+        painter.setBrush(TRACE_END_COLOUR)
+        painter.drawEllipse(QPointF(w - 16.0, y_end), 4.5, 4.5)
+
+        bold_font = QFont(self.font())
+        bold_font.setPixelSize(11)
+        bold_font.setBold(True)
+        painter.setFont(bold_font)
+        painter.setPen(QColor(tokens.text))
+        painter.drawText(QRectF(26.0, y_end - 9, (w - 60) / 2, 18), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, a_lbl)
+        painter.drawText(QRectF(w / 2 + 4, y_end - 9, (w - 60) / 2, 18), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, b_lbl)
+        painter.setPen(QColor(tokens.text_tertiary))
+        painter.drawText(QRectF(w / 2 - 12, y_end - 9, 24, 18), Qt.AlignmentFlag.AlignCenter, "→")
+
+    def _paint_pins(self, painter: QPainter, item: BenchItem) -> None:
+        tokens = theme.ACTIVE
+        board = item.board
+        if board is None:
+            return
+        w = float(self.width())
+        h = float(self.height())
+        text_left = 10.0
+        if self._part_icon is not None and not self._part_icon.isNull():
+            icon_sz = 42
+            ix = 10
+            iy = round((h - icon_sz) / 2)
+            tile = QRectF(ix, iy, icon_sz, icon_sz)
+            painter.setPen(QPen(QColor(tokens.border), 1.0))
+            painter.setBrush(QColor(tokens.bg_surface))
+            painter.drawRoundedRect(tile, 8.0, 8.0)
+            pm = self._part_icon.pixmap(QSize(icon_sz - 6, icon_sz - 6))
+            if not pm.isNull():
+                painter.drawPixmap(ix + 3, iy + 3, pm)
+            text_left = float(ix + icon_sz + 10)
+        font = QFont(self.font())
+        font.setPixelSize(11)
+        painter.setFont(font)
+        if not item.pin_holes:
+            painter.setPen(QColor(tokens.text_secondary))
+            painter.drawText(
+                QRectF(text_left, 0, max(40.0, w - text_left - 10.0), h),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                item.subline or item.heading,
+            )
+            return
+        if len(item.pin_holes) > 8:
+            first_pin, first_hole = item.pin_holes[0]
+            msg = t("Pin {pin} → {hole}  ·  {count} pins total").format(
+                pin=first_pin, hole=format_hole(first_hole, board), count=len(item.pin_holes)
+            )
+            painter.setPen(QColor(tokens.text_secondary))
+            painter.drawText(
+                QRectF(text_left, 0, max(40.0, w - text_left - 10.0), h),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                msg,
+            )
+            return
+        cols = 2
+        pad_y = max(8.0, (h - ((len(item.pin_holes) + 1) // 2) * 22.0 + 4.0) / 2)
+        cell_w = max(68.0, (w - text_left - 10.0 - 8.0) / cols)
+        for idx, (pin, hole) in enumerate(item.pin_holes):
+            r, c = divmod(idx, cols)
+            x = text_left + c * (cell_w + 8.0)
+            y = pad_y + r * 22.0
+            rect = QRectF(x, y, cell_w, 19.0)
+            painter.setPen(QPen(QColor(tokens.border), 0.8))
+            painter.setBrush(QColor(tokens.bg_surface))
+            painter.drawRoundedRect(rect, 5.0, 5.0)
+            inner = rect.adjusted(7.0, 0.0, -7.0, 0.0)
+            painter.setPen(QColor(tokens.accent_text))
+            painter.drawText(inner, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, str(pin))
+            painter.setPen(QColor(tokens.text_secondary))
+            addr = format_hole(hole, board)
+            painter.drawText(inner, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, f"→ {addr}")
+
+
 class _Picture(QLabel):
     """The step's picture: as large as its column, drawn again when the column is resized."""
 
@@ -885,25 +1330,38 @@ class BenchView(QWidget):
     track_cuts_wanted = Signal()
     export_wanted = Signal()
     save_wanted = Signal()
+    firmware_wanted = Signal()
+    open_on_board_wanted = Signal(int)
 
     #: The picture's size before the bench has been laid out, and the whole board's.
     PICTURE = QSize(560, 400)
-    MINIMAP = QSize(240, 96)
+    MINIMAP = QSize(180, 76)
     #: At least this wide for the rail of steps, and for the picture beside the instruction.
     WIDE = 1100
     NARROW = 760
-    PANE = 400
+    PANE = 370
 
     def __init__(
-        self, picture: Callable[[BenchItem, QSize, QSize], tuple[QPixmap, QPixmap]]
+        self,
+        picture: Callable[[BenchItem, QSize, QSize], tuple[QPixmap, QPixmap]],
+        *,
+        picture_3d: Callable[[BenchItem, QSize, bool], QPixmap | None] | None = None,
+        mount_3d: Callable[[BenchItem, bool], QWidget | None] | None = None,
+        part_icon: Callable[[BenchItem], QIcon | None] | None = None,
     ) -> None:
         super().__init__()
         self._picture = picture
+        self._picture_3d = picture_3d
+        self._mount_3d = mount_3d
+        self._part_icon_cb = part_icon
+        self._live_3d_widget: QWidget | None = None
         self.items: list[BenchItem] = []
         self.done: set[str] = set()
         self.current = 0
         self._phases: list[BenchPhase] = []
-        self._drawn: tuple[str, int, int, str] | None = None
+        self._drawn: tuple[str, int, int, str, str, bool] | None = None
+        self.view_mode: Literal["2d", "3d"] = "2d"
+        self.flip_override = False
         # Its look is the theme's rules for these names (``theme.stylesheet``, "the build
         # guide's bench"), so a live switch of the theme recolours it with the rest.
         self.setObjectName("bench")
@@ -941,18 +1399,34 @@ class BenchView(QWidget):
     def _build_rail(self) -> QFrame:
         rail = QFrame()
         rail.setObjectName("benchRail")
-        rail.setFixedWidth(280)
+        rail.setFixedWidth(268)
         column = QVBoxLayout(rail)
-        column.setContentsMargins(theme.SPACE["lg"], theme.SPACE["lg"], theme.SPACE["lg"], theme.SPACE["lg"])
+        column.setContentsMargins(theme.SPACE["md"], theme.SPACE["md"], theme.SPACE["md"], theme.SPACE["md"])
         column.setSpacing(theme.SPACE["sm"])
+        top_row = QHBoxLayout()
         name = QLabel(t("Build"))
         name.setObjectName("benchRailTitle")
-        column.addWidget(name)
+        top_row.addWidget(name)
+        top_row.addStretch(1)
+        self.remaining_only = QToolButton()
+        self.remaining_only.setObjectName("benchRemaining")
+        self.remaining_only.setText(t("Remaining"))
+        self.remaining_only.setCheckable(True)
+        self.remaining_only.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.remaining_only.toggled.connect(lambda _on: self._fill_rail())
+        top_row.addWidget(self.remaining_only)
+        column.addLayout(top_row)
         self.progress = ProgressStrip()
         column.addWidget(self.progress)
         self.progress_said = QLabel()
         theme.tone(self.progress_said, "secondary")
         column.addWidget(self.progress_said)
+        self.step_filter = QLineEdit()
+        self.step_filter.setObjectName("benchFilter")
+        self.step_filter.setPlaceholderText(t("Filter steps…"))
+        self.step_filter.setClearButtonEnabled(True)
+        self.step_filter.textChanged.connect(lambda _txt: self._fill_rail())
+        column.addWidget(self.step_filter)
         self.steps = QListWidget()
         self.steps.setObjectName("benchSteps")
         # The keys walk the build, not the list (``keyPressEvent``).
@@ -967,20 +1441,56 @@ class BenchView(QWidget):
         stage = QFrame()
         stage.setObjectName("benchStage")
         column = QVBoxLayout(stage)
-        column.setContentsMargins(theme.SPACE["lg"], theme.SPACE["lg"], theme.SPACE["lg"], theme.SPACE["lg"])
-        column.setSpacing(theme.SPACE["md"])
-        # Which face is up, the counter and the chips, in a row that turns into two in a
-        # narrow bench.
+        column.setContentsMargins(theme.SPACE["md"], theme.SPACE["md"], theme.SPACE["md"], theme.SPACE["md"])
+        column.setSpacing(theme.SPACE["sm"])
+        # Which face is up, view toggles, counter and chips.
         top = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         self._top = top
         self.side = QLabel()
         self.side.setObjectName("benchSide")
         self.side.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         top.addWidget(self.side)
+        top.addSpacing(4)
+        self.view_2d_btn = QToolButton()
+        self.view_2d_btn.setObjectName("benchViewToggle")
+        self.view_2d_btn.setText("2D")
+        self.view_2d_btn.setCheckable(True)
+        self.view_2d_btn.setChecked(True)
+        self.view_2d_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.view_2d_btn.clicked.connect(lambda: self.set_view_mode("2d"))
+        top.addWidget(self.view_2d_btn)
+        self.view_3d_btn = QToolButton()
+        self.view_3d_btn.setObjectName("benchViewToggle")
+        self.view_3d_btn.setText("3D")
+        self.view_3d_btn.setCheckable(True)
+        self.view_3d_btn.setEnabled(self._picture_3d is not None or self._mount_3d is not None)
+        self.view_3d_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.view_3d_btn.clicked.connect(lambda: self.set_view_mode("3d"))
+        top.addWidget(self.view_3d_btn)
+        self.flip_btn = QToolButton()
+        self.flip_btn.setObjectName("benchViewToggle")
+        self.flip_btn.setText(t("Flip"))
+        self.flip_btn.setCheckable(True)
+        self.flip_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.flip_btn.toggled.connect(self._on_flip_toggled)
+        top.addWidget(self.flip_btn)
+        self.reset_3d_btn = QToolButton()
+        self.reset_3d_btn.setObjectName("benchViewToggle")
+        self.reset_3d_btn.setText(t("Reset view"))
+        self.reset_3d_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.reset_3d_btn.setVisible(False)
+        self.reset_3d_btn.clicked.connect(self._reset_live_3d_view)
+        top.addWidget(self.reset_3d_btn)
         top.addStretch(1)
         self.counter = QLabel()
         theme.tone(self.counter, "secondary")
         top.addWidget(self.counter)
+        self.on_board_btn = QToolButton()
+        self.on_board_btn.setText(t("On board"))
+        self.on_board_btn.setAutoRaise(True)
+        self.on_board_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.on_board_btn.clicked.connect(lambda: self.open_on_board_wanted.emit(self.current))
+        top.addWidget(self.on_board_btn)
         self.chips: dict[str, QToolButton] = {}
         for name, wanted, label in (
             ("cuts", self.cut_list_wanted, t("Cut list")),
@@ -997,30 +1507,94 @@ class BenchView(QWidget):
         column.addLayout(top)
         self.phase_bar = PhaseBar()
         column.addWidget(self.phase_bar)
+        self.stage_stack = QStackedWidget()
         self.picture = _Picture()
+        self.picture.resized.connect(self._place_minimap)
         self.picture.resized.connect(self._redraw_soon)
-        column.addWidget(self.picture, 1)
-        self.minimap = QLabel()
-        self.minimap.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom)
-        column.addWidget(self.minimap)
+        self.stage_stack.addWidget(self.picture)
+        self._live_3d_host = QWidget()
+        self._live_3d_layout = QVBoxLayout(self._live_3d_host)
+        self._live_3d_layout.setContentsMargins(0, 0, 0, 0)
+        self.stage_stack.addWidget(self._live_3d_host)
+        column.addWidget(self.stage_stack, 1)
+        # Floating corner minimap over the step diagram so the whole stage stays tall.
+        self.minimap = QLabel(self.picture)
+        self.minimap.setObjectName("benchMinimap")
+        self.minimap.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.minimap.setVisible(False)
         return stage
+
+    def _place_minimap(self) -> None:
+        if not hasattr(self, "minimap"):
+            return
+        pm = self.minimap.pixmap()
+        if pm.isNull():
+            self.minimap.setVisible(False)
+            return
+        self.minimap.adjustSize()
+        margin = 12
+        x = max(margin, self.picture.width() - self.minimap.width() - margin)
+        y = max(margin, self.picture.height() - self.minimap.height() - margin)
+        self.minimap.move(x, y)
+        self.minimap.raise_()
+        self.minimap.setVisible(True)
+
+    def set_view_mode(self, mode: Literal["2d", "3d"]) -> None:
+        if mode == "3d" and self._picture_3d is None and self._mount_3d is None:
+            mode = "2d"
+        self.view_mode = mode
+        self.view_2d_btn.setChecked(mode == "2d")
+        self.view_3d_btn.setChecked(mode == "3d")
+        self._drawn = None
+        self._draw_picture()
+
+    def _reset_live_3d_view(self) -> None:
+        if self._live_3d_widget is not None:
+            reset_fn = getattr(self._live_3d_widget, "reset_step_camera", None)
+            if callable(reset_fn):
+                reset_fn()
+
+    def _on_flip_toggled(self, on: bool) -> None:
+        self.flip_override = on
+        self._drawn = None
+        self._update_side_badge()
+        self._draw_picture()
+
+    def _effective_solder_side(self, item: BenchItem) -> bool:
+        return (not item.solder_side) if self.flip_override else item.solder_side
+
+    def _update_side_badge(self) -> None:
+        if not self.items or not 0 <= self.current < len(self.items):
+            return
+        solder = self._effective_solder_side(self.items[self.current])
+        self.side.setText(t("Solder side — turn the board over") if solder else t("Component side"))
+        self.side.setProperty("flipped", solder)
+        theme.restyle(self.side)
 
     def _build_pane(self) -> QFrame:
         pane = QFrame()
         pane.setObjectName("benchPane")
         pane.setFixedWidth(self.PANE)
         outer = QVBoxLayout(pane)
-        outer.setContentsMargins(theme.SPACE["xl"], theme.SPACE["xl"], theme.SPACE["xl"], theme.SPACE["lg"])
+        outer.setContentsMargins(theme.SPACE["lg"], theme.SPACE["lg"], theme.SPACE["lg"], theme.SPACE["md"])
         outer.setSpacing(theme.SPACE["md"])
         holder = QWidget()
         holder.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
         column = QVBoxLayout(holder)
         column.setContentsMargins(0, 0, theme.SPACE["sm"], 0)
-        column.setSpacing(theme.SPACE["lg"])
+        column.setSpacing(theme.SPACE["md"])
+        eyebrow_row = QHBoxLayout()
+        eyebrow_row.setContentsMargins(0, 0, 0, 0)
+        eyebrow_row.setSpacing(theme.SPACE["sm"])
         self.eyebrow = QLabel()
         self.eyebrow.setObjectName("benchEyebrow")
         self.eyebrow.setWordWrap(True)
-        column.addWidget(self.eyebrow)
+        eyebrow_row.addWidget(self.eyebrow, 1)
+        self.phase_badge = QLabel()
+        self.phase_badge.setObjectName("benchPhaseBadge")
+        self.phase_badge.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        eyebrow_row.addWidget(self.phase_badge, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        column.addLayout(eyebrow_row)
         heading = QVBoxLayout()
         heading.setSpacing(2)
         self.title = QLabel()
@@ -1033,11 +1607,20 @@ class BenchView(QWidget):
         heading.addWidget(self.subline)
         column.addLayout(heading)
 
+        self.visual_strip = _StepVisualStrip()
+        column.addWidget(self.visual_strip)
+
+        self.electrical_label = QLabel()
+        self.electrical_label.setObjectName("benchElectrical")
+        self.electrical_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.electrical_label.setVisible(False)
+        column.addWidget(self.electrical_label)
+
         self.polarity_box = QFrame()
         self.polarity_box.setObjectName("benchPolarity")
         row = QHBoxLayout(self.polarity_box)
-        row.setContentsMargins(theme.SPACE["lg"], theme.SPACE["md"], theme.SPACE["lg"], theme.SPACE["md"])
-        row.setSpacing(theme.SPACE["lg"])
+        row.setContentsMargins(theme.SPACE["md"], theme.SPACE["sm"], theme.SPACE["md"], theme.SPACE["sm"])
+        row.setSpacing(theme.SPACE["md"])
         icon = QLabel("⚠")
         icon.setObjectName("benchPolarityIcon")
         row.addWidget(icon, 0, Qt.AlignmentFlag.AlignTop)
@@ -1062,7 +1645,7 @@ class BenchView(QWidget):
         self.said.setWordWrap(True)
         column.addWidget(self.said)
         self.how = QVBoxLayout()
-        self.how.setSpacing(theme.SPACE["md"])
+        self.how.setSpacing(theme.SPACE["sm"])
         column.addLayout(self.how)
         self.expected_caption = QLabel(t("What you should see"))
         self.expected_caption.setObjectName("benchCaption")
@@ -1079,16 +1662,27 @@ class BenchView(QWidget):
         self.facts.setHorizontalSpacing(theme.SPACE["md"])
         self.facts.setColumnStretch(1, 1)
         column.addLayout(self.facts)
+        self.connections_title = QLabel(t("Connections"))
+        self.connections_title.setObjectName("benchCaption")
+        self.connections_title.setVisible(False)
+        column.addWidget(self.connections_title)
+        self.connections_box = QFrame()
+        self.connections_box.setObjectName("benchConnections")
+        self.connections_grid = QGridLayout(self.connections_box)
+        self.connections_grid.setContentsMargins(theme.SPACE["sm"], theme.SPACE["xs"], theme.SPACE["sm"], theme.SPACE["xs"])
+        self.connections_grid.setHorizontalSpacing(theme.SPACE["sm"])
+        self.connections_grid.setVerticalSpacing(3)
+        self.connections_box.setVisible(False)
+        column.addWidget(self.connections_box)
         self.checks_title = QLabel(t("Checks for this phase"))
         self.checks_title.setObjectName("benchCaption")
+        self.checks_title.setContentsMargins(0, 6, 0, 0)
         column.addWidget(self.checks_title)
         self.checks = QVBoxLayout()
-        self.checks.setSpacing(theme.SPACE["sm"])
+        self.checks.setSpacing(2)
         column.addLayout(self.checks)
         column.addStretch(1)
-        # The whole instruction scrolls, the buttons under it stay: a phase of nine checks
-        # in a 1280 x 720 window was nine rows drawn over one another (the release
-        # walkthrough) when the checks were a layout every row of which had to fit.
+        # The whole instruction scrolls, the buttons under it stay.
         self.checks_scroll = QScrollArea()
         self.checks_scroll.setWidgetResizable(True)
         self.checks_scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -1098,17 +1692,30 @@ class BenchView(QWidget):
         holder.setAutoFillBackground(False)
         outer.addWidget(self.checks_scroll, 1)
 
+        self.up_next_bar = QFrame()
+        self.up_next_bar.setObjectName("benchUpNext")
+        up_row = QHBoxLayout(self.up_next_bar)
+        up_row.setContentsMargins(theme.SPACE["sm"], theme.SPACE["xs"], theme.SPACE["sm"], theme.SPACE["xs"])
+        up_row.setSpacing(theme.SPACE["sm"])
+        up_lbl = QLabel(t("Up next"))
+        up_lbl.setObjectName("benchUpNextLabel")
+        up_row.addWidget(up_lbl)
+        self.up_next_text = QLabel()
+        self.up_next_text.setObjectName("benchUpNextText")
+        self.up_next_text.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        up_row.addWidget(self.up_next_text, 1)
+        self.up_next_bar.setVisible(False)
+        outer.addWidget(self.up_next_bar)
+
         buttons = QHBoxLayout()
         self.back = QPushButton(t("◀  Back"))
         self.next = QPushButton(t("Done, next  ▶"))
         theme.variant(self.next, "primary")
         for button in (self.back, self.next):
-            button.setMinimumHeight(60)
+            button.setMinimumHeight(40)
             button.setProperty("bench", True)
             theme.restyle(button)
             button.setAutoDefault(False)
-            # Space is Done wherever the focus is on the bench (``keyPressEvent``); a
-            # focused Back would have taken it.
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.back.clicked.connect(self.go_back)
         self.next.clicked.connect(self.done_and_next)
@@ -1141,16 +1748,19 @@ class BenchView(QWidget):
         # A phase's checks under its name, scrolling: a small circuit has forty of them.
         self.ending_checks, self.ending_scroll = _scrolling()
         column.addWidget(self.ending_scroll, 1)
-        # Back, Save and the export side by side, as Back and Done are.
+        # Back, Save, optional Firmware and the export side by side, as Back and Done are.
         row = QHBoxLayout()
         self.ending_back = QPushButton(t("◀  Back"))
         self.save_button = QPushButton(t("Save"))
+        self.firmware_button = QPushButton(t("Firmware and Pin Map…"))
+        self.firmware_button.setVisible(False)
         self.export_button = QPushButton(t("Export the Guide…"))
         theme.variant(self.export_button, "primary")
         self.ending_back.clicked.connect(self.go_back)
         for button, wanted, stretch in (
             (self.ending_back, None, 1),
             (self.save_button, self.save_wanted, 1),
+            (self.firmware_button, self.firmware_wanted, 1),
             (self.export_button, self.export_wanted, 2),
         ):
             button.setMinimumHeight(44)
@@ -1193,7 +1803,7 @@ class BenchView(QWidget):
     # -- what it shows --
 
     def set_items(self, items: list[BenchItem], phases: Sequence[BenchPhase], done: set[str],
-                  cut_count: int, track_count: int) -> None:
+                  cut_count: int, track_count: int, *, has_mcu: bool = False) -> None:
         """A new build: start on the first item not ticked off -- where somebody coming back
         to the bench left off."""
         self.items, self._phases, self.done = items, list(phases), set(done)
@@ -1202,6 +1812,7 @@ class BenchView(QWidget):
         self.chips["cuts"].setText(f"{t('Cut list')}  {cut_count}")
         self.chips["tracks"].setVisible(track_count > 0)
         self.chips["tracks"].setText(f"{t('Track cuts')}  {track_count}")
+        self.firmware_button.setVisible(has_mcu)
         first = next((i for i, item in enumerate(items) if item.key not in self.done), None)
         if first is None and items:
             # Every step ticked: somebody coming back to a finished board is at its end.
@@ -1229,18 +1840,31 @@ class BenchView(QWidget):
         index = max(0, min(index, len(self.items) - 1))
         self.current = index
         item = self.items[index]
+        self.flip_override = False
+        self.flip_btn.blockSignals(True)
+        self.flip_btn.setChecked(False)
+        self.flip_btn.blockSignals(False)
         self.pages.setCurrentWidget(self.card)
         self.counter.setText(t("Step {n} of {total}").format(n=index + 1, total=len(self.items)))
         self._show_phase(item.phase)
-        self.side.setText(t("Solder side — turn the board over") if item.solder_side
-                          else t("Component side"))
-        self.side.setProperty("flipped", item.solder_side)
-        theme.restyle(self.side)
+        self._update_side_badge()
         self.eyebrow.setText(f"{item.phase.number}. {item.phase.title}")
+        pos, total_in_phase = item.phase_position
+        if total_in_phase > 0:
+            self.phase_badge.setText(f"{pos} / {total_in_phase}")
+            self.phase_badge.setVisible(True)
+        else:
+            self.phase_badge.setVisible(False)
         # A size wraps as a whole: "(24 ×" over "18 holes)" read as two numbers.
         self.title.setText(item.heading.replace(" × ", " × "))
         self.subline.setText(item.subline)
         self.subline.setVisible(bool(item.subline))
+        part_icon: QIcon | None = None
+        if item.kind == "part" and not item.resistor_bands and self._part_icon_cb is not None:
+            part_icon = self._part_icon_cb(item)
+        self.visual_strip.set_item(item, icon=part_icon)
+        self.electrical_label.setText(item.electrical_summary)
+        self.electrical_label.setVisible(bool(item.electrical_summary))
         self.polarity.setText(item.polarity or "")
         self.polarity_box.setVisible(bool(item.polarity))
         self.gate.setVisible(item.blocking)
@@ -1262,6 +1886,12 @@ class BenchView(QWidget):
             shown_value.setWordWrap(True)
             self.facts.addWidget(name, row, 0, Qt.AlignmentFlag.AlignTop)
             self.facts.addWidget(shown_value, row, 1)
+        self._fill_connections(item)
+        if item.next_step_preview:
+            self.up_next_text.setText(item.next_step_preview)
+            self.up_next_bar.setVisible(True)
+        else:
+            self.up_next_bar.setVisible(False)
         self._draw_picture()
         self._fill_checks()
         self._fill_rail()
@@ -1293,6 +1923,37 @@ class BenchView(QWidget):
         if self.isVisible() and self.items and self.pages.currentWidget() is self.card:
             self._redraw.start()
 
+    def _fill_connections(self, item: BenchItem) -> None:
+        """Render compact pin → hole · net → partner table in the right workbench pane."""
+        _empty(self.connections_grid)
+        rows = item.pin_connections[:10]
+        if not rows:
+            self.connections_title.setVisible(False)
+            self.connections_box.setVisible(False)
+            return
+        self.connections_title.setVisible(True)
+        self.connections_box.setVisible(True)
+        headers = (t("Pin"), t("Hole"), t("Net"), t("Connects to"))
+        for col, text in enumerate(headers):
+            lbl = QLabel(text)
+            lbl.setObjectName("benchConnHead")
+            self.connections_grid.addWidget(lbl, 0, col)
+        for r_idx, (pin, hole, net_name, partner) in enumerate(rows, 1):
+            pin_lbl = QLabel(pin)
+            pin_lbl.setObjectName("benchConnCell")
+            hole_lbl = QLabel(hole)
+            hole_lbl.setObjectName("benchConnCell")
+            net_lbl = QLabel(net_name or "—")
+            net_lbl.setObjectName("benchConnNet")
+            part_lbl = QLabel(partner or "—")
+            part_lbl.setObjectName("benchConnCell")
+            part_lbl.setWordWrap(True)
+            self.connections_grid.addWidget(pin_lbl, r_idx, 0)
+            self.connections_grid.addWidget(hole_lbl, r_idx, 1)
+            self.connections_grid.addWidget(net_lbl, r_idx, 2)
+            self.connections_grid.addWidget(part_lbl, r_idx, 3)
+        self.connections_grid.setColumnStretch(3, 1)
+
     def _draw_picture(self) -> None:
         """The current item's picture at the size of its column, unless it is drawn at that
         size already."""
@@ -1302,13 +1963,43 @@ class BenchView(QWidget):
         size = self.picture.size()
         if size.width() < 200 or size.height() < 150:
             size = self.PICTURE
-        key = (item.key, size.width(), size.height(), theme.ACTIVE.name)
+        solder = self._effective_solder_side(item)
+        key = (item.key, size.width(), size.height(), theme.ACTIVE.name, self.view_mode, solder)
         if key == self._drawn:
             return
-        picture, minimap = self._picture(item, size, self.MINIMAP)
+        shown_item = item if solder == item.solder_side else replace(item, solder_side=solder)
+        # In 3D mode, prefer a live rotatable QVTK widget when available.
+        if self.view_mode == "3d" and self._mount_3d is not None:
+            mounted = self._mount_3d(shown_item, solder)
+            if mounted is not None:
+                if self._live_3d_widget is not mounted:
+                    while self._live_3d_layout.count():
+                        taken = self._live_3d_layout.takeAt(0)
+                        w = taken.widget() if taken is not None else None
+                        if w is not None:
+                            w.setParent(None)
+                    self._live_3d_layout.addWidget(mounted)
+                    self._live_3d_widget = mounted
+                self.stage_stack.setCurrentWidget(self._live_3d_host)
+                self.reset_3d_btn.setVisible(True)
+                self._drawn = key
+                return
+        self.reset_3d_btn.setVisible(False)
+        self.stage_stack.setCurrentWidget(self.picture)
+        # Build 2D picture + minimap first (always gives us a fallback & minimap).
+        picture, minimap = self._picture(shown_item, size, self.MINIMAP)
+        if self.view_mode == "3d" and self._picture_3d is not None:
+            pic_3d = self._picture_3d(shown_item, size, solder)
+            if pic_3d is not None and not pic_3d.isNull():
+                picture = pic_3d
+            else:
+                self.view_mode = "2d"
+                self.view_2d_btn.setChecked(True)
+                self.view_3d_btn.setChecked(False)
         self._drawn = key
         self.picture.setPixmap(picture)
         self.minimap.setPixmap(minimap)
+        self._place_minimap()
 
     def _shown_phases(self) -> list[BenchPhase]:
         return [p for p in self._phases if any(i.phase is p for i in self.items)]
@@ -1332,18 +2023,37 @@ class BenchView(QWidget):
         if not hasattr(self, "steps"):
             return
         tokens = theme.ACTIVE
+        query = self.step_filter.text().strip().lower() if hasattr(self, "step_filter") else ""
+        only_left = self.remaining_only.isChecked() if hasattr(self, "remaining_only") else False
         quiet = self.steps.blockSignals(True)
         self.steps.clear()
         total = len(self.items)
         ticked = sum(1 for item in self.items if item.key in self.done)
+        pct = round(100 * ticked / total) if total else 0
         self.progress.set_fraction(ticked / total if total else 0.0)
-        self.progress_said.setText(t("{done} of {total} steps done").format(done=ticked, total=total))
+        self.progress_said.setText(
+            f"{pct}%  ·  " + t("{done} of {total} steps done").format(done=ticked, total=total)
+        )
         here: QListWidgetItem | None = None
         heading_font = QFont(self.steps.font())
         heading_font.setBold(True)
         for phase in self._shown_phases():
             members = [(n, item) for n, item in enumerate(self.items) if item.phase is phase]
             finished = sum(1 for _n, item in members if item.key in self.done)
+            visible_members = [
+                (n, item)
+                for n, item in members
+                if (not only_left or item.key not in self.done or n == self.current)
+                and (
+                    not query
+                    or query in item.heading.lower()
+                    or query in item.title.lower()
+                    or query in item.subline.lower()
+                    or query in phase.title.lower()
+                )
+            ]
+            if not visible_members:
+                continue
             complete = finished == len(members)
             head = QListWidgetItem(
                 f"{'✓' if complete else phase.number}  {phase.title}   {finished}/{len(members)}"
@@ -1355,7 +2065,7 @@ class BenchView(QWidget):
                     n == self.current for n, _i in members) else tokens.text_secondary
             )))
             self.steps.addItem(head)
-            for n, item in members:
+            for n, item in visible_members:
                 is_done = item.key in self.done
                 mark = "✓" if is_done else "●" if n == self.current else "○"
                 # A connection by its net and holes: a phase of them by net alone was a

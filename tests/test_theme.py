@@ -748,6 +748,7 @@ PHYSICAL: dict[str, str] = {
     "view3d.py": "the 3D scene's materials and lights",
     "boardcolors.py": "the solder-mask schemes the View menu offers",
     "bodies.py": "part bodies, one table for the 2D view, the 3D view and the guide",
+    "partart2d.py": "bespoke 2D vector component bodies drawn as on the bench",
     "moduleart.py": "module boards, drawn by what they are called",
     "offboard.py": "the things beside the board: batteries, panel parts, modules on a cable",
     "icons.py": "the part pictures, in the bodies' colours",

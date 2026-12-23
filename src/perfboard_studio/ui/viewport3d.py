@@ -188,9 +188,18 @@ class Viewport3DMixin:
             self.go_to_component(ident)
             self._point_guide_at_part(ident)
             return
+        # Select the exact clicked wire so both 2D and 3D highlight its full path and endpoints.
+        self.scene.select_conductors([ident])
         net_id = self._net_of_conductor(ident)
         if net_id is not None:
-            self._select_net(net_id)
+            self.nets_tree.blockSignals(True)
+            for index in range(self.nets_tree.topLevelItemCount()):
+                item = self.nets_tree.topLevelItem(index)
+                if item is not None:
+                    item.setSelected(item.data(0, _m().ROLE_NET_ID) == net_id)
+            self.nets_tree.blockSignals(False)
+            self.scene.set_highlighted_nets([net_id])
+        self._show_selection_in_3d()
 
     def _net_of_conductor(self, conductor_id: str) -> str | None:
         """The net a conductor is part of: the one it names, or else the one its copper
@@ -224,27 +233,49 @@ class Viewport3DMixin:
         )
 
     def _show_selection_in_3d(self) -> None:
-        """Tint in 3D what is selected anywhere: the parts selected on the board, or, with
-        no part selected, the wiring of the nets selected in the Nets panel. Not while the
-        slider is on a step, which is picked out already and would be muddled by a second
-        colour meaning something else."""
+        """Tint in 3D what is selected anywhere: selected parts and conductors on the board,
+        or, with nothing on the board selected, the wiring of the nets selected in the Nets
+        panel. When specific conductors are selected, unrelated conductors dim softly and
+        glowing start/end rings mark both endpoints on both faces."""
         if self.vtk_widget is None or not self._3d_owners:
             return
         selected: set[str] = set()
+        selected_conductors: set[str] = set()
         if self._3d_subject == _m().SYSTEM_ENTRY:
-            # Every solid there is a board's or a cable's, so their ids are all it holds.
             picked = self.system_view.selected
             if picked is not None:
                 selected = {picked[1]}
         elif self._assembly_index() is None:
-            selected = {component.id for component in self._selected_components()}
+            selected_conductors = set(self.scene.selected_conductor_ids())
+            selected = {component.id for component in self._selected_components()} | selected_conductors
             if not selected:
                 nets = set(self._selected_net_ids())
                 selected = {c.id for c in self.bus.document.conductors if c.net_id in nets}
         from . import view3d
 
-        changed = view3d.show_selection(self._3d_owners, selected, self._3d_tinted)
-        if changed and self._3d_is_live():
+        changed = view3d.show_selection(
+            self._3d_owners,
+            selected,
+            self._3d_tinted,
+            dim_other_conductors=bool(selected_conductors),
+            dimmed=self._3d_dimmed,
+        )
+        marks_changed = False
+        if self._vtk_renderer is not None:
+            if self._3d_trace_marks:
+                for actor in self._3d_trace_marks:
+                    self._vtk_renderer.RemoveActor(actor)
+                self._3d_trace_marks.clear()
+                marks_changed = True
+            if selected_conductors and self._3d_subject != _m().SYSTEM_ENTRY:
+                new_marks = view3d.build_conductor_trace_marks(
+                    self.bus.document, selected_conductors
+                )
+                for actor in new_marks:
+                    self._vtk_renderer.AddActor(actor)
+                self._3d_trace_marks.extend(new_marks)
+                marks_changed = bool(new_marks) or marks_changed
+        if (changed or marks_changed) and self._3d_is_live():
             self.vtk_widget.GetRenderWindow().Render()
 
     # -- assembly playback (PLAN.md D7) --------------------------------------
@@ -684,6 +715,8 @@ class Viewport3DMixin:
         t0 = time.perf_counter()
         self._3d_owners.clear()
         self._3d_tinted.clear()
+        self._3d_dimmed.clear()
+        self._3d_trace_marks.clear()
         from . import view3d
 
         exploded_mm = view3d.EXPLODED_LIFT_MM if self.act_exploded.isChecked() else 0.0

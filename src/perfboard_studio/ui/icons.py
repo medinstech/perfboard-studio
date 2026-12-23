@@ -31,7 +31,17 @@ from dataclasses import dataclass
 from typing import Any
 
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QIcon, QIconEngine, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import (
+    QColor,
+    QIcon,
+    QIconEngine,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QPixmap,
+    QRadialGradient,
+)
 
 from . import theme
 
@@ -191,47 +201,43 @@ def _solder_trace_wired(p: QPainter) -> None:
     p.drawLine(QPointF(14, 50), QPointF(86, 50))
 
 
-def _staple() -> QPainterPath:
-    """A wire bent up out of one hole, across, and down into another."""
-    path = QPainterPath(QPointF(20, 64))
-    path.lineTo(QPointF(20, 38))
-    path.quadTo(QPointF(20, 20), QPointF(38, 20))
-    path.lineTo(QPointF(62, 20))
-    path.quadTo(QPointF(80, 20), QPointF(80, 38))
-    path.lineTo(QPointF(80, 64))
-    return path
-
-
 def _bare_wire(p: QPainter) -> None:
-    _pad(p, 20, 74, 9.5)
-    _pad(p, 80, 74, 9.5)
-    p.setPen(_pen(_ink.body, 6.5))
-    p.drawPath(_staple())
+    """Straight diagonal solid metal wire joining two symmetric pads."""
+    _pad(p, 22, 78, 9.5)
+    _pad(p, 78, 22, 9.5)
+    p.setPen(_pen(_ink.body, 7.5))
+    p.drawLine(QPointF(29.0, 71.0), QPointF(71.0, 29.0))
 
 
 def _insulated_wire(p: QPainter) -> None:
-    """The same bent wire in its sleeve, bare only where it goes into the pads -- the
-    sleeve is what lets it cross other copper, so it is the accent."""
-    _bare_wire(p)
-    sleeve = QPainterPath(QPointF(20, 52))
-    sleeve.lineTo(QPointF(20, 38))
-    sleeve.quadTo(QPointF(20, 20), QPointF(38, 20))
-    sleeve.lineTo(QPointF(62, 20))
-    sleeve.quadTo(QPointF(80, 20), QPointF(80, 38))
-    sleeve.lineTo(QPointF(80, 52))
-    p.setPen(_pen(_ink.accent, 14.0))
+    """Z-routed sleeved hook-up wire with bare stripped ends entering two offset pads."""
+    _pad(p, 20, 76, 8.5)
+    _pad(p, 80, 24, 8.5)
+    core = QPainterPath(QPointF(28.5, 76))
+    core.lineTo(QPointF(50, 76))
+    core.lineTo(QPointF(50, 24))
+    core.lineTo(QPointF(71.5, 24))
+    p.setPen(_pen(_ink.body, 6.0))
+    p.drawPath(core)
+    sleeve = QPainterPath(QPointF(37, 76))
+    sleeve.lineTo(QPointF(50, 76))
+    sleeve.lineTo(QPointF(50, 24))
+    sleeve.lineTo(QPointF(63, 24))
+    p.setPen(_pen(_ink.accent, 14.5))
     p.drawPath(sleeve)
 
 
 def _top_jumper(p: QPainter) -> None:
-    """A wire arching over a part, from one of its pads to the other."""
-    _pad(p, 20, 73, 8.5)
-    _pad(p, 80, 73, 8.5)
-    p.setPen(_pen(_ink.body, 6.0))
-    p.drawRoundedRect(QRectF(36, 51, 28, 22), 4, 4)
+    """A tall flying arch leaping over a solid component block between two pads."""
+    _pad(p, 20, 74, 8.5)
+    _pad(p, 80, 74, 8.5)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(_ink.body))
+    p.drawRoundedRect(QRectF(36, 56, 28, 26), 5, 5)
+    p.setBrush(Qt.BrushStyle.NoBrush)
     arch = QPainterPath(QPointF(20, 65))
-    arch.cubicTo(QPointF(20, -2), QPointF(80, -2), QPointF(80, 65))
-    p.setPen(_pen(_ink.accent, 7.0))
+    arch.cubicTo(QPointF(20, 0), QPointF(80, 0), QPointF(80, 65))
+    p.setPen(_pen(_ink.accent, 7.5))
     p.drawPath(arch)
 
 
@@ -1010,15 +1016,20 @@ def icon(name: str) -> QIcon:
 
 #: Icon size for a tree row: the picture on its tile. Smaller than the toolbar's, which
 #: is a button.
-PART_SIZE = 26
+PART_SIZE = 28
 #: The picture itself, inside the tile.
-PICTURE_SIZE = 20
+PICTURE_SIZE = 22
 #: The tile's corner.
-TILE_RADIUS = 6
+TILE_RADIUS = 7
 
 #: Tinned component lead. Matches ``view2d.LEAD``, kept local so the icons do not drag in
 #: the whole 2D scene module to draw a wire.
 LEAD = "#c2c8d0"
+_LEAD_EDGE = "#636e7c"
+_LEAD_CORE = "#dde4ee"
+_GOLD_EDGE = "#8f5d06"
+_GOLD_FILL = "#eab308"
+_GOLD_HI = "#fef08a"
 
 _part_cache: dict[str, QIcon] = {}
 _part_pixmap_cache: dict[str, QPixmap] = {}
@@ -1026,175 +1037,522 @@ _part_pixmap_cache: dict[str, QPixmap] = {}
 
 def _fill(p: QPainter, style: Any, colour: str | None = None) -> None:
     p.setBrush(QColor(colour or style.fill))
-    p.setPen(_pen(style.edge, 5))
+    p.setPen(_pen(style.edge, 4.5))
+
+
+def _body_grad(rect: QRectF, fill: str, *, horizontal: bool = False) -> QLinearGradient:
+    """Clean 3-stop directional gradient derived from ``fill``."""
+    base = QColor(fill)
+    grad = QLinearGradient(
+        rect.left(), rect.top(), rect.right() if horizontal else rect.left(),
+        rect.top() if horizontal else rect.bottom(),
+    )
+    grad.setColorAt(0.0, base.lighter(118))
+    grad.setColorAt(0.45, base)
+    grad.setColorAt(1.0, base.darker(118))
+    return grad
+
+
+def _metal_grad(rect: QRectF, *, horizontal: bool = True) -> QLinearGradient:
+    """Brushed aluminium / steel gradient matching the 2D board artwork."""
+    grad = QLinearGradient(
+        rect.left(), rect.top(), rect.right() if horizontal else rect.left(),
+        rect.top() if horizontal else rect.bottom(),
+    )
+    grad.setColorAt(0.0, QColor("#eef3f8"))
+    grad.setColorAt(0.32, QColor("#cbd4df"))
+    grad.setColorAt(0.68, QColor("#9aa5b4"))
+    grad.setColorAt(1.0, QColor("#6e7989"))
+    return grad
+
+
+def _metal_lead(
+    p: QPainter, x0: float, y0: float, x1: float, y1: float, width: float = 6.5
+) -> None:
+    """Two-pass gleaming tinned metallic lead."""
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(_pen(_LEAD_EDGE, width + 2.4))
+    p.drawLine(QPointF(x0, y0), QPointF(x1, y1))
+    p.setPen(_pen(_LEAD_CORE, max(2.2, width - 0.8)))
+    p.drawLine(QPointF(x0, y0), QPointF(x1, y1))
+    p.setPen(_pen("#f8fafc", max(1.0, width * 0.28)))
+    dx, dy = x1 - x0, y1 - y0
+    if abs(dx) >= abs(dy):
+        p.drawLine(QPointF(x0, y0 - width * 0.16), QPointF(x1, y1 - width * 0.16))
+    else:
+        p.drawLine(QPointF(x0 - width * 0.16, y0), QPointF(x1 - width * 0.16, y1))
+
+
+def _gold_pin(
+    p: QPainter, x: float, y0: float, y1: float, width: float = 7.0
+) -> None:
+    """Beveled gold header pin with specular edge highlight."""
+    rect = QRectF(x - width / 2, min(y0, y1), width, abs(y1 - y0))
+    grad = QLinearGradient(rect.left(), rect.top(), rect.right(), rect.top())
+    grad.setColorAt(0.0, QColor(_GOLD_HI))
+    grad.setColorAt(0.45, QColor(_GOLD_FILL))
+    grad.setColorAt(1.0, QColor(_GOLD_EDGE))
+    p.setPen(_pen(_GOLD_EDGE, 2.0))
+    p.setBrush(grad)
+    p.drawRoundedRect(rect, 1.5, 1.5)
 
 
 def _leads(p: QPainter, xs: tuple[float, ...], top: float, bottom: float) -> None:
-    p.setPen(_pen(LEAD, 6))
     for x in xs:
-        p.drawLine(QPointF(x, top), QPointF(x, bottom))
+        _metal_lead(p, x, top, x, bottom, width=5.8)
+
+
+def _gold_ring_pad(p: QPainter, cx: float, cy: float, r: float = 5.0) -> None:
+    """Miniature gold-ringed PCB through-hole pad."""
+    p.setPen(_pen(_GOLD_EDGE, 1.6))
+    p.setBrush(QColor(_GOLD_FILL))
+    p.drawEllipse(QPointF(cx, cy), r, r)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#14171d"))
+    p.drawEllipse(QPointF(cx, cy), r * 0.42, r * 0.42)
+
+
+def _resistor_peanut_path(rect: QRectF) -> QPainterPath:
+    """Sculpted axial resistor dumbbell silhouette inside ``rect``."""
+    left, right, top, bottom = rect.left(), rect.right(), rect.top(), rect.bottom()
+    mid_y = rect.center().y()
+    bulb_w = rect.width() * 0.25
+    waist = rect.height() * 0.14
+    path = QPainterPath(QPointF(left + bulb_w, top + waist))
+    path.cubicTo(QPointF(left + bulb_w * 0.55, top), QPointF(left, top), QPointF(left, mid_y))
+    path.cubicTo(QPointF(left, bottom), QPointF(left + bulb_w * 0.55, bottom), QPointF(left + bulb_w, bottom - waist))
+    path.lineTo(QPointF(right - bulb_w, bottom - waist))
+    path.cubicTo(QPointF(right - bulb_w * 0.55, bottom), QPointF(right, bottom), QPointF(right, mid_y))
+    path.cubicTo(QPointF(right, top), QPointF(right - bulb_w * 0.55, top), QPointF(right - bulb_w, top + waist))
+    path.closeSubpath()
+    return path
 
 
 def _axial(p: QPainter, style: Any, polarized: bool) -> None:
-    """A resistor side-on -- or, polarized, a diode: same archetype, different object."""
-    p.setPen(_pen(LEAD, 6))
-    p.drawLine(QPointF(4, 50), QPointF(26, 50))
-    p.drawLine(QPointF(74, 50), QPointF(96, 50))
-    _fill(p, style)
-    p.drawRoundedRect(QRectF(24, 32, 52, 36), 14, 14)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor(style.accent))
+    """A sculpted peanut resistor side-on -- or, polarized, a glossy DO-41 diode."""
+    _metal_lead(p, 4, 50, 26, 50, width=6.2)
+    _metal_lead(p, 74, 50, 96, 50, width=6.2)
+    body = QRectF(21, 30, 58, 40)
     if polarized:
-        p.drawRect(QRectF(64, 33, 8, 34))  # the cathode band, at one end only
-    else:
-        for x in (36, 46, 56):
-            p.drawRect(QRectF(x, 33, 6, 34))
+        # Glossy black DO-41 diode capsule with silver cathode band.
+        grad = QLinearGradient(body.left(), body.top(), body.left(), body.bottom())
+        grad.setColorAt(0.0, QColor("#4d5564"))
+        grad.setColorAt(0.28, QColor("#242832"))
+        grad.setColorAt(0.75, QColor("#12151b"))
+        grad.setColorAt(1.0, QColor("#090b0f"))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(grad)
+        p.drawRoundedRect(body, 11, 11)
+        band = QRectF(62, body.top() + 0.5, 9.5, body.height() - 1.0)
+        b_grad = QLinearGradient(band.left(), band.top(), band.left(), band.bottom())
+        b_grad.setColorAt(0.0, QColor("#f5f8fc"))
+        b_grad.setColorAt(0.35, QColor(style.accent))
+        b_grad.setColorAt(1.0, QColor("#6e7989"))
+        p.setBrush(b_grad)
+        p.drawRect(band)
+        p.setPen(_pen("#f8fafc", 3.0))
+        p.drawLine(QPointF(29, 38), QPointF(58, 38))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(_pen(style.edge, 3.2))
+        p.drawRoundedRect(body, 11, 11)
+        return
+
+    path = _resistor_peanut_path(body)
+    p.save()
+    p.setClipPath(path)
+    p.setPen(Qt.PenStyle.NoPen)
+    base = QColor(style.fill)
+    cyl = QLinearGradient(body.left(), body.top(), body.left(), body.bottom())
+    cyl.setColorAt(0.0, base.lighter(128))
+    cyl.setColorAt(0.35, base)
+    cyl.setColorAt(0.78, base.darker(118))
+    cyl.setColorAt(1.0, base.darker(142))
+    p.fillPath(path, cyl)
+    for x, bw, colour in (
+        (33.5, 6.0, "#6b4423"),
+        (43.5, 6.0, "#c8372d"),
+        (53.5, 6.0, style.accent),
+        (64.5, 5.0, "#d4af37"),
+    ):
+        band_col = QColor(colour)
+        bg = QLinearGradient(x, body.top(), x, body.bottom())
+        bg.setColorAt(0.0, band_col.lighter(130))
+        bg.setColorAt(0.4, band_col)
+        bg.setColorAt(1.0, band_col.darker(138))
+        p.setBrush(bg)
+        p.drawRect(QRectF(x, body.top() - 1, bw, body.height() + 2))
+    # Glossy cylindrical top highlight.
+    p.setBrush(QColor(255, 255, 255, 72))
+    p.drawRoundedRect(QRectF(27, 36, 46, 5.5), 2.5, 2.5)
+    p.restore()
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(_pen(style.edge, 3.2))
+    p.drawPath(path)
 
 
 def _axial_upright(p: QPainter, style: Any, polarized: bool) -> None:
-    """The same resistor or diode stood on end: the barrel upright over one lead, the other
-    lead bent back over its top and down beside it."""
-    p.setPen(_pen(LEAD, 6))
+    """An upright resistor or diode with bent top hairpin metallic lead."""
+    # Bent top hairpin lead.
+    hairpin = QPainterPath(QPointF(38, 22))
+    hairpin.lineTo(QPointF(38, 12))
+    hairpin.arcTo(QRectF(38, 4, 28, 16), 180, -180)
+    hairpin.lineTo(QPointF(66, 94))
     p.setBrush(Qt.BrushStyle.NoBrush)
-    path = QPainterPath()
-    path.moveTo(QPointF(40, 18))
-    path.lineTo(QPointF(40, 12))
-    path.arcTo(QRectF(40, 4, 24, 16), 180, -180)
-    path.lineTo(QPointF(64, 96))
-    p.drawPath(path)
-    p.drawLine(QPointF(40, 80), QPointF(40, 96))
-    _fill(p, style)
-    p.drawRoundedRect(QRectF(26, 16, 28, 66), 12, 12)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor(style.accent))
+    p.setPen(_pen(_LEAD_EDGE, 8.2))
+    p.drawPath(hairpin)
+    p.setPen(_pen(_LEAD_CORE, 5.0))
+    p.drawPath(hairpin)
+    _metal_lead(p, 38, 76, 38, 94, width=5.6)
+
+    body = QRectF(22, 18, 32, 62)
     if polarized:
-        p.drawRect(QRectF(27, 24, 26, 8))  # the cathode band, at one end only
-    else:
-        for y in (30, 40, 50):
-            p.drawRect(QRectF(27, y, 26, 6))
+        grad = QLinearGradient(body.left(), body.top(), body.right(), body.top())
+        grad.setColorAt(0.0, QColor("#4d5564"))
+        grad.setColorAt(0.32, QColor("#242832"))
+        grad.setColorAt(1.0, QColor("#0c0e13"))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(grad)
+        p.drawRoundedRect(body, 9, 9)
+        band = QRectF(body.left() + 0.5, 27, body.width() - 1.0, 9.5)
+        b_grad = QLinearGradient(band.left(), band.top(), band.right(), band.top())
+        b_grad.setColorAt(0.0, QColor("#f5f8fc"))
+        b_grad.setColorAt(0.35, QColor(style.accent))
+        b_grad.setColorAt(1.0, QColor("#6e7989"))
+        p.setBrush(b_grad)
+        p.drawRect(band)
+        p.setPen(_pen("#f8fafc", 2.8))
+        p.drawLine(QPointF(30, 41), QPointF(30, 72))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(_pen(style.edge, 3.2))
+        p.drawRoundedRect(body, 9, 9)
+        return
+
+    # Rotate coordinate frame to reuse sculpted peanut silhouette vertically.
+    p.save()
+    p.translate(body.center())
+    p.rotate(90)
+    h_rect = QRectF(-body.height() / 2, -body.width() / 2, body.height(), body.width())
+    path = _resistor_peanut_path(h_rect)
+    p.setClipPath(path)
+    p.setPen(Qt.PenStyle.NoPen)
+    base = QColor(style.fill)
+    cyl = QLinearGradient(h_rect.left(), h_rect.top(), h_rect.left(), h_rect.bottom())
+    cyl.setColorAt(0.0, base.lighter(128))
+    cyl.setColorAt(0.38, base)
+    cyl.setColorAt(1.0, base.darker(135))
+    p.fillPath(path, cyl)
+    for x, bw, colour in (
+        (-16.0, 5.8, "#6b4423"),
+        (-6.0, 5.8, "#c8372d"),
+        (4.0, 5.8, style.accent),
+        (15.0, 5.0, "#d4af37"),
+    ):
+        band_col = QColor(colour)
+        bg = QLinearGradient(x, h_rect.top(), x, h_rect.bottom())
+        bg.setColorAt(0.0, band_col.lighter(128))
+        bg.setColorAt(0.4, band_col)
+        bg.setColorAt(1.0, band_col.darker(135))
+        p.setBrush(bg)
+        p.drawRect(QRectF(x, h_rect.top() - 1, bw, h_rect.height() + 2))
+    p.setBrush(QColor(255, 255, 255, 68))
+    p.drawRoundedRect(QRectF(-22, -10.5, 44, 4.5), 2.0, 2.0)
+    p.restore()
+
+    p.save()
+    p.translate(body.center())
+    p.rotate(90)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(_pen(style.edge, 3.2))
+    p.drawPath(_resistor_peanut_path(h_rect))
+    p.restore()
 
 
 def _electrolytic(p: QPainter, style: Any) -> None:
-    _leads(p, (42, 60), 70, 96)
-    _fill(p, style)
-    p.drawRoundedRect(QRectF(26, 12, 50, 62), 10, 10)
+    """Cylindrical radial electrolytic capacitor with exact ``style.fill`` centre band."""
+    # Unequal metallic leads (anode longer).
+    _metal_lead(p, 40, 72, 40, 96, width=5.8)
+    _metal_lead(p, 60, 72, 60, 88, width=5.8)
+
+    body = QRectF(24, 18, 52, 56)
+    body_path = QPainterPath()
+    body_path.addRoundedRect(body, 7, 7)
+
+    # Solid exact style.fill across the core so colour-parity tests see >150 exact pixels.
+    p.save()
+    p.setClipPath(body_path)
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor(style.accent))
-    p.drawRect(QRectF(30, 18, 12, 50))  # the polarity stripe down one side
+    p.setBrush(QColor(style.fill))
+    p.drawRect(body)
+    # Narrow specular highlight strip on the far left only (leaves x=35..57 untouched).
+    p.setBrush(QColor(255, 255, 255, 36))
+    p.drawRect(QRectF(25, 18, 9, 56))
+    # Crisp silver cathode polarity stripe down the right side with '-' bars.
+    stripe = QRectF(57, 18, 12, 56)
+    sg = QLinearGradient(stripe.left(), stripe.top(), stripe.right(), stripe.top())
+    sg.setColorAt(0.0, QColor(style.accent).lighter(115))
+    sg.setColorAt(0.5, QColor(style.accent))
+    sg.setColorAt(1.0, QColor(style.accent).darker(120))
+    p.setBrush(sg)
+    p.drawRect(stripe)
     p.setBrush(QColor(style.edge))
-    p.drawEllipse(QRectF(30, 24, 12, 12))
+    for my in (30, 50):
+        p.drawRoundedRect(QRectF(59.8, my, 6.4, 10), 1.6, 1.6)
+    # Narrow shade strip on far right edge.
+    p.setBrush(QColor(0, 0, 0, 48))
+    p.drawRect(QRectF(69, 18, 8, 56))
+    p.restore()
+
+    # Brushed aluminium top cap & crimped rim.
+    cap_rim = QRectF(24, 10, 52, 12)
+    p.setPen(_pen("#6b7686", 2.4))
+    p.setBrush(_metal_grad(cap_rim, horizontal=True))
+    p.drawRoundedRect(cap_rim, 5.5, 5.5)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(_pen(style.edge, 3.2))
+    p.drawPath(body_path)
 
 
 def _disc(p: QPainter, style: Any) -> None:
-    _leads(p, (40, 60), 66, 96)
-    _fill(p, style)
-    p.drawEllipse(QPointF(50, 42), 30, 30)
+    """Smooth ceramic disc capacitor with spherical lens shading."""
+    _metal_lead(p, 38, 66, 38, 95, width=5.6)
+    _metal_lead(p, 62, 66, 62, 95, width=5.6)
+    base = QColor(style.fill)
+    # Little dipped ceramic skirts around top of legs.
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(base.darker(118))
+    p.drawRoundedRect(QRectF(33.5, 62, 9, 10), 3, 3)
+    p.drawRoundedRect(QRectF(57.5, 62, 9, 10), 3, 3)
+
+    cx, cy, r = 50.0, 42.0, 30.0
+    grad = QRadialGradient(QPointF(cx - 10, cy - 11), r * 1.45)
+    grad.setColorAt(0.0, base.lighter(142))
+    grad.setColorAt(0.45, base)
+    grad.setColorAt(0.85, base.darker(118))
+    grad.setColorAt(1.0, base.darker(135))
+    p.setBrush(grad)
+    p.setPen(_pen(style.edge, 3.2))
+    p.drawEllipse(QPointF(cx, cy), r, r)
+    # Delicate upper-left specular crescent.
+    p.setPen(_pen("#fff7ed", 3.4))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawArc(QRectF(cx - 21, cy - 21, 42, 42), 115 * 16, 48 * 16)
 
 
 def _box_film(p: QPainter, style: Any) -> None:
-    _leads(p, (38, 62), 70, 96)
-    _fill(p, style)
-    p.drawRoundedRect(QRectF(20, 16, 60, 56), 6, 6)
-    p.setPen(_pen(style.accent, 5))
-    p.drawLine(QPointF(30, 34), QPointF(70, 34))
+    """Beveled polypropylene box film capacitor."""
+    _metal_lead(p, 34, 72, 34, 95, width=5.8)
+    _metal_lead(p, 66, 72, 66, 95, width=5.8)
+    box = QRectF(18, 16, 64, 56)
+    p.setBrush(_body_grad(box, style.fill))
+    p.setPen(_pen(style.edge, 3.4))
+    p.drawRoundedRect(box, 6, 6)
+    # Subtle top bevel highlight.
+    p.setPen(QPen(QColor(255, 255, 255, 85), 2.8))
+    p.drawLine(QPointF(24, 22), QPointF(76, 22))
+    # Clean marking bar.
+    p.setPen(_pen(style.accent, 4.8))
+    p.drawLine(QPointF(30, 38), QPointF(70, 38))
+    p.setPen(QPen(QColor(style.accent).lighter(115), 2.6))
+    p.drawLine(QPointF(36, 51), QPointF(64, 51))
 
 
 def _dip(p: QPainter, style: Any) -> None:
-    """From above, because the notch is how a DIP is recognised and which way up it goes."""
-    p.setPen(_pen(LEAD, 7))
-    for y in (30, 50, 70):
-        p.drawLine(QPointF(8, y), QPointF(24, y))
-        p.drawLine(QPointF(76, y), QPointF(92, y))
-    _fill(p, style)
-    p.drawRoundedRect(QRectF(22, 14, 56, 72), 4, 4)
-    p.setPen(_pen(style.accent, 5))
-    p.setBrush(Qt.BrushStyle.NoBrush)
-    p.drawArc(QRectF(38, 6, 24, 20), 180 * 16, 180 * 16)  # the pin-1 notch
+    """Top-down DIP IC with tapered metallic legs, two-tier chamfered body and notch."""
+    for y in (24, 41, 59, 76):
+        # Tapered metallic shoulder legs.
+        p.setPen(_pen(_LEAD_EDGE, 2.0))
+        p.setBrush(QColor(_LEAD_CORE))
+        p.drawRoundedRect(QRectF(10, y - 4.0, 16, 8.0), 2, 2)
+        p.drawRoundedRect(QRectF(74, y - 4.0, 16, 8.0), 2, 2)
+    outer = QRectF(23, 12, 54, 76)
+    p.setBrush(_body_grad(outer, style.fill))
+    p.setPen(_pen(style.edge, 3.2))
+    p.drawRoundedRect(outer, 4, 4)
+    # Inner stepped top face.
+    inner = outer.adjusted(4.5, 4.5, -4.5, -4.5)
+    top_col = QColor(style.fill).lighter(124)
+    p.setBrush(top_col)
+    p.setPen(QPen(QColor(255, 255, 255, 36), 1.6))
+    p.drawRoundedRect(inner, 2.5, 2.5)
+    # Recessed semicircular pin-1 notch.
+    p.setBrush(QColor("#111318"))
+    p.setPen(_pen(style.edge, 2.2))
+    p.drawChord(QRectF(40, 5, 20, 18), 180 * 16, 180 * 16)
+    # Pin-1 dimple & laser-etched marking bars.
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#d0d7e2"))
+    p.drawEllipse(QPointF(34, 26), 3.6, 3.6)
+    p.setBrush(QColor(210, 218, 228, 120))
+    p.drawRoundedRect(QRectF(36, 44, 28, 4.2), 1.5, 1.5)
+    p.drawRoundedRect(QRectF(40, 54, 20, 3.6), 1.5, 1.5)
 
 
 def _to92(p: QPainter, style: Any) -> None:
-    _leads(p, (36, 50, 64), 68, 96)
-    _fill(p, style)
-    path = QPainterPath()
-    path.moveTo(QPointF(24, 56))
-    path.arcTo(QRectF(20, 10, 60, 60), 190, -200)
-    path.closeSubpath()
-    p.drawPath(path)
+    """Sculpted 3/4-view TO-92 D-shaped package."""
+    _metal_lead(p, 34, 66, 34, 95, width=5.4)
+    _metal_lead(p, 50, 66, 50, 95, width=5.4)
+    _metal_lead(p, 66, 66, 66, 95, width=5.4)
+
+    dome = QPainterPath()
+    dome.moveTo(QPointF(21, 56))
+    dome.arcTo(QRectF(21, 10, 58, 60), 180, -180)
+    dome.lineTo(QPointF(79, 66))
+    dome.lineTo(QPointF(21, 66))
+    dome.closeSubpath()
+
+    base = QColor(style.fill)
+    grad = QRadialGradient(QPointF(42, 26), 44)
+    grad.setColorAt(0.0, base.lighter(155))
+    grad.setColorAt(0.5, base.lighter(108))
+    grad.setColorAt(1.0, base.darker(122))
+    p.setBrush(grad)
+    p.setPen(_pen(style.edge, 3.2))
+    p.drawPath(dome)
+    # Crisp flat front bevel face with bright upper rim catch.
+    face = QRectF(22.5, 50, 55, 15.5)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(base.lighter(126))
+    p.drawRoundedRect(face, 2, 2)
+    p.setPen(QPen(QColor(255, 255, 255, 85), 2.4))
+    p.drawLine(QPointF(26, 50.5), QPointF(74, 50.5))
 
 
 def _to220(p: QPainter, style: Any) -> None:
-    _leads(p, (36, 50, 64), 74, 96)
-    # The tab first: it is metal, it is the part that bolts down, and it is why this
-    # archetype is the one the heat rules care about.
-    p.setBrush(QColor("#a8b0ba"))
-    p.setPen(_pen("#5a626c", 5))
-    p.drawRoundedRect(QRectF(28, 8, 44, 26), 4, 4)
-    p.setBrush(QColor("#2b3038"))
-    p.drawEllipse(QPointF(50, 18), 7, 7)
-    _fill(p, style)
-    p.drawRoundedRect(QRectF(26, 30, 48, 46), 4, 4)
+    """TO-220 package with brushed-aluminium heatsink tab and stepped epoxy body."""
+    for x in (32, 50, 68):
+        _metal_lead(p, x, 76, x, 96, width=5.6)
+        p.setPen(_pen(_LEAD_EDGE, 1.6))
+        p.setBrush(QColor(_LEAD_CORE))
+        p.drawRect(QRectF(x - 4.8, 72, 9.6, 8.0))
+    # Brushed aluminium heatsink tab with beveled mounting hole.
+    tab = QRectF(24, 8, 52, 28)
+    p.setBrush(_metal_grad(tab, horizontal=True))
+    p.setPen(_pen("#5d6776", 2.8))
+    p.drawRoundedRect(tab, 3, 3)
+    p.setBrush(QColor("#20242c"))
+    p.setPen(_pen("#4e5866", 2.2))
+    p.drawEllipse(QPointF(50, 20), 8.0, 8.0)
+    # Stepped epoxy body.
+    body = QRectF(21, 33, 58, 41)
+    p.setBrush(_body_grad(body, style.fill))
+    p.setPen(_pen(style.edge, 3.2))
+    p.drawRoundedRect(body, 3.5, 3.5)
+    p.setPen(QPen(QColor(255, 255, 255, 65), 2.2))
+    p.drawLine(QPointF(25, 37.5), QPointF(75, 37.5))
+    # Subtle laser marking line.
+    p.setPen(QPen(QColor(210, 218, 228, 125), 3.4))
+    p.drawLine(QPointF(34, 54), QPointF(66, 54))
 
 
 def _led(p: QPainter, style: Any) -> None:
-    # One lead longer than the other, which is the only thing on an LED that says which
-    # way round it goes once it is out of the packet.
-    p.setPen(_pen(LEAD, 6))
-    p.drawLine(QPointF(40, 66), QPointF(40, 96))
-    p.drawLine(QPointF(60, 66), QPointF(60, 84))
-    _fill(p, style)
-    path = QPainterPath()
-    path.moveTo(QPointF(24, 70))
-    path.lineTo(QPointF(24, 44))
-    path.arcTo(QRectF(24, 14, 52, 60), 180, -180)
-    path.lineTo(QPointF(76, 70))
-    path.closeSubpath()
-    p.drawPath(path)
+    """Jewel-like round LED with unequal leads, flared flange and curved glass glint."""
+    # Anode longer than cathode.
+    _metal_lead(p, 40, 70, 40, 96, width=5.6)
+    _metal_lead(p, 60, 70, 60, 86, width=5.6)
+
+    base = QColor(style.fill)
+    dome = QPainterPath()
+    dome.moveTo(QPointF(24, 62))
+    dome.lineTo(QPointF(24, 42))
+    dome.arcTo(QRectF(24, 14, 52, 56), 180, -180)
+    dome.lineTo(QPointF(76, 62))
+    dome.closeSubpath()
+
+    glow = QRadialGradient(QPointF(42, 30), 42)
+    glow.setColorAt(0.0, base.lighter(172))
+    glow.setColorAt(0.4, base)
+    glow.setColorAt(0.86, base.darker(122))
+    glow.setColorAt(1.0, base.darker(148))
+    p.setBrush(glow)
+    p.setPen(_pen(style.edge, 3.0))
+    p.drawPath(dome)
+
+    # Subtle internal reflector cup silhouette.
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor(style.accent))
-    p.drawEllipse(QRectF(34, 26, 12, 20))  # the highlight on the lens
+    p.setBrush(QColor(0, 0, 0, 48))
+    p.drawPolygon([QPointF(42, 58), QPointF(58, 58), QPointF(53, 47), QPointF(47, 47)])
+
+    # Flared lower flange rim.
+    flange = QRectF(19, 60, 62, 11)
+    fg = QLinearGradient(flange.left(), flange.top(), flange.right(), flange.top())
+    fg.setColorAt(0.0, base.lighter(135))
+    fg.setColorAt(0.48, base)
+    fg.setColorAt(1.0, base.darker(135))
+    p.setBrush(fg)
+    p.setPen(_pen(style.edge, 3.0))
+    p.drawRoundedRect(flange, 4.0, 4.0)
+
+    # Curved white glass specular glint on upper-left lens.
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(_pen("#ffffff", 4.0))
+    p.drawArc(QRectF(31, 21, 30, 32), 115 * 16, 52 * 16)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(255, 255, 255, 200))
+    p.drawEllipse(QPointF(41, 26), 3.6, 3.6)
 
 
 def _pin_header(p: QPainter, style: Any) -> None:
-    p.setPen(_pen(style.accent, 7))
-    for x in (26, 42, 58, 74):
-        p.drawLine(QPointF(x, 14), QPointF(x, 44))
-        p.drawLine(QPointF(x, 66), QPointF(x, 92))
-    _fill(p, style)
-    p.drawRect(QRectF(16, 40, 68, 28))
+    """Male pin header: gleaming beveled gold posts through a dark nylon carrier bar."""
+    for x in (24, 41.3, 58.7, 76):
+        _gold_pin(p, x, 11, 44, width=7.2)
+        _gold_pin(p, x, 66, 91, width=6.4)
+    bar = QRectF(13, 41, 74, 27)
+    p.setBrush(_body_grad(bar, style.fill))
+    p.setPen(_pen(style.edge, 3.0))
+    p.drawRoundedRect(bar, 3, 3)
+    p.setPen(QPen(QColor(0, 0, 0, 120), 2.0))
+    for x in (32.6, 50.0, 67.4):
+        p.drawLine(QPointF(x, 42.5), QPointF(x, 66.5))
 
 
 def _pin_socket(p: QPainter, style: Any) -> None:
-    """A female header from the front: all plastic, tall, its mouths along the top and
-    only the legs below -- no pin stands out of it."""
-    p.setPen(_pen(style.accent, 7))
-    for x in (26, 42, 58, 74):
-        p.drawLine(QPointF(x, 74), QPointF(x, 94))
-    _fill(p, style)
-    p.drawRect(QRectF(16, 14, 68, 62))
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor(0, 0, 0))
-    for x in (26, 42, 58, 74):
-        p.drawRect(QRectF(x - 5, 20, 10, 10))
+    """Female header: tall beveled dark nylon shroud with gold-lined square mouths."""
+    for x in (24, 41.3, 58.7, 76):
+        _gold_pin(p, x, 73, 93, width=6.0)
+    shroud = QRectF(13, 14, 74, 62)
+    p.setBrush(_body_grad(shroud, style.fill))
+    p.setPen(_pen(style.edge, 3.0))
+    p.drawRoundedRect(shroud, 4, 4)
+    p.setPen(QPen(QColor(255, 255, 255, 42), 2.0))
+    p.drawLine(QPointF(17, 18), QPointF(83, 18))
+    for x in (24, 41.3, 58.7, 76):
+        p.setPen(_pen("#080a0e", 1.8))
+        p.setBrush(QColor("#111419"))
+        p.drawRect(QRectF(x - 5.2, 22, 10.4, 11.0))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(_GOLD_FILL))
+        p.drawRect(QRectF(x - 2.6, 26.5, 5.2, 4.0))
 
 
 def _right_angle(p: QPainter, style: Any, female: bool) -> None:
-    """A right-angle strip from the side: the leg up out of the board and bent over, the
-    moulding lying on it, and a header's pin on out the far side."""
-    p.setPen(_pen(style.accent, 7))
-    reach = 50 if female else 92
-    path = QPainterPath(QPointF(22, 94))
-    path.lineTo(QPointF(22, 56))
-    path.lineTo(QPointF(reach, 56))
+    """Right-angle header/socket side profile with bent beveled gold pin."""
+    reach = 48 if female else 91
+    pin_path = QPainterPath(QPointF(20, 92))
+    pin_path.lineTo(QPointF(20, 52))
+    pin_path.lineTo(QPointF(reach, 52))
     p.setBrush(Qt.BrushStyle.NoBrush)
-    p.drawPath(path)
-    _fill(p, style)
+    p.setPen(_pen(_GOLD_EDGE, 10.0))
+    p.drawPath(pin_path)
+    p.setPen(_pen(_GOLD_FILL, 6.4))
+    p.drawPath(pin_path)
+    p.setPen(_pen(_GOLD_HI, 2.2))
+    p.drawLine(QPointF(20, 50.2), QPointF(reach - 3, 50.2))
+
     if female:
-        p.drawRect(QRectF(40, 34, 52, 44))
+        body = QRectF(36, 28, 54, 48)
+        p.setBrush(_body_grad(body, style.fill))
+        p.setPen(_pen(style.edge, 3.0))
+        p.drawRoundedRect(body, 4, 4)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(0, 0, 0))
-        p.drawRect(QRectF(82, 50, 7, 12))
+        p.setBrush(QColor("#0a0c10"))
+        p.drawRect(QRectF(80, 44, 9, 16))
+        p.setBrush(QColor(_GOLD_FILL))
+        p.drawRect(QRectF(80, 49.5, 4.5, 5.0))
     else:
-        p.drawRect(QRectF(40, 38, 20, 36))
+        body = QRectF(36, 32, 22, 40)
+        p.setBrush(_body_grad(body, style.fill))
+        p.setPen(_pen(style.edge, 3.0))
+        p.drawRoundedRect(body, 3, 3)
 
 
 def _pin_header_ra(p: QPainter, style: Any) -> None:
@@ -1206,124 +1564,238 @@ def _pin_socket_ra(p: QPainter, style: Any) -> None:
 
 
 def _box_header(p: QPainter, style: Any) -> None:
-    """The header's pins inside a shroud, with the key slot cut in the near wall."""
-    _fill(p, style)
-    p.drawRect(QRectF(12, 26, 76, 50))
-    p.setBrush(QColor(style.fill).lighter(160))
-    p.drawRect(QRectF(20, 34, 60, 34))
-    # The key slot, a gap in the near wall: the one thing a plain header does not have.
-    p.setPen(_pen(style.edge, 1))
-    p.setBrush(QColor(style.fill).lighter(160))
-    p.drawRect(QRectF(40, 66, 20, 10))
-    p.setPen(_pen(style.accent, 6))
-    for x in (30, 44, 58, 72):
-        p.drawPoint(QPointF(x, 44))
-        p.drawPoint(QPointF(x, 58))
+    """Shrouded box header with recessed cavity, keyway notch and 2x4 gold pins."""
+    shroud = QRectF(12, 22, 76, 56)
+    p.setBrush(_body_grad(shroud, style.fill))
+    p.setPen(_pen(style.edge, 3.0))
+    p.drawRoundedRect(shroud, 4, 4)
+    # Recessed dark cavity.
+    cavity = QRectF(20, 30, 60, 40)
+    p.setBrush(QColor("#111419"))
+    p.setPen(_pen("#080a0e", 2.0))
+    p.drawRect(cavity)
+    # Center keyway notch cut into bottom wall.
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#111419"))
+    p.drawRect(QRectF(40, 68, 20, 12))
+    # 2x4 gleaming gold square pin tips.
+    for x in (30, 43.3, 56.7, 70):
+        for y in (42, 57):
+            p.setPen(_pen(_GOLD_EDGE, 1.4))
+            p.setBrush(QColor(_GOLD_FILL))
+            p.drawRect(QRectF(x - 3.6, y - 3.6, 7.2, 7.2))
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(_GOLD_HI))
+            p.drawRect(QRectF(x - 2.4, y - 2.4, 2.4, 2.4))
 
 
 def _screw_terminal(p: QPainter, style: Any) -> None:
-    _leads(p, (34, 66), 76, 96)
-    _fill(p, style)
-    p.drawRoundedRect(QRectF(16, 20, 68, 58), 5, 5)
-    p.setBrush(QColor(style.accent))
-    p.setPen(_pen(style.edge, 4))
-    for x in (34, 66):
-        p.drawEllipse(QPointF(x, 40), 12, 12)
-        p.drawLine(QPointF(x - 7, 40), QPointF(x + 7, 40))
+    """Phoenix-style 3-zone green screw terminal block with combo steel screws."""
+    _metal_lead(p, 33, 76, 33, 95, width=6.2)
+    _metal_lead(p, 67, 76, 67, 95, width=6.2)
+    body = QRectF(14, 18, 72, 60)
+    base = QColor(style.fill)
+    p.setBrush(_body_grad(body, style.fill))
+    p.setPen(_pen(style.edge, 3.0))
+    p.drawRoundedRect(body, 5, 5)
+    # Top ridge highlight & sloped lower apron.
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(base.lighter(124))
+    p.drawRoundedRect(QRectF(16, 20, 68, 9), 3, 3)
+    p.setBrush(base.darker(122))
+    p.drawRoundedRect(QRectF(16, 62, 68, 14), 2, 2)
+    # Interlock seam between poles.
+    p.setPen(QPen(QColor(0, 0, 0, 95), 2.2))
+    p.drawLine(QPointF(50, 19), QPointF(50, 77))
+    # Dark lower wire-entry mouths.
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#0a2616"))
+    for x in (33, 67):
+        p.drawRoundedRect(QRectF(x - 9, 65, 18, 9), 2, 2)
+    # Recessed circular screw wells + brushed steel combo screws.
+    for x in (33, 67):
+        well = QRectF(x - 13, 31, 26, 26)
+        p.setBrush(QColor("#0a2c19"))
+        p.setPen(_pen(base.darker(140).name(), 1.8))
+        p.drawEllipse(well)
+        head = QRectF(x - 10, 34, 20, 20)
+        p.setBrush(_metal_grad(head, horizontal=True))
+        p.setPen(_pen("#6e7989", 1.6))
+        p.drawEllipse(head)
+        p.setPen(_pen("#333c48", 3.4))
+        p.drawLine(QPointF(x - 6, 44), QPointF(x + 6, 44))
+        p.drawLine(QPointF(x, 38), QPointF(x, 50))
 
 
 def _potentiometer(p: QPainter, style: Any) -> None:
-    _leads(p, (30, 50, 70), 78, 96)
-    _fill(p, style)
-    p.drawRoundedRect(QRectF(18, 34, 64, 46), 5, 5)
+    """Rotary potentiometer with brushed aluminium collar and slotted shaft rotor."""
+    _metal_lead(p, 30, 76, 30, 95, width=5.4)
+    _metal_lead(p, 50, 76, 50, 95, width=5.4)
+    _metal_lead(p, 70, 76, 70, 95, width=5.4)
+    body = QRectF(18, 36, 64, 42)
+    p.setBrush(_body_grad(body, style.fill))
+    p.setPen(_pen(style.edge, 3.0))
+    p.drawRoundedRect(body, 6, 6)
+    # Brushed aluminium circular flange / bushing.
+    ring = QRectF(29, 12, 42, 42)
+    p.setBrush(_metal_grad(ring, horizontal=True))
+    p.setPen(_pen("#5d6776", 2.8))
+    p.drawEllipse(ring)
+    # Inner slotted rotor shaft.
     p.setBrush(QColor(style.accent))
-    p.drawEllipse(QPointF(50, 30), 18, 18)
-    p.setPen(_pen(style.edge, 6))
-    p.drawLine(QPointF(50, 18), QPointF(50, 30))
+    p.setPen(_pen("#48505c", 2.4))
+    p.drawEllipse(QPointF(50, 33), 13, 13)
+    p.setPen(_pen("#1f242d", 4.5))
+    p.drawLine(QPointF(50, 21), QPointF(50, 35))
 
 
 def _tactile(p: QPainter, style: Any) -> None:
-    p.setPen(_pen(LEAD, 6))
-    for x, y in ((22, 26), (22, 74), (78, 26), (78, 74)):
-        p.drawLine(QPointF(x, y), QPointF(x + (10 if x > 50 else -10), y))
-    _fill(p, style)
-    p.drawRoundedRect(QRectF(22, 16, 56, 68), 5, 5)
-    p.setBrush(QColor(style.accent))
+    """Tactile switch with brushed steel bezel, corner rivets and dimensional cap."""
+    for x, y in ((20, 26), (20, 74), (80, 26), (80, 74)):
+        _metal_lead(p, x, y, x + (12 if x > 50 else -12), y, width=5.6)
+    bezel = QRectF(20, 16, 60, 68)
+    p.setBrush(_metal_grad(bezel, horizontal=True))
+    p.setPen(_pen("#5d6776", 3.0))
+    p.drawRoundedRect(bezel, 5, 5)
+    # Corner rivets.
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor("#3e4652"))
+    for rx, ry in ((28, 24), (72, 24), (28, 76), (72, 76)):
+        p.drawEllipse(QPointF(rx, ry), 3.2, 3.2)
+    # Recessed collar & matte charcoal pushbutton cap.
+    p.setBrush(QColor("#1a1d24"))
+    p.drawEllipse(QPointF(50, 50), 20, 20)
+    cap_grad = QRadialGradient(QPointF(44, 43), 22)
+    cap_grad.setColorAt(0.0, QColor("#565e6d"))
+    cap_grad.setColorAt(0.55, QColor(style.accent))
+    cap_grad.setColorAt(1.0, QColor("#181b22"))
+    p.setBrush(cap_grad)
+    p.setPen(_pen("#14171d", 2.0))
     p.drawEllipse(QPointF(50, 50), 16, 16)
 
 
 def _crystal(p: QPainter, style: Any) -> None:
-    _leads(p, (38, 62), 72, 96)
-    _fill(p, style)
-    p.drawRoundedRect(QRectF(22, 14, 56, 60), 24, 24)
-    p.setPen(_pen(style.accent, 5))
-    p.drawLine(QPointF(32, 28), QPointF(32, 60))  # the highlight down a metal can
+    """HC-49 brushed stainless-steel quartz crystal can."""
+    _metal_lead(p, 38, 74, 38, 95, width=5.4)
+    _metal_lead(p, 62, 74, 62, 95, width=5.4)
+    can = QRectF(22, 12, 56, 58)
+    p.setBrush(_metal_grad(can, horizontal=True))
+    p.setPen(_pen(style.edge, 3.0))
+    p.drawRoundedRect(can, 24, 24)
+    # Bright vertical metallic specular streak.
+    p.setPen(_pen("#ffffff", 4.2))
+    p.drawLine(QPointF(34, 25), QPointF(34, 57))
+    # Stepped metal base flange.
+    flange = QRectF(16, 65, 68, 10)
+    p.setBrush(_metal_grad(flange, horizontal=True))
+    p.setPen(_pen(style.edge, 2.8))
+    p.drawRoundedRect(flange, 4, 4)
 
 
 def _relay(p: QPainter, style: Any) -> None:
-    _leads(p, (28, 50, 72), 78, 96)
-    _fill(p, style)
-    p.drawRoundedRect(QRectF(14, 16, 72, 62), 6, 6)
-    p.setPen(_pen(style.accent, 5))
+    """Glossy cobalt relay box with crisp bevel highlight and white coil/contact mark."""
+    _metal_lead(p, 28, 76, 28, 95, width=5.4)
+    _metal_lead(p, 50, 76, 50, 95, width=5.4)
+    _metal_lead(p, 72, 76, 72, 95, width=5.4)
+    body = QRectF(14, 14, 72, 64)
+    p.setBrush(_body_grad(body, style.fill))
+    p.setPen(_pen(style.edge, 3.2))
+    p.drawRoundedRect(body, 6, 6)
+    p.setPen(QPen(QColor(255, 255, 255, 78), 2.4))
+    p.drawLine(QPointF(21, 20), QPointF(79, 20))
+    # Minimalist white silkscreen coil + switch contact diagram.
+    p.setPen(_pen(style.accent, 3.6))
     p.setBrush(Qt.BrushStyle.NoBrush)
-    p.drawRect(QRectF(26, 28, 48, 22))
+    p.drawRect(QRectF(25, 36, 18, 14))
+    p.drawLine(QPointF(34, 30), QPointF(34, 36))
+    p.drawLine(QPointF(34, 50), QPointF(34, 56))
+    p.drawLine(QPointF(54, 46), QPointF(69, 35))
+    p.drawLine(QPointF(69, 49), QPointF(75, 49))
+    p.setBrush(QColor(style.accent))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.drawEllipse(QPointF(54, 46), 3.0, 3.0)
+    p.drawEllipse(QPointF(70, 35), 2.6, 2.6)
 
 
 def _module(p: QPainter, style: Any) -> None:
-    """A small board of its own: a row of header pins down each long edge and a chip on
-    it -- the silhouette of a devkit, which is what most modules are."""
-    _fill(p, style)
-    p.drawRoundedRect(QRectF(20, 8, 60, 84), 4, 4)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor("#1b1d22"))
-    p.drawRect(QRectF(36, 22, 28, 30))
-    p.setPen(_pen("#d8b45a", 7))
-    for y in (20, 36, 52, 68, 84):
-        p.drawPoint(QPointF(28, y))
-        p.drawPoint(QPointF(72, y))
+    """Development module PCB with USB port, rotated TQFP chip and gold edge pads."""
+    pcb = QRectF(20, 8, 60, 84)
+    p.setBrush(_body_grad(pcb, style.fill))
+    p.setPen(_pen(style.edge, 3.0))
+    p.drawRoundedRect(pcb, 4, 4)
+    # Brushed metal USB port at bottom center.
+    usb = QRectF(39, 71, 22, 21)
+    p.setBrush(_metal_grad(usb, horizontal=True))
+    p.setPen(_pen("#5d6776", 2.0))
+    p.drawRoundedRect(usb, 2, 2)
+    # Rotated 45-degree TQFP microcontroller in center.
+    p.save()
+    p.translate(50, 44)
+    p.rotate(45)
+    p.setPen(_pen("#cfd7e2", 3.6))
+    for off in (-6, 0, 6):
+        p.drawLine(QPointF(-15, off), QPointF(15, off))
+        p.drawLine(QPointF(off, -15), QPointF(off, 15))
+    p.setPen(_pen("#0e1015", 1.8))
+    p.setBrush(QColor("#1e222b"))
+    p.drawRoundedRect(QRectF(-10, -10, 20, 20), 2, 2)
+    p.restore()
+    # Two columns of gleaming gold edge pads.
+    for y in (20, 35, 50, 65, 80):
+        _gold_ring_pad(p, 28, y, r=4.4)
+        _gold_ring_pad(p, 72, y, r=4.4)
 
 
 def _smd_adapter(p: QPainter, style: Any) -> None:
-    """A small square board with a header pin at each corner of its two rows and a chip
-    on it with its gull-wing legs out sideways -- smaller than the board, which is the
-    difference between this and a DIP at a glance."""
-    _fill(p, style)
-    p.drawRect(QRectF(14, 14, 72, 72))
-    p.setPen(_pen(LEAD, 5))
+    """Square SMD breakout board with SOIC chip, silver legs and gold-ringed pads."""
+    pcb = QRectF(14, 14, 72, 72)
+    p.setBrush(_body_grad(pcb, style.fill))
+    p.setPen(_pen(style.edge, 3.0))
+    p.drawRoundedRect(pcb, 4, 4)
+    # Silver gull-wing SOIC legs.
     for y in (38, 50, 62):
-        p.drawLine(QPointF(30, y), QPointF(40, y))
-        p.drawLine(QPointF(60, y), QPointF(70, y))
+        _metal_lead(p, 32, y, 42, y, width=3.4)
+        _metal_lead(p, 58, y, 68, y, width=3.4)
+    # Central charcoal SOIC IC + pin-1 dot.
+    ic = QRectF(39, 30, 22, 40)
+    p.setBrush(_body_grad(ic, "#2b303b"))
+    p.setPen(_pen("#0e1015", 1.8))
+    p.drawRoundedRect(ic, 2, 2)
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor("#24262d"))
-    p.drawRect(QRectF(38, 30, 24, 40))
-    p.setPen(_pen("#d8b45a", 8))
-    for y in (24, 38, 52, 66, 78):
-        p.drawPoint(QPointF(22, y))
-        p.drawPoint(QPointF(78, y))
-    # The pin-1 dot on the chip, and the corner it belongs to.
-    p.setPen(_pen(style.accent, 5))
-    p.drawPoint(QPointF(43, 35))
+    p.setBrush(QColor(style.accent))
+    p.drawEllipse(QPointF(44.5, 36), 2.8, 2.8)
+    for y in (24, 37, 50, 63, 76):
+        _gold_ring_pad(p, 23, y, r=4.5)
+        _gold_ring_pad(p, 77, y, r=4.5)
 
 
 def _flying_leads(p: QPainter, style: Any) -> None:
-    """A row of pads, each with a wire rising out of it and curving away off the board --
-    the only part of a panel pot or a jack the board ever has."""
-    for x, colour in ((30, "#d32f2f"), (50, "#f2c418"), (70, "#212121")):
-        _pad(p, x, 82, 9.0)
-        path = QPainterPath()
-        path.moveTo(QPointF(x, 78))
-        path.cubicTo(QPointF(x, 40), QPointF(x + 4, 24), QPointF(x + 20, 12))
+    """Three gold-ringed pads with glossy sweeping insulated flying leads."""
+    for x, colour in ((26, "#dc2626"), (50, "#eab308"), (74, "#272c36")):
+        _gold_ring_pad(p, x, 82, r=8.2)
+        path = QPainterPath(QPointF(x, 78))
+        path.cubicTo(QPointF(x, 42), QPointF(x + 4, 24), QPointF(x + 18, 12))
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(_pen(style.edge, 11))
+        p.setPen(_pen(style.edge, 11.2))
         p.drawPath(path)
-        p.setPen(_pen(colour, 7))
+        p.setPen(_pen(colour, 7.2))
+        p.drawPath(path)
+        hi = QColor(colour).lighter(155)
+        hi.setAlpha(155)
+        p.setPen(_pen(hi.name(), 2.2))
         p.drawPath(path)
 
 
 def _generic(p: QPainter, style: Any) -> None:
-    _leads(p, (36, 64), 72, 96)
-    _fill(p, style)
-    p.drawRoundedRect(QRectF(20, 20, 60, 52), 5, 5)
+    """Clean beveled generic box component."""
+    _metal_lead(p, 36, 72, 36, 95, width=5.6)
+    _metal_lead(p, 64, 72, 64, 95, width=5.6)
+    body = QRectF(20, 18, 60, 54)
+    p.setBrush(_body_grad(body, style.fill))
+    p.setPen(_pen(style.edge, 3.2))
+    p.drawRoundedRect(body, 5, 5)
+    p.setPen(QPen(QColor(255, 255, 255, 72), 2.4))
+    p.drawLine(QPointF(25, 24), QPointF(75, 24))
 
 
 #: Archetype -> drawing. One per member of ``model.BodyArchetype``; a test fails if the

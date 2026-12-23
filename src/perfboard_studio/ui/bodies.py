@@ -96,22 +96,22 @@ _PLASTIC_EDGE = "#0e0f13"
 BODY_STYLES: dict[BodyArchetype, BodyStyle] = {
     # Axial parts split by polarity below -- a resistor and a DO-41 diode share an
     # archetype and look nothing alike.
-    "axial-cylinder": BodyStyle(fill="#d9c9a1", edge="#7d6c46", accent="#3b2d18"),
-    "radial-electrolytic": BodyStyle(fill="#1f2a44", edge="#0b1120", accent="#c9d2e0"),
-    "disc-ceramic": BodyStyle(fill="#b9884a", edge="#6d4c25", accent="#2c1d0c"),
+    "axial-cylinder": BodyStyle(fill="#dfd0aa", edge="#7a6842", accent="#3b2d18"),
+    "radial-electrolytic": BodyStyle(fill="#1d2b48", edge="#0a1020", accent="#dce4f0"),
+    "disc-ceramic": BodyStyle(fill="#d49552", edge="#784d1f", accent="#2c1d0c"),
     "box-film": BodyStyle(fill="#c2652f", edge="#6f3617", accent="#f0e3d2"),
-    "dip": BodyStyle(fill="#24262d", edge=_PLASTIC_EDGE, accent="#c3c8d2"),
-    "to92": BodyStyle(fill="#26282e", edge=_PLASTIC_EDGE, accent="#c3c8d2"),
-    "to220": BodyStyle(fill="#22242a", edge=_PLASTIC_EDGE, accent="#9aa3ad"),
-    "led-round": BodyStyle(fill="#d6392f", edge="#7d1f18", accent="#ffd9d5", lens=True),
+    "dip": BodyStyle(fill="#272a33", edge=_PLASTIC_EDGE, accent="#cfd6e2"),
+    "to92": BodyStyle(fill="#282b34", edge=_PLASTIC_EDGE, accent="#cfd6e2"),
+    "to220": BodyStyle(fill="#252830", edge=_PLASTIC_EDGE, accent="#a8b2be"),
+    "led-round": BodyStyle(fill="#dc3535", edge="#7a1919", accent="#ffe0dc", lens=True),
     "pin-header": BodyStyle(fill="#1c1e24", edge=_PLASTIC_EDGE, accent="#d8b45a"),
     # Drawn as the pin header until their own bodies are drawn.
     "pin-socket": BodyStyle(fill="#1c1e24", edge=_PLASTIC_EDGE, accent="#d8b45a"),
     "pin-header-ra": BodyStyle(fill="#1c1e24", edge=_PLASTIC_EDGE, accent="#d8b45a"),
     "pin-socket-ra": BodyStyle(fill="#1c1e24", edge=_PLASTIC_EDGE, accent="#d8b45a"),
-    "screw-terminal": BodyStyle(fill="#2f7d4f", edge="#164a2c", accent="#c8ccd2"),
-    "potentiometer": BodyStyle(fill="#2b4f8f", edge="#14264a", accent="#b9c0ca"),
-    "tactile-switch": BodyStyle(fill="#22242a", edge=_PLASTIC_EDGE, accent="#e6e2d6"),
+    "screw-terminal": BodyStyle(fill="#2c8252", edge="#144429", accent="#cfd4dc"),
+    "potentiometer": BodyStyle(fill="#2a5298", edge="#13274d", accent="#c2c9d4"),
+    "tactile-switch": BodyStyle(fill="#252830", edge=_PLASTIC_EDGE, accent="#d8dce3"),
     "crystal-hc49": BodyStyle(fill="#a8b0ba", edge="#5a626c", accent="#3a4048", metallic=True),
     "relay-box": BodyStyle(fill="#46566f", edge="#22303f", accent="#c8ccd2"),
     "generic-box": BodyStyle(fill="#6b7280", edge="#343a44", accent="#e6e8ec"),
@@ -120,7 +120,7 @@ BODY_STYLES: dict[BodyArchetype, BodyStyle] = {
     # Natural nylon, as JST and Molex mould them: the off-white every one of them is.
     "wire-to-board": BodyStyle(fill="#e9e4d4", edge=_PLASTIC_EDGE, accent="#d8b45a"),
     # The same green as the side-entry terminal: it is the same family, plugged in upright.
-    "screw-terminal-vertical": BodyStyle(fill="#2f7d4f", edge="#164a2c", accent="#c8ccd2"),
+    "screw-terminal-vertical": BodyStyle(fill="#2c8252", edge="#144429", accent="#cfd4dc"),
     # A module's own board: the blue solder mask most hobby modules are made in, with white
     # silkscreen -- the accent -- which is what its pin names are printed in.
     "module-board": BodyStyle(fill="#1f4f86", edge="#0e2b4d", accent="#eef2f7"),
@@ -132,7 +132,7 @@ BODY_STYLES: dict[BodyArchetype, BodyStyle] = {
     "smd-adapter": BodyStyle(fill="#1f4f86", edge="#0e2b4d", accent="#eef2f7"),
     # The same resistor stood on end, so the same beige -- and split by polarity below the
     # same way, because a standing diode is the same black diode.
-    "axial-upright": BodyStyle(fill="#d9c9a1", edge="#7d6c46", accent="#3b2d18"),
+    "axial-upright": BodyStyle(fill="#dfd0aa", edge="#7a6842", accent="#3b2d18"),
 }
 
 #: The archetypes that are a resistor or, polarised, a diode: one lying down, one standing.
@@ -254,7 +254,7 @@ MODEL_COLOURED_ARCHETYPES: frozenset[str] = frozenset({"generic-box", "relay-box
 #: ``red`` matches the default ``BODY_STYLES["led-round"]`` dome; every entry sets ``lens=True``
 #: so 2D and 3D render the translucent dome highlight consistently.
 LED_BODY_STYLES: dict[LedColour, BodyStyle] = {
-    "red": BodyStyle(fill="#d6392f", edge="#7d1f18", accent="#ffd9d5", lens=True),
+    "red": BodyStyle(fill="#dc3535", edge="#7a1919", accent="#ffe0dc", lens=True),
     "orange": BodyStyle(fill="#e86e1c", edge="#8a3c0c", accent="#ffe5cc", lens=True),
     "amber": BodyStyle(fill="#e5941a", edge="#8a540b", accent="#fff0cc", lens=True),
     "yellow": BodyStyle(fill="#e6c826", edge="#8a740e", accent="#fffad0", lens=True),
@@ -642,6 +642,22 @@ _BAND_COLOURS: tuple[str, ...] = (
 )
 _BAND_GOLD = "#c9a227"
 _BAND_SILVER = "#c6cad1"
+
+#: Hex colour to English band name, single-sourced beside the band palette itself.
+BAND_COLOUR_NAMES: dict[str, str] = {
+    _BAND_COLOURS[0]: "Black",
+    _BAND_COLOURS[1]: "Brown",
+    _BAND_COLOURS[2]: "Red",
+    _BAND_COLOURS[3]: "Orange",
+    _BAND_COLOURS[4]: "Yellow",
+    _BAND_COLOURS[5]: "Green",
+    _BAND_COLOURS[6]: "Blue",
+    _BAND_COLOURS[7]: "Violet",
+    _BAND_COLOURS[8]: "Grey",
+    _BAND_COLOURS[9]: "White",
+    _BAND_GOLD: "Gold",
+    _BAND_SILVER: "Silver",
+}
 
 #: `470`, `470R`, `4R7`, `10k`, `4k7`, `2.2k`, `1M`. The unit letter may stand in for the
 #: decimal point, which is the whole reason this is not a float() call. Anything with a

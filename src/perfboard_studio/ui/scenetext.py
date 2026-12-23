@@ -282,7 +282,7 @@ def _outlined_text(painter: QPainter, box: QRectF, text: str, font: QFont, colou
 
 #: How far the halo round outlined text reaches, in device pixels each side of a glyph's
 #: edge -- the stroke is centred on the edge, so half of it is outside the letter.
-OUTLINE_PX = 2.6
+OUTLINE_PX = 2.8
 
 
 def draw_outlined_label(
@@ -331,15 +331,16 @@ def draw_flag_label(
     edged in the net's own colour, so a name reads as a label on the wire and not as one
     more piece of floating text beside it."""
     font = label_font(pixel_size, bold, italic)
-    plate = _plate(_label_box(painter.transform().map(anchor), text, font, None), text, font, alignment)
+    box = _label_box(painter.transform().map(anchor), text, font, None)
+    plate = QFontMetricsF(font).boundingRect(box, int(alignment), text).adjusted(-3, -0.5, 3, 0.5)
     painter.save()
     painter.resetTransform()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     edge = QColor(colour)
-    edge.setAlpha(115)
-    painter.setPen(QPen(edge, 1.0))
+    edge.setAlpha(135)
+    painter.setPen(QPen(edge, 0.85))
     painter.setBrush(fill)
-    radius = QFontMetricsF(font).height() * 0.30
+    radius = QFontMetricsF(font).height() * 0.28
     painter.drawRoundedRect(plate, radius, radius)
     painter.restore()
     painter.setPen(QPen(colour))

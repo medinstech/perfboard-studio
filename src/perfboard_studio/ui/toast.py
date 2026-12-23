@@ -371,10 +371,12 @@ class ToastHost(QObject):
         parent: QWidget,
         *,
         bottom_clearance: Callable[[], int] | None = None,
+        right_inset: Callable[[], int] | None = None,
     ) -> None:
         super().__init__(parent)
         self._parent = parent
         self._bottom_clearance = bottom_clearance
+        self._right_inset = right_inset
         self._cards: list[ToastCard] = []
         parent.installEventFilter(self)
 
@@ -438,7 +440,7 @@ class ToastHost(QObject):
         active = [c for c in self._cards if not c.is_dismissing]
         if not active:
             return []
-        right_margin = 16
+        right_margin = 16 + (self._right_inset() if self._right_inset is not None else 0)
         gap = 6
         clearance = self._bottom_clearance() if self._bottom_clearance is not None else 16
         y_bottom = self._parent.height() - clearance

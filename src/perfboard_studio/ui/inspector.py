@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
     QColorDialog,
     QComboBox,
     QFormLayout,
+    QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -470,7 +471,15 @@ class _StepCard(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(theme.SPACE["md"])
+
+        status_card = QFrame()
+        status_card.setObjectName("stepStatusCard")
+        status_layout = QVBoxLayout(status_card)
+        status_layout.setContentsMargins(12, 10, 12, 12)
+        status_layout.setSpacing(theme.SPACE["sm"])
+
         self.step = _fact()
+        self.step.setObjectName("stepBadge")
         self.title = QLabel()
         self.title.setTextFormat(Qt.TextFormat.RichText)
         self.summary = _fact()
@@ -495,7 +504,7 @@ class _StepCard(QWidget):
         self._links.setContentsMargins(0, 0, 0, 0)
         self._links.setSpacing(0)
         self.next = QPushButton()
-        theme.variant(self.next, "primary")
+        self.next.setObjectName("stepCardNext")
         self.next.clicked.connect(lambda: inspector.hooks.next_step())
         # A quiet button rather than an underlined link: on a card, a link read as a note.
         self.board_settings = QPushButton(t("Board Settings…"))
@@ -503,25 +512,27 @@ class _StepCard(QWidget):
             t("The board's name, its size and type, and what a case asks of it.")
         )
         self.board_settings.clicked.connect(inspector.open_board_settings)
+        status_layout.addWidget(self.step, 0, Qt.AlignmentFlag.AlignLeft)
         for widget in (
-            self.step,
             self.title,
             self.summary,
             self.hint,
             self.wiring,
             self.notes_toggle,
             self.wiring_links,
+            self.next,
+            self.board_settings,
         ):
-            layout.addWidget(widget)
-        layout.addWidget(self.next, 0, Qt.AlignmentFlag.AlignLeft)
-        layout.addWidget(self.board_settings, 0, Qt.AlignmentFlag.AlignLeft)
+            status_layout.addWidget(widget)
+        layout.addWidget(status_card)
 
         # Quick repeatable layout/wiring actions and live preferences right in Properties,
         # so builders never have to hunt through menus to tweak style/shape and re-run.
         self._loading_prefs = False
-        self.controls_box = QWidget()
+        self.controls_box = QFrame()
+        self.controls_box.setObjectName("stepControlsCard")
         controls_layout = QVBoxLayout(self.controls_box)
-        controls_layout.setContentsMargins(0, theme.SPACE["sm"], 0, 0)
+        controls_layout.setContentsMargins(12, 10, 12, 12)
         controls_layout.setSpacing(theme.SPACE["sm"])
 
         self.controls_heading = QLabel(theme.heading(t("Layout and Wiring")))
@@ -582,9 +593,6 @@ class _StepCard(QWidget):
         self.both_faces_check.toggled.connect(self._on_both_faces_toggled)
         controls_layout.addWidget(self.both_faces_check)
 
-        tools_row = QHBoxLayout()
-        tools_row.setContentsMargins(0, 0, 0, 0)
-        tools_row.setSpacing(theme.SPACE["xs"])
         self.bom_btn = QPushButton(t("BOM and Wires…"))
         self.bom_btn.setToolTip(t("Open the interactive Bill of Materials and Wire Cut List."))
         self.bom_btn.clicked.connect(lambda: inspector.hooks.open_bom_summary())
@@ -593,10 +601,8 @@ class _StepCard(QWidget):
         self.settings_btn.clicked.connect(lambda: inspector.hooks.open_settings())
         for btn in (self.bom_btn, self.settings_btn):
             btn.setProperty("compact", True)
-            btn.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        tools_row.addWidget(self.bom_btn, 1)
-        tools_row.addWidget(self.settings_btn, 1)
-        controls_layout.addLayout(tools_row)
+            btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            controls_layout.addWidget(btn)
 
         self.controls_box.hide()
         layout.addWidget(self.controls_box)

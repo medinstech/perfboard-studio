@@ -583,7 +583,7 @@ class _StepConnector(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setFixedSize(16, 12)
+        self.setFixedSize(10, 12)
         self._progress: float = 0.0
         self._anim: QPropertyAnimation | None = None
 
@@ -666,7 +666,7 @@ class WorkflowBar(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 2, 0, 2)
-        layout.setSpacing(4)
+        layout.setSpacing(2)
         # The bar decides how much it says from the width it is GIVEN (``_fit``), so the
         # layout must not turn the width of its fullest wording into a minimum for the
         # whole window: with it, a 1100 px window could not be made.

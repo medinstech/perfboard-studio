@@ -253,6 +253,7 @@ from perfboard_studio.drc import (
     run_drc,
 )
 from perfboard_studio.erc import ErcFinding, run_erc
+from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.footprints import (
     MODULE_SEAT_SOCKETED_MM,
     MODULE_SEAT_SOLDERED_MM,
@@ -872,7 +873,7 @@ PALETTE_SUGGESTIONS: dict[str, tuple[str, ...]] = {
     "place": ("act_autoplace", "act_reroll"),
     "route": ("act_autoroute", "act_ratsnest"),
     "check": ("act_drc_panel",),
-    "build": ("act_show_guide", "act_guide", "act_pdf", "act_export_step"),
+    "build": ("act_show_guide", "act_guide", "act_pdf", "act_export_step", "act_export_firmware"),
 }
 
 #: Where the last project was made or opened, so the next dialog starts in the same place
@@ -3121,6 +3122,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         #: (``view3d.show_selection``).
         self._3d_owners: dict[Any, view3d.ActorOwner] = {}
         self._3d_tinted: dict[Any, Any] = {}
+        self._3d_dimmed: dict[Any, tuple[tuple[float, float, float], float, float]] = {}
+        self._3d_trace_marks: list[Any] = []
         #: The steps ticked off on a board that has no file yet, kept until it has one.
         self._unsaved_progress: set[str] = set()
         #: The document changed while the 3D panel was hidden, so it needs re-actoring
@@ -3481,7 +3484,24 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         ) and not _stored_bool(settings, whatsnew.MOVED_SHOWN_KEY, False)
         self.moved_card: whatsnew.MovedCard | None = None
         self._pointer: Spotlight | None = None
-        self.toasts = ToastHost(self, bottom_clearance=self._toast_bottom_clearance)
+        self.toasts = ToastHost(
+            self,
+            bottom_clearance=self._toast_bottom_clearance,
+            right_inset=self._toast_right_inset,
+        )
+        self.dock_properties.visibilityChanged.connect(
+            lambda _visible: self.toasts.reposition(animate=False)
+        )
+
+    def _toast_right_inset(self) -> int:
+        if (
+            hasattr(self, "dock_properties")
+            and self.dock_properties.isVisible()
+            and not self.dock_properties.isFloating()
+            and self.dockWidgetArea(self.dock_properties) == Qt.DockWidgetArea.RightDockWidgetArea
+        ):
+            return self.dock_properties.width() + 8
+        return 0
 
     def _toast_bottom_clearance(self) -> int:
         clearance = 16
@@ -3490,6 +3510,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             clearance += bar.height()
         if hasattr(self, "problems_bar") and self.problems_bar.isVisible():
             clearance += self.problems_bar.height()
+        if hasattr(self, "board_view_tools") and self.board_view_tools.isVisible():
+            top_in_win = self.board_view_tools.mapTo(self, QPoint(0, 0)).y()
+            clearance = max(clearance, self.height() - top_in_win + 8)
         return clearance
 
     def notify(
@@ -5520,6 +5543,16 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             )
         )
         act_spice_net.triggered.connect(self.on_export_spice_netlist)
+        act_firmware = self.act_export_firmware = export_menu.addAction(
+            t("Firm&ware and Pin Map…")
+        )
+        act_firmware.setToolTip(
+            t(
+                "Generate pin headers (pins.h), an Arduino hardware smoke test (.ino), and "
+                "a MicroPython pin module from the board's netlist."
+            )
+        )
+        act_firmware.triggered.connect(self.on_export_firmware)
         file_menu.addSeparator()
         act_quit = file_menu.addAction(t("&Quit"))
         # Ctrl+Q rather than StandardKey.Quit: on Windows that standard key resolves to no
@@ -7061,8 +7094,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 "pick one, then click a hole. Esc cancels."
             )
         )
+        self.label_place_hint.setObjectName("libraryPlaceHint")
         self.label_place_hint.setWordWrap(True)
-        theme.tone(self.label_place_hint, "secondary")
         layout.addWidget(self.label_place_hint)
 
         dock = QDockWidget(t("Library"), self)
@@ -7155,6 +7188,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                     "board: pick one, then click a hole. Esc cancels."
                 )
             )
+            self.label_place_hint.setProperty("armed", False)
+            theme.restyle(self.label_place_hint)
             self.view.viewport().unsetCursor()
             self.library_tree.clearSelection()
             self._refresh_mode_banner()
@@ -7170,6 +7205,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.label_place_hint.setText(
             f"{t('Click a hole to place')} <b>{ref}</b> ({described}). {t('Esc cancels.')}"
         )
+        self.label_place_hint.setProperty("armed", True)
+        theme.restyle(self.label_place_hint)
         self.view.viewport().setCursor(Qt.CursorShape.CrossCursor)
         self._refresh_mode_banner()
 
@@ -10103,7 +10140,12 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         # THE BENCH IN FRONT, THE LIST BEHIND IT (``ui/benchguide.py``): one step at a
         # time, large, with Back and "Done, next" -- the list above is its Overview.
         self._guide_overview_widget = panel
-        self._bench_widget = BenchView(self._bench_picture)
+        self._bench_widget = BenchView(
+            self._bench_picture,
+            picture_3d=self._bench_picture_3d,
+            mount_3d=self._mount_bench_3d,
+            part_icon=self._bench_part_icon,
+        )
         self._guide_pages_widget = QStackedWidget()
         back = QToolButton()
         back.setText(t("◀  Step by step"))
@@ -10117,6 +10159,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self._bench_widget.track_cuts_wanted.connect(lambda: self._show_guide_sheet("tracks"))
         self._bench_widget.export_wanted.connect(lambda: self.on_export_guide())
         self._bench_widget.save_wanted.connect(lambda: self.on_save())
+        self._bench_widget.firmware_wanted.connect(self.on_export_firmware)
+        self._bench_widget.open_on_board_wanted.connect(self._open_bench_step_on_board)
         self._guide_pages_widget.addWidget(self._bench_widget)
         self._guide_pages_widget.addWidget(panel)
         self._guide_pages_widget.setCurrentWidget(self._bench_widget)
@@ -10253,7 +10297,12 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         # Every step accounted for, or the panel and the slider are counting different
         # things and one of them is wrong.
         assert index == len(steps), f"{index} steps in phases, {len(steps)} in the flat list"
-        items = bench_items(guide, list(steps), self._cable_ends_here())
+        items = bench_items(
+            guide,
+            list(steps),
+            self._cable_ends_here(),
+            pin_nets=self._bench_pin_nets(),
+        )
         # A guide already on the bench is being REBUILT -- an edit made it stale -- and its
         # step is not news: shown on the board, it took the selection off the part just
         # turned over with Shift+M and Properties described the guide's part instead.
@@ -10262,6 +10311,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.bench.set_items(
             items, bench_phases(guide, items), done,
             len(guide.cut_list), len(guide.track_cuts),
+            has_mcu=bool(detect_mcus(self.bus.system_document, self.lookup)),
         )
         self.bench.blockSignals(quiet)
 
@@ -10455,10 +10505,58 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             return
         self._show_build_step(item.step_index, item.holes, item.key)
 
+    def _bench_pin_nets(self) -> dict[HoleCoord, tuple[str, str]]:
+        """Map each component pin hole to ``(net_name, other_connected_pins)``."""
+        doc = self.bus.document
+        hole_owners: dict[HoleCoord, list[str]] = {}
+        for comp in doc.components:
+            fp = self.lookup(comp.footprint_id)
+            if fp is None:
+                continue
+            for pin, hole in all_pin_holes(comp, fp):
+                hole_owners.setdefault(hole, []).append(f"{comp.ref}.{pin.number}")
+        hole_net: dict[HoleCoord, tuple[str, set[str]]] = {}
+        for net in doc.nets:
+            members: list[str] = []
+            net_holes: list[HoleCoord] = []
+            for pref in net.nodes:
+                members.append(f"{pref.component_ref}.{pref.pin}")
+            for comp in doc.components:
+                fp = self.lookup(comp.footprint_id)
+                if fp is None:
+                    continue
+                pin_set = {p.pin for p in net.nodes if p.component_ref == comp.ref}
+                if not pin_set:
+                    continue
+                for pin, hole in all_pin_holes(comp, fp):
+                    if str(pin.number) in pin_set:
+                        net_holes.append(hole)
+            member_set = set(members)
+            for hole in net_holes:
+                hole_net[hole] = (net.name, member_set)
+        result: dict[HoleCoord, tuple[str, str]] = {}
+        for hole, (net_name, member_set) in hole_net.items():
+            result[hole] = (net_name, ", ".join(sorted(member_set)))
+        for hole, owners in hole_owners.items():
+            if hole not in result:
+                result[hole] = ("", ", ".join(sorted(owners)))
+        return result
+
+    def _bench_part_icon(self, item: BenchItem) -> QIcon | None:
+        if item.component_id is None:
+            return None
+        comp = next((c for c in self.bus.document.components if c.id == item.component_id), None)
+        if comp is None:
+            return None
+        fp = self.lookup(comp.footprint_id)
+        if fp is None:
+            return None
+        return icons.part_icon(fp, item.value or comp.value)
+
     def _bench_picture(self, item: BenchItem, size: QSize, mini: QSize) -> tuple[QPixmap, QPixmap]:
         """The board AS IT STANDS at this step (``document_at_step``) -- a cut on the bare
-        board -- zoomed onto the step's holes, the part selected, seen from the side the
-        step is done on; and the whole board beside it (``benchguide.step_pictures``)."""
+        board -- zoomed onto the step's holes, cleanly focused without Qt's dashed blue
+        selection box, seen from the side the step is done on; and the whole board beside it."""
         document = self.bus.document
         guide = self.current_guide()
         if item.built:
@@ -10471,9 +10569,140 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                            show_pin_names=False)
         names: dict[HoleCoord, str] = {}
         if item.component_id is not None:
-            scene.select_components([item.component_id])
+            scene.set_bench_focus(component_id=item.component_id)
             names = pin_names(at, self.lookup, item.component_id)
+        elif item.conductor_id is not None:
+            scene.set_bench_focus(conductor_id=item.conductor_id)
         return step_pictures(scene, at.board, item, side, size, mini, self.devicePixelRatioF(), names)
+
+    def _mount_bench_3d(self, item: BenchItem, solder_side: bool) -> QWidget | None:
+        """Lazily mount one interactive, rotatable 3D widget inside the Build Guide stage.
+
+        Returns ``None`` in offscreen/headless environments so BenchView cleanly falls
+        back to the zoomed static 3D render without creating unstable GL contexts."""
+        if os.environ.get("QT_QPA_PLATFORM") == "offscreen":
+            return None
+        try:
+            from vtkmodules.qt.QVTKRenderWindowInteractor import QVTKRenderWindowInteractor
+
+            from . import view3d
+
+            if not view3d.offscreen_gl_available():
+                return None
+            document = self.bus.document
+            guide = self.current_guide()
+            at = (
+                document
+                if item.built
+                else document_at_step(
+                    document, guide, -1 if item.step_index is None else item.step_index
+                )
+            )
+            highlight = item.key if item.kind in ("part", "conductor") else None
+            widget: Any = getattr(self, "_bench_vtk_widget", None)
+            if widget is None:
+                from PySide6.QtCore import qVersion
+
+                widget = QVTKRenderWindowInteractor()  # type: ignore[no-untyped-call]
+                if not vtk_paints_on_screen(sys.platform, qVersion()):
+                    widget.setAttribute(Qt.WidgetAttribute.WA_PaintOnScreen, False)
+                style = view3d.trackball_style()
+                widget.GetRenderWindow().GetInteractor().SetInteractorStyle(style)
+                widget.Initialize()
+                widget.Start()
+                self._bench_vtk_widget = widget
+            rw = widget.GetRenderWindow()
+            prev_ren = getattr(self, "_bench_vtk_renderer", None)
+            if prev_ren is not None:
+                rw.RemoveRenderer(prev_ren)
+            owners: dict[Any, Any] = {}
+            ren, _stats = view3d.build_renderer(
+                at,
+                self.lookup,
+                flipped=solder_side,
+                highlight=highlight,
+                owners=owners,
+                background=self._3d_background_hex(),
+            )
+            if item.conductor_id is not None:
+                tinted: dict[Any, Any] = {}
+                dimmed: dict[Any, Any] = {}
+                view3d.show_selection(
+                    owners,
+                    {item.conductor_id},
+                    tinted,
+                    dim_other_conductors=True,
+                    dimmed=dimmed,
+                )
+                for actor in view3d.build_conductor_trace_marks(at, {item.conductor_id}):
+                    ren.AddActor(actor)
+            rw.AddRenderer(ren)
+            self._bench_vtk_renderer = ren
+
+            def _reset() -> None:
+                view3d.focus_camera_on_holes(ren, at, item.holes, flipped=solder_side)
+                rw.Render()
+
+            widget.reset_step_camera = _reset
+            _reset()
+            return widget  # type: ignore[no-any-return]
+        except Exception:
+            return None
+
+    def _bench_picture_3d(self, item: BenchItem, size: QSize, solder_side: bool) -> QPixmap | None:
+        """Render the current build step zoomed in 3D when offscreen OpenGL is available."""
+        import tempfile
+
+        from . import view3d
+
+        if not view3d.offscreen_gl_available():
+            return None
+        document = self.bus.document
+        guide = self.current_guide()
+        at = (
+            document
+            if item.built
+            else document_at_step(document, guide, -1 if item.step_index is None else item.step_index)
+        )
+        highlight = item.key if item.kind in ("part", "conductor") else None
+        tmp_path: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as fh:
+                tmp_path = Path(fh.name)
+            view3d.render_offscreen(
+                at,
+                self.lookup,
+                str(tmp_path),
+                width=max(320, size.width()),
+                height=max(220, size.height()),
+                flipped=solder_side,
+                highlight=highlight,
+                focus_holes=item.holes or None,
+                trace_conductor=item.conductor_id,
+            )
+            pm = QPixmap(str(tmp_path))
+            return pm if not pm.isNull() else None
+        except Exception:
+            return None
+        finally:
+            if tmp_path is not None:
+                tmp_path.unlink(missing_ok=True)
+
+    def _open_bench_step_on_board(self, index: int) -> None:
+        """Switch to the 2D Board tab focused on the current Build Guide step."""
+        if not 0 <= index < len(self.bench.items):
+            return
+        item = self.bench.items[index]
+        self._raise_view(self.dock_board)
+        if item.component_id is not None:
+            self.scene.select_components([item.component_id])
+        elif item.conductor_id is not None:
+            self.scene.select_conductors([item.conductor_id])
+        if item.holes:
+            target_side: BoardSide = "bottom" if item.solder_side else "top"
+            if target_side != self.side:
+                self._flip_board()
+            self.view.reveal_holes(list(item.holes), self.bus.document.board, self.side)
 
     def _show_guide_sheet(self, kind: str) -> None:
         """The wire cut list, or the tracks to cut, over the bench: what is wanted in a
@@ -12801,6 +13030,28 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self._place_selection_bar()
         components = self._selected_components()
         self._sync_schematic_highlight()
+        selected_cids = self.scene.selected_conductor_ids()
+        if len(selected_cids) == 1 and not components:
+            from .view2d import describe_conductor_trace
+
+            info = describe_conductor_trace(self.bus.document, self.lookup, selected_cids[0])
+            if info is not None:
+                net_name, start_label, end_label, length_mm = info
+                if net_name:
+                    self.statusBar().showMessage(
+                        t("Wire: {net} · {start} → {end} · {length:.0f} mm").format(
+                            net=net_name, start=start_label, end=end_label, length=length_mm
+                        ),
+                        6000,
+                    )
+                else:
+                    self.statusBar().showMessage(
+                        t("Wire: {start} → {end} · {length:.0f} mm").format(
+                            start=start_label, end=end_label, length=length_mm
+                        ),
+                        6000,
+                    )
+        self._show_selection_in_3d()
         if self._part_list_showing:
             self.part_list.show_selected(c.id for c in components)
         for action in self.selection_actions:
@@ -18251,6 +18502,36 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             )
             return
         self.statusBar().showMessage(t("Exported {path}").format(path=out), 8000)
+
+    def on_export_firmware(self) -> None:
+        """Open the Firmware & Pin Map dialog for any detected microcontroller."""
+        from .firmwaredialog import FirmwareDialog
+
+        def _select_net(name: str) -> None:
+            for net in self.bus.document.nets:
+                if net.name == name:
+                    self._select_net(net.id)
+                    return
+
+        def _select_refs(refs: tuple[str, ...]) -> None:
+            wanted = set(refs)
+            self.scene.clearSelection()
+            for item in self.scene.component_items.values():
+                if item.comp.ref in wanted:
+                    item.setSelected(True)
+
+        def _notify(msg: str) -> None:
+            self.notify(msg, kind="success")
+
+        dialog = FirmwareDialog(
+            self,
+            self.bus.system_document,
+            self.lookup,
+            on_select_net=_select_net,
+            on_select_refs=_select_refs,
+            on_status=_notify,
+        )
+        dialog.exec()
 
     def on_wheel_scrolls(self, scrolls: bool) -> None:
         """Make the wheel pan both canvases (Ctrl+wheel zooms), or zoom them."""

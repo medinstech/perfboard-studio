@@ -138,7 +138,7 @@ class Tokens:
 #: board's is the one kept, because the 2D render golden is drawn on it.
 DARK = Tokens(
     name="dark",
-    icon_tile="#3a4050",
+    icon_tile="#2b313e",
     bg_app="#14161b",
     bg_surface="#1b1e25",
     bg_raised="#242833",
@@ -271,10 +271,10 @@ CAPTION_PX = 11
 #: A paragraph that leads: the empty window's guidance.
 LEAD_PX = 13
 #: The build guide's two buttons at the bench (``ui/benchguide.py``).
-BENCH_PX = 20
+BENCH_PX = 14
 #: The bench's headline and which way round a part goes, read from across it.
-BENCH_TITLE_PX = 28
-BENCH_POLARITY_PX = 17
+BENCH_TITLE_PX = 22
+BENCH_POLARITY_PX = 15
 TITLE_PX = 18
 SEMIBOLD = 600
 
@@ -591,18 +591,18 @@ QMainWindow > QTabBar {{ background: transparent; qproperty-drawBase: 0; }}
 QMainWindow > QTabBar::tab {{
     background: transparent;
     color: {k.text_secondary};
-    border: none;
+    border: 1px solid transparent;
     border-radius: {RADIUS_MD}px;
     padding: {s["xs"] + 1}px {s["lg"]}px;
     margin: {s["sm"]}px {s["2xs"]}px {s["sm"]}px 0px;
 }}
-QMainWindow > QTabBar::tab:selected {{ background: {k.bg_pressed}; color: {k.text}; border: none; }}
+QMainWindow > QTabBar::tab:selected {{ background: {k.bg_raised}; color: {k.text}; border: 1px solid {k.border_strong}; font-weight: {SEMIBOLD}; }}
 QMainWindow > QTabBar::tab:hover:!selected {{ background: {k.bg_hover}; color: {k.text}; }}
 
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit, QTextEdit {{
     background: {k.bg_input};
     border: 1px solid {k.border_strong};
-    border-radius: {RADIUS_SM}px;
+    border-radius: {RADIUS_MD}px;
     padding: {s["xs"]}px {s["md"]}px;
     selection-background-color: {k.accent_subtle};
     selection-color: {k.text};
@@ -618,6 +618,8 @@ QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabl
 QComboBox QAbstractItemView {{
     background: {k.bg_raised};
     border: 1px solid {k.border_strong};
+    border-radius: {RADIUS_MD}px;
+    padding: {s["xs"]}px;
     selection-background-color: {k.accent_subtle};
     selection-color: {k.text};
 }}
@@ -829,7 +831,7 @@ QWidget#workflowBar QToolButton {{
     background: transparent;
     border: none;
     border-radius: 13px;
-    padding: 3px 8px;
+    padding: 3px 6px;
     color: {k.text_secondary};
 }}
 QWidget#workflowBar QToolButton:hover {{ background: {k.bg_hover}; }}
@@ -845,16 +847,16 @@ QPushButton[variant="primary"][problem="true"] {{
 QFrame[floating="true"] {{
     background: {k.bg_raised};
     border: 1px solid {k.border_strong};
-    border-radius: {RADIUS_LG}px;
+    border-radius: {RADIUS_CARD}px;
 }}
 QFrame[floating="true"] QToolButton {{
     background: transparent;
-    border: none;
-    border-radius: {RADIUS_SM}px;
-    padding: {s["xs"]}px;
+    border: 1px solid transparent;
+    border-radius: {RADIUS_MD}px;
+    padding: {s["sm"]}px;
 }}
 QFrame[floating="true"] QToolButton:hover {{ background: {k.bg_hover}; }}
-QFrame[floating="true"] QToolButton:checked {{ background: {k.accent_subtle}; color: {k.accent_text}; }}
+QFrame[floating="true"] QToolButton:checked {{ background: {k.accent_subtle}; color: {k.accent_text}; border: 1px solid {k.accent}; }}
 QFrame[floating="true"] QFrame[separator="true"] {{
     background: {k.border_strong};
     border: none;
@@ -914,7 +916,70 @@ QLabel#problemsBadge[tone="danger"], QLabel#problemsBadge[tone="warning"] {{
 }}
 QLabel#problemsBadge[tone="danger"] {{ background: {k.danger}; color: {k.text_on_status}; }}
 QLabel#problemsBadge[tone="warning"] {{ background: {k.warning}; color: {k.text_on_status}; }}
+QFrame#fwProgBanner[status="ok"] {{
+    background: {k.success_subtle};
+    border: 1px solid {k.success};
+    border-radius: {RADIUS_MD}px;
+}}
+QFrame#fwProgBanner[status="warn"] {{
+    background: {k.warning_subtle};
+    border: 1px solid {k.warning};
+    border-radius: {RADIUS_MD}px;
+}}
+QFrame#fwProgBanner QLabel {{
+    background: transparent;
+    color: {k.text};
+}}
+QPlainTextEdit#fwCodeView {{
+    background: {k.bg_input};
+    border: 1px solid {k.border};
+    border-radius: {RADIUS_MD}px;
+    padding: {s["sm"]}px;
+}}
 QWidget#propertiesPanel {{ background: {k.bg_surface}; }}
+QFrame#stepStatusCard, QFrame#stepControlsCard {{
+    background: {k.bg_subtle};
+    border: 1px solid {k.border};
+    border-radius: {RADIUS_LG}px;
+}}
+QFrame#stepStatusCard QLabel, QFrame#stepControlsCard QLabel {{
+    background: transparent;
+}}
+QLabel#stepBadge {{
+    background: {k.accent_subtle};
+    color: {k.accent_text};
+    border-radius: 9px;
+    padding: 2px {s["md"]}px;
+    font-size: {CAPTION_PX}px;
+    font-weight: {SEMIBOLD};
+}}
+QPushButton#stepCardNext {{
+    background: {k.accent_subtle};
+    color: {k.accent_text};
+    border: 1px solid {k.accent};
+    font-weight: {SEMIBOLD};
+}}
+QPushButton#stepCardNext:hover {{
+    background: {k.accent};
+    color: {k.text_on_accent};
+}}
+QPushButton#stepCardNext:pressed {{
+    background: {k.accent_pressed};
+    color: {k.text_on_accent};
+}}
+QLabel#libraryPlaceHint {{
+    background: {k.bg_subtle};
+    color: {k.text_tertiary};
+    border: 1px solid {k.border};
+    border-radius: {RADIUS_MD}px;
+    padding: {s["xs"] + 1}px {s["md"]}px;
+    font-size: {CAPTION_PX}px;
+}}
+QLabel#libraryPlaceHint[armed="true"] {{
+    background: {k.accent_subtle};
+    color: {k.text};
+    border-color: {k.accent};
+}}
 /* The panel's title, the first thing on its card. */
 QLabel[role="caption"] {{
     color: {k.text};
@@ -977,6 +1042,15 @@ QLabel#modeBanner {{
     border: 1px solid {k.accent};
     border-radius: {RADIUS_MD}px;
     padding: {s["sm"]}px {s["lg"]}px;
+}}
+QLabel#wireTracePill {{
+    background: {k.bg_raised};
+    color: {k.text};
+    border: 1px solid {k.border_strong};
+    border-radius: {RADIUS_CARD}px;
+    padding: {s["xs"]}px {s["lg"]}px;
+    font-size: 12px;
+    font-weight: {SEMIBOLD};
 }}
 QLabel#emptyHint {{
     background: {k.bg_raised};
@@ -1199,63 +1273,156 @@ QFrame#cameraPresetGroup QToolButton:hover {{
     background: {k.bg_hover};
 }}
 
-/* The build guide's bench (ui/benchguide.py): three cards on the window's gutter -- the
-   steps, the board, the instruction -- read from across a bench, so the headline is large
-   and which way round a part goes is a box of the warning's colour. */
+/* The build guide's bench (ui/benchguide.py): native calm workspace aligned with Settings. */
 QWidget#bench {{ background: {k.bg_app}; }}
 QFrame#benchRail, QFrame#benchStage, QFrame#benchPane {{
     background: {k.bg_surface};
     border: 1px solid {k.border};
     border-radius: {RADIUS_CARD}px;
 }}
-QLabel#benchRailTitle {{ font-size: {TITLE_PX}px; font-weight: {SEMIBOLD}; }}
+QLabel#benchRailTitle {{ font-size: 15px; font-weight: {SEMIBOLD}; }}
+QLineEdit#benchFilter {{
+    background: {k.bg_subtle};
+    border: 1px solid {k.border};
+    border-radius: {RADIUS_MD}px;
+    padding: 4px 8px;
+    font-size: 12px;
+}}
+QLineEdit#benchFilter:focus {{ border-color: {k.accent}; }}
+QToolButton#benchRemaining, QToolButton#benchViewToggle {{
+    background: transparent;
+    border: 1px solid {k.border};
+    border-radius: {RADIUS_MD}px;
+    padding: 3px 8px;
+    font-size: 11px;
+    color: {k.text_secondary};
+}}
+QToolButton#benchRemaining:hover, QToolButton#benchViewToggle:hover {{
+    background: {k.bg_hover};
+    color: {k.text};
+}}
+QToolButton#benchRemaining:checked, QToolButton#benchViewToggle:checked {{
+    background: {k.accent_subtle};
+    border-color: {k.accent};
+    color: {k.accent_text};
+    font-weight: {SEMIBOLD};
+}}
 QListWidget#benchSteps {{ background: transparent; border: none; outline: none; }}
 QListWidget#benchSteps::item {{ padding: {s["xs"]}px {s["md"]}px; border-radius: {RADIUS_MD}px; }}
 QListWidget#benchSteps::item:selected {{ background: {k.accent_subtle}; color: {k.text}; }}
-QLabel#benchEyebrow {{ color: {k.accent_text}; font-weight: {SEMIBOLD}; }}
-QLabel#benchTitle {{ font-size: {BENCH_TITLE_PX}px; font-weight: {SEMIBOLD}; }}
-QLabel#benchSubline {{ color: {k.text_secondary}; }}
-QFrame#benchPolarity {{
-    background: {k.warning_subtle};
-    border: 1px solid {k.warning};
-    border-radius: {RADIUS_CARD}px;
+QLabel#benchMinimap {{
+    background: {k.bg_surface};
+    border: 1px solid {k.border_strong};
+    border-radius: {RADIUS_LG}px;
+    padding: 3px;
 }}
-QLabel#benchPolarityIcon {{ color: {k.warning}; font-size: 22px; font-weight: 700; }}
-QLabel#benchPolarityCaption {{ color: {k.warning}; font-size: 11px; font-weight: 700; }}
-QLabel#benchPolarityText {{ color: {k.text}; font-size: {BENCH_POLARITY_PX}px; font-weight: {SEMIBOLD}; }}
-QLabel#benchGate {{
-    background: {k.danger_subtle};
-    border: 1px solid {k.danger};
-    border-radius: {RADIUS_CARD}px;
-    color: {k.text};
-    font-weight: {SEMIBOLD};
-    padding: {s["md"]}px {s["lg"]}px;
-}}
-QLabel#benchCaption {{ color: {k.text_tertiary}; font-size: 11px; font-weight: 700; }}
-QLabel#benchSaid, QLabel#benchHow {{ font-size: 15px; }}
-QLabel#benchExpected {{ color: {k.text_secondary}; font-size: 14px; }}
-QLabel#benchNumber {{
+QLabel#benchEyebrow {{ color: {k.accent_text}; font-size: 12px; font-weight: {SEMIBOLD}; }}
+QLabel#benchPhaseBadge {{
     background: {k.accent_subtle};
     color: {k.accent_text};
-    border-radius: 12px;
-    font-size: 12px;
-    font-weight: 700;
+    border: 1px solid {k.border};
+    border-radius: {RADIUS_MD}px;
+    padding: 1px 7px;
+    font-size: 11px;
+    font-weight: {SEMIBOLD};
 }}
-QLabel#benchNotes, QLabel#benchProbe {{ color: {k.text_secondary}; }}
-QFrame#benchCheck {{
+QLabel#benchTitle {{ font-size: {BENCH_TITLE_PX}px; font-weight: {SEMIBOLD}; }}
+QLabel#benchSubline {{ color: {k.text_secondary}; font-size: 12px; }}
+QFrame#benchVisualCard {{
     background: {k.bg_subtle};
     border: 1px solid {k.border};
     border-radius: {RADIUS_LG}px;
 }}
-QFrame#benchCheck[blocking="true"] {{ border-left: 3px solid {k.danger}; }}
+QLabel#benchElectrical {{
+    background: {k.bg_subtle};
+    color: {k.text_secondary};
+    border: 1px solid {k.border};
+    border-radius: {RADIUS_MD}px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-weight: {SEMIBOLD};
+}}
+QFrame#benchConnections {{
+    background: {k.bg_subtle};
+    border: 1px solid {k.border};
+    border-radius: {RADIUS_LG}px;
+}}
+QLabel#benchConnHead {{
+    color: {k.text_tertiary};
+    font-size: 10px;
+    font-weight: {SEMIBOLD};
+}}
+QLabel#benchConnCell {{
+    color: {k.text};
+    font-size: 11px;
+}}
+QLabel#benchConnNet {{
+    color: {k.accent_text};
+    font-size: 11px;
+    font-weight: {SEMIBOLD};
+}}
+QFrame#benchUpNext {{
+    background: {k.bg_subtle};
+    border: 1px solid {k.border};
+    border-radius: {RADIUS_MD}px;
+}}
+QLabel#benchUpNextLabel {{
+    color: {k.text_tertiary};
+    font-size: 11px;
+    font-weight: {SEMIBOLD};
+}}
+QLabel#benchUpNextText {{
+    color: {k.text_secondary};
+    font-size: 11px;
+}}
+QFrame#benchPolarity {{
+    background: {k.warning_subtle};
+    border: 1px solid {k.warning};
+    border-radius: {RADIUS_LG}px;
+}}
+QLabel#benchPolarityIcon {{ color: {k.warning}; font-size: 18px; font-weight: 700; }}
+QLabel#benchPolarityCaption {{ color: {k.warning}; font-size: 11px; font-weight: {SEMIBOLD}; }}
+QLabel#benchPolarityText {{ color: {k.text}; font-size: {BENCH_POLARITY_PX}px; font-weight: {SEMIBOLD}; }}
+QLabel#benchGate {{
+    background: {k.danger_subtle};
+    border: 1px solid {k.danger};
+    border-radius: {RADIUS_LG}px;
+    color: {k.text};
+    font-weight: {SEMIBOLD};
+    padding: {s["sm"]}px {s["md"]}px;
+}}
+QLabel#benchCaption {{ color: {k.text_tertiary}; font-size: 11px; font-weight: {SEMIBOLD}; }}
+QLabel#benchSaid, QLabel#benchHow {{ font-size: 13px; }}
+QLabel#benchExpected {{ color: {k.text_secondary}; font-size: 13px; }}
+QLabel#benchNumber {{
+    background: {k.accent_subtle};
+    color: {k.accent_text};
+    border-radius: 11px;
+    font-size: 11px;
+    font-weight: 700;
+}}
+QLabel#benchNotes, QLabel#benchProbe {{ color: {k.text_secondary}; font-size: 12px; }}
+QFrame#benchCheck {{
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid {k.border};
+    border-radius: 0px;
+}}
+QFrame#benchCheck[blocking="true"] {{ border-left: 3px solid {k.danger}; padding-left: 4px; }}
 QLabel#benchSide {{
     color: {k.text_secondary};
     background: {k.bg_subtle};
-    border-radius: 9px;
-    padding: 2px {s["lg"]}px;
+    border: 1px solid {k.border};
+    border-radius: {RADIUS_MD}px;
+    padding: 2px {s["md"]}px;
+    font-size: 12px;
     font-weight: {SEMIBOLD};
 }}
-QLabel#benchSide[flipped="true"] {{ color: {k.warning}; background: {k.warning_subtle}; }}
+QLabel#benchSide[flipped="true"] {{
+    color: {k.warning};
+    background: {k.warning_subtle};
+    border-color: {k.warning};
+}}
 QLabel#benchHint {{ color: {k.text_tertiary}; font-size: 11px; }}
 """
 

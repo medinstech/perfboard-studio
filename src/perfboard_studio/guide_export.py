@@ -36,6 +36,7 @@ import csv
 import io
 import json
 import math
+import re
 from collections.abc import Mapping
 from dataclasses import fields, is_dataclass
 from html import escape
@@ -314,23 +315,22 @@ _STYLE = """
   --warn: #f0b34a; --error: #ef6b6b; --trace: #d8a44a;
 }
 .toolbar {
-  position: sticky; top: 0; z-index: 20;
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-  padding: .6rem .75rem; margin: 1rem 0 1.2rem;
-  display: flex; flex-direction: column; gap: .5rem;
+  padding: .75rem; margin: 1rem 0 1.2rem;
+  display: flex; flex-direction: column; gap: .6rem;
 }
 .toolbar-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .filter-input {
-  flex: 1; min-width: 12rem; font: inherit; color: var(--text);
+  flex: 1; min-width: 10rem; font: inherit; font-size: .9rem; color: var(--text);
   background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
-  padding: .3rem .65rem;
+  padding: .35rem .65rem;
 }
 .toolbar button.active { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .phases-nav { display: flex; flex-wrap: wrap; gap: .35rem; }
 .phase-chip {
   font-size: .8rem; text-decoration: none; color: var(--text);
   background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px;
-  padding: .15rem .55rem; white-space: nowrap;
+  padding: .2rem .6rem; white-space: nowrap;
 }
 .phase-chip:hover { border-color: var(--accent); color: var(--accent); }
 .phase-chip.done { opacity: .5; border-color: var(--ok); }
@@ -340,36 +340,58 @@ _STYLE = """
 * { box-sizing: border-box; }
 body {
   margin: 0; background: var(--bg); color: var(--text);
-  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
-main { max-width: 54rem; margin: 0 auto; padding: 1.5rem 1rem 6rem; }
+main { max-width: 78rem; margin: 0 auto; padding: 1.5rem 1.25rem 6rem; }
+.layout { display: block; }
+.sidebar h1 { font-size: 1.45rem; margin: 0 0 .3rem; line-height: 1.25; }
+.sidebar .sub { font-size: .88rem; margin: 0 0 .75rem; }
+@media (min-width: 960px) {
+  .layout {
+    display: grid; grid-template-columns: 19rem minmax(0, 1fr);
+    gap: 2rem; align-items: start;
+  }
+  .sidebar { position: sticky; top: 1rem; max-height: calc(100vh - 5rem); overflow-y: auto; }
+  .phases-nav { flex-direction: column; align-items: stretch; }
+  .phase-chip { display: flex; justify-content: space-between; border-radius: 8px; }
+  .content > .phase:first-child { margin-top: 0; border-top: none; padding-top: 0; }
+}
 h1 { font-size: 1.6rem; margin: 0 0 .25rem; }
-h2 { font-size: 1.2rem; margin: 2.5rem 0 .25rem; }
-h3 { font-size: 1rem; margin: 1.5rem 0 .5rem; color: var(--dim);
+h2 { font-size: 1.2rem; margin: 2.2rem 0 .25rem; }
+h3 { font-size: .88rem; margin: 1.4rem 0 .45rem; color: var(--dim);
      text-transform: uppercase; letter-spacing: .06em; }
 p  { margin: .4rem 0; }
 a  { color: var(--accent); }
 .sub { color: var(--dim); }
-.phase { border-top: 2px solid var(--line); padding-top: .5rem; margin-top: 2rem; }
+.phase { border-top: 1px solid var(--line); padding-top: .6rem; margin-top: 2rem; }
 .phase-num { color: var(--accent); font-variant-numeric: tabular-nums; }
 .step, .check {
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-  padding: .7rem .9rem; margin: .5rem 0; display: flex; gap: .75rem; align-items: start;
+  padding: .75rem .95rem; margin: .55rem 0; display: flex; gap: .75rem; align-items: start;
+  transition: border-color .15s ease;
 }
+.step:hover, .check:hover { border-color: var(--accent); }
 .step.done, .check.done { opacity: .45; }
 .step.done .title { text-decoration: line-through; }
-input[type=checkbox] { width: 1.25rem; height: 1.25rem; margin-top: .2rem; flex: none; }
+input[type=checkbox] { width: 1.2rem; height: 1.2rem; margin-top: .2rem; flex: none; accent-color: var(--ok); }
 .body { flex: 1; min-width: 0; }
-.title { font-weight: 600; }
-.meta { color: var(--dim); font-size: .875rem; }
-.note { font-size: .9rem; margin-top: .35rem; }
+.title { font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.meta { color: var(--dim); font-size: .86rem; margin-top: .15rem; }
+.note { font-size: .89rem; margin-top: .35rem; }
+.resistor-svg { display: block; margin: .45rem 0 .15rem; }
+.wire-dot {
+  display: inline-block; width: .72rem; height: .72rem; border-radius: 999px;
+  border: 1px solid rgba(128,128,128,.55); vertical-align: middle; flex: none;
+}
+.route-arrow { color: var(--dim); font-weight: 400; }
 .shot { display: block; width: 100%; max-width: 30rem; margin: .6rem 0 .1rem;
         border: 1px solid var(--line); border-radius: 8px; background: #14161b; }
-.hole { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        background: var(--panel-2); border-radius: 4px; padding: 0 .3rem; }
+.hole { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85em;
+        background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px;
+        padding: .02rem .35rem; }
 .tag { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em;
-       border: 1px solid var(--line); border-radius: 999px; padding: .1rem .5rem;
-       color: var(--dim); white-space: nowrap; }
+       border: 1px solid var(--line); border-radius: 999px; padding: .12rem .55rem;
+       color: var(--dim); white-space: nowrap; background: var(--panel-2); }
 .polarity { color: var(--warn); font-weight: 600; }
 .risk { color: var(--error); }
 .check { border-left: 3px solid var(--ok); }
@@ -404,6 +426,8 @@ button { font: inherit; color: var(--text); background: var(--panel-2);
     --warn: #6b4300; --error: #8c1616; --trace: #6b4b00;
   }
   .progress, .toolbar, .empty-filter, input[type=checkbox] { display: none; }
+  .layout { display: block; }
+  .sidebar { position: static; max-height: none; overflow: visible; }
   body { background: #fff; color: #000; }
   .step, .check { break-inside: avoid; }
   .shot { break-inside: avoid; max-width: 20rem; }
@@ -570,7 +594,7 @@ def guide_to_html(guide: Guide, step_images: Mapping[str, bytes] | None = None) 
         + say("{name} — build guide", name=escape(guide.document_name))
         + "</title>",
         f"<style>{_STYLE}</style></head>",
-        f'<body data-doc="{escape(guide.document_name)}"><main>',
+        f'<body data-doc="{escape(guide.document_name)}"><main><div class="layout"><aside class="sidebar">',
         f"<h1>{escape(guide.document_name)}</h1>",
         # Spelled the way the sheet below it spells them: "32 × 22" with spaces, and the
         # material as the guide's own prose writes it (FR-4, not the enum's FR4). The
@@ -652,6 +676,7 @@ def guide_to_html(guide: Guide, step_images: Mapping[str, bytes] | None = None) 
         '</div>'
         f'<nav class="phases-nav">{"".join(phase_chips)}</nav>'
         '</div>'
+        '</aside><div class="content">'
         f'<p class="empty-filter is-hidden">{escape(say("No matching steps."))}</p>'
     )
 
@@ -701,7 +726,7 @@ def guide_to_html(guide: Guide, step_images: Mapping[str, bytes] | None = None) 
     # a translation of them may hold no quote or backslash (tests/test_phrasebook.py).
     script = _SCRIPT.replace("__OF__", say(" of ")).replace("__DONE__", say(" done"))
     parts.append(
-        '</main><div class="progress"><span class="count"></span>'
+        '</div></div></main><div class="progress"><span class="count"></span>'
         '<span class="bar"><i></i></span>'
         '<button class="reset" type="button">'
         + say("Reset progress")
@@ -866,6 +891,68 @@ def _html_step_image(step: GuideStep, images: Mapping[str, bytes]) -> str:
     )
 
 
+#: Pure stdlib resistor colour-band preview for axial parts in the HTML guide
+#: (no ui imports allowed in this module).
+_RES_BAND_COLOURS: tuple[str, ...] = (
+    "#141519", "#6b4423", "#c62f2a", "#e2701f", "#efc430",
+    "#3c8f45", "#2062c4", "#7a3fa3", "#8f959d", "#f2f4f8",
+)
+_RES_GOLD = "#c9a227"
+_RES_SILVER = "#c6cad1"
+_RES_RE = re.compile(r"^(\d+)(?:[.,](\d+))?\s*([RKMG])?\s*(\d*)$", re.IGNORECASE)
+_RES_DECADE: dict[str, float] = {"R": 1.0, "K": 1e3, "M": 1e6, "G": 1e9}
+
+
+def _resistor_svg(step: PartStep) -> str:
+    """Compact inline SVG showing the four colour bands of an axial resistor."""
+    if step.archetype not in ("axial-cylinder", "axial-upright") or step.polarity:
+        return ""
+    text = step.value.strip().rstrip("ΩΩ")
+    for suffix in ("ohms", "ohm"):
+        if text.lower().endswith(suffix):
+            text = text[: -len(suffix)].strip()
+    match = _RES_RE.match(text)
+    if match is None:
+        return ""
+    whole, decimal, unit, trailing = match.groups()
+    if (decimal and trailing) or (trailing and not unit):
+        return ""
+    ohms = float(f"{whole}.{decimal or trailing or '0'}") * (_RES_DECADE[unit.upper()] if unit else 1.0)
+    if ohms <= 0 or not math.isfinite(ohms):
+        return ""
+    exp = math.floor(math.log10(ohms)) - 1
+    mant = round(ohms / (10.0**exp))
+    if mant >= 100:
+        mant //= 10
+        exp += 1
+    if exp == -1:
+        mult = _RES_GOLD
+    elif exp == -2:
+        mult = _RES_SILVER
+    elif 0 <= exp < len(_RES_BAND_COLOURS):
+        mult = _RES_BAND_COLOURS[exp]
+    else:
+        return ""
+    tens, units = divmod(mant, 10)
+    bands = (_RES_BAND_COLOURS[tens], _RES_BAND_COLOURS[units], mult, _RES_GOLD)
+    xs = (34, 46, 58, 76)
+    rects = "".join(
+        f'<rect x="{x}" y="3" width="6" height="14" fill="{c}"/>'
+        for x, c in zip(xs, bands, strict=True)
+    )
+    return (
+        '<svg class="resistor-svg" width="110" height="20" viewBox="0 0 110 20" '
+        'role="img" aria-label="resistor bands">'
+        '<line x1="2" y1="10" x2="108" y2="10" stroke="#9aa3b2" stroke-width="2.2" '
+        'stroke-linecap="round"/>'
+        '<rect x="24" y="3" width="62" height="14" rx="5" fill="#d9c39a" '
+        'stroke="#7a6443" stroke-width="1"/>'
+        f"{rects}"
+        '<rect x="26" y="4.5" width="58" height="3.2" rx="1.6" fill="#fff" opacity=".28"/>'
+        "</svg>"
+    )
+
+
 def _html_part_step(
     step: PartStep, dom_id: str, picture: str = "", say: Phrasebook | None = None, *, board: Board | None
 ) -> str:
@@ -882,6 +969,9 @@ def _html_part_step(
         f'<div class="title">{escape(step.title)}</div>',
         '<div class="meta">' + meta + (f" · {step.rotation}°" if step.rotation else "") + "</div>",
     ]
+    res_svg = _resistor_svg(step)
+    if res_svg:
+        bits.append(res_svg)
     if step.bend_template_mm:
         bits.append(
             '<div class="note">'
@@ -917,11 +1007,16 @@ def _html_conductor_step(
     template: WireTemplate | None = None, *, board: Board | None,
 ) -> str:
     say = say or phrasebook("en")
+    swatch = ""
+    if step.cut is not None:
+        ink = WIRE_INK.get(step.cut.colour, WIRE_INK["grey"])
+        swatch = f'<span class="wire-dot" style="background:{ink}"></span>'
     bits = [
-        f'<div class="title">{escape(step.net_name)}: '
-        f"{_hole(step.path[0], board=board)} → {_hole(step.path[-1], board=board)}</div>"
+        f'<div class="title">{swatch}{escape(step.net_name)}: '
+        f'{_hole(step.path[0], board=board)} <span class="route-arrow">→</span> '
+        f'{_hole(step.path[-1], board=board)}</div>'
         if step.path
-        else f'<div class="title">{escape(step.title)}</div>',
+        else f'<div class="title">{swatch}{escape(step.title)}</div>',
         f'<div class="meta">{escape(_conductor_word(step, say))} · '
         f"{step.length_mm:.1f} mm"
         + (" · " + say("{pads} pads", pads=step.pads) if step.pads > 2 else "")
