@@ -20,6 +20,14 @@ closed without a bump.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Atomic `.perf` saves (#24).** Window Save, file autosave, Save Project, and MCP
+  `save_document` now write through `ui/atomicfile.write_text_atomic` (hidden temporary
+  file + `fsync` + `os.replace`, with in-place fallback when a rename is refused), so a
+  crash or full disk keeps the previous saved file intact; file autosave also re-arms
+  the Qt file watcher after replacing the file.
+
 ## [0.31.0] - 2026-12-21
 
 ### Added
