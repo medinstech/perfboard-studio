@@ -8086,7 +8086,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if self._part_list_stale:
             self._refresh_part_list()
         if self._bom_dialog is not None and self._bom_dialog.isVisible():
-            self._bom_dialog.refresh(self.bus.document)
+            self._bom_dialog.refresh(self.bus.document, self.bus.system_document)
         else:
             # The document did not change while it was behind Nets, but the selection may
             # have: it is marked only while the list is showing.
@@ -12957,7 +12957,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self._refresh_nets_panel(self._last_ratsnest)
         self._refresh_part_list()
         if self._bom_dialog is not None and self._bom_dialog.isVisible():
-            self._bom_dialog.refresh(self.bus.document)
+            self._bom_dialog.refresh(self.bus.document, self.bus.system_document)
         if self._simulation_window is not None and self._simulation_window.isVisible():
             self._simulation_window.refresh(self.bus.system_document, self.bus.document)
         if self._history_dialog is not None and self._history_dialog.isVisible():
@@ -14224,7 +14224,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 on_status=lambda message: self.statusBar().showMessage(message, 5000),
                 on_select_net=self._select_net,
             )
-        self._bom_dialog.refresh(self.bus.document)
+        self._bom_dialog.refresh(self.bus.document, self.bus.system_document)
         self._bom_dialog.open_tab(tab)
         self._bom_dialog.show()
         self._bom_dialog.raise_()
