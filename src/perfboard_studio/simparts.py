@@ -1836,7 +1836,7 @@ _SERVO_NAMES = re.compile(r"((TOWERPRO|HOBBY|MICRO|MINI)?(SERVO|SG90|MG9\d{1,2})
 def plugged_in(part: PartView) -> PartModel | Unmodelled | None:
     """What is on the end of a plug or of loose wires, where the part's value names it and
     nothing else; None for any other. "MOTOR 12V" on a terminal is a motor's supply and stays
-    a plug, and a value that only mentions a motor is one nobody has told us enough about."""
+    a plug, and so does one that only mentions a motor: see ``names_a_load``."""
     if len(part.pins) == 2 and (
         part.symbol == "motor"
         or (part.symbol is None and _MOTOR_NAMES.fullmatch(part.text))
@@ -1844,11 +1844,13 @@ def plugged_in(part: PartView) -> PartModel | Unmodelled | None:
         return _motor(part)
     if part.symbol is None and len(part.pins) == 3 and _SERVO_NAMES.fullmatch(part.text):
         return _servo(part)
-    load = re.search(r"MOTOR|SERVO|PUMP", part.text)
-    feeds = re.search(r"PWR|POWER|SUPPLY|PSU|BAT|\d+V", part.text)
-    if part.symbol is None and load and not feeds:
-        return Unmodelled("plugged-in")
     return None
+
+
+def names_a_load(value: str) -> bool:
+    """Whether a plug's value speaks of something that turns. "Motor board" may be what feeds
+    the board or what the board drives; it is the wiring that says which."""
+    return re.search(r"MOTOR|SERVO|PUMP", value.upper()) is not None
 
 
 def _half_bridges(part: PartView) -> PartModel | Unmodelled:

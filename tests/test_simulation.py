@@ -879,20 +879,20 @@ def test_a_motor_can_be_driven_with_pwm(switch: str, diode: bool, hz: float) -> 
 @pytest.mark.parametrize(
     ("value", "package", "kind"),
     [("DC motor", "wire-2", "motor"), ("MOTOR", "hdr-1x2", "motor"),
-     ("FA-130RA", "wire-2", "motor"), ("MOTOR 12V", "hdr-1x2", None),
-     ("MOTOR PWR", "wire-2", None), ("SERVO", "hdr-1x3", "servo"),
-     ("SG90", "hdr-1x3", "servo"), ("SERVO SUPPLY", "hdr-1x3", None),
+     ("FA-130RA", "wire-2", "motor"), ("MOTOR 12V", "hdr-1x2", "left out"),
+     ("MOTOR PWR", "wire-2", "left out"), ("SERVO", "hdr-1x3", "servo"),
+     ("SG90", "hdr-1x3", "servo"), ("SERVO SUPPLY", "hdr-1x3", "left out"),
      ("DC motor 6V", "wire-2", "motor"), ("TT motor", "wire-2", "motor"),
      ("N20 motor", "wire-2", "motor"), ("MG996R", "hdr-1x3", "servo"),
      ("SG90 servo", "hdr-1x3", "servo"), ("Tower Pro SG90", "hdr-1x3", "servo"),
-     ("Pump", "wire-2", "left out"), ("Motor of the lid", "wire-2", "left out"),
+     ("Pump", "wire-2", "left out"), ("Pump 6V", "wire-2", "left out"), ("Motor of the lid", "wire-2", "left out"),
      ("Motor driver", "hdr-1x4", "left out"),
      ("MOTOR R", R, "resistor"), ("100uF MOTOR", CAN, "capacitor")],
 )
 def test_only_a_plug_that_is_named_a_motor_is_one(
     value: str, package: str, kind: str | None
 ) -> None:
-    """A supply terminal called "MOTOR 12V" was a motor across its own supply."""
+    """What only mentions one, and does not feed the board either, is said to be left out."""
     pins = {pin.number: "" for pin in LOOKUP(package).pins}  # type: ignore[union-attr]
     named = dict(zip(pins, ("PWM", "+", "-"), strict=True)) if len(pins) == 3 else {}
     plug = replace(part("X1", value, package), pin_names=tuple(named.items()))
@@ -904,6 +904,17 @@ def test_only_a_plug_that_is_named_a_motor_is_one(
         return
     # A resistor of "MOTOR R" ohms has no model at all.
     assert (model.kind if model else None) == (None if kind == "resistor" else kind)
+
+
+@pytest.mark.parametrize(
+    "value", ["MOTOR 12V", "MOTOR PWR", "MOTOR IN", "MOTOR VCC", "MOTOR +", "Motor board"])
+def test_a_terminal_that_feeds_motors_is_a_supply(value: str) -> None:
+    """A supply terminal called "MOTOR 12V" was a motor across its own supply."""
+    doc = circuit([part("J1", value, "screw-terminal-2"), part("R1", "1k", R)],
+                  VM="J1.1 R1.1", GND="J1.2 R1.2")
+    simulation = Simulation(doc, LOOKUP)
+    assert [s.label for s in simulation.supplies] == ["J1"]
+    assert not simulation.models.keys() - {"R1"} and not simulation.skipped
 
 
 @pytest.mark.parametrize(("value", "limit"), [("L293D", 0.6), ("L293", 1.0), ("SN754410", 1.0)])

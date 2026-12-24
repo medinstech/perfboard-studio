@@ -76,6 +76,7 @@ from .simparts import (
     Unmodelled,
     is_supply_name,
     model_for,
+    names_a_load,
     onboard_regulator,
     plugged_in,
     volts_in,
@@ -496,7 +497,15 @@ class Simulation:
                         uncertain.add(node)
 
         self._find_uno(connectors)
+        # What may be a motor feeds the board only where nothing else does.
+        connectors.sort(key=lambda entry: names_a_load(entry[0].value))
         self._find_supplies(connectors, parts)
+        feeding = {supply.label for supply in self.supplies}
+        known = {0, *(node for s in self.supplies for node in (s.plus, s.minus))}
+        for part, _, names in connectors:
+            if names_a_load(part.value) and part.ref not in feeding:
+                self.skipped.append(Skipped(part.ref, part.value, "plugged-in"))
+                uncertain |= {self._node_of[(part.ref, number)] for number in names} - known
         if not self.supplies:
             self._raise("no-supply")
         elif not self._grounded:
