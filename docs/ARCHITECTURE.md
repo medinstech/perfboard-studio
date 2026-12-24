@@ -4704,3 +4704,74 @@ leave a clean half-pitch routing channel (`1.80 mm` at `2.54 mm` pitch, `>= 0.25
 ring). `tests/test_gerber_export.py` checks geometric clearances, Gerber X2 / Excellon syntax
 and full electrical netlist equivalence against `connectivity.extract_physical_nets` across
 all example boards.
+
+## The simulation runs the copper, and says what it leaves out
+
+Circuit ▸ Simulate (F9) switches the board on. Three engine modules and one window:
+`simsolver.py` (a circuit solver that knows nothing of documents), `simparts.py` (which
+footprint and value is which model), `simulation.py` (a document as a run) and
+`ui/simpanel.py`. The SPICE netlist export is a different thing and stays: it hands the
+circuit to ngspice or LTspice with a STUB for every chip, for a person who will supply the
+models. This one runs inside the window with the models it has.
+
+**Two wirings, and the second is the point.** `"circuit"` runs the netlist, which any
+schematic simulator does. `"board"` takes its nodes from
+`connectivity.extract_physical_nets`, board by board, and joins them along the cables: a pin
+nobody wired is open, a bridge is a short, a rail in two halves has one half dead. The window
+starts on `"board"` once there is any wiring and on `"circuit"` before, until a person chooses.
+A net in several pieces is several nodes, each named by the pin it starts at.
+
+**What has no model is left out, by name.** `model_for` returns `Unmodelled` with a reason
+code, the part's pins are left open, the window lists it, and every node it touches is
+`uncertain` and shown with a "?". Nothing is approximated in silence: a diode or a transistor
+of a type the tables do not hold runs on typical figures and that is a note against it. A
+microcontroller runs a program nobody gave us, so its pins are a person's to set (`Drive`). A
+supply whose voltage the document never states is `assumed` and marked. Put a new part in
+`simparts` or leave it to be listed; never make an unknown one "roughly" something.
+
+**No new dependency.** Boards here are tens of nodes, and numpy would be a new dependency of
+the engine for matrices that small. `_Lu` orders the elimination once by minimum degree and
+replays it. Every source has a series resistance, so the matrix is nodal and has no
+source rows.
+
+**Steps are cut to land on an event.** A 555, a comparator or a gate is a `Discrete`: a state,
+and the margins at which it changes. When a margin changes sign inside a step the crossing is
+found and the step ends there, so the period of an astable is the circuit's and not the
+step's: 0.693 (R1 + 2 R2) C is met within 1.5 % at any step length, and
+`test_a_555_runs_at_its_datasheets_frequency` runs it at two. Between events the step is
+variable BDF2, controlled by its own error.
+
+**A state takes effect at the START of the next step.** The first version changed a chip's
+state as the step was accepted, and its power was then read from the new state with the old
+voltages: a 555 discharging its capacitor was reported as turning 0.65 W into heat, on a board
+that is fine. `_pending` holds it until the next step.
+
+**Newton needs a tether.** Two circuits taught it: a base with current into it and its
+junctions still off is sent a million volts away by the straight line, and a regulator steps
+back and forth over the bend between nothing and its limit for ever. A node may go so far in
+one round, and after eight rounds the whole step is halved each time it turns back on itself.
+What still will not settle is `lost`: said in the window, and the run stops.
+
+**No clock in the engine, no thread in the window.** `advance(until, keep_going)` is asked by
+its host whether to go on. The window gives it 16 ms a tick on the GUI thread, never a
+`QThread` -- see "The planner thread holds the cyclic collector off" -- and stands down while
+the planner runs. A circuit too fast for the time shown falls behind and the window says to
+choose a shorter one. `tick` keeps the wall clock's mark apart from the run's own time: a step
+ends a little past the mark, and thirty of those a second ran a five-second window a fifth
+too fast.
+
+**A wave too fast for the time shown is a band, not a slower wave.** 997 Hz looked at over ten
+seconds was reported as 2.94 Hz: the longest step jumped whole cycles of a sine, and the trace
+keeps one sample to a pixel. The step now follows the fastest sine put in (`_pace`), a sample
+left out of `trace` leaves its reach in `folds`, which the scope paints as a band, and
+`frequency` answers None where a cycle was hidden between two samples.
+
+**How far to believe it.** The tests hold it to datasheet formulas, never to an old run. The
+models are typical parts: no tolerance, no temperature but the one a thermistor is set to, no
+parasitics of the board, no self-heating, and no propagation delay in a logic chip. It says
+whether a circuit works and roughly what it draws. It does not replace a scope for audio
+quality, radio, a switching converter or timing in nanoseconds.
+
+**The engine says codes.** `simulation.MESSAGES`, `simparts.STATES` and `DRIVE_KINDS` are
+English templates or ids, `ui/simpanel.py` says each in the window's language, and
+`tests/test_simpanel.py` fails on one without a sentence or with its fields lost.

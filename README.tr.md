@@ -93,6 +93,7 @@ bir adımlar dizisidir. Kart da devreye karşı denetlenir: gerçekte neyin bağ
 **Şuraya atla** — [Çalıştırmak](#çalıştırmak) ·
 [Bağlantılar](#her-bağlantı-aynı-şey-değildir) · [İki yüz](#her-iki-yüz-ve-üçüncü-boyut) ·
 [Gerçek parçalar](#gerçek-parçalar-adlarıyla) · [Şema](#önce-devreyi-çizin) ·
+[Simülasyon](#lehimlemeden-önce-çalıştırın) ·
 [Rehber](#rehberin-bir-sırası-var-ve-onu-izleyebilirsiniz) ·
 [Bir ajandan](#bir-ajandan) · [Nasıl kurulmuş](#nasıl-kurulmuş) ·
 [Belgeler](#geri-kalan-her-şeyin-yazılı-olduğu-yer) · [Katkı](#katkı)
@@ -256,6 +257,24 @@ dolayısıyla devre konusunda birbirleriyle çelişemezler — ve dışa aktarı
 koyu zemini yerine beyaz üzerine siyahtır: hangi hattın kaynak hangisinin toprak olduğunu
 zaten ray simgeleri söylüyor, fotokopi ise rengi değil biçimi taşıyor.
 
+## Lehimlemeden önce çalıştırın
+
+*0.33.0 ile gelecek, henüz yayınlanmadı: o zamana kadar kaynaktan kurmak gerekiyor.*
+
+*Devre ▸ Simülasyon…* (`F9`) devreye ayrı bir pencerede güç verir. **Kart, kablolandığı gibi**
+döşediğiniz bakırı çalıştırır; eksik tel açık devre, köprü kısa devre olur. **Devre, çizildiği
+gibi** şemayı çalıştırır. Kart resminde LED'ler akımlarına göre parlar, düğme ve anahtarlara
+basılır, küçük bir osiloskopta en çok dört iz görünür; sekmeler her netin gerilimini, her
+parçanın durumunu, akımını ve ısısını listeler. Fazla akım ya da ısı, ters bağlı kondansatör
+ya da besleme, koruma diyodu olmayan röle ve kısa devre gibi durumlarda uyarır.
+
+Tipik parça değerleri kullanır; tolerans, kart parazitleri ve lojik gecikmesi yoktur ve
+tezgâh ölçümüyle ya da ngspice ile karşılaştırılmadı. Seçilen süreye göre çok hızlı bir sinyal
+bant olarak çizilir ve frekansı yazılmaz. Mikrodenetleyicinin programı **çalıştırılmaz**:
+pinlerini elle ayarlarsınız. Modeli olmayan parça — kristal, motor, sensör modülü, LM386
+gibi — nedeniyle listelenir ve dokunduğu netler "?" gösterir. SPICE netlist dışa aktarımı
+(`.cir`) ayrıdır, bu simülatörle bağı yoktur.
+
 ## Rehberin bir sırası var, ve onu izleyebilirsiniz
 
 ![NE555 kartı kendini kuruyor: önce parçalar, sonra kart çevriliyor ve bakır işleniyor](./docs/images/assembly.gif)
@@ -327,8 +346,8 @@ kendini yalnızca imzalı bir paketten kuruyor. macOS ve Linux paketleri henüz 
 o yüzden ilk açılışta uyarı veriyorlar ve release notları uyarının nasıl geçileceğini
 yazıyor. Bkz. [docs/RELEASING.md](./docs/RELEASING.md).
 
-**0.32.0 henüz release sayfasında değil.** Windows kurulum paketi imzalanmayı bekliyor,
-o yüzden yukarıdaki indirme bağlantısı hâlâ 0.31.0'ı veriyor. 0.32.0 aşağıdaki PyPI'da.
+**0.32.0 yalnızca PyPI'a çıktı**, kurulum paketi yok; yukarıdaki indirme bağlantısı 0.31.0'ı
+veriyor. Kurulum paketli sıradaki sürüm 0.33.0 ve kod imzalamayı bekliyor.
 
 Arayüz **İngilizce, Türkçe ve Basitleştirilmiş Çince** konuşur (`--lang tr`, `--lang zh`, ya
 da sistem diline göre otomatik); yazdığı montaj rehberi de öyle — adımlar, kontroller, kesim
@@ -469,6 +488,8 @@ src/perfboard_studio/guide.py    lehimleme rehberi; HTML/CSV/JSON için guide_ex
 src/perfboard_studio/schematic.py  şema sayfası, biri çizene kadar netlist'ten çizilir; PDF
                            ve PNG'nin üretildiği SVG için schematic_export.py
 src/perfboard_studio/schsymbols.py  her parçanın şemadaki çizimi, döndürülmeden
+src/perfboard_studio/simulation.py  kartın ya da devrenin çalıştırılması: modeller simparts.py,
+                           çözücü simsolver.py
 src/perfboard_studio/boardfit.py hangi hazır kartın alınacağı, tasarım her birinde kurularak
 src/perfboard_studio/step_export.py  STEP katıları olarak kart: DRC'nin ölçtüğü gövdeler
 src/perfboard_studio/stripboard.py  bakırı baştan bağlı gelen kart; striproute.py onun üstünde

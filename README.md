@@ -97,6 +97,7 @@ extracting what is really connected, which for perfboard means the copper you la
 [Both faces](#both-faces-and-the-third-dimension) ·
 [Real parts](#real-parts-by-name) ·
 [The schematic](#draw-the-circuit-first) ·
+[Switch it on](#switch-it-on-before-you-solder-it) ·
 [The guide](#the-guide-has-an-order-and-you-can-watch-it) ·
 [From an agent](#from-an-agent) · [How it is built](#how-it-is-built) ·
 [Documentation](#where-everything-else-is-written-down) ·
@@ -256,6 +257,25 @@ of the same SVG, so they cannot disagree about what the circuit is — and the e
 is black on white rather than the panel's light-on-dark, because the rail symbols already
 say which rail sinks and which sources, and a photocopier keeps shapes rather than colours.
 
+## Switch it on before you solder it
+
+*New in 0.33.0, which is not released yet: until it is, this needs the source.*
+
+*Circuit ▸ Simulate…* (`F9`) powers the circuit up in a window of its own. **The board as it
+is wired** runs the copper you laid, so a missing wire is an open circuit and a bridge is a
+short; **The circuit as it is drawn** runs the schematic. LEDs light by their current on the
+picture of the board, buttons and switches can be pressed, up to four traces show on a small
+scope, and tabs list each net's voltage and each part's state, current and heat. It warns about
+too much current or heat, a reversed capacitor or supply, a relay with no flyback diode and a
+short, among others.
+
+It uses typical part values, with no tolerances, no board parasitics and no logic delay, and
+it has not been compared with bench measurements or with ngspice. A signal too fast for the
+time shown is drawn as a band with no frequency. A microcontroller's program is **not run**:
+its pins are set by hand. A part with no model — a crystal, a motor, a sensor module, an
+LM386 among them — is listed with the reason, and the nets it touches show "?". The SPICE
+netlist export (`.cir`) is separate and unrelated to this simulator.
+
 ## The guide has an order, and you can watch it
 
 ![The NE555 board assembling itself: parts first, then the board turns over and the copper goes on](https://raw.githubusercontent.com/medinstech/perfboard-studio/main/docs/images/assembly.gif)
@@ -328,8 +348,8 @@ installer is code-signed by Medinstech**, and an update installs itself only fro
 one. The macOS and Linux bundles are not signed yet, so they warn on first run and the
 release notes say how to get past it. See [docs/RELEASING.md](https://github.com/medinstech/perfboard-studio/blob/main/docs/RELEASING.md).
 
-**0.32.0 is not on the releases page yet.** Its Windows installer is waiting to be signed,
-so the download link above still gives 0.31.0. 0.32.0 is on PyPI, below.
+**0.32.0 went to PyPI only** and has no installers, so the download link above gives 0.31.0.
+The next release with installers is 0.33.0, which is waiting on code signing.
 
 The interface speaks **English, Turkish and Simplified Chinese** (`--lang tr`, `--lang zh`, or
 follow the system locale), and so does the build guide it writes — the steps, the checks,
@@ -467,6 +487,8 @@ src/perfboard_studio/guide.py    the soldering guide, and guide_export.py for HT
 src/perfboard_studio/schematic.py  the sheet, drawn from the netlist until somebody draws it,
                            and schematic_export.py for the SVG the PDF and PNG come from
 src/perfboard_studio/schsymbols.py  what each part looks like on the sheet, drawn unturned
+src/perfboard_studio/simulation.py  the board or the circuit switched on: simparts.py holds the models,
+                           simsolver.py the solver
 src/perfboard_studio/boardfit.py which stock board to buy, by building the design on each
 src/perfboard_studio/step_export.py  the board as STEP solids, the bodies DRC measured
 src/perfboard_studio/stripboard.py  the board whose copper arrives joined, and striproute.py

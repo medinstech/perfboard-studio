@@ -81,6 +81,7 @@ Perfboard Studio 是为手工焊接的板子做的，因此有三件事随之而
 [两面与第三个维度](#两面与第三个维度) ·
 [真实元件](#有名字的真实元件) ·
 [原理图](#先画电路) ·
+[仿真](#焊之前先通电) ·
 [指南](#搭建指南有顺序也能回放) ·
 [从 agent 开始](#从-agent-开始) · [代码结构](#代码是怎么组织的) ·
 [文档](#其他文档都在哪里) ·
@@ -216,6 +217,20 @@ SVG 用来嵌入或编辑，PDF 用来打印并放在板子旁边，PNG 用来�
 黑字，而不是面板的深底亮字，因为电源轨符号已经说明哪条轨灌电流、哪条供电流，而复印机
 保留形状，不保留颜色。
 
+## 焊之前先通电
+
+*0.33.0 的新功能，该版本尚未发布：在此之前需要从源码安装。*
+
+*Circuit ▸ Simulate…*（`F9`）在单独的窗口里给电路通电。**按实际布线的电路板**运行你铺的铜，
+所以缺一根线就是开路，搭桥就是短路；**按原理图的电路**运行原理图。电路板图上的 LED 按电流
+发光，按钮和开关可以按，小示波器最多显示四条波形，各标签页列出每个网络的电压以及每个元件的
+状态、电流和发热。它会对过流、过热、电容或电源接反、没有续流二极管的继电器、短路等发出警告。
+
+它使用典型元件参数，没有公差、板子寄生参数和逻辑延迟，也没有与实测或 ngspice 对比过。相对于
+所选时间过快的信号画成一条带，不给出频率。单片机的程序**不会运行**：引脚要手动设置。没有模型
+的元件——例如晶振、电机、传感器模块、LM386——会连同原因一起列出，它接触到的网络显示 "?"。
+SPICE 网表导出（`.cir`）是另一回事，与这个仿真器无关。
+
 ## 搭建指南有顺序也能回放
 
 ![NE555 板自己组装：先装元件，然后翻过板子铺铜](./docs/images/assembly.gif)
@@ -274,8 +289,8 @@ Add Board**（或板上方条带里的 **+ Add Board**）添加第二块板并�
 代码签名**，更新也只从签名的安装包安装。macOS 和 Linux 包还没有签名，所以首次运行会
 警告，发布说明里写了怎么绕过。见 [docs/RELEASING.md](https://github.com/medinstech/perfboard-studio/blob/main/docs/RELEASING.md)。
 
-**0.32.0 还没有出现在发布页面上。** 它的 Windows 安装包在等待签名，所以上面的下载链接
-给出的仍然是 0.31.0。0.32.0 在 PyPI 上（见下文）。
+**0.32.0 只发布到了 PyPI**，没有安装包，所以上面的下载链接给出的是 0.31.0。下一个带安装包的
+版本是 0.33.0，正在等待代码签名。
 
 界面会说**英语、土耳其语和简体中文**（`--lang tr`、`--lang zh`，或跟随系统区域设置），它写出的搭建指南也是——
 步骤、检查、切割清单。
@@ -399,6 +414,8 @@ src/perfboard_studio/guide.py    the soldering guide, and guide_export.py for HT
 src/perfboard_studio/schematic.py  the sheet, drawn from the netlist until somebody draws it,
                            and schematic_export.py for the SVG the PDF and PNG come from
 src/perfboard_studio/schsymbols.py  what each part looks like on the sheet, drawn unturned
+src/perfboard_studio/simulation.py  给电路板或电路通电：模型在 simparts.py，
+                           求解器在 simsolver.py
 src/perfboard_studio/boardfit.py which stock board to buy, by building the design on each
 src/perfboard_studio/step_export.py  the board as STEP solids, the bodies DRC measured
 src/perfboard_studio/stripboard.py  the board whose copper arrives joined, and striproute.py

@@ -20,6 +20,16 @@ closed without a bump.
 
 ## [Unreleased]
 
+### Added
+
+- **Simulate the board before you solder it** (*Circuit ▸ Simulate…*, `F9`). Runs the board as
+  it is wired, where a missing wire is an open and a bridge is a short, or the circuit as it
+  is drawn. LEDs light on the picture of the board, buttons and switches work, a small scope
+  shows up to four traces, and it warns of over-current, over-heating, reversed parts, a relay
+  with no flyback diode and more. A signal too fast for the time shown is drawn as a band with
+  no frequency. Models are typical parts and have not been compared with bench measurements;
+  microcontroller programs are not run, and a part with no model is listed with the reason.
+
 ### Fixed
 
 - **The relay in two examples was wired by another relay's pin order.** In `nano-relay`
