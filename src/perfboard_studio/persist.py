@@ -2439,32 +2439,6 @@ def _parse_document(raw_input: object) -> tuple[PerfDocument, list[str]]:
     nets_raw = _expect_array(_require_field(migrated, "nets", ""), "nets")
     nets = tuple(_parse_net(item, _index_path("nets", i), warnings) for i, item in enumerate(nets_raw))
 
-    sheet_raw = _expect_array(migrated.get("sheet", []), "sheet")
-    sheet: list[SymbolPlacement] = []
-    positioned: set[str] = set()
-    for index, item in enumerate(sheet_raw):
-        placement = _parse_symbol_placement(item, _index_path("sheet", index), warnings)
-        if placement is None:
-            continue
-        if placement.id not in seen_ids:
-            # A position for a part the document no longer has. A warning and a drop
-            # rather than a refusal, following the same rule as a diagonal solder step: a
-            # hand-edited or half-merged file must still open, and a position nobody can see
-            # is not a reason to lock somebody out of their circuit.
-            warnings.append(
-                f'The sheet places a symbol for "{placement.id}", which is not a part or '
-                f"a component in this document. Ignored."
-            )
-            continue
-        if placement.id in positioned:
-            warnings.append(
-                f'The sheet places the symbol for "{placement.id}" more than once; only '
-                f"the first is kept."
-            )
-            continue
-        positioned.add(placement.id)
-        sheet.append(placement)
-
     # THE GEOMETRY IS NOT THE CIRCUIT, so neither of these is checked against the netlist
     # on the way in. A wire whose two pins are no longer on one net is not an error in the
     # file -- it is a connection somebody removed, and the sheet simply stops drawing the
@@ -2550,6 +2524,34 @@ def _parse_document(raw_input: object) -> tuple[PerfDocument, list[str]]:
         name = _expect_string(entry.get("name", ""), _field_path(path, "name"))
         own = _parse_board_fields(entry, path, warnings, seen_ids, seen_refs)
         boards.append(ExtraBoard(id=board_id, name=name, **own))
+
+    # Read after every board, because the sheet is the whole system's: checked against the
+    # first board alone, it threw away where the symbols of every other board's parts stand.
+    sheet_raw = _expect_array(migrated.get("sheet", []), "sheet")
+    sheet: list[SymbolPlacement] = []
+    positioned: set[str] = set()
+    for index, item in enumerate(sheet_raw):
+        placement = _parse_symbol_placement(item, _index_path("sheet", index), warnings)
+        if placement is None:
+            continue
+        if placement.id not in seen_ids:
+            # A position for a part the document no longer has. A warning and a drop
+            # rather than a refusal, following the same rule as a diagonal solder step: a
+            # hand-edited or half-merged file must still open, and a position nobody can see
+            # is not a reason to lock somebody out of their circuit.
+            warnings.append(
+                f'The sheet places a symbol for "{placement.id}", which is not a part or '
+                f"a component in this document. Ignored."
+            )
+            continue
+        if placement.id in positioned:
+            warnings.append(
+                f'The sheet places the symbol for "{placement.id}" more than once; only '
+                f"the first is kept."
+            )
+            continue
+        positioned.add(placement.id)
+        sheet.append(placement)
 
     on_board: dict[str, set[str]] = {
         FIRST_BOARD: {c.id for c in first["components"]},

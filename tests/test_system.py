@@ -22,6 +22,8 @@ from perfboard_studio.model import (
     HoleCoord,
     LeadBendConductor,
     PerfDocument,
+    Point2,
+    SymbolPlacement,
 )
 
 REPO = Path(__file__).resolve().parents[1]
@@ -145,6 +147,21 @@ def test_a_document_of_several_boards_goes_through_the_file_and_back() -> None:
     assert back.boards == doc.boards
     assert system.board_document(back) == system.board_document(doc)
     assert persist.serialize_document(back) == text
+
+
+def test_where_every_boards_symbols_stand_goes_through_the_file() -> None:
+    """The sheet is one drawing of the whole system, but the loader checked it against the
+    first board's parts: every symbol of every other board lost its place on reopening, with
+    a warning that the part did not exist."""
+    doc = _system()
+    ids = [c.id for c in doc.components] + [c.id for extra in doc.boards for c in extra.components]
+    assert len(ids) > len(doc.components)
+    sheet = tuple(SymbolPlacement(id=id_, at=Point2(10.0 * i, 0.0)) for i, id_ in enumerate(ids))
+    doc = dataclasses.replace(doc, sheet=sheet)
+    result = persist.deserialize_document(persist.serialize_document(doc))
+    assert result.ok
+    assert {p.id: p for p in result.document.sheet} == {p.id: p for p in sheet}
+    assert not [warning for warning in result.warnings if "places a symbol" in warning]
 
 
 def test_a_board_alone_writes_no_boards_key() -> None:
