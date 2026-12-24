@@ -54,6 +54,8 @@ closed without a bump.
 - **Numbers that are not finite (NaN, infinity) are refused** by the command that would set
   them, instead of leaving a document that could not be saved; and a file holding a
   conductor with no holes is refused on opening rather than failing in the build guide.
+- **A narrow Build Guide panel keeps room for the step's picture.** Its buttons stood one
+  under another; they now share lines.
 
 ## [0.32.0] - 2026-12-24
 
