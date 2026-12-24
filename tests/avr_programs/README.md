@@ -1,6 +1,7 @@
 # Programs for the simulated ATmega328P
 
-What `tests/test_atmega.py` and `tests/test_simchip.py` run. Each `.hex` is the `.c` beside it,
+What `tests/test_avr.py`, `tests/test_simchip.py` and
+`tests/test_simpanel.py` run. Each `.hex` is the `.c` beside it,
 built with avr-gcc 7.3.0 and avr-libc 2.0.0 as the Arduino AVR core 1.8.6 installs them:
 
 ```sh

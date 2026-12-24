@@ -197,6 +197,7 @@ def test_a_path_leaves_the_machine_as_single_steps_do() -> None:
         (":0100000001FF", "hex-damaged"),
         (":048000000102030472", "hex-too-big"),
         (":00000001FF", "hex-empty"),
+        (":020010003412A8", "hex-cut"),
     ],
 )
 def test_a_file_that_is_no_program_is_refused(text: str, code: str) -> None:

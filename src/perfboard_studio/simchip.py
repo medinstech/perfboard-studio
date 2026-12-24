@@ -33,7 +33,7 @@ type ChipKind = Literal["chip", "nano", "pro-mini", "uno"]
 #: Boards that say Arduino or Nano and carry another processor.
 _ANOTHER = re.compile(
     r"EVERY|\b33\b|ESP|RP2040|NRF|\bR4\b|BLE|IOT|2560|32U4|LEONARDO|MICRO\b|\bDUE\b|\bZERO\b|WIFI|4809"
-    r"|328PB|168|1284|MATTER"
+    r"|JETSON|NANOPI|328PB|168|1284|MATTER"
 )
 #: How strongly a pin holds its net, and how weakly its pull-up does: the datasheet's figures
 #: at 5 V, 0.5 V or so lost at 20 mA and 20 to 50 kilohms.
@@ -225,6 +225,9 @@ class ChipRun:
         self._analog = dict(analog)
         self._reset = reset
         self._reference = reference
+        #: Every pin of the chip that is in the circuit, by its number there -> its node.
+        self.reached = {**dict(zip(port.order, port.nodes[2:], strict=True)),
+                        **{at + 24: node for at, node in analog.items()}}
         self._node = {**dict(zip(port.order, port.nodes[2:], strict=True)), **alone}
         self._looked = -1.0
         self._offset = 0.0

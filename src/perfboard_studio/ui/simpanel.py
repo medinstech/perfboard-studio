@@ -264,6 +264,7 @@ def refusals() -> dict[str, str]:
         "hex-too-big": t(
             "{name} is for a bigger chip: line {line} is past the end of an ATmega328P's memory."
         ),
+        "hex-cut": t("{name} is cut short: its last line is missing. Copy or build it again."),
         "hex-empty": t("{name} has no program in it."),
     }
 

@@ -1016,13 +1016,15 @@ class Simulation:
             self._chip_gaps[ref] = len(missing)
             port = run.port
             supply, ground = v[port.nodes[0]], v[port.nodes[1]]
-            for k, pin in enumerate(port.order, 2):
-                state = port.states.get(pin, "in")
-                over = v[port.nodes[k]] - max(supply, ground)
+            for pin, node in run.reached.items():
+                over = v[node] - max(supply, ground)
                 if over > 0.6 and self._lasts("pin-overvoltage", f"{ref}.{pin}", h):
                     self._raise("pin-overvoltage", ref, {
-                        "volts": v[port.nodes[k]] - ground, "limit": max(supply - ground, 0.0) + 0.5,
+                        "volts": v[node] - ground, "limit": max(supply - ground, 0.0) + 0.5,
                     }, pin=self._chip_pin_name(ref, pin))
+                if pin >= 24:
+                    continue  # it only listens
+                state = port.states.get(pin, "in")
                 key = (ref, pin)
                 amps = abs(port.amps(pin, v)) if state in ("high", "low") else 0.0
                 was = self._chip_amps.get(key, 0.0)
@@ -1037,6 +1039,8 @@ class Simulation:
         kind = next(seat.pins.kind for seat in self._seats if seat.ref == ref)
         if kind == "chip":
             return f"P{'BCD'[pin // 8]}{pin % 8}"
+        if pin >= 24:
+            return f"A{pin - 18}"
         return f"D{pin + 8}" if pin < 8 else f"A{pin - 8}" if pin < 16 else f"D{pin - 16}"
 
     def _lasts(self, code: str, ref: str, h: float) -> bool:

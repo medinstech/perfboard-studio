@@ -489,6 +489,8 @@ class ATmega328P:
         self._shifting: int | None = None
         self._buffered: int | None = None
         self._line_free = 0
+        self._frame_from: int | None = None
+        self._line: list[tuple[int, bool]] = []
         self._adc_first = True
         self._adc_low = 0
         self._adc_high = 0
@@ -686,6 +688,7 @@ class ATmega328P:
         self.circuit_at = cycle
         self.volts[:] = volts
         d = self.cpu.d
+        self._frame_over(cycle)
         low, high = 0.3 * self.supply, 0.6 * self.supply
         for port in range(3):
             changed = 0
@@ -702,7 +705,11 @@ class ATmega328P:
                     changed |= 1 << bit
                     if pin in (18, 19):
                         self._external(pin - 18, now)
-                    if pin == 0 and self._timers[1].every and bool(d[0x81] & 0x40) == now:
+                    if pin == 16:
+                        self._line_moved(now, cycle)
+                    # With ICR1 as its top the timer has no capture: the pin is let go of.
+                    capture = self._timers[1].every and self._timers[1].mode[1] != "icr"
+                    if pin == 0 and capture and bool(d[0x81] & 0x40) == now:
                         count = self._timers[1].count(self.cycle)[0]
                         d[0x86], d[0x87] = count & 255, count >> 8
                         self.raise_flag(_TIFR[1], 5)
@@ -945,6 +952,30 @@ class ATmega328P:
         """Bytes sent to the program, one frame after another as its port is set."""
         self.to_receive.extend(data)
         self.listen()
+
+    def _line_moved(self, high: bool, cycle: int) -> None:
+        """The receiving pin went up or down in the circuit. Down with nothing on its way is
+        the start of a frame."""
+        if self._frame_from is not None:
+            self._line.append((cycle, high))
+        elif not high and self.cpu.d[_UCSRB] & 16:
+            self._frame_from = cycle
+            self._line = [(cycle, False)]
+
+    def _frame_over(self, cycle: int) -> None:
+        """Read a frame off the edges it was made of, once the circuit is past the middle of
+        its stop bit. It goes the way typed bytes do, one frame's time to each: the circuit may
+        come up to several at once."""
+        start, bit = self._frame_from, self._bit_cycles
+        if start is None or cycle < start + (self._frame_bits - 0.5) * bit:
+            return
+        value = 0
+        for k in range(5 + (self.cpu.d[_UCSRC] >> 1 & 3)):
+            middle = start + (k + 1.5) * bit
+            if next(high for at, high in reversed(self._line) if at <= middle):
+                value |= 1 << k
+        self._frame_from = None
+        self.receive(bytes([value]))
 
     def listen(self) -> None:
         if self.to_receive and self.cpu.d[_UCSRB] & 16 and self._line_free <= self.cycle:

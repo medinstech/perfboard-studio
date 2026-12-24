@@ -67,7 +67,7 @@ def read_hex(text: str) -> bytes:
     """The flash a .hex file describes, 0xFF where it says nothing."""
     flash = bytearray(b"\xff" * FLASH_BYTES)
     base = 0
-    wrote = False
+    wrote = ended = False
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
         if not line:
@@ -88,11 +88,14 @@ def read_hex(text: str) -> bytes:
             flash[at : at + len(body)] = body
             wrote = wrote or bool(body)
         elif kind == 1:
+            ended = True
             break
         elif kind in (2, 4) and len(body) == 2:
             base = int.from_bytes(body, "big") << (4 if kind == 2 else 16)
     if not wrote:
         raise HexError("hex-empty")
+    if not ended:
+        raise HexError("hex-cut")
     return bytes(flash)
 
 

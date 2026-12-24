@@ -7876,6 +7876,7 @@ TURKISH: Mapping[str, str] = {
     "turning": "dönüyor",
     "standing still": "duruyor",
     "How hard its shaft is held back.": "Milinin ne kadar zorlandığı.",
+    "{name} is cut short: its last line is missing. Copy or build it again.": "{name} yarım: son satırı eksik. Dosyayı yeniden kopyalayın ya da derleyin.",
 }
 
 CATALOGUES: Mapping[str, Mapping[str, str]] = {"tr": TURKISH, "zh": CHINESE}

@@ -7,6 +7,7 @@ circuit when the program moves it, and that the program reads what the circuit h
 from __future__ import annotations
 
 import pathlib
+from itertools import pairwise
 
 import pytest
 
@@ -164,6 +165,54 @@ def test_a_pin_shorted_or_overdriven_is_named() -> None:
     assert found.message == "A1 pin A0 has 9.0 V on it; it takes 5.5 V at most"
 
 
+def test_a_pin_that_only_reads_is_overdriven_too() -> None:
+    doc = circuit([stock("A1", "arduino-nano"), stock("J1", "power-header-2", "12V"),
+                   part("R1", "1k", R), part("R2", "1k", R)],
+                  P12V="J1.1 R1.1", IN=f"{on('A7')} R1.2 R2.1", GND=f"{on('GND')} J1.2 R2.2")
+    run = switched_on(doc, "blink", 0.1)
+    assert [(f.code, f.pin) for f in run.findings] == [("pin-overvoltage", "A7")]
+
+
+@pytest.mark.parametrize("window", [0.05, 5.0])
+def test_one_boards_serial_port_is_heard_by_another(window: float) -> None:
+    """Bit by bit over the wire, at either end's own pace: "blink" sends its digits to "knob",
+    which sends each back one higher."""
+    b = {name: number for number, name in BY_ID["arduino-nano"].pin_names}
+    doc = circuit([stock("A1", "arduino-nano"), stock("A2", "arduino-nano")],
+                  LINK=f"{on('D1/TX')} A2.{b['D0/RX']}", GND=f"{on('GND')} A2.{b['GND']}")
+    run = Simulation(doc, LOOKUP, window=window,
+                     programs={"A1": program("blink"), "A2": program("knob")})
+    assert run.advance(0.45)
+    assert run.chips["A1"].take_sent() == b"0123"
+    assert run.chips["A2"].take_sent() == b"1234"
+
+
+@pytest.mark.parametrize("window", [0.05, 1.0])
+def test_a_pin_that_moves_does_not_change_a_timers_top(window: float) -> None:
+    """With ICR1 as the timer's top the capture pin is let go of. D8 is that pin, and every
+    edge on it rewrote the top: a servo's 20 ms came out as 18."""
+    # Timer 1 mode 14 at 2 MHz with ICR1 = 39999 and OCR1A = 2999; timer 2 beats and D8 with it.
+    words = [0xE203, 0xB904, 0xE802, 0x9300, 0x0080]  # DDRB = D8, D9 out; TCCR1A = COM1A1|WGM11
+    for address, value in ((0x87, 0x9C), (0x86, 0x3F), (0x89, 0x0B), (0x88, 0xB7), (0x81, 0x1A)):
+        words += [0xE000 | (value & 0xF0) << 4 | value & 15, 0x9300, address]
+    # Turn D8 over, count to 768 three words at a time, and again.
+    words += [0xE001, 0xB903, 0xEF8F, 0xE092, 0x9701, 0xF7F1, 0xCFF9]
+    flash = b"".join(w.to_bytes(2, "little") for w in words).ljust(32768, b"\xff")
+    doc = circuit([stock("A1", "arduino-nano"), part("R1", "1k", R), part("R2", "1k", R)],
+                  SERVO=f"{on('D9')} R1.1", BEEP=f"{on('D8')} R2.1",
+                  GND=f"{on('GND')} R1.2 R2.2")
+    run = Simulation(doc, LOOKUP, window=window, programs={"A1": Program("both", flash)})
+    assert run.advance(0.1)
+    memory = run.chips["A1"].chip.cpu.d
+    assert memory[0x86] | memory[0x87] << 8 == 39999
+    up = rises(run, "SERVO", 2.5)
+    assert len(rises(run, "BEEP", 2.5)) > 20
+    assert len(up) >= 2
+    # As near as the trace of so long a window is drawn.
+    assert [b - a for a, b in pairwise(up)] == pytest.approx(
+        [0.02] * (len(up) - 1), abs=max(2e-6, window / 2000))
+
+
 def test_a_program_that_runs_off_its_end_stops_and_says_so() -> None:
     doc = circuit([stock("A1", "arduino-nano"), part("R1", "1k", R)],
                   L=f"{on('D13')} R1.1", GND=f"{on('GND')} R1.2")
@@ -199,7 +248,7 @@ def test_no_other_microcontroller_in_the_library_takes_the_program() -> None:
 
 
 @pytest.mark.parametrize(
-    "value", ["Arduino Nano Every", "Nano 33 IoT", "Arduino Nano ESP32", "Nano RP2040 Connect"]
+    "value", ["Arduino Nano Every", "Nano 33 IoT", "Arduino Nano ESP32", "Nano RP2040 Connect", "Jetson Nano"]
 )
 def test_a_nano_that_is_another_chip_is_not_a_nano(value: str) -> None:
     names = {number: name.upper() for name, number in _NANO.items()}

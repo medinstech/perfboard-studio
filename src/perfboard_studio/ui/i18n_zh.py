@@ -3592,6 +3592,7 @@ CHINESE: Mapping[str, str] = {
     "turning": "转动中",
     "standing still": "静止",
     "How hard its shaft is held back.": "轴受到的阻力大小。",
+    "{name} is cut short: its last line is missing. Copy or build it again.": "{name} 不完整：缺少最后一行。请重新复制或编译。",
 }
 
 __all__ = ['CHINESE']

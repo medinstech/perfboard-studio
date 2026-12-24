@@ -371,7 +371,7 @@ def test_what_is_typed_goes_to_the_program(opened) -> None:
 @pytest.mark.parametrize(
     ("text", "said"),
     [("not a program", "line 1 cannot be read"), (":0100000001FF\n", "checksum of line 1"),
-     (":048000000102030472\n", "bigger chip"), (":00000001FF\n", "no program in it")],
+     (":048000000102030472\n", "bigger chip"), (":020010003412A8\n", "cut short"), (":00000001FF\n", "no program in it")],
 )
 def test_a_wrong_file_is_refused_in_words_and_the_run_goes_on(
     opened, tmp_path, text: str, said: str
