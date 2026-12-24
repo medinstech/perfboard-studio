@@ -284,8 +284,8 @@ Yapmadıkları:
 - I2C'de cevap veren yoktur, bu yüzden ekran ve sensör modülleri simüle edilmez; SPI yalnızca
   master'dır. Analog karşılaştırıcı, pinden saatlenen zamanlayıcı, zamanlayıcıyla başlatılan ADC
   ve flash'a yazma yoktur. Program bunlardan birini kullanınca pencere uyarır.
-- Denendiği bilgisayarda 5 s'lik pencere gerçek zamanın yarısından biraz fazlasında, PWM'li motor
-  ise çok daha yavaş çalışır; pencere hızı yazar.
+- Ölçüldüğü tek bilgisayarda bir Arduino örneği gerçek zamanın yaklaşık dörtte üçü hızında, PWM'li
+  motor ise çok daha yavaş çalışır; pencere hızı yazar.
 - Modeller tipik parçalardır; tolerans, kart parazitleri ve lojik gecikmesi yoktur. Modeli olmayan
   parça nedeniyle listelenir ve dokunduğu netler "?" gösterir. Motor tek bir küçük 3 V motordur,
   servo akımı varsayımdır.

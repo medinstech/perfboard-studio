@@ -4781,6 +4781,10 @@ parasitics of the board, no self-heating, and no propagation delay in a logic ch
 whether a circuit works and roughly what it draws. It does not replace a scope for audio
 quality, radio, a switching converter or timing in nanoseconds.
 
+**An LED in backwards is only said when it can never light.** `led-backwards` is raised for an
+LED whose anode sits on a supply's negative or whose cathode sits on its positive: an LED in a
+matrix sees the same reverse voltage while it waits its turn (`led-heart-555` caught it).
+
 **The engine says codes.** `simulation.MESSAGES`, `simparts.STATES` and `DRIVE_KINDS` are
 English templates or ids, `ui/simpanel.py` says each in the window's language, and
 `tests/test_simpanel.py` fails on one without a sentence or with its fields lost.
@@ -4807,8 +4811,8 @@ the chip around it, `simchip.py` the seam to the solver, `ui/sketch.py` the Ardu
 Python function once (`exec` of source this file writes, never of anything read), with a flag
 worked out only where something later reads it. An interpreter in Python was far too slow and
 avr8js in Qt's own script engine ran at a seventh of real time; this is far faster, with no
-dependency. The window as a whole, chip and circuit together, ran a 5 s view at a little over half
-of real time where it was tried. `test_avr.py` holds the flags to hand-worked ones and whole paths
+dependency. The window as a whole, chip and circuit together, ran an Arduino example at about three quarters
+of real time on the one machine it was measured on. `test_avr.py` holds the flags to hand-worked ones and whole paths
 to single steps.
 
 **The chip goes first, and waits.** `ChipRun.hold` is asked as each solver step begins. It runs the
