@@ -3040,6 +3040,15 @@ class _StepLabel(updater.ElidingLabel):
         return QSize(self.LEAST, super().minimumSizeHint().height())
 
 
+def _word_beside(button: QToolButton, on: bool) -> None:
+    """``button`` as its picture and its word, or as its picture alone."""
+    button.setToolButtonStyle(
+        Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        if on
+        else Qt.ToolButtonStyle.ToolButtonIconOnly
+    )
+
+
 class _SheetHint(FloatingBar):
     """A line said over the sheet in its top right corner, its words wrapping to the room
     right of the sheet's own tools rather than covering them: beside the 3D view the sheet
@@ -6231,6 +6240,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.act_save_snippet.triggered.connect(self.on_save_snippet)
         schematic_menu.addSeparator()
         self.act_simulate = schematic_menu.addAction(icons.icon("simulate"), t("Si&mulate…"))
+        self.act_simulate.setIconText(bare(self.act_simulate.text()).rstrip("…."))
         self.act_simulate.setShortcut(QKeySequence("F9"))
         self.act_simulate.setToolTip(
             t(
@@ -7084,22 +7094,18 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.board_zoom_button.setText(f"{round(self.view.zoom_percent())}%")
         view.add_action(self.act_zoom_in)
         view.add_action(self.act_fit)
+        self.board_simulate_button = self._add_simulate(view)
         # A view narrower than the pill -- a small window with both side panels open -- takes
-        # Show's word first, then zoom %, and last the face switch, whose setting is still
-        # in Show's menu; the rest is one picture each and stays.
-        view.when_narrow(
-            lambda narrow: show_button.setToolButtonStyle(
-                Qt.ToolButtonStyle.ToolButtonIconOnly
-                if narrow
-                else Qt.ToolButtonStyle.ToolButtonTextBesideIcon
-            )
-        )
+        # Show's word first, then zoom %, the face switch, whose setting is still in Show's
+        # menu, and last Simulate's word; the rest is one picture each and stays.
+        view.when_narrow(lambda narrow: _word_beside(show_button, not narrow))
         view.when_narrow(lambda narrow: self.board_zoom_button.setVisible(not narrow))
         view.when_narrow(
             lambda narrow: self.face_switch.setVisible(
                 not narrow and not is_breadboard(self.bus.document.board)
             )
         )
+        view.when_narrow(lambda narrow: _word_beside(self.board_simulate_button, not narrow))
         self.board_view_tools = view
         # A fit leaves their room, so neither bar sits over a corner of the board.
         self.view.overlays = (tools, view)
@@ -7202,6 +7208,14 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.act_draw_face[face].setChecked(True)
         self._refresh_mode_banner()
 
+    def _add_simulate(self, bar: FloatingBar) -> QToolButton:
+        """Simulate at the end of a canvas's corner pill, with its word: two menus deep it was
+        found by nobody who was not told of it. Where the pill has no room, its picture."""
+        bar.add_separator()
+        button = bar.add_action(self.act_simulate)
+        _word_beside(button, True)
+        return button
+
     def _build_sheet_tools(self) -> None:
         """The sheet's tools on the sheet, as the board's are on the board: the tools down
         the left (the shape button holds the three shapes), Arrange and the sheet's own zoom
@@ -7244,6 +7258,10 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.sheet_zoom_button.setText(f"{round(self.schematic_view.zoom_percent())}%")
         corner.add_action(self.act_sch_zoom_in)
         corner.add_action(self.act_sch_fit)
+        self.sheet_simulate_button = self._add_simulate(corner)
+        corner.when_narrow(lambda narrow: self.sheet_zoom_button.setVisible(not narrow))
+        corner.when_narrow(lambda narrow: _word_beside(self.sheet_simulate_button, not narrow))
+        corner.when_narrow(lambda narrow: _word_beside(arrange, not narrow))
         self.sheet_view_tools = corner
         sheet.overlays = (tools, corner)
 

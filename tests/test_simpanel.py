@@ -758,3 +758,32 @@ def test_the_colours_come_down_with_the_supply(opened) -> None:
         box.setValue(volts)
         run(window, 0.3)
         assert window.picture.live_copper.highest == pytest.approx(volts, abs=0.6)
+
+
+def test_simulate_is_on_the_board_and_on_the_sheet(monkeypatch) -> None:
+    """It was in one menu and on one key. On either canvas its button is the menu's own
+    action, with its word while the pill has room and its picture always."""
+    from perfboard_studio.ui.main import MainWindow
+
+    _app()
+    monkeypatch.setattr(MainWindow, "_create_3d_widget", lambda self: None)
+    window = MainWindow(example("ne555-astable.perf"))
+    try:
+        for button, bar in (
+            (window.board_simulate_button, window.board_view_tools),
+            (window.sheet_simulate_button, window.sheet_view_tools),
+        ):
+            assert button.defaultAction() is window.act_simulate and button in bar.buttons
+            assert button.text() == "Simulate"
+        for width, style in (
+            (260, Qt.ToolButtonStyle.ToolButtonIconOnly),
+            (2000, Qt.ToolButtonStyle.ToolButtonTextBesideIcon),
+        ):
+            window.view.resize(width, 600)
+            window.board_view_tools.place()
+            assert window.board_simulate_button.toolButtonStyle() == style
+            assert window.board_simulate_button.isVisibleTo(window.board_view_tools)
+    finally:
+        window._saved_document = window.bus.document
+        window.close()
+        window.deleteLater()
