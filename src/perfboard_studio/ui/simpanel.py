@@ -106,9 +106,12 @@ from .sketch import SketchBuild, find_compiler
 from .updater import ElidingLabel
 from .view2d import BoardScene, hole_to_screen, screen_to_hole
 
-#: How often the picture moves on, and the most of that the engine may take.
+#: How often the picture moves on, and what the engine may take of that: what drawing leaves
+#: it, less a little for the window to answer in, and never under the first or over the second.
 TICK_MS = 33
 SLICE_S = 0.016
+LONGEST_SLICE_S = 0.025
+SPARE_S = 0.004
 #: The tables are read by a person: five times a second is as fast as a number can be.
 TABLE_EVERY_S = 0.2
 #: A window shows its whole width in this many real seconds, except that nothing under it runs
@@ -346,6 +349,8 @@ class Scope(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        #: How long the last frame took to draw.
+        self.paint_seconds = 0.0
         self.setMinimumHeight(150)
         self.setMouseTracking(True)
         self.simulation: Simulation | None = None
@@ -386,6 +391,11 @@ class Scope(QWidget):
         self.update()
 
     def paintEvent(self, event: QPaintEvent) -> None:
+        began = perf_counter()
+        self._paint()
+        self.paint_seconds = perf_counter() - began
+
+    def _paint(self) -> None:
         k = theme.ACTIVE
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -490,9 +500,10 @@ class Scope(QWidget):
             painter.setPen(QPen(QColor(k.border), 1))
             painter.drawLine(QPointF(box.left(), up(0)), QPointF(box.right(), up(0)))
 
+        left = box.left()
         points = [
-            QPointF(max(box.left(), across(at)), up(volts))
-            for (at, _), volts in zip(trace, values, strict=True)
+            QPointF(max(left, across(trace[at][0])), up(values[at]))
+            for at in corners_of(values, (high - low) / max(1.0, inner.height()) / 10)
         ]
         painter.setPen(QPen(QColor(k.accent), 1.6))
         painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -513,6 +524,18 @@ class Scope(QWidget):
         painter.setPen(QColor(k.text))
         painter.drawText(QRectF(box.left() + 6, box.top() + 2, box.width() - 12, line),
                          Qt.AlignmentFlag.AlignLeft | middle, said)
+
+
+def corners_of(values: Sequence[float], step: float) -> list[int]:
+    """Which samples a line through all of them needs: not the ones inside a level stretch,
+    level being to the nearest ``step``. Most of a logic signal is levels, and thousands of
+    points along them took longer to draw than the circuit took to run."""
+    if not values:
+        return []
+    levels = [round(value / step) for value in values]
+    inside = zip(levels, levels[1:], levels[2:], strict=False)
+    kept = [k for k, (a, b, c) in enumerate(inside, 1) if a != b or b != c]
+    return [0, *kept, len(values) - 1] if len(values) > 1 else [0]
 
 
 def shown_from(
@@ -587,6 +610,9 @@ class BoardPicture(QGraphicsView):
         self._at: HoleCoord | None = None
         self._corner: QWidget | None = None
         self.live_copper: LiveCopper | None = None
+        self._copper: QPixmap | None = None
+        #: How long the last frame took to draw.
+        self.paint_seconds = 0.0
         #: What the ends of the colours are called.
         self.scale_ends = ("", "")
         self._drawn: tuple[tuple[object, ...], QPixmap, QPixmap] | None = None
@@ -648,6 +674,19 @@ class BoardPicture(QGraphicsView):
         painter.end()
         return made
 
+    def _drawn_copper(self, live: LiveCopper, like: QPixmap) -> QPixmap:
+        """The live copper by itself, as big as ``like``: laid down twice, drawn once."""
+        if self._copper is None or self._copper.size() != like.size():
+            self._copper = QPixmap(like.size())
+            self._copper.setDevicePixelRatio(like.devicePixelRatio())
+        self._copper.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(self._copper)
+        painter.setRenderHints(self.renderHints())
+        painter.setTransform(self.viewportTransform())
+        live.paint(painter, moving=motion.enabled())
+        painter.end()
+        return self._copper
+
     def _paint_item(self, painter: QPainter, item: QGraphicsItem) -> None:
         option = QStyleOptionGraphicsItem()
         option.exposedRect = item.boundingRect()
@@ -661,24 +700,21 @@ class BoardPicture(QGraphicsView):
         if self.board_scene is None:
             super().paintEvent(event)
             return
+        began = perf_counter()
         under, parts = self._pictures()
         painter = QPainter(self.viewport())
         painter.setRenderHints(self.renderHints())
         painter.drawPixmap(0, 0, under)
         live = self.live_copper
-        if live is not None:
-            painter.save()
-            painter.setTransform(self.viewportTransform())
-            live.paint(painter, moving=motion.enabled())
-            painter.restore()
+        copper = None if live is None else self._drawn_copper(live, under)
+        if copper is not None:
+            painter.drawPixmap(0, 0, copper)
         painter.drawPixmap(0, 0, parts)
-        if live is not None:
+        if copper is not None:
             # Copper goes on under a part: seen through it, as faintly as an X-ray.
-            painter.save()
-            painter.setTransform(self.viewportTransform())
             painter.setOpacity(0.28)
-            live.paint(painter, moving=motion.enabled())
-            painter.restore()
+            painter.drawPixmap(0, 0, copper)
+            painter.setOpacity(1.0)
         for item in (*self.glows.values(), self._ring):
             if item is not None and item.isVisible():
                 self._paint_item(painter, item)
@@ -688,6 +724,7 @@ class BoardPicture(QGraphicsView):
             band = QRectF(port.left(), port.bottom() - BAND_PX, port.width(), BAND_PX)
             paint_scale(painter, band, *self.scale_ends, self.font())
         painter.end()
+        self.paint_seconds = perf_counter() - began
 
     def _paint_marks(self, painter: QPainter) -> None:
         scene = self.board_scene
@@ -1030,6 +1067,8 @@ class SimulationWindow(QDialog):
         self._top = 0.0
         #: Real and simulated seconds since the speed was last worked out.
         self._stretch = (0.0, 0.0)
+        #: How long the last tick spent showing what the engine had done.
+        self._telling = 0.0
         self._speed: float | None = None
         self._last_tick = 0.0
         self._since_tables = 0.0
@@ -1056,6 +1095,8 @@ class SimulationWindow(QDialog):
         root.addWidget(across, 1)
 
         self.timer = QTimer(self)
+        # A coarse one comes round on Windows' own 16 ms beat: 33 ms of work was a tick of 47.
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.setInterval(TICK_MS)
         self.timer.timeout.connect(self._on_timer)
 
@@ -1346,6 +1387,12 @@ class SimulationWindow(QDialog):
         if self.running and not self._busy():
             self.tick(min(passed, 0.1))
 
+    def _slice(self) -> float:
+        """How long the engine may run this time. A program for a microcontroller takes all it
+        is given, and a small board is drawn in a third of what a big one takes."""
+        drawn = self.picture.paint_seconds + self.scope.paint_seconds + self._telling
+        return max(SLICE_S, min(LONGEST_SLICE_S, TICK_MS / 1000 - drawn - SPARE_S))
+
     def tick(self, real_seconds: float) -> None:
         """Move the run on by that much of the wall clock."""
         simulation = self.simulation
@@ -1357,13 +1404,14 @@ class SimulationWindow(QDialog):
         self._due += real_seconds * run_rate(simulation.window)
         until = self._due
         began = simulation.time
-        stop = perf_counter() + SLICE_S
+        stop = perf_counter() + self._slice()
         arrived = simulation.advance(until, lambda: perf_counter() < stop)
         if arrived:
             self._behind = 0.0
         else:
             self._behind += real_seconds
             self._due = simulation.time
+        told = perf_counter()
         if simulation.lost:
             self._update_run_button()
         real, simulated = self._stretch
@@ -1379,6 +1427,7 @@ class SimulationWindow(QDialog):
         if self._since_tables >= TABLE_EVERY_S:
             self._since_tables = 0.0
             self._show_tables()
+        self._telling = perf_counter() - told
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)

@@ -263,10 +263,22 @@ def test_a_warning_is_listed_in_words_and_leads_to_its_part(opened) -> None:
 def test_a_circuit_too_fast_for_the_time_shown_says_so(opened, monkeypatch) -> None:
     window = opened("ne555-astable.perf")
     monkeypatch.setattr(simpanel, "SLICE_S", 0.0)
+    monkeypatch.setattr(simpanel, "LONGEST_SLICE_S", 0.0)
     for _ in range(4):
         window.tick(0.5)
     assert simpanel.t("{time} · too fast for this time: choose a shorter one").split("·")[
         1] in window.time_label.text()
+
+
+def test_the_engine_has_what_drawing_leaves_of_a_tick(opened, monkeypatch) -> None:
+    window = opened("ne555-astable.perf")
+    monkeypatch.setattr(simpanel, "SLICE_S", 0.016)
+    window.picture.paint_seconds = window.scope.paint_seconds = window._telling = 0.0
+    assert window._slice() == simpanel.LONGEST_SLICE_S
+    window.picture.paint_seconds, window.scope.paint_seconds = 0.006, 0.003
+    assert window._slice() == pytest.approx(0.020)
+    window.picture.paint_seconds = 0.5  # a frame that drew the board afresh
+    assert window._slice() == 0.016
 
 
 # -- nets, lanes and a document that changes -------------------------------
@@ -806,3 +818,14 @@ def test_copper_that_touches_no_pin_is_not_shown_as_ground(opened) -> None:
     runs = [r.conductor_id for r in window._flow.runs]
     assert live._colours[runs.index("loose")] is None
     assert sum(colour is None for colour in live._colours) == 1
+
+
+def test_a_line_is_drawn_through_its_corners_only() -> None:
+    corners = simpanel.corners_of
+    assert corners([], 0.1) == [] and corners([3.0], 0.1) == [0]
+    assert corners([0.0] * 5, 0.1) == [0, 4]
+    assert corners([0, 0, 0, 5, 5, 5, 0, 0], 0.1) == [0, 2, 3, 5, 6, 7]
+    ramp = [k / 10 for k in range(6)]
+    assert corners(ramp, 0.01) == list(range(6))
+    # Under a tenth of a pixel is level.
+    assert corners([1.0, 1.0001, 0.9999, 1.0], 0.1) == [0, 3]
