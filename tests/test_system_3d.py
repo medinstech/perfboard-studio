@@ -66,8 +66,6 @@ def test_the_system_is_each_board_as_drawn_alone_moved_along_the_row() -> None:
 def test_a_cable_wire_runs_from_its_pin_to_its_pin_in_the_colour_it_is_cut_in() -> None:
     """W1's SIG wire leaves JA's pin 1 on Main and lands on JB's pin 1 on Remote, out of the
     DuPont shells on both, in yellow -- the first signal colour, the cut list's."""
-    from PySide6.QtGui import QColor
-
     doc = _system()
     lookup = footprint_lookup()
     row = system.board_row(doc)
@@ -86,7 +84,9 @@ def test_a_cable_wire_runs_from_its_pin_to_its_pin_in_the_colour_it_is_cut_in() 
         )
         return tuple(view3d._actor_for(piece).GetProperty().GetColor())
 
-    yellow = QColor("#e2c541")
+    from perfboard_studio.ui import view2d
+
+    yellow = view2d.named_insulation("yellow")
     actors = view3d.build_cables(doc, lookup)
     # A shell is 2.5 mm across; a wire runs from one board to the other.
     tubes = [actor for actor in actors if actor.GetBounds()[1] - actor.GetBounds()[0] > 10]

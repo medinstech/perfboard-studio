@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QSlider,
     QToolButton,
     QTreeWidgetItemIterator,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -35,7 +36,7 @@ from perfboard_studio.guide import (
 from perfboard_studio.harness import build_harness
 from perfboard_studio.phrasebook import GuideLanguage, guide_language
 
-from . import icons, motion, theme
+from . import icons, motion
 from .i18n import language as current_language
 from .i18n import t
 
@@ -75,6 +76,7 @@ class Viewport3DMixin:
             elif self._3d_stale:
                 self._refresh_3d()
         # The camera and exploded-view items follow the panel: live only while it is.
+        self._sync_split_2d_3d_action()
         self._refresh_status()
 
     def _create_3d_widget(self) -> None:
@@ -122,7 +124,7 @@ class Viewport3DMixin:
             self._vtk_style = style
             self.vtk_widget = widget
             self._3d_placeholder.hide()
-            self._3d_layout.addWidget(widget)
+            self._3d_layout.addWidget(widget, 1)
             self._3d_layout.addWidget(self._build_assembly_bar())
             self._3d_stale = False
             self._install_3d_picking(widget)
@@ -312,8 +314,13 @@ class Viewport3DMixin:
     def _build_assembly_bar(self) -> QWidget:
         bar = QWidget()
         self._assembly_bar = bar
-        row = QHBoxLayout(bar)
-        row.setContentsMargins(6, 2, 6, 4)
+        outer = QVBoxLayout(bar)
+        outer.setContentsMargins(6, 2, 6, 4)
+        outer.setSpacing(2)
+
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(4)
 
         self.act_play = QPushButton(t("Play"))
         self.act_play.setCheckable(True)
@@ -357,11 +364,14 @@ class Viewport3DMixin:
         row.addWidget(self.act_step_next)
         row.addWidget(self.assembly_slider, 1)
         row.addWidget(self.assembly_label)
-        # WHAT THE 3D VIEW DOES, ON THE 3D VIEW, at its foot beside the playback. Not
-        # floating over it, as the board's and the sheet's tools do: the 3D view is a native
-        # OpenGL window, and Qt cannot paint a widget over one of those -- the bar would be
-        # under it. They are in the View menu too, where a keyboard looks for them.
-        row.addSpacing(theme.SPACE["md"])
+        outer.addLayout(row)
+
+        # WHAT THE 3D VIEW DOES, ON THE 3D VIEW, on its own slim row so a split 2D+3D view
+        # never widens the 3D dock past half the window. Not floating over it: the 3D view
+        # is a native OpenGL window, and Qt cannot paint a widget over one of those.
+        tools_row = QHBoxLayout()
+        tools_row.setContentsMargins(0, 0, 0, 0)
+        tools_row.setSpacing(2)
         preset_frame = QFrame()
         preset_frame.setObjectName("cameraPresetGroup")
         preset_layout = QHBoxLayout(preset_frame)
@@ -380,14 +390,21 @@ class Viewport3DMixin:
             btn.setAutoRaise(True)
             btn.clicked.connect(lambda _c=False, p=preset: self.on_3d_camera_preset(p))
             preset_layout.addWidget(btn)
-        row.addWidget(preset_frame)
-        row.addSpacing(theme.SPACE["sm"])
-        for action in (self.act_3d_xray, self.act_3d_ceiling, self.act_exploded, self.act_reset_3d):
+        tools_row.addWidget(preset_frame)
+        tools_row.addStretch(1)
+        for action in (
+            self.act_3d_xray,
+            self.act_3d_ceiling,
+            self.act_exploded,
+            self.act_reset_3d,
+            self.act_split_2d_3d,
+        ):
             button = QToolButton()
             button.setDefaultAction(action)
             button.setIconSize(QSize(icons.SIZE, icons.SIZE))
             button.setAutoRaise(True)
-            row.addWidget(button)
+            tools_row.addWidget(button)
+        outer.addLayout(tools_row)
 
         # One shot, restarted after each step: a step with a drop waits for the drop and
         # then for the hold, one without waits the old interval.

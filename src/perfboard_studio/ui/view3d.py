@@ -8845,11 +8845,11 @@ def populate_system_renderer(
             # matrix that would turn the offset with it.
             prop.AddPosition(dx, dy, 0.0)
             ren.AddViewProp(prop)
-            if owners is not None and isinstance(prop, vtk.vtkActor):
-                owners[prop] = ("board", board_id)
             bounds = prop.GetBounds()
             if bounds is not None and bounds[0] <= bounds[1]:
                 obstacles.append(tuple(bounds))
+                if owners is not None and isinstance(prop, vtk.vtkActor):
+                    owners[prop] = ("board", board_id)
         scratch.RemoveAllViewProps()
     for actor in build_cables(
         doc, lookup, exploded_mm=exploded_mm, obstacles=obstacles, owners=owners

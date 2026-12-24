@@ -198,15 +198,15 @@ HALO_ALPHA = 90
 #: wire as a connection between things.
 #: Chosen on 2026-10-28 from rendered sheets, heavier than the 0.30 / 0.40 they were: at
 #: the zoom a sheet opens at, a 0.3 mm wire in a light colour was a hairline.
-WIRE_MM = 0.40
-BODY_MM = 0.50
+WIRE_MM = 0.44
+BODY_MM = 0.56
 HIGHLIGHT_MM = 0.85
 
 #: Junction dot radius, in millimetres of sheet, so it is part of the drawing rather than
 #: of the zoom. The rail glyph gets no constant here at all: its bars sit in room the LAYOUT
 #: cleared, so ``schematic.rail_glyph_bars`` owns them and both renderers ask it rather than
 #: each holding a half-width that could drift wider than the clearance.
-DOT_MM = 0.75
+DOT_MM = 0.82
 
 #: The smallest each kind of text is drawn, in pixels, however far the sheet is zoomed out.
 #: Above it text is its sheet size -- the size the layout cleared room for.
@@ -752,12 +752,41 @@ class SheetItem(QGraphicsItem):
             if shape.kind == "polygon":
                 if shape.filled:
                     painter.setBrush(QBrush(QColor(colour)))
+                    painter.setPen(pen)
+                    painter.drawPolygon(polygon)
                 elif _is_body(polygon):
-                    painter.setBrush(QBrush(QColor(BODY_FILL)))
+                    body_rect = _body_rect(polygon)
+                    if body_rect is not None:
+                        corner = min(0.9, body_rect.width() * 0.14, body_rect.height() * 0.14)
+                        shadow_alpha = 42 if theme.ACTIVE.name == "dark" else 20
+                        painter.setPen(Qt.PenStyle.NoPen)
+                        painter.setBrush(QColor(0, 0, 0, shadow_alpha))
+                        painter.drawRoundedRect(body_rect.translated(0.45, 0.45), corner, corner)
+                        painter.setBrush(QBrush(QColor(BODY_FILL)))
+                        painter.drawRoundedRect(body_rect, corner, corner)
+                        if body_rect.height() >= 4.0 and body_rect.width() > 2 * corner + 0.8:
+                            sheen = QColor(255, 255, 255, 24 if theme.ACTIVE.name == "dark" else 170)
+                            sheen_pen = QPen(sheen)
+                            sheen_pen.setWidthF(0.22)
+                            sheen_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+                            painter.setPen(sheen_pen)
+                            painter.drawLine(
+                                QPointF(body_rect.left() + corner, body_rect.top() + 0.45),
+                                QPointF(body_rect.right() - corner, body_rect.top() + 0.45),
+                            )
+                        painter.setPen(pen)
+                        painter.setBrush(Qt.BrushStyle.NoBrush)
+                        painter.drawRoundedRect(body_rect, corner, corner)
+                    else:
+                        painter.setPen(pen)
+                        painter.setBrush(QBrush(QColor(BODY_FILL)))
+                        painter.drawPolygon(polygon)
                 else:
+                    painter.setPen(pen)
                     painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.drawPolygon(polygon)
+                    painter.drawPolygon(polygon)
             else:
+                painter.setPen(pen)
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawPolyline(polygon)
         painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -998,14 +1027,16 @@ class SheetItem(QGraphicsItem):
             bounds=QRectF(0.0, 0.0, self.drawing.width, self.drawing.height),
         )
         back = painter.transform().inverted()[0]
+        rail_classes = {rail.net_name: rail.net_class for rail in self.drawing.rails}
         for index, label in enumerate(self.drawing.labels):
             if label.kind != "pin" and index not in places:
                 continue
             if label.kind == "rail":
                 device, alignment = places[index]
+                net_class = rail_classes.get(label.text, "power")
                 draw_outlined_label(
                     painter, back.map(device), label.text, sizes["net"], alignment,
-                    bold=False, colour=QColor(SIGNAL), halo=QColor(TEXT_HALO),
+                    bold=True, colour=QColor(_class_colour(net_class)), halo=QColor(TEXT_HALO),
                 )
                 continue
             if label.kind == "ref":
@@ -1275,6 +1306,29 @@ def _is_body(polygon: QPolygonF) -> bool:
     than an arrowhead or a diode's bar, which stay outlines."""
     box = polygon.boundingRect()
     return box.width() > BODY_MIN_MM and box.height() > BODY_MIN_MM
+
+
+def _body_rect(polygon: QPolygonF) -> QRectF | None:
+    """Return the rectangle when ``polygon`` is an axis-aligned 4-corner body outline."""
+    pts = [polygon.at(i) for i in range(polygon.count())]
+    if len(pts) > 1 and (pts[0] - pts[-1]).manhattanLength() < 1e-4:
+        pts = pts[:-1]
+    if len(pts) != 4:
+        return None
+    box = polygon.boundingRect()
+    if box.width() < 2.5 or box.height() < 2.5:
+        return None
+    eps = 1e-3
+    xs = (box.left(), box.right())
+    ys = (box.top(), box.bottom())
+    corners = set()
+    for pt in pts:
+        ix = min((0, 1), key=lambda idx: abs(pt.x() - xs[idx]))
+        iy = min((0, 1), key=lambda idx: abs(pt.y() - ys[idx]))
+        if abs(pt.x() - xs[ix]) > eps or abs(pt.y() - ys[iy]) > eps:
+            return None
+        corners.add((ix, iy))
+    return box if len(corners) == 4 else None
 
 
 #: The smallest closed outline that is filled as a body, in sheet millimetres.
@@ -1595,30 +1649,64 @@ class SchematicView(QGraphicsView):
         if major < self.MIN_GRID_PX:
             return
 
-        # Cosmetic pens: a grid line is one pixel at every zoom, like a ruler's, rather
-        # than something that thickens as you come in. Same call scenetext makes about
-        # annotation holding a screen size.
-        # The major lines only: every 2.54 mm line drew a dense check over the whole sheet,
-        # and on paper-white a check is louder than the drawing on it. Chosen 2026-10-28.
-        for step, colour in ((GRID_MM * self.GRID_MAJOR_EVERY, GRID_MAJOR),):
-            if step * scale < self.MIN_GRID_PX:
-                continue
-            pen = QPen(QColor(colour))
-            pen.setCosmetic(True)
-            pen.setWidth(1)
-            painter.setPen(pen)
-            first_x = math.floor(rect.left() / step) * step
-            first_y = math.floor(rect.top() / step) * step
-            lines = []
-            x = first_x
+        # Precision EDA dot/crosshair grid: calm, legible, never competes with wires.
+        major_step = GRID_MM * self.GRID_MAJOR_EVERY
+        if minor >= 8.0:
+            dot_col = QColor(GRID_MAJOR)
+            dot_col.setAlpha(110)
+            dot_pen = QPen(dot_col)
+            dot_pen.setCosmetic(True)
+            dot_pen.setWidthF(1.5)
+            dot_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(dot_pen)
+            points = []
+            x = math.floor(rect.left() / GRID_MM) * GRID_MM
             while x <= rect.right():
-                lines.append(QLineF(x, rect.top(), x, rect.bottom()))
-                x += step
-            y = first_y
-            while y <= rect.bottom():
-                lines.append(QLineF(rect.left(), y, rect.right(), y))
-                y += step
-            painter.drawLines(lines)
+                y = math.floor(rect.top() / GRID_MM) * GRID_MM
+                while y <= rect.bottom():
+                    points.append(QPointF(x, y))
+                    y += GRID_MM
+                x += GRID_MM
+            if points:
+                painter.drawPoints(points)
+
+        if major >= 20.0:
+            maj_col = QColor(GRID_MAJOR)
+            maj_col.setAlpha(195)
+            maj_pen = QPen(maj_col)
+            maj_pen.setCosmetic(True)
+            maj_pen.setWidth(1)
+            painter.setPen(maj_pen)
+            arm = 2.2 / max(scale, 1e-6)
+            lines = []
+            x = math.floor(rect.left() / major_step) * major_step
+            while x <= rect.right():
+                y = math.floor(rect.top() / major_step) * major_step
+                while y <= rect.bottom():
+                    lines.append(QLineF(x - arm, y, x + arm, y))
+                    lines.append(QLineF(x, y - arm, x, y + arm))
+                    y += major_step
+                x += major_step
+            if lines:
+                painter.drawLines(lines)
+        else:
+            maj_col = QColor(GRID_MAJOR)
+            maj_col.setAlpha(185)
+            maj_pen = QPen(maj_col)
+            maj_pen.setCosmetic(True)
+            maj_pen.setWidthF(2.0)
+            maj_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(maj_pen)
+            maj_pts = []
+            x = math.floor(rect.left() / major_step) * major_step
+            while x <= rect.right():
+                y = math.floor(rect.top() / major_step) * major_step
+                while y <= rect.bottom():
+                    maj_pts.append(QPointF(x, y))
+                    y += major_step
+                x += major_step
+            if maj_pts:
+                painter.drawPoints(maj_pts)
 
     def set_drawing(self, drawing: SchematicDrawing) -> None:
         refs = self.item.highlight_refs if self.item else frozenset()

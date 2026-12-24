@@ -73,6 +73,7 @@ from PySide6.QtGui import (
     QPen,
     QPixmap,
     QResizeEvent,
+    QShowEvent,
 )
 from PySide6.QtWidgets import (
     QBoxLayout,
@@ -764,6 +765,10 @@ def _render(
     painter.setClipping(False)
     if rulers:
         _rulers(painter, board, holes, to_px, target, gutter_left, gutter_top)
+    painter.setClipping(False)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.setPen(QPen(QColor(tokens.border_strong), 1.0))
+    painter.drawRoundedRect(target.adjusted(0.5, 0.5, -0.5, -0.5), 8, 8)
     painter.end()
     return pixmap
 
@@ -1390,7 +1395,7 @@ class BenchView(QWidget):
 
         self._redraw = QTimer(self)
         self._redraw.setSingleShot(True)
-        self._redraw.setInterval(120)
+        self._redraw.setInterval(60)
         self._redraw.timeout.connect(self._draw_picture)
         self._fill_rail()
 
@@ -1914,6 +1919,12 @@ class BenchView(QWidget):
             self._drawn = None
             self._draw_picture()
         self.update()
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if self.items and self.pages.currentWidget() is self.card:
+            self._redraw.stop()
+            QTimer.singleShot(0, self._draw_picture)
 
     def hideEvent(self, event: QHideEvent) -> None:
         self._redraw.stop()

@@ -169,8 +169,8 @@ DARK = Tokens(
     sheet_paper="#12131a",
     sheet_ink="#c8d0de",
     sheet_ink_dim="#7d8698",
-    sheet_grid_major="#28313f",
-    sheet_body="#1b1f29",
+    sheet_grid_major="#2c3749",
+    sheet_body="#202736",
     sheet_selected="#f0f3f8",
     sheet_note="#9aa6ba",
     zebra=True,
@@ -217,8 +217,8 @@ LIGHT = Tokens(
     sheet_paper="#fdfdfc",
     sheet_ink="#2a2c33",
     sheet_ink_dim="#7b7f8b",
-    sheet_grid_major="#e2e2e7",
-    sheet_body="#f3f5f8",
+    sheet_grid_major="#d8dce5",
+    sheet_body="#edf1f7",
     sheet_selected="#111114",
     sheet_note="#6b7080",
     zebra=False,
@@ -691,11 +691,22 @@ QWidget#headerGap {{ background: transparent; }}
    which the page's containers let show through. */
 QWidget[clear="true"] {{ background: transparent; }}
 QFrame#homeSide {{ background: {k.bg_surface}; border: none; border-right: 1px solid {k.border}; }}
-QPushButton#homeDoor {{ text-align: left; padding: {s["sm"]}px {s["lg"]}px; }}
+QPushButton#homeDoor {{ text-align: left; padding: {s["sm"] + 1}px {s["lg"]}px; font-size: {FONT_PX}px; }}
 QPushButton#homeDoor[variant="primary"]:pressed {{
-    padding-top: {s["sm"] + 1}px;
-    padding-bottom: {s["sm"] - 1}px;
+    padding-top: {s["sm"] + 2}px;
+    padding-bottom: {s["sm"]}px;
 }}
+QPushButton#homeImport {{
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: {RADIUS_MD}px;
+    color: {k.text_secondary};
+    text-align: left;
+    padding: {s["xs"] + 2}px {s["md"]}px;
+}}
+QPushButton#homeImport:hover {{ background: {k.bg_hover}; color: {k.text}; }}
+QPushButton#homeImport:focus {{ border-color: {k.accent}; }}
+QFrame#homeSideRule {{ background: {k.border}; border: none; }}
 QPushButton#homeNav {{
     background: transparent;
     border: 1px solid transparent;
@@ -705,10 +716,102 @@ QPushButton#homeNav {{
     padding: {s["sm"]}px {s["md"]}px;
 }}
 QPushButton#homeNav:hover {{ background: {k.bg_hover}; color: {k.text}; }}
-QPushButton#homeNav:checked {{ background: {k.bg_hover}; color: {k.text}; font-weight: {SEMIBOLD}; }}
+QPushButton#homeNav:checked {{ background: {k.accent_subtle}; color: {k.accent_text}; font-weight: {SEMIBOLD}; }}
 QPushButton#homeNav:focus {{ border-color: {k.accent}; }}
-QLabel#homeCaption {{ color: {k.accent_text}; font-size: {CAPTION_PX}px; font-weight: {SEMIBOLD}; }}
+QFrame#homeLast, QFrame#homeFirstRun {{
+    background: {k.bg_surface};
+    border: 1px solid {k.border_strong};
+    border-radius: {RADIUS_CARD}px;
+}}
+QLabel#homeCaption {{
+    background: {k.accent_subtle};
+    color: {k.accent_text};
+    border-radius: 10px;
+    padding: 2px {s["md"] + 2}px;
+    font-size: {CAPTION_PX}px;
+    font-weight: {SEMIBOLD};
+}}
+QLabel#homeMetaChip {{
+    background: {k.bg_subtle};
+    color: {k.text_secondary};
+    border: 1px solid {k.border};
+    border-radius: {RADIUS_SM + 2}px;
+    padding: 2px {s["md"]}px;
+    font-size: {CAPTION_PX}px;
+}}
+QLabel#homeStepCurrent {{
+    background: {k.accent_subtle};
+    color: {k.accent_text};
+    border-radius: 9px;
+    padding: 1px {s["sm"] + 1}px;
+    font-weight: {SEMIBOLD};
+}}
 QFrame#homeStepRule {{ background: {k.border_strong}; border: none; }}
+QFrame#homeStepRule[done="true"] {{ background: {k.success}; }}
+QPushButton#homeContinue {{ padding: {s["sm"] + 1}px {s["xl"] + 4}px; }}
+QLabel#homeStartBadge {{
+    background: {k.accent_subtle};
+    color: {k.accent_text};
+    border-radius: 9px;
+    padding: 2px {s["md"]}px;
+    font-size: {CAPTION_PX}px;
+    font-weight: {SEMIBOLD};
+}}
+QPushButton#homeCard {{
+    background: {k.bg_surface};
+    border: 1px solid {k.border};
+    border-radius: {RADIUS_LG}px;
+}}
+QPushButton#homeCard:hover {{
+    background: {k.bg_raised};
+    border-color: {k.accent};
+}}
+QPushButton#homeCard:focus {{
+    border-color: {k.accent};
+}}
+QLabel#schematicSummary {{
+    background: {k.bg_subtle};
+    color: {k.text_secondary};
+    border-bottom: 1px solid {k.border};
+    padding: {s["xs"] + 1}px {s["lg"]}px;
+    font-size: {CAPTION_PX}px;
+}}
+QFrame#customPartPreviewCard {{
+    background: {k.bg_subtle};
+    border: 1px solid {k.border};
+    border-radius: {RADIUS_CARD}px;
+}}
+QFrame#customPartIdBar {{
+    background: {k.bg_input};
+    border: 1px solid {k.border};
+    border-radius: {RADIUS_MD}px;
+}}
+QLabel#customPartSection {{
+    color: {k.text_tertiary};
+    font-size: {CAPTION_PX}px;
+    font-weight: {SEMIBOLD};
+}}
+QPushButton#customPartPreset {{
+    background: {k.bg_subtle};
+    color: {k.text_secondary};
+    border: 1px solid {k.border};
+    border-radius: 10px;
+    padding: 2px {s["md"]}px;
+    font-size: {CAPTION_PX}px;
+}}
+QPushButton#customPartPreset:hover {{
+    background: {k.accent_subtle};
+    border-color: {k.accent};
+    color: {k.accent_text};
+}}
+QLabel#customPartChip {{
+    background: {k.bg_surface};
+    color: {k.text_secondary};
+    border: 1px solid {k.border};
+    border-radius: {RADIUS_SM + 2}px;
+    padding: 2px {s["md"]}px;
+    font-size: {CAPTION_PX}px;
+}}
 QLabel#headerTitle {{ color: {k.text}; font-weight: {SEMIBOLD}; }}
 QLabel#headerPlace {{ color: {k.text_secondary}; }}
 QLabel#headerAppName {{ color: {k.text}; font-weight: {SEMIBOLD}; }}
@@ -853,7 +956,7 @@ QFrame[floating="true"] QToolButton {{
     background: transparent;
     border: 1px solid transparent;
     border-radius: {RADIUS_MD}px;
-    padding: {s["sm"]}px;
+    padding: {s["xs"] + 1}px;
 }}
 QFrame[floating="true"] QToolButton:hover {{ background: {k.bg_hover}; }}
 QFrame[floating="true"] QToolButton:checked {{ background: {k.accent_subtle}; color: {k.accent_text}; border: 1px solid {k.accent}; }}
@@ -907,7 +1010,7 @@ QFrame[switch="true"] {{
     border: 1px solid {k.border};
     border-radius: {RADIUS_MD}px;
 }}
-QFrame[switch="true"] QToolButton {{ padding: {s["2xs"]}px {s["sm"]}px; }}
+QFrame[switch="true"] QToolButton {{ padding: {s["2xs"]}px {s["xs"]}px; }}
 QFrame[switch="true"] QToolButton:checked {{ font-weight: normal; }}
 QWidget#problemsBar {{ background: {k.bg_surface}; border-top: 1px solid {k.border}; }}
 QLabel#problemsBadge[tone="danger"], QLabel#problemsBadge[tone="warning"] {{
@@ -1310,8 +1413,17 @@ QToolButton#benchRemaining:checked, QToolButton#benchViewToggle:checked {{
 QListWidget#benchSteps {{ background: transparent; border: none; outline: none; }}
 QListWidget#benchSteps::item {{ padding: {s["xs"]}px {s["md"]}px; border-radius: {RADIUS_MD}px; }}
 QListWidget#benchSteps::item:selected {{ background: {k.accent_subtle}; color: {k.text}; }}
+QFrame#benchStage QToolButton {{
+    border-radius: {RADIUS_SM}px;
+    padding: 3px 8px;
+    color: {k.text_secondary};
+}}
+QFrame#benchStage QToolButton:hover {{
+    background: {k.bg_hover};
+    color: {k.text};
+}}
 QLabel#benchMinimap {{
-    background: {k.bg_surface};
+    background: {k.bg_raised};
     border: 1px solid {k.border_strong};
     border-radius: {RADIUS_LG}px;
     padding: 3px;

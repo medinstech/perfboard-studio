@@ -834,6 +834,32 @@ def _star(p: QPainter) -> None:
     p.drawPath(path)
 
 
+def _split_view(p: QPainter) -> None:
+    """Side-by-side 2D board and 3D cube viewports."""
+    p.setPen(_pen(_ink.body))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRoundedRect(QRectF(12, 18, 76, 64), 8, 8)
+    p.drawLine(QPointF(50, 18), QPointF(50, 82))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QColor(_ink.body))
+    for cx in (25, 37):
+        for cy in (41, 59):
+            p.drawEllipse(QPointF(cx, cy), 4.2, 4.2)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(_pen(_ink.accent, 6.2))
+    cube = QPainterPath(QPointF(69, 36))
+    cube.lineTo(QPointF(80, 43))
+    cube.lineTo(QPointF(80, 57))
+    cube.lineTo(QPointF(69, 64))
+    cube.lineTo(QPointF(58, 57))
+    cube.lineTo(QPointF(58, 43))
+    cube.closeSubpath()
+    p.drawPath(cube)
+    p.drawLine(QPointF(69, 50), QPointF(69, 64))
+    p.drawLine(QPointF(69, 50), QPointF(80, 43))
+    p.drawLine(QPointF(69, 50), QPointF(58, 43))
+
+
 def _ceiling(p: QPainter) -> None:
     p.setPen(_pen(_ink.accent))
     p.drawLine(QPointF(16, 26), QPointF(84, 26))
@@ -905,6 +931,7 @@ DRAWINGS: dict[str, Callable[[QPainter], None]] = {
     "analytics": _analytics,
     "star": _star,
     "ceiling": _ceiling,
+    "split-view": _split_view,
 }
 
 

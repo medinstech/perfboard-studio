@@ -7689,6 +7689,10 @@ TURKISH: Mapping[str, str] = {
     "Saved {name}.": "{name} kaydedildi.",
     "Choose Folder for Arduino Sketch": "Arduino Taslağı İçin Klasör Seç",
     "Saved Arduino sketch to {path}.": "Arduino taslağı {path} konumuna kaydedildi.",
+    "Split 2D + 3D": "2D + 3D Bölünmüş",
+    "Show the 2D board and 3D view side by side.": "2D kart ve 3D görünümü yan yana göster.",
+    "Quick presets": "Hızlı önayarlar",
+    "Live 2D Preview": "Canlı 2D Önizleme",
 }
 
 CATALOGUES: Mapping[str, Mapping[str, str]] = {"tr": TURKISH, "zh": CHINESE}

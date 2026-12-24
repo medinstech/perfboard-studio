@@ -47,7 +47,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from PySide6.QtCore import QEvent, QObject, QPoint, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -78,16 +78,17 @@ from PySide6.QtWidgets import (
 )
 
 from perfboard_studio import persist
+from perfboard_studio.boardfamily import matching_preset
 from perfboard_studio.connectivity import FootprintLookup
 from perfboard_studio.model import PerfDocument
 from perfboard_studio.schematic import build_schematic
-from perfboard_studio.system import board_document, board_ids
+from perfboard_studio.system import board_document, board_ids, circuit_parts
 from perfboard_studio.version import __version__
 
-from . import hover, theme, viewsch
+from . import hover, icons, theme, viewsch
 from .boardpreview import render_board
 from .brand import BrandLink
-from .i18n import t
+from .i18n import counted, hole_grid, t
 from .workflow import DOT_SIZE, StepState, step_dot, step_title
 
 
@@ -328,9 +329,10 @@ def _clear(widget: QWidget) -> QWidget:
 
 
 def _caption(text: str) -> QLabel:
-    """A banner's small line above its title, in the accent."""
+    """A banner's small pill badge above its title, in the accent."""
     label = QLabel(text)
     label.setObjectName("homeCaption")
+    label.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
     return label
 
 
@@ -419,7 +421,7 @@ class FramedPicture(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         frame = QRectF(self.rect())
-        radius = theme.RADIUS_LG - 1
+        radius = (theme.RADIUS_LG if self._rounded == "top" else theme.RADIUS_CARD) - 1
         outline = QPainterPath()
         outline.addRoundedRect(frame, radius, radius)
         outline.setFillRule(Qt.FillRule.WindingFill)
@@ -447,6 +449,18 @@ class FramedPicture(QWidget):
                     round((self.height() - shown.height()) / 2),
                 ),
                 self._scaled,
+            )
+        painter.setClipping(False)
+        painter.setPen(QPen(QColor(theme.ACTIVE.border), 1.0))
+        if self._rounded == "top":
+            painter.drawLine(
+                QPointF(0.0, frame.bottom() - 0.5),
+                QPointF(frame.right(), frame.bottom() - 0.5),
+            )
+        else:
+            painter.drawLine(
+                QPointF(frame.right() - 0.5, 0.0),
+                QPointF(frame.right() - 0.5, frame.bottom()),
             )
         painter.end()
 
@@ -499,10 +513,17 @@ class ExampleCard(_Card):
         self.example = example
         self.path = example.path
         if example.path.stem == WALKTHROUGH:
+            wrap = _clear(QWidget())
+            wrap.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            badge_row = QHBoxLayout(wrap)
+            badge_row.setContentsMargins(theme.SPACE["lg"], theme.SPACE["xs"], theme.SPACE["lg"], 0)
+            badge_row.setSpacing(0)
             chip = QLabel(t("Start here"))
-            chip.setContentsMargins(theme.SPACE["lg"], 0, theme.SPACE["lg"], 0)
-            theme.tone(chip, "accent")
-            self.content.addWidget(chip)
+            chip.setObjectName("homeStartBadge")
+            chip.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+            badge_row.addWidget(chip)
+            badge_row.addStretch(1)
+            self.content.addWidget(wrap)
         self.finish()
 
 
@@ -794,12 +815,42 @@ class Home(QWidget):
             self.last_picture.set_picture(drawn[0], on_paper=drawn[1])
         else:
             self.last_picture.clear()
+        self._fill_last_meta(last.document)
         self._fill_last_steps(last.steps)
         self.last_hint.setText(last.hint)
         self.last_card.show()
         self._fill_recent()
         if on_a_board or self.focusWidget() is None:
             self.continue_button.setFocus()
+
+    def _fill_last_meta(self, document: PerfDocument) -> None:
+        row = self._last_meta_row
+        while row.count():
+            item = row.takeAt(0)
+            gone = item.widget() if item is not None else None
+            if gone is not None:
+                gone.hide()
+                gone.setParent(None)
+                gone.deleteLater()
+        chips: list[str] = []
+        if document.components:
+            board = document.board
+            preset = matching_preset(board)
+            chips.append(preset.name if preset is not None else hole_grid(board.cols, board.rows))
+        parts = len(circuit_parts(document))
+        if parts > 0:
+            chips.append(counted(parts, "{count} part", "{count} parts"))
+        nets = len(document.nets)
+        if nets > 0:
+            chips.append(counted(nets, "{count} net", "{count} nets"))
+        for text in chips:
+            badge = QLabel(text)
+            badge.setObjectName("homeMetaChip")
+            badge.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+            row.addWidget(badge)
+        if chips:
+            row.addStretch(1)
+        self.last_meta.setVisible(bool(chips))
 
     def _fill_last_steps(self, steps: Sequence[StepState]) -> None:
         row = self._last_steps_row
@@ -815,7 +866,7 @@ class Home(QWidget):
             dot.setPixmap(step_dot(number, step.status).pixmap(QSize(DOT_SIZE, DOT_SIZE)))
             name = QLabel(step_title(step.key))
             if step.status == "current":
-                name.setText(f"<b>{html.escape(step_title(step.key))}</b>")
+                name.setObjectName("homeStepCurrent")
             elif step.status == "problem":
                 theme.tone(name, "danger")
             else:
@@ -827,8 +878,11 @@ class Home(QWidget):
                 rule = QFrame()
                 rule.setObjectName("homeStepRule")
                 rule.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-                rule.setFixedHeight(1)
+                done = step.status == "done"
+                rule.setProperty("done", done)
+                rule.setFixedHeight(2 if done else 1)
                 rule.setMinimumWidth(theme.SPACE["sm"])
+                theme.restyle(rule)
                 row.addWidget(rule, 1)
 
     def refresh_theme(self) -> None:
@@ -931,6 +985,7 @@ class Home(QWidget):
         column.setSpacing(theme.SPACE["sm"])
         self.new_button = QPushButton(t("New Circuit"))
         self.new_button.setObjectName("homeDoor")
+        self.new_button.setCursor(Qt.CursorShape.PointingHandCursor)
         theme.variant(self.new_button, "primary")
         self.new_button.setToolTip(
             t("Start on the sheet: add parts and join their pins. The board comes after.")
@@ -938,33 +993,47 @@ class Home(QWidget):
         self.new_button.clicked.connect(self.newCircuit)
         self.open_button = QPushButton(t("Open…"))
         self.open_button.setObjectName("homeDoor")
+        self.open_button.setIcon(icons.icon("open"))
+        self.open_button.setIconSize(QSize(16, 16))
+        self.open_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.open_button.setToolTip(t("A board you saved (.perf)."))
         self.open_button.clicked.connect(self.openFile)
         importer = QPushButton(t("Import from KiCad…"))
+        importer.setObjectName("homeImport")
+        importer.setIcon(icons.icon("import"))
+        importer.setIconSize(QSize(16, 16))
+        importer.setCursor(Qt.CursorShape.PointingHandCursor)
         importer.setToolTip(t("A circuit drawn in KiCad: its parts and connections come in as the design."))
-        theme.variant(importer, "link")
         importer.clicked.connect(self.importNetlist)
         column.addWidget(self.new_button)
         column.addWidget(self.open_button)
-        column.addWidget(importer, 0, Qt.AlignmentFlag.AlignLeft)
-        column.addSpacing(theme.SPACE["xl"])
+        column.addWidget(importer)
+        column.addSpacing(theme.SPACE["sm"])
+        rule = QFrame()
+        rule.setObjectName("homeSideRule")
+        rule.setFixedHeight(1)
+        column.addWidget(rule)
+        column.addSpacing(theme.SPACE["sm"])
 
         self.nav = QButtonGroup(self)
         self.nav.setExclusive(True)
 
-        def place(text: str, checkable: bool = True) -> QPushButton:
+        def place(text: str, icon_name: str, checkable: bool = True) -> QPushButton:
             button = QPushButton(text)
             button.setObjectName("homeNav")
+            button.setIcon(icons.icon(icon_name))
+            button.setIconSize(QSize(16, 16))
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setCheckable(checkable)
             if checkable:
                 self.nav.addButton(button)
             column.addWidget(button)
             return button
 
-        self.nav_home = place(t("Home"))
-        self.nav_recent = place(t("Recent"))
-        self.nav_examples = place(t("Examples"))
-        self.nav_tour = place(t("Tour"), checkable=False)
+        self.nav_home = place(t("Home"), "home")
+        self.nav_recent = place(t("Recent"), "history")
+        self.nav_examples = place(t("Examples"), "blocks")
+        self.nav_tour = place(t("Tour"), "tour", checkable=False)
         self.nav_home.setChecked(True)
         self.nav_home.clicked.connect(lambda _checked=False: self._go_to(self.nav_home))
         self.nav_recent.clicked.connect(lambda _checked=False: self._go_to(self.nav_recent))
@@ -993,6 +1062,7 @@ class Home(QWidget):
         card = QFrame()
         card.setObjectName(name)
         theme.variant(card, "card")
+        theme.elevate(card)
         row = QHBoxLayout(card)
         row.setContentsMargins(1, 1, theme.SPACE["2xl"], 1)
         row.setSpacing(theme.SPACE["2xl"])
@@ -1115,6 +1185,11 @@ class Home(QWidget):
         self.last_folder = QLabel()
         self.last_folder.setTextFormat(Qt.TextFormat.PlainText)
         theme.tone(self.last_folder, "secondary")
+        self.last_meta = _clear(QWidget())
+        self._last_meta_row = QHBoxLayout(self.last_meta)
+        self._last_meta_row.setContentsMargins(0, theme.SPACE["2xs"], 0, 0)
+        self._last_meta_row.setSpacing(theme.SPACE["xs"])
+        self.last_meta.hide()
         self.last_steps = _clear(QWidget())
         self.last_steps.setObjectName("homeLastSteps")
         self._last_steps_row = QHBoxLayout(self.last_steps)
@@ -1124,9 +1199,11 @@ class Home(QWidget):
         self.last_hint.setWordWrap(True)
         theme.tone(self.last_hint, "secondary")
         self.continue_button = QPushButton(t("Continue"))
+        self.continue_button.setObjectName("homeContinue")
+        self.continue_button.setCursor(Qt.CursorShape.PointingHandCursor)
         theme.variant(self.continue_button, "primary")
         self.continue_button.clicked.connect(self._continue)
-        for widget in (self.last_name, self.last_folder, self.last_steps, self.last_hint):
+        for widget in (self.last_name, self.last_folder, self.last_meta, self.last_steps, self.last_hint):
             words.addWidget(widget)
         words.addSpacing(theme.SPACE["sm"])
         words.addWidget(self.continue_button, 0, Qt.AlignmentFlag.AlignLeft)

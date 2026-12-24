@@ -332,14 +332,19 @@ def draw_flag_label(
     more piece of floating text beside it."""
     font = label_font(pixel_size, bold, italic)
     box = _label_box(painter.transform().map(anchor), text, font, None)
-    plate = QFontMetricsF(font).boundingRect(box, int(alignment), text).adjusted(-3, -0.5, 3, 0.5)
+    plate = QFontMetricsF(font).boundingRect(box, int(alignment), text).adjusted(-4, -1, 4, 1)
     painter.save()
     painter.resetTransform()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     edge = QColor(colour)
-    edge.setAlpha(135)
-    painter.setPen(QPen(edge, 0.85))
-    painter.setBrush(fill)
+    edge.setAlpha(165)
+    tinted = QColor(
+        round(fill.red() * 0.88 + colour.red() * 0.12),
+        round(fill.green() * 0.88 + colour.green() * 0.12),
+        round(fill.blue() * 0.88 + colour.blue() * 0.12),
+    )
+    painter.setPen(QPen(edge, 0.95))
+    painter.setBrush(tinted)
     radius = QFontMetricsF(font).height() * 0.28
     painter.drawRoundedRect(plate, radius, radius)
     painter.restore()

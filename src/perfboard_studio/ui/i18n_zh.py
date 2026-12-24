@@ -3404,6 +3404,10 @@ CHINESE: Mapping[str, str] = {
     "Saved {name}.": "已保存 {name}。",
     "Choose Folder for Arduino Sketch": "选择 Arduino 草图文件夹",
     "Saved Arduino sketch to {path}.": "已将 Arduino 草图保存至 {path}。",
+    "Split 2D + 3D": "2D + 3D 分屏",
+    "Show the 2D board and 3D view side by side.": "并排显示 2D 板视图和 3D 视图。",
+    "Quick presets": "快捷预设",
+    "Live 2D Preview": "实时 2D 预览",
 }
 
 __all__ = ['CHINESE']

@@ -20,6 +20,47 @@ closed without a bump.
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-24
+
+### Added
+
+- **Firmware Pin Map & Starter Code generator.** Auto-detects onboard MCUs (`Arduino Nano`,
+  `ATmega328P`, `ESP32`, `ESP8266`, `ATtiny85`, `Raspberry Pi Pico`, `STM32`, and more),
+  traces connected peripherals across the netlist, verifies programming-header readiness
+  (USB / FTDI / ICSP) for bare MCUs, and generates copyable/exportable `pins.h`, Arduino
+  `.ino` smoke-test sketches (with direct IDE folder export), and MicroPython `pins.py`
+  (*File ▸ Export ▸ Firmware Pin Map & Starter Code…* and the Build Guide finish bar).
+- **One-click Side-by-Side 2D + 3D Split View (`Ctrl+Shift+3`).** Dedicated
+  `Split 2D + 3D` toggle on both the 2D canvas toolbar and the 3D panel footer cleanly
+  splits the 2D board and live-updating 3D viewport side by side without squeezing the
+  Properties panel or resetting side docks.
+- **Live 2D Preview & Quick Presets in Custom Part dialog.** Rebuilt *Custom Part* into a
+  two-column footprint wizard with a live high-DPI `BoardScene` perfboard preview showing
+  real package art and typed pin names, one-click engineering presets (`DIP-8/14/16/20/28W`,
+  `SOIC-8/16`, `TSSOP-20`, `2×15`, `2P/3P/4P/6P`, and more), dimension/grid chips, and a
+  copyable monospace ID bar.
+- **Target-Net Pad Beacons & Live Wire HUD.** Manual conductor drawing now highlights all
+  valid destination pads on the active net, confirms target-pad lock with an emerald double
+  snap ring, previews rounded wire bends with an elbow pivot dot, and displays a compact
+  live length/net readout pill beside the pointer.
+
+### Changed
+
+- **Bespoke 2D component vector art & redesigned Parts Library icons.** Replaced jagged mesh
+  projections for core through-hole archetypes with resolution-independent vector artwork
+  (`ui/partart2d.py`), upgraded screw terminals to 3-zone Phoenix blocks, and redesigned all
+  25 Parts Library component icons (`ui/icons.py`).
+- **2D & 3D perfboard, wire, and studio lighting overhaul.** Added FR-4 fiberglass
+  micro-weave and phenolic grain, milled raw laminate edges, solder-mask clearance moats,
+  plated through-hole barrels, raised 3D pads, feathered wire contact shadows,
+  component-clearance wire arching, dual-softbox studio IBL lighting, radial vignette
+  backdrop, and frosted-glass 3D pin labels.
+- **Home screen, Schematic view, Build Guide, and UI chrome polish.** Upgraded Home with
+  sidebar icons, elevated Hero banner with metadata chips and emerald workflow progress
+  connectors, and `Start here` pill badges; upgraded Schematic with precision dot/crosshair
+  grids, rounded shaded IC/module bodies, and crisp tinted net flags; refined Build Guide
+  framing and converted the 3D panel footer into a compact two-row bar.
+
 ### Fixed
 
 - **Atomic `.perf` saves (#24).** Window Save, file autosave, Save Project, and MCP
@@ -27,6 +68,14 @@ closed without a bump.
   file + `fsync` + `os.replace`, with in-place fallback when a rename is refused), so a
   crash or full disk keeps the previous saved file intact; file autosave also re-arms
   the Qt file watcher after replacing the file.
+- **Schematic power and ground rail label colours.** Rail labels (`+12V`, `+5V`, `GND`) now
+  render in bold matching rail-class colours (power orange / ground slate) instead of
+  signal blue.
+- **Workspace layout split stability & Build Guide initial sizing.** Fixed Qt tab-group
+  `splitDockWidget` nesting when switching between tabbed and side-by-side layouts, skipped
+  empty-bounds actors from System 3D pick ownership so multi-board hit-testing centres on
+  real board geometry, and ensured the Build Guide canvas repaints cleanly on first display
+  (`showEvent`).
 
 ## [0.31.0] - 2026-12-21
 
@@ -7190,7 +7239,8 @@ was introduced during 0.4.0 development, so they are accurate but were not writt
 release time. Their compare links point at commits rather than tags for the same reason;
 from v0.4.0 onwards every release is tagged.
 
-[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.31.0...HEAD
+[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.32.0...HEAD
+[0.32.0]: https://github.com/medinstech/perfboard-studio/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/medinstech/perfboard-studio/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/medinstech/perfboard-studio/compare/v0.29.0...v0.30.0
 [0.29.0]: https://github.com/medinstech/perfboard-studio/compare/v0.28.0...v0.29.0

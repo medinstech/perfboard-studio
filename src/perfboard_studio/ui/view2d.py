@@ -2968,11 +2968,16 @@ class DrawPreviewItem(QGraphicsItem):
         #: What laying it here would do wrong (``drawcheck``), marked at its hole: a short
         #: or a crossing in the error colour, a wire along another in amber.
         self.problem: DrawProblem | None = None
+        #: Other pin holes belonging to the active net being wired (target beacons).
+        self.targets: tuple[HoleCoord, ...] = ()
+        self.target_colour: QColor | None = None
+        self.net_name: str = ""
         self.setZValue(120)
 
     def boundingRect(self) -> QRectF:
         pitch = self.board.pitch
-        return _outline_rect(self.board).adjusted(-pitch, -pitch, pitch, pitch)
+        pad = pitch * 4.0
+        return _outline_rect(self.board).adjusted(-pad, -pad, pad, pad)
 
     def set_path(
         self,
@@ -2986,6 +2991,19 @@ class DrawPreviewItem(QGraphicsItem):
         self.next_ok = ok
         self.run = list(run)
         self.update()
+
+    def set_targets(
+        self,
+        holes: Sequence[HoleCoord],
+        colour: QColor | None,
+        net_name: str = "",
+    ) -> None:
+        wanted = tuple(holes)
+        if wanted != self.targets or colour != self.target_colour or net_name != self.net_name:
+            self.targets = wanted
+            self.target_colour = QColor(colour) if colour is not None else None
+            self.net_name = net_name
+            self.update()
 
     def set_problem(self, problem: DrawProblem | None) -> None:
         if problem != self.problem:
@@ -3008,27 +3026,34 @@ class DrawPreviewItem(QGraphicsItem):
         # Joints are where a run is soldered -- every pad of it -- and where a wire is: its
         # two ends. A wire's corner lies over its hole and is not one.
         solders = self.kind in _SOLDER_RUNS
+        rounded = self.kind in ("bare-wire", "insulated-wire")
         joints = points if solders else points[:1] + points[-1:] if len(points) > 1 else points
+
+        if self.targets and self.target_colour is not None:
+            tc = self.target_colour
+            beacon_fill = QColor(tc.red(), tc.green(), tc.blue(), 42)
+            beacon_pen = QPen(tc, 0.26)
+            beacon_r = self.board.pad_diameter * 0.72
+            painter.setBrush(QBrush(beacon_fill))
+            painter.setPen(beacon_pen)
+            for hole in self.targets:
+                painter.drawEllipse(hole_to_screen(hole, self.board, self.side), beacon_r, beacon_r)
 
         if len(points) >= 2:
             # A dark edge under it first: the preview is the kind's own colour, and over
             # copper of the same kind it was grey on grey.
+            outline = _rounded_wire_path(points) if rounded and len(points) >= 3 else _polyline(points)
             halo = QPen(QColor(0, 0, 0, 130), width * 1.9)
             halo.setCapStyle(Qt.PenCapStyle.RoundCap)
             halo.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
             painter.setPen(halo)
-            outline = QPainterPath(points[0])
-            for p in points[1:]:
-                outline.lineTo(p)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawPath(outline)
             pen = QPen(colour, width)
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
             painter.setPen(pen)
-            path = QPainterPath(points[0])
-            for p in points[1:]:
-                path.lineTo(p)
-            painter.drawPath(path)
+            painter.drawPath(outline)
 
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QBrush(colour.lighter(130)))
@@ -3037,8 +3062,20 @@ class DrawPreviewItem(QGraphicsItem):
 
         if self.next_hole is not None:
             end = hole_to_screen(self.next_hole, self.board, self.side)
+            snapped_target = (
+                self.next_hole in self.targets and self.next_ok and self.problem is None
+            )
             tint = colour if self.next_ok else ERROR_OUTLINE
             if points:
+                ahead_pts = [
+                    points[-1],
+                    *(hole_to_screen(h, self.board, self.side) for h in (self.run or [self.next_hole])),
+                ]
+                ahead = (
+                    _rounded_wire_path(ahead_pts)
+                    if rounded and len(ahead_pts) >= 3
+                    else _polyline(ahead_pts)
+                )
                 pen = QPen(tint, width)
                 pen.setDashPattern([1.6, 1.4])
                 pen.setCapStyle(Qt.PenCapStyle.RoundCap)
@@ -3047,19 +3084,67 @@ class DrawPreviewItem(QGraphicsItem):
                 # No fill: the joints' brush is still set, and a step with a corner in it
                 # is a path that encloses an area -- it filled as a white triangle.
                 painter.setBrush(Qt.BrushStyle.NoBrush)
-                # Through every pad of the run, so its corner is where it will be.
-                ahead = QPainterPath(points[-1])
-                for hole in self.run or [self.next_hole]:
-                    ahead.lineTo(hole_to_screen(hole, self.board, self.side))
                 painter.drawPath(ahead)
-                # And a dot on each pad it would solder, because those are the joints.
-                painter.setPen(Qt.PenStyle.NoPen)
-                painter.setBrush(QBrush(tint))
-                for hole in self.run[:-1] if solders else ():
-                    painter.drawEllipse(hole_to_screen(hole, self.board, self.side), width * 0.45, width * 0.45)
-            painter.setPen(QPen(tint, 0.22))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawEllipse(end, self.board.pad_diameter * 0.62, self.board.pad_diameter * 0.62)
+                if solders:
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.setBrush(QBrush(tint))
+                    for hole in self.run[:-1]:
+                        painter.drawEllipse(
+                            hole_to_screen(hole, self.board, self.side), width * 0.45, width * 0.45
+                        )
+                elif len(self.run) >= 2:
+                    # Elbow pivot dot so '/' corner flips read instantly.
+                    elbow = hole_to_screen(self.run[0], self.board, self.side)
+                    painter.setPen(QPen(tint, 0.22))
+                    painter.setBrush(QBrush(QColor(18, 22, 30, 210)))
+                    painter.drawEllipse(elbow, width * 0.55, width * 0.55)
+            if snapped_target:
+                snap_col = QColor(theme.ACTIVE.success)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                for scale, pen_width in ((0.65, 0.30), (0.94, 0.18)):
+                    painter.setPen(QPen(snap_col, pen_width))
+                    r = self.board.pad_diameter * scale
+                    painter.drawEllipse(end, r, r)
+            else:
+                painter.setPen(QPen(tint, 0.22))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawEllipse(end, self.board.pad_diameter * 0.62, self.board.pad_diameter * 0.62)
+
+            if points:
+                full_pts = [
+                    *points,
+                    *(hole_to_screen(h, self.board, self.side) for h in (self.run or [self.next_hole])),
+                ]
+                length_mm = sum(
+                    math.hypot(b.x() - a.x(), b.y() - a.y())
+                    for a, b in itertools.pairwise(full_pts)
+                )
+                if snapped_target and self.net_name:
+                    hud = f"✓ {self.net_name} · {length_mm:.1f} mm"
+                elif self.net_name:
+                    hud = f"{self.net_name} · {length_mm:.1f} mm"
+                else:
+                    hud = f"{length_mm:.1f} mm"
+                hud_colour = (
+                    QColor(theme.ACTIVE.success).lighter(120)
+                    if snapped_target
+                    else (
+                        ERROR_OUTLINE
+                        if not self.next_ok or self.problem is not None
+                        else QColor("#edf2f7")
+                    )
+                )
+                painter.setPen(QPen(hud_colour))
+                draw_label(
+                    painter,
+                    end,
+                    hud,
+                    10,
+                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignBottom,
+                    bold=snapped_target,
+                    offset=QPointF(12.0, 14.0),
+                    background=QColor(18, 22, 30, 225),
+                )
 
         if self.problem is not None and trouble is not None:
             # A double ring on the hole itself, which is where the eye has to go.
@@ -9801,6 +9886,46 @@ class BoardScene(QGraphicsScene):
         self._refresh_draw_preview(self._last_hole)
         self.drawArmed.emit(self._draw_kind or "")
 
+    def _net_for_hole(self, hole: HoleCoord) -> str | None:
+        """Return the schematic net id owning a pin or claimed conductor at ``hole``."""
+        net_by_pin = {
+            (node.component_ref, node.pin): net.id
+            for net in self.document.nets
+            for node in net.nodes
+        }
+        for comp in self.document.components:
+            fp = self.lookup(comp.footprint_id)
+            if fp is None:
+                continue
+            for pin, pin_hole in all_pin_holes(comp, fp):
+                if pin_hole == hole:
+                    hit = net_by_pin.get((comp.ref, pin.number))
+                    if hit is not None:
+                        return hit
+        for conductor in self.document.conductors:
+            if conductor.net_id is not None and hole in conductor.path:
+                return conductor.net_id
+        return None
+
+    def _target_holes_for_net(self, net_id: str) -> tuple[list[HoleCoord], QColor, str] | None:
+        net = next((n for n in self.document.nets if n.id == net_id), None)
+        if net is None:
+            return None
+        members = {(node.component_ref, node.pin) for node in net.nodes}
+        drawn = set(self._draw_path)
+        holes: list[HoleCoord] = []
+        seen: set[HoleCoord] = set()
+        for comp in self.document.components:
+            fp = self.lookup(comp.footprint_id)
+            if fp is None:
+                continue
+            for pin, pin_hole in all_pin_holes(comp, fp):
+                if (comp.ref, pin.number) in members and pin_hole not in drawn and pin_hole not in seen:
+                    seen.add(pin_hole)
+                    holes.append(pin_hole)
+        colour = RATSNEST.get(net.net_class, SELECTED)
+        return holes, colour, net.name
+
     def _refresh_draw_preview(self, cursor: HoleCoord | None) -> None:
         if self._draw_preview is None:
             return
@@ -9823,6 +9948,18 @@ class BoardScene(QGraphicsScene):
         self._draw_ahead = tuple(ahead)
         checked = self.check_drawing(ahead)
         self._draw_preview.set_problem(checked.worst if checked is not None else None)
+        active_net_id: str | None = (
+            checked.net_id if checked is not None and checked.net_id is not None else None
+        )
+        if active_net_id is None and self._draw_path:
+            active_net_id = self._net_for_hole(self._draw_path[0])
+        elif active_net_id is None and cursor is not None:
+            active_net_id = self._net_for_hole(cursor)
+        target_info = self._target_holes_for_net(active_net_id) if active_net_id is not None else None
+        if target_info is not None:
+            self._draw_preview.set_targets(target_info[0], target_info[1], target_info[2])
+        else:
+            self._draw_preview.set_targets((), None, "")
         self.drawChecked.emit(checked)
 
     # -- naming a net by clicking its pins -----------------------------------

@@ -462,6 +462,7 @@ from .brand import BrandLink, open_home_page
 from .cabledialog import CableDialog
 from .canvastools import FloatingBar, TwoWaySwitch
 from .clipboard import block_from_json, block_to_json, paste_payload, paste_position
+from .custompart import FAMILY_PRESETS, CustomPartPreview, footprint_body_box, footprint_hole_span
 from .drawcheck import DrawCheck, DrawProblem
 from .drcpanel import DrcPanelMixin
 from .emptystate import EmptyOverlay, EmptyState
@@ -1404,6 +1405,8 @@ class _CustomFamily:
     #: Whether this family takes a list of pin names too -- a module, whose silkscreen names
     #: every pin and whose pins are otherwise a row of identical numbers.
     names: bool = False
+    #: Stable language-independent key for quick preset lookup.
+    key: str = ""
 
 
 #: The axial family's Mounted choice, by its index: lying flat, or stood on end over pin 1
@@ -1420,6 +1423,7 @@ def _custom_families() -> tuple[_CustomFamily, ...]:
 
     return (
         _CustomFamily(
+            key="box",
             label=t("Any rectangular part"),
             fields=(
                 _CustomField("cols", t("Pins across"), "int", 1, 64, 4),
@@ -1448,6 +1452,7 @@ def _custom_families() -> tuple[_CustomFamily, ...]:
             ),
         ),
         _CustomFamily(
+            key="module",
             # Laid out as a module is usually drawn: its pin columns running DOWN it. Two
             # columns of fifteen, six holes apart, is an Arduino Nano.
             label=t("Module on header pins (dev board, breakout)"),
@@ -1480,6 +1485,7 @@ def _custom_families() -> tuple[_CustomFamily, ...]:
             names=True,
         ),
         _CustomFamily(
+            key="dip",
             label=t("DIP (dual in-line)"),
             fields=(
                 _CustomField("pins", t("Pins"), "int", 4, 64, 20),
@@ -1490,6 +1496,7 @@ def _custom_families() -> tuple[_CustomFamily, ...]:
             ),
         ),
         _CustomFamily(
+            key="smd",
             # The package names are the tool's vocabulary in every language, as a hole
             # address is: they are what is printed on the bag the chip came in.
             label=t("Surface-mount chip on a DIP adapter"),
@@ -1510,6 +1517,7 @@ def _custom_families() -> tuple[_CustomFamily, ...]:
             ),
         ),
         _CustomFamily(
+            key="header",
             label=t("Pin header"),
             fields=(
                 _CustomField("rows", t("Rows"), "int", 1, 8, 1),
@@ -1520,21 +1528,25 @@ def _custom_families() -> tuple[_CustomFamily, ...]:
             ),
         ),
         _CustomFamily(
+            key="box_header",
             label=t("IDC box header (ribbon cable)"),
             fields=(_CustomField("per_row", t("Pins per row"), "int", 3, 32, 8),),
             build=lambda v: box_header_footprint(pins_per_row=whole(v, "per_row")),
         ),
         _CustomFamily(
+            key="screw",
             label=t("Screw terminal"),
             fields=(_CustomField("ways", t("Ways"), "int", 2, 24, 4),),
             build=lambda v: screw_terminal_footprint(ways=whole(v, "ways")),
         ),
         _CustomFamily(
+            key="screw_v",
             label=t("Screw terminal, wires from above (vertical)"),
             fields=(_CustomField("ways", t("Ways"), "int", 2, 24, 3),),
             build=lambda v: vertical_screw_terminal_footprint(ways=whole(v, "ways")),
         ),
         _CustomFamily(
+            key="flying",
             label=t("Wires to a part off the board (panel pot, jack, switch)"),
             fields=(
                 _CustomField("wires", t("Wires"), "int", 1, 24, 3),
@@ -1550,6 +1562,7 @@ def _custom_families() -> tuple[_CustomFamily, ...]:
             ),
         ),
         _CustomFamily(
+            key="axial",
             label=t("Axial part (resistor, diode, choke)"),
             fields=(
                 _CustomField("span", t("Lead span (holes)"), "int", 1, 40, 8),
@@ -1570,6 +1583,7 @@ def _custom_families() -> tuple[_CustomFamily, ...]:
             ),
         ),
         _CustomFamily(
+            key="elec",
             label=t("Electrolytic capacitor"),
             fields=(
                 _CustomField("pitch", t("Lead pitch (holes)"), "int", 1, 20, 5),
@@ -1583,6 +1597,7 @@ def _custom_families() -> tuple[_CustomFamily, ...]:
             ),
         ),
         _CustomFamily(
+            key="disc",
             label=t("Disc ceramic capacitor"),
             fields=(
                 _CustomField("pitch", t("Lead pitch (holes)"), "int", 1, 20, 2),
@@ -1596,6 +1611,7 @@ def _custom_families() -> tuple[_CustomFamily, ...]:
             ),
         ),
         _CustomFamily(
+            key="film",
             label=t("Film capacitor"),
             fields=(
                 _CustomField("pitch", t("Lead pitch (holes)"), "int", 1, 20, 3),
@@ -1611,6 +1627,7 @@ def _custom_families() -> tuple[_CustomFamily, ...]:
             ),
         ),
         _CustomFamily(
+            key="led",
             label=t("LED"),
             fields=(_CustomField("diameter", t("LED diameter (mm)"), "int", 3, 10, 5),),
             build=lambda v: led_footprint(diameter_mm=whole(v, "diameter")),
@@ -1640,6 +1657,7 @@ class CustomPartDialog(QDialog):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(t("Custom Part"))
+        self.setMinimumSize(760, 480)
         self._families = _custom_families()
         self._footprint: Footprint | None = None
         self._widgets: dict[str, QWidget] = {}
@@ -1649,9 +1667,23 @@ class CustomPartDialog(QDialog):
             self.family.addItem(family.label)
         self.family.currentIndexChanged.connect(self._rebuild_form)
 
+        self._presets_host = QWidget()
+        presets_outer = QVBoxLayout(self._presets_host)
+        presets_outer.setContentsMargins(0, 0, 0, 0)
+        presets_outer.setSpacing(theme.SPACE["xs"])
+        presets_title = QLabel(t("Quick presets"))
+        presets_title.setObjectName("customPartSection")
+        presets_outer.addWidget(presets_title)
+        self._presets_row = QHBoxLayout()
+        self._presets_row.setContentsMargins(0, 0, 0, 0)
+        self._presets_row.setSpacing(theme.SPACE["xs"])
+        presets_outer.addLayout(self._presets_row)
+        self._preset_buttons: list[QPushButton] = []
+
         self.form_host = QWidget()
         self.form = QFormLayout(self.form_host)
         self.form.setContentsMargins(0, 0, 0, 0)
+        self.form.setSpacing(theme.SPACE["sm"])
 
         # A module's pins are a row of identical numbers without their names, and the names
         # are printed on the module itself: typed here once, they go on every one placed.
@@ -1666,8 +1698,14 @@ class CustomPartDialog(QDialog):
                 "next row down. Leave it empty to number the pins only."
             )
         )
-        self.pin_names_edit.setMaximumHeight(90)
+        self.pin_names_edit.setMaximumHeight(92)
         self.pin_names_edit.textChanged.connect(self._refresh)
+
+        self.preview = CustomPartPreview()
+
+        self._spec_row = QHBoxLayout()
+        self._spec_row.setContentsMargins(0, 0, 0, 0)
+        self._spec_row.setSpacing(theme.SPACE["xs"])
 
         self.summary = QLabel()
         self.summary.setWordWrap(True)
@@ -1683,6 +1721,48 @@ class CustomPartDialog(QDialog):
                 "person has to have."
             )
         )
+        self._copy_button = QPushButton(t("Copy"))
+        self._copy_button.setProperty("compact", True)
+        self._copy_button.setAutoDefault(False)
+        self._copy_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._copy_button.clicked.connect(self._copy_id)
+
+        id_bar = QFrame()
+        id_bar.setObjectName("customPartIdBar")
+        id_layout = QHBoxLayout(id_bar)
+        id_layout.setContentsMargins(theme.SPACE["md"], theme.SPACE["xs"], theme.SPACE["xs"], theme.SPACE["xs"])
+        id_layout.setSpacing(theme.SPACE["sm"])
+        id_layout.addWidget(self.identifier, 1)
+        id_layout.addWidget(self._copy_button)
+
+        preview_card = QFrame()
+        preview_card.setObjectName("customPartPreviewCard")
+        preview_layout = QVBoxLayout(preview_card)
+        preview_layout.setContentsMargins(theme.SPACE["md"], theme.SPACE["md"], theme.SPACE["md"], theme.SPACE["md"])
+        preview_layout.setSpacing(theme.SPACE["sm"])
+        preview_header = QLabel(t("Live 2D Preview"))
+        preview_header.setObjectName("customPartSection")
+        preview_layout.addWidget(preview_header)
+        preview_layout.addWidget(self.preview, 1)
+        preview_layout.addLayout(self._spec_row)
+        preview_layout.addWidget(id_bar)
+        preview_layout.addWidget(self.summary)
+
+        left_col = QVBoxLayout()
+        left_col.setContentsMargins(0, 0, 0, 0)
+        left_col.setSpacing(theme.SPACE["md"])
+        left_col.addWidget(self.family)
+        left_col.addWidget(self._presets_host)
+        left_col.addWidget(self.form_host)
+        left_col.addWidget(self.pin_names_label)
+        left_col.addWidget(self.pin_names_edit)
+        left_col.addStretch(1)
+
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(theme.SPACE["lg"])
+        body.addLayout(left_col, 5)
+        body.addWidget(preview_card, 6)
 
         self.buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
@@ -1692,17 +1772,44 @@ class CustomPartDialog(QDialog):
         use = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
         if use is not None:
             use.setText(t("Use This Part"))
+            theme.variant(use, "primary")
 
         layout = QVBoxLayout()
-        layout.addWidget(self.family)
-        layout.addWidget(self.form_host)
-        layout.addWidget(self.pin_names_label)
-        layout.addWidget(self.pin_names_edit)
-        layout.addWidget(self.identifier)
-        layout.addWidget(self.summary)
+        layout.setContentsMargins(theme.SPACE["lg"], theme.SPACE["lg"], theme.SPACE["lg"], theme.SPACE["lg"])
+        layout.setSpacing(theme.SPACE["md"])
+        layout.addLayout(body, 1)
         layout.addWidget(self.buttons)
         self.setLayout(layout)
         self._rebuild_form()
+
+    def _copy_id(self) -> None:
+        ident = self.identifier.text()
+        if not ident:
+            return
+        board = QApplication.clipboard()
+        if board is not None:
+            board.setText(ident)
+
+    def _apply_preset(self, values: dict[str, float]) -> None:
+        for key, value in values.items():
+            widget = self._widgets.get(key)
+            if isinstance(widget, QCheckBox):
+                widget.blockSignals(True)
+                widget.setChecked(bool(round(value)))
+                widget.blockSignals(False)
+            elif isinstance(widget, QComboBox):
+                widget.blockSignals(True)
+                widget.setCurrentIndex(int(value))
+                widget.blockSignals(False)
+            elif isinstance(widget, QSpinBox):
+                widget.blockSignals(True)
+                widget.setValue(int(value))
+                widget.blockSignals(False)
+            elif isinstance(widget, QDoubleSpinBox):
+                widget.blockSignals(True)
+                widget.setValue(float(value))
+                widget.blockSignals(False)
+        self._refresh()
 
     # -- the form ------------------------------------------------------------
 
@@ -1710,7 +1817,29 @@ class CustomPartDialog(QDialog):
         while self.form.rowCount():
             self.form.removeRow(0)
         self._widgets.clear()
+        while self._presets_row.count():
+            item = self._presets_row.takeAt(0)
+            gone = item.widget() if item is not None else None
+            if gone is not None:
+                gone.hide()
+                gone.setParent(None)
+                gone.deleteLater()
+        self._preset_buttons.clear()
+
         family = self._families[self.family.currentIndex()]
+        presets = FAMILY_PRESETS.get(family.key, ())
+        for label, values in presets:
+            chip = QPushButton(label)
+            chip.setObjectName("customPartPreset")
+            chip.setAutoDefault(False)
+            chip.setCursor(Qt.CursorShape.PointingHandCursor)
+            chip.clicked.connect(lambda _c=False, v=values: self._apply_preset(v))
+            self._presets_row.addWidget(chip)
+            self._preset_buttons.append(chip)
+        if presets:
+            self._presets_row.addStretch(1)
+        self._presets_host.setVisible(bool(presets))
+
         self.pin_names_label.setVisible(family.names)
         self.pin_names_edit.setVisible(family.names)
         for field in family.fields:
@@ -1757,6 +1886,31 @@ class CustomPartDialog(QDialog):
                 values[key] = widget.value()
         return values
 
+    def _update_spec_chips(self, footprint: Footprint | None) -> None:
+        while self._spec_row.count():
+            item = self._spec_row.takeAt(0)
+            gone = item.widget() if item is not None else None
+            if gone is not None:
+                gone.hide()
+                gone.setParent(None)
+                gone.deleteLater()
+        if footprint is None:
+            return
+        min_x, min_y, max_x, max_y = footprint_body_box(footprint)
+        bw, bh = max_x - min_x, max_y - min_y
+        span_c, span_r = footprint_hole_span(footprint)
+        chips = (
+            f"{bw:g} × {bh:g} × {footprint.body_height:g} mm",
+            hole_grid(span_c, span_r),
+            counted(len(footprint.pins), t("{count} pin"), t("{count} pins")),
+        )
+        for text in chips:
+            label = QLabel(text)
+            label.setObjectName("customPartChip")
+            label.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+            self._spec_row.addWidget(label)
+        self._spec_row.addStretch(1)
+
     def _refresh(self) -> None:
         """Rebuild the part and say what it is, or say why there is nothing.
 
@@ -1780,6 +1934,9 @@ class CustomPartDialog(QDialog):
         ok_button = self.buttons.button(QDialogButtonBox.StandardButton.Ok)
         if ok_button is not None:
             ok_button.setEnabled(footprint is not None)
+        self._copy_button.setEnabled(footprint is not None)
+        self.preview.set_footprint(footprint, self.chosen_pin_names() if footprint is not None else ())
+        self._update_spec_chips(footprint)
         if footprint is None:
             self.identifier.setText("")
             self.summary.setText(t("Those measurements do not make a part."))
@@ -6303,6 +6460,11 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.act_flip = act_flip
         act_flip.setShortcut(QKeySequence("Ctrl+F"))
         act_flip.triggered.connect(self.on_flip_board)
+        self.act_split_2d_3d = QAction(icons.icon("split-view"), t("Split 2D + 3D"), self)
+        self.act_split_2d_3d.setCheckable(True)
+        self.act_split_2d_3d.setShortcut(QKeySequence("Ctrl+Shift+3"))
+        self.act_split_2d_3d.setToolTip(t("Show the 2D board and 3D view side by side."))
+        self.act_split_2d_3d.triggered.connect(self.on_toggle_split_2d_3d)
         act_fit: QAction = view_menu.addAction(t("&Fit Board"))
         self.act_fit = act_fit
         act_fit.setShortcut(QKeySequence("Ctrl+0"))
@@ -6767,6 +6929,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         )
         view.add_widget(self.face_switch)
         view.add_action(self.act_flip)
+        view.add_action(self.act_split_2d_3d)
         view.add_separator()
         view.add_action(self.act_net_spotlight)
         view.add_action(self.act_zoom_out)
@@ -7731,9 +7894,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self._build_sheet_actions()
 
         self.schematic_summary = QLabel()
+        self.schematic_summary.setObjectName("schematicSummary")
         self.schematic_summary.setWordWrap(True)
-        theme.tone(self.schematic_summary, "secondary")
-        self.schematic_summary.setContentsMargins(theme.SPACE["md"], 0, theme.SPACE["md"], 0)
         layout.addWidget(self.schematic_summary)
 
         self.schematic_view = SchematicView()
@@ -13928,32 +14090,93 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.schematic_view.set_net_spotlight(on)
         self._refresh_3d()
 
+    def _is_2d_3d_split(self) -> bool:
+        return (
+            hasattr(self, "dock_board")
+            and hasattr(self, "dock_3d")
+            and not self.dock_board.isHidden()
+            and not self.dock_3d.isHidden()
+            and not self.dock_3d.isFloating()
+            and self.dock_3d not in self.tabifiedDockWidgets(self.dock_board)
+        )
+
+    def _sync_split_2d_3d_action(self) -> None:
+        action = getattr(self, "act_split_2d_3d", None)
+        if action is None:
+            return
+        action.blockSignals(True)
+        action.setChecked(self._is_2d_3d_split())
+        action.blockSignals(False)
+
+    def _split_views(self, left: QDockWidget, right: QDockWidget) -> None:
+        """Split two view docks horizontally, keeping DRC below and Properties on the right."""
+        views = (self.dock_board, self.dock_schematic, self.dock_3d, self.dock_guide)
+        others = [dock for dock in views if dock not in (left, right)]
+        self._arranging_docks = True
+        try:
+            for dock in views:
+                dock.setFloating(False)
+            for dock in (*views, self.dock_drc, self.dock_properties):
+                self.removeDockWidget(dock)
+            self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, left)
+            self.splitDockWidget(left, self.dock_drc, Qt.Orientation.Vertical)
+            self.splitDockWidget(left, right, Qt.Orientation.Horizontal)
+            self.addDockWidget(
+                Qt.DockWidgetArea.RightDockWidgetArea,
+                self.dock_properties,
+                Qt.Orientation.Horizontal,
+            )
+            self.dock_drc.show()
+            self.dock_properties.show()
+            for dock in others:
+                dock.show()
+                self.tabifyDockWidget(left, dock)
+            left.show()
+            right.show()
+            left.raise_()
+            right.raise_()
+        finally:
+            self._arranging_docks = False
+        if self.isVisible() and (left is self.dock_3d or right is self.dock_3d):
+            self._on_3d_visibility_changed(self.dock_3d.isVisible())
+        self.resizeDocks([left, right], [500, 500], Qt.Orientation.Horizontal)
+        self.resizeDocks([self.dock_properties], [PROPERTIES_WIDTH], Qt.Orientation.Horizontal)
+        self.resizeDocks([self.dock_library], [240], Qt.Orientation.Horizontal)
+        self.resizeDocks([left, self.dock_drc], [560, 140], Qt.Orientation.Vertical)
+        self._sync_dock_titlebars()
+
+    def on_toggle_split_2d_3d(self, on: bool) -> None:
+        if on:
+            self.on_workspace_layout("board-3d")
+            return
+        self._arranging_docks = True
+        try:
+            self.dock_3d.setFloating(False)
+            self.removeDockWidget(self.dock_3d)
+            self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, self.dock_3d)
+            self.dock_3d.show()
+            self.tabifyDockWidget(self.dock_board, self.dock_3d)
+            self.dock_board.show()
+            self.dock_board.raise_()
+        finally:
+            self._arranging_docks = False
+        self._sync_dock_titlebars()
+        self._sync_central_hint()
+        self._sync_split_2d_3d_action()
+
     def on_workspace_layout(self, preset: str) -> None:
         if preset == "single":
             self.on_reset_layout()
             return
-        for dock in (self.dock_board, self.dock_schematic, self.dock_3d, self.dock_guide):
-            dock.setFloating(False)
         if preset == "sch-board":
-            self.dock_schematic.show()
-            self.dock_board.show()
-            self.splitDockWidget(self.dock_board, self.dock_schematic, Qt.Orientation.Horizontal)
-            self.dock_board.raise_()
-            self.dock_schematic.raise_()
+            self._split_views(self.dock_board, self.dock_schematic)
         elif preset == "board-3d":
-            self.dock_board.show()
-            self.dock_3d.show()
-            self.splitDockWidget(self.dock_board, self.dock_3d, Qt.Orientation.Horizontal)
-            self.dock_board.raise_()
-            self.dock_3d.raise_()
+            self._split_views(self.dock_board, self.dock_3d)
         elif preset == "bench":
-            self.dock_guide.show()
-            self.dock_3d.show()
-            self.splitDockWidget(self.dock_guide, self.dock_3d, Qt.Orientation.Horizontal)
-            self.dock_guide.raise_()
-            self.dock_3d.raise_()
+            self._split_views(self.dock_guide, self.dock_3d)
         self._refresh_schematic_float_button()
         self._sync_central_hint()
+        self._sync_split_2d_3d_action()
 
     def _bom_select_refs(self, refs: tuple[str, ...]) -> None:
         wanted = set(refs)
@@ -18118,6 +18341,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self._apply_default_sizes()
         self._refresh_schematic_float_button()
         self._sync_central_hint()
+        self._sync_split_2d_3d_action()
         self.statusBar().showMessage(t("Panels put back where they started."), 6000)
 
     def _keep_3d_behind(self) -> None:
