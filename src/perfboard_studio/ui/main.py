@@ -474,7 +474,7 @@ from .export_step import export_step
 from .header import HeaderBar, QuickAction
 from .historydialog import HistoryDialog
 from .home import WALKTHROUGH, Home, HomeExample, LastBoard, UpdateStatus
-from .i18n import counted, hole_grid, set_language, t
+from .i18n import bare, counted, hole_grid, set_language, t
 from .i18n import language as current_language
 from .inspector import (
     NET_CLASSES,
@@ -2268,7 +2268,7 @@ def _shortcut_rows(actions: Any) -> list[tuple[str, str]]:
 
 def _plain(label: str) -> str:
     """A menu label as a person reads it: no accelerator marker, no trailing ellipsis."""
-    return label.replace("&", "").removesuffix("…").strip()
+    return bare(label).removesuffix("…").strip()
 
 
 #: What the welcome dialog was asked to do.
@@ -3084,6 +3084,46 @@ class _FrameOnFirstSize(QObject):
         ):
             watched.removeEventFilter(self)
             QTimer.singleShot(0, self._frame)
+        return False
+
+
+class _KeyWatcher(QObject):
+    """Asks ``first`` when the key of one of ``actions`` is pressed, before the action hears
+    of it; True from it and the action never does."""
+
+    def __init__(
+        self, parent: QObject, actions: Sequence[QAction], first: Callable[[QAction], bool]
+    ) -> None:
+        super().__init__(parent)
+        self._first = first
+        for action in actions:
+            action.installEventFilter(self)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        return (
+            event.type() == QEvent.Type.Shortcut
+            and isinstance(watched, QAction)
+            and self._first(watched)
+        )
+
+
+class _ColumnShare(QObject):
+    """Keeps a tree's first column to ``most`` px and to less than half of a narrow tree, so
+    the second is not pushed out of it."""
+
+    def __init__(self, tree: QTreeWidget, most: int) -> None:
+        super().__init__(tree)
+        self._tree = tree
+        self._most = most
+        self._width = 0
+        tree.viewport().installEventFilter(self)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.Resize:
+            now = self._tree.columnWidth(0)
+            if self._width in (0, now):  # not a width somebody dragged it to
+                self._width = min(self._most, self._tree.viewport().width() * 45 // 100)
+                self._tree.setColumnWidth(0, self._width)
         return False
 
 
@@ -4014,9 +4054,53 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         return key in self._home_keepers or inherited
 
     def _run_from_home(self, action: QAction, keeps_home: bool) -> None:
-        if not keeps_home and self.home_is_showing():
-            self.leave_home()
-        action.trigger()
+        if keeps_home or not self._left_home_for(action):
+            action.trigger()
+
+    def _left_home_for(self, action: QAction) -> bool:
+        """Go back to the window for ``action``, if Home is showing. True when going back was
+        all it asked for: a panel's switch pressed over Home means "show it", and with the
+        panel back as it was left, open, the press would have closed it."""
+        import shiboken6
+
+        if not self.home_is_showing():
+            return False
+        self.leave_home()
+        if shiboken6.getCppPointer(action)[0] not in self._home_shows or not action.isChecked():
+            return False
+        for dock in self.findChildren(QDockWidget):
+            if dock.toggleViewAction() is action:
+                dock.raise_()
+        return True
+
+    def _watch_keys_over_home(self) -> None:
+        """A key is a command without its menu, and goes back to the window first by the same
+        rule: Ctrl+2 over Home opened the sheet in half the window, beside Home."""
+        import shiboken6
+
+        submenus = {
+            shiboken6.getCppPointer(menu.menuAction())[0]: menu
+            for menu in self.findChildren(QMenu)
+        }
+        leavers: list[QAction] = [self.act_split_2d_3d]
+
+        def walk(menu: QMenu, keeps: bool) -> None:
+            for action in menu.actions():
+                stays = self._keeps_home(action, keeps)
+                sub = submenus.get(shiboken6.getCppPointer(action)[0])
+                if sub is not None:
+                    walk(sub, stays)
+                elif not stays and not action.shortcut().isEmpty():
+                    leavers.append(action)
+
+        for top in self._top_menus:
+            walk(top, self._keeps_home(top.menuAction(), False))
+        # Esc over Home is Home's: back to the board, if one is open behind it.
+        self._home_keys = _KeyWatcher(
+            self,
+            [a for a in leavers if a.shortcut() != QKeySequence("Escape")],
+            self._left_home_for,
+        )
 
     def _fill_home_menu(self, menu: QMenu) -> None:
         """☰ over Home: the window's menus, each entry standing in for its original, with
@@ -4089,9 +4173,6 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         """
         import shiboken6
 
-        def plain(text: str) -> str:
-            return text.replace("&&", "\0").replace("&", "").replace("\0", "&")
-
         submenus = {
             shiboken6.getCppPointer(menu.menuAction())[0]: menu
             for menu in self.findChildren(QMenu)
@@ -4118,13 +4199,13 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                     key = shiboken6.getCppPointer(sub)[0]
                     if key not in seen:
                         # Export's entries have no icons of their own: each is one of its.
-                        walk(sub, (*path, plain(sub.title())), seen | {key},
+                        walk(sub, (*path, bare(sub.title())), seen | {key},
                              self._keeps_home(action, keeps),
                              icons.icon("export") if sub is self.menu_export else picture)
                     continue
                 if not action.isEnabled():
                     continue
-                label = plain(action.text())
+                label = bare(action.text())
                 also = " ".join(
                     part for part in (action.toolTip(), str(action.property(PALETTE_ALSO) or ""))
                     if part and part != label
@@ -4156,7 +4237,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 )
 
         for top in (*self._top_menus, self.menu_settings):
-            walk(top, (plain(top.title()),), {shiboken6.getCppPointer(top)[0]},
+            walk(top, (bare(top.title()),), {shiboken6.getCppPointer(top)[0]},
                  self._keeps_home(top.menuAction(), False))
 
         # The files last opened, by name and with the folder each is in, as Open Recent
@@ -6477,6 +6558,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.act_split_2d_3d.setShortcut(QKeySequence("Ctrl+Shift+3"))
         self.act_split_2d_3d.setToolTip(t("Show the 2D board and 3D view side by side."))
         self.act_split_2d_3d.triggered.connect(self.on_toggle_split_2d_3d)
+        # On the window too: its button is on the 3D view, and its key worked only from there.
+        self.addAction(self.act_split_2d_3d)
         act_fit: QAction = view_menu.addAction(t("&Fit Board"))
         self.act_fit = act_fit
         act_fit.setShortcut(QKeySequence("Ctrl+0"))
@@ -6826,6 +6909,16 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             )
         }
         self._home_leavers: set[int] = {pointer(act_moved)}
+        #: The switches that over Home only ever show (``_left_home_for``).
+        self._home_shows: set[int] = {
+            pointer(each)
+            for each in (
+                self.act_board_panel, self.act_schematic, self.act_3d, self.act_guide_panel,
+                self.act_parts_panel, self.act_nets_panel, self.act_drc_panel,
+                self.act_part_list_panel, self.act_split_2d_3d,
+            )
+        }
+        self._watch_keys_over_home()
 
     def _build_canvas_tools(self) -> None:
         """The board's tools on the board, and how it is looked at in its corner.
@@ -11007,7 +11100,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
         self.drc_tree = QTreeWidget()
         self.drc_tree.setHeaderLabels([t("Problem"), t("Details")])
-        self.drc_tree.setColumnWidth(0, 260)
+        _ColumnShare(self.drc_tree, 260)
         self.drc_tree.itemClicked.connect(self._on_drc_item_clicked)
         # The finding picked, or the row under the pointer, brings a bench check's rings up
         # over the parts (``BoardScene.set_focused_holes``); off the rows, back to the pick.
@@ -13861,7 +13954,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self._wire_path = shape
         for name, action in self.act_wire_shape.items():
             action.setChecked(name == shape)
-        label = self.act_wire_shape[shape].text().replace("&", "")
+        label = bare(self.act_wire_shape[shape].text())
         self.statusBar().showMessage(
             f"{t('Wire shape')}: {label} — {t('applies the next time you auto-wire')}",
             8000,
@@ -15192,8 +15285,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         # which follows the text unless it is set, so the button grew to "Undo Autoroute 7
         # nets (14 connections)" and pushed every button after it along the bar. The
         # description is one hover away, in the tooltip above.
-        self.act_undo.setIconText(t("&Undo").replace("&", ""))
-        self.act_redo.setIconText(t("&Redo").replace("&", ""))
+        self.act_undo.setIconText(bare(t("&Undo")))
+        self.act_redo.setIconText(bare(t("&Redo")))
 
     # -- editing the selection ----------------------------------------------
     #
@@ -19968,7 +20061,10 @@ def _install_qt_translations(app: QApplication) -> QTranslator | None:
         return None
     translator = QTranslator(app)
     directory = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
-    if not translator.load(f"qtbase_{code}", directory):
+    # Qt has no "zh": its Chinese is named for the country, and asked for by the language
+    # alone it was not found, so every OK and Cancel stayed in English.
+    name = {"zh": "zh_CN"}.get(code, code)
+    if not translator.load(f"qtbase_{name}", directory):
         return None
     app.installTranslator(translator)
     return translator
