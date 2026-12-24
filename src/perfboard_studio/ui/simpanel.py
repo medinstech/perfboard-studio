@@ -39,6 +39,7 @@ from PySide6.QtGui import (
     QPainter,
     QPaintEvent,
     QPen,
+    QPixmap,
     QPolygonF,
     QRadialGradient,
     QResizeEvent,
@@ -53,6 +54,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
     QGraphicsEllipseItem,
+    QGraphicsItem,
     QGraphicsView,
     QGridLayout,
     QHBoxLayout,
@@ -65,6 +67,7 @@ from PySide6.QtWidgets import (
     QSlider,
     QSplitter,
     QSplitterHandle,
+    QStyleOptionGraphicsItem,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -77,6 +80,7 @@ from perfboard_studio.connectivity import FootprintLookup
 from perfboard_studio.geometry import format_hole
 from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.simchip import Program
+from perfboard_studio.simflow import CopperFlow
 from perfboard_studio.simparts import TEMPERATURE_RANGE, Control
 from perfboard_studio.simulation import (
     DRIVE_KINDS,
@@ -93,10 +97,11 @@ from perfboard_studio.simulation import (
 )
 from perfboard_studio.system import circuit_parts
 
-from . import theme
+from . import motion, theme
 from .bodies import LED_BODY_STYLES
 from .i18n import t
 from .numberbox import NumberBox
+from .simlive import LiveCopper, paint_scale
 from .sketch import SketchBuild, find_compiler
 from .updater import ElidingLabel
 from .view2d import BoardScene, hole_to_screen, screen_to_hole
@@ -532,8 +537,17 @@ def scale_of(values: Sequence[float]) -> tuple[float, float]:
     return floor, top if high > top * 0.01 or floor == 0.0 else 0.0
 
 
+#: Under the board in its picture: the colours' scale and the switch for them.
+BAND_PX = 34
+
+
 class BoardPicture(QGraphicsView):
-    """The board as the editor draws it, with its LEDs glowing and its buttons to press."""
+    """The board as the editor draws it, with its LEDs glowing, its buttons to press and its
+    copper live.
+
+    The board itself does not change while it runs, and drawing its parts takes longer than
+    everything that does. So it is drawn once, into two pictures -- what lies under the parts,
+    and the parts -- and each frame is those with the moving things between and over them."""
 
     pressed = Signal(str)
     released = Signal(str)
@@ -560,6 +574,108 @@ class BoardPicture(QGraphicsView):
         self._held = ""
         self._ring: QGraphicsEllipseItem | None = None
         self._at: HoleCoord | None = None
+        self._corner: QWidget | None = None
+        self.live_copper: LiveCopper | None = None
+        #: What the ends of the colours are called.
+        self.scale_ends = ("", "")
+        self._drawn: tuple[tuple[object, ...], QPixmap, QPixmap] | None = None
+
+    def set_corner(self, widget: QWidget) -> None:
+        """Keep ``widget`` in the bottom right corner, in the band under the board."""
+        widget.setParent(self)
+        self._corner = widget
+        self._place_corner()
+
+    def _place_corner(self) -> None:
+        if self._corner is not None:
+            self._corner.adjustSize()
+            self._corner.move(
+                self.width() - self._corner.width() - theme.SPACE["sm"],
+                self.height() - (BAND_PX + self._corner.height()) // 2,
+            )
+
+    def show_live(self, live: LiveCopper | None) -> None:
+        self.live_copper = live
+        self.viewport().update()
+
+    # -- drawing it --------------------------------------------------------
+
+    def _pictures(self) -> tuple[QPixmap, QPixmap]:
+        scene = self.board_scene
+        assert scene is not None
+        port = self.viewport()
+        key = (id(scene), port.size().toTuple(), port.devicePixelRatioF(), self.transform())
+        if self._drawn is None or self._drawn[0] != key:
+            moving: set[QGraphicsItem | None] = {self._ring, *self.glows.values()}
+            still = [
+                item for item in scene.items(Qt.SortOrder.AscendingOrder)
+                if item.isVisible() and item not in moving
+            ]
+            parts = min((i.zValue() for i in scene.component_items.values()), default=0.0)
+
+            def over(item: QGraphicsItem) -> bool:
+                return item.topLevelItem().zValue() >= parts
+
+            under = self._picture([i for i in still if not over(i)])
+            under_ink = QPainter(under)
+            under_ink.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationOver)
+            under_ink.fillRect(port.rect(), scene.backgroundBrush())
+            under_ink.end()
+            self._drawn = (key, under, self._picture([i for i in still if over(i)]))
+        return self._drawn[1], self._drawn[2]
+
+    def _picture(self, items: Sequence[QGraphicsItem]) -> QPixmap:
+        port = self.viewport()
+        ratio = port.devicePixelRatioF()
+        made = QPixmap(port.size() * ratio)
+        made.setDevicePixelRatio(ratio)
+        made.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(made)
+        painter.setRenderHints(self.renderHints())
+        for item in items:
+            self._paint_item(painter, item)
+        painter.end()
+        return made
+
+    def _paint_item(self, painter: QPainter, item: QGraphicsItem) -> None:
+        option = QStyleOptionGraphicsItem()
+        option.exposedRect = item.boundingRect()
+        painter.save()
+        painter.setTransform(item.deviceTransform(self.viewportTransform()))
+        painter.setOpacity(item.effectiveOpacity())
+        item.paint(painter, option, None)
+        painter.restore()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        if self.board_scene is None:
+            super().paintEvent(event)
+            return
+        under, parts = self._pictures()
+        painter = QPainter(self.viewport())
+        painter.setRenderHints(self.renderHints())
+        painter.drawPixmap(0, 0, under)
+        live = self.live_copper
+        if live is not None:
+            painter.save()
+            painter.setTransform(self.viewportTransform())
+            live.paint(painter, moving=motion.enabled())
+            painter.restore()
+        painter.drawPixmap(0, 0, parts)
+        if live is not None:
+            # Copper goes on under a part: seen through it, as faintly as an X-ray.
+            painter.save()
+            painter.setTransform(self.viewportTransform())
+            painter.setOpacity(0.28)
+            live.paint(painter, moving=motion.enabled())
+            painter.restore()
+        for item in (*self.glows.values(), self._ring):
+            if item is not None and item.isVisible():
+                self._paint_item(painter, item)
+        if live is not None and live.highest > 0:
+            port = self.viewport().rect()
+            band = QRectF(port.left(), port.bottom() - BAND_PX, port.width(), BAND_PX)
+            paint_scale(painter, band, *self.scale_ends, self.font())
+        painter.end()
 
     def show_board(self, doc: PerfDocument, lookup: FootprintLookup) -> None:
         old = self.board_scene
@@ -568,6 +684,8 @@ class BoardPicture(QGraphicsView):
         )
         scene.setParent(self)
         self.board_scene = scene
+        self.live_copper = None
+        self._drawn = None
         self.glows = {}
         self._ring = None
         self._at = None
@@ -685,10 +803,15 @@ class BoardPicture(QGraphicsView):
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
         self._fit()
+        self._place_corner()
 
     def _fit(self) -> None:
         if self.board_scene is not None:
-            self.fitInView(self.board_scene.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
+            area = self.board_scene.sceneRect()
+            # The band under it is for what the colours mean.
+            tall = max(self.viewport().height(), BAND_PX + 1)
+            area.setBottom(area.bottom() + area.height() * BAND_PX / (tall - BAND_PX))
+            self.fitInView(area, Qt.AspectRatioMode.KeepAspectRatio)
 
 
 class _Gap(QSplitterHandle):
@@ -817,6 +940,10 @@ class SimulationWindow(QDialog):
         #: The hole the pointer is on, and every hole's node on the board shown.
         self._pointed: HoleCoord | None = None
         self._holes: dict[tuple[int, int], int] = {}
+        #: The copper of the board in front, each run's node, and the top of its colours.
+        self._flow: CopperFlow | None = None
+        self._run_nodes: list[int | None] = []
+        self._top = 0.0
         #: Real and simulated seconds since the speed was last worked out.
         self._stretch = (0.0, 0.0)
         self._speed: float | None = None
@@ -918,6 +1045,13 @@ class SimulationWindow(QDialog):
         rows.addWidget(self.picture, 1)
         self.probe_label = ElidingLabel()
         theme.tone(self.probe_label, "secondary")
+        self.flow_tick = QCheckBox(t("Show current"))
+        self.flow_tick.setChecked(True)
+        self.flow_tick.setToolTip(
+            t("Colour the copper by its voltage and show which way the current runs in it.")
+        )
+        self.flow_tick.toggled.connect(self._on_flow_ticked)
+        self.picture.set_corner(self.flow_tick)
         rows.addWidget(self.probe_label)
         side.addWidget(above)
         scroll = self._knob_scroll = _KnobPane()
@@ -1030,6 +1164,7 @@ class SimulationWindow(QDialog):
             simulation.restore(kept)
         self.simulation = simulation
         self._listed = (-1, -1)
+        self._top = 0.0
         self._behind = 0.0
         self._last_tick = 0.0
         self._stretch, self._speed = (0.0, 0.0), None
@@ -1041,6 +1176,7 @@ class SimulationWindow(QDialog):
         self._fill_nets()
         self._fill_limits()
         self._fill_serial()
+        self._take_copper()
         self.picture.live = {
             c.ref for c in simulation.controls if c.kind in ("button", "contact", "throw")
         }
@@ -1049,7 +1185,48 @@ class SimulationWindow(QDialog):
         self._due = simulation.time
         self._update_run_button()
         self._show()
+        self._show_flow(0.0)
         self._show_tables()
+
+    def _take_copper(self) -> None:
+        """Take the copper of the board in front apart, to show what runs in it. Run as drawn,
+        a circuit does not go by the board's copper, and there is nothing to show."""
+        simulation, shown = self.simulation, self._shown
+        scene = self.picture.board_scene
+        self._flow = None
+        simulation_goes_by_it = simulation is not None and simulation.wiring == "board"
+        self.flow_tick.setVisible(simulation_goes_by_it)
+        if (
+            simulation is None or shown is None or scene is None
+            or not simulation_goes_by_it or not self.flow_tick.isChecked()
+        ):
+            self.picture.show_live(None)
+            return
+        simulation.watch_currents = True
+        self._flow = CopperFlow(shown, self._lookup, simulation.bonds, simulation.ways_in())
+        self._run_nodes = [
+            self._holes.get((run.path[0].col, run.path[0].row)) for run in self._flow.runs
+        ]
+        self.picture.show_live(LiveCopper(scene, self._flow.runs))
+
+    def _on_flow_ticked(self) -> None:
+        self._take_copper()
+        self._show_flow(0.0)
+
+    def _show_flow(self, seconds: float) -> None:
+        simulation, live = self.simulation, self.picture.live_copper
+        if simulation is None or live is None or self._flow is None:
+            return
+        volts = simulation.volts
+        at = [None if node is None else volts[node] for node in self._run_nodes]
+        # The colours hold still while the voltages move under them: the most a supply is set
+        # to, or what the circuit has made of it since.
+        self._top = max(self._top, *(abs(s.volts) for s in simulation.supplies if s.on), 0.0,
+                        *(v for v in at if v is not None))
+        live.show(at, self._flow.amps(simulation.pin_amps()), self._top)
+        live.move(seconds)
+        self.picture.scale_ends = ("0 V", amount(self._top, "V"))
+        self.picture.viewport().update()
 
     def _on_wiring_chosen(self) -> None:
         self._wiring_chosen = True
@@ -1110,6 +1287,7 @@ class SimulationWindow(QDialog):
         self._stretch = (real, simulated)
         self._hear()
         self._show()
+        self._show_flow(real_seconds)
         self._since_tables += real_seconds
         if self._since_tables >= TABLE_EVERY_S:
             self._since_tables = 0.0
@@ -1757,7 +1935,9 @@ class SimulationWindow(QDialog):
     def refresh_theme(self) -> None:
         if self._shown is not None:
             self.picture.show_board(self._shown, self._lookup)
+            self._take_copper()
         if self.simulation is not None:
+            self._show_flow(0.0)
             self._fill_limits()
             self._show_tables()
             self._show()

@@ -3577,6 +3577,8 @@ CHINESE: Mapping[str, str] = {
     "Send": "发送",
     "{time} · {n} % of real time": "{time} · 实际速度的 {n} %",
     "Point at a hole to read its voltage; click it to see its trace.": "指向一个孔可读取其电压；点击可查看其波形。",
+    "Show current": "显示电流",
+    "Colour the copper by its voltage and show which way the current runs in it.": "按电压给铜箔着色，并显示其中电流的方向。",
     "{hole}: nothing is connected here": "{hole}：此处没有连接",
     "Tables (*.csv);;All files (*)": "表格 (*.csv);;所有文件 (*)",
     "{name} could not be written: {why}": "无法写入 {name}：{why}",

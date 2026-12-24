@@ -27,7 +27,7 @@ from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.persist import parse_document_or_throw, serialize_document
 from perfboard_studio.simparts import STATES
 from perfboard_studio.simulation import DRIVE_KINDS, MESSAGES, Simulation, message_fields
-from perfboard_studio.ui import i18n, simpanel
+from perfboard_studio.ui import i18n, simlive, simpanel
 from perfboard_studio.ui.simpanel import SimulationWindow, amount, scale_of
 
 EXAMPLES = pathlib.Path(__file__).resolve().parent.parent / "examples"
@@ -618,3 +618,66 @@ def test_a_narrow_window_keeps_its_width_and_every_button_whole(opened) -> None:
     for button in buttons:
         right = button.mapTo(port, button.rect().topRight()).x()
         assert right < port.width(), button.text()
+
+
+# -- the live board --------------------------------------------------------
+
+
+def test_the_copper_is_live_on_the_board_and_not_on_the_drawing(opened) -> None:
+    window = opened("ne555-astable.perf")
+    run(window, 0.5)
+    live = window.picture.live_copper
+    assert live is not None and live.highest == pytest.approx(5.0, abs=0.01)
+    assert window.picture.scale_ends[1].startswith("5")
+    assert any(abs(amps) > 1e-3 for amps in live._amps)
+    window.flow_tick.setChecked(False)
+    assert window.picture.live_copper is None
+    window.flow_tick.setChecked(True)
+    assert window.picture.live_copper is not None
+    window.wiring_box.setCurrentIndex(window.wiring_box.findData("circuit"))
+    window._on_wiring_chosen()
+    assert window.picture.live_copper is None and window.flow_tick.isHidden()
+
+
+def test_the_dots_go_the_way_the_current_does(opened) -> None:
+    window = opened("ne555-astable.perf")
+    run(window, 0.5)
+    live = window.picture.live_copper
+    k = max(range(len(live._amps)), key=lambda n: abs(live._amps[n]))
+    for amps in (2e-3, -2e-3):
+        live._amps[k], live._phase[k] = amps, 1.0
+        live.move(0.01)
+        assert (live._phase[k] - 1.0) * amps > 0
+    live._amps[k], live._phase[k] = 0.0, 1.0
+    live.move(0.5)
+    assert live._phase[k] == 1.0
+    assert simlive.speed_of(-1e-2) == -simlive.speed_of(1e-2)
+    assert simlive.speed_of(1.0) > simlive.speed_of(1e-2) > simlive.speed_of(1e-4) > 0
+
+
+def test_a_higher_voltage_is_a_lighter_colour() -> None:
+    lights = [simlive.colour_of(v, 12.0).lightnessF() for v in (0, 3, 6, 9, 12)]
+    assert lights == sorted(lights)
+    assert simlive.colour_of(-5.0, 12.0) != simlive.colour_of(0.0, 12.0)
+    assert simlive.colour_of(3.0, 0.0) == simlive.colour_of(0.0, 5.0)
+
+
+def test_the_board_drawn_once_is_the_board_the_scene_draws(opened, monkeypatch) -> None:
+    """The picture is kept in two halves and laid together again: nothing of the board may be
+    lost between them."""
+    window = opened("nano-relay.perf")
+    window.flow_tick.setChecked(False)
+    window.show()
+    window.timer.stop()
+    QApplication.processEvents()
+    port = window.picture.viewport()
+    ours = port.grab().toImage()
+    monkeypatch.delattr(simpanel.BoardPicture, "paintEvent")
+    theirs = port.grab().toImage()
+    apart = 0
+    for y in range(0, ours.height(), 3):
+        for x in range(0, ours.width(), 3):
+            a, b = ours.pixelColor(x, y), theirs.pixelColor(x, y)
+            apart += max(abs(a.red() - b.red()), abs(a.green() - b.green()),
+                         abs(a.blue() - b.blue())) > 24
+    assert apart < ours.width() * ours.height() / 9 * 0.005

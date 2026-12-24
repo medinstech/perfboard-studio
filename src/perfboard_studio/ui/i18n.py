@@ -7866,6 +7866,8 @@ TURKISH: Mapping[str, str] = {
     "Send": "Gönder",
     "{time} · {n} % of real time": "{time} · gerçek hızın %{n} kadarı",
     "Point at a hole to read its voltage; click it to see its trace.": "Gerilimini okumak için bir deliğin üzerine gelin; izini görmek için tıklayın.",
+    "Show current": "Akımı göster",
+    "Colour the copper by its voltage and show which way the current runs in it.": "Bakırı gerilimine göre renklendirir, akımın hangi yöne aktığını gösterir.",
     "{hole}: nothing is connected here": "{hole}: buraya bağlı bir şey yok",
     "Tables (*.csv);;All files (*)": "Tablolar (*.csv);;Tüm dosyalar (*)",
     "{name} could not be written: {why}": "{name} yazılamadı: {why}",

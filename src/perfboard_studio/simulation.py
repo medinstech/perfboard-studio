@@ -340,9 +340,11 @@ def _names(part: _Part, footprint: Footprint) -> dict[str, str]:
     return {pin.number: (pin_name_of(part, pin) or "").strip().upper() for pin in footprint.pins}
 
 
-def _bond(joins: _Joins, ref: str, footprint: Footprint, names: dict[str, str]) -> None:
+def _bond(
+    joins: _Joins, ref: str, footprint: Footprint, names: dict[str, str]
+) -> Iterator[tuple[_PinKey, _PinKey]]:
     """Join the pins a part joins inside itself: a tactile switch's two legs a side, and every
-    ground and every supply pin of one name, and both resets of a module."""
+    ground and every supply pin of one name, and both resets of a module. Says which."""
     switch = footprint.body.archetype == "tactile-switch"
     module = footprint.body.archetype == "module-board"
     first: dict[str, str] = {}
@@ -352,8 +354,23 @@ def _bond(joins: _Joins, ref: str, footprint: Footprint, names: dict[str, str]) 
             continue
         if name in first:
             joins.join((ref, first[name]), (ref, number))
+            yield (ref, first[name]), (ref, number)
         else:
             first[name] = number
+
+
+#: Pins that take next to nothing: of two of a part's pins on one net, the other is where the
+#: current goes.
+_LISTENS = re.compile(r"\d*(IN|TRIG|THR|RES|RST|EN|CTRL|CV|SENSE|ADJ|G|B|D\d|A\d)")
+
+
+def _carries(name: str) -> int:
+    """Which of a part's pins on one net to take its current for: the lowest."""
+    if _is_rail(name):
+        return 0
+    if "OUT" in name:
+        return 1
+    return 3 if _LISTENS.match(name) else 2
 
 
 def _wire(doc: PerfDocument, lookup: FootprintLookup, wiring: Wiring, joins: _Joins) -> None:
@@ -413,6 +430,16 @@ class Simulation:
         self.lost = False
 
         self._doc = doc
+        #: Set by whoever will ask for ``pin_amps``, which nobody pays for otherwise.
+        self.watch_currents = False
+        #: Pins one part joins inside itself, and (reference, node) -> the pin that stands for
+        #: all of that part's pins on the node.
+        self.bonds: list[tuple[_PinKey, _PinKey]] = []
+        self._leads: dict[tuple[str, int], str] = {}
+        #: What went into each part at each of its elements' nodes, in ampere-seconds.
+        self._drawn: dict[str, list[float]] = {}
+        self._drawn_for = 0.0
+
         self._drives: dict[str, Drive] = {}
         self._drive_sources: dict[str, Source] = {}
         self._supply_sources: dict[str, Source] = {}
@@ -444,7 +471,7 @@ class Simulation:
         joins = _Joins()
         _wire(doc, lookup, self.wiring, joins)
         for part, footprint, names in parts:
-            _bond(joins, part.ref, footprint, names)
+            self.bonds += _bond(joins, part.ref, footprint, names)
 
         members: dict[_PinKey, list[_PinKey]] = {}
         for part, footprint, _ in parts:
@@ -462,6 +489,9 @@ class Simulation:
         for root in members:
             numbers.setdefault(root, len(numbers) + (0 if ground is not None else 1))
         self._node_of = {pin: numbers[root] for root, pins in members.items() for pin in pins}
+        for part, _, names in parts:
+            for number in sorted(names, key=lambda n: (_carries(names[n]), n)):
+                self._leads.setdefault((part.ref, self._node_of[(part.ref, number)]), number)
         self._count = max(numbers.values(), default=0) + 1
         has_pins = len(members)
         self._grounded = ground is not None or not has_pins
@@ -908,6 +938,8 @@ class Simulation:
         charge = [0.0] * len(lamps)
         gap = self.window / 4000
         done = 0
+        self._drawn = {}
+        self._drawn_for = 0.0
         # A chip's own running is most of a step's work, so there the clock is looked at more.
         often = 1 if self.chips else 8
         while solver.t < until and not self.lost:
@@ -921,6 +953,8 @@ class Simulation:
             h = solver.t - before
             v = solver.v
             self._average(v, h)
+            if self.watch_currents:
+                self._draw(v, h)
             if self.chips:
                 self._ask_chips(v, h)
             for k, (_ref, _which, junction) in enumerate(lamps):
@@ -994,6 +1028,64 @@ class Simulation:
                         {"amps": self._drive_amps[pin.id], "limit": _DRIVE_LIMIT},
                         pin=pin.name or pin.pin,
                     )
+
+    def _draw(self, v: Sequence[float], h: float) -> None:
+        self._drawn_for += h
+        for ref, model in self.models.items():
+            drawn = self._drawn.get(ref)
+            if drawn is None:
+                drawn = self._drawn[ref] = [0.0] * sum(len(e.nodes) for e in model.elements)
+            k = 0
+            for element in model.elements:
+                for amps in element.currents(v):
+                    drawn[k] += amps * h
+                    k += 1
+
+    def pin_amps(self) -> dict[tuple[str, str], float]:
+        """What each part draws out of the copper at each pin, averaged over the last stretch
+        ``advance`` covered with ``watch_currents`` set: a pulsed pin as an ammeter reads it.
+        Where several of a part's pins are on one node, one of them has it all."""
+        found: dict[tuple[str, str], float] = {}
+
+        def add(ref: str, node: int, amps: float) -> None:
+            pin = self._leads.get((ref, node))
+            if pin is not None:
+                found[(ref, pin)] = found.get((ref, pin), 0.0) + amps
+
+        if self._drawn_for <= 0:
+            return found
+        for ref, drawn in self._drawn.items():
+            nodes = [node for element in self.models[ref].elements for node in element.nodes]
+            for node, charge in zip(nodes, drawn, strict=True):
+                add(ref, node, charge / self._drawn_for)
+        for supply in self.supplies:
+            ref = supply.id.removeprefix("usb:") if supply.id.startswith("usb:") else supply.label
+            plus, minus = self._supply_sources[supply.id].currents(self.volts)
+            add(ref, supply.plus, plus)
+            add(ref, supply.minus, minus)
+        for pin in self.drive_pins:
+            amps = self._drive_sources[pin.id].currents(self.volts)[0]
+            if amps:
+                key = (pin.ref, pin.pin)
+                found[key] = found.get(key, 0.0) + amps
+        return found
+
+    def ways_in(self) -> list[tuple[str, str]]:
+        """The pins power comes in and goes back by, the first supply's first, then those a
+        cable joins to another board: what ``pin_amps`` cannot account for goes there."""
+        pins: list[tuple[str, str]] = []
+        for supply in self.supplies:
+            ref = supply.id.removeprefix("usb:") if supply.id.startswith("usb:") else supply.label
+            for node in (supply.minus, supply.plus):
+                lead = self._leads.get((ref, node))
+                if lead is not None:
+                    pins.append((ref, lead))
+        refs = {component.id: component.ref for component in every_component(self._doc)}
+        for cable in self._doc.cables:
+            for end, side in ((cable.a, "a_pin"), (cable.b, "b_pin")):
+                ref = refs.get(end.connector, "")
+                pins += ((ref, getattr(wire, side)) for wire in cable.wires)
+        return pins
 
     @property
     def _slack(self) -> float:
