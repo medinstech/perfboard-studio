@@ -292,10 +292,15 @@ def test_the_panels_tabs_and_the_problems_bar_stand_over_their_cards() -> None:
         bar = window.problems_bar
         assert bar.mapTo(window, origin).x() == window.dock_drc.x() + gutter
         assert bar.width() == window.dock_drc.width() - 2 * gutter
+        # The bar standing on the Library: Qt 6.12 keeps the ones it laid out before under
+        # the panels, visible as far as it says.
+        library = window.dock_library.geometry()
         tabs = next(
             bar for bar in window.findChildren(QTabBar)
-            if bar.parent() is window and bar.isVisible() and bar.currentIndex() == 0
+            if bar.parent() is window and bar.isVisible()
+            and bar.geometry().bottom() + 1 == library.top() and bar.x() == library.x()
         )
+        assert tabs.currentIndex() == 0
         picture = window.grab().toImage()
         middle = tabs.y() + tabs.height() // 2
         ratio = picture.devicePixelRatio()

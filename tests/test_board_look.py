@@ -361,7 +361,10 @@ def test_an_echo_thins_as_the_ruler_does_and_an_editing_zoom_keeps_them_all(
     """The echo stands in for the ruler, so it thins by the ruler's step: in the small panel
     (under 11 px a hole) one column or row in five and the long marks, where every hidden
     letter was said and ran together. At an editing zoom the ruler labels every hole, so
-    every hidden address clear of a reference is said there."""
+    every hidden address clear of a reference is said there.
+
+    The panel is asked with no reference plates: how wide a font draws them decides which
+    letters give way, and in the Linux runner's every column left had."""
     doc = _example("nano-relay")
     scene = view2d.BoardScene(doc, LOOKUP, side="top")
     echo = scene.legend_echo
@@ -371,20 +374,23 @@ def test_an_echo_thins_as_the_ruler_does_and_an_editing_zoom_keeps_them_all(
     panel = QTransform.fromScale(PANEL_ZOOM, PANEL_ZOOM)
     step = view2d.ruler_label_step(pitch, PANEL_ZOOM)
     assert step == 5
+    assert scene.legend_item is not None
+    with monkeypatch.context() as bare:
+        bare.setattr(scene.legend_item, "reference_plates", lambda _t: [])
+        shown = echo.shown(panel)
+        hidden = {text for _centre, text, _rotation in echo.hidden(panel)}
     columns = [
         min(range(len(xs)), key=lambda k: abs(xs[k] - anchor.x()))
-        for anchor, _text, alignment, _offset in echo.shown(panel)
+        for anchor, _text, alignment, _offset in shown
         if alignment & Qt.AlignmentFlag.AlignHCenter
     ]
     assert columns and not [col for col in columns if view2d.ruler_skips(col, step)], columns
-    hidden = {text for _centre, text, _rotation in echo.hidden(panel)}
-    assert {"V", "X", "Y"} <= hidden, "hidden under D2/C2, and thinned out"
-    assert not {"V", "X", "Y"} & {text for _a, text, _al, _o in echo.shown(panel)}
+    assert {"U", "V", "X"} <= hidden, "hidden under D2/C2, and thinned out"
+    assert not {"U", "V", "X"} & {text for _a, text, _al, _o in shown}
 
     editing = QTransform.fromScale(EDITING_ZOOM, EDITING_ZOOM)
     assert view2d.ruler_label_step(pitch, EDITING_ZOOM) == 1
     assert {"V", "X", "Y"} <= {text for _a, text, _al, _o in echo.shown(editing)}
-    assert scene.legend_item is not None
     monkeypatch.setattr(scene.legend_item, "reference_plates", lambda _t: [])
     echo._shown = None
     assert sorted(text for _a, text, _al, _o in echo.shown(editing)) == sorted(
