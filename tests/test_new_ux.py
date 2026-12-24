@@ -6,6 +6,7 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import pytest
 from PySide6.QtWidgets import QApplication
 
 from perfboard_studio.commands import PlaceComponentPayload, create_empty_document
@@ -364,3 +365,53 @@ def test_every_quick_preset_makes_the_part_its_button_names() -> None:
             assert dialog.identifier.text(), f"{dialog.family.currentText()}: {button.text()}"
     assert pressed == sum(len(presets) for presets in FAMILY_PRESETS.values())
     dialog.deleteLater()
+
+
+def test_the_properties_panel_keeps_its_width_whatever_is_selected() -> None:
+    """Selecting a part widened the panel by 55 px and the board slid sideways under the
+    pointer: the row of actions asked for the menu's full words side by side, and so did
+    the buttons that say a wire's net, by its name. Asked in Turkish, whose words are the
+    longest, of nets called something long."""
+    import dataclasses
+    from pathlib import Path
+
+    from PySide6.QtGui import QFontDatabase
+
+    from perfboard_studio import persist
+    from perfboard_studio.ui import i18n, view2d
+
+    app = _app()
+    if not QFontDatabase.families():
+        pytest.skip("no fonts to measure the buttons with")
+    example = Path(__file__).resolve().parent.parent / "examples" / "nano-relay.perf"
+    before = i18n.language()
+    i18n.set_language("tr")
+    doc = persist.parse_document_or_throw(example.read_text(encoding="utf-8"))
+    nets = tuple(dataclasses.replace(n, name=f"{n.name}_FROM_THE_OTHER_BOARD") for n in doc.nets)
+    window = MainWindow(dataclasses.replace(doc, nets=nets))
+    window._offer_to_save = lambda: True  # type: ignore[method-assign]
+    try:
+        window.resize(1600, 950)
+        window.show()
+        app.processEvents()
+        app.processEvents()
+        opened = window.dock_properties.width()
+        for wanted in (view2d.ComponentItem, view2d.ConductorItem, None):
+            window.scene.clearSelection()
+            if wanted is None:
+                window.act_select_all.trigger()
+            else:
+                next(i for i in window.scene.items() if type(i) is wanted).setSelected(True)
+            app.processEvents()
+            app.processEvents()
+            assert window.inspector.shown is not window.inspector.step_card
+            assert window.dock_properties.width() == opened, wanted
+        window.scene.clearSelection()
+        window._select_net(doc.nets[0].id)
+        app.processEvents()
+        app.processEvents()
+        assert window.inspector.shown is window.inspector.net_editor
+        assert window.inspector.net_editor.title.minimumSizeHint().width() < 240
+    finally:
+        i18n.set_language(before)
+        window.close()

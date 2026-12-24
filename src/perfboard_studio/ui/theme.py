@@ -637,8 +637,23 @@ QPushButton {{
 QPushButton[compact="true"] {{
     padding: {s["xs"] + 1}px {s["md"]}px;
 }}
+QToolButton[boxed="true"] {{
+    background: {k.bg_surface};
+    color: {k.text};
+    border: 1px solid {k.border_strong};
+    border-radius: {RADIUS_MD}px;
+    padding: {s["xs"] + 1}px {s["sm"]}px;
+}}
+QToolButton[boxed="true"]:hover {{ background: {k.bg_hover}; }}
+QToolButton[boxed="true"]:pressed {{ background: {k.bg_pressed}; }}
+QToolButton[boxed="true"]:disabled {{ color: {k.text_tertiary}; }}
 QToolButton#alignMenuBtn {{
     padding-right: {s["xl"]}px;
+}}
+QToolButton#alignMenuBtn::menu-indicator {{
+    subcontrol-origin: padding;
+    subcontrol-position: center right;
+    right: {s["sm"]}px;
 }}
 QPushButton:hover {{ background: {k.bg_hover}; }}
 QPushButton:pressed {{ background: {k.bg_pressed}; }}
@@ -901,7 +916,7 @@ QLabel#settingsChip {{
     background: {k.accent_subtle};
     color: {k.accent_text};
     font-size: {CAPTION_PX}px;
-    border-radius: 9px;
+    border-radius: {RADIUS_LG}px;
     padding: 1px {s["md"]}px;
 }}
 QFrame#settingsSegments {{
@@ -1249,7 +1264,7 @@ QLabel#quietChip {{
     background: {k.accent_subtle};
     color: {k.accent_text};
     font-size: {CAPTION_PX}px;
-    border-radius: 9px;
+    border-radius: {RADIUS_LG}px;
     padding: 1px {s["md"]}px;
 }}
 QListWidget#snippetList, QListWidget#historyList {{

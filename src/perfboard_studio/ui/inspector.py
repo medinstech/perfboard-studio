@@ -31,7 +31,7 @@ from html import escape
 from typing import Literal, TypeVar, cast
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt
-from PySide6.QtGui import QAction, QColor, QIcon, QKeyEvent, QPainter, QPen, QPixmap
+from PySide6.QtGui import QAction, QColor, QIcon, QKeyEvent, QPainter, QPaintEvent, QPen, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -46,6 +46,9 @@ from PySide6.QtWidgets import (
     QMenu,
     QPushButton,
     QSizePolicy,
+    QStyle,
+    QStyleOptionToolButton,
+    QStylePainter,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -443,12 +446,68 @@ def _narrow(combo: QComboBox) -> None:
     combo.setMinimumContentsLength(8)
 
 
-def _action_button(action: QAction) -> QToolButton:
+def _action_button(action: QAction, short: str = "") -> QToolButton:
+    """A button for one of the window's actions. ``short`` is what the button says where the
+    menu's words are too long for the panel; the menu, the tooltip and the key keep theirs."""
+    if short:
+        # The action's and not the button's: a tool button takes its text from here again
+        # every time the action changes.
+        action.setIconText(short)
     button = QToolButton()
     button.setDefaultAction(action)
     button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-    button.setAutoRaise(True)
+    button.setProperty("boxed", True)
+    button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
     return button
+
+
+class _NetButton(QToolButton):
+    """A button that says a net's name, cut short in the middle where the name is longer
+    than the panel -- the verb is at one end or the other, by language -- and whole in the
+    tooltip. A net is called what somebody called it, and
+    one long name widened the panel and moved the board."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setAutoRaise(True)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+
+    def minimumSizeHint(self) -> QSize:
+        hint = super().minimumSizeHint()
+        return QSize(min(hint.width(), 120), hint.height())
+
+    def paintEvent(self, _event: QPaintEvent) -> None:
+        painter = QStylePainter(self)
+        option = QStyleOptionToolButton()
+        self.initStyleOption(option)
+        room = self.width() - (self.sizeHint().width() - self._text_width())
+        option.text = self.fontMetrics().elidedText(
+            self.text(), Qt.TextElideMode.ElideMiddle, max(0, room)
+        )
+        painter.drawComplexControl(QStyle.ComplexControl.CC_ToolButton, option)
+        painter.end()
+
+    def _text_width(self) -> int:
+        return self.fontMetrics().horizontalAdvance(self.text())
+
+    def say(self, text: str) -> None:
+        self.setText(text)
+        self.setToolTip(text)
+
+
+def _wire_selection(actions: InspectorActions) -> QToolButton:
+    return _action_button(actions.route_selected, t("Wire Selected"))
+
+
+def _action_row(*buttons: QToolButton) -> QHBoxLayout:
+    """Buttons across the panel, edge to edge. They stood as loose words with a gap in the
+    middle, and nothing said they were buttons until the pointer was on one."""
+    row = QHBoxLayout()
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(theme.SPACE["sm"])
+    for button in buttons:
+        row.addWidget(button)
+    return row
 
 
 # -- nothing selected: the step, and the board a click away -------------------------------
@@ -1727,12 +1786,7 @@ class _PartEditor(QWidget):
         _add_field(notes, t("Note"), self.note, self.note_problem)
         layout.addLayout(notes)
 
-        buttons = QHBoxLayout()
-        buttons.setContentsMargins(0, 0, 0, 0)
-        buttons.addWidget(_action_button(actions.route_selected))
-        buttons.addStretch(1)
-        buttons.addWidget(_action_button(actions.delete))
-        layout.addLayout(buttons)
+        layout.addLayout(_action_row(_wire_selection(actions), _action_button(actions.delete)))
 
     # -- reading the document --
 
@@ -2060,12 +2114,7 @@ class _DesignPartEditor(QWidget):
         _add_field(notes, t("Note"), self.note, self.note_problem)
         layout.addLayout(notes)
 
-        buttons = QHBoxLayout()
-        buttons.setContentsMargins(0, 0, 0, 0)
-        buttons.addWidget(_action_button(actions.place_design))
-        buttons.addStretch(1)
-        buttons.addWidget(_action_button(actions.remove_design))
-        layout.addLayout(buttons)
+        layout.addLayout(_action_row(_action_button(actions.place_design), _action_button(actions.remove_design)))
 
     def _on_pinout(self) -> None:
         part = self._part
@@ -2227,27 +2276,24 @@ class _PartsEditor(QWidget):
         form.addRow("", flags)
         layout.addLayout(form)
 
-        turns = QHBoxLayout()
-        turns.setContentsMargins(0, 0, 0, 0)
-        turns.addWidget(_action_button(actions.rotate))
-        turns.addWidget(_action_button(actions.mirror))
+        layout.addLayout(
+            _action_row(
+                _action_button(actions.rotate, t("Rotate")), _action_button(actions.mirror)
+            )
+        )
+        wiring = _action_row(_wire_selection(actions))
         if actions.align_menu is not None:
             align_btn = QToolButton()
             align_btn.setObjectName("alignMenuBtn")
+            align_btn.setProperty("boxed", True)
+            align_btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             align_btn.setText(t("Align"))
             align_btn.setToolTip(t("Align or evenly distribute the selected parts on the board."))
             align_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
             align_btn.setMenu(actions.align_menu)
-            align_btn.setAutoRaise(True)
-            turns.addWidget(align_btn)
-        turns.addStretch(1)
-        layout.addLayout(turns)
-        buttons = QHBoxLayout()
-        buttons.setContentsMargins(0, 0, 0, 0)
-        buttons.addWidget(_action_button(actions.route_selected))
-        buttons.addStretch(1)
-        buttons.addWidget(_action_button(actions.delete))
-        layout.addLayout(buttons)
+            wiring.addWidget(align_btn)
+        layout.addLayout(wiring)
+        layout.addLayout(_action_row(_action_button(actions.delete)))
 
     def load(self, document: PerfDocument, components: tuple[ComponentInstance, ...]) -> None:
         another = {c.id for c in components} != {c.id for c in self._components}
@@ -2376,6 +2422,7 @@ class _NetEditor(QWidget):
         layout.setSpacing(theme.SPACE["sm"])
         self.title = QLabel()
         self.title.setTextFormat(Qt.TextFormat.RichText)
+        self.title.setWordWrap(True)
         layout.addWidget(self.title)
 
         form = _form()
@@ -2434,8 +2481,7 @@ class _NetEditor(QWidget):
         # it looked ignored (#14), above all when the copper was already laid.
         self.face_said = _fact()
         face_column.addWidget(self.face_said)
-        self.redo_face = QToolButton()
-        self.redo_face.setAutoRaise(True)
+        self.redo_face = _NetButton()
         self.redo_face.setToolTip(
             t("Takes up this net's copper and wires it again with its Face as it is "
               "set. Asked first; one Ctrl+Z puts it back.")
@@ -2490,19 +2536,15 @@ class _NetEditor(QWidget):
         form.addRow(t("Pins"), self.pins)
         layout.addLayout(form)
 
-        buttons = QHBoxLayout()
-        buttons.setContentsMargins(0, 0, 0, 0)
-        buttons.addWidget(_action_button(actions.add_pins))
-        buttons.addStretch(1)
-        buttons.addWidget(_action_button(actions.delete_net))
-        layout.addLayout(buttons)
+        layout.addLayout(_action_row(_action_button(actions.add_pins), _action_button(actions.delete_net)))
 
     def load(self, document: PerfDocument, net: Net) -> None:
         another = self._net is None or self._net.id != net.id
         self._net = net
         self._loading = True
         try:
-            self.title.setText(theme.heading(net.name))
+            # A long name may break after an underscore: a net's name has no spaces.
+            self.title.setText(theme.heading(net.name.replace("_", "_\u200b")))
             self.name.show_value(net.name)
             self._class_buttons[net.net_class].setChecked(True)
             self._face_buttons[net.preferred_side].setChecked(True)
@@ -2669,11 +2711,7 @@ class _BoardNoteEditor(QWidget):
         _add_field(form, t("Face"), faces, self.face_problem)
         layout.addLayout(form)
 
-        buttons = QHBoxLayout()
-        buttons.setContentsMargins(0, 0, 0, 0)
-        buttons.addStretch(1)
-        buttons.addWidget(_action_button(actions.delete))
-        layout.addLayout(buttons)
+        layout.addLayout(_action_row(_action_button(actions.delete)))
 
     def load(self, note: BoardNote) -> None:
         another = self._note is None or self._note.id != note.id
@@ -3037,12 +3075,7 @@ class _ConductorEditor(QWidget):
         self.straighten.clicked.connect(self._on_straighten)
         self.straighten.hide()
         layout.addWidget(self.straighten)
-        buttons = QHBoxLayout()
-        buttons.setContentsMargins(0, 0, 0, 0)
-        buttons.addWidget(_action_button(actions.route_selected))
-        buttons.addStretch(1)
-        buttons.addWidget(_action_button(actions.delete))
-        layout.addLayout(buttons)
+        layout.addLayout(_action_row(_wire_selection(actions), _action_button(actions.delete)))
         # The piece's net, which is usually why a piece of copper was picked: the rest of
         # it, laid again, or taken up. Only the right-click menu offered these.
         self._net_id: str | None = None
@@ -3050,10 +3083,10 @@ class _ConductorEditor(QWidget):
         column = QVBoxLayout(self.net_buttons)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(0)
-        self.select_net = QToolButton()
-        self.redo_net = QToolButton()
+        self.select_net = _NetButton()
+        self.redo_net = _NetButton()
         # The one wire a redo in any style lays back, kept off: the bad wire, found.
-        self.redo_without = QToolButton()
+        self.redo_without = _NetButton()
         self.redo_without.setText(t("Redo Wiring Without This Wire"))
         self.redo_without.setToolTip(
                     t(
@@ -3061,16 +3094,15 @@ class _ConductorEditor(QWidget):
                         "across, so the same wire cannot come back."
                     )
                     )
-        self.remove_net = QToolButton()
+        self.remove_net = _NetButton()
         for what, button in (
             ("select", self.select_net),
             ("redo", self.redo_net),
             ("without", self.redo_without),
             ("remove", self.remove_net),
         ):
-            button.setAutoRaise(True)
             button.clicked.connect(lambda _checked=False, w=what: self._on_net_action(w))
-            column.addWidget(button)
+            column.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.net_buttons)
         # Redo in the window's style on a click, or in another from its arrow, for this
         # net only: the same choice its right-click menu offers.
@@ -3136,9 +3168,9 @@ class _ConductorEditor(QWidget):
         self._net_id = net.id if net is not None else None
         self.net_buttons.setVisible(net is not None)
         if net is not None:
-            self.select_net.setText(t("Select All of {net}").format(net=net.name))
-            self.redo_net.setText(t("Redo Wiring of {net}").format(net=net.name))
-            self.remove_net.setText(t("Remove Wiring of {net}").format(net=net.name))
+            self.select_net.say(t("Select All of {net}").format(net=net.name))
+            self.redo_net.say(t("Redo Wiring of {net}").format(net=net.name))
+            self.remove_net.say(t("Remove Wiring of {net}").format(net=net.name))
         self.redo_without.setVisible(
             net is not None and self._inspector.hooks.can_redo_without(conductor.id)
         )
@@ -3283,12 +3315,7 @@ class _ConductorsEditor(QWidget):
         self.straighten.clicked.connect(self._on_straighten)
         self.straighten.hide()
         layout.addWidget(self.straighten)
-        buttons = QHBoxLayout()
-        buttons.setContentsMargins(0, 0, 0, 0)
-        buttons.addWidget(_action_button(actions.route_selected))
-        buttons.addStretch(1)
-        buttons.addWidget(_action_button(actions.delete))
-        layout.addLayout(buttons)
+        layout.addLayout(_action_row(_wire_selection(actions), _action_button(actions.delete)))
 
     def load(self, document: PerfDocument, conductors: tuple[Conductor, ...]) -> None:
         another = tuple(c.id for c in self._conductors) != tuple(c.id for c in conductors)
