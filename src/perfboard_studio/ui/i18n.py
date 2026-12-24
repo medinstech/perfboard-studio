@@ -558,6 +558,11 @@ TURKISH: Mapping[str, str] = {
         "Bu sürümü bir daha anmaz. Bir sonraki çıktığında yine haber verilir.",
     "Downloading… {done:.0f} of {all:.0f} MB": "İndiriliyor… {done:.0f} / {all:.0f} MB",
     "Downloading… {done:.0f} MB": "İndiriliyor… {done:.0f} MB",
+    "{speed:.1f} MB/s": "{speed:.1f} MB/sn",
+    "{speed:.0f} MB/s": "{speed:.0f} MB/sn",
+    "{percent}%": "%{percent}",
+    "{seconds} s left": "{seconds} sn kaldı",
+    "{minutes} min left": "{minutes} dk kaldı",
     "Downloaded to {path}": "Şuraya indirildi: {path}",
     "Its checksum matched. Close Perfboard Studio before you run it.":
         "Sağlama toplamı tuttu. Çalıştırmadan önce Perfboard Studio'yu kapatın.",

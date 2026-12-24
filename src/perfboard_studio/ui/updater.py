@@ -41,12 +41,13 @@ import hashlib
 import os
 import platform
 import sys
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QObject, QStandardPaths, Qt, QUrl, Signal
+from PySide6.QtCore import QObject, QStandardPaths, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QFontMetrics, QResizeEvent
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PySide6.QtWidgets import (
@@ -54,7 +55,6 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
-    QProgressBar,
     QPushButton,
     QSizePolicy,
     QTextBrowser,
@@ -79,6 +79,8 @@ from ..updates import (
     signature_verdict,
 )
 from ..version import __version__
+from . import theme
+from .downloadmeter import DownloadMeter, percent_label, percent_text
 from .i18n import t
 
 #: The session store's keys, kept here rather than in ``main.py`` with the window's own
@@ -593,6 +595,60 @@ class ElidingLabel(QLabel):
         super().setText(shown)
 
 
+#: How much of a transfer its speed is measured over, how much there has to be before one
+#: is said, and how often what is said may change: figures that jump with every packet
+#: cannot be read.
+RATE_WINDOW_S = 6.0
+RATE_SETTLE_S = 1.5
+RATE_EVERY_S = 1.0
+#: No bytes for this long, and there is no speed to say.
+STALL_MS = 3000
+
+
+class TransferRate:
+    """How fast a download is going, over its last few seconds. Given its times, so a test
+    needs no clock."""
+
+    def __init__(self) -> None:
+        self._seen: list[tuple[float, int]] = []
+        self._said_at = float("-inf")
+        #: Bytes a second as last measured, or ``None`` before there is enough to say.
+        self.speed: float | None = None
+
+    def take(self, received: int, now: float) -> float | None:
+        if self._seen and received < self._seen[-1][1]:
+            # A new download, counted from nothing.
+            self._seen.clear()
+            self._said_at = float("-inf")
+            self.speed = None
+        self._seen.append((now, received))
+        while len(self._seen) > 2 and now - self._seen[1][0] >= RATE_WINDOW_S:
+            self._seen.pop(0)
+        began, had = self._seen[0]
+        if now - began >= RATE_SETTLE_S and now - self._said_at >= RATE_EVERY_S:
+            self.speed = (received - had) / (now - began)
+            self._said_at = now
+        return self.speed
+
+
+def rate_text(received: int, total: int, speed: float | None) -> str:
+    """" · 6.2 MB/s · 24 s left", or nothing while it is not known."""
+    if speed is None or speed < 1024:
+        return ""
+    fast = speed / (1024 * 1024)
+    said = t("{speed:.1f} MB/s").format(speed=fast) if fast < 10 else t("{speed:.0f} MB/s").format(speed=fast)
+    if total <= received:
+        return f" · {said}"
+    left = (total - received) / speed
+    # Whole fives under a minute: a last digit counting up and down is noise.
+    ahead = (
+        t("{minutes} min left").format(minutes=round(left / 60))
+        if left >= 90
+        else t("{seconds} s left").format(seconds=max(1, round(left) if left < 10 else 5 * round(left / 5)))
+    )
+    return f" · {said} · {ahead}"
+
+
 class UpdateBar(QFrame):
     """One strip above the board, from "0.8.0 is out" to "here is the file".
 
@@ -612,6 +668,8 @@ class UpdateBar(QFrame):
     #: to skip: the file is already downloaded, or the download failed.
     closeRequested = Signal()
     revealRequested = Signal()
+    #: Nothing has come for ``STALL_MS`` of a download that is under way.
+    stalled = Signal()
     #: Up or down. The strip puts ITSELF up and down as the check moves through its states,
     #: and whatever contains it has to follow -- see ``main._build_update_strip``, where the
     #: whole toolbar goes when the strip does.
@@ -649,13 +707,27 @@ class UpdateBar(QFrame):
         text.addWidget(self.detail)
         row.addLayout(text, 1)
 
-        self.progress = QProgressBar()
-        self.progress.setFixedWidth(190)
-        self.progress.setTextVisible(False)
+        self.percent = percent_label()
+        row.addWidget(self.percent)
+        # Behind all of it, in no layout.
+        self.progress = DownloadMeter(self, words=(self.headline, self.detail), end=self.percent)
+        self.progress.finished.connect(self.progress.hide)
         self.progress.hide()
-        row.addWidget(self.progress)
+        #: A download is under way. Not "the meter is showing": it stays a moment after a
+        #: verified file has landed, to say so.
+        self.downloading = False
+        #: The file has just landed and matched, which the meter is showing or has shown.
+        self.landed = False
+        self._rate = TransferRate()
+        #: Bytes stopped coming: Qt says nothing of it until it gives the transfer up, half
+        #: a minute later, and "6.2 MB/s, 24 s left" stood there all the while.
+        self._quiet = QTimer(self)
+        self._quiet.setSingleShot(True)
+        self._quiet.setInterval(STALL_MS)
+        self._quiet.timeout.connect(self._on_stalled)
 
         self.act_download = QPushButton()
+        theme.variant(self.act_download, "primary")
         self.act_download.clicked.connect(self.downloadRequested)
         self.act_notes = QPushButton(t("What Changed"))
         self.act_notes.setToolTip(t("Read what this release changes."))
@@ -667,6 +739,7 @@ class UpdateBar(QFrame):
         self.act_cancel.clicked.connect(self.cancelRequested)
         self.act_install = QPushButton(t("Install and Restart"))
         self.act_install.setObjectName("updateInstall")
+        theme.variant(self.act_install, "primary")
         self.act_install.setToolTip(
             t(
                 "Close this window (asking about unsaved work), run the installer — Windows "
@@ -708,6 +781,19 @@ class UpdateBar(QFrame):
             self.act_close,
         )
 
+    def _put_meter_away(self, *, landed: bool = False) -> None:
+        """No download is under way. One that has just landed and matched shows it first,
+        behind the buttons, which do not move when it goes."""
+        self._quiet.stop()
+        self.percent.hide()
+        was = self.downloading
+        self.downloading = False
+        self.landed = landed and was
+        if self.landed:
+            self.progress.finish()
+        else:
+            self.progress.hide()
+
     def _show_buttons(self, *visible: QPushButton) -> None:
         for button in self._buttons():
             button.setVisible(button in visible)
@@ -739,25 +825,44 @@ class UpdateBar(QFrame):
                     "everything else."
                 )
             )
-        self.progress.hide()
+        self._put_meter_away()
         self._show_buttons(self.act_download, self.act_notes, self.act_hide)
         self.show()
 
     def show_progress(self, received: int, total: int) -> None:
+        if not self.downloading:
+            self.downloading = True
+            self.landed = False
+            self._rate = TransferRate()
+            self.progress.begin()
         self.progress.setRange(0, max(total, 0))
         self.progress.setValue(max(received, 0))
         self.progress.show()
+        self.progress.set_flowing(True)
+        self.percent.setText(percent_text(received, total))
+        self.percent.show()
+        self._quiet.start()
+        self._say_progress(received, total, rate_text(received, total, self._rate.take(received, time.monotonic())))
+        self._show_buttons(self.act_cancel)
+
+    def _on_stalled(self) -> None:
+        self.progress.set_flowing(False)
+        self._rate = TransferRate()
+        self._say_progress(self.progress.value(), self.progress.maximum(), "")
+        self.stalled.emit()
+
+    def _say_progress(self, received: int, total: int, rate: str) -> None:
         megabytes = received / (1024 * 1024)
         if total > 0:
             self.detail.setText(
                 t("Downloading… {done:.0f} of {all:.0f} MB").format(
                     done=megabytes, all=total / (1024 * 1024)
                 )
+                + rate
             )
         else:
-            self.detail.setText(t("Downloading… {done:.0f} MB").format(done=megabytes))
+            self.detail.setText(t("Downloading… {done:.0f} MB").format(done=megabytes) + rate)
         self.detail.show()
-        self._show_buttons(self.act_cancel)
 
     def show_downloaded(self, path: str, verified: bool, *, can_install: bool = False) -> None:
         """The file is here. Verified on a build that can replace itself: offer to do it."""
@@ -770,7 +875,7 @@ class UpdateBar(QFrame):
                 )
             )
             self.detail.show()
-            self.progress.hide()
+            self._put_meter_away(landed=True)
             self._show_buttons(self.act_install, self.act_notes, self.act_reveal, self.act_close)
             self.show()
             return
@@ -781,7 +886,7 @@ class UpdateBar(QFrame):
             else t("This release published no checksum, so the file was not verified.")
         )
         self.detail.show()
-        self.progress.hide()
+        self._put_meter_away(landed=verified)
         self._show_buttons(self.act_reveal, self.act_close)
         self.show()
 
@@ -790,7 +895,7 @@ class UpdateBar(QFrame):
         self.headline.setText(t("The update was not installed."))
         self.detail.setText(message)
         self.detail.show()
-        self.progress.hide()
+        self._put_meter_away()
         if retry:
             self._show_buttons(self.act_install, self.act_reveal, self.act_close)
         else:
@@ -801,11 +906,12 @@ class UpdateBar(QFrame):
         self.headline.setText(t("The update could not be downloaded."))
         self.detail.setText(message)
         self.detail.show()
-        self.progress.hide()
+        self._put_meter_away()
         self._show_buttons(self.act_notes, self.act_close)
         self.show()
 
     def dismiss(self) -> None:
+        self._put_meter_away()
         self.hide()
 
 

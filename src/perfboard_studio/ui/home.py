@@ -68,7 +68,6 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
-    QProgressBar,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -88,6 +87,7 @@ from perfboard_studio.version import __version__
 from . import hover, icons, theme, viewsch
 from .boardpreview import render_board
 from .brand import BrandLink
+from .downloadmeter import DownloadMeter, percent_label, percent_text
 from .i18n import counted, hole_grid, t
 from .workflow import DOT_SIZE, StepState, step_dot, step_title
 
@@ -140,6 +140,10 @@ class UpdateStatus:
     trouble: bool = False
     reveal: bool = False
     cancel: bool = False
+    #: The file has just landed and matched its checksum, which the card's traces show.
+    landed: bool = False
+    #: Bytes are coming in, while a download is under way.
+    flowing: bool = True
 
 
 #: The unbuilt example, which the tour opens: drawn, not placed, so the step bar's next
@@ -589,6 +593,8 @@ class Home(QWidget):
         """
         super().__init__(parent)
         self.setObjectName("home")
+        #: The card was last told of a download under way.
+        self._update_downloading = False
         self._examples = list(examples)
         self._has_walkthrough = (
             any(e.path.stem == WALKTHROUGH for e in self._examples)
@@ -731,9 +737,21 @@ class Home(QWidget):
         self.update_detail.setVisible(bool(detail))
         if status.progress is not None:
             received, total = status.progress
+            if not self._update_downloading:
+                self.update_progress.begin()
             self.update_progress.setRange(0, max(total, 0))
             self.update_progress.setValue(max(received, 0))
-        self.update_progress.setVisible(status.progress is not None)
+            self.update_progress.show()
+            self.update_progress.set_flowing(status.flowing)
+            self.update_percent.setText(percent_text(received, total))
+        elif not (status.landed and self._update_downloading):
+            # Said twice, "landed" leaves a finish that is running to run.
+            if not (status.landed and self.update_progress.finishing()):
+                self.update_progress.hide()
+        else:
+            self.update_progress.finish()
+        self.update_percent.setVisible(status.progress is not None)
+        self._update_downloading = status.progress is not None
         self.update_reveal.setVisible(status.reveal)
         self.update_cancel.setVisible(status.cancel)
         labels = {"download": t("Download"), "install": t("Install and Restart")}
@@ -1142,18 +1160,19 @@ class Home(QWidget):
         self.update_status.setTextFormat(Qt.TextFormat.PlainText)
         self.update_status.setWordWrap(True)
         self.update_status.hide()
-        self.update_progress = QProgressBar()
-        self.update_progress.setTextVisible(False)
-        self.update_progress.setFixedWidth(320)
-        self.update_progress.hide()
         words.addWidget(self.update_headline)
         words.addWidget(self.update_status)
         words.addWidget(self.update_detail)
-        # ALIGNED, and that is what keeps the column wide: a widget with a maximum width
-        # caps the whole column of a vertical layout at it, and the buttons beside it took
-        # the rest of a 1920 px card -- What Changed and Cancel each 490 px wide.
-        words.addWidget(self.update_progress, 0, Qt.AlignmentFlag.AlignLeft)
         row.addLayout(words, 1)
+        self.update_percent = percent_label()
+        row.addWidget(self.update_percent)
+        # Behind all of it, in no layout, and inside the card's border and corners.
+        self.update_progress = DownloadMeter(
+            card, words=(self.update_headline, self.update_status, self.update_detail),
+            end=self.update_percent, inset=1.0, radius=theme.RADIUS_LG - 1.0,
+        )
+        self.update_progress.finished.connect(self.update_progress.hide)
+        self.update_progress.hide()
         notes = QPushButton(t("What Changed"))
         notes.setToolTip(t("Read what this release changes."))
         notes.clicked.connect(self.updateNotesRequested)

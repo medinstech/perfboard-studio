@@ -387,7 +387,7 @@ def test_every_catalogue_translates_to_something_different() -> None:
             "3D", "3D &Model (STEP)…", "LED", "Via", "{count} jumper", "{count} net",
             "{count} pin", "{count} via",
         ],
-        "zh": ["3D", "LED"],
+        "zh": ["3D", "LED", "{percent}%"],
     }
     for code, catalogue in CATALOGUES.items():
         same = sorted(key for key, value in catalogue.items() if key == value)

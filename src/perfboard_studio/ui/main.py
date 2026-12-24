@@ -19377,6 +19377,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             checker.downloadProgress.connect(lambda *_: self._refresh_home_update())
             checker.downloaded.connect(self._on_update_downloaded)
             checker.downloadFailed.connect(self._on_update_download_failed)
+            self.update_bar.stalled.connect(self._refresh_home_update)
             self._update_checker = checker
         return self._update_checker
 
@@ -19484,11 +19485,12 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         bar = self.update_bar
         if bar.isHidden() or not bar.act_hide.isHidden():
             return UpdateStatus()
-        if not bar.progress.isHidden():
+        if bar.downloading:
             return UpdateStatus(
                 detail=bar.detail.text(),
                 progress=(bar.progress.value(), bar.progress.maximum()),
                 cancel=True,
+                flowing=bar.progress.flowing,
             )
         headline = bar.headline.text()
         return UpdateStatus(
@@ -19497,6 +19499,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             trouble=headline
             in (t("The update was not installed."), t("The update could not be downloaded.")),
             reveal=not bar.act_reveal.isHidden(),
+            landed=bar.landed,
         )
 
     def _on_update_surface_action(self) -> None:
