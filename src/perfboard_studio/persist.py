@@ -2028,6 +2028,12 @@ def _parse_conductor(raw: object, path: str, warnings: list[str]) -> Conductor:
     path_field_path = _field_path(path, "path")
     path_raw = _expect_array(_require_field(obj, "path", path), path_field_path)
     hole_path = tuple(_parse_hole(h, _index_path(path_field_path, i), warnings) for i, h in enumerate(path_raw))
+    if not hole_path:
+        # Not the short or diagonal trace that opens with a warning: this one is nowhere on
+        # the board, so nothing can report it and the guide fails on it.
+        raise ValidationError(
+            "invalid-value", "A conductor needs at least two holes.", path_field_path
+        )
     side = _expect_enum(_require_field(obj, "side", path), _field_path(path, "side"), BOARD_SIDES)
     net_id_raw = obj.get("netId")
     net_id = None if net_id_raw is None else _expect_string(net_id_raw, _field_path(path, "netId"))

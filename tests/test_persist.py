@@ -546,6 +546,18 @@ def test_a_drill_that_swallows_the_pad_is_refused_at_load() -> None:
     assert result.code == "invalid-board"
 
 
+def test_a_conductor_that_is_nowhere_is_refused_at_load() -> None:
+    """It opened, and then the build guide failed on a wire with no first hole."""
+    doc = _minimal_document_json()
+    doc["conductors"] = [
+        {"kind": "bare-wire", "id": "w1", "path": [], "side": "bottom", "netId": None, "layerZ": 0}
+    ]
+    result = persist.deserialize_document(json.dumps(doc))
+    assert result.ok is False
+    assert result.code == "invalid-value"
+    assert result.path == "conductors[0].path"
+
+
 def test_a_format_version_below_one_is_refused() -> None:
     """No such version has ever existed, so it is a mangled field and not an old file."""
     doc = _minimal_document_json()
