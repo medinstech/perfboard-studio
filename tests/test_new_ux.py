@@ -438,6 +438,7 @@ def test_a_long_part_name_is_said_on_two_lines() -> None:
     assert name_lines("Adafruit temperature sensor", 20, width) == (
         "Adafruit temperature", "sensor"
     )
+    assert name_lines("电解电容，直径 5 mm，1 孔间距", 16, width) == ("电解电容", "直径 5 mm，1 孔间距")
     assert name_lines("Supercalifragilistic", 5, width) == ("Supercalifragilistic", "")
     # Nothing of a name is lost: both lines say every word of it.
     for footprint in standard_footprints().values():
@@ -637,3 +638,17 @@ def test_a_choice_too_long_for_its_combo_ends_in_an_ellipsis() -> None:
     combo.resize(asked // 2, height)
     assert combo.shown() != combo.currentText() and combo.shown().endswith("\N{HORIZONTAL ELLIPSIS}")
     assert not combo.grab().isNull()
+
+
+def test_a_button_says_no_access_key_of_a_menu() -> None:
+    """A Chinese label carries its key behind its words, and Qt takes out only the "&"."""
+    from PySide6.QtGui import QAction
+
+    from perfboard_studio.ui.inspector import _action_button
+
+    _app()
+    for text, said in (("删除(&D)", "删除"), ("&Delete", "Delete"), ("&Rotate 90°", "Rotate 90°")):
+        action = QAction(text)
+        button = _action_button(action)
+        assert button.text() == said
+        assert action.text() == text

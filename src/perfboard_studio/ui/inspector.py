@@ -492,6 +492,9 @@ def _action_button(action: QAction, short: str = "") -> QToolButton:
         # The action's and not the button's: a tool button takes its text from here again
         # every time the action changes.
         action.setIconText(short)
+    elif (said := bare(action.text())) != action.iconText():
+        # Qt takes the "&" of an access key out, and leaves Chinese its letter: "删除(D)".
+        action.setIconText(said)
     button = QToolButton()
     button.setDefaultAction(action)
     button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)

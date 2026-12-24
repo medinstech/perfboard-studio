@@ -59,10 +59,10 @@ def name_lines(name: str, room: float, width: Callable[[str], float]) -> tuple[s
     word that fits."""
     if width(name) <= room:
         return name, ""
-    cuts = [at for at in (name.find(", "), name.find(" (")) if at > 0]
+    cuts = [at for at in (name.find(turn) for turn in (", ", " (", "，", "（")) if at > 0]
     if cuts and width(name[: min(cuts)]) <= room:
         at = min(cuts)
-        return name[:at], name[at:].lstrip(", ")
+        return name[:at], name[at:].lstrip(", ，")
     at = name.rfind(" ")
     while at > 0 and width(name[:at]) > room:
         at = name.rfind(" ", 0, at)
