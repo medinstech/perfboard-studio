@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBrush,
     QCloseEvent,
@@ -64,6 +64,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSlider,
     QSplitter,
+    QSplitterHandle,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -97,6 +98,7 @@ from .bodies import LED_BODY_STYLES
 from .i18n import t
 from .numberbox import NumberBox
 from .sketch import SketchBuild, find_compiler
+from .updater import ElidingLabel
 from .view2d import BoardScene, hole_to_screen, screen_to_hole
 
 #: How often the picture moves on, and the most of that the engine may take.
@@ -689,6 +691,47 @@ class BoardPicture(QGraphicsView):
             self.fitInView(self.board_scene.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
 
 
+class _Gap(QSplitterHandle):
+    """The space between the board and the traces, which drags. The stylesheet fills a handle
+    with the hairline's grey, and this one is as wide as a gap: it was a bar down the window."""
+
+    def paintEvent(self, _event: QPaintEvent) -> None:
+        pass
+
+
+class _Across(QSplitter):
+    def createHandle(self) -> QSplitterHandle:
+        return _Gap(self.orientation(), self)
+
+
+#: As wide as the knobs may ask to be: past this a long net name scrolls.
+KNOBS_MOST_PX = 480
+
+
+class _KnobPane(QScrollArea):
+    """The knobs, scrolling down and not across: a scroll area asks for no width of its own,
+    and the last button of a row was cut in half. Asked for when the layout asks, because the
+    rows are wider once the theme's type is on them than they were when they were made."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+
+    def minimumSizeHint(self) -> QSize:
+        hint = super().minimumSizeHint()
+        rows = self.widget()
+        if rows is None:
+            return hint
+        needs = rows.minimumSizeHint().width() + self.verticalScrollBar().sizeHint().width()
+        return QSize(max(hint.width(), min(needs, KNOBS_MOST_PX)), hint.height())
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if watched is self.widget() and event.type() == QEvent.Type.LayoutRequest:
+            self.updateGeometry()
+        return super().eventFilter(watched, event)
+
+
 def _heading(text: str) -> QLabel:
     label = QLabel(text)
     label.setObjectName("sectionHeading")
@@ -791,7 +834,7 @@ class SimulationWindow(QDialog):
         self.note.setWordWrap(True)
         theme.tone(self.note, "warning")
         root.addWidget(self.note)
-        across = QSplitter(Qt.Orientation.Horizontal)
+        across = _Across(Qt.Orientation.Horizontal)
         across.setChildrenCollapsible(False)
         across.setHandleWidth(theme.SPACE["lg"])
         across.addWidget(self._build_board_side())
@@ -852,10 +895,12 @@ class SimulationWindow(QDialog):
         )
         self.window_box.currentIndexChanged.connect(self._on_window_chosen)
         bar.addWidget(self.window_box)
-        bar.addStretch(1)
-        self.time_label = QLabel()
+        # It gives way to the window rather than the window to it: the speed appearing in it
+        # used to push a narrow window wider by itself.
+        self.time_label = ElidingLabel()
+        self.time_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         theme.tone(self.time_label, "secondary")
-        bar.addWidget(self.time_label)
+        bar.addWidget(self.time_label, 1)
         return bar
 
     def _build_board_side(self) -> QWidget:
@@ -871,13 +916,11 @@ class SimulationWindow(QDialog):
         rows.setContentsMargins(0, 0, 0, 0)
         rows.setSpacing(theme.SPACE["xs"])
         rows.addWidget(self.picture, 1)
-        self.probe_label = QLabel()
+        self.probe_label = ElidingLabel()
         theme.tone(self.probe_label, "secondary")
         rows.addWidget(self.probe_label)
         side.addWidget(above)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll = self._knob_scroll = _KnobPane()
         self._knobs = QWidget()
         self._knob_rows = QVBoxLayout(self._knobs)
         self._knob_rows.setContentsMargins(0, theme.SPACE["sm"], theme.SPACE["sm"], 0)
@@ -1377,7 +1420,8 @@ class SimulationWindow(QDialog):
         building = self._building is not None and self._building[0] == ref
         loaded = self._programs.get(ref)
         name = QLabel(f"{ref} · {entry.hz / 1e6:g} MHz")
-        said = QLabel(
+        said = ElidingLabel()
+        said.setText(
             t("Compiling the sketch…") if building
             else loaded.path.name if loaded is not None else t("No program loaded")
         )
@@ -1412,7 +1456,7 @@ class SimulationWindow(QDialog):
                 button(t("Take Out"), t("Run without the program and set its pins by hand."),
                        lambda: self._take_out(ref))
         across.addStretch(1)
-        return [[name, said], [QLabel(""), holder]]
+        return [[name, said], [holder]]
 
     def _on_load_program(self, ref: str) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -1580,6 +1624,9 @@ class SimulationWindow(QDialog):
         grid.setHorizontalSpacing(theme.SPACE["md"])
         grid.setVerticalSpacing(theme.SPACE["xs"])
         for y, row in enumerate(rows):
+            if len(row) == 1:  # the whole width, not the names' column and what is left of it
+                grid.addWidget(row[0], y, 0, 1, -1)
+                continue
             for x, widget in enumerate(row):
                 grid.addWidget(widget, y, x)
         grid.setColumnStretch(1, 1)

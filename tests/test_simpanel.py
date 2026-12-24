@@ -19,7 +19,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
-from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLabel
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLabel, QPushButton
 
 from perfboard_studio.commands import DeleteConductorPayload
 from perfboard_studio.footprints import footprint_lookup
@@ -595,3 +595,26 @@ def test_f9_in_the_main_window_runs_the_board_in_front() -> None:
     assert not panel.timer.isActive()
     window._saved_document = window.bus.system_document
     window.close()
+
+
+def test_a_narrow_window_keeps_its_width_and_every_button_whole(opened) -> None:
+    """The speed appearing in the corner widened the window by itself, and the button that
+    takes a program out was cut in half."""
+    window = opened("nano-relay.perf")
+    window.show()
+    ref = window.simulation.programmable[0].ref
+    window._programs[ref] = simpanel.LoadedProgram(pathlib.Path("Chaser.ino"), None)
+    window._fill_knobs()
+    window.resize(window.minimumSizeHint())
+    QApplication.processEvents()
+    width = window.width()
+    window.time_label.setText("12.345 s \N{MIDDLE DOT} 63% of real time, and more than fits")
+    window.probe_label.setText("A" * 200)
+    QApplication.processEvents()
+    assert window.width() == width
+    port = window._knob_scroll.viewport()
+    buttons = [b for b in window._knobs.findChildren(QPushButton) if b.isVisible()]
+    assert len(buttons) >= 3
+    for button in buttons:
+        right = button.mapTo(port, button.rect().topRight()).x()
+        assert right < port.width(), button.text()
