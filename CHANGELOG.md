@@ -20,6 +20,31 @@ closed without a bump.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The relay in two examples was wired by another relay's pin order.** In `nano-relay`
+  (since 0.22.0) and `relay-and-supply` (since 0.24.0), 12 V went to the common contact and
+  one end of the coil to the load terminal, so a board built from either would never have
+  switched. Both are wired by the SRD relay's own pins and placed and routed again. **If you
+  started from one of them, check the relay's connections before building.**
+- **Symbol places on every board but the first survive reopening.** In a project of several
+  boards, where the symbols of the other boards stood on the sheet was dropped when the file
+  was opened again.
+- **Firmware and Pin Map matches the board it was read from.** Only microcontrollers are
+  detected (an LCD, an EEPROM or an I/O expander no longer passes for one); XIAO and ESP32
+  pin numbers are the ones the board is wired to; an LED gets the level that lights it; a
+  header or module line is left an input, where driving it low could short a sensor's
+  output; an ICSP header needs its reset line too; MicroPython reads analog pins as each
+  board does; typed names can no longer break the code; and a file that cannot be written
+  is reported.
+- **Circuit blocks and the pin map's last column follow the interface language** (Turkish,
+  Chinese), and the relay driver block places a real SRD relay with its coil driven.
+- **Resistors of three significant digits show the right colour bands**: 4.75k was drawn as
+  4.8k. The *8 mm LED* quick preset in *Custom Part*, which made no part, is gone.
+- **Numbers that are not finite (NaN, infinity) are refused** by the command that would set
+  them, instead of leaving a document that could not be saved; and a file holding a
+  conductor with no holes is refused on opening rather than failing in the build guide.
+
 ## [0.32.0] - 2026-12-24
 
 ### Added
