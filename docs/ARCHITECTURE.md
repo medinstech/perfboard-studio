@@ -4817,7 +4817,8 @@ as 18.
 a resistor, so stalling, spinning up and coasting fall out of two numbers from one motor's page. The
 rotor hangs from ground (`Winding`), not from the motor's own pins: it did at first, and with a
 transistor off that huge capacitance was all there was on the collector's diagonal, rounding lost
-the node, and every run with PWM stopped. A servo is the same idea with a pulse-width gauge in front.
+the node, and every run with PWM and no diode
+stopped, and some with one. A servo is the same idea with a pulse-width gauge in front.
 Both are plugs in the catalogue, so `plugged_in` knows them by the WHOLE of their value: "MOTOR 12V"
 on a terminal was a motor across its own supply. A plug that only mentions a motor feeds the board
 if nothing else does (`_find_supplies` asks it last), and is otherwise listed as left out.

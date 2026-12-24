@@ -35,7 +35,8 @@ closed without a bump.
 - **Measure on the simulated board:** click a hole for its voltage, set two cursors on the
   scope, and save the traces as CSV.
 - **More parts simulate:** DC motors, small servos, the L293D family, the LM386, the 4051 and
-  the 4066. Part limits were checked against makers' datasheets, and wrong ones corrected.
+  the 4066. Most part limits were checked against makers' datasheets, and wrong ones
+  corrected.
 - The solver's arithmetic is checked against ngspice on twelve circuits. No result has been
   compared with a real board.
 
