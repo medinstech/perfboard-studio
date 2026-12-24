@@ -6264,6 +6264,11 @@ TURKISH: Mapping[str, str] = {
         "Devrenin bağladığı ama kartın henüz bağlamadığı pinler, kesikli çizgilerle "
         "(ratsnest)."
     ),
+    "Switches the circuit or the wired board on: LEDs light, buttons press, voltages can be "
+    "read. A model, not a measurement. F9.": (
+        "Devreyi ya da kablolanmış kartı çalıştırır: LED'ler yanar, düğmelere basılır, "
+        "gerilimler okunur. Ölçüm değil, modeldir. F9."
+    ),
     "Netlist": "Netlist (devre listesi)",
     "A circuit as a list of parts and what connects to what; KiCad writes one as a .net "
     "file.": (
@@ -6323,9 +6328,9 @@ TURKISH: Mapping[str, str] = {
         "çalıştı; bulduklarını aşağıda görürsünüz. Sıradaki: montaj rehberini açın."
     ),
     "This is what you build from: the soldering order, lowest parts first. Tick a step and "
-    "the next one lights up on the board. That's the whole app.": (
+    "the next one lights up on the board. To try the circuit before you solder it, press F9.": (
         "Kuracağınız şey bu: lehimleme sırası, önce en alçak parçalar. Bir adımı işaretleyin, "
-        "sıradaki kartta yanar. Uygulamanın hepsi bu."
+        "sıradaki kartta yanar. Lehimlemeden önce devreyi denemek için F9'a basın."
     ),
     "Welcome back": "Tekrar hoş geldiniz",
     "Recent": "Son açılanlar",

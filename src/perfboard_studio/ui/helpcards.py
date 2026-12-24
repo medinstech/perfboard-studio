@@ -224,6 +224,7 @@ def glossary() -> list[tuple[str, str]]:
         (t("Board check (DRC)"), t("Checks the board can be built: nothing overlaps, sits too close or hangs off the edge.")),
         (t("Matches circuit (LVS)"), t("Checks the copper joins exactly what the circuit says: nothing missing, nothing extra.")),
         (t("Missing connections"), t("Pins the circuit joins and the board does not yet, drawn as dashed lines (the ratsnest).")),
+        (t("Simulation"), t("Switches the circuit or the wired board on: LEDs light, buttons press, voltages can be read. A model, not a measurement. F9.")),
         (t("Netlist"), t("A circuit as a list of parts and what connects to what; KiCad writes one as a .net file.")),
         (t("Phenolic"), t("The brown paper-based board. Its pads lift easily, so the guide solders it cooler.")),
     ]

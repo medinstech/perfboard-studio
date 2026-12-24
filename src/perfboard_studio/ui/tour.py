@@ -55,7 +55,8 @@ def stop_for(next_key: str, guide_open: bool) -> Stop:
         return Stop(
             5,
             t("This is what you build from: the soldering order, lowest parts first. Tick a "
-              "step and the next one lights up on the board. That's the whole app."),
+              "step and the next one lights up on the board. To try the circuit before you "
+              "solder it, press F9."),
             "dockGuide",
             last=True,
         )
