@@ -1021,7 +1021,9 @@ class _Layout:
         ports: list[SheetPort] = []
         rails: list[Rail] = []
         for item in self.resolved:
-            if not item.rail:
+            # A netlist may carry a net with a blank name. A port says a name, so one that
+            # has none to say is a file that will not open again (``sheet-port-unnamed``).
+            if not item.rail or not item.net.name.strip():
                 continue
             kind: SheetPortKind = "ground" if item.net.net_class == "ground" else "supply"
             for ref, pin in item.pins:

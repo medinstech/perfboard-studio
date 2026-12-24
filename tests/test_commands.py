@@ -20,6 +20,8 @@ from __future__ import annotations
 import dataclasses
 import json
 
+import pytest
+
 from perfboard_studio.command import (
     CommandBus,
     CommandContext,
@@ -33,9 +35,11 @@ from perfboard_studio.commands import (
     AddConductorPayload,
     AddConductorsPayload,
     AddCutPayload,
+    AddMountingHolesPayload,
     AddNetPayload,
     AddPartPayload,
     AddPartsPayload,
+    AddSheetPortPayload,
     ComponentPlacement,
     ConnectPinsPayload,
     DeleteComponentPayload,
@@ -71,6 +75,7 @@ from perfboard_studio.model import (
     Net,
     NetNode,
     PerfDocument,
+    Point2,
     SolderTraceConductor,
     SpineSpec,
 )
@@ -1758,6 +1763,27 @@ def test_a_payload_of_the_wrong_shape_is_refused_rather_than_raised():
     assert result.code == "invalid-payload"
     assert "component.place" in result.message
     assert bus.journal() == ()
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+def test_a_number_that_cannot_be_saved_is_refused(bad: float):
+    """NaN is not below zero and not above it, so it walked past every check, and the board
+    it was stored on raised at the next save and at every autosave after it."""
+    bus = new_bus()
+    before = bus.document
+    board = dataclasses.replace(DEFAULT_BOARD, border_x_mm=bad)
+    for type_, payload in (
+        ("board.set", SetBoardPayload(board=board)),
+        ("mounting-hole.addMany", AddMountingHolesPayload(ats=(HoleCoord(0, 0),), offsets=((0.0, bad),))),
+        ("height-limit.set", SetHeightLimitPayload(height_limit_mm=bad)),
+        ("sheet.port.add", AddSheetPortPayload(kind="label", name="OUT", at=Point2(bad, 0.0))),
+    ):
+        result = bus.dispatch(type_, payload)
+        assert result.ok is False, type_
+        assert bus.document is before, type_
+        assert serialize_document(bus.document)
+    refused = bus.dispatch("height-limit.set", SetHeightLimitPayload(height_limit_mm=float("inf")))
+    assert "height_limit_mm is not a finite number" in refused.message
 
 
 def test_a_shrink_names_every_stranded_part_at_once():

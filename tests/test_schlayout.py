@@ -261,3 +261,16 @@ def test_sheet_arrange_command_refuses_empty_sheet_or_unknown_ref() -> None:
     )
     nothing = empty_bus.dispatch("sheet.arrange", ArrangeSheetPayload())
     assert not nothing.ok and nothing.code == "nothing-to-do"
+
+
+def test_arranging_a_net_with_a_blank_name_leaves_a_file_that_opens() -> None:
+    """A port says its net's name, and the loader refuses one that says nothing: a netlist
+    with an unnamed supply, arranged and saved, was a file that would not open again."""
+    doc = _load(EXAMPLES_DIR / "ne555-astable.perf")
+    supply = next(net for net in doc.nets if net.net_class == "power")
+    blank = dataclasses.replace(supply, name="")
+    doc = dataclasses.replace(doc, nets=tuple(blank if net is supply else net for net in doc.nets))
+    after = arranged(doc, REGISTRY)
+    assert after.sheet_ports, "the ground's ports are still there"
+    assert all(port.name for port in after.sheet_ports)
+    assert persist.deserialize_document(persist.serialize_document(after)).ok
