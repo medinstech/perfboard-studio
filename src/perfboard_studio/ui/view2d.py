@@ -8985,6 +8985,12 @@ class BoardScene(QGraphicsScene):
             note_id for note_id, note_item in self.board_note_items.items() if note_item.isSelected()
         }
         self.board_note_items = {}
+        # A mounting hole and an edge connector too. Left to the end, the handler above read
+        # them while clear() ran, and a part picked on any stock board raised at each rebuild.
+        previously_selected_mounts = set(self.selected_mount_ids())
+        previously_selected_connectors = set(self.selected_connector_ids())
+        self.mount_items = {}
+        self.connector_items = {}
         # Every grid position a lead cannot be fitted into: a mounting bore has taken the
         # pad, a finger was never drilled, a cut took the pad with it. Computed once per
         # rebuild because the placement ghost asks about it on every mouse move.
@@ -9100,7 +9106,6 @@ class BoardScene(QGraphicsScene):
             if is_stripboard(board):
                 self.addItem(TrackCutItem(cut, board, self.side))
 
-        self.connector_items = {}
         for connector in self.document.edge_connectors:
             self.connector_items[connector.id] = EdgeConnectorItem(
                 connector, self.document, self.side
@@ -9109,10 +9114,13 @@ class BoardScene(QGraphicsScene):
                 QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True
             )
             self.addItem(self.connector_items[connector.id])
-        self.mount_items = {}
+            self.connector_items[connector.id].setSelected(
+                connector.id in previously_selected_connectors
+            )
         for mount in self.document.mounting_holes:
             self.mount_items[mount.id] = MountingHoleItem(mount, board, self.side)
             self.addItem(self.mount_items[mount.id])
+            self.mount_items[mount.id].setSelected(mount.id in previously_selected_mounts)
 
         # THE RULER STANDS DOWN WHEN THE BOARD SPEAKS FOR ITSELF. The ruler exists to name
         # a hole on a board that carries no addresses of its own; drawing it alongside a

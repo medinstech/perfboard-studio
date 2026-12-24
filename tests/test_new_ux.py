@@ -652,3 +652,35 @@ def test_a_button_says_no_access_key_of_a_menu() -> None:
         button = _action_button(action)
         assert button.text() == said
         assert action.text() == text
+
+
+def test_a_rebuild_reads_no_hole_it_has_destroyed_and_keeps_the_one_picked() -> None:
+    """``clear()`` says the selection changed while it destroys the items, and the holes'
+    were still in the dict: with a part picked on a stock board every rebuild raised."""
+    from perfboard_studio import persist
+    from perfboard_studio.footprints import footprint_lookup
+    from perfboard_studio.ui.view2d import BoardScene
+
+    _app()
+    text = (Path(__file__).parents[1] / "examples" / "nano-relay.perf").read_text(encoding="utf-8")
+    doc = persist.parse_document_or_throw(text)
+    scene = BoardScene(doc, footprint_lookup())
+    read: list[object] = []
+
+    def picked() -> None:
+        try:
+            read.append((scene.selected_mount_ids(), scene.selected_connector_ids()))
+        except RuntimeError as err:
+            read.append(err)
+
+    scene.selectionChanged.connect(picked)
+    next(iter(scene.component_items.values())).setSelected(True)
+    mount = next(iter(scene.mount_items))
+    connector = next(iter(scene.connector_items))
+    scene.mount_items[mount].setSelected(True)
+    scene.connector_items[connector].setSelected(True)
+    scene.set_document(doc)
+    scene._build()
+    assert not [r for r in read if isinstance(r, RuntimeError)]
+    assert scene.selected_mount_ids() == (mount,)
+    assert scene.selected_connector_ids() == (connector,)
