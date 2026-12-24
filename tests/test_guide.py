@@ -1465,6 +1465,7 @@ def test_a_stock_board_is_taken_not_cut_and_its_own_holes_are_not_drilled() -> N
     assert "already in it" in prep.tasks[0].instruction
     assert prep.summary.startswith("Take a 5 × 7 cm board")
     assert "Cut" not in prep.summary and "rill" not in prep.summary
+    assert not any("drill" in tool.lower() for tool in build_guide(doc, REGISTRY).tools)
 
     extra = MountingHole(id="mh-extra", at=hole(10, 8))
     more = dataclasses.replace(doc, mounting_holes=(*doc.mounting_holes, extra))
@@ -1472,6 +1473,7 @@ def test_a_stock_board_is_taken_not_cut_and_its_own_holes_are_not_drilled() -> N
     drill = next(task for task in prep.tasks if task.kind == "drill")
     assert drill.title == "Drill the mounting hole" and drill.holes == (hole(10, 8),)
     assert "drill the 1 mounting hole" in prep.summary
+    assert any(tool.startswith("A drill and") for tool in build_guide(more, REGISTRY).tools)
 
 
 def test_a_stripboard_of_a_stock_size_is_cut_not_taken() -> None:

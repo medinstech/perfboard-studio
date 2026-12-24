@@ -3363,8 +3363,10 @@ def _tools(
         ))
     if hookup or leads:
         tools.append(say("Wire strippers"))
-    if doc.mounting_holes:
-        diameters = sorted({m.diameter for m in doc.mounting_holes})
+    # Those a stock board is sold with are in it already, as the preparation says.
+    _stock, to_drill = _board_and_drilling(doc)
+    if to_drill:
+        diameters = sorted({m.diameter for m in to_drill})
         sizes = say.items(f"{d:g} mm" for d in diameters)
         if len(diameters) > 1:
             tools.append(say(
