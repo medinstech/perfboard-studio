@@ -872,11 +872,11 @@ PALETTE_RECENT_KEY = "palette/recentCommands"
 #: What the palette offers first, under the step the step bar points at: the commands
 #: that step is done with, by the window's attribute names.
 PALETTE_SUGGESTIONS: dict[str, tuple[str, ...]] = {
-    "circuit": ("act_sch_add", "act_connect", "act_new_net", "act_sch_auto"),
+    "circuit": ("act_sch_add", "act_connect", "act_new_net", "act_sch_auto", "act_simulate"),
     "board": ("act_design_board", "act_features"),
     "place": ("act_autoplace", "act_reroll"),
     "route": ("act_autoroute", "act_ratsnest"),
-    "check": ("act_drc_panel",),
+    "check": ("act_drc_panel", "act_simulate"),
     "build": ("act_show_guide", "act_guide", "act_pdf", "act_export_step", "act_export_firmware"),
 }
 
