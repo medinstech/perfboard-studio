@@ -116,3 +116,33 @@ def test_the_parts_list_alone_with_no_view_beside_it_is_left_to_qt(window) -> No
     window.resize(1700, 900)
     settle()
     assert window.dock_library.width() > 0
+
+
+@pytest.mark.parametrize("size", [(1600, 900), (1100, 700), (1600, 560), (1100, 560)])
+def test_beside_the_3d_view_the_boards_bar_fits_and_clears_the_rail(window, size) -> None:
+    """The bar in the board's corner looked at the canvas's width and not at the rail down its
+    side, and had nothing left to give up at 288 px: it ran off both edges."""
+    window.act_split_2d_3d.trigger()
+    window.resize(*size)
+    settle()
+    bar, rail = window.board_view_tools, window.board_tools
+    assert window.view.rect().contains(bar.geometry())
+    assert not bar.geometry().intersects(rail.geometry())
+    shown = [b.defaultAction() for b in bar.buttons if b.isVisibleTo(bar)]
+    assert window.act_simulate in shown and window.act_fit in shown
+    # What was given up is back with the room, except the words the font may not leave.
+    window.act_split_2d_3d.trigger()
+    window.resize(3000, 1000)
+    settle()
+    assert all(b.isVisibleTo(bar) for b in bar.buttons)
+
+
+def test_the_sheets_bar_clears_its_rail_too(window) -> None:
+    window.act_show_schematic.trigger()
+    for size in ((1100, 700), (820, 520), (1900, 1000)):
+        window.resize(*size)
+        settle()
+        bar, sheet = window.sheet_view_tools, window.schematic_view
+        assert sheet.rect().contains(bar.geometry()), size
+        assert not bar.geometry().intersects(window.sheet_tools.geometry()), size
+        assert window.sheet_simulate_button.isVisibleTo(bar)

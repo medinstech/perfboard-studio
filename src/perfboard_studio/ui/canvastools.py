@@ -141,6 +141,8 @@ class FloatingBar(QFrame):
         self._host = host
         #: The corner it keeps to, or None for a bar that follows a rectangle (``follow``).
         self._corner = corner
+        #: The bars it keeps clear of: a bar in a corner is only as long as the room beside
+        #: one that comes down to its row, and one that follows a rectangle goes over them.
         self._avoid = avoid
         self._over: QRect | None = None
         #: For a bar that follows something: where that something is now, asked again
@@ -308,6 +310,13 @@ class FloatingBar(QFrame):
         if not self._narrowing:
             return
         room = (self._host.height() if self._vertical else self._host.width()) - 2 * MARGIN
+        if not self._vertical:
+            row = self._host.height() - MARGIN - self.sizeHint().height()
+            room -= max(
+                (other.geometry().right() for other in self._avoid
+                 if other.isVisibleTo(self._host) and other.geometry().bottom() >= row - MARGIN),
+                default=0,
+            )
 
         def length() -> int:
             hint = self.sizeHint()

@@ -3130,6 +3130,10 @@ def _word_beside(button: QToolButton, on: bool) -> None:
     )
 
 
+def _gone_when_narrow(button: QToolButton, narrow: bool) -> None:
+    button.setVisible(not narrow)
+
+
 class _SheetHint(FloatingBar):
     """A line said over the sheet in its top right corner, its words wrapping to the room
     right of the sheet's own tools rather than covering them: beside the 3D view the sheet
@@ -7146,7 +7150,10 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
         # View ▸ Show on the Board itself: one menu, two ways in.
         shown = self.menu_show
-        view = FloatingBar(self.view, Qt.Corner.BottomRightCorner, vertical=False, name="boardView")
+        view = FloatingBar(
+            self.view, Qt.Corner.BottomRightCorner, vertical=False, name="boardView",
+            avoid=(tools,),
+        )
         show_button = view.add_menu(
             icons.icon("show"), shown, t("What the board shows: the connections still "
                                          "missing, hole addresses, pin names, values."),
@@ -7164,11 +7171,11 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             name="faceSwitch",
         )
         view.add_widget(self.face_switch)
-        view.add_action(self.act_flip)
+        flip = view.add_action(self.act_flip)
         view.add_action(self.act_split_2d_3d)
         view.add_separator()
-        view.add_action(self.act_net_spotlight)
-        view.add_action(self.act_zoom_out)
+        spotlight = view.add_action(self.act_net_spotlight)
+        zoom_out = view.add_action(self.act_zoom_out)
         self.board_zoom_button = self._make_zoom_button(
             lambda pct: self.view.set_zoom_percent(pct),
             lambda: self.on_fit(),
@@ -7178,12 +7185,14 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             lambda pct: self.board_zoom_button.setText(f"{round(pct)}%")
         )
         self.board_zoom_button.setText(f"{round(self.view.zoom_percent())}%")
-        view.add_action(self.act_zoom_in)
+        zoom_in = view.add_action(self.act_zoom_in)
         view.add_action(self.act_fit)
         self.board_simulate_button = self._add_simulate(view)
         # A view narrower than the pill -- a small window with both side panels open -- takes
         # Show's word first, then zoom %, the face switch, whose setting is still in Show's
-        # menu, and last Simulate's word; the rest is one picture each and stays.
+        # menu, and Simulate's word. Beside the 3D view on a small window even the pictures
+        # are too many: the zooms go, which the wheel does, then Flip and the spotlight, which
+        # are in the View menu.
         view.when_narrow(lambda narrow: _word_beside(show_button, not narrow))
         view.when_narrow(lambda narrow: self.board_zoom_button.setVisible(not narrow))
         view.when_narrow(
@@ -7192,6 +7201,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             )
         )
         view.when_narrow(lambda narrow: _word_beside(self.board_simulate_button, not narrow))
+        for button in (zoom_out, zoom_in, flip, spotlight):
+            view.when_narrow(partial(_gone_when_narrow, button))
         self.board_view_tools = view
         # A fit leaves their room, so neither bar sits over a corner of the board.
         self.view.overlays = (tools, view)
@@ -7324,7 +7335,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.act_sch_zoom_in.triggered.connect(lambda: self.schematic_view.zoom_by(1.25))
         self.act_sch_zoom_out = QAction(icons.icon("zoom-out"), t("Zoom Out"), self)
         self.act_sch_zoom_out.triggered.connect(lambda: self.schematic_view.zoom_by(1 / 1.25))
-        corner = FloatingBar(sheet, Qt.Corner.BottomRightCorner, vertical=False, name="sheetView")
+        corner = FloatingBar(
+            sheet, Qt.Corner.BottomRightCorner, vertical=False, name="sheetView", avoid=(tools,)
+        )
         # Arrange says its name: an icon among the zooms, it was the one way to tidy a
         # hand-wired sheet -- 1397 mm of wire and 28 crossings down to 457 mm and 4 on the
         # NE555 -- and nobody new found it (parts, from the release walkthrough's sheet).
@@ -7332,7 +7345,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         arrange.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.sheet_arrange_button = arrange
         corner.add_separator()
-        corner.add_action(self.act_sch_zoom_out)
+        zoom_out = corner.add_action(self.act_sch_zoom_out)
         self.sheet_zoom_button = self._make_zoom_button(
             lambda pct: self.schematic_view.set_zoom_percent(pct),
             lambda: self.schematic_view.fit(animate=True),
@@ -7342,12 +7355,14 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             lambda pct: self.sheet_zoom_button.setText(f"{round(pct)}%")
         )
         self.sheet_zoom_button.setText(f"{round(self.schematic_view.zoom_percent())}%")
-        corner.add_action(self.act_sch_zoom_in)
+        zoom_in = corner.add_action(self.act_sch_zoom_in)
         corner.add_action(self.act_sch_fit)
         self.sheet_simulate_button = self._add_simulate(corner)
         corner.when_narrow(lambda narrow: self.sheet_zoom_button.setVisible(not narrow))
         corner.when_narrow(lambda narrow: _word_beside(self.sheet_simulate_button, not narrow))
         corner.when_narrow(lambda narrow: _word_beside(arrange, not narrow))
+        for button in (zoom_out, zoom_in):
+            corner.when_narrow(partial(_gone_when_narrow, button))
         self.sheet_view_tools = corner
         sheet.overlays = (tools, corner)
 
