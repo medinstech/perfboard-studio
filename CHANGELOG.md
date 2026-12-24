@@ -42,12 +42,20 @@ to carry its changes. In short (the full list is under 0.32.0 below):
 - **The simulator runs ATmega328P programs** (Nano, Pro Mini, bare DIP-28, Uno shields): a
   `.hex` directly, or an `.ino` compiled by an installed Arduino IDE, with a serial monitor,
   and two boards talk over their serial lines. ESP32, RP2040 and other chips do not run a
-  program; nothing answers on I2C and SPI is master only. It runs slower than real time.
+  program; nothing answers on I2C and SPI is master only. It runs slower than real time:
+  on the one machine it was measured on, an Arduino example at about three quarters of it.
 - **Measure on the simulated board:** click a hole for its voltage, set two cursors on the
   scope, and save the traces as CSV.
 - **More parts simulate:** DC motors, small servos, the L293D family, the LM386, the 4051 and
   the 4066. Most part limits were checked against makers' datasheets, and wrong ones
   corrected.
+- **The simulated board is live:** its copper is coloured by voltage and dots run along it the
+  way the current does, faster for more (*Show current* turns it off). Pointing at a part
+  reads its voltage, current and power, and clicking it finds it in the lists. A part over a
+  limit carries a red mark and one that is not simulated a question mark, and an LED soldered
+  in the wrong way round is told of.
+- **A *Simulate* button on the board and on the schematic**, besides the *Circuit* menu and
+  `F9`.
 - The solver's arithmetic is checked against ngspice on twelve circuits. No result has been
   compared with a real board.
 
@@ -58,7 +66,28 @@ to carry its changes. In short (the full list is under 0.32.0 below):
   verified. The download is done by the version you already have, so you will first see this
   with an update *after* 0.33.0.
 
+- **The build guide prints with boxes to tick**, its pictures beside the words and no heading
+  left alone at the foot of a page: the 555 example's guide went from 22 pages to 17.
+- **The 1:1 sheet's heading is readable**, and a board that does not fit A4 goes to A3, or
+  past that to a page made to its size, instead of losing its edges.
+- **The schematic's PDF and PNG print their text at the size it was written**, and larger
+  where there is room.
+- **The window:** on the schematic a part's name and value no longer sit on the lines; a long
+  part name takes two lines in the library; a circuit block is previewed as the sheet it
+  becomes; the Properties panel keeps one width and its actions look like buttons; a window
+  made bigger gives the new room to the board rather than the parts list; Design Summary
+  shows every net; and the command search shows each command's menu icon.
+
 ### Fixed
+
+- **Selecting a part on a stock board no longer raises an internal error** each time the board
+  is redrawn.
+- **Design Summary scores one board of several on the whole circuit.** It marked a board down
+  for the parts on the others: a finished two-board example scored 28 out of 100.
+- **Pinout cards** are drawn without black frames or a chip's notch outside its body.
+- **The guide asks for a drill only when there is a hole to drill.**
+- **The schematic export dialog starts a drawing's revision at 1**, not at the program's
+  version.
 
 - **The relay in two examples was wired by another relay's pin order.** In `nano-relay`
   (since 0.22.0) and `relay-and-supply` (since 0.24.0), 12 V went to the common contact and
