@@ -269,6 +269,9 @@ gerilimini okursunuz, osiloskopa iki imleç koyar ve izleri CSV olarak kaydeders
 ya da ısı, ters bağlı kondansatör ya da besleme, koruma diyodu olmayan röle ve kısa devre gibi
 durumlarda uyarır.
 
+Bu penceredeki kart canlıdır: bakır gerilimine göre renklenir, noktalar akımın yönünde ilerler ve
+bir parçanın üstüne gelince gerilimi, akımı ve gücü okunur.
+
 **Programınızı çalıştırır.** ATmega328P — Nano, Pro Mini, çıplak DIP-28 ya da shield'in altındaki
 Uno — `.hex` dosyasını doğrudan, `.ino` dosyasını ise derlemek için Arduino IDE kuruluysa alır;
 seri port penceresi vardır ve seri hatları bağlı iki kart birbiriyle haberleşir. Program belgeye
