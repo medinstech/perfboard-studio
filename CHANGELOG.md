@@ -77,6 +77,11 @@ to carry its changes. In short (the full list is under 0.32.0 below):
   conductor with no holes is refused on opening rather than failing in the build guide.
 - **A narrow Build Guide panel keeps room for the step's picture.** Its buttons stood one
   under another; they now share lines.
+- **Layout and wording in the window:** the rows of the Settings list no longer overlap;
+  column letters no longer run together above a wide board when zoomed out; the empty
+  schematic's words no longer start under the tool rail in a narrow window; the panel tabs
+  and the problems bar line up with their panels; Turkish uses one word each for a net, a
+  pad, a part and a package; and Chinese lists no longer show an access key's letter.
 
 ## [0.32.0] - 2026-12-24
 
