@@ -2,12 +2,21 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any, cast
 
-from PySide6.QtCore import QPoint, QSettings, Qt
-from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QMenu, QTreeWidget, QTreeWidgetItem, QWidget
+from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QPoint, QRectF, QSettings, Qt
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter
+from PySide6.QtWidgets import (
+    QApplication,
+    QMenu,
+    QStyle,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QWidget,
+)
 
 from perfboard_studio.catalog import (
     CATALOG,
@@ -41,6 +50,74 @@ def _m() -> Any:
 PINS_ALIGNMENT = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
 
 
+def name_lines(name: str, room: float, width: Callable[[str], float]) -> tuple[str, str]:
+    """A part's name as one line, or as two where one does not hold it: what it is, then
+    what tells it from its neighbours, "" when there is no second. ``width`` measures text.
+
+    Cut after its first comma or before its first bracket, which is where the names
+    themselves turn from the part to its size; a name with neither is broken at the last
+    word that fits."""
+    if width(name) <= room:
+        return name, ""
+    cuts = [at for at in (name.find(", "), name.find(" (")) if at > 0]
+    if cuts and width(name[: min(cuts)]) <= room:
+        at = min(cuts)
+        return name[:at], name[at:].lstrip(", ")
+    at = name.rfind(" ")
+    while at > 0 and width(name[:at]) > room:
+        at = name.rfind(" ", 0, at)
+    return (name[:at], name[at + 1 :]) if at > 0 else (name, "")
+
+
+class PartNameDelegate(QStyledItemDelegate):
+    """A part's name in the room beside its picture, on two lines where one is too short.
+
+    Cut to one, the board's own parts were "Electrolytic capacitor, 5 m…" twice over and
+    "Disc ceramic capacitor, 2…" beside "Disc ceramic capacitor, 3…": what was cut was the
+    only thing that told them apart. A row is as tall as its picture, which is room for two
+    lines, so no row grows."""
+
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionViewItem,
+        index: QModelIndex | QPersistentModelIndex,
+    ) -> None:
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        opt_any = cast(Any, opt)
+        name = opt_any.text
+        style = opt_any.widget.style() if opt_any.widget is not None else QApplication.style()
+        area = style.subElementRect(
+            QStyle.SubElement.SE_ItemViewItemText, opt, opt_any.widget
+        ).adjusted(3, 0, -3, 0)
+        metrics = QFontMetricsF(opt_any.font)
+        small = QFont(opt_any.font)
+        small.setPixelSize(theme.CAPTION_PX)
+        under = QFontMetricsF(small)
+        first, second = name_lines(name, area.width(), metrics.horizontalAdvance)
+        if not second or opt_any.rect.height() < metrics.height() + under.height():
+            super().paint(painter, option, index)
+            return
+        opt_any.text = ""
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt_any.widget)
+        top = area.center().y() + 1 - (metrics.height() + under.height()) / 2
+        left = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        painter.save()
+        painter.setFont(opt_any.font)
+        painter.setPen(QColor(theme.ACTIVE.text))
+        painter.drawText(QRectF(area.x(), top, area.width(), metrics.height()), left, first)
+        painter.setFont(small)
+        painter.setPen(QColor(theme.ACTIVE.text_secondary))
+        painter.drawText(
+            QRectF(area.x(), top + metrics.height(), area.width(), under.height()),
+            left,
+            under.elidedText(second, Qt.TextElideMode.ElideRight, area.width()),
+        )
+        painter.restore()
+
+
+
 def populate_part_tree(
     tree: QTreeWidget,
     text: str,
@@ -69,6 +146,8 @@ def populate_part_tree(
     nothing typed every rank is the same and the order is the catalog's.
     """
     needle = _m()._folded(text.strip())
+    if not isinstance(tree.itemDelegateForColumn(0), PartNameDelegate):
+        tree.setItemDelegateForColumn(0, PartNameDelegate(tree))
     tree.clear()
     titles = tree.headerItem()
     if titles is not None:

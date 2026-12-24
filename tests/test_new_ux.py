@@ -415,3 +415,37 @@ def test_the_properties_panel_keeps_its_width_whatever_is_selected() -> None:
     finally:
         i18n.set_language(before)
         window.close()
+
+
+def test_a_long_part_name_is_said_on_two_lines() -> None:
+    """The board's own parts read "Electrolytic capacitor, 5 m…" twice over: the size, the
+    only thing that told them apart, was what the row cut off."""
+    from perfboard_studio.footprints import standard_footprints
+    from perfboard_studio.ui.librarypanel import PartNameDelegate, name_lines
+
+    width = len
+    assert name_lines("DIP-8", 20, width) == ("DIP-8", "")
+    assert name_lines("Electrolytic capacitor, 5 mm dia, 2-hole pitch", 25, width) == (
+        "Electrolytic capacitor", "5 mm dia, 2-hole pitch"
+    )
+    assert name_lines("Resistor (axial, 3-hole span)", 20, width) == (
+        "Resistor", "(axial, 3-hole span)"
+    )
+    # Neither a comma nor a bracket to cut at, or a first part too long itself: at a word.
+    assert name_lines("Adafruit temperature sensor", 20, width) == (
+        "Adafruit temperature", "sensor"
+    )
+    assert name_lines("Supercalifragilistic", 5, width) == ("Supercalifragilistic", "")
+    # Nothing of a name is lost: both lines say every word of it.
+    for footprint in standard_footprints().values():
+        first, second = name_lines(footprint.name, 24, width)
+        assert (first + second).replace(" ", "").replace(",", "") == (
+            footprint.name.replace(" ", "").replace(",", "")
+        )
+    window = _window()
+    try:
+        assert isinstance(window.library_tree.itemDelegateForColumn(0), PartNameDelegate)
+        window.library_filter.setText("capacitor")
+        assert not window.library_tree.grab().isNull()
+    finally:
+        window.close()
