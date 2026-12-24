@@ -121,6 +121,33 @@ def test_a_lanes_scale_holds_its_trace_and_nought() -> None:
         assert low <= 0 <= high and high > low
 
 
+def test_a_pulse_too_short_for_the_trace_stays_in_its_lane(opened, monkeypatch) -> None:
+    """A power-on pulse no sample of the trace kept was drawn on a scale of 0.06 V, eight volts
+    tall, over the lane above it."""
+    window = opened("led-heart-555.perf")
+    run(window, 3.0)
+    q0 = next(lane.node for lane in window.scope.lanes if lane.name == "Q0")
+    reach = max(high[q0] for _, _, high in window.simulation.folds)
+    assert reach > 1 > 10 * max(v[q0] for _, v in window.simulation.trace)
+    held = []
+
+    def watched(values):
+        held.append(scale_of(values))
+        return held[-1]
+
+    monkeypatch.setattr(simpanel, "scale_of", watched)
+    window.scope.grab()
+    assert held[[lane.name for lane in window.scope.lanes].index("Q0")][1] >= reach
+
+
+def test_what_has_left_the_window_is_not_drawn_at_its_edge() -> None:
+    trace = [(k / 10, (float(k),)) for k in range(10)]
+    assert [at for at, _ in simpanel.shown_from(0.45, trace)] == [0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+    assert simpanel.shown_from(0.0, trace) == trace
+    assert simpanel.shown_from(5.0, trace) == trace[-1:]
+    assert simpanel.shown_from(0.0, []) == []
+
+
 # -- the run ---------------------------------------------------------------
 
 

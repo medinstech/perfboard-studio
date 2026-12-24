@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from time import perf_counter
 
@@ -287,7 +287,7 @@ class Scope(QWidget):
         plot = QRectF(axis, 0, max(20.0, self.width() - axis - 8), self.height() - foot)
         window = simulation.window
         start = max(0.0, simulation.time - window)
-        trace = list(simulation.trace)
+        trace = shown_from(start, simulation.trace)
 
         def across(at: float) -> float:
             return plot.left() + (at - start) / window * plot.width()
@@ -316,7 +316,7 @@ class Scope(QWidget):
         height = plot.height() / len(self.lanes)
         for row, lane in enumerate(self.lanes):
             box = QRectF(plot.left(), row * height, plot.width(), height)
-            self._paint_lane(painter, box, axis, lane, trace, across, looked)
+            self._paint_lane(painter, box, axis, lane, trace, start, across, looked)
         if looked is not None:
             painter.setPen(QPen(QColor(k.text_secondary), 1, Qt.PenStyle.DashLine))
             x = across(looked[0])
@@ -329,6 +329,7 @@ class Scope(QWidget):
         axis: float,
         lane: Lane,
         trace: Sequence[tuple[float, tuple[float, ...]]],
+        start: float,
         across: Callable[[float], float],
         looked: tuple[float, tuple[float, ...]] | None,
     ) -> None:
@@ -337,7 +338,13 @@ class Scope(QWidget):
         painter.setPen(QPen(QColor(k.border_strong), 1))
         painter.drawLine(QPointF(0, box.bottom()), QPointF(box.right(), box.bottom()))
         values = [v[lane.node] for _, v in trace]
-        low, high = scale_of(values)
+        # Samples left out of the trace are part of what the lane has to hold: a pulse shorter
+        # than a pixel, scaled by the samples round it, was drawn over the lane above.
+        bands = [
+            (at, lower[lane.node], higher[lane.node])
+            for at, lower, higher in self.simulation.folds if at >= start
+        ]
+        low, high = scale_of([*values, *(v for _, *ends in bands for v in ends)])
         line = painter.fontMetrics().height()
         inner = box.adjusted(0, line + 4, 0, -5)
 
@@ -364,10 +371,9 @@ class Scope(QWidget):
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawPolyline(QPolygonF(points))
         # What went by between two samples, so that a wave too fast to draw is a band.
-        for at, lower, higher in self.simulation.folds:
-            if higher[lane.node] - lower[lane.node] > (high - low) * 0.02:
-                x = max(box.left(), across(at))
-                painter.drawLine(QPointF(x, up(lower[lane.node])), QPointF(x, up(higher[lane.node])))
+        for at, least, most in bands:
+            if most - least > (high - low) * 0.02:
+                painter.drawLine(QPointF(across(at), up(least)), QPointF(across(at), up(most)))
 
         shown = looked[1][lane.node] if looked is not None else (values[-1] if values else 0.0)
         said = f"{lane.name}{' ?' if lane.uncertain else ''}   {amount(shown, 'V')}"
@@ -377,6 +383,17 @@ class Scope(QWidget):
         painter.setPen(QColor(k.text))
         painter.drawText(QRectF(box.left() + 6, box.top() + 2, box.width() - 12, line),
                          Qt.AlignmentFlag.AlignLeft | middle, said)
+
+
+def shown_from(
+    start: float, trace: Iterable[tuple[float, tuple[float, ...]]]
+) -> list[tuple[float, tuple[float, ...]]]:
+    """The samples from ``start`` on, and the one before it for the line to come in from. The
+    run keeps a little more than the window shows, and all of that drawn at the left edge was
+    a stroke there for every pulse that had just gone out of sight."""
+    kept = list(trace)
+    first = next((k for k, (at, _) in enumerate(kept) if at >= start), len(kept))
+    return kept[max(0, first - 1):]
 
 
 def scale_of(values: Sequence[float]) -> tuple[float, float]:
