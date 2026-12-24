@@ -3331,7 +3331,8 @@ class SchematicExportDialog(QDialog):
         form.addRow("", self.include_block)
 
         self.title_edit = QLineEdit(default_title)
-        self.revision_edit = QLineEdit(f"v{__version__}")
+        # The drawing's own revision, and nothing of the program that drew it.
+        self.revision_edit = QLineEdit("1")
         self.date_edit = QLineEdit(date.today().isoformat())
         self.sheet_edit = QLineEdit("1 / 1")
         form.addRow(t("Title"), self.title_edit)
