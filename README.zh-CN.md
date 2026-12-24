@@ -223,12 +223,25 @@ SVG 用来嵌入或编辑，PDF 用来打印并放在板子旁边，PNG 用来�
 
 *Circuit ▸ Simulate…*（`F9`）在单独的窗口里给电路通电。**按实际布线的电路板**运行你铺的铜，
 所以缺一根线就是开路，搭桥就是短路；**按原理图的电路**运行原理图。电路板图上的 LED 按电流
-发光，按钮和开关可以按，小示波器最多显示四条波形，各标签页列出每个网络的电压以及每个元件的
-状态、电流和发热。它会对过流、过热、电容或电源接反、没有续流二极管的继电器、短路等发出警告。
+发光，按钮和开关可以按；直流电机、小舵机、L293D、LM386、4051 和 4066 都有模型。点一个孔
+读它的电压，在示波器上放两条游标，把波形存为 CSV。它会对过流、过热、电容或电源接反、没有
+续流二极管的继电器、短路等发出警告。
 
-它使用典型元件参数，没有公差、板子寄生参数和逻辑延迟，也没有与实测或 ngspice 对比过。相对于
-所选时间过快的信号画成一条带，不给出频率。单片机的程序**不会运行**：引脚要手动设置。没有模型
-的元件——例如晶振、电机、传感器模块、LM386——会连同原因一起列出，它接触到的网络显示 "?"。
+**它能运行你的程序。** ATmega328P——Nano、Pro Mini、单独的 DIP-28 芯片或扩展板下面的
+Uno——可以直接加载 `.hex`，装了 Arduino IDE 时也可以加载 `.ino`（由它编译）；带串口监视器，
+串口相连的两块板可以互相通信。程序不保存在文件里，每次打开窗口要重新加载。
+
+它做不到的：
+
+- ESP32、ESP8266、RP2040、Nano Every 等芯片**不运行**程序，引脚需手动设置。
+- I2C 上没有设备应答，所以显示屏和传感器模块不仿真；SPI 只支持主机。没有模拟比较器、引脚
+  时钟的定时器、定时器触发的 ADC，也不能写 flash。程序用到其中之一时窗口会警告。
+- 在测试用的电脑上，5 秒窗口的速度略高于实时的一半，带 PWM 的电机慢得多；窗口会标出速度。
+- 模型是典型元件，没有公差、板子寄生参数和逻辑延迟。没有模型的元件会连同原因列出，它接触到
+  的网络显示 "?"。电机只有一种 3 V 小电机，舵机电流是假设值。
+- 求解器的计算在十二个电路上与 ngspice 对过。这不是实测：**这里的任何结果都没有与真实电路板
+  对比过。**
+
 SPICE 网表导出（`.cir`）是另一回事，与这个仿真器无关。
 
 ![仿真中的 555 加 CD4017 LED 爱心：板上一颗 LED 点亮，示波器显示三路输出](./docs/images/simulation.png)
@@ -418,6 +431,8 @@ src/perfboard_studio/schematic.py  the sheet, drawn from the netlist until someb
 src/perfboard_studio/schsymbols.py  what each part looks like on the sheet, drawn unturned
 src/perfboard_studio/simulation.py  给电路板或电路通电：模型在 simparts.py，
                            求解器在 simsolver.py
+src/perfboard_studio/avr.py  运行真实程序的处理器 avr.py，
+                           外设在 atmega.py
 src/perfboard_studio/boardfit.py which stock board to buy, by building the design on each
 src/perfboard_studio/step_export.py  the board as STEP solids, the bodies DRC measured
 src/perfboard_studio/stripboard.py  the board whose copper arrives joined, and striproute.py

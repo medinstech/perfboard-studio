@@ -264,17 +264,33 @@ say which rail sinks and which sources, and a photocopier keeps shapes rather th
 *Circuit ▸ Simulate…* (`F9`) powers the circuit up in a window of its own. **The board as it
 is wired** runs the copper you laid, so a missing wire is an open circuit and a bridge is a
 short; **The circuit as it is drawn** runs the schematic. LEDs light by their current on the
-picture of the board, buttons and switches can be pressed, up to four traces show on a small
-scope, and tabs list each net's voltage and each part's state, current and heat. It warns about
-too much current or heat, a reversed capacitor or supply, a relay with no flyback diode and a
-short, among others.
+picture of the board, buttons and switches can be pressed, and DC motors, small servos, the
+L293D, the LM386 and the 4051 and 4066 switches are modelled. Click a hole to read its
+voltage, set two cursors on the scope and save the traces as CSV. It warns about too much
+current or heat, a reversed capacitor or supply, a relay with no flyback diode and a short,
+among others.
 
-It uses typical part values, with no tolerances, no board parasitics and no logic delay, and
-it has not been compared with bench measurements or with ngspice. A signal too fast for the
-time shown is drawn as a band with no frequency. A microcontroller's program is **not run**:
-its pins are set by hand. A part with no model — a crystal, a motor, a sensor module, an
-LM386 among them — is listed with the reason, and the nets it touches show "?". The SPICE
-netlist export (`.cir`) is separate and unrelated to this simulator.
+**It runs your program.** An ATmega328P — a Nano, a Pro Mini, a bare DIP-28 or an Uno under
+its shield — takes a `.hex` directly, or an `.ino` if the Arduino IDE is installed to compile
+it, and has a serial monitor; two boards wired serial to serial talk to each other. Program it
+again each time you open the window: it is not saved in the file.
+
+What it does not do:
+
+- ESP32, ESP8266, RP2040, Nano Every and other chips do **not** run a program; their pins are
+  set by hand.
+- Nothing answers on I2C, so a display or sensor module is not simulated; SPI is master only.
+  There is no analog comparator, no timer clocked from a pin, no timer-triggered ADC and no
+  writing to flash. The window warns when a program uses one.
+- On the machine it was tried on, a 5 s window runs at a little over half of real time, and a
+  motor driven with PWM much slower; the window says which speed it is at.
+- Models are typical parts, with no tolerances, board parasitics or logic delay. A part with no
+  model is listed with the reason and the nets it touches show "?". The motor is one small 3 V
+  motor and a servo's current is an assumption.
+- The solver's arithmetic is checked against ngspice on twelve circuits. That is not a
+  measurement: **nothing here has been compared with a real board.**
+
+The SPICE netlist export (`.cir`) is separate and unrelated to this simulator.
 
 ![The simulator on the 555 and CD4017 LED heart: one LED lit on the board, three outputs on the scope](https://raw.githubusercontent.com/medinstech/perfboard-studio/main/docs/images/simulation.png)
 
@@ -491,6 +507,8 @@ src/perfboard_studio/schematic.py  the sheet, drawn from the netlist until someb
 src/perfboard_studio/schsymbols.py  what each part looks like on the sheet, drawn unturned
 src/perfboard_studio/simulation.py  the board or the circuit switched on: simparts.py holds the models,
                            simsolver.py the solver
+src/perfboard_studio/avr.py  a real program's processor, avr.py,
+                           atmega.py around it
 src/perfboard_studio/boardfit.py which stock board to buy, by building the design on each
 src/perfboard_studio/step_export.py  the board as STEP solids, the bodies DRC measured
 src/perfboard_studio/stripboard.py  the board whose copper arrives joined, and striproute.py

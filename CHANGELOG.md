@@ -24,11 +24,20 @@ closed without a bump.
 
 - **Simulate the board before you solder it** (*Circuit ▸ Simulate…*, `F9`). Runs the board as
   it is wired, where a missing wire is an open and a bridge is a short, or the circuit as it
-  is drawn. LEDs light on the picture of the board, buttons and switches work, a small scope
-  shows up to four traces, and it warns of over-current, over-heating, reversed parts, a relay
-  with no flyback diode and more. A signal too fast for the time shown is drawn as a band with
-  no frequency. Models are typical parts and have not been compared with bench measurements;
-  microcontroller programs are not run, and a part with no model is listed with the reason.
+  is drawn. LEDs light on the picture of the board, buttons and switches work, a scope shows
+  up to four traces, and it warns of over-current, over-heating, reversed parts, a relay with
+  no flyback diode and more. Models are typical parts; a part with no model is listed with
+  the reason.
+- **The simulator runs ATmega328P programs** (Nano, Pro Mini, bare DIP-28, Uno shields): a
+  `.hex` directly, or an `.ino` compiled by an installed Arduino IDE, with a serial monitor,
+  and two boards talk over their serial lines. ESP32, RP2040 and other chips do not run a
+  program; nothing answers on I2C and SPI is master only. It runs slower than real time.
+- **Measure on the simulated board:** click a hole for its voltage, set two cursors on the
+  scope, and save the traces as CSV.
+- **More parts simulate:** DC motors, small servos, the L293D family, the LM386, the 4051 and
+  the 4066. Part limits were checked against makers' datasheets, and wrong ones corrected.
+- The solver's arithmetic is checked against ngspice on twelve circuits. No result has been
+  compared with a real board.
 
 ### Fixed
 

@@ -4725,7 +4725,8 @@ A net in several pieces is several nodes, each named by the pin it starts at.
 code, the part's pins are left open, the window lists it, and every node it touches is
 `uncertain` and shown with a "?". Nothing is approximated in silence: a diode or a transistor
 of a type the tables do not hold runs on typical figures and that is a note against it. A
-microcontroller runs a program nobody gave us, so its pins are a person's to set (`Drive`). A
+microcontroller's pins are a person's to set (`Drive`) until its program is loaded; see the
+next section. A
 supply whose voltage the document never states is `assumed` and marked. Put a new part in
 `simparts` or leave it to be listed; never make an unknown one "roughly" something.
 
@@ -4775,3 +4776,57 @@ quality, radio, a switching converter or timing in nanoseconds.
 **The engine says codes.** `simulation.MESSAGES`, `simparts.STATES` and `DRIVE_KINDS` are
 English templates or ids, `ui/simpanel.py` says each in the window's language, and
 `tests/test_simpanel.py` fails on one without a sentence or with its fields lost.
+
+## A program runs beside the circuit, and each waits for the other
+
+An ATmega328P given a `.hex` runs it: a bare DIP-28, a Nano, a Pro Mini, and a shield that is only
+headers named D2 and A0, which stands for the Uno under it. `avr.py` is the processor, `atmega.py`
+the chip around it, `simchip.py` the seam to the solver, `ui/sketch.py` the Arduino IDE's compiler.
+
+**The processor translates, it does not interpret.** Each straight run of instructions becomes a
+Python function once (`exec` of source this file writes, never of anything read), with a flag
+worked out only where something later reads it. An interpreter in Python was far too slow and
+avr8js in Qt's own script engine ran at a seventh of real time; this runs at about real time, with
+no dependency. `test_avr.py` holds the flags to hand-worked ones and whole paths to single steps.
+
+**The chip goes first, and waits.** `ChipRun.hold` is asked as each solver step begins. It runs the
+chip ahead to its next pin move and the solver lands on that moment (`Solver.holds`), or, where the
+program reads a pin, no further than the circuit has got to, give or take `slack`: a five-thousandth
+of the time shown and at most a millisecond. After a pin moves the voltages at hand are from before
+it, so `circuit_at` is set back and the next read waits for a fresh solve; without that a program
+that writes a pin and reads its neighbour read the old level.
+
+**A pin that leads nowhere is not in the matrix.** A Nano has twenty of them and they cost a third of
+the speed. `Solver.alone` holds each at its rail, so a probe still reads it.
+
+**The wrong chip is refused, not run.** A Nano Every, 33, ESP32 or RP2040 shares the Nano's outline
+and not its processor; `simchip._ANOTHER` turns them away and the pins stay a person's to set.
+What the chip lacks is a finding with its own sentence (`chip-…`): I2C is worked but nobody answers,
+SPI only as the master, no comparator, no timer clocked from a pin, no writing to flash.
+
+**Serial on the wire is read off its edges.** What the window types and what another chip sends
+arrive by one road (`receive`), a frame's time to each byte. `_line_moved` keeps the edges the
+circuit gave and `_frame_over` reads the bits in their middles at the RECEIVER's rate, so two boards
+at different rates get nonsense, as they would. Framing and parity errors are not reported.
+
+**A timer whose top is ICR1 has let go of its capture pin.** The first version captured in every
+mode, and a tone on D8 rewrote the top of the timer making a servo's pulses on D9: 20 ms came out
+as 18.
+
+**A motor is its winding, and its speed is a voltage.** The rotor is a capacitor and what brakes it
+a resistor, so stalling, spinning up and coasting fall out of two numbers from one motor's page. The
+rotor hangs from ground (`Winding`), not from the motor's own pins: it did at first, and with a
+transistor off that huge capacitance was all there was on the collector's diagonal, rounding lost
+the node, and every run with PWM stopped. A servo is the same idea with a pulse-width gauge in front.
+Both are plugs in the catalogue, so `plugged_in` knows them by the WHOLE of their value: "MOTOR 12V"
+on a terminal was a motor across its own supply. A plug that only mentions a motor feeds the board
+if nothing else does (`_find_supplies` asks it last), and is otherwise listed as left out.
+
+**The program belongs to the window.** The simulation never writes the document, so a program is
+loaded again next time. The engine gets text and bytes; the file, the compiler, its four-minute limit
+and the button that stops it are the window's, and the sketch's path is one argument of a list.
+
+**The solver is held to ngspice.** `tests/spice_circuits.py` writes twelve circuits once and turns
+the elements themselves into SPICE cards; `tools/compare_ngspice.py --bless` freezes the answers with
+ngspice's version. That proves the arithmetic. Whether a model is the part in your hand is the
+datasheet's business, and no board has been measured against it.

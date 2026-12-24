@@ -264,16 +264,32 @@ zaten ray simgeleri söylüyor, fotokopi ise rengi değil biçimi taşıyor.
 *Devre ▸ Simülasyon…* (`F9`) devreye ayrı bir pencerede güç verir. **Kart, kablolandığı gibi**
 döşediğiniz bakırı çalıştırır; eksik tel açık devre, köprü kısa devre olur. **Devre, çizildiği
 gibi** şemayı çalıştırır. Kart resminde LED'ler akımlarına göre parlar, düğme ve anahtarlara
-basılır, küçük bir osiloskopta en çok dört iz görünür; sekmeler her netin gerilimini, her
-parçanın durumunu, akımını ve ısısını listeler. Fazla akım ya da ısı, ters bağlı kondansatör
-ya da besleme, koruma diyodu olmayan röle ve kısa devre gibi durumlarda uyarır.
+basılır; DC motor, küçük servo, L293D, LM386, 4051 ve 4066 modellidir. Bir deliğe tıklayıp
+gerilimini okursunuz, osiloskopa iki imleç koyar ve izleri CSV olarak kaydedersiniz. Fazla akım
+ya da ısı, ters bağlı kondansatör ya da besleme, koruma diyodu olmayan röle ve kısa devre gibi
+durumlarda uyarır.
 
-Tipik parça değerleri kullanır; tolerans, kart parazitleri ve lojik gecikmesi yoktur ve
-tezgâh ölçümüyle ya da ngspice ile karşılaştırılmadı. Seçilen süreye göre çok hızlı bir sinyal
-bant olarak çizilir ve frekansı yazılmaz. Mikrodenetleyicinin programı **çalıştırılmaz**:
-pinlerini elle ayarlarsınız. Modeli olmayan parça — kristal, motor, sensör modülü, LM386
-gibi — nedeniyle listelenir ve dokunduğu netler "?" gösterir. SPICE netlist dışa aktarımı
-(`.cir`) ayrıdır, bu simülatörle bağı yoktur.
+**Programınızı çalıştırır.** ATmega328P — Nano, Pro Mini, çıplak DIP-28 ya da shield'in altındaki
+Uno — `.hex` dosyasını doğrudan, `.ino` dosyasını ise derlemek için Arduino IDE kuruluysa alır;
+seri port penceresi vardır ve seri hatları bağlı iki kart birbiriyle haberleşir. Program belgeye
+kaydedilmez, pencereyi her açışta yeniden yüklenir.
+
+Yapmadıkları:
+
+- ESP32, ESP8266, RP2040, Nano Every ve diğer çipler program **çalıştırmaz**; pinlerini elle
+  ayarlarsınız.
+- I2C'de cevap veren yoktur, bu yüzden ekran ve sensör modülleri simüle edilmez; SPI yalnızca
+  master'dır. Analog karşılaştırıcı, pinden saatlenen zamanlayıcı, zamanlayıcıyla başlatılan ADC
+  ve flash'a yazma yoktur. Program bunlardan birini kullanınca pencere uyarır.
+- Denendiği bilgisayarda 5 s'lik pencere gerçek zamanın yarısından biraz fazlasında, PWM'li motor
+  ise çok daha yavaş çalışır; pencere hızı yazar.
+- Modeller tipik parçalardır; tolerans, kart parazitleri ve lojik gecikmesi yoktur. Modeli olmayan
+  parça nedeniyle listelenir ve dokunduğu netler "?" gösterir. Motor tek bir küçük 3 V motordur,
+  servo akımı varsayımdır.
+- Çözücünün hesabı on iki devrede ngspice ile denetlendi. Bu bir ölçüm değildir: **buradaki
+  hiçbir şey gerçek bir kartla karşılaştırılmadı.**
+
+SPICE netlist dışa aktarımı (`.cir`) ayrıdır, bu simülatörle bağı yoktur.
 
 ![555 ve CD4017'li LED kalp simülasyonda: kartta bir LED yanıyor, osiloskopta üç çıkış](./docs/images/simulation.png)
 
@@ -492,6 +508,8 @@ src/perfboard_studio/schematic.py  şema sayfası, biri çizene kadar netlist'te
 src/perfboard_studio/schsymbols.py  her parçanın şemadaki çizimi, döndürülmeden
 src/perfboard_studio/simulation.py  kartın ya da devrenin çalıştırılması: modeller simparts.py,
                            çözücü simsolver.py
+src/perfboard_studio/avr.py  gerçek programı çalıştıran işlemci avr.py,
+                           çevresi atmega.py
 src/perfboard_studio/boardfit.py hangi hazır kartın alınacağı, tasarım her birinde kurularak
 src/perfboard_studio/step_export.py  STEP katıları olarak kart: DRC'nin ölçtüğü gövdeler
 src/perfboard_studio/stripboard.py  bakırı baştan bağlı gelen kart; striproute.py onun üstünde
