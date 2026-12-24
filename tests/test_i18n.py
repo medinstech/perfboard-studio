@@ -107,16 +107,27 @@ def loop_built_labels() -> set[str]:
     # read through ``t(template)`` when one is shown.
     from perfboard_studio.quickfix import QUICKFIX_LABELS
     from perfboard_studio.ui.engine_text import FINDING_TEMPLATES, TEMPLATES
+    from perfboard_studio.ui.firmwaredialog import PULL_UP_TEMPLATE, SUMMARY_TEMPLATES
 
     return (
         {scheme.label for scheme in SCHEMES}
         | tools
         | pairs
         | catalog_texts()
+        | block_texts()
+        | set(SUMMARY_TEMPLATES)
+        | {PULL_UP_TEMPLATE}
         | set(QUICKFIX_LABELS)
         | set(TEMPLATES)
         | set(FINDING_TEMPLATES)
     )
+
+
+def block_texts() -> set[str]:
+    """The names and summaries of the circuit blocks the program ships."""
+    from perfboard_studio.snippets import BUILTIN_SNIPPETS
+
+    return {text for block in BUILTIN_SNIPPETS for text in (block.name, block.summary)}
 
 
 def catalog_texts() -> set[str]:
@@ -154,6 +165,13 @@ def test_every_word_the_catalog_says_about_a_part_is_in_turkish() -> None:
     assert missing == [], f"catalog text with no Turkish: {missing}"
     unused = sorted(SAME_IN_TURKISH - catalog_texts())
     assert unused == [], f"same-in-Turkish summaries the catalog no longer has: {unused}"
+
+
+def test_every_circuit_block_is_named_in_every_language() -> None:
+    """The Circuit Blocks dialog was translated round its contents: a Turkish window listed
+    nine blocks by English names over English descriptions."""
+    for code, catalogue in CATALOGUES.items():
+        assert sorted(block_texts() - set(catalogue)) == [], code
 
 
 def test_a_footprint_name_is_unchanged_in_english() -> None:

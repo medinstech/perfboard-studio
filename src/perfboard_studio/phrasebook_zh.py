@@ -430,6 +430,7 @@ CHINESE: dict[str, str] = {
     "Tactile switch, {0} mm": "轻触开关，{0} mm",
     "Crystal, HC-49/U": "晶振，HC-49/U",
     "Small SPDT relay": "小型 SPDT 继电器",
+    "Songle SRD relay": "松乐 SRD 继电器",
     "Custom part, {0} pins, {1} mm, body offset {2} mm, numbered as a DIP": "自定义元件，{0} 个引脚，{1} mm，本体偏移 {2} mm，按 DIP 编号",
     "Custom part, {0} pins, {1} mm, numbered as a DIP": "自定义元件，{0} 个引脚，{1} mm，按 DIP 编号",
     "Custom part, {0} pins, {1} mm, body offset {2} mm": "自定义元件，{0} 个引脚，{1} mm，本体偏移 {2} mm",

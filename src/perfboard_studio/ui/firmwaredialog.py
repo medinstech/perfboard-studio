@@ -13,6 +13,8 @@ Styled strictly through ``ui/theme.py`` tokens and translated through ``ui/i18n.
 
 from __future__ import annotations
 
+import dataclasses
+import re
 from collections.abc import Callable
 from pathlib import Path
 
@@ -41,6 +43,7 @@ from PySide6.QtWidgets import (
 from perfboard_studio.connectivity import FootprintLookup
 from perfboard_studio.firmware import (
     McuReport,
+    PinMapping,
     detect_mcus,
     generate_arduino_smoke_test,
     generate_micropython_pins,
@@ -52,6 +55,37 @@ from perfboard_studio.model import PerfDocument
 
 from . import theme
 from .i18n import t
+
+#: What ``firmware`` says a pin is wired to, longest first: "relay K1" would read "relay K1
+#: via R1" as a relay of a longer name. The generated code keeps the English, as its other
+#: comments do; the table is the window's and is read in the window's language.
+SUMMARY_TEMPLATES: tuple[str, ...] = (
+    "relay {ref} via {path}",
+    "relay {ref}",
+    "LED {ref} via {path}",
+    "button {ref} to GND",
+    "button {ref}",
+    "potentiometer {ref}",
+    "header {ref}",
+)
+PULL_UP_TEMPLATE = "{what}, needs its own pull-up resistor (none inside this pin)"
+
+
+def summary_text(pin: PinMapping) -> str:
+    """``pin.summary`` in the window's language. A plain line's summary is its net's name,
+    and a bus's its protocol, which are the same words in every language."""
+    tail = PULL_UP_TEMPLATE.removeprefix("{what}")
+    if pin.summary.endswith(tail):
+        bare = dataclasses.replace(pin, summary=pin.summary.removesuffix(tail))
+        return t(PULL_UP_TEMPLATE).format(what=summary_text(bare))
+    if pin.role not in ("relay", "led", "button", "analog", "header"):
+        return pin.summary
+    for template in SUMMARY_TEMPLATES:
+        pattern = re.escape(template).replace(r"\{ref\}", "(?P<ref>.+)")
+        match = re.fullmatch(pattern.replace(r"\{path\}", "(?P<path>.+)"), pin.summary)
+        if match is not None:
+            return t(template).format(**match.groupdict())
+    return pin.summary
 
 
 class FirmwareDialog(QDialog):
@@ -255,7 +289,7 @@ class FirmwareDialog(QDialog):
                 pin.code_pin,
                 pin.macro_name,
                 pin.net_name,
-                pin.summary,
+                summary_text(pin),
             )
             for col, text in enumerate(values):
                 item = QTableWidgetItem(text)

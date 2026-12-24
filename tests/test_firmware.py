@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import os
 from pathlib import Path
 
@@ -33,7 +34,7 @@ from perfboard_studio.model import (
     PerfDocument,
     pin_name_of,
 )
-from perfboard_studio.ui import firmwaredialog
+from perfboard_studio.ui import firmwaredialog, i18n
 from perfboard_studio.ui.firmwaredialog import FirmwareDialog
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
@@ -419,6 +420,34 @@ def test_firmware_dialog_copy_and_empty_state() -> None:
     assert not empty_dlg.empty_label.isHidden()
     assert not empty_dlg.copy_btn.isEnabled()
     empty_dlg.close()
+
+
+def test_what_a_pin_is_wired_to_is_said_in_the_windows_language() -> None:
+    """The table's last column was the comment the generated code carries, in English under
+    a Turkish heading. The code keeps it."""
+    before = i18n.language()
+    report = detect_mcus(_example("nano-relay"), LOOKUP)[0]
+    try:
+        i18n.set_language("tr")
+        said = {pin.role: firmwaredialog.summary_text(pin) for pin in report.pins}
+        # Every phrasing the engine has, and none left in English.
+        for template in firmwaredialog.SUMMARY_TEMPLATES:
+            assert i18n.t(template) != template, template
+        far = dataclasses.replace(
+            report.pins[0],
+            role="button",
+            summary="button SW1 to GND, needs its own pull-up resistor (none inside this pin)",
+        )
+        assert firmwaredialog.summary_text(far).startswith("buton SW1, GND'ye, kendi pull-up")
+        # A net somebody called "relay K1" is a name, not a sentence.
+        named = dataclasses.replace(report.pins[0], role="gpio", summary="relay K1")
+        assert firmwaredialog.summary_text(named) == "relay K1"
+    finally:
+        i18n.set_language(before)
+    assert said["relay"] == "röle K1, R1 -> Q1 üzerinden"
+    assert said["led"] == "LED D2, R2 üzerinden"
+    assert said["button"] == "buton SW1, GND'ye"
+    assert "relay K1 via R1 -> Q1" in generate_pins_header(report)
 
 
 def test_firmware_dialog_offers_python_only_where_it_runs(monkeypatch, tmp_path) -> None:

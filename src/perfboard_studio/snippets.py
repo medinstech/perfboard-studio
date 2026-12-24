@@ -207,10 +207,10 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
                 _passive("R1", "r-axial-4", "1k"),
                 _passive("R2", "r-axial-4", "10k"),
                 _cat_part("D1", "1n4148"),
-                _passive("K1", "relay-spdt", "5V Relay"),
+                _cat_part("K1", "srd-05vdc-sl-c"),
             ),
             nets=(
-                SnippetNet("+5V", "power", (("K1", "1"), ("D1", "1")), merge_by_name=True),
+                SnippetNet("+5V", "power", (("K1", "5"), ("D1", "1")), merge_by_name=True),
                 SnippetNet("COIL_LOW", "signal", (("K1", "2"), ("D1", "2"), ("Q1", "1"))),
                 SnippetNet("BASE", "signal", (("Q1", "2"), ("R1", "2"), ("R2", "1"))),
                 SnippetNet("TRIG", "signal", (("R1", "1"),)),

@@ -39,6 +39,17 @@ def test_all_builtin_snippets_have_valid_footprints_and_zero_erc_errors() -> Non
         assert errors == [], (snippet.id, errors)
 
 
+def test_the_relay_block_carries_a_relay_somebody_can_buy() -> None:
+    """It used to place ``relay-spdt``, a grid of no particular relay with unnamed pins: the
+    blue SRD in every kit does not go into those holes. Its two coil legs are the driven ones."""
+    block = next(s for s in BUILTIN_SNIPPETS if s.id == "npn-relay-driver")
+    relay = next(part for part in block.parts if part.local_ref == "K1")
+    assert relay.footprint_id == "relay-srd"
+    names = dict(relay.pin_names)
+    wired = [pin for net in block.nets for ref, pin in net.nodes if ref == "K1"]
+    assert sorted(wired) == sorted(pin for pin, name in names.items() if name == "COIL")
+
+
 def test_inserting_snippet_twice_renumbers_refs_merges_rails_and_undoes_in_one_step() -> None:
     snippet = next(s for s in BUILTIN_SNIPPETS if s.id == "reg-7805")
     bus = _make_bus()

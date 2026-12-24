@@ -235,6 +235,7 @@ NAME_TEMPLATES: tuple[str, ...] = (
     "Tactile switch, {0} mm",
     "Crystal, HC-49/U",
     "Small SPDT relay",
+    "Songle SRD relay",
     "Custom part, {0} pins, {1} mm, body offset {2} mm, numbered as a DIP",
     "Custom part, {0} pins, {1} mm, numbered as a DIP",
     "Custom part, {0} pins, {1} mm, body offset {2} mm",
@@ -1353,6 +1354,7 @@ TURKISH: dict[str, str] = {
     "Tactile switch, {0} mm": "Tact buton, {0} mm",
     "Crystal, HC-49/U": "Kristal, HC-49/U",
     "Small SPDT relay": "Küçük SPDT röle",
+    "Songle SRD relay": "Songle SRD röle",
     "Custom part, {0} pins, {1} mm, body offset {2} mm, numbered as a DIP": (
         "Özel parça, {0} pin, {1} mm, gövde kaydırması {2} mm, DIP gibi numaralı"
     ),

@@ -78,6 +78,16 @@ def store_user_snippets(settings: QSettings, snippets: list[CircuitSnippet]) -> 
         settings.remove(USER_SNIPPETS_KEY)
 
 
+def block_name(snippet: CircuitSnippet) -> str:
+    """The block's name: a built-in one's in the window's language, and one somebody saved
+    as they typed it."""
+    return snippet.name if snippet.user else t(snippet.name)
+
+
+def block_summary(snippet: CircuitSnippet) -> str:
+    return snippet.summary if snippet.user or not snippet.summary else t(snippet.summary)
+
+
 def category_label(category: str) -> str:
     return {
         "power": t("Power"),
@@ -127,7 +137,7 @@ class _SnippetItemDelegate(QStyledItemDelegate):
         painter.setFont(title_font)
         painter.setPen(QColor(tok.text if selected else tok.text_secondary))
         title_elided = painter.fontMetrics().elidedText(
-            snippet.name, Qt.TextElideMode.ElideRight, avail_w
+            block_name(snippet), Qt.TextElideMode.ElideRight, avail_w
         )
         painter.drawText(
             QRectF(title_x, rect.top() + 6.0, avail_w, 20.0),
@@ -589,14 +599,21 @@ class SnippetsDialog(QDialog):
                 continue
             if needle:
                 haystack = " ".join(
-                    (snippet.name, snippet.summary, snippet.category, " ".join(snippet.tags))
+                    (
+                        snippet.name,
+                        snippet.summary,
+                        block_name(snippet),
+                        block_summary(snippet),
+                        snippet.category,
+                        category_label(snippet.category),
+                        " ".join(snippet.tags),
+                    )
                 ).casefold()
                 if needle not in haystack:
                     continue
-            item = QListWidgetItem(snippet.name)
-            item.setToolTip(
-                f"{snippet.name}\n{snippet.summary}" if snippet.summary else snippet.name
-            )
+            name, summary = block_name(snippet), block_summary(snippet)
+            item = QListWidgetItem(name)
+            item.setToolTip(f"{name}\n{summary}" if summary else name)
             item.setData(_ROLE_SNIPPET, snippet)
             self.list_widget.addItem(item)
             if select_id and snippet.id == select_id:
@@ -632,10 +649,10 @@ class SnippetsDialog(QDialog):
             self.btn_delete.setEnabled(False)
             return
 
-        self.title_label.setText(snippet.name)
+        self.title_label.setText(block_name(snippet))
         self.category_pill.setText(category_label(snippet.category))
         self.category_pill.show()
-        self.summary_label.setText(snippet.summary or category_label(snippet.category))
+        self.summary_label.setText(block_summary(snippet) or category_label(snippet.category))
         if snippet.tags:
             self.tags_label.setText(t("Tags: {tags}").format(tags=", ".join(snippet.tags)))
             self.tags_label.show()
