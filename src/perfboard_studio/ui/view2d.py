@@ -375,6 +375,9 @@ REF_HALO = QColor(10, 13, 18, 238)
 #: landed in were drawn quieter for a while (2026-10-28), mixed toward the substrate so the
 #: used ones drew the circuit; the user chose the board as it is in the hand (2026-11-03),
 #: and a board that does not look like a real perfboard was the complaint it answered.
+#: The board's own shadow on the canvas (``BoardSubstrateItem._paint_shadow``).
+SHADOW_STEPS = 16
+SHADOW_ALPHA = 9
 #: A body's contact shadow (the nearer of its two layers; the farther is half) and the
 #: light across it from the top left, as alpha out of 255. Screen-only, like the pads:
 #: paper gets the flat part.
@@ -834,6 +837,27 @@ class BoardSubstrateItem(QGraphicsItem):
     def boundingRect(self) -> QRectF:
         return self._outline.adjusted(-2.5, -2.5, 3.5, 4.0)
 
+    @staticmethod
+    def _paint_shadow(painter: QPainter, rect: QRectF, corner: float) -> None:
+        """The board's shadow on the canvas, fading out over ``SHADOW_STEPS`` thin layers. Four
+        thick ones were four grey steps beside the board on the light canvas. Each is only the
+        ring the board does not cover, which is what they cost."""
+        painter.save()
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(0, 0, 0, SHADOW_ALPHA))
+        covered = rect.adjusted(corner, corner, -corner, -corner)
+        for step in range(SHADOW_STEPS):
+            grow = 0.12 + 1.34 * (step / (SHADOW_STEPS - 1)) ** 1.5
+            ring = QPainterPath()
+            ring.addRoundedRect(
+                rect.adjusted(-grow, -grow, grow, grow).translated(grow * 0.9, grow * 1.6),
+                corner + grow * 0.6,
+                corner + grow * 0.6,
+            )
+            ring.addRect(covered)
+            painter.drawPath(ring)
+        painter.restore()
+
     def paint(self, painter: QPainter, option: Any, widget: Any = None) -> None:
         rect = self._outline
         if _on_paper(painter):
@@ -843,22 +867,7 @@ class BoardSubstrateItem(QGraphicsItem):
             return
 
         corner = 0.75 if self._breadboard else 0.55
-        # Soft multi-layer ambient drop shadow so the PCB sits cleanly above the canvas.
-        painter.save()
-        painter.setPen(Qt.PenStyle.NoPen)
-        for dx, dy, grow, alpha in (
-            (1.4, 2.4, 1.45, 16),
-            (0.9, 1.5, 0.85, 28),
-            (0.45, 0.8, 0.38, 44),
-            (0.18, 0.32, 0.12, 62),
-        ):
-            painter.setBrush(QColor(0, 0, 0, alpha))
-            painter.drawRoundedRect(
-                rect.adjusted(-grow + dx, -grow + dy, grow + dx, grow + dy),
-                corner + grow * 0.45,
-                corner + grow * 0.45,
-            )
-        painter.restore()
+        self._paint_shadow(painter, rect, corner)
 
         if self._breadboard:
             grad = QLinearGradient(rect.topLeft(), rect.bottomRight())

@@ -744,7 +744,7 @@ QFrame#homeLast, QFrame#homeFirstRun {{
 QLabel#homeCaption {{
     background: {k.accent_subtle};
     color: {k.accent_text};
-    border-radius: 10px;
+    border-radius: {RADIUS_LG}px;
     padding: 2px {s["md"] + 2}px;
     font-size: {CAPTION_PX}px;
     font-weight: {SEMIBOLD};

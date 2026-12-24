@@ -359,12 +359,24 @@ class FramedPicture(QWidget):
         self._average_colour: QColor | None = None
         self._backdrop = QColor(theme.ACTIVE.bg_subtle)
         self._scaled = QPixmap()
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setFixedHeight(round(PICTURE.width() * RATIO))
+        # A banner's words may need more height than 16:10 gives it, and the picture is the
+        # whole of its left side then: a strip of the card showed over and under the sheet.
+        self._as_tall_as_its_card = rounded == "left"
+        self.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Expanding if self._as_tall_as_its_card else QSizePolicy.Policy.Fixed,
+        )
+        self._set_height(round(PICTURE.width() * RATIO))
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
 
+    def _set_height(self, height: int) -> None:
+        if self._as_tall_as_its_card:
+            self.setMinimumHeight(height)
+        else:
+            self.setFixedHeight(height)
+
     def sizeHint(self) -> QSize:
-        return QSize(PICTURE.width(), self.height())
+        return QSize(PICTURE.width(), self.minimumHeight())
 
     def pixmap(self) -> QPixmap:
         """The picture as it was drawn, or a null pixmap before it is."""
@@ -417,8 +429,8 @@ class FramedPicture(QWidget):
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
         height = round(self.width() * RATIO)
-        if height != self.height():
-            self.setFixedHeight(height)
+        if height != self.minimumHeight():
+            self._set_height(height)
         self._scaled = QPixmap()
 
     def paintEvent(self, _event: QPaintEvent) -> None:

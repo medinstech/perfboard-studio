@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from itertools import pairwise
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -537,3 +538,86 @@ def test_the_small_board_is_not_drawn_over_what_the_step_is_about() -> None:
         assert seen == {True, False}
     finally:
         window.close()
+
+
+def test_the_names_of_lit_nets_do_not_stand_on_one_another() -> None:
+    """With every part selected every net is lit: BUTTON stood on RELAY_ON, COIL on K1."""
+    from PySide6.QtGui import QTransform
+
+    from perfboard_studio.ui.scenetext import label_plate_rect
+    from perfboard_studio.ui.viewsch import label_sizes
+
+    _app()
+    board = Path(__file__).parents[1] / "examples" / "nano-relay.perf"
+    window = MainWindow(parse_document_or_throw(board.read_text(encoding="utf-8")))
+    window._offer_to_save = lambda: True  # type: ignore[method-assign]
+    try:
+        window.resize(1400, 900)
+        window.show()
+        window.show_schematic()
+        sheet = window.schematic_view.item
+        assert sheet is not None
+        quiet = sheet.drawing.quiet_names
+        sheet.highlight_nets = frozenset(net for net, _ in quiet)
+        said = 0
+        for scale in (1.5, 3.0, 6.0, 12.0):
+            zoom = QTransform.fromScale(scale, scale)
+            size = label_sizes(zoom)["net"]
+            shown = [
+                label_plate_rect(at, text, size, align, bold=False)
+                for at, align, text in sheet.quiet_places(zoom)
+            ]
+            assert not any(a.intersects(b) for i, a in enumerate(shown) for b in shown[i + 1:])
+            said = max(said, len(shown))
+        assert said == len(quiet)
+        # One net alone is somebody asking what it is called: always said.
+        far = QTransform.fromScale(0.8, 0.8)
+        for net, label in quiet:
+            sheet.highlight_nets = frozenset({net})
+            assert [text for _, _, text in sheet.quiet_places(far)] == [label.text]
+    finally:
+        window.close()
+
+
+def test_the_boards_shadow_fades_out_without_steps() -> None:
+    from PySide6.QtCore import QRectF, Qt
+    from PySide6.QtGui import QImage, QPainter
+
+    from perfboard_studio.ui.view2d import BoardSubstrateItem
+
+    _app()
+    item = BoardSubstrateItem(QRectF(0, 0, 30, 20), "#206020", "#103010")
+    image = QImage(800, 600, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.white)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.scale(20, 20)
+    painter.translate(3, 3)
+    item.paint(painter, None)
+    painter.end()
+    # Down from the middle of the board's lower edge, a pixel clear of its outline.
+    greys = [image.pixelColor(360, y).red() for y in range(60 + 400 + 4, 600)]
+    assert greys[0] < 215 and greys[-1] == 255
+    steps = [b - a for a, b in pairwise(greys)]
+    assert min(steps) >= 0 and max(steps) <= 10
+
+
+def test_a_banners_picture_is_as_tall_as_its_card() -> None:
+    from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
+
+    from perfboard_studio.ui.home import FramedPicture
+
+    app = _app()
+    card = QWidget()
+    row = QHBoxLayout(card)
+    row.setContentsMargins(0, 0, 0, 0)
+    picture = FramedPicture("left")
+    words = QLabel("words")
+    words.setMinimumHeight(400)
+    row.addWidget(picture, 1)
+    row.addWidget(words, 1)
+    card.resize(600, 420)
+    card.show()
+    app.processEvents()
+    assert picture.height() == card.height()
+    card.close()

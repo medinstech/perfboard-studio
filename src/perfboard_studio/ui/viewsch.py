@@ -448,6 +448,11 @@ class SheetItem(QGraphicsItem):
         self._places: tuple[
             tuple[float, float, float, float], dict[int, tuple[QPointF, Qt.AlignmentFlag]]
         ] | None = None
+        #: The same for the names only a lit net shows, with the nets lit (``quiet_places``).
+        self._quiet: tuple[
+            tuple[tuple[float, float, float, float], frozenset[str]],
+            list[tuple[QPointF, Qt.AlignmentFlag, str]],
+        ] | None = None
         #: The pin waiting for its partner while a wire is being drawn.
         self.pending_pin: tuple[str, str] | None = None
         #: The pin the wire tool would take if the button went down now -- ringed, so the
@@ -1036,6 +1041,47 @@ class SheetItem(QGraphicsItem):
             for index, (device, alignment) in self._places[1].items()
         }
 
+    def quiet_places(self, transform: QTransform) -> list[tuple[QPointF, Qt.AlignmentFlag, str]]:
+        """Where the names of the lit nets the sheet does not print go, worked out once for a
+        zoom and a set of nets.
+
+        Each gives way to what the sheet prints already and to the ones before it, as
+        ``label_places`` has the printed ones do: with every part selected, BUTTON stood on
+        RELAY_ON and COIL on K1's own name. One net alone is somebody asking what that wire is
+        called, so its name is said wherever it stands."""
+        zoom = (transform.m11(), transform.m12(), transform.m21(), transform.m22())
+        key = (zoom, frozenset(self.highlight_nets))
+        if self._quiet is None or self._quiet[0] != key:
+            still = QTransform(*zoom, 0.0, 0.0)
+            sizes = label_sizes(still)
+            taken = [
+                label_plate_rect(
+                    device, label.text, sizes["net" if label.kind == "rail" else label.kind],
+                    alignment, bold=label.kind in ("ref", "net"),
+                )
+                for index, (device, alignment) in self.places(still).items()
+                for label in (self.drawing.labels[index],)
+            ]
+            lit = [label for net, label in self.drawing.quiet_names if net in self.highlight_nets]
+            wires = [wire.path for wire in self.drawing.wires]
+            found: list[tuple[QPointF, Qt.AlignmentFlag, str]] = []
+            for label in lit:
+                places = [(still.map(_point(label.at)), label_alignment(label))]
+                if _over_a_run(label, wires):
+                    places.extend(_off_its_run(label, still))
+                for device, alignment in places:
+                    rect = label_plate_rect(device, label.text, sizes["net"], alignment, bold=False)
+                    if not any(rect.intersects(other) for other in taken):
+                        found.append((device, alignment, label.text))
+                        taken.append(rect)
+                        break
+                else:
+                    if len(lit) == 1:
+                        found.append((*places[0], label.text))
+            self._quiet = key, found
+        slid = QPointF(transform.dx(), transform.dy())
+        return [(device + slid, alignment, text) for device, alignment, text in self._quiet[1]]
+
     def _labels(self, painter: QPainter) -> None:
         # Pixels per millimetre of sheet, from the painter rather than the view: the same
         # item is painted into the panel and, through ``QGraphicsScene.render``, into a
@@ -1084,12 +1130,11 @@ class SheetItem(QGraphicsItem):
         # A wired net's name the sheet does not print (``schematic._worth_naming``), shown
         # while the net is lit: clicking a wire, or a part on it, says what it is called.
         # Quiet italic distinguishes a live wire name from an explicit net label.
-        for net_id, label in self.drawing.quiet_names:
-            if net_id in self.highlight_nets:
-                draw_flag_label(
-                    painter, _point(label.at), label.text, sizes["net"], label_alignment(label),
-                    colour=QColor(SIGNAL), fill=QColor(BODY_FILL), italic=True, bold=False,
-                )
+        for device, alignment, text in self.quiet_places(painter.transform()):
+            draw_flag_label(
+                painter, back.map(device), text, sizes["net"], alignment,
+                colour=QColor(SIGNAL), fill=QColor(BODY_FILL), italic=True, bold=False,
+            )
 
 
 # ---------------------------------------------------------------------------
