@@ -4786,8 +4786,10 @@ the chip around it, `simchip.py` the seam to the solver, `ui/sketch.py` the Ardu
 **The processor translates, it does not interpret.** Each straight run of instructions becomes a
 Python function once (`exec` of source this file writes, never of anything read), with a flag
 worked out only where something later reads it. An interpreter in Python was far too slow and
-avr8js in Qt's own script engine ran at a seventh of real time; this runs at about real time, with
-no dependency. `test_avr.py` holds the flags to hand-worked ones and whole paths to single steps.
+avr8js in Qt's own script engine ran at a seventh of real time; this is far faster, with no
+dependency. The window as a whole, chip and circuit together, ran a 5 s view at a little over half
+of real time where it was tried. `test_avr.py` holds the flags to hand-worked ones and whole paths
+to single steps.
 
 **The chip goes first, and waits.** `ChipRun.hold` is asked as each solver step begins. It runs the
 chip ahead to its next pin move and the solver lands on that moment (`Solver.holds`), or, where the
@@ -4817,8 +4819,8 @@ as 18.
 a resistor, so stalling, spinning up and coasting fall out of two numbers from one motor's page. The
 rotor hangs from ground (`Winding`), not from the motor's own pins: it did at first, and with a
 transistor off that huge capacitance was all there was on the collector's diagonal, rounding lost
-the node, and every run with PWM and no diode
-stopped, and some with one. A servo is the same idea with a pulse-width gauge in front.
+the node, and every run with PWM and no diode stopped, and some with one. A servo is the same idea
+with a pulse-width gauge in front.
 Both are plugs in the catalogue, so `plugged_in` knows them by the WHOLE of their value: "MOTOR 12V"
 on a terminal was a motor across its own supply. A plug that only mentions a motor feeds the board
 if nothing else does (`_find_supplies` asks it last), and is otherwise listed as left out.
