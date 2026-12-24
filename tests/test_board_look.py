@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import dataclasses
 import os
+from itertools import pairwise
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -340,6 +341,18 @@ def test_an_echo_gives_way_to_a_reference_in_the_small_board_panel(monkeypatch) 
     # Below the zoom the references are printed at there is nothing to give way to.
     monkeypatch.undo()
     assert legend.reference_plates(QTransform.fromScale(2.0, 2.0)) == []
+
+
+def test_thinned_ruler_labels_never_stand_side_by_side() -> None:
+    """A 60-column board read "ACADAE" and "AMANAO" along its top: the long mark is always
+    said, and a thinned ruler said the columns on both sides of it as well."""
+    for step in (2, 5):
+        said = [index for index in range(60) if not view2d.ruler_skips(index, step)]
+        assert set(range(4, 60, 5)) <= set(said), "every long mark"
+        assert said[0] == 0, "and the first"
+        gaps = [after - before for before, after in pairwise(said)]
+        assert min(gaps) >= min(step, 4), (step, said)
+    assert not any(view2d.ruler_skips(index, 1) for index in range(60)), "close up, every hole"
 
 
 def test_an_echo_thins_as_the_ruler_does_and_an_editing_zoom_keeps_them_all(

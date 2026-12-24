@@ -1181,8 +1181,14 @@ def ruler_label_step(pitch: float, scale: float) -> int:
 
 def ruler_skips(index: int, step: int) -> bool:
     """Whether the ruler leaves the column or row ``index`` (0-based) unlabelled at
-    ``step``: every ``step``-th is labelled, and every fifth, the long mark, always is."""
-    return bool(index % step and (index + 1) % 5)
+    ``step``: every fifth, the long mark, is always labelled, and every ``step``-th is unless
+    it stands beside a long mark. Thinned means less than a label's width to a hole, so two
+    neighbours never fit: a 60-column board read "ACADAE" and "AMANAO" along its top."""
+    if (index + 1) % 5 == 0:
+        return False
+    if index % step:
+        return True
+    return step > 1 and (index % 5 == 0 or index % 5 == 3) and index > 0
 
 
 class HoleRulerItem(QGraphicsItem):
