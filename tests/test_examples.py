@@ -26,9 +26,9 @@ from perfboard_studio.drc import run_drc
 from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.guide import build_guide
 from perfboard_studio.lvs import run_lvs
-from perfboard_studio.model import PerfDocument
+from perfboard_studio.model import PerfDocument, pin_name_of
 from perfboard_studio.parsers.kicad import parse_kicad_netlist
-from perfboard_studio.system import board_document, board_ids
+from perfboard_studio.system import board_document, board_ids, circuit_parts
 
 EXAMPLES = pathlib.Path(__file__).resolve().parent.parent / "examples"
 PERF_FILES = sorted(EXAMPLES.glob("*.perf"))
@@ -54,6 +54,30 @@ def test_example_loads_without_warnings(path: pathlib.Path) -> None:
     # A warning here means a hand-edit that DRC will report -- legitimate in a user's
     # document (see validate_orthogonal_chain), never in one this repository ships.
     assert not result.warnings, f"{path.name}: {result.warnings}"
+
+
+@pytest.mark.parametrize("path", PERF_FILES, ids=lambda p: p.stem)
+def test_a_relay_is_wired_by_what_its_pins_are(path: pathlib.Path) -> None:
+    """nano-relay shipped with its netlist written for another relay's pin order: 12 V on
+    the SRD's COM and one end of the coil out on the load terminal. No rule could see it --
+    the board matched its schematic, which was wrong -- and the board would never have
+    clicked. Both ends of a coil are driven, and a net named after a contact is on it."""
+    document = persist.parse_document_or_throw(path.read_text(encoding="utf-8"))
+    lookup = footprint_lookup()
+    net_of = {(node.component_ref, node.pin): net for net in document.nets for node in net.nodes}
+    for part in circuit_parts(document):
+        footprint = lookup(part.footprint_id)
+        if footprint is None or footprint.body.archetype != "relay-box":
+            continue
+        for pin in footprint.pins:
+            name, net = pin_name_of(part, pin), net_of.get((part.ref, pin.number))
+            if name is None or net is None:
+                continue
+            others = {node.component_ref[0] for node in net.nodes if node.component_ref != part.ref}
+            if name == "COIL":
+                assert others - {"J"}, f"{part.ref} pin {pin.number}: a coil end on a connector alone"
+            if net.name in ("COM", "NO", "NC"):
+                assert net.name == name, f"{part.ref} pin {pin.number} is {name}, on {net.name}"
 
 
 @pytest.mark.parametrize("path", PERF_FILES, ids=lambda p: p.stem)

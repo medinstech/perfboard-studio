@@ -37,7 +37,7 @@
       "value": "Arduino Nano",
       "footprintId": "mod-2x15-p6-r1-17.78x45.72x4-s8.5-o0x1.27",
       "anchor": {
-        "col": 19,
+        "col": 17,
         "row": 5
       },
       "rotation": 0,
@@ -114,10 +114,10 @@
       "value": "100uF",
       "footprintId": "c-elec-d6.3-p1-h11",
       "anchor": {
-        "col": 0,
-        "row": 11
+        "col": 10,
+        "row": 14
       },
-      "rotation": 0,
+      "rotation": 90,
       "mirrored": false,
       "locked": false
     },
@@ -127,10 +127,10 @@
       "value": "10uF",
       "footprintId": "c-elec-d5-p1-h11",
       "anchor": {
-        "col": 15,
-        "row": 11
+        "col": 24,
+        "row": 0
       },
-      "rotation": 0,
+      "rotation": 180,
       "mirrored": false,
       "locked": false
     },
@@ -140,10 +140,10 @@
       "value": "100nF",
       "footprintId": "c-disc-d5-p2-t2.5",
       "anchor": {
-        "col": 15,
-        "row": 15
+        "col": 1,
+        "row": 14
       },
-      "rotation": 0,
+      "rotation": 90,
       "mirrored": false,
       "locked": false
     },
@@ -153,10 +153,10 @@
       "value": "1N4007",
       "footprintId": "d-do41",
       "anchor": {
-        "col": 8,
-        "row": 11
+        "col": 4,
+        "row": 2
       },
-      "rotation": 180,
+      "rotation": 0,
       "mirrored": false,
       "locked": false,
       "pinNames": {
@@ -170,10 +170,10 @@
       "value": "LED",
       "footprintId": "led-5mm",
       "anchor": {
-        "col": 19,
-        "row": 0
+        "col": 20,
+        "row": 1
       },
-      "rotation": 0,
+      "rotation": 270,
       "mirrored": false,
       "locked": false
     },
@@ -183,10 +183,10 @@
       "value": "12V IN",
       "footprintId": "screw-terminal-2",
       "anchor": {
-        "col": 0,
-        "row": 15
+        "col": 10,
+        "row": 20
       },
-      "rotation": 90,
+      "rotation": 0,
       "mirrored": false,
       "locked": false,
       "pinNames": {
@@ -200,10 +200,10 @@
       "value": "LOAD",
       "footprintId": "screw-terminal-3",
       "anchor": {
-        "col": 12,
-        "row": 3
+        "col": 0,
+        "row": 5
       },
-      "rotation": 0,
+      "rotation": 90,
       "mirrored": false,
       "locked": false,
       "pinNames": {
@@ -218,10 +218,10 @@
       "value": "SRD-12VDC-SL-C",
       "footprintId": "relay-srd",
       "anchor": {
-        "col": 2,
-        "row": 3
+        "col": 11,
+        "row": 7
       },
-      "rotation": 0,
+      "rotation": 180,
       "mirrored": false,
       "locked": false,
       "pinNames": {
@@ -238,10 +238,10 @@
       "value": "BC547",
       "footprintId": "to92",
       "anchor": {
-        "col": 4,
-        "row": 8
+        "col": 10,
+        "row": 2
       },
-      "rotation": 180,
+      "rotation": 0,
       "mirrored": false,
       "locked": false,
       "pinNames": {
@@ -257,10 +257,10 @@
       "value": "1k",
       "footprintId": "r-axial-3",
       "anchor": {
-        "col": 12,
+        "col": 13,
         "row": 9
       },
-      "rotation": 180,
+      "rotation": 270,
       "mirrored": false,
       "locked": false
     },
@@ -270,8 +270,8 @@
       "value": "330",
       "footprintId": "r-axial-3",
       "anchor": {
-        "col": 18,
-        "row": 11
+        "col": 16,
+        "row": 9
       },
       "rotation": 270,
       "mirrored": false,
@@ -283,10 +283,10 @@
       "value": "BUTTON",
       "footprintId": "sw-tactile-6x6",
       "anchor": {
-        "col": 26,
-        "row": 0
+        "col": 17,
+        "row": 2
       },
-      "rotation": 90,
+      "rotation": 180,
       "mirrored": false,
       "locked": false
     },
@@ -296,10 +296,10 @@
       "value": "L7805",
       "footprintId": "to220",
       "anchor": {
-        "col": 9,
-        "row": 15
+        "col": 4,
+        "row": 16
       },
-      "rotation": 0,
+      "rotation": 270,
       "mirrored": false,
       "locked": false,
       "pinNames": {
@@ -316,89 +316,85 @@
       "kind": "bare-wire",
       "path": [
         {
-          "col": 19,
+          "col": 20,
           "row": 0
         },
         {
-          "col": 18,
+          "col": 17,
           "row": 0
-        },
-        {
-          "col": 18,
-          "row": 8
-        }
-      ],
-      "side": "bottom",
-      "netId": "net-8",
-      "layerZ": 0
-    },
-    {
-      "id": "cond-10",
-      "kind": "solder-trace",
-      "path": [
-        {
-          "col": 22,
-          "row": 6
-        },
-        {
-          "col": 21,
-          "row": 6
-        },
-        {
-          "col": 21,
-          "row": 7
-        },
-        {
-          "col": 21,
-          "row": 8
         }
       ],
       "side": "bottom",
       "netId": "net-2",
-      "layerZ": 0,
-      "buildup": "normal"
+      "layerZ": 0
+    },
+    {
+      "id": "cond-10",
+      "kind": "bare-wire",
+      "path": [
+        {
+          "col": 10,
+          "row": 14
+        },
+        {
+          "col": 10,
+          "row": 9
+        }
+      ],
+      "side": "bottom",
+      "netId": "net-1",
+      "layerZ": 0
     },
     {
       "id": "cond-11",
       "kind": "insulated-wire",
       "path": [
         {
-          "col": 21,
-          "row": 8
+          "col": 10,
+          "row": 14
         },
         {
-          "col": 19,
-          "row": 8
+          "col": 11,
+          "row": 14
+        },
+        {
+          "col": 11,
+          "row": 17
+        },
+        {
+          "col": 10,
+          "row": 17
         }
       ],
       "side": "bottom",
-      "netId": "net-2",
+      "netId": "net-1",
       "layerZ": 1
     },
     {
       "id": "cond-12",
-      "kind": "bare-wire",
+      "kind": "solder-trace",
       "path": [
         {
-          "col": 17,
-          "row": 15
-        },
-        {
-          "col": 17,
-          "row": 16
+          "col": 10,
+          "row": 17
         },
         {
           "col": 10,
-          "row": 16
+          "row": 18
         },
         {
           "col": 10,
-          "row": 15
+          "row": 19
+        },
+        {
+          "col": 10,
+          "row": 20
         }
       ],
       "side": "bottom",
-      "netId": "net-2",
-      "layerZ": 0
+      "netId": "net-1",
+      "layerZ": 0,
+      "buildup": "normal"
     },
     {
       "id": "cond-13",
@@ -406,187 +402,102 @@
       "path": [
         {
           "col": 10,
-          "row": 15
-        },
-        {
-          "col": 10,
-          "row": 12
-        },
-        {
-          "col": 2,
-          "row": 12
-        },
-        {
-          "col": 2,
-          "row": 11
-        },
-        {
-          "col": 1,
-          "row": 11
-        }
-      ],
-      "side": "bottom",
-      "netId": "net-2",
-      "layerZ": 0
-    },
-    {
-      "id": "cond-14",
-      "kind": "insulated-wire",
-      "path": [
-        {
-          "col": 19,
-          "row": 10
-        },
-        {
-          "col": 23,
-          "row": 10
-        },
-        {
-          "col": 23,
-          "row": 1
-        },
-        {
-          "col": 26,
-          "row": 1
-        },
-        {
-          "col": 26,
-          "row": 0
-        }
-      ],
-      "side": "bottom",
-      "netId": "net-9",
-      "layerZ": 1
-    },
-    {
-      "id": "cond-15",
-      "kind": "solder-trace-wired",
-      "path": [
-        {
-          "col": 0,
-          "row": 11
-        },
-        {
-          "col": 0,
-          "row": 10
-        },
-        {
-          "col": 0,
-          "row": 9
-        },
-        {
-          "col": 0,
-          "row": 8
-        },
-        {
-          "col": 0,
-          "row": 7
-        },
-        {
-          "col": 1,
-          "row": 7
-        },
-        {
-          "col": 1,
-          "row": 6
-        },
-        {
-          "col": 1,
-          "row": 5
-        },
-        {
-          "col": 1,
-          "row": 4
-        },
-        {
-          "col": 2,
-          "row": 4
-        },
-        {
-          "col": 2,
-          "row": 3
-        },
-        {
-          "col": 3,
-          "row": 3
-        },
-        {
-          "col": 4,
-          "row": 3
+          "row": 14
         },
         {
           "col": 5,
-          "row": 3
+          "row": 14
         },
         {
-          "col": 6,
-          "row": 3
+          "col": 5,
+          "row": 13
         },
         {
-          "col": 6,
-          "row": 4
+          "col": 0,
+          "row": 13
         },
         {
-          "col": 6,
-          "row": 5
+          "col": 0,
+          "row": 17
         },
         {
-          "col": 6,
-          "row": 6
+          "col": 4,
+          "row": 17
         },
         {
-          "col": 7,
-          "row": 6
-        },
-        {
-          "col": 7,
-          "row": 7
-        },
-        {
-          "col": 7,
-          "row": 8
-        },
-        {
-          "col": 7,
-          "row": 9
-        },
-        {
-          "col": 7,
-          "row": 10
-        },
-        {
-          "col": 8,
-          "row": 10
-        },
-        {
-          "col": 8,
-          "row": 11
+          "col": 4,
+          "row": 16
         }
       ],
       "side": "bottom",
       "netId": "net-1",
-      "layerZ": 0,
-      "buildup": "normal",
-      "spine": {
-        "material": "tinned-copper",
-        "gauge": 0.6
-      }
+      "layerZ": 0
+    },
+    {
+      "id": "cond-14",
+      "kind": "bare-wire",
+      "path": [
+        {
+          "col": 10,
+          "row": 9
+        },
+        {
+          "col": 6,
+          "row": 9
+        },
+        {
+          "col": 6,
+          "row": 2
+        },
+        {
+          "col": 4,
+          "row": 2
+        }
+      ],
+      "side": "bottom",
+      "netId": "net-1",
+      "layerZ": 0
+    },
+    {
+      "id": "cond-15",
+      "kind": "bare-wire",
+      "path": [
+        {
+          "col": 4,
+          "row": 14
+        },
+        {
+          "col": 1,
+          "row": 14
+        }
+      ],
+      "side": "bottom",
+      "netId": "net-3",
+      "layerZ": 0
     },
     {
       "id": "cond-16",
       "kind": "bare-wire",
       "path": [
         {
-          "col": 0,
-          "row": 11
+          "col": 23,
+          "row": 8
         },
         {
-          "col": 0,
-          "row": 15
+          "col": 25,
+          "row": 8
+        },
+        {
+          "col": 25,
+          "row": 0
+        },
+        {
+          "col": 24,
+          "row": 0
         }
       ],
       "side": "bottom",
-      "netId": "net-1",
+      "netId": "net-3",
       "layerZ": 0
     },
     {
@@ -594,20 +505,28 @@
       "kind": "insulated-wire",
       "path": [
         {
-          "col": 8,
+          "col": 23,
+          "row": 8
+        },
+        {
+          "col": 20,
+          "row": 8
+        },
+        {
+          "col": 20,
           "row": 11
         },
         {
-          "col": 8,
-          "row": 15
+          "col": 4,
+          "row": 11
         },
         {
-          "col": 9,
-          "row": 15
+          "col": 4,
+          "row": 14
         }
       ],
       "side": "bottom",
-      "netId": "net-1",
+      "netId": "net-3",
       "layerZ": 1
     },
     {
@@ -615,16 +534,16 @@
       "kind": "bare-wire",
       "path": [
         {
-          "col": 15,
-          "row": 11
+          "col": 8,
+          "row": 2
         },
         {
-          "col": 15,
-          "row": 15
+          "col": 10,
+          "row": 2
         }
       ],
       "side": "bottom",
-      "netId": "net-3",
+      "netId": "net-4",
       "layerZ": 0
     },
     {
@@ -632,16 +551,16 @@
       "kind": "bare-wire",
       "path": [
         {
-          "col": 15,
-          "row": 15
+          "col": 10,
+          "row": 2
         },
         {
-          "col": 11,
-          "row": 15
+          "col": 10,
+          "row": 5
         }
       ],
       "side": "bottom",
-      "netId": "net-3",
+      "netId": "net-4",
       "layerZ": 0
     },
     {
@@ -649,146 +568,87 @@
       "kind": "bare-wire",
       "path": [
         {
-          "col": 19,
-          "row": 9
+          "col": 23,
+          "row": 0
         },
         {
-          "col": 12,
-          "row": 9
+          "col": 20,
+          "row": 0
         }
       ],
       "side": "bottom",
-      "netId": "net-6",
+      "netId": "net-2",
       "layerZ": 0
     },
     {
       "id": "cond-20",
-      "kind": "insulated-wire",
+      "kind": "bare-wire",
       "path": [
         {
-          "col": 25,
-          "row": 8
+          "col": 11,
+          "row": 2
         },
         {
-          "col": 22,
-          "row": 8
+          "col": 11,
+          "row": 6
         },
         {
-          "col": 22,
-          "row": 7
-        },
-        {
-          "col": 15,
-          "row": 7
-        },
-        {
-          "col": 15,
-          "row": 11
+          "col": 13,
+          "row": 6
         }
       ],
       "side": "bottom",
-      "netId": "net-3",
-      "layerZ": 1
+      "netId": "net-5",
+      "layerZ": 0
     },
     {
       "id": "cond-21",
       "kind": "insulated-wire",
       "path": [
         {
-          "col": 3,
-          "row": 8
+          "col": 17,
+          "row": 10
         },
         {
-          "col": 3,
-          "row": 9
+          "col": 19,
+          "row": 10
         },
         {
-          "col": 9,
-          "row": 9
+          "col": 19,
+          "row": 2
+        },
+        {
+          "col": 17,
+          "row": 2
         }
       ],
       "side": "bottom",
-      "netId": "net-5",
+      "netId": "net-9",
       "layerZ": 1
     },
     {
       "id": "cond-22",
-      "kind": "insulated-wire",
-      "path": [
-        {
-          "col": 25,
-          "row": 19
-        },
-        {
-          "col": 21,
-          "row": 19
-        },
-        {
-          "col": 21,
-          "row": 11
-        },
-        {
-          "col": 18,
-          "row": 11
-        }
-      ],
-      "side": "bottom",
-      "netId": "net-7",
-      "layerZ": 1
-    },
-    {
-      "id": "cond-23",
       "kind": "bare-wire",
       "path": [
         {
-          "col": 4,
-          "row": 11
-        },
-        {
-          "col": 4,
-          "row": 8
-        }
-      ],
-      "side": "bottom",
-      "netId": "net-4",
-      "layerZ": 0
-    },
-    {
-      "id": "cond-24",
-      "kind": "bare-wire",
-      "path": [
-        {
-          "col": 4,
-          "row": 8
-        },
-        {
-          "col": 4,
+          "col": 0,
           "row": 5
         },
         {
-          "col": 3,
-          "row": 5
-        }
-      ],
-      "side": "bottom",
-      "netId": "net-4",
-      "layerZ": 0
-    },
-    {
-      "id": "cond-25",
-      "kind": "bare-wire",
-      "path": [
-        {
-          "col": 12,
-          "row": 3
-        },
-        {
-          "col": 8,
-          "row": 3
-        },
-        {
-          "col": 8,
+          "col": 0,
           "row": 1
+        },
+        {
+          "col": 7,
+          "row": 1
+        },
+        {
+          "col": 7,
+          "row": 7
+        },
+        {
+          "col": 11,
+          "row": 7
         }
       ],
       "side": "bottom",
@@ -796,44 +656,103 @@
       "layerZ": 0
     },
     {
-      "id": "cond-26",
+      "id": "cond-23",
       "kind": "bare-wire",
       "path": [
         {
-          "col": 16,
-          "row": 3
-        },
-        {
-          "col": 16,
-          "row": 0
-        },
-        {
-          "col": 3,
-          "row": 0
-        },
-        {
-          "col": 3,
+          "col": 20,
           "row": 1
+        },
+        {
+          "col": 20,
+          "row": 4
+        },
+        {
+          "col": 16,
+          "row": 4
+        },
+        {
+          "col": 16,
+          "row": 6
+        }
+      ],
+      "side": "bottom",
+      "netId": "net-8",
+      "layerZ": 0
+    },
+    {
+      "id": "cond-24",
+      "kind": "bare-wire",
+      "path": [
+        {
+          "col": 23,
+          "row": 19
+        },
+        {
+          "col": 23,
+          "row": 20
+        },
+        {
+          "col": 16,
+          "row": 20
+        },
+        {
+          "col": 16,
+          "row": 9
+        }
+      ],
+      "side": "bottom",
+      "netId": "net-7",
+      "layerZ": 0
+    },
+    {
+      "id": "cond-25",
+      "kind": "solder-trace",
+      "path": [
+        {
+          "col": 0,
+          "row": 9
+        },
+        {
+          "col": 1,
+          "row": 9
+        },
+        {
+          "col": 2,
+          "row": 9
+        },
+        {
+          "col": 3,
+          "row": 9
+        },
+        {
+          "col": 4,
+          "row": 9
+        },
+        {
+          "col": 5,
+          "row": 9
         }
       ],
       "side": "bottom",
       "netId": "net-12",
-      "layerZ": 0
+      "layerZ": 0,
+      "buildup": "normal"
     },
     {
-      "id": "cond-27",
+      "id": "cond-26",
       "kind": "bare-wire",
       "path": [
         {
-          "col": 14,
-          "row": 3
+          "col": 0,
+          "row": 7
         },
         {
-          "col": 14,
-          "row": 5
+          "col": 5,
+          "row": 7
         },
         {
-          "col": 8,
+          "col": 5,
           "row": 5
         }
       ],
@@ -842,20 +761,54 @@
       "layerZ": 0
     },
     {
+      "id": "cond-27",
+      "kind": "insulated-wire",
+      "path": [
+        {
+          "col": 17,
+          "row": 9
+        },
+        {
+          "col": 15,
+          "row": 9
+        }
+      ],
+      "side": "bottom",
+      "netId": "net-6",
+      "layerZ": 1
+    },
+    {
+      "id": "cond-28",
+      "kind": "insulated-wire",
+      "path": [
+        {
+          "col": 15,
+          "row": 9
+        },
+        {
+          "col": 13,
+          "row": 9
+        }
+      ],
+      "side": "bottom",
+      "netId": "net-6",
+      "layerZ": 1
+    },
+    {
       "id": "cond-3",
       "kind": "bare-wire",
       "path": [
         {
-          "col": 1,
-          "row": 11
+          "col": 4,
+          "row": 15
         },
         {
           "col": 1,
-          "row": 8
+          "row": 15
         },
         {
-          "col": 2,
-          "row": 8
+          "col": 1,
+          "row": 16
         }
       ],
       "side": "bottom",
@@ -867,12 +820,16 @@
       "kind": "bare-wire",
       "path": [
         {
-          "col": 24,
-          "row": 0
+          "col": 10,
+          "row": 15
         },
         {
-          "col": 20,
-          "row": 0
+          "col": 12,
+          "row": 15
+        },
+        {
+          "col": 12,
+          "row": 20
         }
       ],
       "side": "bottom",
@@ -884,16 +841,20 @@
       "kind": "bare-wire",
       "path": [
         {
-          "col": 16,
-          "row": 11
-        },
-        {
-          "col": 16,
-          "row": 15
+          "col": 17,
+          "row": 0
         },
         {
           "col": 17,
-          "row": 15
+          "row": 1
+        },
+        {
+          "col": 12,
+          "row": 1
+        },
+        {
+          "col": 12,
+          "row": 2
         }
       ],
       "side": "bottom",
@@ -905,36 +866,12 @@
       "kind": "bare-wire",
       "path": [
         {
-          "col": 19,
-          "row": 8
+          "col": 10,
+          "row": 15
         },
         {
-          "col": 20,
-          "row": 8
-        },
-        {
-          "col": 20,
-          "row": 20
-        },
-        {
-          "col": 18,
-          "row": 20
-        },
-        {
-          "col": 18,
-          "row": 12
-        },
-        {
-          "col": 17,
-          "row": 12
-        },
-        {
-          "col": 17,
-          "row": 11
-        },
-        {
-          "col": 16,
-          "row": 11
+          "col": 4,
+          "row": 15
         }
       ],
       "side": "bottom",
@@ -946,16 +883,24 @@
       "kind": "bare-wire",
       "path": [
         {
-          "col": 1,
-          "row": 11
+          "col": 23,
+          "row": 6
         },
         {
-          "col": 1,
-          "row": 17
+          "col": 24,
+          "row": 6
         },
         {
-          "col": 0,
-          "row": 17
+          "col": 24,
+          "row": 1
+        },
+        {
+          "col": 23,
+          "row": 1
+        },
+        {
+          "col": 23,
+          "row": 0
         }
       ],
       "side": "bottom",
@@ -967,28 +912,20 @@
       "kind": "bare-wire",
       "path": [
         {
-          "col": 25,
+          "col": 23,
           "row": 6
         },
         {
-          "col": 26,
+          "col": 18,
           "row": 6
         },
         {
-          "col": 26,
-          "row": 4
+          "col": 18,
+          "row": 8
         },
         {
-          "col": 25,
-          "row": 4
-        },
-        {
-          "col": 25,
-          "row": 0
-        },
-        {
-          "col": 24,
-          "row": 0
+          "col": 17,
+          "row": 8
         }
       ],
       "side": "bottom",
@@ -997,20 +934,40 @@
     },
     {
       "id": "cond-9",
-      "kind": "insulated-wire",
+      "kind": "bare-wire",
       "path": [
         {
-          "col": 25,
-          "row": 6
+          "col": 17,
+          "row": 8
         },
         {
-          "col": 22,
-          "row": 6
+          "col": 14,
+          "row": 8
+        },
+        {
+          "col": 14,
+          "row": 21
+        },
+        {
+          "col": 9,
+          "row": 21
+        },
+        {
+          "col": 9,
+          "row": 16
+        },
+        {
+          "col": 10,
+          "row": 16
+        },
+        {
+          "col": 10,
+          "row": 15
         }
       ],
       "side": "bottom",
       "netId": "net-2",
-      "layerZ": 1
+      "layerZ": 0
     }
   ],
   "cuts": [],
@@ -1091,21 +1048,21 @@
       "id": "label-1",
       "text": "12V IN",
       "at": {
-        "col": 0,
-        "row": 19
+        "col": 6,
+        "row": 20
       },
       "offsetXMm": 0.86,
-      "offsetYMm": 1.01,
+      "offsetYMm": -0.26,
       "sizeMm": 2
     },
     {
       "id": "label-2",
       "text": "LOAD",
       "at": {
-        "col": 9,
-        "row": 7
+        "col": 0,
+        "row": 11
       },
-      "offsetXMm": -0.74,
+      "offsetXMm": 0.53,
       "offsetYMm": 1.01,
       "sizeMm": 2
     }
@@ -1133,7 +1090,7 @@
         },
         {
           "componentRef": "K1",
-          "pin": "1"
+          "pin": "5"
         }
       ],
       "class": "power"
@@ -1159,7 +1116,7 @@
       "nodes": [
         {
           "componentRef": "K1",
-          "pin": "4"
+          "pin": "1"
         },
         {
           "componentRef": "J2",
@@ -1174,7 +1131,7 @@
       "nodes": [
         {
           "componentRef": "K1",
-          "pin": "5"
+          "pin": "4"
         },
         {
           "componentRef": "J2",

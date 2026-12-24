@@ -39,7 +39,7 @@ def _tool() -> ModuleType:
 CEILINGS: dict[str, dict[str, int]] = {
     "atmega328-relay": {"unr": 0, "loops": 0, "drawn": 0, "level": 4, "pin": 13, "end": 6},
     "arduino-io-shield": {"unr": 0, "loops": 0, "drawn": 0, "level": 1, "pin": 3, "end": 0},
-    "nano-relay": {"unr": 0, "loops": 0, "drawn": 0, "level": 2, "pin": 3, "end": 0},
+    "nano-relay": {"unr": 0, "loops": 0, "drawn": 0, "level": 1, "pin": 2, "end": 1},
     "ne555": {"unr": 0, "loops": 0, "drawn": 0, "level": 1, "pin": 0, "end": 0},
 }
 
