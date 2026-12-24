@@ -384,7 +384,9 @@ def test_the_arrangement_lays_out_a_breadboard_as_one_is_built(example: str) -> 
 #: Nano-relay's 20 (seed 0) and its 6 seated jumpers below (seed 1), up from 18 and 4, are
 #: since its TO-92, LED, diode and terminals became as tall as their models
 #: (``footprints.MODEL_TOP_MM``): fewer of them fit under the Nano, so the search runs
-#: another course. Nothing stands under the Nano at seed 0, before or after.
+#: another course. Nothing stands under the Nano at seed 0, before or after. They are 18 and
+#: 7 (both seed 0; the other three seeds measure 8 and 4) since its relay is wired by its own
+#: pins: the coil's two legs and COM are on other sides of the can than the netlist had them.
 RAIL_JUMPER_COLUMNS_AT_MOST: dict[tuple[str, str], int] = {
     ("830", "arduino-io-shield"): 8,
     ("830", "atmega328-relay"): 11,
@@ -392,7 +394,7 @@ RAIL_JUMPER_COLUMNS_AT_MOST: dict[tuple[str, str], int] = {
     ("830", "led-heart-555"): 8,
     ("830", "lm317-supply"): 7,
     ("830", "lpb1-booster"): 3,
-    ("830", "nano-relay"): 20,
+    ("830", "nano-relay"): 18,
     ("830", "ne555-astable"): 6,
     ("400", "arduino-io-shield"): 1,
     ("400", "lm317-supply"): 2,
@@ -412,7 +414,7 @@ SEATED_JUMPERS_AT_MOST: dict[tuple[str, str], int] = {
     ("830", "led-heart-555"): 7,
     ("830", "lm317-supply"): 0,
     ("830", "lpb1-booster"): 4,
-    ("830", "nano-relay"): 6,
+    ("830", "nano-relay"): 7,
     ("830", "ne555-astable"): 2,
     ("400", "arduino-io-shield"): 0,
     ("400", "lm317-supply"): 1,
