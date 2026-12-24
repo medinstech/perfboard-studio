@@ -56,7 +56,7 @@ from dataclasses import dataclass, replace
 from html import escape
 from typing import Literal
 
-from PySide6.QtCore import QByteArray, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QByteArray, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -85,6 +85,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLayout,
+    QLayoutItem,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
@@ -1313,6 +1314,104 @@ class _Picture(QLabel):
         self.resized.emit()
 
 
+class _WrapRow(QLayout):
+    """A row of small widgets: the first group at the left, the second at the right, and
+    where they do not fit side by side the second starts a line of its own, each group
+    going on to as many lines as it needs. One line each was seven lines in a narrow panel,
+    over a picture with no height left."""
+
+    def __init__(self, spacing: int) -> None:
+        super().__init__()
+        self._items: list[QLayoutItem] = []
+        #: Where the second group starts.
+        self._right = 0
+        self.setContentsMargins(0, 0, 0, 0)
+        self.setSpacing(spacing)
+
+    def start_right(self) -> None:
+        """What is added from here on is the group at the right."""
+        self._right = len(self._items)
+
+    def addItem(self, item: QLayoutItem) -> None:
+        self._items.append(item)
+
+    def count(self) -> int:
+        return len(self._items)
+
+    def itemAt(self, index: int) -> QLayoutItem | None:
+        return self._items[index] if 0 <= index < len(self._items) else None
+
+    def takeAt(self, index: int) -> QLayoutItem | None:
+        if not 0 <= index < len(self._items):
+            return None
+        if index < self._right:
+            self._right -= 1
+        return self._items.pop(index)
+
+    def expandingDirections(self) -> Qt.Orientation:
+        return Qt.Orientation(0)
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, width: int) -> int:
+        lines = self._lines(width)
+        return sum(_tallest(line) for line in lines) + self.spacing() * max(0, len(lines) - 1)
+
+    def minimumSize(self) -> QSize:
+        shown = [item for item in self._items if not item.isEmpty()]
+        return QSize(max((item.minimumSize().width() for item in shown), default=0), _tallest(shown))
+
+    def sizeHint(self) -> QSize:
+        shown = [item for item in self._items if not item.isEmpty()]
+        return QSize(self._across(shown), _tallest(shown))
+
+    def _across(self, line: Sequence[QLayoutItem]) -> int:
+        gaps = self.spacing() * max(0, len(line) - 1)
+        return sum(item.sizeHint().width() for item in line) + gaps
+
+    def _groups(self) -> list[list[QLayoutItem]]:
+        halves = self._items[: self._right], self._items[self._right :]
+        return [[item for item in half if not item.isEmpty()] for half in halves]
+
+    def _lines(self, width: int) -> list[list[QLayoutItem]]:
+        left, right = self._groups()
+        if self._across([*left, *right]) <= width:
+            return [[*left, *right]]
+        lines: list[list[QLayoutItem]] = []
+        for group in (left, right):
+            line: list[QLayoutItem] = []
+            for item in group:
+                if line and self._across([*line, item]) > width:
+                    lines.append(line)
+                    line = []
+                line.append(item)
+            if line:
+                lines.append(line)
+        return lines
+
+    def setGeometry(self, rect: QRect) -> None:
+        super().setGeometry(rect)
+        lines = self._lines(rect.width())
+        _left, right = self._groups()
+        y = rect.y()
+        for line in lines:
+            tall = _tallest(line)
+            x = rect.x()
+            for item in line:
+                size = item.sizeHint()
+                if len(lines) == 1 and right and item is right[0]:
+                    x = rect.right() + 1 - self._across(right)
+                wide = min(size.width(), rect.width())
+                item.setGeometry(QRect(x, y + (tall - size.height()) // 2, wide, size.height()))
+                x += size.width() + self.spacing()
+            y += tall + self.spacing()
+
+
+def _tallest(line: Sequence[QLayoutItem]) -> int:
+    return max((item.sizeHint().height() for item in line), default=0)
+
+
 # -- the bench ---------------------------------------------------------------------------------
 
 
@@ -1449,13 +1548,11 @@ class BenchView(QWidget):
         column.setContentsMargins(theme.SPACE["md"], theme.SPACE["md"], theme.SPACE["md"], theme.SPACE["md"])
         column.setSpacing(theme.SPACE["sm"])
         # Which face is up, view toggles, counter and chips.
-        top = QBoxLayout(QBoxLayout.Direction.LeftToRight)
-        self._top = top
+        top = _WrapRow(theme.SPACE["sm"])
         self.side = QLabel()
         self.side.setObjectName("benchSide")
         self.side.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         top.addWidget(self.side)
-        top.addSpacing(4)
         self.view_2d_btn = QToolButton()
         self.view_2d_btn.setObjectName("benchViewToggle")
         self.view_2d_btn.setText("2D")
@@ -1486,7 +1583,7 @@ class BenchView(QWidget):
         self.reset_3d_btn.setVisible(False)
         self.reset_3d_btn.clicked.connect(self._reset_live_3d_view)
         top.addWidget(self.reset_3d_btn)
-        top.addStretch(1)
+        top.start_right()
         self.counter = QLabel()
         theme.tone(self.counter, "secondary")
         top.addWidget(self.counter)
@@ -1789,9 +1886,6 @@ class BenchView(QWidget):
         self.rail.setVisible(wide)
         self.phase_bar.setVisible(not wide)
         self._body.setDirection(
-            QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight
-        )
-        self._top.setDirection(
             QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight
         )
         if narrow:

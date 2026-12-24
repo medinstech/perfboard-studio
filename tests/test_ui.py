@@ -19267,6 +19267,42 @@ def test_a_solder_side_step_is_pictured_from_the_solder_side(monkeypatch) -> Non
         _close(window)
 
 
+def test_the_benchs_buttons_share_their_lines_in_a_narrow_panel() -> None:
+    """Narrow, they stood one under another -- seven lines over a picture with no height
+    left. They share a line where they fit, and none is cut off at the edge."""
+    from PySide6.QtWidgets import QApplication, QWidget
+
+    window = _window_on(_example_document("ne555-astable"))
+    try:
+        bench = _bench(window)
+        bench.setParent(None)
+        bench.show()
+        shown = [bench.side, bench.view_2d_btn, bench.view_3d_btn, bench.flip_btn, bench.counter,
+                 bench.on_board_btn, bench.chips["cuts"], bench.chips["overview"]]
+
+        def lines(width: int) -> int:
+            bench.resize(width, 800)
+            for _ in range(4):
+                QApplication.processEvents()
+            for piece in shown:
+                assert piece.isVisible()
+                assert piece.geometry().right() <= bench.picture.parentWidget().geometry().right()
+            taken: list[QWidget] = []
+            for piece in shown:
+                assert not any(piece.geometry().intersects(other.geometry()) for other in taken)
+                taken.append(piece)
+            middles = sorted(piece.geometry().center().y() for piece in shown)
+            return 1 + sum(b - a > 8 for a, b in itertools.pairwise(middles))
+
+        assert lines(1900) == 1
+        assert lines(420) <= 3
+        assert lines(300) <= 4
+        bench.close()
+        bench.deleteLater()
+    finally:
+        _close(window)
+
+
 def test_the_phase_bar_names_the_current_phase_in_full_and_the_others_on_hover() -> None:
     """Every phase's name in its own segment wrapped to three lines in a narrow panel. The
     current one is named; the others are a bar with their name on hover."""
