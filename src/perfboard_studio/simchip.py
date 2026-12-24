@@ -20,12 +20,12 @@ Hangs off ``atmega`` and ``simsolver``.
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
 from .atmega import ATmega328P, PinState
-from .avr import CYCLES, Fault, read_hex
+from .avr import CYCLES, FLASH_BYTES, Fault, read_hex
 from .simsolver import Element
 
 type ChipKind = Literal["chip", "nano", "pro-mini", "uno"]
@@ -60,6 +60,44 @@ class Program:
     def from_hex(name: str, text: str) -> Program:
         """Raises :class:`avr.HexError` for a file that is not one."""
         return Program(name, read_hex(text))
+
+    @staticmethod
+    def blink(name: str, pins: Iterable[int], hz: int) -> Program:
+        """Every one of ``pins`` on for half a second and off for half, the lot together: what
+        shows that a board's lamps and relays are wired, before there is a program for it.
+
+        Written here in the chip's own instructions. Timer 1 counts the half seconds and the
+        processor sleeps through them, so it costs the simulation next to nothing."""
+        ports = [0, 0, 0]
+        for pin in pins:
+            ports[pin // 8] |= 1 << pin % 8
+        r16, masks = 16, (17, 18, 19)
+        top = max(1, round(hz / 256 / 2) - 1)
+
+        def load(register: int, value: int) -> int:
+            return 0xE000 | (value & 0xF0) << 4 | (register - 16) << 4 | value & 0x0F
+
+        def out(address: int, register: int) -> int:
+            return 0xB800 | (address & 0x30) << 5 | register << 4 | address & 0x0F
+
+        def store(address: int, value: int) -> list[int]:
+            return [load(r16, value), 0x9200 | r16 << 4, address]
+
+        main = [load(r, mask) for r, mask in zip(masks, ports, strict=True)]
+        main += [out(ddr, r) for ddr, r in zip((0x04, 0x07, 0x0A), masks, strict=True)]
+        main += [out(port, r) for port, r in zip((0x05, 0x08, 0x0B), masks, strict=True)]
+        main += [*store(0x89, top >> 8), *store(0x88, top & 255)]  # OCR1A
+        main += store(0x81, 0x0C)  # TCCR1B: back to nought at OCR1A, a 256th of the clock
+        main += store(0x6F, 0x02)  # TIMSK1: an interrupt at OCR1A
+        main += [load(r16, 1), out(0x33, r16)]  # SMCR: sleep is allowed
+        main += [0x9478, 0x9588, 0xCFFE]  # sei; sleep; back to sleep
+        # The interrupt writes ones to PINx, which turns those pins over.
+        turn_over = [*(out(pin, r) for pin, r in zip((0x03, 0x06, 0x09), masks, strict=True)),
+                     0x9518]
+        at = 0x16  # TIMER1_COMPA
+        words = [0xC000 | at + len(turn_over) - 1, *[0x9518] * (at - 1), *turn_over, *main]
+        code = b"".join(word.to_bytes(2, "little") for word in words)
+        return Program(name, code.ljust(FLASH_BYTES, b"\xff"))
 
 
 @dataclass(frozen=True, slots=True)

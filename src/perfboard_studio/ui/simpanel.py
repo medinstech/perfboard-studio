@@ -1016,7 +1016,8 @@ def _put(table: QTableWidget, row: int, column: int, text: str) -> QTableWidgetI
 
 @dataclass(frozen=True, slots=True)
 class LoadedProgram:
-    path: Path
+    #: Its file; None for the blink test, which has none.
+    path: Path | None
     program: Program
 
 
@@ -1287,10 +1288,9 @@ class SimulationWindow(QDialog):
             return
         kept = self.simulation.settings() if self.simulation is not None else None
         wiring: Wiring = "board" if self.wiring_box.currentData() == "board" else "circuit"
-        simulation = Simulation(
-            self._system, self._lookup, wiring=wiring, window=self.window_box.currentData(),
-            programs={ref: loaded.program for ref, loaded in self._programs.items()},
-        )
+        simulation = self._simulated(self._system, wiring)
+        if self._blink_again(simulation):
+            simulation = self._simulated(self._system, wiring)
         if kept is not None:
             simulation.restore(kept)
         self.simulation = simulation
@@ -1319,6 +1319,26 @@ class SimulationWindow(QDialog):
         self._show()
         self._show_flow(0.0)
         self._show_tables()
+
+    def _simulated(self, system: PerfDocument, wiring: Wiring) -> Simulation:
+        return Simulation(
+            system, self._lookup, wiring=wiring, window=self.window_box.currentData(),
+            programs={ref: loaded.program for ref, loaded in self._programs.items()},
+        )
+
+    def _blink_again(self, simulation: Simulation) -> bool:
+        """Fit the blink tests to the circuit as it is now: a button put on a pin since is not
+        to be driven. Whether any changed."""
+        changed = False
+        for entry in simulation.programmable:
+            loaded = self._programs.get(entry.ref)
+            if loaded is None or loaded.path is not None:
+                continue
+            fresh = Program.blink("blink", simulation.pins_that_drive(entry.ref), entry.hz)
+            if fresh != loaded.program:
+                self._programs[entry.ref] = LoadedProgram(None, fresh)
+                changed = True
+        return changed
 
     def _take_copper(self) -> None:
         """Take the copper of the board in front apart, to show what runs in it. Run as drawn,
@@ -1795,7 +1815,8 @@ class SimulationWindow(QDialog):
         said = ElidingLabel()
         said.setText(
             t("Compiling the sketch…") if building
-            else loaded.path.name if loaded is not None else t("No program loaded")
+            else t("No program loaded") if loaded is None
+            else loaded.path.name if loaded.path is not None else t("Blink test")
         )
         if loaded is None or building:
             theme.tone(said, "secondary")
@@ -1822,13 +1843,38 @@ class SimulationWindow(QDialog):
                 ),
                 lambda: self._on_load_program(ref),
             )
-            if loaded is not None:
+            if loaded is None and self._pins_to_blink(ref):
+                button(
+                    t("Blink Test"),
+                    t(
+                        "See the board work before it has a program: every pin that turns "
+                        "something on goes on for half a second and off for half. Pins with a "
+                        "button or a sensor on them are left alone."
+                    ),
+                    lambda: self.blink(ref),
+                )
+            if loaded is not None and (path := loaded.path) is not None:
                 button(t("Load Again"), t("Read the file again after you have changed it."),
-                       lambda: self.load_program(ref, loaded.path))
+                       lambda: self.load_program(ref, path))
+            if loaded is not None:
                 button(t("Take Out"), t("Run without the program and set its pins by hand."),
                        lambda: self._take_out(ref))
         across.addStretch(1)
         return [[name, said], [holder]]
+
+    def _pins_to_blink(self, ref: str) -> tuple[int, ...]:
+        return self.simulation.pins_that_drive(ref) if self.simulation is not None else ()
+
+    def blink(self, ref: str) -> None:
+        """Run the blink test in a chip: ``Program.blink`` on the pins that turn something on."""
+        simulation = self.simulation
+        entry = next((e for e in simulation.programmable if e.ref == ref),
+                     None) if simulation is not None else None
+        if entry is None or not (pins := self._pins_to_blink(ref)):
+            return
+        self._program_note = ""
+        self._programs[ref] = LoadedProgram(None, Program.blink("blink", pins, entry.hz))
+        self.restart()
 
     def _on_load_program(self, ref: str) -> None:
         path, _ = QFileDialog.getOpenFileName(

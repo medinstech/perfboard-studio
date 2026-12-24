@@ -324,3 +324,51 @@ def test_the_trace_is_saved_as_a_table() -> None:
     assert float(mid) == pytest.approx(2.5, abs=0.01)
 
 
+
+
+# -- the blink test --------------------------------------------------------
+
+
+@pytest.mark.parametrize(("name", "ref", "pins"), [
+    ("nano-relay", "A1", "D2 D13"),
+    ("atmega328-relay", "U1", "D7"),
+    ("arduino-io-shield", UNO, "D2 D3 D4"),
+    ("led-heart", "A1", "D2 D3 D4 D5 D6 D7 D8 D9 D10 D11 A3 A4"),
+])
+def test_the_pins_that_turn_something_on_and_no_button(name: str, ref: str, pins: str) -> None:
+    doc = parse_document_or_throw((EXAMPLES / f"{name}.perf").read_text(encoding="utf-8"))
+    found = Simulation(doc, LOOKUP).pins_that_drive(ref)
+    assert found == tuple(sorted(at for p in pins.split() if (at := chip_pin(p)) is not None))
+    # The same with a program in, when the window asks again.
+    loaded = {ref: Program.blink("b", found, 16_000_000)}
+    assert Simulation(doc, LOOKUP, programs=loaded).pins_that_drive(ref) == found
+
+
+def test_a_pin_something_else_may_hold_is_not_driven() -> None:
+    doc = circuit(
+        [stock("A1", "arduino-nano"), part("R1", "1k", R), part("R2", "10k", R),
+         part("R3", "1k", R), stock("U1", "ne555"), part("D1", "LED", LED), stock("Q1", "bc547")],
+        OUT=f"{on('D2')} U1.3 R1.1", X=f"R1.2 {on('GND')} D1.2", P5V=f"{on('+5V')} R2.1 U1.8",
+        SENSED=f"{on('D3')} R2.2 Q1.1", LAMP=f"{on('D5')} R3.1", M="R3.2 D1.1",
+    )
+    assert Simulation(doc, LOOKUP).pins_that_drive("A1") == (chip_pin("D5"),)
+
+
+@pytest.mark.parametrize("hz", [8_000_000, 16_000_000, 20_000_000])
+def test_the_blink_test_is_half_a_second_on_and_half_off(hz: int) -> None:
+    doc = circuit([stock("A1", "arduino-nano"), part("R1", "220", R), part("D1", "Red LED", LED)],
+                  L=f"{on('D13')} R1.1", M="R1.2 D1.1", GND=f"{on('GND')} D1.2")
+    from perfboard_studio.simchip import ATmega328P
+
+    pins = Simulation(doc, LOOKUP).pins_that_drive("A1")
+    assert pins == (chip_pin("D13"),)
+    blink = Program.blink("b", pins, hz)
+    chip = ATmega328P(blink.flash, hz, watched=pins)
+    chip.reset(1)
+    moves = []
+    while chip.cycle < 2.2 * hz:
+        chip.run(int(2.2 * hz))
+        moves += [(at / hz, state) for at, _, state in chip.moves]
+        chip.moves.clear()
+    assert [state for _, state in moves][-5:] == ["high", "low", "high", "low", "high"]
+    assert [b - a for (a, _), (b, _) in pairwise(moves[-4:])] == pytest.approx([0.5] * 3, abs=1e-4)

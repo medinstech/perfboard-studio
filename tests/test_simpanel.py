@@ -829,3 +829,32 @@ def test_a_line_is_drawn_through_its_corners_only() -> None:
     assert corners(ramp, 0.01) == list(range(6))
     # Under a tenth of a pixel is level.
     assert corners([1.0, 1.0001, 0.9999, 1.0], 0.1) == [0, 3]
+
+
+def test_the_blink_test_runs_a_board_that_has_no_program(opened) -> None:
+    window = opened("nano-relay.perf")
+    buttons = {b.text(): b for b in window._knobs.findChildren(QPushButton)}
+    buttons["Blink Test"].click()
+    assert window.running and window.simulation.chips["A1"].state == "running"
+    states = set()
+    for _ in range(12):
+        run(window, 0.1)
+        states.add(window.simulation.reading("K1").state)
+    assert states == {"energised", "released"}
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    said = {b.text() for b in window._knobs.findChildren(QPushButton)}
+    assert "Take Out" in said and not {"Blink Test", "Load Again"} & said
+    window._take_out("A1")
+    assert window.simulation.chips == {}
+
+
+def test_the_blink_test_follows_the_circuit(opened) -> None:
+    """The pins it drives are asked for again when the circuit changes."""
+    window = opened("nano-relay.perf")
+    window.blink("A1")
+    was = window._programs["A1"].program
+    doc = window._system
+    fewer = replace(doc, nets=tuple(n for n in doc.nets if n.name != "LED_ON"), conductors=())
+    window.wiring_box.setCurrentIndex(window.wiring_box.findData("circuit"))
+    window.refresh(fewer, fewer)
+    assert window._programs["A1"].path is None and window._programs["A1"].program != was

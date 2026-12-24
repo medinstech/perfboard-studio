@@ -365,6 +365,13 @@ def _bond(
 _LISTENS = re.compile(r"\d*(IN|TRIG|THR|RES|RST|EN|CTRL|CV|SENSE|ADJ|G|B|D\d|A\d)")
 
 
+#: The kinds of part a microcontroller's pin turns on, by themselves or on the way to one.
+_TURNED_ON = frozenset({
+    "resistor", "led", "diode", "transistor", "mosfet", "relay", "buzzer", "motor", "servo",
+    "driver", "optocoupler",
+})
+
+
 def _carries(name: str) -> int:
     """Which of a part's pins on one net to take its current for: the lowest."""
     if _is_rail(name):
@@ -490,6 +497,10 @@ class Simulation:
         for root in members:
             numbers.setdefault(root, len(numbers) + (0 if ground is not None else 1))
         self._node_of = {pin: numbers[root] for root, pins in members.items() for pin in pins}
+        self._pin_names = {
+            (part.ref, number): name.upper()
+            for part, _, names in parts for number, name in names.items()
+        }
         for part, _, names in parts:
             for number in sorted(names, key=lambda n: (_carries(names[n]), n)):
                 self._leads.setdefault((part.ref, self._node_of[(part.ref, number)]), number)
@@ -858,6 +869,41 @@ class Simulation:
 
     def _members_at(self, node: int) -> list[_PinKey]:
         return [pin for pin, at in self._node_of.items() if at == node]
+
+    def pins_that_drive(self, ref: str) -> tuple[int, ...]:
+        """The pins of a microcontroller that turn something on: an LED through its resistor, a
+        transistor, a relay's driver. Not one with a button or a sensor on it, or a part that
+        may be driving it, or one nobody has a model of."""
+        entry = next((e for e in self.programmable if e.ref == ref), None)
+        if entry is None:
+            return ()
+        rails = {0, *(node for s in self.supplies for node in (s.plus, s.minus))}
+        unknown = {skipped.ref for skipped in self.skipped} - {ref}
+        turned = {control.ref for control in self.controls}
+        found = []
+        for at, number in entry.pins.pins.items():
+            if at >= 24 or at == 14 or (at in (6, 7) and entry.pins.clock):
+                continue
+            own, _, pin = number.rpartition(".") if ref == UNO else (ref, "", number)
+            node = self._node_of[(own, pin)]
+            others = [key for key in self._members_at(node) if key[0] != own]
+            if node in rails or any(key[0] in unknown | turned for key in others):
+                continue
+            models = [(key, self.models[key[0]]) for key in others if key[0] in self.models]
+            if any(self._may_hold(model, key) for key, model in models):
+                continue
+            if any(model.kind in _TURNED_ON for _, model in models):
+                found.append(at)
+        return tuple(sorted(found))
+
+    def _may_hold(self, model: PartModel, key: _PinKey) -> bool:
+        """Whether a part may be holding its pin at a voltage itself."""
+        name = self._pin_names[key]
+        if model.kind in ("transistor", "mosfet"):
+            return name not in ("B", "BASE", "G", "GATE")
+        if model.kind in _TURNED_ON or model.kind == "capacitor":
+            return "OUT" in name
+        return all(number != key[1] for number, _ in model.inputs)
 
     def _name_nodes(self, uncertain: set[int]) -> None:
         by_node: dict[int, list[_PinKey]] = {}
