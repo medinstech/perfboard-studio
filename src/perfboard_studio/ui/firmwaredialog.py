@@ -180,6 +180,7 @@ class FirmwareDialog(QDialog):
         self.pin_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.pin_table.verticalHeader().setVisible(False)
         header = self.pin_table.horizontalHeader()
+        header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)

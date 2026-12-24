@@ -57,7 +57,7 @@ from PySide6.QtWidgets import (
 )
 
 from perfboard_studio.ui import icons, motion, theme
-from perfboard_studio.ui.i18n import CATALOGUES, t
+from perfboard_studio.ui.i18n import CATALOGUES, bare, t
 
 SHORTCUT = "Ctrl+,"
 #: Where the results of a search are shown: not a category, and never in the list.
@@ -130,7 +130,7 @@ class Row:
 
 def plain(text: str) -> str:
     """An action's text without its access-key ampersands."""
-    return text.replace("&&", "\0").replace("&", "").replace("\0", "&")
+    return bare(text)
 
 
 def fold(text: str) -> str:
@@ -497,6 +497,11 @@ class SettingsDialog(QDialog):
         elif self.nav.currentRow() < 0:
             self.nav.setCurrentRow(0)
         self.search.clear()
+        # Laid out again under the theme's rules: the list keeps the rows it placed before the
+        # style sheet reached it, a third too close, and the picked one's box covered its
+        # neighbours' words.
+        self.nav.ensurePolished()
+        self.nav.doItemsLayout()
         self.open()
         self.search.setFocus(Qt.FocusReason.OtherFocusReason)
 

@@ -596,6 +596,9 @@ QMainWindow > QTabBar::tab {{
     padding: {s["xs"] + 1}px {s["lg"]}px;
     margin: {s["sm"]}px {s["2xs"]}px {s["sm"]}px 0px;
 }}
+/* Over the card's edge, not the gutter's. */
+QMainWindow > QTabBar::tab:first {{ margin-left: {CARD_GUTTER}px; }}
+QMainWindow > QTabBar::tab:only-one {{ margin-left: {CARD_GUTTER}px; }}
 QMainWindow > QTabBar::tab:selected {{ background: {k.bg_raised}; color: {k.text}; border: 1px solid {k.border_strong}; font-weight: {SEMIBOLD}; }}
 QMainWindow > QTabBar::tab:hover:!selected {{ background: {k.bg_hover}; color: {k.text}; }}
 
@@ -1281,6 +1284,8 @@ QStatusBar {{
     color: {k.text_secondary};
 }}
 QStatusBar::item {{ border: none; }}
+/* The corner to size the window by: a pale square on the bar without a colour of its own. */
+QSizeGrip {{ background: transparent; }}
 QStatusBar QLabel {{ padding: {s["2xs"]}px {s["md"]}px; font-size: {CAPTION_PX}px; }}
 
 QSplitter::handle {{ background: {k.border}; }}

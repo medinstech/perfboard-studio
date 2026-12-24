@@ -50,6 +50,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import icons, theme
+from .i18n import bare
 
 #: How far a floating bar keeps from the canvas's edges, in logical pixels.
 MARGIN = 12
@@ -58,8 +59,7 @@ MARGIN = 12
 
 def tool_name(action: QAction) -> str:
     """An action's name as a person reads it: no accelerator ampersand, no trailing dots."""
-    text = action.text().replace("&&", "\0")
-    return text.replace("&", "").replace("\0", "&").rstrip("…").rstrip(".")
+    return bare(action.text()).rstrip("…").rstrip(".")
 
 
 def tool_key(action: QAction) -> str:

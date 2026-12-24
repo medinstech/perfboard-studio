@@ -127,7 +127,7 @@ from perfboard_studio.wiringstats import plan_straighten_wires
 from . import hover, theme
 from .boardfeatures import FeatureEditor, FeaturesGroup
 from .engine_text import say
-from .i18n import counted, hole_grid, language, t
+from .i18n import bare, counted, hole_grid, language, t
 from .numberbox import NumberBox
 from .partfields import PinoutEditor, note_editor, pinout_for_retyped_value
 from .partnames import footprint_label
@@ -559,6 +559,7 @@ class _StepCard(QWidget):
         run_row.addWidget(self.autoplace_btn, 1)
         run_row.addWidget(self.autowire_btn, 1)
         controls_layout.addLayout(run_row)
+        self._run_row = run_row
 
         prefs_form = _form()
         self.style_combo = QComboBox()
@@ -680,6 +681,10 @@ class _StepCard(QWidget):
             self.autoplace_btn.setEnabled(prefs.can_autoplace)
             self.autowire_btn.setEnabled(prefs.can_autowire)
             self.autowire_btn.setText(t("Redo Wiring") if prefs.has_wiring else t("Auto-Wire"))
+            # Each as wide as its words ask, not half the row each: in Turkish the longer one
+            # lost the first letter of "Otomatik Kablola" beside room the other did not use.
+            for btn in (self.autoplace_btn, self.autowire_btn):
+                self._run_row.setStretchFactor(btn, btn.sizeHint().width())
         finally:
             self._loading_prefs = False
 
@@ -2387,7 +2392,7 @@ class _NetEditor(QWidget):
         self._class_buttons: dict[NetClass, QToolButton] = {}
         for value, description, label in NET_CLASSES:
             button = QToolButton()
-            button.setText(t(label).replace("&", ""))
+            button.setText(bare(t(label)))
             button.setToolTip(t(description))
             button.setCheckable(True)
             # One of a row of choices: the theme marks the chosen one (``segment``).
@@ -3093,7 +3098,7 @@ class _ConductorEditor(QWidget):
             self._form.setRowVisible(self._kind_row, bool(family))
             self.kind.clear()
             for each in family:
-                self.kind.addItem(self._kind_words[each].replace("&", ""), each)
+                self.kind.addItem(bare(self._kind_words[each]), each)
             self.kind.setCurrentIndex(max(0, self.kind.findData(kind)))
             if isinstance(conductor, WireConductor):
                 self._form.setRowVisible(self._colour_row, True)
@@ -3115,7 +3120,7 @@ class _ConductorEditor(QWidget):
             "lead-bend": t("Bent lead"),
             "strip": t("Copper strip"),
         }.get(kind, kind)
-        self.title.setText(theme.heading(words.replace("&", "")))
+        self.title.setText(theme.heading(bare(words)))
         board = document.board
         path = conductor.path
         self.ends.setText(

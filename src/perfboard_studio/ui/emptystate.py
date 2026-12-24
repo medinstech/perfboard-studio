@@ -184,7 +184,19 @@ class EmptyOverlay(QObject):
         """Whether the words are still on their way in."""
         return self._arrival is not None
 
+    def _side_room(self) -> int:
+        """What a tool rail laid over the covered view takes from its side, in pixels: the
+        words are centred between it and as much again opposite, or in a narrow window their
+        first letters were under it."""
+        view = self._cover.parentWidget()
+        rails = [bar for bar in getattr(view, "overlays", ()) if bar.height() > bar.width()]
+        return max((bar.width() + bar.x() for bar in rails if not bar.isHidden()), default=0)
+
     def _place(self) -> None:
+        side = max(theme.SPACE["xl"], self._side_room() + theme.SPACE["sm"])
+        layout = self.state.layout()
+        if layout is not None and layout.contentsMargins().left() != side:
+            layout.setContentsMargins(side, theme.SPACE["xl"], side, theme.SPACE["xl"])
         rise = round((1.0 - self._level) * RISE_PX)
         self.state.setGeometry(self._cover.rect().translated(0, rise))
 

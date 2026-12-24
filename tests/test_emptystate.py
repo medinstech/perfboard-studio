@@ -8,7 +8,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtWidgets import QApplication, QTreeWidget, QTreeWidgetItem
+from PySide6.QtWidgets import QApplication, QGraphicsView, QTreeWidget, QTreeWidgetItem, QWidget
 
 from perfboard_studio import persist
 from perfboard_studio.model import PerfDocument
@@ -45,6 +45,28 @@ def test_an_empty_list_says_so_and_stops_once_it_has_a_row() -> None:
     tree.clear()
     assert not overlay.state.isHidden()
     assert overlay.state.geometry() == tree.viewport().rect()
+
+
+def test_the_words_stand_clear_of_a_tool_rail_over_the_view() -> None:
+    """In a 1100 px window the sheet's first words began under the drawing tools."""
+    view = QGraphicsView()
+    view.resize(420, 400)
+    rail, bar = QWidget(view), QWidget(view)
+    rail.setGeometry(12, 12, 54, 280)
+    bar.setGeometry(120, 340, 280, 50)
+    view.overlays = (rail, bar)  # type: ignore[attr-defined]
+    view.show()
+    state = EmptyState("Draw your circuit here", "Add parts from the Library, then join " * 3)
+    overlay = EmptyOverlay(view.viewport(), state, lambda: True)
+    layout = state.layout()
+    assert layout is not None
+    layout.activate()
+    assert state.body.x() > rail.geometry().right()
+    assert layout.contentsMargins().left() == layout.contentsMargins().right(), "still centred"
+    rail.hide()
+    overlay.refresh()
+    assert layout.contentsMargins().left() < rail.width()
+    view.close()
 
 
 def test_a_panel_with_more_than_one_reason_to_be_empty_can_change_its_words() -> None:

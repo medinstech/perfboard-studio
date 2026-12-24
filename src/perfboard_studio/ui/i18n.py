@@ -33,6 +33,7 @@ strings that golden fixtures compare byte for byte.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 
 from ..phrasebook import fill
@@ -356,7 +357,7 @@ TURKISH: Mapping[str, str] = {
         "Satır veya sütun boyunca düz ya da en fazla tek bir 90° L-kıvrımı — asla çok kıvrımlı zikzak üretmez. Sert tek damarlı tel için idealdir."
     ),
     "Route wires square to the grid with two or more bends when needed to step around pads and components — best for flexible wire.": (
-        "Gerektiğinde pad'lerin ve parçaların etrafından dolanmak için ızgaraya dik iki veya daha fazla kıvrımla tel çeker — esnek kablo için en uygunu."
+        "Gerektiğinde pedlerin ve parçaların etrafından dolanmak için ızgaraya dik iki veya daha fazla kıvrımla tel çeker — esnek kablo için en uygunu."
     ),
     "Wire on Both &Faces": "İki Y&üzde Kablola",
     "Wire on Both Faces laid nothing on the component side, where no net came out "
@@ -2579,7 +2580,7 @@ TURKISH: Mapping[str, str] = {
     "1.57 mm for the leg): drill it. Match + and - to the marks on the holder before "
     "soldering, not to the order here.": (
         "Montaj bacağı pinlerin 7,1 mm yanında durur ve kendi deliğini ister; 2,54 mm'lik "
-        "ızgarada böyle bir delik yoktur (çizim pad için 2,4 mm, bacak için 1,57 mm verir): "
+        "ızgarada böyle bir delik yoktur (çizim ped için 2,4 mm, bacak için 1,57 mm verir): "
         "kendiniz delin. + ve - uçlarını buradaki sıraya göre değil, yuvanın üzerindeki "
         "işaretlere göre bağlayın."
     ),
@@ -3854,7 +3855,7 @@ TURKISH: Mapping[str, str] = {
     "64k divided by the limit in amps. The height of what is on the board is an estimate, "
     "and so is its colour; the pins, the rows and the board outline are measured.": (
         "1. pin IN2'dir; baskı, header altta olacak biçimde okunduğunda böyledir, kartın "
-        "kendi pad numaralaması ise GND'den başlayarak ters yöne gider. Motor header'a "
+        "kendi ped numaralaması ise GND'den başlayarak ters yöne gider. Motor header'a "
         "değil MOTOR vidalı klemensine bağlanır: OUT1 ve OUT2 header'a çıkarılmamıştır. "
         "Header'daki VM ve GND, POWER vidalı klemensiyle aynı netlerdir, 6,5 ile 45 V; "
         "kartı ikisinden biriyle besleyin ve dış besleme bağlıyken VM'yi bir "
@@ -6714,7 +6715,7 @@ TURKISH: Mapping[str, str] = {
     "Join net {old} into {new}": "{old} netini {new} netine kat",
     "{net}: only one pin, so it is drawn as a stub": "{net}: tek pini var, bu yüzden kısa bir uç olarak çizildi",
     "{net}: no pin of this net could be drawn": "{net}: bu netin hiçbir pini çizilemedi",
-    "{net}: {ref} pin {pin_no} is not on the sheet": "{net}: {ref} bileşeninin {pin_no} numaralı pini şemada yok",
+    "{net}: {ref} pin {pin_no} is not on the sheet": "{net}: {ref} parçasının {pin_no} numaralı pini şemada yok",
     "{ref}: wired by a net, but neither on the board nor in the design": "{ref}: bir nete bağlı, ama ne kartta ne tasarımda var",
     "{ref}: footprint '{footprint}' is not in the registry": "{ref}: '{footprint}' kılıfı kayıtlı değil",
     "{ref}: the netlist names pin(s) {numbers}, which {footprint} does not have": "{ref}: net listesi {numbers} pinlerini adlandırıyor, ama {footprint} kılıfında bunlar yok",
@@ -7341,9 +7342,9 @@ TURKISH: Mapping[str, str] = {
     "pin names updated": "pin adları güncellendi",
     "pin roles updated": "pin rolleri güncellendi",
     "symbol → {symbol}": "sembol → {symbol}",
-    "locked — unlock to change package": "kilitli — paketi değiştirmek için kilidi açın",
+    "locked — unlock to change package": "kilitli — kılıfı değiştirmek için kilidi açın",
     "Changing a placed part's package removes its lead bends; existing wires stay for DRC and LVS to check.": (
-        "Yerleştirilmiş bir parçanın paketini değiştirmek bacak bükümlerini kaldırır; "
+        "Yerleştirilmiş bir parçanın kılıfını değiştirmek bacak bükümlerini kaldırır; "
         "mevcut teller DRC ve LVS kontrolü için yerinde kalır."
     ),
     "Select All": "Tümünü Seç",
@@ -7555,7 +7556,7 @@ TURKISH: Mapping[str, str] = {
     "Conductor breakdown": "İletken dağılımı",
     "Count": "Adet",
     "Total Length (mm)": "Toplam Uzunluk (mm)",
-    "Net electrical estimate": "Ağ elektriksel tahmini",
+    "Net electrical estimate": "Netlerin elektriksel tahmini",
     "Current (A)": "Akım (A)",
     "R (mΩ)": "Direnç (mΩ)",
     "Drop (mV)": "Düşüm (mV)",
@@ -7578,13 +7579,13 @@ TURKISH: Mapping[str, str] = {
     "Net Spotli&ght": "Net &Odağı",
     "Dim every other net and part so the highlighted net stands out clearly.": "Vurgulanan netin öne çıkması için diğer tüm netleri ve parçaları soluklaştırır.",
     "X-Ray 3D Bodi&es": "&X-Ray 3D Gövdeler",
-    "Make 3D component bodies translucent to inspect pads, leads, and wires beneath them.": "Altındaki pad, bacak ve telleri görmek için 3D parça gövdelerini yarı saydam yapar.",
-    "Show &Height Limit Plane": "Kutu &Boşluk Düzlemini Göster",
+    "Make 3D component bodies translucent to inspect pads, leads, and wires beneath them.": "Altındaki ped, bacak ve telleri görmek için 3D parça gövdelerini yarı saydam yapar.",
+    "Show &Height Limit Plane": "Yükseklik Sınırı &Düzlemini Göster",
     "Draw a translucent ceiling plane in 3D when a height limit is set.": "Yükseklik sınırı tanımlıysa 3D görünümde yarı saydam bir tavan düzlemi çizer.",
     "Iso": "İzometrik",
     "Three-quarter isometric 3D view.": "Üç çeyrek izometrik 3D görünüm.",
-    "Straight overhead view of the component side.": "Bileşen yüzüne doğrudan üstten görünüm.",
-    "Straight underside view of the solder side.": "Lehim yüzüne doğrudan alttan görünüm.",
+    "Straight overhead view of the component side.": "Parça yüzüne tam üstten bakış.",
+    "Straight underside view of the solder side.": "Lehim yüzüne tam alttan bakış.",
     "Side": "Yan",
     "Low side view to inspect part heights and clearance.": "Parça yüksekliklerini ve boşluğu incelemek için alçak yan görünüm.",
     "Current zoom level. Click for presets or Fit.": "Geçerli yakınlaştırma düzeyi. Hazır oranlar veya Sığdır için tıklayın.",
@@ -7631,7 +7632,7 @@ TURKISH: Mapping[str, str] = {
     "Click to redo 1 step": "1 adım yinelemek için tıklayın",
     "Click to redo {count} steps": "{count} adım yinelemek için tıklayın",
     "{parts} parts · {nets} nets": "{parts} parça · {nets} net",
-    "Set a net's current (A) in Properties to see resistance, voltage drop, and minimum AWG estimates.": "Direnç, gerilim düşümü ve en küçük AWG tahminlerini görmek için Özellikler bölümünden bir ağın akım (A) değerini girin.",
+    "Set a net's current (A) in Properties to see resistance, voltage drop, and minimum AWG estimates.": "Direnç, gerilim düşümü ve en küçük AWG tahminlerini görmek için Özellikler bölümünden bir netin akım (A) değerini girin.",
     "Apply change to matching parts": "Değişikliği eşleşen parçalara uygula",
     "Assigned Package": "Atanan Kılıf",
     "Catalog": "Katalog",
@@ -7699,7 +7700,7 @@ TURKISH: Mapping[str, str] = {
     "MCU Pin": "MCU Pini",
     "Code": "Kod Pini",
     "Constant": "Sabit",
-    "Connected": "Bağlı Bileşen",
+    "Connected": "Bağlı Parça",
     "Pin Map": "Pin Haritası",
     "Smoke Test (.ino)": "Test Kodu (.ino)",
     "Copy": "Kopyala",
@@ -7957,4 +7958,21 @@ def t(text: str) -> str:
     return _ChineseTemplate(said) if catalogue is CHINESE and "{" in said else said
 
 
-__all__ = ["AVAILABLE", "CATALOGUES", "CHINESE", "TURKISH", "language", "set_language", "t"]
+#: The access key a Chinese label carries behind its words, "删除(&D)": none of its own
+#: characters is a key on the keyboard, so the letter is added rather than marked.
+_ADDED_KEY = re.compile(r"\s*\(&\w\)")
+
+
+def bare(label: str) -> str:
+    """A menu label as a person reads it, for a place its access key does not work in.
+
+    Taking the ampersand out is not enough in Chinese: it left the letter behind, and the
+    wiring styles read "均衡(B)" in a list no key reaches.
+    """
+    text = _ADDED_KEY.sub("", label).replace("&&", "\0")
+    return text.replace("&", "").replace("\0", "&")
+
+
+__all__ = [
+    "AVAILABLE", "CATALOGUES", "CHINESE", "TURKISH", "bare", "language", "set_language", "t",
+]

@@ -22,8 +22,8 @@ import re
 from collections.abc import Sequence
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
-from PySide6.QtGui import QMouseEvent, QResizeEvent
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QToolButton, QWidget
+from PySide6.QtGui import QMouseEvent, QMoveEvent, QResizeEvent
+from PySide6.QtWidgets import QDockWidget, QHBoxLayout, QLabel, QSizePolicy, QToolButton, QWidget
 
 from . import theme
 from .i18n import counted, t
@@ -413,6 +413,15 @@ class ProblemsBar(QWidget):
         self.facts.setText(FACT_GAP.join(chosen))
         cut = chosen != full
         self.facts.setToolTip("\n".join(_plain(said) for said in full) if cut else "")
+
+    def moveEvent(self, event: QMoveEvent) -> None:
+        """Over the card it opens. A dock lays its title bar at its own left edge whatever
+        its margins (``theme.card``), so the bar hung over the gutter on one side and
+        stopped as far short of the card's edge on the other."""
+        super().moveEvent(event)
+        dock = self.parentWidget()
+        if isinstance(dock, QDockWidget) and self.x() < (left := dock.contentsMargins().left()):
+            self.move(left, self.y())
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)

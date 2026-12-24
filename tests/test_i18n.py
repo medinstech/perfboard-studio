@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from perfboard_studio.ui.i18n import AVAILABLE, CATALOGUES, TURKISH, language, set_language, t
+from perfboard_studio.ui.i18n import AVAILABLE, CATALOGUES, TURKISH, bare, language, set_language, t
 
 UI_DIR = Path(__file__).resolve().parents[1] / "src" / "perfboard_studio" / "ui"
 
@@ -676,6 +676,37 @@ def test_nothing_stored_and_nothing_set_asks_the_system(stored_language, monkeyp
 # ---------------------------------------------------------------------------
 # What is deliberately not translated
 # ---------------------------------------------------------------------------
+
+
+def test_a_label_out_of_its_menu_drops_its_access_key_whole() -> None:
+    """Chinese adds the key's letter behind the words, and taking out only the ampersand
+    left it there: the wiring styles read "均衡(B)" in a list no key reaches."""
+    assert bare("&Balanced") == "Balanced"
+    assert bare("Kes && Yap&ıştır") == "Kes & Yapıştır"
+    assert bare("删除(&D)") == "删除"
+    assert bare("导出(&E)…") == "导出…"
+    assert bare("Fit (100%)") == "Fit (100%)", "brackets of the words' own stay"
+    keyed = [label for label in CATALOGUES["zh"].values() if re.search(r"\(&\w\)", label)]
+    assert keyed
+    assert not [label for label in keyed if re.search(r"\(\w\)", bare(label))]
+
+
+def test_a_thing_has_one_name_in_turkish() -> None:
+    """A net is "net", a pad "ped", a part "parça" and a package "kılıf" everywhere. The
+    design summary called a net "ağ" and a part "bileşen", and three hints a pad "pad"."""
+    other_names = (
+        ("net", r"\bağ(?:ı|ın|lar\w*)?\b"),
+        ("pad", r"\bpad(?:'\w+|ler\w*)?\b"),
+        ("", r"\bbileşen"),
+        ("package", r"\bpaket(?!le)"),
+    )
+    found = [
+        (english, turkish)
+        for english, turkish in TURKISH.items()
+        for thing, name in other_names
+        if re.search(rf"\b{thing}", english, re.IGNORECASE) and re.search(name, turkish, re.IGNORECASE)
+    ]
+    assert not found, found
 
 
 def test_hole_addresses_and_rule_ids_are_not_translated() -> None:

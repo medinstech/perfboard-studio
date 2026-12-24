@@ -12,15 +12,26 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from itertools import pairwise
 from pathlib import Path
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QAction, QColor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QFrame, QLabel, QMenu, QPushButton, QWidgetAction
+from PySide6.QtWidgets import (
+    QApplication,
+    QFrame,
+    QLabel,
+    QMenu,
+    QPushButton,
+    QTabBar,
+    QWidgetAction,
+)
 
 from perfboard_studio import persist
 from perfboard_studio.ui import settings as settings_module
+from perfboard_studio.ui import theme
+from perfboard_studio.ui.i18n import language, set_language
 from perfboard_studio.ui.settings import (
     Category,
     Choice,
@@ -249,6 +260,75 @@ def test_a_choice_picks_through_the_action_its_menu_item_is() -> None:
         assert style.currentData() == "balanced"
     finally:
         _discard(window)
+
+
+def test_the_categories_stand_clear_of_one_another() -> None:
+    """The list was laid out before the theme's padding reached it: rows a third too close,
+    and the picked one's box over the words of the rows beside it."""
+    window = _window()
+    try:
+        nav = window.on_settings("shown").nav
+        _app().processEvents()
+        boxes = [nav.visualItemRect(nav.item(row)) for row in range(nav.count())]
+        assert len(boxes) > 2
+        for upper, lower in pairwise(boxes):
+            assert lower.top() > upper.bottom(), boxes
+    finally:
+        _discard(window)
+
+
+def test_the_panels_tabs_and_the_problems_bar_stand_over_their_cards() -> None:
+    """A dock lays its title bar and its tabs at its own left edge whatever its margins, so
+    both began over the gutter, 8 px left of the panel they belong to."""
+    window = _window()
+    try:
+        window.resize(1366, 768)
+        window.show()
+        for _ in range(3):
+            _app().processEvents()
+        origin = QPoint(0, 0)
+        gutter = window.dock_drc.contentsMargins().left()
+        assert gutter > 0
+        bar = window.problems_bar
+        assert bar.mapTo(window, origin).x() == window.dock_drc.x() + gutter
+        assert bar.width() == window.dock_drc.width() - 2 * gutter
+        tabs = next(
+            bar for bar in window.findChildren(QTabBar)
+            if bar.parent() is window and bar.isVisible() and bar.currentIndex() == 0
+        )
+        picture = window.grab().toImage()
+        middle = tabs.y() + tabs.height() // 2
+        ratio = picture.devicePixelRatio()
+        beside, on = (
+            picture.pixelColor(round((tabs.x() + x) * ratio), round(middle * ratio)).name()
+            for x in (gutter // 2, gutter + 4)
+        )
+        assert beside == QColor(theme.ACTIVE.bg_app).name(), "the gutter shows beside the tab"
+        assert on == QColor(theme.ACTIVE.bg_raised).name(), "and the chosen tab begins after it"
+    finally:
+        _discard(window)
+
+
+def test_the_two_run_buttons_share_their_row_by_their_words() -> None:
+    """Half the row each cut the first letter off "Otomatik Kablola" while the button beside
+    it had room to spare."""
+    before = language()
+    set_language("tr")
+    window = _window()
+    try:
+        window.resize(1366, 768)
+        window.show()
+        for _ in range(3):
+            _app().processEvents()
+        wire = next(b for b in window.findChildren(QPushButton) if b.text() == "Yeniden Kablola")
+        row = wire.parentWidget()
+        assert row is not None
+        place = next(b for b in row.findChildren(QPushButton) if b.text() == "Otomatik Diz")
+        asked = place.sizeHint().width() / wire.sizeHint().width()
+        assert abs(place.width() / wire.width() - asked) < 0.05, (place.width(), wire.width())
+    finally:
+        _discard(window)
+        set_language(before)
 
 
 def test_the_search_shows_rows_from_every_category_and_gives_the_page_back() -> None:
