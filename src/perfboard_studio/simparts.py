@@ -1826,20 +1826,28 @@ def _servo(part: PartView) -> PartModel | Unmodelled:
     )
 
 
+_MOTOR_NAMES = re.compile(
+    r"MOTOR(130)?\d?|(MABUCHI|TAMIYA)?FA130\w*"
+    r"|((BRUSHED|DC|GEAR(ED)?|HOBBY|N20|TOY|TT)+MOTOR|MOTOR(DC|N20|TT))\d?(\d+(\.\d+)?V)?"
+)
+_SERVO_NAMES = re.compile(r"((TOWERPRO|HOBBY|MICRO|MINI)?(SERVO|SG90|MG9\d{1,2}))+[RS]?\d?")
+
+
 def plugged_in(part: PartView) -> PartModel | Unmodelled | None:
     """What is on the end of a plug or of loose wires, where the part's value names it and
-    nothing else; None for any other. "MOTOR 12V" on a terminal is a motor's supply, and a
-    plug whose value only mentions one is left a plug."""
+    nothing else; None for any other. "MOTOR 12V" on a terminal is a motor's supply and stays
+    a plug, and a value that only mentions a motor is one nobody has told us enough about."""
     if len(part.pins) == 2 and (
         part.symbol == "motor"
-        or (part.symbol is None and re.fullmatch(
-            r"(DC|GEAR|TOY)*MOTOR(130)?\d?|(MABUCHI|TAMIYA)?FA130\w*", part.text))
+        or (part.symbol is None and _MOTOR_NAMES.fullmatch(part.text))
     ):
         return _motor(part)
-    if part.symbol is None and len(part.pins) == 3 and re.fullmatch(
-        r"(HOBBY|MICRO)?SERVO\d?|SG90\w?|MG9\d\w?", part.text
-    ):
+    if part.symbol is None and len(part.pins) == 3 and _SERVO_NAMES.fullmatch(part.text):
         return _servo(part)
+    load = re.search(r"MOTOR|SERVO|PUMP", part.text)
+    feeds = re.search(r"PWR|POWER|SUPPLY|PSU|BAT|\d+V", part.text)
+    if part.symbol is None and load and not feeds:
+        return Unmodelled("plugged-in")
     return None
 
 

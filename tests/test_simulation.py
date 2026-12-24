@@ -882,6 +882,11 @@ def test_a_motor_can_be_driven_with_pwm(switch: str, diode: bool, hz: float) -> 
      ("FA-130RA", "wire-2", "motor"), ("MOTOR 12V", "hdr-1x2", None),
      ("MOTOR PWR", "wire-2", None), ("SERVO", "hdr-1x3", "servo"),
      ("SG90", "hdr-1x3", "servo"), ("SERVO SUPPLY", "hdr-1x3", None),
+     ("DC motor 6V", "wire-2", "motor"), ("TT motor", "wire-2", "motor"),
+     ("N20 motor", "wire-2", "motor"), ("MG996R", "hdr-1x3", "servo"),
+     ("SG90 servo", "hdr-1x3", "servo"), ("Tower Pro SG90", "hdr-1x3", "servo"),
+     ("Pump", "wire-2", "left out"), ("Motor of the lid", "wire-2", "left out"),
+     ("Motor driver", "hdr-1x4", "left out"),
      ("MOTOR R", R, "resistor"), ("100uF MOTOR", CAN, "capacitor")],
 )
 def test_only_a_plug_that_is_named_a_motor_is_one(
@@ -892,7 +897,11 @@ def test_only_a_plug_that_is_named_a_motor_is_one(
     named = dict(zip(pins, ("PWM", "+", "-"), strict=True)) if len(pins) == 3 else {}
     plug = replace(part("X1", value, package), pin_names=tuple(named.items()))
     doc = circuit([stock("J1", "power-header-2", "5V"), plug], P5V="J1.1 X1.2", GND="J1.2 X1.1")
-    model = Simulation(doc, LOOKUP).models.get("X1")
+    simulation = Simulation(doc, LOOKUP)
+    model = simulation.models.get("X1")
+    if kind == "left out":
+        assert model is None and [s.ref for s in simulation.skipped] == ["X1"]
+        return
     # A resistor of "MOTOR R" ohms has no model at all.
     assert (model.kind if model else None) == (None if kind == "resistor" else kind)
 
