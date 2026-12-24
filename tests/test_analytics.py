@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+import pytest
+
+from perfboard_studio import persist
 from perfboard_studio.analytics import analytics_to_markdown, analyze_board
 from perfboard_studio.command import CommandBus, CommandContext
 from perfboard_studio.commands import (
@@ -17,6 +22,7 @@ from perfboard_studio.commands import (
 )
 from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.model import DocumentMeta, HoleCoord, NetNode
+from perfboard_studio.system import board_document, board_ids
 
 LOOKUP = footprint_lookup()
 
@@ -86,3 +92,17 @@ def test_analyze_board_utilization_conductors_and_electrical() -> None:
     assert "# Test — Design Summary" in md
     assert "VCC" in md
     assert "Health Score" in md
+
+
+@pytest.mark.parametrize("which", [0, 1])
+def test_one_board_of_two_is_not_marked_down_for_the_parts_on_the_other(which: int) -> None:
+    path = Path(__file__).parents[1] / "examples" / "relay-and-supply.perf"
+    system = persist.parse_document_or_throw(path.read_text(encoding="utf-8"))
+    board = board_document(system, board_ids(system)[which])
+
+    seen = analyze_board(board, LOOKUP, system=system)
+    assert (seen.erc_errors, seen.erc_warnings) == (0, 0)
+    assert (seen.lvs_opens, seen.lvs_shorts) == (0, 0)
+    assert seen.health_score >= 85
+    # What the board's own view answers, which is why the system is asked.
+    assert analyze_board(board, LOOKUP).erc_warnings > 0

@@ -67,6 +67,7 @@ class AnalyticsPanel(QWidget):
         self._analytics: BoardAnalytics | None = None
         self._board_name = ""
         self._document: PerfDocument | None = None
+        self._system: PerfDocument | None = None
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 10, 0, 4)
@@ -239,12 +240,14 @@ class AnalyticsPanel(QWidget):
 
     def refresh_theme(self) -> None:
         if self._document is not None:
-            self.refresh(self._document)
+            self.refresh(self._document, self._system)
 
-    def refresh(self, doc: PerfDocument) -> None:
+    def refresh(self, doc: PerfDocument, system: PerfDocument | None = None) -> None:
+        """``doc`` is the board in front; ``system`` the whole document it is a board of."""
         self._document = doc
+        self._system = system
         self._board_name = doc.meta.name or "Board"
-        analytics = analyze_board(doc, self._lookup)
+        analytics = analyze_board(doc, self._lookup, system=system)
         self._analytics = analytics
 
         score = analytics.health_score

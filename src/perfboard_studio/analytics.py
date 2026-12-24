@@ -118,8 +118,16 @@ def _health_score(
     return max(0, min(100, score))
 
 
-def analyze_board(doc: PerfDocument, lookup: FootprintLookup) -> BoardAnalytics:
-    """Compute a complete design-health, utilization, and electrical report for ``doc``."""
+def analyze_board(
+    doc: PerfDocument, lookup: FootprintLookup, *, system: PerfDocument | None = None
+) -> BoardAnalytics:
+    """Compute a complete design-health, utilization, and electrical report for ``doc``.
+
+    ``system`` is the whole document when ``doc`` is one board of several. The circuit is the
+    system's, as it is in the window's own checks: asked of one board's view, ERC called every
+    part on the other board undefined, and a finished board scored 28 out of 100.
+    """
+    circuit = doc if system is None else system
     board = doc.board
     size = board_size_mm(board)
     total_holes = board.cols * board.rows
@@ -189,11 +197,11 @@ def analyze_board(doc: PerfDocument, lookup: FootprintLookup) -> BoardAnalytics:
     drc_errors = sum(1 for v in drc_findings if v.severity == "error")
     drc_warnings = sum(1 for v in drc_findings if v.severity == "warning")
 
-    lvs_result = run_lvs(doc, lookup)
+    lvs_result = run_lvs(circuit, lookup)
     lvs_opens = lvs_result.summary.opens
     lvs_shorts = lvs_result.summary.shorts
 
-    erc_findings = run_erc(doc, lookup)
+    erc_findings = run_erc(circuit, lookup)
     erc_errors = sum(1 for f in erc_findings if f.severity == "error")
     erc_warnings = sum(1 for f in erc_findings if f.severity == "warning")
 

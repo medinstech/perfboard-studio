@@ -285,8 +285,9 @@ class BomSummaryDialog(QDialog):
         table.verticalHeader().setDefaultSectionSize(32)
         table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 
-    def refresh(self, doc: PerfDocument) -> None:
-        """Rebuild both tables from ``doc`` while preserving active tab and search text."""
+    def refresh(self, doc: PerfDocument, system: PerfDocument | None = None) -> None:
+        """Rebuild both tables from ``doc`` while preserving active tab and search text.
+        ``system`` is the whole document when ``doc`` is one board of several."""
         self._document = doc
         lang = guide_language(language())
         guide = build_guide(doc, self._lookup, GuideOptions(language=lang))
@@ -360,7 +361,7 @@ class BomSummaryDialog(QDialog):
         self.btn_export_wires.setEnabled(bool(rows))
         self.btn_straighten_all.setEnabled(bent_count > 0)
         self._update_straighten_selected_button()
-        self.analytics_panel.refresh(doc)
+        self.analytics_panel.refresh(doc, system)
 
     def open_tab(self, index: int) -> None:
         if 0 <= index < self.tabs.count():
