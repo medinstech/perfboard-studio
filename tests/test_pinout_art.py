@@ -267,3 +267,34 @@ def test_a_parts_row_and_properties_find_the_card_of_a_placed_part(
     finally:
         window._saved_document = window.bus.system_document
         window.close()
+
+
+def test_the_art_on_a_card_is_the_part_as_the_board_shows_it() -> None:
+    """QSvgGenerator writes neither a clip nor a gradient pen: a chip's notch stood out of it
+    as a black disc, and a module had a solid black frame."""
+    from PySide6.QtCore import QRectF
+    from PySide6.QtGui import QColor, QImage, QPainter
+    from PySide6.QtSvg import QSvgRenderer
+
+    def drawn(part_id: str) -> tuple[QImage, tuple[float, float, float, float]]:
+        card = _card(part_id)
+        art = part_art_svg(card, LOOKUP)
+        assert art is not None
+        x0, x1, y0, y1 = card.frame
+        image = QImage(round((x1 - x0) * 20), round((y1 - y0) * 20), QImage.Format.Format_RGB32)
+        image.fill(QColor("#ffffff"))
+        painter = QPainter(image)
+        QSvgRenderer(art.encode("utf-8")).render(painter, QRectF(image.rect()))
+        painter.end()
+        return image, card.frame
+
+    chip, _ = drawn("ne555")
+    middle = chip.width() // 2
+    column = [chip.pixelColor(middle, y).lightness() < 90 for y in range(chip.height())]
+    beside = [chip.pixelColor(middle + 60, y).lightness() < 90 for y in range(chip.height())]
+    assert abs(column.index(True) - beside.index(True)) <= 2, "the notch is inside its chip"
+
+    module, _ = drawn("arduino-nano")
+    row = [module.pixelColor(x, module.height() // 2) for x in range(12)]
+    blue = [c for c in row if c.blue() > c.red() + 40]
+    assert len(blue) >= 6, [c.name() for c in row]

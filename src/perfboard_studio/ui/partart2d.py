@@ -23,6 +23,7 @@ from PySide6.QtGui import (
     QBrush,
     QColor,
     QLinearGradient,
+    QPaintEngine,
     QPainter,
     QPainterPath,
     QPen,
@@ -72,6 +73,13 @@ _POT_KNURL_TEETH = 24
 
 _ContactShadow = Callable[[QPainter, QPainterPath], None]
 _ScreenOffset = Callable[[QPainter, float, float], QPointF]
+
+
+def writes_svg(painter: QPainter) -> bool:
+    """Whether what is painted goes into an SVG document (a pinout card), whose writer
+    knows neither a clip nor a pen with a gradient."""
+    engine = painter.paintEngine()
+    return engine is not None and engine.type() == QPaintEngine.Type.SVG
 
 
 def _body_rect(placement: BodyPlacement) -> QRectF:
@@ -853,7 +861,13 @@ def _paint_dip(
             )
         painter.setBrush(QColor("#111318"))
         painter.setPen(QPen(QColor(215, 224, 236, 130), 0.09))
-        painter.drawEllipse(nc, notch_r, notch_r)
+        if writes_svg(painter):
+            # QSvgGenerator writes no clip, and the notch stood out of its chip as a disc.
+            whole = QPainterPath()
+            whole.addEllipse(nc, notch_r, notch_r)
+            painter.drawPath(whole.intersected(outer))
+        else:
+            painter.drawEllipse(nc, notch_r, notch_r)
         painter.restore()
 
         # Crisp recessed circular pin-1 dot beside pin 1.

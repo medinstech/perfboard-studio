@@ -275,7 +275,7 @@ from .moduleart import (
 )
 from .moduleart import outline as art_outline
 from .offboard import OffBoardItem, things_for
-from .partart2d import BESPOKE_ARCHETYPES, paint_bespoke_2d
+from .partart2d import BESPOKE_ARCHETYPES, paint_bespoke_2d, writes_svg
 from .partnames import footprint_label
 from .scenetext import (
     draw_flag_label,
@@ -5813,6 +5813,17 @@ def _paint_edge_light(
     # of a pen twice as wide, without a clip path per part per frame.
     inner = rect.adjusted(width / 2, width / 2, -width / 2, -width / 2)
     painter.save()
+    if writes_svg(painter):
+        # The band filled, not drawn with a pen: QSvgGenerator writes a gradient pen as
+        # solid black, which put a black frame round every module on its pinout card.
+        band = QPainterPath()
+        band.addRoundedRect(rect, radius, radius)
+        hole = QPainterPath()
+        corner = max(radius - width, 0.0)
+        hole.addRoundedRect(rect.adjusted(width, width, -width, -width), corner, corner)
+        painter.fillPath(band.subtracted(hole), QBrush(gradient))
+        painter.restore()
+        return
     pen = QPen(QBrush(gradient), width)
     pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
     painter.setPen(pen)
