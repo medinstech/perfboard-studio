@@ -58,6 +58,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QStyle,
+    QStyleOptionComboBox,
     QStyleOptionToolButton,
     QStylePainter,
     QToolButton,
@@ -457,6 +458,33 @@ def _narrow(combo: QComboBox) -> None:
     combo.setMinimumContentsLength(8)
 
 
+class _Combo(QComboBox):
+    """A combo that ends in an ellipsis where its choice is wider than it is: under a style
+    sheet Qt cuts it mid word, and "Izgara boyunca" read "Izgara boy"."""
+
+    def shown(self) -> str:
+        """The choice as there is room for it."""
+        option = QStyleOptionComboBox()
+        self.initStyleOption(option)
+        room = self.style().subControlRect(
+            QStyle.ComplexControl.CC_ComboBox, option,
+            QStyle.SubControl.SC_ComboBoxEditField, self,
+        ).width()
+        # The style keeps a few pixels of the field to itself.
+        return self.fontMetrics().elidedText(
+            self.currentText(), Qt.TextElideMode.ElideRight, room - 6
+        )
+
+    def paintEvent(self, _event: QPaintEvent) -> None:
+        painter = QStylePainter(self)
+        option = QStyleOptionComboBox()
+        self.initStyleOption(option)
+        option.currentText = self.shown()
+        painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, option)
+        painter.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, option)
+        painter.end()
+
+
 def _action_button(action: QAction, short: str = "") -> QToolButton:
     """A button for one of the window's actions. ``short`` is what the button says where the
     menu's words are too long for the panel; the menu, the tooltip and the key keep theirs."""
@@ -658,21 +686,21 @@ class _StepCard(QWidget):
         controls_layout.addWidget(self._run_row)
 
         prefs_form = _form()
-        self.style_combo = QComboBox()
+        self.style_combo = _Combo()
         _narrow(self.style_combo)
         self.style_combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.style_combo.setToolTip(t("Which kind of connection Auto-wire prefers first."))
         self.style_combo.currentIndexChanged.connect(self._on_style_changed)
         prefs_form.addRow(t("Style"), self.style_combo)
 
-        self.crossing_combo = QComboBox()
+        self.crossing_combo = _Combo()
         _narrow(self.crossing_combo)
         self.crossing_combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.crossing_combo.setToolTip(t("What a solder trace does when it must cross another net."))
         self.crossing_combo.currentIndexChanged.connect(self._on_crossing_changed)
         prefs_form.addRow(t("Crossings"), self.crossing_combo)
 
-        self.wire_shape_combo = QComboBox()
+        self.wire_shape_combo = _Combo()
         _narrow(self.wire_shape_combo)
         self.wire_shape_combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.wire_shape_combo.setToolTip(
@@ -3070,7 +3098,7 @@ class _ConductorEditor(QWidget):
         form = _form()
         # A combo, not a row of buttons: "Jumper Over the Parts" beside two more wire kinds
         # was wider than the panel.
-        self.kind = QComboBox()
+        self.kind = _Combo()
         self.kind.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.kind.setMinimumContentsLength(8)
         self._kind_words = {

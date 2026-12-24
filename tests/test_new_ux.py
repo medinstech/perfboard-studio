@@ -621,3 +621,19 @@ def test_a_banners_picture_is_as_tall_as_its_card() -> None:
     app.processEvents()
     assert picture.height() == card.height()
     card.close()
+
+
+def test_a_choice_too_long_for_its_combo_ends_in_an_ellipsis() -> None:
+    from perfboard_studio.ui.inspector import _Combo, _narrow
+
+    _app()
+    combo = _Combo()
+    _narrow(combo)
+    combo.addItem("Along the grid, wherever there is room")
+    height = combo.sizeHint().height()
+    asked = combo.fontMetrics().horizontalAdvance(combo.currentText())
+    combo.resize(asked + 120, height)
+    assert combo.shown() == combo.currentText()
+    combo.resize(asked // 2, height)
+    assert combo.shown() != combo.currentText() and combo.shown().endswith("\N{HORIZONTAL ELLIPSIS}")
+    assert not combo.grab().isNull()
