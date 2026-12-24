@@ -3010,6 +3010,14 @@ making the `qt_qmainwindow_extended_splitter` handle widgets it makes for a hair
 is why `test_no_dock_separator_is_left_lying_over_the_problems_list` now asserts there are
 no such widgets rather than that both kinds exist.
 
+**A window made bigger gives the room to the views** (`ui/main.py`, `_SideWidths`). Qt
+shares a window's growth between its docks in proportion, so a window maximised from 1100 px
+to 1920 gave the parts list most of the new width and the board very little. The side
+panels' widths are noted while the window is not being resized, and on a resize
+`resizeDocks` is given **the whole row**, side panels and views: giving it the side panels
+alone did nothing. The layout is applied in the same turn. `tests/test_side_widths.py`
+pins it.
+
 ## The MCP server is behaviour in one file, protocol in the other
 
 `mcp/session.py` holds every tool's actual behaviour; `mcp/server.py` only binds names,
@@ -4776,6 +4784,18 @@ quality, radio, a switching converter or timing in nanoseconds.
 **The engine says codes.** `simulation.MESSAGES`, `simparts.STATES` and `DRIVE_KINDS` are
 English templates or ids, `ui/simpanel.py` says each in the window's language, and
 `tests/test_simpanel.py` fails on one without a sentence or with its fields lost.
+
+**The current in the copper is worked out beside the run, not in it** (`simflow.py`). The
+solver takes a net's copper for one node, so it knows what goes in at every pin and nothing
+of how it gets from one to the next. `simflow` takes the copper apart again, every hop of a
+solder trace, every wire, every stretch of strip between two used holes, as a small resistor
+each, and sends what the pins draw through them. On a tree the split is forced. Round a loop
+the current divides by resistances taken from each piece's length and kind, not measured
+from the conductor, so **the share inside a loop is approximate while the totals are exact**.
+`tests/test_simflow.py` checks Kirchhoff's law at the pads of the examples. Nothing is
+computed while `Simulation.watch_currents` is off. The panel keeps the board as two
+pictures, under the copper and over it, and draws only the live copper and the lamps each
+frame.
 
 ## A program runs beside the circuit, and each waits for the other
 
