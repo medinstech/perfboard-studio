@@ -660,6 +660,9 @@ class Simulation:
         self._lit: dict[tuple[str, str], float] = {}
         #: (time, every node's voltage), oldest first.
         self.trace: deque[tuple[float, tuple[float, ...]]] = deque()
+        #: Where ``trace`` left samples out for being closer than a pixel: the time of the
+        #: sample that stands for them, and each node's lowest and highest among them.
+        self.folds: deque[tuple[float, tuple[float, ...], tuple[float, ...]]] = deque()
 
     @property
     def time(self) -> float:
@@ -701,19 +704,30 @@ class Simulation:
             # Steps bunch up at an edge; two samples closer than a pixel are one. The last
             # one always stands, so an edge keeps both its ends.
             if len(trace) >= 2 and solver.t - trace[-2][0] < gap:
-                trace.pop()
+                self._fold(*trace.pop())
             trace.append((solver.t, tuple(v)))
             done += 1
             if keep_going is not None and done % 8 == 0 and not keep_going():
                 break
         while self.trace and self.trace[0][0] < solver.t - self.window * 1.05:
             self.trace.popleft()
+        while self.folds and self.trace and self.folds[0][0] < self.trace[0][0]:
+            self.folds.popleft()
         covered = solver.t - started
         if covered > 0:
             self._lit = {
                 (ref, which): charge[k] / covered for k, (ref, which, _) in enumerate(lamps)
             }
         return solver.t >= until
+
+    def _fold(self, was: float, v: tuple[float, ...]) -> None:
+        """Take a sample out of the trace and keep how far it reached, under the time of the
+        one that takes its place."""
+        low = high = v
+        if self.folds and self.folds[-1][0] == was:
+            _, lower, higher = self.folds.pop()
+            low, high = tuple(map(min, lower, v)), tuple(map(max, higher, v))
+        self.folds.append((self._solver.t, low, high))
 
     def _average(self, v: Sequence[float], h: float) -> None:
         """Keep each part's heat averaged over a tenth of the window, and look at its limits:
@@ -781,21 +795,41 @@ class Simulation:
         """How much time the run is looked at over: the longest step, how far back ``trace``
         goes and how long an average is taken over all follow it. The run goes on."""
         self.window = seconds
-        self._solver.max_step = seconds / 500
+        self._pace()
         self._solver.restart()
+
+    def _pace(self) -> None:
+        """The longest step: fine enough for the picture, and for the fastest sine put in. A
+        sine has no edge to land on, so nothing else would stop a step jumping whole cycles
+        and showing a slow wave that is not there."""
+        sines = [
+            drive.hz for pin_id, drive in self._drives.items()
+            if drive.kind == "sine" and pin_id in self._drive_sources
+        ]
+        self._solver.max_step = min([self.window / 500, *(1 / (20 * hz) for hz in sines)])
 
     def frequency(self, node: int) -> float | None:
         """How often a node goes up and down, over the trace: hertz, or None for one that
-        does not repeat. A swing under half a volt is not called a signal."""
+        does not repeat, or repeats too fast for the time shown -- counting the samples that
+        are left would then name a slower wave than the real one. A swing under half a volt
+        is not called a signal."""
         trace = self.trace
         if len(trace) < 3:
             return None
-        low = min(v[node] for _, v in trace)
-        high = max(v[node] for _, v in trace)
+        folds = {t: (lower[node], higher[node]) for t, lower, higher in self.folds}
+        low = min([v[node] for _, v in trace] + [least for least, _ in folds.values()])
+        high = max([v[node] for _, v in trace] + [most for _, most in folds.values()])
         if high - low < 0.5:
             return None
         # Up is past two thirds and down is under one, so a ripple on the way is not a cycle.
         up, down = low + (high - low) * 2 / 3, low + (high - low) / 3
+        for (_, a), (t, b) in pairwise(trace):
+            if t in folds:
+                # A cycle hidden between two samples: down and back up, or up and back down.
+                least, most = folds[t]
+                ends = a[node], b[node]
+                if (least < down and min(ends) > up) or (most > up and max(ends) < down):
+                    return None
         rises: list[float] = []
         armed = False
         for t, v in trace:
@@ -817,13 +851,13 @@ class Simulation:
         rather than a scope's. False for one that never rests, an oscillator, and one the
         solver cannot settle; the run is then where it was."""
         solver = self._solver
-        kept = list(solver.v)
+        put_back = solver.kept()
         try:
             rests = solver.operating_point()
         except (SolverError, OverflowError, ZeroDivisionError):
             rests = False
         if not rests:
-            solver.v = kept
+            put_back()
         return rests
 
     # -- reading -----------------------------------------------------------
@@ -897,19 +931,19 @@ class Simulation:
             )
         else:
             source.set_wave(drive.volts if drive.kind in ("high", "pullup") else 0.0)
+        self._pace()
         self._solver.restart()
 
     def _next_edge(self, t: float) -> float | None:
-        """When a driven pin next jumps, or, on a sine, how far it may be stepped over."""
+        """When a driven pin next jumps."""
         soonest: float | None = None
         for pin_id, drive in self._drives.items():
             if pin_id not in self._drive_sources:
                 continue
-            if drive.kind == "square":
-                half = 0.5 / drive.hz
-                at = (math.floor(t / half + 1e-9) + 1) * half
-            else:
+            if drive.kind != "square":
                 continue
+            half = 0.5 / drive.hz
+            at = (math.floor(t / half + 1e-9) + 1) * half
             soonest = at if soonest is None else min(soonest, at)
         return soonest
 

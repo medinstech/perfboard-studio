@@ -765,6 +765,25 @@ class Solver:
 
     # -- time --------------------------------------------------------------
 
+    def kept(self) -> Callable[[], None]:
+        """Remember all of where the run is, and give back what puts it there again: the
+        voltages alone are not it, since a capacitor's charge and a chip's state are kept
+        in the elements."""
+        v, steps, following = list(self.v), list(self._steps), self._next
+        pending = list(self._pending)
+        stores = [(s, s.x, list(s.history), s.c0, s.past) for s in self._storage]
+        chips = [(chip, chip.state) for chip in self._discrete]
+
+        def put_back() -> None:
+            self.v, self._steps, self._next, self._pending = v, steps, following, pending
+            for storage, x, history, c0, past in stores:
+                storage.x, storage.history, storage.c0, storage.past = x, history, c0, past
+            for chip, state in chips:
+                chip.state = state
+                chip.accepted(v)
+
+        return put_back
+
     def restart(self) -> None:
         """Something jumped -- a switch was thrown -- so the past says nothing about the
         next step. What is stored stays: that is the whole of what a capacitor does."""

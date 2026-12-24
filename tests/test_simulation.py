@@ -100,7 +100,7 @@ def codes(simulation: Simulation) -> set[str]:
     ("text", "ohms"),
     [("330", 330), ("330R", 330), ("4k7", 4700), ("4.7k", 4700), ("10 kΩ", 1e4), ("1M", 1e6),
      ("4R7", 4.7), ("10k 1%", 1e4), ("2,2k", 2200), ("0R", 0), ("10K", 1e4), ("1MEG", 1e6),
-     ("220 ohm", 220),
+     ("220 ohm", 220), ("100 5%", 100), ("47 1W", 47),
      ("", None), ("3296W", None), ("100nF", None), ("R1", None), ("LDR", None), ("1N4148", None)],
 )
 def test_a_resistors_value_is_read_or_refused(text: str, ohms: float | None) -> None:
@@ -672,6 +672,97 @@ def test_every_message_takes_the_numbers_its_finding_carries() -> None:
         finding = SimFinding(code, "R1", "3", numbers)
         assert "{" not in finding.message
         assert set(message_fields(finding)) >= fields
+
+
+@pytest.mark.parametrize(
+    ("value", "volts"),
+    [("TIP120", 60), ("TIP122", 100), ("TIP127", 100), ("TIP31C", 100), ("TIP31", 40),
+     ("BC546B", 65), ("BC547B", 45), ("BC548C", 30), ("BC557", 45), ("PN2222A", 40),
+     ("2N3904", 40), ("BC337-40", 45), ("BC550C", 45)],
+)
+def test_a_transistor_is_held_to_its_own_types_voltage(value: str, volts: float) -> None:
+    """The family's figure was used for every member, so a TIP122 was called a 60 V part."""
+    from perfboard_studio.simparts import _BJTS, _row
+
+    row = _row(_BJTS, value.replace("-", ""))
+    assert row is not None and row[4] == volts
+
+
+@pytest.mark.parametrize(
+    ("value", "watts"),
+    [("4.7k 1/4W", 0.25), ("100 1/2W", 0.5), ("1k 1/8 W", 0.125), ("10k 2W", 2.0),
+     ("10k 0,5W", 0.5), ("10k", 0.25)],
+)
+def test_a_resistor_is_held_to_the_power_written_on_it(value: str, watts: float) -> None:
+    """A quarter of a watt was read as the 4 W its last figure says, and never warned."""
+    doc = circuit([stock("J1", "power-header-2", "5V"), part("R1", value, R)],
+                  P5V="J1.1 R1.1", GND="R1.2 J1.2")
+    assert Simulation(doc, LOOKUP).models["R1"].max_watts == pytest.approx(watts)
+
+
+def test_a_small_m_on_a_resistor_is_the_mega_its_bands_say() -> None:
+    from perfboard_studio.ui.bodies import parse_resistance
+
+    for text in ("4m7", "1m", "4M7", "1M", "10k", "4k7", "330R", "4R7", "220"):
+        assert quantity(text, "ohms") == pytest.approx(parse_resistance(text)), text
+    assert quantity("10mΩ", "ohms") == pytest.approx(0.01)
+
+
+def test_asking_an_oscillator_to_settle_leaves_it_where_it_was() -> None:
+    """Only the voltages were put back: the capacitor lost its charge and the chip its state."""
+    asked, left = (run(astable("10k", "100k", "1uF"), 0.5) for _ in range(2))
+    assert not asked.settle()
+    assert list(asked.volts) == list(left.volts)
+    for simulation in (asked, left):
+        simulation.advance(1.0)
+    assert asked.time == left.time
+    assert list(asked.volts) == list(left.volts)
+
+
+def sine_circuit() -> Simulation:
+    doc = circuit([stock("J1", "power-header-2", "5V"), part("J2", "IN", "hdr-1x2"),
+                   part("R1", "10k", R), part("R2", "10k", R)],
+                  P5V="J1.1", GND="J1.2 R2.2", IN="J2.1 R1.1", OUT="R1.2 R2.1")
+    return Simulation(doc, LOOKUP, window=1.0)
+
+
+def test_a_sine_is_never_shown_as_a_slower_one() -> None:
+    """Nothing but a sine's own pace stops a step jumping over whole cycles of it: 997 Hz over
+    ten seconds read as 2.94 Hz."""
+    simulation = sine_circuit()
+    out = simulation.node_named("OUT")
+    assert out is not None
+    simulation.set_drive("J2.1", Drive("sine", 2.0, hz=50.0))
+    simulation.advance(1.0)
+    assert simulation.frequency(out.index) == pytest.approx(50.0, rel=0.01)
+    assert max(v[out.index] for _, v in simulation.trace) == pytest.approx(1.0, rel=0.03)
+    # Past what a second's worth of trace can hold, it says nothing rather than a wrong thing.
+    simulation.set_drive("J2.1", Drive("sine", 2.0, hz=4997.0))
+    simulation.advance(1.4)
+    assert simulation.frequency(out.index) is None
+    reach = max(high[out.index] for t, _, high in simulation.folds if t > 1.1)
+    assert reach == pytest.approx(1.0, rel=0.03)
+    simulation.set_window(0.01)
+    simulation.advance(1.42)
+    assert simulation.frequency(out.index) == pytest.approx(4997.0, rel=0.01)
+
+
+def test_a_square_wave_too_fast_for_the_trace_has_no_frequency() -> None:
+    simulation = sine_circuit()
+    out = simulation.node_named("OUT")
+    assert out is not None
+    simulation.set_drive("J2.1", Drive("square", 2.0, hz=5003.0))
+    simulation.advance(0.3)
+    assert simulation.frequency(out.index) is None
+
+
+def test_a_mosfets_gate_and_legs_are_its_own() -> None:
+    from perfboard_studio.simparts import _MOSFETS, _gate_limit, _row
+
+    assert [_gate_limit(t) for t in ("IRLZ44N", "IRL540N", "IRL540", "IRFZ44N", "2N7000")] == [
+        16.0, 16.0, 10.0, 20.0, 20.0]
+    legs = [row[-1] for t in ("2N7000", "2N7002") if (row := _row(_MOSFETS, t))]
+    assert legs == ["SGD", "GSD"]
 
 
 def test_no_archetype_is_forgotten() -> None:

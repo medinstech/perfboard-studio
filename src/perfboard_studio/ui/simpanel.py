@@ -363,6 +363,11 @@ class Scope(QWidget):
         painter.setPen(QPen(QColor(k.accent), 1.6))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawPolyline(QPolygonF(points))
+        # What went by between two samples, so that a wave too fast to draw is a band.
+        for at, lower, higher in self.simulation.folds:
+            if higher[lane.node] - lower[lane.node] > (high - low) * 0.02:
+                x = max(box.left(), across(at))
+                painter.drawLine(QPointF(x, up(lower[lane.node])), QPointF(x, up(higher[lane.node])))
 
         shown = looked[1][lane.node] if looked is not None else (values[-1] if values else 0.0)
         said = f"{lane.name}{' ?' if lane.uncertain else ''}   {amount(shown, 'V')}"

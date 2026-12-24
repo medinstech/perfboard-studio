@@ -153,7 +153,7 @@ class Unmodelled:
 # ---------------------------------------------------------------------------
 
 _NUMBER = re.compile(
-    r"^(?P<num>\d+(?:[.,]\d+)?|[.,]\d+)\s*(?P<prefix>MEG|[PNUΜMKG]|R)?(?P<tail>\d+)?"
+    r"^(?P<num>\d+(?:[.,]\d+)?|[.,]\d+)(?:\s*(?P<prefix>MEG|[PNUΜMKG]|R)(?P<tail>\d+)?)?"
     r"\s*(?P<unit>F|H|Ω|OHMS?|R)?(?![A-Z0-9])",
     re.IGNORECASE,
 )
@@ -168,6 +168,10 @@ def quantity(text: str, what: Quantity) -> float | None:
     None means None: nothing is assumed for a value nobody can read, and a bare number is
     ohms on a resistor and unreadable on a capacitor, except a ceramic's printed three-digit
     code ("104"), which is picofarads and a power of ten.
+
+    On a resistor a small "m" is MEGA, as ``ui/bodies.parse_resistance`` reads it for the
+    colour bands: "4m7" is how half the netlists spell 4M7, and nobody fits a milliohm by
+    writing one. Only "10mΩ", its unit spelt out, is milli.
     """
     text = text.strip().replace("µ", "u").replace("μ", "u")
     if what == "farads" and re.fullmatch(r"[1-9]\d[0-7]", text):
@@ -178,10 +182,10 @@ def quantity(text: str, what: Quantity) -> float | None:
     prefix = match["prefix"] or ""
     unit = (match["unit"] or "").upper()
     tail = match["tail"]
-    if tail and not prefix:
-        return None
-    if prefix.upper() == "MEG" or (prefix == "m" and what == "ohms" and unit != ""):
-        factor = 1e6 if prefix.upper() == "MEG" else 1e-3
+    if prefix.upper() == "MEG":
+        factor = 1e6
+    elif prefix == "m" and what == "ohms":
+        factor = 1e-3 if unit else 1e6
     else:
         # A capital M is mega; on a capacitor or a coil it can only be a careless milli.
         key = prefix if prefix in ("m", "M") else prefix.lower()
@@ -275,14 +279,23 @@ def _across(a: int, b: int, element: Element, state: str = "") -> Callable[[Volt
 RESISTOR_WATTS = 0.25
 
 
+def _stated_watts(value: str) -> float | None:
+    """The power a value spells: "0.5W", "2 W", and "1/4W", which is a quarter and not four."""
+    match = re.search(r"(?:(\d+)\s*/\s*(\d+)|(\d+(?:[.,]\d+)?))\s*W\b", value.upper())
+    if match is None:
+        return None
+    if match[1]:
+        return int(match[1]) / int(match[2]) if int(match[2]) else None
+    return float(match[3].replace(",", "."))
+
+
 def _resistor(part: PartView) -> PartModel | Unmodelled:
     ohms = quantity(part.value, "ohms")
     if ohms is None:
         return Unmodelled("no-value")
     a, b = (part.nodes[p] for p in part.pins)
     element = Resistor(a, b, ohms)
-    stated = re.search(r"(\d+(?:[.,]\d+)?)\s*W\b", part.value.upper())
-    watts = float(stated[1].replace(",", ".")) if stated else RESISTOR_WATTS
+    watts = _stated_watts(part.value) or RESISTOR_WATTS
     return PartModel("resistor", [element], _across(a, b, element), max_watts=watts)
 
 
@@ -490,21 +503,47 @@ def _led_group(part: PartView) -> PartModel | Unmodelled:
 #: Type -> (1 NPN / -1 PNP, gain, Darlington, collector current limit, collector-emitter
 #: voltage limit, watts with no heatsink, which pin is which on the package it comes in).
 _BJTS: tuple[tuple[str, tuple[int, float, bool, float, float, float, str]], ...] = (
-    (r"BC54[6-9]", (1, 290, False, 0.1, 45, 0.5, "CBE")),
-    (r"BC55[6-9]", (-1, 290, False, 0.1, 45, 0.5, "CBE")),
-    (r"BC33[78]", (1, 250, False, 0.8, 45, 0.625, "CBE")),
-    (r"BC32[78]", (-1, 250, False, 0.8, 45, 0.625, "CBE")),
-    (r"(PN|2N|P2N|MPS)2222", (1, 200, False, 0.6, 40, 0.625, "EBC")),
-    (r"(PN|2N)2907", (-1, 200, False, 0.6, 60, 0.4, "EBC")),
+    (r"BC546", (1, 290, False, 0.1, 65, 0.5, "CBE")),
+    (r"BC54[89]", (1, 290, False, 0.1, 30, 0.5, "CBE")),
+    (r"BC5(47|50)", (1, 290, False, 0.1, 45, 0.5, "CBE")),
+    (r"BC556", (-1, 290, False, 0.1, 65, 0.5, "CBE")),
+    (r"BC55[89]", (-1, 290, False, 0.1, 30, 0.5, "CBE")),
+    (r"BC5(57|60)", (-1, 290, False, 0.1, 45, 0.5, "CBE")),
+    (r"BC337", (1, 250, False, 0.8, 45, 0.625, "CBE")),
+    (r"BC338", (1, 250, False, 0.8, 25, 0.625, "CBE")),
+    (r"BC327", (-1, 250, False, 0.8, 45, 0.625, "CBE")),
+    (r"BC328", (-1, 250, False, 0.8, 25, 0.625, "CBE")),
+    (r"P2N2222A?", (1, 200, False, 0.6, 40, 0.625, "CBE")),
+    (r"(PN|2N|MPS)2222A", (1, 200, False, 0.6, 40, 0.625, "EBC")),
+    (r"(PN|2N|MPS)2222", (1, 200, False, 0.6, 30, 0.625, "EBC")),
+    (r"(PN|2N)2907A", (-1, 200, False, 0.6, 60, 0.4, "EBC")),
+    (r"(PN|2N)2907", (-1, 200, False, 0.6, 40, 0.4, "EBC")),
     (r"(2N|MPS)3904", (1, 200, False, 0.2, 40, 0.625, "EBC")),
     (r"(2N|MPS)3906", (-1, 200, False, 0.2, 40, 0.625, "EBC")),
-    (r"2N508[89]", (1, 400, False, 0.05, 30, 0.625, "EBC")),
-    (r"TIP12[0-2]", (1, 1000, True, 5.0, 60, 2.0, "BCE")),
-    (r"TIP12[5-7]", (-1, 1000, True, 5.0, 60, 2.0, "BCE")),
-    (r"TIP31", (1, 50, False, 3.0, 60, 2.0, "BCE")),
-    (r"TIP32", (-1, 50, False, 3.0, 60, 2.0, "BCE")),
-    (r"TIP41", (1, 50, False, 6.0, 60, 2.0, "BCE")),
-    (r"TIP42", (-1, 50, False, 6.0, 60, 2.0, "BCE")),
+    (r"2N5088", (1, 400, False, 0.05, 30, 0.625, "EBC")),
+    (r"2N5089", (1, 400, False, 0.05, 25, 0.625, "EBC")),
+    (r"TIP120", (1, 1000, True, 5.0, 60, 2.0, "BCE")),
+    (r"TIP121", (1, 1000, True, 5.0, 80, 2.0, "BCE")),
+    (r"TIP122", (1, 1000, True, 5.0, 100, 2.0, "BCE")),
+    (r"TIP125", (-1, 1000, True, 5.0, 60, 2.0, "BCE")),
+    (r"TIP126", (-1, 1000, True, 5.0, 80, 2.0, "BCE")),
+    (r"TIP127", (-1, 1000, True, 5.0, 100, 2.0, "BCE")),
+    (r"TIP31C", (1, 50, False, 3.0, 100, 2.0, "BCE")),
+    (r"TIP31B", (1, 50, False, 3.0, 80, 2.0, "BCE")),
+    (r"TIP31A", (1, 50, False, 3.0, 60, 2.0, "BCE")),
+    (r"TIP31", (1, 50, False, 3.0, 40, 2.0, "BCE")),
+    (r"TIP32C", (-1, 50, False, 3.0, 100, 2.0, "BCE")),
+    (r"TIP32B", (-1, 50, False, 3.0, 80, 2.0, "BCE")),
+    (r"TIP32A", (-1, 50, False, 3.0, 60, 2.0, "BCE")),
+    (r"TIP32", (-1, 50, False, 3.0, 40, 2.0, "BCE")),
+    (r"TIP41C", (1, 50, False, 6.0, 100, 2.0, "BCE")),
+    (r"TIP41B", (1, 50, False, 6.0, 80, 2.0, "BCE")),
+    (r"TIP41A", (1, 50, False, 6.0, 60, 2.0, "BCE")),
+    (r"TIP41", (1, 50, False, 6.0, 40, 2.0, "BCE")),
+    (r"TIP42C", (-1, 50, False, 6.0, 100, 2.0, "BCE")),
+    (r"TIP42B", (-1, 50, False, 6.0, 80, 2.0, "BCE")),
+    (r"TIP42A", (-1, 50, False, 6.0, 60, 2.0, "BCE")),
+    (r"TIP42", (-1, 50, False, 6.0, 40, 2.0, "BCE")),
 )
 
 
@@ -571,11 +610,13 @@ def _bjt(part: PartView) -> PartModel | Unmodelled:
 #: Type -> (1 N / -1 P, threshold, on-resistance and the gate voltage it is given at, current
 #: limit, voltage limit, watts with no heatsink, legs).
 _MOSFETS: tuple[tuple[str, tuple[int, float, float, float, float, float, float, str]], ...] = (
-    (r"2N700[02]", (1, 2.1, 1.8, 10, 0.2, 60, 0.4, "SGD")),
+    (r"2N7000", (1, 2.1, 1.8, 10, 0.2, 60, 0.4, "SGD")),
+    (r"2N7002", (1, 2.1, 1.8, 10, 0.115, 60, 0.2, "GSD")),
     (r"BS170", (1, 2.1, 1.8, 10, 0.5, 60, 0.83, "DGS")),
     (r"IRLZ44", (1, 1.6, 0.025, 5, 47, 55, 2.0, "GDS")),
     (r"IRLZ34", (1, 1.6, 0.046, 5, 30, 55, 2.0, "GDS")),
-    (r"IRL540", (1, 1.6, 0.053, 5, 28, 100, 2.0, "GDS")),
+    (r"IRL540N", (1, 1.6, 0.053, 5, 36, 100, 2.0, "GDS")),
+    (r"IRL540", (1, 1.6, 0.077, 5, 28, 100, 2.0, "GDS")),
     (r"IRFZ44", (1, 3.0, 0.0175, 10, 49, 55, 2.0, "GDS")),
     (r"IRF540", (1, 3.0, 0.044, 10, 33, 100, 2.0, "GDS")),
     (r"IRF520", (1, 3.0, 0.2, 10, 9.7, 100, 2.0, "GDS")),
@@ -585,6 +626,14 @@ _MOSFETS: tuple[tuple[str, tuple[int, float, float, float, float, float, float, 
     (r"IRF4905", (-1, 3.0, 0.02, 10, 74, 55, 2.0, "GDS")),
     (r"IRF9Z34", (-1, 3.0, 0.1, 10, 19, 55, 2.0, "GDS")),
 )
+
+
+def _gate_limit(text: str) -> float:
+    """What the gate stands: 20 V for most, less for the logic-level ones made to turn on at
+    5 V. The International Rectifier "N" types say 16 V, the older ones without it 10 V."""
+    if re.match(r"IRL(Z\d\d|\d+)", text):
+        return 16.0 if re.match(r"IRL(Z\d\d|\d+)N", text) else 10.0
+    return 20.0
 
 
 def _mosfet(part: PartView) -> PartModel | Unmodelled:
@@ -601,6 +650,7 @@ def _mosfet(part: PartView) -> PartModel | Unmodelled:
     if found is None:
         return Unmodelled("pins-unnamed")
     d, g, s = found
+    gate_limit = _gate_limit(part.text)
     channel = Mosfet(d, g, s, sign=sign, threshold=threshold, k=1 / (ohms * (at - threshold)))
     ends = (s, d) if sign > 0 else (d, s)
     body = Diode(*ends, 1e-11, 1.2 * VT, volts * 1.1)
@@ -623,8 +673,8 @@ def _mosfet(part: PartView) -> PartModel | Unmodelled:
         amps = abs(drain(v))
         if amps > limit:
             yield "over-current", {"amps": amps, "limit": limit}
-        if abs(v[g] - v[s]) > 20:
-            yield "gate-overvoltage", {"volts": abs(v[g] - v[s]), "limit": 20}
+        if abs(v[g] - v[s]) > gate_limit:
+            yield "gate-overvoltage", {"volts": abs(v[g] - v[s]), "limit": gate_limit}
         if body.currents(v)[0] < -1e-3:
             yield "breakdown", {"volts": abs(v[d] - v[s]), "limit": volts}
 
@@ -672,7 +722,9 @@ def _regulator_type(text: str, package: str) -> _Regulator | None:
         return _Regulator(volts, 1.1, 0.8, 0.005, "COI", 15)
     if match := re.match(r"MCP1700(?:33|3302|3\.3)", text):
         return _Regulator(3.3, 0.18, 0.25, 2e-6, "CIO", 6)
-    if match := re.match(r"(?:MCP1702|HT73|HT75)(33|50)", text):
+    if match := re.match(r"HT75(33|50)", text):
+        return _Regulator(int(match[1]) / 10, 0.2, 0.1, 3e-6, "CIO", 24)
+    if match := re.match(r"(?:MCP1702|HT73)(33|50)", text):
         return _Regulator(int(match[1]) / 10, 0.2, 0.25, 4e-6, "CIO", 12)
     return None
 
@@ -951,7 +1003,8 @@ def _timer(part: PartView) -> PartModel | Unmodelled:
     cmos = re.search(r"(TLC|LMC|ICM|TS|C?7)(7?555)", part.text) is not None
     chip = Timer555(nodes, cmos=cmos)
     gnd, out, vcc = nodes[0], nodes[2], nodes[7]
-    limit = 18.0
+    # What the datasheets recommend, not the 18 V both are destroyed past.
+    limit = 15.0 if cmos else 16.0
 
     def read(v: Volts) -> Reading:
         alive, high = chip.state
