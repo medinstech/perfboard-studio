@@ -20,6 +20,17 @@ closed without a bump.
 
 ## [Unreleased]
 
+**Also new since 0.31.0:** 0.32.0 went to PyPI only, with no installers, so this is the first release with installers
+to carry its changes. In short (the full list is under 0.32.0 below):
+
+- **Firmware Pin Map and starter code** from the netlist (`pins.h`, an Arduino `.ino` smoke
+  test, MicroPython `pins.py`).
+- **Split 2D + 3D** view (`Ctrl+Shift+3`), a live preview and presets in *Custom Part*, and
+  clearer guides while drawing wire by hand.
+- **New 2D part artwork, library icons and 3D materials and lighting**, and a refreshed Home,
+  schematic and Build Guide.
+- **Saving keeps the previous file** if it fails part-way (a crash or a full disk).
+
 ### Added
 
 - **Simulate the board before you solder it** (*Circuit ▸ Simulate…*, `F9`). Runs the board as
@@ -66,19 +77,6 @@ closed without a bump.
   conductor with no holes is refused on opening rather than failing in the build guide.
 - **A narrow Build Guide panel keeps room for the step's picture.** Its buttons stood one
   under another; they now share lines.
-
-### Also new since 0.31.0
-
-0.32.0 went to PyPI only, with no installers, so this is the first release with installers
-to carry its changes. In short (the full list is under 0.32.0 below):
-
-- **Firmware Pin Map and starter code** from the netlist (`pins.h`, an Arduino `.ino` smoke
-  test, MicroPython `pins.py`).
-- **Split 2D + 3D** view (`Ctrl+Shift+3`), a live preview and presets in *Custom Part*, and
-  clearer guides while drawing wire by hand.
-- **New 2D part artwork, library icons and 3D materials and lighting**, and a refreshed Home,
-  schematic and Build Guide.
-- **Saving keeps the previous file** if it fails part-way (a crash or a full disk).
 
 ## [0.32.0] - 2026-12-24
 
