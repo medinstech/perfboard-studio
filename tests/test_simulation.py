@@ -701,7 +701,7 @@ def test_a_resistor_is_held_to_the_power_written_on_it(value: str, watts: float)
 
 
 def test_a_small_m_on_a_resistor_is_the_mega_its_bands_say() -> None:
-    from perfboard_studio.ui.bodies import parse_resistance
+    from perfboard_studio.resistorcode import parse_resistance
 
     for text in ("4m7", "1m", "4M7", "1M", "10k", "4k7", "330R", "4R7", "220"):
         assert quantity(text, "ohms") == pytest.approx(parse_resistance(text)), text

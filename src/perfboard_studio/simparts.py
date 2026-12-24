@@ -169,7 +169,7 @@ def quantity(text: str, what: Quantity) -> float | None:
     ohms on a resistor and unreadable on a capacitor, except a ceramic's printed three-digit
     code ("104"), which is picofarads and a power of ten.
 
-    On a resistor a small "m" is MEGA, as ``ui/bodies.parse_resistance`` reads it for the
+    On a resistor a small "m" is MEGA, as ``resistorcode.parse_resistance`` reads it for the
     colour bands: "4m7" is how half the netlists spell 4M7, and nobody fits a milliohm by
     writing one. Only "10mΩ", its unit spelt out, is milli.
     """
