@@ -980,6 +980,19 @@ def test_html_carries_every_step_and_check_as_a_tickable_item() -> None:
     assert "localStorage" in html
 
 
+def test_a_printed_guide_has_boxes_to_tick_and_no_heading_left_alone() -> None:
+    """The sheet beside the iron: its boxes were hidden on paper, a phase's heading could be
+    the last line of a page, and every picture stood under its words with half the page bare."""
+    html = guide_to_html(build_guide(routed_ne555(), REGISTRY))
+    paper = html[html.index("@media print") : html.index("/* Wire templates.")]
+    hidden = next(line for line in paper.splitlines() if "display: none" in line)
+    assert ".progress" in hidden
+    assert "checkbox" not in hidden
+    assert 'input[type=checkbox]:checked::after { content: "\\2713"' in paper
+    assert "h2, h3, h2 + p { break-after: avoid; }" in paper
+    assert ".body > .shot { position: absolute; top: 0; right: 0;" in paper
+
+
 def test_html_escapes_document_content() -> None:
     doc = make_doc(
         components=(component("<script>x</script>", "r-axial-4", hole(2, 2)),),

@@ -425,12 +425,25 @@ button { font: inherit; color: var(--text); background: var(--panel-2);
     --text: #000; --dim: #444; --accent: #10305c; --ok: #14562f;
     --warn: #6b4300; --error: #8c1616; --trace: #6b4b00;
   }
-  .progress, .toolbar, .empty-filter, input[type=checkbox] { display: none; }
+  .progress, .toolbar, .empty-filter { display: none; }
+  /* A box to tick with a pen; one ticked on screen prints its tick. */
+  input[type=checkbox] { appearance: none; -webkit-appearance: none; width: .95rem;
+    height: .95rem; border: 1.5px solid #444; border-radius: 3px; }
+  input[type=checkbox]:checked::after { content: "\\2713"; display: block; text-align: center;
+    font-weight: 700; line-height: .85rem; }
   .layout { display: block; }
   .sidebar { position: static; max-height: none; overflow: visible; }
   body { background: #fff; color: #000; }
-  .step, .check { break-inside: avoid; }
+  .step, .check, p { break-inside: avoid; }
+  h2, h3, h2 + p { break-after: avoid; }
+  .phase { margin-top: 1.1rem; }
   .shot { break-inside: avoid; max-width: 20rem; }
+  /* The picture beside the words, where there is half a page of paper going spare: a nine
+     part board printed on 22 pages with it under them. */
+  @supports selector(:has(a)) {
+    .body:has(> .shot) { position: relative; padding-right: 15rem; min-height: 9.6rem; }
+    .body > .shot { position: absolute; top: 0; right: 0; width: 14.2rem; margin: 0; }
+  }
   /* A step's enlarged template is for the screen; paper gets the 1:1 pages at the end. */
   .tpl-preview { display: none; }
   .templates { break-before: page; }
