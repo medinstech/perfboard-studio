@@ -3040,6 +3040,86 @@ class _StepLabel(updater.ElidingLabel):
         return QSize(self.LEAST, super().minimumSizeHint().height())
 
 
+class _SideWidths(QObject):
+    """Keeps the side panels as wide as they were when the WINDOW is resized, so that the
+    views take the room it gained and give up the room it lost.
+
+    Qt shares a window's growth between its docks in proportion: a window opened at 1100 px
+    and maximised at 1920 gave the parts list 624 of the new 820 pixels, and the board, which
+    is what somebody maximises a window for, 117.
+
+    A width is noted when a panel is resized and the window was not, which is a separator
+    dragged or a layout applied. By the time a resize event reaches the window its layout has
+    already shared the room out, so the width to keep cannot be asked for then.
+    """
+
+    #: What a view is left with on a window too narrow for the panels at their widths.
+    VIEW_LEAST = 320
+
+    def __init__(
+        self, window: QMainWindow, docks: Sequence[QDockWidget], views: Sequence[QDockWidget]
+    ) -> None:
+        super().__init__(window)
+        self._window = window
+        self._views = tuple(views)
+        self._widths: dict[QDockWidget, int] = {}
+        self._docks = tuple(docks)
+        #: The window's width as the panels were last laid out on it; None before the first.
+        self._at: int | None = None
+        for dock in docks:
+            dock.installEventFilter(self)
+
+    def start(self) -> None:
+        """Begin, on a window that has been laid out."""
+        self._at = self._window.width()
+        for dock in self._docks:
+            self._note(dock)
+
+    def _shown(self, dock: QDockWidget) -> bool:
+        """In the window and in front of its tab group: one behind keeps a stale width."""
+        return not dock.isFloating() and not dock.visibleRegion().isEmpty()
+
+    def _note(self, dock: QDockWidget) -> None:
+        if self._shown(dock):
+            for other in self._window.tabifiedDockWidgets(dock):
+                self._widths.pop(other, None)
+            self._widths[dock] = dock.width()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if (
+            event.type() == QEvent.Type.Resize
+            and isinstance(watched, QDockWidget)
+            and self._at == self._window.width()
+        ):
+            self._note(watched)
+        return False
+
+    def window_resized(self) -> None:
+        if self._at is None or self._at == self._window.width():
+            return
+        held = {dock: wide for dock, wide in self._widths.items() if self._shown(dock)}
+        # One view to a column: two of them, one over the other, are as wide as each other.
+        views = {
+            dock.x(): dock for dock in self._views if self._shown(dock)
+            and not any(
+                dock.x() < side.x() + side.width() and side.x() < dock.x() + dock.width()
+                for side in held
+            )
+        }
+        if held and views:
+            # ``resizeDocks`` moves only the docks it is given, so it is given the whole row.
+            room = sum(dock.width() for dock in (*held, *views.values())) - sum(held.values())
+            shown = sum(dock.width() for dock in views.values())
+            row = dict(held)
+            for dock in views.values():
+                row[dock] = max(self.VIEW_LEAST, room * dock.width() // max(1, shown))
+            self._window.resizeDocks(list(row), list(row.values()), Qt.Orientation.Horizontal)
+            layout = self._window.layout()
+            if layout is not None:
+                layout.activate()
+        self._at = self._window.width()
+
+
 def _word_beside(button: QToolButton, on: bool) -> None:
     """``button`` as its picture and its word, or as its picture alone."""
     button.setToolButtonStyle(
@@ -3670,6 +3750,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self._arrange_docks()
         # Every panel a card on the gutter (theme.card). Not the update strip: it is a bar
         # across the top of the window, not a panel.
+        self._side_widths = _SideWidths(
+            self, (*self._side_docks(), self.dock_properties), self._view_docks()
+        )
         for dock in (*self._view_docks(), *self._side_docks(), self.dock_drc, self.dock_properties):
             theme.card(dock)
         for dock in self._view_docks():
@@ -4866,6 +4949,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)
+        self._side_widths.window_resized()
         if self.moved_card is not None and self.moved_card.isVisible():
             self._place_moved_card()
 
@@ -5358,6 +5442,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if self._sized_layout:
             return
         self._sized_layout = True
+        QTimer.singleShot(0, lambda: QTimer.singleShot(0, self._side_widths.start))
         if not self._restored_layout:
             if self.home_is_showing():
                 self._sizes_after_home = True

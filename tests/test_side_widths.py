@@ -1,0 +1,118 @@
+"""A resized window: the side panels keep their widths and the views take the room.
+
+Qt shares a window's growth between its docks in proportion, so a window opened small and
+maximised gave most of the new room to the parts list.
+"""
+
+from __future__ import annotations
+
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pathlib
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QWidget
+
+from perfboard_studio.persist import parse_document_or_throw
+from perfboard_studio.ui.main import MainWindow
+
+EXAMPLE = pathlib.Path(__file__).resolve().parent.parent / "examples" / "nano-relay.perf"
+
+
+def settle() -> None:
+    for _ in range(30):
+        QApplication.processEvents()
+
+
+@pytest.fixture
+def window(monkeypatch):
+    if QApplication.instance() is None:
+        QApplication(["perfboard-studio-tests"])
+    monkeypatch.setattr(MainWindow, "_create_3d_widget", lambda self: QWidget())
+    made = MainWindow(parse_document_or_throw(EXAMPLE.read_text(encoding="utf-8")))
+    made.resize(1200, 750)
+    made.show()
+    settle()
+    yield made
+    made.close()
+    made.deleteLater()
+
+
+def widths(window: MainWindow) -> tuple[int, int, int]:
+    return (
+        window.dock_library.width(), window.dock_board.width(), window.dock_properties.width()
+    )
+
+
+def test_the_board_takes_the_room_a_window_gains(window) -> None:
+    left, board, right = widths(window)
+    window.resize(1920, 1000)
+    # In the same turn, or the panels jump under a window being dragged.
+    assert widths(window) == (left, board + 720, right)
+    settle()
+    assert widths(window) == (left, board + 720, right)
+    window.resize(1200, 750)
+    settle()
+    assert widths(window) == (left, board, right)
+
+
+def test_a_panel_squeezed_by_a_narrow_window_comes_back(window) -> None:
+    was = widths(window)
+    window.resize(820, 700)
+    settle()
+    assert widths(window) != was and window.dock_board.width() > 200
+    window.resize(1200, 750)
+    settle()
+    assert widths(window) == was
+
+
+def test_a_width_somebody_dragged_is_the_one_kept(window) -> None:
+    left, board, right = widths(window)
+    window.resizeDocks(
+        [window.dock_library, window.dock_board, window.dock_properties],
+        [left + 60, board - 60, right], Qt.Orientation.Horizontal,
+    )
+    settle()
+    dragged = widths(window)
+    assert dragged[0] == left + 60
+    window.resize(1700, 900)
+    settle()
+    assert widths(window) == (left + 60, dragged[1] + 500, right)
+
+
+def test_two_views_side_by_side_share_it(window) -> None:
+    window.resize(1500, 900)
+    window.act_split_2d_3d.trigger()
+    settle()
+    left, board, right = widths(window)
+    other = window.dock_3d.width()
+    window.resize(1900, 900)
+    settle()
+    assert (window.dock_library.width(), window.dock_properties.width()) == (left, right)
+    assert window.dock_board.width() + window.dock_3d.width() == board + other + 400
+    assert abs(window.dock_board.width() - window.dock_3d.width() - (board - other)) < 60
+
+
+def test_the_tab_behind_does_not_speak_for_its_group(window) -> None:
+    """The panel behind a tab keeps the width it last had in front."""
+    window.dock_nets.raise_()
+    settle()
+    left = window.dock_nets.width()
+    window.resize(1800, 900)
+    window.dock_library.raise_()
+    settle()
+    window.resize(1500, 900)
+    settle()
+    assert window.dock_library.width() == left
+
+
+def test_the_parts_list_alone_with_no_view_beside_it_is_left_to_qt(window) -> None:
+    for dock in window._view_docks():
+        dock.close()
+    settle()
+    window.resize(1700, 900)
+    settle()
+    assert window.dock_library.width() > 0
