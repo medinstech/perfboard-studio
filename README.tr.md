@@ -275,6 +275,8 @@ pinlerini elle ayarlarsınız. Modeli olmayan parça — kristal, motor, sensör
 gibi — nedeniyle listelenir ve dokunduğu netler "?" gösterir. SPICE netlist dışa aktarımı
 (`.cir`) ayrıdır, bu simülatörle bağı yoktur.
 
+![555 ve CD4017'li LED kalp simülasyonda: kartta bir LED yanıyor, osiloskopta üç çıkış](./docs/images/simulation.png)
+
 ## Rehberin bir sırası var, ve onu izleyebilirsiniz
 
 ![NE555 kartı kendini kuruyor: önce parçalar, sonra kart çevriliyor ve bakır işleniyor](./docs/images/assembly.gif)
