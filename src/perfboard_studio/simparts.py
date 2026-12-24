@@ -431,6 +431,9 @@ _LED_VOLTS: dict[LedColour, float] = {
 }
 LED_FULL_AMPS = 0.02
 LED_MAX_AMPS = 0.03
+#: Backwards by this much and never lit, an LED is most likely in the wrong way round. Over
+#: what a second one across it the other way would leave on it, which is a circuit people draw.
+LED_IN_BACKWARDS = 2.5
 
 
 def _led_junction(anode: int, cathode: int, colour: LedColour | None) -> Diode:
@@ -453,12 +456,19 @@ def _led(part: PartView) -> PartModel | Unmodelled:
         amps = junction.currents(v)[0]
         return Reading(v[anode] - v[cathode], amps, "lit" if amps > 2e-4 else "dark")
 
+    lit = False
+
     def alarms(v: Volts, watts: float) -> Iterator[Alarm]:
+        nonlocal lit
+        lit = lit or junction.currents(v)[0] > 2e-4
         if watts > at_limit * 1.08:
             yield "led-over-current", {"amps": max(junction.currents(v)[0], watts / 2.2),
                                        "limit": LED_MAX_AMPS}
-        if v[cathode] - v[anode] > 5.0:
-            yield "led-reversed", {"volts": v[cathode] - v[anode]}
+        back = v[cathode] - v[anode]
+        if back > 5.05:
+            yield "led-reversed", {"volts": back}
+        elif back > LED_IN_BACKWARDS and not lit:
+            yield "led-backwards", {"volts": back}
 
     return PartModel(
         "led", [junction], read, notes=[] if colour else ["led-colour"], alarms=alarms,

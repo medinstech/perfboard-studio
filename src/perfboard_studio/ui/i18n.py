@@ -7753,6 +7753,7 @@ TURKISH: Mapping[str, str] = {
     "taken as a plain resistance": "düz bir direnç sayıldı",
     "never blows in the simulation": "simülasyonda hiç atmaz",
     "{ref} carries {amps:.0f} mA; an LED is made for {limit:.0f} mA at most": "{ref} üzerinden {amps:.0f} mA geçiyor; bir LED en çok {limit:.0f} mA için yapılmıştır",
+    "{ref} has {volts:.1f} V across it backwards and has not lit: check which way round it is": "{ref} üzerinde ters yönde {volts:.1f} V var ve hiç yanmadı: yönünü denetleyin",
     "{ref} has {volts:.1f} V across it backwards; an LED takes about 5 V": "{ref} üzerinde ters yönde {volts:.1f} V var; bir LED yaklaşık 5 V'a dayanır",
     "{ref} carries {amps:.0f} mA; it is rated for {limit:.0f} mA": "{ref} üzerinden {amps:.0f} mA geçiyor; sınırı {limit:.0f} mA",
     "{ref} turns {watts:.2f} W into heat; it is made for {limit:.2f} W": "{ref} {watts:.2f} W ısı üretiyor; {limit:.2f} W için yapılmıştır",

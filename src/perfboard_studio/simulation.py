@@ -115,6 +115,7 @@ MESSAGES: dict[str, str] = {
     "chip-own-clock": "no crystal on its clock pins, so it runs on its own 8 MHz",
     # What goes wrong while it runs.
     "led-over-current": "{ref} carries {amps:.0f} mA; an LED is made for {limit:.0f} mA at most",
+    "led-backwards": "{ref} has {volts:.1f} V across it backwards and has not lit: check which way round it is",
     "led-reversed": "{ref} has {volts:.1f} V across it backwards; an LED takes about 5 V",
     "over-current": "{ref} carries {amps:.0f} mA; it is rated for {limit:.0f} mA",
     "over-power": "{ref} turns {watts:.2f} W into heat; it is made for {limit:.2f} W",
@@ -1005,6 +1006,8 @@ class Simulation:
                 self._raise("over-power", ref, {"watts": average, "limit": model.max_watts})
             if model.alarms is not None:
                 for code, numbers in model.alarms(v, average):
+                    if code == "led-backwards" and not self._can_only_be_dark(model):
+                        continue
                     if self._lasts(code, ref, h):
                         self._raise(code, ref, numbers)
                     break
@@ -1144,9 +1147,16 @@ class Simulation:
             return f"A{pin - 18}"
         return f"D{pin + 8}" if pin < 8 else f"A{pin - 8}" if pin < 16 else f"D{pin - 16}"
 
+    def _can_only_be_dark(self, model: PartModel) -> bool:
+        """An LED with its anode on a supply's minus or its cathode on a plus. One of a matrix
+        waits for its turn with as much across it, and neither end of it is on a rail."""
+        anode, cathode = model.lamps[0][2].nodes
+        return any(anode == s.minus or cathode == s.plus for s in self.supplies)
+
     def _lasts(self, code: str, ref: str, h: float) -> bool:
         """Whether an alarm has gone on for a hundredth of the window, power-on's first rush
-        aside. A coil's kick is over in microseconds and is the exception: once is enough."""
+        aside. A coil's kick is over in microseconds and is the exception: once is enough. An
+        LED that has yet to light is given a tenth, so that a program has time to start."""
         if code == "breakdown":
             return True
         held = self._alarm_since
@@ -1154,7 +1164,7 @@ class Simulation:
         last, total = held.get(key, (-1.0, 0.0))
         total = total + h if last >= self.time - h * 1.001 else h
         held[key] = (self.time, total)
-        return total > self.window / 100
+        return total > self.window / (10 if code == "led-backwards" else 100)
 
     def _raise(
         self, code: str, ref: str = "", numbers: dict[str, float] | None = None, pin: str = ""

@@ -3464,6 +3464,7 @@ CHINESE: Mapping[str, str] = {
     "taken as a plain resistance": "按纯电阻处理",
     "never blows in the simulation": "在仿真中不会熔断",
     "{ref} carries {amps:.0f} mA; an LED is made for {limit:.0f} mA at most": "{ref} 的电流为 {amps:.0f} mA；LED 最多承受 {limit:.0f} mA",
+    "{ref} has {volts:.1f} V across it backwards and has not lit: check which way round it is": "{ref} 承受 {volts:.1f} V 反向电压且从未点亮：请检查其方向",
     "{ref} has {volts:.1f} V across it backwards; an LED takes about 5 V": "{ref} 承受 {volts:.1f} V 反向电压；LED 约能承受 5 V",
     "{ref} carries {amps:.0f} mA; it is rated for {limit:.0f} mA": "{ref} 的电流为 {amps:.0f} mA；其额定值为 {limit:.0f} mA",
     "{ref} turns {watts:.2f} W into heat; it is made for {limit:.2f} W": "{ref} 发热 {watts:.2f} W；其额定功率为 {limit:.2f} W",

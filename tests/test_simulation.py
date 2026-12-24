@@ -175,6 +175,27 @@ def test_an_led_backwards_stays_dark() -> None:
     assert reading is not None and reading.state == "dark"
     assert ("D1", "led-colour") in simulation.notes
 
+    found = next(f for f in simulation.findings if f.ref == "D1")
+    assert found.code == "led-backwards" and found.numbers["volts"] == pytest.approx(5.0, abs=0.1)
+
+
+def test_an_led_the_right_way_round_or_with_another_across_it_is_not_accused() -> None:
+    """Two LEDs either way round across each other say which way a supply is wired: one of
+    them is always backwards, by no more than the other's own drop."""
+    led = [part("D1", "red LED", LED), part("D2", "green LED", LED)]
+    simulation = run(circuit(
+        [stock("J1", "power-header-2", "5V"), part("R1", "330", R), *led],
+        P5V="J1.1 R1.1", A="R1.2 D1.1 D2.2", GND="D1.2 D2.1 J1.2",
+    ))
+    assert simulation.reading("D1").state == "lit" and simulation.reading("D2").state == "dark"
+    assert "led-backwards" not in codes(simulation)
+
+
+@pytest.mark.parametrize("path", sorted(EXAMPLES.glob("*.perf")), ids=lambda p: p.stem)
+def test_no_example_has_an_led_in_backwards(path: pathlib.Path) -> None:
+    simulation = run(parse_document_or_throw(path.read_text(encoding="utf-8")), 2.0)
+    assert "led-backwards" not in codes(simulation)
+
 
 # -- the 555 ---------------------------------------------------------------
 
