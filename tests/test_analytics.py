@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
 from pathlib import Path
 
 import pytest
@@ -106,3 +110,22 @@ def test_one_board_of_two_is_not_marked_down_for_the_parts_on_the_other(which: i
     assert seen.health_score >= 85
     # What the board's own view answers, which is why the system is asked.
     assert analyze_board(board, LOOKUP).erc_warnings > 0
+
+
+def test_the_summary_shows_every_net_and_lets_the_page_scroll() -> None:
+    from PySide6.QtWidgets import QApplication
+
+    from perfboard_studio.ui.analyticsdialog import AnalyticsPanel
+
+    app = QApplication.instance() or QApplication(["perfboard-studio-tests"])
+    path = Path(__file__).parents[1] / "examples" / "nano-relay.perf"
+    panel = AnalyticsPanel(LOOKUP, on_select_net=lambda _net: None, on_status=lambda _text: None)
+    panel.resize(800, 480)
+    panel.show()
+    panel.refresh(persist.parse_document_or_throw(path.read_text(encoding="utf-8")))
+    app.processEvents()
+    assert panel.elec_table.rowCount() == 12
+    for table in (panel.elec_table, panel.breakdown_table):
+        assert table.verticalScrollBar().maximum() == 0
+    assert panel.scroller.verticalScrollBar().maximum() > 0
+    panel.hide()

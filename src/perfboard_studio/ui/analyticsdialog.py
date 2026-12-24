@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QProgressBar,
     QPushButton,
+    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -69,8 +70,19 @@ class AnalyticsPanel(QWidget):
         self._document: PerfDocument | None = None
         self._system: PerfDocument | None = None
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(0, 10, 0, 4)
+        # The page scrolls, not its tables: at the dialog's own height the nets had room for
+        # one row of a dozen, behind a bar of their own.
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.scroller = QScrollArea()
+        self.scroller.setWidgetResizable(True)
+        self.scroller.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroller.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        page = QWidget()
+        self.scroller.setWidget(page)
+        outer.addWidget(self.scroller)
+        root = QVBoxLayout(page)
+        root.setContentsMargins(0, 10, 10, 4)
         root.setSpacing(0)
 
         # Row 1: Design health
@@ -214,7 +226,7 @@ class AnalyticsPanel(QWidget):
         for col in range(1, 7):
             eh.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         self.elec_table.itemSelectionChanged.connect(self._on_net_selected)
-        root.addWidget(self.elec_table, 1)
+        root.addWidget(self.elec_table)
 
         self.elec_empty_label = QLabel(
             t(
@@ -237,6 +249,12 @@ class AnalyticsPanel(QWidget):
         table.verticalHeader().hide()
         table.verticalHeader().setDefaultSectionSize(30)
         table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+    @staticmethod
+    def _fit_height(table: QTableWidget) -> None:
+        """Every row on show: the page is what scrolls."""
+        header = max(30, table.horizontalHeader().sizeHint().height())
+        table.setFixedHeight(header + max(1, table.rowCount()) * 31 + 14)
 
     def refresh_theme(self) -> None:
         if self._document is not None:
@@ -348,9 +366,7 @@ class AnalyticsPanel(QWidget):
             l_item = QTableWidgetItem(f"{item.total_length_mm:.1f}")
             l_item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self.breakdown_table.setItem(row_idx, 2, l_item)
-        hdr_h = max(30, self.breakdown_table.horizontalHeader().sizeHint().height())
-        fit_h = hdr_h + max(1, row_count) * 31 + 14
-        self.breakdown_table.setFixedHeight(min(230, fit_h))
+        self._fit_height(self.breakdown_table)
         for col in (1, 2):
             hdr_item = self.breakdown_table.horizontalHeaderItem(col)
             if hdr_item is not None:
@@ -362,6 +378,7 @@ class AnalyticsPanel(QWidget):
         self.elec_table.setVisible(has_elec)
         self.elec_empty_label.setVisible(not has_elec)
         self.elec_table.setRowCount(len(analytics.electrical_rows))
+        self._fit_height(self.elec_table)
         for row_idx, net in enumerate(analytics.electrical_rows):
             name_item = QTableWidgetItem(net.net_name)
             name_item.setData(Qt.ItemDataRole.UserRole, net.net_id)
