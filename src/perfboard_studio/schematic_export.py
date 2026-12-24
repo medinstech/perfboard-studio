@@ -39,8 +39,9 @@ on the way to paper would hand somebody a picture of a circuit nobody has -- the
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from html import escape
+from itertools import pairwise
 from typing import Literal
 
 from .model import Mm, Point2
@@ -367,15 +368,108 @@ def _annotation(note: Annotation, ink: SheetInk) -> str:
     return _text(note.text, note.at.x, note.at.y, note.size_mm, ink.dim, "start", ink)
 
 
-def _label(label: Label, ink: SheetInk) -> str:
+#: How much larger than the layout's own sizes the sheet's text may be drawn, tried in turn.
+#: The layout keeps room for text a third as high as two pins are apart, where a schematic is
+#: usually read at a half: a pin name was 1 mm on paper, which is under three points.
+_TEXT_SCALES = (1.5, 1.4, 1.3, 1.2, 1.1)
+#: A sans-serif's capitals, as fractions of the size: their advance, bold's and the rest's,
+#: and how far they rise over the baseline and fall under it.
+_ADVANCE_BOLD, _ADVANCE = 0.78, 0.7
+_RISE, _FALL = 0.76, 0.22
+
+type _Box = tuple[Mm, Mm, Mm, Mm]
+
+
+def _size_of(label: Label, ink: SheetInk) -> Mm:
     if label.kind == "ref":
-        size, colour, bold = ink.ref_mm, ink.ink, True
-    elif label.kind == "value":
-        size, colour, bold = ink.value_mm, ink.dim, False
+        return ink.ref_mm
+    if label.kind == "value":
+        return ink.value_mm
+    return ink.net_mm if label.kind in ("net", "rail") else ink.pin_mm
+
+
+def _text_box(label: Label, ink: SheetInk) -> _Box:
+    size = _size_of(label, ink)
+    width = len(label.text) * size * (_ADVANCE_BOLD if label.kind == "ref" else _ADVANCE)
+    left = label.at.x - {"left": 0.0, "centre": width / 2, "right": width}[label.anchor]
+    base = _baseline(label, size)
+    return left, base - _RISE * size, left + width, base + _FALL * size
+
+
+def _meet(a: _Box, b: _Box) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def _line_boxes(drawing: SchematicDrawing, ink: SheetInk) -> list[_Box]:
+    """Everything drawn that text must not stand on, each stretch as the box it fills."""
+    runs = [wire.path for wire in drawing.wires]
+    runs += [wire.path for wire in drawing.free_wires] + [rail.path for rail in drawing.rails]
+    for rail in drawing.rails:
+        runs += rail_glyph_bars(rail)
+    for mark in drawing.no_connects:
+        runs += no_connect_arms(mark)
+    for symbol in drawing.symbols:
+        for shape in symbol.shapes:
+            points = [Point2(x=symbol.at.x + p.x, y=symbol.at.y + p.y) for p in shape.points]
+            if shape.kind == "circle":
+                (centre, *_), reach = points, shape.radius
+                points = [Point2(x=centre.x - reach, y=centre.y - reach),
+                          Point2(x=centre.x + reach, y=centre.y + reach)]
+            elif shape.kind == "polygon":
+                points.append(points[0])
+            runs.append(tuple(points))
+    pen = ink.body_mm / 2
+    return [
+        (min(a.x, b.x) - pen, min(a.y, b.y) - pen, max(a.x, b.x) + pen, max(a.y, b.y) + pen)
+        for run in runs for a, b in pairwise(run)
+    ]
+
+
+def _with_room_for_text(drawing: SchematicDrawing, ink: SheetInk) -> SheetInk:
+    """``ink`` with each kind of text as large as this sheet has room for.
+
+    The layout's sizes are the least each is drawn at, and what it keeps clear. Most sheets
+    have more room than that, so each kind is taken up in turn -- names and values, then nets,
+    then pins, one size for all of a kind -- to the largest at which no text meets another, a
+    line or the sheet's edge that it does not meet already."""
+    lines = _line_boxes(drawing, ink)
+    labels = drawing.labels
+
+    def met(index: int, boxes: list[_Box]) -> set[int]:
+        box = boxes[index]
+        found = {k for k, other in enumerate(boxes) if k != index and _meet(box, other)}
+        found |= {-2 - k for k, line in enumerate(lines) if _meet(box, line)}
+        if box[0] < 0 or box[1] < 0 or box[2] > drawing.width or box[3] > drawing.height:
+            found.add(-1)
+        return found
+
+    boxes = [_text_box(label, ink) for label in labels]
+    already = [met(index, boxes) for index in range(len(labels))]
+    for kinds, sizes in (
+        (("ref", "value"), ("ref_mm", "value_mm")),
+        (("net", "rail"), ("net_mm",)),
+        (("pin",), ("pin_mm",)),
+    ):
+        mine = [index for index, label in enumerate(labels) if label.kind in kinds]
+        for scale in _TEXT_SCALES:
+            larger = replace(ink, **{name: getattr(ink, name) * scale for name in sizes})
+            tried = list(boxes)
+            for index in mine:
+                tried[index] = _text_box(labels[index], larger)
+            if all(met(index, tried) <= already[index] for index in mine):
+                ink, boxes = larger, tried
+                break
+    return ink
+
+
+def _label(label: Label, ink: SheetInk) -> str:
+    size = _size_of(label, ink)
+    if label.kind == "ref":
+        colour, bold = ink.ink, True
     elif label.kind in ("net", "rail"):
-        size, colour, bold = ink.net_mm, ink.signal, False
+        colour, bold = ink.signal, False
     else:
-        size, colour, bold = ink.pin_mm, ink.dim, False
+        colour, bold = ink.dim, False
     return _text(
         label.text,
         label.at.x,
@@ -463,8 +557,9 @@ def _drawing_elements(drawing: SchematicDrawing, ink: SheetInk) -> list[str]:
     out.append("</g>")
     for annotation in drawing.annotations:
         out.append(_annotation(annotation, ink))
+    lettered = _with_room_for_text(drawing, ink)
     for label in drawing.labels:
-        out.append(_label(label, ink))
+        out.append(_label(label, lettered))
     return out
 
 

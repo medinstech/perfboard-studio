@@ -29,6 +29,7 @@ not.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QMarginsF, QRectF
@@ -55,10 +56,31 @@ class SchematicRenderError(RuntimeError):
 
 
 def _renderer(svg: str) -> QSvgRenderer:
-    renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
+    renderer = QSvgRenderer(QByteArray(_whole_sizes(svg).encode("utf-8")))
     if not renderer.isValid():
         raise SchematicRenderError("the generated schematic SVG did not parse")
     return renderer
+
+
+_TEXT = re.compile(r'<text x="([^"]+)" y="([^"]+)" font-size="([^"]+)"')
+#: How much larger a text is set than it is drawn.
+_SET_LARGER = 100
+
+
+def _whole_sizes(svg: str) -> str:
+    """The sheet with its text set larger and drawn smaller by as much.
+
+    QT CUTS A FONT SIZE TO A WHOLE NUMBER, and the sheet's unit is a millimetre: 1.0, 1.3,
+    1.4 and 1.7 were all drawn at 1, in every PDF and PNG, while a browser showed the same
+    file as written. A hundred times the size cuts nothing anybody would see."""
+    def larger(found: re.Match[str]) -> str:
+        x, y, size = found.groups()
+        return (
+            f'<text transform="translate({x},{y}) scale({1 / _SET_LARGER})" x="0" y="0" '
+            f'font-size="{round(float(size) * _SET_LARGER)}"'
+        )
+
+    return _TEXT.sub(larger, svg)
 
 
 def _sheet_mm(renderer: QSvgRenderer) -> tuple[float, float]:

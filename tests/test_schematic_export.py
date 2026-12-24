@@ -49,6 +49,7 @@ from perfboard_studio.schematic_export import (
 from perfboard_studio.ui.export_schematic import (
     SchematicRenderError,
     _fitted,
+    _whole_sizes,
     svg_to_pdf,
     svg_to_png,
 )
@@ -592,3 +593,43 @@ def test_a4_and_a3_true_scale_svg_and_pdf_with_title_block(
     tall_a4 = drawing_to_svg(tall, page_size="A4")
     root_tall = ElementTree.fromstring(tall_a4)
     assert root_tall.get("width") == "210mm" and root_tall.get("height") == "297mm"
+
+
+def test_text_on_paper_is_the_size_the_sheet_asks_for() -> None:
+    """Qt cuts a font size to a whole number, so 1.0 and 1.7 mm were one size in a PDF."""
+    sheet = '<text x="12.5" y="-3.4" font-size="1.7" fill="#111111">R1</text>'
+    assert _whole_sizes(sheet) == (
+        '<text transform="translate(12.5,-3.4) scale(0.01)" x="0" y="0" font-size="170"'
+        ' fill="#111111">R1</text>'
+    )
+    svg = drawing_to_svg(build_schematic(load(EXAMPLES_DIR / "ne555-astable.perf"), footprint_lookup()))
+    assert svg.count("<text ") > 20
+    assert _whole_sizes(svg).count("<text transform=") == svg.count("<text ")
+
+
+@pytest.mark.parametrize("path", ALL_BOARDS, ids=lambda path: path.stem)
+def test_larger_text_meets_nothing_it_did_not_meet(path: Path) -> None:
+    """The exported sheet's text is taken up to the room there is, and no further."""
+    from perfboard_studio import schematic_export as export
+
+    drawing = drawing_for(path)
+    lettered = export._with_room_for_text(drawing, PAPER)
+
+    def meetings(ink: SheetInk) -> set[tuple[int, int]]:
+        boxes = [export._text_box(label, ink) for label in drawing.labels]
+        lines = export._line_boxes(drawing, ink)
+        pairs = {(i, k) for i, a in enumerate(boxes) for k, b in enumerate(boxes)
+                 if i < k and export._meet(a, b)}
+        return pairs | {(i, -1 - k) for i, a in enumerate(boxes) for k, b in enumerate(lines)
+                        if export._meet(a, b)}
+
+    assert meetings(lettered) <= meetings(PAPER)
+    for name in ("ref_mm", "value_mm", "net_mm", "pin_mm"):
+        assert getattr(PAPER, name) <= getattr(lettered, name) <= getattr(PAPER, name) * 1.5
+
+
+def test_a_roomy_sheet_is_lettered_half_as_large_again() -> None:
+    from perfboard_studio import schematic_export as export
+
+    drawing = build_schematic(load(EXAMPLES_DIR / "ne555-astable.perf"), footprint_lookup())
+    assert export._with_room_for_text(drawing, PAPER).pin_mm == PAPER.pin_mm * 1.5
