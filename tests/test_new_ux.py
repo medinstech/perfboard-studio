@@ -257,6 +257,37 @@ def test_snippets_dialog_preview_tags_and_edit_metadata() -> None:
     dlg.close()
 
 
+def test_a_circuit_block_is_previewed_as_the_sheet_it_becomes() -> None:
+    """The preview drew every part as a box of one size, and a net with one pin -- the
+    block's input or output -- as a stub that said nothing."""
+    from dataclasses import replace
+
+    from perfboard_studio.snippets import BUILTIN_SNIPPETS
+    from perfboard_studio.ui.snippetsdialog import SnippetsDialog, block_ends, block_sheet
+
+    _app()
+    for snippet in BUILTIN_SNIPPETS:
+        drawing = block_sheet(snippet)
+        assert drawing is not None
+        assert {s.ref for s in drawing.symbols} == {p.local_ref for p in snippet.parts}
+        assert not any(s.undefined for s in drawing.symbols), snippet.name
+        lone = {net.name for net in snippet.nets if len(net.nodes) == 1}
+        # A supply on one pin may be drawn as a rail, which says its own name.
+        railed = {rail.net_name for rail in drawing.rails}
+        assert {wire.net_name for wire in block_ends(drawing)} == lone - railed, snippet.name
+    assert block_sheet(replace(BUILTIN_SNIPPETS[0], parts=())) is None
+
+    dlg = SnippetsDialog(None, [])
+    for row in range(dlg.list_widget.count()):
+        dlg.list_widget.setCurrentRow(row)
+        assert not dlg.preview_widget.grab().isNull()
+        packages = [
+            dlg.parts_table.item(n, 2).text() for n in range(dlg.parts_table.rowCount())
+        ]
+        assert not {"relay-srd", "sw-tactile-6x6"} & set(packages), packages
+    dlg.close()
+
+
 def test_header_narrow_and_analytics_empty_state_and_bom_search_visibility() -> None:
     window = _window()
     window.header.set_home(True)

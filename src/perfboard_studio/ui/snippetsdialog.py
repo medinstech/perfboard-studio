@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import math
+from collections import Counter
 from dataclasses import replace
 
 from PySide6.QtCore import QPointF, QRectF, QSettings, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPaintEvent, QPen
+from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QStyle,
     QStyledItemDelegate,
+    QStyleOptionGraphicsItem,
     QStyleOptionViewItem,
     QTableWidget,
     QTableWidgetItem,
@@ -30,7 +31,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from perfboard_studio.footprints import standard_footprints
+from perfboard_studio.commands import create_empty_document
+from perfboard_studio.footprints import footprint_lookup
+from perfboard_studio.model import DocumentMeta, Net, NetNode, Point2, SchematicPart
+from perfboard_studio.schematic import SchematicDrawing, Symbol, Wire, build_schematic
 from perfboard_studio.snippets import (
     BUILTIN_SNIPPETS,
     SNIPPET_CATEGORY_ORDER,
@@ -39,16 +43,17 @@ from perfboard_studio.snippets import (
     snippet_to_json,
 )
 
-from . import theme
+from . import theme, viewsch
 from .i18n import t
 from .partnames import footprint_label
+from .scenetext import draw_flag_label
 
 USER_SNIPPETS_KEY = "snippets/user"
 _ROLE_SNIPPET = Qt.ItemDataRole.UserRole
 
 
 def _package_display_name(footprint_id: str) -> str:
-    fp = standard_footprints().get(footprint_id)
+    fp = footprint_lookup()(footprint_id)
     if fp is not None:
         return footprint_label(fp.name)
     return footprint_label(footprint_id)
@@ -164,17 +169,74 @@ class _SnippetItemDelegate(QStyledItemDelegate):
         painter.restore()
 
 
+def block_sheet(snippet: CircuitSnippet) -> SchematicDrawing | None:
+    """The block on a sheet of its own, laid out as the window lays out any circuit, under
+    the block's own references -- the ones the table beside it lists. None for a block with
+    no part."""
+    if not snippet.parts:
+        return None
+    empty = create_empty_document(DocumentMeta(name=snippet.name, created="", modified=""))
+    circuit = replace(
+        empty,
+        parts=tuple(
+            SchematicPart(
+                id=part.local_ref,
+                ref=part.local_ref,
+                footprint_id=part.footprint_id,
+                value=part.value,
+                pin_names=part.pin_names,
+                pin_roles=part.pin_roles,
+                symbol=part.symbol,
+            )
+            for part in snippet.parts
+        ),
+        nets=tuple(
+            Net(
+                id=f"net-{number}",
+                name=net.name,
+                net_class=net.net_class,
+                nodes=tuple(NetNode(component_ref=ref, pin=pin) for ref, pin in net.nodes),
+            )
+            for number, net in enumerate(snippet.nets)
+        ),
+    )
+    return build_schematic(circuit, footprint_lookup())
+
+
+def block_ends(drawing: SchematicDrawing) -> list[Wire]:
+    """The stubs of the nets with one pin in the block: what it is wired in by. The sheet
+    leaves them unnamed, because there a lone pin is joined to nothing; in a block they are
+    its inputs and outputs, and their names are how it is used."""
+    pins = Counter(wire.net_id for wire in drawing.wires)
+    pins.update(rail.net_id for rail in drawing.rails)
+    inside = {point for symbol in drawing.symbols for point in _pin_ends(symbol)}
+    return [
+        wire for wire in drawing.wires
+        if pins[wire.net_id] == 1 and wire.path[0] in inside and wire.path[-1] not in inside
+    ]
+
+
+def _pin_ends(symbol: Symbol) -> list[Point2]:
+    return [Point2(x=symbol.at.x + pin.at.x, y=symbol.at.y + pin.at.y) for pin in symbol.pins]
+
+
 class SnippetPreviewWidget(QWidget):
-    """Native schematic-paper mini-preview matching ``viewsch.py`` line weights and ink."""
+    """The block's circuit, painted by the sheet's own item on the sheet's own paper: what
+    Insert Block puts on the sheet is what is seen before it. It used to be a drawing of its
+    own, every part a box of one size, where a diode and a regulator looked the same."""
+
+    #: The most a small block is blown up, in pixels to a sheet millimetre: past this two
+    #: resistors fill the panel and read as a different drawing from the sheet's.
+    MAX_SCALE = 6.0
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._snippet: CircuitSnippet | None = None
-        self.setMinimumHeight(192)
-        self.setMaximumHeight(225)
+        self._drawing: SchematicDrawing | None = None
+        self.setMinimumHeight(230)
+        self.setMaximumHeight(300)
 
     def set_snippet(self, snippet: CircuitSnippet | None) -> None:
-        self._snippet = snippet
+        self._drawing = block_sheet(snippet) if snippet is not None else None
         self.update()
 
     def paintEvent(self, _event: QPaintEvent) -> None:
@@ -182,248 +244,46 @@ class SnippetPreviewWidget(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         tok = theme.ACTIVE
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-
         painter.setBrush(QColor(tok.sheet_paper))
         painter.setPen(QPen(QColor(tok.border), 1.0))
         painter.drawRoundedRect(rect, 6.0, 6.0)
-
-        clip = QPainterPath()
-        clip.addRoundedRect(rect.adjusted(1.0, 1.0, -1.0, -1.0), 5.0, 5.0)
-        painter.save()
-        painter.setClipPath(clip)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(tok.sheet_grid_major))
-        step = 16
-        for gx in range(int(rect.left()) + 12, int(rect.right()), step):
-            for gy in range(int(rect.top()) + 12, int(rect.bottom()), step):
-                painter.drawEllipse(QPointF(gx, gy), 0.75, 0.75)
-
-        snippet = self._snippet
-        if snippet is None or not snippet.parts:
-            painter.restore()
+        drawing = self._drawing
+        if drawing is None:
             painter.setPen(QColor(tok.text_tertiary))
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, t("No preview"))
             painter.end()
             return
-
-        parts = snippet.parts
-        n = len(parts)
-        power_nets = [net for net in snippet.nets if net.net_class == "power"]
-        gnd_nets = [net for net in snippet.nets if net.net_class == "ground"]
-        sig_nets = [net for net in snippet.nets if net.net_class not in ("power", "ground")]
-
-        top_rail_y = rect.top() + (22.0 + max(0, len(power_nets) - 1) * 14.0 if power_nets else 14.0)
-        bot_rail_y = rect.bottom() - (26.0 if gnd_nets else 14.0)
-
-        sig_lanes = max(1, min(4, len(sig_nets)))
-        sig_band_h = 9.5 * sig_lanes + 8.0 if sig_nets else 0.0
-
-        if n <= 4:
-            rows, cols = 1, n
-        else:
-            rows, cols = 2, math.ceil(n / 2)
-
-        body_top = top_rail_y + 18.0
-        body_bot = bot_rail_y - 14.0 - sig_band_h
-        if body_bot - body_top < 46.0:
-            body_bot = bot_rail_y - 18.0
-            sig_band_h = 0.0
-
-        pad_x = 28.0
-        usable_w = max(100.0, rect.width() - 2 * pad_x)
-        cell_w = usable_w / max(1, cols)
-        cell_h = (body_bot - body_top) / rows
-        box_w = min(92.0, max(56.0, cell_w * 0.62))
-        box_h = min(46.0, max(34.0, cell_h * 0.66))
-
-        power_pins = {node for net in power_nets for node in net.nodes}
-        gnd_pins = {node for net in gnd_nets for node in net.nodes}
-        pins_by_ref: dict[str, list[str]] = {p.local_ref: [] for p in parts}
-        for net in snippet.nets:
-            for ref, pin in net.nodes:
-                bucket = pins_by_ref.get(ref)
-                if bucket is not None and pin not in bucket:
-                    bucket.append(pin)
-
-        boxes: dict[str, QRectF] = {}
-        pin_pos: dict[tuple[str, str], QPointF] = {}
-        pin_edge: dict[tuple[str, str], tuple[QPointF, str]] = {}
-        stub = 7.0
-
-        for idx, part in enumerate(parts):
-            r, c = divmod(idx, cols)
-            row_count = min(cols, n - r * cols)
-            row_offset = (cols - row_count) * cell_w / 2.0
-            cx = rect.left() + pad_x + row_offset + (c + 0.5) * cell_w
-            cy = body_top + (r + 0.5) * cell_h
-            box = QRectF(cx - box_w / 2.0, cy - box_h / 2.0, box_w, box_h)
-            boxes[part.local_ref] = box
-
-            pnums = sorted(
-                pins_by_ref[part.local_ref],
-                key=lambda s: (int(s) if s.isdigit() else 999999, s),
-            )
-            p_top = [p for p in pnums if (part.local_ref, p) in power_pins]
-            p_bot = [p for p in pnums if (part.local_ref, p) in gnd_pins and p not in p_top]
-            p_sig = [p for p in pnums if p not in p_top and p not in p_bot]
-            half = (len(p_sig) + 1) // 2
-            p_left = p_sig[:half]
-            p_right = p_sig[half:]
-
-            for k, pin in enumerate(p_top):
-                px = box.left() + box.width() * ((k + 1) / (len(p_top) + 1))
-                pin_edge[(part.local_ref, pin)] = (QPointF(px, box.top()), "top")
-                pin_pos[(part.local_ref, pin)] = QPointF(px, box.top() - stub)
-            for k, pin in enumerate(p_bot):
-                px = box.left() + box.width() * ((k + 1) / (len(p_bot) + 1))
-                pin_edge[(part.local_ref, pin)] = (QPointF(px, box.bottom()), "bot")
-                pin_pos[(part.local_ref, pin)] = QPointF(px, box.bottom() + stub)
-            for k, pin in enumerate(p_left):
-                py = box.top() + box.height() * ((k + 1) / (len(p_left) + 1))
-                pin_edge[(part.local_ref, pin)] = (QPointF(box.left(), py), "left")
-                pin_pos[(part.local_ref, pin)] = QPointF(box.left() - stub, py)
-            for k, pin in enumerate(p_right):
-                py = box.top() + box.height() * ((k + 1) / (len(p_right) + 1))
-                pin_edge[(part.local_ref, pin)] = (QPointF(box.right(), py), "right")
-                pin_pos[(part.local_ref, pin)] = QPointF(box.right() + stub, py)
-
-        pwr_color = QColor(theme.NET_COLOURS["power"])
-        gnd_color = QColor(theme.NET_COLOURS["ground"])
-        sig_color = QColor(theme.NET_COLOURS["signal"])
-
-        label_font = QFont(painter.font())
-        label_font.setPointSizeF(max(7.0, label_font.pointSizeF() - 1.5))
-        label_font.setWeight(QFont.Weight.DemiBold)
-        painter.setFont(label_font)
-
-        # Plain-text power rails (no filled pill spam)
-        placed_labels: list[QRectF] = []
-        for p_idx, net in enumerate(power_nets):
-            pts = [pin_pos[node] for node in net.nodes if node in pin_pos]
-            if not pts:
-                continue
-            rail_y = top_rail_y - p_idx * 13.0
-            xs = [p.x() for p in pts]
-            min_x, max_x = min(xs), max(xs)
-            if max_x - min_x < 24.0:
-                mid = (min_x + max_x) / 2.0
-                min_x, max_x = mid - 12.0, mid + 12.0
-            painter.setPen(QPen(pwr_color, 1.35))
-            painter.drawLine(QPointF(min_x, rail_y), QPointF(max_x, rail_y))
-            for pt in pts:
-                painter.drawLine(pt, QPointF(pt.x(), rail_y))
-                painter.setBrush(pwr_color)
-                painter.drawEllipse(QPointF(pt.x(), rail_y), 1.9, 1.9)
-            tw = painter.fontMetrics().horizontalAdvance(net.name) + 6.0
-            cand_x = (min_x + max_x) / 2.0 - tw / 2.0 if p_idx > 0 else min_x
-            px = max(rect.left() + 8.0, min(rect.right() - tw - 8.0, cand_x))
-            lbl_rect = QRectF(px, rail_y - 14.0, tw, 13.0)
-            for prev in placed_labels:
-                if lbl_rect.intersects(prev.adjusted(-6, -2, 6, 2)):
-                    lbl_rect.moveLeft(min(rect.right() - tw - 8.0, prev.right() + 8.0))
-            placed_labels.append(lbl_rect)
-            painter.setPen(pwr_color)
-            painter.drawText(lbl_rect, Qt.AlignmentFlag.AlignCenter, net.name)
-
-        # Ground rail with subtle earth symbol
-        for g_idx, net in enumerate(gnd_nets):
-            pts = [pin_pos[node] for node in net.nodes if node in pin_pos]
-            if not pts:
-                continue
-            rail_y = bot_rail_y - g_idx * 6.0
-            xs = [p.x() for p in pts]
-            min_x, max_x = min(xs), max(xs)
-            painter.setPen(QPen(gnd_color, 1.35))
-            if max_x - min_x > 2.0:
-                painter.drawLine(QPointF(min_x, rail_y), QPointF(max_x, rail_y))
-            for pt in pts:
-                painter.drawLine(pt, QPointF(pt.x(), rail_y))
-                painter.setBrush(gnd_color)
-                painter.drawEllipse(QPointF(pt.x(), rail_y), 1.9, 1.9)
-            gnd_x = (min_x + max_x) / 2.0
-            painter.drawLine(QPointF(gnd_x, rail_y), QPointF(gnd_x, rail_y + 5.0))
-            painter.drawLine(QPointF(gnd_x - 7.0, rail_y + 5.0), QPointF(gnd_x + 7.0, rail_y + 5.0))
-            painter.drawLine(QPointF(gnd_x - 4.5, rail_y + 8.5), QPointF(gnd_x + 4.5, rail_y + 8.5))
-            painter.drawLine(QPointF(gnd_x - 2.0, rail_y + 12.0), QPointF(gnd_x + 2.0, rail_y + 12.0))
-            painter.drawText(
-                QRectF(gnd_x + 10.0, rail_y + 1.0, 44.0, 13.0),
-                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                net.name,
-            )
-
-        # Signal nets in clean horizontal channels
-        channel_base = body_bot + 6.0
-        for s_idx, net in enumerate(sig_nets):
-            pts = [pin_pos[node] for node in net.nodes if node in pin_pos]
-            if not pts:
-                continue
-            painter.setPen(QPen(sig_color, 1.25))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            if len(pts) >= 2:
-                chan_y = channel_base + (s_idx % max(1, sig_lanes)) * 9.5
-                min_x = min(p.x() for p in pts)
-                max_x = max(p.x() for p in pts)
-                painter.drawLine(QPointF(min_x, chan_y), QPointF(max_x, chan_y))
-                for pt in pts:
-                    painter.drawLine(pt, QPointF(pt.x(), chan_y))
-                    painter.setBrush(sig_color)
-                    painter.drawEllipse(QPointF(pt.x(), chan_y), 1.8, 1.8)
+        # Room beside the sheet for the names of the ends, which run out from its edge.
+        ends = block_ends(drawing)
+        names = 2 * 48.0 if ends else 0.0
+        scale = min(
+            (rect.width() - names) / drawing.width,
+            rect.height() / drawing.height,
+            self.MAX_SCALE,
+        )
+        painter.translate(
+            rect.center().x() - drawing.width * scale / 2,
+            rect.center().y() - drawing.height * scale / 2,
+        )
+        painter.scale(scale, scale)
+        viewsch.SheetItem(drawing).paint(painter, QStyleOptionGraphicsItem(), None)
+        beside, across = Qt.AlignmentFlag.AlignVCenter, Qt.AlignmentFlag.AlignHCenter
+        for wire in ends:
+            start, end = wire.path[-2], wire.path[-1]
+            # ``draw_label``'s own words: AlignRight puts the text right of its point.
+            if end.x != start.x:
+                side = Qt.AlignmentFlag.AlignRight if end.x > start.x else Qt.AlignmentFlag.AlignLeft
+                alignment, offset = side | beside, QPointF(4 if end.x > start.x else -4, 0)
             else:
-                p0 = pts[0]
-                is_left = any(
-                    node in pin_edge and pin_edge[node][1] == "left"
-                    for node in net.nodes
-                    if node in pin_pos and pin_pos[node] == p0
-                )
-                ext_x = p0.x() - 10.0 if is_left else p0.x() + 10.0
-                painter.drawLine(p0, QPointF(ext_x, p0.y()))
-                tw = painter.fontMetrics().horizontalAdvance(net.name) + 6.0
-                lbl_x = ext_x - tw if is_left else ext_x + 2.0
-                painter.drawText(
-                    QRectF(lbl_x, p0.y() - 7.0, tw, 13.0),
-                    Qt.AlignmentFlag.AlignCenter,
-                    net.name,
-                )
-
-        # Component bodies matching viewsch.py ink
-        ref_font = QFont(painter.font())
-        ref_font.setWeight(QFont.Weight.DemiBold)
-        ref_font.setPointSizeF(max(8.5, ref_font.pointSizeF() + 0.5))
-        val_font = QFont(painter.font())
-        val_font.setWeight(QFont.Weight.Normal)
-        val_font.setPointSizeF(max(7.5, val_font.pointSizeF() - 0.5))
-
-        for part in parts:
-            box = boxes[part.local_ref]
-            painter.setPen(QPen(QColor(tok.sheet_ink_dim), 1.15))
-            for pin in pins_by_ref[part.local_ref]:
-                edge_pt, _side = pin_edge[(part.local_ref, pin)]
-                tip = pin_pos[(part.local_ref, pin)]
-                painter.drawLine(edge_pt, tip)
-
-            painter.setBrush(QColor(tok.sheet_body))
-            painter.setPen(QPen(QColor(tok.sheet_ink), 1.15))
-            painter.drawRoundedRect(box, 3.0, 3.0)
-
-            painter.setPen(QColor(tok.sheet_ink))
-            painter.setFont(ref_font)
-            painter.drawText(
-                QRectF(box.left() + 4, box.top() + 4, box.width() - 8, box.height() * 0.48),
-                Qt.AlignmentFlag.AlignCenter,
-                part.local_ref,
+                side = Qt.AlignmentFlag.AlignBottom if end.y > start.y else Qt.AlignmentFlag.AlignTop
+                alignment, offset = side | across, QPointF(0, 2 if end.y > start.y else -2)
+            # On a flag, as the sheet names a net: a wire of the block may pass behind it.
+            draw_flag_label(
+                painter,
+                QPointF(end.x + offset.x() / scale, end.y + offset.y() / scale),
+                wire.net_name, viewsch.NET_PX, alignment,
+                colour=QColor(theme.NET_COLOURS[wire.net_class]), fill=QColor(tok.sheet_body),
             )
-            painter.setPen(QColor(tok.sheet_ink_dim))
-            painter.setFont(val_font)
-            val_text = painter.fontMetrics().elidedText(
-                part.value, Qt.TextElideMode.ElideRight, int(box.width() - 10)
-            )
-            painter.drawText(
-                QRectF(box.left() + 4, box.center().y() - 1, box.width() - 8, box.height() * 0.44),
-                Qt.AlignmentFlag.AlignCenter,
-                val_text,
-            )
-
-        painter.restore()
         painter.end()
 
 
@@ -445,7 +305,7 @@ class SnippetsDialog(QDialog):
         del on_delete_user
 
         self.setWindowTitle(t("Circuit Blocks"))
-        self.resize(880, 620)
+        self.resize(900, 700)
 
         body = QHBoxLayout(self)
         body.setContentsMargins(0, 0, 0, 0)
@@ -497,11 +357,12 @@ class SnippetsDialog(QDialog):
         self.title_label = QLabel()
         self.title_label.setObjectName("dialogHeading")
         self.title_label.setWordWrap(True)
-        title_row.addWidget(self.title_label)
+        # All the row the pill leaves: a wrapped label asks for a narrow, tall box, and
+        # "7805 5V Linear Regulator" broke in two beside an empty half of the page.
+        title_row.addWidget(self.title_label, 1)
         self.category_pill = QLabel()
         self.category_pill.setObjectName("quietChip")
         title_row.addWidget(self.category_pill, 0, Qt.AlignmentFlag.AlignVCenter)
-        title_row.addStretch(1)
         preview_layout.addLayout(title_row)
 
         self.summary_label = QLabel()
@@ -671,7 +532,7 @@ class SnippetsDialog(QDialog):
                 row, 2, QTableWidgetItem(_package_display_name(part.footprint_id))
             )
         hdr_h = max(28, self.parts_table.horizontalHeader().sizeHint().height())
-        self.parts_table.setFixedHeight(min(176, hdr_h + max(1, row_count) * 29 + 10))
+        self.parts_table.setFixedHeight(min(210, hdr_h + max(1, row_count) * 29 + 10))
 
         nets_text = "  ·  ".join(
             f"{net.name}: {', '.join(f'{r}.{p}' for r, p in net.nodes)}"

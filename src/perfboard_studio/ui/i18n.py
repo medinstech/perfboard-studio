@@ -7648,7 +7648,7 @@ TURKISH: Mapping[str, str] = {
     "Catalog": "Katalog",
     "Category": "Kategori",
     "Comma-separated tags (e.g. 5v, relay, driver)": "Virgülle ayrılmış etiketler (örn. 5v, röle, sürücü)",
-    "Edit Block…": "Bloğu Düzenle…",
+    "Edit Block…": "Bloku Düzenle…",
     "Edit Circuit Block": "Devre Bloğunu Düzenle",
     "Filter parts…": "Parça filtrele…",
     "Guessed": "Tahmin",
