@@ -66,7 +66,7 @@ label [value/left] 57.78,57.15 100k
 label [ref/centre] 142.24,46.35 R3
 label [value/centre] 142.24,59.44 330
 label [ref/left] 86.36,41.27 U1
-label [value/centre] 97.17,79.76 NE555
+label [value/left] 96.27,79.76 NE555
 label [pin/left] 87.63,53.34 TRIG
 label [pin/centre] 83.82,54.48 2
 label [pin/left] 87.63,58.42 RESET

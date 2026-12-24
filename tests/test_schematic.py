@@ -2219,7 +2219,7 @@ def test_a_value_moves_off_a_lead_that_leaves_the_bottom_of_its_body() -> None:
     the line its value is printed on, so the value moves right, clear of the lead; turned
     upside down, that lead leaves the top centre, so the reference moves to top-right.
     A turned two-pin part puts both its reference and its value beside its body instead."""
-    from perfboard_studio.schematic import VALUE_LABEL_MM, VALUE_LEAD_GAP_MM, _text_width
+    from perfboard_studio.schematic import VALUE_LEAD_GAP_MM
 
     reg_doc = load(EXAMPLES_DIR / "lm317-supply.perf")
     reg_doc = dataclasses.replace(
@@ -2236,10 +2236,12 @@ def test_a_value_moves_off_a_lead_that_leaves_the_bottom_of_its_body() -> None:
         if label.kind == "value" and label.text == u1.value
         and abs(label.at.y - (u1.at.y + u1.height + 0.4 * GRID_MM)) < 1e-6
     )
-    half = _text_width(u1_val.text, VALUE_LABEL_MM) / 2
     bottom = [u1.at.x + p.at.x for p in u1.pins if p.side == "bottom"]
     assert len(bottom) == 1
-    assert u1_val.at.x - half == pytest.approx(bottom[0] + VALUE_LEAD_GAP_MM)
+    # It STARTS there: the panel holds the text larger than this, and centred on the room
+    # the layout gave it, it grew back over the lead and the ground on the end of it.
+    assert u1_val.anchor == "left"
+    assert u1_val.at.x == pytest.approx(bottom[0] + VALUE_LEAD_GAP_MM)
 
     inverted_reg = build_schematic(_at(reg_doc, "U1", 25.4, 25.4, rotation=180), REGISTRY)
     u1_inv = next(s for s in inverted_reg.symbols if s.ref == "U1")

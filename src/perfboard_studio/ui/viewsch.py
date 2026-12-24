@@ -444,6 +444,10 @@ class SheetItem(QGraphicsItem):
         self.port_drag: tuple[str, QPointF] | None = None
         #: A part ref/value label being dragged, and how far from where it sits.
         self.label_drag: tuple[Label, QPointF] | None = None
+        #: The zoom the labels were last placed at, and their places there (``places``).
+        self._places: tuple[
+            tuple[float, float, float, float], dict[int, tuple[QPointF, Qt.AlignmentFlag]]
+        ] | None = None
         #: The pin waiting for its partner while a wire is being drawn.
         self.pending_pin: tuple[str, str] | None = None
         #: The pin the wire tool would take if the button went down now -- ringed, so the
@@ -1009,23 +1013,37 @@ class SheetItem(QGraphicsItem):
             fill=QColor(BODY_FILL),
         )
 
+    def places(self, transform: QTransform) -> dict[int, tuple[QPointF, Qt.AlignmentFlag]]:
+        """``label_places`` of this sheet's labels: what is drawn at ``transform`` and
+        where, for the painter and for a click on a label alike.
+
+        Worked out once for a ZOOM and slid along with the sheet: the drawing never changes
+        under its item, a pan moves every place by the same amount, and working them out
+        again was most of what painting a sheet cost while it was dragged about.
+        """
+        zoom = (transform.m11(), transform.m12(), transform.m21(), transform.m22())
+        if self._places is None or self._places[0] != zoom:
+            still = QTransform(*zoom, 0.0, 0.0)
+            self._places = zoom, label_places(
+                self.drawing.labels, still, label_sizes(still),
+                wires=label_lines(self.drawing), rails=self.drawing.rails,
+                bounds=QRectF(0.0, 0.0, self.drawing.width, self.drawing.height),
+                bodies=body_lines(self.drawing),
+            )
+        slid = QPointF(transform.dx(), transform.dy())
+        return {
+            index: (device + slid, alignment)
+            for index, (device, alignment) in self._places[1].items()
+        }
+
     def _labels(self, painter: QPainter) -> None:
         # Pixels per millimetre of sheet, from the painter rather than the view: the same
         # item is painted into the panel and, through ``QGraphicsScene.render``, into a
         # picture at another scale.
         scale = math.hypot(painter.transform().m11(), painter.transform().m12())
-        sizes = {
-            "ref": label_px(REF_LABEL_MM, REF_PX, scale),
-            "value": label_px(VALUE_LABEL_MM, VALUE_PX, scale),
-            "net": label_px(NET_LABEL_MM, NET_PX, scale),
-            "pin": label_px(PIN_LABEL_MM, PIN_PX, scale),
-        }
+        sizes = label_sizes(painter.transform())
         pins_fit = pin_text_fits(scale, sizes["pin"])
-        places = label_places(
-            self.drawing.labels, painter.transform(), sizes,
-            wires=label_lines(self.drawing), rails=self.drawing.rails,
-            bounds=QRectF(0.0, 0.0, self.drawing.width, self.drawing.height),
-        )
+        places = self.places(painter.transform())
         back = painter.transform().inverted()[0]
         rail_classes = {rail.net_name: rail.net_class for rail in self.drawing.rails}
         for index, label in enumerate(self.drawing.labels):
@@ -1056,8 +1074,11 @@ class SheetItem(QGraphicsItem):
                     colour=QColor(colour), fill=QColor(BODY_FILL),
                 )
                 continue
+            device, alignment = places.get(
+                index, (painter.transform().map(_point(label.at)), label_alignment(label))
+            )
             draw_outlined_label(
-                painter, _point(label.at), label.text, size, label_alignment(label),
+                painter, back.map(device), label.text, size, alignment,
                 bold=bold, colour=QColor(colour), halo=QColor(TEXT_HALO),
             )
         # A wired net's name the sheet does not print (``schematic._worth_naming``), shown
@@ -1094,6 +1115,17 @@ def visible_labels(
     return sorted(label_places(labels, transform, sizes, wires, rails))
 
 
+def label_sizes(transform: QTransform) -> dict[str, int]:
+    """Each kind of label's pixel size at this zoom (``label_px``)."""
+    scale = math.hypot(transform.m11(), transform.m12())
+    return {
+        "ref": label_px(REF_LABEL_MM, REF_PX, scale),
+        "value": label_px(VALUE_LABEL_MM, VALUE_PX, scale),
+        "net": label_px(NET_LABEL_MM, NET_PX, scale),
+        "pin": label_px(PIN_LABEL_MM, PIN_PX, scale),
+    }
+
+
 def label_lines(drawing: SchematicDrawing) -> list[tuple[Point2, ...]]:
     """What a supply's name is kept off on screen: every wire, and every pin's lead.
 
@@ -1116,6 +1148,35 @@ def label_lines(drawing: SchematicDrawing) -> list[tuple[Point2, ...]]:
 RAIL_NAME_GAP_PX = 6.0
 
 
+#: How far a part's reference or value may move aside at a zoom that holds it larger than
+#: the layout gave it room for, in device pixels. No further: past about its own height it
+#: reads as another part's.
+PART_TEXT_NUDGE_PX = 14
+
+
+def _part_text_moves() -> list[QPointF]:
+    """The steps a reference or a value tries, nearest first, and along the sheet's rows
+    before across them at the same distance."""
+    reach = range(-PART_TEXT_NUDGE_PX, PART_TEXT_NUDGE_PX + 1, 2)
+    moves = [(dx, dy) for dx in reach for dy in reach if (dx, dy) != (0, 0)]
+    moves.sort(key=lambda move: (abs(move[0]) + abs(move[1]), abs(move[1]), move))
+    return [QPointF(dx, dy) for dx, dy in moves]
+
+
+_PART_TEXT_MOVES = _part_text_moves()
+
+
+def body_lines(drawing: SchematicDrawing) -> list[tuple[Point2, ...]]:
+    """What the symbols themselves are drawn with, in sheet millimetres: with the wires,
+    what a part's reference and value are kept off on screen."""
+    return [
+        tuple(Point2(x=symbol.at.x + p.x, y=symbol.at.y + p.y) for p in shape.points)
+        for symbol in drawing.symbols
+        for shape in symbol.shapes
+        if len(shape.points) > 1
+    ]
+
+
 def label_places(
     labels: Sequence[Label],
     transform: QTransform,
@@ -1123,6 +1184,7 @@ def label_places(
     wires: Sequence[Sequence[Point2]] = (),
     rails: Sequence[Rail] = (),
     bounds: QRectF | None = None,
+    bodies: Sequence[Sequence[Point2]] = (),
 ) -> dict[int, tuple[QPointF, Qt.AlignmentFlag]]:
     """Where each label that can be drawn at this zoom goes: its anchor in DEVICE pixels
     and ``draw_label``'s alignment, by index into ``labels``.
@@ -1157,6 +1219,11 @@ def label_places(
     sheet's edge printed as "ELAY_DRIVE". The layout keeps every label inside the sheet at
     its own size, so this only ever asks of the panel's. A label that does not fit whole in
     any of its places waits for a closer zoom too.
+
+    A part's own reference and value give way to a LINE by moving a few pixels
+    (``_aside``): a wire passing over a part, clear of its name on paper, ran through "K1",
+    "RV1" and "R2" at the zoom the examples open at. ``bodies`` (``body_lines``) is what
+    they may not move onto.
     """
     order = sorted(
         (index for index, label in enumerate(labels) if label.kind in LABEL_PRIORITY),
@@ -1171,6 +1238,11 @@ def label_places(
     runs = [
         (owner, transform.mapRect(QRectF(_point(p), _point(q)).normalized()).adjusted(-1, -1, 1, 1))
         for owner, path in lines
+        for p, q in itertools.pairwise(path)
+    ]
+    solid = [run for _owner, run in runs] + [
+        transform.mapRect(QRectF(_point(p), _point(q)).normalized()).adjusted(-1, -1, 1, 1)
+        for path in bodies
         for p, q in itertools.pairwise(path)
     ]
     edge = transform.mapRect(bounds) if bounds is not None else None
@@ -1201,12 +1273,39 @@ def label_places(
                 or (place and not run.contains(transform.map(_point(_on_its_run(label)))))
             ):
                 continue
+            if label.kind in ("ref", "value"):
+                aside = _aside(rect, solid, taken, edge)
+                device, rect = device + aside, rect.translated(aside)
             if any(rect.intersects(other) for other in taken):
                 continue
             kept[index] = (device, alignment)
             taken.append(rect)
             break
     return kept
+
+
+def _aside(
+    plate: QRectF, lines: Sequence[QRectF], taken: Sequence[QRectF], edge: QRectF | None
+) -> QPointF:
+    """How far a part's reference or value moves to stand on no line: nowhere if it stands
+    on none, or if nothing within ``PART_TEXT_NUDGE_PX`` is clear -- a name over a wire is
+    still the part's name. Measured on the text, a plate's padding inside its plate."""
+    text = plate.adjusted(3, 1, -3, -1)
+    reach = PART_TEXT_NUDGE_PX
+    near = [line for line in lines if line.intersects(text.adjusted(-reach, -reach, reach, reach))]
+    if not any(text.intersects(line) for line in near):
+        return QPointF()
+    for move in _PART_TEXT_MOVES:
+        there = text.translated(move)
+        if any(there.intersects(line) for line in near):
+            continue
+        moved = plate.translated(move)
+        if edge is not None and not edge.contains(moved):
+            continue
+        if any(moved.intersects(other) for other in taken):
+            continue
+        return move
+    return QPointF()
 
 
 def _on_its_run(label: Label) -> Point2:
@@ -2452,13 +2551,24 @@ class SchematicView(QGraphicsView):
     def part_label_at(
         self, scene_pos: QPointF
     ) -> tuple[str, Literal["ref", "value"], Label] | None:
-        """The ref or value label under ``scene_pos``, paired with its owning symbol ref."""
+        """The ref or value label under ``scene_pos``, paired with its owning symbol ref.
+
+        Where it is DRAWN: held at a readable size a label is bigger than the layout's, may
+        have moved off a wire, and may not be there at all (``label_places``)."""
         if self.item is None:
             return None
         best: tuple[float, str, Literal["ref", "value"], Label] | None = None
+        transform = self.viewportTransform()
+        back = transform.inverted()[0]
+        sizes = label_sizes(transform)
+        places = self.item.places(transform)
+        drawn = {id(self.item.drawing.labels[index]): place for index, place in places.items()}
         for ref, kind, label in placed_part_labels(self.item.drawing):
-            box = _part_label_hit_box(label).adjusted(
-                -PICK_MM * 0.5, -PICK_MM * 0.5, PICK_MM * 0.5, PICK_MM * 0.5
+            if id(label) not in drawn:
+                continue
+            device, alignment = drawn[id(label)]
+            box = back.mapRect(
+                label_plate_rect(device, label.text, sizes[kind], alignment, bold=kind == "ref")
             )
             if not box.contains(scene_pos):
                 continue

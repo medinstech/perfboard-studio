@@ -89,7 +89,7 @@ label [value/centre] 99.06,95.00 2k2
 label [ref/centre] 172.72,56.52 RV1
 label [value/centre] 172.72,74.68 5k
 label [ref/centre] 99.06,15.88 U1
-label [value/centre] 102.25,36.58 LM317
+label [value/left] 101.35,36.58 LM317
 label [pin/left] 92.71,25.40 IN
 label [pin/centre] 88.90,26.54 3
 label [pin/right] 105.41,25.40 OUT

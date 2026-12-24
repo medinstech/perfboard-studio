@@ -277,3 +277,93 @@ def test_zoomed_out_no_name_covers_a_rail_or_leaves_the_sheet(path: Path) -> Non
                 assert edge.contains(plate), (label.text, px)
                 if label.kind == "net":
                     assert not any(plate.intersects(glyph) for glyph in glyphs), (label.text, px)
+
+
+def _part_text(drawing: SchematicDrawing, px: float) -> dict[int, QRectF]:
+    """Each reference and value the panel draws at ``px``, as the box its text fills."""
+    transform = QTransform.fromScale(px, px)
+    sizes = viewsch.label_sizes(transform)
+    return {
+        index: label_plate_rect(
+            device, drawing.labels[index].text, sizes[drawing.labels[index].kind], alignment,
+            bold=drawing.labels[index].kind == "ref",
+        ).adjusted(3, 1, -3, -1)
+        for index, (device, alignment) in viewsch.SheetItem(drawing).places(transform).items()
+        if drawing.labels[index].kind in ("ref", "value")
+    }
+
+
+@pytest.mark.parametrize("path", sorted(EXAMPLES.glob("*.perf")), ids=lambda path: path.stem)
+def test_at_the_zoom_a_sheet_opens_at_no_part_s_name_or_value_stands_on_a_line(path: Path) -> None:
+    """ "L7805" was printed over its own ground glyph, "Arduino Nano" over two of them, and
+    the coil's wire ran through "K1" -- each clear on paper, each over a line at the size the
+    panel holds text at. The one left is a value longer than the room between two wires."""
+    if not QFontDatabase.families():
+        pytest.skip("no fonts to measure the text with")
+    drawing = _arranged(path)
+    px = min(1090 / drawing.width, 900 / drawing.height)
+    transform = QTransform.fromScale(px, px)
+    lines = [
+        transform.mapRect(QRectF(viewsch._point(p), viewsch._point(q)).normalized())
+        .adjusted(-0.5, -0.5, 0.5, 0.5)
+        for line in (
+            *viewsch.label_lines(drawing), *viewsch.body_lines(drawing),
+            *(rail.path for rail in drawing.rails),
+            *(bar for rail in drawing.rails for bar in viewsch.rail_glyph_bars(rail)),
+        )
+        for p, q in itertools.pairwise(line)
+    ]
+    on_a_line = [
+        drawing.labels[index].text for index, text in _part_text(drawing, px).items()
+        if any(text.intersects(line) for line in lines)
+    ]
+    assert len(on_a_line) <= 1, on_a_line
+
+
+def test_a_part_s_name_moves_off_a_wire_and_no_further_than_it_may() -> None:
+    plate = QRectF(100, 100, 40, 16)
+    above = QRectF(80, 103, 100, 2)
+    assert viewsch._aside(plate, [], [], None) == QPointF()
+    moved = viewsch._aside(plate, [above], [], None)
+    assert moved.x() == 0 and 0 < moved.y() <= viewsch.PART_TEXT_NUDGE_PX
+    # Not onto another label, nor off the sheet, nor where nothing near is clear.
+    below = QRectF(80, 117, 100, 20)
+    up = viewsch._aside(plate, [above], [below], None)
+    assert up.y() < 0
+    assert viewsch._aside(plate, [above], [below], QRectF(0, 98, 500, 500)) == QPointF()
+    assert viewsch._aside(plate, [QRectF(0, 0, 500, 500)], [], None) == QPointF()
+
+
+def test_a_click_finds_a_label_where_it_is_drawn() -> None:
+    """The text is held larger than the layout's and moves off a wire, so a press on what is
+    on screen has to be measured there (``part_label_at``)."""
+    view = viewsch.SchematicView()
+    view.resize(1090, 900)
+    view.set_drawing(_drawing("nano-relay"))
+    view.fit()
+    assert view.item is not None
+    transform = view.viewportTransform()
+    sizes = viewsch.label_sizes(transform)
+    back = transform.inverted()[0]
+    found = 0
+    for index, (device, alignment) in view.item.places(transform).items():
+        label = view.item.drawing.labels[index]
+        if label.kind != "ref":
+            continue
+        centre = label_plate_rect(device, label.text, sizes["ref"], alignment, bold=True).center()
+        hit = view.part_label_at(back.map(centre))
+        assert hit is not None and hit[2] is label
+        found += 1
+    assert found > 5
+
+
+def test_a_pan_slides_the_labels_and_a_zoom_places_them_again() -> None:
+    item = viewsch.SheetItem(_drawing("nano-relay"))
+    still = item.places(QTransform.fromScale(3.0, 3.0))
+    panned = item.places(QTransform(3.0, 0, 0, 3.0, 40, -25))
+    assert {i: place[0] - QPointF(40, -25) for i, place in panned.items()} == {
+        i: place[0] for i, place in still.items()
+    }
+    closer = item.places(QTransform.fromScale(30.0, 30.0))
+    assert closer == viewsch.SheetItem(item.drawing).places(QTransform.fromScale(30.0, 30.0))
+    assert len(closer) > len(still)

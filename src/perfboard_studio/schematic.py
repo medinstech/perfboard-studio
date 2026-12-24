@@ -3315,15 +3315,13 @@ def _part_labels(ordered: Sequence[_Placed], options: SchematicOptions) -> list[
             )
         )
         if options.show_values and placed.value:
+            value_x, value_anchor = _value_place(placed)
             labels.append(
                 Label(
                     text=placed.value,
-                    at=_p(
-                        placed.x + _value_centre_x(placed),
-                        placed.y + placed.body.height + 0.4 * GRID_MM,
-                    ),
+                    at=_p(placed.x + value_x, placed.y + placed.body.height + 0.4 * GRID_MM),
                     kind="value",
-                    anchor="centre",
+                    anchor=value_anchor,
                 )
             )
         # A relay is numbered like a box because its contacts ARE numbered and nothing
@@ -3391,18 +3389,20 @@ def _part_labels(ordered: Sequence[_Placed], options: SchematicOptions) -> list[
 
 _TRANSISTOR_KINDS: frozenset[SymbolKind] = frozenset({"npn", "pnp", "nmos", "pmos"})
 
-#: How far a value moved aside keeps from the lead it was moved off, beyond its own half.
-VALUE_LEAD_GAP_MM: Mm = 0.5 * GRID_MM
+#: How far a value moved aside keeps from the lead it was moved off: clear of the ground
+#: glyph on the lead's end as well, which is wider than the lead.
+VALUE_LEAD_GAP_MM: Mm = 0.9 * GRID_MM
 
 
-def _value_centre_x(placed: _Placed) -> Mm:
-    """Where a symbol's value is centred, across from the body's left edge.
+def _value_place(placed: _Placed) -> tuple[Mm, Literal["left", "centre"]]:
+    """Where a symbol's value goes, across from the body's left edge, and which end of the
+    text is there.
 
-    Under the middle of the body, unless a lead leaves the bottom there: a regulator's
-    ground, a turned box's bottom pin. The lead runs straight down through the value's
-    line, so the value moves right, clear of the rightmost such lead. The rail symbol at
-    the lead's end is a lead's length down, below the value's line, so only the lead
-    itself is in the way.
+    Centred under the middle of the body, unless a lead leaves the bottom there: a
+    regulator's ground, a turned box's bottom pin. The lead runs straight down through the
+    value's line, so the value STARTS right of the rightmost such lead. Its start and not
+    its middle, because the panel holds the text at a readable size: centred, "L7805" grew
+    back over the lead it had been moved off, and over the ground on the end of it.
     """
     centre = placed.body.width / 2
     half = _text_width(placed.value, VALUE_LABEL_MM) / 2 + VALUE_LEAD_GAP_MM
@@ -3412,8 +3412,8 @@ def _value_centre_x(placed: _Placed) -> Mm:
         if pin.side == "bottom" and centre - half < pin.at.x < centre + half
     ]
     if not under:
-        return centre
-    return max(under) + half
+        return centre, "centre"
+    return max(under) + VALUE_LEAD_GAP_MM, "left"
 
 
 def _inside_text(pin: SymbolPin, options: SchematicOptions) -> str | None:
