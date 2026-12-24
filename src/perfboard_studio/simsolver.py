@@ -652,6 +652,12 @@ class Solver:
         self._pending: list[tuple[Discrete, Any]] = []
         #: Times a source jumps at, asked for by whoever made the source.
         self.breaks: list[Callable[[float], float | None]] = []
+        #: Asked once as each step begins how far it may go at most: something that runs beside
+        #: the circuit, and may throw switches in it before it answers.
+        self.holds: list[Callable[[float], float | None]] = []
+        #: Nodes no element is on, and the voltage each is at all the same: a pin that leads
+        #: nowhere costs the matrix nothing.
+        self.alone: dict[int, float] = {}
 
     # -- one solve ---------------------------------------------------------
 
@@ -664,6 +670,8 @@ class Solver:
         v = list(start)
         for slot in self._diagonal:
             base_a[slot] = GMIN + extra
+        for n, volts in self.alone.items():
+            base_b[n] = (GMIN + extra) * volts
         for element in self._linear:
             element.stamp(base_a, base_b, v)
         if not self._nonlinear:
@@ -804,6 +812,10 @@ class Solver:
         """Move on by one step, of whatever length the circuit allows."""
         self._commit()
         limit = self.max_step
+        for hold in self.holds:
+            upto = hold(self.t)
+            if upto is not None:
+                limit = min(limit, max(upto - self.t, _MIN_STEP))
         for source_break in self.breaks:
             at = source_break(self.t)
             if at is not None and at > self.t:
@@ -859,7 +871,8 @@ class Solver:
             self.restart()
         else:
             grow = 2.0 if error <= 0 else min(2.0, max(0.3, 0.9 * error ** (-1 / (order + 1))))
-            self._next = h * grow
+            # With nothing stored there is nothing to creep up on.
+            self._next = h * grow if self._storage else self.max_step
 
     def _order(self) -> int:
         return 2 if len(self._steps) >= 1 and self._long_enough() else 1

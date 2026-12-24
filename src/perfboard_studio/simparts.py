@@ -101,6 +101,7 @@ class Reading:
 STATES: tuple[str, ...] = (
     "lit", "dark", "conducting", "off", "saturated", "closed", "open", "energised", "released",
     "high", "low", "sounding", "silent", "unpowered", "regulating", "dropping-out", "breakdown",
+    "running", "in-reset", "stopped",
 )
 
 #: One limit passed: which message, and its numbers. See ``simulation.MESSAGES``.
@@ -137,7 +138,7 @@ KINDS: tuple[str, ...] = (
     "resistor", "capacitor", "inductor", "potentiometer", "diode", "zener", "led",
     "transistor", "mosfet", "regulator", "reference", "timer", "opamp", "comparator", "logic",
     "driver", "optocoupler", "switch", "relay", "buzzer", "fuse", "light-sensor", "thermistor",
-    "supply", "connector",
+    "supply", "connector", "microcontroller",
 )
 
 
@@ -790,6 +791,13 @@ def _regulator(part: PartView) -> PartModel | Unmodelled:
         alarms=alarms, drives=(out,),
         wants_volts=sign * (12.0 if kind.adjustable else max(nominal + 4.0, 5.0)),
     )
+
+
+def onboard_regulator(part: PartView) -> PartModel:
+    """The regulator soldered to a microcontroller board, whose legs nobody sees."""
+    made = _regulator(part)
+    assert isinstance(made, PartModel)
+    return made
 
 
 def _tl431(part: PartView) -> PartModel | Unmodelled:

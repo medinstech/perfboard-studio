@@ -1,0 +1,331 @@
+"""A microcontroller in the simulated circuit: which parts are one, and its two clocks.
+
+``atmega.py`` runs a program and knows no circuit; ``simsolver`` runs a circuit and knows no
+program. This puts one in the other: a :class:`ChipPort` is the pins as the solver sees them,
+switches to the chip's own supply and ground, and a :class:`ChipRun` keeps the two in step.
+
+THE CHIP GOES FIRST, AND WAITS. It runs ahead until a pin moves, and the solver then steps to
+exactly that moment before the pin is thrown; or until the program reads a pin the circuit has
+not got to, and the solver catches up before the program is told. So a pulse is as long as the
+program makes it and an input is what the circuit had there, to within ``slack``.
+
+WHICH PARTS: an ATmega328P in its own package, and the boards it is soldered to -- an Arduino
+Nano and a Pro Mini, found by their names -- and a board made to plug onto an Arduino Uno, which
+is only connectors here and is known by what its pins are called. Any other microcontroller is
+refused by name rather than run on the wrong chip: a Nano Every is not a Nano.
+
+Hangs off ``atmega`` and ``simsolver``.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Literal
+
+from .atmega import ATmega328P, PinState
+from .avr import CYCLES, Fault, read_hex
+from .simsolver import Element
+
+type ChipKind = Literal["chip", "nano", "pro-mini", "uno"]
+
+#: Boards that say Arduino or Nano and carry another processor.
+_ANOTHER = re.compile(
+    r"EVERY|\b33\b|ESP|RP2040|NRF|\bR4\b|BLE|IOT|2560|32U4|LEONARDO|MICRO\b|\bDUE\b|\bZERO\b|WIFI|4809"
+    r"|328PB|168|1284|MATTER"
+)
+#: How strongly a pin holds its net, and how weakly its pull-up does: the datasheet's figures
+#: at 5 V, 0.5 V or so lost at 20 mA and 20 to 50 kilohms.
+PIN_OHMS = 25.0
+PULLUP_OHMS = 35e3
+#: What the datasheet calls the absolute maximum for one pin.
+PIN_LIMIT = 0.04
+#: Below this an Arduino's fuses hold the chip in reset.
+_BROWN_OUT = 2.7
+#: The longest the chip runs on its own, in seconds: a window has to be able to answer.
+_AHEAD = 2e-3
+
+_NOTHING = -(1 << 60)
+
+
+@dataclass(frozen=True, slots=True)
+class Program:
+    """A program for the chip: what it is called and what is in its flash."""
+
+    name: str
+    flash: bytes
+
+    @staticmethod
+    def from_hex(name: str, text: str) -> Program:
+        """Raises :class:`avr.HexError` for a file that is not one."""
+        return Program(name, read_hex(text))
+
+
+@dataclass(frozen=True, slots=True)
+class ChipPins:
+    """Which of a part's pins is which of the chip's, by the part's own pin numbers."""
+
+    kind: ChipKind
+    #: The chip's pin (PB0-7 are 0-7, PC 8-15, PD 16-23, and 24 and 25 are ADC6 and 7).
+    pins: dict[int, str] = field(default_factory=dict)
+    supply: str | None = None
+    ground: str | None = None
+    #: Where a board takes the higher voltage its own regulator brings down.
+    raw: str | None = None
+    reference: str | None = None
+    clock: tuple[str, ...] = ()
+    #: What the chip runs at where the part says so; None where a crystal has to.
+    hz: int | None = 16_000_000
+    #: What the board's own regulator makes.
+    volts: float = 5.0
+    #: The part's own pin numbers -> what is printed beside them.
+    said: dict[str, str] = field(default_factory=dict)
+
+
+def chip_pin(name: str) -> int | None:
+    """The chip's pin a name means, in either of the ways they are named: Arduino's numbers
+    or the datasheet's ports."""
+    for token in re.findall(r"[A-Z]+\d*", name.upper()):
+        if match := re.fullmatch(r"D(\d+)", token):
+            number = int(match[1])
+            return 16 + number if number < 8 else number - 8 if number < 14 else None
+        if match := re.fullmatch(r"(?:A|ADC)([0-7])", token):
+            number = int(match[1])
+            return 8 + number if number < 6 else 18 + number
+        if match := re.fullmatch(r"P([BCD])([0-7])", token):
+            return "BCD".index(match[1]) * 8 + int(match[2])
+        if token in ("RX", "RXD", "RXI"):
+            return 16
+        if token in ("TX", "TXD", "TXO"):
+            return 17
+        if token in ("MOSI", "MISO", "SCK"):
+            return {"MOSI": 3, "MISO": 4, "SCK": 5}[token]
+    return None
+
+
+def is_another_chip(text: str) -> bool:
+    return _ANOTHER.search(text.upper()) is not None
+
+
+def pins_of(value: str, known: str, archetype: str, names: Mapping[str, str]) -> ChipPins | None:
+    """How the chip sits in a part; None for a part that is not one of these.
+
+    ``known`` is the catalogue's id for it or "", ``names`` pin number -> name in upper case.
+    """
+    text = f"{value} {known}".upper()
+    flat = re.sub(r"[\s\-_]", "", text)
+    if is_another_chip(text.replace("-", " ")):
+        return None
+    if archetype == "dip" and len(names) == 28 and "328" in flat:
+        kind: ChipKind = "chip"
+    elif archetype != "module-board":
+        return None
+    elif "PROMINI" in flat:
+        kind = "pro-mini"
+    elif "NANO" in flat:
+        kind = "nano"
+    else:
+        return None
+
+    def first(*wanted: str) -> str | None:
+        return next((n for want in wanted for n, name in names.items() if name == want), None)
+
+    pins: dict[int, str] = {}
+    for number, name in names.items():
+        at = 14 if name in ("RESET", "RST", "~RESET") else chip_pin(name)
+        if at is not None:
+            pins.setdefault(at, number)
+    supply = first("VCC", "+5V", "5V", "VDD")
+    ground = first("GND")
+    if supply is None or ground is None or len(pins) < 6:
+        return None
+    clock = tuple(n for n, name in names.items() if name in ("XTAL1", "XTAL2", "PB6", "PB7"))
+    slow = kind == "pro-mini" and re.search(r"3[.,]?3V|3V3|8MHZ", flat) is not None
+    return ChipPins(
+        kind, pins, supply, ground,
+        first("VIN", "RAW") if kind != "chip" else None, first("AREF"), clock,
+        None if kind == "chip" else 8_000_000 if slow else 16_000_000, 3.3 if slow else 5.0,
+        dict(names),
+    )
+
+
+def crystal_hz(value: str) -> int | None:
+    """What a crystal's value says it runs at."""
+    match = re.search(r"(\d+(?:[.,]\d+)?)\s*(M|K)", value.upper())
+    if match is None:
+        return None
+    return int(float(match[1].replace(",", ".")) * (1e6 if match[2] == "M" else 1e3))
+
+
+class ChipPort(Element):
+    """The chip's pins on the circuit: each a resistance to its supply, to ground or to
+    neither. ``states`` is what the program has them do now."""
+
+    def __init__(self, supply: int, ground: int, pins: Mapping[int, int]) -> None:
+        """``pins`` is the chip's pin -> its node, for the ones that lead anywhere."""
+        self.order = tuple(pins)
+        self.nodes = (supply, ground, *pins.values())
+        self.states: dict[int, PinState] = {}
+
+    def stamp(self, a: list[float], b: list[float], v: list[float]) -> None:
+        s, count = self._s, len(self.nodes)
+        for k, pin in enumerate(self.order, 2):
+            state = self.states.get(pin, "in")
+            if state == "in":
+                continue
+            rail = 1 if state == "low" else 0
+            g = 1 / (PULLUP_OHMS if state == "pullup" else PIN_OHMS)
+            a[s[k * count + k]] += g
+            a[s[rail * count + rail]] += g
+            a[s[k * count + rail]] -= g
+            a[s[rail * count + k]] -= g
+
+    def amps(self, pin: int, v: Sequence[float]) -> float:
+        """What flows into a pin."""
+        state = self.states.get(pin, "in")
+        if state == "in":
+            return 0.0
+        at = v[self.nodes[2 + self.order.index(pin)]]
+        g = 1 / (PULLUP_OHMS if state == "pullup" else PIN_OHMS)
+        return g * (at - v[self.nodes[1 if state == "low" else 0]])
+
+    def currents(self, v: Sequence[float]) -> tuple[float, ...]:
+        out = [0.0] * len(self.nodes)
+        for k, pin in enumerate(self.order, 2):
+            amps = self.amps(pin, v)
+            out[k] += amps
+            out[1 if self.states.get(pin, "in") == "low" else 0] -= amps
+        return tuple(out)
+
+
+#: What a chip is doing, as ``Reading.state`` says it.
+type ChipState = Literal["running", "in-reset", "stopped", "unpowered"]
+
+
+class ChipRun:
+    """One chip, its program and how far each has got."""
+
+    def __init__(
+        self, ref: str, program: Program, hz: int, port: ChipPort, *, alone: Mapping[int, int],
+        analog: Mapping[int, int], reset: int | None, reference: int | None,
+    ) -> None:
+        """``alone`` is the pins that lead nowhere and so are in no element, ``analog`` ADC6
+        and ADC7's nodes, ``reset`` and ``reference`` those pins'."""
+        self.ref = ref
+        self.program = program
+        self.port = port
+        self.state: ChipState = "unpowered"
+        #: Why the program stopped, where it did.
+        self.fault: Fault | None = None
+        self.chip = ATmega328P(program.flash, hz, watched=(*port.order, *alone))
+        self._alone = dict(alone)
+        #: What ``Solver.alone`` is to hold for them.
+        self.standing: dict[int, float] = dict.fromkeys(alone.values(), 0.0)
+        self._analog = dict(analog)
+        self._reset = reset
+        self._reference = reference
+        self._node = {**dict(zip(port.order, port.nodes[2:], strict=True)), **alone}
+        self._looked = -1.0
+        self._offset = 0.0
+
+    # -- the two clocks ----------------------------------------------------
+
+    def set_slack(self, seconds: float) -> None:
+        """How old a voltage may be when the program reads it."""
+        self.chip.slack = max(1, int(seconds * self.chip.hz))
+
+    def hold(self, t: float, v: Sequence[float], reach: float) -> tuple[float | None, bool]:
+        """Take the chip on from the circuit's time ``t``, with ``v`` on its pins. Answers how
+        far the circuit may go before asking again, and whether a pin has just moved."""
+        chip = self.chip
+        if self.state != "running" and not self._start(t, v):
+            return None, False
+        supply = v[self.port.nodes[0]] - v[self.port.nodes[1]]
+        if supply < _BROWN_OUT * 0.95:
+            return None, self._stop("unpowered")
+        if self._reset is not None and v[self._reset] - v[self.port.nodes[1]] < 0.2 * supply:
+            return None, self._stop("in-reset")
+        moved = self._throw(t, v)
+        if t > self._looked and not moved:
+            self._look(t, v, supply)
+        if not chip.moves:
+            ahead = chip.slack / chip.hz if chip.listens else _AHEAD
+            goal = chip.cycle_at(t + min(reach, ahead))
+            try:
+                if chip.cycle < goal:
+                    chip.run(goal)
+            except Fault as fault:
+                self.fault = fault
+                self._stop("stopped")
+                return None, True
+            moved = self._throw(t, v) or moved
+        at = chip.moves[0][0] if chip.moves else chip.cycle
+        return max(chip.seconds(at), t + 1e-9), moved
+
+    def _throw(self, t: float, v: Sequence[float]) -> bool:
+        """Make every move the circuit has got to."""
+        chip = self.chip
+        moved = False
+        while chip.moves and chip.seconds(chip.moves[0][0]) <= t + 1e-9:
+            _, pin, state = chip.moves.popleft()
+            self.port.states[pin] = state
+            if pin in self._alone:
+                up = state in ("high", "pullup")
+                self.standing[self._alone[pin]] = v[self.port.nodes[0 if up else 1]]
+            moved = True
+        if moved:
+            # The voltages at hand are from before it: the program must not read them.
+            chip.circuit_at = _NOTHING
+        return moved
+
+    def _look(self, t: float, v: Sequence[float], supply: float) -> None:
+        chip = self.chip
+        ground = v[self.port.nodes[1]]
+        volts = [0.0] * 24
+        for pin, node in self._node.items():
+            volts[pin] = v[node] - ground
+        for which, node in self._analog.items():
+            chip.analog_only[which] = v[node] - ground
+        chip.supply = supply
+        held = v[self._reference] - ground if self._reference is not None else 0.0
+        chip.reference = held if held > 0.5 else supply
+        self._looked = t
+        chip.look(volts, chip.cycle_at(t))
+
+    def _start(self, t: float, v: Sequence[float]) -> bool:
+        """Come out of reset, if there is power and nothing holds it there."""
+        if self.state == "stopped":
+            return False
+        supply = v[self.port.nodes[0]] - v[self.port.nodes[1]]
+        if supply < _BROWN_OUT:
+            self.state = "unpowered"
+            return False
+        if self._reset is not None and v[self._reset] - v[self.port.nodes[1]] < 0.4 * supply:
+            self.state = "in-reset"
+            return False
+        why = 0x01 if self.state == "unpowered" else 0x02
+        self.chip.cpu.x[CYCLES] = max(self.chip.cycle, self.chip.cycle_at(t))
+        self.chip.reset(why)
+        self.state = "running"
+        self._looked = -1.0
+        return True
+
+    def _stop(self, state: ChipState) -> bool:
+        self.state = state
+        self.chip.moves.clear()
+        self.port.states.clear()
+        self.standing.update(dict.fromkeys(self.standing, 0.0))
+        return True
+
+    # -- its serial port ---------------------------------------------------
+
+    def take_sent(self) -> bytes:
+        """What the program has sent since this was last asked."""
+        sent = bytes(self.chip.sent)
+        self.chip.sent.clear()
+        return sent
+
+    def send(self, data: bytes) -> None:
+        self.chip.receive(data)
+        self.chip.soon()

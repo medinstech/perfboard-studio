@@ -1,0 +1,14 @@
+# Programs for the simulated ATmega328P
+
+What `tests/test_atmega.py` and `tests/test_simchip.py` run. Each `.hex` is the `.c` beside it,
+built with avr-gcc 7.3.0 and avr-libc 2.0.0 as the Arduino AVR core 1.8.6 installs them:
+
+```sh
+avr-gcc -mmcu=atmega328p -DF_CPU=16000000UL -std=gnu11 -Os -Wall -o blink.elf blink.c -lm
+avr-objcopy -O ihex -R .eeprom blink.elf blink.hex
+```
+
+They are plain C on purpose. A sketch built in the Arduino IDE has the Arduino core in it, which
+is LGPL-2.1; these have only avr-libc (a modified BSD licence, © its authors, see
+<https://github.com/avrdudes/avr-libc/blob/main/LICENSE>) and libgcc (GPL with the GCC Runtime
+Library Exception) linked in. The `.c` files are this project's own, under its own licence.

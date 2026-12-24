@@ -1,0 +1,277 @@
+"""A program running in the simulated circuit (src/perfboard_studio/simchip.py).
+
+``test_avr.py`` holds the processor to its manual; these hold the seam: that a pin moves in the
+circuit when the program moves it, and that the program reads what the circuit has there.
+"""
+
+from __future__ import annotations
+
+import pathlib
+
+import pytest
+
+from perfboard_studio.catalog import CATALOG
+from perfboard_studio.model import PerfDocument
+from perfboard_studio.persist import parse_document_or_throw
+from perfboard_studio.simchip import Program, chip_pin, crystal_hz, pins_of
+from perfboard_studio.simulation import UNO, Drive, Simulation
+
+from .test_simulation import (
+    BY_ID,
+    DISC,
+    LED,
+    LOOKUP,
+    R,
+    circuit,
+    codes,
+    part,
+    rises,
+    stock,
+    volts,
+)
+
+HERE = pathlib.Path(__file__).resolve().parent
+EXAMPLES = HERE.parent / "examples"
+_NANO = {name: number for number, name in BY_ID["arduino-nano"].pin_names or ()}
+
+
+def program(name: str) -> Program:
+    return Program.from_hex(name, (HERE / "avr_programs" / f"{name}.hex").read_text())
+
+
+def on(*names: str) -> str:
+    """The Nano's pins by name."""
+    return " ".join(f"A1.{_NANO[name]}" for name in names)
+
+
+def switched_on(
+    doc: PerfDocument, name: str, seconds: float, *, ref: str = "A1", window: float = 1.0
+) -> Simulation:
+    simulation = Simulation(doc, LOOKUP, window=window, programs={ref: program(name)})
+    assert simulation.advance(seconds)
+    return simulation
+
+
+def test_a_program_blinks_its_led_when_it_says_so() -> None:
+    doc = circuit([stock("A1", "arduino-nano"), part("R1", "220", R), part("D1", "Red LED", LED)],
+                  L=f"{on('D13')} R1.1", M="R1.2 D1.1", GND=f"{on('GND')} D1.2")
+    run = switched_on(doc, "blink", 0.95)
+    up = rises(run, "L", 2.5)
+    assert up == pytest.approx([0.1, 0.3, 0.5, 0.7, 0.9], abs=0.002)
+    assert run.chips["A1"].take_sent() == b"012345678"
+    assert run.reading("A1").state == "running"
+    assert [supply.label for supply in run.supplies] == ["A1 USB"]
+    # 25 ohms in the pin, the resistor and the LED share the five volts.
+    assert run.advance(0.98)
+    assert volts(run, "L") == pytest.approx(5 - 25 * volts(run, "M") / 1e9 - 0.3, abs=0.15)
+
+
+def test_a_program_reads_a_voltage_and_answers_with_a_pwm() -> None:
+    doc = circuit(
+        [stock("A1", "arduino-nano"), part("R1", "10k", R), part("R2", "30k", R),
+         part("R3", "10k", R), part("C1", "1uF", DISC)],
+        P5V=f"{on('+5V')} R1.1", IN=f"{on('A0')} R1.2 R2.1", PWM=f"{on('D9')} R3.1",
+        OUT="R3.2 C1.1", GND=f"{on('GND')} R2.2 C1.2",
+    )
+    run = switched_on(doc, "knob", 0.2, window=0.05)
+    assert volts(run, "IN") == pytest.approx(3.75, abs=0.01)
+    pwm = run.node_named("PWM")
+    assert run.frequency(pwm.index) == pytest.approx(16e6 / 64 / 256, rel=0.01)
+    # 3.75 V of 5 reads 767, and 767 >> 2 is 191: high for 192 ticks of 256.
+    # (The filter's ripple is under 0.13 V either way.)
+    assert volts(run, "OUT") == pytest.approx(5 * 192 / 256, abs=0.15)
+
+
+def test_a_program_reads_a_button_through_its_own_pull_up() -> None:
+    doc = circuit([stock("A1", "arduino-nano"), stock("SW1", "tact-6x6")],
+                  B=f"{on('D2')} SW1.1", L=on("D13"), GND=f"{on('GND')} SW1.2")
+    run = switched_on(doc, "knob", 0.05, window=0.1)
+    assert volts(run, "B") == pytest.approx(5.0, abs=0.05)
+    assert volts(run, "L") == pytest.approx(0.0, abs=0.05)
+    run.set_control("SW1", 1.0)
+    assert run.advance(0.1)
+    assert volts(run, "B") < 0.05
+    assert volts(run, "L") == pytest.approx(5.0, abs=0.05)
+
+
+def test_the_chips_own_parts_find_one_another_across_the_board() -> None:
+    """D11 wired to D12 is SPI heard by itself, and D4 to D5 and D2 a pin read, an edge counted
+    and a change counted: each goes out through the circuit and comes back in."""
+    doc = circuit([stock("A1", "arduino-nano")], SPI=on("D11", "D12"), PIN=on("D4", "D5", "D2"),
+                  GND=on("GND"))
+    run = switched_on(doc, "check", 0.12)
+    assert run.chips["A1"].take_sent().decode().split("\n") == [
+        "divide -100046", "remainder 25", "multiply -1522756", "float 1190019", "eeprom 42255",
+        "spi 165060", "read back 20", "rising 10", "changes 20", "timer 100", "woke 1", "",
+    ]
+    assert not run.findings
+
+
+def test_what_is_typed_to_the_program_reaches_it() -> None:
+    run = switched_on(circuit([stock("A1", "arduino-nano")], GND=on("GND")), "knob", 0.01)
+    run.chips["A1"].send(b"HAL")
+    assert run.advance(0.1)
+    assert run.chips["A1"].take_sent() == b"IBM"
+
+
+@pytest.mark.parametrize("window", [0.01, 5.0])
+def test_the_time_shown_does_not_change_what_the_program_does(window: float) -> None:
+    doc = circuit([stock("A1", "arduino-nano")], SPI=on("D11", "D12"), PIN=on("D4", "D5", "D2"),
+                  GND=on("GND"))
+    run = switched_on(doc, "check", 0.05, window=window)
+    assert b"read back 20\nrising 10\nchanges 20\ntimer 100\n" in run.chips["A1"].take_sent()
+
+
+def test_a_chip_held_in_reset_or_switched_off_starts_over() -> None:
+    doc = circuit([stock("A1", "arduino-nano"), stock("SW1", "tact-6x6")],
+                  RST=f"{on('RESET')} SW1.1", L=on("D13"), GND=f"{on('GND')} SW1.2")
+    run = switched_on(doc, "blink", 0.25)
+    assert run.chips["A1"].take_sent() == b"01"
+    run.set_control("SW1", 1.0)
+    assert run.advance(0.3)
+    assert run.reading("A1").state == "in-reset"
+    assert volts(run, "L") == pytest.approx(0.0, abs=0.05)
+    run.set_control("SW1", 0.0)
+    assert run.advance(0.55)
+    assert run.chips["A1"].take_sent() == b"01"  # and not on from 2
+    run.set_supply("usb:A1", 5.0, on=False)
+    assert run.advance(0.6)
+    assert run.reading("A1").state == "unpowered"
+
+
+def test_a_supply_on_vin_goes_through_the_boards_own_regulator() -> None:
+    doc = circuit([stock("A1", "arduino-nano"), stock("J1", "power-header-2", "9V"),
+                   part("R1", "100", R)],
+                  VIN=f"{on('VIN')} J1.1", P5V=f"{on('+5V')} R1.1", GND=f"{on('GND')} J1.2 R1.2")
+    run = switched_on(doc, "blink", 0.05, window=0.05)
+    assert [supply.label for supply in run.supplies] == ["J1"]
+    assert volts(run, "+5V") == pytest.approx(5.0, abs=0.1)
+    # The load, and what the board draws by itself, all come out of the 9 V.
+    assert run.supply_amps(run.supplies[0].id) == pytest.approx(0.05 + 0.02, abs=0.01)
+
+
+def test_a_pin_shorted_or_overdriven_is_named() -> None:
+    doc = circuit([stock("A1", "arduino-nano"), part("R1", "10", R)],
+                  L=f"{on('D13')} R1.1", GND=f"{on('GND')} R1.2")
+    run = switched_on(doc, "blink", 0.19, window=0.1)
+    found = next(f for f in run.findings if f.code == "pin-overload")
+    assert (found.ref, found.pin) == ("A1", "D13")
+    doc = circuit([stock("A1", "arduino-nano"), stock("J1", "power-header-2", "9V")],
+                  IN=f"{on('A0')} J1.1", GND=f"{on('GND')} J1.2")
+    run = switched_on(doc, "blink", 0.1)
+    found = next(f for f in run.findings if f.code == "pin-overvoltage")
+    assert (found.ref, found.pin) == ("A1", "A0")
+    assert found.message == "A1 pin A0 has 9.0 V on it; it takes 5.5 V at most"
+
+
+def test_a_program_that_runs_off_its_end_stops_and_says_so() -> None:
+    doc = circuit([stock("A1", "arduino-nano"), part("R1", "1k", R)],
+                  L=f"{on('D13')} R1.1", GND=f"{on('GND')} R1.2")
+    run = Simulation(doc, LOOKUP, window=1.0,
+                     programs={"A1": Program("empty", b"\x00\x00" + b"\xff" * 32766)})
+    assert run.advance(0.1)
+    assert run.reading("A1").state == "stopped"
+    assert codes(run) == {"program-blank"}
+
+
+# -- which parts are one ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("name", "pin"),
+    [("D0", 16), ("D7", 23), ("D8", 0), ("D13", 5), ("A0", 8), ("A5", 13), ("A7", 25),
+     ("D13/SCK", 5), ("PB1", 1), ("PD3", 19), ("RXD", 16), ("TXO", 17), ("MISO", 4),
+     ("GND", None), ("D14", None), ("AREF", None), ("3V3", None)],
+)
+def test_a_pin_is_known_by_either_of_its_names(name: str, pin: int | None) -> None:
+    assert chip_pin(name) == pin
+
+
+def test_no_other_microcontroller_in_the_library_takes_the_program() -> None:
+    """The wrong chip run without a word would be worse than one not run at all."""
+    taken = set()
+    for known in CATALOG:
+        footprint = LOOKUP(known.footprint_id)
+        names = {number: name.upper() for number, name in known.pin_names or ()}
+        if footprint and pins_of(known.placed_value, known.id, footprint.body.archetype, names):
+            taken.add(known.id)
+    assert taken == {"arduino-nano", "sparkfun-pro-mini", "atmega328p"}
+
+
+@pytest.mark.parametrize(
+    "value", ["Arduino Nano Every", "Nano 33 IoT", "Arduino Nano ESP32", "Nano RP2040 Connect"]
+)
+def test_a_nano_that_is_another_chip_is_not_a_nano(value: str) -> None:
+    names = {number: name.upper() for name, number in _NANO.items()}
+    assert pins_of("Arduino Nano", "", "module-board", names) is not None
+    assert pins_of(value, "", "module-board", names) is None
+
+
+def test_a_chip_runs_at_what_its_crystal_says_or_its_own_eight() -> None:
+    assert (crystal_hz("16MHz"), crystal_hz("8.000 MHz"), crystal_hz("Y")) == (
+        16_000_000, 8_000_000, None)
+    doc = parse_document_or_throw((EXAMPLES / "atmega328-relay.perf").read_text(encoding="utf-8"))
+    run = switched_on(doc, "blink", 0.25, ref="U1")
+    assert run.programmable[0].hz == 16_000_000
+    assert run.chips["U1"].take_sent() == b"01"
+    alone = circuit([stock("U1", "atmega328p"), stock("J1", "power-header-2", "5V")],
+                    P5V="U1.7 U1.20 J1.1", GND="U1.8 U1.22 J1.2")
+    run = switched_on(alone, "blink", 0.25, ref="U1")
+    assert run.programmable[0].hz == 8_000_000
+    assert ("U1", "chip-own-clock") in run.notes
+    # Built for 16 MHz and run at half of that: everything takes twice as long.
+    assert run.chips["U1"].take_sent() == b"0"
+
+
+def test_a_shield_runs_the_uno_it_plugs_onto() -> None:
+    doc = parse_document_or_throw(
+        (EXAMPLES / "arduino-io-shield.perf").read_text(encoding="utf-8"))
+    by_hand = Simulation(doc, LOOKUP)
+    assert [entry.ref for entry in by_hand.programmable] == [UNO]
+    assert by_hand.drive_pins
+    run = switched_on(doc, "knob", 0.05, ref=UNO)
+    assert not run.drive_pins
+    assert volts(run, "D5_BTN") == pytest.approx(5.0, abs=0.05)
+
+
+def test_without_its_program_a_chip_is_set_by_hand_as_before() -> None:
+    doc = circuit([stock("A1", "arduino-nano"), part("R1", "1k", R)],
+                  L=f"{on('D13')} R1.1", GND=f"{on('GND')} R1.2")
+    run = Simulation(doc, LOOKUP, window=1.0)
+    assert [(s.ref, s.reason) for s in run.skipped] == [("A1", "no-program")]
+    pin = next(p for p in run.drive_pins if p.name == "D13")
+    run.set_drive(pin.id, Drive("high", 5.0))
+    assert run.advance(0.1)
+    assert volts(run, "L") == pytest.approx(5.0, abs=0.2)
+
+
+# -- measuring --------------------------------------------------------------
+
+
+def test_every_hole_reads_what_the_circuit_has_there() -> None:
+    doc = parse_document_or_throw((EXAMPLES / "ne555-astable.perf").read_text(encoding="utf-8"))
+    run = Simulation(doc, LOOKUP, wiring="board", window=1.0)
+    holes = run.holes(doc, LOOKUP)
+    from perfboard_studio.geometry import all_pin_holes
+
+    for component in doc.components:
+        for pin, hole in all_pin_holes(component, LOOKUP(component.footprint_id)):
+            assert holes[(hole.col, hole.row)] == run.node_of(component.ref, pin.number)
+    for conductor in doc.conductors:
+        assert (conductor.path[0].col, conductor.path[0].row) in holes
+    assert len(holes) < doc.board.cols * doc.board.rows
+
+
+def test_the_trace_is_saved_as_a_table() -> None:
+    doc = circuit([stock("J1", "power-header-2", "5V"), part("R1", "1k", R), part("R2", "1k", R)],
+                  P5V="J1.1 R1.1", MID="R1.2 R2.1", GND="R2.2 J1.2")
+    run = Simulation(doc, LOOKUP, window=0.1)
+    assert run.advance(0.05)
+    rows = run.trace_csv([run.node_named("MID").index]).splitlines()
+    assert rows[0] == "time (s),MID (V)"
+    assert len(rows) == len(run.trace) + 1
+    at, mid = rows[-1].split(",")
+    assert float(at) == pytest.approx(run.time)
+    assert float(mid) == pytest.approx(2.5, abs=0.01)
+
+

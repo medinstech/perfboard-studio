@@ -9,6 +9,8 @@ from __future__ import annotations
 import os
 import pathlib
 import string
+import sys
+import time
 from dataclasses import replace
 
 import pytest
@@ -17,11 +19,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
-from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLabel
 
 from perfboard_studio.commands import DeleteConductorPayload
 from perfboard_studio.footprints import footprint_lookup
-from perfboard_studio.model import PerfDocument
+from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.persist import parse_document_or_throw, serialize_document
 from perfboard_studio.simparts import STATES
 from perfboard_studio.simulation import DRIVE_KINDS, MESSAGES, Simulation, message_fields
@@ -319,6 +321,250 @@ def test_every_shipped_board_opens_and_paints(opened, path: pathlib.Path) -> Non
     run(window, 0.5)
     assert not window.grab().isNull()
     assert isinstance(window.simulation, Simulation) and not window.simulation.lost
+
+
+# -- a program -------------------------------------------------------------
+
+PROGRAMS = pathlib.Path(__file__).resolve().parent / "avr_programs"
+
+
+def shown_tabs(window: SimulationWindow) -> set[str]:
+    tabs = window.tabs
+    return {tabs.tabText(k) for k in range(tabs.count()) if tabs.isTabVisible(k)}
+
+
+def knob_texts(window: SimulationWindow) -> list[str]:
+    window._knobs.grab()
+    return [label.text() for label in window._knobs.findChildren(QLabel) if not label.isHidden()]
+
+
+def test_a_program_loaded_runs_in_the_board_and_speaks(opened) -> None:
+    window = opened("nano-relay.perf")
+    before = serialize_document(window._system)
+    assert "A1" in window.note.text() and "Serial" not in shown_tabs(window)
+    window.load_program("A1", PROGRAMS / "blink.hex")
+    assert window.note.isHidden() and "Serial" in shown_tabs(window)
+    assert "blink.hex" in knob_texts(window)
+    run(window, 1.05)
+    assert window.serial_text.toPlainText() == "0123456789"
+    assert "% of real time" in window.time_label.text()
+    # It is the window's: a changed board runs it anew, and the document never holds it.
+    doc = replace(window._system, meta=replace(window._system.meta, name="again"))
+    window.refresh(doc, doc)
+    run(window, 0.25)
+    assert window.serial_text.toPlainText() == "01"
+    assert serialize_document(replace(doc, meta=example("nano-relay.perf").meta)) == before
+    window._take_out("A1")
+    assert "A1" in window.note.text() and window.simulation.drive_pins
+
+
+def test_what_is_typed_goes_to_the_program(opened) -> None:
+    window = opened("nano-relay.perf")
+    window.load_program("A1", PROGRAMS / "knob.hex")
+    window.serial_line.setText("HAL")
+    window._on_serial_sent()
+    assert window.serial_line.text() == ""
+    run(window, 0.1)
+    assert window.serial_text.toPlainText().startswith("IBM")
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [("not a program", "line 1 cannot be read"), (":0100000001FF\n", "checksum of line 1"),
+     (":048000000102030472\n", "bigger chip"), (":00000001FF\n", "no program in it")],
+)
+def test_a_wrong_file_is_refused_in_words_and_the_run_goes_on(
+    opened, tmp_path, text: str, said: str
+) -> None:
+    window = opened("nano-relay.perf")
+    window.load_program("A1", PROGRAMS / "blink.hex")
+    was = window.simulation
+    (tmp_path / "x.hex").write_text(text)
+    window.load_program("A1", tmp_path / "x.hex")
+    assert any(said in shown for shown in knob_texts(window))
+    window.load_program("A1", tmp_path / "gone.hex")
+    assert any("gone.hex could not be read" in shown for shown in knob_texts(window))
+    assert window.simulation is was
+
+
+def fake_compiler(tmp_path, script: str) -> pathlib.Path:
+    """A program that takes ``arduino-cli``'s place: it is told the same and answers as said."""
+    body = tmp_path / "compiler.py"
+    body.write_text("import pathlib, sys, time\nargs = sys.argv[1:]\n" + script)
+    return body
+
+
+@pytest.fixture
+def compiling(monkeypatch, tmp_path):
+    """The window's compiler replaced by a script, run by this Python."""
+    from perfboard_studio.ui import sketch
+
+    def use(script: str) -> None:
+        body = fake_compiler(tmp_path, script)
+        real = sketch.arguments
+        monkeypatch.setattr(simpanel, "find_compiler", lambda: pathlib.Path(sys.executable))
+        monkeypatch.setattr(sketch, "arguments",
+                            lambda *given: [str(body), *real(*given)])
+
+    return use
+
+
+def wait_for_build(window: SimulationWindow) -> None:
+    stop = time.monotonic() + 30
+    while window._building is not None and time.monotonic() < stop:
+        QApplication.processEvents()
+        time.sleep(0.005)
+    assert window._building is None
+
+
+def test_a_sketch_is_compiled_and_run(opened, compiling, tmp_path) -> None:
+    """The name is one an unquoted command line would fall apart on."""
+    compiling(
+        "out = pathlib.Path(args[args.index('--output-dir') + 1])\n"
+        "sketch = pathlib.Path(args[-1])\n"
+        "assert args[args.index('-b') + 1] == 'arduino:avr:nano' and args[-2] == '--'\n"
+        f"(out / (sketch.name + '.hex')).write_text(pathlib.Path({str(PROGRAMS / 'blink.hex')!r})"
+        ".read_text())\n"
+    )
+    window = opened("nano-relay.perf")
+    path = tmp_path / "my sketch & more.ino"
+    path.write_text("")
+    window.load_program("A1", path)
+    assert "Compiling the sketch…" in knob_texts(window)
+    wait_for_build(window)
+    assert window._programs["A1"].path == path
+    run(window, 0.35)
+    assert window.serial_text.toPlainText() == "012"
+    assert "Compiler" not in shown_tabs(window)
+
+
+def test_a_sketch_that_does_not_compile_shows_what_the_compiler_said(
+    opened, compiling, tmp_path
+) -> None:
+    compiling("print('x.ino:3: expected a semicolon'); sys.exit(1)")
+    window = opened("nano-relay.perf")
+    window.load_program("A1", tmp_path / "x.ino")
+    wait_for_build(window)
+    assert window.compiler_text.toPlainText() == "x.ino:3: expected a semicolon"
+    assert window.tabs.currentWidget() is window.compiler_text
+    assert any("did not compile" in shown for shown in knob_texts(window))
+
+
+def test_a_compiler_that_hangs_can_be_stopped(opened, compiling, tmp_path) -> None:
+    compiling("time.sleep(60)")
+    window = opened("nano-relay.perf")
+    window.load_program("A1", tmp_path / "x.ino")
+    process = window._building[1].process
+    assert process.waitForStarted(10000)
+    window._stop_building()
+    wait_for_build(window)
+    assert not window._programs
+
+
+def test_with_no_arduino_ide_the_way_round_is_said(opened, monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(simpanel, "find_compiler", lambda: None)
+    window = opened("nano-relay.perf")
+    window.load_program("A1", tmp_path / "x.ino")
+    assert any("Export Compiled Binary" in shown for shown in knob_texts(window))
+
+
+def test_the_compiler_is_told_the_board_and_its_clock() -> None:
+    from perfboard_studio.simchip import ChipPins
+    from perfboard_studio.simulation import Programmable
+    from perfboard_studio.ui.sketch import arguments
+
+    def said(kind, hz: int) -> str:
+        return " ".join(arguments(
+            pathlib.Path("a.ino"), Programmable("U1", "", hz, ChipPins(kind)), pathlib.Path("out")
+        ))
+
+    assert "-b arduino:avr:nano " in said("nano", 16_000_000)
+    assert "-b arduino:avr:pro:cpu=8MHzatmega328 " in said("pro-mini", 8_000_000)
+    assert "f_cpu" not in said("uno", 16_000_000)
+    assert "-b arduino:avr:uno " in said("chip", 8_000_000)
+    assert "build.f_cpu=8000000L" in said("chip", 8_000_000)
+
+
+# -- measuring -------------------------------------------------------------
+
+
+def test_a_hole_pointed_at_says_its_voltage_and_clicked_is_traced(opened) -> None:
+    window = opened("ne555-astable.perf")
+    run(window, 0.2)
+    window.resize(1160, 740)
+    window.show()
+    window.timer.stop()
+    picture = window.picture
+    node = window.simulation.node_named("VCC")
+    from perfboard_studio.ui.view2d import hole_to_screen
+
+    board = window._shown.board
+    assert not picture.live
+    hole = next(HoleCoord(*at) for at, n in window._holes.items() if n == node.index)
+    at = QPointF(picture.mapFromScene(hole_to_screen(hole, board, "top")))
+
+    def mouse(kind: QEvent.Type, button: Qt.MouseButton) -> None:
+        QApplication.sendEvent(picture.viewport(), QMouseEvent(
+            kind, at, picture.viewport().mapToGlobal(at), button, button,
+            Qt.KeyboardModifier.NoModifier))
+
+    mouse(QEvent.Type.MouseMove, Qt.MouseButton.NoButton)
+    assert window.probe_label.text().endswith("VCC: 5.00 V")
+    assert "VCC" not in [lane.name for lane in window.scope.lanes]
+    mouse(QEvent.Type.MouseButtonPress, Qt.MouseButton.LeftButton)
+    assert "VCC" in [lane.name for lane in window.scope.lanes]
+    empty = next(HoleCoord(c, r) for c in range(board.cols) for r in range(board.rows)
+                 if (c, r) not in window._holes)
+    window._on_hole_probed(empty)
+    assert "nothing is connected" in window.probe_label.text()
+
+
+def test_a_pin_the_program_drives_into_nothing_can_be_traced(opened) -> None:
+    nets = tuple(net for net in example("nano-relay.perf").nets if net.name != "LED_ON")
+    window = opened("nano-relay.perf", nets=nets, conductors=())
+    window.load_program("A1", PROGRAMS / "blink.hex")
+    index = next(node for (ref, pin), node in window.simulation._node_of.items()
+                 if ref == "A1" and window.simulation._seats[0].pins.said[pin] == "D13")
+    hole = next(HoleCoord(*at) for at, node in window._holes.items() if node == index)
+    window._on_hole_probed(hole)
+    assert "A1.D13" in [lane.name for lane in window.scope.lanes]
+    run(window, 0.5)
+    seen = {round(v[index]) for _, v in window.simulation.trace}
+    assert seen == {0, 5}
+
+
+def test_two_cursors_measure_between_them(opened) -> None:
+    window = opened("ne555-astable.perf")
+    run(window, 1.0)
+    scope = window.scope
+    scope.resize(600, 280)
+    scope.grab()
+
+    def click(share: float) -> None:
+        at = QPointF(scope._plot.left() + share * scope._plot.width(), 40)
+        scope.mousePressEvent(QMouseEvent(
+            QEvent.Type.MouseButtonPress, at, at, Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+
+    click(0.05)
+    click(0.15)
+    window_s = window.simulation.window
+    assert scope.cursors == pytest.approx([0.05 * window_s, 0.15 * window_s])
+    assert not scope.grab().isNull()
+    assert len(scope.cursors) == 2
+    click(0.1)
+    assert scope.cursors == []
+
+
+def test_the_traces_are_saved_as_the_scope_shows_them(opened, tmp_path) -> None:
+    window = opened("ne555-astable.perf")
+    run(window, 0.5)
+    window.save_traces(tmp_path / "t.csv")
+    head, *rows = (tmp_path / "t.csv").read_text(encoding="utf-8-sig").splitlines()
+    assert head == ",".join(["time (s)", *(f"{lane.name} (V)" for lane in window.scope.lanes)])
+    assert len(rows) == len(window.simulation.trace)
+    window.save_traces(tmp_path / "no such folder" / "t.csv")
+    assert "t.csv could not be written" in window.note.text()
 
 
 def test_f9_in_the_main_window_runs_the_board_in_front() -> None:

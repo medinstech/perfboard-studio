@@ -487,7 +487,7 @@ def test_a_microcontroller_is_left_out_and_its_pin_is_a_persons_to_set() -> None
         GND=f"A1.{names['GND']} D1.2 C1.2",
     )
     simulation = run(doc, 0.1)
-    assert [(s.ref, s.reason) for s in simulation.skipped] == [("A1", "module")]
+    assert [(s.ref, s.reason) for s in simulation.skipped] == [("A1", "no-program")]
     uncertain = {node.name for node in simulation.nodes if node.uncertain}
     assert uncertain == {"D2"}
     # Its 5 V pin is an output: the module's own regulator, fed from its USB socket.

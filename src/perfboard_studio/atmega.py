@@ -540,7 +540,7 @@ class ATmega328P:
             now = x[CYCLES]
             while self._events and self._events[0][0] <= now:
                 cycle, _, present, do = self._events[0]
-                if present and not self._near(cycle):
+                if present and not self.present(cycle):
                     return
                 del self._events[0]
                 do(cycle)

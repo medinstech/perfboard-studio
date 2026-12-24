@@ -13,14 +13,19 @@ IT NEVER WRITES TO THE DOCUMENT. What is set here -- a supply's voltage, a pin h
 the run's and goes with the window. The engine's words are codes (``simulation.MESSAGES``,
 ``simparts.STATES`` and ``KINDS``); this file says each in the window's language, and
 ``tests/test_simpanel.py`` holds it to having every one.
+
+A PROGRAM IS LOADED INTO THE WINDOW, not into the document, for the same reason. The file is
+read here, a sketch is compiled here (``sketch.py``), and the engine is handed bytes.
 """
 
 from __future__ import annotations
 
+import codecs
 import math
 import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from time import perf_counter
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
@@ -28,6 +33,7 @@ from PySide6.QtGui import (
     QBrush,
     QCloseEvent,
     QColor,
+    QFontDatabase,
     QHideEvent,
     QMouseEvent,
     QPainter,
@@ -37,12 +43,14 @@ from PySide6.QtGui import (
     QRadialGradient,
     QResizeEvent,
     QShowEvent,
+    QTextCursor,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QComboBox,
     QDialog,
+    QFileDialog,
     QFrame,
     QGraphicsEllipseItem,
     QGraphicsView,
@@ -50,6 +58,8 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QLineEdit,
+    QPlainTextEdit,
     QPushButton,
     QScrollArea,
     QSlider,
@@ -61,14 +71,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from perfboard_studio.avr import HexError
 from perfboard_studio.connectivity import FootprintLookup
-from perfboard_studio.model import PerfDocument
+from perfboard_studio.geometry import format_hole
+from perfboard_studio.model import HoleCoord, PerfDocument
+from perfboard_studio.simchip import Program
 from perfboard_studio.simparts import TEMPERATURE_RANGE, Control
 from perfboard_studio.simulation import (
     DRIVE_KINDS,
     Drive,
     DriveKind,
     DrivePin,
+    Node,
+    Programmable,
     SimFinding,
     Simulation,
     Supply,
@@ -81,7 +96,8 @@ from . import theme
 from .bodies import LED_BODY_STYLES
 from .i18n import t
 from .numberbox import NumberBox
-from .view2d import BoardScene
+from .sketch import SketchBuild, find_compiler
+from .view2d import BoardScene, hole_to_screen, screen_to_hole
 
 #: How often the picture moves on, and the most of that the engine may take.
 TICK_MS = 33
@@ -107,6 +123,8 @@ def messages() -> dict[str, str]:
         "pins-unnamed": t("nothing says which pin is which"),
         "crystal": t("a crystal only matters to the chip it clocks"),
         "module": t("it runs a program or a protocol, so set its pins by hand"),
+        "no-program": t("load the program it runs, or set its pins by hand"),
+        "chip-own-clock": t("no crystal on its clock pins, so it runs on its own 8 MHz"),
         "plugged-in": t("what plugs in here is not simulated, so set its pins by hand"),
         "not-on-board": t("it is not on the board yet"),
         "led-colour": t("no colour in its value, so it is taken as red"),
@@ -147,6 +165,54 @@ def messages() -> dict[str, str]:
         "pin-overload": t(
             "{ref} pin {pin} would have to give {amps:.0f} mA; most pins give {limit:.0f} mA"
         ),
+        "pin-overvoltage": t(
+            "{ref} pin {pin} has {volts:.1f} V on it; it takes {limit:.1f} V at most"
+        ),
+        "chip-i2c": t("{ref}'s program uses I2C: the bus works, but nothing on it answers"),
+        "chip-spi-slave": t(
+            "{ref}'s program waits to be spoken to over SPI: only the other end of SPI is simulated"
+        ),
+        "chip-timer-clock-pin": t(
+            "{ref}'s program counts pulses on a timer's clock pin, which is not simulated"
+        ),
+        "chip-timer-sync": t(
+            "{ref}'s program holds its timers' prescaler, which is not simulated"
+        ),
+        "chip-timer-crystal": t(
+            "{ref}'s program runs a timer from its own crystal, which is not simulated"
+        ),
+        "chip-comparator": t(
+            "{ref}'s program uses the analog comparator, which is not simulated"
+        ),
+        "chip-adc-trigger": t(
+            "{ref}'s program has the analog input started by a timer or a pin, which is not "
+            "simulated"
+        ),
+        "chip-adc-reference": t(
+            "{ref}'s program chose an analog reference the chip does not have"
+        ),
+        "chip-serial-synchronous": t(
+            "{ref}'s program uses its serial port as SPI, which is not simulated"
+        ),
+        "chip-eeprom-interrupt": t(
+            "{ref}'s program waits for an EEPROM interrupt, which is not simulated"
+        ),
+        "chip-flash-writing": t(
+            "{ref}'s program writes to its own flash, which is not simulated"
+        ),
+        "program-blank": t(
+            "{ref}'s program ran past its own end into empty flash, and stopped"
+        ),
+        "program-instruction": t(
+            "{ref}'s program reached an instruction an ATmega328P does not have, and stopped"
+        ),
+        "program-register": t(
+            "{ref}'s program reached a processor register by its address, which is not "
+            "simulated, and stopped"
+        ),
+        "program-writes-flash": t(
+            "{ref}'s program writes to its own flash, which is not simulated, and stopped"
+        ),
         "floating-input": t(
             "{ref} pin {pin} is an input connected to nothing: a real one drifts"
         ),
@@ -180,6 +246,21 @@ def states() -> dict[str, str]:
         "regulating": t("regulating"),
         "dropping-out": t("dropping out"),
         "breakdown": t("breaking down"),
+        "running": t("running its program"),
+        "in-reset": t("held in reset"),
+        "stopped": t("program stopped"),
+    }
+
+
+def refusals() -> dict[str, str]:
+    """Why a file is not a program for the chip (``avr.HexError``), in the window's language."""
+    return {
+        "hex-not": t("{name} is not an Intel HEX file: line {line} cannot be read."),
+        "hex-damaged": t("{name} is damaged: the checksum of line {line} is wrong."),
+        "hex-too-big": t(
+            "{name} is for a bigger chip: line {line} is past the end of an ATmega328P's memory."
+        ),
+        "hex-empty": t("{name} has no program in it."),
     }
 
 
@@ -258,6 +339,16 @@ class Scope(QWidget):
         self.simulation: Simulation | None = None
         self.lanes: list[Lane] = []
         self._pointer: float | None = None
+        #: The cursors put down, as times of the run, and what the widget last drew between.
+        self.cursors: list[float] = []
+        self._plot = QRectF()
+        self._start = 0.0
+        self.setToolTip(
+            t(
+                "Click to put a cursor here, and again for a second one: the time and the "
+                "voltage between them are shown. A third click takes them away."
+            )
+        )
 
     def sizeHint(self) -> QSize:
         return QSize(560, 280)
@@ -268,6 +359,18 @@ class Scope(QWidget):
 
     def leaveEvent(self, event: object) -> None:
         self._pointer = None
+        self.update()
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        x = event.position().x()
+        plot = self._plot
+        if event.button() != Qt.MouseButton.LeftButton or self.simulation is None:
+            return
+        if len(self.cursors) == 2:
+            self.cursors = []
+        elif plot.width() > 0 and plot.left() <= x <= plot.right():
+            at = self._start + (x - plot.left()) / plot.width() * self.simulation.window
+            self.cursors.append(at)
         self.update()
 
     def paintEvent(self, event: QPaintEvent) -> None:
@@ -288,6 +391,8 @@ class Scope(QWidget):
         window = simulation.window
         start = max(0.0, simulation.time - window)
         trace = shown_from(start, simulation.trace)
+        self._plot, self._start = plot, start
+        self.cursors = [at for at in self.cursors if start <= at <= simulation.time]
 
         def across(at: float) -> float:
             return plot.left() + (at - start) / window * plot.width()
@@ -308,15 +413,25 @@ class Scope(QWidget):
             at = start + (self._pointer - plot.left()) / plot.width() * window
             if trace[0][0] <= at <= trace[-1][0]:
                 looked = min(trace, key=lambda sample: abs(sample[0] - at))
-                painter.drawText(
-                    QRectF(plot.left(), plot.bottom(), plot.width(), foot),
-                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                    amount_of_time(looked[0]) if looked[0] else "0 s",
-                )
+        # The pointer is the second cursor until there is one.
+        marks = [min(trace, key=lambda sample: abs(sample[0] - at)) for at in self.cursors]
+        if looked is not None and len(marks) < 2:
+            marks.append(looked)
+        if marks:
+            times = "  →  ".join(amount_of_time(at) if at else "0 s" for at, _ in marks)
+            if len(marks) == 2 and (span := abs(marks[1][0] - marks[0][0])) > 0:
+                times += f"    Δt {amount_of_time(span)}    1/Δt {amount(1 / span, 'Hz')}"
+            painter.drawText(
+                QRectF(plot.left(), plot.bottom(), plot.width(), foot),
+                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, times,
+            )
         height = plot.height() / len(self.lanes)
         for row, lane in enumerate(self.lanes):
             box = QRectF(plot.left(), row * height, plot.width(), height)
-            self._paint_lane(painter, box, axis, lane, trace, start, across, looked)
+            self._paint_lane(painter, box, axis, lane, trace, start, across, marks)
+        painter.setPen(QPen(QColor(k.text_secondary), 1))
+        for at in self.cursors:
+            painter.drawLine(QPointF(across(at), 0), QPointF(across(at), plot.bottom()))
         if looked is not None:
             painter.setPen(QPen(QColor(k.text_secondary), 1, Qt.PenStyle.DashLine))
             x = across(looked[0])
@@ -331,7 +446,7 @@ class Scope(QWidget):
         trace: Sequence[tuple[float, tuple[float, ...]]],
         start: float,
         across: Callable[[float], float],
-        looked: tuple[float, tuple[float, ...]] | None,
+        marks: Sequence[tuple[float, tuple[float, ...]]],
     ) -> None:
         k = theme.ACTIVE
         assert self.simulation is not None
@@ -375,8 +490,11 @@ class Scope(QWidget):
             if most - least > (high - low) * 0.02:
                 painter.drawLine(QPointF(across(at), up(least)), QPointF(across(at), up(most)))
 
-        shown = looked[1][lane.node] if looked is not None else (values[-1] if values else 0.0)
-        said = f"{lane.name}{' ?' if lane.uncertain else ''}   {amount(shown, 'V')}"
+        read = [v[lane.node] for _, v in marks] or values[-1:] or [0.0]
+        said = f"{lane.name}{' ?' if lane.uncertain else ''}   "
+        said += "  →  ".join(amount(volts, "V") for volts in read)
+        if len(read) == 2:
+            said += f"   Δ {amount(read[1] - read[0], 'V')}"
         hertz = self.simulation.frequency(lane.node)
         if hertz is not None:
             said += f"   {amount(hertz, 'Hz')}"
@@ -412,6 +530,9 @@ class BoardPicture(QGraphicsView):
 
     pressed = Signal(str)
     released = Signal(str)
+    #: The hole under the pointer, or None; and one clicked where there is nothing to press.
+    pointed = Signal(object)
+    probed = Signal(object)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -430,6 +551,8 @@ class BoardPicture(QGraphicsView):
         self.live: set[str] = set()
         self.glows: dict[str, QGraphicsEllipseItem] = {}
         self._held = ""
+        self._ring: QGraphicsEllipseItem | None = None
+        self._at: HoleCoord | None = None
 
     def show_board(self, doc: PerfDocument, lookup: FootprintLookup) -> None:
         old = self.board_scene
@@ -439,6 +562,8 @@ class BoardPicture(QGraphicsView):
         scene.setParent(self)
         self.board_scene = scene
         self.glows = {}
+        self._ring = None
+        self._at = None
         self.setScene(scene)
         if old is not None:
             old.deleteLater()
@@ -490,10 +615,46 @@ class BoardPicture(QGraphicsView):
                 return item.comp.ref
         return ""
 
+    def _hole_at(self, event: QMouseEvent) -> HoleCoord | None:
+        scene = self.board_scene
+        if scene is None:
+            return None
+        board = scene.document.board
+        point = self.mapToScene(event.position().toPoint())
+        hole = screen_to_hole(point, board, scene.side)
+        on = 0 <= hole.col < board.cols and 0 <= hole.row < board.rows
+        return hole if on else None
+
+    def _point_at(self, hole: HoleCoord | None) -> None:
+        """Ring the hole a reading is of."""
+        scene = self.board_scene
+        if scene is None or hole == self._at:
+            return
+        self._at = hole
+        if self._ring is None:
+            reach = scene.document.board.pitch * 0.55
+            self._ring = QGraphicsEllipseItem(-reach, -reach, 2 * reach, 2 * reach)
+            pen = QPen(QColor(theme.ACTIVE.accent), 2)
+            pen.setCosmetic(True)
+            self._ring.setPen(pen)
+            self._ring.setZValue(1001)
+            scene.addItem(self._ring)
+        self._ring.setVisible(hole is not None)
+        if hole is not None:
+            self._ring.setPos(hole_to_screen(hole, scene.document.board, scene.side))
+        self.pointed.emit(hole)
+
+    def leaveEvent(self, event: object) -> None:
+        self._point_at(None)
+
     def mousePressEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.MouseButton.LeftButton and (ref := self._part_at(event)):
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        if ref := self._part_at(event):
             self._held = ref
             self.pressed.emit(ref)
+        elif (hole := self._hole_at(event)) is not None:
+            self.probed.emit(hole)
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
@@ -501,6 +662,7 @@ class BoardPicture(QGraphicsView):
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
         over = bool(self._part_at(event))
+        self._point_at(self._hole_at(event))
         self.viewport().setCursor(
             Qt.CursorShape.PointingHandCursor if over else Qt.CursorShape.ArrowCursor
         )
@@ -557,6 +719,12 @@ def _put(table: QTableWidget, row: int, column: int, text: str) -> QTableWidgetI
     return item
 
 
+@dataclass(frozen=True, slots=True)
+class LoadedProgram:
+    path: Path
+    program: Program
+
+
 class SimulationWindow(QDialog):
     """Modeless: the run, its board, its scope and everything there is to turn."""
 
@@ -592,6 +760,18 @@ class SimulationWindow(QDialog):
         self._supply_amps: dict[str, QLabel] = {}
         self._supply_marks: dict[str, QLabel] = {}
         self._control_widgets: dict[str, QWidget] = {}
+        #: The programs loaded, by the reference of the chip they are in.
+        self._programs: dict[str, LoadedProgram] = {}
+        self._building: tuple[str, SketchBuild] | None = None
+        self._program_note = ""
+        self._folder = ""
+        self._heard: dict[str, codecs.IncrementalDecoder] = {}
+        #: The hole the pointer is on, and every hole's node on the board shown.
+        self._pointed: HoleCoord | None = None
+        self._holes: dict[tuple[int, int], int] = {}
+        #: Real and simulated seconds since the speed was last worked out.
+        self._stretch = (0.0, 0.0)
+        self._speed: float | None = None
         self._last_tick = 0.0
         self._since_tables = 0.0
         self._behind = 0.0
@@ -679,7 +859,17 @@ class SimulationWindow(QDialog):
         self.picture = BoardPicture()
         self.picture.pressed.connect(self._on_part_pressed)
         self.picture.released.connect(self._on_part_released)
-        side.addWidget(self.picture)
+        self.picture.pointed.connect(self._on_hole_pointed)
+        self.picture.probed.connect(self._on_hole_probed)
+        above = QWidget()
+        rows = QVBoxLayout(above)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setSpacing(theme.SPACE["xs"])
+        rows.addWidget(self.picture, 1)
+        self.probe_label = QLabel()
+        theme.tone(self.probe_label, "secondary")
+        rows.addWidget(self.probe_label)
+        side.addWidget(above)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
@@ -718,9 +908,47 @@ class SimulationWindow(QDialog):
             lambda: self._select_part_of(self.limits_table)
         )
         self.tabs.addTab(self.limits_table, t("Not Simulated"))
+        self.tabs.addTab(self._build_serial(), t("Serial"))
+        self.compiler_text = QPlainTextEdit()
+        self.compiler_text.setReadOnly(True)
+        # Its messages point at a letter from the line below.
+        self.compiler_text.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.tabs.addTab(self.compiler_text, t("Compiler"))
+        self.tabs.setTabVisible(self.tabs.indexOf(self.compiler_text), False)
+        self.save_button = QPushButton(t("Save Traces…"))
+        self.save_button.setAutoDefault(False)
+        self.save_button.setToolTip(
+            t("Save what the scope shows as a table (CSV): the time and each net's voltage.")
+        )
+        self.save_button.clicked.connect(self._on_save_traces)
+        self.tabs.setCornerWidget(self.save_button)
         side.addWidget(self.tabs)
         side.setSizes([330, 300])
         return side
+
+    def _build_serial(self) -> QWidget:
+        self.serial_tab = QWidget()
+        rows = QVBoxLayout(self.serial_tab)
+        rows.setContentsMargins(0, theme.SPACE["sm"], 0, 0)
+        self.serial_text = QPlainTextEdit()
+        self.serial_text.setReadOnly(True)
+        self.serial_text.setMaximumBlockCount(5000)
+        self.serial_text.setPlaceholderText(t("What the program sends on its serial port"))
+        rows.addWidget(self.serial_text, 1)
+        below = QHBoxLayout()
+        #: Which chip is spoken to, where there is more than one.
+        self.serial_box = QComboBox()
+        below.addWidget(self.serial_box)
+        self.serial_line = QLineEdit()
+        self.serial_line.setPlaceholderText(t("Text to send to the program"))
+        self.serial_line.returnPressed.connect(self._on_serial_sent)
+        below.addWidget(self.serial_line, 1)
+        send = QPushButton(t("Send"))
+        send.setAutoDefault(False)
+        send.clicked.connect(self._on_serial_sent)
+        below.addWidget(send)
+        rows.addLayout(below)
+        return self.serial_tab
 
     # -- the document ------------------------------------------------------
 
@@ -747,7 +975,8 @@ class SimulationWindow(QDialog):
         kept = self.simulation.settings() if self.simulation is not None else None
         wiring: Wiring = "board" if self.wiring_box.currentData() == "board" else "circuit"
         simulation = Simulation(
-            self._system, self._lookup, wiring=wiring, window=self.window_box.currentData()
+            self._system, self._lookup, wiring=wiring, window=self.window_box.currentData(),
+            programs={ref: loaded.program for ref, loaded in self._programs.items()},
         )
         if kept is not None:
             simulation.restore(kept)
@@ -755,9 +984,15 @@ class SimulationWindow(QDialog):
         self._listed = (-1, -1)
         self._behind = 0.0
         self._last_tick = 0.0
+        self._stretch, self._speed = (0.0, 0.0), None
+        self.scope.cursors = []
+        self._holes = (
+            simulation.holes(self._shown, self._lookup) if self._shown is not None else {}
+        )
         self._fill_knobs()
         self._fill_nets()
         self._fill_limits()
+        self._fill_serial()
         self.picture.live = {
             c.ref for c in simulation.controls if c.kind in ("button", "contact", "throw")
         }
@@ -784,6 +1019,7 @@ class SimulationWindow(QDialog):
     def set_running(self, on: bool) -> None:
         self.running = on
         self._last_tick = 0.0
+        self._stretch = (0.0, 0.0)
         self._update_run_button()
 
     def _update_run_button(self) -> None:
@@ -808,6 +1044,7 @@ class SimulationWindow(QDialog):
         self._due = max(self._due, simulation.time - simulation.window / 100)
         self._due += real_seconds * run_rate(simulation.window)
         until = self._due
+        began = simulation.time
         stop = perf_counter() + SLICE_S
         arrived = simulation.advance(until, lambda: perf_counter() < stop)
         if arrived:
@@ -817,6 +1054,13 @@ class SimulationWindow(QDialog):
             self._due = simulation.time
         if simulation.lost:
             self._update_run_button()
+        real, simulated = self._stretch
+        real, simulated = real + real_seconds, simulated + simulation.time - began
+        if real >= 1.0:
+            self._speed = simulated / real
+            real = simulated = 0.0
+        self._stretch = (real, simulated)
+        self._hear()
         self._show()
         self._since_tables += real_seconds
         if self._since_tables >= TABLE_EVERY_S:
@@ -832,6 +1076,8 @@ class SimulationWindow(QDialog):
         # Nothing runs behind a closed window, and a button is not left held down in one.
         self.timer.stop()
         self.picture.let_go()
+        if self._building is not None:
+            self._building[1].stop()
         super().hideEvent(event)
 
     def closeEvent(self, event: QCloseEvent) -> None:
@@ -848,9 +1094,14 @@ class SimulationWindow(QDialog):
         self.scope.update()
         self.picture.set_lamps(self._glow(simulation))
         said = amount_of_time(simulation.time) if simulation.time else "0 s"
-        if self._behind > 1.0:
+        if simulation.chips and self._speed is not None:
+            said = t("{time} · {n} % of real time").format(
+                time=said, n=round(self._speed * 100)
+            )
+        elif self._behind > 1.0:
             said = t("{time} · too fast for this time: choose a shorter one").format(time=said)
         self.time_label.setText(said)
+        self._show_probe()
 
     @staticmethod
     def _glow(simulation: Simulation) -> dict[str, tuple[float, str]]:
@@ -1040,6 +1291,239 @@ class SimulationWindow(QDialog):
         if ref and not self._filling:
             self._on_select_refs((ref,))
 
+    # -- the probe ---------------------------------------------------------
+
+    def _node_at(self, hole: HoleCoord) -> Node | None:
+        index = self._holes.get((hole.col, hole.row))
+        return next((node for node in self._rows if node.index == index), None)
+
+    def _net_at(self, hole: HoleCoord) -> Node | None:
+        """The same, with a pin nothing is joined to put in the list first."""
+        index = self._holes.get((hole.col, hole.row))
+        if index is None or self.simulation is None:
+            return None
+        listed = len(self.simulation.nodes)
+        node = self.simulation.named(index)
+        if len(self.simulation.nodes) != listed:
+            self._chosen = self._showing
+            self._fill_nets()
+        return node
+
+    def _show_probe(self) -> None:
+        hole, simulation = self._pointed, self.simulation
+        if hole is None or simulation is None or self._shown is None:
+            self.probe_label.setText(
+                t("Point at a hole to read its voltage; click it to see its trace.")
+            )
+            return
+        where = format_hole(hole, self._shown.board)
+        index = self._holes.get((hole.col, hole.row))
+        if index is None:
+            self.probe_label.setText(t("{hole}: nothing is connected here").format(hole=where))
+            return
+        node = self._node_at(hole)
+        named = f"{where} · {node.name}" if node is not None else where
+        doubt = " ?" if node is not None and node.uncertain else ""
+        self.probe_label.setText(f"{named}: {amount(simulation.volts[index], 'V')}{doubt}")
+
+    def _on_hole_pointed(self, hole: HoleCoord | None) -> None:
+        self._pointed = hole
+        self._show_probe()
+
+    def _on_hole_probed(self, hole: HoleCoord) -> None:
+        """Put the hole's net on the scope, and find it in the list."""
+        node = self._net_at(hole)
+        self._on_hole_pointed(hole)
+        if node is None:
+            return
+        cell = self.net_table.item(self._rows.index(node), 0)
+        if cell is not None:
+            cell.setCheckState(Qt.CheckState.Checked)
+            self.net_table.scrollToItem(cell)
+
+    def _on_save_traces(self) -> None:
+        if self.simulation is None or not self.scope.lanes:
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, t("Save Traces"), str(Path(self._folder) / "traces.csv"),
+            t("Tables (*.csv);;All files (*)"),
+        )
+        if path:
+            self.save_traces(Path(path))
+
+    def save_traces(self, path: Path) -> None:
+        assert self.simulation is not None
+        said = self.simulation.trace_csv([lane.node for lane in self.scope.lanes])
+        try:
+            # With the mark that tells a spreadsheet the names in it are UTF-8.
+            path.write_text(said, encoding="utf-8-sig", newline="")
+        except OSError as error:
+            self.note.setText(t("{name} could not be written: {why}").format(
+                name=path.name, why=error.strerror or str(error)))
+            self.note.show()
+
+    # -- programs ----------------------------------------------------------
+
+    def _program_rows(self, entry: Programmable) -> list[list[QWidget]]:
+        ref = entry.ref
+        building = self._building is not None and self._building[0] == ref
+        loaded = self._programs.get(ref)
+        name = QLabel(f"{ref} · {entry.hz / 1e6:g} MHz")
+        said = QLabel(
+            t("Compiling the sketch…") if building
+            else loaded.path.name if loaded is not None else t("No program loaded")
+        )
+        if loaded is None or building:
+            theme.tone(said, "secondary")
+        holder = QWidget()
+        across = QHBoxLayout(holder)
+        across.setContentsMargins(0, 0, 0, 0)
+
+        def button(text: str, tip: str, does: Callable[[], None]) -> None:
+            made = QPushButton(text)
+            made.setAutoDefault(False)
+            made.setToolTip(tip)
+            made.setEnabled(self._building is None or building)
+            made.clicked.connect(lambda: does())
+            across.addWidget(made)
+
+        if building:
+            button(t("Stop Compiling"), "", self._stop_building)
+        else:
+            button(
+                t("Load Program…"),
+                t(
+                    "A compiled program (.hex), or an Arduino sketch (.ino), which the Arduino "
+                    "IDE on this computer compiles."
+                ),
+                lambda: self._on_load_program(ref),
+            )
+            if loaded is not None:
+                button(t("Load Again"), t("Read the file again after you have changed it."),
+                       lambda: self.load_program(ref, loaded.path))
+                button(t("Take Out"), t("Run without the program and set its pins by hand."),
+                       lambda: self._take_out(ref))
+        across.addStretch(1)
+        return [[name, said], [QLabel(""), holder]]
+
+    def _on_load_program(self, ref: str) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, t("Load Program"), self._folder, t("Programs (*.hex *.ino);;All files (*)")
+        )
+        if path:
+            self.load_program(ref, Path(path))
+
+    def load_program(self, ref: str, path: Path) -> None:
+        """Put a ``.hex`` into a chip, or compile an ``.ino`` first."""
+        self._folder = str(path.parent)
+        if path.suffix.lower() == ".ino":
+            self._compile(ref, path)
+            return
+        try:
+            # More than any program for the chip takes; a wrong file is not read to its end.
+            with path.open("rb") as file:
+                text = file.read(1 << 20).decode("ascii", "replace")
+        except OSError as error:
+            self._refuse(t("{name} could not be read: {why}").format(
+                name=path.name, why=error.strerror or str(error)))
+            return
+        self._put_in(ref, path, text)
+
+    def _put_in(self, ref: str, path: Path, text: str) -> None:
+        try:
+            program = Program.from_hex(path.name, text)
+        except HexError as error:
+            self._refuse(refusals()[error.code].format(name=path.name, line=error.line))
+            return
+        self._program_note = ""
+        self._programs[ref] = LoadedProgram(path, program)
+        self.restart()
+
+    def _refuse(self, why: str) -> None:
+        self._program_note = why
+        self._fill_knobs()
+
+    def _take_out(self, ref: str) -> None:
+        self._programs.pop(ref, None)
+        self._program_note = ""
+        self._rebuild()
+
+    def _compile(self, ref: str, path: Path) -> None:
+        entry = next((e for e in self.simulation.programmable if e.ref == ref),
+                     None) if self.simulation is not None else None
+        if entry is None or self._building is not None:
+            return
+        compiler = find_compiler()
+        if compiler is None:
+            self._refuse(
+                t(
+                    "Arduino IDE 2 was not found on this computer, so a sketch cannot be "
+                    "compiled here. In the IDE that has it choose Sketch ▸ Export Compiled "
+                    "Binary, and load the .hex it makes."
+                )
+            )
+            return
+        build = SketchBuild(compiler, path, entry, self)
+        self._building = (ref, build)
+        self._program_note = ""
+
+        def done(text: str, said: str) -> None:
+            self._building = None
+            build.deleteLater()
+            at = self.tabs.indexOf(self.compiler_text)
+            self.compiler_text.setPlainText(said)
+            self.tabs.setTabVisible(at, not text)
+            if text:
+                self._put_in(ref, path, text)
+            else:
+                self.tabs.setCurrentIndex(at)
+                self._refuse(
+                    t("{name} did not compile: the Compiler tab says why.").format(name=path.name)
+                )
+
+        build.done.connect(done)
+        self._fill_knobs()
+        build.start()
+
+    def _stop_building(self) -> None:
+        if self._building is not None:
+            self._building[1].stop()
+
+    # -- the serial port ---------------------------------------------------
+
+    def _fill_serial(self) -> None:
+        assert self.simulation is not None
+        chips = list(self.simulation.chips)
+        self.serial_text.clear()
+        self._heard = {
+            ref: codecs.getincrementaldecoder("utf-8")("replace") for ref in chips
+        }
+        if [self.serial_box.itemText(k) for k in range(self.serial_box.count())] != chips:
+            self.serial_box.clear()
+            self.serial_box.addItems(chips)
+        self.serial_box.setVisible(len(chips) > 1)
+        self.tabs.setTabVisible(self.tabs.indexOf(self.serial_tab), bool(chips))
+
+    def _hear(self) -> None:
+        assert self.simulation is not None
+        for ref, run in self.simulation.chips.items():
+            said = self._heard[ref].decode(run.take_sent()).replace("\r", "")
+            if not said:
+                continue
+            bar = self.serial_text.verticalScrollBar()
+            follow = bar.value() >= bar.maximum() - 2
+            cursor = QTextCursor(self.serial_text.document())
+            cursor.movePosition(QTextCursor.MoveOperation.End)
+            cursor.insertText(said)
+            if follow:
+                bar.setValue(bar.maximum())
+
+    def _on_serial_sent(self) -> None:
+        run = self.simulation.chips.get(self.serial_box.currentText()) if self.simulation else None
+        if run is not None:
+            run.send((self.serial_line.text() + "\n").encode())
+            self.serial_line.clear()
+
     # -- the knobs ---------------------------------------------------------
 
     def _fill_knobs(self) -> None:
@@ -1053,6 +1537,16 @@ class SimulationWindow(QDialog):
         self._supply_amps = {}
         self._supply_marks = {}
         self._control_widgets = {}
+        if simulation.programmable:
+            self._knob_rows.addWidget(_heading(t("Programs")))
+            self._knob_rows.addWidget(self._grid(
+                [row for entry in simulation.programmable for row in self._program_rows(entry)]
+            ))
+            if self._program_note:
+                note = QLabel(self._program_note)
+                note.setWordWrap(True)
+                theme.tone(note, "warning")
+                self._knob_rows.addWidget(note)
         if simulation.supplies:
             self._knob_rows.addWidget(_heading(t("Power")))
             self._knob_rows.addWidget(self._grid(
@@ -1238,6 +1732,7 @@ def first_lanes(simulation: Simulation) -> list[str]:
 
 __all__ = [
     "BoardPicture",
+    "LoadedProgram",
     "Scope",
     "SimulationWindow",
     "amount",
@@ -1245,6 +1740,7 @@ __all__ = [
     "drive_kinds",
     "first_lanes",
     "messages",
+    "refusals",
     "scale_of",
     "states",
     "window_label",
