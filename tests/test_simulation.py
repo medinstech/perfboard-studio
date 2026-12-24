@@ -1,0 +1,682 @@
+"""Switching the board on (src/perfboard_studio/simulation.py and simparts.py).
+
+The circuits are drawn here pin by pin and the expected numbers come from the datasheet's own
+formulas, so a model that drifted would be caught by the formula and not by an old run.
+"""
+
+from __future__ import annotations
+
+import math
+import pathlib
+import string
+from itertools import pairwise
+
+import pytest
+
+from perfboard_studio.catalog import CATALOG
+from perfboard_studio.footprints import footprint_lookup
+from perfboard_studio.model import (
+    Board,
+    BodyArchetype,
+    DocumentMeta,
+    Net,
+    NetNode,
+    PerfDocument,
+    SchematicPart,
+)
+from perfboard_studio.persist import parse_document_or_throw
+from perfboard_studio.simparts import KINDS, STATES, quantity, volts_in
+from perfboard_studio.simulation import MESSAGES, Drive, SimFinding, Simulation, message_fields
+
+LOOKUP = footprint_lookup()
+EXAMPLES = pathlib.Path(__file__).resolve().parent.parent / "examples"
+BY_ID = {part.id: part for part in CATALOG}
+
+R, DISC, CAN, LED = "r-axial-3", "c-disc-p2", "c-elec-d5-p2", "led-5mm"
+
+
+def part(ref: str, value: str, footprint: str) -> SchematicPart:
+    return SchematicPart(id=f"c-{ref.lower()}", ref=ref, value=value, footprint_id=footprint)
+
+
+def stock(ref: str, catalog_id: str, value: str | None = None) -> SchematicPart:
+    """A part as the Library places it: its names, its symbol and its value."""
+    known = BY_ID[catalog_id]
+    return SchematicPart(
+        id=f"c-{ref.lower()}", ref=ref, value=known.placed_value if value is None else value,
+        footprint_id=known.footprint_id, pin_names=known.pin_names, symbol=known.symbol,
+        pin_roles=known.pin_roles,
+    )
+
+
+def circuit(parts: list[SchematicPart], **nets: str) -> PerfDocument:
+    """``nets`` are "R1.1 D1.2" by name: GND is a ground, and P5V is the power net +5V."""
+    made = []
+    for name, pins in nets.items():
+        shown = name.replace("P", "+", 1) if name.startswith("P") and name[1:2].isdigit() else name
+        net_class = "ground" if name == "GND" else "power" if shown != name else "signal"
+        nodes = tuple(NetNode(*pin.split(".")) for pin in pins.split())
+        made.append(Net(id=f"n-{name}", name=shown, nodes=nodes, net_class=net_class))
+    return PerfDocument(
+        meta=DocumentMeta(name="t", created="", modified=""),
+        board=Board(type="perfboard", cols=30, rows=30, pitch=2.54, thickness=1.6,
+                    material="FR4", pad_diameter=2.0, drill_diameter=1.0),
+        parts=tuple(parts),
+        nets=tuple(made),
+    )
+
+
+def run(doc: PerfDocument, seconds: float = 1.0, *, window: float = 1.0) -> Simulation:
+    simulation = Simulation(doc, LOOKUP, window=window)
+    assert simulation.advance(seconds)
+    return simulation
+
+
+def volts(simulation: Simulation, name: str) -> float:
+    node = simulation.node_named(name)
+    assert node is not None, [n.name for n in simulation.nodes]
+    return simulation.volts[node.index]
+
+
+def rises(simulation: Simulation, name: str, level: float) -> list[float]:
+    node = simulation.node_named(name)
+    assert node is not None
+    found = []
+    trace = list(simulation.trace)
+    for (_, before), (t, after) in pairwise(trace):
+        if before[node.index] < level <= after[node.index]:
+            found.append(t)
+    return found
+
+
+def codes(simulation: Simulation) -> set[str]:
+    return {finding.code for finding in simulation.findings}
+
+
+# -- values ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("text", "ohms"),
+    [("330", 330), ("330R", 330), ("4k7", 4700), ("4.7k", 4700), ("10 kΩ", 1e4), ("1M", 1e6),
+     ("4R7", 4.7), ("10k 1%", 1e4), ("2,2k", 2200), ("0R", 0), ("10K", 1e4), ("1MEG", 1e6),
+     ("220 ohm", 220),
+     ("", None), ("3296W", None), ("100nF", None), ("R1", None), ("LDR", None), ("1N4148", None)],
+)
+def test_a_resistors_value_is_read_or_refused(text: str, ohms: float | None) -> None:
+    assert quantity(text, "ohms") == (None if ohms is None else pytest.approx(ohms))
+
+
+@pytest.mark.parametrize(
+    ("text", "farads"),
+    [("100nF", 1e-7), ("0.1uF", 1e-7), ("4u7", 4.7e-6), ("22pF", 22e-12), ("470µF 25V", 470e-6),
+     ("104", 1e-7), ("223", 22e-9), ("10u", 1e-5), ("0.01uF", 1e-8),
+     ("100", 10e-12), ("10k", None), ("", None), ("0.1", None)],
+)
+def test_a_capacitors_value_is_read_or_refused(text: str, farads: float | None) -> None:
+    assert quantity(text, "farads") == (None if farads is None else pytest.approx(farads))
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("+12V", 12), ("3V3", 3.3), ("9V BAT", 9), ("SRD-05VDC-SL-C", 5), ("-12V", -12),
+     ("5V IN", 5), ("100uF 25V", 25), ("1.5 V", 1.5), ("DC IN", None), ("VIN", None),
+     ("CD4017", None), ("", None)],
+)
+def test_a_voltage_is_read_where_one_is_written(text: str, expected: float | None) -> None:
+    assert volts_in(text) == (None if expected is None else pytest.approx(expected))
+
+
+# -- an LED, and what it says ----------------------------------------------
+
+
+def led_circuit(ohms: str, colour: str = "Red LED") -> PerfDocument:
+    return circuit(
+        [stock("J1", "power-header-2", "5V"), part("R1", ohms, R), part("D1", colour, LED)],
+        P5V="J1.1 R1.1", A="R1.2 D1.1", GND="D1.2 J1.2",
+    )
+
+
+def test_an_led_lights_with_the_current_its_resistor_gives_it() -> None:
+    simulation = run(led_circuit("330"))
+    reading = simulation.reading("D1")
+    assert reading is not None
+    assert reading.amps == pytest.approx((5 - 1.9) / 330, rel=0.05)
+    assert reading.state == "lit"
+    assert not simulation.findings
+    assert simulation.supply_amps("J1") == pytest.approx(reading.amps, rel=0.01)
+
+
+def test_an_led_with_no_resistor_to_speak_of_is_reported() -> None:
+    simulation = run(led_circuit("10"))
+    finding = next(f for f in simulation.findings if f.code == "led-over-current")
+    assert finding.ref == "D1"
+    assert "30 mA" in finding.message
+
+
+def test_a_hot_resistor_is_reported_with_its_watts() -> None:
+    doc = circuit(
+        [stock("J1", "power-header-2", "12V"), part("R1", "100", R)],
+        P12V="J1.1 R1.1", GND="R1.2 J1.2",
+    )
+    simulation = run(doc)
+    assert simulation.watts("R1") == pytest.approx(1.44, rel=0.02)
+    assert "over-power" in codes(simulation)
+
+
+def test_an_led_backwards_stays_dark() -> None:
+    doc = circuit(
+        [stock("J1", "power-header-2", "5V"), part("R1", "330", R), part("D1", "LED", LED)],
+        P5V="J1.1 R1.1", A="R1.2 D1.2", GND="D1.1 J1.2",
+    )
+    simulation = run(doc)
+    reading = simulation.reading("D1")
+    assert reading is not None and reading.state == "dark"
+    assert ("D1", "led-colour") in simulation.notes
+
+
+# -- the 555 ---------------------------------------------------------------
+
+
+def astable(r1: str, r2: str, c: str, chip: str = "NE555") -> PerfDocument:
+    return circuit(
+        [stock("J1", "power-header-2", "9V"), stock("U1", "ne555", chip), part("R1", r1, R),
+         part("R2", r2, R), part("C1", c, DISC), part("C2", "10nF", DISC),
+         part("R3", "10k", R)],
+        P9V="J1.1 U1.8 U1.4 R1.1", GND="J1.2 U1.1 C1.2 C2.2 R3.2", DIS="U1.7 R1.2 R2.1",
+        THR="U1.6 U1.2 R2.2 C1.1", CTRL="U1.5 C2.1", OUT="U1.3 R3.1",
+    )
+
+
+@pytest.mark.parametrize(
+    ("r1", "r2", "c", "ohms1", "ohms2", "farads"),
+    [("10k", "100k", "1uF", 1e4, 1e5, 1e-6), ("10k", "15k", "10nF", 1e4, 1.5e4, 1e-8),
+     ("4k7", "47k", "100nF", 4.7e3, 4.7e4, 1e-7)],
+)
+@pytest.mark.parametrize("steps", [500, 4000])
+def test_a_555_runs_at_its_datasheets_frequency(
+    r1: str, r2: str, c: str, ohms1: float, ohms2: float, farads: float, steps: int
+) -> None:
+    """0.693 (R1 + 2 R2) C, at any step length: the step is cut back to land on a threshold,
+    so the period belongs to the circuit."""
+    period = math.log(2) * (ohms1 + 2 * ohms2) * farads
+    simulation = run(astable(r1, r2, c), 8 * period, window=period * 24 * 500 / steps)
+    edges = rises(simulation, "OUT", 4.0)
+    # The first cycle starts from an empty capacitor and is longer, in the formula's terms by
+    # ln 3 for ln 2; the trace of the finer run only reaches back over the last few.
+    edges = [edge for edge in edges if edge > 1.5 * period]
+    assert len(edges) >= 2
+    measured = (edges[-1] - edges[0]) / (len(edges) - 1)
+    assert measured == pytest.approx(period, rel=0.015)
+
+
+def test_the_frequency_read_off_the_trace_is_the_circuits() -> None:
+    simulation = run(astable("10k", "100k", "1uF"), 2.0, window=1.0)
+    out, supply = simulation.node_named("OUT"), simulation.node_named("+9V")
+    assert out is not None and supply is not None
+    assert simulation.frequency(out.index) == pytest.approx(1.44 / 210e3 / 1e-6, rel=0.02)
+    assert simulation.frequency(supply.index) is None
+    # Looked at more closely, the run goes on from where it was with a shorter memory.
+    simulation.set_window(0.2)
+    assert simulation.advance(2.5)
+    assert simulation.trace[-1][0] - simulation.trace[0][0] <= 0.22
+
+
+def test_a_555s_output_and_a_cmos_555s_reach_what_theirs_reach() -> None:
+    high = {}
+    for chip in ("NE555", "TLC555"):
+        simulation = run(astable("10k", "100k", "1uF", chip), 1.0)
+        node = simulation.node_named("OUT")
+        assert node is not None
+        high[chip] = max(v[node.index] for _, v in simulation.trace)
+    assert high["NE555"] == pytest.approx(9 - 1.2, abs=0.1)
+    assert high["TLC555"] == pytest.approx(9, abs=0.1)
+
+
+def test_a_555_held_in_reset_does_nothing() -> None:
+    doc = circuit(
+        [stock("J1", "power-header-2", "9V"), stock("U1", "ne555"), part("R1", "10k", R),
+         part("R2", "10k", R), part("C1", "100nF", DISC)],
+        P9V="J1.1 U1.8 R1.1", GND="J1.2 U1.1 U1.4 C1.2", DIS="U1.7 R1.2 R2.1",
+        THR="U1.6 U1.2 R2.2 C1.1",
+    )
+    simulation = run(doc, 0.1, window=0.1)
+    reading = simulation.reading("U1")
+    assert reading is not None and reading.state == "low"
+
+
+def test_an_oscillator_has_no_rest_and_says_so() -> None:
+    assert not Simulation(astable("10k", "100k", "1uF"), LOOKUP).settle()
+    simulation = Simulation(led_circuit("330"), LOOKUP)
+    assert simulation.settle()
+    reading = simulation.reading("D1")
+    assert reading is not None and reading.state == "lit"
+
+
+# -- transistors, relays, regulators, amplifiers ----------------------------
+
+
+def relay_circuit(*, flyback: bool) -> PerfDocument:
+    parts = [stock("J1", "power-header-2", "5V"), stock("K1", "srd-05vdc-sl-c"),
+             stock("Q1", "bc337"), part("R1", "470", R), stock("SW1", "tact-6x6"),
+             part("R2", "330", R), part("D2", "Green LED", LED)]
+    low, high = "K1.5 Q1.1", "J1.1 K1.2 SW1.1 K1.1"
+    if flyback:
+        parts.append(stock("D1", "1n4148"))
+        low, high = f"{low} D1.2", f"{high} D1.1"
+    return circuit(parts, P5V=high, COIL=low, BASE="R1.2 Q1.2", SW="SW1.2 R1.1",
+                   GND="Q1.3 J1.2 D2.2", LOAD="K1.3 R2.1", LED="R2.2 D2.1")
+
+
+def test_a_button_pulls_a_relay_in_and_its_contact_lights_a_lamp() -> None:
+    simulation = run(relay_circuit(flyback=True), 0.1, window=0.2)
+    states = lambda: (simulation.reading("K1").state, simulation.reading("D2").state)  # type: ignore[union-attr]  # noqa: E731
+    assert states() == ("released", "dark")
+    simulation.set_control("SW1", 1)
+    simulation.advance(0.2)
+    assert states() == ("energised", "lit")
+    simulation.set_control("SW1", 0)
+    simulation.advance(0.3)
+    assert states() == ("released", "dark")
+    assert not simulation.findings
+
+
+def test_a_relay_with_no_flyback_diode_breaks_its_transistor_down() -> None:
+    simulation = run(relay_circuit(flyback=False), 0.05, window=0.2)
+    simulation.set_control("SW1", 1)
+    simulation.advance(0.15)
+    assert "breakdown" not in codes(simulation)
+    simulation.set_control("SW1", 0)
+    simulation.advance(0.25)
+    assert [f.ref for f in simulation.findings if f.code == "breakdown"] == ["Q1"]
+
+
+@pytest.mark.parametrize(
+    ("regulator", "output"), [("7805", 5.0), ("7812", 12.0), ("ld1117v33", 3.3), ("78l05", 5.0)]
+)
+def test_a_regulator_holds_its_output_and_says_when_it_cannot(regulator: str, output: float) -> None:
+    names = {name: number for number, name in BY_ID[regulator].pin_names}
+    doc = circuit(
+        [stock("J1", "power-header-2", "15V"), stock("U1", regulator), part("R1", "1k", R),
+         part("C1", "10uF", CAN)],
+        P15V=f"J1.1 U1.{names['IN']}", GND=f"J1.2 U1.{names['GND']} R1.2 C1.2",
+        VOUT=f"U1.{names['OUT']} R1.1 C1.1",
+    )
+    simulation = run(doc)
+    assert volts(simulation, "VOUT") == pytest.approx(output, rel=0.01)
+    assert not simulation.findings
+    simulation.set_supply("J1", output + 0.5)
+    simulation.advance(2.0)
+    assert volts(simulation, "VOUT") < output * 0.96
+    assert "regulator-dropout" in codes(simulation)
+
+
+def test_an_lm317_gives_what_its_two_resistors_ask_for() -> None:
+    doc = circuit(
+        [stock("J1", "power-header-2", "15V"), stock("U1", "lm317t"), part("R1", "240", R),
+         part("R2", "1k5", R)],
+        P15V="J1.1 U1.3", VOUT="U1.2 R1.1", ADJ="U1.1 R1.2 R2.1", GND="R2.2 J1.2",
+    )
+    expected = 1.25 * (1 + 1500 / 240) + 50e-6 * 1500
+    assert volts(run(doc), "VOUT") == pytest.approx(expected, rel=0.01)
+
+
+def test_an_op_amp_amplifies_by_its_resistors_and_stops_at_its_rail() -> None:
+    doc = circuit(
+        [stock("J1", "power-header-2", "9V"), stock("U1", "lm358"), stock("RV1", "rv09-pot"),
+         part("R1", "10k", R), part("R2", "20k", R)],
+        P9V="J1.1 U1.8 RV1.3", GND="J1.2 U1.4 RV1.1 R1.2", IN="RV1.2 U1.3",
+        FB="U1.2 R1.1 R2.1", OUT="U1.1 R2.2",
+    )
+    simulation = run(doc, 0.0)
+    simulation.set_control("RV1", 0.2)
+    simulation.advance(0.05)
+    assert volts(simulation, "OUT") == pytest.approx(3 * volts(simulation, "IN"), rel=0.005)
+    assert volts(simulation, "IN") == pytest.approx(1.8, rel=0.02)
+    simulation.set_control("RV1", 1.0)
+    simulation.advance(0.1)
+    assert volts(simulation, "OUT") == pytest.approx(9 - 1.4, abs=0.2)
+
+
+def test_a_comparator_only_pulls_down() -> None:
+    doc = circuit(
+        [stock("J1", "power-header-2", "5V"), stock("U1", "lm393"), stock("RV1", "rv09-pot"),
+         part("R1", "10k", R), part("R2", "10k", R), part("R3", "10k", R)],
+        P5V="J1.1 U1.8 RV1.3 R1.1 R3.1", GND="J1.2 U1.4 RV1.1 R2.2", REF="R1.2 R2.1 U1.2",
+        IN="RV1.2 U1.3", OUT="U1.1 R3.2",
+    )
+    simulation = run(doc, 0.0)
+    for position, expected in ((0.9, 5.0), (0.1, 0.0), (0.7, 5.0)):
+        simulation.set_control("RV1", position)
+        simulation.advance(simulation.time + 0.05)
+        assert volts(simulation, "OUT") == pytest.approx(expected, abs=0.1)
+
+
+def test_a_mosfet_and_an_optocoupler_switch() -> None:
+    doc = circuit(
+        [stock("J1", "power-header-2", "5V"), stock("U1", "pc817"), stock("Q1", "irlz44n"),
+         part("R1", "330", R), part("R2", "10k", R), part("R3", "100", R),
+         stock("SW1", "tact-6x6")],
+        P5V="J1.1 SW1.1 U1.4 R3.1", LED_A="SW1.2 R1.1", LED_B="R1.2 U1.1",
+        GND="U1.2 J1.2 R2.2 Q1.3", GATE="U1.3 R2.1 Q1.1", LOAD="R3.2 Q1.2",
+    )
+    simulation = run(doc, 0.1)
+    assert volts(simulation, "LOAD") == pytest.approx(5.0, abs=0.01)
+    simulation.set_control("SW1", 1)
+    simulation.advance(0.2)
+    assert volts(simulation, "LOAD") == pytest.approx(0.0, abs=0.05)
+    assert volts(simulation, "GATE") > 4.0
+
+
+# -- logic -----------------------------------------------------------------
+
+
+def _spare(chip: str) -> list[str]:
+    """The inputs of the gates under test nobody uses, tied down as a builder ties them."""
+    return [n for n, name in BY_ID[chip].pin_names if name[0] in "234" and name[1:] in ("A", "B")]
+
+
+TRUTH = {
+    "74hc00": lambda a, b: not (a and b), "74hc08": lambda a, b: a and b,
+    "74hc32": lambda a, b: a or b, "74hc86": lambda a, b: a != b,
+    "cd4011": lambda a, b: not (a and b), "cd4093": lambda a, b: not (a and b),
+}
+
+
+@pytest.mark.parametrize("chip", sorted(TRUTH))
+def test_a_gate_keeps_its_truth_table(chip: str) -> None:
+    parts = [stock("J1", "power-header-2", "5V"), stock("U1", chip), part("J2", "IN", "hdr-1x2"),
+             part("R1", "100k", R)]
+    spare = " ".join(f"U1.{pin}" for pin in _spare(chip))
+    doc = circuit(parts, P5V="J1.1 U1.14", GND=f"J1.2 U1.7 R1.2 {spare}", A="J2.1 U1.1",
+                  B="J2.2 U1.2", Y="U1.3 R1.1")
+    simulation = Simulation(doc, LOOKUP, window=0.1)
+    for a in (False, True):
+        for b in (False, True):
+            for pin, on in (("J2.1", a), ("J2.2", b)):
+                simulation.set_drive(pin, Drive("high" if on else "low", 5.0))
+            simulation.advance(simulation.time + 0.01)
+            assert (volts(simulation, "Y") > 2.5) == TRUTH[chip](a, b), (a, b)
+
+
+def test_a_4017_walks_its_outputs_and_starts_again() -> None:
+    known = {name: number for number, name in BY_ID["cd4017"].pin_names}
+    outputs = {f"N{k}": f"U1.{known[f'Q{k}']} R{k}.1" for k in range(10)}
+    grounds = " ".join(f"R{k}.2" for k in range(10))
+    doc = circuit(
+        [stock("J1", "power-header-2", "9V"), stock("U1", "cd4017"), part("J2", "CLK", "hdr-1x2"),
+         *(part(f"R{k}", "10k", R) for k in range(10))],
+        P9V=f"J1.1 U1.{known['VDD']}",
+        GND=f"J1.2 U1.{known['VSS']} U1.{known['INH']} U1.{known['RESET']} {grounds}",
+        CLK=f"J2.1 U1.{known['CLK']}", **outputs,
+    )
+    simulation = Simulation(doc, LOOKUP, window=1.0)
+    simulation.set_drive("J2.1", Drive("low", 9.0))
+    seen = []
+    for _ in range(12):
+        simulation.advance(simulation.time + 0.01)
+        seen.append([k for k in range(10) if volts(simulation, f"N{k}") > 4])
+        for kind in ("high", "low"):
+            simulation.set_drive("J2.1", Drive(kind, 9.0))  # type: ignore[arg-type]
+            simulation.advance(simulation.time + 0.01)
+    assert seen == [[k % 10] for k in range(12)]
+
+
+def test_a_595_shifts_in_and_shows_only_when_latched() -> None:
+    known = {name: number for number, name in BY_ID["74hc595"].pin_names}
+    doc = circuit(
+        [stock("J1", "power-header-2", "5V"), stock("U1", "74hc595"), part("J2", "IN", "hdr-1x3"),
+         part("R1", "10k", R), part("R2", "10k", R)],
+        P5V=f"J1.1 U1.{known['VCC']} U1.{known['SRCLR']}",
+        GND=f"J1.2 U1.{known['GND']} U1.{known['OE']} R1.2 R2.2",
+        SER=f"J2.1 U1.{known['SER']}", CLK=f"J2.2 U1.{known['SRCLK']}",
+        LATCH=f"J2.3 U1.{known['RCLK']}", A=f"U1.{known['QA']} R1.1", B=f"U1.{known['QB']} R2.1",
+    )
+    simulation = Simulation(doc, LOOKUP, window=1.0)
+
+    def put(pin: str, high: bool) -> None:
+        simulation.set_drive(pin, Drive("high" if high else "low"))
+        simulation.advance(simulation.time + 0.005)
+
+    for pin in ("J2.1", "J2.2", "J2.3"):
+        put(pin, False)
+    for bit in (True, False):
+        put("J2.1", bit)
+        put("J2.2", True)
+        put("J2.2", False)
+    assert volts(simulation, "B") < 0.5
+    put("J2.3", True)
+    assert volts(simulation, "A") < 0.5
+    assert volts(simulation, "B") > 4.5
+
+
+def test_a_schmitt_inverter_with_a_resistor_and_a_capacitor_oscillates() -> None:
+    known = {name: number for number, name in BY_ID["74hc14"].pin_names}
+    spare = " ".join(f"U1.{known[f'{k}A']}" for k in range(2, 7))
+    doc = circuit(
+        [stock("J1", "power-header-2", "5V"), stock("U1", "74hc14"), part("R1", "100k", R),
+         part("C1", "1uF", DISC)],
+        P5V="J1.1 U1.14", GND=f"J1.2 U1.7 C1.2 {spare}", IN="U1.1 R1.1 C1.1", OUT="U1.2 R1.2",
+    )
+    simulation = run(doc, 1.0)
+    low, high = 0.36, 0.58
+    period = 0.1 * math.log((1 - low) / (1 - high) * high / low)
+    edges = rises(simulation, "OUT", 2.5)[1:]
+    assert len(edges) > 5
+    assert (edges[-1] - edges[0]) / (len(edges) - 1) == pytest.approx(period, rel=0.03)
+
+
+def test_an_input_left_open_is_reported() -> None:
+    doc = circuit(
+        [stock("J1", "power-header-2", "5V"), stock("U1", "74hc14")],
+        P5V="J1.1 U1.14", GND="J1.2 U1.7 U1.3 U1.5 U1.9 U1.11 U1.13",
+    )
+    open_inputs = [f.pin for f in run(doc, 0.01).findings if f.code == "floating-input"]
+    assert open_inputs == ["1"]
+
+
+# -- what is left out, and what comes from outside -------------------------
+
+
+def test_a_microcontroller_is_left_out_and_its_pin_is_a_persons_to_set() -> None:
+    names = {name: number for number, name in BY_ID["arduino-nano"].pin_names}
+    doc = circuit(
+        [stock("A1", "arduino-nano"), part("R1", "330", R), part("D1", "Red LED", LED),
+         part("C1", "100nF", DISC)],
+        P5V=f"A1.{names['+5V']} C1.1", D2=f"A1.{names['D2']} R1.1", MID="R1.2 D1.1",
+        GND=f"A1.{names['GND']} D1.2 C1.2",
+    )
+    simulation = run(doc, 0.1)
+    assert [(s.ref, s.reason) for s in simulation.skipped] == [("A1", "module")]
+    uncertain = {node.name for node in simulation.nodes if node.uncertain}
+    assert uncertain == {"D2"}
+    # Its 5 V pin is an output: the module's own regulator, fed from its USB socket.
+    assert [(s.label, s.volts, s.assumed) for s in simulation.supplies] == [("+5V", 5.0, False)]
+    lit = lambda: simulation.reading("D1").state == "lit"  # type: ignore[union-attr]  # noqa: E731
+    assert not lit()
+    pin = next(p for p in simulation.drive_pins if p.name == "D2")
+    simulation.set_drive(pin.id, Drive("high", pin.volts))
+    simulation.advance(0.2)
+    assert lit()
+    simulation.set_drive(pin.id, Drive("square", pin.volts, hz=20.0))
+    simulation.advance(1.2)
+    edges = rises(simulation, "D2", 2.0)
+    assert (edges[-1] - edges[0]) / (len(edges) - 1) == pytest.approx(0.05, rel=1e-3)
+
+
+def test_a_part_whose_value_nobody_can_read_is_named_and_left_open() -> None:
+    doc = circuit(
+        [stock("J1", "power-header-2", "5V"), part("R1", "", R), part("R2", "1k", R)],
+        P5V="J1.1 R1.1", MID="R1.2 R2.1", GND="R2.2 J1.2",
+    )
+    simulation = run(doc)
+    assert [(s.ref, s.reason) for s in simulation.skipped] == [("R1", "no-value")]
+    assert volts(simulation, "MID") == pytest.approx(0.0, abs=1e-3)
+    assert next(n for n in simulation.nodes if n.name == "MID").uncertain
+
+
+def test_a_circuit_with_nothing_to_power_it_says_so() -> None:
+    doc = circuit([part("R1", "1k", R), part("R2", "1k", R)], A="R1.1 R2.1", B="R1.2 R2.2")
+    assert codes(run(doc, 0.1)) == {"no-supply"}
+
+
+def test_a_voltage_nobody_stated_is_marked_as_assumed() -> None:
+    doc = circuit(
+        [stock("J1", "power-header-2"), part("R1", "1k", R)], VIN="J1.1 R1.1", GND="J1.2 R1.2"
+    )
+    simulation = run(doc, 0.1)
+    assert simulation.supplies[0].assumed
+    simulation.set_supply("J1", 7.0)
+    simulation.advance(0.2)
+    assert not simulation.supplies[0].assumed
+    assert volts(simulation, "VIN") == pytest.approx(7.0, rel=0.01)
+
+
+def test_a_battery_and_a_switch_off_the_board() -> None:
+    doc = circuit(
+        [stock("BT1", "battery-9v-clip"), stock("SW1", "ss-12d00"), part("R1", "1k", R)],
+        BAT="BT1.1 SW1.2", VCC="SW1.1 R1.1", GND="BT1.2 R1.2",
+    )
+    simulation = run(doc, 0.1)
+    assert volts(simulation, "VCC") == pytest.approx(9.0, rel=0.01)
+    simulation.set_control("SW1", 1)
+    simulation.advance(0.2)
+    assert volts(simulation, "VCC") == pytest.approx(0.0, abs=0.01)
+
+
+def test_what_was_set_by_hand_survives_a_rebuild_and_a_held_button_does_not() -> None:
+    doc = relay_circuit(flyback=True)
+    simulation = run(doc, 0.01)
+    simulation.set_supply("J1", 6.0)
+    simulation.set_control("SW1", 1)
+    again = Simulation(doc, LOOKUP)
+    again.restore(simulation.settings())
+    assert again.supplies[0].volts == 6.0
+    assert next(c for c in again.controls if c.ref == "SW1").value == 0
+
+
+# -- the board as it is wired ----------------------------------------------
+
+
+def example(name: str) -> PerfDocument:
+    return parse_document_or_throw((EXAMPLES / name).read_text(encoding="utf-8"))
+
+
+def test_a_finished_board_runs_as_its_circuit_does() -> None:
+    doc = example("led-heart-555.perf")
+    results = []
+    for wiring in ("circuit", "board"):
+        simulation = Simulation(doc, LOOKUP, wiring=wiring)  # type: ignore[arg-type]
+        simulation.advance(4.0)
+        results.append({node.name: round(simulation.volts[node.index], 3)
+                        for node in simulation.nodes})
+        assert not simulation.findings
+        assert not simulation.skipped
+    assert results[0] == results[1]
+
+
+def test_a_board_with_no_copper_is_dead_and_its_circuit_is_not() -> None:
+    from dataclasses import replace
+
+    doc = replace(example("ne555-astable.perf"), conductors=())
+    assert volts(run(doc, 1.0), "VCC") == pytest.approx(5.0, abs=0.01)
+    board = Simulation(doc, LOOKUP, wiring="board")
+    board.advance(1.0)
+    reading = board.reading("U1")
+    assert reading is not None and reading.state == "unpowered"
+    # The one net in pieces is told apart by the pin each piece starts at.
+    pieces = [node.name for node in board.nodes if node.name.startswith("VCC")]
+    assert len(pieces) == len(set(pieces)) > 1
+
+
+def test_a_bridge_on_the_board_is_one_node_with_both_names() -> None:
+    from dataclasses import replace
+
+    from perfboard_studio.geometry import pin_hole
+    from perfboard_studio.model import WireConductor
+
+    doc = example("ne555-astable.perf")
+    chip = next(c for c in doc.components if c.ref == "U1")
+    footprint = LOOKUP(chip.footprint_id)
+    assert footprint is not None
+    ends = tuple(pin_hole(chip, footprint, pin) for pin in ("8", "1"))
+    assert None not in ends
+    short = WireConductor(id="w-short", kind="insulated-wire", side="bottom", path=ends)  # type: ignore[arg-type]
+    board = Simulation(replace(doc, conductors=(*doc.conductors, short)), LOOKUP, wiring="board")
+    board.advance(1.0)
+    assert any(node.name == "GND + VCC" for node in board.nodes)
+    assert not board.supplies or "supply-overload" in codes(board)
+
+
+def test_a_part_still_in_the_design_is_not_on_the_board() -> None:
+    board = Simulation(led_circuit("330"), LOOKUP, wiring="board")
+    assert {(s.ref, s.reason) for s in board.skipped} == {
+        ("J1", "not-on-board"), ("R1", "not-on-board"), ("D1", "not-on-board")
+    }
+
+
+# -- the whole of what there is --------------------------------------------
+
+
+@pytest.mark.parametrize("path", sorted(EXAMPLES.glob("*.perf")), ids=lambda p: p.stem)
+@pytest.mark.parametrize("wiring", ["circuit", "board"])
+def test_every_shipped_board_runs(path: pathlib.Path, wiring: str) -> None:
+    simulation = Simulation(example(path.name), LOOKUP, wiring=wiring)  # type: ignore[arg-type]
+    assert simulation.advance(2.0)
+    assert not simulation.lost
+    assert simulation.supplies
+    assert all(abs(v) < 60 for v in simulation.volts)
+
+
+def test_the_same_run_twice_is_the_same_run() -> None:
+    doc = example("led-heart-555.perf")
+    first, second = (Simulation(doc, LOOKUP) for _ in range(2))
+    first.advance(2.0)
+    # Stopping to answer the window does not change where the steps fall.
+    while not second.advance(2.0, lambda: False):
+        pass
+    assert first.time == second.time
+    assert list(first.volts) == list(second.volts)
+
+
+def test_every_part_the_library_sells_is_run_or_left_out_with_a_reason() -> None:
+    """Each alone, with nothing wired: a model that raises on a part would take the window's
+    whole panel with it, and a part that is neither run nor listed would be a silent hole."""
+    kinds = set()
+    for known in CATALOG:
+        doc = circuit([stock("X1", known.id)], GND="X1.1 X1.2")
+        simulation = Simulation(doc, LOOKUP)
+        simulation.advance(0.01)
+        modelled = "X1" in simulation.models
+        skipped = [entry.reason for entry in simulation.skipped]
+        footprint = LOOKUP(known.footprint_id)
+        assert footprint is not None
+        passes_through = not modelled and not skipped
+        if passes_through:
+            assert known.category in ("connector", "power"), known.id
+        assert all(reason in MESSAGES for reason in skipped)
+        assert all(code in MESSAGES for _, code in simulation.notes)
+        if modelled:
+            kinds.add(simulation.models["X1"].kind)
+            reading = simulation.reading("X1")
+            assert reading is not None
+            assert reading.state in ("", *STATES), (known.id, reading.state)
+    assert kinds <= set(KINDS)
+
+
+def test_every_message_takes_the_numbers_its_finding_carries() -> None:
+    for code, template in MESSAGES.items():
+        fields = {name for _, name, _, _ in string.Formatter().parse(template) if name}
+        assert fields <= {"ref", "pin", "volts", "amps", "watts", "limit"}, code
+        numbers = dict.fromkeys(fields - {"ref", "pin"}, 1.0)
+        finding = SimFinding(code, "R1", "3", numbers)
+        assert "{" not in finding.message
+        assert set(message_fields(finding)) >= fields
+
+
+def test_no_archetype_is_forgotten() -> None:
+    """Every kind of body the registry can make is either run, passed through or refused."""
+    from typing import get_args
+
+    seen = {LOOKUP(p.footprint_id).body.archetype for p in CATALOG if LOOKUP(p.footprint_id)}  # type: ignore[union-attr]
+    assert seen <= set(get_args(BodyArchetype))

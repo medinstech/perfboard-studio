@@ -1,0 +1,324 @@
+"""The simulation's window (``ui/simpanel.py``): what it says, what it turns, and when it runs.
+
+The circuit's own behaviour is ``test_simulation.py``'s. These drive ``tick`` with a wall clock
+of their own rather than waiting for the timer, so they say the same thing on a slow machine.
+"""
+
+from __future__ import annotations
+
+import os
+import pathlib
+import string
+from dataclasses import replace
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QMouseEvent
+from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox
+
+from perfboard_studio.commands import DeleteConductorPayload
+from perfboard_studio.footprints import footprint_lookup
+from perfboard_studio.model import PerfDocument
+from perfboard_studio.persist import parse_document_or_throw, serialize_document
+from perfboard_studio.simparts import STATES
+from perfboard_studio.simulation import DRIVE_KINDS, MESSAGES, Simulation, message_fields
+from perfboard_studio.ui import i18n, simpanel
+from perfboard_studio.ui.simpanel import SimulationWindow, amount, scale_of
+
+EXAMPLES = pathlib.Path(__file__).resolve().parent.parent / "examples"
+
+
+def _app() -> QApplication:
+    app = QApplication.instance()
+    return app if isinstance(app, QApplication) else QApplication(["perfboard-studio-tests"])
+
+
+def example(name: str) -> PerfDocument:
+    return parse_document_or_throw((EXAMPLES / name).read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def opened(monkeypatch):
+    """A window on an example, with the timer never started: the test is its clock. The engine
+    gets all the time it asks for, so that a busy machine cannot change an answer."""
+    _app()
+    monkeypatch.setattr(simpanel, "SLICE_S", 60.0)
+    made = []
+
+    def make(name: str, **changes) -> SimulationWindow:
+        doc = replace(example(name), **changes)
+        window = SimulationWindow(
+            None, footprint_lookup(),
+            on_select_refs=lambda refs: window.picked.append(refs),
+            on_select_net=lambda net: window.picked.append(net),
+        )
+        window.picked = []
+        window.refresh(doc, doc)
+        made.append(window)
+        return window
+
+    yield make
+    for window in made:
+        window.close()
+        window.deleteLater()
+
+
+def run(window: SimulationWindow, seconds: float) -> None:
+    for _ in range(round(seconds * 20)):
+        window.tick(0.05)
+
+
+def voltage(window: SimulationWindow, name: str) -> float:
+    assert window.simulation is not None
+    node = window.simulation.node_named(name)
+    assert node is not None
+    return window.simulation.volts[node.index]
+
+
+# -- every word the engine can hand over -----------------------------------
+
+
+@pytest.mark.parametrize("language", ["en", "tr", "zh"])
+def test_the_window_has_a_sentence_for_everything_the_engine_can_say(language: str) -> None:
+    before = i18n.language()
+    try:
+        i18n.set_language(language)
+        said = simpanel.messages()
+        assert set(said) == set(MESSAGES)
+        assert set(simpanel.states()) == set(STATES)
+        assert set(simpanel.drive_kinds()) == set(DRIVE_KINDS)
+        for code, template in MESSAGES.items():
+            if language == "en":
+                assert said[code] == template
+            else:
+                assert said[code] != template, code
+            fields = {name for _, name, _, _ in string.Formatter().parse(template) if name}
+            shown = {name for _, name, _, _ in string.Formatter().parse(said[code]) if name}
+            assert shown == fields, code
+        words = simpanel.states()
+        assert len(set(words.values())) == len(words)
+    finally:
+        i18n.set_language(before)
+
+
+@pytest.mark.parametrize(
+    ("value", "unit", "said"),
+    [(4.999, "V", "5.00 V"), (0.0123, "A", "12.3 mA"), (0.99999, "A", "1.00 A"),
+     (-0.6644, "V", "-664 mV"), (4.6e-8, "V", "0 V"), (0, "W", "0 W"), (1440, "Hz", "1.44 kHz"),
+     (99.97, "V", "100 V")],
+)
+def test_an_amount_is_said_as_a_meter_says_it(value: float, unit: str, said: str) -> None:
+    assert amount(value, unit) == said
+
+
+def test_a_lanes_scale_holds_its_trace_and_nought() -> None:
+    for values in ([0.0, 4.98], [-9.0, 9.0], [-3.2, 0.0], [0.0], [], [11.9, 12.1], [1e-7, 0.0]):
+        low, high = scale_of(values)
+        assert low <= min(values, default=0.0) and max(values, default=0.0) <= high
+        assert low <= 0 <= high and high > low
+
+
+# -- the run ---------------------------------------------------------------
+
+
+def test_the_run_keeps_the_wall_clocks_time(opened) -> None:
+    """A step ends a little past the mark, and thirty of those a second ran a five-second
+    window a fifth too fast."""
+    window = opened("led-heart-555.perf")
+    began = window.simulation.time
+    run(window, 4.0)
+    assert window.simulation.time - began == pytest.approx(4.0, abs=0.03)
+    window.window_box.setCurrentIndex(window.window_box.findData(0.1))
+    began = window.simulation.time
+    run(window, 4.0)
+    assert window.simulation.time - began == pytest.approx(4.0 / 50, abs=0.001)
+
+
+def test_a_leds_glow_on_the_board_follows_the_counter(opened) -> None:
+    window = opened("led-heart-555.perf")
+    lit = set()
+    for _ in range(12):
+        run(window, 0.5)
+        lit |= {ref for ref, glow in window.picture.glows.items()
+                if glow.isVisible() and glow.opacity() > 0.3}
+    assert len(lit) == 10
+
+
+def test_a_supply_turned_down_and_off_is_the_runs_alone(opened) -> None:
+    window = opened("ne555-astable.perf")
+    before = serialize_document(window._system)
+    supply = window.simulation.supplies[0]
+    from perfboard_studio.ui.numberbox import NumberBox
+
+    box = window._knobs.findChildren(NumberBox)[0]
+    box.setValue(7.0)
+    run(window, 0.2)
+    assert voltage(window, "VCC") == pytest.approx(7.0, abs=0.05)
+    next(c for c in window._knobs.findChildren(QCheckBox) if c.text() == supply.label).click()
+    run(window, 0.5)
+    assert window.simulation.supply_amps(supply.id) == pytest.approx(0.0, abs=1e-6)
+    assert serialize_document(window._system) == before
+
+
+def test_pressing_a_button_on_the_board_presses_it_in_the_circuit(opened) -> None:
+    window = opened("atmega328-relay.perf")
+    window.resize(1160, 740)
+    window.show()
+    window.timer.stop()
+    picture = window.picture
+    item = next(i for i in picture.board_scene.component_items.values() if i.comp.ref == "SW1")
+    at = picture.mapFromScene(item.mapToScene(item._local_outline()).boundingRect().center())
+
+    def mouse(kind: QEvent.Type) -> None:
+        held = Qt.MouseButton.LeftButton
+        QApplication.sendEvent(picture.viewport(), QMouseEvent(
+            kind, QPointF(at), QPointF(picture.viewport().mapToGlobal(at)), held, held,
+            Qt.KeyboardModifier.NoModifier))
+
+    def pressed() -> float:
+        return next(c.value for c in window.simulation.controls if c.ref == "SW1")
+
+    mouse(QEvent.Type.MouseButtonPress)
+    assert pressed() == 1.0
+    mouse(QEvent.Type.MouseButtonRelease)
+    assert pressed() == 0.0
+    # Nor is one left held down in a window that was closed on it.
+    mouse(QEvent.Type.MouseButtonPress)
+    window.close()
+    assert pressed() == 0.0
+    assert not window.timer.isActive()
+
+
+def test_a_slide_switch_moves_on_from_the_board(opened) -> None:
+    window = opened("led-heart-555.perf")
+    window._on_part_pressed("SW1")
+    assert next(c.value for c in window.simulation.controls if c.ref == "SW1") == 1.0
+    choice = window._control_widgets["SW1"]
+    assert isinstance(choice, QComboBox) and choice.currentIndex() == 1
+
+
+# -- what it admits to -----------------------------------------------------
+
+
+def test_what_is_not_simulated_is_named_where_nobody_can_miss_it(opened) -> None:
+    window = opened("atmega328-relay.perf")
+    assert "U1" in window.note.text() and "Y1" in window.note.text()
+    left_out = [s.ref for s in window.simulation.skipped]
+    listed = [window.limits_table.item(row, 0).text() for row in range(len(left_out))]
+    assert listed == left_out
+    marked = [window.net_table.item(row, 0).text() for row in range(window.net_table.rowCount())]
+    assert sum(name.endswith(" ?") for name in marked) == sum(
+        node.uncertain for node in window.simulation.nodes) > 0
+    assert opened("ne555-astable.perf").note.isHidden()
+
+
+def test_a_warning_is_listed_in_words_and_leads_to_its_part(opened) -> None:
+    window = opened("led-heart-555.perf")
+    supply = window.simulation.supplies[0]
+    window.simulation.set_supply(supply.id, 40.0)
+    run(window, 1.0)
+    findings = window.simulation.findings
+    assert findings and window.warning_table.rowCount() == len(findings)
+    for row, finding in enumerate(findings):
+        template = simpanel.messages()[finding.code]
+        assert window.warning_table.item(row, 1).text() == template.format(
+            **message_fields(finding))
+    row = next(k for k, finding in enumerate(findings) if finding.ref)
+    window.warning_table.selectRow(row)
+    assert window.picked[-1] == (findings[row].ref,)
+
+
+def test_a_circuit_too_fast_for_the_time_shown_says_so(opened, monkeypatch) -> None:
+    window = opened("ne555-astable.perf")
+    monkeypatch.setattr(simpanel, "SLICE_S", 0.0)
+    for _ in range(4):
+        window.tick(0.5)
+    assert simpanel.t("{time} · too fast for this time: choose a shorter one").split("·")[
+        1] in window.time_label.text()
+
+
+# -- nets, lanes and a document that changes -------------------------------
+
+
+def test_the_scope_shows_what_is_ticked_and_no_more_than_fits(opened) -> None:
+    window = opened("led-heart-555.perf")
+    chosen = {lane.name for lane in window.scope.lanes}
+    assert 0 < len(chosen) < simpanel.MOST_LANES
+    for row in range(8):
+        window.net_table.item(row, 0).setCheckState(Qt.CheckState.Checked)
+    ticked = [window.net_table.item(row, 0).data(Qt.ItemDataRole.UserRole)
+              for row in range(window.net_table.rowCount())
+              if window.net_table.item(row, 0).checkState() == Qt.CheckState.Checked]
+    assert len(ticked) == simpanel.MOST_LANES
+    assert {lane.name for lane in window.scope.lanes} == set(ticked)
+
+
+def test_an_edited_board_is_run_anew_with_everything_set_kept(opened) -> None:
+    window = opened("led-heart-555.perf")
+    window.net_table.item(0, 0).setCheckState(Qt.CheckState.Checked)
+    lanes = [lane.name for lane in window.scope.lanes]
+    supply = window.simulation.supplies[0]
+    window.simulation.set_supply(supply.id, 6.0)
+    run(window, 1.0)
+    was = window.simulation
+    doc = window._system
+    window.refresh(doc, doc)
+    assert window.simulation is was
+    cut = replace(doc, conductors=doc.conductors[1:])
+    window.refresh(cut, cut)
+    assert window.simulation is not was
+    assert window.simulation.time < 0.1
+    assert window.simulation.supplies[0].volts == 6.0
+    assert [lane.name for lane in window.scope.lanes] == lanes
+
+
+def test_a_board_with_no_wire_on_it_yet_is_run_as_drawn(opened) -> None:
+    window = opened("ne555-astable.perf", conductors=())
+    assert window.wiring_box.currentData() == "circuit"
+    run(window, 0.5)
+    assert voltage(window, "VCC") == pytest.approx(5.0, abs=0.05)
+    # A person's own answer stands, whatever the board becomes.
+    window.wiring_box.setCurrentIndex(window.wiring_box.findData("board"))
+    window._on_wiring_chosen()
+    assert window.simulation.reading("U1").state == "unpowered"
+
+
+@pytest.mark.parametrize("path", sorted(EXAMPLES.glob("*.perf")), ids=lambda p: p.stem)
+def test_every_shipped_board_opens_and_paints(opened, path: pathlib.Path) -> None:
+    window = opened(path.name)
+    run(window, 0.5)
+    assert not window.grab().isNull()
+    assert isinstance(window.simulation, Simulation) and not window.simulation.lost
+
+
+def test_f9_in_the_main_window_runs_the_board_in_front() -> None:
+    _app()
+    from perfboard_studio.ui.main import MainWindow
+
+    doc = example("ne555-astable.perf")
+    window = MainWindow(doc)
+    assert window.act_simulate.shortcut().toString() == "F9"
+    window.act_simulate.trigger()
+    panel = window._simulation_window
+    assert panel is not None and panel.isVisible() and panel.timer.isActive()
+    assert panel.simulation is not None
+    was = panel.simulation
+    wire = doc.conductors[0].id
+    assert window.bus.dispatch("conductor.delete", DeleteConductorPayload(wire)).ok
+    window.flush_pending_checks()
+    assert panel.simulation is not was
+    # The planner's thread and a tick of Python do not run side by side.
+    time = panel.simulation.time
+    window._planner_running = True
+    panel._on_timer()
+    assert panel.simulation.time == time
+    window._planner_running = False
+    panel._on_timer()
+    assert panel.simulation.time > time
+    panel.close()
+    assert not panel.timer.isActive()
+    window._saved_document = window.bus.system_document
+    window.close()

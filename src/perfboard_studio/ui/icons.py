@@ -40,6 +40,7 @@ from PySide6.QtGui import (
     QPainterPath,
     QPen,
     QPixmap,
+    QPolygonF,
     QRadialGradient,
 )
 
@@ -819,6 +820,19 @@ def _analytics(p: QPainter) -> None:
     p.drawLine(QPointF(50, 82), QPointF(50, 22))
 
 
+def _simulate(p: QPainter) -> None:
+    """A scope's screen with a square wave across it."""
+    p.setPen(_pen(_ink.body))
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawRoundedRect(QRectF(14, 20, 72, 60), 8, 8)
+    p.setPen(_pen(_ink.accent))
+    p.drawPolyline(
+        QPolygonF([QPointF(x, y) for x, y in (
+            (26, 62), (38, 62), (38, 38), (52, 38), (52, 62), (64, 62), (64, 38), (74, 38),
+        )])
+    )
+
+
 def _star(p: QPainter) -> None:
     p.setPen(_pen(_ink.accent))
     p.setBrush(Qt.BrushStyle.NoBrush)
@@ -929,6 +943,7 @@ DRAWINGS: dict[str, Callable[[QPainter], None]] = {
     "spotlight": _spotlight,
     "blocks": _blocks,
     "analytics": _analytics,
+    "simulate": _simulate,
     "star": _star,
     "ceiling": _ceiling,
     "split-view": _split_view,

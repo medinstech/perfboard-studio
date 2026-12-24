@@ -574,6 +574,7 @@ if TYPE_CHECKING:
     # spent importing before it could show anything, for a panel that starts shut
     # (tests/test_startup.py).
     from . import view3d
+    from .simpanel import SimulationWindow
 
 def _ensure_suffix(path: Path, suffix: str, accepted: tuple[str, ...] = ()) -> Path:
     """Append ``suffix`` unless ``path`` already ends with it or an ``accepted`` alias.
@@ -3351,6 +3352,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         #: wire) are one click away in Properties and Wiring > Wire Shape.
         self._wire_path: WirePath = "grid"
         self._bom_dialog: BomSummaryDialog | None = None
+        self._simulation_window: SimulationWindow | None = None
         self._history_dialog: HistoryDialog | None = None
         self._3d_xray = False
         self._3d_ceiling = _stored_bool(app_settings(), "view/3dCeiling", True)
@@ -6111,6 +6113,16 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             t("Save the selected parts and their shared nets as a reusable circuit block.")
         )
         self.act_save_snippet.triggered.connect(self.on_save_snippet)
+        schematic_menu.addSeparator()
+        self.act_simulate = schematic_menu.addAction(icons.icon("simulate"), t("Si&mulate…"))
+        self.act_simulate.setShortcut(QKeySequence("F9"))
+        self.act_simulate.setToolTip(
+            t(
+                "Switch the board on: watch its LEDs and voltages, press its buttons, and see "
+                "which parts would overheat. Parts with no model are listed."
+            )
+        )
+        self.act_simulate.triggered.connect(self.on_simulate)
         schematic_menu.addSeparator()
         schematic_menu.addAction(self.act_sch_auto)
         schematic_menu.addAction(self.act_sch_fit)
@@ -12697,6 +12709,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self._refresh_part_list()
         if self._bom_dialog is not None and self._bom_dialog.isVisible():
             self._bom_dialog.refresh(self.bus.document)
+        if self._simulation_window is not None and self._simulation_window.isVisible():
+            self._simulation_window.refresh(self.bus.system_document, self.bus.document)
         if self._history_dialog is not None and self._history_dialog.isVisible():
             self._history_dialog.refresh(self.bus.history(), self.bus.redo_history())
         self._refresh_status()
@@ -13966,6 +13980,31 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self._bom_dialog.show()
         self._bom_dialog.raise_()
         self._bom_dialog.activateWindow()
+
+    def on_simulate(self) -> None:
+        """Switch the board on, in a window beside this one (``ui/simpanel.py``)."""
+        from .simpanel import SimulationWindow
+
+        if self._simulation_window is None:
+
+            def _select_refs(refs: tuple[str, ...]) -> None:
+                self.scene.clearSelection()
+                for item in self.scene.component_items.values():
+                    if item.comp.ref in refs:
+                        item.setSelected(True)
+
+            self._simulation_window = SimulationWindow(
+                self,
+                self.lookup,
+                on_select_refs=_select_refs,
+                on_select_net=self._select_net,
+                busy=lambda: self._planner_running,
+            )
+        window = self._simulation_window
+        window.refresh(self.bus.system_document, self.bus.document)
+        window.show()
+        window.raise_()
+        window.activateWindow()
 
     def on_board_analytics(self) -> None:
         self.flush_pending_checks()
@@ -18856,6 +18895,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self._say_finding(self.drc_tree.currentItem())
         if self._bom_dialog is not None:
             self._bom_dialog.refresh_theme()
+        if self._simulation_window is not None:
+            self._simulation_window.refresh_theme()
         if self._history_dialog is not None:
             self._history_dialog.refresh_theme()
         if self._guide_pages_widget is not None:

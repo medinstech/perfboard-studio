@@ -1,0 +1,1229 @@
+"""The simulation's window: the board switched on, with its knobs and its scope.
+
+A window of its own rather than a panel. The run is something a person sits in front of for a
+minute, with a trace, a table and a row of buttons at once, and beside the board it is about;
+a dock wide enough for that would take the board's own room.
+
+THE RUN IS TIME-SLICED ON THE GUI THREAD, never on a ``QThread``: a thread running Python beside
+Qt is what the planner needs the cyclic collector held off for, and this would need it for as
+long as the window stands open. A tick gives the engine ``SLICE_S`` at most and draws what there
+is. A circuit too fast for its clock then falls behind and says so, and the window stays alive.
+
+IT NEVER WRITES TO THE DOCUMENT. What is set here -- a supply's voltage, a pin held high -- is
+the run's and goes with the window. The engine's words are codes (``simulation.MESSAGES``,
+``simparts.STATES`` and ``KINDS``); this file says each in the window's language, and
+``tests/test_simpanel.py`` holds it to having every one.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from time import perf_counter
+
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QBrush,
+    QCloseEvent,
+    QColor,
+    QHideEvent,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QPen,
+    QPolygonF,
+    QRadialGradient,
+    QResizeEvent,
+    QShowEvent,
+)
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QFrame,
+    QGraphicsEllipseItem,
+    QGraphicsView,
+    QGridLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QSlider,
+    QSplitter,
+    QTableWidget,
+    QTableWidgetItem,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from perfboard_studio.connectivity import FootprintLookup
+from perfboard_studio.model import PerfDocument
+from perfboard_studio.simparts import TEMPERATURE_RANGE, Control
+from perfboard_studio.simulation import (
+    DRIVE_KINDS,
+    Drive,
+    DriveKind,
+    DrivePin,
+    SimFinding,
+    Simulation,
+    Supply,
+    Wiring,
+    message_fields,
+)
+from perfboard_studio.system import circuit_parts
+
+from . import theme
+from .bodies import LED_BODY_STYLES
+from .i18n import t
+from .numberbox import NumberBox
+from .view2d import BoardScene
+
+#: How often the picture moves on, and the most of that the engine may take.
+TICK_MS = 33
+SLICE_S = 0.016
+#: The tables are read by a person: five times a second is as fast as a number can be.
+TABLE_EVERY_S = 0.2
+#: A window shows its whole width in this many real seconds, except that nothing under it runs
+#: faster than the clock on the wall.
+SWEEP_S = 5.0
+#: The widths of time on offer, in seconds.
+WINDOWS: tuple[float, ...] = (60.0, 5.0, 1.0, 0.1, 0.01, 0.001, 0.0001)
+DEFAULT_WINDOW = 5.0
+#: How many signals the scope shows at once.
+MOST_LANES = 4
+
+
+def messages() -> dict[str, str]:
+    """``simulation.MESSAGES`` in the window's language."""
+    return {
+        "unknown-part": t("there is no model for this part"),
+        "unknown-footprint": t("its footprint is not known"),
+        "no-value": t("its value cannot be read"),
+        "pins-unnamed": t("nothing says which pin is which"),
+        "crystal": t("a crystal only matters to the chip it clocks"),
+        "module": t("it runs a program or a protocol, so set its pins by hand"),
+        "plugged-in": t("what plugs in here is not simulated, so set its pins by hand"),
+        "not-on-board": t("it is not on the board yet"),
+        "led-colour": t("no colour in its value, so it is taken as red"),
+        "generic-diode": t(
+            "not a type the simulation knows, so it is taken as an ordinary silicon diode"
+        ),
+        "generic-transistor": t(
+            "not a type the simulation knows, so typical figures stand in for it"
+        ),
+        "starts-cleared": t("starts from zero; a real one may wake up in any state"),
+        "light-sensor": t("its resistance follows the light you set"),
+        "thermistor": t("its resistance follows the temperature you set"),
+        "relay-contacts": t("its contact pins have no names, so only the coil is simulated"),
+        "buzzer": t("taken as a plain resistance"),
+        "fuse": t("never blows in the simulation"),
+        "led-over-current": t(
+            "{ref} carries {amps:.0f} mA; an LED is made for {limit:.0f} mA at most"
+        ),
+        "led-reversed": t("{ref} has {volts:.1f} V across it backwards; an LED takes about 5 V"),
+        "over-current": t("{ref} carries {amps:.0f} mA; it is rated for {limit:.0f} mA"),
+        "over-power": t("{ref} turns {watts:.2f} W into heat; it is made for {limit:.2f} W"),
+        "capacitor-reversed": t("{ref} is charged backwards, {volts:.1f} V the wrong way round"),
+        "capacitor-overvoltage": t("{ref} has {volts:.1f} V on it and is rated for {limit:.0f} V"),
+        "breakdown": t(
+            "{ref} has {volts:.0f} V across it and breaks down; it is rated for {limit:.0f} V"
+        ),
+        "gate-overvoltage": t("{ref} has {volts:.0f} V on its gate; most take {limit:.0f} V"),
+        "regulator-dropout": t(
+            "{ref} gets {volts:.1f} V and needs {limit:.1f} V to hold its output"
+        ),
+        "regulator-limit": t("{ref} is at its current limit, {limit:.0f} mA"),
+        "over-voltage": t("{ref} is supplied with {volts:.1f} V; it takes {limit:.1f} V at most"),
+        "supply-reversed": t("{ref} is supplied backwards, {volts:.1f} V the wrong way round"),
+        "coil-overvoltage": t(
+            "{ref}'s coil has {volts:.1f} V on it; it is made for {limit:.1f} V at most"
+        ),
+        "supply-overload": t("The supply {ref} gives {amps:.0f} mA: look for a short circuit"),
+        "pin-overload": t(
+            "{ref} pin {pin} would have to give {amps:.0f} mA; most pins give {limit:.0f} mA"
+        ),
+        "floating-input": t(
+            "{ref} pin {pin} is an input connected to nothing: a real one drifts"
+        ),
+        "no-supply": t(
+            "Nothing powers this circuit: no battery, power connector or supply net was found"
+        ),
+        "no-ground": t(
+            "There is no ground net, so voltages are measured from the supply's minus"
+        ),
+        "lost": t("The simulation could not follow the circuit past this moment"),
+    }
+
+
+def states() -> dict[str, str]:
+    """``simparts.STATES`` in the window's language."""
+    return {
+        "lit": t("lit"),
+        "dark": t("dark"),
+        "conducting": t("conducting"),
+        "off": t("cut off"),
+        "saturated": t("fully on"),
+        "closed": t("closed"),
+        "open": t("open"),
+        "energised": t("pulled in"),
+        "released": t("released"),
+        "high": t("output high"),
+        "low": t("output low"),
+        "sounding": t("sounding"),
+        "silent": t("silent"),
+        "unpowered": t("no power"),
+        "regulating": t("regulating"),
+        "dropping-out": t("dropping out"),
+        "breakdown": t("breaking down"),
+    }
+
+
+def drive_kinds() -> dict[DriveKind, str]:
+    """``simulation.DRIVE_KINDS`` in the window's language."""
+    return {
+        "open": t("Not driven"),
+        "low": t("Low"),
+        "high": t("High"),
+        "pullup": t("Input with pull-up"),
+        "square": t("Square wave"),
+        "sine": t("Sine wave"),
+    }
+
+
+_PREFIXES = ((1e6, "M"), (1e3, "k"), (1.0, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n"))
+
+
+def amount(value: float, unit: str) -> str:
+    """A number a meter would show: three figures and the prefix that keeps them short.
+    Under ten microvolts or a nanoamp is the solver's own dust, and zero."""
+    size = abs(value)
+    if size < (1e-5 if unit == "V" else 1e-9):
+        return f"0 {unit}"
+    scale, prefix = next(
+        ((s, p) for s, p in _PREFIXES if size >= s * 0.9995), _PREFIXES[-1]
+    )
+    shown = value / scale
+    figures = 2 if abs(shown) < 9.995 else 1 if abs(shown) < 99.95 else 0
+    return f"{shown:.{figures}f} {prefix}{unit}"
+
+
+def window_label(seconds: float) -> str:
+    """A width of time, and how fast the run then goes against the clock on the wall."""
+    width = t("{n} min").format(n=round(seconds / 60)) if seconds >= 60 else amount_of_time(seconds)
+    rate = run_rate(seconds)
+    if rate == 1:
+        pace = t("real time")
+    elif rate > 1:
+        pace = t("{n}× faster").format(n=round(rate))
+    else:
+        pace = t("{n}× slower").format(n=round(1 / rate))
+    return f"{width} · {pace}"
+
+
+def amount_of_time(seconds: float) -> str:
+    for scale, unit in ((1.0, "s"), (1e-3, "ms"), (1e-6, "µs")):
+        if seconds >= scale * 0.9995:
+            return f"{seconds / scale:.3g} {unit}"
+    return f"{seconds / 1e-6:.3g} µs"
+
+
+def run_rate(window: float) -> float:
+    """Simulated seconds to a real one."""
+    return window / SWEEP_S
+
+
+@dataclass(frozen=True, slots=True)
+class Lane:
+    name: str
+    node: int
+    uncertain: bool
+
+
+class Scope(QWidget):
+    """The traces, one above the other on one clock.
+
+    A lane to a signal rather than all of them over one another: a board's signals share the
+    same two rails, so four traces in one frame lie on top of each other, and then only a
+    colour says which is which."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setMinimumHeight(150)
+        self.setMouseTracking(True)
+        self.simulation: Simulation | None = None
+        self.lanes: list[Lane] = []
+        self._pointer: float | None = None
+
+    def sizeHint(self) -> QSize:
+        return QSize(560, 280)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        self._pointer = event.position().x()
+        self.update()
+
+    def leaveEvent(self, event: object) -> None:
+        self._pointer = None
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        k = theme.ACTIVE
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.fillRect(self.rect(), QColor(k.bg_input))
+        simulation = self.simulation
+        if simulation is None or not self.lanes:
+            painter.setPen(QColor(k.text_tertiary))
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter,
+                             t("Tick a net below to see its trace"))
+            return
+        metrics = painter.fontMetrics()
+        foot = metrics.height() + 6
+        axis = metrics.horizontalAdvance("-00.0 V") + 10
+        plot = QRectF(axis, 0, max(20.0, self.width() - axis - 8), self.height() - foot)
+        window = simulation.window
+        start = max(0.0, simulation.time - window)
+        trace = list(simulation.trace)
+
+        def across(at: float) -> float:
+            return plot.left() + (at - start) / window * plot.width()
+
+        grid = QPen(QColor(k.border), 1)
+        painter.setPen(grid)
+        for tenth in range(0, 11, 2):
+            x = plot.left() + plot.width() * tenth / 10
+            painter.drawLine(QPointF(x, 0), QPointF(x, plot.bottom()))
+        painter.setPen(QColor(k.text_tertiary))
+        painter.drawText(
+            QRectF(plot.left(), plot.bottom(), plot.width(), foot),
+            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+            t("{time} per division").format(time=amount_of_time(window / 5)),
+        )
+        looked = None
+        if self._pointer is not None and trace and plot.left() <= self._pointer <= plot.right():
+            at = start + (self._pointer - plot.left()) / plot.width() * window
+            if trace[0][0] <= at <= trace[-1][0]:
+                looked = min(trace, key=lambda sample: abs(sample[0] - at))
+                painter.drawText(
+                    QRectF(plot.left(), plot.bottom(), plot.width(), foot),
+                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                    amount_of_time(looked[0]) if looked[0] else "0 s",
+                )
+        height = plot.height() / len(self.lanes)
+        for row, lane in enumerate(self.lanes):
+            box = QRectF(plot.left(), row * height, plot.width(), height)
+            self._paint_lane(painter, box, axis, lane, trace, across, looked)
+        if looked is not None:
+            painter.setPen(QPen(QColor(k.text_secondary), 1, Qt.PenStyle.DashLine))
+            x = across(looked[0])
+            painter.drawLine(QPointF(x, 0), QPointF(x, plot.bottom()))
+
+    def _paint_lane(
+        self,
+        painter: QPainter,
+        box: QRectF,
+        axis: float,
+        lane: Lane,
+        trace: Sequence[tuple[float, tuple[float, ...]]],
+        across: Callable[[float], float],
+        looked: tuple[float, tuple[float, ...]] | None,
+    ) -> None:
+        k = theme.ACTIVE
+        assert self.simulation is not None
+        painter.setPen(QPen(QColor(k.border_strong), 1))
+        painter.drawLine(QPointF(0, box.bottom()), QPointF(box.right(), box.bottom()))
+        values = [v[lane.node] for _, v in trace]
+        low, high = scale_of(values)
+        line = painter.fontMetrics().height()
+        inner = box.adjusted(0, line + 4, 0, -5)
+
+        def up(volts: float) -> float:
+            return inner.bottom() - (volts - low) / (high - low) * inner.height()
+
+        painter.setPen(QColor(k.text_tertiary))
+        right = Qt.AlignmentFlag.AlignRight
+        middle = Qt.AlignmentFlag.AlignVCenter
+        painter.drawText(QRectF(0, inner.top() - line / 2, axis - 5, line), right | middle,
+                         f"{high:g} V")
+        if inner.height() > line * 1.6:
+            painter.drawText(QRectF(0, inner.bottom() - line * 0.75, axis - 5, line),
+                             right | middle, f"{low:g} V")
+        if low < 0 < high:
+            painter.setPen(QPen(QColor(k.border), 1))
+            painter.drawLine(QPointF(box.left(), up(0)), QPointF(box.right(), up(0)))
+
+        points = [
+            QPointF(max(box.left(), across(at)), up(volts))
+            for (at, _), volts in zip(trace, values, strict=True)
+        ]
+        painter.setPen(QPen(QColor(k.accent), 1.6))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPolyline(QPolygonF(points))
+
+        shown = looked[1][lane.node] if looked is not None else (values[-1] if values else 0.0)
+        said = f"{lane.name}{' ?' if lane.uncertain else ''}   {amount(shown, 'V')}"
+        hertz = self.simulation.frequency(lane.node)
+        if hertz is not None:
+            said += f"   {amount(hertz, 'Hz')}"
+        painter.setPen(QColor(k.text))
+        painter.drawText(QRectF(box.left() + 6, box.top() + 2, box.width() - 12, line),
+                         Qt.AlignmentFlag.AlignLeft | middle, said)
+
+
+def scale_of(values: Sequence[float]) -> tuple[float, float]:
+    """The voltages a lane runs between: round ones, with nought in it, so that a rail reads as
+    a rail and a flat line is not blown up into noise."""
+    low, high = min(values, default=0.0), max(values, default=0.0)
+    reach = max(abs(low), abs(high), 0.05) * 1.02
+    step = 10.0 ** math.floor(math.log10(reach))
+    top = next(m * step for m in (1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0) if m * step >= reach)
+    floor = -top if low < -top * 0.01 else 0.0
+    return floor, top if high > top * 0.01 or floor == 0.0 else 0.0
+
+
+class BoardPicture(QGraphicsView):
+    """The board as the editor draws it, with its LEDs glowing and its buttons to press."""
+
+    pressed = Signal(str)
+    released = Signal(str)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setRenderHints(
+            QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing
+        )
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        # A picture: nothing in it is selected or moved.
+        self.setInteractive(False)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setMouseTracking(True)
+        self.setMinimumSize(260, 200)
+        self.board_scene: BoardScene | None = None
+        #: The parts a press does something to.
+        self.live: set[str] = set()
+        self.glows: dict[str, QGraphicsEllipseItem] = {}
+        self._held = ""
+
+    def show_board(self, doc: PerfDocument, lookup: FootprintLookup) -> None:
+        old = self.board_scene
+        scene = BoardScene(
+            doc, lookup, show_ratsnest=False, show_rulers=False, show_pin_names=False
+        )
+        scene.setParent(self)
+        self.board_scene = scene
+        self.glows = {}
+        self.setScene(scene)
+        if old is not None:
+            old.deleteLater()
+        self._fit()
+
+    def set_lamps(self, lamps: dict[str, tuple[float, str]]) -> None:
+        """Reference -> how brightly it glows, and in what colour."""
+        scene = self.board_scene
+        if scene is None:
+            return
+        for item in scene.component_items.values():
+            lamp = lamps.get(item.comp.ref)
+            if lamp is None:
+                continue
+            level, colour = lamp
+            glow = self.glows.get(item.comp.ref)
+            if glow is None:
+                body = item.mapToScene(item._local_outline()).boundingRect()
+                reach = max(4.0, min(body.width(), body.height()) * 1.1)
+                centre = body.center()
+                glow = QGraphicsEllipseItem(
+                    centre.x() - reach, centre.y() - reach, 2 * reach, 2 * reach
+                )
+                glow.setPen(QPen(Qt.PenStyle.NoPen))
+                glow.setZValue(1000)
+                scene.addItem(glow)
+                self.glows[item.comp.ref] = glow
+            glow.setVisible(level > 0.004)
+            # The eye answers to a ratio of brightness, so a tenth of the current is well over
+            # a tenth of the glow.
+            glow.setOpacity(min(1.0, level**0.45))
+            if glow.data(0) != colour:
+                glow.setData(0, colour)
+                rect = glow.rect()
+                shade = QRadialGradient(rect.center(), rect.width() / 2)
+                for at, alpha in ((0.0, 245), (0.3, 200), (0.6, 80), (1.0, 0)):
+                    ink = QColor("#ffffff") if at == 0.0 else QColor(colour)
+                    ink.setAlpha(alpha)
+                    shade.setColorAt(at, ink)
+                glow.setBrush(QBrush(shade))
+
+    def _part_at(self, event: QMouseEvent) -> str:
+        scene = self.board_scene
+        if scene is None:
+            return ""
+        point = self.mapToScene(event.position().toPoint())
+        for item in scene.component_items.values():
+            if item.comp.ref in self.live and item.contains(item.mapFromScene(point)):
+                return item.comp.ref
+        return ""
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and (ref := self._part_at(event)):
+            self._held = ref
+            self.pressed.emit(ref)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.let_go()
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        over = bool(self._part_at(event))
+        self.viewport().setCursor(
+            Qt.CursorShape.PointingHandCursor if over else Qt.CursorShape.ArrowCursor
+        )
+
+    def let_go(self) -> None:
+        if self._held:
+            ref, self._held = self._held, ""
+            self.released.emit(ref)
+
+    def wheelEvent(self, event: object) -> None:
+        """Always the whole board: there is nothing here to go closer for."""
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._fit()
+
+    def _fit(self) -> None:
+        if self.board_scene is not None:
+            self.fitInView(self.board_scene.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
+
+
+def _heading(text: str) -> QLabel:
+    label = QLabel(text)
+    label.setObjectName("sectionHeading")
+    return label
+
+
+def _table(headers: Sequence[str], stretch: int) -> QTableWidget:
+    table = QTableWidget(0, len(headers))
+    table.setHorizontalHeaderLabels(list(headers))
+    table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+    table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+    table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+    table.setShowGrid(False)
+    table.setAlternatingRowColors(True)
+    table.setWordWrap(True)
+    table.verticalHeader().hide()
+    header = table.horizontalHeader()
+    header.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+    header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+    header.setSectionResizeMode(stretch, QHeaderView.ResizeMode.Stretch)
+    return table
+
+
+def _put(table: QTableWidget, row: int, column: int, text: str) -> QTableWidgetItem:
+    """Write a cell, making its item the first time: a table refilled five times a second
+    keeps its selection and its place only if its items stay the same ones."""
+    item = table.item(row, column)
+    if item is None:
+        item = QTableWidgetItem(text)
+        table.setItem(row, column, item)
+    elif item.text() != text:
+        item.setText(text)
+    return item
+
+
+class SimulationWindow(QDialog):
+    """Modeless: the run, its board, its scope and everything there is to turn."""
+
+    def __init__(
+        self,
+        parent: QWidget | None,
+        lookup: FootprintLookup,
+        *,
+        on_select_refs: Callable[[tuple[str, ...]], None],
+        on_select_net: Callable[[str], None],
+        busy: Callable[[], bool] = lambda: False,
+    ) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(t("Simulation"))
+        self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
+        self.resize(1160, 740)
+        self._lookup = lookup
+        self._on_select_refs = on_select_refs
+        self._on_select_net = on_select_net
+        self._busy = busy
+        self._messages = messages()
+        self._states = states()
+        self._system: PerfDocument | None = None
+        self._shown: PerfDocument | None = None
+        self.simulation: Simulation | None = None
+        self.running = True
+        #: The nets on the scope, by name so that they outlive a rebuild; None until somebody
+        #: ticks one, while the window chooses.
+        self._chosen: list[str] | None = None
+        self._wiring_chosen = False
+        self._filling = False
+        self._listed = (-1, -1)
+        self._supply_amps: dict[str, QLabel] = {}
+        self._supply_marks: dict[str, QLabel] = {}
+        self._control_widgets: dict[str, QWidget] = {}
+        self._last_tick = 0.0
+        self._since_tables = 0.0
+        self._behind = 0.0
+        #: Where the clock on the wall says the run should be, in simulated seconds.
+        self._due = 0.0
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(16, 14, 16, 14)
+        root.setSpacing(theme.SPACE["md"])
+        root.addLayout(self._build_bar())
+        self.note = QLabel()
+        self.note.setWordWrap(True)
+        theme.tone(self.note, "warning")
+        root.addWidget(self.note)
+        across = QSplitter(Qt.Orientation.Horizontal)
+        across.setChildrenCollapsible(False)
+        across.setHandleWidth(theme.SPACE["lg"])
+        across.addWidget(self._build_board_side())
+        across.addWidget(self._build_scope_side())
+        across.setStretchFactor(0, 2)
+        across.setStretchFactor(1, 3)
+        across.setSizes([440, 700])
+        root.addWidget(across, 1)
+
+        self.timer = QTimer(self)
+        self.timer.setInterval(TICK_MS)
+        self.timer.timeout.connect(self._on_timer)
+
+    # -- building ----------------------------------------------------------
+
+    def _build_bar(self) -> QHBoxLayout:
+        bar = QHBoxLayout()
+        bar.setSpacing(theme.SPACE["md"])
+        self.run_button = QPushButton()
+        self.run_button.setAutoDefault(False)
+        theme.variant(self.run_button, "primary")
+        self.run_button.clicked.connect(lambda: self.set_running(not self.running))
+        bar.addWidget(self.run_button)
+        self.restart_button = QPushButton(t("Restart"))
+        self.restart_button.setAutoDefault(False)
+        self.restart_button.setToolTip(
+            t("Switch the board off and on again, with everything you set left as it is.")
+        )
+        self.restart_button.clicked.connect(self.restart)
+        bar.addWidget(self.restart_button)
+        bar.addSpacing(theme.SPACE["md"])
+
+        bar.addWidget(QLabel(t("Simulate")))
+        self.wiring_box = QComboBox()
+        self.wiring_box.addItem(t("The board as it is wired"), "board")
+        self.wiring_box.addItem(t("The circuit as it is drawn"), "circuit")
+        self.wiring_box.setToolTip(
+            t(
+                "As wired, the current follows the solder and the wires on the board: a "
+                "missing wire is open and a bridge is a short. As drawn, every net is "
+                "connected."
+            )
+        )
+        self.wiring_box.activated.connect(self._on_wiring_chosen)
+        bar.addWidget(self.wiring_box)
+        bar.addSpacing(theme.SPACE["md"])
+
+        bar.addWidget(QLabel(t("Time shown")))
+        self.window_box = QComboBox()
+        for seconds in WINDOWS:
+            self.window_box.addItem(window_label(seconds), seconds)
+        self.window_box.setCurrentIndex(WINDOWS.index(DEFAULT_WINDOW))
+        self.window_box.setToolTip(
+            t(
+                "How much time the traces cover. A shorter time runs slower, so a fast "
+                "signal can be seen."
+            )
+        )
+        self.window_box.currentIndexChanged.connect(self._on_window_chosen)
+        bar.addWidget(self.window_box)
+        bar.addStretch(1)
+        self.time_label = QLabel()
+        theme.tone(self.time_label, "secondary")
+        bar.addWidget(self.time_label)
+        return bar
+
+    def _build_board_side(self) -> QWidget:
+        side = QSplitter(Qt.Orientation.Vertical)
+        side.setChildrenCollapsible(False)
+        self.picture = BoardPicture()
+        self.picture.pressed.connect(self._on_part_pressed)
+        self.picture.released.connect(self._on_part_released)
+        side.addWidget(self.picture)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._knobs = QWidget()
+        self._knob_rows = QVBoxLayout(self._knobs)
+        self._knob_rows.setContentsMargins(0, theme.SPACE["sm"], theme.SPACE["sm"], 0)
+        scroll.setWidget(self._knobs)
+        side.addWidget(scroll)
+        side.setSizes([340, 300])
+        return side
+
+    def _build_scope_side(self) -> QWidget:
+        side = QSplitter(Qt.Orientation.Vertical)
+        side.setChildrenCollapsible(False)
+        self.scope = Scope()
+        side.addWidget(self.scope)
+        self.tabs = QTabWidget()
+        self.net_table = _table([t("Net"), t("Voltage")], 0)
+        self.net_table.itemChanged.connect(self._on_net_ticked)
+        self.net_table.itemSelectionChanged.connect(self._on_net_selected)
+        self.tabs.addTab(self.net_table, t("Nets"))
+        self.part_table = _table(
+            [t("Part"), t("Value"), t("State"), t("Voltage"), t("Current"), t("Power")], 1
+        )
+        self.part_table.itemSelectionChanged.connect(
+            lambda: self._select_part_of(self.part_table)
+        )
+        self.tabs.addTab(self.part_table, t("Parts"))
+        self.warning_table = _table([t("Time"), t("What happens")], 1)
+        self.warning_table.itemSelectionChanged.connect(
+            lambda: self._select_part_of(self.warning_table)
+        )
+        self.tabs.addTab(self.warning_table, t("Warnings"))
+        self.limits_table = _table([t("Part"), t("Value"), t("Why")], 2)
+        self.limits_table.itemSelectionChanged.connect(
+            lambda: self._select_part_of(self.limits_table)
+        )
+        self.tabs.addTab(self.limits_table, t("Not Simulated"))
+        side.addWidget(self.tabs)
+        side.setSizes([330, 300])
+        return side
+
+    # -- the document ------------------------------------------------------
+
+    def refresh(self, system: PerfDocument, shown: PerfDocument) -> None:
+        """Run ``system``, the whole document, and picture ``shown``, the board in front."""
+        if system is self._system and shown is self._shown:
+            return
+        first = self._system is None
+        self._system, self._shown = system, shown
+        if first or not self._wiring_chosen:
+            wired = bool(system.conductors) or any(b.conductors for b in system.boards)
+            self.wiring_box.setCurrentIndex(self.wiring_box.findData("board" if wired else "circuit"))
+        self.picture.setVisible(bool(shown.components))
+        self.picture.show_board(shown, self._lookup)
+        self._rebuild()
+
+    def restart(self) -> None:
+        self._rebuild()
+        self.set_running(True)
+
+    def _rebuild(self) -> None:
+        if self._system is None:
+            return
+        kept = self.simulation.settings() if self.simulation is not None else None
+        wiring: Wiring = "board" if self.wiring_box.currentData() == "board" else "circuit"
+        simulation = Simulation(
+            self._system, self._lookup, wiring=wiring, window=self.window_box.currentData()
+        )
+        if kept is not None:
+            simulation.restore(kept)
+        self.simulation = simulation
+        self._listed = (-1, -1)
+        self._behind = 0.0
+        self._last_tick = 0.0
+        self._fill_knobs()
+        self._fill_nets()
+        self._fill_limits()
+        self.picture.live = {
+            c.ref for c in simulation.controls if c.kind in ("button", "contact", "throw")
+        }
+        # The first instant, so that the window opens on a live board rather than on nought.
+        simulation.advance(simulation.window / 1000)
+        self._due = simulation.time
+        self._update_run_button()
+        self._show()
+        self._show_tables()
+
+    def _on_wiring_chosen(self) -> None:
+        self._wiring_chosen = True
+        self._rebuild()
+
+    def _on_window_chosen(self) -> None:
+        if self.simulation is not None:
+            self.simulation.set_window(self.window_box.currentData())
+            self._due = self.simulation.time
+            self._behind = 0.0
+            self._show()
+
+    # -- the clock ---------------------------------------------------------
+
+    def set_running(self, on: bool) -> None:
+        self.running = on
+        self._last_tick = 0.0
+        self._update_run_button()
+
+    def _update_run_button(self) -> None:
+        self.run_button.setText(t("Pause") if self.running else t("Run"))
+        lost = self.simulation is not None and self.simulation.lost
+        self.run_button.setEnabled(not lost)
+
+    def _on_timer(self) -> None:
+        now = perf_counter()
+        passed = now - self._last_tick if self._last_tick else TICK_MS / 1000
+        self._last_tick = now
+        if self.running and not self._busy():
+            self.tick(min(passed, 0.1))
+
+    def tick(self, real_seconds: float) -> None:
+        """Move the run on by that much of the wall clock."""
+        simulation = self.simulation
+        if simulation is None or simulation.lost:
+            return
+        # Kept apart from the run's own time: a step that ends past the mark is paid back by
+        # the next tick, or a five-second window would run a fifth too fast.
+        self._due = max(self._due, simulation.time - simulation.window / 100)
+        self._due += real_seconds * run_rate(simulation.window)
+        until = self._due
+        stop = perf_counter() + SLICE_S
+        arrived = simulation.advance(until, lambda: perf_counter() < stop)
+        if arrived:
+            self._behind = 0.0
+        else:
+            self._behind += real_seconds
+            self._due = simulation.time
+        if simulation.lost:
+            self._update_run_button()
+        self._show()
+        self._since_tables += real_seconds
+        if self._since_tables >= TABLE_EVERY_S:
+            self._since_tables = 0.0
+            self._show_tables()
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        self._last_tick = 0.0
+        self.timer.start()
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        # Nothing runs behind a closed window, and a button is not left held down in one.
+        self.timer.stop()
+        self.picture.let_go()
+        super().hideEvent(event)
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        self.timer.stop()
+        super().closeEvent(event)
+
+    # -- showing it --------------------------------------------------------
+
+    def _show(self) -> None:
+        simulation = self.simulation
+        if simulation is None:
+            return
+        self.scope.simulation = simulation
+        self.scope.update()
+        self.picture.set_lamps(self._glow(simulation))
+        said = amount_of_time(simulation.time) if simulation.time else "0 s"
+        if self._behind > 1.0:
+            said = t("{time} · too fast for this time: choose a shorter one").format(time=said)
+        self.time_label.setText(said)
+
+    @staticmethod
+    def _glow(simulation: Simulation) -> dict[str, tuple[float, str]]:
+        """Each part's lamps as one light: an RGB's three mix, as they do behind one lens."""
+        mixed: dict[str, list[tuple[float, QColor]]] = {}
+        for lamp in simulation.lamps():
+            style = LED_BODY_STYLES[lamp.colour or "red"]
+            mixed.setdefault(lamp.ref, []).append((lamp.level, QColor(style.fill)))
+        result: dict[str, tuple[float, str]] = {}
+        for ref, lights in mixed.items():
+            level = max(share for share, _ in lights)
+            total = sum(share for share, _ in lights)
+            if total <= 0:
+                result[ref] = (0.0, lights[0][1].name())
+                continue
+            # In steps, so that the glow is not repainted for a shade nobody can see.
+            red, green, blue = (
+                round(sum(share * channel(ink) for share, ink in lights) / total / 8) * 8
+                for channel in (QColor.red, QColor.green, QColor.blue)
+            )
+            result[ref] = (level, QColor(min(red, 255), min(green, 255), min(blue, 255)).name())
+        return result
+
+    def _show_tables(self) -> None:
+        simulation = self.simulation
+        if simulation is None:
+            return
+        self._filling = True
+        volts = simulation.volts
+        for row, node in enumerate(self._rows):
+            _put(self.net_table, row, 1, amount(volts[node.index], "V"))
+        for row, (ref, model) in enumerate(simulation.models.items()):
+            reading = simulation.reading(ref)
+            if reading is None:
+                continue
+            _put(self.part_table, row, 2, self._states.get(reading.state, ""))
+            _put(self.part_table, row, 3,
+                 "" if reading.volts is None else amount(reading.volts, "V"))
+            _put(self.part_table, row, 4,
+                 "" if reading.amps is None else amount(reading.amps, "A"))
+            watts = simulation.watts(ref)
+            hot = model.max_watts is not None and watts > model.max_watts
+            item = _put(self.part_table, row, 5, amount(max(0.0, watts), "W"))
+            item.setForeground(QColor(theme.colour("danger" if hot else "text")))
+        for supply in simulation.supplies:
+            label = self._supply_amps.get(supply.id)
+            if label is not None:
+                label.setText(amount(simulation.supply_amps(supply.id), "A"))
+        self._show_findings(simulation)
+        self._filling = False
+
+    def _show_findings(self, simulation: Simulation) -> None:
+        listed = (len(simulation.findings), len(simulation.skipped))
+        if listed == self._listed:
+            return
+        self._listed = listed
+        table = self.warning_table
+        table.setRowCount(len(simulation.findings))
+        for row, finding in enumerate(simulation.findings):
+            when = amount_of_time(finding.at) if finding.at else "0 s"
+            _put(table, row, 0, when).setData(Qt.ItemDataRole.UserRole, finding.ref)
+            _put(table, row, 1, self.say(finding))
+        table.resizeRowsToContents()
+        count = len(simulation.findings)
+        self.tabs.setTabText(
+            self.tabs.indexOf(table),
+            t("Warnings ({n})").format(n=count) if count else t("Warnings"),
+        )
+        self._show_note(simulation)
+
+    def say(self, finding: SimFinding) -> str:
+        return self._messages[finding.code].format(**message_fields(finding))
+
+    def _show_note(self, simulation: Simulation) -> None:
+        """The one line that says how far to believe the rest of the window."""
+        lines = []
+        for code in ("lost", "no-supply", "no-ground"):
+            lines += [self.say(f) for f in simulation.findings if f.code == code]
+        refs = [entry.ref for entry in simulation.skipped]
+        if refs:
+            named = ", ".join(refs[:6]) + ("…" if len(refs) > 6 else "")
+            lines.append(
+                t("Not simulated: {refs}. A voltage marked ? depends on them.").format(refs=named)
+            )
+        self.note.setText("\n".join(lines))
+        self.note.setVisible(bool(lines))
+
+    def _fill_limits(self) -> None:
+        assert self.simulation is not None
+        simulation = self.simulation
+        table = self.limits_table
+        table.clearContents()
+        rows = [(s.ref, s.value, s.reason, True) for s in simulation.skipped]
+        values = self._values()
+        rows += [(ref, values.get(ref, ""), code, False) for ref, code in simulation.notes]
+        table.setRowCount(len(rows))
+        for row, (ref, value, code, left_out) in enumerate(rows):
+            _put(table, row, 0, ref).setData(Qt.ItemDataRole.UserRole, ref)
+            _put(table, row, 1, value)
+            why = self._messages[code]
+            item = _put(table, row, 2, why if left_out else t("Simulated: {how}").format(how=why))
+            if not left_out:
+                item.setForeground(QColor(theme.colour("secondary")))
+        table.resizeRowsToContents()
+        count = len(simulation.skipped)
+        self.tabs.setTabText(
+            self.tabs.indexOf(table),
+            t("Not Simulated ({n})").format(n=count) if count else t("Not Simulated"),
+        )
+        self._show_note(simulation)
+
+    def _values(self) -> dict[str, str]:
+        if self._system is None:
+            return {}
+        return {part.ref: part.value for part in circuit_parts(self._system)}
+
+    # -- nets and the scope ------------------------------------------------
+
+    def _fill_nets(self) -> None:
+        assert self.simulation is not None
+        simulation = self.simulation
+        self._filling = True
+        self._rows = sorted(simulation.nodes, key=lambda node: (node.supply, node.name))
+        names = {node.name for node in self._rows}
+        showing = [n for n in self._chosen or () if n in names]
+        if self._chosen is None:
+            showing = first_lanes(simulation)
+        self._showing = showing
+        self.net_table.clearContents()
+        self.net_table.setRowCount(len(self._rows))
+        for row, node in enumerate(self._rows):
+            item = _put(self.net_table, row, 0, f"{node.name} ?" if node.uncertain else node.name)
+            item.setData(Qt.ItemDataRole.UserRole, node.name)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            on = node.name in showing
+            item.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+            if node.uncertain:
+                item.setToolTip(
+                    t("A part that is not simulated is on this net, so its voltage may differ.")
+                )
+        self.part_table.clearContents()
+        self.part_table.setRowCount(len(simulation.models))
+        values = self._values()
+        for row, ref in enumerate(simulation.models):
+            _put(self.part_table, row, 0, ref).setData(Qt.ItemDataRole.UserRole, ref)
+            _put(self.part_table, row, 1, values.get(ref, ""))
+        self._filling = False
+        self._set_lanes()
+
+    def _set_lanes(self) -> None:
+        by_name = {node.name: node for node in self._rows}
+        self.scope.lanes = [
+            Lane(node.name, node.index, node.uncertain)
+            for name in self._showing
+            if (node := by_name.get(name)) is not None
+        ]
+        self.scope.update()
+
+    def _on_net_ticked(self, item: QTableWidgetItem) -> None:
+        if self._filling or item.column() != 0:
+            return
+        name = item.data(Qt.ItemDataRole.UserRole)
+        showing = [n for n in self._showing if n != name]
+        if item.checkState() == Qt.CheckState.Checked:
+            showing.append(name)
+        # One more than there is room for takes the place of the one ticked longest ago.
+        self._showing = self._chosen = showing[-MOST_LANES:]
+        self._filling = True
+        for row, node in enumerate(self._rows):
+            cell = self.net_table.item(row, 0)
+            if cell is not None:
+                on = node.name in self._showing
+                cell.setCheckState(Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+        self._filling = False
+        self._set_lanes()
+
+    def _on_net_selected(self) -> None:
+        row = self.net_table.currentRow()
+        if not self._filling and 0 <= row < len(self._rows):
+            net_id = self._rows[row].net_id
+            if net_id is not None:
+                self._on_select_net(net_id)
+
+    def _select_part_of(self, table: QTableWidget) -> None:
+        item = table.item(table.currentRow(), 0)
+        ref = item.data(Qt.ItemDataRole.UserRole) if item is not None else ""
+        if ref and not self._filling:
+            self._on_select_refs((ref,))
+
+    # -- the knobs ---------------------------------------------------------
+
+    def _fill_knobs(self) -> None:
+        assert self.simulation is not None
+        simulation = self.simulation
+        while (taken := self._knob_rows.takeAt(0)) is not None:
+            widget = taken.widget()
+            if widget is not None:
+                widget.hide()
+                widget.deleteLater()
+        self._supply_amps = {}
+        self._supply_marks = {}
+        self._control_widgets = {}
+        if simulation.supplies:
+            self._knob_rows.addWidget(_heading(t("Power")))
+            self._knob_rows.addWidget(self._grid(
+                [self._supply_row(supply) for supply in simulation.supplies]
+            ))
+        if simulation.controls:
+            self._knob_rows.addWidget(_heading(t("Controls")))
+            self._knob_rows.addWidget(self._grid(
+                [self._control_row(control) for control in simulation.controls]
+            ))
+        if simulation.drive_pins:
+            self._knob_rows.addWidget(_heading(t("Pins you set")))
+            self._knob_rows.addWidget(self._grid(
+                [self._drive_row(pin) for pin in simulation.drive_pins]
+            ))
+        self._knob_rows.addStretch(1)
+
+    @staticmethod
+    def _grid(rows: Sequence[Sequence[QWidget]]) -> QWidget:
+        holder = QWidget()
+        grid = QGridLayout(holder)
+        grid.setContentsMargins(0, 0, 0, theme.SPACE["md"])
+        grid.setHorizontalSpacing(theme.SPACE["md"])
+        grid.setVerticalSpacing(theme.SPACE["xs"])
+        for y, row in enumerate(rows):
+            for x, widget in enumerate(row):
+                grid.addWidget(widget, y, x)
+        grid.setColumnStretch(1, 1)
+        return holder
+
+    def _supply_row(self, supply: Supply) -> list[QWidget]:
+        on = QCheckBox(supply.label)
+        on.setChecked(supply.on)
+        box = NumberBox()
+        box.setRange(-60.0, 60.0)
+        box.setDecimals(2)
+        box.setSingleStep(0.5)
+        box.setSuffix(" V")
+        box.setKeyboardTracking(False)
+        box.setValue(supply.volts)
+        mark = QLabel(t("assumed") if supply.assumed else "")
+        mark.setToolTip(t("Nothing on the board says this voltage. Set the one you will use."))
+        theme.tone(mark, "warning")
+        amps = QLabel("")
+        theme.tone(amps, "secondary")
+        self._supply_amps[supply.id] = amps
+        self._supply_marks[supply.id] = mark
+
+        def turned() -> None:
+            if self.simulation is not None:
+                self.simulation.set_supply(supply.id, box.value(), on.isChecked())
+                mark.setText("")
+
+        box.valueChanged.connect(turned)
+        on.toggled.connect(turned)
+        return [on, box, amps, mark]
+
+    def _control_row(self, control: Control) -> list[QWidget]:
+        ref = control.ref
+        name = QLabel(ref)
+        widget: QWidget
+        if control.kind == "button":
+            push = QPushButton(t("Hold down"))
+            push.setAutoDefault(False)
+            push.pressed.connect(lambda: self._turn(ref, 1.0))
+            push.released.connect(lambda: self._turn(ref, 0.0))
+            widget = push
+        elif control.kind == "contact":
+            tick = QCheckBox(t("Closed"))
+            tick.setChecked(control.value > 0.5)
+            tick.toggled.connect(lambda closed: self._turn(ref, float(closed)))
+            widget = tick
+        elif control.kind == "throw":
+            choice = QComboBox()
+            choice.addItems([t("Joined to {pin}").format(pin=side) for side in control.choices])
+            choice.setCurrentIndex(round(control.value))
+            choice.currentIndexChanged.connect(lambda k: self._turn(ref, float(k)))
+            widget = choice
+        else:
+            slider = QSlider(Qt.Orientation.Horizontal)
+            slider.setRange(0, 100)
+            slider.setValue(round(control.value * 100))
+            said = QLabel(knob_text(control.kind, control.value))
+            theme.tone(said, "secondary")
+            said.setMinimumWidth(said.fontMetrics().horizontalAdvance("-000 °C"))
+
+            def moved(position: int) -> None:
+                said.setText(knob_text(control.kind, position / 100))
+                self._turn(ref, position / 100)
+
+            slider.valueChanged.connect(moved)
+            slider.setToolTip(
+                {
+                    "pot": t("How far the knob is turned."),
+                    "light": t("How bright it is."),
+                    "temperature": t("How warm it is."),
+                }[control.kind]
+            )
+            self._control_widgets[ref] = slider
+            return [name, slider, said]
+        self._control_widgets[ref] = widget
+        return [name, widget]
+
+    def _drive_row(self, pin: DrivePin) -> list[QWidget]:
+        assert self.simulation is not None
+        now = self.simulation.drive(pin.id)
+        name = QLabel(f"{pin.ref} {pin.name or pin.pin}")
+        kind = QComboBox()
+        words = drive_kinds()
+        for key in DRIVE_KINDS:
+            kind.addItem(words[key], key)
+        kind.setCurrentIndex(kind.findData(now.kind))
+        rate = NumberBox()
+        rate.setRange(0.1, 1e6)
+        rate.setDecimals(1)
+        rate.setSuffix(" Hz")
+        rate.setKeyboardTracking(False)
+        rate.setValue(now.hz)
+        rate.setVisible(now.kind in ("square", "sine"))
+
+        def changed() -> None:
+            chosen: DriveKind = kind.currentData()
+            rate.setVisible(chosen in ("square", "sine"))
+            if self.simulation is not None:
+                self.simulation.set_drive(pin.id, Drive(chosen, pin.volts, rate.value()))
+
+        kind.currentIndexChanged.connect(changed)
+        rate.valueChanged.connect(changed)
+        return [name, kind, rate]
+
+    def _turn(self, ref: str, value: float) -> None:
+        if self.simulation is not None:
+            self.simulation.set_control(ref, value)
+
+    def _on_part_pressed(self, ref: str) -> None:
+        """A press on the board turns the same knob the list does, and the list shows it."""
+        widget = self._control_widgets.get(ref)
+        if isinstance(widget, QPushButton):
+            widget.setDown(True)
+            self._turn(ref, 1.0)
+        elif isinstance(widget, QCheckBox):
+            widget.toggle()
+        elif isinstance(widget, QComboBox):
+            widget.setCurrentIndex((widget.currentIndex() + 1) % max(1, widget.count()))
+
+    def _on_part_released(self, ref: str) -> None:
+        widget = self._control_widgets.get(ref)
+        if isinstance(widget, QPushButton):
+            widget.setDown(False)
+            self._turn(ref, 0.0)
+
+    def refresh_theme(self) -> None:
+        if self._shown is not None:
+            self.picture.show_board(self._shown, self._lookup)
+        if self.simulation is not None:
+            self._fill_limits()
+            self._show_tables()
+            self._show()
+
+
+def knob_text(kind: str, value: float) -> str:
+    if kind == "temperature":
+        low, high = TEMPERATURE_RANGE
+        return f"{low + (high - low) * value:.0f} °C"
+    return f"{value * 100:.0f} %"
+
+
+_OUTPUT = re.compile(r"^(OUT|Q\d*|Y\d*|VOUT)\b|OUT\d*$", re.IGNORECASE)
+
+
+def first_lanes(simulation: Simulation) -> list[str]:
+    """The signals worth looking at before anybody says: what is called an output, what a chip
+    drives, then whatever else is not a rail; and the rails when there is nothing else."""
+    driven = {node for model in simulation.models.values() for node in model.drives}
+    ranked = sorted(
+        (node for node in simulation.nodes if not node.supply),
+        key=lambda node: (_OUTPUT.search(node.name) is None, node.index not in driven, node.name),
+    )
+    if not ranked:
+        ranked = [node for node in simulation.nodes if node.index != 0]
+    return [node.name for node in ranked[: MOST_LANES - 1]]
+
+
+__all__ = [
+    "BoardPicture",
+    "Scope",
+    "SimulationWindow",
+    "amount",
+    "amount_of_time",
+    "drive_kinds",
+    "first_lanes",
+    "messages",
+    "scale_of",
+    "states",
+    "window_label",
+]

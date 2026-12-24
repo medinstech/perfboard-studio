@@ -434,7 +434,7 @@ def test_no_two_entries_in_a_menu_claim_the_same_accelerator() -> None:
                     "&Finish Adding Pins", "&Edit Net…", "&Disconnect Selected Pins",
                     "De&lete Net", "Drawing &Tools", "R&otate", "Fl&ip",
                     "Remo&ve from the Design", "Align and Distri&bute", "Ren&umber Parts",
-                    "In&sert Circuit Block…", "Save Selection as Circuit Bloc&k…",
+                    "In&sert Circuit Block…", "Save Selection as Circuit Bloc&k…", "Si&mulate…",
                     "Arran&ge the Sheet", "Fit the S&heet", "Float the &Panel"],
         "align": ["Align &Left", "Align &Right", "Align &Top", "Align &Bottom",
                   "Distribute &Horizontally", "Distribute &Vertically"],
