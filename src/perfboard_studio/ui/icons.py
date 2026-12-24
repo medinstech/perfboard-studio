@@ -747,6 +747,43 @@ def _tour(p: QPainter) -> None:
     p.drawPath(play)
 
 
+def _document(p: QPainter) -> None:
+    """A page with its corner turned down: what the File menu is about."""
+    page = QPainterPath(QPointF(22, 12))
+    page.lineTo(QPointF(58, 12))
+    page.lineTo(QPointF(80, 34))
+    page.lineTo(QPointF(80, 88))
+    page.lineTo(QPointF(22, 88))
+    page.closeSubpath()
+    p.drawPath(page)
+    p.setPen(_pen(_ink.accent, 7))
+    p.drawPolyline([QPointF(58, 14), QPointF(58, 34), QPointF(78, 34)])
+
+
+def _pencil(p: QPainter) -> None:
+    """A pencil: what the Edit menu does."""
+    body = QPainterPath(QPointF(14, 86))
+    body.lineTo(QPointF(20, 62))
+    body.lineTo(QPointF(66, 16))
+    body.lineTo(QPointF(84, 34))
+    body.lineTo(QPointF(38, 80))
+    body.closeSubpath()
+    p.drawPath(body)
+    p.setPen(_pen(_ink.accent, 7))
+    p.drawLine(QPointF(54, 28), QPointF(72, 46))
+
+
+def _help(p: QPainter) -> None:
+    """A question mark in a ring."""
+    p.drawEllipse(QPointF(50, 50), 37, 37)
+    p.setPen(_pen(_ink.accent, 7))
+    hook = QPainterPath(QPointF(39, 41))
+    hook.cubicTo(QPointF(39, 25), QPointF(62, 25), QPointF(62, 41))
+    hook.cubicTo(QPointF(62, 50), QPointF(50, 49), QPointF(50, 59))
+    p.drawPath(hook)
+    p.drawPoint(QPointF(50, 71))
+
+
 def _sun(p: QPainter) -> None:
     """A sun: the light theme. A disc and eight short rays, the rays in the accent."""
     p.drawEllipse(QPointF(50, 50), 17, 17)
@@ -936,6 +973,9 @@ DRAWINGS: dict[str, Callable[[QPainter], None]] = {
     "new-circuit": _new_circuit,
     "open": _open,
     "tour": _tour,
+    "document": _document,
+    "pencil": _pencil,
+    "help": _help,
     "sun": _sun,
     "moon": _moon,
     "history": _history,

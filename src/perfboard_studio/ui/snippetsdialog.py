@@ -44,7 +44,7 @@ from perfboard_studio.snippets import (
 )
 
 from . import theme, viewsch
-from .i18n import t
+from .i18n import language, t
 from .partnames import footprint_label
 from .scenetext import draw_flag_label
 
@@ -514,7 +514,9 @@ class SnippetsDialog(QDialog):
         self.category_pill.setText(category_label(snippet.category))
         self.category_pill.show()
         self.summary_label.setText(block_summary(snippet) or category_label(snippet.category))
-        if snippet.tags:
+        # The app's own blocks carry English words to be found by: found by them in any
+        # language, but shown only where they are the reader's. A block's own tags always.
+        if snippet.tags and (language() == "en" or snippet not in BUILTIN_SNIPPETS):
             self.tags_label.setText(t("Tags: {tags}").format(tags=", ".join(snippet.tags)))
             self.tags_label.show()
         else:

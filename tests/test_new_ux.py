@@ -684,3 +684,21 @@ def test_a_rebuild_reads_no_hole_it_has_destroyed_and_keeps_the_one_picked() -> 
     assert not [r for r in read if isinstance(r, RuntimeError)]
     assert scene.selected_mount_ids() == (mount,)
     assert scene.selected_connector_ids() == (connector,)
+
+
+def test_a_built_in_blocks_english_words_are_shown_only_in_english() -> None:
+    from perfboard_studio.ui import i18n
+    from perfboard_studio.ui.snippetsdialog import SnippetsDialog
+
+    _app()
+    before = i18n.language()
+    try:
+        for lang, shown in (("en", True), ("tr", False)):
+            i18n.set_language(lang)
+            dialog = SnippetsDialog(None, [])
+            assert dialog.tags_label.isHidden() is not shown
+            # Found by them in any language all the same.
+            dialog.search.setText("oscillator")
+            assert dialog.list_widget.count() == 1
+    finally:
+        i18n.set_language(before)

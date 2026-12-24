@@ -518,3 +518,23 @@ def test_the_headers_search_opens_it_and_puts_it_away() -> None:
         assert not palette.isVisibleTo(window)
     finally:
         _discard(window)
+
+
+def test_a_command_with_no_icon_shows_its_menus_rather_than_three_dots() -> None:
+    """Three dots read as "more of this", and stood before New Board and Paste alike."""
+    from perfboard_studio.ui import i18n
+    from perfboard_studio.ui.icons import DRAWINGS
+    from perfboard_studio.ui.palette import FALLBACK_ICONS, MENU_ICONS, PATH_SEP, fallback_icon
+
+    assert {*FALLBACK_ICONS.values(), *MENU_ICONS.values(), "settings"} <= set(DRAWINGS)
+    before = i18n.language()
+    try:
+        for lang in ("en", "tr", "zh"):
+            i18n.set_language(lang)
+            for title, name in MENU_ICONS.items():
+                menu = i18n.bare(i18n.t(title))
+                for where in (menu, f"{menu}{PATH_SEP}Inner"):
+                    assert fallback_icon(Entry("X", where, "", lambda: None)) == name, (lang, where)
+            assert fallback_icon(Entry("X", i18n.t("Settings"), "", lambda: None)) == "settings"
+    finally:
+        i18n.set_language(before)

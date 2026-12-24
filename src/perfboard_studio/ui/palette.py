@@ -76,7 +76,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import icons, motion, theme
-from .i18n import t
+from .i18n import bare, t
 
 #: How many rows the list shows before it scrolls, and how wide the palette stands.
 VISIBLE_ROWS = 10
@@ -97,11 +97,22 @@ LATER_KINDS = {"example": 1, "file": 2}
 
 #: The icon a row shows when its command has none of its own.
 FALLBACK_ICONS = {
-    "command": "more",
     "part": "sch-place",
     "net": "new-net",
     "example": "board",
     "file": "open",
+}
+
+#: ...and a command, the picture of the menu it is in: three dots read as "more of this",
+#: and stood before New Board, Paste and Edit Net alike.
+MENU_ICONS = {
+    "&File": "document",
+    "&Edit": "pencil",
+    "&Circuit": "schematic",
+    "&Board": "board",
+    "&Wiring": "autoroute",
+    "&View": "show",
+    "&Help": "help",
 }
 
 #: The QAction property holding more words a command is found by, comma-separated, in the
@@ -184,6 +195,17 @@ def sections(
     for kind in ("example", "part", "net"):
         listed.append((group_title(kind), [entry for entry in entries if entry.kind == kind]))
     return [(title, found) for title, found in listed if found]
+
+
+def fallback_icon(entry: Entry) -> str:
+    """The name of the icon a row shows when its command has none of its own."""
+    if entry.kind == "command":
+        menu = entry.where.split(PATH_SEP)[0]
+        for title, name in MENU_ICONS.items():
+            if bare(t(title)) == menu:
+                return name
+        return "settings"
+    return FALLBACK_ICONS.get(entry.kind, "document")
 
 
 def keycaps(keys: str) -> list[str]:
@@ -709,7 +731,7 @@ class CommandPalette(QFrame):
                 item = QListWidgetItem(entry.label)
                 icon = entry.icon
                 if icon is None or icon.isNull():
-                    icon = icons.icon(FALLBACK_ICONS.get(entry.kind, "more"))
+                    icon = icons.icon(fallback_icon(entry))
                 item.setIcon(icon)
                 # The menu it lives in, after the name and quieter than it; the key apart,
                 # as keycaps (_Row).
