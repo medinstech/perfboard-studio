@@ -10353,6 +10353,20 @@ def frame_step(
     ren.ResetCameraClippingRange()
 
 
+def _step_jpeg(win: vtk.vtkRenderWindow) -> bytes:
+    """What ``win`` shows, as one step's picture."""
+    grab = vtk.vtkWindowToImageFilter()
+    grab.SetInput(win)
+    grab.Update()
+    writer = vtk.vtkJPEGWriter()
+    writer.SetQuality(STEP_IMAGE_JPEG_QUALITY)
+    writer.WriteToMemoryOn()
+    writer.SetInputConnection(grab.GetOutputPort())
+    writer.Write()
+    jpeg = numpy_support.vtk_to_numpy(writer.GetResult())  # type: ignore[no-untyped-call]
+    return bytes(jpeg.tobytes())
+
+
 def render_step_images(
     doc: PerfDocument,
     guide: Guide,
@@ -10432,16 +10446,7 @@ def render_step_images(
             )
             frame_step(ren, cameras[step_is_solder_side(doc, focus)], subject)
             win.Render()
-            grab = vtk.vtkWindowToImageFilter()
-            grab.SetInput(win)
-            grab.Update()
-            writer = vtk.vtkJPEGWriter()
-            writer.SetQuality(STEP_IMAGE_JPEG_QUALITY)
-            writer.WriteToMemoryOn()
-            writer.SetInputConnection(grab.GetOutputPort())
-            writer.Write()
-            jpeg = numpy_support.vtk_to_numpy(writer.GetResult())  # type: ignore[no-untyped-call]
-            images[focus] = bytes(jpeg.tobytes())
+            images[focus] = _step_jpeg(win)
             if progress is not None and not progress(index + 1, len(steps)):
                 return {}
         return images

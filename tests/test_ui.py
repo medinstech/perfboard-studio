@@ -4345,7 +4345,12 @@ def test_a_step_looks_the_same_whichever_face_was_drawn_before_it(monkeypatch) -
     the solder side made the component window work its lighting out again, and every
     component-side step after the first flip came out up to 23 levels in 255 away from the
     same step drawn on its own. That second precompute, and the one for the second window,
-    were also most of the cost on a machine with no GPU. So: one renderer, two cameras."""
+    were also most of the cost on a machine with no GPU. So: one renderer, two cameras.
+
+    Compared as the frames were drawn, and by how much of the frame moved. The JPEGs they are
+    saved as turn one level into anything from 4 to 24, so a bound on those asked for the same
+    frame to the bit, which the macOS runner's software renderer does not give. Lighting
+    worked out again is a level or two EVERYWHERE: 17% of the values, drawn the old way."""
     import numpy as np
     import vtkmodules.all as vtk
 
@@ -4358,6 +4363,14 @@ def test_a_step_looks_the_same_whichever_face_was_drawn_before_it(monkeypatch) -
     steps = all_steps(guide)
     size = (160, 106)
 
+    def frame(win) -> bytes:
+        grab = vtk.vtkWindowToImageFilter()
+        grab.SetInput(win)
+        grab.Update()
+        shown = grab.GetOutput().GetPointData().GetScalars()
+        return bytes(view3d.numpy_support.vtk_to_numpy(shown).tobytes())
+
+    monkeypatch.setattr(view3d, "_step_jpeg", frame)
     built = []
     build_renderer = view3d.build_renderer
     monkeypatch.setattr(
@@ -4386,25 +4399,14 @@ def test_a_step_looks_the_same_whichever_face_was_drawn_before_it(monkeypatch) -
     )
     view3d.frame_step(ren, whole_board, subject)
     win.Render()
-    grab = vtk.vtkWindowToImageFilter()
-    grab.SetInput(win)
-    grab.Update()
-    writer = vtk.vtkJPEGWriter()
-    writer.SetQuality(view3d.STEP_IMAGE_JPEG_QUALITY)
-    writer.WriteToMemoryOn()
-    writer.SetInputConnection(grab.GetOutputPort())
-    writer.Write()
-    alone = bytes(view3d.numpy_support.vtk_to_numpy(writer.GetResult()).tobytes())
-
-    def pixels(jpeg: bytes) -> np.ndarray:
-        image = QImage.fromData(jpeg, "JPG").convertToFormat(QImage.Format.Format_RGB888)
-        rows = np.frombuffer(image.constBits(), np.uint8).reshape(
-            image.height(), image.bytesPerLine()
-        )
-        return rows[:, : image.width() * 3].astype(int)
-
-    worst = int(np.abs(pixels(images[focus]) - pixels(alone)).max())
-    assert worst <= 2, f"step {index} differs from itself drawn alone by {worst} levels"
+    drawn, alone = (np.frombuffer(f, np.uint8).astype(int) for f in (images[focus], frame(win)))
+    assert drawn.shape == alone.shape and alone.max() > alone.min()
+    apart = np.abs(drawn - alone)
+    moved = float((apart > 0).mean())
+    assert moved < 0.01, (
+        f"step {index} differs from itself drawn alone in {moved:.2%} of its values, "
+        f"by up to {apart.max()} levels"
+    )
 
 
 def test_a_connection_is_photographed_from_the_side_it_is_made_on() -> None:
