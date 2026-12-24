@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QMarginsF, QPointF, QRectF, Qt
+from PySide6.QtCore import QMarginsF, QPointF, QRectF, QSizeF, Qt
 from PySide6.QtGui import QColor, QFont, QImage, QPageLayout, QPageSize, QPainter, QPdfWriter, QPen
 
 from perfboard_studio.geometry import board_outline_mm
@@ -46,41 +46,88 @@ class ScaleCheck:
         return abs(self.error_mm) < 0.1
 
 
-def _draw_scale_bar(painter: QPainter, origin: QPointF) -> None:
-    """A 50 mm ruler drawn in scene units. The end-user's 1:1 verification.
+#: Blank edge of the page, which most printers cannot reach, in millimetres.
+PAGE_MARGIN_MM = 10.0
+#: The room the heading takes over the board, and the ruler with its line under it.
+_HEAD_MM = 7.0
+_FOOT_MM = 14.0
+_HEADING_MM = 3.2
+_RULER_TEXT_MM = 2.6
 
-    The small point sizes used here and below are correct for THIS paint device and would
-    not be for a screen. A point is 1/72 inch of the device, so at the writer's 600 dpi a
-    2.2 pt font is about 18 device pixels -- ample. The same 2.2 pt on a 96 dpi screen
-    would be three pixels, which some platforms' font engines decline to draw at all; that
-    is why the editor's own labels are sized in screen pixels instead (ui/scenetext.py).
-    """
+
+def _page_for(width: float, height: float) -> tuple[QPageSize, QPageLayout.Orientation]:
+    """The first of A4 and A3 a drawing this large fits at its true size, lying before
+    standing; past A3, a page made to its measure, which a print shop can take.
+
+    A 20 x 30 cm board lost its edges on A4, without a word."""
+    lying, standing = QPageLayout.Orientation.Landscape, QPageLayout.Orientation.Portrait
+    for page_id in (QPageSize.PageSizeId.A4, QPageSize.PageSizeId.A3):
+        page = QPageSize(page_id)
+        short, long = sorted((page.size(QPageSize.Unit.Millimeter).width(),
+                              page.size(QPageSize.Unit.Millimeter).height()))
+        for orientation, across, down in ((lying, long, short), (standing, short, long)):
+            if width <= across - 2 * PAGE_MARGIN_MM and height <= down - 2 * PAGE_MARGIN_MM:
+                return page, orientation
+    across, down = width + 2 * PAGE_MARGIN_MM, height + 2 * PAGE_MARGIN_MM
+    made = QPageSize(
+        QSizeF(min(across, down), max(across, down)), QPageSize.Unit.Millimeter, "",
+        QPageSize.SizeMatchPolicy.ExactMatch,
+    )
+    return made, lying if across > down else standing
+
+
+def _draw_text(
+    painter: QPainter, at: QPointF, text: str, height_mm: float, room_mm: float
+) -> None:
+    """``text`` from ``at`` on its baseline, ``height_mm`` high and no wider than
+    ``room_mm``, on a painter whose unit is a millimetre.
+
+    NOT IN POINTS. A point is measured on the paint device, 600 dots to the inch here, and
+    what it comes to is then scaled by the painter as everything else is: 3 pt was 25 dots,
+    drawn as 25 millimetres. A font's size in pixels is in the painter's unit, but whole, so
+    it is set ten times as large and drawn a tenth of the size."""
     painter.save()
-    pen = QPen(QColor("#000000"), 0.25)
-    painter.setPen(pen)
+    font = QFont(painter.font())
+    font.setPixelSize(round(height_mm * 10))
+    painter.setFont(font)
+    width = painter.fontMetrics().horizontalAdvance(text) / 10
+    scale = 0.1 * min(1.0, room_mm / width) if width > 0 else 0.1
+    painter.translate(at)
+    painter.scale(scale, scale)
+    painter.drawText(QPointF(0, 0), text)
+    painter.restore()
+
+
+def _draw_scale_bar(painter: QPainter, origin: QPointF, room_mm: float) -> None:
+    """A 50 mm ruler drawn in scene units. The end-user's 1:1 verification."""
+    painter.save()
+    painter.setPen(QPen(QColor("#000000"), 0.25))
     x0, y0 = origin.x(), origin.y()
     painter.drawLine(QPointF(x0, y0), QPointF(x0 + 50, y0))
     for mm in range(0, 51, 10):
         h = 2.5 if mm % 50 == 0 else 1.6
         painter.drawLine(QPointF(x0 + mm, y0), QPointF(x0 + mm, y0 - h))
-    font = QFont()
-    font.setPointSizeF(2.2)
-    painter.setFont(font)
-    painter.drawText(
-        QPointF(x0, y0 + 3.4), t("50 mm — measure this with a ruler to confirm 1:1")
+    _draw_text(
+        painter, QPointF(x0, y0 + 4.2), t("50 mm — measure this with a ruler to confirm 1:1"),
+        _RULER_TEXT_MM, room_mm,
     )
     painter.restore()
 
 
 def export_pdf(board: Board, scene: Any, path: str | Path, mirrored: bool = False) -> Path:
     """Render `scene` (already built for the correct side -- see the module note) at
-    true size onto A4, with a scale bar for verification."""
+    true size onto one page, with a scale bar for verification."""
     out = Path(path)
+    outline = board_outline_mm(board)
+    page, orientation = _page_for(
+        max(outline.width, 50.0), outline.height + _HEAD_MM + _FOOT_MM
+    )
 
     writer = QPdfWriter(str(out))
-    writer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
-    writer.setPageOrientation(QPageLayout.Orientation.Landscape)
-    writer.setPageMargins(QMarginsF(10, 10, 10, 10), QPageLayout.Unit.Millimeter)
+    writer.setPageSize(page)
+    writer.setPageOrientation(orientation)
+    margins = QMarginsF(PAGE_MARGIN_MM, PAGE_MARGIN_MM, PAGE_MARGIN_MM, PAGE_MARGIN_MM)
+    writer.setPageMargins(margins, QPageLayout.Unit.Millimeter)
     writer.setResolution(600)
     writer.setTitle(f"Perfboard Studio — {board.cols}x{board.rows} {board.material}")
 
@@ -88,29 +135,26 @@ def export_pdf(board: Board, scene: Any, path: str | Path, mirrored: bool = Fals
     if not painter.isActive():
         raise OSError(f"could not write {out}")
     px_per_mm = writer.resolution() / MM_PER_INCH
+    room_mm = writer.width() / px_per_mm
 
-    outline = board_outline_mm(board)
+    # No more than the board: past its edge the scene is its shadow and the desk.
     source = QRectF(outline.x, outline.y, outline.width, outline.height)
-
-    painter.save()
     painter.scale(px_per_mm, px_per_mm)  # from here on, one unit is one millimetre
-    scene.render(painter, source, source, Qt.AspectRatioMode.IgnoreAspectRatio)
-    painter.restore()
 
-    painter.save()
-    painter.scale(px_per_mm, px_per_mm)
-    _draw_scale_bar(painter, QPointF(0, outline.y + outline.height + 8))
-    font = QFont()
-    font.setPointSizeF(3.0)
-    painter.setFont(font)
     painter.setPen(QPen(QColor("#000000")))
     side = t("SOLDER SIDE (mirrored)") if mirrored else t("COMPONENT SIDE")
-    painter.drawText(
-        QPointF(0, -6),
+    _draw_text(
+        painter,
+        QPointF(0, _HEAD_MM - 3),
         f"Perfboard Studio  ·  {board.cols} × {board.rows} {board.material}  ·  {side}  ·  "
         + t("printed 1:1"),
+        _HEADING_MM,
+        room_mm,
     )
-    painter.restore()
+    _draw_scale_bar(painter, QPointF(0, _HEAD_MM + outline.height + 8), room_mm)
+
+    painter.translate(-outline.x, _HEAD_MM - outline.y)
+    scene.render(painter, source, source, Qt.AspectRatioMode.IgnoreAspectRatio)
 
     painter.end()
     return out

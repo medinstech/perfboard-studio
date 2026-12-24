@@ -17062,6 +17062,60 @@ def test_the_print_draws_references_and_values_in_millimetres(monkeypatch, tmp_p
     assert not [ref for ref in on_screen if ref in by_ref], "no screen-sized label on paper"
 
 
+def test_the_print_takes_a_page_its_board_fits() -> None:
+    """The sheet was always A4, lying, and a larger board lost its edges on it."""
+    from PySide6.QtGui import QPageLayout, QPageSize
+
+    from perfboard_studio.boardfamily import STANDARD_PRESETS, board_from_preset
+    from perfboard_studio.geometry import board_outline_mm
+    from perfboard_studio.ui.export_pdf import _page_for
+
+    lying, standing = QPageLayout.Orientation.Landscape, QPageLayout.Orientation.Portrait
+    a4, a3 = QPageSize.PageSizeId.A4, QPageSize.PageSizeId.A3
+    for width, height, page_id, orientation in (
+        (80, 41, a4, lying), (150, 221, a4, standing), (300, 221, a3, lying),
+        (200, 321, a3, standing),
+    ):
+        page, turned = _page_for(width, height)
+        assert (page.id(), turned) == (page_id, orientation), (width, height)
+    page, turned = _page_for(500, 300)
+    size = page.size(QPageSize.Unit.Millimeter)
+    assert turned == lying and (size.width(), size.height()) == (320, 520)
+    base = _golden_document("ne555").board
+    for preset in STANDARD_PRESETS:
+        outline = board_outline_mm(board_from_preset(preset, base))
+        assert _page_for(outline.width, outline.height + 21)[0].id() in (a4, a3), preset.name
+
+
+def test_the_printed_heading_is_millimetres_high() -> None:
+    """Its size was in points of a 600 dpi device and then scaled again: 3 pt came to
+    25 mm, and the heading ran off the page over the board."""
+    from PySide6.QtCore import QPointF
+    from PySide6.QtGui import QFontDatabase, QImage, QPainter
+
+    from perfboard_studio.ui.export_pdf import _draw_text
+
+    assert QApplication.instance() is not None
+    if not QFontDatabase.families():
+        pytest.skip("no font database on this platform")
+
+    def ink(room: float) -> tuple[float, float]:
+        image = QImage(1000, 200, QImage.Format.Format_RGB32)
+        image.fill(0xFFFFFFFF)
+        painter = QPainter(image)
+        painter.scale(10, 10)
+        _draw_text(painter, QPointF(2, 12), "HEADING HEADING", 5.0, room)
+        painter.end()
+        dark = [(x, y) for x in range(1000) for y in range(200)
+                if image.pixelColor(x, y).lightness() < 128]
+        columns, rows = [x for x, _ in dark], [y for _, y in dark]
+        return (max(columns) - min(columns)) / 10, (max(rows) - min(rows)) / 10
+
+    width, height = ink(90.0)
+    assert 3.0 < height < 4.5 and width < 70
+    assert ink(20.0)[0] <= 20.0
+
+
 def test_a_stacked_side_panel_says_its_name_once() -> None:
     """The library, the Part List and the Nets open as one sidebar of three tabs, and Qt
     drew each one's own title under its tab: "Nets" on the tab and "Nets" again on a row
