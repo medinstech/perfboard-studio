@@ -77,6 +77,7 @@ from .simparts import (
     is_supply_name,
     model_for,
     onboard_regulator,
+    plugged_in,
     volts_in,
 )
 from .simsolver import Element, Resistor, Solver, SolverError, Source
@@ -108,6 +109,8 @@ MESSAGES: dict[str, str] = {
     "relay-contacts": "its contact pins have no names, so only the coil is simulated",
     "buzzer": "taken as a plain resistance",
     "fuse": "never blows in the simulation",
+    "motor": "taken as a Mabuchi FA-130, a 3 V motor that takes 2.1 A held still",
+    "servo": "taken as a small 9 g servo, 0 to 180 degrees for pulses of 0.54 to 2.4 ms",
     "chip-own-clock": "no crystal on its clock pins, so it runs on its own 8 MHz",
     # What goes wrong while it runs.
     "led-over-current": "{ref} carries {amps:.0f} mA; an LED is made for {limit:.0f} mA at most",
@@ -522,6 +525,8 @@ class Simulation:
         )
         if part.symbol in ("battery", "jack"):
             return None
+        if (load := plugged_in(view)) is not None:
+            return load
         if archetype == "module-board":
             return Unmodelled("module")
         if archetype in _CONNECTORS or part.symbol == "motor":

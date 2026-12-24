@@ -74,7 +74,7 @@ class PartView:
 
 #: What a person can do to a part while it runs. ``button`` springs back, ``contact`` stays,
 #: ``throw`` picks one of ``choices``, and the rest are a position from 0 to 1.
-type ControlKind = Literal["button", "contact", "throw", "pot", "light", "temperature"]
+type ControlKind = Literal["button", "contact", "throw", "pot", "light", "temperature", "load"]
 
 
 @dataclass(slots=True)
@@ -95,13 +95,15 @@ class Reading:
     amps: float | None = None
     #: A word for its state, one of ``STATES``, or "".
     state: str = ""
+    #: How far a servo has turned, in degrees.
+    turned: float | None = None
 
 
 #: Every word ``Reading.state`` can hold: the window says each in its own language.
 STATES: tuple[str, ...] = (
     "lit", "dark", "conducting", "off", "saturated", "closed", "open", "energised", "released",
     "high", "low", "sounding", "silent", "unpowered", "regulating", "dropping-out", "breakdown",
-    "running", "in-reset", "stopped",
+    "running", "in-reset", "stopped", "turning", "still",
 )
 
 #: One limit passed: which message, and its numbers. See ``simulation.MESSAGES``.
@@ -139,6 +141,7 @@ KINDS: tuple[str, ...] = (
     "transistor", "mosfet", "regulator", "reference", "timer", "opamp", "comparator", "logic",
     "driver", "optocoupler", "switch", "relay", "buzzer", "fuse", "light-sensor", "thermistor",
     "supply", "connector", "microcontroller",
+    "motor", "servo", "amplifier", "analog-switch",
 )
 
 
@@ -1661,6 +1664,349 @@ def _fuse(part: PartView) -> PartModel:
 
 
 # ---------------------------------------------------------------------------
+# Motors, and what drives them
+# ---------------------------------------------------------------------------
+
+
+def _step(x: float, width: float) -> float:
+    """0 well below zero and 1 well above."""
+    return 0.5 + 0.5 * math.tanh(x / width)
+
+
+#: A Mabuchi FA-130 at 3 V, from Pololu's page for it (pololu.com/product/77/specs): 2.1 A
+#: held still and 150 mA running free. Its winding is 3 V / 2.1 A, and what it turns against
+#: by itself is what takes 150 mA of the voltage it makes.
+_MOTOR_OHMS = 3.0 / 2.1
+_MOTOR_DRAG = (3.0 - 0.15 * _MOTOR_OHMS) / 0.15
+#: The rotor's weight seen from the wires, as a capacitor: up to speed in a tenth of a second.
+_MOTOR_FARADS = 0.05
+
+
+def _motor(part: PartView) -> PartModel | Unmodelled:
+    """A brushed motor. The voltage it makes as it turns is its speed, so the rotor is a
+    capacitor charged through the winding and what brakes it a resistor across that."""
+    if len(part.pins) != 2:
+        return Unmodelled("pins-unnamed")
+    a, b = (part.nodes[p] for p in part.pins)
+    speed = part.inner()
+    winding = Inductor(a, speed, 3e-4, _MOTOR_OHMS)
+    drag = Resistor(speed, b, _MOTOR_DRAG)
+
+    def brake(value: float) -> None:
+        drag.set_ohms(_MOTOR_DRAG * (1.0 - value) ** 2 + 0.05)
+
+    def read(v: Volts) -> Reading:
+        turning = abs(v[speed] - v[b]) > 0.15
+        return Reading(v[a] - v[b], winding.currents(v)[0], "turning" if turning else "still")
+
+    return PartModel(
+        "motor", [winding, Capacitor(speed, b, _MOTOR_FARADS), drag], read, notes=["motor"],
+        controls=[Control(part.ref, "load", 0.0, brake)], wants_volts=3.0,
+    )
+
+
+class _PulseWidth(Discrete):
+    """How long a pulse lasted, in milliseconds, as what a capacitor has charged to on its way
+    to ten volts: the state is (powered, high now, the last pulse's length)."""
+
+    state: tuple[bool, bool, float]
+    _FARADS = 1e-9
+
+    def __init__(self, signal: int, plus: int, minus: int, ramp: int) -> None:
+        self.nodes = (signal, plus, minus, ramp)
+        self.state = (False, False, 0.0)
+
+    def next_state(self, v: Volts) -> Hashable:
+        signal, plus, minus, ramp = self.nodes
+        powered, high, last = self.state
+        if v[plus] - v[minus] < (2.7 if powered else 3.0):
+            return (False, False, last)
+        now = v[signal] - v[minus] > (1.0 if high else 1.6)
+        if high and not now:
+            lasted = -10.0 * math.log(max(1.0 - v[ramp] / 10.0, 0.1))
+            if 0.3 < lasted < 3.0:
+                last = round(lasted, 4)
+        return (True, now, last)
+
+    def margins(self, v: Volts) -> Sequence[float]:
+        signal, plus, minus, _ = self.nodes
+        powered, high, _ = self.state
+        return (v[plus] - v[minus] - (2.7 if powered else 3.0),
+                v[signal] - v[minus] - (1.0 if high else 1.6))
+
+    def stamp(self, a: list[float], b: list[float], v: list[float]) -> None:
+        # Ten volts through ten milliseconds of resistance; and emptied between pulses.
+        g = self._FARADS * 100.0 if self.state[1] else 1e-3
+        a[self._s[3 * 4 + 3]] += g
+        if self.state[1]:
+            b[self.nodes[3]] += self._FARADS * 1000.0
+
+    def currents(self, v: Volts) -> tuple[float, ...]:
+        return (0.0, 0.0, 0.0, 0.0)
+
+
+#: Where a servo stands for a pulse, as Arduino's Servo library sends them.
+_SERVO_MS = (0.544, 2.4)
+
+
+def _servo(part: PartView) -> PartModel | Unmodelled:
+    """A hobby servo on its three-pin plug: it stands where the length of its pulse says."""
+    signal = _node(part, "PWM", "SIG", "S")
+    plus = _node(part, "+", "V+", "VCC", "5V", "+5V")
+    minus = _node(part, "-", "GND")
+    if signal is None or plus is None or minus is None:
+        return Unmodelled("pins-unnamed")
+    ramp, place = part.inner(), part.inner()
+    pulse = _PulseWidth(signal, plus, minus, ramp)
+    low, high = _SERVO_MS
+
+    def pull(at: Volts) -> float:
+        """Which way it is being driven and how hard, -1 to 1: ``at`` is +, - and its place,
+        a volt to a full turn of 180 degrees."""
+        powered, _, last = pulse.state
+        if not powered or not last:
+            return 0.0
+        wanted = (min(max(last, low), high) - low) / (high - low)
+        return math.tanh((wanted - at[2]) / 0.02)
+
+    farads = 1e-6
+
+    def law(at: Volts) -> Sequence[float]:
+        push = pull(at)
+        # 60 degrees in a tenth of a second at 4.8 V; and 10 mA waiting, 200 more on its way.
+        amps = (0.01 + 0.2 * abs(push)) * _step(at[0] - at[1] - 2.5, 0.3)
+        return (amps, -amps, -push * farads * (60 / 180) / 0.1)
+
+    shaft = Behaviour((plus, minus, place), law)
+
+    def read(v: Volts) -> Reading:
+        at = (v[plus], v[minus], v[place])
+        state = "turning" if abs(pull(at)) > 0.2 else "still" if pulse.state[0] else "unpowered"
+        return Reading(v[plus] - v[minus], shaft.currents(v)[0], state,
+                       turned=180.0 * min(max(v[place], 0.0), 1.0))
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        yield from _supply_alarms(v[plus] - v[minus], True, 6.0)
+
+    number = next(p for p in part.pins if part.nodes[p] == signal)
+    return PartModel(
+        "servo", [pulse, Capacitor(ramp, 0, _PulseWidth._FARADS), Capacitor(place, 0, farads),
+                  shaft],
+        read, notes=["servo"], alarms=alarms, inputs=[(number, signal)], wants_volts=5.0,
+    )
+
+
+def plugged_in(part: PartView) -> PartModel | Unmodelled | None:
+    """What is on the end of a part's wires, where the part is a plug or two loose wires and
+    its value says what they go to; None for any other."""
+    if len(part.pins) == 2 and re.search(r"MOTOR|FA130", part.text):
+        return _motor(part)
+    if len(part.pins) == 3 and re.search(r"SERVO|SG90|MG9\d", part.text):
+        return _servo(part)
+    return None
+
+
+def _half_bridges(part: PartView) -> PartModel | Unmodelled:
+    """L293D: four outputs that push or pull through its transistors, which keep a volt and
+    more for themselves, and a diode from each to both supplies."""
+    logic, power = _node(part, "VCC1", "VSS"), _node(part, "VCC2", "VS")
+    gnd = _node(part, "GND")
+    channels = [
+        (_node(part, f"EN{'12' if k < 3 else '34'}", f"{'1,2' if k < 3 else '3,4'}EN"),
+         _node(part, f"{k}A", f"IN{k}"), _node(part, f"{k}Y", f"OUT{k}"))
+        for k in (1, 2, 3, 4)
+    ]
+    if logic is None or power is None or gnd is None:
+        return Unmodelled("pins-unnamed")
+    elements: list[Element] = [Resistor(logic, gnd, 200.0)]
+    bridges: list[Behaviour] = []
+
+    def law(at: Volts) -> Sequence[float]:
+        enable, control, vcc1, vcc2, ground, out = at
+        on = _step(enable - ground - 1.5, 0.05) * _step(vcc1 - ground - 4.0, 0.2)
+        up = on * _step(control - ground - 1.5, 0.05)
+        # 1.4 V short of the supply and 1.2 V off ground at 0.6 A, most of it there at none.
+        given = up * 1.2 * math.tanh(_ramp(vcc2 - 0.8 - out, 0.03) / 1.2)
+        taken = (on - up) * 1.2 * math.tanh(_ramp(out - ground - 0.7, 0.03) / 0.95)
+        return (0.0, 0.0, 0.0, given, -taken, taken - given)
+
+    for enable, control, out in channels:
+        if enable is None or control is None or out is None:
+            return Unmodelled("pins-unnamed")
+        bridge = Behaviour((enable, control, logic, power, gnd, out), law)
+        bridges.append(bridge)
+        elements.append(bridge)
+        if re.match(r"L293D|SN754410", part.text):
+            elements += [Diode(out, power, 1e-9, 1.8 * VT), Diode(gnd, out, 1e-9, 1.8 * VT)]
+
+    def most(v: Volts) -> float:
+        return max(abs(bridge.currents(v)[5]) for bridge in bridges)
+
+    def read(v: Volts) -> Reading:
+        powered = v[logic] - v[gnd] > 4.0
+        amps = most(v)
+        state = "unpowered" if not powered else "conducting" if amps > 1e-3 else "off"
+        return Reading(v[power] - v[gnd], amps, state)
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        yield from _supply_alarms(v[logic] - v[gnd], True, 7.0)
+        yield from _supply_alarms(v[power] - v[gnd], True, 36.0)
+        if (amps := most(v)) > 0.6:
+            yield "over-current", {"amps": amps, "limit": 0.6}
+
+    outs = {out for _, _, out in channels}
+    used = [(p, part.nodes[p]) for p in part.pins
+            if any(part.nodes[p] in (e, c) and out not in part.open_nodes for e, c, out in channels)]
+    return PartModel("driver", elements, read, max_watts=2.0, alarms=alarms, inputs=used,
+                     drives=tuple(o for o in outs if o is not None))
+
+
+# ---------------------------------------------------------------------------
+# An audio amplifier, and switches for signals
+# ---------------------------------------------------------------------------
+
+
+def _audio_amplifier(part: PartView) -> PartModel | Unmodelled:
+    """LM386, by its datasheet's own drawing: the two inputs' emitters stand 150 ohms and
+    1.35 kilohms apart, the output gives 15 kilohms' worth of that current twice over, and it
+    rests at half the supply. A capacitor across the 1.35 k (pins 1 and 8) makes 20 into 200."""
+    gains = [part.nodes[p] for p in part.pins if part.names[p] == "GAIN"]
+    plus, minus = _node(part, "IN+", "+IN"), _node(part, "IN-", "-IN")
+    supply, gnd = _node(part, "VS", "VCC", "V+"), _node(part, "GND")
+    out = _node(part, "VOUT", "OUT")
+    if len(gains) != 2 or None in (plus, minus, supply, gnd, out):
+        return Unmodelled("pins-unnamed")
+    assert plus is not None and minus is not None and out is not None
+    assert supply is not None and gnd is not None
+    near, far = gains
+    limit = 0.7
+
+    def emitters(at: Volts) -> Sequence[float]:
+        p, n, x, y = at
+        return (0.0, 0.0, (x - n - 1.3) / 150.0, (y - p - 1.3) / 1.0)
+
+    def output(at: Volts) -> Sequence[float]:
+        n, x, ground, vs, o = at
+        span = vs - ground
+        alive = _step(span - 3.0, 0.3)
+        wanted = span / 2 + 30e3 * (x - n - 1.3) / 150.0
+        # It stops a volt under the supply and a third of one off ground.
+        bottom, top = 0.3, max(span - 1.0, 0.4)
+        wanted = bottom + _ramp(wanted - bottom, 0.05)
+        wanted = top - _ramp(top - wanted, 0.05)
+        amps = alive * limit * math.tanh((wanted - (o - ground)) / (0.3 * limit))
+        given = _ramp(amps, 1e-3)
+        quiet = 4e-3 * alive
+        return (0.0, 0.0, amps - given - quiet, given + quiet, -amps)
+
+    stage = Behaviour((minus, near, gnd, supply, out), output)
+    elements: list[Element] = [
+        Resistor(plus, gnd, 50e3), Resistor(minus, gnd, 50e3), Resistor(near, far, 1350.0),
+        Behaviour((plus, minus, near, far), emitters), stage,
+    ]
+    most = 22.0 if "N4" in part.text else 15.0
+
+    def read(v: Volts) -> Reading:
+        if v[supply] - v[gnd] < 3.0:
+            return Reading(v[out] - v[gnd], None, "unpowered")
+        return Reading(v[out] - v[gnd], -stage.currents(v)[4], "")
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        yield from _supply_alarms(v[supply] - v[gnd], True, most)
+
+    return PartModel("amplifier", elements, read, max_watts=0.7, alarms=alarms)
+
+
+class _SignalSwitches(_Powered):
+    """Switches for signals inside a chip: which pairs of its pins are joined follows from its
+    inputs. The pins' order is the supply, ground, the inputs, then each switch's two ends."""
+
+    def __init__(
+        self, vdd: int, vss: int, inputs: Sequence[int], ends: Sequence[tuple[int, int]], *,
+        joined: Callable[[tuple[bool, ...]], Sequence[bool]], lowest: float,
+        ohms: Callable[[float], float],
+    ) -> None:
+        super().__init__(
+            vdd, vss, inputs, [node for pair in ends for node in pair],
+            logic=lambda memory, _x: memory, drive=lambda _m, _x: (), memory=0,
+            lowest=lowest, ohms=ohms,
+        )
+        self._joined = joined
+        self._count = len(ends)
+
+    def closed(self) -> Sequence[bool]:
+        alive, levels, _ = self.state
+        return self._joined(levels) if alive else [False] * self._count
+
+    def stamp(self, a: list[float], b: list[float], v: list[float]) -> None:
+        count, g, s = len(self.nodes), self._g, self._s
+        for k, on in enumerate(self.closed()):
+            if on:
+                i = 2 + len(self._in) + 2 * k
+                a[s[i * count + i]] += g
+                a[s[(i + 1) * count + i + 1]] += g
+                a[s[i * count + i + 1]] -= g
+                a[s[(i + 1) * count + i]] -= g
+
+    def currents(self, v: Volts) -> tuple[float, ...]:
+        out = [0.0] * len(self.nodes)
+        for k, on in enumerate(self.closed()):
+            if on:
+                i = 2 + len(self._in) + 2 * k
+                out[i] = self._g * (v[self.nodes[i]] - v[self.nodes[i + 1]])
+                out[i + 1] = -out[i]
+        return tuple(out)
+
+
+def _signal_switches(part: PartView) -> PartModel | Unmodelled:
+    """4066, four switches with a pin to close each, and 4051, one of eight onto one."""
+    vdd, vss = _node(part, "VDD", "VCC"), _node(part, "VSS", "GND")
+    one_of_eight = "4051" in part.text
+    fast = "74" in part.text[:4]
+    names = ["S0", "S1", "S2", "~E"] if one_of_eight else [f"CTL{x}" for x in "ABCD"]
+    controls = [_pin(part, name) for name in names]
+    pairs = (
+        [("COM", f"A{k}") for k in range(8)] if one_of_eight
+        else [(f"{x}1", f"{x}2") for x in "ABCD"]
+    )
+    ends = [(_node(part, x), _node(part, y)) for x, y in pairs]
+    found = [(x, y) for x, y in ends if x is not None and y is not None]
+    if vdd is None or vss is None or None in controls or len(found) != len(pairs):
+        return Unmodelled("pins-unnamed")
+
+    def chosen(levels: tuple[bool, ...]) -> Sequence[bool]:
+        if not one_of_eight:
+            return levels
+        s0, s1, s2, off = levels
+        return [not off and k == s0 + 2 * s1 + 4 * s2 for k in range(8)]
+
+    pins = [p for p in controls if p is not None]
+    switches = _SignalSwitches(
+        vdd, vss, [part.nodes[p] for p in pins], found, joined=chosen,
+        lowest=2.0 if fast else 3.0,
+        # On-resistance falls as the supply rises: some 470 ohms at 5 V for the 4000 series
+        # and 125 at 15; the 74HC ones are nearer 70 at 5 V.
+        ohms=(lambda volts: 350.0 / max(volts, 2.0)) if fast
+        else (lambda volts: 470.0 * (5.0 / max(volts, 3.0)) ** 1.2),
+    )
+    most = 11.0 if fast else 18.0
+    # The voltage a 4051's switches may pass goes down to its VEE, which is ground or below.
+    under = _node(part, "VEE") if one_of_eight else None
+
+    def read(v: Volts) -> Reading:
+        on = any(switches.closed())
+        state = "unpowered" if not switches.state[0] else "closed" if on else "open"
+        return Reading(v[vdd] - v[vss], None, state)
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        low = v[vss] if under is None else min(v[vss], v[under])
+        yield from _supply_alarms(v[vdd] - low, switches.state[0], most)
+
+    return PartModel("analog-switch", [switches], read, max_watts=0.5, alarms=alarms,
+                     inputs=[(p, part.nodes[p]) for p in pins])
+
+
+# ---------------------------------------------------------------------------
 # Which model
 # ---------------------------------------------------------------------------
 
@@ -1672,6 +2018,9 @@ _BY_VALUE: tuple[tuple[str, _Maker], ...] = (
     (r"TL431", _tl431),
     (r"ULN2[08]0[34]", _darlington_array),
     (r"(PC|EL|LTV|TLP)?(817|521)(?!\d)|4N(25|26|27|28|35|36|37)", _optocoupler),
+    (r"L293|SN754410", _half_bridges),
+    (r"LM386", _audio_amplifier),
+    (r"(CD|HEF|HCF|MC1|(SN)?74HCT?)?40(51|66)(?!\d)", _signal_switches),
 )
 
 

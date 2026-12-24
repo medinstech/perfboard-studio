@@ -771,3 +771,124 @@ def test_no_archetype_is_forgotten() -> None:
 
     seen = {LOOKUP(p.footprint_id).body.archetype for p in CATALOG if LOOKUP(p.footprint_id)}  # type: ignore[union-attr]
     assert seen <= set(get_args(BodyArchetype))
+
+
+# -- motors, drivers, an amplifier, signal switches ------------------------
+
+
+def amps_of(simulation: Simulation, ref: str) -> float:
+    reading = simulation.reading(ref)
+    assert reading is not None and reading.amps is not None
+    return reading.amps
+
+
+def state_of(simulation: Simulation, ref: str) -> str:
+    reading = simulation.reading(ref)
+    assert reading is not None
+    return reading.state
+
+
+def test_a_motor_draws_its_stall_current_first_and_its_free_current_later() -> None:
+    doc = circuit([stock("J1", "power-header-2", "3V"), stock("M1", "dc-motor-130")],
+                  P3V="J1.1 M1.1", GND="J1.2 M1.2")
+    simulation = Simulation(doc, LOOKUP, window=1.0)
+    assert simulation.advance(0.004)
+    # The data it is made from: 2.1 A stalled and 150 mA free, at 3 V.
+    assert amps_of(simulation, "M1") == pytest.approx(2.0, abs=0.15)
+    assert simulation.advance(1.0)
+    assert amps_of(simulation, "M1") == pytest.approx(0.15, abs=0.01)
+    assert state_of(simulation, "M1") == "turning"
+    simulation.set_control("M1", 1.0)
+    assert simulation.advance(2.0)
+    assert amps_of(simulation, "M1") == pytest.approx(2.0, abs=0.15)
+    assert state_of(simulation, "M1") == "still"
+
+
+def bridge(one: str, two: str, enable: str = "J1.1") -> PerfDocument:
+    """A motor between two outputs of an L293D, whose inputs go to 5 V or to ground."""
+    ties = {"high": "", "low": ""}
+    ties[one] += " U1.2"
+    ties[two] += " U1.7"
+    return circuit(
+        [stock("J1", "power-header-2", "5V"), stock("U1", "l293d"), part("R1", "20", R),
+         stock("J2", "power-header-2", "12V")],
+        P5V=f"J1.1 U1.16 {'U1.1' if enable == 'J1.1' else ''}{ties['high']}",
+        P12V="J2.1 U1.8", A="U1.3 R1.1", B="U1.6 R1.2",
+        GND=f"J1.2 J2.2 U1.4 U1.5 U1.12 U1.13{ties['low']} {'' if enable == 'J1.1' else 'U1.1'}",
+    )
+
+
+def test_a_half_bridge_turns_the_current_round_and_keeps_its_volts() -> None:
+    forward, back = run(bridge("high", "low")), run(bridge("low", "high"))
+    one = volts(forward, "A") - volts(forward, "B")
+    # About 2.6 V of the 12 stay in the chip at 0.6 A by its datasheet, somewhat less at 0.47.
+    assert one == pytest.approx(9.5, abs=0.3)
+    assert volts(back, "A") - volts(back, "B") == pytest.approx(-one, abs=1e-6)
+    off = run(bridge("high", "low", enable="GND"))
+    assert abs(volts(off, "A") - volts(off, "B")) < 0.01
+    assert state_of(off, "U1") == "off"
+
+
+@pytest.mark.parametrize(("pulse_ms", "degrees"), [(0.544, 0), (1.472, 90), (2.4, 180)])
+def test_a_servo_stands_where_its_pulse_says(pulse_ms: float, degrees: float) -> None:
+    doc = circuit([stock("J1", "power-header-2", "5V"), stock("M1", "servo-header"),
+                   part("J2", "SIG", "hdr-1x2")],
+                  P5V="J1.1 M1.2", S="J2.1 M1.1", GND="J1.2 J2.2 M1.3")
+    simulation = Simulation(doc, LOOKUP, window=1.0)
+    source = simulation._drive_sources["J2.1"]
+    simulation.set_drive("J2.1", Drive("high", 5.0))
+    source.set_wave(lambda t: 5.0 if t % 0.02 < pulse_ms / 1000 else 0.0)
+    simulation._solver.breaks.append(
+        lambda t: min(x for k in (0, 1) for x in (
+            (t // 0.02 + k) * 0.02, (t // 0.02 + k) * 0.02 + pulse_ms / 1000) if x > t + 1e-9))
+    assert simulation.advance(0.8)
+    reading = simulation.reading("M1")
+    assert reading.turned == pytest.approx(degrees, abs=2.0)
+    assert reading.state == "still"
+    assert reading.amps == pytest.approx(0.01, abs=0.005)
+
+
+@pytest.mark.parametrize(("joined", "gain"), [(False, 20.0), (True, 200.0)])
+def test_an_audio_amplifier_has_its_datasheets_two_gains(joined: bool, gain: float) -> None:
+    parts = [stock("J1", "power-header-2", "9V"), stock("U1", "lm386"),
+             part("J2", "SIG", "hdr-1x2"), part("R1", "1k", R), part("R2", "1", R)]
+    nets = {"P9V": "J1.1 U1.6", "GND": "J1.2 J2.2 U1.2 U1.4 R2.2", "IN": "J2.1 R1.1",
+            "DIV": "R1.2 R2.1 U1.3", "OUT": "U1.5"}
+    if joined:
+        parts.append(part("C1", "100uF", CAN))
+        nets |= {"G1": "U1.1 C1.1", "G8": "U1.8 C1.2"}
+    simulation = Simulation(circuit(parts, **nets), LOOKUP, window=0.05)
+    # 5 V through 1000:1 is 5 mV at the input.
+    simulation.set_drive("J2.1", Drive("sine", 5.0, 1000.0))
+    assert simulation.advance(0.3 if joined else 0.05)
+    out = simulation.node_named("OUT").index
+    seen = [v[out] for _, v in simulation.trace]
+    assert sum(seen) / len(seen) == pytest.approx(4.5, abs=0.1)
+    assert (max(seen) - min(seen)) / 2 == pytest.approx(0.005 * gain, rel=0.06)
+
+
+def test_a_4066_joins_what_its_control_says() -> None:
+    for tied, expected in (("P5V", 5 * 1000 / 1470), ("GND", 0.0)):
+        nets = {"P5V": "J1.1 U1.14 U1.1", "GND": "J1.2 U1.7 U1.5 U1.6 U1.12 R1.2",
+                "OUT": "U1.2 R1.1"}
+        nets[tied] += " U1.13"
+        simulation = run(circuit(
+            [stock("J1", "power-header-2", "5V"), stock("U1", "cd4066"), part("R1", "1k", R)],
+            **nets))
+        assert volts(simulation, "OUT") == pytest.approx(expected, abs=0.05)
+        assert state_of(simulation, "U1") == ("closed" if tied == "P5V" else "open")
+
+
+@pytest.mark.parametrize("address", [0, 3, 6])
+def test_a_4051_picks_the_one_its_address_names(address: int) -> None:
+    pins = {name: n for n, name in BY_ID["74hc4051"].pin_names}
+    high, low = [f"U1.{pins['VCC']}"], [f"U1.{pins[n]}" for n in ("GND", "VEE", "~E")]
+    for k in range(3):
+        (high if address >> k & 1 else low).append(f"U1.{pins[f'S{k}']}")
+    high.append(f"U1.{pins[f'A{address}']}")
+    low.append(f"U1.{pins[f'A{(address + 1) % 8}']}")
+    simulation = run(circuit(
+        [stock("J1", "power-header-2", "5V"), stock("U1", "74hc4051"), part("R1", "10k", R)],
+        P5V=" ".join(["J1.1", *high]), GND=" ".join(["J1.2", "R1.2", *low]),
+        OUT=f"U1.{pins['COM']} R1.1"))
+    assert volts(simulation, "OUT") == pytest.approx(5.0, abs=0.06)

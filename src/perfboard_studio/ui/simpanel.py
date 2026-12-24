@@ -124,6 +124,8 @@ def messages() -> dict[str, str]:
         "crystal": t("a crystal only matters to the chip it clocks"),
         "module": t("it runs a program or a protocol, so set its pins by hand"),
         "no-program": t("load the program it runs, or set its pins by hand"),
+        "motor": t("taken as a Mabuchi FA-130, a 3 V motor that takes 2.1 A held still"),
+        "servo": t("taken as a small 9 g servo, 0 to 180 degrees for pulses of 0.54 to 2.4 ms"),
         "chip-own-clock": t("no crystal on its clock pins, so it runs on its own 8 MHz"),
         "plugged-in": t("what plugs in here is not simulated, so set its pins by hand"),
         "not-on-board": t("it is not on the board yet"),
@@ -249,6 +251,8 @@ def states() -> dict[str, str]:
         "running": t("running its program"),
         "in-reset": t("held in reset"),
         "stopped": t("program stopped"),
+        "turning": t("turning"),
+        "still": t("standing still"),
     }
 
 
@@ -1137,7 +1141,10 @@ class SimulationWindow(QDialog):
             reading = simulation.reading(ref)
             if reading is None:
                 continue
-            _put(self.part_table, row, 2, self._states.get(reading.state, ""))
+            state = self._states.get(reading.state, "")
+            if reading.turned is not None:
+                state += f" · {reading.turned:.0f}°"
+            _put(self.part_table, row, 2, state)
             _put(self.part_table, row, 3,
                  "" if reading.volts is None else amount(reading.volts, "V"))
             _put(self.part_table, row, 4,
@@ -1643,6 +1650,7 @@ class SimulationWindow(QDialog):
                     "pot": t("How far the knob is turned."),
                     "light": t("How bright it is."),
                     "temperature": t("How warm it is."),
+                    "load": t("How hard its shaft is held back."),
                 }[control.kind]
             )
             self._control_widgets[ref] = slider

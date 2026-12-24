@@ -7871,6 +7871,11 @@ TURKISH: Mapping[str, str] = {
     "Programs": "Programlar",
     "Arduino IDE 2 was not found on this computer, so a sketch cannot be compiled here. In the IDE that has it choose Sketch ▸ Export Compiled Binary, and load the .hex it makes.": "Bu bilgisayarda Arduino IDE 2 bulunamadı, taslak burada derlenemiyor. IDE'nin kurulu olduğu yerde Sketch ▸ Export Compiled Binary komutunu seçin ve oluşan .hex dosyasını yükleyin.",
     "{name} did not compile: the Compiler tab says why.": "{name} derlenemedi: nedeni Derleyici sekmesinde.",
+    "taken as a Mabuchi FA-130, a 3 V motor that takes 2.1 A held still": "Mabuchi FA-130 sayıldı: 3 V'luk, mili tutulunca 2,1 A çeken bir motor",
+    "taken as a small 9 g servo, 0 to 180 degrees for pulses of 0.54 to 2.4 ms": "9 gramlık küçük bir servo sayıldı: 0,54–2,4 ms darbeler için 0–180 derece",
+    "turning": "dönüyor",
+    "standing still": "duruyor",
+    "How hard its shaft is held back.": "Milinin ne kadar zorlandığı.",
 }
 
 CATALOGUES: Mapping[str, Mapping[str, str]] = {"tr": TURKISH, "zh": CHINESE}

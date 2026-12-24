@@ -3587,6 +3587,11 @@ CHINESE: Mapping[str, str] = {
     "Programs": "程序",
     "Arduino IDE 2 was not found on this computer, so a sketch cannot be compiled here. In the IDE that has it choose Sketch ▸ Export Compiled Binary, and load the .hex it makes.": "本机未找到 Arduino IDE 2，因此无法在此编译草图。请在装有 IDE 的电脑上选择Sketch ▸ Export Compiled Binary，然后加载生成的 .hex。",
     "{name} did not compile: the Compiler tab says why.": "{name} 编译失败：原因见“编译器”选项卡。",
+    "taken as a Mabuchi FA-130, a 3 V motor that takes 2.1 A held still": "按 Mabuchi FA-130 处理：3 V 电机，堵转时电流 2.1 A",
+    "taken as a small 9 g servo, 0 to 180 degrees for pulses of 0.54 to 2.4 ms": "按 9 克小型舵机处理：0.54 至 2.4 ms 脉冲对应 0 至 180 度",
+    "turning": "转动中",
+    "standing still": "静止",
+    "How hard its shaft is held back.": "轴受到的阻力大小。",
 }
 
 __all__ = ['CHINESE']
