@@ -84,7 +84,7 @@ def _multivibrator() -> Bench:
         Capacitor(3, 4, 100e-9), Capacitor(4, 0, 20e-12), Capacitor(5, 0, 20e-12),
         Capacitor(2, 0, 20e-12), Capacitor(3, 0, 20e-12),
         Bjt(2, 4, 0, sign=1, beta=200), Bjt(3, 5, 0, sign=1, beta=200),
-    ), 0.06, (2, 3), 1e-5, oscillates=True)
+    ), 0.06, (2, 3), 1e-5, oscillates=True, within=0.0002)
 
 
 def _flyback() -> Bench:
@@ -173,6 +173,21 @@ def run(bench: Bench) -> list[tuple[float, tuple[float, ...]]]:
     return trace
 
 
+def _rest(points: Sequence[tuple[float, float]]) -> float:
+    """The level an oscillator rests at, over one side of its swing: the median over TIME.
+
+    Its lowest sample was compared before, and that is one step of a few picoseconds in the
+    middle of a turn: which one it lands on is the last bit of a rounding, so it came out as
+    5 mV on one machine and 2 mV on another."""
+    held = sorted(points)
+    half, passed = sum(lasted for _, lasted in held) / 2, 0.0
+    for volts, lasted in held:
+        passed += lasted
+        if passed >= half:
+            return volts
+    raise ValueError("it never went there")
+
+
 def measured(bench: Bench, trace: Trace) -> dict[str, list[float]]:
     """What is compared: a run of samples to a node, or an oscillator's period and swing."""
     found: dict[str, list[float]] = {}
@@ -180,8 +195,10 @@ def measured(bench: Bench, trace: Trace) -> dict[str, list[float]]:
         points = [(t, v[k]) for t, v in trace]
         if bench.oscillates:
             late = [(t, v) for t, v in points if t > bench.seconds / 2]
-            low, high = min(v for _, v in late), max(v for _, v in late)
-            middle = (low + high) / 2
+            middle = (min(v for _, v in late) + max(v for _, v in late)) / 2
+            held = [(v0, t1 - t0) for (t0, v0), (t1, _) in pairwise(late)]
+            low = _rest([(v, lasted) for v, lasted in held if v < middle])
+            high = _rest([(v, lasted) for v, lasted in held if v >= middle])
             ups = [t0 + (middle - v0) / (v1 - v0) * (t1 - t0)
                    for (t0, v0), (t1, v1) in pairwise(late)
                    if v0 < middle <= v1]
