@@ -4350,7 +4350,8 @@ def test_a_step_looks_the_same_whichever_face_was_drawn_before_it(monkeypatch) -
     Compared as the frames were drawn, and by how much of the frame moved. The JPEGs they are
     saved as turn one level into anything from 4 to 24, so a bound on those asked for the same
     frame to the bit, which the macOS runner's software renderer does not give. Lighting
-    worked out again is a level or two EVERYWHERE: 17% of the values, drawn the old way."""
+    worked out again is a level or two EVERYWHERE: 17% of the values, drawn the old way. The
+    bound is between that and the most the same frame has been seen to move, 1.1% on macOS."""
     import numpy as np
     import vtkmodules.all as vtk
 
@@ -4403,7 +4404,7 @@ def test_a_step_looks_the_same_whichever_face_was_drawn_before_it(monkeypatch) -
     assert drawn.shape == alone.shape and alone.max() > alone.min()
     apart = np.abs(drawn - alone)
     moved = float((apart > 0).mean())
-    assert moved < 0.01, (
+    assert moved < 0.05, (
         f"step {index} differs from itself drawn alone in {moved:.2%} of its values, "
         f"by up to {apart.max()} levels"
     )
