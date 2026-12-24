@@ -87,6 +87,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QBoxLayout,
     QCheckBox,
     QComboBox,
     QDialog,
@@ -3109,11 +3110,12 @@ class _KeyWatcher(QObject):
 
 class _ColumnShare(QObject):
     """Keeps a tree's first column to ``most`` px and to less than half of a narrow tree, so
-    the second is not pushed out of it."""
+    the second is not pushed out of it, but to no less than ``least``: a name is read first."""
 
-    def __init__(self, tree: QTreeWidget, most: int) -> None:
+    def __init__(self, tree: QTreeWidget, least: int, most: int) -> None:
         super().__init__(tree)
         self._tree = tree
+        self._least = least
         self._most = most
         self._width = 0
         tree.viewport().installEventFilter(self)
@@ -3122,8 +3124,41 @@ class _ColumnShare(QObject):
         if event.type() == QEvent.Type.Resize:
             now = self._tree.columnWidth(0)
             if self._width in (0, now):  # not a width somebody dragged it to
-                self._width = min(self._most, self._tree.viewport().width() * 45 // 100)
+                share = self._tree.viewport().width() * 45 // 100
+                self._width = max(self._least, min(self._most, share))
                 self._tree.setColumnWidth(0, self._width)
+        return False
+
+
+class _BesideOrBelow(QObject):
+    """The problems list's explanation: beside the list, and in a drawer under ``NARROW`` px
+    put away, with a finding's fix buttons below the list.
+
+    In a narrow window the pane left the list 150 px, where neither column could be read. A
+    row's tooltip says all that the pane does, and the list has the whole width."""
+
+    NARROW = 560
+
+    def __init__(
+        self, panel: QWidget, row: QBoxLayout, side: QWidget, explanation: QWidget
+    ) -> None:
+        super().__init__(panel)
+        self._panel = panel
+        self._row = row
+        self._side = side
+        self._explanation = explanation
+        panel.installEventFilter(self)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() == QEvent.Type.Resize:
+            narrow = self._panel.width() < self.NARROW
+            if narrow != self._explanation.isHidden():
+                self._explanation.setHidden(narrow)
+                self._row.setDirection(
+                    QBoxLayout.Direction.TopToBottom if narrow
+                    else QBoxLayout.Direction.LeftToRight
+                )
+                self._row.setStretchFactor(self._side, 0 if narrow else 2)
         return False
 
 
@@ -11100,7 +11135,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
         self.drc_tree = QTreeWidget()
         self.drc_tree.setHeaderLabels([t("Problem"), t("Details")])
-        _ColumnShare(self.drc_tree, 260)
+        _ColumnShare(self.drc_tree, 140, 260)
         self.drc_tree.itemClicked.connect(self._on_drc_item_clicked)
         # The finding picked, or the row under the pointer, brings a bench check's rings up
         # over the parts (``BoardScene.set_focused_holes``); off the rows, back to the pick.
@@ -11147,6 +11182,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         row.setSpacing(theme.SPACE["sm"])
         row.addWidget(self.drc_tree, 3)
         row.addWidget(detail_col, 2)
+        _BesideOrBelow(panel, row, detail_col, detail)
         layout.addLayout(row)
         self._say_finding(None)
 

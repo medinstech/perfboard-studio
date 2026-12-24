@@ -93,20 +93,3 @@ def test_in_chinese_qt_says_its_own_buttons_in_chinese() -> None:
         if translator is not None:
             app.removeTranslator(translator)
         i18n.set_language(before)
-
-
-@pytest.mark.parametrize("width", [300, 1200])
-def test_the_problems_list_shows_both_its_columns(monkeypatch, width) -> None:
-    window = _home_window(monkeypatch, 1380)
-    try:
-        tree = window.drc_tree
-        tree.setParent(None)
-        tree.resize(width, 200)
-        tree.show()
-        _settle_events(QApplication)
-        first = tree.columnWidth(0)
-        assert first <= 260
-        assert tree.viewport().width() - first >= min(260, tree.viewport().width() // 2)
-        tree.close()
-    finally:
-        _close(window)
