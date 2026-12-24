@@ -36,7 +36,6 @@ import csv
 import io
 import json
 import math
-import re
 from collections.abc import Mapping
 from dataclasses import fields, is_dataclass
 from html import escape
@@ -69,6 +68,7 @@ from .guide import (
 from .harness import HarnessEnd
 from .model import Board, HoleCoord
 from .phrasebook import Phrasebook, phrasebook
+from .resistorcode import parse_resistance, resistance_bands
 from .version import __version__
 
 # ---------------------------------------------------------------------------
@@ -891,51 +891,15 @@ def _html_step_image(step: GuideStep, images: Mapping[str, bytes]) -> str:
     )
 
 
-#: Pure stdlib resistor colour-band preview for axial parts in the HTML guide
-#: (no ui imports allowed in this module).
-_RES_BAND_COLOURS: tuple[str, ...] = (
-    "#141519", "#6b4423", "#c62f2a", "#e2701f", "#efc430",
-    "#3c8f45", "#2062c4", "#7a3fa3", "#8f959d", "#f2f4f8",
-)
-_RES_GOLD = "#c9a227"
-_RES_SILVER = "#c6cad1"
-_RES_RE = re.compile(r"^(\d+)(?:[.,](\d+))?\s*([RKMG])?\s*(\d*)$", re.IGNORECASE)
-_RES_DECADE: dict[str, float] = {"R": 1.0, "K": 1e3, "M": 1e6, "G": 1e9}
-
-
 def _resistor_svg(step: PartStep) -> str:
-    """Compact inline SVG showing the four colour bands of an axial resistor."""
+    """Compact inline SVG showing the colour bands of an axial resistor."""
     if step.archetype not in ("axial-cylinder", "axial-upright") or step.polarity:
         return ""
-    text = step.value.strip().rstrip("ΩΩ")
-    for suffix in ("ohms", "ohm"):
-        if text.lower().endswith(suffix):
-            text = text[: -len(suffix)].strip()
-    match = _RES_RE.match(text)
-    if match is None:
+    ohms = parse_resistance(step.value)
+    bands = None if ohms is None else resistance_bands(ohms)
+    if bands is None:
         return ""
-    whole, decimal, unit, trailing = match.groups()
-    if (decimal and trailing) or (trailing and not unit):
-        return ""
-    ohms = float(f"{whole}.{decimal or trailing or '0'}") * (_RES_DECADE[unit.upper()] if unit else 1.0)
-    if ohms <= 0 or not math.isfinite(ohms):
-        return ""
-    exp = math.floor(math.log10(ohms)) - 1
-    mant = round(ohms / (10.0**exp))
-    if mant >= 100:
-        mant //= 10
-        exp += 1
-    if exp == -1:
-        mult = _RES_GOLD
-    elif exp == -2:
-        mult = _RES_SILVER
-    elif 0 <= exp < len(_RES_BAND_COLOURS):
-        mult = _RES_BAND_COLOURS[exp]
-    else:
-        return ""
-    tens, units = divmod(mant, 10)
-    bands = (_RES_BAND_COLOURS[tens], _RES_BAND_COLOURS[units], mult, _RES_GOLD)
-    xs = (34, 46, 58, 76)
+    xs = (34, 46, 58, 76) if len(bands) == 4 else (31, 41, 51, 61, 76)
     rects = "".join(
         f'<rect x="{x}" y="3" width="6" height="14" fill="{c}"/>'
         for x, c in zip(xs, bands, strict=True)

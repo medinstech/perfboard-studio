@@ -315,3 +315,21 @@ def test_large_board_caching_and_adaptive_3d_delay(monkeypatch) -> None:
     assert window._3d_refresh_delay_ms() >= 360
     window.flush_pending_checks()
     window.close()
+
+
+def test_every_quick_preset_makes_the_part_its_button_names() -> None:
+    """The LED row offered 8 mm, which the footprint generator does not make: its button
+    answered "Those measurements do not make a part"."""
+    from perfboard_studio.ui.custompart import FAMILY_PRESETS
+    from perfboard_studio.ui.main import CustomPartDialog
+
+    dialog = CustomPartDialog()
+    pressed = 0
+    for index in range(dialog.family.count()):
+        dialog.family.setCurrentIndex(index)
+        for button in list(dialog._preset_buttons):
+            button.click()
+            pressed += 1
+            assert dialog.identifier.text(), f"{dialog.family.currentText()}: {button.text()}"
+    assert pressed == sum(len(presets) for presets in FAMILY_PRESETS.values())
+    dialog.deleteLater()

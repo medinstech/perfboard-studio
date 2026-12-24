@@ -71,14 +71,14 @@ FAMILY_PRESETS: dict[str, tuple[tuple[str, dict[str, float]], ...]] = {
         ("4P", {"ways": 4}),
     ),
     "flying": (
-        ("3-wire", {"wires": 3, "step": 1, "length": 0}),
-        ("4-wire", {"wires": 4, "step": 1, "length": 0}),
-        ("6-wire", {"wires": 6, "step": 1, "length": 150}),
+        ("3P", {"wires": 3, "step": 1, "length": 0}),
+        ("4P", {"wires": 4, "step": 1, "length": 0}),
+        ("6P", {"wires": 6, "step": 1, "length": 150}),
     ),
     "axial": (
-        ("4-hole", {"span": 4, "length": 6.5, "diameter": 2.5, "polarized": 0, "mount": 0}),
-        ("6-hole", {"span": 6, "length": 9.5, "diameter": 3.5, "polarized": 0, "mount": 0}),
-        ("8-hole", {"span": 8, "length": 12.0, "diameter": 5.0, "polarized": 1, "mount": 0}),
+        ("10.16 mm", {"span": 4, "length": 6.5, "diameter": 2.5, "polarized": 0, "mount": 0}),
+        ("15.24 mm", {"span": 6, "length": 9.5, "diameter": 3.5, "polarized": 0, "mount": 0}),
+        ("20.32 mm", {"span": 8, "length": 12.0, "diameter": 5.0, "polarized": 1, "mount": 0}),
     ),
     "elec": (
         ("5 mm", {"pitch": 1, "diameter": 5.0, "height": 11.0}),
@@ -99,7 +99,6 @@ FAMILY_PRESETS: dict[str, tuple[tuple[str, dict[str, float]], ...]] = {
     "led": (
         ("3 mm", {"diameter": 3}),
         ("5 mm", {"diameter": 5}),
-        ("8 mm", {"diameter": 8}),
         ("10 mm", {"diameter": 10}),
     ),
 }

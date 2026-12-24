@@ -20,6 +20,7 @@ import pytest
 from perfboard_studio.footprints import body_extent, get_footprint, standard_footprints
 from perfboard_studio.model import BodyArchetype
 from perfboard_studio.ui.bodies import (
+    BAND_COLOUR_NAMES,
     BODY_STYLES,
     leads_for,
     parse_resistance,
@@ -412,6 +413,33 @@ def test_the_bands_match_the_real_colour_code(ohms: float, expected: tuple[str, 
     assert tuple(names[c] for c in bands[:3]) == expected
     assert names[bands[3]] == "gold"  # The E24 tolerance band, and the one that says which
     #                                   end to start reading from.
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("4.75k", ("yellow", "violet", "green", "brown", "brown")),
+        ("499", ("yellow", "white", "white", "black", "brown")),
+        ("1M02", ("brown", "black", "red", "yellow", "brown")),
+        ("49R9", ("yellow", "white", "white", "gold", "brown")),
+        ("240", ("red", "yellow", "brown", "gold")),
+    ],
+)
+def test_a_value_of_three_digits_is_printed_with_all_three(
+    value: str, expected: tuple[str, ...]
+) -> None:
+    """Rounded to two, 4.75k was drawn as the 4.8k and 499 as a 500: the wrong part, on the
+    picture somebody picks it out of the drawer by."""
+    ohms = parse_resistance(value)
+    assert ohms is not None
+    bands = resistance_bands(ohms)
+    assert bands is not None
+    assert tuple(BAND_COLOUR_NAMES[colour].lower() for colour in bands) == expected
+
+
+@pytest.mark.parametrize("ohms", [4753.0, 1.002e6, 0.0, float("inf"), 1e13])
+def test_a_value_the_code_cannot_print_gets_no_bands(ohms: float) -> None:
+    assert resistance_bands(ohms) is None
 
 
 def test_a_resistor_is_banded_and_a_diode_is_not() -> None:
