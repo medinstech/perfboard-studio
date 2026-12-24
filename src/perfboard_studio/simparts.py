@@ -40,6 +40,7 @@ from .simsolver import (
     Inductor,
     Mosfet,
     Resistor,
+    Winding,
 )
 
 # ---------------------------------------------------------------------------
@@ -364,7 +365,10 @@ _DIODES: tuple[tuple[str, tuple[float, float, float]], ...] = (
     (r"1N540[0-8]", (1e-8, 1.6, 3.0)),
     (r"1N58(17|18|19)", (1e-6, 1.05, 1.0)),
     (r"1N58(20|21|22)", (3e-6, 1.05, 3.0)),
-    (r"BAT(41|42|43|46|48|85|86)", (1e-7, 1.05, 0.2)),
+    (r"BAT41", (1e-7, 1.05, 0.1)),
+    (r"BAT46", (1e-7, 1.05, 0.15)),
+    (r"BAT48", (1e-7, 1.05, 0.35)),
+    (r"BAT(42|43|85|86)", (1e-7, 1.05, 0.2)),
 )
 
 #: The 1N47xx one-watt zeners, from 1N4728.
@@ -520,8 +524,8 @@ _BJTS: tuple[tuple[str, tuple[int, float, bool, float, float, float, str]], ...]
     (r"P2N2222A?", (1, 200, False, 0.6, 40, 0.625, "CBE")),
     (r"(PN|2N|MPS)2222A", (1, 200, False, 0.6, 40, 0.625, "EBC")),
     (r"(PN|2N|MPS)2222", (1, 200, False, 0.6, 30, 0.625, "EBC")),
-    (r"(PN|2N)2907A", (-1, 200, False, 0.6, 60, 0.4, "EBC")),
-    (r"(PN|2N)2907", (-1, 200, False, 0.6, 40, 0.4, "EBC")),
+    (r"(PN|2N)2907A", (-1, 200, False, 0.6, 60, 0.625, "EBC")),
+    (r"(PN|2N)2907", (-1, 200, False, 0.6, 40, 0.625, "EBC")),
     (r"(2N|MPS)3904", (1, 200, False, 0.2, 40, 0.625, "EBC")),
     (r"(2N|MPS)3906", (-1, 200, False, 0.2, 40, 0.625, "EBC")),
     (r"2N5088", (1, 400, False, 0.05, 30, 0.625, "EBC")),
@@ -612,31 +616,42 @@ def _bjt(part: PartView) -> PartModel | Unmodelled:
 
 
 #: Type -> (1 N / -1 P, threshold, on-resistance and the gate voltage it is given at, current
-#: limit, voltage limit, watts with no heatsink, legs).
+#: limit, voltage limit, watts with no heatsink, legs). The power types with an N are
+#: Infineon's and the ones without it Vishay's: another chip, with other figures.
 _MOSFETS: tuple[tuple[str, tuple[int, float, float, float, float, float, float, str]], ...] = (
     (r"2N7000", (1, 2.1, 1.8, 10, 0.2, 60, 0.4, "SGD")),
     (r"2N7002", (1, 2.1, 1.8, 10, 0.115, 60, 0.2, "GSD")),
     (r"BS170", (1, 2.1, 1.8, 10, 0.5, 60, 0.83, "DGS")),
-    (r"IRLZ44", (1, 1.6, 0.025, 5, 47, 55, 2.0, "GDS")),
-    (r"IRLZ34", (1, 1.6, 0.046, 5, 30, 55, 2.0, "GDS")),
+    (r"IRLZ44N", (1, 1.6, 0.025, 5, 47, 55, 2.0, "GDS")),
+    (r"IRLZ44", (1, 1.6, 0.028, 5, 50, 60, 2.0, "GDS")),
+    (r"IRLZ34N", (1, 1.6, 0.046, 5, 30, 55, 2.0, "GDS")),
+    (r"IRLZ34", (1, 1.6, 0.05, 5, 30, 60, 2.0, "GDS")),
     (r"IRL540N", (1, 1.6, 0.053, 5, 36, 100, 2.0, "GDS")),
     (r"IRL540", (1, 1.6, 0.077, 5, 28, 100, 2.0, "GDS")),
-    (r"IRFZ44", (1, 3.0, 0.0175, 10, 49, 55, 2.0, "GDS")),
-    (r"IRF540", (1, 3.0, 0.044, 10, 33, 100, 2.0, "GDS")),
-    (r"IRF520", (1, 3.0, 0.2, 10, 9.7, 100, 2.0, "GDS")),
-    (r"IRF530", (1, 3.0, 0.09, 10, 17, 100, 2.0, "GDS")),
+    (r"IRFZ44N", (1, 3.0, 0.0175, 10, 49, 55, 2.0, "GDS")),
+    (r"IRFZ44", (1, 3.0, 0.028, 10, 50, 60, 2.0, "GDS")),
+    (r"IRF540N", (1, 3.0, 0.044, 10, 33, 100, 2.0, "GDS")),
+    (r"IRF540", (1, 3.0, 0.077, 10, 28, 100, 2.0, "GDS")),
+    (r"IRF520N", (1, 3.0, 0.2, 10, 9.7, 100, 2.0, "GDS")),
+    (r"IRF520", (1, 3.0, 0.27, 10, 9.2, 100, 2.0, "GDS")),
+    (r"IRF530N", (1, 3.0, 0.09, 10, 17, 100, 2.0, "GDS")),
+    (r"IRF530", (1, 3.0, 0.16, 10, 14, 100, 2.0, "GDS")),
     (r"IRF3205", (1, 3.0, 0.008, 10, 110, 55, 2.0, "GDS")),
-    (r"IRF9540", (-1, 3.0, 0.117, 10, 23, 100, 2.0, "GDS")),
+    (r"IRF9540N", (-1, 3.0, 0.117, 10, 23, 100, 2.0, "GDS")),
+    (r"IRF9540", (-1, 3.0, 0.2, 10, 19, 100, 2.0, "GDS")),
     (r"IRF4905", (-1, 3.0, 0.02, 10, 74, 55, 2.0, "GDS")),
-    (r"IRF9Z34", (-1, 3.0, 0.1, 10, 19, 55, 2.0, "GDS")),
+    (r"IRF9Z34N", (-1, 3.0, 0.1, 10, 19, 55, 2.0, "GDS")),
+    (r"IRF9Z34", (-1, 3.0, 0.14, 10, 18, 60, 2.0, "GDS")),
 )
 
 
 def _gate_limit(text: str) -> float:
     """What the gate stands: 20 V for most, less for the logic-level ones made to turn on at
-    5 V. The International Rectifier "N" types say 16 V, the older ones without it 10 V."""
+    5 V. International Rectifier's say 16 V and Vishay's, which have no N, 10 V."""
+    if re.match(r"IRLML2502", text):
+        return 12.0
     if re.match(r"IRL(Z\d\d|\d+)", text):
-        return 16.0 if re.match(r"IRL(Z\d\d|\d+)N", text) else 10.0
+        return 10.0 if re.match(r"IRL(Z\d\d|[5-9]\d\d)(?![\dN])", text) else 16.0
     return 20.0
 
 
@@ -708,19 +723,27 @@ class _Regulator:
 
 
 def _regulator_type(text: str, package: str) -> _Regulator | None:
+    """The figures are the datasheets'. Where makers differ and the value names none, the
+    input limit is the lowest any of them gives: a 7905 stands 35 V from onsemi and 25 from TI."""
     small = package == "to92"
     if match := re.match(r"(?:[A-Z]{1,3})?78([LM]?)(\d\d)", text):
-        light = match[1] == "L"
-        return _Regulator(int(match[2]), 1.7 if light else 2.0,
+        light, out = match[1] == "L", int(match[2])
+        return _Regulator(out, 1.7 if light else 2.0,
                           0.1 if light else 0.5 if match[1] == "M" else 1.5, 0.004,
-                          "OCI" if light and small else "ICO", 35)
+                          "OCI" if light and small else "ICO",
+                          40 if out == 24 else 30 if light and out < 12 else 35)
     if match := re.match(r"(?:[A-Z]{1,3})?79([LM]?)(\d\d)", text):
-        light = match[1] == "L"
-        return _Regulator(-int(match[2]), 1.7, 0.1 if light else 1.5, 0.003, "CIO", 35)
-    if re.match(r"LM[123]17", text):
-        return _Regulator(1.25, 1.7, 0.1 if text.startswith("LM317L") else 1.5, 5e-5, "COI", 40, True)
-    if re.match(r"LM[123]37", text):
-        return _Regulator(-1.25, 1.7, 1.5, 5e-5, "CIO", 40, True)
+        light, out = match[1] == "L", int(match[2])
+        most = 30 if light else 25 if re.match(r"(LM)?79\d", text) else 35
+        return _Regulator(-out, 1.7, 0.1 if light else 0.5 if match[1] == "M" else 1.5, 0.003,
+                          "CIO", most if out < 12 else 35)
+    if match := re.match(r"LM[123]([13])7([LM]?)", text):
+        amps = {"L": 0.1, "M": 0.5}.get(match[2], 1.5)
+        if match[1] == "1":
+            return _Regulator(1.25, 1.7, amps, 5e-5, "COI", 40, True)
+        # The small one in a TO-92 has its legs as the LM317 does.
+        return _Regulator(-1.25, 1.7, amps, 5e-5, "COI" if match[2] == "L" and small else "CIO",
+                          40, True)
     if match := re.match(r"(?:LD|AMS|LM|NCP|AZ|TLV)?1117(?:V|T|S)?(33|50|18|25|3\.3|5\.0|1\.8|2\.5)", text):
         volts = float(match[1]) if "." in match[1] else int(match[1]) / 10
         return _Regulator(volts, 1.1, 0.8, 0.005, "COI", 15)
@@ -728,7 +751,10 @@ def _regulator_type(text: str, package: str) -> _Regulator | None:
         return _Regulator(3.3, 0.18, 0.25, 2e-6, "CIO", 6)
     if match := re.match(r"HT75(33|50)", text):
         return _Regulator(int(match[1]) / 10, 0.2, 0.1, 3e-6, "CIO", 24)
-    if match := re.match(r"(?:MCP1702|HT73)(33|50)", text):
+    if match := re.match(r"MCP1702(33|50)", text):
+        volts = int(match[1]) / 10
+        return _Regulator(volts, 0.33 if volts == 5 else 0.525, 0.25, 2e-6, "CIO", 13.2)
+    if match := re.match(r"HT73(33|50)", text):
         return _Regulator(int(match[1]) / 10, 0.2, 0.25, 4e-6, "CIO", 12)
     return None
 
@@ -1225,11 +1251,15 @@ def _digital(part: PartView) -> PartModel | Unmodelled:
 #: Type -> (bandwidth, slew V/s, how far short of its top and bottom rail the output stops,
 #: output current limit, supply limit).
 _OPAMPS: tuple[tuple[str, tuple[float, float, float, float, float, float]], ...] = (
+    (r"LM(358|324|2904|2902)B", (1e6, 5e5, 1.4, 0.02, 0.03, 40)),
+    (r"LM290[24](?!V)", (1e6, 5e5, 1.4, 0.02, 0.03, 26)),
     (r"LM(358|324|2904|2902|158|258|224|124)", (1e6, 5e5, 1.4, 0.02, 0.03, 32)),
-    (r"TL0[678][124]", (3e6, 1.3e7, 1.5, 1.5, 0.03, 36)),
-    (r"(NE|SA|LM)?5532", (1e7, 9e6, 1.5, 1.5, 0.038, 44)),
+    (r"TL06[124]", (1e6, 3.5e6, 1.5, 1.5, 0.02, 36)),
+    (r"TL0[78][124]", (3e6, 1.3e7, 1.5, 1.5, 0.03, 36)),
+    (r"(NE|SA|LM)?5532", (1e7, 9e6, 1.5, 1.5, 0.038, 36)),
     (r"(LM|UA|µA|MC1)?741", (1e6, 5e5, 1.5, 1.5, 0.025, 36)),
-    (r"LM833|RC4558|JRC4558|NJM4558", (7e6, 5e6, 1.5, 1.5, 0.03, 36)),
+    (r"LM833", (9e6, 7e6, 1.5, 1.5, 0.03, 36)),
+    (r"(RC|JRC|NJM|MC)?4558", (4e6, 2.2e6, 1.5, 1.5, 0.03, 36)),
     (r"MCP60(01|02|04)", (1e6, 6e5, 0.03, 0.03, 0.02, 6)),
     (r"MCP62(01|02|04)", (2e6, 1.1e6, 0.03, 0.03, 0.02, 6)),
     (r"LM(393|339|2903|2901|193|293|139|239)", (0, 0, 0, 0, 0.016, 36)),
@@ -1684,23 +1714,23 @@ _MOTOR_FARADS = 0.05
 
 def _motor(part: PartView) -> PartModel | Unmodelled:
     """A brushed motor. The voltage it makes as it turns is its speed, so the rotor is a
-    capacitor charged through the winding and what brakes it a resistor across that."""
+    capacitor the winding charges and what brakes it a resistor across that."""
     if len(part.pins) != 2:
         return Unmodelled("pins-unnamed")
     a, b = (part.nodes[p] for p in part.pins)
     speed = part.inner()
-    winding = Inductor(a, speed, 3e-4, _MOTOR_OHMS)
-    drag = Resistor(speed, b, _MOTOR_DRAG)
+    winding = Winding(a, b, speed, 3e-4, _MOTOR_OHMS)
+    drag = Resistor(speed, 0, _MOTOR_DRAG)
 
     def brake(value: float) -> None:
         drag.set_ohms(_MOTOR_DRAG * (1.0 - value) ** 2 + 0.05)
 
     def read(v: Volts) -> Reading:
-        turning = abs(v[speed] - v[b]) > 0.15
+        turning = abs(v[speed]) > 0.15
         return Reading(v[a] - v[b], winding.currents(v)[0], "turning" if turning else "still")
 
     return PartModel(
-        "motor", [winding, Capacitor(speed, b, _MOTOR_FARADS), drag], read, notes=["motor"],
+        "motor", [winding, Capacitor(speed, 0, _MOTOR_FARADS), drag], read, notes=["motor"],
         controls=[Control(part.ref, "load", 0.0, brake)], wants_volts=3.0,
     )
 
@@ -1797,18 +1827,26 @@ def _servo(part: PartView) -> PartModel | Unmodelled:
 
 
 def plugged_in(part: PartView) -> PartModel | Unmodelled | None:
-    """What is on the end of a part's wires, where the part is a plug or two loose wires and
-    its value says what they go to; None for any other."""
-    if len(part.pins) == 2 and re.search(r"MOTOR|FA130", part.text):
+    """What is on the end of a plug or of loose wires, where the part's value names it and
+    nothing else; None for any other. "MOTOR 12V" on a terminal is a motor's supply, and a
+    plug whose value only mentions one is left a plug."""
+    if len(part.pins) == 2 and (
+        part.symbol == "motor"
+        or (part.symbol is None and re.fullmatch(
+            r"(DC|GEAR|TOY)*MOTOR(130)?\d?|(MABUCHI|TAMIYA)?FA130\w*", part.text))
+    ):
         return _motor(part)
-    if len(part.pins) == 3 and re.search(r"SERVO|SG90|MG9\d", part.text):
+    if part.symbol is None and len(part.pins) == 3 and re.fullmatch(
+        r"(HOBBY|MICRO)?SERVO\d?|SG90\w?|MG9\d\w?", part.text
+    ):
         return _servo(part)
     return None
 
 
 def _half_bridges(part: PartView) -> PartModel | Unmodelled:
     """L293D: four outputs that push or pull through its transistors, which keep a volt and
-    more for themselves, and a diode from each to both supplies."""
+    more for themselves, and a diode from each to both supplies. The L293 has no diodes, and
+    it and the SN754410 carry 1 A where the L293D carries 0.6 (TI's datasheets)."""
     logic, power = _node(part, "VCC1", "VSS"), _node(part, "VCC2", "VS")
     gnd = _node(part, "GND")
     channels = [
@@ -1818,6 +1856,7 @@ def _half_bridges(part: PartView) -> PartModel | Unmodelled:
     ]
     if logic is None or power is None or gnd is None:
         return Unmodelled("pins-unnamed")
+    limit = 0.6 if "L293D" in part.text else 1.0
     elements: list[Element] = [Resistor(logic, gnd, 200.0)]
     bridges: list[Behaviour] = []
 
@@ -1825,9 +1864,10 @@ def _half_bridges(part: PartView) -> PartModel | Unmodelled:
         enable, control, vcc1, vcc2, ground, out = at
         on = _step(enable - ground - 1.5, 0.05) * _step(vcc1 - ground - 4.0, 0.2)
         up = on * _step(control - ground - 1.5, 0.05)
-        # 1.4 V short of the supply and 1.2 V off ground at 0.6 A, most of it there at none.
-        given = up * 1.2 * math.tanh(_ramp(vcc2 - 0.8 - out, 0.03) / 1.2)
-        taken = (on - up) * 1.2 * math.tanh(_ramp(out - ground - 0.7, 0.03) / 0.95)
+        # 1.4 V short of the supply and 1.2 V off ground at the limit, most of it there at
+        # none, and no more than twice the limit.
+        given = up * 2 * limit * math.tanh(_ramp(vcc2 - 0.8 - out, 0.03) / 1.2)
+        taken = (on - up) * 2 * limit * math.tanh(_ramp(out - ground - 0.7, 0.03) / 0.95)
         return (0.0, 0.0, 0.0, given, -taken, taken - given)
 
     for enable, control, out in channels:
@@ -1837,7 +1877,7 @@ def _half_bridges(part: PartView) -> PartModel | Unmodelled:
         bridges.append(bridge)
         elements.append(bridge)
         if re.match(r"L293D|SN754410", part.text):
-            elements += [Diode(out, power, 1e-9, 1.8 * VT), Diode(gnd, out, 1e-9, 1.8 * VT)]
+            elements += [Diode(out, power, 1e-9, 2.5 * VT), Diode(gnd, out, 1e-9, 2.5 * VT)]
 
     def most(v: Volts) -> float:
         return max(abs(bridge.currents(v)[5]) for bridge in bridges)
@@ -1851,8 +1891,8 @@ def _half_bridges(part: PartView) -> PartModel | Unmodelled:
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
         yield from _supply_alarms(v[logic] - v[gnd], True, 7.0)
         yield from _supply_alarms(v[power] - v[gnd], True, 36.0)
-        if (amps := most(v)) > 0.6:
-            yield "over-current", {"amps": amps, "limit": 0.6}
+        if (amps := most(v)) > limit:
+            yield "over-current", {"amps": amps, "limit": limit}
 
     outs = {out for _, _, out in channels}
     used = [(p, part.nodes[p]) for p in part.pins

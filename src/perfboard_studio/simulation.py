@@ -525,11 +525,11 @@ class Simulation:
         )
         if part.symbol in ("battery", "jack"):
             return None
-        if (load := plugged_in(view)) is not None:
-            return load
         if archetype == "module-board":
             return Unmodelled("module")
         if archetype in _CONNECTORS or part.symbol == "motor":
+            if (load := plugged_in(view)) is not None:
+                return load
             if part.symbol is not None:
                 return model_for(view)
             known = catalog_part_of(part.footprint_id, part.value)

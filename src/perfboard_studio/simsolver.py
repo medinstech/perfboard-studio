@@ -329,6 +329,37 @@ class Inductor(Storage):
         return (i, -i)
 
 
+class Winding(Inductor):
+    """A motor's winding from ``a`` to ``b``, less the voltage of ``speed`` over ground, which
+    is what the turning makes against it; and what it draws is put into ``speed``.
+
+    The rotor hangs from ground and not from the motor's own pins on purpose. It is a very
+    large capacitor, and in a short step a larger conductance still: across a pin nothing else
+    holds, it is all there is on that node's diagonal, and what is left of the diagonal once
+    its own node is eliminated is rounding.
+    """
+
+    def __init__(self, a: int, b: int, speed: int, henries: float, ohms: float) -> None:
+        super().__init__(a, b, henries, ohms)
+        self.nodes = (a, b, speed)
+
+    def stamp(self, a: list[float], b: list[float], v: list[float]) -> None:
+        g, i = self._norton()
+        for k, (row, one) in enumerate(zip(self.nodes, (1.0, -1.0, -1.0), strict=True)):
+            for j, other in enumerate((1.0, -1.0, -1.0)):
+                a[self._s[3 * k + j]] += g * one * other
+            b[row] -= i * one
+
+    def stored(self, v: Sequence[float]) -> float:
+        g, i = self._norton()
+        a, b, speed = self.nodes
+        return g * (v[a] - v[b] - v[speed]) + i
+
+    def currents(self, v: Sequence[float]) -> tuple[float, ...]:
+        i = self.stored(v)
+        return (i, -i, -i)
+
+
 class Nonlinear(Element):
     """An element whose stamp depends on the guess. ``settled`` is False while it is still
     holding a junction back from the voltage the last pass asked for."""

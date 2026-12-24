@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 import pathlib
 import string
+from dataclasses import replace
 from itertools import pairwise
 
 import pytest
@@ -761,8 +762,49 @@ def test_a_mosfets_gate_and_legs_are_its_own() -> None:
 
     assert [_gate_limit(t) for t in ("IRLZ44N", "IRL540N", "IRL540", "IRFZ44N", "2N7000")] == [
         16.0, 16.0, 10.0, 20.0, 20.0]
+    assert [_gate_limit(t) for t in ("IRL2505", "IRL3803", "IRLML2502", "IRLZ44")] == [
+        16.0, 16.0, 12.0, 10.0]
+    # Vishay's IRFZ44 is not Infineon's IRFZ44N.
+    pairs = {t: row[2:6] for t in ("IRFZ44", "IRFZ44N", "IRF9540", "IRF9540N")
+             if (row := _row(_MOSFETS, t))}
+    assert pairs == {"IRFZ44": (0.028, 10, 50, 60), "IRFZ44N": (0.0175, 10, 49, 55),
+                     "IRF9540": (0.2, 10, 19, 100), "IRF9540N": (0.117, 10, 23, 100)}
     legs = [row[-1] for t in ("2N7000", "2N7002") if (row := _row(_MOSFETS, t))]
     assert legs == ["SGD", "GSD"]
+
+
+@pytest.mark.parametrize(
+    ("value", "package", "amps", "most", "legs"),
+    [("7805", "to220", 1.5, 35, "ICO"), ("78M05", "to220", 0.5, 35, "ICO"),
+     ("7824", "to220", 1.5, 40, "ICO"), ("78L05", "to92", 0.1, 30, "OCI"),
+     ("78L12", "to92", 0.1, 35, "OCI"), ("7905", "to220", 1.5, 25, "CIO"),
+     ("L7905CV", "to220", 1.5, 35, "CIO"), ("MC7905", "to220", 1.5, 35, "CIO"),
+     ("7912", "to220", 1.5, 35, "CIO"), ("79M05", "to220", 0.5, 35, "CIO"),
+     ("79L05", "to92", 0.1, 30, "CIO"), ("LM317T", "to220", 1.5, 40, "COI"),
+     ("LM317M", "to220", 0.5, 40, "COI"), ("LM337T", "to220", 1.5, 40, "CIO"),
+     ("LM337LZ", "to92", 0.1, 40, "COI"), ("MCP170250", "to92", 0.25, 13.2, "CIO")],
+)
+def test_a_regulator_is_held_to_its_datasheet(
+    value: str, package: str, amps: float, most: float, legs: str
+) -> None:
+    """Read off the makers' sheets, 2026-12-24. The small and the middle types had the big
+    one's current, and the 5 V ones the 12 V ones' input."""
+    from perfboard_studio.simparts import _regulator_type
+
+    kind = _regulator_type(value, package)
+    assert kind is not None and (kind.limit, kind.max_in, kind.legs) == (amps, most, legs)
+
+
+@pytest.mark.parametrize(
+    ("value", "most"),
+    [("LM358N", 32), ("LM2904N", 26), ("LM2904VQ", 32), ("LM2904B", 40), ("NE5532P", 36),
+     ("TL062", 36), ("RC4558P", 36), ("MCP6002", 6)],
+)
+def test_an_op_amp_is_held_to_its_datasheets_supply(value: str, most: float) -> None:
+    from perfboard_studio.simparts import _OPAMPS, _row
+
+    row = _row(_OPAMPS, value)
+    assert row is not None and row[5] == most
 
 
 def test_no_archetype_is_forgotten() -> None:
@@ -802,6 +844,69 @@ def test_a_motor_draws_its_stall_current_first_and_its_free_current_later() -> N
     assert simulation.advance(2.0)
     assert amps_of(simulation, "M1") == pytest.approx(2.0, abs=0.15)
     assert state_of(simulation, "M1") == "still"
+
+
+@pytest.mark.parametrize("hz", [490.0, 980.0])
+@pytest.mark.parametrize("diode", [False, True])
+@pytest.mark.parametrize("switch", ["2n2222a", "tip120", "irlz44n"])
+def test_a_motor_can_be_driven_with_pwm(switch: str, diode: bool, hz: float) -> None:
+    """At what analogWrite sends. The rotor's capacitor hung on the transistor's own node and
+    the matrix lost that node to rounding, so the run stopped at the first edge or soon after."""
+    legs = {name: number for number, name in BY_ID[switch].pin_names}
+    c, b, e = (f"Q1.{legs[name]}" for name in ("DGS" if "G" in legs else "CBE"))
+    parts = [stock("J1", "power-header-2", "5V"), part("J2", "SIG", "hdr-1x2"),
+             stock("M1", "dc-motor-130"), stock("Q1", switch), part("R1", "1k", R)]
+    nets = {"P5V": "J1.1 M1.1", "LOW": f"M1.2 {c}", "SIG": "J2.1 R1.1", "IN": f"R1.2 {b}",
+            "GND": f"J1.2 J2.2 {e}"}
+    if diode:
+        ends = {name: number for number, name in BY_ID["1n4007"].pin_names}
+        parts.append(stock("D1", "1n4007"))
+        nets["LOW"] += f" D1.{ends['A']}"
+        nets["P5V"] += f" D1.{ends['K']}"
+    simulation = Simulation(circuit(parts, **nets), LOOKUP, window=1.0)
+    simulation.set_drive("J2.1", Drive("square", 5.0, hz))
+    assert simulation.advance(0.1), simulation.lost
+    assert not simulation.lost
+    assert state_of(simulation, "M1") == "turning"
+    low = simulation.node_named("LOW")
+    assert low is not None
+    highest = max([v[low.index] for _, v in simulation.trace]
+                  + [high[low.index] for _, _, high in simulation.folds])
+    # The diode is what holds the winding's kick down.
+    assert highest < 7.0 if diode else highest > 40.0
+
+
+@pytest.mark.parametrize(
+    ("value", "package", "kind"),
+    [("DC motor", "wire-2", "motor"), ("MOTOR", "hdr-1x2", "motor"),
+     ("FA-130RA", "wire-2", "motor"), ("MOTOR 12V", "hdr-1x2", None),
+     ("MOTOR PWR", "wire-2", None), ("SERVO", "hdr-1x3", "servo"),
+     ("SG90", "hdr-1x3", "servo"), ("SERVO SUPPLY", "hdr-1x3", None),
+     ("MOTOR R", R, "resistor"), ("100uF MOTOR", CAN, "capacitor")],
+)
+def test_only_a_plug_that_is_named_a_motor_is_one(
+    value: str, package: str, kind: str | None
+) -> None:
+    """A supply terminal called "MOTOR 12V" was a motor across its own supply."""
+    pins = {pin.number: "" for pin in LOOKUP(package).pins}  # type: ignore[union-attr]
+    named = dict(zip(pins, ("PWM", "+", "-"), strict=True)) if len(pins) == 3 else {}
+    plug = replace(part("X1", value, package), pin_names=tuple(named.items()))
+    doc = circuit([stock("J1", "power-header-2", "5V"), plug], P5V="J1.1 X1.2", GND="J1.2 X1.1")
+    model = Simulation(doc, LOOKUP).models.get("X1")
+    # A resistor of "MOTOR R" ohms has no model at all.
+    assert (model.kind if model else None) == (None if kind == "resistor" else kind)
+
+
+@pytest.mark.parametrize(("value", "limit"), [("L293D", 0.6), ("L293", 1.0), ("SN754410", 1.0)])
+def test_each_half_bridge_is_held_to_its_own_current(value: str, limit: float) -> None:
+    doc = bridge("high", "low")
+    values = {"U1": value, "R1": "12"}
+    simulation = run(replace(
+        doc, parts=tuple(replace(p, value=values.get(p.ref, p.value)) for p in doc.parts)))
+    over = [f.numbers["limit"] for f in simulation.findings if f.code == "over-current"]
+    assert over == ([limit] if limit < 0.7 else [])
+    # TI gives 2.6 V left in the chip at each one's own limit; this is somewhat past the first.
+    assert 2.0 < 12 - (volts(simulation, "A") - volts(simulation, "B")) < 3.3
 
 
 def bridge(one: str, two: str, enable: str = "J1.1") -> PerfDocument:
