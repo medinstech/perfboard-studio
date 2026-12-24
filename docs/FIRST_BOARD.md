@@ -179,7 +179,19 @@ The order is the order you solder in, which is not the order of the schematic:
 Where a part has a polarity or a pin 1, the step says which way round, and says to check it
 against the part's datasheet.
 
-## 7. Save it and take it to the bench
+## 7. Switch it on before you solder it
+
+Press `F9` (**Circuit ▸ Simulate…**, from version 0.33.0). The simulator opens in a window of
+its own with **The board as it is wired** chosen, so what runs is the copper you just laid.
+J1 is already supplying 9 V, and LED1 flashes. Under **Controls**, move RV1: toward one end it
+flashes four or five times a second, toward the other less than once a second. Click a hole on
+the picture to read its voltage.
+
+A connection you forgot is an open circuit here, before it is one on the bench. It is a
+model with typical parts, not a measurement of your board; what it does not cover is listed in
+the [README](../README.md#switch-it-on-before-you-solder-it).
+
+## 8. Save it and take it to the bench
 
 **Save the Board…** (Ctrl+S) keeps the board as a plain `.perf` file. **Save Project**
 (Ctrl+Alt+S) also writes everything generated from it into an `outputs/` folder beside it:
