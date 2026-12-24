@@ -7455,6 +7455,8 @@ TURKISH: Mapping[str, str] = {
     "1 bend (L)": "1 kıvrım (L)",
     "{count} (Zigzag)": "{count} (Zikzak)",
     "all straight": "tümü düz",
+    "{count} different": "{count} çeşit",
+    "{length} mm to cut": "{length} mm kesilecek",
     "{bent} bent ({zigzags} zigzag)": "{bent} kıvrımlı ({zigzags} zikzak)",
     "{bent} L-bend": "{bent} L-kıvrımı",
     "Copied BOM CSV to clipboard.": "BOM CSV panoya kopyalandı.",

@@ -56,7 +56,7 @@ from dataclasses import dataclass, replace
 from html import escape
 from typing import Literal
 
-from PySide6.QtCore import QByteArray, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QByteArray, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -670,6 +670,66 @@ def crop_around(
     return area
 
 
+def _has_rulers(board: Board) -> bool:
+    """A board that prints its own addresses (and every breadboard) is read off the board,
+    not off a ruler that would say the grid's."""
+    return board.labels is None and not has_breadboard_pattern(board)
+
+
+def _target(size: QSize, rulers: bool) -> QRectF:
+    """Where the board goes in a picture of ``size``: all of it but the rulers' gutters."""
+    left, top = (32, 24) if rulers else (0, 0)
+    return QRectF(left, top, size.width() - left, size.height() - top)
+
+
+@dataclass(frozen=True, slots=True)
+class StepView:
+    """What a step's picture shows of the board."""
+
+    #: Every corner hole is in it.
+    whole: bool
+    #: Where the step's holes are in it, in its pixels.
+    spots: tuple[QPointF, ...]
+
+
+def step_view(item: BenchItem, board: Board, side: BoardSide, size: QSize) -> StepView:
+    def to_scene(hole: HoleCoord) -> QPointF:
+        return hole_to_screen(hole, board, side)
+
+    target = _target(size, _has_rulers(board))
+    area = crop_around(item.holes, board, side, target.size().toSize(), to_scene)
+    scale = target.width() / max(1e-6, area.width())
+    return StepView(
+        whole=all(
+            area.contains(to_scene(HoleCoord(col, row)))
+            for col in (0, board.cols - 1) for row in (0, board.rows - 1)
+        ),
+        spots=tuple(
+            QPointF(target.x() + (at.x() - area.x()) * scale,
+                    target.y() + (at.y() - area.y()) * scale)
+            for at in map(to_scene, item.holes)
+        ),
+    )
+
+
+def minimap_corner(stage: QSize, mini: QSize, spots: Sequence[QPointF], margin: int = 12) -> QPoint:
+    """Where the small board goes on the large one: the corner it covers least of the step's
+    holes in, the bottom right where that is as good as any."""
+    right = max(margin, stage.width() - mini.width() - margin)
+    bottom = max(margin, stage.height() - mini.height() - margin)
+    # A hole's name stands beside it, so a hole just clear of the small board is not clear.
+    near = 28
+
+    def covered(at: QPoint) -> int:
+        box = QRectF(at, mini).adjusted(-near, -near, near, near)
+        return sum(box.contains(spot) for spot in spots)
+
+    corners = (
+        QPoint(right, bottom), QPoint(margin, bottom), QPoint(right, margin), QPoint(margin, margin)
+    )
+    return min(corners, key=covered)
+
+
 def step_pictures(
     scene: QGraphicsScene, board: Board, item: BenchItem, side: BoardSide, size: QSize,
     mini: QSize, ratio: float = 1.0, names: Mapping[HoleCoord, str] | None = None,
@@ -681,12 +741,13 @@ def step_pictures(
     ringed with their names called out ("VCC · C4") and the hole names at its edges, the
     step's columns and rows lit -- a builder counting holes from A1 counts from the edge of
     the picture, not from a corner it does not show. The small one is the whole board with
-    the step's place ringed: where on the board this is."""
-    # A board that prints its own addresses (and every breadboard) is read off the board,
-    # not off a ruler that would say the grid's.
-    rulers = board.labels is None and not has_breadboard_pattern(board)
+    the step's place ringed: where on the board this is. A picture that shows the whole
+    board already has none: it said the same again, over a corner of the first."""
+    rulers = _has_rulers(board)
     picture = _render(scene, board, item, side, size, ratio, rulers=rulers, whole=False,
                       names=names or {}, said=said)
+    if step_view(item, board, side, size).whole:
+        return picture, QPixmap()
     wide = round(mini.height() * (board.cols + 1) / max(1, board.rows + 1))
     small = QSize(max(48, min(mini.width(), wide)), mini.height())
     minimap = _render(scene, board, item, side, small, ratio, rulers=False, whole=True, names={})
@@ -702,8 +763,8 @@ def _render(
     pixmap = QPixmap(QSize(max(1, round(size.width() * ratio)), max(1, round(size.height() * ratio))))
     pixmap.setDevicePixelRatio(ratio)
     pixmap.fill(Qt.GlobalColor.transparent)
-    gutter_left, gutter_top = (32, 24) if rulers else (0, 0)
-    target = QRectF(gutter_left, gutter_top, size.width() - gutter_left, size.height() - gutter_top)
+    target = _target(size, rulers)
+    gutter_left, gutter_top = round(target.x()), round(target.y())
     if target.width() < 8 or target.height() < 8:
         return pixmap
 
@@ -1634,10 +1695,13 @@ class BenchView(QWidget):
             self.minimap.setVisible(False)
             return
         self.minimap.adjustSize()
-        margin = 12
-        x = max(margin, self.picture.width() - self.minimap.width() - margin)
-        y = max(margin, self.picture.height() - self.minimap.height() - margin)
-        self.minimap.move(x, y)
+        spots: tuple[QPointF, ...] = ()
+        if 0 <= self.current < len(self.items) and self.view_mode == "2d":
+            item = self.items[self.current]
+            if item.board is not None:
+                side: BoardSide = "bottom" if self._effective_solder_side(item) else "top"
+                spots = step_view(item, item.board, side, self.picture.size()).spots
+        self.minimap.move(minimap_corner(self.picture.size(), self.minimap.size(), spots))
         self.minimap.raise_()
         self.minimap.setVisible(True)
 

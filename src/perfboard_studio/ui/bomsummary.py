@@ -144,7 +144,10 @@ class BomSummaryDialog(QDialog):
         self.search = QLineEdit()
         self.search.setPlaceholderText(t("Filter parts or wires…"))
         self.search.setClearButtonEnabled(True)
-        self.search.setMaximumWidth(260)
+        # As wide as what it says to type.
+        asks = self.search.fontMetrics().horizontalAdvance(self.search.placeholderText())
+        self.search.setMinimumWidth(asks + 32)
+        self.search.setMaximumWidth(max(260, asks + 32))
         self.search.textChanged.connect(self._apply_filters)
         top.addWidget(self.search)
         root.addLayout(top)
@@ -332,9 +335,16 @@ class BomSummaryDialog(QDialog):
         else:
             bends_text = t("{bent} L-bend").format(bent=bent_count)
 
-        self.summary_label.setText(
-            f"{parts_text} ({len(guide.bom)})  ·  {wires_text} ({total_cut_mm:.0f} mm)  ·  {bends_text}"
-        )
+        said = [parts_text]
+        if len(guide.bom) < total_parts:
+            said[0] += " (" + t("{count} different").format(count=len(guide.bom)) + ")"
+        if total_wires:
+            # What there is to cut, the turns down the holes and the stripped ends with it:
+            # more than the board's own figure, which is the way the wires go.
+            said.append(wires_text + ", " + t("{length} mm to cut").format(
+                length=f"{total_cut_mm:.0f}"))
+            said.append(bends_text)
+        self.summary_label.setText("  ·  ".join(said))
 
         self._populating = True
         try:

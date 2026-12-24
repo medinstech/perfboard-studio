@@ -203,11 +203,11 @@ def test_bench_guide_visual_strip_filter_flip_3d_and_floating_minimap() -> None:
 
         # Minimap floats inside the step picture instead of reserving a blank strip below it.
         assert bench.minimap.parent() is bench.picture
-        assert not bench.minimap.pixmap().isNull()
 
         # Resistor step populates 4 colour bands, visual_strip, phase badge, connections, up next.
         res_idx = next(i for i, item in enumerate(bench.items) if item.resistor_bands)
         bench.show_item(res_idx)
+        assert not bench.minimap.pixmap().isNull()
         assert len(bench.items[res_idx].resistor_bands) == 4
         assert bench.visual_strip.isVisibleTo(bench)
         assert bench.phase_badge.isVisibleTo(bench)

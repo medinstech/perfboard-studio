@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -11,6 +12,7 @@ from PySide6.QtWidgets import QApplication
 
 from perfboard_studio.commands import PlaceComponentPayload, create_empty_document
 from perfboard_studio.model import DocumentMeta, HoleCoord
+from perfboard_studio.persist import parse_document_or_throw
 from perfboard_studio.ui.analyticsdialog import AnalyticsPanel
 from perfboard_studio.ui.historydialog import HistoryDialog
 from perfboard_studio.ui.main import ROLE_FINDING_KEY, MainWindow
@@ -447,5 +449,91 @@ def test_a_long_part_name_is_said_on_two_lines() -> None:
         assert isinstance(window.library_tree.itemDelegateForColumn(0), PartNameDelegate)
         window.library_filter.setText("capacitor")
         assert not window.library_tree.grab().isNull()
+    finally:
+        window.close()
+
+
+def test_a_key_is_called_what_is_printed_on_it() -> None:
+    """Qt's Turkish called Ctrl+B "Kontrol+B" in every menu, and Esc "Vazgeç"."""
+    from PySide6.QtCore import QCoreApplication, QLibraryInfo
+    from PySide6.QtGui import QKeySequence
+
+    from perfboard_studio.ui.keynames import QtWords
+
+    app = _app()
+    native = QKeySequence.SequenceFormat.NativeText
+    keys = ("Ctrl+B", "Alt+Home", "Shift+Del", "Esc", "Ctrl+Shift+Z")
+    before = [QKeySequence(key).toString(native) for key in keys]
+    words = QtWords(app)
+    where = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
+    assert words.load("qtbase_tr", where)
+    assert app.installTranslator(words)
+    try:
+        assert [QKeySequence(key).toString(native) for key in keys] == before
+        # The rest of what Qt says is still said in Turkish.
+        assert QCoreApplication.translate("QPlatformTheme", "Cancel") == "İptal"
+        assert QCoreApplication.translate("QShortcut", "Space") == "Boşluk"
+        assert QCoreApplication.translate("QShortcut", "Return") == "Enter"
+    finally:
+        app.removeTranslator(words)
+
+
+def test_the_run_buttons_stand_over_each_other_where_the_panel_is_narrow() -> None:
+    from PySide6.QtWidgets import QPushButton
+
+    from perfboard_studio.ui.inspector import _ButtonPair
+
+    app = _app()
+    first, second = QPushButton("Auto-Place"), QPushButton("Redo Wiring")
+    pair = _ButtonPair(first, second)
+    asked = first.sizeHint().width() + second.sizeHint().width()
+    pair.resize(asked + 40, 40)
+    pair.show()
+    app.processEvents()
+    assert first.y() == second.y() and first.x() < second.x()
+    pair.resize(asked - 20, 90)
+    app.processEvents()
+    assert first.x() == second.x() and first.y() < second.y()
+    assert min(first.width(), second.width()) >= max(
+        first.sizeHint().width(), second.sizeHint().width()
+    )
+    pair.close()
+
+
+def test_the_small_board_is_not_drawn_over_what_the_step_is_about() -> None:
+    """The first step rings the board's two corner holes, and the small picture of the whole
+    board lay over one of them, in a picture that was of the whole board already."""
+    from PySide6.QtCore import QPointF, QSize
+
+    from perfboard_studio.ui.benchguide import minimap_corner, step_view
+
+    stage, mini = QSize(1000, 700), QSize(120, 76)
+    home = minimap_corner(stage, mini, ())
+    assert (home.x(), home.y()) == (1000 - 120 - 12, 700 - 76 - 12)
+    assert minimap_corner(stage, mini, (QPointF(500, 350),)) == home
+    away = minimap_corner(stage, mini, (QPointF(950, 660),))
+    assert (away.x(), away.y()) == (12, home.y())
+
+    _app()
+    board = Path(__file__).parents[1] / "examples" / "nano-relay.perf"
+    window = MainWindow(parse_document_or_throw(board.read_text(encoding="utf-8")))
+    window._offer_to_save = lambda: True  # type: ignore[method-assign]
+    try:
+        window.resize(1400, 900)
+        window.show()
+        window._raise_view(window.dock_guide)
+        window._refresh_guide_panel()
+        bench = window.bench
+        seen = set()
+        for index, item in enumerate(bench.items):
+            if item.board is None:
+                continue
+            bench.show_item(index)
+            size = bench.picture.size()
+            view = step_view(item, item.board, "bottom" if item.solder_side else "top", size)
+            assert bench.minimap.pixmap().isNull() == view.whole
+            assert bench.minimap.isVisibleTo(bench) != view.whole
+            seen.add(view.whole)
+        assert seen == {True, False}
     finally:
         window.close()

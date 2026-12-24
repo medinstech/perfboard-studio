@@ -486,6 +486,7 @@ from .inspector import (
     StepNote,
     WiringPrefs,
 )
+from .keynames import QtWords
 from .kicadimportdialog import KicadImportDialog
 from .librarypanel import (
     PINS_ALIGNMENT,
@@ -20198,7 +20199,7 @@ def _install_qt_translations(app: QApplication) -> QTranslator | None:
     code = current_language()
     if code == "en":
         return None
-    translator = QTranslator(app)
+    translator = QtWords(app)
     directory = QLibraryInfo.path(QLibraryInfo.LibraryPath.TranslationsPath)
     # Qt has no "zh": its Chinese is named for the country, and asked for by the language
     # alone it was not found, so every OK and Cancel stayed in English.

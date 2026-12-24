@@ -3186,6 +3186,8 @@ CHINESE: Mapping[str, str] = {
     "1 bend (L)": "1 处弯折 (L)",
     "{count} (Zigzag)": "{count} 处（锯齿）",
     "all straight": "全部直线",
+    "{count} different": "{count} 种",
+    "{length} mm to cut": "需裁剪 {length} mm",
     "{bent} bent ({zigzags} zigzag)": "{bent} 处弯折（{zigzags} 根锯齿）",
     "{bent} L-bend": "{bent} 根 L 弯折",
     "Copied BOM CSV to clipboard.": "已将 BOM CSV 复制到剪贴板。",

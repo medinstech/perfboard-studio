@@ -31,8 +31,19 @@ from html import escape
 from typing import Literal, TypeVar, cast
 
 from PySide6.QtCore import QEvent, QObject, QSize, Qt
-from PySide6.QtGui import QAction, QColor, QIcon, QKeyEvent, QPainter, QPaintEvent, QPen, QPixmap
+from PySide6.QtGui import (
+    QAction,
+    QColor,
+    QIcon,
+    QKeyEvent,
+    QPainter,
+    QPaintEvent,
+    QPen,
+    QPixmap,
+    QResizeEvent,
+)
 from PySide6.QtWidgets import (
+    QBoxLayout,
     QButtonGroup,
     QCheckBox,
     QColorDialog,
@@ -499,6 +510,38 @@ def _wire_selection(actions: InspectorActions) -> QToolButton:
     return _action_button(actions.route_selected, t("Wire Selected"))
 
 
+class _ButtonPair(QWidget):
+    """Two buttons side by side, or one over the other where the panel is too narrow for the
+    words of both: they were cut at both ends, "tomatik Di" beside "niden Kablo"."""
+
+    def __init__(self, first: QPushButton, second: QPushButton) -> None:
+        super().__init__()
+        self._buttons = (first, second)
+        self._row = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
+        self._row.setContentsMargins(0, 0, 0, 0)
+        self._row.setSpacing(theme.SPACE["xs"])
+        for button in self._buttons:
+            # Ignored: the words must not hold the panel at a width.
+            button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            self._row.addWidget(button)
+        self.share()
+
+    def share(self) -> None:
+        """Lay them out for the words they have now. Beside each other, each is as wide as
+        its words ask, not half the row: in Turkish the longer one lost the first letter of
+        "Otomatik Kablola" beside room the other did not use."""
+        wide = [button.sizeHint().width() for button in self._buttons]
+        fits = sum(wide) + self._row.spacing() <= self.width()
+        across, down = QBoxLayout.Direction.LeftToRight, QBoxLayout.Direction.TopToBottom
+        self._row.setDirection(across if fits else down)
+        for button, share in zip(self._buttons, wide, strict=True):
+            self._row.setStretchFactor(button, share if fits else 0)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self.share()
+
+
 def _action_row(*buttons: QToolButton) -> QHBoxLayout:
     """Buttons across the panel, edge to edge. They stood as loose words with a gap in the
     middle, and nothing said they were buttons until the pointer was on one."""
@@ -599,9 +642,6 @@ class _StepCard(QWidget):
         self.controls_heading.setWordWrap(True)
         controls_layout.addWidget(self.controls_heading)
 
-        run_row = QHBoxLayout()
-        run_row.setContentsMargins(0, 0, 0, 0)
-        run_row.setSpacing(theme.SPACE["xs"])
         self.autoplace_btn = QPushButton(t("Auto-Place"))
         self.autoplace_btn.setToolTip(
             t("Place unplaced parts or rearrange parts on the board (can be run repeatedly).")
@@ -614,11 +654,8 @@ class _StepCard(QWidget):
         self.autowire_btn.clicked.connect(lambda: inspector.hooks.quick_autowire())
         for btn in (self.autoplace_btn, self.autowire_btn):
             btn.setProperty("compact", True)
-            btn.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        run_row.addWidget(self.autoplace_btn, 1)
-        run_row.addWidget(self.autowire_btn, 1)
-        controls_layout.addLayout(run_row)
-        self._run_row = run_row
+        self._run_row = _ButtonPair(self.autoplace_btn, self.autowire_btn)
+        controls_layout.addWidget(self._run_row)
 
         prefs_form = _form()
         self.style_combo = QComboBox()
@@ -740,10 +777,7 @@ class _StepCard(QWidget):
             self.autoplace_btn.setEnabled(prefs.can_autoplace)
             self.autowire_btn.setEnabled(prefs.can_autowire)
             self.autowire_btn.setText(t("Redo Wiring") if prefs.has_wiring else t("Auto-Wire"))
-            # Each as wide as its words ask, not half the row each: in Turkish the longer one
-            # lost the first letter of "Otomatik Kablola" beside room the other did not use.
-            for btn in (self.autoplace_btn, self.autowire_btn):
-                self._run_row.setStretchFactor(btn, btn.sizeHint().width())
+            self._run_row.share()
         finally:
             self._loading_prefs = False
 
