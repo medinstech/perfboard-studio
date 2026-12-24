@@ -657,11 +657,13 @@ def build_substrate(doc: PerfDocument) -> list[vtk.vtkActor]:
         if points.GetNumberOfPoints() == 0:
             continue
         actors.append(_glyphed(points, source))
-    edges = vtk.vtkActor()
-    edge_mapper = vtk.vtkPolyDataMapper()
-    edge_mapper.SetInputData(mesh.data())
-    edges.SetMapper(edge_mapper)
-    actors.append(edges)
+    edge_data = mesh.data()
+    if edge_data.GetNumberOfPoints() > 0:
+        edges = vtk.vtkActor()
+        edge_mapper = vtk.vtkPolyDataMapper()
+        edge_mapper.SetInputData(edge_data)
+        edges.SetMapper(edge_mapper)
+        actors.append(edges)
     for actor in actors:
         actor.GetProperty().SetColor(*rgb)
         _finish(actor.GetProperty(), MASK)
@@ -8845,11 +8847,11 @@ def populate_system_renderer(
             # matrix that would turn the offset with it.
             prop.AddPosition(dx, dy, 0.0)
             ren.AddViewProp(prop)
+            if owners is not None and isinstance(prop, vtk.vtkActor):
+                owners[prop] = ("board", board_id)
             bounds = prop.GetBounds()
             if bounds is not None and bounds[0] <= bounds[1]:
                 obstacles.append(tuple(bounds))
-                if owners is not None and isinstance(prop, vtk.vtkActor):
-                    owners[prop] = ("board", board_id)
         scratch.RemoveAllViewProps()
     for actor in build_cables(
         doc, lookup, exploded_mm=exploded_mm, obstacles=obstacles, owners=owners
@@ -10408,37 +10410,41 @@ def render_step_images(
     win.SetOffScreenRendering(1)
     win.AddRenderer(ren)
     win.SetSize(width, height)
-    # The window first: the cameras are fitted to its shape (see apply_default_camera).
-    cameras: dict[bool, vtk.vtkCamera] = {}
-    for flipped in (False, True):
-        apply_default_camera(ren, flipped)
-        camera = vtk.vtkCamera()
-        camera.DeepCopy(ren.GetActiveCamera())
-        cameras[flipped] = camera
+    try:
+        # The window first: the cameras are fitted to its shape (see apply_default_camera).
+        cameras: dict[bool, vtk.vtkCamera] = {}
+        for flipped in (False, True):
+            apply_default_camera(ren, flipped)
+            camera = vtk.vtkCamera()
+            camera.DeepCopy(ren.GetActiveCamera())
+            cameras[flipped] = camera
 
-    images: dict[str, bytes] = {}
-    for index, step in enumerate(steps):
-        focus = step_focus(step)
-        subject: list[vtk.vtkActor] = []
-        populate_renderer(
-            ren,
-            document_at_step(doc, guide, index),
-            lookup,
-            highlight=focus,
-            subject_actors=subject,
-        )
-        frame_step(ren, cameras[step_is_solder_side(doc, focus)], subject)
-        win.Render()
-        grab = vtk.vtkWindowToImageFilter()
-        grab.SetInput(win)
-        grab.Update()
-        writer = vtk.vtkJPEGWriter()
-        writer.SetQuality(STEP_IMAGE_JPEG_QUALITY)
-        writer.WriteToMemoryOn()
-        writer.SetInputConnection(grab.GetOutputPort())
-        writer.Write()
-        jpeg = numpy_support.vtk_to_numpy(writer.GetResult())  # type: ignore[no-untyped-call]
-        images[focus] = bytes(jpeg.tobytes())
-        if progress is not None and not progress(index + 1, len(steps)):
-            return {}
-    return images
+        images: dict[str, bytes] = {}
+        for index, step in enumerate(steps):
+            focus = step_focus(step)
+            subject: list[vtk.vtkActor] = []
+            populate_renderer(
+                ren,
+                document_at_step(doc, guide, index),
+                lookup,
+                highlight=focus,
+                subject_actors=subject,
+            )
+            frame_step(ren, cameras[step_is_solder_side(doc, focus)], subject)
+            win.Render()
+            grab = vtk.vtkWindowToImageFilter()
+            grab.SetInput(win)
+            grab.Update()
+            writer = vtk.vtkJPEGWriter()
+            writer.SetQuality(STEP_IMAGE_JPEG_QUALITY)
+            writer.WriteToMemoryOn()
+            writer.SetInputConnection(grab.GetOutputPort())
+            writer.Write()
+            jpeg = numpy_support.vtk_to_numpy(writer.GetResult())  # type: ignore[no-untyped-call]
+            images[focus] = bytes(jpeg.tobytes())
+            if progress is not None and not progress(index + 1, len(steps)):
+                return {}
+        return images
+    finally:
+        ren.ReleaseGraphicsResources(win)
+        win.Finalize()
