@@ -106,6 +106,18 @@ _ESP8266_D_MAP: dict[str, str] = {
     "D8": "15",
 }
 
+#: A XIAO prints D0-D10, which are positions on the board and not GPIO numbers: D0 is
+#: GPIO26 on the RP2040 one and GPIO2 on the ESP32C3. Seeed's pin map table, and
+#: arduino-esp32's variants/XIAO_ESP32C3/pins_arduino.h.
+_XIAO_RP2040_D_MAP: dict[str, str] = {
+    "D0": "26", "D1": "27", "D2": "28", "D3": "29", "D4": "6", "D5": "7",
+    "D6": "0", "D7": "1", "D8": "2", "D9": "4", "D10": "3",
+}
+_XIAO_ESP32C3_D_MAP: dict[str, str] = {
+    "D0": "2", "D1": "3", "D2": "4", "D3": "5", "D4": "6", "D5": "7",
+    "D6": "21", "D7": "20", "D8": "8", "D9": "9", "D10": "10",
+}
+
 _SKIP_PIN_TOKENS = frozenset(
     {
         "VCC",
@@ -139,11 +151,31 @@ _SKIP_PIN_TOKENS = frozenset(
     }
 )
 
-_UART_RX_TOKENS = frozenset({"RX", "RXD", "RXI", "U0R", "D0/RX"})
-_UART_TX_TOKENS = frozenset({"TX", "TXD", "TXO", "U0T", "D1/TX"})
-_SPI_ISP_TOKENS = frozenset({"MOSI", "MISO", "SCK", "PB3", "PB4", "PB5", "PB0", "PB1", "PB2"})
+_UART_RX_TOKENS = frozenset({"RX", "RXD", "RXI", "RX0", "U0R"})
+_UART_TX_TOKENS = frozenset({"TX", "TXD", "TXO", "TX0", "U0T"})
 
-_GENERIC_GPIO_RE = re.compile(r"^(?:GP\d+|IO\d+|GPIO\d+|P[A-F]\d|D\d+|A\d+)$")
+#: What each family's in-circuit programmer talks to, by the names a pin may carry. A header
+#: is an ICSP header only with all four: without the reset line no programmer gets in, and
+#: two of an ATmega's port B pins on a connector are two ordinary signals.
+_ICSP_SIGNALS: dict[str, dict[str, str]] = {
+    "avr-arduino": {
+        "MOSI": "MOSI", "PB3": "MOSI", "MISO": "MISO", "PB4": "MISO",
+        "SCK": "SCK", "PB5": "SCK", "RESET": "RESET", "RST": "RESET", "PC6": "RESET",
+    },
+    "attiny": {
+        "MOSI": "MOSI", "PB0": "MOSI", "MISO": "MISO", "PB1": "MISO",
+        "SCK": "SCK", "PB2": "SCK", "RESET": "RESET", "RST": "RESET", "PB5": "RESET",
+    },
+}
+
+#: Names only a microcontroller's port pins carry. ``D0`` and ``A0`` are left out on purpose:
+#: an LCD has D0-D7, and an EEPROM, an I/O expander, an ADC and half of the 74HC family have
+#: A0-A2, so counting those called nine catalog parts microcontrollers.
+_GENERIC_GPIO_RE = re.compile(r"^(?:GP\d+|IO\d+|GPIO\d+|P[A-F]\d+)$")
+
+#: Constants the Arduino cores already define as macros. ``const int PIN_A0`` does not
+#: compile on an Uno, where the core has ``#define PIN_A0 (14)``.
+_CORE_MACRO_RE = re.compile(r"^PIN_(?:A\d+|LED|NEOPIXEL|(?:SPI|WIRE\d?|SERIAL\d?)_\w+)$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,6 +226,22 @@ class _McuSpec:
     supports_micropython: bool
     is_bare_chip: bool
     has_usb: bool
+    #: What the ``D<n>`` labels mean where they are not the GPIO number itself: a table, or an
+    #: empty one where the pins they name are not free to use.
+    d_labels: dict[str, str] | None = None
+    #: GPIO numbers of the first UART's ``(RX, TX)``, where the board labels them by function.
+    uart: tuple[str, str] | None = None
+
+
+def _comment(text: str) -> str:
+    """``text`` as it can stand in a one-line comment: a name is the user's own, so it may
+    hold a line break, or end in the backslash that would join the next line to it."""
+    return " ".join(text.split()).rstrip("\\ ")
+
+
+def _c_string(text: str) -> str:
+    """``text`` inside a C string literal."""
+    return " ".join(text.split()).replace("\\", "\\\\").replace('"', '\\"')
 
 
 def _sanitize_ident(raw: str) -> str:
@@ -263,8 +311,9 @@ def _classify_mcu(
             has_usb=False,
         )
 
-    # Bare ATtiny85 / 45 / 25.
-    if "attiny" in hay and arch == "dip":
+    # The eight-pin ATtinys, which share one pinout. The larger ones number their pins
+    # differently, so an ATtiny84 falls through to the generic report.
+    if re.search(r"attiny(?:13|25|45|85)", hay) and arch == "dip":
         return _McuSpec(
             family="attiny",
             board_hint="ATtiny85 (ATTinyCore)",
@@ -275,35 +324,49 @@ def _classify_mcu(
 
     # RP2040 boards.
     if "rp2040" in hay or "pico" in hay or ("GP0" in all_tokens and "GP1" in all_tokens):
-        hint = "Seeed XIAO RP2040" if "xiao" in hay else "Raspberry Pi Pico (RP2040)"
+        xiao = "xiao" in hay
         return _McuSpec(
             family="rp2040",
-            board_hint=hint,
+            board_hint="Seeed XIAO RP2040" if xiao else "Raspberry Pi Pico (RP2040)",
             supports_micropython=True,
             is_bare_chip=False,
             has_usb=True,
+            d_labels=_XIAO_RP2040_D_MAP if xiao else None,
         )
 
     # ESP32 family.
     if "esp32" in hay or ("esp-wroom" in hay):
+        uart = ("3", "1")
+        d_labels: dict[str, str] | None = None
         if "esp32-cam" in hay:
             hint = "AI-Thinker ESP32-CAM"
             has_usb = False
         elif "c3" in hay:
             hint = "ESP32-C3 DevKit"
             has_usb = True
+            uart = ("20", "21")
+            if "xiao" in hay:
+                hint = "Seeed XIAO ESP32C3"
+                d_labels = _XIAO_ESP32C3_D_MAP
         elif "s3" in hay:
             hint = "ESP32-S3 DevKit"
             has_usb = True
+            uart = ("44", "43")
         else:
             hint = "ESP32 DevKit"
             has_usb = True
+        if d_labels is None and any(re.fullmatch(r"(?:IO|GPIO)\d+", tok) for tok in all_tokens):
+            # A board that prints IO<n> uses D0-D3 for the flash chip's data lines, which are
+            # GPIO6 to 11 and not free: D2 on an ESP32-DevKitC is not GPIO2.
+            d_labels = {}
         return _McuSpec(
             family="esp32",
             board_hint=hint,
             supports_micropython=True,
             is_bare_chip=False,
             has_usb=has_usb,
+            d_labels=d_labels,
+            uart=uart,
         )
 
     # ESP8266 family.
@@ -323,6 +386,7 @@ def _classify_mcu(
             supports_micropython=True,
             is_bare_chip=False,
             has_usb=has_usb,
+            uart=("3", "1"),
         )
 
     # Arduino Nano / Pro Mini / Pro Micro.
@@ -384,6 +448,22 @@ def _code_pin_for(spec: _McuSpec, pin_name: str) -> tuple[str, str] | None:
     if _is_skip_pin(pin_name):
         return None
     tokens = _pin_tokens(pin_name)
+    numbered = _numbered_pin(spec, tokens)
+    if numbered is None and spec.uart is not None:
+        rx, tx = spec.uart
+        if any(tok in _UART_RX_TOKENS for tok in tokens):
+            return rx, rx
+        if any(tok in _UART_TX_TOKENS for tok in tokens):
+            return tx, tx
+    return numbered
+
+
+def _numbered_pin(spec: _McuSpec, tokens: list[str]) -> tuple[str, str] | None:
+    """The pin a label names by its number or its port, not by what the UART calls it."""
+    if spec.d_labels is not None:
+        for tok in tokens:
+            if tok in spec.d_labels:
+                return spec.d_labels[tok], spec.d_labels[tok]
     if spec.family == "attiny":
         for tok in tokens:
             if tok in _ATTINY_MAP:
@@ -414,6 +494,12 @@ def _code_pin_for(spec: _McuSpec, pin_name: str) -> tuple[str, str] | None:
                 return "36", "36"
             if tok == "VN":
                 return "39", "39"
+            if tok in ("RX2", "TX2"):
+                # The DevKit V1's second UART, printed by function.
+                second = "16" if tok == "RX2" else "17"
+                return second, second
+            if spec.d_labels is not None and re.fullmatch(r"D\d+", tok):
+                continue
             m = re.fullmatch(r"(?:IO|GPIO|D)(\d+)", tok)
             if m:
                 return m.group(1), m.group(1)
@@ -514,18 +600,6 @@ def _pin_touches_ground(
     )
 
 
-def _pin_touches_power(
-    ref: str,
-    entered_pin: str,
-    by_ref: dict[str, list[Net]],
-    by_pin: dict[tuple[str, str], list[Net]],
-) -> bool:
-    return any(
-        _is_power_net(net)
-        for _pin, net in _other_nets_on_part(ref, entered_pin, by_ref, by_pin=by_pin)
-    )
-
-
 def _trace_pin(
     mcu_ref: str,
     start_pin: str,
@@ -586,6 +660,25 @@ def _trace_pin(
     return targets, via_refs
 
 
+def _driver_inverts(
+    via_refs: list[str],
+    parts_by_ref: dict[str, tuple[ComponentInstance | SchematicPart, Footprint]],
+    by_pin: dict[tuple[str, str], list[Net]],
+) -> bool:
+    """Whether a transistor on the way turns the load on with a LOW: one whose emitter or
+    source sits on a supply, which is a PNP or a P-channel MOSFET switching the high side."""
+    for ref in via_refs:
+        part, fp = parts_by_ref[ref]
+        if fp.body.archetype not in _TRANSISTOR_ARCHETYPES:
+            continue
+        for pin in fp.pins:
+            if _pin_label(part, fp, pin.number).upper() in ("E", "S") and any(
+                _is_power_net(net) for net in by_pin.get((ref, pin.number), ())
+            ):
+                return True
+    return False
+
+
 def _sort_pin_key(code_pin: str, pin_number: str) -> tuple[int, int, str]:
     m = re.fullmatch(r"(\d+)", code_pin)
     if m:
@@ -616,6 +709,7 @@ def _check_programming(
     uart_rx_headers: set[str] = set()
     uart_tx_headers: set[str] = set()
     isp_headers: dict[str, set[str]] = {}
+    isp_signals = _ICSP_SIGNALS.get(spec.family, {})
 
     for pin in mcu_fp.pins:
         pname = _pin_label(mcu_part, mcu_fp, pin.number)
@@ -632,9 +726,9 @@ def _check_programming(
                     uart_rx_headers.add(t_ref)
                 if tokens & _UART_TX_TOKENS:
                     uart_tx_headers.add(t_ref)
-                matched_isp = tokens & _SPI_ISP_TOKENS
-                if matched_isp:
-                    isp_headers.setdefault(t_ref, set()).update(matched_isp)
+                isp_headers.setdefault(t_ref, set()).update(
+                    isp_signals[tok] for tok in tokens if tok in isp_signals
+                )
 
     uart_shared = sorted(uart_rx_headers & uart_tx_headers)
     if uart_shared:
@@ -645,7 +739,7 @@ def _check_programming(
             has_usb=False,
         )
 
-    isp_shared = sorted(ref for ref, sigs in isp_headers.items() if len(sigs) >= 2)
+    isp_shared = sorted(ref for ref, sigs in isp_headers.items() if len(sigs) == 4)
     if isp_shared:
         return ProgrammingStatus(
             interface="icsp-header",
@@ -678,18 +772,27 @@ def _classify_pin(
     all_connected = tuple(dict.fromkeys([*via_refs, *target_refs]))
 
     # Priority: physical loads first (relay, LED, button, potentiometer).
+    transistor_driven = any(
+        parts_by_ref[ref][1].body.archetype in _TRANSISTOR_ARCHETYPES for ref in via_refs
+    )
+    inverted = _driver_inverts(via_refs, parts_by_ref, by_pin)
     for t_ref, _t_pin, t_arch in targets:
         if t_arch == "relay-box":
             desc = f"relay {t_ref}" + (f" via {' -> '.join(via_refs)}" if via_refs else "")
-            return ("relay", "OUTPUT", False, f"PIN_RELAY_{_sanitize_ident(t_ref)}", all_connected, desc)
+            return ("relay", "OUTPUT", inverted, f"PIN_RELAY_{_sanitize_ident(t_ref)}", all_connected, desc)
 
     for t_ref, t_pin, t_arch in targets:
         if t_arch == "led-round":
             _part, fp = parts_by_ref[t_ref]
             led_pin_name = _pin_label(_part, fp, t_pin).upper()
-            active_low = (led_pin_name in ("K", "C", "CATHODE") or t_pin == "2") and _pin_touches_power(
-                t_ref, t_pin, by_ref, by_pin=by_pin
-            )
+            # An unnamed LED is anode-first, as the catalog's is; RK, GK and BK are the
+            # three cathodes of a common-anode RGB one.
+            at_cathode = led_pin_name in ("C", "CATHODE") or led_pin_name.endswith("K")
+            if not led_pin_name:
+                at_cathode = t_pin == "2"
+            # A pin on the cathode lights the LED by sinking its current, wherever the
+            # resistor stands. Behind a transistor it is the transistor that sinks it.
+            active_low = inverted if transistor_driven else at_cathode
             desc = f"LED {t_ref}" + (f" via {' -> '.join(via_refs)}" if via_refs else "")
             return ("led", "OUTPUT", active_low, f"PIN_LED_{_sanitize_ident(t_ref)}", all_connected, desc)
 
@@ -709,17 +812,17 @@ def _classify_pin(
         label = "I2C"
         return ("bus-i2c", "BUS", False, f"PIN_{_sanitize_ident(net.name)}", all_connected, f"{label} ({pin_name})")
 
-    if (tokens & (_UART_RX_TOKENS | _UART_TX_TOKENS)) and any(
-        t_arch in _CONNECTOR_ARCHETYPES for _r, _p, t_arch in targets
-    ):
+    if tokens & (_UART_RX_TOKENS | _UART_TX_TOKENS):
         return ("bus-uart", "BUS", False, f"PIN_{_sanitize_ident(net.name)}", all_connected, f"UART ({net.name})")
 
     if any(t_arch in _CONNECTOR_ARCHETYPES for _r, _p, t_arch in targets):
         macro = f"PIN_{_sanitize_ident(net.name or pin_name)}"
-        return ("header", "OUTPUT", False, macro, all_connected, f"header {', '.join(target_refs)}")
+        # Nothing on the board says which way this line goes. It is left an input: a pin
+        # driven LOW against a sensor's output is a short circuit through both.
+        return ("header", "INPUT", False, macro, all_connected, f"header {', '.join(target_refs)}")
 
     macro = f"PIN_{_sanitize_ident(net.name or pin_name or code_pin)}"
-    return ("gpio", "OUTPUT", False, macro, all_connected, net.name or pin_name)
+    return ("gpio", "INPUT", False, macro, all_connected, net.name or pin_name)
 
 
 def detect_mcus(doc: PerfDocument, lookup: FootprintLookup) -> tuple[McuReport, ...]:
@@ -739,7 +842,7 @@ def detect_mcus(doc: PerfDocument, lookup: FootprintLookup) -> tuple[McuReport, 
             continue
 
         programming = _check_programming(ref, spec, fp, part, parts_by_ref, by_pin, by_ref)
-        used_macros: dict[str, int] = {}
+        used_macros: set[str] = set()
         mappings: list[PinMapping] = []
 
         for pin in fp.pins:
@@ -757,9 +860,21 @@ def detect_mcus(doc: PerfDocument, lookup: FootprintLookup) -> tuple[McuReport, 
             role, direction, active_low, base_macro, connected_refs, summary = _classify_pin(
                 ref, pname, code_pin, net, targets, via_refs, parts_by_ref, by_pin, by_ref
             )
-            count = used_macros.get(base_macro, 0) + 1
-            used_macros[base_macro] = count
-            macro = base_macro if count == 1 else f"{base_macro}_{count}"
+            if (
+                spec.family == "esp32"
+                and direction == "INPUT_PULLUP"
+                and spec.uart == ("3", "1")
+                and code_pin in ("34", "35", "36", "39")
+            ):
+                direction = "INPUT"
+                summary += ", needs its own pull-up resistor (none inside this pin)"
+            if _CORE_MACRO_RE.match(base_macro):
+                base_macro = base_macro.replace("PIN_", "PIN_NET_", 1)
+            macro, count = base_macro, 1
+            while macro in used_macros:
+                count += 1
+                macro = f"{base_macro}_{count}"
+            used_macros.add(macro)
             mappings.append(
                 PinMapping(
                     mcu_ref=ref,
@@ -806,12 +921,12 @@ def _programming_comment(report: McuReport) -> str:
 
 def generate_pins_header(report: McuReport, doc_name: str = "") -> str:
     """Generate a C/C++ ``pins.h`` header describing every wired GPIO pin."""
-    title = doc_name.strip() or report.name
+    title = _comment(doc_name) or _comment(report.name)
     lines = [
         "#pragma once",
         "// Generated by Perfboard Studio",
         f"// Board: {title}",
-        f"// MCU: {report.ref} ({report.name}) — {report.board_hint}",
+        f"// MCU: {report.ref} ({_comment(report.name)}) — {_comment(report.board_hint)}",
         f"// Programming: {_programming_comment(report)}",
         "",
     ]
@@ -824,10 +939,13 @@ def generate_pins_header(report: McuReport, doc_name: str = "") -> str:
         polarity = " [active LOW]" if pin.active_low else ""
         lines.append(
             f"#define {pin.macro_name:<20} {pin.code_pin:<4} "
-            f"// {pin.pin_name} -> {pin.summary}{polarity}"
+            f"// {_comment(f'{pin.pin_name} -> {pin.summary}{polarity}')}"
         )
 
     lines.extend(["", "inline void initBoardPins() {"])
+    if any(pin.role in ("header", "gpio") for pin in report.pins):
+        lines.append("  // The board does not say which way a header or module line goes, so those")
+        lines.append("  // stay inputs. Make one an OUTPUT only once you know nothing else drives it.")
     for pin in report.pins:
         if pin.direction == "OUTPUT":
             off_state = "HIGH" if pin.active_low else "LOW"
@@ -844,7 +962,7 @@ def generate_pins_header(report: McuReport, doc_name: str = "") -> str:
 
 def generate_arduino_smoke_test(report: McuReport, doc_name: str = "") -> str:
     """Generate a runnable Arduino ``.ino`` hardware smoke-test sketch."""
-    title = doc_name.strip() or report.name
+    title = _comment(doc_name) or _comment(report.name)
     use_serial = report.family != "attiny"
     leds = [p for p in report.pins if p.role == "led"]
     relays = [p for p in report.pins if p.role == "relay"]
@@ -854,28 +972,26 @@ def generate_arduino_smoke_test(report: McuReport, doc_name: str = "") -> str:
     lines = [
         "// Hardware Smoke Test — generated by Perfboard Studio",
         f"// Board: {title}",
-        f"// MCU: {report.ref} ({report.name}) — {report.board_hint}",
+        f"// MCU: {report.ref} ({_comment(report.name)}) — {_comment(report.board_hint)}",
         f"// Programming: {_programming_comment(report)}",
         "",
     ]
     for pin in report.pins:
         lines.append(
-            f"const int {pin.macro_name:<20} = {pin.code_pin:<4}; // {pin.summary}"
+            f"const int {pin.macro_name:<20} = {pin.code_pin:<4}; // {_comment(pin.summary)}"
         )
 
     lines.extend(["", "void setup() {"])
     if use_serial:
         lines.append("  Serial.begin(115200);")
-        lines.append(f'  Serial.println(F("Perfboard Studio smoke test: {title}"));')
+        lines.append(f'  Serial.println(F("Perfboard Studio smoke test: {_c_string(title)}"));')
     for pin in report.pins:
         if pin.direction == "OUTPUT" and pin.role in ("led", "relay"):
             off_state = "HIGH" if pin.active_low else "LOW"
             lines.append(f"  pinMode({pin.macro_name}, OUTPUT);")
             lines.append(f"  digitalWrite({pin.macro_name}, {off_state});")
-        elif pin.direction == "INPUT_PULLUP":
-            lines.append(f"  pinMode({pin.macro_name}, INPUT_PULLUP);")
-        elif pin.direction == "INPUT":
-            lines.append(f"  pinMode({pin.macro_name}, INPUT);")
+        elif pin.role == "button":
+            lines.append(f"  pinMode({pin.macro_name}, {pin.direction});")
     lines.append("}")
     lines.extend(["", "void loop() {"])
 
@@ -920,11 +1036,11 @@ def generate_arduino_smoke_test(report: McuReport, doc_name: str = "") -> str:
 
 def generate_micropython_pins(report: McuReport, doc_name: str = "") -> str:
     """Generate a runnable MicroPython ``pins.py`` module."""
-    title = doc_name.strip() or report.name
+    title = _comment(doc_name) or _comment(report.name)
     lines = [
         '"""Pin map and smoke test generated by Perfboard Studio."""',
         f"# Board: {title}",
-        f"# MCU: {report.ref} ({report.name}) — {report.board_hint}",
+        f"# MCU: {report.ref} ({_comment(report.name)}) — {_comment(report.board_hint)}",
         f"# Programming: {_programming_comment(report)}",
         "",
         "import time",
@@ -933,20 +1049,22 @@ def generate_micropython_pins(report: McuReport, doc_name: str = "") -> str:
     ]
     for pin in report.pins:
         if pin.direction == "ANALOG":
-            lines.append(f"{pin.macro_name} = ADC(Pin({pin.py_pin}))  # {pin.summary}")
+            # The ESP8266 has one ADC, addressed by channel and not by pin.
+            channel = pin.py_pin if report.family == "esp8266" else f"Pin({pin.py_pin})"
+            lines.append(f"{pin.macro_name} = ADC({channel})  # {_comment(pin.summary)}")
         elif pin.direction == "INPUT_PULLUP":
             lines.append(
-                f"{pin.macro_name} = Pin({pin.py_pin}, Pin.IN, Pin.PULL_UP)  # {pin.summary}"
+                f"{pin.macro_name} = Pin({pin.py_pin}, Pin.IN, Pin.PULL_UP)  # {_comment(pin.summary)}"
             )
         elif pin.direction == "INPUT":
-            lines.append(f"{pin.macro_name} = Pin({pin.py_pin}, Pin.IN)  # {pin.summary}")
+            lines.append(f"{pin.macro_name} = Pin({pin.py_pin}, Pin.IN)  # {_comment(pin.summary)}")
         elif pin.direction == "OUTPUT":
             init_val = 1 if pin.active_low else 0
             lines.append(
-                f"{pin.macro_name} = Pin({pin.py_pin}, Pin.OUT, value={init_val})  # {pin.summary}"
+                f"{pin.macro_name} = Pin({pin.py_pin}, Pin.OUT, value={init_val})  # {_comment(pin.summary)}"
             )
         else:
-            lines.append(f"# {pin.macro_name}: GPIO {pin.py_pin} ({pin.summary})")
+            lines.append(f"# {pin.macro_name}: GPIO {pin.py_pin} ({_comment(pin.summary)})")
 
     leds = [p for p in report.pins if p.role == "led"]
     relays = [p for p in report.pins if p.role == "relay"]
@@ -954,7 +1072,6 @@ def generate_micropython_pins(report: McuReport, doc_name: str = "") -> str:
     analogs = [p for p in report.pins if p.role == "analog"]
 
     lines.extend(["", "", "def smoke_test() -> None:", "    while True:"])
-    emitted = False
     for pin in leds:
         on_v, off_v = (0, 1) if pin.active_low else (1, 0)
         lines.append(f'        print("LED ON: {pin.macro_name}")')
@@ -962,7 +1079,6 @@ def generate_micropython_pins(report: McuReport, doc_name: str = "") -> str:
         lines.append("        time.sleep_ms(350)")
         lines.append(f"        {pin.macro_name}.value({off_v})")
         lines.append("        time.sleep_ms(150)")
-        emitted = True
     for pin in relays:
         on_v, off_v = (0, 1) if pin.active_low else (1, 0)
         lines.append(f'        print("RELAY ON: {pin.macro_name}")')
@@ -970,16 +1086,13 @@ def generate_micropython_pins(report: McuReport, doc_name: str = "") -> str:
         lines.append("        time.sleep_ms(800)")
         lines.append(f"        {pin.macro_name}.value({off_v})")
         lines.append("        time.sleep_ms(400)")
-        emitted = True
     for pin in buttons:
         pressed_v = 0 if pin.active_low else 1
         lines.append(f"        if {pin.macro_name}.value() == {pressed_v}:")
         lines.append(f'            print("BUTTON pressed: {pin.macro_name}")')
-        emitted = True
     for pin in analogs:
-        lines.append(f'        print("{pin.macro_name}:", {pin.macro_name}.read())')
-        emitted = True
-    if not emitted:
+        lines.append(f'        print("{pin.macro_name}:", {pin.macro_name}.read_u16())')
+    if not (leds or relays):
         lines.append("        time.sleep_ms(250)")
     lines.append("")
     return "\n".join(lines)

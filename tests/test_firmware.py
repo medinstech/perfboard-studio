@@ -5,14 +5,17 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
 
 from perfboard_studio import persist
-from perfboard_studio.catalog import catalog_part
+from perfboard_studio.catalog import CATALOG, catalog_part
 from perfboard_studio.commands import DEFAULT_BOARD
 from perfboard_studio.firmware import (
+    PinMapping,
     detect_mcus,
     generate_arduino_smoke_test,
     generate_micropython_pins,
@@ -28,7 +31,9 @@ from perfboard_studio.model import (
     Net,
     NetNode,
     PerfDocument,
+    pin_name_of,
 )
+from perfboard_studio.ui import firmwaredialog
 from perfboard_studio.ui.firmwaredialog import FirmwareDialog
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
@@ -179,6 +184,205 @@ def test_esp32_and_pico_generate_micropython_module() -> None:
         assert "def smoke_test()" in py
 
 
+def _wired(
+    parts: dict[str, str], nets: dict[str, tuple[str, ...]], name: str = "bench"
+) -> PerfDocument:
+    """A design from catalog or footprint ids (``{"U1": "arduino-nano"}``) and nets of ``REF.label``, a
+    label being the pin's printed name or, where it has none, its number."""
+    components = []
+    numbers: dict[tuple[str, str], str] = {}
+    for index, (ref, part_id) in enumerate(parts.items()):
+        part = catalog_part(part_id)
+        component = ComponentInstance(
+            id=f"c-{ref}",
+            ref=ref,
+            value="" if part is None else part.value or part.name,
+            footprint_id=part_id if part is None else part.footprint_id,
+            anchor=HoleCoord(2 + index, 2),
+            pin_names=() if part is None else part.pin_names,
+        )
+        components.append(component)
+        footprint = LOOKUP(component.footprint_id)
+        assert footprint is not None, part_id
+        for pin in footprint.pins:
+            numbers.setdefault((ref, pin.number), pin.number)
+            label = pin_name_of(component, pin)
+            if label:
+                numbers.setdefault((ref, label), pin.number)
+    return PerfDocument(
+        meta=DocumentMeta(name=name, created="", modified=""),
+        board=DEFAULT_BOARD,
+        components=tuple(components),
+        nets=tuple(
+            Net(
+                id=f"n-{net}",
+                name=net,
+                nodes=tuple(
+                    NetNode(ref, numbers[ref, label])
+                    for ref, _dot, label in (node.partition(".") for node in nodes)
+                ),
+            )
+            for net, nodes in nets.items()
+        ),
+    )
+
+
+def _only_pin(doc: PerfDocument, net: str) -> PinMapping:
+    (report,) = detect_mcus(doc, LOOKUP)
+    (pin,) = [p for p in report.pins if p.net_name == net]
+    return pin
+
+
+#: Every catalog part this module should call a microcontroller. The rest of the catalog is
+#: checked against it, because the parts that were wrongly in it were an LCD and an EEPROM.
+MICROCONTROLLERS = {
+    "arduino-nano", "atmega328p", "attiny85", "esp-01", "esp32-c3-devkitm-1", "esp32-cam",
+    "esp32-devkit-v1", "esp32-devkitc", "esp32-s3-devkitc-1", "nodemcu-devkit-1.0",
+    "raspberry-pi-pico", "seeed-xiao-esp32c3", "seeed-xiao-rp2040", "sparkfun-pro-micro",
+    "sparkfun-pro-mini", "wemos-d1-mini",
+}
+
+
+def test_only_microcontrollers_are_called_one() -> None:
+    """D0-D7 on an LCD and A0-A2 on an EEPROM, an I/O expander, an ADC and four logic chips
+    were read as GPIO names, so a board with a 24LC256 on it was offered an Arduino sketch."""
+    found = {
+        part.id
+        for part in CATALOG
+        if LOOKUP(part.footprint_id) is not None and detect_mcus(_wired({"U1": part.id}, {}), LOOKUP)
+    }
+    assert found == MICROCONTROLLERS
+
+
+@pytest.mark.parametrize(
+    ("part_id", "label", "gpio"),
+    [
+        # Seeed's pin map, and arduino-esp32's variants/XIAO_ESP32C3/pins_arduino.h.
+        ("seeed-xiao-rp2040", "D0", "26"),
+        ("seeed-xiao-rp2040", "D6/TX", "0"),
+        ("seeed-xiao-rp2040", "D10/MOSI", "3"),
+        ("seeed-xiao-esp32c3", "D0", "2"),
+        ("seeed-xiao-esp32c3", "D6/TX", "21"),
+        ("seeed-xiao-esp32c3", "D10/MOSI", "10"),
+        ("esp32-devkit-v1", "D23", "23"),
+        ("esp32-devkit-v1", "TX2", "17"),
+        ("esp32-devkitc", "TX", "1"),
+        ("esp32-c3-devkitm-1", "RX", "20"),
+        ("nodemcu-devkit-1.0", "RX", "3"),
+    ],
+)
+def test_a_printed_label_becomes_the_gpio_it_is_wired_to(
+    part_id: str, label: str, gpio: str
+) -> None:
+    doc = _wired({"U1": part_id, "D1": "led-5mm"}, {"SIG": (f"U1.{label}", "D1.A")})
+    assert _only_pin(doc, "SIG").code_pin == gpio
+
+
+def test_the_flash_lines_of_an_esp32_are_not_offered_as_pins() -> None:
+    """D2 on an ESP32-DevKitC is the flash chip's data line (GPIO9). It came out as GPIO2."""
+    doc = _wired({"U1": "esp32-devkitc", "D1": "led-5mm"}, {"SIG": ("U1.D2", "D1.A")})
+    assert detect_mcus(doc, LOOKUP)[0].pins == ()
+
+
+def test_an_led_fed_through_its_resistor_from_the_supply_is_active_low() -> None:
+    """+5V, resistor, LED, pin is the usual way round to light an LED with a LOW, and only
+    the LED wired straight to the supply was recognised."""
+    doc = _wired(
+        {"U1": "arduino-nano", "D1": "led-5mm", "R1": "r-axial-3"},
+        {"+5V": ("U1.+5V", "R1.1"), "MID": ("R1.2", "D1.A"), "SINK": ("D1.K", "U1.D5")},
+    )
+    pin = _only_pin(doc, "SINK")
+    assert (pin.role, pin.active_low) == ("led", True)
+    report = detect_mcus(doc, LOOKUP)[0]
+    assert "digitalWrite(PIN_LED_D1, HIGH);" in generate_pins_header(report)
+
+
+@pytest.mark.parametrize(
+    ("transistor", "nets", "active_low"),
+    [
+        # An NPN sinking the LED from a supply: HIGH lights it, though the pin's side of the
+        # LED is the cathode and the other side is the supply.
+        ("bc547", {"GND": ("U1.GND", "Q1.E"), "LOAD": ("Q1.C", "D1.K"), "+5V": ("D1.A",)}, False),
+        # A PNP feeding it from the supply: LOW lights it.
+        ("bc557", {"+5V": ("Q1.E",), "LOAD": ("Q1.C", "D1.A"), "GND": ("U1.GND", "D1.K")}, True),
+    ],
+)
+def test_a_transistor_decides_which_level_lights_the_led(
+    transistor: str, nets: dict[str, tuple[str, ...]], active_low: bool
+) -> None:
+    doc = _wired(
+        {"U1": "arduino-nano", "Q1": transistor, "R1": "r-axial-3", "D1": "led-5mm"},
+        {"DRIVE": ("U1.D4", "R1.1"), "BASE": ("R1.2", "Q1.B"), **nets},
+    )
+    pin = _only_pin(doc, "DRIVE")
+    assert (pin.role, pin.active_low) == ("led", active_low)
+
+
+def test_a_line_nobody_can_tell_the_direction_of_is_not_driven() -> None:
+    """A header or a module's line may be a sensor's output, and the generated code drove
+    every one of them LOW: a short circuit through both chips, from calling initBoardPins()."""
+    doc = _wired(
+        {"U1": "raspberry-pi-pico", "J1": "hdr-1x4"}, {"SENSE": ("U1.GP5", "J1.1")}
+    )
+    report = detect_mcus(doc, LOOKUP)[0]
+    assert report.pins[0].direction == "INPUT"
+    assert "OUTPUT);" not in generate_pins_header(report)
+    assert "PIN_SENSE" in generate_arduino_smoke_test(report)
+    assert "pinMode(PIN_SENSE" not in generate_arduino_smoke_test(report)
+    assert "PIN_SENSE = Pin(5, Pin.IN)" in generate_micropython_pins(report)
+
+
+def test_an_icsp_header_needs_every_line_a_programmer_uses() -> None:
+    """Two of an ATmega's port B pins on a connector were called a programming header, and
+    the dialog said the bare chip was ready to program."""
+    lines = {"N1": ("U1.MOSI", "J1.1"), "N2": ("U1.MISO", "J1.2"), "N3": ("U1.SCK", "J1.3")}
+    parts = {"U1": "atmega328p", "J1": "hdr-1x4"}
+    without_reset = detect_mcus(_wired(parts, lines), LOOKUP)[0]
+    assert without_reset.programming.interface == "none"
+    whole = detect_mcus(_wired(parts, {**lines, "RST": ("U1.RESET", "J1.4")}), LOOKUP)[0]
+    assert whole.programming.interface == "icsp-header"
+    assert whole.programming.header_refs == ("J1",)
+
+
+def test_micropython_reads_an_analog_pin_the_way_its_port_does() -> None:
+    """ADC.read() does not exist on the RP2040, and the ESP8266's one ADC takes a channel."""
+    for part_id, label, made in (
+        ("raspberry-pi-pico", "GP26", "ADC(Pin(26))"),
+        ("nodemcu-devkit-1.0", "A0", "ADC(0)"),
+    ):
+        doc = _wired({"U1": part_id, "RV1": "pot-3"}, {"POT": (f"U1.{label}", "RV1.2")})
+        code = generate_micropython_pins(detect_mcus(doc, LOOKUP)[0])
+        assert f"PIN_POT_RV1 = {made}" in code
+        assert "PIN_POT_RV1.read_u16()" in code
+        # Nothing else in the loop waits, and it printed as fast as the port would take it.
+        assert "time.sleep_ms(250)" in code
+        compile(code, "pins.py", "exec")
+
+
+def test_a_name_somebody_typed_cannot_break_the_generated_code() -> None:
+    doc = _wired(
+        {"U1": "raspberry-pi-pico", "D1": "led-5mm"},
+        {"SIG": ("U1.GP5", "D1.A")},
+        name='The "big"\nboard\\',
+    )
+    report = detect_mcus(doc, LOOKUP)[0]
+    ino = generate_arduino_smoke_test(report, doc.meta.name)
+    assert '// Board: The "big" board\n' in ino
+    assert 'smoke test: The \\"big\\" board"' in ino
+    compile(generate_micropython_pins(report, doc.meta.name), "pins.py", "exec")
+
+
+def test_a_constant_never_takes_a_name_that_is_already_used() -> None:
+    """PIN_A0 is a macro in the Arduino core, so ``const int PIN_A0 = A0;`` did not compile;
+    and a net called LED_2 met the second pin of a net called LED."""
+    doc = _wired(
+        {"U1": "arduino-nano", "J1": "hdr-1x4"},
+        {"A0": ("U1.A0", "J1.1"), "SIG_2": ("U1.D2", "J1.2"), "SIG": ("U1.D3", "U1.D4", "J1.3")},
+    )
+    names = [p.macro_name for p in detect_mcus(doc, LOOKUP)[0].pins]
+    assert sorted(names) == ["PIN_NET_A0", "PIN_SIG", "PIN_SIG_2", "PIN_SIG_3"]
+
+
 def test_sketch_stem_is_arduino_safe() -> None:
     assert sketch_stem("Arduino Nano Relay Driver", "A1") == "Arduino_Nano_Relay_Driver"
     assert sketch_stem("12V Kontrol Kartı!", "U1").startswith("board_U1_")
@@ -215,3 +419,25 @@ def test_firmware_dialog_copy_and_empty_state() -> None:
     assert not empty_dlg.empty_label.isHidden()
     assert not empty_dlg.copy_btn.isEnabled()
     empty_dlg.close()
+
+
+def test_firmware_dialog_offers_python_only_where_it_runs(monkeypatch, tmp_path) -> None:
+    app = QApplication.instance() or QApplication([])
+    assert isinstance(app, QApplication)
+    nano = FirmwareDialog(None, _example("nano-relay"), LOOKUP)
+    assert not nano.tabs.isTabVisible(nano._python_tab)
+    pico = FirmwareDialog(None, _wired({"U1": "raspberry-pi-pico"}, {}), LOOKUP)
+    assert pico.tabs.isTabVisible(pico._python_tab)
+
+    # A folder that cannot be written is said, not raised out of the button's slot.
+    said: list[str] = []
+    monkeypatch.setattr(firmwaredialog.QMessageBox, "warning", lambda *a: said.append(a[2]))
+    monkeypatch.setattr(
+        firmwaredialog.QFileDialog,
+        "getSaveFileName",
+        lambda *a: (str(tmp_path / "missing" / "pins.h"), ""),
+    )
+    nano.save_btn.click()
+    assert len(said) == 1 and "pins.h" in said[0]
+    nano.close()
+    pico.close()

@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QTableWidget,
@@ -161,7 +162,7 @@ class FirmwareDialog(QDialog):
         self.tabs.addTab(self.ino_edit, t("Smoke Test (.ino)"))
 
         self.py_edit = self._code_edit()
-        self.tabs.addTab(self.py_edit, "MicroPython (pins.py)")
+        self._python_tab = self.tabs.addTab(self.py_edit, "MicroPython (pins.py)")
 
         self.tabs.setVisible(bool(self._reports))
         root.addWidget(self.tabs, 1)
@@ -265,6 +266,8 @@ class FirmwareDialog(QDialog):
         self.pins_h_edit.setPlainText(generate_pins_header(report, self._doc_name))
         self.ino_edit.setPlainText(generate_arduino_smoke_test(report, self._doc_name))
         self.py_edit.setPlainText(generate_micropython_pins(report, self._doc_name))
+        # An ATmega runs no MicroPython, and its A0 is not a name Python knows.
+        self.tabs.setTabVisible(self._python_tab, report.supports_micropython)
 
     def _on_pin_row_clicked(self, item: QTableWidgetItem) -> None:
         net_name = item.data(Qt.ItemDataRole.UserRole)
@@ -297,6 +300,13 @@ class FirmwareDialog(QDialog):
         if self._on_status is not None:
             self._on_status(message)
 
+    def _cannot_write(self, path: Path, err: OSError) -> None:
+        QMessageBox.warning(
+            self,
+            t("Firmware and Pin Map"),
+            t("Could not write {path}: {reason}").format(path=path, reason=err.strerror or err),
+        )
+
     def _on_copy(self) -> None:
         text, name, _flt = self._active_text()
         if not text:
@@ -314,7 +324,11 @@ class FirmwareDialog(QDialog):
         if not path_str:
             return
         path = Path(path_str)
-        path.write_text(text, encoding="utf-8")
+        try:
+            path.write_text(text, encoding="utf-8")
+        except OSError as err:
+            self._cannot_write(path, err)
+            return
         self._report_status(t("Saved {name}.").format(name=path.name))
 
     def _on_save_and_open_ide(self) -> None:
@@ -326,9 +340,13 @@ class FirmwareDialog(QDialog):
             return
         stem = f"{sketch_stem(self._doc_name, report.ref)}_test"
         sketch_dir = Path(parent_dir) / stem
-        sketch_dir.mkdir(parents=True, exist_ok=True)
         ino_path = sketch_dir / f"{stem}.ino"
-        ino_path.write_text(self.ino_edit.toPlainText(), encoding="utf-8")
-        (sketch_dir / "pins.h").write_text(self.pins_h_edit.toPlainText(), encoding="utf-8")
+        try:
+            sketch_dir.mkdir(parents=True, exist_ok=True)
+            ino_path.write_text(self.ino_edit.toPlainText(), encoding="utf-8")
+            (sketch_dir / "pins.h").write_text(self.pins_h_edit.toPlainText(), encoding="utf-8")
+        except OSError as err:
+            self._cannot_write(sketch_dir, err)
+            return
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(ino_path)))
         self._report_status(t("Saved Arduino sketch to {path}.").format(path=str(ino_path)))
