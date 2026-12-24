@@ -76,6 +76,9 @@ bir adımlar dizisidir. Kart da devreye karşı denetlenir: gerçekte neyin bağ
   veri sayfasının her bacağa verdiği adla gelir. Elinizde bir KiCad netlist'i varsa o da
   aynı yoldan girer — sembolü pinleri elinizdeki parçadan farklı numaralıyorsa pinler
   adlarıyla yeniden numaralanır, kart gerçekten lehimleyeceğiniz parçaya göre kablolanır.
+- **Pin haritası ve başlangıç kodu.** Üzerinde mikrodenetleyici olan bir kartta *Dosya ▸ Dışa
+  Aktar ▸ Donanım Yazılımı ve Pin Haritası…* netlisti pinlerinden izler ve `pins.h`, bir
+  Arduino `.ino` duman testi ile MicroPython `pins.py` yazar.
 - **Ajan-dostu.** MCP sunucusu, headless CLI ve git ile diff alınabilen proje
   dosyası; hepsi GUI ile aynı komut veri yolunu kullanır — yani bir insanın ve
   bir modelin aynı oturumda birlikte çalıştığı bir kartta geri alma çalışır.
@@ -165,7 +168,7 @@ yukarıdan bakınca çakışma gibi görünür; sığar, ama modül takılınca 
 kanvasın üstünde sekmelerdir; yana sürüklenen bir sekme ötekilerin yanında durur. 3D'de
 tıklanan bir parça kartta ve şemada seçilir, montaj rehberi de onun adımına gider; orada
 tıklanan bir tel netini her yerde vurgular; ve nerede seçilmiş olursa olsun seçili olan 3D'de
-renklenir — üç görünüm tek bir seçimi gösterir.
+renklenir — üç görünüm tek bir seçimi gösterir. **2D + 3D Bölünmüş** (`Ctrl+Shift+3`) ikisini tek tıkla yan yana koyar.
 
 **Ve STEP olarak çıkar.** *Dosya ▸ Dışa Aktar ▸ 3D Model (STEP)…* kartı, bir mekanik CAD
 programının ölçebileceği ve etrafına kutu kesebileceği katılar olarak yazar: bütün delikleri
@@ -323,6 +326,9 @@ itibaren Windows kurulum paketi Medinstech tarafından kod imzalı**; bir günce
 kendini yalnızca imzalı bir paketten kuruyor. macOS ve Linux paketleri henüz imzalı değil,
 o yüzden ilk açılışta uyarı veriyorlar ve release notları uyarının nasıl geçileceğini
 yazıyor. Bkz. [docs/RELEASING.md](./docs/RELEASING.md).
+
+**0.32.0 henüz release sayfasında değil.** Windows kurulum paketi imzalanmayı bekliyor,
+o yüzden yukarıdaki indirme bağlantısı hâlâ 0.31.0'ı veriyor. 0.32.0 aşağıdaki PyPI'da.
 
 Arayüz **İngilizce, Türkçe ve Basitleştirilmiş Çince** konuşur (`--lang tr`, `--lang zh`, ya
 da sistem diline göre otomatik); yazdığı montaj rehberi de öyle — adımlar, kontroller, kesim

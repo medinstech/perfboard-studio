@@ -78,6 +78,9 @@ extracting what is really connected, which for perfboard means the copper you la
   one, comes in the same way — and where its symbol numbers the pins differently from the
   part in your hand, they are renumbered by name, so the board is wired for the part you
   actually solder.
+- **Pin map and starter code.** For a board with a microcontroller on it, *File ▸ Export ▸
+  Firmware and Pin Map…* follows the netlist from its pins and writes `pins.h`,
+  an Arduino `.ino` smoke test and a MicroPython `pins.py`.
 - **Agent-native.** An MCP server, a headless CLI and a git-diffable project
   file, all driving the same command bus as the GUI — so undo works across a
   session where a human and a model both edit the board.
@@ -167,7 +170,7 @@ fits, but cannot be reached once the module is on.
 **It stands beside the board, and it answers a click.** Board, schematic, 3D and the build
 guide are tabs over one canvas, and a tab dragged aside stands beside the others. A part clicked in 3D is selected on the board and on the sheet, and the build guide
 goes to its step; a wire clicked there lights its net everywhere; and whatever is selected
-anywhere is tinted in 3D, so the three views show one selection.
+anywhere is tinted in 3D, so the three views show one selection. **Split 2D + 3D** (`Ctrl+Shift+3`) puts the two side by side in one click.
 
 **And it leaves as STEP.** *File ▸ Export ▸ 3D Model (STEP)…* writes the board as solids a
 mechanical CAD program can measure and cut a box round: the board with every hole and
@@ -324,6 +327,9 @@ Each is built and smoke-tested by the tag that produced it. **From 0.26.0 the Wi
 installer is code-signed by Medinstech**, and an update installs itself only from a signed
 one. The macOS and Linux bundles are not signed yet, so they warn on first run and the
 release notes say how to get past it. See [docs/RELEASING.md](https://github.com/medinstech/perfboard-studio/blob/main/docs/RELEASING.md).
+
+**0.32.0 is not on the releases page yet.** Its Windows installer is waiting to be signed,
+so the download link above still gives 0.31.0. 0.32.0 is on PyPI, below.
 
 The interface speaks **English, Turkish and Simplified Chinese** (`--lang tr`, `--lang zh`, or
 follow the system locale), and so does the build guide it writes — the steps, the checks,

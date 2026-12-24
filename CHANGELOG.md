@@ -29,7 +29,7 @@ closed without a bump.
   traces connected peripherals across the netlist, verifies programming-header readiness
   (USB / FTDI / ICSP) for bare MCUs, and generates copyable/exportable `pins.h`, Arduino
   `.ino` smoke-test sketches (with direct IDE folder export), and MicroPython `pins.py`
-  (*File ▸ Export ▸ Firmware Pin Map & Starter Code…* and the Build Guide finish bar).
+  (*File ▸ Export ▸ Firmware and Pin Map…* and the Build Guide finish bar).
 - **One-click Side-by-Side 2D + 3D Split View (`Ctrl+Shift+3`).** Dedicated
   `Split 2D + 3D` toggle on both the 2D canvas toolbar and the 3D panel footer cleanly
   splits the 2D board and live-updating 3D viewport side by side without squeezing the
