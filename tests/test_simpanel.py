@@ -709,6 +709,7 @@ def test_a_part_under_the_pointer_says_what_it_does(opened) -> None:
     _pointer(window, QEvent.Type.MouseMove, _middle_of(window, "R3"))
     said = window.probe_label.text()
     assert said.startswith("R3 · ") and " V, " in said and "A, " in said
+    assert said.endswith("W on average")
     # The end of its lead is a hole, and there the voltage is meant.
     picture = window.picture
     board = window._shown.board
@@ -787,3 +788,21 @@ def test_simulate_is_on_the_board_and_on_the_sheet(monkeypatch) -> None:
         window._saved_document = window.bus.document
         window.close()
         window.deleteLater()
+
+
+def test_copper_that_touches_no_pin_is_not_shown_as_ground(opened) -> None:
+    from perfboard_studio.model import HoleCoord, SolderTraceConductor
+
+    doc = example("ne555-astable.perf")
+    used = {(h.col, h.row) for c in doc.conductors for h in c.path}
+    row = doc.board.rows - 1
+    free = next(col for col in range(doc.board.cols - 1)
+                if (col, row) not in used and (col + 1, row) not in used)
+    loose = SolderTraceConductor(
+        id="loose", path=(HoleCoord(free, row), HoleCoord(free + 1, row)))
+    window = opened("ne555-astable.perf", conductors=(*doc.conductors, loose))
+    run(window, 0.2)
+    live = window.picture.live_copper
+    runs = [r.conductor_id for r in window._flow.runs]
+    assert live._colours[runs.index("loose")] is None
+    assert sum(colour is None for colour in live._colours) == 1

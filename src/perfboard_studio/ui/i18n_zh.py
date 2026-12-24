@@ -3579,6 +3579,7 @@ CHINESE: Mapping[str, str] = {
     "Send": "发送",
     "{time} · {n} % of real time": "{time} · 实际速度的 {n} %",
     "Point at a hole or a part to read it; click a hole to see its trace.": "指向孔或元件即可读数；点击孔可查看其波形。",
+    "{power} on average": "平均 {power}",
     "not simulated": "未仿真",
     "Show current": "显示电流",
     "Colour the copper by its voltage and show which way the current runs in it.": "按电压给铜箔着色，并显示其中电流的方向。",

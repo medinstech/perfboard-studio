@@ -86,7 +86,9 @@ class LiveCopper:
             line = [(a, b, math.hypot(b.x() - a.x(), b.y() - a.y())) for a, b in pairwise(corners)]
             self._lines.append(line)
             self._lengths.append(sum(length for _, _, length in line))
-        self._colours: list[QColor] = [QColor(*_RAMP[0][1:])] * len(runs)
+        #: None for copper that touches no pin: it has no voltage to show, and in the colour
+        #: of nought it was taken for ground.
+        self._colours: list[QColor | None] = [None] * len(runs)
         self._amps = [0.0] * len(runs)
         self._phase = [0.0] * len(runs)
         self.highest = 0.0
@@ -96,7 +98,7 @@ class LiveCopper:
         """``volts`` and ``amps`` of each run; ``highest`` is the top of the colours."""
         self.highest = highest
         self.lowest = min((v for v in volts if v is not None), default=0.0)
-        self._colours = [colour_of(v or 0.0, highest) for v in volts]
+        self._colours = [None if v is None else colour_of(v, highest) for v in volts]
         self._amps = list(amps)
 
     def move(self, seconds: float) -> None:
@@ -132,9 +134,13 @@ class LiveCopper:
         painter.setBrush(Qt.BrushStyle.NoBrush)
         casing = QPen(QColor(8, 10, 18, 190), 1.15, Qt.PenStyle.SolidLine, round_cap, round_join)
         painter.setPen(casing)
-        for path in self._paths:
+        live = [
+            (path, colour) for path, colour in zip(self._paths, self._colours, strict=True)
+            if colour is not None
+        ]
+        for path, _ in live:
             painter.drawPath(path)
-        for path, colour in zip(self._paths, self._colours, strict=True):
+        for path, colour in live:
             painter.setPen(QPen(colour, 0.72, Qt.PenStyle.SolidLine, round_cap, round_join))
             painter.drawPath(path)
         small: list[QPointF] = []

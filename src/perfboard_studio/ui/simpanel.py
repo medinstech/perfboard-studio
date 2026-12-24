@@ -1668,7 +1668,9 @@ class SimulationWindow(QDialog):
                 said.append(amount(reading.volts, "V"))
             if reading.amps is not None:
                 said.append(amount(reading.amps, "A"))
-            said.append(amount(max(0.0, simulation.watts(ref)), "W"))
+            # The heat it makes over time, beside a voltage and a current of this moment.
+            said.append(t("{power} on average").format(
+                power=amount(max(0.0, simulation.watts(ref)), "W")))
         parts = [f"{named}: " + ", ".join(word for word in said if word) if any(said) else named]
         return " · ".join([*parts, *wrong])
 

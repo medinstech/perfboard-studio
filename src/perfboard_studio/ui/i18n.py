@@ -7868,6 +7868,7 @@ TURKISH: Mapping[str, str] = {
     "Send": "Gönder",
     "{time} · {n} % of real time": "{time} · gerçek hızın %{n} kadarı",
     "Point at a hole or a part to read it; click a hole to see its trace.": "Okumak için bir deliğe ya da parçaya gelin; izini görmek için deliğe tıklayın.",
+    "{power} on average": "ortalama {power}",
     "not simulated": "simüle edilmiyor",
     "Show current": "Akımı göster",
     "Colour the copper by its voltage and show which way the current runs in it.": "Bakırı gerilimine göre renklendirir, akımın hangi yöne aktığını gösterir.",
