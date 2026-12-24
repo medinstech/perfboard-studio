@@ -292,7 +292,7 @@ What it does not do:
 
 The SPICE netlist export (`.cir`) is separate and unrelated to this simulator.
 
-![The simulator on the 555 and CD4017 LED heart: one LED lit on the board, three outputs on the scope](https://raw.githubusercontent.com/medinstech/perfboard-studio/main/docs/images/simulation.png)
+![The simulator running an Arduino sketch on an Uno shield: one of three LEDs lit, the pins on the scope and the serial monitor below](https://raw.githubusercontent.com/medinstech/perfboard-studio/main/docs/images/simulation.png)
 
 ## The guide has an order, and you can watch it
 

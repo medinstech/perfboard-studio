@@ -244,7 +244,7 @@ Uno——可以直接加载 `.hex`，装了 Arduino IDE 时也可以加载 `.ino
 
 SPICE 网表导出（`.cir`）是另一回事，与这个仿真器无关。
 
-![仿真中的 555 加 CD4017 LED 爱心：板上一颗 LED 点亮，示波器显示三路输出](./docs/images/simulation.png)
+![仿真器在 Uno 扩展板上运行 Arduino 程序：三颗 LED 中的一颗点亮，引脚显示在示波器上，下方是串口监视器](./docs/images/simulation.png)
 
 ## 搭建指南有顺序也能回放
 

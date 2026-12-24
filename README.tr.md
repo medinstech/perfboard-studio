@@ -291,7 +291,7 @@ Yapmadıkları:
 
 SPICE netlist dışa aktarımı (`.cir`) ayrıdır, bu simülatörle bağı yoktur.
 
-![555 ve CD4017'li LED kalp simülasyonda: kartta bir LED yanıyor, osiloskopta üç çıkış](./docs/images/simulation.png)
+![Simülatör bir Uno shield'inde Arduino programı çalıştırıyor: üç LED'den biri yanıyor, pinler osiloskopta, altında seri port](./docs/images/simulation.png)
 
 ## Rehberin bir sırası var, ve onu izleyebilirsiniz
 
