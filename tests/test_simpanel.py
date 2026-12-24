@@ -681,3 +681,80 @@ def test_the_board_drawn_once_is_the_board_the_scene_draws(opened, monkeypatch) 
             apart += max(abs(a.red() - b.red()), abs(a.green() - b.green()),
                          abs(a.blue() - b.blue())) > 24
     assert apart < ours.width() * ours.height() / 9 * 0.005
+
+
+def _pointer(window: SimulationWindow, kind: QEvent.Type, at: QPointF) -> None:
+    port = window.picture.viewport()
+    button = Qt.MouseButton.NoButton if kind == QEvent.Type.MouseMove else Qt.MouseButton.LeftButton
+    QApplication.sendEvent(port, QMouseEvent(
+        kind, at, QPointF(port.mapToGlobal(at)), button, button, Qt.KeyboardModifier.NoModifier))
+
+
+def _middle_of(window: SimulationWindow, ref: str) -> QPointF:
+    picture = window.picture
+    item = next(i for i in picture.board_scene.component_items.values() if i.comp.ref == ref)
+    return QPointF(
+        picture.mapFromScene(item.mapToScene(item._local_outline()).boundingRect().center())
+    )
+
+
+def test_a_part_under_the_pointer_says_what_it_does(opened) -> None:
+    from perfboard_studio.ui.view2d import hole_to_screen
+
+    window = opened("ne555-astable.perf")
+    window.resize(1160, 740)
+    window.show()
+    window.timer.stop()
+    run(window, 0.4)
+    _pointer(window, QEvent.Type.MouseMove, _middle_of(window, "R3"))
+    said = window.probe_label.text()
+    assert said.startswith("R3 · ") and " V, " in said and "A, " in said
+    # The end of its lead is a hole, and there the voltage is meant.
+    picture = window.picture
+    board = window._shown.board
+    part = next(c for c in window._shown.components if c.ref == "R3")
+    at = QPointF(picture.mapFromScene(hole_to_screen(part.anchor, board, "top")))
+    _pointer(window, QEvent.Type.MouseMove, at)
+    assert not window.probe_label.text().startswith("R3") and "V" in window.probe_label.text()
+    _pointer(window, QEvent.Type.MouseButtonPress, _middle_of(window, "R3"))
+    assert window.tabs.currentWidget() is window.part_table
+    assert window.picked == [("R3",)]
+
+
+def test_a_part_in_trouble_is_marked_on_the_board(opened) -> None:
+    window = opened("ne555-astable.perf")
+    run(window, 0.2)
+    assert window.picture.marks == {}
+    supply = window.simulation.supplies[0]
+    window.simulation.set_supply(supply.id, 30.0)
+    run(window, 2.0)
+    assert window.picture.marks["LED1"] == "!"
+    window._on_part_pointed("LED1")
+    finding = next(f for f in window.simulation.findings if f.ref == "LED1")
+    assert window.say(finding) in window.probe_label.text() == window.picture.toolTip()
+    window._on_part_picked("LED1")
+    assert window.tabs.currentWidget() is window.warning_table
+    window.restart()
+    assert window.picture.marks == {}
+
+
+def test_a_part_left_out_is_marked_and_says_so(opened) -> None:
+    window = opened("atmega328-relay.perf")
+    assert window.picture.marks["U1"] == "?"
+    window._on_part_pointed("U1")
+    assert "not simulated" in window.probe_label.text()
+    window.refresh_theme()
+    assert window.picture.marks["U1"] == "?"
+    window._on_part_picked("U1")
+    assert window.tabs.currentWidget() is window.limits_table
+
+
+def test_the_colours_come_down_with_the_supply(opened) -> None:
+    from perfboard_studio.ui.numberbox import NumberBox
+
+    window = opened("ne555-astable.perf")
+    box = window._knobs.findChildren(NumberBox)[0]
+    for volts in (15.0, 5.0):
+        box.setValue(volts)
+        run(window, 0.3)
+        assert window.picture.live_copper.highest == pytest.approx(volts, abs=0.6)

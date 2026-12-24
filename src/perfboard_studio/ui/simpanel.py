@@ -539,6 +539,8 @@ def scale_of(values: Sequence[float]) -> tuple[float, float]:
 
 #: Under the board in its picture: the colours' scale and the switch for them.
 BAND_PX = 34
+#: A part's mark, on the board's own colours and so the same over either theme.
+TROUBLE, LEFT_OUT = QColor(217, 45, 32), QColor(91, 98, 112)
 
 
 class BoardPicture(QGraphicsView):
@@ -554,6 +556,10 @@ class BoardPicture(QGraphicsView):
     #: The hole under the pointer, or None; and one clicked where there is nothing to press.
     pointed = Signal(object)
     probed = Signal(object)
+    #: The part under the pointer, or "", where it is not on a hole of the circuit; and one
+    #: clicked there.
+    part_pointed = Signal(str)
+    part_picked = Signal(str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -570,6 +576,11 @@ class BoardPicture(QGraphicsView):
         self.board_scene: BoardScene | None = None
         #: The parts a press does something to.
         self.live: set[str] = set()
+        #: The holes there is something to read in: elsewhere the part over a hole is meant.
+        self.wired: set[tuple[int, int]] = set()
+        #: Reference -> what to put on it: "!" on one in trouble, "?" on one left out.
+        self.marks: dict[str, str] = {}
+        self._part = ""
         self.glows: dict[str, QGraphicsEllipseItem] = {}
         self._held = ""
         self._ring: QGraphicsEllipseItem | None = None
@@ -671,11 +682,49 @@ class BoardPicture(QGraphicsView):
         for item in (*self.glows.values(), self._ring):
             if item is not None and item.isVisible():
                 self._paint_item(painter, item)
+        self._paint_marks(painter)
         if live is not None and live.highest > 0:
             port = self.viewport().rect()
             band = QRectF(port.left(), port.bottom() - BAND_PX, port.width(), BAND_PX)
             paint_scale(painter, band, *self.scale_ends, self.font())
         painter.end()
+
+    def _paint_marks(self, painter: QPainter) -> None:
+        scene = self.board_scene
+        assert scene is not None
+        for item in scene.component_items.values():
+            ref = item.comp.ref
+            mark = self.marks.get(ref, "")
+            if not mark and ref != self._part:
+                continue
+            outline = self.mapFromScene(item.mapToScene(item._local_outline()))
+            if ref == self._part:
+                painter.setPen(QPen(QColor(theme.ACTIVE.accent), 2))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawPolygon(outline)
+            if not mark:
+                continue
+            box = outline.boundingRect()
+            port = self.viewport().rect().adjusted(9, 9, -9, -9)
+            at = QPointF(
+                max(port.left(), min(port.right(), box.right())),
+                max(port.top(), min(port.bottom(), box.top())),
+            )
+            painter.setPen(QPen(QColor(255, 255, 255), 1.5))
+            painter.setBrush(TROUBLE if mark == "!" else LEFT_OUT)
+            painter.drawEllipse(at, 8.5, 8.5)
+            font = self.font()
+            font.setPixelSize(12)
+            font.setBold(True)
+            painter.setFont(font)
+            painter.drawText(
+                QRectF(at.x() - 9, at.y() - 9, 18, 18), Qt.AlignmentFlag.AlignCenter, mark
+            )
+
+    def set_marks(self, marks: dict[str, str]) -> None:
+        if marks != self.marks:
+            self.marks = marks
+            self.viewport().update()
 
     def show_board(self, doc: PerfDocument, lookup: FootprintLookup) -> None:
         old = self.board_scene
@@ -689,6 +738,9 @@ class BoardPicture(QGraphicsView):
         self.glows = {}
         self._ring = None
         self._at = None
+        if self._part:
+            self._part = ""
+            self.part_pointed.emit("")
         self.setScene(scene)
         if old is not None:
             old.deleteLater()
@@ -730,15 +782,37 @@ class BoardPicture(QGraphicsView):
                     shade.setColorAt(at, ink)
                 glow.setBrush(QBrush(shade))
 
-    def _part_at(self, event: QMouseEvent) -> str:
+    def _part_at(self, event: QMouseEvent, *, live: bool) -> str:
+        """The part there, the smallest of several; with ``live``, one to press."""
         scene = self.board_scene
         if scene is None:
             return ""
         point = self.mapToScene(event.position().toPoint())
-        for item in scene.component_items.values():
-            if item.comp.ref in self.live and item.contains(item.mapFromScene(point)):
-                return item.comp.ref
-        return ""
+        there = [
+            item for item in scene.component_items.values()
+            if (item.comp.ref in self.live or not live)
+            and item.contains(item.mapFromScene(point))
+        ]
+        if not there:
+            return ""
+        size = [(box.width() * box.height(), k) for k, item in enumerate(there)
+                for box in (item._local_outline().boundingRect(),)]
+        return there[min(size)[1]].comp.ref
+
+    def _read_at(self, event: QMouseEvent) -> tuple[HoleCoord | None, str]:
+        """What the pointer means there: a hole, or the part over it. A hole of the circuit
+        when it is close to its middle, else the part, else whatever hole is nearest."""
+        hole = self._hole_at(event)
+        part = self._part_at(event, live=False)
+        if part and hole is not None and (hole.col, hole.row) in self.wired:
+            assert self.board_scene is not None
+            board = self.board_scene.document.board
+            off = hole_to_screen(hole, board, self.board_scene.side) - self.mapToScene(
+                event.position().toPoint()
+            )
+            if math.hypot(off.x(), off.y()) < board.pitch * 0.4:
+                part = ""
+        return (None, part) if part else (hole, "")
 
     def _hole_at(self, event: QMouseEvent) -> HoleCoord | None:
         scene = self.board_scene
@@ -750,10 +824,16 @@ class BoardPicture(QGraphicsView):
         on = 0 <= hole.col < board.cols and 0 <= hole.row < board.rows
         return hole if on else None
 
-    def _point_at(self, hole: HoleCoord | None) -> None:
-        """Ring the hole a reading is of."""
+    def _point_at(self, hole: HoleCoord | None, part: str = "") -> None:
+        """Ring the hole a reading is of, or the part."""
         scene = self.board_scene
-        if scene is None or hole == self._at:
+        if scene is None:
+            return
+        if part != self._part:
+            self._part = part
+            self.part_pointed.emit(part)
+            self.viewport().update()
+        if hole == self._at:
             return
         self._at = hole
         if self._ring is None:
@@ -775,10 +855,13 @@ class BoardPicture(QGraphicsView):
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton:
             return
-        if ref := self._part_at(event):
+        hole, part = self._read_at(event)
+        if ref := self._part_at(event, live=True):
             self._held = ref
             self.pressed.emit(ref)
-        elif (hole := self._hole_at(event)) is not None:
+        elif part:
+            self.part_picked.emit(part)
+        elif hole is not None:
             self.probed.emit(hole)
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
@@ -786,8 +869,8 @@ class BoardPicture(QGraphicsView):
             self.let_go()
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
-        over = bool(self._part_at(event))
-        self._point_at(self._hole_at(event))
+        over = bool(self._part_at(event, live=True))
+        self._point_at(*self._read_at(event))
         self.viewport().setCursor(
             Qt.CursorShape.PointingHandCursor if over else Qt.CursorShape.ArrowCursor
         )
@@ -939,6 +1022,7 @@ class SimulationWindow(QDialog):
         self._heard: dict[str, codecs.IncrementalDecoder] = {}
         #: The hole the pointer is on, and every hole's node on the board shown.
         self._pointed: HoleCoord | None = None
+        self._pointed_part = ""
         self._holes: dict[tuple[int, int], int] = {}
         #: The copper of the board in front, each run's node, and the top of its colours.
         self._flow: CopperFlow | None = None
@@ -1038,6 +1122,8 @@ class SimulationWindow(QDialog):
         self.picture.released.connect(self._on_part_released)
         self.picture.pointed.connect(self._on_hole_pointed)
         self.picture.probed.connect(self._on_hole_probed)
+        self.picture.part_pointed.connect(self._on_part_pointed)
+        self.picture.part_picked.connect(self._on_part_picked)
         above = QWidget()
         rows = QVBoxLayout(above)
         rows.setContentsMargins(0, 0, 0, 0)
@@ -1177,6 +1263,7 @@ class SimulationWindow(QDialog):
         self._fill_limits()
         self._fill_serial()
         self._take_copper()
+        self.picture.wired = set(self._holes)
         self.picture.live = {
             c.ref for c in simulation.controls if c.kind in ("button", "contact", "throw")
         }
@@ -1387,6 +1474,7 @@ class SimulationWindow(QDialog):
         if listed == self._listed:
             return
         self._listed = listed
+        self._mark_parts(simulation)
         table = self.warning_table
         table.setRowCount(len(simulation.findings))
         for row, finding in enumerate(simulation.findings):
@@ -1540,9 +1628,17 @@ class SimulationWindow(QDialog):
 
     def _show_probe(self) -> None:
         hole, simulation = self._pointed, self.simulation
+        said = ""
+        if self._pointed_part and simulation is not None and self._shown is not None:
+            said = self._said_of(self._pointed_part)
+            self.probe_label.setText(said)
+        # The line may have no room for all of it.
+        self.picture.setToolTip(said)
+        if said:
+            return
         if hole is None or simulation is None or self._shown is None:
             self.probe_label.setText(
-                t("Point at a hole to read its voltage; click it to see its trace.")
+                t("Point at a hole or a part to read it; click a hole to see its trace.")
             )
             return
         where = format_hole(hole, self._shown.board)
@@ -1554,6 +1650,49 @@ class SimulationWindow(QDialog):
         named = f"{where} · {node.name}" if node is not None else where
         doubt = " ?" if node is not None and node.uncertain else ""
         self.probe_label.setText(f"{named}: {amount(simulation.volts[index], 'V')}{doubt}")
+
+    def _said_of(self, ref: str) -> str:
+        """A part as a meter on it would say it, and what is wrong with it if anything is."""
+        simulation = self.simulation
+        assert simulation is not None
+        value = self._values().get(ref, "")
+        named = f"{ref} · {value}" if value else ref
+        reading = simulation.reading(ref)
+        wrong = [self.say(f) for f in simulation.findings if f.ref == ref]
+        if reading is None:
+            left_out = any(entry.ref == ref for entry in simulation.skipped)
+            said = [t("not simulated")] if left_out else []
+        else:
+            said = [self._states.get(reading.state, "")]
+            if reading.volts is not None:
+                said.append(amount(reading.volts, "V"))
+            if reading.amps is not None:
+                said.append(amount(reading.amps, "A"))
+            said.append(amount(max(0.0, simulation.watts(ref)), "W"))
+        parts = [f"{named}: " + ", ".join(word for word in said if word) if any(said) else named]
+        return " · ".join([*parts, *wrong])
+
+    def _mark_parts(self, simulation: Simulation) -> None:
+        """Put on the board what the lists beside it say of its parts."""
+        marks = {entry.ref: "?" for entry in simulation.skipped}
+        marks.update({finding.ref: "!" for finding in simulation.findings if finding.ref})
+        self.picture.set_marks(marks)
+
+    def _on_part_pointed(self, ref: str) -> None:
+        self._pointed_part = ref
+        self._show_probe()
+
+    def _on_part_picked(self, ref: str) -> None:
+        """Find a part clicked on the board in the lists: what is wrong with it, what it does,
+        or why it was left out."""
+        for table in (self.warning_table, self.part_table, self.limits_table):
+            for row in range(table.rowCount()):
+                item = table.item(row, 0)
+                if item is not None and item.data(Qt.ItemDataRole.UserRole) == ref:
+                    self.tabs.setCurrentWidget(table)
+                    table.selectRow(row)
+                    table.scrollToItem(item)
+                    return
 
     def _on_hole_pointed(self, hole: HoleCoord | None) -> None:
         self._pointed = hole
@@ -1831,6 +1970,7 @@ class SimulationWindow(QDialog):
         def turned() -> None:
             if self.simulation is not None:
                 self.simulation.set_supply(supply.id, box.value(), on.isChecked())
+                self._top = 0.0
                 mark.setText("")
 
         box.valueChanged.connect(turned)
