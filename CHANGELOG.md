@@ -51,6 +51,13 @@ to carry its changes. In short (the full list is under 0.32.0 below):
 - The solver's arithmetic is checked against ngspice on twelve circuits. No result has been
   compared with a real board.
 
+### Changed
+
+- **An update's download is drawn as light running along a board's traces**, in the strip
+  and on Home, with the percentage, speed and time left, turning green once the file is
+  verified. The download is done by the version you already have, so you will first see this
+  with an update *after* 0.33.0.
+
 ### Fixed
 
 - **The relay in two examples was wired by another relay's pin order.** In `nano-relay`
@@ -82,6 +89,11 @@ to carry its changes. In short (the full list is under 0.32.0 below):
   schematic's words no longer start under the tool rail in a narrow window; the panel tabs
   and the problems bar line up with their panels; Turkish uses one word each for a net, a
   pad, a part and a package; and Chinese lists no longer show an access key's letter.
+- **Shortcuts pressed on Home go back to the board first:** `Ctrl+1` to `Ctrl+8` and the
+  like no longer open a panel beside Home, and `Ctrl+Shift+3` works from anywhere.
+- **In a Chinese window the OK and Cancel buttons are Chinese.** In a narrow window the
+  problem list keeps its *Details* column, and the simulator's window can be made narrow
+  without cutting off its buttons.
 
 ## [0.32.0] - 2026-12-24
 
