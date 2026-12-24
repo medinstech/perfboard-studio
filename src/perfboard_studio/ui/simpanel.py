@@ -458,7 +458,7 @@ class BoardPicture(QGraphicsView):
                 rect = glow.rect()
                 shade = QRadialGradient(rect.center(), rect.width() / 2)
                 for at, alpha in ((0.0, 245), (0.3, 200), (0.6, 80), (1.0, 0)):
-                    ink = QColor("#ffffff") if at == 0.0 else QColor(colour)
+                    ink = QColor(Qt.GlobalColor.white) if at == 0.0 else QColor(colour)
                     ink.setAlpha(alpha)
                     shade.setColorAt(at, ink)
                 glow.setBrush(QBrush(shade))
