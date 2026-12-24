@@ -517,9 +517,8 @@ def _title_block(
                 bold=True,
             )
         )
-    rev_text = block.revision or f"v{__version__}"
     cells = (
-        (x + pad, "REV", rev_text),
+        (x + pad, "REV", block.revision),
         (col1 + pad, "DATE", block.date),
         (col2 + pad, "SHEET", block.sheet),
     )

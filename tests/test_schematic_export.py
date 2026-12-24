@@ -633,3 +633,9 @@ def test_a_roomy_sheet_is_lettered_half_as_large_again() -> None:
 
     drawing = build_schematic(load(EXAMPLES_DIR / "ne555-astable.perf"), footprint_lookup())
     assert export._with_room_for_text(drawing, PAPER).pin_mm == PAPER.pin_mm * 1.5
+
+
+def test_a_title_block_never_gives_the_programs_version_as_the_drawings_revision() -> None:
+    svg = drawing_to_svg(drawing_for(EXAMPLES_DIR / "ne555-astable.perf"), page_size="A4",
+                         title_block=TitleBlock(title="NE555 Astable"))
+    assert ">REV</text>" in svg and f">v{__version__}</text>" not in svg
