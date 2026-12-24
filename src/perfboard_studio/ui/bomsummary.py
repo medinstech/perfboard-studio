@@ -123,6 +123,7 @@ class BomSummaryDialog(QDialog):
         self._on_status = on_status
 
         self._document: PerfDocument | None = None
+        self._system: PerfDocument | None = None
         self._guide: Guide | None = None
         self._wire_rows: list[_WireRow] = []
         self._populating = False
@@ -289,6 +290,7 @@ class BomSummaryDialog(QDialog):
         """Rebuild both tables from ``doc`` while preserving active tab and search text.
         ``system`` is the whole document when ``doc`` is one board of several."""
         self._document = doc
+        self._system = system
         lang = guide_language(language())
         guide = build_guide(doc, self._lookup, GuideOptions(language=lang))
         stats = wiring_stats(doc, self._lookup)
@@ -370,7 +372,7 @@ class BomSummaryDialog(QDialog):
     def refresh_theme(self) -> None:
         self.analytics_panel.refresh_theme()
         if self._document is not None:
-            self.refresh(self._document)
+            self.refresh(self._document, self._system)
 
     def _populate_bom(self, guide: Guide) -> None:
         table = self.bom_table

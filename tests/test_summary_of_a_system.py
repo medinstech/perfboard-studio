@@ -46,6 +46,8 @@ def test_the_window_gives_the_summary_the_whole_document(window, monkeypatch) ->
     monkeypatch.setattr(BomSummaryDialog, "refresh", refresh)
     window.on_bom_summary()
     window.flush_pending_checks()
+    # A change of theme rebuilds the dialog as well.
+    window._bom_dialog.refresh_theme()
     assert seen
     for doc, system in seen:
         assert doc is window.bus.document and system is window.bus.system_document
