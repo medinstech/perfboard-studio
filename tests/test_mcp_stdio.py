@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -64,6 +65,24 @@ def test_the_window_door_serves_mcp_with_nothing_else_on_stdout(door: list[str])
     assert "placed with 2 worker processes" in summary, summary
     # The version a client is told is this release's, not the `mcp` library's.
     assert summary.startswith(f"perfboard-studio {__version__}:"), summary
+
+
+@pytest.mark.parametrize("module", ["perfboard_studio.mcp", "perfboard_studio.ui.main"])
+def test_without_the_optional_package_each_door_says_what_to_install(module: str, tmp_path: Path) -> None:
+    """The commands are installed without the extra too; ``perfboard-studio-mcp`` ended in a
+    traceback about a module named mcp."""
+    absent = "raise ModuleNotFoundError(\"No module named 'mcp'\", name='mcp')\n"
+    (tmp_path / "mcp").mkdir()
+    (tmp_path / "mcp" / "__init__.py").write_text(absent, encoding="utf-8")
+    environment = _environment()
+    environment["PYTHONPATH"] = os.pathsep.join((str(tmp_path), environment["PYTHONPATH"]))
+    ran = subprocess.run(
+        [sys.executable, "-m", module, "--mcp"], cwd=REPO_ROOT, env=environment,
+        capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60,
+    )
+    assert ran.returncode == 1 and ran.stdout == ""
+    assert ran.stderr.strip().endswith('pip install "perfboard-studio[mcp]"')
+    assert "Traceback" not in ran.stderr
 
 
 def test_the_server_reports_this_release_as_its_version() -> None:

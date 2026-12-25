@@ -29,7 +29,7 @@ from perfboard_studio.parsers.kicad import ImportedComponent, KicadNetlistImport
 from perfboard_studio.parsers.kicad_parts import NetlistPlan, PartSuggestion
 
 from . import theme
-from .i18n import t
+from .i18n import counted, t
 from .partnames import footprint_label
 
 
@@ -119,8 +119,10 @@ class KicadImportDialog(QDialog):
         warn_count = len(imported.warnings) + sum(len(v) for v in plan.notes.values())
         if warn_count:
             warn_label = QLabel(
-                t("{count} import note(s) will be reported after confirming.").format(
-                    count=warn_count
+                counted(
+                    warn_count,
+                    t("{count} note about the import is shown after you confirm."),
+                    t("{count} notes about the import are shown after you confirm."),
                 )
             )
             warn_label.setWordWrap(True)
