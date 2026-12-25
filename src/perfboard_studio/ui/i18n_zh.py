@@ -2475,7 +2475,7 @@ CHINESE: Mapping[str, str] = {
     "The circuit is already drawn. This blue button is always your next step. Press it: Choose a Board.": "电路已经画好了。这个蓝色按钮永远是您的下一步。按下它：选择电路板。",
     "Every board you can buy was tried with this circuit; the one chosen is the smallest that wires well. Next: Place on the Board.": "市面上能买到的每块板子都用这个电路试过；所选的是其中布线顺畅的最小一块。下一步：放到板上。",
     "The parts are arranged for you. Drag any of them if you like. Next: Auto-wire.": "元件已经为您排列好了。如果愿意，可以拖动其中任何一个。下一步：自动布线。",
-    "Wired: solder traces first, a wire only where solder can't go. The checks ran by themselves; what they found is below. Next: open the build guide.": "已布线：先铺焊锡走线，只有在焊锡走不到的地方才用导线。各项检查已自行运行；检查结果在下面。下一步：打开搭建指南。",
+    "Wired: every connection is a wire or a line of solder, whichever is easier to make there. The checks ran by themselves; what they found is below. Next: open the build guide.": "已布线：每个连接用导线还是焊锡走线，取决于那里哪种更容易做。各项检查已自行运行；检查结果在下面。下一步：打开搭建指南。",
     "This is what you build from: the soldering order, lowest parts first. Tick a step and the next one lights up on the board. To try the circuit before you solder it, press F9.": "这就是您照着搭建的东西：焊接顺序，从最矮的元件开始。勾选一步，下一步就会在板上亮起。想在焊接之前先试试电路，请按 F9。",
     "Welcome back": "欢迎回来",
     "Recent": "最近",
