@@ -77,8 +77,9 @@ def stop_for(next_key: str, guide_open: bool) -> Stop:
     if next_key in ("check", "build"):
         return Stop(
             4,
-            t("Wired: solder traces first, a wire only where solder can't go. The checks ran "
-              "by themselves; what they found is below. Next: open the build guide."),
+            t("Wired: every connection is a wire or a line of solder, whichever is easier to "
+              "make there. The checks ran by themselves; what they found is below. Next: "
+              "open the build guide."),
             "dockDrc",
         )
     return Stop(

@@ -6360,10 +6360,11 @@ TURKISH: Mapping[str, str] = {
         "Parçalar sizin için dizildi. İsterseniz herhangi birini sürükleyin. Sıradaki: "
         "Otomatik Kablola."
     ),
-    "Wired: solder traces first, a wire only where solder can't go. The checks ran by "
-    "themselves; what they found is below. Next: open the build guide.": (
-        "Kablolandı: önce lehim yolu, lehimin gidemediği yerde tel. Denetimler kendiliğinden "
-        "çalıştı; bulduklarını aşağıda görürsünüz. Sıradaki: montaj rehberini açın."
+    "Wired: every connection is a wire or a line of solder, whichever is easier to make "
+    "there. The checks ran by themselves; what they found is below. Next: open the build "
+    "guide.": (
+        "Kablolandı: her bağlantı bir tel ya da lehim yolu, orada hangisi kolaysa. Denetimler "
+        "kendiliğinden çalıştı; bulduklarını aşağıda görürsünüz. Sıradaki: montaj rehberini açın."
     ),
     "This is what you build from: the soldering order, lowest parts first. Tick a step and "
     "the next one lights up on the board. To try the circuit before you solder it, press F9.": (
