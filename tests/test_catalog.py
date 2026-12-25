@@ -21,6 +21,7 @@ from perfboard_studio.catalog import (
     free_reference,
     package_search_rank,
     part_matches,
+    part_rank,
     search_catalog,
     typed_value,
 )
@@ -340,6 +341,50 @@ def test_a_part_whose_name_says_it_comes_before_one_whose_summary_does() -> None
     assert found[:2] == ["tact-6x6", "tact-12x12"] and "2n2222a" in found[2:]
     # With nothing typed, nothing moves.
     assert search_catalog("") == list(CATALOG)
+
+
+@pytest.mark.parametrize(
+    ("typed", "category"),
+    [("button", "switch"), ("but", "switch"), ("düğme", "switch"), ("anahtar", "switch"),
+     ("diode", "diode"), ("regulator", "regulator"), ("relay", "relay"), ("sensor", "sensor")],
+)
+def test_the_word_for_a_kind_finds_that_kind_first(typed: str, category: str) -> None:
+    """A button cell's holder says "button" too, and so does a touch sensor: they stay in the
+    list, after every push button."""
+    found = [part.category for part in search_catalog(typed)]
+    kind = [part for part in CATALOG if part.category == category]
+    assert found[: len(kind)] == [category] * len(kind)
+
+
+def test_the_beginning_of_a_kind_s_word_finds_its_package_before_a_part_that_has_the_letters() -> None:
+    capacitor = package_search_rank("cap", "disc-ceramic", names=("Disc ceramic capacitor, 2-hole pitch",))
+    resistor = package_search_rank("res", "axial-cylinder", names=("Resistor (axial, 3-hole span)",))
+    touch, fuse = catalog_part("adafruit-mpr121"), catalog_part("ptc-radial")
+    assert touch is not None and capacitor is not None and capacitor < (part_rank(touch, "cap") or 0)
+    assert fuse is not None and resistor is not None and resistor < (part_rank(fuse, "res") or 0)
+    # "header" is a word for every connector and the name of one: a JST is not what is meant.
+    jst = catalog_part("jst-xh-2")
+    pins = package_search_rank("header", "pin-header", names=("Pin header, 1x4",))
+    assert jst is not None and pins is not None and pins < (part_rank(jst, "header") or 0)
+
+
+@pytest.mark.parametrize(
+    ("typed", "ohms"), [("100", 100), ("220", 220), ("470", 470), ("4700", 4700), ("10000", 10_000)]
+)
+def test_a_resistor_is_found_by_its_ohms_alone(typed: str, ohms: int) -> None:
+    assert typed_value(typed) == ("resistor", f"{typed}R", ohms)
+    resistor = package_search_rank(typed, "axial-cylinder", names=("Resistor (axial, 4-hole span)",))
+    assert resistor == 0
+    # A TO-220 is still found by its number, after it.
+    if typed == "220":
+        assert (package_search_rank(typed, "to220", names=("TO-220",)) or 0) > resistor
+
+
+@pytest.mark.parametrize(
+    "typed", ["555", "7805", "7809", "317", "741", "4017", "4051", "1602", "2003", "358", "393", "47", "0", "100000000"]
+)
+def test_a_number_that_is_a_part_s_is_not_a_resistor_s(typed: str) -> None:
+    assert typed_value(typed) is None
 
 
 def test_a_name_is_named_from_the_start_of_a_word() -> None:
