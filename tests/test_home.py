@@ -121,6 +121,14 @@ def test_a_copy_without_the_walkthrough_example_offers_no_tour(app) -> None:
     assert home.walkthrough_card.isHidden()
 
 
+def test_without_the_tour_s_picture_the_first_words_keep_off_the_card_s_edge(app) -> None:
+    """The picture was their margin: an install with no examples had "New here?" touching it."""
+    layout = Home([], LOOKUP).first_run.layout()
+    assert layout is not None
+    margins = layout.contentsMargins()
+    assert margins.left() == margins.right() > 1
+
+
 def test_the_pictures_are_drawn_after_home_is_on_screen(app) -> None:
     home = make(app)
     assert all(card.picture.pixmap().isNull() for card in home.cards)

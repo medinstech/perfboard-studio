@@ -24,6 +24,7 @@ import html
 import itertools
 import os
 import pathlib
+import shutil
 import sys
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -7392,6 +7393,21 @@ def test_opening_a_document_puts_it_on_the_recent_list(tmp_path) -> None:
     assert window._recent_paths() == [str(board.resolve())]
     assert next(a.text() for a in window.menu_recent.actions()).endswith("board.perf")
     _close(window)
+
+
+def test_an_install_from_a_wheel_has_its_examples_inside_the_package(tmp_path, monkeypatch) -> None:
+    """0.33.0 from PyPI had none: an empty Home and no tour. ``setup.py`` puts them beside the
+    code, and release.yml holds the wheel to the source file for file; this is the finding."""
+    from perfboard_studio.ui import main as main_module
+
+    shipped = main_module.examples_dir()
+    package = tmp_path / "Lib" / "site-packages" / "perfboard_studio"
+    monkeypatch.setattr(main_module, "__file__", str(package / "ui" / "main.py"))
+    assert main_module.examples_dir() is None and main_module.example_paths() == []
+    shutil.copytree(shipped, package / "examples")
+    assert main_module.examples_dir() == package / "examples"
+    # The tour's circuit is in a folder of its own.
+    assert "ne555-blinker.perf" in [path.name for path in main_module.example_paths()]
 
 
 def test_the_examples_open_as_untitled_copies() -> None:
