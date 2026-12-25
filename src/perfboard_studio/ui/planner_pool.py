@@ -283,7 +283,7 @@ def _new_pool(context: Any, count: int, stop: Event) -> ProcessPoolExecutor:
     from concurrent.futures import ProcessPoolExecutor
 
     return ProcessPoolExecutor(
-        max_workers=count, mp_context=context, initializer=_start_worker, initargs=(stop,)
+        max_workers=count, mp_context=context, initializer=_begin, initargs=(_start_worker, stop)
     )
 
 
@@ -353,6 +353,28 @@ def _workers_read_nothing() -> Iterator[None]:
 # -- in the worker ------------------------------------------------------------------
 
 _worker_stop: Event | None = None
+
+
+def _begin(start: Callable[[Event], None], stop: Event) -> None:
+    """What a worker does first: watch the process it works for, then start."""
+    threading.Thread(target=_end_with_the_parent, name="parent-watch", daemon=True).start()
+    start(stop)
+
+
+def _end_with_the_parent() -> None:
+    """End this worker when the process that started it is gone, however it went.
+
+    A host that closes ends its workers itself (:func:`shutdown`). One that crashes, or is
+    ended from the Task Manager, cannot, and its workers never noticed: each holds both
+    ends of the queue it waits on, so the queue never closes, and four processes of 30 MB
+    stood waiting until the next restart. 186 of them were found on one computer.
+    """
+    import multiprocessing
+
+    parent = multiprocessing.parent_process()
+    if parent is not None:
+        parent.join()
+        os._exit(1)
 
 
 def _start_worker(stop: Event) -> None:

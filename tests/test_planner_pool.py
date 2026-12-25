@@ -12,6 +12,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -214,6 +215,53 @@ def test_closing_leaves_no_worker_behind() -> None:
     planner_pool.shutdown()
     assert all(worker.exitcode is not None for worker in workers)
     assert planner_pool._pool is None
+
+
+def _alive(pid: int) -> bool:
+    if sys.platform != "win32":
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return False
+        return True
+    import ctypes
+
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    handle = kernel32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+    if not handle:
+        return False
+    waiting = kernel32.WaitForSingleObject(ctypes.c_void_p(handle), 0) != 0
+    kernel32.CloseHandle(ctypes.c_void_p(handle))
+    return waiting
+
+
+def test_a_host_that_dies_takes_its_workers_with_it() -> None:
+    """A crash or the Task Manager ends the application without :func:`shutdown`. Its
+    workers waited for a job for ever: a computer was found holding 186 of them."""
+    host = (
+        "import os\n"
+        "from perfboard_studio.ui import planner_pool\n"
+        "from tests import planner_probe\n"
+        "run = planner_pool.mapper_for(lambda: False)\n"
+        "list(run(planner_probe.print_and_answer, [0, 1]))\n"
+        "print(*planner_pool._pool._processes, flush=True)\n"
+        "os._exit(3)\n"
+    )
+    root = Path(__file__).resolve().parent.parent
+    path = os.pathsep.join([str(root / "src"), str(root)])
+    ended = subprocess.run(
+        [sys.executable, "-c", host],
+        capture_output=True, text=True, cwd=root, timeout=120,
+        env={**os.environ, "PYTHONPATH": path},
+    )
+    assert ended.returncode == 3, ended.stderr
+    workers = [int(pid) for pid in ended.stdout.split()]
+    assert len(workers) == 2
+    give_up = time.monotonic() + 20
+    while any(map(_alive, workers)) and time.monotonic() < give_up:
+        time.sleep(0.05)
+    assert not [pid for pid in workers if _alive(pid)]
 
 
 # -- workers that will not start ----------------------------------------------------
