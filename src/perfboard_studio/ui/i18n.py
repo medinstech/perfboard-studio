@@ -670,8 +670,12 @@ TURKISH: Mapping[str, str] = {
     "untitled": "adsız",
     "{path} is a directory, not a .perf document.": "{path} bir klasör, .perf belgesi değil.",
     "Cannot open {path}: {reason}.": "{path} açılamıyor: {reason}.",
-    "Cannot open {path}: not UTF-8 text. A .perf document is JSON.":
-        "{path} açılamıyor: UTF-8 metin değil. Bir .perf belgesi JSON'dur.",
+    "There is no file {path}. It may have been moved, renamed or deleted.":
+        "{path} diye bir dosya yok. Taşınmış, adı değiştirilmiş ya da silinmiş olabilir.",
+    "Cannot open {path}: another program has it open, or you are not allowed to read it.":
+        "{path} açılamıyor: başka bir program kullanıyor ya da okuma izniniz yok.",
+    "Cannot open {path}: it is not a text file.":
+        "{path} açılamıyor: bu bir metin dosyası değil.",
     "{count} conductor is now out of date; Ctrl+R clears and rewires it":
         "{count} iletken eskidi; Ctrl+R temizler ve yeniden kablolar",
     "{count} conductors are now out of date; Ctrl+R clears and rewires them":

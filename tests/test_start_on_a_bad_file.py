@@ -1,0 +1,182 @@
+"""A file that does not open, given at the start: what a double-click on a ``.perf`` does.
+
+The installed application has no console, so the sentence it printed went nowhere: the file
+was double-clicked and nothing happened at all.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import sys
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import pathlib
+
+import pytest
+from PySide6.QtWidgets import QApplication, QMessageBox
+
+from perfboard_studio.recovery import RecoveryRecord
+from perfboard_studio.ui import i18n
+from perfboard_studio.ui import main as main_module
+
+EXAMPLE = pathlib.Path(__file__).resolve().parent.parent / "examples" / "ne555-astable.perf"
+
+
+@pytest.fixture
+def boxes(monkeypatch) -> list[str]:
+    """What the message boxes said; the application is the one the tests share."""
+    app = QApplication.instance() or QApplication(["perfboard-studio-tests"])
+    shown: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox, "critical", lambda parent, title, text, *rest: shown.append(text)
+    )
+    monkeypatch.setattr(main_module, "QApplication", lambda argv: app)
+    monkeypatch.setattr(main_module, "_apply_application_icon", lambda app: None)
+    monkeypatch.setattr(main_module, "_install_qt_translations", lambda app: [])
+
+    def no_window(*args, **kwargs):
+        raise AssertionError("no window for a file that does not open")
+
+    monkeypatch.setattr(main_module, "MainWindow", no_window)
+    return shown
+
+
+def start(monkeypatch, path: pathlib.Path, *, language: str = "en") -> int:
+    before = i18n.language()
+    monkeypatch.setattr(sys, "argv", ["perfboard-studio", "--lang", language, str(path)])
+    try:
+        return main_module.main()
+    finally:
+        i18n.set_language(before)
+
+
+BAD = [
+    (b"", "is empty"),
+    (b"Dear diary", "is not a Perfboard Studio board"),
+    (b"\x89PNG\r\n\xff\xfe", "not a text file"),
+    (None, "There is no file"),
+]
+
+
+@pytest.mark.parametrize(("content", "said"), BAD)
+def test_a_double_click_on_a_bad_file_says_so_in_a_box(
+    monkeypatch, tmp_path, boxes, content: bytes | None, said: str
+) -> None:
+    path = tmp_path / "lamp.perf"
+    if content is not None:
+        path.write_bytes(content)
+    monkeypatch.setattr(sys, "stderr", None)
+    assert start(monkeypatch, path) == 1
+    assert len(boxes) == 1 and said in boxes[0] and "lamp.perf" in boxes[0]
+
+
+@pytest.mark.parametrize(("content", "said"), BAD)
+def test_from_a_terminal_it_is_printed_and_no_box_waits(
+    monkeypatch, tmp_path, boxes, capsys, content: bytes | None, said: str
+) -> None:
+    path = tmp_path / "lamp.perf"
+    if content is not None:
+        path.write_bytes(content)
+    assert start(monkeypatch, path) == 1
+    assert boxes == [] and "lamp.perf" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("platform", "terminal", "box"), [
+    ("linux", False, True), ("linux", True, False), ("darwin", False, True),
+    # Windows' own program without a console has no stderr; the other one is asked for.
+    ("win32", False, False),
+])
+def test_an_installed_copy_started_by_the_desktop_has_no_console(
+    monkeypatch, platform: str, terminal: bool, box: bool
+) -> None:
+    stream = io.StringIO()
+    monkeypatch.setattr(stream, "isatty", lambda: terminal)
+    monkeypatch.setattr(sys, "stderr", stream)
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    assert main_module._nobody_reads_the_console() is box
+
+
+def test_the_system_s_english_is_not_shown_in_a_turkish_window(
+    monkeypatch, tmp_path, boxes
+) -> None:
+    monkeypatch.setattr(sys, "stderr", None)
+    assert start(monkeypatch, tmp_path / "yok.perf", language="tr") == 1
+    assert "diye bir dosya yok" in boxes[0] and "No such file" not in boxes[0]
+
+
+def test_the_window_explains_a_bad_file_wherever_it_opens_one(monkeypatch, tmp_path) -> None:
+    from PySide6.QtWidgets import QWidget
+
+    from perfboard_studio.persist import parse_document_or_throw
+
+    if QApplication.instance() is None:
+        QApplication(["perfboard-studio-tests"])
+    shown: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox, "critical", lambda parent, title, text, *rest: shown.append(text)
+    )
+    monkeypatch.setattr(main_module.MainWindow, "_create_3d_widget", lambda self: QWidget())
+    window = main_module.MainWindow(
+        parse_document_or_throw(EXAMPLE.read_text(encoding="utf-8"))
+    )
+    try:
+        was = window.bus.system_document
+        half = EXAMPLE.read_text(encoding="utf-8")[:900]
+        path = tmp_path / "lamp.perf"
+        path.write_text(half, encoding="utf-8")
+        window._load_path(path)
+        window.on_open_example(path)
+        lost = RecoveryRecord("s", None, "2026-12-25T03:00:00", "0.33.0", half)
+        assert not window._load_recovered(lost)
+        assert len(shown) == 3 and all("is damaged" in said for said in shown)
+        assert window.bus.system_document is was
+    finally:
+        window.close()
+        window.deleteLater()
+
+
+@pytest.mark.parametrize("named", [True, False])
+def test_an_export_that_stopped_names_the_file_to_close(named: bool) -> None:
+    """Four files are written at once, and one of them is open in a spreadsheet."""
+    held = PermissionError(13, "Permission denied", *(["C:/boards/lamp_bom.csv"] if named else []))
+    said = main_module._not_written("Could not write the guide: {err}", held)
+    assert "open in another program" in said and "Errno" not in said and "denied" not in said
+    assert ("lamp_bom.csv" in said) == named
+
+
+def test_what_was_not_understood_is_said_in_the_window_s_language(monkeypatch, tmp_path) -> None:
+    from PySide6.QtWidgets import QWidget
+
+    from perfboard_studio.persist import deserialize_document, parse_document_or_throw
+
+    if QApplication.instance() is None:
+        QApplication(["perfboard-studio-tests"])
+    monkeypatch.setattr(main_module.MainWindow, "_create_3d_widget", lambda self: QWidget())
+    text = EXAMPLE.read_text(encoding="utf-8")
+    raw = json.loads(text)
+    raw["somethingNew"] = 1
+    path = tmp_path / "lamp.perf"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    read = deserialize_document(path.read_text(encoding="utf-8"))
+    assert read.ok
+    assert read.warnings
+    shown: list[str] = []
+    monkeypatch.setattr(
+        QMessageBox, "warning", lambda parent, title, text, *rest: shown.append(text)
+    )
+    before = i18n.language()
+    i18n.set_language("tr")
+    window = main_module.MainWindow(parse_document_or_throw(text))
+    try:
+        window._load_path(path)
+        assert len(shown) == 1
+        for warning in read.warnings:
+            assert warning not in shown[0], "the engine's English in a Turkish window"
+    finally:
+        window.close()
+        window.deleteLater()
+        i18n.set_language(before)

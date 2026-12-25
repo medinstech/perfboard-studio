@@ -429,7 +429,7 @@ from perfboard_studio.version import __version__
 from perfboard_studio.version import describe as describe_version
 from perfboard_studio.wiringstats import WiringStats, plan_straighten_wires, wiring_stats
 
-from . import icons, motion, planner_pool, theme, updater, whatsnew
+from . import icons, loadproblem, motion, planner_pool, theme, updater, whatsnew
 from .arrangements import (
     MAX_ARRANGEMENTS,
     PICTURE_SIZE,
@@ -1211,12 +1211,52 @@ def read_document_text(path: Path) -> tuple[str | None, str | None]:
         return None, t("{path} is a directory, not a .perf document.").format(path=path)
     try:
         return path.read_text(encoding="utf-8"), None
+    except FileNotFoundError:
+        # Said here, like the next: the system's own words are English in every window.
+        return None, t(
+            "There is no file {path}. It may have been moved, renamed or deleted."
+        ).format(path=path)
+    except PermissionError:
+        return None, t(
+            "Cannot open {path}: another program has it open, or you are not allowed to read it."
+        ).format(path=path)
     except OSError as err:
-        return None, t("Cannot open {path}: {reason}.").format(path=path, reason=err.strerror or err)
-    except UnicodeDecodeError:
-        return None, t("Cannot open {path}: not UTF-8 text. A .perf document is JSON.").format(
-            path=path
+        return None, t("Cannot open {path}: {reason}.").format(
+            path=path, reason=loadproblem.reason(err)
         )
+    except UnicodeDecodeError:
+        return None, t("Cannot open {path}: it is not a text file.").format(path=path)
+
+
+def _not_written(what: str, err: Exception) -> str:
+    """Why an export of several files stopped: the file it stopped at, which is the one to
+    close, or ``what`` where the error names none."""
+    reason = loadproblem.reason(err)
+    at = getattr(err, "filename", None)
+    if at:
+        return t("Could not write {path}: {reason}").format(path=at, reason=reason)
+    return what.format(reason=reason, err=reason)
+
+
+def _nobody_reads_the_console() -> bool:
+    """Whether what is printed is lost: the installed application, double-clicked or handed a
+    file by the desktop. On Windows that program has no stderr at all, and the one that has
+    is ``perfboard-studio-cli``; elsewhere one program is both, and a terminal tells them
+    apart. Run from Python it always prints and nothing more: a script must not be left
+    waiting on a box."""
+    if sys.stderr is None:
+        return True
+    frozen = bool(getattr(sys, "frozen", False)) and sys.platform != "win32"
+    return frozen and not sys.stderr.isatty()
+
+
+def _refuse_to_start(printed: str, shown: str) -> int:
+    """The file this was started with does not open: said where somebody will see it."""
+    if sys.stderr is not None:
+        print(printed, file=sys.stderr)
+    if _nobody_reads_the_console():
+        QMessageBox.critical(None, t("Open failed"), shown)
+    return 1
 
 
 #: Substrate to add outside the hole grid when a board carries a printed legend, so the
@@ -14517,7 +14557,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             QMessageBox.critical(
                 self,
                 t("Export failed"),
-                t("Could not write {path}: {reason}").format(path=out, reason=err),
+                t("Could not write {path}: {reason}").format(
+                    path=out, reason=loadproblem.reason(err)
+                ),
             )
             return
         self.statusBar().showMessage(t("Exported {path}").format(path=out), 8000)
@@ -16991,7 +17033,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             return
         result = persist.deserialize_document(text)
         if not result.ok:
-            QMessageBox.critical(self, t("Open failed"), f"[{result.code}] {result.message}")
+            QMessageBox.critical(self, t("Open failed"), loadproblem.explain(path, text, result))
             return
         self.current_path = None
         self._disk_text = None
@@ -17073,7 +17115,13 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         try:
             directory.mkdir(parents=True, exist_ok=True)
         except OSError as err:
-            QMessageBox.critical(self, t("Could not make the folder"), str(err))
+            QMessageBox.critical(
+                self,
+                t("Could not make the folder"),
+                t("Could not write {path}: {reason}").format(
+                    path=directory, reason=loadproblem.reason(err)
+                ),
+            )
             return
 
         self.current_path = directory / f"{folder}{DOCUMENT_SUFFIX}"
@@ -17115,7 +17163,13 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         try:
             names = [entry.name for entry in directory.iterdir()]
         except OSError as err:
-            QMessageBox.critical(self, t("Could not open the project"), str(err))
+            QMessageBox.critical(
+                self,
+                t("Could not open the project"),
+                t("Cannot open {path}: {reason}.").format(
+                    path=directory, reason=loadproblem.reason(err)
+                ),
+            )
             return
         document = document_in(names)
         if document is None:
@@ -17165,7 +17219,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 )
             except OSError as err:
                 QMessageBox.critical(
-                    self, t("Could not save the project"), t("The board itself: {err}").format(err=err)
+                    self,
+                    t("Could not save the project"),
+                    t("The board itself: {err}").format(err=loadproblem.reason(err)),
                 )
                 return False
         finally:
@@ -17385,10 +17441,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             return
         result = persist.deserialize_document(text)
         if not result.ok:
-            location = f" (at {result.path})" if result.path else ""
-            QMessageBox.critical(
-                self,
-                t("Open failed"), f"[{result.code}] {result.message}{location}")
+            QMessageBox.critical(self, t("Open failed"), loadproblem.explain(path, text, result))
             return
         self.current_path = path
         self._disk_text = text
@@ -17419,7 +17472,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             # the file that was read differently from how it was written -- a diagonal
             # trace step, a property nothing knows -- and a count in the status bar told
             # the user only that there was something they could not see.
-            shown = "\n".join(f"  • {w}" for w in result.warnings[:12])
+            shown = "\n".join(f"  • {say(w)}" for w in result.warnings[:12])
             if len(result.warnings) > 12:
                 shown += "\n  • " + t("…and {count} more").format(count=len(result.warnings) - 12)
             QMessageBox.warning(
@@ -17748,7 +17801,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         except ValueError as err:
             QMessageBox.critical(
                 self,
-                t("Import failed"), f"{path.name}: {err}")
+                t("Import failed"), loadproblem.explain_import(path, text, err))
             return
 
         # Read for what it says about each part -- its footprint, its value, what its pins are
@@ -17777,7 +17830,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             name=path.name,
         )
         lines = [say(warning) for warning in imported.warnings] + [
-            f"{ref}: {line}" for ref, said in sorted(plan.notes.items()) for line in said
+            f"{ref}: {say(line)}" for ref, said in sorted(plan.notes.items()) for line in said
         ]
         if lines:
             shown = "\n".join(f"  • {w}" for w in lines[:12])
@@ -18436,7 +18489,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             QMessageBox.critical(
                 self,
                 t("Open failed"),
-                f"[{result.code}] {result.message}",
+                loadproblem.explain(
+                    Path(record.document_path or record.name), record.document, result
+                ),
             )
             return False
         self.current_path = Path(record.document_path) if record.document_path else None
@@ -18699,7 +18754,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 self,
                 t("Save failed"),
                 t("Could not write {path}: {reason}").format(
-                    path=path, reason=err.strerror or str(err)
+                    path=path, reason=loadproblem.reason(err)
                 ),
             )
             return False
@@ -18787,7 +18842,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 )
         except OSError as err:
             QMessageBox.critical(
-                self, t("Export failed"), t("Could not write the PDF: {reason}").format(reason=err)
+                self, t("Export failed"), _not_written(t("Could not write the PDF: {reason}"), err)
             )
             return
         # QPdfWriter reports an unwritable target as a warning on stderr and returns as
@@ -18889,7 +18944,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             )
         except OSError as err:
             QMessageBox.critical(
-                self, t("Export failed"), t("Could not write {path}: {reason}").format(path=out, reason=err)
+                self, t("Export failed"), t("Could not write {path}: {reason}").format(
+                    path=out, reason=loadproblem.reason(err)
+                )
             )
             return
         # vtkPNGWriter reports an unwritable target on its own console and returns, so
@@ -18923,7 +18980,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             export_step(self.bus.document, self.lookup, out)
         except OSError as err:
             QMessageBox.critical(
-                self, t("Export failed"), t("Could not write {path}: {reason}").format(path=out, reason=err)
+                self, t("Export failed"), t("Could not write {path}: {reason}").format(
+                    path=out, reason=loadproblem.reason(err)
+                )
             )
             return
         self.statusBar().showMessage(t("Exported {path}").format(path=out), 8000)
@@ -18954,7 +19013,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             QMessageBox.critical(
                 self,
                 t("Export failed"),
-                t("Could not write {path}: {reason}").format(path=out, reason=err),
+                t("Could not write {path}: {reason}").format(
+                    path=out, reason=loadproblem.reason(err)
+                ),
             )
             return
         if pkg.board.warnings:
@@ -18997,7 +19058,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             QMessageBox.critical(
                 self,
                 t("Export failed"),
-                t("Could not write {path}: {reason}").format(path=out, reason=err),
+                t("Could not write {path}: {reason}").format(
+                    path=out, reason=loadproblem.reason(err)
+                ),
             )
             return
         self.statusBar().showMessage(t("Exported {path}").format(path=out), 8000)
@@ -19030,7 +19093,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             QMessageBox.critical(
                 self,
                 t("Export failed"),
-                t("Could not write {path}: {reason}").format(path=out, reason=err),
+                t("Could not write {path}: {reason}").format(
+                    path=out, reason=loadproblem.reason(err)
+                ),
             )
             return
         self.statusBar().showMessage(t("Exported {path}").format(path=out), 8000)
@@ -19322,7 +19387,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         except OSError as err:
             QMessageBox.critical(
                 self,
-                t("Export failed"), t("Could not write the guide: {err}").format(err=err))
+                t("Export failed"), _not_written(t("Could not write the guide: {err}"), err))
             return
 
         without = f" ({t('without its pictures')})" if rendered is None else ""
@@ -19441,7 +19506,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             QMessageBox.critical(
                 self,
                 t("Export failed"),
-                t("Could not write the schematic: {err}").format(err=failure),
+                _not_written(t("Could not write the schematic: {err}"), failure),
             )
             return
 
@@ -20317,13 +20382,15 @@ def main() -> int:
         # mistyped a path they are the same mistake.
         text, problem = read_document_text(path)
         if text is None:
-            print(problem, file=sys.stderr)
-            return 1
+            said = problem or t("Could not read the file.")
+            return _refuse_to_start(said, said)
         result = persist.deserialize_document(text)
         if not result.ok:
             location = f" (at {result.path})" if result.path else ""
-            print(f"Failed to load {path}: [{result.code}] {result.message}{location}", file=sys.stderr)
-            return 1
+            return _refuse_to_start(
+                f"Failed to load {path}: [{result.code}] {result.message}{location}",
+                loadproblem.explain(path, text, result),
+            )
         document = result.document
     else:
         path = None

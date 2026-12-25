@@ -403,7 +403,12 @@ CHINESE: Mapping[str, str] = {
     "untitled": "未命名",
     "{path} is a directory, not a .perf document.": "{path} 是一个目录，不是 .perf 文档。",
     "Cannot open {path}: {reason}.": "无法打开 {path}：{reason}。",
-    "Cannot open {path}: not UTF-8 text. A .perf document is JSON.": "无法打开 {path}：不是 UTF-8 文本。.perf 文档是 JSON 格式。",
+    "There is no file {path}. It may have been moved, renamed or deleted.":
+        "找不到文件 {path}。它可能已被移动、重命名或删除。",
+    "Cannot open {path}: another program has it open, or you are not allowed to read it.":
+        "无法打开 {path}：其他程序正在使用它，或者您没有读取权限。",
+    "Cannot open {path}: it is not a text file.":
+        "无法打开 {path}：它不是文本文件。",
     "{count} conductor is now out of date; Ctrl+R clears and rewires it": "{count} 条导体已过期；Ctrl+R 会清除并重新布线",
     "{count} conductors are now out of date; Ctrl+R clears and rewires them": "{count} 条导体已过期；Ctrl+R 会清除并重新布线",
     "{count} out-of-date conductor removed first": "先移除了 {count} 条过期导体",

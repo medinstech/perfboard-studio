@@ -79,7 +79,7 @@ from ..updates import (
     signature_verdict,
 )
 from ..version import __version__
-from . import theme
+from . import loadproblem, theme
 from .downloadmeter import DownloadMeter, percent_label, percent_text
 from .i18n import t
 
@@ -491,7 +491,7 @@ class UpdateChecker(QObject):
             # class is a signal; this write was the one place an exception could reach
             # the event loop, with the .part file left behind because nothing cancelled.
             self.cancel()
-            self.downloadFailed.emit(t("Could not write the download: {error}").format(error=err))
+            self.downloadFailed.emit(t("Could not write the download: {error}").format(error=loadproblem.reason(err)))
             return
         self._hash.update(data)
 
