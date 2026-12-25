@@ -476,6 +476,8 @@ def test_a_key_is_called_what_is_printed_on_it() -> None:
         assert QCoreApplication.translate("QPlatformTheme", "Cancel") == "İptal"
         assert QCoreApplication.translate("QShortcut", "Space") == "Boşluk"
         assert QCoreApplication.translate("QShortcut", "Return") == "Enter"
+        # And what Qt has no Turkish for is said in English, not left blank.
+        assert QCoreApplication.translate("Nowhere", "Pick Screen Color") == "Pick Screen Color"
     finally:
         app.removeTranslator(words)
 

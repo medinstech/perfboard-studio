@@ -24,7 +24,9 @@ class QtWords(QTranslator):
     ) -> str:
         if context == "QShortcut" and sourceText not in UNMARKED:
             return PRINTED.get(sourceText, sourceText)
-        return super().translate(context, sourceText, disambiguation, n)
+        # A word Qt's file has no translation of comes back empty, and handed on like that it
+        # is drawn as nothing at all: its English instead, as Qt does without this class.
+        return super().translate(context, sourceText, disambiguation, n) or sourceText
 
 
 __all__ = ["QtWords"]
