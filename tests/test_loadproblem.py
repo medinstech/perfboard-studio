@@ -52,7 +52,11 @@ def test_a_file_that_does_not_open_says_why(text: str, said: str, language: str)
     sentence, _, detail = shown.partition("\n\n")
     # The name as it is, braces and all, and without the folder.
     assert "lamp {1}.perf" in sentence and "C:" not in sentence
-    assert problem.message in detail and f"[{problem.code}]" in detail
+    # The parser's own words only where they say where in a board it went wrong.
+    if said in ("is damaged", "cannot be on a board"):
+        assert problem.message in detail and f"[{problem.code}]" in detail
+    else:
+        assert shown == sentence
     assert problem.code not in sentence and "JSON" not in sentence
     assert (said in sentence) == (language == "en")
 
@@ -74,7 +78,8 @@ def test_an_import_that_fails_says_why(name: str, text: str, said: str) -> None:
             i18n.set_language(language)
             shown = loadproblem.explain_import(Path("C:/kicad") / name, text, refused.value)
             sentence, _, detail = shown.partition("\n\n")
-            assert name in sentence and str(refused.value) in detail
+            assert name in sentence
+            assert (str(refused.value) in detail) if said == "is damaged" else shown == sentence
             assert (said in sentence) == (language == "en")
     finally:
         i18n.set_language(before)
