@@ -116,7 +116,7 @@ def _one_colour(image: object) -> bool:
 def main() -> int:
     document = make_banner.build_board()
     layout = make_banner.CARD
-    svg = make_banner.render(document, make_banner.WORDS["en"], layout)
+    svg = make_banner.render_card(document, layout)
     rasterize(svg, layout.width, layout.height, OUT)
     print(f"wrote {OUT.relative_to(REPO_ROOT)} ({layout.width}x{layout.height}, {OUT.stat().st_size // 1024} KB)")
     return 0
