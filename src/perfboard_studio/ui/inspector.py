@@ -1673,6 +1673,9 @@ class _PartEditor(QWidget):
         layout.addLayout(part_title_row)
 
         form = _form()
+        # Closer than the other forms: this is the tallest editor, and in a 720 px window it
+        # has to end above the status bar in any system's font (one pixel over on macOS).
+        form.setVerticalSpacing(theme.SPACE["xs"])
         self.ref = CommitLine(self._commit_ref)
         self.ref.setPlaceholderText("R1, C3, U2…")
         self.ref.setToolTip(
