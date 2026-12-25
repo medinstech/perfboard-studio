@@ -128,9 +128,47 @@ def _node_key(hole: HoleCoord, side: BoardSide) -> str:
     return f"{hole_key(hole)}@{side}"
 
 
-def build_occupancy(doc: PerfDocument, lookup: FootprintLookup) -> OccupancyIndex:
-    conductors_by_node: dict[str, list[ConductorId]] = {}
-    blocked_nodes: set[str] = set()
+@dataclass(frozen=True, slots=True)
+class _PartsOccupancy:
+    """What a board's parts take up, whatever its conductors are."""
+
+    pins_by_hole: MappingProxyType[str, OccupyingPin]
+    body_by_hole: MappingProxyType[str, ComponentId]
+    covered_pins: MappingProxyType[str, tuple[ComponentId, bool]]
+    holes: MappingProxyType[str, HoleCoord]
+
+
+#: The last answer of :func:`_parts_occupancy`, with what it was worked out for. Held
+#: strongly, so the identity it is matched on cannot be handed to another object.
+_LAST_PARTS: (
+    tuple[tuple[ComponentInstance, ...], Board, FootprintLookup, _PartsOccupancy] | None
+) = None
+
+
+def _parts_occupancy(doc: PerfDocument, lookup: FootprintLookup) -> _PartsOccupancy:
+    """The parts' half of :func:`build_occupancy`, remembered for the last parts asked about.
+
+    The autorouter asks for the index once for every connection it tries, on documents that
+    differ in their conductors alone, and the parts were most of the work. Matched by the
+    identity of the parts, the board and the lookup, all of them immutable, as
+    ``connectivity.extract_physical_nets`` is; the entry is replaced whole, for the same
+    reason as there.
+    """
+    global _LAST_PARTS
+    last = _LAST_PARTS
+    if (
+        last is not None
+        and last[0] is doc.components
+        and last[1] is doc.board
+        and last[2] is lookup
+    ):
+        return last[3]
+    parts = _work_out_parts(doc, lookup)
+    _LAST_PARTS = (doc.components, doc.board, lookup, parts)
+    return parts
+
+
+def _work_out_parts(doc: PerfDocument, lookup: FootprintLookup) -> _PartsOccupancy:
     pins_by_hole: dict[str, OccupyingPin] = {}
     body_by_hole: dict[str, ComponentId] = {}
     covered_pins: dict[str, tuple[ComponentId, bool]] = {}
@@ -168,6 +206,20 @@ def build_occupancy(doc: PerfDocument, lookup: FootprintLookup) -> OccupancyInde
             for hole in pins_under_own_body(component, footprint, doc.board):
                 covered_pins[_node_key(hole, component.side)] = (component.id, seated)
 
+    return _PartsOccupancy(
+        pins_by_hole=MappingProxyType(pins_by_hole),
+        body_by_hole=MappingProxyType(body_by_hole),
+        covered_pins=MappingProxyType(covered_pins),
+        holes=MappingProxyType(holes),
+    )
+
+
+def build_occupancy(doc: PerfDocument, lookup: FootprintLookup) -> OccupancyIndex:
+    parts = _parts_occupancy(doc, lookup)
+    conductors_by_node: dict[str, list[ConductorId]] = {}
+    blocked_nodes: set[str] = set()
+    holes = dict(parts.holes)
+
     # --- Conductors: every hole on the path is physically occupied, contact or not. ---
     #
     # KNOWN GAP, deliberately preserved -- see
@@ -185,7 +237,7 @@ def build_occupancy(doc: PerfDocument, lookup: FootprintLookup) -> OccupancyInde
     for conductor in doc.conductors:
         blocks = is_crossing_blocked(conductor)
         for hole in conductor.path:
-            remember(hole)
+            holes.setdefault(hole_key(hole), hole)
             k = _node_key(hole, conductor.side)
             bucket = conductors_by_node.get(k)
             if bucket is None:
@@ -208,10 +260,10 @@ def build_occupancy(doc: PerfDocument, lookup: FootprintLookup) -> OccupancyInde
             {k: tuple(v) for k, v in conductors_by_node.items()}
         ),
         _blocked_nodes=frozenset(blocked_nodes),
-        _pins_by_hole=MappingProxyType(pins_by_hole),
-        _body_by_hole=MappingProxyType(body_by_hole),
+        _pins_by_hole=parts.pins_by_hole,
+        _body_by_hole=parts.body_by_hole,
         _sorted_holes=sorted_holes,
-        _covered_pins=MappingProxyType(covered_pins),
+        _covered_pins=parts.covered_pins,
     )
 
 

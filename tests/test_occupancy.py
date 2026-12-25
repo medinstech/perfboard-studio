@@ -15,7 +15,10 @@ to know those holes are physically full.
 from __future__ import annotations
 
 import dataclasses
+from pathlib import Path
 
+from perfboard_studio import occupancy, persist
+from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.model import (
     Board,
     BoardSide,
@@ -588,3 +591,32 @@ def test_a_stub_is_on_the_face_opposite_its_part() -> None:
     )
 
     assert stacking_layers(doc, lookup=make_lookup((fp,))) == {"under": 0, "over": 1}
+
+
+def test_the_remembered_parts_are_the_parts_of_the_document_asked_about() -> None:
+    """The parts' half of the index is kept between calls (``occupancy._parts_occupancy``),
+    because auto-wire asks once for every connection it tries. A part that moved, another
+    board under the same parts and another set of footprints each have to be worked out
+    again, and one document's wires must never be found in another's index."""
+    lookup = footprint_lookup()
+    source = Path(__file__).resolve().parents[1] / "examples" / "ne555-astable.perf"
+    doc = persist.parse_document_or_throw(source.read_text(encoding="utf-8"))
+    bare = dataclasses.replace(doc, conductors=())
+    wired = build_occupancy(doc, lookup)
+    unwired = build_occupancy(bare, lookup)
+    assert set(unwired.occupied_holes()) < set(wired.occupied_holes())
+    assert build_occupancy(doc, lookup) == wired
+
+    first = doc.components[0]
+    anchor = HoleCoord(first.anchor.col, first.anchor.row + 1)
+    moved = dataclasses.replace(
+        doc, components=(dataclasses.replace(first, anchor=anchor), *doc.components[1:])
+    )
+    smaller = dataclasses.replace(
+        doc, board=dataclasses.replace(doc.board, cols=first.anchor.col + 1)
+    )
+    for other, reader in ((moved, lookup), (smaller, lookup), (doc, lambda _id: None)):
+        occupancy._LAST_PARTS = None
+        afresh = build_occupancy(other, reader)
+        build_occupancy(doc, lookup)
+        assert build_occupancy(other, reader) == afresh != wired
