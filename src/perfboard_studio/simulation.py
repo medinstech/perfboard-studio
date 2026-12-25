@@ -117,6 +117,7 @@ MESSAGES: dict[str, str] = {
     "led-over-current": "{ref} carries {amps:.0f} mA; an LED is made for {limit:.0f} mA at most",
     "led-backwards": "{ref} has {volts:.1f} V across it backwards and has not lit: check which way round it is",
     "led-reversed": "{ref} has {volts:.1f} V across it backwards; an LED takes about 5 V",
+    "led-open": "{ref} cannot light: its pin {pin} is joined to nothing",
     "over-current": "{ref} carries {amps:.0f} mA; it is rated for {limit:.0f} mA",
     "over-power": "{ref} turns {watts:.2f} W into heat; it is made for {limit:.2f} W",
     "capacitor-reversed": "{ref} is charged backwards, {volts:.1f} V the wrong way round",
@@ -124,6 +125,7 @@ MESSAGES: dict[str, str] = {
     "breakdown": "{ref} has {volts:.0f} V across it and breaks down; it is rated for {limit:.0f} V",
     "gate-overvoltage": "{ref} has {volts:.0f} V on its gate; most take {limit:.0f} V",
     "regulator-dropout": "{ref} gets {volts:.1f} V and needs {limit:.1f} V to hold its output",
+    "regulator-backwards": "{ref} has the supply on its output and nothing on its input: check which way round it is",
     "regulator-limit": "{ref} is at its current limit, {limit:.0f} mA",
     "over-voltage": "{ref} is supplied with {volts:.1f} V; it takes {limit:.1f} V at most",
     "supply-reversed": "{ref} is supplied backwards, {volts:.1f} V the wrong way round",
@@ -532,6 +534,11 @@ class Simulation:
                 for number, node in made.inputs:
                     if node in lone:
                         self._raise("floating-input", part.ref, pin=number)
+                # One leg in the circuit and one in the air. Both in the air is a part not
+                # drawn in yet, and a display with a segment left out has more than two.
+                loose = [number for number, node in nodes.items() if node in lone]
+                if made.kind == "led" and len(nodes) == 2 and len(loose) == 1:
+                    self._raise("led-open", part.ref, pin=loose[0])
             elif made is None:
                 connectors.append((part, footprint, names))
             else:
@@ -555,6 +562,12 @@ class Simulation:
             self._raise("no-supply")
         elif not self._grounded:
             self._raise("no-ground")
+        fed = {supply.plus for supply in self.supplies}
+        for ref, model in self.models.items():
+            if model.kind == "regulator":
+                source, _, out = model.elements[0].nodes
+                if out in fed and source not in fed:
+                    self._raise("regulator-backwards", ref)
         self._offer_drives(connectors, parts)
         self._name_nodes(uncertain)
 

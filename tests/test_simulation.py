@@ -1038,3 +1038,31 @@ def test_a_4051_picks_the_one_its_address_names(address: int) -> None:
         P5V=" ".join(["J1.1", *high]), GND=" ".join(["J1.2", "R1.2", *low]),
         OUT=f"U1.{pins['COM']} R1.1"))
     assert volts(simulation, "OUT") == pytest.approx(5.0, abs=0.06)
+
+
+# -- what a first circuit gets wrong ---------------------------------------
+
+
+def test_an_led_with_a_leg_in_the_air_says_why_it_is_dark() -> None:
+    parts = [stock("BT1", "battery-9v-clip"), part("R1", "470", R), part("D1", "red", LED)]
+    said = [(f.code, f.ref, f.pin) for f in run(circuit(parts, V="BT1.1 R1.1", M="R1.2 D1.1")).findings]
+    assert said == [("led-open", "D1", "2")]
+    closed = circuit(parts, V="BT1.1 R1.1", M="R1.2 D1.1", G="BT1.2 D1.2")
+    assert "led-open" not in codes(run(closed))
+    # Not joined to anything yet: a part still to be drawn in, not a mistake.
+    assert "led-open" not in codes(run(circuit(parts, V="BT1.1 R1.1")))
+
+
+@pytest.mark.parametrize(("source", "out", "wrong"), [("1", "3", False), ("3", "1", True)])
+def test_a_regulator_fed_from_its_output_is_said_to_be_backwards(source, out, wrong) -> None:
+    parts = [stock("BT1", "battery-9v-clip"), stock("U1", "7805"), part("R1", "1k", R)]
+    doc = circuit(parts, V=f"BT1.1 U1.{source}", G="BT1.2 U1.2 R1.2", O=f"U1.{out} R1.1")
+    assert ("regulator-backwards" in codes(run(doc))) is wrong
+
+
+def test_a_regulator_beside_a_supply_on_each_side_is_not_backwards() -> None:
+    """A battery on the output that keeps the rail up while the jack is out."""
+    parts = [stock("BT1", "battery-9v-clip"), stock("BT2", "battery-aa-holder", "5V"),
+             stock("U1", "7805")]
+    doc = circuit(parts, V="BT1.1 U1.1", G="BT1.2 BT2.2 U1.2", O="U1.3 BT2.1")
+    assert "regulator-backwards" not in codes(run(doc))

@@ -161,6 +161,11 @@ def messages() -> dict[str, str]:
             "{ref} has {volts:.1f} V across it backwards and has not lit: check which way "
             "round it is"
         ),
+        "led-open": t("{ref} cannot light: its pin {pin} is joined to nothing"),
+        "regulator-backwards": t(
+            "{ref} has the supply on its output and nothing on its input: check which way "
+            "round it is"
+        ),
         "led-reversed": t("{ref} has {volts:.1f} V across it backwards; an LED takes about 5 V"),
         "over-current": t("{ref} carries {amps:.0f} mA; it is rated for {limit:.0f} mA"),
         "over-power": t("{ref} turns {watts:.2f} W into heat; it is made for {limit:.2f} W"),
