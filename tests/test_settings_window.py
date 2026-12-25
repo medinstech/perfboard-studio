@@ -329,8 +329,16 @@ def test_the_two_run_buttons_share_their_row_by_their_words() -> None:
         row = wire.parentWidget()
         assert row is not None
         place = next(b for b in row.findChildren(QPushButton) if b.text() == "Otomatik Diz")
-        asked = place.sizeHint().width() / wire.sizeHint().width()
-        assert abs(place.width() / wire.width() - asked) < 0.05, (place.width(), wire.width())
+        # Whichever way they stand, neither is narrower than its words ask.
+        for button in (place, wire):
+            assert button.width() >= button.minimumSizeHint().width(), button.text()
+        if place.y() == wire.y():
+            asked = place.sizeHint().width() / wire.sizeHint().width()
+            assert abs(place.width() / wire.width() - asked) < 0.05, (place.width(), wire.width())
+        else:
+            # A font too wide for the two side by side: one under the other, both full width.
+            assert place.sizeHint().width() + wire.sizeHint().width() > row.width()
+            assert place.width() == wire.width() == row.contentsRect().width()
     finally:
         _discard(window)
         set_language(before)
