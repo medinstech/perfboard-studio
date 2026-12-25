@@ -58,7 +58,87 @@ class Run:
     begins: float
 
 
-class CopperFlow:
+class Flow:
+    """Lines taken apart into small resistors, and what runs in each of them. What the lines
+    are is a subclass's: a board's copper here, a drawing's in ``sheetflow``."""
+
+    def __init__(self) -> None:
+        #: Pin -> the vertex it is on.
+        self._at: dict[Pin, int] = {}
+        self._ends: list[tuple[int, int, float]] = []
+        self._plan: list[tuple[int, float, tuple[tuple[int, float], ...]]] = []
+        self._count = 0
+
+    def _work_out(
+        self,
+        links: Iterable[tuple[int, int, float]],
+        bonds: Iterable[tuple[Pin, Pin]],
+        returns: Sequence[Pin],
+    ) -> None:
+        """Once ``_ends``, ``_at`` and ``_count`` are there. ``links`` join vertices by
+        something that is not drawn, in siemens."""
+        joined = [(a, b, 1 / ohms) for a, b, ohms in self._ends]
+        joined += links
+        joined += [
+            (self._at[a], self._at[b], 1 / _BOND)
+            for a, b in bonds if a in self._at and b in self._at
+        ]
+        self._order(joined, [self._at[pin] for pin in returns if pin in self._at])
+
+    def _order(self, links: Iterable[tuple[int, int, float]], returns: Sequence[int]) -> None:
+        """Work the elimination out once. Each vertex is taken out in turn, the fewest-joined
+        first, and what it joined is joined to each other instead (a star made a mesh); one
+        vertex of every net is left over, and is where the net's odd current goes."""
+        near: list[dict[int, float]] = [{} for _ in range(self._count)]
+        for a, b, siemens in links:
+            if a != b:
+                near[a][b] = near[a].get(b, 0.0) + siemens
+                near[b][a] = near[b].get(a, 0.0) + siemens
+        kept: set[int] = set()
+        seen: set[int] = set()
+        for first in [*returns, *self._at.values(), *range(self._count)]:
+            if first in seen:
+                continue
+            kept.add(first)
+            reach = [first]
+            seen.add(first)
+            while reach:
+                for other in near[reach.pop()]:
+                    if other not in seen:
+                        seen.add(other)
+                        reach.append(other)
+        left = set(range(self._count)) - kept
+        while left:
+            pivot = min(left, key=lambda n: (len(near[n]), n))
+            left.discard(pivot)
+            star = tuple(near[pivot].items())
+            total = sum(siemens for _, siemens in star)
+            self._plan.append((pivot, total, star))
+            for k, (a, to_a) in enumerate(star):
+                del near[a][pivot]
+                for b, to_b in star[k + 1:]:
+                    through = to_a * to_b / total
+                    near[a][b] = near[a].get(b, 0.0) + through
+                    near[b][a] = near[b].get(a, 0.0) + through
+
+    def amps(self, drawn: Mapping[Pin, float]) -> list[float]:
+        """What runs through each of ``runs``, for what each part draws out of the copper at
+        each of its pins: positive from the run's first hole to its last."""
+        into = [0.0] * self._count
+        for pin, amps in drawn.items():
+            at = self._at.get(pin)
+            if at is not None:
+                into[at] -= amps
+        for pivot, total, star in self._plan:
+            share = into[pivot] / total
+            for other, siemens in star:
+                into[other] += share * siemens
+        volts = [0.0] * self._count
+        for pivot, total, star in reversed(self._plan):
+            volts[pivot] = (into[pivot] + sum(g * volts[n] for n, g in star)) / total
+        return [(volts[a] - volts[b]) / ohms for a, b, ohms in self._ends]
+
+class CopperFlow(Flow):
     """A board's copper, taken apart once; ``amps`` is then cheap enough to ask every frame."""
 
     def __init__(
@@ -71,19 +151,10 @@ class CopperFlow:
         """``bonds`` are the pins each part joins inside itself. ``returns`` are the pins that
         may carry what the others do not account for, the likeliest first: where power comes
         in, or where a cable leaves for another board."""
-        #: Pin -> the vertex it is on.
-        self._at: dict[Pin, int] = {}
+        super().__init__()
         self.runs: tuple[Run, ...] = ()
-        self._ends: list[tuple[int, int, float]] = []
-        self._plan: list[tuple[int, float, tuple[tuple[int, float], ...]]] = []
-        self._count = 0
         self._take_apart(board, lookup)
-        links = [(a, b, 1 / ohms) for a, b, ohms in self._ends]
-        links += [
-            (self._at[a], self._at[b], 1 / _BOND)
-            for a, b in bonds if a in self._at and b in self._at
-        ]
-        self._order(links, [self._at[pin] for pin in returns if pin in self._at])
+        self._work_out((), bonds, returns)
 
     def _take_apart(self, doc: PerfDocument, lookup: FootprintLookup) -> None:
         vertices: dict[tuple[str, str], int] = {}
@@ -146,58 +217,5 @@ class CopperFlow:
         self.runs = tuple(runs)
         self._count = len(vertices)
 
-    def _order(self, links: Iterable[tuple[int, int, float]], returns: Sequence[int]) -> None:
-        """Work the elimination out once. Each vertex is taken out in turn, the fewest-joined
-        first, and what it joined is joined to each other instead (a star made a mesh); one
-        vertex of every net is left over, and is where the net's odd current goes."""
-        near: list[dict[int, float]] = [{} for _ in range(self._count)]
-        for a, b, siemens in links:
-            if a != b:
-                near[a][b] = near[a].get(b, 0.0) + siemens
-                near[b][a] = near[b].get(a, 0.0) + siemens
-        kept: set[int] = set()
-        seen: set[int] = set()
-        for first in [*returns, *self._at.values(), *range(self._count)]:
-            if first in seen:
-                continue
-            kept.add(first)
-            reach = [first]
-            seen.add(first)
-            while reach:
-                for other in near[reach.pop()]:
-                    if other not in seen:
-                        seen.add(other)
-                        reach.append(other)
-        left = set(range(self._count)) - kept
-        while left:
-            pivot = min(left, key=lambda n: (len(near[n]), n))
-            left.discard(pivot)
-            star = tuple(near[pivot].items())
-            total = sum(siemens for _, siemens in star)
-            self._plan.append((pivot, total, star))
-            for k, (a, to_a) in enumerate(star):
-                del near[a][pivot]
-                for b, to_b in star[k + 1:]:
-                    through = to_a * to_b / total
-                    near[a][b] = near[a].get(b, 0.0) + through
-                    near[b][a] = near[b].get(a, 0.0) + through
 
-    def amps(self, drawn: Mapping[Pin, float]) -> list[float]:
-        """What runs through each of ``runs``, for what each part draws out of the copper at
-        each of its pins: positive from the run's first hole to its last."""
-        into = [0.0] * self._count
-        for pin, amps in drawn.items():
-            at = self._at.get(pin)
-            if at is not None:
-                into[at] -= amps
-        for pivot, total, star in self._plan:
-            share = into[pivot] / total
-            for other, siemens in star:
-                into[other] += share * siemens
-        volts = [0.0] * self._count
-        for pivot, total, star in reversed(self._plan):
-            volts[pivot] = (into[pivot] + sum(g * volts[n] for n, g in star)) / total
-        return [(volts[a] - volts[b]) / ohms for a, b, ohms in self._ends]
-
-
-__all__ = ["CopperFlow", "Pin", "Run"]
+__all__ = ["CopperFlow", "Flow", "Pin", "Run"]

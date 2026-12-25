@@ -30,7 +30,6 @@ from time import perf_counter
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
-    QBrush,
     QCloseEvent,
     QColor,
     QFontDatabase,
@@ -41,7 +40,6 @@ from PySide6.QtGui import (
     QPen,
     QPixmap,
     QPolygonF,
-    QRadialGradient,
     QResizeEvent,
     QShowEvent,
     QTextCursor,
@@ -67,6 +65,7 @@ from PySide6.QtWidgets import (
     QSlider,
     QSplitter,
     QSplitterHandle,
+    QStackedWidget,
     QStyleOptionGraphicsItem,
     QTableWidget,
     QTableWidgetItem,
@@ -79,8 +78,10 @@ from perfboard_studio.avr import HexError
 from perfboard_studio.connectivity import FootprintLookup
 from perfboard_studio.geometry import format_hole
 from perfboard_studio.model import HoleCoord, PerfDocument
+from perfboard_studio.schematic import build_schematic
+from perfboard_studio.sheetflow import SheetFlow
 from perfboard_studio.simchip import Program
-from perfboard_studio.simflow import CopperFlow
+from perfboard_studio.simflow import CopperFlow, Flow
 from perfboard_studio.simparts import TEMPERATURE_RANGE, Control
 from perfboard_studio.simulation import (
     DRIVE_KINDS,
@@ -100,8 +101,9 @@ from perfboard_studio.system import circuit_parts
 from . import motion, theme
 from .bodies import LED_BODY_STYLES
 from .i18n import t
+from .livesheet import SheetPicture, lines_of
 from .numberbox import NumberBox
-from .simlive import LiveCopper, paint_scale
+from .simlive import LiveCopper, glow_brush, glow_opacity, paint_mark, paint_scale
 from .sketch import SketchBuild, find_compiler
 from .updater import ElidingLabel
 from .view2d import BoardScene, hole_to_screen, screen_to_hole
@@ -566,8 +568,6 @@ def scale_of(values: Sequence[float]) -> tuple[float, float]:
 
 #: Under the board in its picture: the colours' scale and the switch for them.
 BAND_PX = 34
-#: A part's mark, on the board's own colours and so the same over either theme.
-TROUBLE, LEFT_OUT = QColor(217, 45, 32), QColor(91, 98, 112)
 
 
 class BoardPicture(QGraphicsView):
@@ -628,7 +628,8 @@ class BoardPicture(QGraphicsView):
         self._place_corner()
 
     def _place_corner(self) -> None:
-        if self._corner is not None:
+        # The drawing's picture has it while it is the drawing that is shown.
+        if self._corner is not None and self._corner.parent() is self:
             self._corner.adjustSize()
             self._corner.move(
                 self.width() - self._corner.width() - theme.SPACE["sm"],
@@ -745,22 +746,8 @@ class BoardPicture(QGraphicsView):
                 painter.drawPolygon(outline)
             if not mark:
                 continue
-            box = outline.boundingRect()
-            port = self.viewport().rect().adjusted(9, 9, -9, -9)
-            at = QPointF(
-                max(port.left(), min(port.right(), box.right())),
-                max(port.top(), min(port.bottom(), box.top())),
-            )
-            painter.setPen(QPen(QColor(255, 255, 255), 1.5))
-            painter.setBrush(TROUBLE if mark == "!" else LEFT_OUT)
-            painter.drawEllipse(at, 8.5, 8.5)
-            font = self.font()
-            font.setPixelSize(12)
-            font.setBold(True)
-            painter.setFont(font)
-            painter.drawText(
-                QRectF(at.x() - 9, at.y() - 9, 18, 18), Qt.AlignmentFlag.AlignCenter, mark
-            )
+            box, port = QRectF(outline.boundingRect()), QRectF(self.viewport().rect())
+            paint_mark(painter, mark, box, port, self.font())
 
     def set_marks(self, marks: dict[str, str]) -> None:
         if marks != self.marks:
@@ -810,18 +797,11 @@ class BoardPicture(QGraphicsView):
                 scene.addItem(glow)
                 self.glows[item.comp.ref] = glow
             glow.setVisible(level > 0.004)
-            # The eye answers to a ratio of brightness, so a tenth of the current is well over
-            # a tenth of the glow.
-            glow.setOpacity(min(1.0, level**0.45))
+            glow.setOpacity(glow_opacity(level))
             if glow.data(0) != colour:
                 glow.setData(0, colour)
                 rect = glow.rect()
-                shade = QRadialGradient(rect.center(), rect.width() / 2)
-                for at, alpha in ((0.0, 245), (0.3, 200), (0.6, 80), (1.0, 0)):
-                    ink = QColor(Qt.GlobalColor.white) if at == 0.0 else QColor(colour)
-                    ink.setAlpha(alpha)
-                    shade.setColorAt(at, ink)
-                glow.setBrush(QBrush(shade))
+                glow.setBrush(glow_brush(rect.center(), rect.width() / 2, colour))
 
     def _part_at(self, event: QMouseEvent, *, live: bool) -> str:
         """The part there, the smallest of several; with ``live``, one to press."""
@@ -1065,9 +1045,14 @@ class SimulationWindow(QDialog):
         #: The hole the pointer is on, and every hole's node on the board shown.
         self._pointed: HoleCoord | None = None
         self._pointed_part = ""
+        #: Nothing is drawn or placed yet; and the drawing is older than the document.
+        self._empty = True
+        self._sheet_due = True
+        #: The net of the wire the pointer is on, on the drawing.
+        self._pointed_net = ""
         self._holes: dict[tuple[int, int], int] = {}
         #: The copper of the board in front, each run's node, and the top of its colours.
-        self._flow: CopperFlow | None = None
+        self._flow: Flow | None = None
         self._run_nodes: list[int | None] = []
         self._top = 0.0
         #: Real and simulated seconds since the speed was last worked out.
@@ -1174,13 +1159,26 @@ class SimulationWindow(QDialog):
         rows = QVBoxLayout(above)
         rows.setContentsMargins(0, 0, 0, 0)
         rows.setSpacing(theme.SPACE["xs"])
-        rows.addWidget(self.picture, 1)
+        self.sheet = SheetPicture()
+        self.sheet.pressed.connect(self._on_part_pressed)
+        self.sheet.released.connect(self._on_part_released)
+        self.sheet.net_pointed.connect(self._on_net_pointed)
+        self.sheet.net_probed.connect(self._on_net_probed)
+        self.sheet.part_pointed.connect(self._on_part_pointed)
+        self.sheet.part_picked.connect(self._on_part_picked)
+        #: The board, the drawing, or what to do about there being neither.
+        self.shown_in = QStackedWidget()
+        self.shown_in.addWidget(self.picture)
+        self.shown_in.addWidget(self.sheet)
+        self.shown_in.addWidget(self._build_nothing())
+        rows.addWidget(self.shown_in, 1)
         self.probe_label = ElidingLabel()
         theme.tone(self.probe_label, "secondary")
         self.flow_tick = QCheckBox(t("Show current"))
         self.flow_tick.setChecked(True)
         self.flow_tick.setToolTip(
-            t("Colour the copper by its voltage and show which way the current runs in it.")
+            t("Colour the copper, or the drawing's wires, by voltage and show which way the "
+              "current runs.")
         )
         self.flow_tick.toggled.connect(self._on_flow_ticked)
         self.picture.set_corner(self.flow_tick)
@@ -1194,6 +1192,25 @@ class SimulationWindow(QDialog):
         side.addWidget(scroll)
         side.setSizes([340, 300])
         return side
+
+    @staticmethod
+    def _build_nothing() -> QWidget:
+        """In place of the picture before there is a part to run."""
+        page = QWidget()
+        rows = QVBoxLayout(page)
+        rows.addStretch(1)
+        title = QLabel(theme.heading(t("Nothing to run yet")))
+        said = QLabel(t(
+            "Put a battery, a resistor and an LED on the schematic and join them. The circuit "
+            "runs here as soon as it is drawn, before any board is built."
+        ))
+        theme.tone(said, "secondary")
+        for label in (title, said):
+            label.setWordWrap(True)
+            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            rows.addWidget(label)
+        rows.addStretch(1)
+        return page
 
     def _build_scope_side(self) -> QWidget:
         side = QSplitter(Qt.Orientation.Vertical)
@@ -1275,8 +1292,9 @@ class SimulationWindow(QDialog):
         if first or not self._wiring_chosen:
             wired = bool(system.conductors) or any(b.conductors for b in system.boards)
             self.wiring_box.setCurrentIndex(self.wiring_box.findData("board" if wired else "circuit"))
-        self.picture.setVisible(bool(shown.components))
         self.picture.show_board(shown, self._lookup)
+        self._sheet_due = True
+        self._empty = not circuit_parts(system)
         self._rebuild()
 
     def restart(self) -> None:
@@ -1309,7 +1327,7 @@ class SimulationWindow(QDialog):
         self._fill_serial()
         self._take_copper()
         self.picture.wired = set(self._holes)
-        self.picture.live = {
+        self.picture.live = self.sheet.live = {
             c.ref for c in simulation.controls if c.kind in ("button", "contact", "throw")
         }
         # The first instant, so that the window opens on a live board rather than on nought.
@@ -1341,32 +1359,68 @@ class SimulationWindow(QDialog):
         return changed
 
     def _take_copper(self) -> None:
-        """Take the copper of the board in front apart, to show what runs in it. Run as drawn,
-        a circuit does not go by the board's copper, and there is nothing to show."""
-        simulation, shown = self.simulation, self._shown
+        """Put in front what is being run -- the board in front as it is wired, or the drawing
+        -- and take its copper or its wires apart, to show what runs in them."""
+        simulation, shown, system = self.simulation, self._shown, self._system
         scene = self.picture.board_scene
         self._flow = None
-        simulation_goes_by_it = simulation is not None and simulation.wiring == "board"
-        self.flow_tick.setVisible(simulation_goes_by_it)
-        if (
-            simulation is None or shown is None or scene is None
-            or not simulation_goes_by_it or not self.flow_tick.isChecked()
-        ):
-            self.picture.show_live(None)
+        self.picture.show_live(None)
+        self.sheet.show_live(None)
+        if simulation is None or shown is None or system is None or scene is None:
+            return
+        wired = simulation.wiring == "board"
+        on_board = wired and bool(shown.components)
+        if on_board:
+            self.shown_in.setCurrentWidget(self.picture)
+            self.picture.set_corner(self.flow_tick)
+        elif not self._empty:
+            if self._sheet_due:
+                # Not at every command on a board whose copper is what is shown.
+                self.sheet.show_sheet(build_schematic(system, self._lookup))
+                self._sheet_due = False
+            self.shown_in.setCurrentWidget(self.sheet)
+            self.sheet.set_corner(self.flow_tick)
+        else:
+            self.shown_in.setCurrentIndex(2)
+        # A board with no parts on it, run as it is wired: nothing on the drawing is joined.
+        flows = on_board or not (wired or self._empty)
+        self.flow_tick.setVisible(flows)
+        if not flows or not self.flow_tick.isChecked():
             return
         simulation.watch_currents = True
-        self._flow = CopperFlow(shown, self._lookup, simulation.bonds, simulation.ways_in())
-        self._run_nodes = [
-            self._holes.get((run.path[0].col, run.path[0].row)) for run in self._flow.runs
-        ]
-        self.picture.show_live(LiveCopper(scene, self._flow.runs))
+        if on_board:
+            copper = CopperFlow(shown, self._lookup, simulation.bonds, simulation.ways_in())
+            self._flow = copper
+            self._run_nodes = [
+                self._holes.get((run.path[0].col, run.path[0].row)) for run in copper.runs
+            ]
+            self.picture.show_live(LiveCopper(scene, copper.runs))
+        else:
+            wires = SheetFlow(
+                self.sheet.drawing, system.nets, simulation.bonds, simulation.ways_in()
+            )
+            self._flow = wires
+            at = {net.id: self._node_of_net(net.id) for net in system.nets}
+            self._run_nodes = [at[run.net_id] for run in wires.runs]
+            self.sheet.show_live(lines_of(wires.runs))
+
+    def _node_of_net(self, net_id: str) -> int | None:
+        """The node a net of the drawing is, where any pin of it is in the run."""
+        simulation, system = self.simulation, self._system
+        if simulation is None or system is None:
+            return None
+        return next((
+            node for net in system.nets if net.id == net_id for pin in net.nodes
+            if (node := simulation.node_of(pin.component_ref, pin.pin)) is not None
+        ), None)
 
     def _on_flow_ticked(self) -> None:
         self._take_copper()
         self._show_flow(0.0)
 
     def _show_flow(self, seconds: float) -> None:
-        simulation, live = self.simulation, self.picture.live_copper
+        simulation = self.simulation
+        live = self.picture.live_copper or self.sheet.live_lines
         if simulation is None or live is None or self._flow is None:
             return
         volts = simulation.volts
@@ -1377,8 +1431,9 @@ class SimulationWindow(QDialog):
                         *(v for v in at if v is not None))
         live.show(at, self._flow.amps(simulation.pin_amps()), self._top)
         live.move(seconds)
-        self.picture.scale_ends = ("0 V", amount(self._top, "V"))
+        self.picture.scale_ends = self.sheet.scale_ends = ("0 V", amount(self._top, "V"))
         self.picture.viewport().update()
+        self.sheet.update()
 
     def _on_wiring_chosen(self) -> None:
         self._wiring_chosen = True
@@ -1414,7 +1469,9 @@ class SimulationWindow(QDialog):
     def _slice(self) -> float:
         """How long the engine may run this time. A program for a microcontroller takes all it
         is given, and a small board is drawn in a third of what a big one takes."""
-        drawn = self.picture.paint_seconds + self.scope.paint_seconds + self._telling
+        on_sheet = self.shown_in.currentWidget() is self.sheet
+        picture = self.sheet.paint_seconds if on_sheet else self.picture.paint_seconds
+        drawn = picture + self.scope.paint_seconds + self._telling
         return max(SLICE_S, min(LONGEST_SLICE_S, TICK_MS / 1000 - drawn - SPARE_S))
 
     def tick(self, real_seconds: float) -> None:
@@ -1462,6 +1519,7 @@ class SimulationWindow(QDialog):
         # Nothing runs behind a closed window, and a button is not left held down in one.
         self.timer.stop()
         self.picture.let_go()
+        self.sheet.let_go()
         if self._building is not None:
             self._building[1].stop()
         super().hideEvent(event)
@@ -1478,7 +1536,9 @@ class SimulationWindow(QDialog):
             return
         self.scope.simulation = simulation
         self.scope.update()
-        self.picture.set_lamps(self._glow(simulation))
+        lamps = self._glow(simulation)
+        self.picture.set_lamps(lamps)
+        self.sheet.set_lamps(lamps)
         said = amount_of_time(simulation.time) if simulation.time else "0 s"
         if simulation.chips and self._speed is not None:
             said = t("{time} · {n} % of real time").format(
@@ -1568,7 +1628,8 @@ class SimulationWindow(QDialog):
     def _show_note(self, simulation: Simulation) -> None:
         """The one line that says how far to believe the rest of the window."""
         lines = []
-        for code in ("lost", "no-supply", "no-ground"):
+        # A circuit with nothing in it is told what to do instead, where its picture would be.
+        for code in () if self._empty else ("lost", "no-supply", "no-ground"):
             lines += [self.say(f) for f in simulation.findings if f.code == code]
         refs = [entry.ref for entry in simulation.skipped]
         if refs:
@@ -1707,7 +1768,11 @@ class SimulationWindow(QDialog):
             self.probe_label.setText(said)
         # The line may have no room for all of it.
         self.picture.setToolTip(said)
+        self.sheet.setToolTip(said)
         if said:
+            return
+        if self.shown_in.currentWidget() is not self.picture:
+            self._show_wire_probe()
             return
         if hole is None or simulation is None or self._shown is None:
             self.probe_label.setText(
@@ -1723,6 +1788,22 @@ class SimulationWindow(QDialog):
         named = f"{where} · {node.name}" if node is not None else where
         doubt = " ?" if node is not None and node.uncertain else ""
         self.probe_label.setText(f"{named}: {amount(simulation.volts[index], 'V')}{doubt}")
+
+    def _show_wire_probe(self) -> None:
+        simulation = self.simulation
+        if self._empty:
+            self.probe_label.setText("")
+            return
+        index = self._node_of_net(self._pointed_net) if self._pointed_net else None
+        if index is None or simulation is None:
+            self.probe_label.setText(
+                t("Point at a wire or a part to read it; click a wire to see its trace.")
+            )
+            return
+        node = next((node for node in self._rows if node.index == index), None)
+        doubt = " ?" if node is not None and node.uncertain else ""
+        named = f"{node.name}: " if node is not None else ""
+        self.probe_label.setText(f"{named}{amount(simulation.volts[index], 'V')}{doubt}")
 
     def _said_of(self, ref: str) -> str:
         """A part as a meter on it would say it, and what is wrong with it if anything is."""
@@ -1752,6 +1833,7 @@ class SimulationWindow(QDialog):
         marks = {entry.ref: "?" for entry in simulation.skipped}
         marks.update({finding.ref: "!" for finding in simulation.findings if finding.ref})
         self.picture.set_marks(marks)
+        self.sheet.set_marks(marks)
 
     def _on_part_pointed(self, ref: str) -> None:
         self._pointed_part = ref
@@ -1773,10 +1855,21 @@ class SimulationWindow(QDialog):
         self._pointed = hole
         self._show_probe()
 
+    def _on_net_pointed(self, net_id: str) -> None:
+        self._pointed_net = net_id
+        self._show_probe()
+
+    def _on_net_probed(self, net_id: str) -> None:
+        index = self._node_of_net(net_id)
+        self._put_on_scope(next((node for node in self._rows if node.index == index), None))
+
     def _on_hole_probed(self, hole: HoleCoord) -> None:
         """Put the hole's net on the scope, and find it in the list."""
         node = self._net_at(hole)
         self._on_hole_pointed(hole)
+        self._put_on_scope(node)
+
+    def _put_on_scope(self, node: Node | None) -> None:
         if node is None:
             return
         cell = self.net_table.item(self._rows.index(node), 0)

@@ -635,7 +635,7 @@ def test_a_narrow_window_keeps_its_width_and_every_button_whole(opened) -> None:
 # -- the live board --------------------------------------------------------
 
 
-def test_the_copper_is_live_on_the_board_and_not_on_the_drawing(opened) -> None:
+def test_the_copper_is_live_on_the_board_and_the_wires_on_the_drawing(opened) -> None:
     window = opened("ne555-astable.perf")
     run(window, 0.5)
     live = window.picture.live_copper
@@ -648,7 +648,14 @@ def test_the_copper_is_live_on_the_board_and_not_on_the_drawing(opened) -> None:
     assert window.picture.live_copper is not None
     window.wiring_box.setCurrentIndex(window.wiring_box.findData("circuit"))
     window._on_wiring_chosen()
-    assert window.picture.live_copper is None and window.flow_tick.isHidden()
+    assert window.picture.live_copper is None and window.sheet.live_lines is not None
+    assert window.shown_in.currentWidget() is window.sheet
+    assert window.flow_tick.parent() is window.sheet and not window.flow_tick.isHidden()
+    window.wiring_box.setCurrentIndex(window.wiring_box.findData("board"))
+    window._on_wiring_chosen()
+    assert window.shown_in.currentWidget() is window.picture
+    assert window.picture.live_copper is not None and window.sheet.live_lines is None
+    assert window.flow_tick.parent() is window.picture and not window.flow_tick.isHidden()
 
 
 def test_the_dots_go_the_way_the_current_does(opened) -> None:

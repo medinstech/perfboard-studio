@@ -13,7 +13,16 @@ from collections.abc import Sequence
 from itertools import pairwise
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QFont,
+    QLinearGradient,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QRadialGradient,
+)
 
 from perfboard_studio.model import contacts_every_path_hole
 from perfboard_studio.simflow import Run
@@ -62,25 +71,23 @@ def speed_of(amps: float) -> float:
     return math.copysign(min(14.0, 2.4 * (abs(amps) / 1e-3) ** 0.28), amps)
 
 
-class LiveCopper:
-    """Every run of a board's copper, with the voltage and the current it has now."""
+class LiveLines:
+    """Lines with the voltage and the current they have now: a board's copper, or the wires of
+    a drawing."""
 
-    def __init__(self, scene: BoardScene, runs: Sequence[Run]) -> None:
-        board = scene.document.board
-        self._pitch = board.pitch
-        self._begins = [run.begins for run in runs]
-        self._paths: list[QPainterPath] = []
+    def __init__(
+        self, paths: Sequence[QPainterPath], begins: Sequence[float], pitch: float,
+        *, least_px: float = 0.0,
+    ) -> None:
+        """``begins`` in ``pitch``es, which the dots are spaced by too. ``least_px`` is the
+        least a line is wide on the screen, for a picture smaller than a board's."""
+        self._pitch = pitch
+        self._begins = list(begins)
+        self._paths = list(paths)
+        self._least_px = least_px
         self._lines: list[list[tuple[QPointF, QPointF, float]]] = []
         self._lengths: list[float] = []
-        kinds = {c.id: contacts_every_path_hole(c) for c in scene.document.conductors}
-        for run in runs:
-            points = [
-                path_point_to_screen(hole, board, scene.side, scene.finger_cells)
-                for hole in run.path
-            ]
-            straight = run.conductor_id is None or kinds.get(run.conductor_id, True)
-            path = _polyline(points) if straight else _rounded_wire_path(points)
-            self._paths.append(path)
+        for path in paths:
             polygon = path.toSubpathPolygons()[0]
             corners = [polygon.at(i) for i in range(polygon.size())]
             line = [(a, b, math.hypot(b.x() - a.x(), b.y() - a.y())) for a, b in pairwise(corners)]
@@ -88,9 +95,9 @@ class LiveCopper:
             self._lengths.append(sum(length for _, _, length in line))
         #: None for copper that touches no pin: it has no voltage to show, and in the colour
         #: of nought it was taken for ground.
-        self._colours: list[QColor | None] = [None] * len(runs)
-        self._amps = [0.0] * len(runs)
-        self._phase = [0.0] * len(runs)
+        self._colours: list[QColor | None] = [None] * len(self._paths)
+        self._amps = [0.0] * len(self._paths)
+        self._phase = [0.0] * len(self._paths)
         self.highest = 0.0
         self.lowest = 0.0
 
@@ -130,9 +137,11 @@ class LiveCopper:
     def paint(self, painter: QPainter, *, moving: bool) -> None:
         """In the scene's millimetres. ``moving`` False marks the way with arrowheads instead
         of dots, for somebody who asked for less motion."""
+        px = 1.0 / max(1e-6, painter.transform().m11())
+        wide = max(0.72, self._least_px * px)
         round_cap, round_join = Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        casing = QPen(QColor(8, 10, 18, 190), 1.15, Qt.PenStyle.SolidLine, round_cap, round_join)
+        casing = QPen(QColor(8, 10, 18, 190), wide * 1.6, Qt.PenStyle.SolidLine, round_cap, round_join)
         painter.setPen(casing)
         live = [
             (path, colour) for path, colour in zip(self._paths, self._colours, strict=True)
@@ -141,7 +150,7 @@ class LiveCopper:
         for path, _ in live:
             painter.drawPath(path)
         for path, colour in live:
-            painter.setPen(QPen(colour, 0.72, Qt.PenStyle.SolidLine, round_cap, round_join))
+            painter.setPen(QPen(colour, wide, Qt.PenStyle.SolidLine, round_cap, round_join))
             painter.drawPath(path)
         small: list[QPointF] = []
         large: list[QPointF] = []
@@ -151,9 +160,8 @@ class LiveCopper:
             if moving:
                 (large if abs(amps) >= 5e-3 else small).extend(self.dots(k))
             else:
-                self._arrow(painter, k, amps)
+                self._arrow(painter, k, amps, wide / 0.72)
         # As big as the trace has room for, and never too small to see on a small picture.
-        px = 1.0 / max(1e-6, painter.transform().m11())
         for points, width in ((small, max(0.5, 3.0 * px)), (large, max(0.68, 4.0 * px))):
             if points:
                 for ink, wide in ((QColor(8, 10, 18, 200), width + 1.6 * px),
@@ -161,9 +169,9 @@ class LiveCopper:
                     painter.setPen(QPen(ink, wide, Qt.PenStyle.SolidLine, round_cap))
                     painter.drawPoints(points)
 
-    def _arrow(self, painter: QPainter, k: int, amps: float) -> None:
+    def _arrow(self, painter: QPainter, k: int, amps: float, times: float) -> None:
         path = self._paths[k]
-        if self._lengths[k] < self._pitch * 0.9:
+        if self._lengths[k] < self._pitch * 0.9 * times:
             return
         middle = path.pointAtPercent(0.5)
         ahead = path.pointAtPercent(0.52)
@@ -171,15 +179,70 @@ class LiveCopper:
         size = math.hypot(dx, dy) or 1.0
         way = math.copysign(1.0, amps)
         ux, uy = dx / size * way, dy / size * way
-        painter.setPen(QPen(QColor(255, 255, 255, 235), 0.24, Qt.PenStyle.SolidLine,
+        painter.setPen(QPen(QColor(255, 255, 255, 235), 0.24 * times, Qt.PenStyle.SolidLine,
                             Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
-        reach = 0.5
+        reach = 0.5 * times
         tip = QPointF(middle.x() + ux * reach * 0.6, middle.y() + uy * reach * 0.6)
         for side in (1.0, -1.0):
             painter.drawLine(tip, QPointF(
                 tip.x() - ux * reach - uy * reach * 0.7 * side,
                 tip.y() - uy * reach + ux * reach * 0.7 * side,
             ))
+
+
+class LiveCopper(LiveLines):
+    """Every run of a board's copper."""
+
+    def __init__(self, scene: BoardScene, runs: Sequence[Run]) -> None:
+        board = scene.document.board
+        kinds = {c.id: contacts_every_path_hole(c) for c in scene.document.conductors}
+        paths: list[QPainterPath] = []
+        for run in runs:
+            points = [
+                path_point_to_screen(hole, board, scene.side, scene.finger_cells)
+                for hole in run.path
+            ]
+            straight = run.conductor_id is None or kinds.get(run.conductor_id, True)
+            paths.append(_polyline(points) if straight else _rounded_wire_path(points))
+        super().__init__(paths, [run.begins for run in runs], board.pitch)
+
+
+#: A part's mark, on the board's own colours and so the same over either theme.
+TROUBLE, LEFT_OUT = QColor(217, 45, 32), QColor(91, 98, 112)
+
+
+def paint_mark(painter: QPainter, mark: str, box: QRectF, port: QRectF, font: QFont) -> None:
+    """A part's mark at the top right of its ``box``, and never out of ``port``: "!" on one in
+    trouble, "?" on one left out."""
+    port = port.adjusted(9, 9, -9, -9)
+    at = QPointF(
+        max(port.left(), min(port.right(), box.right())),
+        max(port.top(), min(port.bottom(), box.top())),
+    )
+    painter.setPen(QPen(QColor(255, 255, 255), 1.5))
+    painter.setBrush(TROUBLE if mark == "!" else LEFT_OUT)
+    painter.drawEllipse(at, 8.5, 8.5)
+    font = QFont(font)
+    font.setPixelSize(12)
+    font.setBold(True)
+    painter.setFont(font)
+    painter.drawText(QRectF(at.x() - 9, at.y() - 9, 18, 18), Qt.AlignmentFlag.AlignCenter, mark)
+
+
+def glow_brush(centre: QPointF, reach: float, colour: str) -> QBrush:
+    """A lamp's light, white in the middle."""
+    shade = QRadialGradient(centre, reach)
+    for at, alpha in ((0.0, 245), (0.3, 200), (0.6, 80), (1.0, 0)):
+        ink = QColor(Qt.GlobalColor.white) if at == 0.0 else QColor(colour)
+        ink.setAlpha(alpha)
+        shade.setColorAt(at, ink)
+    return QBrush(shade)
+
+
+def glow_opacity(level: float) -> float:
+    """The eye answers to a ratio of brightness, so a tenth of the current is well over a tenth
+    of the glow."""
+    return float(min(1.0, level**0.45))
 
 
 def paint_scale(painter: QPainter, band: QRectF, low: str, high: str, font: QFont) -> None:
@@ -215,4 +278,16 @@ def paint_scale(painter: QPainter, band: QRectF, low: str, high: str, font: QFon
     )
 
 
-__all__ = ["LEAST_AMPS", "LiveCopper", "colour_of", "paint_scale", "speed_of"]
+__all__ = [
+    "LEAST_AMPS",
+    "LEFT_OUT",
+    "TROUBLE",
+    "LiveCopper",
+    "LiveLines",
+    "colour_of",
+    "glow_brush",
+    "glow_opacity",
+    "paint_mark",
+    "paint_scale",
+    "speed_of",
+]

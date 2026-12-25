@@ -1,0 +1,172 @@
+"""The drawing as the simulation window shows it (``ui/livesheet.py``): a circuit runs in front
+of somebody before it is on any board."""
+
+from __future__ import annotations
+
+import os
+import pathlib
+from dataclasses import replace
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QImage, QMouseEvent, QWheelEvent
+from PySide6.QtWidgets import QApplication
+
+from perfboard_studio.footprints import footprint_lookup
+from perfboard_studio.model import PerfDocument
+from perfboard_studio.persist import parse_document_or_throw
+from perfboard_studio.ui import simpanel
+from perfboard_studio.ui.simpanel import SimulationWindow
+
+EXAMPLES = pathlib.Path(__file__).resolve().parent.parent / "examples"
+
+
+def example(name: str) -> PerfDocument:
+    return parse_document_or_throw((EXAMPLES / f"{name}.perf").read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def opened(monkeypatch):
+    app = QApplication.instance() or QApplication(["perfboard-studio-tests"])
+    assert app is not None
+    monkeypatch.setattr(simpanel, "SLICE_S", 60.0)
+    made: list[SimulationWindow] = []
+
+    def make(doc: PerfDocument, wiring: str = "") -> SimulationWindow:
+        window = SimulationWindow(
+            None, footprint_lookup(), on_select_refs=lambda refs: None,
+            on_select_net=lambda net: None,
+        )
+        window.refresh(doc, doc)
+        if wiring:
+            window.wiring_box.setCurrentIndex(window.wiring_box.findData(wiring))
+            window._on_wiring_chosen()
+        window.resize(1160, 740)
+        window.show()
+        window.timer.stop()
+        QApplication.processEvents()
+        made.append(window)
+        return window
+
+    yield make
+    for window in made:
+        window.close()
+        window.deleteLater()
+
+
+def run(window: SimulationWindow, seconds: float) -> None:
+    for _ in range(round(seconds * 20)):
+        window.tick(0.05)
+
+
+def centre(window: SimulationWindow, ref: str) -> QPointF:
+    sheet = window.sheet
+    symbol = next(s for s in sheet.drawing.symbols if s.ref == ref)
+    return sheet._transform().map(sheet._box(symbol).center())
+
+
+def mouse(window: SimulationWindow, kind: QEvent.Type, at: QPointF) -> None:
+    down = kind is QEvent.Type.MouseButtonPress
+    button = Qt.MouseButton.NoButton if kind is QEvent.Type.MouseMove else Qt.MouseButton.LeftButton
+    held = Qt.MouseButton.LeftButton if down else Qt.MouseButton.NoButton
+    sheet = window.sheet
+    QApplication.sendEvent(sheet, QMouseEvent(
+        kind, at, QPointF(sheet.mapToGlobal(at.toPoint())), button, held,
+        Qt.KeyboardModifier.NoModifier,
+    ))
+
+
+def test_a_circuit_that_is_on_no_board_yet_runs_on_its_drawing(opened) -> None:
+    """The first example Home offers. Half the window was empty, and under it was a line about
+    pointing at holes."""
+    window = opened(example("ne555-blinker/ne555-blinker"))
+    assert window.shown_in.currentWidget() is window.sheet
+    assert "hole" not in window.probe_label.text()
+    lit = set()
+    for _ in range(40):
+        run(window, 0.05)
+        lit.add(window.sheet._lamps["LED1"][0] > 0.1)
+    assert lit == {True, False}, "the LED blinks"
+    live = window.sheet.live_lines
+    assert live is not None and live.highest == pytest.approx(9.0, abs=0.1)
+    assert len({colour.name() for colour in live._colours if colour is not None}) >= 3
+    assert any(abs(amps) > 1e-3 for amps in live._amps)
+
+
+def test_the_live_wires_are_in_the_picture_and_go_with_the_tick(opened) -> None:
+    window = opened(example("ne555-blinker/ne555-blinker"))
+    run(window, 0.1)
+
+    def picture() -> QImage:
+        return window.sheet.grab().toImage()
+
+    live = picture()
+    window.flow_tick.setChecked(False)
+    assert window.sheet.live_lines is None
+    assert picture() != live
+
+
+def test_a_wire_and_a_part_are_read_and_clicked(opened) -> None:
+    window = opened(example("ne555-blinker/ne555-blinker"))
+    run(window, 0.2)
+    window._showing = window._chosen = []
+    window._fill_nets()
+    net = next(n for n in window._system.nets if n.name == "LED_A")
+    a, b = next(path for net_id, path in window.sheet._wires if net_id == net.id)[:2]
+    at = window.sheet._transform().map((a + b) / 2)
+    mouse(window, QEvent.Type.MouseMove, at)
+    assert window.probe_label.text().startswith("LED_A: ")
+    mouse(window, QEvent.Type.MouseButtonPress, at)
+    mouse(window, QEvent.Type.MouseButtonRelease, at)
+    assert [lane.name for lane in window.scope.lanes] == ["LED_A"]
+    mouse(window, QEvent.Type.MouseMove, centre(window, "R2"))
+    assert window.probe_label.text().startswith("R2 · 470")
+    mouse(window, QEvent.Type.MouseButtonPress, centre(window, "R2"))
+    assert window.tabs.currentWidget() is window.part_table
+
+
+def test_a_button_on_the_drawing_is_pressed(opened) -> None:
+    window = opened(example("arduino-io-shield"), "circuit")
+    ref = next(iter(sorted(window.sheet.live)))
+    control = next(c for c in window.simulation.controls if c.ref == ref)
+    before = control.value
+    mouse(window, QEvent.Type.MouseButtonPress, centre(window, ref))
+    assert control.value != before
+    mouse(window, QEvent.Type.MouseButtonRelease, centre(window, ref))
+    assert control.value == before
+
+
+def test_the_wheel_goes_closer_to_what_is_under_the_pointer(opened) -> None:
+    window = opened(example("atmega328-relay"), "circuit")
+    sheet = window.sheet
+    at = centre(window, "U1")
+    under = sheet._on_sheet(at)
+
+    def turn(steps: int) -> None:
+        QApplication.sendEvent(sheet, QWheelEvent(
+            at, QPointF(sheet.mapToGlobal(at.toPoint())), QPoint(), QPoint(0, steps * 120),
+            Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+            Qt.ScrollPhase.NoScrollPhase, False,
+        ))
+
+    fitted = sheet._transform()
+    turn(3)
+    assert sheet._transform().m11() > fitted.m11() * 1.5
+    assert (sheet._on_sheet(at) - under).manhattanLength() < 0.5
+    turn(-20)
+    assert sheet._transform() == fitted
+
+
+def test_an_empty_document_is_told_what_to_draw(opened) -> None:
+    doc = example("ne555-astable")
+    window = opened(replace(
+        doc, parts=(), components=(), nets=(), conductors=(), sheet=(), sheet_wires=()
+    ))
+    assert window.shown_in.currentIndex() == 2
+    assert window.note.isHidden() and window.flow_tick.isHidden()
+    assert window.probe_label.text() == ""
+    window._on_wiring_chosen()
+    assert window.shown_in.currentIndex() == 2
