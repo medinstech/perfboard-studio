@@ -61,8 +61,7 @@ extracting what is really connected, which for perfboard means the copper you la
   shorts and floating conductors are reported before you pick up the iron.
 - **Switch it on before you solder it.** The board runs as it is wired: LEDs light, the copper
   is coloured by its voltage, and an Arduino program runs on its ATmega328P. It is a model,
-  [not yet compared with a real board](#switch-it-on-before-you-solder-it), and new in 0.33.0,
-  which is not released yet.
+  [not yet compared with a real board](#switch-it-on-before-you-solder-it).
 - **Six kinds of connection, not one.** A lead bend, a solder trace, a wired
   solder trace, bare wire, insulated wire and a jumper over the parts have different costs,
   limits and failure modes, and the router prices all six — which is what makes
@@ -263,8 +262,6 @@ say which rail sinks and which sources, and a photocopier keeps shapes rather th
 
 ## Switch it on before you solder it
 
-*New in 0.33.0, which is not released yet: until it is, this needs the source.*
-
 *Circuit ▸ Simulate…* (`F9`), or the *Simulate* button on the board and on the
 schematic, powers the circuit up in a window of its own. **The board as it
 is wired** runs the copper you laid, so a missing wire is an open circuit and a bridge is a
@@ -375,9 +372,6 @@ Each is built and smoke-tested by the tag that produced it. **From 0.26.0 the Wi
 installer is code-signed by Medinstech**, and an update installs itself only from a signed
 one. The macOS and Linux bundles are not signed yet, so they warn on first run and the
 release notes say how to get past it. See [docs/RELEASING.md](https://github.com/medinstech/perfboard-studio/blob/main/docs/RELEASING.md).
-
-**0.32.0 went to PyPI only** and has no installers, so the download link above gives 0.31.0.
-The next release with installers is 0.33.0, which is waiting on code signing.
 
 The interface speaks **English, Turkish and Simplified Chinese** (`--lang tr`, `--lang zh`, or
 follow the system locale), and so does the build guide it writes — the steps, the checks,

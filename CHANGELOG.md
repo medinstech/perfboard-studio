@@ -20,6 +20,8 @@ closed without a bump.
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-25
+
 **Also new since 0.31.0:** 0.32.0 went to PyPI only, with no installers, so this is the first release with installers
 to carry its changes. In short (the full list is under 0.32.0 below):
 
@@ -7364,7 +7366,8 @@ was introduced during 0.4.0 development, so they are accurate but were not writt
 release time. Their compare links point at commits rather than tags for the same reason;
 from v0.4.0 onwards every release is tagged.
 
-[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.32.0...HEAD
+[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.33.0...HEAD
+[0.33.0]: https://github.com/medinstech/perfboard-studio/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/medinstech/perfboard-studio/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/medinstech/perfboard-studio/compare/v0.30.0...v0.31.0
 [0.30.0]: https://github.com/medinstech/perfboard-studio/compare/v0.29.0...v0.30.0

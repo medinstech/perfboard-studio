@@ -61,8 +61,7 @@ bir adımlar dizisidir. Kart da devreye karşı denetlenir: gerçekte neyin bağ
   devreler ve boşta kalan iletkenler havyayı elinize almadan önce raporlanır.
 - **Lehimlemeden önce çalıştırın.** Kart kablolandığı gibi çalışır: LED'ler yanar, bakır
   gerilimine göre renklenir ve Arduino programınız karttaki ATmega328P'de koşar. Bu bir
-  modeldir, [gerçek bir kartla henüz karşılaştırılmadı](#lehimlemeden-önce-çalıştırın), ve
-  henüz yayınlanmamış 0.33.0 ile geliyor.
+  modeldir, [gerçek bir kartla henüz karşılaştırılmadı](#lehimlemeden-önce-çalıştırın).
 - **Tek tip değil, altı tip bağlantı.** Bacak bükme, lehim yolu, telli lehim yolu,
   çıplak tel, izoleli tel ve üstten jumper — altısının da maliyeti, sınırı ve
   bozulma biçimi farklı, ve router altısını da fiyatlandırıyor. Gerçekten
@@ -263,8 +262,6 @@ zaten ray simgeleri söylüyor, fotokopi ise rengi değil biçimi taşıyor.
 
 ## Lehimlemeden önce çalıştırın
 
-*0.33.0 ile gelecek, henüz yayınlanmadı: o zamana kadar kaynaktan kurmak gerekiyor.*
-
 *Devre ▸ Simülasyon…* (`F9`) ya da kartın ve şemanın üstündeki simülasyon düğmesi,
 devreye ayrı bir pencerede güç verir. **Kart, kablolandığı gibi**
 döşediğiniz bakırı çalıştırır; eksik tel açık devre, köprü kısa devre olur. **Devre, çizildiği
@@ -374,9 +371,6 @@ itibaren Windows kurulum paketi Medinstech tarafından kod imzalı**; bir günce
 kendini yalnızca imzalı bir paketten kuruyor. macOS ve Linux paketleri henüz imzalı değil,
 o yüzden ilk açılışta uyarı veriyorlar ve release notları uyarının nasıl geçileceğini
 yazıyor. Bkz. [docs/RELEASING.md](./docs/RELEASING.md).
-
-**0.32.0 yalnızca PyPI'a çıktı**, kurulum paketi yok; yukarıdaki indirme bağlantısı 0.31.0'ı
-veriyor. Kurulum paketli sıradaki sürüm 0.33.0 ve kod imzalamayı bekliyor.
 
 Arayüz **İngilizce, Türkçe ve Basitleştirilmiş Çince** konuşur (`--lang tr`, `--lang zh`, ya
 da sistem diline göre otomatik); yazdığı montaj rehberi de öyle — adımlar, kontroller, kesim
