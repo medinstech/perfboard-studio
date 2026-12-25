@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://medinstech.com"><img alt="Medinstech · Perfboard Studio: perfboard circuit design and soldering guides. An NE555 astable is built in the order its guide gives: the parts go in shortest first, the board is turned over and the copper goes on, and its LED blinks." src="https://raw.githubusercontent.com/medinstech/perfboard-studio/main/docs/images/banner.svg"></a>
+  <a href="https://medinstech.com"><img alt="Medinstech · Perfboard Studio: perfboard circuit design and soldering guides. An NE555 astable goes from its schematic to its build guide: the sheet is drawn, the parts are placed and wired, the board is switched on, with its copper coloured by voltage, its LED blinking and a scope tracing it, and the guide's steps are ticked off in soldering order." src="https://raw.githubusercontent.com/medinstech/perfboard-studio/main/docs/images/banner.svg"></a>
 </p>
 
 <p align="center">

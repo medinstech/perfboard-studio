@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://medinstech.com"><img alt="Medinstech · Perfboard Studio: delikli plaket üzerinde devre tasarımı ve lehimleme rehberi. Bir NE555 astable, rehberinin verdiği sırayla kuruluyor: parçalar en kısadan başlayarak takılıyor, kart çevrilip bakır işleniyor ve LED'i yanıp sönüyor." src="./docs/images/banner.tr.svg"></a>
+  <a href="https://medinstech.com"><img alt="Medinstech · Perfboard Studio: delikli plaket üzerinde devre tasarımı ve lehimleme rehberi. Bir NE555 astable şemadan kurulum rehberine gidiyor: şema çizilir, parçalar yerleştirilip kablolanır, kart çalıştırılır (bakır gerilimine göre renklenir, LED yanıp söner, osiloskop izi çizer) ve rehberin adımları lehimleme sırasıyla işaretlenir." src="./docs/images/banner.tr.svg"></a>
 </p>
 
 <p align="center">

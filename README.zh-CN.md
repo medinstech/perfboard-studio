@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://medinstech.com"><img alt="Medinstech · Perfboard Studio：洞洞板电路设计与焊接指南。一个 NE555 无稳态电路正按指南给出的顺序搭建：先装最矮的元件，翻过板子铺铜，LED 开始闪烁。" src="./docs/images/banner.svg"></a>
+  <a href="https://medinstech.com"><img alt="Medinstech · Perfboard Studio：洞洞板电路设计与焊接指南。一个 NE555 无稳态电路从原理图走到搭建指南：先画原理图，再放置元件并布线，然后给电路板通电（铜箔按电压着色，LED 闪烁，示波器画出波形），最后按焊接顺序逐条勾掉指南步骤。" src="./docs/images/banner.svg"></a>
 </p>
 
 <p align="center">
