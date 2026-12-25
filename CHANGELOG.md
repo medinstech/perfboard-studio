@@ -35,7 +35,8 @@ closed without a bump.
   24 parts (`atmega328-relay`): Select All went from 18.6 to 2.8 ms, a move with everything
   selected from 75 to 57 ms, and a frame while zooming from 71 to 52 ms. Panning close up is
   unchanged.
-- **Auto-wire takes about a tenth less time** for the same wiring, measured on two example boards.
+- **Auto-wire takes about a quarter less time** for the same wiring, measured in processor time on
+  one example board (`atmega328-relay`).
 
 ### Fixed
 
