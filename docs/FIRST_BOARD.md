@@ -152,11 +152,11 @@ A solder run has no such line, since it is soldered to everything it passes.
 
 ## 6. Open the build guide
 
-![The build guide's first step: take a 5 × 7 cm board (24 × 18 holes), with A1 and X18 marked and the whole board beside it](images/first-board/6-guide.png)
+![The build guide's first step: take a 5 × 7 cm board (24 × 18 holes), with A1 and X18 marked](images/first-board/6-guide.png)
 
 **Open the Build Guide** steps the editing panels aside and opens the first step large:
 which board to take (or where to cut and drill), where A1 sits, and then each part and wire
-in soldering order with the holes zoomed in and the whole board beside it. **Done, next**
+in soldering order with the holes zoomed in and, when that leaves part of the board out, a small picture of the whole board in a corner. **Done, next**
 ticks it and moves to the next one.
 
 ![The guide's overview: from board preparation through the parts to the copper on the solder side](images/first-board/7-overview.png)
