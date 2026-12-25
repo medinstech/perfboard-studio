@@ -35,6 +35,15 @@ def test_every_test_is_given_a_settings_store_of_its_own(tmp_path: pathlib.Path)
     assert pathlib.Path(store.fileName()).resolve().is_relative_to(tmp_path.resolve())
 
 
+def test_a_window_outliving_its_tests_store_still_misses_the_real_one(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """The store is a ``monkeypatch``, so a test that calls ``undo``, or a window closed
+    after its test, used to be back on the developer's own."""
+    monkeypatch.undo()
+    store = main_module.app_settings()
+    assert store.fileName() != _real_store_name()
+    assert store.format() == QSettings.Format.IniFormat
+
+
 def test_every_test_is_given_a_recovery_directory_of_its_own(tmp_path: pathlib.Path) -> None:
     assert autosave.default_directory().resolve().is_relative_to(tmp_path.resolve())
 

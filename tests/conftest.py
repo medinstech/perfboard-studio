@@ -24,8 +24,29 @@ os.environ["PERFBOARD_STUDIO_THEME"] = "dark"
 os.environ["PERFBOARD_STUDIO_REDUCE_MOTION"] = "1"
 
 
+def _never_the_real_store(main_module, folder) -> None:  # type: ignore[no-untyped-def]
+    """What ``app_settings`` falls back to between tests, and in one that calls
+    ``monkeypatch.undo()``: a store of this process's own, for good. The real function is
+    kept as ``real`` for the test that asks which store it names.
+
+    The fixture below gives each test its store and takes it back at the end, and what it
+    gave back was the developer's: on 2026-12-25 a run of the suite still left an offscreen
+    window's geometry and panels in the registry."""
+    from PySide6.QtCore import QSettings
+
+    if hasattr(main_module.app_settings, "real"):
+        return
+    path = str(folder / "between-tests.ini")
+
+    def between_tests() -> QSettings:
+        return QSettings(path, QSettings.Format.IniFormat)
+
+    between_tests.real = main_module.app_settings  # type: ignore[attr-defined]
+    main_module.app_settings = between_tests
+
+
 @pytest.fixture(autouse=True)
-def _settings_in_a_temp_file(tmp_path, monkeypatch):
+def _settings_in_a_temp_file(tmp_path, tmp_path_factory, monkeypatch):
     """Keep the recent-file list AND the saved session out of the real user store.
 
     HERE, FOR EVERY TEST, and not in the one file that builds most windows: it lived in
@@ -44,6 +65,7 @@ def _settings_in_a_temp_file(tmp_path, monkeypatch):
     from perfboard_studio.ui import main as main_module
     from perfboard_studio.ui import motion
 
+    _never_the_real_store(main_module, tmp_path_factory.getbasetemp())
     store = QSettings(str(tmp_path / "recent.ini"), QSettings.Format.IniFormat)
     monkeypatch.setattr(main_module, "app_settings", lambda: store)
     motion.reset()
