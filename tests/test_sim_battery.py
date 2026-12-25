@@ -10,6 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
 
+from perfboard_studio.catalog import catalog_part
 from perfboard_studio.commands import AddNetPayload, AddPartPayload
 from perfboard_studio.model import DocumentMeta, NetNode
 from perfboard_studio.ui import main as main_module
@@ -60,7 +61,7 @@ def test_a_circuit_with_no_supply_is_offered_a_battery_and_runs_from_it(window) 
     assert not shown.battery_button.isHidden()
     shown.battery_button.click()
     parts = {part.ref: part for part in window.bus.document.parts}
-    assert parts["BT1"].symbol == "battery" and parts["BT1"].value == "9V"
+    assert parts["BT1"].symbol == "battery" and "4.5V" in parts["BT1"].value
     assert window.schematic_is_showing() and window._schematic_ref == "BT1"
     assert "BT1" in window.statusBar().currentMessage()
     # Once it is there it is not offered again.
@@ -88,10 +89,36 @@ def test_a_battery_is_not_offered_where_it_is_no_help(window) -> None:
     assert shown.battery_button.isHidden()
 
 
-def test_a_battery_drawn_but_not_on_the_board_yet_is_not_offered_again(window) -> None:
+@pytest.mark.parametrize(
+    "supply",
+    ["battery-aa-holder", "battery-9v-clip", "dc-jack-panel", "power-terminal-2", "power-header-2"],
+)
+@pytest.mark.parametrize("joined", [False, True])
+def test_a_supply_drawn_but_not_on_the_board_yet_is_not_offered_again(
+    window, supply, joined
+) -> None:
+    resistor_and_led(window)
+    part = catalog_part(supply)
+    add(window, "part.add", AddPartPayload(
+        ref="P1", footprint_id=part.footprint_id, value=part.placed_value,
+        pin_names=part.pin_names, pin_roles=part.pin_roles, symbol=part.symbol,
+    ))
+    if joined:
+        for name, end, pin in (("V", ("R1", "1"), "1"), ("G", ("D1", "2"), "2")):
+            nodes = (NetNode(*end), NetNode("P1", pin))
+            add(window, "net.add", AddNetPayload(name=name, nodes=nodes))
+    shown = simulator(window)
+    shown.wiring_box.setCurrentIndex(shown.wiring_box.findData("board"))
+    shown.wiring_box.activated.emit(shown.wiring_box.currentIndex())
+    assert not shown.simulation.supplies and shown.battery_button.isHidden()
+    # Named as what it is: there, and not reaching the board.
+    assert "P1" in shown.note.text()
+    assert "P1" in shown.warning_table.item(0, 1).text()
+
+
+def test_the_battery_offered_is_one_a_five_volt_chip_takes(window) -> None:
     resistor_and_led(window)
     shown = simulator(window)
     shown.battery_button.click()
-    shown.wiring_box.setCurrentIndex(shown.wiring_box.findData("board"))
-    shown.wiring_box.activated.emit(shown.wiring_box.currentIndex())
-    assert shown.battery_button.isHidden()
+    (supply,) = shown.simulation.supplies
+    assert supply.volts == 4.5 and not supply.assumed

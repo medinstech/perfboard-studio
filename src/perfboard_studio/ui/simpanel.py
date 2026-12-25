@@ -1048,6 +1048,8 @@ class SimulationWindow(QDialog):
         #: The hole the pointer is on, and every hole's node on the board shown.
         self._pointed: HoleCoord | None = None
         self._pointed_part = ""
+        #: What feeds the circuit as drawn, when nothing feeds the board as it is wired.
+        self._drawn_supplies: tuple[str, ...] = ()
         #: Nothing is drawn or placed yet; and the drawing is older than the document.
         self._empty = True
         self._sheet_due = True
@@ -1081,7 +1083,7 @@ class SimulationWindow(QDialog):
         self.battery_button = QPushButton(t("Add a Battery"))
         self.battery_button.setAutoDefault(False)
         self.battery_button.setToolTip(
-            t("Put a 9 V battery on the schematic, to be joined to the circuit there.")
+            t("Put three AA cells, 4.5 V, on the schematic, to be joined to the circuit there.")
         )
         self.battery_button.hide()
         self._can_add_battery = on_add_battery is not None
@@ -1330,6 +1332,12 @@ class SimulationWindow(QDialog):
         if kept is not None:
             simulation.restore(kept)
         self.simulation = simulation
+        # A supply drawn and not wired on the board yet is not missing, and is asked of the
+        # drawing itself: a battery, a jack, a terminal and a header all count there.
+        self._drawn_supplies = ()
+        if wiring == "board" and not simulation.supplies:
+            drawn = self._simulated(self._system, "circuit")
+            self._drawn_supplies = tuple(dict.fromkeys(s.label for s in drawn.supplies))
         self._listed = (-1, -1)
         self._top = 0.0
         self._behind = 0.0
@@ -1646,6 +1654,10 @@ class SimulationWindow(QDialog):
         self._show_note(simulation)
 
     def say(self, finding: SimFinding) -> str:
+        if finding.code == "no-supply" and self._drawn_supplies:
+            return t("No power reaches the board: {refs} is drawn, but not wired on it yet").format(
+                refs=", ".join(self._drawn_supplies)
+            )
         return self._messages[finding.code].format(**message_fields(finding))
 
     def _show_note(self, simulation: Simulation) -> None:
@@ -1662,13 +1674,11 @@ class SimulationWindow(QDialog):
             )
         self.note.setText("\n".join(lines))
         self.note.setVisible(bool(lines))
-        # A battery drawn and not wired on the board yet is not missing: a second is no help.
         self.battery_button.setVisible(
             self._can_add_battery
             and not self._empty
+            and not self._drawn_supplies
             and any(f.code == "no-supply" for f in simulation.findings)
-            and self._system is not None
-            and not any(part.symbol in ("battery", "jack") for part in circuit_parts(self._system))
         )
 
     def _fill_limits(self) -> None:

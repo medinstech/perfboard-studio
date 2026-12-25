@@ -14349,18 +14349,19 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         window.activateWindow()
 
     def _add_battery_to_design(self) -> None:
-        """A 9 V battery on the sheet, for a circuit the simulator found nothing to run from.
+        """A battery on the sheet, for a circuit the simulator found nothing to run from.
 
-        Put down and not wired: which end of the circuit is its plus is the one thing only
-        whoever drew it knows."""
-        part = catalog_part("battery-9v-clip")
+        Three AA cells and not a 9 V one: a 5 V chip takes 4.5 V and is burnt by 9, and an
+        LED behind its resistor lights from either. Put down and not wired: which end of the
+        circuit is its plus is the one thing only whoever drew it knows."""
+        part = catalog_part("battery-aa-holder")
         assert part is not None
         document = self.bus.system_document
         ref = next_reference(document, part.footprint_id, part.reference_prefix)
         result = self.bus.dispatch(
             "part.add",
             AddPartPayload(
-                ref=ref, footprint_id=part.footprint_id, value=part.placed_value,
+                ref=ref, footprint_id=part.footprint_id, value="3xAA 4.5V",
                 pin_names=part.pin_names, pin_roles=part.pin_roles, symbol=part.symbol,
             ),
         )
