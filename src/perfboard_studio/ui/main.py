@@ -14340,12 +14340,43 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 on_select_refs=_select_refs,
                 on_select_net=self._select_net,
                 busy=lambda: self._planner_running,
+                on_add_battery=self._add_battery_to_design,
             )
         window = self._simulation_window
         window.refresh(self.bus.system_document, self.bus.document)
         window.show()
         window.raise_()
         window.activateWindow()
+
+    def _add_battery_to_design(self) -> None:
+        """A 9 V battery on the sheet, for a circuit the simulator found nothing to run from.
+
+        Put down and not wired: which end of the circuit is its plus is the one thing only
+        whoever drew it knows."""
+        part = catalog_part("battery-9v-clip")
+        assert part is not None
+        document = self.bus.system_document
+        ref = next_reference(document, part.footprint_id, part.reference_prefix)
+        result = self.bus.dispatch(
+            "part.add",
+            AddPartPayload(
+                ref=ref, footprint_id=part.footprint_id, value=part.placed_value,
+                pin_names=part.pin_names, pin_roles=part.pin_roles, symbol=part.symbol,
+            ),
+        )
+        if not result.ok:
+            self.statusBar().showMessage(refused(result), 8000)
+            return
+        self.show_schematic()
+        self._on_schematic_part_clicked(ref)
+        self.activateWindow()
+        self.statusBar().showMessage(
+            t(
+                "{ref} is on the sheet. Click its +, then the pin it feeds; then the same "
+                "for its −."
+            ).format(ref=ref),
+            0,
+        )
 
     def on_board_analytics(self) -> None:
         self.flush_pending_checks()

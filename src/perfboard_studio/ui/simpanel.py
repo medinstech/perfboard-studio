@@ -1012,6 +1012,7 @@ class SimulationWindow(QDialog):
         on_select_refs: Callable[[tuple[str, ...]], None],
         on_select_net: Callable[[str], None],
         busy: Callable[[], bool] = lambda: False,
+        on_add_battery: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(t("Simulation"))
@@ -1075,7 +1076,22 @@ class SimulationWindow(QDialog):
         self.note = QLabel()
         self.note.setWordWrap(True)
         theme.tone(self.note, "warning")
-        root.addWidget(self.note)
+        #: What to do about the commonest of them: a first circuit is a resistor and an LED,
+        #: and nothing in it says that a battery is a part like the others.
+        self.battery_button = QPushButton(t("Add a Battery"))
+        self.battery_button.setAutoDefault(False)
+        self.battery_button.setToolTip(
+            t("Put a 9 V battery on the schematic, to be joined to the circuit there.")
+        )
+        self.battery_button.hide()
+        self._can_add_battery = on_add_battery is not None
+        if on_add_battery is not None:
+            self.battery_button.clicked.connect(lambda: on_add_battery())
+        told = QHBoxLayout()
+        told.setSpacing(theme.SPACE["md"])
+        told.addWidget(self.note, 1)
+        told.addWidget(self.battery_button, 0, Qt.AlignmentFlag.AlignTop)
+        root.addLayout(told)
         across = _Across(Qt.Orientation.Horizontal)
         across.setChildrenCollapsible(False)
         across.setHandleWidth(theme.SPACE["lg"])
@@ -1646,6 +1662,14 @@ class SimulationWindow(QDialog):
             )
         self.note.setText("\n".join(lines))
         self.note.setVisible(bool(lines))
+        # A battery drawn and not wired on the board yet is not missing: a second is no help.
+        self.battery_button.setVisible(
+            self._can_add_battery
+            and not self._empty
+            and any(f.code == "no-supply" for f in simulation.findings)
+            and self._system is not None
+            and not any(part.symbol in ("battery", "jack") for part in circuit_parts(self._system))
+        )
 
     def _fill_limits(self) -> None:
         assert self.simulation is not None
