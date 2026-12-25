@@ -87,6 +87,9 @@ to carry its changes. In short (the full list is under 0.32.0 below):
 
 ### Fixed
 
+- **Worker processes no longer stay behind a program that was ended.** If Perfboard Studio
+  crashed or was ended from Task Manager while *Place on the Board* was working, its four worker
+  processes, about 27 MB each, stayed until the computer was restarted. Now they end with it.
 - **Selecting a part on a stock board no longer raises an internal error** each time the board
   is redrawn.
 - **Design Summary scores one board of several on the whole circuit.** It marked a board down
