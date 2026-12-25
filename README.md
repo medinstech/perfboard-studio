@@ -285,8 +285,9 @@ What it does not do:
 - Nothing answers on I2C, so a display or sensor module is not simulated; SPI is master only.
   There is no analog comparator, no timer clocked from a pin, no timer-triggered ADC and no
   writing to flash. The window warns when a program uses one.
-- On the one machine it was measured on, an Arduino example runs at about three quarters of real
-  time, and a motor driven with PWM much slower; the window says which speed it is at.
+- On the one machine it was measured on, an Arduino example runs at between about half and three
+  quarters of real time, depending on the board and on what else the computer is doing, and a motor
+  driven with PWM much slower; the window says which speed it is at.
 - Models are typical parts, with no tolerances, board parasitics or logic delay. A part with no
   model is listed with the reason and the nets it touches show "?". The motor is one small 3 V
   motor and a servo's current is an assumption.

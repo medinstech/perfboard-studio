@@ -43,7 +43,8 @@ to carry its changes. In short (the full list is under 0.32.0 below):
   `.hex` directly, or an `.ino` compiled by an installed Arduino IDE, with a serial monitor,
   and two boards talk over their serial lines. ESP32, RP2040 and other chips do not run a
   program; nothing answers on I2C and SPI is master only. It runs slower than real time:
-  on the one machine it was measured on, an Arduino example at about three quarters of it.
+  on the one machine it was measured on, an Arduino example at between about half and three
+  quarters of it, depending on the board and on what else the computer is doing.
 - **Measure on the simulated board:** click a hole for its voltage, set two cursors on the
   scope, and save the traces as CSV.
 - **More parts simulate:** DC motors, small servos, the L293D family, the LM386, the 4051 and

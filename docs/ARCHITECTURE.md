@@ -4817,8 +4817,9 @@ the chip around it, `simchip.py` the seam to the solver, `ui/sketch.py` the Ardu
 Python function once (`exec` of source this file writes, never of anything read), with a flag
 worked out only where something later reads it. An interpreter in Python was far too slow and
 avr8js in Qt's own script engine ran at a seventh of real time; this is far faster, with no
-dependency. The window as a whole, chip and circuit together, ran an Arduino example at about three quarters
-of real time on the one machine it was measured on. `test_avr.py` holds the flags to hand-worked ones and whole paths
+dependency. The window as a whole, chip and circuit together, ran an Arduino example at between about half
+and three quarters of real time on the one machine it was measured on, by the board and the
+machine's load. `test_avr.py` holds the flags to hand-worked ones and whole paths
 to single steps.
 
 **The chip goes first, and waits.** `ChipRun.hold` is asked as each solver step begins. It runs the
