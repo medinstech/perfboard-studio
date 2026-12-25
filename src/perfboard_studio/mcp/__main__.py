@@ -16,9 +16,8 @@ def main() -> int:
         # Only the optional package; a broken import of our own keeps its traceback.
         if (missing.name or "").split(".")[0] != "mcp":
             raise
-        print(
-            'The MCP server is an optional part: pip install "perfboard-studio[mcp]"',
-            file=sys.stderr,
+        sys.stderr.write(
+            'The MCP server is an optional part: pip install "perfboard-studio[mcp]"\n'
         )
         return 1
     return serve()
