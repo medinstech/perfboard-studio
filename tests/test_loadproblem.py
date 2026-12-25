@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 from pathlib import Path
 
@@ -52,3 +53,33 @@ def test_a_file_that_does_not_open_says_why(text: str, said: str, language: str)
     assert problem.message in detail and f"[{problem.code}]" in detail
     assert problem.code not in sentence and "JSON" not in sentence
     assert (said in sentence) == (language == "en")
+
+
+def _windows_says(number: int) -> OSError:
+    held = PermissionError(errno.EACCES, "Permission denied", "lamp.pdf")
+    held.winerror = number
+    return held
+
+
+@pytest.mark.parametrize(("err", "said"), [
+    (_windows_says(32), "Close it there"),
+    (PermissionError(errno.EACCES, "Permission denied", "lamp.pdf"), "may not be written"),
+    (OSError(errno.ENOSPC, "No space left on device"), "disk is full"),
+    (FileNotFoundError(errno.ENOENT, "No such file or directory"), "not there any more"),
+    (OSError(errno.EROFS, "Read-only file system"), "read-only"),
+])
+def test_what_the_system_answered_is_said_in_words(err: OSError, said: str) -> None:
+    before = i18n.language()
+    try:
+        i18n.set_language("en")
+        assert said in loadproblem.reason(err)
+        i18n.set_language("tr")
+        turkish = loadproblem.reason(err)
+    finally:
+        i18n.set_language(before)
+    assert said not in turkish and "Errno" not in turkish and not turkish.endswith(".")
+
+
+def test_an_answer_nobody_put_into_words_is_passed_on() -> None:
+    assert loadproblem.reason(OSError(errno.EIO, "Input/output error")) == "Input/output error"
+    assert loadproblem.reason(ValueError("no pages")) == "no pages"

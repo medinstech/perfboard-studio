@@ -41,6 +41,7 @@ from ..pinout_export import pinout_svg
 from ..project import OUTPUT_DIR
 from ..system import circuit_parts
 from .i18n import t
+from .loadproblem import reason
 from .partlist import REF
 from .pinoutart import card_ink, part_art_svg
 
@@ -183,7 +184,8 @@ class PinoutDialog(QDialog):
             path.write_text(self.file_svg(), encoding="utf-8", newline="\n")
         except OSError as err:
             QMessageBox.critical(
-                self, t("Could not save the card"), str(err)
+                self, t("Could not save the card"),
+                t("Could not write {path}: {reason}").format(path=path, reason=reason(err)),
             )
             return False
         return True

@@ -39,6 +39,7 @@ from .export_pdf import export_pdf
 from .export_schematic import SchematicRenderError, svg_to_pdf, svg_to_png
 from .export_step import export_step
 from .i18n import t
+from .loadproblem import reason
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,7 +100,7 @@ def write_project(
             document=document_path,
             written=(),
             skipped=tuple(
-                (spec.name_for(layout.name), f"could not create {OUTPUT_DIR}/: {err}")
+                (spec.name_for(layout.name), f"{OUTPUT_DIR}/: {reason(err)}")
                 for spec in EXPORTS
             ),
         )
@@ -109,11 +110,11 @@ def write_project(
         target = outputs / spec.name_for(layout.name)
         try:
             result = produce(target)
-        except _NothingToWrite as reason:
-            skipped.append((target.name, str(reason)))
+        except _NothingToWrite as nothing:
+            skipped.append((target.name, str(nothing)))
             continue
         except (OSError, SchematicRenderError, ValueError) as err:
-            skipped.append((target.name, str(err)))
+            skipped.append((target.name, reason(err)))
             continue
         written.append(result)
 

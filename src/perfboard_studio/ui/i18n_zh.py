@@ -480,6 +480,16 @@ CHINESE: Mapping[str, str] = {
     "Clear height inside the case, above the board. Taller parts are reported by DRC.": "外壳内、电路板上方的净空高度。超高的元件会由 DRC 报告。",
     "Unsaved changes": "未保存的更改",
     "Open failed": "打开失败",
+    "it is open in another program. Close it there and try again":
+        "文件正在被其他程序使用。请在那里关闭它，然后重试",
+    "it is open in another program, or this folder may not be written to":
+        "文件正在被其他程序使用，或者您没有此文件夹的写入权限",
+    "the disk is full":
+        "磁盘已满",
+    "the file or its folder is not there any more":
+        "文件或其所在文件夹已不存在",
+    "the disk is read-only":
+        "磁盘是只读的",
     "If you have another copy of it, open that one.":
         "如果您有其他副本，请打开那个副本。",
     "The file {name} is empty.":

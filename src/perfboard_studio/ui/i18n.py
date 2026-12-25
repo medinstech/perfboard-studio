@@ -803,6 +803,16 @@ TURKISH: Mapping[str, str] = {
     ),
     "Unsaved changes": "Kaydedilmemiş değişiklikler",
     "Open failed": "Açılamadı",
+    "it is open in another program. Close it there and try again":
+        "dosya başka bir programda açık. Orada kapatıp yeniden deneyin",
+    "it is open in another program, or this folder may not be written to":
+        "dosya başka bir programda açık ya da bu klasöre yazma izniniz yok",
+    "the disk is full":
+        "disk dolu",
+    "the file or its folder is not there any more":
+        "dosya ya da klasörü artık yerinde değil",
+    "the disk is read-only":
+        "disk salt okunur",
     "If you have another copy of it, open that one.":
         "Başka bir kopyası varsa onu açın.",
     "The file {name} is empty.":
