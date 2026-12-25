@@ -1030,6 +1030,8 @@ class SimulationWindow(QDialog):
         #: The nets on the scope, by name so that they outlive a rebuild; None until somebody
         #: ticks one, while the window chooses.
         self._chosen: list[str] | None = None
+        #: The lanes are this window's own pick and have not been looked at in motion yet.
+        self._lanes_untried = False
         self._wiring_chosen = False
         self._filling = False
         self._listed = (-1, -1)
@@ -1502,6 +1504,11 @@ class SimulationWindow(QDialog):
             real = simulated = 0.0
         self._stretch = (real, simulated)
         self._hear()
+        if self._lanes_untried and simulation.time >= simulation.window / 10:
+            self._lanes_untried = False
+            better = livelier_lanes(simulation, self._showing)
+            if better != self._showing:
+                self._show_lanes(better)
         self._show()
         self._show_flow(real_seconds)
         self._since_tables += real_seconds
@@ -1678,6 +1685,7 @@ class SimulationWindow(QDialog):
         self._rows = sorted(simulation.nodes, key=lambda node: (node.supply, node.name))
         names = {node.name for node in self._rows}
         showing = [n for n in self._chosen or () if n in names]
+        self._lanes_untried = self._chosen is None
         if self._chosen is None:
             showing = first_lanes(simulation)
         self._showing = showing
@@ -1719,7 +1727,12 @@ class SimulationWindow(QDialog):
         if item.checkState() == Qt.CheckState.Checked:
             showing.append(name)
         # One more than there is room for takes the place of the one ticked longest ago.
-        self._showing = self._chosen = showing[-MOST_LANES:]
+        self._chosen = showing[-MOST_LANES:]
+        self._lanes_untried = False
+        self._show_lanes(self._chosen)
+
+    def _show_lanes(self, names: list[str]) -> None:
+        self._showing = names
         self._filling = True
         for row, node in enumerate(self._rows):
             cell = self.net_table.item(row, 0)
@@ -2287,17 +2300,54 @@ def knob_text(kind: str, value: float) -> str:
 _OUTPUT = re.compile(r"^(OUT|Q\d*|Y\d*|VOUT)\b|OUT\d*$", re.IGNORECASE)
 
 
-def first_lanes(simulation: Simulation) -> list[str]:
-    """The signals worth looking at before anybody says: what is called an output, what a chip
-    drives, then whatever else is not a rail; and the rails when there is nothing else."""
+def _ranked(simulation: Simulation) -> list[Node]:
+    """The nets that are no rail, the likeliest to be worth looking at first: what is called
+    an output, what a chip drives, then the rest by name, 2 before 10."""
     driven = {node for model in simulation.models.values() for node in model.drives}
-    ranked = sorted(
+
+    def by_name(name: str) -> list[tuple[int, str]]:
+        return [(int(p), "") if p.isdigit() else (0, p) for p in re.split(r"([0-9]+)", name)]
+
+    return sorted(
         (node for node in simulation.nodes if not node.supply),
-        key=lambda node: (_OUTPUT.search(node.name) is None, node.index not in driven, node.name),
+        key=lambda node: (
+            _OUTPUT.search(node.name) is None, node.index not in driven, by_name(node.name)
+        ),
     )
-    if not ranked:
-        ranked = [node for node in simulation.nodes if node.index != 0]
+
+
+def first_lanes(simulation: Simulation) -> list[str]:
+    """The signals to look at before anybody says; the rails when there is nothing else."""
+    ranked = _ranked(simulation) or [node for node in simulation.nodes if node.index != 0]
     return [node.name for node in ranked[: MOST_LANES - 1]]
+
+
+def livelier_lanes(simulation: Simulation, showing: Sequence[str]) -> list[str]:
+    """``showing`` with each line that stands still given up for a net that moves, once the
+    circuit has run a little. A 555's CTRL is a straight line at two thirds of its supply, and
+    it had the place of the capacitor's rise and fall, which is what sets the pace. An output
+    keeps its lane: one that has not changed yet is what is being waited for."""
+    began = simulation.trace[0][0] if simulation.trace else 0.0
+    # Past the first moments, in which everything rises from nothing to where it stays.
+    after = began + (simulation.time - began) * 0.2
+    seen = [volts for at, volts in simulation.trace if at >= after]
+    if len(seen) < 3:
+        return list(showing)
+    reach = {
+        node.name: max(v[node.index] for v in seen) - min(v[node.index] for v in seen)
+        for node in simulation.nodes
+    }
+    most = max(max(map(abs, volts)) for volts in seen)
+    moving = [
+        node.name for node in _ranked(simulation)
+        if node.name not in showing and reach[node.name] > 0.05 * most
+    ]
+    return [
+        moving.pop(0)
+        if moving and _OUTPUT.search(name) is None and reach.get(name, 0.0) < 0.01 * most
+        else name
+        for name in showing
+    ]
 
 
 __all__ = [
@@ -2309,6 +2359,7 @@ __all__ = [
     "amount_of_time",
     "drive_kinds",
     "first_lanes",
+    "livelier_lanes",
     "messages",
     "refusals",
     "scale_of",

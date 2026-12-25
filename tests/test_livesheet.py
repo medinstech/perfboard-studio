@@ -221,3 +221,30 @@ def test_an_empty_document_is_told_what_to_draw(opened) -> None:
     assert window.probe_label.text() == ""
     window._on_wiring_chosen()
     assert window.shown_in.currentIndex() == 2
+
+
+def test_a_line_that_stands_still_gives_its_lane_to_one_that_moves(opened) -> None:
+    """The 555's CTRL stood at 6 V in the place of the capacitor's rise and fall."""
+    window = opened(example("ne555-blinker/ne555-blinker"))
+    assert window._showing == ["OUT", "CTRL", "DISCH"]
+    run(window, 0.6)
+    assert [lane.name for lane in window.scope.lanes] == ["OUT", "THRESH", "DISCH"]
+    ticked = {
+        window.net_table.item(row, 0).text()
+        for row in range(window.net_table.rowCount())
+        if window.net_table.item(row, 0).checkState() is Qt.CheckState.Checked
+    }
+    assert ticked == {"OUT", "THRESH", "DISCH"}
+
+
+def test_lanes_somebody_chose_are_left_as_they_are(opened) -> None:
+    window = opened(example("ne555-blinker/ne555-blinker"))
+    cell = window.net_table.findItems("LED_A", Qt.MatchFlag.MatchExactly)[0]
+    cell.setCheckState(Qt.CheckState.Checked)
+    run(window, 1.0)
+    assert window._showing == ["OUT", "CTRL", "DISCH", "LED_A"]
+
+
+def test_numbered_lines_open_in_the_order_they_count_in(opened) -> None:
+    window = opened(example("led-heart"), "circuit")
+    assert window._showing == ["DRV1", "DRV2", "DRV3"]
