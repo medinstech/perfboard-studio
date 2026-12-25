@@ -71,6 +71,9 @@ to carry its changes. In short (the full list is under 0.32.0 below):
 
 - **The build guide prints with boxes to tick**, its pictures beside the words and no heading
   left alone at the foot of a page: the 555 example's guide went from 22 pages to 17.
+- **The HTML build guide is readable on a phone:** pictures and words take the full width and a
+  step's tag sits over its title.
+- **Panning the board is faster**, about a quarter on a full board.
 - **The 1:1 sheet's heading is readable**, and a board that does not fit A4 goes to A3, or
   past that to a page made to its size, instead of losing its edges.
 - **The schematic's PDF and PNG print their text at the size it was written**, and larger
@@ -110,7 +113,7 @@ to carry its changes. In short (the full list is under 0.32.0 below):
   board does; typed names can no longer break the code; and a file that cannot be written
   is reported.
 - **Circuit blocks and the pin map's last column follow the interface language** (Turkish,
-  Chinese), and the relay driver block places a real SRD relay with its coil driven.
+  Chinese), in the status line and *Undo* too, and the relay driver block places a real SRD relay with its coil driven.
 - **Resistors of three significant digits show the right colour bands**: 4.75k was drawn as
   4.8k. The *8 mm LED* quick preset in *Custom Part*, which made no part, is gone.
 - **Numbers that are not finite (NaN, infinity) are refused** by the command that would set
