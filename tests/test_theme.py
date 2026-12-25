@@ -321,11 +321,13 @@ def _grab_bytes(widget) -> bytes:  # type: ignore[no-untyped-def]
 
 
 def _board_bytes(window) -> bytes:  # type: ignore[no-untyped-def]
-    """The board as painted afresh. A part's body comes from ``view2d.ArtCache`` once it has
-    been painted twice, a rounding of 1 in 255 off, and which of two windows has painted its
-    parts how often is not what is compared."""
-    for item in window.scene.component_items.values():
-        item.art_cache = view2d.ArtCache()
+    """The board as painted afresh. A part's body, the board and its fingers come from
+    ``view2d.ArtCache`` once they have been painted twice, a rounding of 1 in 255 off and an
+    edge an eighth of a pixel, and which of two windows has painted them how often is not
+    what is compared."""
+    for item in window.scene.items():
+        if hasattr(item, "art_cache"):
+            item.art_cache = view2d.ArtCache()
     return _grab_bytes(window.view.viewport())
 
 

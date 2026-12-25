@@ -832,6 +832,8 @@ class BoardSubstrateItem(QGraphicsItem):
                 "#7d5434" if material in ("FR2", "FR1") else "#9b986e"
             )
         )
+        #: The board with its shadow, as last painted (``ArtCache``).
+        self.art_cache = ArtCache()
         self.setZValue(-100)
 
     def boundingRect(self) -> QRectF:
@@ -865,7 +867,11 @@ class BoardSubstrateItem(QGraphicsItem):
             painter.setBrush(QBrush(self._fill))
             painter.drawRect(rect)
             return
+        if not _paint_kept(self, painter, self.boundingRect(), (), self._paint_board):
+            self._paint_board(painter)
 
+    def _paint_board(self, painter: QPainter) -> None:
+        rect = self._outline
         corner = 0.75 if self._breadboard else 0.55
         self._paint_shadow(painter, rect, corner)
 
@@ -2189,6 +2195,8 @@ class EdgeConnectorItem(QGraphicsItem):
         self.board = document.board
         self.side = side
         self.near_side = connector.face == "both" or connector.face == side
+        #: The fingers as last painted (``ArtCache``).
+        self.art_cache = ArtCache()
         self.setZValue(-88)
 
     def boundingRect(self) -> QRectF:
@@ -2223,6 +2231,12 @@ class EdgeConnectorItem(QGraphicsItem):
         # The fingers a bore has NOT drilled through: a mounting hole takes the copper
         # wherever it is drilled, and a finger is copper -- this used to draw one intact
         # under a 3.2 mm hole.
+        area = self.shape().boundingRect().adjusted(-0.5, -0.5, 0.5, 0.5)
+        shows = (self.isSelected(), SELECTED.rgba())
+        if not _paint_kept(self, painter, area, shows, self._paint_fingers):
+            self._paint_fingers(painter)
+
+    def _paint_fingers(self, painter: QPainter) -> None:
         scheme = scheme_for(self.board)
         fingers = self._fingers()
         on_paper = _on_paper(painter)
@@ -6862,6 +6876,29 @@ class ArtCache:
         painter.drawImage(from_device.map(QPointF(left, top)), self._image)
         painter.restore()
         return True
+
+
+def _paint_kept(
+    item: BoardSubstrateItem | EdgeConnectorItem,
+    painter: QPainter,
+    area: QRectF,
+    shows: tuple[object, ...],
+    draw: Callable[[QPainter], object],
+) -> bool:
+    """``draw`` from the item's ``ArtCache``, as a part's body is; False where that does not
+    serve and the caller paints. ``area`` is what is drawn, in the item's own millimetres.
+
+    The board's shadow is a dozen see-through rings around the whole of it, and a row of
+    fingers a gradient and a light edge each: a third of a frame, for a picture that is the
+    same until the zoom moves."""
+    drawn = item.art_cache.paint_drawing(
+        painter, painter.deviceTransform().mapRect(area), shows, draw
+    )
+    if item.art_cache.stale:
+        refresh = getattr(item.scene(), "art_refresh", None)
+        if refresh is not None:
+            refresh.start()
+    return drawn
 
 
 def _paint_wire_entries(
