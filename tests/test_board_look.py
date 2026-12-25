@@ -707,6 +707,61 @@ def test_a_modules_art_is_never_cached_on_paper(tmp_path: Path) -> None:
     assert all(item.art_cache._image is None for item in scene.component_items.values())
 
 
+def test_every_parts_cached_art_is_whole() -> None:
+    """The other drawn parts come out of the same cache as a module: a third of a frame on a
+    full board went to painting resistors and chips that had not changed. Nothing a part
+    draws reaches the edge of its image, or it would be cut there."""
+    kinds: set[str] = set()
+    for name in ("nano-relay", "atmega328-relay", "lm317-supply", "led-heart-555"):
+        scene = view2d.BoardScene(_example(name), LOOKUP, side="top")
+        _paint_at(scene, 6)
+        _paint_at(scene, 6)
+        for item in scene.component_items.values():
+            archetype = item.fp.body.archetype
+            if archetype not in view2d.BESPOKE_ARCHETYPES:
+                continue
+            kinds.add(archetype)
+            image = item.art_cache._image
+            assert image is not None, (name, item.comp.ref)
+            wide, tall = image.width(), image.height()
+            border = [(x, y) for x in range(wide) for y in (0, tall - 1)]
+            border += [(x, y) for y in range(tall) for x in (0, wide - 1)]
+            assert max(image.pixelColor(x, y).alpha() for x, y in border) == 0, (name, item.comp.ref)
+    assert len(kinds) >= 9, kinds
+
+
+def test_a_selected_parts_art_is_not_the_unselected_one() -> None:
+    scene = view2d.BoardScene(_example("nano-relay"), LOOKUP, side="top")
+    part = next(
+        item for item in scene.component_items.values()
+        if item.fp.body.archetype == "axial-cylinder"
+    )
+    _paint_at(scene, 6)
+    _paint_at(scene, 6)
+    plain = part.art_cache._image
+    part.setSelected(True)
+    _paint_at(scene, 6)
+    assert not part.art_cache.stale, "another look is painted, not stretched from the old one"
+    _paint_at(scene, 6)
+    assert part.art_cache._image is not plain
+
+
+def test_a_frame_works_out_the_references_places_a_few_times_not_once_a_part(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scene = view2d.BoardScene(_example("atmega328-relay"), LOOKUP, side="top")
+    asked = []
+    real = view2d.BoardScene.reference_placements
+
+    def counted(self: view2d.BoardScene, transform: object) -> object:
+        asked.append(1)
+        return real(self, transform)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(view2d.BoardScene, "reference_placements", counted)
+    _paint_at(scene, 6)
+    assert 0 < len(asked) <= 6
+
+
 def test_net_flags_keep_clear_of_references_and_nearby_duplicates() -> None:
     """Net flags on the solder side must never collide with component references (such as
     GND printing over R3) and must not repeat the same net name right beside itself."""

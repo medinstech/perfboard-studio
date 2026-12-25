@@ -1481,10 +1481,14 @@ class BoardLegendItem(QGraphicsItem):
         if scene is None or (transform.m11() or 1.0) < REF_LABEL_MIN_SCALE:
             return []
         plates = []
-        for item in getattr(scene, "component_items", {}).values():
+        # Asked once: what the answer hangs on takes longer to look over than to look up.
+        settled = scene.reference_placements(transform) if isinstance(scene, BoardScene) else {}
+        for ref_id, item in getattr(scene, "component_items", {}).items():
             if not item.show_reference or not item.isVisible():
                 continue
-            placement = item.reference_placement(transform)
+            placement = (
+                settled[ref_id] if ref_id in settled else item.reference_placement(transform)
+            )
             if placement is not None:
                 plates.append(item.reference_rect(transform.map(placement[0]), placement[1]))
         return plates
@@ -5699,6 +5703,9 @@ MODULE_EDGE_LIGHT_ALPHA = 70
 #: keeps: past that -- a module filling a deep zoom -- it is painted as it always was.
 ART_CACHE_MARGIN_MM = 0.8
 ART_CACHE_MAX_PX = 2048 * 2048
+#: The same margin round any other part's courtyard and leads, which its art may stand a
+#: little outside of.
+ART_REACH_MM = 1.4
 #: The sub-pixel steps a cached image is drawn at: a quarter of a pixel off at most.
 ART_CACHE_PHASES = 4
 #: How far an image held at one zoom is stretched to stand in for another while the zoom
@@ -6717,8 +6724,9 @@ def _paint_module_board_now(
 
 
 class ArtCache:
-    """A recognised module's board, art and pads, rasterised at the zoom and turn they were
-    last painted at, so a repaint is one image drawn rather than a few hundred gradients.
+    """A part's drawing -- a recognised module's board, art and pads, or the body of one of
+    ``partart2d``'s -- rasterised at the zoom and turn it was last painted at, so a repaint
+    is one image drawn rather than a few hundred gradients.
 
     One image per part: kept while the view's scale and rotation, the part's colour and its
     selection are what they were, and the quarter pixel it lands on. Panning keeps it.
@@ -6757,8 +6765,30 @@ class ArtCache:
         pitch: float,
         art: Sequence[PlacedArt],
     ) -> bool:
+        """A module, by ``paint_drawing``."""
+        margin = ART_CACHE_MARGIN_MM
+        return self.paint_drawing(
+            painter,
+            painter.deviceTransform().mapRect(
+                path.boundingRect().adjusted(-margin, -margin, margin, margin)
+            ),
+            # The selection's colour too: the pads take it, and a theme may change it.
+            (fill.rgba(), SELECTED.rgba() if selected else 0, pitch, id(footprint), id(art)),
+            lambda inner: _paint_module_board_now(
+                inner, footprint, path, fill, selected, pitch, art
+            ),
+        )
+
+    def paint_drawing(
+        self,
+        painter: QPainter,
+        area: QRectF,
+        shows: tuple[object, ...],
+        draw: Callable[[QPainter], object],
+    ) -> bool:
         """Draw from the cache, filling it first if it is stale; False when this painter is
-        not one the cache serves, and the caller paints directly."""
+        not one the cache serves, and the caller paints directly. ``area`` is what ``draw``
+        reaches, in the device's pixels, and ``shows`` what it depends on besides the view."""
         self.stale = False
         engine = painter.paintEngine()
         if engine is None or engine.type() != QPaintEngine.Type.Raster or _on_paper(painter):
@@ -6780,19 +6810,13 @@ class ArtCache:
         painter.restore()
         ratio = abs(base.m11()) or 1.0
         from_device = base.inverted()[0]
-        margin = ART_CACHE_MARGIN_MM
-        area = to_device.mapRect(path.boundingRect().adjusted(-margin, -margin, margin, margin))
         width, height = math.ceil(area.width()) + 2, math.ceil(area.height()) + 2
         if width * height > ART_CACHE_MAX_PX:
             return False
         left, top = math.floor(area.left()), math.floor(area.top())
         phase_x = round((area.left() - left) * ART_CACHE_PHASES) / ART_CACHE_PHASES
         phase_y = round((area.top() - top) * ART_CACHE_PHASES) / ART_CACHE_PHASES
-        # The selection's colour too: the pads take it, and a theme may change it.
-        look = (
-            fill.rgba(), SELECTED.rgba() if selected else 0, pitch, id(footprint), id(art),
-            int(painter.renderHints().value),
-        )
+        look = (*shows, int(painter.renderHints().value))
         scale = math.sqrt(abs(to_device.determinant())) or 1.0
         turn = tuple(round(m / scale, 3) for m in (to_device.m11(), to_device.m12(), to_device.m21(), to_device.m22()))
         key = (
@@ -6828,7 +6852,7 @@ class ArtCache:
         inner.setRenderHints(painter.renderHints())
         to_image = to_device * QTransform.fromTranslate(phase_x - area.left(), phase_y - area.top())
         inner.setTransform(to_image)
-        _paint_module_board_now(inner, footprint, path, fill, selected, pitch, art)
+        draw(inner)
         inner.end()
         image.setDevicePixelRatio(ratio)
         self._key, self._image, self._look, self._turn = key, image, look, turn
@@ -7030,7 +7054,7 @@ class ComponentItem(QGraphicsItem):
         self.standing = fit_standing_board(fp, comp, board.pitch)
         #: Its own board's colour, when that is not the module style's (a Pico is green).
         self.board_colour = board_colour_for(fp, comp, board.pitch)
-        #: The module's board and art as last painted (``ArtCache``).
+        #: The part's body and art as last painted (``ArtCache``).
         self.art_cache = ArtCache()
         self._names_rect = self._pin_names_rect()
         self._leads_rect = self._flying_leads_rect()
@@ -7531,6 +7555,11 @@ class ComponentItem(QGraphicsItem):
             # A part off the board has no body here to draw -- only its wires, leaving.
             if off_board:
                 self._paint_flying_leads(painter)
+            # What the body reaches on the screen, taken before the painter is turned to it.
+            reach = painter.deviceTransform().mapRect(
+                self._local_outline().boundingRect().united(self._leads_rect)
+                .adjusted(*(edge * ART_REACH_MM for edge in (-1, -1, 1, 1)))
+            )
             painter.save()
             self._apply_local_transform(painter)
             # From the document's own value, so the bands cannot disagree with the
@@ -7538,22 +7567,31 @@ class ComponentItem(QGraphicsItem):
             bands = resistor_bands(self.fp, self.comp.value)
             names = self.pin_names if self.show_pin_names else ()
             if bespoke:
-                paint_bespoke_2d(
-                    painter,
-                    self.fp,
-                    placement,
-                    style,
-                    keyed,
-                    self.isSelected(),
-                    self.board.pitch,
-                    bands=bands,
-                    on_screen=not _on_paper(painter),
-                    contact_shadow=_paint_contact_shadow,
-                    screen_offset=_screen_offset,
-                    selected_colour=SELECTED,
-                    view=view if measured else None,
-                    body_light=_paint_body_light,
+                selected = self.isSelected()
+
+                def body(inner: QPainter) -> None:
+                    paint_bespoke_2d(
+                        inner,
+                        self.fp,
+                        placement,
+                        style,
+                        keyed,
+                        selected,
+                        self.board.pitch,
+                        bands=bands,
+                        on_screen=not _on_paper(painter),
+                        contact_shadow=_paint_contact_shadow,
+                        screen_offset=_screen_offset,
+                        selected_colour=SELECTED,
+                        view=view if measured else None,
+                        body_light=_paint_body_light,
+                    )
+
+                shows = (
+                    id(self.fp), style, bands, SELECTED.rgba() if selected else 0, self.board.pitch,
                 )
+                if not self.art_cache.paint_drawing(painter, reach, shows, body):
+                    body(painter)
                 _paint_top_marking(
                     painter,
                     self.fp,
@@ -7940,7 +7978,8 @@ class ReferenceLayerItem(QGraphicsItem):
         scale = painter.transform().m11() or 1.0
         if scale < REF_LABEL_MIN_SCALE and not printed:
             return
-        for item in self._board_scene.component_items.values():
+        settled = {} if printed else self._board_scene.reference_placements(painter.transform())
+        for ref_id, item in self._board_scene.component_items.items():
             if not item.show_reference or not item.isVisible():
                 continue
             colour = SELECTED if item.isSelected() else REF_LABEL
@@ -7958,7 +7997,10 @@ class ReferenceLayerItem(QGraphicsItem):
             # takes it in -- or under it, or not at all, where over it is a board note
             # (``ComponentItem.reference_placement``). Outlined rather than plated: see
             # REF_HALO.
-            placement = item.reference_placement(painter.transform())
+            placement = (
+                settled[ref_id] if ref_id in settled
+                else item.reference_placement(painter.transform())
+            )
             if placement is None:
                 continue
             anchor, offset = placement
