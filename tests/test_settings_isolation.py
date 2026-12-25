@@ -62,3 +62,25 @@ def test_a_window_built_and_closed_saves_its_session_where_the_test_said(
     window.close()
 
     assert main_module.app_settings().value(main_module.GEOMETRY_KEY) is not None
+
+
+_LEFT_BEHIND: list[object] = []
+
+
+def test_a_window_left_behind_a_stand_in_for_its_class(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """The clean-up after a test runs while the test's ``monkeypatch`` still holds: a
+    function where ``MainWindow`` was made it raise, in whichever run had a widget left."""
+    QApplication.instance() or QApplication(["perfboard-studio-tests"])
+    document = persist.deserialize_document(GOLDEN.read_text(encoding="utf-8")).document
+    window = main_module.MainWindow(document)
+    window._mark_saved()
+    window.close()
+    _LEFT_BEHIND.append(window)
+    monkeypatch.setattr(main_module, "MainWindow", lambda *args: None)
+
+
+def test_that_window_was_freed_all_the_same() -> None:
+    """The other half of the test above; on its own there is nothing to look at."""
+    from shiboken6 import isValid
+
+    assert not any(isValid(window) for window in _LEFT_BEHIND)

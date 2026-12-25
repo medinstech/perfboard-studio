@@ -99,12 +99,17 @@ def _windows_are_freed_after_each_test():
     from PySide6.QtCore import QCoreApplication, QEvent
     from PySide6.QtWidgets import QApplication
 
-    from perfboard_studio.ui.main import MainWindow
-
     app = QApplication.instance()
     if app is None:
         return
-    windows = [w for w in QApplication.topLevelWidgets() if isinstance(w, MainWindow)]
+    # By name, not by ``main.MainWindow``: a test's stand-in for it is still there, since
+    # monkeypatch was asked for first, by the settings above, and is undone last.
+    windows = [
+        w
+        for w in QApplication.topLevelWidgets()
+        if ("perfboard_studio.ui.main", "MainWindow")
+        in {(c.__module__, c.__qualname__) for c in type(w).__mro__}
+    ]
     if not windows:
         return
     # First what the window has queued for the next turn of the event loop. Not all of it
