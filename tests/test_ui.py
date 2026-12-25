@@ -7542,7 +7542,11 @@ def test_a_tool_the_board_cannot_take_leaves_the_board() -> None:
         window.act_draw["solder-trace"].setEnabled(True)
         assert window.draw_tools["solder-trace"].isVisibleTo(tools)
         assert rail() == "bb|b|bb|b"
-        # The face switch is there on a board with two faces.
+        # The face switch is there on a board with two faces, in a window with room for it
+        # (one never shown is as narrow as a bar gets, where it gives way to Show's menu).
+        window.resize(1920, 1000)
+        window.show()
+        QApplication.processEvents()
         assert window.face_switch.isVisibleTo(window.board_view_tools)
     finally:
         _close(window)
