@@ -93,6 +93,8 @@ to carry its changes. In short (the full list is under 0.32.0 below):
 - **Pinout cards** are drawn without black frames or a chip's notch outside its body.
 - **Notices no longer cover the button at the top** when the schematic, the 3D view or the
   guide is in front.
+- **A saved layout with the library across nearly half of the window is put right** on a laptop
+  screen (1280 to 1440 px) too, not only at 1920; a library dragged wide on purpose is kept.
 - **The guide asks for a drill only when there is a hole to drill.**
 - **The schematic export dialog starts a drawing's revision at 1**, not at the program's
   version.
