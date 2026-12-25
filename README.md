@@ -265,7 +265,7 @@ say which rail sinks and which sources, and a photocopier keeps shapes rather th
 
 *New in 0.33.0, which is not released yet: until it is, this needs the source.*
 
-*Circuit ▸ Simulate…* (`F9`) or the *Simulate* button on the board and on the
+*Circuit ▸ Simulate…* (`F9`), or the *Simulate* button on the board and on the
 schematic, powers the circuit up in a window of its own. **The board as it
 is wired** runs the copper you laid, so a missing wire is an open circuit and a bridge is a
 short; **The circuit as it is drawn** runs the schematic. LEDs light by their current on the
