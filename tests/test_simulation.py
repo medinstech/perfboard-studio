@@ -1060,9 +1060,35 @@ def test_a_regulator_fed_from_its_output_is_said_to_be_backwards(source, out, wr
     assert ("regulator-backwards" in codes(run(doc))) is wrong
 
 
-def test_a_regulator_beside_a_supply_on_each_side_is_not_backwards() -> None:
-    """A battery on the output that keeps the rail up while the jack is out."""
-    parts = [stock("BT1", "battery-9v-clip"), stock("BT2", "battery-aa-holder", "5V"),
-             stock("U1", "7805")]
-    doc = circuit(parts, V="BT1.1 U1.1", G="BT1.2 BT2.2 U1.2", O="U1.3 BT2.1")
-    assert "regulator-backwards" not in codes(run(doc))
+@pytest.mark.parametrize("between", ["", "diode", "fuse", "resistor", "switch off", "header"])
+def test_a_regulator_with_a_spare_battery_on_its_output_is_not_backwards(between) -> None:
+    """The battery keeps the rail up while the jack is out, and what is between the jack and
+    the input is no reason to turn the regulator round."""
+    parts = [stock("J1", "dc-jack-panel", "9V"), stock("BT2", "battery-aa-holder", "5V"),
+             stock("U1", "7805"), part("R1", "1k", R)]
+    nets = {"G": "J1.2 BT2.2 U1.2 R1.2", "O": "U1.3 BT2.1 R1.1"}
+    middle = {
+        "diode": (stock("D1", "1n4007"), "2", "1"),
+        "fuse": (stock("F1", "ptc-radial"), "1", "2"),
+        "resistor": (part("R2", "1", R), "1", "2"),
+        "switch off": (stock("SW1", "sw-520d"), "1", "2"),
+    }.get(between)
+    if between == "":
+        nets["V"] = "J1.1 U1.1"
+    elif between == "header":
+        # Where its power will be plugged in, with nothing on it to say so.
+        parts.append(part("J2", "", "hdr-1x2"))
+        nets |= {"V": "J2.1 U1.1", "W": "J1.1 J2.2"}
+    else:
+        assert middle is not None
+        added, near, far = middle
+        parts.append(added)
+        nets |= {"V": f"J1.1 {added.ref}.{near}", "I": f"{added.ref}.{far} U1.1"}
+    assert "regulator-backwards" not in codes(run(circuit(parts, **nets)))
+
+
+def test_a_regulator_in_backwards_with_its_load_on_the_input_is_still_said() -> None:
+    parts = [stock("BT1", "battery-9v-clip"), stock("U1", "7805"), part("R1", "470", R),
+             part("D1", "red", LED)]
+    doc = circuit(parts, V="BT1.1 U1.3", G="BT1.2 U1.2 D1.2", O="U1.1 R1.1", L="R1.2 D1.1")
+    assert "regulator-backwards" in codes(run(doc))

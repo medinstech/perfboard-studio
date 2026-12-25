@@ -562,14 +562,35 @@ class Simulation:
             self._raise("no-supply")
         elif not self._grounded:
             self._raise("no-ground")
-        fed = {supply.plus for supply in self.supplies}
+        plugged = {self._node_of[(part.ref, n)] for part, _, names in connectors for n in names}
         for ref, model in self.models.items():
-            if model.kind == "regulator":
-                source, _, out = model.elements[0].nodes
-                if out in fed and source not in fed:
-                    self._raise("regulator-backwards", ref)
+            if model.kind == "regulator" and self._fed_backwards(model, plugged | uncertain):
+                self._raise("regulator-backwards", ref)
         self._offer_drives(connectors, parts)
         self._name_nodes(uncertain)
+
+    def _fed_backwards(self, regulator: PartModel, perhaps: set[int]) -> bool:
+        """Whether a supply is on ``regulator``'s output and none can reach its input.
+
+        Asked of the parts and not of the voltages: behind a diode, a fuse or a switch that is
+        off, the input is fed as it should be, and a battery on the output is a spare. A
+        connector (in ``perhaps``) or a part with no model may feed it, so that is not said."""
+        source, common, out = regulator.elements[0].nodes
+        plus = {supply.plus for supply in self.supplies}
+        if out not in plus:
+            return False
+        stops = {0, common, out, *(supply.minus for supply in self.supplies)}
+        reached, look = {source}, [source]
+        while look:
+            node = look.pop()
+            if node in plus or node in perhaps:
+                return False
+            for element in self._elements:
+                if element is not regulator.elements[0] and node in element.nodes:
+                    fresh = set(element.nodes) - stops - reached
+                    reached |= fresh
+                    look += fresh
+        return True
 
     def _new_node(self) -> int:
         self._count += 1
