@@ -59,6 +59,10 @@ closed without a bump.
 - **`perfboard-studio-mcp` without the `mcp` extra says what to install** instead of ending in a
   traceback, and the KiCad import dialog counts its notes in words.
 - **The tour no longer says Auto-wire lays solder first.**
+- **Importing a KiCad netlist while Home is in front shows the circuit on the whole window**,
+  whether the file is dropped or picked from the menu. Home stayed, with the sheet squeezed
+  beside it. The same for a panel opened from the menu bar itself (*Alt* and a letter, or a
+  Mac's menu bar).
 
 ## [0.33.0] - 2026-12-25
 
