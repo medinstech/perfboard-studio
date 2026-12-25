@@ -17475,21 +17475,27 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self._mark_saved()
         self._remember_path(path)
         self._watch_current_path()
-        if result.warnings:
-            # The warnings themselves, not just their number: each one is something in
-            # the file that was read differently from how it was written -- a diagonal
-            # trace step, a property nothing knows -- and a count in the status bar told
-            # the user only that there was something they could not see.
-            shown = "\n".join(f"  • {say(w)}" for w in result.warnings[:12])
-            if len(result.warnings) > 12:
-                shown += "\n  • " + t("…and {count} more").format(count=len(result.warnings) - 12)
-            QMessageBox.warning(
-                self,
-                t("Opened with warnings"),
-                t("{name} loaded, but not all of it was understood:").format(name=path.name)
-                + "\n\n"
-                + shown,
-            )
+        self.say_what_was_not_understood(path.name, result.warnings)
+
+    def say_what_was_not_understood(self, name: str, warnings: Sequence[str]) -> None:
+        """The warnings a file opened with, and nothing where it had none.
+
+        The warnings themselves, not just their number: each one is something in the file
+        that was read differently from how it was written -- a diagonal trace step, a
+        property nothing knows -- and a count in the status bar told the user only that
+        there was something they could not see."""
+        if not warnings:
+            return
+        shown = "\n".join(f"  • {say(w)}" for w in warnings[:12])
+        if len(warnings) > 12:
+            shown += "\n  • " + t("…and {count} more").format(count=len(warnings) - 12)
+        QMessageBox.warning(
+            self,
+            t("Opened with warnings"),
+            t("{name} loaded, but not all of it was understood:").format(name=name)
+            + "\n\n"
+            + shown,
+        )
 
     def _forget_the_previous_document(self) -> None:
         """State the window keeps ABOUT a document, cleared when a different one arrives.
@@ -20384,6 +20390,7 @@ def main() -> int:
     qt_words = _install_qt_translations(app)  # noqa: F841 - held for the life of the app
     argv_paths = _document_arguments(sys.argv)
     path: Path | None
+    not_understood: Sequence[str] = ()
     if argv_paths:
         path = Path(argv_paths[0])
         # Read and parse failures are reported the same way, because to the person who
@@ -20399,7 +20406,7 @@ def main() -> int:
                 f"Failed to load {path}: [{result.code}] {result.message}{location}",
                 loadproblem.explain(path, text, result),
             )
-        document = result.document
+        document, not_understood = result.document, result.warnings
     else:
         path = None
         document = create_starter_document(
@@ -20425,7 +20432,13 @@ def main() -> int:
     # of them than a release. Still through the event loop, so the window is up and the
     # question arrives over a board rather than instead of one.
     window.start_autosave()
-    QTimer.singleShot(RECOVERY_OFFER_DELAY_MS, window.offer_recovery)
+
+    def say_and_offer() -> None:
+        # One after the other: each is a box that waits, and two at once lie on each other.
+        window.say_what_was_not_understood(path.name if path else "", not_understood)
+        window.offer_recovery()
+
+    QTimer.singleShot(RECOVERY_OFFER_DELAY_MS, say_and_offer)
     # After the window is up, like the rest: what moved in 0.23, for somebody upgrading.
     QTimer.singleShot(0, window.consider_moved_card)
     return app.exec()

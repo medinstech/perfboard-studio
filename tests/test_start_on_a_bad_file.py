@@ -25,6 +25,8 @@ from perfboard_studio.ui import main as main_module
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 EXAMPLE = ROOT / "examples" / "ne555-astable.perf"
+#: Taken before a test puts something else in its place.
+REAL_WINDOW = main_module.MainWindow
 
 
 @pytest.fixture
@@ -35,7 +37,12 @@ def boxes(monkeypatch) -> list[str]:
     monkeypatch.setattr(
         QMessageBox, "critical", lambda parent, title, text, *rest: shown.append(text)
     )
-    monkeypatch.setattr(main_module, "QApplication", lambda argv: app)
+
+    class Shared(QApplication):
+        def __new__(cls, argv):
+            return app
+
+    monkeypatch.setattr(main_module, "QApplication", Shared)
     monkeypatch.setattr(main_module, "_apply_application_icon", lambda app: None)
     monkeypatch.setattr(main_module, "_install_qt_translations", lambda app: [])
 
@@ -171,6 +178,62 @@ def test_the_window_explains_a_bad_file_wherever_it_opens_one(monkeypatch, tmp_p
     finally:
         window.close()
         window.deleteLater()
+
+
+@pytest.mark.parametrize("odd", [True, False])
+def test_a_file_given_at_the_start_says_what_was_not_understood(
+    monkeypatch, tmp_path, boxes, odd: bool
+) -> None:
+    """File > Open always did; the same file double-clicked opened without a word. Before the
+    question about unsaved work, so that the two boxes never lie on each other."""
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QWidget
+
+    happened: list[str] = []
+    opened: list[QWidget] = []
+
+    class Window(REAL_WINDOW):
+        def _create_3d_widget(self) -> QWidget:
+            return QWidget()
+
+        def start_autosave(self) -> None:
+            pass
+
+        def consider_checking_for_updates(self) -> None:
+            pass
+
+        def offer_recovery(self) -> None:
+            happened.append("recovery")
+            opened.append(self)
+
+    monkeypatch.setattr(main_module, "MainWindow", Window)
+    monkeypatch.setattr(
+        QMessageBox, "warning", lambda parent, title, text, *rest: happened.append(text)
+    )
+
+    def run_until_asked() -> int:
+        for _ in range(500):
+            if opened:
+                return 0
+            QTest.qWait(20)
+        return 1
+
+    monkeypatch.setattr(QApplication.instance(), "exec", run_until_asked, raising=False)
+    raw = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    if odd:
+        raw["somethingNew"] = 1
+    path = tmp_path / "lamp.perf"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    try:
+        assert start(monkeypatch, path) == 0
+    finally:
+        for window in opened:
+            window.close()
+            window.deleteLater()
+    assert boxes == [] and happened[-1] == "recovery"
+    assert len(happened) == 1 + odd
+    if odd:
+        assert "lamp.perf" in happened[0] and "somethingNew" in happened[0]
 
 
 @pytest.mark.parametrize("named", [True, False])
