@@ -456,6 +456,9 @@ class Simulation:
         self._alarm_since: dict[tuple[str, str], tuple[float, float]] = {}
         self._programs = dict(programs or {})
         self._seats: list[_Seat] = []
+        #: The chips with no program: ref, supply, ground, and the volts each is made for. They
+        #: are not simulated, but what is put on their supply is known all the same.
+        self._idle_chips: list[tuple[str, int, int, float]] = []
         self._chip_amps: dict[tuple[str, int], float] = {}
         self._chip_gaps: dict[str, int] = {}
         self._elements: list[Element] = []
@@ -626,6 +629,10 @@ class Simulation:
             if part.ref in self._programs:
                 self._seats.append(
                     _Seat(part.ref, pins, nodes, nodes[pins.supply], nodes[pins.ground], footprint)
+                )
+            else:
+                self._idle_chips.append(
+                    (part.ref, nodes[pins.supply], nodes[pins.ground], pins.volts)
                 )
 
     def _find_uno(self, connectors: Sequence[tuple[_Part, Footprint, dict[str, str]]]) -> None:
@@ -1057,6 +1064,10 @@ class Simulation:
                     if self._lasts(code, ref, h):
                         self._raise(code, ref, numbers)
                     break
+        for ref, plus, minus, volts in self._idle_chips:
+            for code, numbers in _chip_supply_alarms(v[plus] - v[minus], volts):
+                if self._lasts(code, ref, h):
+                    self._raise(code, ref, numbers)
         for supply in self.supplies:
             now = -self._supply_sources[supply.id].currents(v)[0]
             now = now if supply.volts >= 0 else -now
@@ -1453,24 +1464,28 @@ class SimSettings:
     drives: dict[str, Drive] = field(default_factory=dict)
 
 
+def _chip_supply_alarms(across: float, made_for: float) -> Iterator[Alarm]:
+    limit = 5.5 if made_for > 4 else 3.9
+    if across > limit:
+        yield "over-voltage", {"volts": across, "limit": limit}
+    elif across < -0.7:
+        yield "supply-reversed", {"volts": -across}
+
+
 def _chip_model(
     run: ChipRun, elements: list[Element], regulator: PartModel | None, drives: tuple[int, ...],
     volts: float,
 ) -> PartModel:
     port = run.port
     supply, ground = port.nodes[0], port.nodes[1]
-    limit = 5.5 if volts > 4 else 3.9
 
     def read(v: Sequence[float]) -> Reading:
         return Reading(v[supply] - v[ground], None, run.state)
 
     def alarms(v: Sequence[float], watts: float) -> Iterator[Alarm]:
-        across = v[supply] - v[ground]
-        if across > limit:
-            yield "over-voltage", {"volts": across, "limit": limit}
-        elif across < -0.7:
-            yield "supply-reversed", {"volts": -across}
-        elif regulator is not None and regulator.alarms is not None:
+        wrong = tuple(_chip_supply_alarms(v[supply] - v[ground], volts))
+        yield from wrong
+        if not wrong and regulator is not None and regulator.alarms is not None:
             yield from regulator.alarms(v, watts)
 
     return PartModel("microcontroller", elements, read, alarms=alarms, drives=drives)

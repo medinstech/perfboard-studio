@@ -372,3 +372,23 @@ def test_the_blink_test_is_half_a_second_on_and_half_off(hz: int) -> None:
         chip.moves.clear()
     assert [state for _, state in moves][-5:] == ["high", "low", "high", "low", "high"]
     assert [b - a for (a, _), (b, _) in pairwise(moves[-4:])] == pytest.approx([0.5] * 3, abs=1e-4)
+
+
+@pytest.mark.parametrize(
+    ("battery", "plus", "said"),
+    [
+        ("9V", "7 U1.20", {"over-voltage"}),
+        ("3xAA 4.5V", "7 U1.20", set()),
+        ("5V", "7 U1.20", set()),
+        ("5V", "8 U1.22", {"supply-reversed"}),
+    ],
+)
+def test_a_chip_with_no_program_is_warned_about_its_supply(battery, plus, said) -> None:
+    """Nothing in it is simulated yet, and 9 V burns it all the same."""
+    minus = "8 U1.22" if plus.startswith("7") else "7 U1.20"
+    doc = circuit([stock("U1", "atmega328p"), stock("BT1", "battery-9v-clip", battery)],
+                  VCC=f"BT1.1 U1.{plus}", GND=f"BT1.2 U1.{minus}")
+    run = Simulation(doc, LOOKUP, window=1.0)
+    assert run.advance(0.2)
+    assert [(s.ref, s.reason) for s in run.skipped] == [("U1", "no-program")]
+    assert {f.code for f in run.findings if f.ref == "U1"} == said
