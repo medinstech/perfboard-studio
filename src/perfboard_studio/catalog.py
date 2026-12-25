@@ -4497,6 +4497,13 @@ _VALUE = re.compile(
     r"(?P<unit>[fFhHΩω]|[oO][hH][mM][sS]?|[rR])?(?P<tail>\d{1,2})?$"
 )
 
+#: The two figures a resistor is sold in (the E24 series), with the zeros after them: 100, 470,
+#: 2200, 10000. A number alone is read as ohms only when it is one of these, from 100 up, which
+#: leaves the part numbers -- 555, 7805, 4017, 317, 1602 -- to be part numbers.
+_BARE_OHMS = re.compile(
+    r"^(?:1[0-3568]|2[0247]|3[0369]|4[37]|5[16]|6[28]|75|82|91)0{1,5}$"
+)
+
 #: What a value's unit says it is the value OF, as the word the parts are found by.
 _KIND_WORDS: dict[str, tuple[str, ...]] = {
     "capacitor": ("capacitor", "kapasitor", "kondansator"),
@@ -4518,10 +4525,14 @@ def typed_value(text: str) -> tuple[str, str, float] | None:
     ``("capacitor", "10uF", 1e-05)`` for "10uF", "10 µF" or "10u"; ``("resistor", "4k7",
     4700.0)`` for "4k7" and "4.7k"; ``("inductor", "100uH", 0.0001)`` for "100µH". ``None``
     for anything else, a part number included: "555" has no unit and "LM358" is not one.
+    A resistor is the one part asked for by a number alone, so "470" is one of 470 ohms
+    (``_BARE_OHMS`` says which numbers).
 
     A unit that is spelled (F, H, Ω, R, ohm) says the kind; a letter alone says it where it
     can only be one -- k and M a resistor, n, p and u a capacitor -- and "m" alone, which is
     milli of anything, says nothing."""
+    if _BARE_OHMS.match(text.strip()):
+        return "resistor", f"{text.strip()}R", float(text.strip())
     match = _VALUE.match(text.strip())
     if match is None:
         return None
@@ -4575,8 +4586,11 @@ def package_fits_value(archetype: str, text: str) -> bool:
     capacitor is a can with a stripe, not a ceramic disc. True for a package of the right
     family when the value is in the range that family is made for."""
     found = typed_value(text)
-    if found is None or found[0] != "capacitor":
-        return found is not None
+    if found is None:
+        return False
+    if found[0] != "capacitor":
+        # Not every package a value finds: "220" is in the name of a TO-220.
+        return archetype in ("axial-cylinder", "axial-upright")
     bounds = _FAMILY_RANGE.get(archetype)
     return bounds is not None and bounds[0] <= found[2] <= bounds[1]
 
@@ -4612,6 +4626,11 @@ _CATEGORY_WORDS: dict[str, tuple[str, ...]] = {
     "led": ("led", "diyot"),
     "power": ("güç", "besleme"),
 }
+
+
+#: Of those, the ones that say one kind of a category and not all of it: a connector is found
+#: by "header", but what is wanted is a pin header before a JST one.
+_NOT_THE_KIND = frozenset({"header"})
 
 
 def _finds(
@@ -4677,16 +4696,24 @@ def _word_finds(
 #: typing "resistor" wants is the resistor, not the inductor whose summary says it lies
 #: "flat like a resistor" nor the photoresistor whose name has the word inside another:
 #:
-#: * the name STARTS with what was typed -- "Resistor (axial, 4-hole span)", "LED, 5 mm";
+#: * the name STARTS with what was typed -- "Resistor (axial, 4-hole span)", "LED, 5 mm" --
+#:   or what was typed is, or begins, the word for the KIND of thing it is: "button" the push
+#:   buttons and not the holder of a button cell, "cap" the capacitors and not a capacitive
+#:   touch sensor;
+#: * its own name holds what was typed, whole and in a row;
 #: * every word starts a word of its name, its kind or one of its aliases ("power" names
 #:   "Power in, 2-pin header" and the power category, "switch" the tact switch);
 #: * every word is somewhere in those, inside a word ("resistor" in "photoresistor");
 #: * every word is only in what it SAYS about itself, its summary ("power" in a
 #:   TIP31C's "NPN power, 100 V, 3 A", "led" inside a word of a Turkish summary).
 RANK_NAME_STARTS = 0
-RANK_NAMED = 1
-RANK_IN_NAME = 2
-RANK_SAID = 3
+RANK_NAME_HOLDS = 1
+RANK_NAMED = 2
+RANK_IN_NAME = 3
+RANK_SAID = 4
+
+#: Fewer letters than this do not yet say a kind: "di" is a diode, a display and a disc.
+_KIND_LETTERS = 3
 
 
 def search_rank(
@@ -4695,10 +4722,12 @@ def search_rank(
     names: Sequence[str],
     said: Sequence[str] = (),
     numbers: Iterable[str] = (),
+    kinds: Sequence[str] = (),
     fold: Callable[[str], str] = str.lower,
 ) -> int | None:
     """How well ``text`` finds a thing called ``names`` (its name first, then any other
-    name, kind or alias it answers to, in either language) that says ``said`` about itself
+    name, kind or alias it answers to, in either language; those that say what KIND of thing
+    it is in ``kinds`` as well) that says ``said`` about itself
     and carries ``numbers`` (a part number "LM358N" finds), as one of the ``RANK_*``, best
     lowest -- or None when some word of it finds nothing.
 
@@ -4714,7 +4743,10 @@ def search_rank(
         return RANK_NAME_STARTS
     numbered = {_squeezed(folded(number)) for number in numbers}
     numbered = {number for number in numbered if len(number) >= 4}
-    if names and folded(names[0]).startswith(" ".join(words)):
+    typed = " ".join(words)
+    if names and folded(names[0]).startswith(typed):
+        return RANK_NAME_STARTS
+    if len(typed) >= _KIND_LETTERS and any(folded(kind).startswith(typed) for kind in kinds):
         return RANK_NAME_STARTS
     called = folded(" ".join(names))
     # A value typed with its unit finds what takes that value: "10uF" a capacitor, "4k7" a
@@ -4745,10 +4777,10 @@ def package_search_rank(
     (``package_words``), and when the search is a value ("10uF"), the package made for
     that value first -- an electrolytic for 10 uF, a ceramic disc for 100 nF -- so Enter
     on it places the one a builder wants."""
-    rank = search_rank(
-        text, names=(*names, *package_words(archetype, names[0] if names else "")),
-        said=said, fold=fold,
-    )
+    # Every name, not the first: that is the window's own ("Diyot, DO-35"), and a diode asked
+    # about in Turkish was called a resistor.
+    kinds = package_words(archetype, " ".join(names))
+    rank = search_rank(text, names=(*names, *kinds), said=said, kinds=kinds, fold=fold)
     if rank is None or typed_value(text) is None:
         return rank
     return RANK_NAME_STARTS if package_fits_value(archetype, text) else max(rank, RANK_NAMED)
@@ -4784,6 +4816,7 @@ def part_rank(
         names=(*names, part.name, part.id, *kind, *part.aliases),
         said=(part.summary, *said),
         numbers=(part.id, part.placed_value),
+        kinds=tuple(word for word in kind if word not in _NOT_THE_KIND),
         fold=fold,
     )
     if (rank is None or rank > RANK_NAMED) and _takes_value(part.placed_value, text):
@@ -4795,7 +4828,7 @@ def part_rank(
         phrase = _plain(fold(text)).split()
         called = _plain(fold(" ".join((*names[:1], part.name))))
         if phrase and re.search(rf"(?<!\w){r'\s+'.join(map(re.escape, phrase))}", called):
-            return RANK_NAME_STARTS
+            return RANK_NAME_HOLDS
     return rank
 
 

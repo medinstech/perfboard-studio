@@ -180,13 +180,18 @@ def populate_part_tree(
     # that the library does not have it. Searched like the packages -- they once listed
     # above every search, whatever was typed -- and the group's own name finds them all.
     heading = t("This board")
+    asked_for = bool(needle) and _m()._folded(heading).startswith(needle)
     mine = [
-        (rank, index, package_leaf(footprint))
+        (-1 if asked_for else rank, index, package_leaf(footprint))
         for index, footprint in enumerate(sorted(custom.values(), key=lambda f: _m()._natural_key(f.name)))
         if (rank := package_rank(footprint, heading)) is not None
     ]
+    after = 1 + len(CATEGORY_ORDER)
     if mine:
-        groups.append((0, group_item(heading), mine, True))
+        # First to browse; in a search, after a catalog part found as well as it is. The
+        # second push button off the catalog was this board's bare package of it, with no
+        # value and no pin names, because the first had put its footprint here.
+        groups.append((after if needle else 0, group_item(heading), mine, True))
 
     # REAL PARTS, before the packages: what somebody holding a BC547 looks for is
     # "BC547", not "to92". Each row places a part with its value, pin names and symbol
@@ -216,7 +221,6 @@ def populate_part_tree(
         rank = package_rank(footprint, families.get(archetype, ""))
         if rank is not None:
             by_archetype.setdefault(archetype, []).append((rank, index, package_leaf(footprint)))
-    after = 1 + len(CATEGORY_ORDER)
     for archetype, found in by_archetype.items():
         # Open only when the filter has narrowed things down, otherwise the twenty-eight
         # pin headers bury everything else.
@@ -231,7 +235,7 @@ def populate_part_tree(
             + t("Packages: any part of this shape; you give it its value and pin names."),
         )
         groups.append((
-            after + order.index(archetype), group, found, bool(needle) or len(found) <= 4,
+            after + 1 + order.index(archetype), group, found, bool(needle) or len(found) <= 4,
         ))
 
     for _place, group, found, opened in sorted(

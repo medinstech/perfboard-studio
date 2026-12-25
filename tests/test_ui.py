@@ -15907,6 +15907,28 @@ def _catalog_leaf(window, catalog_id: str):
     return None
 
 
+def test_the_second_part_off_the_catalog_has_its_value_and_pin_names_too() -> None:
+    """The first push button puts its footprint in "This board", which listed above the
+    catalog: Enter on "button" again took the bare package, with nothing said about it."""
+    window = _blank_window()
+    try:
+        window.on_schematic_add_part()
+        for _ in range(2):
+            window.library_filter.setText("button")
+            window._on_library_return()
+        first, second = window.bus.document.parts
+        assert (first.value, first.pin_names) == (second.value, second.pin_names)
+        assert first.value == "6x6 tactile" and first.pin_names
+        window.library_filter.setText("470")
+        window._on_library_return()
+        assert window.bus.document.parts[-1].value == "470R"
+        # Browsing, this board's own parts are still what the list opens with.
+        window.library_filter.setText("")
+        assert "This board" in [window.library_tree.topLevelItem(i).text(0) for i in range(3)]
+    finally:
+        _close(window)
+
+
 def test_a_value_typed_in_the_library_is_the_value_of_the_part_it_places() -> None:
     """"10uF" in the Library found the electrolytic and placed it with no value, which the
     Circuit step then asked for. The value typed goes with it -- on the sheet and on the
