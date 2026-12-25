@@ -4857,3 +4857,7 @@ and the button that stops it are the window's, and the sketch's path is one argu
 the elements themselves into SPICE cards; `tools/compare_ngspice.py --bless` freezes the answers with
 ngspice's version. That proves the arithmetic. Whether a model is the part in your hand is the
 datasheet's business, and no board has been measured against it.
+
+**Blink Test is a program like any other.** `Program.blink` is made of instructions written
+here (Timer 1 and sleep), `Simulation.pins_that_drive` reads off the circuit which pins to
+drive, and `_blink_again` in `ui/simpanel.py` refreshes that list at every rebuild.

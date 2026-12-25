@@ -54,6 +54,9 @@ to carry its changes. In short (the full list is under 0.32.0 below):
   reads its voltage, current and power, and clicking it finds it in the lists. A part over a
   limit carries a red mark and one that is not simulated a question mark, and an LED soldered
   in the wrong way round is told of.
+- **Blink Test:** a board with a microcontroller can be seen working before it has a program.
+  Every pin that turns something on goes on for half a second and off for half; pins with a
+  button or a sensor are left alone.
 - **A *Simulate* button on the board and on the schematic**, besides the *Circuit* menu and
   `F9`.
 - The solver's arithmetic is checked against ngspice on twelve circuits. No result has been
@@ -85,6 +88,8 @@ to carry its changes. In short (the full list is under 0.32.0 below):
 - **Design Summary scores one board of several on the whole circuit.** It marked a board down
   for the parts on the others: a finished two-board example scored 28 out of 100.
 - **Pinout cards** are drawn without black frames or a chip's notch outside its body.
+- **Notices no longer cover the button at the top** when the schematic, the 3D view or the
+  guide is in front.
 - **The guide asks for a drill only when there is a hole to drill.**
 - **The schematic export dialog starts a drawing's revision at 1**, not at the program's
   version.
