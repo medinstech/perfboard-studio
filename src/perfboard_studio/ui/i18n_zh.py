@@ -505,6 +505,12 @@ CHINESE: Mapping[str, str] = {
     "Technical detail: {detail}":
         "技术详情：{detail}",
     "Import failed": "导入失败",
+    "The file {name} is a KiCad board, not a circuit. Choose the schematic of the same project, the .kicad_sch file beside it.":
+        "文件 {name} 是 KiCad 电路板，不是电路。请选择同一项目的原理图，即旁边的 .kicad_sch 文件。",
+    "Save or export it from KiCad again.":
+        "请在 KiCad 中重新保存或导出。",
+    "The file {name} is not a KiCad schematic or netlist.":
+        "文件 {name} 不是 KiCad 原理图或网表。",
     "Export failed": "导出失败",
     "Working": "正在处理",
     "{seconds} s": "{seconds} 秒",

@@ -828,6 +828,12 @@ TURKISH: Mapping[str, str] = {
     "Technical detail: {detail}":
         "Teknik ayrıntı: {detail}",
     "Import failed": "İçe aktarılamadı",
+    "The file {name} is a KiCad board, not a circuit. Choose the schematic of the same project, the .kicad_sch file beside it.":
+        "{name} bir KiCad kartı, devre değil. Aynı projenin şemasını, yanındaki .kicad_sch dosyasını seçin.",
+    "Save or export it from KiCad again.":
+        "KiCad'den yeniden kaydedin ya da dışa aktarın.",
+    "The file {name} is not a KiCad schematic or netlist.":
+        "{name} bir KiCad şeması ya da netlist'i değil.",
     "Export failed": "Dışa aktarılamadı",
     "Working": "Çalışıyor",
     "{seconds} s": "{seconds} sn",

@@ -48,6 +48,29 @@ def _what_is_wrong(text: str, problem: DeserializeErr) -> str:
     )
 
 
+def explain_import(path: Path, text: str, err: Exception) -> str:
+    """The same for a KiCad schematic or netlist the parser refused with ``err``."""
+    said = _what_is_wrong_with_the_import(text).format(name=path.name)
+    return said + "\n\n" + t("Technical detail: {detail}").format(detail=err)
+
+
+def _what_is_wrong_with_the_import(text: str) -> str:
+    start = text.strip("\0 \t\r\n\ufeff")
+    if not start:
+        return t("The file {name} is empty.")
+    if start.startswith("(kicad_pcb"):
+        return t(
+            "The file {name} is a KiCad board, not a circuit. Choose the schematic of the "
+            "same project, the .kicad_sch file beside it."
+        )
+    if start.startswith(("(kicad_sch", "(export")):
+        return (
+            t("The file {name} is damaged, or part of it is missing.")
+            + " " + t("Save or export it from KiCad again.")
+        )
+    return t("The file {name} is not a KiCad schematic or netlist.")
+
+
 #: Windows' own numbers for a file somebody else holds open (sharing and lock violations),
 #: which Python also reports as a plain "permission denied".
 _HELD_OPEN = (32, 33)

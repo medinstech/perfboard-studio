@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 
 from perfboard_studio import persist
+from perfboard_studio.parsers.kicad import parse_kicad_netlist
+from perfboard_studio.parsers.kicad_sch import parse_kicad_schematic
 from perfboard_studio.ui import i18n, loadproblem
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "ne555-astable.perf"
@@ -53,6 +55,29 @@ def test_a_file_that_does_not_open_says_why(text: str, said: str, language: str)
     assert problem.message in detail and f"[{problem.code}]" in detail
     assert problem.code not in sentence and "JSON" not in sentence
     assert (said in sentence) == (language == "en")
+
+
+@pytest.mark.parametrize(("name", "text", "said"), [
+    ("lamp.net", "", "is empty"),
+    ("lamp.net", "(kicad_pcb (version 20240108))", "a KiCad board, not a circuit"),
+    ("lamp.net", '(export (components (comp (ref "R1', "is damaged"),
+    ("lamp.kicad_sch", "(kicad_sch (version 20231120)", "is damaged"),
+    ("lamp.net", "R1 1 2 10k", "is not a KiCad schematic or netlist"),
+])
+def test_an_import_that_fails_says_why(name: str, text: str, said: str) -> None:
+    parse = parse_kicad_schematic if name.endswith("_sch") else parse_kicad_netlist
+    with pytest.raises(ValueError) as refused:
+        parse(text)
+    before = i18n.language()
+    try:
+        for language in ("en", "tr", "zh"):
+            i18n.set_language(language)
+            shown = loadproblem.explain_import(Path("C:/kicad") / name, text, refused.value)
+            sentence, _, detail = shown.partition("\n\n")
+            assert name in sentence and str(refused.value) in detail
+            assert (said in sentence) == (language == "en")
+    finally:
+        i18n.set_language(before)
 
 
 def _windows_says(number: int) -> OSError:
