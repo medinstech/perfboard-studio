@@ -3,6 +3,7 @@
 #
 #   bash packaging/check-bundle-examples.sh ./dist                     # Windows, Linux
 #   bash packaging/check-bundle-examples.sh ./dist/PerfboardStudio.app # macOS
+#   bash packaging/check-bundle-examples.sh ./unpacked-wheel           # PyPI
 #
 # Run from the repository root, after `pyinstaller perfboard-studio.spec`. The examples are
 # DATA, so no import fails without one and Home simply offers what it finds: the project

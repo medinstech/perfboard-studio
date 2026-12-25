@@ -128,6 +128,10 @@ jobs:
           if missing:
               sys.exit("::error::the wheel is missing " + ", ".join(missing))
           PY
+          # 0.33.0 from PyPI had no examples, so no tour and an empty Home. Held to the source
+          # file for file, by the check the installers go through.
+          python -m zipfile -e dist/*.whl unpacked-wheel
+          bash packaging/check-bundle-examples.sh ./unpacked-wheel
 
       # Same list as ci.yml and the AppImage job, for the same reason: PySide6 and VTK
       # link against these even when they never open a window.

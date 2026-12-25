@@ -1185,13 +1185,15 @@ def examples_dir() -> Path | None:
     """Where the examples that ship with this copy of the application are, if anywhere.
 
     A packaged build carries them beside itself (``perfboard-studio.spec`` puts them in
-    ``examples``) and a checkout has them at the repository's root. An install from a wheel
-    has neither, and then there is nothing to offer rather than an empty list.
+    ``examples``), an install from a wheel has them inside the package (``setup.py``) and a
+    checkout has them at the repository's root. A copy with none of these has nothing to
+    offer rather than an empty list.
     """
     candidates = []
     bundle = getattr(sys, "_MEIPASS", None)
     if isinstance(bundle, str):
         candidates.append(Path(bundle) / "examples")
+    candidates.append(Path(__file__).resolve().parents[1] / "examples")
     candidates.append(Path(__file__).resolve().parents[3] / "examples")
     for folder in candidates:
         if folder.is_dir() and any(folder.glob("*.perf")):

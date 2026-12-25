@@ -1147,6 +1147,11 @@ class Home(QWidget):
             # The tour runs on that example, and this copy has none.
             self.walkthrough_card.hide()
             self.walkthrough_picture.hide()
+            # The picture was the words' margin from the card's edge.
+            row = card.layout()
+            assert row is not None
+            edge = theme.SPACE["2xl"]
+            row.setContentsMargins(edge, 1, edge, 1)
         return card
 
     def _update_card(self) -> QFrame:
