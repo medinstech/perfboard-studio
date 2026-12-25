@@ -59,6 +59,10 @@ extracting what is really connected, which for perfboard means the copper you la
   no connector or battery brings onto the board. Once it is on the board, perfboard LVS
   extracts the board's real connectivity and compares it against the schematic: opens,
   shorts and floating conductors are reported before you pick up the iron.
+- **Switch it on before you solder it.** The board runs as it is wired: LEDs light, the copper
+  is coloured by its voltage, and an Arduino program runs on its ATmega328P. It is a model,
+  [not yet compared with a real board](#switch-it-on-before-you-solder-it), and new in 0.33.0,
+  which is not released yet.
 - **Six kinds of connection, not one.** A lead bend, a solder trace, a wired
   solder trace, bare wire, insulated wire and a jumper over the parts have different costs,
   limits and failure modes, and the router prices all six — which is what makes
@@ -261,7 +265,8 @@ say which rail sinks and which sources, and a photocopier keeps shapes rather th
 
 *New in 0.33.0, which is not released yet: until it is, this needs the source.*
 
-*Circuit ▸ Simulate…* (`F9`) powers the circuit up in a window of its own. **The board as it
+*Circuit ▸ Simulate…* (`F9`) or the *Simulate* button on the board and on the
+schematic, powers the circuit up in a window of its own. **The board as it
 is wired** runs the copper you laid, so a missing wire is an open circuit and a bridge is a
 short; **The circuit as it is drawn** runs the schematic. LEDs light by their current on the
 picture of the board, buttons and switches can be pressed, and DC motors, small servos, the
@@ -275,7 +280,8 @@ way the current does, and pointing at a part reads its voltage, current and powe
 
 **It runs your program.** An ATmega328P — a Nano, a Pro Mini, a bare DIP-28 or an Uno under
 its shield — takes a `.hex` directly, or an `.ino` if the Arduino IDE is installed to compile
-it, and has a serial monitor; two boards wired serial to serial talk to each other. Program it
+it, and has a serial monitor; two boards wired serial to serial talk to each other. Before there
+is a program, *Blink Test* switches the pins that turn something on, to see the wiring work. Program it
 again each time you open the window: it is not saved in the file.
 
 What it does not do:

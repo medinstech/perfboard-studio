@@ -59,6 +59,10 @@ bir adımlar dizisidir. Kart da devreye karşı denetlenir: gerçekte neyin bağ
   beslemeyi yakalar. Devre karta geçince perfboard için LVS kartın
   gerçek bağlantısallığını çıkarır ve şemayla karşılaştırır: açık devreler, kısa
   devreler ve boşta kalan iletkenler havyayı elinize almadan önce raporlanır.
+- **Lehimlemeden önce çalıştırın.** Kart kablolandığı gibi çalışır: LED'ler yanar, bakır
+  gerilimine göre renklenir ve Arduino programınız karttaki ATmega328P'de koşar. Bu bir
+  modeldir, [gerçek bir kartla henüz karşılaştırılmadı](#lehimlemeden-önce-çalıştırın), ve
+  henüz yayınlanmamış 0.33.0 ile geliyor.
 - **Tek tip değil, altı tip bağlantı.** Bacak bükme, lehim yolu, telli lehim yolu,
   çıplak tel, izoleli tel ve üstten jumper — altısının da maliyeti, sınırı ve
   bozulma biçimi farklı, ve router altısını da fiyatlandırıyor. Gerçekten
@@ -261,7 +265,8 @@ zaten ray simgeleri söylüyor, fotokopi ise rengi değil biçimi taşıyor.
 
 *0.33.0 ile gelecek, henüz yayınlanmadı: o zamana kadar kaynaktan kurmak gerekiyor.*
 
-*Devre ▸ Simülasyon…* (`F9`) devreye ayrı bir pencerede güç verir. **Kart, kablolandığı gibi**
+*Devre ▸ Simülasyon…* (`F9`) ya da kartın ve şemanın üstündeki simülasyon düğmesi,
+devreye ayrı bir pencerede güç verir. **Kart, kablolandığı gibi**
 döşediğiniz bakırı çalıştırır; eksik tel açık devre, köprü kısa devre olur. **Devre, çizildiği
 gibi** şemayı çalıştırır. Kart resminde LED'ler akımlarına göre parlar, düğme ve anahtarlara
 basılır; DC motor, küçük servo, L293D, LM386, 4051 ve 4066 modellidir. Bir deliğe tıklayıp
@@ -274,7 +279,9 @@ bir parçanın üstüne gelince gerilimi, akımı ve gücü okunur.
 
 **Programınızı çalıştırır.** ATmega328P — Nano, Pro Mini, çıplak DIP-28 ya da shield'in altındaki
 Uno — `.hex` dosyasını doğrudan, `.ino` dosyasını ise derlemek için Arduino IDE kuruluysa alır;
-seri port penceresi vardır ve seri hatları bağlı iki kart birbiriyle haberleşir. Program belgeye
+seri port penceresi vardır ve seri hatları bağlı iki kart birbiriyle haberleşir. Henüz
+programınız yoksa *Yakıp Söndür*, bir şey açan pinleri yakıp söndürür; kablolamanın çalıştığını
+görürsünüz. Program belgeye
 kaydedilmez, pencereyi her açışta yeniden yüklenir.
 
 Yapmadıkları:
