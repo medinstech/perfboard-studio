@@ -2846,6 +2846,52 @@ CHINESE: Mapping[str, str] = {
     "The router found no route.": "布线器没有找到任何路径。",
     "Skipped {count} unconnected nets": "跳过了 {count} 个未连接的网络",
     "Skipped {count} unconnected net": "跳过了 {count} 个未连接的网络",
+    'Component "{ref}" has no footprint; one will be guessed from its reference':
+        "元件 {ref} 没有封装；将根据其位号推测一个",
+    'Skipped a component with no "ref" field':
+        "跳过了一个没有位号的元件",
+    'Skipped a node with missing "ref"/"pin" in net "{name}"':
+        "跳过了网络 {name} 中缺少位号或引脚的节点",
+    'net "{name}" has only {count} nodes':
+        "网络 {name} 只有 {count} 个节点",
+    'net "{name}" has only {count} node':
+        "网络 {name} 只有 {count} 个节点",
+    'Net "{name}" has no "code" field; using a positional id':
+        "网络 {name} 没有编号；已按顺序编号",
+    'Net "{name}" shares its code with another net; imported as "{new}"':
+        "网络 {name} 与另一个网络编号相同；已导入为 {new}",
+    'Symbol "{ref}" references missing lib_symbol "{lib}"':
+        "符号 {ref} 所用的库符号 {lib} 不在文件中",
+    'Skipped a symbol "{lib}" with no Reference property':
+        "跳过了一个没有位号的符号：{lib}",
+    'Sub-sheet "{sheet}" has no Sheetfile property; skipped':
+        "子图纸 {sheet} 未指明文件；已跳过",
+    'Sub-sheet "{sheet}" was not found and was skipped':
+        "未找到子图纸 {sheet}，已跳过",
+    'Sub-sheet "{sheet}" could not be parsed: {detail}':
+        "无法读取子图纸 {sheet}：{detail}",
+    'Sub-sheet "{sheet}" is not a valid (kicad_sch ...) file':
+        "子图纸 {sheet} 不是 KiCad 原理图",
+    'Sub-sheet "{sheet}" exceeds maximum hierarchy depth ({count})':
+        "子图纸 {sheet} 层级过深；最多读取 {count} 层",
+    'Circular sub-sheet reference skipped: "{sheet}"':
+        "跳过了循环引用的子图纸：{sheet}",
+    'Net "{name}" merges multiple labels: {labels}':
+        "网络 {name} 合并了多个标签：{labels}",
+    'Unknown property "{field}" was ignored.':
+        "已忽略未知属性：{field}",
+    'Reference "{ref}" is used by more than one component. Every net node names a part by reference, so the wiring cannot tell them apart.':
+        "位号 {ref} 被多个元件使用。网络按位号指明元件，因此布线无法区分它们。",
+    'Reference "{ref}" is used by more than one part or component, so the wiring cannot tell them apart.':
+        "位号 {ref} 被多个元件使用，布线无法区分它们。",
+    '"{field}" is on the solder side but not mirrored; it was mirrored, since a part put in from underneath has its pins reflected.':
+        "{field} 位于焊接面但未镜像；从下方插入的元件引脚是反向的，因此已将其镜像。",
+    'The sheet places a symbol for "{id}", which is not a part or a component in this document. Ignored.':
+        "原理图中有一个不属于本电路的元件 ({id}) 的符号。已忽略。",
+    'The sheet places the symbol for "{id}" more than once; only the first is kept.':
+        "原理图中 {id} 的符号出现了多次；仅保留第一个。",
+    "{field}: {detail} The document still loaded -- this will be reported by DRC.":
+        "{field}：焊接走线没有沿相邻的孔延伸。电路板仍已打开；该问题会显示在问题列表中。（{detail}）",
     "A printed legend needs at least one run, such as A-Z or 1-60.": "印刷图例至少需要一段序列，例如 A-Z 或 1-60。",
     "\"{piece}\" is not a run: it needs a first label, as in A-Z.": "“{piece}”不是一段序列：它需要一个起始标号，例如 A-Z。",
     "{first}–{last} cannot be printed: it counts backwards.": "{first}–{last} 无法打印：它是倒着计数的。",

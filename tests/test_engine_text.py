@@ -613,6 +613,39 @@ def test_the_refusals_a_person_meets_are_translated(translated: str) -> None:
         assert say(refusal.message) != refusal.message, refusal.message
 
 
+def test_what_a_file_said_on_the_way_in_is_translated(translated: str) -> None:
+    """A KiCad import and a hand-edited board open with a list of what was read differently
+    from how it was written, and the list was English in a Turkish window. From the real
+    readers, so a sentence reworded there is noticed here."""
+    import json
+
+    from perfboard_studio.parsers.kicad import parse_kicad_netlist
+    from perfboard_studio.parsers.kicad_sch import parse_kicad_schematic
+
+    netlist = """(export (version "E") (components
+        (comp (ref "R1") (value "10k")) (comp (value "1k")))
+      (nets (net (code "1") (name "A") (node (ref "R1") (pin "1")) (node (pin "2")))
+            (net (code "1") (name "B") (node (ref "R1") (pin "2")) (node (ref "R1") (pin "1")))
+            (net (name "C") (node (ref "R1") (pin "1")) (node (ref "R1") (pin "2")))))"""
+    sheet = """(kicad_sch (version 20231120) (lib_symbols)
+      (symbol (lib_id "Device:R") (at 0 0 0) (property "Reference" "R1") (property "Value" "1k"))
+      (symbol (lib_id "Device:C") (at 9 0 0) (property "Value" "1u"))
+      (sheet (at 0 0) (size 9 9) (property "Sheetname" "S") (property "Sheetfile" "gone.kicad_sch")))"""
+    said = [
+        *parse_kicad_netlist(netlist).warnings,
+        *parse_kicad_schematic(sheet, sheet_loader=lambda _name: None).warnings,
+    ]
+    raw = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    raw["colour"] = "red"
+    raw["components"][1]["ref"] = raw["components"][0]["ref"]
+    opened = persist.deserialize_document(json.dumps(raw))
+    assert opened.ok
+    said += opened.warnings
+    assert len(said) >= 9, said
+    for sentence in said:
+        assert say(sentence) != sentence, sentence
+
+
 def test_a_finding_names_copper_by_its_ends() -> None:
     """"Top jumper cond-14 (d27 to c33) ... [axis-aligned bounding-box check]": the id is
     the document's handle and the bracket is the checker talking about itself. The panel

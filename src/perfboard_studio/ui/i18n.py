@@ -6861,6 +6861,52 @@ TURKISH: Mapping[str, str] = {
     'The router found no route.': "Kablolama aracı bir yol bulamadı.",
     'Skipped {count} unconnected nets': '{count} bağlantısız net atlandı',
     'Skipped {count} unconnected net': '{count} bağlantısız net atlandı',
+    'Component "{ref}" has no footprint; one will be guessed from its reference':
+        "{ref} parçasının kılıfı yok; adına bakılarak bir kılıf seçilecek",
+    'Skipped a component with no "ref" field':
+        "Adı olmayan bir parça atlandı",
+    'Skipped a node with missing "ref"/"pin" in net "{name}"':
+        "{name} netinde parçası ya da pini yazılmamış bir uç atlandı",
+    'net "{name}" has only {count} nodes':
+        "{name} netinde yalnızca {count} uç var",
+    'net "{name}" has only {count} node':
+        "{name} netinde yalnızca {count} uç var",
+    'Net "{name}" has no "code" field; using a positional id':
+        "{name} netinin numarası yok; sırasına göre numara verildi",
+    'Net "{name}" shares its code with another net; imported as "{new}"':
+        "{name} neti başka bir netle aynı numarayı taşıyor; {new} olarak alındı",
+    'Symbol "{ref}" references missing lib_symbol "{lib}"':
+        "{ref} sembolünün çizimi ({lib}) dosyada yok",
+    'Skipped a symbol "{lib}" with no Reference property':
+        "Adı olmayan bir sembol atlandı: {lib}",
+    'Sub-sheet "{sheet}" has no Sheetfile property; skipped':
+        "{sheet} alt sayfasının dosyası belirtilmemiş; atlandı",
+    'Sub-sheet "{sheet}" was not found and was skipped':
+        "{sheet} alt sayfası bulunamadı, atlandı",
+    'Sub-sheet "{sheet}" could not be parsed: {detail}':
+        "{sheet} alt sayfası okunamadı: {detail}",
+    'Sub-sheet "{sheet}" is not a valid (kicad_sch ...) file':
+        "{sheet} alt sayfası bir KiCad şeması değil",
+    'Sub-sheet "{sheet}" exceeds maximum hierarchy depth ({count})':
+        "{sheet} alt sayfası çok derinde; en çok {count} kat okunur",
+    'Circular sub-sheet reference skipped: "{sheet}"':
+        "Kendini içeren alt sayfa atlandı: {sheet}",
+    'Net "{name}" merges multiple labels: {labels}':
+        "{name} netinde birden çok etiket birleşiyor: {labels}",
+    'Unknown property "{field}" was ignored.':
+        "Tanınmayan bir özellik atlandı: {field}",
+    'Reference "{ref}" is used by more than one component. Every net node names a part by reference, so the wiring cannot tell them apart.':
+        "{ref} adı birden çok parçada kullanılmış. Netler parçaları adıyla andığı için kablolama bunları ayırt edemez.",
+    'Reference "{ref}" is used by more than one part or component, so the wiring cannot tell them apart.':
+        "{ref} adı birden çok parçada kullanılmış; kablolama bunları ayırt edemez.",
+    '"{field}" is on the solder side but not mirrored; it was mirrored, since a part put in from underneath has its pins reflected.':
+        "{field} lehim yüzünde ama aynalanmamıştı; alttan takılan parçanın pinleri ters döndüğü için aynalandı.",
+    'The sheet places a symbol for "{id}", which is not a part or a component in this document. Ignored.':
+        "Şemada, bu devrede olmayan bir parçanın ({id}) sembolü var. Atlandı.",
+    'The sheet places the symbol for "{id}" more than once; only the first is kept.':
+        "Şemada {id} parçasının sembolü birden çok kez yer alıyor; yalnızca ilki tutuldu.",
+    "{field}: {detail} The document still loaded -- this will be reported by DRC.":
+        "{field}: Lehim yolu bitişik delikler boyunca gitmiyor. Kart yine de açıldı; sorun, Sorunlar listesinde görünür. ({detail})",
     "A printed legend needs at least one run, such as A-Z or 1-60.": (
         "Basılı bir numaralandırmanın en az bir dizisi olmalı, örneğin A-Z ya da 1-60."
     ),
