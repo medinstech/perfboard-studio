@@ -146,3 +146,45 @@ def test_the_sheets_bar_clears_its_rail_too(window) -> None:
         assert sheet.rect().contains(bar.geometry()), size
         assert not bar.geometry().intersects(window.sheet_tools.geometry()), size
         assert window.sheet_simulate_button.isVisibleTo(bar)
+
+
+@pytest.mark.parametrize(("width", "library", "kept"), [
+    (1280, 526, False), (1366, 569, False), (1440, 606, False), (1920, 952, False),
+    (1280, 450, True), (1920, 600, True),
+])
+def test_a_saved_library_over_the_board_is_put_right_and_a_wide_one_is_kept(
+    monkeypatch, width: int, library: int, kept: bool
+) -> None:
+    """At 1920 px a layout with the library across half of the window was put right, and the
+    same layout on a laptop came back as it was, with Properties squeezed beside it."""
+    if QApplication.instance() is None:
+        QApplication(["perfboard-studio-tests"])
+    monkeypatch.setattr(MainWindow, "_create_3d_widget", lambda self: QWidget())
+    doc = parse_document_or_throw(EXAMPLE.read_text(encoding="utf-8"))
+
+    def start() -> MainWindow:
+        made = MainWindow(doc)
+        made.resize(width, 750)
+        made.show()
+        settle()
+        return made
+
+    first = start()
+    row = [first.dock_library, first.dock_board, first.dock_properties]
+    first.resizeDocks(row, [library, width - library - 240, 240], Qt.Orientation.Horizontal)
+    settle()
+    saved = first.dock_library.width()
+    assert abs(saved - library) <= 12
+    first.close()
+    first.deleteLater()
+
+    again = start()
+    try:
+        left, _board, right = widths(again)
+        if kept:
+            assert abs(left - saved) <= 2
+        else:
+            assert abs(left - again.LAYOUT_LEFT_WIDTH) <= 40 and right >= 290
+    finally:
+        again.close()
+        again.deleteLater()

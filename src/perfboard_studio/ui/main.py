@@ -5473,8 +5473,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
     #: The most of the window's width a side panel -- the library's column or Properties --
     #: is let keep when a saved layout comes back. Past it the opening proportions are
-    #: applied instead: see ``_check_side_widths``.
-    LAYOUT_SIDE_MAX_SHARE = 0.45
+    #: applied instead: see ``_check_side_widths``. It was 0.45, which put the same bad
+    #: layout right on a 1920 px window and kept it on a 1280 px one, at 41%.
+    LAYOUT_SIDE_MAX_SHARE = 0.38
 
     def _check_side_widths(self) -> None:
         """Put the side panels back to their opening widths if a restored layout has one of
@@ -5497,7 +5498,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         def check() -> None:
             if self.home_is_showing():
                 return
-            limit = self.width() * self.LAYOUT_SIDE_MAX_SHARE
+            # On a narrow window the opening widths are a large share themselves.
+            limit = max(self.LAYOUT_LEFT_WIDTH + 60, self.width() * self.LAYOUT_SIDE_MAX_SHARE)
             if any(
                 not dock.visibleRegion().isEmpty()
                 and not dock.isFloating()
