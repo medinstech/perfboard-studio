@@ -415,6 +415,18 @@ th { color: var(--dim); font-weight: 600; }
 button { font: inherit; color: var(--text); background: var(--panel-2);
          border: 1px solid var(--line); border-radius: 6px; padding: .3rem .7rem;
          cursor: pointer; }
+/* A phone on the bench. The tag beside the words took a quarter of the width, and the
+   pictures were 170 px of a 390 px screen: here it stands over the title, and a picture
+   goes from edge to edge of its card. */
+@media screen and (max-width: 34rem) {
+  .step, .check { display: grid; grid-template-columns: auto minmax(0, 1fr);
+                  column-gap: .75rem; row-gap: .3rem; }
+  .step > input, .check > input { grid-row: 1 / span 2; }
+  .step > .tag, .check > .tag { grid-area: 1 / 2; justify-self: start; }
+  .step > .body, .check > .body { grid-column: 2; }
+  .shot { width: calc(100% + 1.95rem); margin-left: -1.95rem; }
+  .filter-input { flex: 1 1 100%; }
+}
 @media print {
   /* The whole palette, not just body: printed from a browser whose OS is in dark mode
      the tokens above are still the dark ones, and browsers drop background colours when

@@ -993,6 +993,15 @@ def test_a_printed_guide_has_boxes_to_tick_and_no_heading_left_alone() -> None:
     assert ".body > .shot { position: absolute; top: 0; right: 0;" in paper
 
 
+def test_a_guide_on_a_phone_gives_its_width_to_the_words_and_the_pictures() -> None:
+    html = guide_to_html(build_guide(routed_ne555(), REGISTRY))
+    assert '<meta name="viewport"' in html
+    # Paper is narrow as well, and has its own rules.
+    phone = html[html.index("@media screen and (max-width: 34rem)") : html.index("@media print")]
+    assert ".step > .tag, .check > .tag { grid-area: 1 / 2;" in phone
+    assert ".shot { width: calc(100% + 1.95rem);" in phone
+
+
 def test_html_escapes_document_content() -> None:
     doc = make_doc(
         components=(component("<script>x</script>", "r-axial-4", hole(2, 2)),),
