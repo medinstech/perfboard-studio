@@ -3811,6 +3811,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         )
         for dock in (*self._view_docks(), *self._side_docks(), self.dock_drc, self.dock_properties):
             theme.card(dock)
+            dock.toggleViewAction().toggled.connect(
+                lambda opened, dock=dock: self._on_panel_over_home(dock) if opened else None
+            )
         for dock in self._view_docks():
             dock.visibilityChanged.connect(
                 lambda visible, dock=dock: self._make_room(dock) if visible else None
@@ -4970,6 +4973,21 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             self._check_side_widths()
         # Over the window it is about, not over Home.
         self.consider_moved_card()
+
+    def _on_panel_over_home(self, dock: QDockWidget) -> None:
+        """A panel opened while Home is in front is what somebody asked to see: Home goes, the
+        window comes back as it was, and the panel is in front of it.
+
+        ☰, the search and the keys leave Home before they run anything (``_left_home_for``).
+        The menu bar itself does not -- it has no height here and Alt+C still drops it, and
+        on a Mac it is the system's -- and a panel it opened stood beside Home in a third of
+        the window. Here, so that no command has to know about Home."""
+        if not self.home_is_showing():
+            return
+        self.leave_home()
+        dock.show()
+        dock.raise_()
+        self._note_in_front(dock)
 
     # -- what moved in 0.23 (ui/whatsnew.py) ---------------------------------------------
 
@@ -12990,6 +13008,10 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
     # -- the one repaint path: every successful command, undo and redo funnels here --
 
     def on_bus_changed(self, document: PerfDocument, entry: HistoryEntry | None) -> None:
+        if entry is not None:
+            # A change to the circuit is seen on the window: a netlist dropped on Home went
+            # into the design behind it.
+            self.leave_home()
         self._arrangements_follow_the_board()
         self._bus_changing = True
         try:
