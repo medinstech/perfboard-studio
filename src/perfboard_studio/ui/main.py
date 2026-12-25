@@ -17015,8 +17015,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
     def _refresh_examples_menu(self) -> None:
         self.menu_examples.clear()
-        folder = examples_dir()
-        boards = sorted(folder.glob("*.perf")) if folder is not None else []
+        # The one Home says to start with is first here too. It stands in a folder of its own,
+        # and reading only the files beside that folder left it out of this menu.
+        boards = sorted(example_paths(), key=lambda path: (path.stem != WALKTHROUGH, path.stem))
         for path in boards:
             action = self.menu_examples.addAction(path.stem)
             action.setProperty(PALETTE_KIND, "example")
