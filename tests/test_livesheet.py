@@ -18,7 +18,7 @@ from PySide6.QtWidgets import QApplication
 from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.model import PerfDocument
 from perfboard_studio.persist import parse_document_or_throw
-from perfboard_studio.ui import simpanel
+from perfboard_studio.ui import livesheet, simpanel, viewsch
 from perfboard_studio.ui.simpanel import SimulationWindow
 
 EXAMPLES = pathlib.Path(__file__).resolve().parent.parent / "examples"
@@ -158,6 +158,57 @@ def test_the_wheel_goes_closer_to_what_is_under_the_pointer(opened) -> None:
     assert (sheet._on_sheet(at) - under).manhattanLength() < 0.5
     turn(-20)
     assert sheet._transform() == fitted
+
+
+def test_moving_the_sheet_works_out_its_names_once_and_the_wheel_sharpens_when_it_rests(
+    opened, monkeypatch
+) -> None:
+    """Every step of a drag worked the names' places out again, at 60 ms a frame."""
+    window = opened(example("atmega328-relay"), "circuit")
+    sheet = window.sheet
+    worked: list[int] = []
+    real = viewsch.label_places
+    monkeypatch.setattr(
+        viewsch, "label_places", lambda *a, **k: (worked.append(1), real(*a, **k))[1]
+    )
+    at = centre(window, "U1")
+    QApplication.sendEvent(sheet, QWheelEvent(
+        at, QPointF(sheet.mapToGlobal(at.toPoint())), QPoint(), QPoint(0, 1200),
+        Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+        Qt.ScrollPhase.NoScrollPhase, False,
+    ))
+    turning = sheet.grab().toImage()
+    assert not worked and sheet._moving.isActive(), "stretched while the wheel turns"
+    sheet._moving.stop()
+    settled = sheet.grab().toImage()
+    assert worked and settled != turning
+    worked.clear()
+    drawn: list[int] = []
+    paint = viewsch.SheetItem.paint
+    monkeypatch.setattr(
+        viewsch.SheetItem, "paint", lambda *a: (drawn.append(1), paint(*a))[1]
+    )
+    start = QPointF(8, 8)
+    assert sheet._read_at(start) == ("", "")
+    mouse(window, QEvent.Type.MouseButtonPress, start)
+    last = settled
+    for step in range(1, 24):
+        mouse(window, QEvent.Type.MouseMove, start + QPointF(10 * step, 0))
+        now = sheet.grab().toImage()
+        assert now != last, step
+        last = now
+    assert not worked
+    assert len(drawn) == 230 // livesheet.SPARE_PX, "only when the picture's edge is reached"
+    # What was brought in from outside the widget is what a fresh drawing has there.
+    sheet._moving.stop()
+    fresh = sheet.grab().toImage()
+    ratio = fresh.devicePixelRatio()
+    assert len(drawn) == 230 // livesheet.SPARE_PX + 1
+    apart = sum(
+        abs(fresh.pixelColor(x, y).lightness() - last.pixelColor(x, y).lightness()) > 60
+        for x in range(0, round(90 * ratio), 2) for y in range(0, fresh.height(), 3)
+    )
+    assert apart < 0.01 * 45 * ratio * fresh.height() / 3
 
 
 def test_an_empty_document_is_told_what_to_draw(opened) -> None:

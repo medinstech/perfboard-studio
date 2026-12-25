@@ -15,7 +15,7 @@ from collections.abc import Callable, Sequence
 from itertools import pairwise
 from time import perf_counter
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
     QEnterEvent,
@@ -58,6 +58,12 @@ def lines_of(runs: Sequence[SheetRun]) -> LiveLines:
     return LiveLines(paths, [run.begins / pitch for run in runs], pitch, least_px=LEAST_PX)
 
 
+#: How long a drag or the wheel rests before the sheet is drawn again where it stopped.
+SHARP_AFTER_MS = 90
+#: How far past the widget its picture reaches, so that a drag has something to bring in.
+SPARE_PX = 96
+
+
 class SheetPicture(QWidget):
     """The drawing, fitted; the wheel goes closer and a drag moves it about."""
 
@@ -88,6 +94,16 @@ class SheetPicture(QWidget):
         self._closer = 1.0
         self._middle = QPointF()
         self._drawn: tuple[tuple[object, ...], QPixmap, QPixmap] | None = None
+        #: What draws the sheet, and what it was made for. Kept while the sheet is moved:
+        #: it knows where its names go at this zoom, which takes longer than drawing them.
+        self._item: tuple[tuple[object, ...], viewsch.SheetItem] | None = None
+        #: The view ``_drawn`` was made under, and whether the sheet is on the move: until it
+        #: rests, that picture is shown shifted or stretched.
+        self._drawn_at = QTransform()
+        self._moving = QTimer(self)
+        self._moving.setSingleShot(True)
+        self._moving.setInterval(SHARP_AFTER_MS)
+        self._moving.timeout.connect(self.update)
         self._net = ""
         self._part = ""
         self._held = ""
@@ -218,6 +234,7 @@ class SheetPicture(QWidget):
         if self._drag is not None:
             moved, scale = at - self._drag, self._transform().m11()
             self._drag = at
+            self._moving.start()
             self._look_at(self._middle - QPointF(moved.x() / scale, moved.y() / scale))
             return
         net_id, part = self._read_at(at)
@@ -270,6 +287,7 @@ class SheetPicture(QWidget):
         at = event.position()
         held = self._on_sheet(at)
         self._closer = min(CLOSEST, max(1.0, self._closer * 1.0015**turned))
+        self._moving.start()
         # What is under the pointer stays under it.
         self._look_at(self._middle + held - self._on_sheet(at))
         event.accept()
@@ -295,12 +313,15 @@ class SheetPicture(QWidget):
         """What does not change while it runs: the sheet as it is drawn, and its names by
         themselves, to lay over a live wire that is wider than the drawn one."""
         ratio = self.devicePixelRatioF()
-        key = (id(self.drawing), self.size().toTuple(), ratio, transform, viewsch.SHEET)
+        shows = (id(self.drawing), viewsch.SHEET)
+        key = (*shows, self.size().toTuple(), ratio, transform)
         if self._drawn is None or self._drawn[0] != key:
-            item = viewsch.SheetItem(self.drawing)
+            if self._item is None or self._item[0] != shows:
+                self._item = (shows, viewsch.SheetItem(self.drawing))
+            item = self._item[1]
 
             def picture(ground: QColor, draw: Callable[[QPainter], None]) -> QPixmap:
-                made = QPixmap(self.size() * ratio)
+                made = QPixmap((self.size() + QSize(2 * SPARE_PX, 2 * SPARE_PX)) * ratio)
                 made.setDevicePixelRatio(ratio)
                 made.fill(ground)
                 painter = QPainter(made)
@@ -308,7 +329,7 @@ class SheetPicture(QWidget):
                     QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing
                 )
                 painter.setFont(self.font())
-                painter.setTransform(transform)
+                painter.setTransform(transform * QTransform.fromTranslate(SPARE_PX, SPARE_PX))
                 draw(painter)
                 painter.end()
                 return made
@@ -319,14 +340,29 @@ class SheetPicture(QWidget):
                 picture(QColor(viewsch.SHEET), lambda painter: item.paint(painter, option)),
                 picture(QColor(Qt.GlobalColor.transparent), item._labels),
             )
+            self._drawn_at = transform
         return self._drawn[1], self._drawn[2]
 
     def paintEvent(self, event: QPaintEvent) -> None:
         began = perf_counter()
         transform = self._transform()
         painter = QPainter(self)
-        sheet, names = self._still(transform)
-        painter.drawPixmap(0, 0, sheet)
+        since = self._drawn_at.inverted()[0] * transform
+        stretched = QTransform()
+        if (
+            self._moving.isActive()
+            and self._drawn is not None
+            and self._drawn[0][:2] == (id(self.drawing), viewsch.SHEET)
+            and (since.isScaling() or max(abs(since.dx()), abs(since.dy())) <= SPARE_PX)
+        ):
+            _key, sheet, names = self._drawn
+            stretched = since
+            painter.fillRect(self.rect(), QColor(viewsch.SHEET))
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            painter.setTransform(stretched)
+        else:
+            sheet, names = self._still(transform)
+        painter.drawPixmap(-SPARE_PX, -SPARE_PX, sheet)
         painter.setRenderHints(
             QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing
         )
@@ -354,8 +390,9 @@ class SheetPicture(QWidget):
                 painter.setBrush(glow_brush(box.center(), reach, colour))
                 painter.drawEllipse(box.center(), reach, reach)
                 painter.setOpacity(1.0)
+        painter.setTransform(stretched)
+        painter.drawPixmap(-SPARE_PX, -SPARE_PX, names)
         painter.resetTransform()
-        painter.drawPixmap(0, 0, names)
         port = QRectF(self.rect())
         for symbol in self.drawing.symbols:
             box = transform.mapRect(self._box(symbol))

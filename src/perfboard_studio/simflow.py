@@ -138,6 +138,7 @@ class Flow:
             volts[pivot] = (into[pivot] + sum(g * volts[n] for n, g in star)) / total
         return [(volts[a] - volts[b]) / ohms for a, b, ohms in self._ends]
 
+
 class CopperFlow(Flow):
     """A board's copper, taken apart once; ``amps`` is then cheap enough to ask every frame."""
 
