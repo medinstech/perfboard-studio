@@ -100,7 +100,7 @@ from perfboard_studio.system import circuit_parts
 
 from . import motion, theme
 from .bodies import LED_BODY_STYLES
-from .i18n import t
+from .i18n import counted, t
 from .livesheet import SheetPicture, lines_of
 from .numberbox import NumberBox
 from .simlive import LiveCopper, glow_brush, glow_opacity, paint_mark, paint_scale
@@ -1655,8 +1655,11 @@ class SimulationWindow(QDialog):
 
     def say(self, finding: SimFinding) -> str:
         if finding.code == "no-supply" and self._drawn_supplies:
-            return t("No power reaches the board: {refs} is drawn, but not wired on it yet").format(
-                refs=", ".join(self._drawn_supplies)
+            return counted(
+                len(self._drawn_supplies),
+                t("No power reaches the board: {refs} is drawn, but not wired on it yet"),
+                t("No power reaches the board: {refs} are drawn, but not wired on it yet"),
+                refs=", ".join(self._drawn_supplies),
             )
         return self._messages[finding.code].format(**message_fields(finding))
 

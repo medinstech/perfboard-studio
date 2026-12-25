@@ -3677,6 +3677,7 @@ CHINESE: Mapping[str, str] = {
     "Add a Battery": "添加电池",
     "Put three AA cells, 4.5 V, on the schematic, to be joined to the circuit there.": "在原理图上放三节 AA 电池（4.5 V），再在那里接入电路。",
     "No power reaches the board: {refs} is drawn, but not wired on it yet": "电路板没有供电：{refs} 已画出，但还没有在板上接线",
+    "No power reaches the board: {refs} are drawn, but not wired on it yet": "电路板没有供电：{refs} 已画出，但还没有在板上接线",
     "{ref} is on the sheet. Click its +, then the pin it feeds; then the same for its −.": "{ref} 已放到原理图上。先点击它的 +，再点击它供电的引脚；− 也同样操作。",
     "Nothing to run yet": "还没有可运行的电路",
     "Put a battery, a resistor and an LED on the schematic and join them. The circuit runs here as soon as it is drawn, before any board is built.": "在原理图上放一个电池、一个电阻和一个 LED，并把它们连起来。电路一画好就能在这里运行，无需先制作电路板。",

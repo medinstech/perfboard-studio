@@ -122,3 +122,17 @@ def test_the_battery_offered_is_one_a_five_volt_chip_takes(window) -> None:
     shown.battery_button.click()
     (supply,) = shown.simulation.supplies
     assert supply.volts == 4.5 and not supply.assumed
+
+
+def test_two_supplies_drawn_and_not_wired_are_said_as_two(window) -> None:
+    resistor_and_led(window)
+    part = catalog_part("battery-aa-holder")
+    for ref in ("BT1", "BT2"):
+        add(window, "part.add", AddPartPayload(
+            ref=ref, footprint_id=part.footprint_id, value=part.placed_value,
+            pin_names=part.pin_names, symbol=part.symbol,
+        ))
+    shown = simulator(window)
+    shown.wiring_box.setCurrentIndex(shown.wiring_box.findData("board"))
+    shown.wiring_box.activated.emit(shown.wiring_box.currentIndex())
+    assert "BT1, BT2 are drawn" in shown.note.text()

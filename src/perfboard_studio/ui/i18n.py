@@ -7966,6 +7966,7 @@ TURKISH: Mapping[str, str] = {
     "Add a Battery": "Pil Ekle",
     "Put three AA cells, 4.5 V, on the schematic, to be joined to the circuit there.": "Şemaya üç AA pil (4,5 V) koyar; devreye orada bağlarsınız.",
     "No power reaches the board: {refs} is drawn, but not wired on it yet": "Karta güç ulaşmıyor: {refs} çizilmiş ama kartta henüz kablolanmamış",
+    "No power reaches the board: {refs} are drawn, but not wired on it yet": "Karta güç ulaşmıyor: {refs} çizilmiş ama kartta henüz kablolanmamış",
     "{ref} is on the sheet. Click its +, then the pin it feeds; then the same for its −.": "{ref} şemaya kondu. Önce + ucuna, sonra beslediği pine tıklayın; − ucu için de aynısını yapın.",
     "Nothing to run yet": "Henüz çalıştırılacak bir şey yok",
     "Put a battery, a resistor and an LED on the schematic and join them. The circuit runs here as soon as it is drawn, before any board is built.": "Şemaya bir pil, bir direnç ve bir LED koyup birbirine bağlayın. Devre çizilir çizilmez, daha kart kurulmadan burada çalışır.",
