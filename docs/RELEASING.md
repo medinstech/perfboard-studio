@@ -206,6 +206,8 @@ entry need real files to point at. Regenerate it if the board palette changes.
 
 The `pypi` job builds an sdist and a pure-Python wheel, checks them, installs the wheel
 with its dependencies into a clean virtualenv and runs `perfboard-studio --version` out of it.
+The wheel's examples are held to the source by `packaging/check-bundle-examples.sh`, as the
+installers' are.
 Everything up to that point runs on a dry run too; only the upload is gated on the tag.
 
 It does **not** wait for the three installer jobs. A wheel has different failure modes
