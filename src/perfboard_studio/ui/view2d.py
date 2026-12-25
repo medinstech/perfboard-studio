@@ -8547,6 +8547,9 @@ class BoardScene(QGraphicsScene):
         self.placement_pin_roles: PinRoles = ()
         self.placement_roles_footprint_id: str | None = None
         self.placement_prefix: str | None = None
+        #: Whether the selection changed since it was last said, while that waits
+        #: (``_selection_said_once``); None while it does not.
+        self._selection_unsaid: bool | None = None
         self._build()
         self.selectionChanged.connect(self._on_selection_changed)
 
@@ -8555,6 +8558,25 @@ class BoardScene(QGraphicsScene):
     def set_document(self, document: PerfDocument) -> None:
         self.document = document
         self._build()
+
+    @contextlib.contextmanager
+    def _selection_said_once(self) -> Iterator[None]:
+        """Several parts picked or put back in here are one change of the selection.
+
+        Qt says ``selectionChanged`` for every item, and each time the window reads the
+        whole selection again: with a board's 24 parts selected, one move of one of them did
+        that 48 times, the rebuild letting go of each part and picking it up again. Inside
+        another of these, the outer one says it."""
+        if self._selection_unsaid is not None:
+            yield
+            return
+        self._selection_unsaid = False
+        try:
+            yield
+        finally:
+            due, self._selection_unsaid = self._selection_unsaid, None
+            if due:
+                self._on_selection_changed()
 
     # -- newly laid copper -------------------------------------------------
 
@@ -8993,6 +9015,10 @@ class BoardScene(QGraphicsScene):
         return lit
 
     def _build(self) -> None:
+        with self._selection_said_once():
+            self._rebuild()
+
+    def _rebuild(self) -> None:
         # Selection survives a rebuild. Every command triggers one, so without this a part
         # is deselected the instant it is acted on -- pressing R twice would rotate once and
         # then do nothing, which reads as the key having stopped working.
@@ -9516,8 +9542,9 @@ class BoardScene(QGraphicsScene):
 
     def select_components(self, component_ids: Sequence[str]) -> None:
         wanted = set(component_ids)
-        for comp_id, item in self.component_items.items():
-            item.setSelected(comp_id in wanted)
+        with self._selection_said_once():
+            for comp_id, item in self.component_items.items():
+                item.setSelected(comp_id in wanted)
 
     def select_all(self) -> None:
         """Every part on the board (Edit > Select All). Parts and not their copper: what a
@@ -9549,6 +9576,9 @@ class BoardScene(QGraphicsScene):
         supposed to reach?" -- and the ratsnest already knows. The scene only reports the
         net ids; what to do with them is the host's business.
         """
+        if self._selection_unsaid is not None:
+            self._selection_unsaid = True
+            return
         self._sync_handles()
         self._sync_conductor_focus()
         for thing in self.off_board_items.values():
@@ -10711,10 +10741,11 @@ class BoardScene(QGraphicsScene):
     def select_conductors(self, conductor_ids: Collection[str]) -> None:
         """Exactly these conductors, and nothing else, selected."""
         wanted = set(conductor_ids)
-        self.clearSelection()
-        for conductor_id, item in self.conductor_items.items():
-            if conductor_id in wanted:
-                item.setSelected(True)
+        with self._selection_said_once():
+            self.clearSelection()
+            for conductor_id, item in self.conductor_items.items():
+                if conductor_id in wanted:
+                    item.setSelected(True)
 
     def arm_placement(self, footprint_id: str | None, *, part_id: str | None = None) -> None:
         """Arm (or, with None, disarm) placing a footprint on the next board click.
