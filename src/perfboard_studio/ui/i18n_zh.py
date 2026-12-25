@@ -2324,6 +2324,8 @@ CHINESE: Mapping[str, str] = {
     "Open an Example…": "打开示例…",
     "The guide writes itself": "搭建指南会自动生成",
     "Once parts are on the board, this becomes the soldering order, one step at a time.": "元件放上电路板后，这里就会变成焊接顺序，一步一步列出。",
+    "{count} part is not on the board yet": "有 {count} 个元件尚未放到电路板上",
+    "{count} parts are not on the board yet": "有 {count} 个元件尚未放到电路板上",
     "{count} part is waiting for a board": "有 {count} 个元件在等待选择电路板",
     "{count} parts are waiting for a board": "有 {count} 个元件在等待选择电路板",
     "The blue button at the top right puts them on it: Place on the Board.": "右上角的蓝色按钮会把它们放上去：放置到电路板。",

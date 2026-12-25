@@ -3842,10 +3842,20 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             clearance += bar.height()
         if hasattr(self, "problems_bar") and self.problems_bar.isVisible():
             clearance += self.problems_bar.height()
-        if hasattr(self, "board_view_tools") and self.board_view_tools.isVisible():
-            top_in_win = self.board_view_tools.mapTo(self, QPoint(0, 0)).y()
-            clearance = max(clearance, self.height() - top_in_win + 8)
+        for name in ("board_view_tools", "sheet_view_tools", "_guide_tools_widget"):
+            corner: QWidget | None = getattr(self, name, None)
+            if corner is None or not corner.isVisible() or corner.window() is not self:
+                continue
+            # A panel behind its tab is still "visible" to Qt, parked off the window: the
+            # board's bar at y = -571 sent every toast to the top, over the header.
+            top = corner.mapTo(self, QPoint(0, 0)).y()
+            if 0 <= top < self.height():
+                clearance = max(clearance, self.height() - top + 8)
         return clearance
+
+    def _settle_toasts(self) -> None:
+        """Put the toasts over the bar of the view that is in front now."""
+        self.toasts.reposition()
 
     def notify(
         self,
@@ -5442,6 +5452,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         """
         self._in_front.difference_update(self.tabifiedDockWidgets(dock))
         self._in_front.add(dock)
+        if hasattr(self, "toasts"):
+            # Once the panel has its place, which it has not yet.
+            QTimer.singleShot(0, self._settle_toasts)
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
@@ -7893,7 +7906,12 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if document.parts:
             count = len(document.parts)
             waiting = (
-                t("{count} part is waiting for a board") if count == 1
+                (
+                    t("{count} part is not on the board yet") if count == 1
+                    else t("{count} parts are not on the board yet")
+                )
+                if self._board_chosen
+                else t("{count} part is waiting for a board") if count == 1
                 else t("{count} parts are waiting for a board")
             ).format(count=count)
             # Once the board is chosen, choosing it is not the way there any more: the hint
@@ -14332,15 +14350,15 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 if first_id is not None:
                     self.scene.arm_part(first_id)
                 self.notify(
-                    say(result.description),
+                    did(result.description),
                     action_label=t("Show on Schematic"),
                     action=self.show_schematic,
                 )
             else:
                 self._show_symbol_in_properties(inserted_refs[0])
-                self.statusBar().showMessage(say(result.description), 6000)
+                self.statusBar().showMessage(did(result.description), 6000)
         else:
-            self.statusBar().showMessage(say(result.description), 6000)
+            self.statusBar().showMessage(did(result.description), 6000)
 
     def on_save_snippet(self) -> None:
         refs: list[str] = []

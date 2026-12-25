@@ -5992,6 +5992,8 @@ TURKISH: Mapping[str, str] = {
     "Once parts are on the board, this becomes the soldering order, one step at a time.": (
         "Parçalar karta yerleşince burası lehimleme sırası olur, adım adım."
     ),
+    "{count} part is not on the board yet": "{count} parça henüz kartta değil",
+    "{count} parts are not on the board yet": "{count} parça henüz kartta değil",
     "{count} part is waiting for a board": "{count} parça bir kart bekliyor",
     "{count} parts are waiting for a board": "{count} parça bir kart bekliyor",
     "The blue button at the top right puts them on it: Place on the Board.": (
