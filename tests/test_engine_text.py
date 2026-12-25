@@ -999,3 +999,22 @@ def test_p3_and_p5_sheet_commands_and_free_wire_notes_are_translated(translated:
 
     untranslated = [sentence for sentence in said if say(sentence) == sentence]
     assert untranslated == [], untranslated
+
+
+def test_a_circuit_block_is_called_what_its_window_calls_it() -> None:
+    """A built-in one in the window's language; one somebody saved as they typed it, even
+    where the word is one the catalogue knows."""
+    from perfboard_studio.snippets import BUILTIN_SNIPPETS
+    from perfboard_studio.ui import i18n
+    from perfboard_studio.ui.snippetsdialog import block_name
+
+    before = i18n.language()
+    try:
+        for lang in ("tr", "zh"):
+            i18n.set_language(lang)
+            for block in BUILTIN_SNIPPETS:
+                said = say(f"Insert circuit block '{block.name}' (5 parts)")
+                assert block_name(block) in said
+            assert "Power" in say("Insert circuit block 'Power' (2 parts)")
+    finally:
+        i18n.set_language(before)

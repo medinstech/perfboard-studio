@@ -40,6 +40,7 @@ from perfboard_studio.geometry import format_hole
 from perfboard_studio.guide import conductor_word
 from perfboard_studio.model import CONDUCTOR_WORDS, PerfDocument
 from perfboard_studio.phrasebook import clause_separator, guide_language, sentence_separator
+from perfboard_studio.snippets import BUILTIN_SNIPPETS
 
 from .i18n import language, t
 from .partnames import footprint_label
@@ -741,8 +742,15 @@ def _word(field: str, value: str) -> str:
         # A board nobody named is called by its place, which the engine says in English.
         numbered = re.fullmatch(r"Board (\d+)", value)
         return t("Board {n}").format(n=numbered.group(1)) if numbered else value
+    if field == "block" and value in _BUILTIN_BLOCKS:
+        # The app's own circuit block, called what its window calls it; a saved one keeps
+        # the name somebody typed.
+        return t(value)
     return _finding_word(field, value)
 
+
+#: The names of the circuit blocks the app comes with.
+_BUILTIN_BLOCKS = frozenset(snippet.name for snippet in BUILTIN_SNIPPETS)
 
 #: How a wire's kind is called in a finding, back to the id the guide's words are kept by.
 _WIRE_KINDS = {

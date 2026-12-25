@@ -74,7 +74,6 @@ from perfboard_studio.system import (
     connector_of,
     merge_board,
 )
-from perfboard_studio.version import __version__
 from perfboard_studio.version import describe as describe_version
 
 from . import planner_pool, view3d
@@ -189,7 +188,7 @@ def headless(argv: list[str]) -> int:
     title_block = (
         TitleBlock(
             title=doc.meta.name,
-            revision=f"v{__version__}",
+            revision="1",
             date=date.today().isoformat(),
             sheet="1 / 1",
         )

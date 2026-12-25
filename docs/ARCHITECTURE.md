@@ -2243,10 +2243,9 @@ in the bottom right corner, SVG Tiny 1.2 only, with the drawing and the notes ke
 it. The two hosts that ask are the window and `--headless`, and both default to "auto" and
 no title block, so an export nobody asked a frame of is as it always was. The window asks in
 `SchematicExportDialog` (File ▸ Export ▸ the schematic): the page, and a title block whose
-fields are the document's name, a revision of 1 (the drawing's own, not the program's version;
-`--headless` still writes `v<version>`), today's date and "1 / 1", which ticks itself
-when a page is chosen unless it has been clicked by hand. `--headless` takes `--page-size
-auto|A4|A3` and `--title-block` (`headless._parse_schematic_flags`), the same defaults, and
+fields are the document's name, a revision of 1 (the drawing's own, not the program's
+version), today's date and "1 / 1", which ticks itself when a page is chosen unless it has
+been clicked by hand. `--headless` takes `--page-size auto|A4|A3` and `--title-block` (`headless._parse_schematic_flags`), the same defaults, and
 `main._document_arguments` skips `--page-size`'s value so it is never read as the document.
 The date is read in those two hosts and nowhere below them
 (`test_a4_and_a3_true_scale_svg_and_pdf_with_title_block`,
