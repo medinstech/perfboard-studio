@@ -1612,6 +1612,10 @@ def _find_turning_trace_path(
     closed: set[_Heading] = set()
     expanded = 0
     ceiling = ctx.opts.max_expanded_nodes * 4
+    # A hole is left once for every heading it was reached in, and what leads out of it does
+    # not depend on the heading: only the bend's price does. Worked out once per hole, with
+    # each move's own heading beside it.
+    leaving: dict[tuple[int, int], list[tuple[_Heading, bool, float, float]]] = {}
 
     while heap:
         _f, _order, state = heapq.heappop(heap)
@@ -1633,21 +1637,35 @@ def _find_turning_trace_path(
         if expanded > ceiling:
             return None
         g = g_score[state]
-        for landing, hopped, cost in _moves_from(ctx, HoleCoord(col=col, row=row), from_, to):
-            if hopped and not hops:
-                continue
-            d_col = (landing.col > col) - (landing.col < col)
-            d_row = (landing.row > row) - (landing.row < row)
-            turned = (heading_col, heading_row) not in ((0, 0), (d_col, d_row))
-            nxt: _Heading = (landing.col, landing.row, d_col, d_row)
+        moves = leaving.get((col, row))
+        if moves is None:
+            moves = leaving[(col, row)] = [
+                (
+                    (
+                        landing.col,
+                        landing.row,
+                        (landing.col > col) - (landing.col < col),
+                        (landing.row > row) - (landing.row < row),
+                    ),
+                    hopped,
+                    cost,
+                    manhattan(landing, to) * step_cost,
+                )
+                for landing, hopped, cost in _moves_from(
+                    ctx, HoleCoord(col=col, row=row), from_, to
+                )
+                if hops or not hopped
+            ]
+        for nxt, hopped, cost, ahead in moves:
             if nxt in closed:
                 continue
+            turned = (heading_col, heading_row) not in ((0, 0), nxt[2:])
             tentative = g + cost + (bend if turned else 0.0)
             if tentative >= g_score.get(nxt, math.inf):
                 continue
             g_score[nxt] = tentative
             came_from[nxt] = (state, hopped)
-            heapq.heappush(heap, (tentative + manhattan(landing, to) * step_cost, pushed, nxt))
+            heapq.heappush(heap, (tentative + ahead, pushed, nxt))
             pushed += 1
     return None
 
