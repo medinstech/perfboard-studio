@@ -3332,7 +3332,8 @@ The shadow and the light are overlays on the body's outline, so `bodies.BODY_STY
 stays the one colour table the 3D view and the guide share.
 
 **Part art is painted once per zoom** (`view2d.ArtCache`): first the modules, now every part
-`partart2d` draws, by the same rules (the raster engine only, never on paper). Reference places
+`partart2d` draws, and the board with its edge fingers, by the same rules (the raster engine
+only, never on paper). Reference places
 are worked out a few times a frame, not once a part. It began with the modules: the illustrated modules are
 a few hundred gradients each, and painted directly on a board of 24 modules (8 devkits, 16
 breakouts) they made a frame cost more than the flat art they replaced. Each item keeps one
@@ -4806,6 +4807,10 @@ from the conductor, so **the share inside a loop is approximate while the totals
 computed while `Simulation.watch_currents` is off. The panel keeps the board as two
 pictures, under the copper and over it, and draws only the live copper and the lamps each
 frame.
+
+**A circuit simulated as drawn is shown on its own sheet.** `sheetflow.py` works out the
+current along a drawing's wires, as `simflow` does for copper; it sits on `model`,
+`schematic` and `simflow`, with no Qt, and `ui/livesheet.py` draws it.
 
 ## A program runs beside the circuit, and each waits for the other
 

@@ -20,6 +20,23 @@ closed without a bump.
 
 ## [Unreleased]
 
+### Added
+
+- **The simulator shows the schematic when a circuit is simulated as drawn**, so it runs before
+  there is a board: wires coloured by their voltage, the current moving along them, LEDs lit,
+  buttons to press, and the mouse wheel to go closer. That half of the window was empty.
+
+### Changed
+
+- **The simulator's scope opens on lines that move.** When nobody has picked the traces, a line
+  that stands still gives its place to one that moves, so the 555 examples open on the
+  capacitor's rise and fall. Numbered nets are listed 2 before 10.
+- **Selecting and zooming on the board are faster.** Measured off screen on one example board of
+  24 parts (`atmega328-relay`): Select All went from 18.6 to 2.8 ms, a move with everything
+  selected from 75 to 57 ms, and a frame while zooming from 71 to 52 ms. Panning close up is
+  unchanged.
+- **Auto-wire takes about a tenth less time** for the same wiring, measured on two example boards.
+
 ### Fixed
 
 - **The build guide says when to plug in a module that sits on header strips**, such as an
@@ -28,6 +45,8 @@ closed without a bump.
   switch off, plug the module in with pin 1 at the hole named, and switch on again.
 - **The guide asks for ICs to be fitted only on a board that has some.**
 - **A pin named after its net is printed once** in the guide's checks, not as "(GND) (GND)".
+- **A file double-clicked in the file manager says which parts of it were not understood**, as
+  *File > Open* does.
 
 ## [0.33.0] - 2026-12-25
 
