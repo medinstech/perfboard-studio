@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import runpy
 import sys
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -22,7 +23,8 @@ from perfboard_studio.recovery import RecoveryRecord
 from perfboard_studio.ui import i18n
 from perfboard_studio.ui import main as main_module
 
-EXAMPLE = pathlib.Path(__file__).resolve().parent.parent / "examples" / "ne555-astable.perf"
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+EXAMPLE = ROOT / "examples" / "ne555-astable.perf"
 
 
 @pytest.fixture
@@ -84,6 +86,37 @@ def test_from_a_terminal_it_is_printed_and_no_box_waits(
     assert boxes == [] and "lamp.perf" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("frozen", [True, False])
+def test_through_the_launcher_it_is_a_box_too(monkeypatch, tmp_path, boxes, frozen: bool) -> None:
+    """The road the installed program takes, from its own first line. ``launcher.py`` puts a
+    stream nobody reads where there was none, and only then is ``main`` asked."""
+    path = tmp_path / "lamp.perf"
+    path.write_bytes(b"Dear diary")
+    monkeypatch.setattr(sys, "stderr", None)
+    monkeypatch.setattr(sys, "__stderr__", None)
+    if frozen:
+        monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "argv", ["perfboard-studio", "--lang", "en", str(path)])
+    before = i18n.language()
+    try:
+        with pytest.raises(SystemExit) as ended:
+            runpy.run_path(str(ROOT / "launcher.py"), run_name="__main__")
+    finally:
+        i18n.set_language(before)
+    assert isinstance(sys.stderr, io.StringIO), "the launcher's stand-in, or this tests nothing"
+    assert ended.value.code == 1
+    assert len(boxes) == 1 and "lamp.perf" in boxes[0]
+
+
+def test_a_script_that_catches_what_is_printed_is_not_left_waiting(
+    monkeypatch, tmp_path, boxes
+) -> None:
+    caught = io.StringIO()
+    monkeypatch.setattr(sys, "stderr", caught)
+    assert start(monkeypatch, tmp_path / "lamp.perf") == 1
+    assert boxes == [] and "lamp.perf" in caught.getvalue()
+
+
 @pytest.mark.parametrize(("platform", "terminal", "box"), [
     ("linux", False, True), ("linux", True, False), ("darwin", False, True),
     # Windows' own program without a console has no stderr; the other one is asked for.
@@ -92,7 +125,8 @@ def test_from_a_terminal_it_is_printed_and_no_box_waits(
 def test_an_installed_copy_started_by_the_desktop_has_no_console(
     monkeypatch, platform: str, terminal: bool, box: bool
 ) -> None:
-    stream = io.StringIO()
+    # A real stream: a StringIO is what the launcher leaves where there was none.
+    stream = io.TextIOWrapper(io.BytesIO())
     monkeypatch.setattr(stream, "isatty", lambda: terminal)
     monkeypatch.setattr(sys, "stderr", stream)
     monkeypatch.setattr(sys, "platform", platform)

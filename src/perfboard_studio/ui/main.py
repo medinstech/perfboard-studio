@@ -31,6 +31,7 @@ import dataclasses
 import datetime
 import gc
 import hashlib
+import io
 import itertools
 import math
 import os
@@ -1243,11 +1244,18 @@ def _nobody_reads_the_console() -> bool:
     file by the desktop. On Windows that program has no stderr at all, and the one that has
     is ``perfboard-studio-cli``; elsewhere one program is both, and a terminal tells them
     apart. Run from Python it always prints and nothing more: a script must not be left
-    waiting on a box."""
+    waiting on a box.
+
+    No stderr does not read as None here: ``launcher.py`` has put a ``StringIO`` in its place
+    before this module is imported, so that a stray print cannot take the program down. Asked
+    for None alone, the installed program still showed nothing. Without the launcher's hand in it
+    a ``StringIO`` is a script catching what is printed, and that script reads it."""
     if sys.stderr is None:
         return True
-    frozen = bool(getattr(sys, "frozen", False)) and sys.platform != "win32"
-    return frozen and not sys.stderr.isatty()
+    frozen = bool(getattr(sys, "frozen", False))
+    if isinstance(sys.stderr, io.StringIO):
+        return frozen or sys.__stderr__ is None
+    return frozen and sys.platform != "win32" and not sys.stderr.isatty()
 
 
 def _refuse_to_start(printed: str, shown: str) -> int:
