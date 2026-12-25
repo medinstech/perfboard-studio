@@ -20,6 +20,29 @@ closed without a bump.
 
 ## [Unreleased]
 
+## [0.33.1] - 2026-12-26
+
+A small fix release for what a first try of 0.33.0 turned up: finding a part, opening a KiCad
+netlist from Home, and installing from PyPI.
+
+### Fixed
+
+- **Searching the library for a kind of part finds that kind first.** *Enter* on "button"
+  placed a coin cell holder. A round number from 100 up, such as 220 or 4700, is taken as a
+  resistor of that many ohms, and the part gets it as its value. A second part taken from the
+  catalog keeps its value and pin names.
+- **Importing a KiCad netlist while Home is in front shows the circuit on the whole window**,
+  whether the file is dropped or picked from the menu. Home stayed, with the sheet squeezed
+  beside it. The same for a panel opened from the menu bar itself (*Alt* and a letter, or a
+  Mac's menu bar).
+- **An install from PyPI carries the example boards**, so Home has its cards and the tour
+  starts. The `uv`, `pipx` and `pip` install of 0.33.0 had none; the installers always did.
+- **File > Open Example lists the example to start with**, first. It was missing there and from
+  the command search.
+- **`perfboard-studio-mcp` without the `mcp` extra says what to install** instead of ending in a
+  traceback, and the KiCad import dialog counts its notes in words.
+- **The tour no longer says Auto-wire lays solder first.**
+
 ## [0.33.0] - 2026-12-25
 
 **Also new since 0.31.0:** 0.32.0 went to PyPI only, with no installers, so this is the first release with installers
@@ -7366,7 +7389,8 @@ was introduced during 0.4.0 development, so they are accurate but were not writt
 release time. Their compare links point at commits rather than tags for the same reason;
 from v0.4.0 onwards every release is tagged.
 
-[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.33.0...HEAD
+[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.33.1...HEAD
+[0.33.1]: https://github.com/medinstech/perfboard-studio/compare/v0.33.0...v0.33.1
 [0.33.0]: https://github.com/medinstech/perfboard-studio/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/medinstech/perfboard-studio/compare/v0.31.0...v0.32.0
 [0.31.0]: https://github.com/medinstech/perfboard-studio/compare/v0.30.0...v0.31.0
