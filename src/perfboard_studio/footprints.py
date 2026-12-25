@@ -3431,3 +3431,48 @@ def entry_corridor(
     if dx > 0:
         return (max_x, max_x + depth, min_y, max_y)
     return (min_x - depth, min_x, min_y, max_y)
+
+
+# ---------------------------------------------------------------------------
+# What a part is called
+# ---------------------------------------------------------------------------
+
+#: Reference prefix per archetype, following the usual schematic letters. A part arrives with
+#: no name, and "R4" tells a builder what it is at a glance where "cmp-4" tells them nothing --
+#: and these are the names the build guide and every DRC message will use.
+REF_PREFIXES: dict[str, str] = {
+    "axial-cylinder": "R",
+    "radial-electrolytic": "C",
+    "disc-ceramic": "C",
+    "box-film": "C",
+    "dip": "U",
+    "to92": "Q",
+    "to220": "Q",
+    "led-round": "LED",
+    "pin-header": "J",
+    "pin-socket": "J",
+    "pin-header-ra": "J",
+    "pin-socket-ra": "J",
+    "screw-terminal": "TB",
+    "potentiometer": "RV",
+    "tactile-switch": "SW",
+    "crystal-hc49": "Y",
+    "relay-box": "K",
+    "generic-box": "X",
+    "box-header": "J",
+    "wire-to-board": "J",
+    "screw-terminal-vertical": "TB",
+    "module-board": "U",
+    # Whatever it is on the panel; "J" until it is given its own letter, as a jack would be.
+    "flying-leads": "J",
+    "smd-adapter": "U",
+    "axial-upright": "R",
+}
+
+
+def reference_prefix(footprint: Footprint) -> str:
+    """The schematic letter for a footprint. A polarized axial part is a diode, not a
+    resistor -- the same distinction the window draws them by, lying or standing."""
+    if footprint.body.archetype in ("axial-cylinder", "axial-upright") and footprint.polarized:
+        return "D"
+    return REF_PREFIXES.get(footprint.body.archetype, "X")

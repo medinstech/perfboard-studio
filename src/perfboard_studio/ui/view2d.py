@@ -212,7 +212,6 @@ from perfboard_studio.wiringstats import vias
 from . import motion, theme
 from .boardcolors import BREADBOARD, laminate_edge_hex, scheme_for
 from .bodies import (
-    AXIAL_ARCHETYPES,
     BODY_STYLES,
     ELECTROLYTIC_STRIPE_SHARE,
     FLAT_FACE_LOCAL,
@@ -2289,47 +2288,6 @@ class EdgeConnectorItem(QGraphicsItem):
 
 # ------------------------------------------------------------- references and pins
 
-#: Reference prefix per archetype, following the usual schematic letters. A part arrives with
-#: no name, and "R4" tells a builder what it is at a glance where "cmp-4" tells them nothing --
-#: and these are the names the build guide and every DRC message will use.
-REF_PREFIXES: dict[str, str] = {
-    "axial-cylinder": "R",
-    "radial-electrolytic": "C",
-    "disc-ceramic": "C",
-    "box-film": "C",
-    "dip": "U",
-    "to92": "Q",
-    "to220": "Q",
-    "led-round": "LED",
-    "pin-header": "J",
-    "pin-socket": "J",
-    "pin-header-ra": "J",
-    "pin-socket-ra": "J",
-    "screw-terminal": "TB",
-    "potentiometer": "RV",
-    "tactile-switch": "SW",
-    "crystal-hc49": "Y",
-    "relay-box": "K",
-    "generic-box": "X",
-    "box-header": "J",
-    "wire-to-board": "J",
-    "screw-terminal-vertical": "TB",
-    "module-board": "U",
-    # Whatever it is on the panel; "J" until it is given its own letter, as a jack would be.
-    "flying-leads": "J",
-    "smd-adapter": "U",
-    "axial-upright": "R",
-}
-
-
-def reference_prefix(footprint: Footprint) -> str:
-    """The schematic letter for a footprint. A polarized axial part is a diode, not a
-    resistor -- the same distinction ui/bodies.py draws them by, lying or standing."""
-    if footprint.body.archetype in AXIAL_ARCHETYPES and footprint.polarized:
-        return "D"
-    return REF_PREFIXES.get(footprint.body.archetype, "X")
-
-
 def next_reference(document: PerfDocument, footprint_id: str, prefix: str | None = None) -> str:
     """The next free reference for this kind of part, e.g. "R3".
 
@@ -2344,7 +2302,7 @@ def next_reference(document: PerfDocument, footprint_id: str, prefix: str | None
     so do the other boards of a system and its cables, for the same reason. ``document`` is
     the bus's, the whole system, never a board's view.
     """
-    from perfboard_studio.footprints import get_footprint
+    from perfboard_studio.footprints import get_footprint, reference_prefix
 
     if prefix is None:
         footprint = get_footprint(footprint_id)
