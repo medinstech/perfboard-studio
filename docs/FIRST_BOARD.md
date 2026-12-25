@@ -184,7 +184,7 @@ against the part's datasheet.
 Press `F9` (**Circuit ▸ Simulate…**, from version 0.33.0). The simulator opens in a window of
 its own with **The board as it is wired** chosen, so what runs is the copper you just laid.
 J1 is already supplying 9 V, and LED1 flashes. Under **Controls**, move RV1: toward one end it
-flashes four or five times a second, toward the other less than once a second. Click a hole on
+flashes about twelve times a second, toward the other less than once a second. Click a hole on
 the picture to read its voltage.
 
 A connection you forgot is an open circuit here, before it is one on the bench. It is a
