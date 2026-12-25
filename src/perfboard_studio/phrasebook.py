@@ -969,6 +969,21 @@ TURKISH: dict[str, str] = {
         "Her şerit, bant ve düz taraf çıktının gösterdiği yöne bakıyor. Ters takılmış bir "
         "elektrolitik gürültüyle bozulur, ters bir diyot ise sessizce."
     ),
+    "Plug {modules} in once the power is right.": (
+        "Besleme doğruysa sonra şunları takın: {modules}."
+    ),
+    "With the power still on and {ref} not in yet, measure its supply at the strips, from {plus} in hole {plus_hole} to {minus} in hole {minus_hole}: it has to be a voltage that pin can take, the right way round.": (
+        "Enerji açıkken ve {ref} henüz takılı değilken beslemesini başlık şeritlerinde ölçün: {plus} ({plus_hole} deliği) ile {minus} ({minus_hole} deliği) arası. O pinin kaldırabileceği bir gerilim olmalı ve yönü doğru olmalı."
+    ),
+    "Switch the power off. Push {part} into its strips with {pin} at hole {hole}: check the names printed on it, and that no pin stands beside its socket. Then switch on again under the same current limit.": (
+        "Enerjiyi kesin. {part} modülünü başlık şeritlerine, {pin} şu deliğe gelecek biçimde takın: {hole}. Üstünde yazan pin adlarına bakın, hiçbir pin yuvasının yanında kalmasın. Sonra aynı akım sınırıyla yeniden enerji verin."
+    ),
+    "Plug in {ref}, pin {pin} at hole {hole}": (
+        "{ref} modülünü takın, {pin}. pin {hole} deliğine"
+    ),
+    "The current rises by what {ref} draws and stays there, and nothing on it gets hot. If not, switch off and look at which way round it is.": (
+        "Akım {ref} modülünün çektiği kadar artıp orada kalmalı ve üstünde hiçbir şey ısınmamalı. Öyle değilse enerjiyi kesin ve modülün yönüne bakın."
+    ),
     "Fit {ref}, pin 1 in hole {hole}": "{ref} entegresini takın, 1. pin {hole} deliğine",
     "Only now put {part} into its socket, or straight into the board if you did not fit "
     "one: pin 1, the leg beside the notch or the dot, goes in hole {hole}. Straighten the legs "

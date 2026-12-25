@@ -52,7 +52,7 @@ import colorsys
 import dataclasses
 import itertools
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import cache, partial
 from typing import TYPE_CHECKING, Literal
@@ -173,6 +173,10 @@ PHASE_SUMMARIES: dict[PhaseNumber, str] = {
     7: "Insulated wire, which may cross anything already on the solder side.",
     8: "Fit the ICs, run the final checks, and power up under current limit.",
 }
+
+#: A module whose board stands this far off ours stands on header strips; one that is lower
+#: is soldered straight in on its own pins.
+HEADER_SEAT_MM = 5.0
 
 #: A solderless breadboard is built in the same order, shortest first, with three
 #: differences, and these are the phases they change. JUMPERS GO FIRST: a jumper lies flat
@@ -879,6 +883,8 @@ def build_guide(
                 adapters=adapters,
                 solder_side=bool(solder_side),
                 component_side=component_side,
+                with_ics=_has_ics(doc, lookup),
+                plugged=sorted(c.ref for c in doc.components if _plugs_into_headers(c, doc, lookup)),
             ),
             steps=tuple(by_phase[number]),
             checkpoints=tuple(checkpoints.get(number, ())),
@@ -1203,13 +1209,16 @@ def _phase_summary(
     adapters: tuple[tuple[str, str, int], ...] = (),
     solder_side: bool = False,
     component_side: bool = False,
+    with_ics: bool = True,
+    plugged: Sequence[str] = (),
 ) -> str:
     """The phase's standing summary, with what the BOARD changes about it folded in.
 
     Phase 7 opens with a sentence when solder is laid on the component side in it
     (``component_side``), gains one when parts off the board are wired in it
     (``off_board``), and one when parts on the solder side are fitted at its end
-    (``solder_side``).
+    (``solder_side``). Phase 8 asks for ICs only where there are some (``with_ics``) and
+    names the modules that are plugged in after it (``plugged``).
     Phase 0 varies for a reason worth stating: every hole
     address in this guide is counted from a corner unless the board says otherwise, so
     "mark hole A1" is the step the whole document depends on. A board that prints its own
@@ -1238,6 +1247,16 @@ def _phase_summary(
             said.append(say(
                 "Then the parts that go on the solder side, lowest first: each over copper "
                 "that is already laid and checked, since it hides what is under it."
+            ))
+        return say.sentences(said)
+    if number == 8:
+        said = [
+            say(PHASE_SUMMARIES[8]) if with_ics
+            else say("Run the final checks, and power up under current limit.")
+        ]
+        if plugged:
+            said.append(say(
+                "Plug {modules} in once the power is right.", modules=say.items(plugged)
             ))
         return say.sentences(said)
     if number != 0:
@@ -1784,7 +1803,7 @@ def _part_step(
         ))
     elif footprint.body.archetype == "module-board":
         seat = footprint.body.dims.get("seat", 0.0)
-        if seat >= 5.0:
+        if seat >= HEADER_SEAT_MM:
             notes.append(say(
                 "Solder the female header strips here, not the module: it plugs in last, "
                 "after the power-up checks, and can come out again. Seat each strip square "
@@ -2987,8 +3006,8 @@ def _checkpoints(
                 title=f"{check.a.component_ref}.{check.a.pin} ↔ {check.b.component_ref}.{check.b.pin}",
                 instruction=say(
                     "Probe {a} and {b}.",
-                    a=_pin_phrase(doc, check.a.component_ref, check.a.pin, say),
-                    b=_pin_phrase(doc, check.b.component_ref, check.b.pin, say),
+                    a=_pin_phrase(doc, check.a, say),
+                    b=_pin_phrase(doc, check.b, say),
                 ),
                 expected=say(
                     "Continuous — they are both on net {net}.", net=check.net_name
@@ -3088,17 +3107,23 @@ def _last_phase_by_net(
     return last
 
 
-def _pin_phrase(doc: PerfDocument, ref: str, pin: str, say: Phrasebook) -> str:
+def _pin_phrase(
+    doc: PerfDocument, at: PhysicalPinRef, say: Phrasebook, *, beside: str | None = None
+) -> str:
     """"U1 pin 4", or "U1 pin 4 (GPIO21)" when the part names that pin.
 
     Only a DECLARED name is added, never the footprint's own: a probe on "D1 pin 1 (A)"
     tells nobody anything the polarity note has not, and every guide written before parts
     could name their pins would change under it. A name the part declares is the one
     thing a pin number on a forty-pin module cannot tell you.
+
+    ``beside`` is what the sentence says after it anyway: a pin called GND on the net GND
+    was "A1 pin 4 (GND) (GND)".
     """
+    ref, pin = at.component_ref, at.pin
     component = next((c for c in doc.components if c.ref == ref), None)
     name = declared_pin_name(component, pin) if component is not None else None
-    if name:
+    if name and name != beside:
         return say("{ref} pin {pin} ({name})", ref=ref, pin=pin, name=name)
     return say("{ref} pin {pin}", ref=ref, pin=pin)
 
@@ -3140,9 +3165,9 @@ def _closing_checks(
                 title=say("{a} ↔ {b} must be separate", a=check.net_a, b=check.net_b),
                 instruction=say(
                     "Probe {a} ({net_a}) and {b} ({net_b}).",
-                    a=_pin_phrase(doc, check.a.component_ref, check.a.pin, say),
+                    a=_pin_phrase(doc, check.a, say, beside=check.net_a),
                     net_a=check.net_a,
-                    b=_pin_phrase(doc, check.b.component_ref, check.b.pin, say),
+                    b=_pin_phrase(doc, check.b, say, beside=check.net_b),
                     net_b=check.net_b,
                 ),
                 expected=say(
@@ -3198,7 +3223,95 @@ def _closing_checks(
             blocking=True,
         )
     )
+    checks.extend(_module_fittings(doc, lookup, say))
     return checks
+
+
+def _plugs_into_headers(component: ComponentInstance, doc: PerfDocument, lookup: FootprintLookup) -> bool:
+    """A module standing on header strips: soldered in as strips, plugged in at the very end."""
+    footprint = lookup(component.footprint_id)
+    return (
+        footprint is not None
+        and footprint.body.archetype == "module-board"
+        and footprint.body.dims.get("seat", 0.0) >= HEADER_SEAT_MM
+        and not is_breadboard(doc.board)
+    )
+
+
+def _module_fittings(
+    doc: PerfDocument, lookup: FootprintLookup, say: Phrasebook
+) -> list[Checkpoint]:
+    """One fitting per module on header strips, AFTER the power-up: its own step has always
+    said it "plugs in last, after the power-up checks", and nothing after them ever said when.
+
+    The board is powered first without it because the module is the dearest thing on it and
+    the strips let it wait. So its supply is measured at the strip while it is still out.
+    """
+    of_net = {
+        (node.component_ref, node.pin): net for net in doc.nets for node in net.nodes
+    }
+    fittings: list[tuple[str, Checkpoint]] = []
+    for component in doc.components:
+        footprint = lookup(component.footprint_id)
+        if footprint is None or not _plugs_into_headers(component, doc, lookup):
+            continue
+        holes = {pin.number: at for pin, at in all_pin_holes(component, footprint)}
+        first = min(holes, key=lambda number: (number != "1", _numeric(number)))
+        supply: dict[str, PhysicalPinRef] = {}
+        for number in sorted(holes, key=_numeric):
+            net = of_net.get((component.ref, number))
+            if net is not None and net.net_class in ("power", "ground"):
+                supply.setdefault(net.net_class, PhysicalPinRef(component.ref, number))
+        named = (
+            say("{ref} ({value})", ref=component.ref, value=component.value)
+            if component.value
+            else component.ref
+        )
+        said = []
+        if len(supply) == 2:
+            said.append(say(
+                "With the power still on and {ref} not in yet, measure its supply at the "
+                "strips, from {plus} in hole {plus_hole} to {minus} in hole {minus_hole}: it "
+                "has to be a voltage that pin can take, the right way round.",
+                ref=component.ref,
+                plus=_pin_phrase(doc, supply["power"], say),
+                plus_hole=format_hole(holes[supply["power"].pin], doc.board),
+                minus=_pin_phrase(doc, supply["ground"], say),
+                minus_hole=format_hole(holes[supply["ground"].pin], doc.board),
+            ))
+        said.append(say(
+            "Switch the power off. Push {part} into its strips with {pin} at hole {hole}: "
+            "check the names printed on it, and that no pin stands beside its socket. Then "
+            "switch on again under the same current limit.",
+            part=named,
+            pin=_pin_phrase(doc, PhysicalPinRef(component.ref, first), say),
+            hole=format_hole(holes[first], doc.board),
+        ))
+        fittings.append((component.ref, Checkpoint(
+            kind="polarity",
+            title=say("Plug in {ref}, pin {pin} at hole {hole}", ref=component.ref, pin=first,
+                      hole=format_hole(holes[first], doc.board)),
+            instruction=say.sentences(said),
+            expected=say(
+                "The current rises by what {ref} draws and stays there, and nothing on it gets "
+                "hot. If not, switch off and look at which way round it is.",
+                ref=component.ref,
+            ),
+            pins=(PhysicalPinRef(component.ref, first),),
+            blocking=False,
+        )))
+    return [check for _ref, check in sorted(fittings, key=lambda entry: entry[0])]
+
+
+def _has_ics(doc: PerfDocument, lookup: FootprintLookup) -> bool:
+    return any(
+        footprint is not None and footprint.body.archetype == "dip"
+        for footprint in (lookup(component.footprint_id) for component in doc.components)
+    )
+
+
+def _numeric(pin: str) -> tuple[int, str]:
+    return (int(pin), "") if pin.isdigit() else (10**6, pin)
 
 
 def _ic_fittings(

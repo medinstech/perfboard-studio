@@ -41,7 +41,7 @@ from perfboard_studio.commands import create_document_id_generator, create_stand
 from perfboard_studio.connectivity import FootprintLookup, PhysicalPinRef
 from perfboard_studio.drc import run_drc, trace_electrical
 from perfboard_studio.footprints import footprint_lookup
-from perfboard_studio.geometry import format_hole
+from perfboard_studio.geometry import all_pin_holes, format_hole
 from perfboard_studio.guide import (
     BARE_WIRE_COLOUR,
     COLOR_BY_NET_CLASS,
@@ -1535,3 +1535,50 @@ def test_each_ic_is_fitted_on_its_own_pin_one_between_the_checks_and_power() -> 
     # After everything measured with no power, and right before the power-up.
     assert closing[-1].kind == "power-on"
     assert closing[-3:-1] == tuple(fittings)
+
+
+# -- the module on its header strips ----------------------------------------
+
+
+def _example(name: str) -> PerfDocument:
+    path = Path(__file__).resolve().parent.parent / "examples" / f"{name}.perf"
+    return persist.parse_document_or_throw(path.read_text(encoding="utf-8"))
+
+
+def test_a_module_that_plugs_in_last_is_told_when_to_plug_in() -> None:
+    """Its own step says "plugs in last, after the power-up checks". Nothing after them said so."""
+    doc = _example("nano-relay")
+    guide = build_guide(doc, footprint_lookup(), GuideOptions())
+    promised = {
+        step.ref for phase in guide.phases for step in phase.steps
+        if isinstance(step, PartStep) and any("it plugs in last" in n for n in step.notes)
+    }
+    checks = guide.phases[-1].checkpoints
+    kinds = [check.kind for check in checks]
+    after = checks[kinds.index("power-on") + 1:]
+    assert promised == {"A1"}
+    assert {check.pins[0].component_ref for check in after} == promised
+    (plug,) = after
+    # Measured where the module will stand, while it is not standing there yet.
+    assert plug.instruction.index("measure its supply") < plug.instruction.index("Push A1")
+    module = next(c for c in doc.components if c.ref == "A1")
+    footprint = footprint_lookup()(module.footprint_id)
+    assert footprint is not None
+    at = {pin.number: format_hole(spot, doc.board) for pin, spot in all_pin_holes(module, footprint)}
+    assert plug.title == f"Plug in A1, pin 1 at hole {at['1']}"
+    assert f"A1 pin 4 (GND) in hole {at['4']}" in plug.instruction
+
+
+def test_the_closing_phase_asks_only_for_what_the_board_has() -> None:
+    nano = build_guide(_example("nano-relay"), footprint_lookup(), GuideOptions()).phases[-1]
+    assert "ICs" not in nano.summary and "A1" in nano.summary
+    chip = build_guide(_example("ne555-astable"), footprint_lookup(), GuideOptions()).phases[-1]
+    assert "Fit the ICs" in chip.summary and "Plug" not in chip.summary
+    assert chip.checkpoints[-1].kind == "power-on"
+
+
+def test_a_pin_named_after_its_net_is_named_once() -> None:
+    guide = build_guide(_example("nano-relay"), footprint_lookup(), GuideOptions())
+    said = [check.instruction for phase in guide.phases for check in phase.checkpoints]
+    assert not [text for text in said if "(GND) (GND)" in text or "(+5V) (+5V)" in text]
+    assert any("A1 pin 4 (GND)" in text for text in said)
