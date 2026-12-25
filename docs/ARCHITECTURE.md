@@ -2775,6 +2775,10 @@ over "0.64 mm", in either language. The engine's text cannot change, so the boxe
   tab and Problems a drawer folded to its bar, so the last stop is `is_showing(dock_guide)`
   and the checks' stop opens the drawer it rings, through the tour's `on_stop`.
 
+**A failure is said in a sentence** (`ui/loadproblem.py`). It turns a `DeserializeErr`, a
+refused import or an `OSError` into what is wrong and what to do, in the window's language.
+The engine's own English stays as it is, for MCP and `--headless`.
+
 ## The window is panels all the way down
 
 **The board is a dock widget and so is the schematic**, exactly like the 3D view and the

@@ -95,6 +95,13 @@ to carry its changes. In short (the full list is under 0.32.0 below):
   guide is in front.
 - **A saved layout with the library across nearly half of the window is put right** on a laptop
   screen (1280 to 1440 px) too, not only at 1920; a library dragged wide on purpose is kept.
+- **A board or KiCad file that does not open says what is wrong with it and what to do**, in
+  the window's language; it was the parser's English. Double-clicking such a board shows the
+  message, where the installed Windows app did nothing at all.
+- **An export or a save that fails says why** (the file open in another program, a full disk,
+  a folder that is gone) and names the file.
+- **The notes after a KiCad import**, the warning that a part's pins do not match among them,
+  are in Turkish and Chinese too.
 - **The guide asks for a drill only when there is a hole to drill.**
 - **The schematic export dialog starts a drawing's revision at 1**, not at the program's
   version.
