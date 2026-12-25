@@ -6861,6 +6861,16 @@ TURKISH: Mapping[str, str] = {
     'The router found no route.': "Kablolama aracı bir yol bulamadı.",
     'Skipped {count} unconnected nets': '{count} bağlantısız net atlandı',
     'Skipped {count} unconnected net': '{count} bağlantısız net atlandı',
+    "pins renumbered to the part's own: {renumbered}":
+        "pinler parçanın kendi numaralarına çevrildi: {renumbered}",
+    "{count} pins renumbered to the part's own numbers, by their names":
+        "{count} pin, adlarına bakılarak parçanın kendi numaralarına çevrildi",
+    "{miswired} -- the board would be wired for the wrong pinout":
+        "{miswired}. Kart yanlış pin dizilimine göre kablolanır",
+    "{pin} ({name}) is its pin {to}":
+        "{pin} ({name}) → parçanın {to}. pini",
+    "pin {pin} is {name} in the schematic but {other_name} on the part":
+        "{pin}. pin şemada {name}, parçada {other_name}",
     'Component "{ref}" has no footprint; one will be guessed from its reference':
         "{ref} parçasının kılıfı yok; adına bakılarak bir kılıf seçilecek",
     'Skipped a component with no "ref" field':

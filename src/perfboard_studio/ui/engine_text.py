@@ -402,6 +402,9 @@ TEMPLATES: tuple[str, ...] = (
     "The router found no route.",
     "Skipped {count} unconnected nets",
     "Skipped {count} unconnected net",
+    "pins renumbered to the part's own: {renumbered}",
+    "{count} pins renumbered to the part's own numbers, by their names",
+    "{miswired} -- the board would be wired for the wrong pinout",
     # -- what an import or a hand-edited board file said on the way in --------------------
     'Component "{ref}" has no footprint; one will be guessed from its reference',
     'Skipped a component with no "ref" field',
@@ -746,6 +749,21 @@ def _word(field: str, value: str) -> str:
             "line": t("line"), "rectangle": t("rectangle"), "circle": t("circle"),
             "text": t("text"),
         }[value]
+    if field == "renumbered":
+        # "1 (C) is its pin 3, 3 (E) is its pin 1" (``kicad_parts.plan_import``).
+        return re.sub(
+            r"(\S+) \((.+?)\) is its pin (\S+?)(?=,|$)",
+            lambda m: t("{pin} ({name}) is its pin {to}").format(pin=m[1], name=m[2], to=m[3]),
+            value,
+        )
+    if field == "miswired":
+        return re.sub(
+            r"pin (\S+) is (.+?) in the schematic but (.+?) on the part(?=;|$)",
+            lambda m: t("pin {pin} is {name} in the schematic but {other_name} on the part").format(
+                pin=m[1], name=m[2], other_name=m[3]
+            ),
+            value,
+        )
     if field == "edge":
         return {"left": t("left"), "right": t("right"), "top": t("top"), "bottom": t("bottom")}[
             value

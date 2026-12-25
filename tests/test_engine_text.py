@@ -90,6 +90,7 @@ from perfboard_studio.ui.i18n import CATALOGUES, language, set_language, t
 #: A realistic board to run the session on. Any example with an R1 does; this one because
 #: its stock board (4 x 6 cm) has a border a finger can reach its hole across -- the NE555
 #: moved to a 2 x 8 cm strip whose borders are too wide for the finger the session adds.
+SRC = Path(__file__).resolve().parents[1] / "src" / "perfboard_studio"
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "lm317-supply.perf"
 LOOKUP = footprint_lookup()
 
@@ -644,6 +645,36 @@ def test_what_a_file_said_on_the_way_in_is_translated(translated: str) -> None:
     assert len(said) >= 9, said
     for sentence in said:
         assert say(sentence) != sentence, sentence
+
+
+def test_an_imported_parts_pin_note_is_translated_pin_by_pin(turkish: None) -> None:
+    """The one line of an import that says a board would not work."""
+    wrong = (
+        "pin 1 is C in the schematic but E on the part; pin 3 is E in the schematic but C on "
+        "the part -- the board would be wired for the wrong pinout"
+    )
+    assert say(wrong) == (
+        "1. pin şemada C, parçada E; 3. pin şemada E, parçada C. "
+        "Kart yanlış pin dizilimine göre kablolanır"
+    )
+    assert say("pins renumbered to the part's own: 1 (C) is its pin 3, 3 (E) is its pin 1") == (
+        "Pinler parçanın kendi numaralarına çevrildi: "
+        "1 (C) → parçanın 3. pini, 3 (E) → parçanın 1. pini"
+    )
+    assert "14 pin" in say("14 pins renumbered to the part's own numbers, by their names")
+
+
+def test_the_pin_notes_the_import_writes_are_the_ones_translated() -> None:
+    """The three sentences above as ``kicad_parts`` spells them."""
+    source = (SRC / "parsers" / "kicad_parts.py").read_text(encoding="utf-8")
+    for spelled in (
+        "pins renumbered to the part's own: {what}",
+        "{pin} ({name_of[pin]}) is its pin {to}",
+        " pins renumbered to the part's own numbers, by their names",
+        "pin {pin} is {name} in the schematic but {part_says[pin]} on the part",
+        " -- the board would be wired for the wrong pinout",
+    ):
+        assert spelled in source, spelled
 
 
 def test_a_finding_names_copper_by_its_ends() -> None:

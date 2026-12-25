@@ -2846,6 +2846,16 @@ CHINESE: Mapping[str, str] = {
     "The router found no route.": "布线器没有找到任何路径。",
     "Skipped {count} unconnected nets": "跳过了 {count} 个未连接的网络",
     "Skipped {count} unconnected net": "跳过了 {count} 个未连接的网络",
+    "pins renumbered to the part's own: {renumbered}":
+        "引脚已改为元件自身的编号：{renumbered}",
+    "{count} pins renumbered to the part's own numbers, by their names":
+        "{count} 个引脚已按名称改为元件自身的编号",
+    "{miswired} -- the board would be wired for the wrong pinout":
+        "{miswired}。电路板会按错误的引脚排列布线",
+    "{pin} ({name}) is its pin {to}":
+        "{pin} ({name}) 是元件的第 {to} 脚",
+    "pin {pin} is {name} in the schematic but {other_name} on the part":
+        "第 {pin} 脚在原理图中是 {name}，在元件上是 {other_name}",
     'Component "{ref}" has no footprint; one will be guessed from its reference':
         "元件 {ref} 没有封装；将根据其位号推测一个",
     'Skipped a component with no "ref" field':
