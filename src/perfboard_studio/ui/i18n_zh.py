@@ -480,6 +480,20 @@ CHINESE: Mapping[str, str] = {
     "Clear height inside the case, above the board. Taller parts are reported by DRC.": "外壳内、电路板上方的净空高度。超高的元件会由 DRC 报告。",
     "Unsaved changes": "未保存的更改",
     "Open failed": "打开失败",
+    "If you have another copy of it, open that one.":
+        "如果您有其他副本，请打开那个副本。",
+    "The file {name} is empty.":
+        "文件 {name} 是空的。",
+    "The file {name} was saved by a newer version of Perfboard Studio. Update Perfboard Studio to open it.":
+        "文件 {name} 由更新版本的 Perfboard Studio 保存。请更新 Perfboard Studio 后再打开。",
+    "The file {name} is damaged, or part of it is missing.":
+        "文件 {name} 已损坏，或缺少一部分。",
+    "The file {name} is not a Perfboard Studio board.":
+        "文件 {name} 不是 Perfboard Studio 电路板。",
+    "The file {name} holds something that cannot be on a board, so it was not opened.":
+        "文件 {name} 中有电路板上不可能存在的内容，因此未打开。",
+    "Technical detail: {detail}":
+        "技术详情：{detail}",
     "Import failed": "导入失败",
     "Export failed": "导出失败",
     "Working": "正在处理",

@@ -803,6 +803,20 @@ TURKISH: Mapping[str, str] = {
     ),
     "Unsaved changes": "Kaydedilmemiş değişiklikler",
     "Open failed": "Açılamadı",
+    "If you have another copy of it, open that one.":
+        "Başka bir kopyası varsa onu açın.",
+    "The file {name} is empty.":
+        "{name} dosyası boş.",
+    "The file {name} was saved by a newer version of Perfboard Studio. Update Perfboard Studio to open it.":
+        "{name} dosyası Perfboard Studio'nun daha yeni bir sürümüyle kaydedilmiş. Açmak için Perfboard Studio'yu güncelleyin.",
+    "The file {name} is damaged, or part of it is missing.":
+        "{name} dosyası bozulmuş ya da bir bölümü eksik.",
+    "The file {name} is not a Perfboard Studio board.":
+        "{name} bir Perfboard Studio kartı değil.",
+    "The file {name} holds something that cannot be on a board, so it was not opened.":
+        "{name} dosyasında bir kartta olamayacak bir şey var, bu yüzden açılmadı.",
+    "Technical detail: {detail}":
+        "Teknik ayrıntı: {detail}",
     "Import failed": "İçe aktarılamadı",
     "Export failed": "Dışa aktarılamadı",
     "Working": "Çalışıyor",
