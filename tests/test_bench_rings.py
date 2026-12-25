@@ -108,6 +108,10 @@ def _on_the_dome(scene: BoardScene, image: QImage, region: QRectF) -> list[int]:
 def test_a_bench_checks_rings_paint_nothing_over_led1_until_it_is_picked() -> None:
     scene, violations = _scene()
     region = _led_body(scene)
+    # A part painted twice at one zoom comes from its picture (``view2d.ArtCache``), a
+    # rounding of 1 in 255 off the first: the bare dome is taken from the picture too.
+    _render(scene, region)
+    _render(scene, region)
     bare = _on_the_dome(scene, _render(scene, region), region)
     scene.set_violations(violations)
     assert _on_the_dome(scene, _render(scene, region), region) == bare, (
