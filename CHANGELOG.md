@@ -20,6 +20,15 @@ closed without a bump.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The build guide says when to plug in a module that sits on header strips**, such as an
+  Arduino Nano. Its step said the module plugs in last, after the power-up checks, and no later
+  step ever said to do it. The guide now ends with it: measure the supply at the empty strips,
+  switch off, plug the module in with pin 1 at the hole named, and switch on again.
+- **The guide asks for ICs to be fitted only on a board that has some.**
+- **A pin named after its net is printed once** in the guide's checks, not as "(GND) (GND)".
+
 ## [0.33.0] - 2026-12-25
 
 **Also new since 0.31.0:** 0.32.0 went to PyPI only, with no installers, so this is the first release with installers
