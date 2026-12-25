@@ -93,7 +93,7 @@ mcp = ["mcp>=1.0,<2"]
 
 [project.scripts]
 perfboard-studio = "perfboard_studio.ui.main:main"
-perfboard-studio-mcp = "perfboard_studio.mcp.server:main"
+perfboard-studio-mcp = "perfboard_studio.mcp.__main__:main"
 
 [build-system]
 requires = ["setuptools>=68"]
