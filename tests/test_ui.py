@@ -21523,6 +21523,8 @@ def test_each_cable_is_a_bench_step_after_closing_up() -> None:
     it is one more step, under "9. Harness", pictured on the finished board at this
     board's connector, its wires by colour end to end -- and its checks keyed under 9, not
     8, which is Closing up's."""
+    from PySide6.QtWidgets import QLabel
+
     from perfboard_studio.ui.benchguide import HARNESS_PHASE, HarnessPhase, check_key
 
     window = _window_on(_cabled_system())
@@ -21549,12 +21551,17 @@ def test_each_cable_is_a_bench_step_after_closing_up() -> None:
         assert not bench.picture.pixmap().isNull()
         assert window.scene.selected_component_ids() == ("cmp-1",)
         bench.next.click()  # the last step: the ending lists the harness's checks under 9
-        headings = [
-            bench.ending_checks.itemAt(i).widget().text()
+        listed = [
+            bench.ending_checks.itemAt(i).widget()
             for i in range(bench.ending_checks.count())
             if bench.ending_checks.itemAt(i).widget() is not None
         ]
-        assert "9. Harness" in headings
+        assert "9. Harness" in [w.text() for w in listed if isinstance(w, QLabel)]
+        # "Tick it when it reads what it should": what that is stands under each check here
+        # too, in words and not in a tooltip.
+        said = [w.findChild(QLabel, "benchProbe").text() for w in listed if not isinstance(w, QLabel)]
+        shown = [check for phase in bench._phases for check in phase.checkpoints]
+        assert said and all(any(line.endswith(c.expected) for c in shown) for line in said)
     finally:
         _close(window)
 

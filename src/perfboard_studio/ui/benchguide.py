@@ -2294,6 +2294,7 @@ class BenchView(QWidget):
                   "tick it when it reads what it should.")
             )
             heading: BenchPhase | None = None
+            probes = self._probe_holes()
             for key, phase, check in open_checks:
                 if phase is not heading:
                     heading = phase
@@ -2303,10 +2304,7 @@ class BenchView(QWidget):
                     bold.setBold(True)
                     name.setFont(bold)
                     self.ending_checks.addWidget(name)
-                box = QCheckBox(f"Ω  {check.title}")
-                box.setToolTip(f"{check.instruction}\n{check.expected}")
-                box.toggled.connect(lambda on, k=key: self._tick(k, on))
-                self.ending_checks.addWidget(box)
+                self.ending_checks.addWidget(self._check_row(key, check, probes))
             self.ending_checks.addStretch(1)
         self.ending_said.setVisible(bool(checks))
         self.ending_scroll.setVisible(bool(open_checks))
@@ -2328,6 +2326,35 @@ class BenchView(QWidget):
             for pin, hole in item.pin_holes
         }
 
+    def _check_row(
+        self, key: str, check: Checkpoint, probes: Mapping[tuple[str, str], HoleCoord]
+    ) -> QFrame:
+        """One measurement to tick: where the probes go and what it should read, on the page
+        and not in a tooltip -- under its step, and again after the last one."""
+        row = QFrame()
+        row.setObjectName("benchCheck")
+        row.setProperty("blocking", check.blocking)
+        grid = QVBoxLayout(row)
+        grid.setContentsMargins(theme.SPACE["md"], theme.SPACE["sm"], theme.SPACE["md"], theme.SPACE["sm"])
+        grid.setSpacing(2)
+        box = QCheckBox(f"Ω  {check.title}")
+        box.setToolTip(f"{check.instruction}\n{check.expected}")
+        box.setChecked(key in self.done)
+        box.toggled.connect(lambda on, k=key: self._tick(k, on))
+        grid.addWidget(box)
+        holes = check.holes or tuple(
+            probes[(pin.component_ref, pin.pin)]
+            for pin in check.pins
+            if (pin.component_ref, pin.pin) in probes
+        )
+        board = self.items[0].board
+        where = " ↔ ".join(format_hole(hole, board) for hole in holes)
+        detail = QLabel(f"{where}  ·  {check.expected}" if where else check.expected)
+        detail.setObjectName("benchProbe")
+        detail.setWordWrap(True)
+        grid.addWidget(detail)
+        return row
+
     def _fill_checks(self) -> None:
         """The phase's checks under the step, each with where the probes go and what it
         should read -- on the card, not in a tooltip. Not those that are items of their
@@ -2345,29 +2372,7 @@ class BenchView(QWidget):
         probes = self._probe_holes() if shown else {}
         for check in shown:
             key = check_key(phase, check)
-            row = QFrame()
-            row.setObjectName("benchCheck")
-            row.setProperty("blocking", check.blocking)
-            grid = QVBoxLayout(row)
-            grid.setContentsMargins(theme.SPACE["md"], theme.SPACE["sm"], theme.SPACE["md"], theme.SPACE["sm"])
-            grid.setSpacing(2)
-            box = QCheckBox(f"Ω  {check.title}")
-            box.setToolTip(f"{check.instruction}\n{check.expected}")
-            box.setChecked(key in self.done)
-            box.toggled.connect(lambda on, k=key: self._tick(k, on))
-            grid.addWidget(box)
-            holes = check.holes or tuple(
-                probes[(pin.component_ref, pin.pin)]
-                for pin in check.pins
-                if (pin.component_ref, pin.pin) in probes
-            )
-            board = item.board
-            where = " ↔ ".join(format_hole(hole, board) for hole in holes)
-            detail = QLabel(f"{where}  ·  {check.expected}" if where else check.expected)
-            detail.setObjectName("benchProbe")
-            detail.setWordWrap(True)
-            grid.addWidget(detail)
-            self.checks.addWidget(row)
+            self.checks.addWidget(self._check_row(key, check, probes))
 
     # -- walking the build --
 
