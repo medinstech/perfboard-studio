@@ -695,6 +695,8 @@ def test_a_mounting_hole_is_not_a_part_to_connect() -> None:
         ("J1", ("1", "2", "3", "4", "5", "6"), "hdr-1x6"),  # was a DIP-8 too
         ("P3", ("11", "12", "40"), "hdr-2x20"),
         ("R1", ("1", "2"), "r-axial-3"),
+        ("A1", ("1", "2", "3", "4"), "dip-8"),  # was a resistor, short of two pins
+        ("D1", ("1", "2", "3"), "dip-8"),
     ],
 )
 def test_a_guessed_part_has_every_pin_the_netlist_names(

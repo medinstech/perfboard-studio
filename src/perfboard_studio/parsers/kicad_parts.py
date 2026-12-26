@@ -812,6 +812,10 @@ def _suggest(
     guessed = _guessed_electrolytic(component) if pins_used <= 2 else None
     guessed = guessed or _guessed_by_shape(component.footprint, pins_used)
     guessed = guessed or guess_footprint_id(component.ref, pins_used)
+    built = lookup(guessed)
+    if built is not None and len(built.pins) < pins_used:
+        # Two diodes in one package, an amplifier called A1: more legs than the letter says.
+        guessed = guess_footprint_id("U", pins_used)
     return PartSuggestion(component.ref, guessed, component.value, "guess"), notes
 
 
