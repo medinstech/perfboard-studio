@@ -87,6 +87,11 @@ closed without a bump.
 - **The SPICE netlist writes a battery, or a jack with a stated voltage, as a voltage source.**
   It was a stub, so the circuit had no source in it. With no voltage stated it stays a stub,
   with a comment that says how to give one.
+- **A potentiometer is its two track halves in the SPICE netlist**, with its turn as a
+  parameter (`turn_RV1`). It was an empty stub.
+- **A SPICE netlist with a part named like a net, or with two parts of one value and different
+  pin counts, loads in ngspice.** A RESET button on a RESET net could stop the whole file from
+  loading. Such stubs now carry their pin count in the name.
 - **The board is fitted again when what stands beside it outgrows the view.** Its bottom rows
   were left under the tool bar.
 - **Facing pin names inside a chip no longer run into each other** in a small window ("TRIGOUT"
