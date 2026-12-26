@@ -3671,6 +3671,29 @@ def _supply_names(doc: PerfDocument, nodes: Sequence[NetNode]) -> dict[str, str]
     return found
 
 
+def _is_the_ground(doc: PerfDocument, nodes: Sequence[NetNode]) -> bool:
+    """Whether these pins are where the circuit's ground is: the "-" of the one thing that
+    powers it, on a circuit that has no ground yet.
+
+    A battery's or a jack's pins are called + and -, which name no net by themselves: a motor
+    driver with no chip on it had its ground called N3, and the sheet drew it as a signal.
+    With a second supply there is no telling -- two cells in series meet - to + -- and a
+    ground already there may be another one on purpose, so neither is guessed at.
+    """
+    owners: list[ComponentInstance | SchematicPart] = [*doc.parts, *every_component(doc)]
+    powering = [
+        part
+        for part in owners
+        if {name for _pin, name in part.pin_names} == {"+", "-"}
+        and (part.symbol in ("battery", "jack") or part.value.strip().upper() == "DC IN")
+    ]
+    if len(powering) != 1 or any(net.net_class == "ground" for net in doc.nets):
+        return False
+    source = powering[0]
+    ends = {declared_pin_name(source, n.pin) for n in nodes if n.component_ref == source.ref}
+    return ends == {"-"} and _net_called(doc, "GND") is None
+
+
 def _joined(net: Net, plan: PinJoin) -> Net:
     """``net`` with an "extend" plan's pins on it, and the name it takes, if it takes one."""
     joined = dataclasses.replace(net, nodes=(*net.nodes, *plan.nodes))
@@ -3691,6 +3714,7 @@ def plan_pin_join(doc: PerfDocument, a: NetNode, b: NetNode) -> PinJoin:
     called GND joins the net called GND if there is one (both pins, when neither is on a
     net yet), and otherwise the new net is called GND. An automatically named net ("N3")
     that a supply pin joins takes the pin's name, unless something else is called that.
+    The "-" of the only supply in a circuit without a ground is its ground (``_is_the_ground``).
     Two different supplies on one join -- VCC to GND -- name nothing: that is a short to
     be seen, not a net to be named after one end of it.
     """
@@ -3705,6 +3729,8 @@ def plan_pin_join(doc: PerfDocument, a: NetNode, b: NetNode) -> PinJoin:
         node = b if net_a is not None else a
         assert net is not None
         supplies = _supply_names(doc, (*net.nodes, node))
+        if not supplies and _is_the_ground(doc, (*net.nodes, node)):
+            supplies = {"GND": "GND"}
         if (
             len(supplies) == 1
             and _AUTOMATIC_NET_NAME.fullmatch(net.name.strip())
@@ -3721,6 +3747,8 @@ def plan_pin_join(doc: PerfDocument, a: NetNode, b: NetNode) -> PinJoin:
                 )
         return PinJoin(kind="extend", net_a=net, nodes=(node,))
     supplies = _supply_names(doc, (a, b))
+    if not supplies and _is_the_ground(doc, (a, b)):
+        supplies = {"GND": "GND"}
     if len(supplies) == 1:
         name = next(iter(supplies.values()))
         existing = _net_called(doc, name)

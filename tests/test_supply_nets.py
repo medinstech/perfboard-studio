@@ -14,6 +14,8 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+import pytest
+
 from perfboard_studio.catalog import catalog_part
 from perfboard_studio.command import CommandBus, CommandContext, create_id_generator
 from perfboard_studio.commands import (
@@ -113,6 +115,50 @@ def test_an_automatic_net_takes_the_name_of_a_supply_pin_joining_it() -> None:
     _wire(other, _pin("R1", "2"), _pin("R2", "2"))
     _wire(other, _pin("R2", "2"), _pin("U2", "1"))
     assert _net_of(other, _pin("U2", "1")).name == "N1"
+
+
+def _powered(*sources: tuple[str, str]) -> CommandBus:
+    """A bare bench of passives, and these catalog supplies beside it."""
+    bus = _bus()
+    for ref, part_id in sources:
+        part = catalog_part(part_id)
+        payload = AddPartPayload(
+            ref=ref, footprint_id=part.footprint_id, value=part.value,
+            pin_names=part.pin_names, symbol=part.symbol,
+        )
+        assert bus.dispatch("part.add", payload).ok
+    return bus
+
+
+@pytest.mark.parametrize("part_id", ["battery-9v-clip", "dc-jack-panel", "power-terminal-2"])
+def test_the_minus_of_the_only_supply_is_the_ground(part_id: str) -> None:
+    """A motor on a transistor has no pin called GND, so its ground was N3, a signal."""
+    bus = _powered(("J1", part_id))
+    _wire(bus, _pin("J1", "1"), _pin("R1", "1"))
+    assert _net_of(bus, _pin("J1", "1")).name == "N1"
+    _wire(bus, _pin("R1", "2"), _pin("C1", "2"))
+    _wire(bus, _pin("C1", "2"), _pin("J1", "2"))
+    gnd = _net_of(bus, _pin("J1", "2"))
+    assert (gnd.name, gnd.net_class) == ("GND", "ground")
+    # A chip's own ground pin wired later is on it, not on a second one.
+    _wire(bus, _pin("U1", "1"), _pin("R2", "1"))
+    assert _pin("U1", "1") in _net_of(bus, _pin("J1", "2")).nodes
+
+
+def test_a_minus_that_may_not_be_the_ground_is_left_alone() -> None:
+    # Two cells: the middle of a pair in series is nobody's ground to name.
+    bus = _powered(("BT1", "battery-9v-clip"), ("BT2", "battery-9v-clip"))
+    _wire(bus, _pin("BT1", "2"), _pin("R1", "1"))
+    assert _net_of(bus, _pin("BT1", "2")).name == "N1"
+    # A ground there already: a wire from the supply's - does not reach over and join it.
+    other = _powered(("J1", "dc-jack-panel"))
+    _wire(other, _pin("U1", "1"), _pin("C1", "2"))
+    _wire(other, _pin("J1", "2"), _pin("R1", "1"))
+    assert _net_of(other, _pin("J1", "2")).name == "N1"
+    # A supply shorted is a short to be seen.
+    short = _powered(("J1", "dc-jack-panel"))
+    _wire(short, _pin("J1", "1"), _pin("J1", "2"))
+    assert _net_of(short, _pin("J1", "1")).name == "N1"
 
 
 def test_two_different_supplies_name_nothing() -> None:
