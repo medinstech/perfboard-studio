@@ -6815,6 +6815,7 @@ TURKISH: Mapping[str, str] = {
     "Remove all wiring": "Bütün kablolamayı kaldır",
     "Remove the wiring of {count} nets": "{count} netin kablolamasını kaldır",
     "Remove the wiring of {name}": "{name} netinin kablolamasını kaldır",
+    "Use the current package on {count} parts": "{count} parçada güncel kılıfı kullan",
     "Remove {count} stale conductor": "Eskimiş {count} iletkeni kaldır",
     "Remove {count} stale conductors": "Eskimiş {count} iletkeni kaldır",
     "Replace {removed} conductor with {added}": "{removed} iletkeni {added} iletkenle değiştir",
@@ -7332,8 +7333,8 @@ TURKISH: Mapping[str, str] = {
     "{pins} are under the body, so each wire ends in the free hole beside it, and a short lead offcut underneath joins that hole to its pin.": "{pins} gövdenin altında kaldığı için her tel yanındaki boş delikte biter; altta kısa birer bacak artığı o deliği pinine bağlar.",
     "{pins} is under the body, so its wire ends in the free hole beside it, and a short lead offcut underneath joins that hole to the pin.": "{pins} gövdenin altında kaldığı için tel yanındaki boş delikte biter; altta kısa bir bacak artığı o deliği pine bağlar.",
     "bottom": "alt",
-    "paste": "yapıştırın",
-    "duplicate": "çoğaltın",
+    "paste": "yapıştır",
+    "duplicate": "çoğalt",
     # -- Rearrange's cards (ui/arrangements.py) ------------------------------------------
     # The strip's cards are "seçenek": "kart" is the board.
     "Arrangements": "Yerleşimler",
