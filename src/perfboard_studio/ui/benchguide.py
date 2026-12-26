@@ -2082,7 +2082,7 @@ class BenchView(QWidget):
         super().showEvent(event)
         if self.items and self.pages.currentWidget() is self.card:
             self._redraw.stop()
-            QTimer.singleShot(0, self._draw_picture)
+            QTimer.singleShot(0, self, self._draw_picture)
 
     def hideEvent(self, event: QHideEvent) -> None:
         self._redraw.stop()

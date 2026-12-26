@@ -566,7 +566,7 @@ class CommandPalette(QFrame):
         self._togglers.append(button)
         # Released comes before clicked, and also when the pointer was dragged off and no
         # click follows: forgotten after either, so it never eats a later opening.
-        button.released.connect(lambda: QTimer.singleShot(0, self._forget_closed_from))
+        button.released.connect(lambda: QTimer.singleShot(0, self, self._forget_closed_from))
 
     def _forget_closed_from(self) -> None:
         self._closed_from = None

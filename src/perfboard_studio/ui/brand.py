@@ -93,7 +93,7 @@ class BrandLink(QToolButton):
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
         if not self.loaded:
-            QTimer.singleShot(0, self.load)
+            QTimer.singleShot(0, self, self.load)
 
     def load(self) -> None:
         """Show the picture for the palette in force now, if it is not showing already."""
