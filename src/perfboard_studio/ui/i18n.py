@@ -7868,6 +7868,7 @@ TURKISH: Mapping[str, str] = {
     "{ref} has {volts:.0f} V across it and breaks down; it is rated for {limit:.0f} V": "{ref} üzerinde {volts:.0f} V var ve delinmeye giriyor; sınırı {limit:.0f} V",
     "{ref} has {volts:.0f} V on its gate; most take {limit:.0f} V": "{ref} kapısında {volts:.0f} V var; çoğu {limit:.0f} V'a dayanır",
     "{ref} gets {volts:.1f} V and needs {limit:.1f} V to hold its output": "{ref} girişine {volts:.1f} V geliyor; çıkışını tutması için {limit:.1f} V gerekir",
+    "{ref} makes {limit:.1f} V and has {volts:.1f} V on its output: another supply is joined there": "{ref} {limit:.1f} V verir ama çıkışında {volts:.1f} V var: oraya başka bir besleme bağlı",
     "{ref} is at its current limit, {limit:.0f} mA": "{ref} akım sınırında, {limit:.0f} mA",
     "{ref} is supplied with {volts:.1f} V; it takes {limit:.1f} V at most": "{ref} beslemesi {volts:.1f} V; en çok {limit:.1f} V'a dayanır",
     "{ref} is supplied backwards, {volts:.1f} V the wrong way round": "{ref} ters besleniyor, {volts:.1f} V ters yönde",

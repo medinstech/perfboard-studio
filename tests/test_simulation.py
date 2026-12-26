@@ -1361,3 +1361,37 @@ def test_a_push_button_nobody_named_is_joined_along_its_sides() -> None:
         simulation.advance(simulation.time + 0.2)
         lit.append(simulation.reading("D1").state)  # type: ignore[union-attr]
     assert lit == ["dark", "lit"] and not simulation.skipped
+
+
+def regulated(end: SchematicPart, chip: str = "7805") -> Simulation:
+    parts = [stock("J1", "dc-jack-panel", "9V"), stock("U1", chip), part("R1", "1k", R), end]
+    return run(circuit(parts, V="J1.1 U1.1", G=f"J1.2 U1.2 R1.2 {end.ref}.2", O=f"U1.3 R1.1 {end.ref}.1"))
+
+
+def test_a_power_terminal_on_a_regulators_output_is_where_power_goes_out() -> None:
+    """The Library calls it "Power in", so it was a second 9 V supply on the 5 V rail."""
+    simulation = regulated(stock("J2", "power-terminal-2"))
+    assert [supply.label for supply in simulation.supplies] == ["J1"]
+    assert volts(simulation, "O") == pytest.approx(5.0, abs=0.05)
+    assert not simulation.findings
+
+
+def test_a_power_terminal_behind_the_outputs_fuse_is_still_the_output() -> None:
+    parts = [stock("J1", "dc-jack-panel", "9V"), stock("U1", "7805"), part("R1", "1k", R),
+             stock("F1", "ptc-radial"), stock("J2", "power-terminal-2")]
+    simulation = run(circuit(parts, V="J1.1 U1.1", G="J1.2 U1.2 R1.2 J2.2", O="U1.3 F1.1", P="F1.2 R1.1 J2.1"))
+    assert [supply.label for supply in simulation.supplies] == ["J1"]
+    assert volts(simulation, "P") == pytest.approx(5.0, abs=0.05)
+
+
+def test_a_higher_supply_on_a_regulators_output_is_reported() -> None:
+    assert codes(regulated(stock("BT1", "battery-9v-clip"))) == {"regulator-pushed"}
+    # Whoever writes a voltage on a jack has said that it is a supply.
+    assert codes(regulated(stock("J2", "dc-jack-panel", "12V"))) == {"regulator-pushed"}
+    assert not regulated(stock("BT1", "battery-aa-holder", "5V")).findings
+
+
+def test_the_only_way_in_is_a_supply_even_on_a_regulators_output() -> None:
+    parts = [stock("J1", "dc-jack-panel"), stock("U1", "7805"), part("R1", "1k", R)]
+    simulation = run(circuit(parts, O="J1.1 U1.3", G="J1.2 U1.2 R1.2", V="U1.1 R1.1"))
+    assert codes(simulation) == {"regulator-backwards"}

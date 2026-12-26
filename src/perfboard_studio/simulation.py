@@ -35,6 +35,7 @@ import re
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from functools import partial
 from itertools import pairwise
 from typing import Literal
 
@@ -136,6 +137,7 @@ MESSAGES: dict[str, str] = {
     "gate-overvoltage": "{ref} has {volts:.0f} V on its gate; most take {limit:.0f} V",
     "regulator-dropout": "{ref} gets {volts:.1f} V and needs {limit:.1f} V to hold its output",
     "regulator-backwards": "{ref} has the supply on its output and nothing on its input: check which way round it is",
+    "regulator-pushed": "{ref} makes {limit:.1f} V and has {volts:.1f} V on its output: another supply is joined there",
     "regulator-limit": "{ref} is at its current limit, {limit:.0f} mA",
     "over-voltage": "{ref} is supplied with {volts:.1f} V; it takes {limit:.1f} V at most",
     "supply-reversed": "{ref} is supplied backwards, {volts:.1f} V the wrong way round",
@@ -1021,9 +1023,9 @@ class Simulation:
     ) -> None:
         """Work out where the power comes in.
 
-        A battery or a jack is one. So is a connector with one pin on ground and another on a
-        supply -- unless a regulator here already holds that rail, which makes the connector
-        where power goes OUT. Failing those, a rail a module holds up by itself (an Arduino's
+        A battery is one. So is a jack, and a connector with one pin on ground and another on a
+        supply -- unless a regulator here already holds that rail, which makes it where power
+        goes OUT: "DC IN" is only what the Library calls the terminal. Failing those, a rail a module holds up by itself (an Arduino's
         5V from its USB socket), or, on a circuit with no way in at all, its positive rails.
         """
         held = {node for model in self.models.values() for node in model.drives}
@@ -1045,6 +1047,18 @@ class Simulation:
             ohms = 1.5 if cell else _SUPPLY_OHMS
             self.supplies.append(Supply(key, label, volts, assumed, plus, minus, ohms))
 
+        ways_out: list[Callable[[], None]] = []
+        # A rail is the same rail behind its fuse or its switch.
+        made_here = {node for model in self.models.values() for node in model.drives}
+        look = list(made_here)
+        while look:
+            node = look.pop()
+            for model in self.models.values():
+                ends = model.elements[0].nodes if model.kind in ("fuse", "switch") else ()
+                if node in ends:
+                    fresh = set(ends) - made_here - {0}
+                    made_here |= fresh
+                    look += fresh
         for part, footprint, names in connectors:
             nodes = {number: self._node_of[(part.ref, number)] for number in names}
             nets = {number: self._net_of.get((part.ref, number)) for number in names}
@@ -1055,10 +1069,19 @@ class Simulation:
             if cell and minus_pin is not None:
                 plus_pin = next(n for n in names if n != minus_pin)
                 net = nets[plus_pin]
-                add(part.ref, part.ref, nodes[plus_pin], nodes[minus_pin],
+                source = partial(
+                    add, part.ref, part.ref, nodes[plus_pin], nodes[minus_pin],
                     [part.value, names[plus_pin], net.name if net else ""],
                     footprint.body.archetype in ("flying-leads", "generic-box")
-                    and part.symbol != "jack", net)
+                    and part.symbol != "jack", net,
+                )
+                plug = part.symbol == "jack" or re.search(r"DC|SUPPLY|POWER", part.value.upper())
+                if plug and part.symbol != "battery" and volts_in(part.value) is None and (
+                    nodes[plus_pin] in made_here
+                ):
+                    ways_out.append(source)
+                else:
+                    source()
                 continue
             if 0 not in nodes.values() or not self._grounded:
                 continue
@@ -1075,6 +1098,9 @@ class Simulation:
                     key = part.ref if not many else f"{part.ref}.{number}"
                     add(key, part.ref, node, 0, said, False, net)
 
+        if not self.supplies and ways_out:
+            # The one way in there is, so the regulator is the part that is wrong.
+            ways_out[0]()
         self._seat_chips(held)
         if not self._grounded:
             return

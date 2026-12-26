@@ -3571,6 +3571,7 @@ CHINESE: Mapping[str, str] = {
     "{ref} has {volts:.0f} V across it and breaks down; it is rated for {limit:.0f} V": "{ref} 两端有 {volts:.0f} V 并发生击穿；其额定值为 {limit:.0f} V",
     "{ref} has {volts:.0f} V on its gate; most take {limit:.0f} V": "{ref} 的栅极有 {volts:.0f} V；多数只能承受 {limit:.0f} V",
     "{ref} gets {volts:.1f} V and needs {limit:.1f} V to hold its output": "{ref} 得到 {volts:.1f} V，需要 {limit:.1f} V 才能稳住输出",
+    "{ref} makes {limit:.1f} V and has {volts:.1f} V on its output: another supply is joined there": "{ref} 输出 {limit:.1f} V，但它的输出端有 {volts:.1f} V：那里还接了另一个电源",
     "{ref} is at its current limit, {limit:.0f} mA": "{ref} 已达电流上限 {limit:.0f} mA",
     "{ref} is supplied with {volts:.1f} V; it takes {limit:.1f} V at most": "{ref} 的供电为 {volts:.1f} V；最多承受 {limit:.1f} V",
     "{ref} is supplied backwards, {volts:.1f} V the wrong way round": "{ref} 电源接反，反向电压 {volts:.1f} V",
