@@ -22,7 +22,7 @@ closed without a bump.
 
 ## [0.33.1] - 2026-12-26
 
-A small fix release for what a first try of 0.33.0 turned up: a KiCad schematic read
+A small fix release for what a first try of 0.33.0 turned up: KiCad files read
 wrongly, a push button drawn wrongly on the sheet, finding a part, opening a KiCad netlist from
 Home, and installing from PyPI.
 
