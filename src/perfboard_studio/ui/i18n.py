@@ -2017,6 +2017,7 @@ TURKISH: Mapping[str, str] = {
         "Bu kartta yapılmış {count} adımın işareti kaldırılsın mı?"
     ),
     "Build guide written": "Montaj rehberi yazıldı",
+    "Written to {folder}.": "{folder} klasörüne yazıldı.",
     "Written to {folder}, with one other file.": (
         "Bir başka dosyayla birlikte {folder} klasörüne yazıldı."
     ),

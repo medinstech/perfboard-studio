@@ -568,12 +568,23 @@ def test_two_cursors_measure_between_them(opened) -> None:
     assert scope.cursors == []
 
 
-def test_the_traces_are_saved_as_the_scope_shows_them(opened, tmp_path) -> None:
+@pytest.mark.parametrize(("country", "between", "mark"), [("en_US", ",", "."), ("tr_TR", ";", ",")])
+def test_the_traces_are_saved_as_the_scope_shows_them(
+    opened, tmp_path, monkeypatch, country, between, mark
+) -> None:
+    from PySide6.QtCore import QLocale
+
+    from perfboard_studio.ui import spreadsheet
+
+    monkeypatch.setattr(spreadsheet.QLocale, "system", staticmethod(lambda: QLocale(country)))
     window = opened("ne555-astable.perf")
     run(window, 0.5)
     window.save_traces(tmp_path / "t.csv")
     head, *rows = (tmp_path / "t.csv").read_text(encoding="utf-8-sig").splitlines()
-    assert head == ",".join(["time (s)", *(f"{lane.name} (V)" for lane in window.scope.lanes)])
+    # Every cell a number this computer reads: a small one was "1.2e-05", which is a word there.
+    cells = [cell for row in rows for cell in row.split(between)]
+    assert all(set(cell) <= set("-0123456789" + mark) for cell in cells)
+    assert head == between.join(["time (s)", *(f"{lane.name} (V)" for lane in window.scope.lanes)])
     assert len(rows) == len(window.simulation.trace)
     window.save_traces(tmp_path / "no such folder" / "t.csv")
     assert "t.csv could not be written" in window.note.text()

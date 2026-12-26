@@ -1208,6 +1208,7 @@ CHINESE: Mapping[str, str] = {
     "Every step is done.": "所有步骤都已完成。",
     "Untick all {count} steps done on this board?": "要取消勾选这块电路板上已完成的全部 {count} 个步骤吗？",
     "Build guide written": "搭建指南已写入",
+    "Written to {folder}.": "已写入 {folder}。",
     "Written to {folder}, with one other file.": "已写入 {folder}，另有一个文件。",
     "Written to {folder}, with {count} other files.": "已写入 {folder}，另有 {count} 个文件。",
     "Open the Guide": "打开指南",

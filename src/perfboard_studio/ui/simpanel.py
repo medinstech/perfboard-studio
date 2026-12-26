@@ -105,6 +105,7 @@ from .livesheet import SheetPicture, lines_of
 from .numberbox import NumberBox
 from .simlive import LiveCopper, glow_brush, glow_opacity, paint_mark, paint_scale
 from .sketch import SketchBuild, find_compiler
+from .spreadsheet import write_csv
 from .updater import ElidingLabel
 from .view2d import BoardScene, hole_to_screen, screen_to_hole
 
@@ -1990,8 +1991,7 @@ class SimulationWindow(QDialog):
         assert self.simulation is not None
         said = self.simulation.trace_csv([lane.node for lane in self.scope.lanes])
         try:
-            # With the mark that tells a spreadsheet the names in it are UTF-8.
-            path.write_text(said, encoding="utf-8-sig", newline="")
+            write_csv(path, said)
         except OSError as error:
             self.note.setText(t("{name} could not be written: {why}").format(
                 name=path.name, why=error.strerror or str(error)))
