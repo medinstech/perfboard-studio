@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import dataclasses
 import os
+import re
 import sys
 import time
 from datetime import date
@@ -318,7 +319,9 @@ def _write_pinouts(doc: PerfDocument, lookup: FootprintLookup, out_dir: Path) ->
         svg = pinout_svg(
             card, language=guide_language(language()), art=part_art_svg(card, lookup)
         )
-        name = f"pinout-{component.ref}.svg"
+        # A reference is anything the builder typed, "SW1/2" among them.
+        called = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", component.ref)
+        name = f"pinout-{called}.svg"
         (out_dir / name).write_text(svg, encoding="utf-8", newline="\n")
         written.append(name)
     if written:

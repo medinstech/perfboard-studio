@@ -39,6 +39,7 @@ on the way to paper would hand somebody a picture of a circuit nobody has -- the
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, replace
 from html import escape
 from itertools import pairwise
@@ -64,6 +65,16 @@ from .schematic import (
     rail_glyph_bars,
 )
 from .version import __version__
+
+_NOT_IN_XML = re.compile("[^\\t\\n\\r\\x20-\\ud7ff\\ue000-\\ufffd\\U00010000-\\U0010ffff]")
+
+
+def _xml_text(text: str) -> str:
+    """``text`` without the characters XML has no way to write, escaped or not. A control
+    character pasted into a part's value along with the rest made the whole sheet a file no
+    program opens, and stopped its PDF."""
+    return _NOT_IN_XML.sub("", text)
+
 
 # ---------------------------------------------------------------------------
 # Ink
@@ -225,7 +236,7 @@ def _text(
     return (
         f'<text x="{_n(x)}" y="{_n(y)}" font-size="{_n(size)}" fill="{colour}"'
         f' text-anchor="{anchor}" font-family="{escape(ink.font_family, quote=True)}"{weight}>'
-        f"{escape(content)}</text>"
+        f"{escape(_xml_text(content))}</text>"
     )
 
 
@@ -607,7 +618,7 @@ def _framed_svg(
         '<svg xmlns="http://www.w3.org/2000/svg" version="1.1" '
         f'width="{_n(page_w)}mm" height="{_n(page_h)}mm" '
         f'viewBox="0 0 {_n(page_w)} {_n(page_h)}">',
-        f"<title>{escape(doc_title)}</title>",
+        f"<title>{escape(_xml_text(doc_title))}</title>",
         f"<desc>Perfboard Studio {__version__}</desc>",
         f'<rect x="0" y="0" width="{_n(page_w)}" height="{_n(page_h)}" fill="{ink.background}"/>',
         f'<rect x="{_n(inner_x)}" y="{_n(inner_y)}" width="{_n(inner_w)}" '
@@ -702,7 +713,7 @@ def drawing_to_svg(
         f'width="{_n(sheet_w)}mm" height="{_n(total_h)}mm" '
         f'viewBox="0 {_n(-title_band)} {_n(sheet_w)} {_n(total_h)}">'
     ]
-    out.append(f"<title>{escape(title or 'Schematic')}</title>")
+    out.append(f"<title>{escape(_xml_text(title or 'Schematic'))}</title>")
     out.append(f"<desc>Perfboard Studio {__version__}</desc>")
     out.append(
         f'<rect x="0" y="{_n(-title_band)}" width="{_n(sheet_w)}" '
