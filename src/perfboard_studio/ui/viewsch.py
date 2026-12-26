@@ -1441,22 +1441,26 @@ def _rail_name_places(
     ]
 
 
-#: The least a pin name is made on a crowded top or bottom edge, and the gap kept there.
+#: The least a pin name is made where it is crowded, the gap kept along a top or bottom
+#: edge, and the one between the names two facing pins put inside the body.
 EDGE_NAME_PX = 8
 EDGE_NAME_GAP_PX = 2.0
+FACING_NAME_GAP_PX = 5.0
 
 
 def edge_names(
     drawing: SchematicDrawing, px_per_mm: float, pin_px: int
 ) -> dict[int, tuple[QPointF | None, int]]:
-    """The pin names along a symbol's top or bottom that would run into one another at this
-    zoom: by index into the labels, where each is drawn instead, in sheet millimetres, and
-    how tall. ``None`` for one its neighbour says already.
+    """The pin names inside a symbol that would run into one another at this zoom: by index
+    into the labels, where each is drawn instead, in sheet millimetres, and how tall.
+    ``None`` for one its neighbour says already.
 
     The leads there stand a pin pitch apart and a name is held at a readable size, so where
     a sheet opens an Arduino Nano's supplies read "VIN+5V3V3" and its two grounds "GNDGND".
     Neighbours with one name say it once between them, and the rest go down to
-    ``EDGE_NAME_PX`` if that is what parts them. The exports draw text at its own size,
+    ``EDGE_NAME_PX`` if that is what parts them. Two facing pins' names meet in the middle
+    of the body the same way ("TRIGOUT" on a 555 in a small window), and there every name at
+    the symbol's sides goes down together, so one chip has one size. The exports draw text at its own size,
     which fits, and are not asked.
     """
     at_place = {
@@ -1464,9 +1468,46 @@ def edge_names(
         for index, label in enumerate(drawing.labels)
         if label.kind == "pin" and label.anchor == "centre"
     }
+    at_side: dict[tuple[str, float, str], list[int]] = {}
+    for i, label in enumerate(drawing.labels):
+        if label.kind == "pin" and label.anchor != "centre":
+            at_side.setdefault((label.anchor, round(label.at.y, 3), label.text), []).append(i)
     found: dict[int, tuple[QPointF | None, int]] = {}
     inset = LEAD_MM + 0.5 * GRID_MM
     for symbol in drawing.symbols:
+        sides: list[int] = []
+        rows: dict[float, dict[str, int]] = {}
+        for pin in symbol.pins:
+            if pin.side not in ("left", "right") or not pin.name:
+                continue
+            y = round(symbol.at.y + pin.at.y, 3)
+            end = symbol.at.x + pin.at.x
+            near = min(
+                at_side.get((pin.side, y, pin.name), []),
+                key=lambda i, end=end: abs(drawing.labels[i].at.x - end),  # type: ignore[misc]
+                default=None,
+            )
+            if near is not None:
+                sides.append(near)
+                rows.setdefault(y, {})[pin.side] = near
+        facing = [(row["left"], row["right"]) for row in rows.values() if len(row) == 2]
+
+        def apart(size: int, facing: Sequence[tuple[int, int]] = facing) -> bool:
+            metrics = QFontMetricsF(label_font(size))
+            return all(
+                (drawing.labels[b].at.x - drawing.labels[a].at.x) * px_per_mm
+                >= metrics.horizontalAdvance(drawing.labels[a].text)
+                + metrics.horizontalAdvance(drawing.labels[b].text) + FACING_NAME_GAP_PX
+                for a, b in facing
+            )
+
+        if facing and not apart(pin_px):
+            size = next(
+                (px for px in range(pin_px, EDGE_NAME_PX - 1, -1) if apart(px)),
+                min(pin_px, EDGE_NAME_PX),
+            )
+            found.update({i: (_point(drawing.labels[i].at), size) for i in sides})
+
         for side, inward in (("top", inset), ("bottom", -inset)):
             row: list[tuple[float, int]] = []
             for pin in symbol.pins:

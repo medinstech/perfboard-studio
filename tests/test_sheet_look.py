@@ -398,9 +398,14 @@ def test_the_names_on_a_symbols_edge_do_not_run_into_one_another() -> None:
     if not QFontDatabase.families():
         pytest.skip("no fonts to measure the text with")
     drawing = _nano()
-    names = {i: label.text for i, label in enumerate(drawing.labels) if label.kind == "pin"}
+    # Along the top and the bottom; what faces across the body is the next test's.
+    names = {
+        i: label.text for i, label in enumerate(drawing.labels)
+        if label.kind == "pin" and label.anchor == "centre"
+    }
     scale = 3.4
-    shown = viewsch.edge_names(drawing, scale, viewsch.PIN_PX)
+    crowded = viewsch.edge_names(drawing, scale, viewsch.PIN_PX)
+    shown = {i: where for i, where in crowded.items() if i in names}
     assert sorted(names[i] for i, (at, _size) in shown.items() if at is None) == ["GND"]
     top = sorted(
         (at.x() * scale, names[i], size)
@@ -414,6 +419,26 @@ def test_the_names_on_a_symbols_edge_do_not_run_into_one_another() -> None:
         assert x + metrics.horizontalAdvance(name) / 2 < after - metrics.horizontalAdvance(following) / 2
 
 
+def test_the_names_of_two_facing_pins_do_not_meet_in_the_middle() -> None:
+    """A 555 in a small window read "TRIGOUT" and "RESETDIS": the names were held at a
+    readable size in a body too narrow for both. The chip's side names go down together."""
+    if not QFontDatabase.families():
+        pytest.skip("no fonts to measure the text with")
+    drawing = _drawing("ne555-astable")
+    scale = 3.4
+    shown = viewsch.edge_names(drawing, scale, viewsch.PIN_PX)
+    names = {
+        drawing.labels[i].text: (at.x() * scale, size)
+        for i, (at, size) in shown.items() if at is not None
+    }
+    assert {"TRIG", "OUT", "RESET", "DIS"} <= set(names), names
+    assert len({size for _x, size in names.values()}) == 1
+    for left, right in (("TRIG", "OUT"), ("RESET", "DIS")):
+        metrics = QFontMetricsF(viewsch.label_font(names[left][1]))
+        ends = names[left][0] + metrics.horizontalAdvance(left)
+        assert ends < names[right][0] - metrics.horizontalAdvance(right)
+
+
 def test_names_that_have_room_are_left_as_they_were() -> None:
     assert viewsch.edge_names(_nano(), 9.0, viewsch.PIN_PX) == {}
-    assert viewsch.edge_names(_drawing("ne555-astable"), 3.4, viewsch.PIN_PX) == {}
+    assert viewsch.edge_names(_drawing("ne555-astable"), 12.0, viewsch.PIN_PX) == {}
