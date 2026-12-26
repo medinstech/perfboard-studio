@@ -71,6 +71,8 @@ closed without a bump.
 
 ### Fixed
 
+- **Picking a part on the sheet that is not on the board yet lets go of the part selected on
+  the board.** *L* then locked that other part, behind the sheet.
 - **A power terminal on a regulator's output is taken as where power goes out.** The simulator
   ran it as a second supply, so a 7805's rail read 9 V with no warning. A plain connector on a
   battery's rail is no second supply either.
