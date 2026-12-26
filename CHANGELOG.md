@@ -62,12 +62,15 @@ closed without a bump.
 - **Parts beside the board, such as a battery or a relay module, stand closer together where
   that shows the board larger.** A 3 x 7 cm board with a 9 V battery and a relay module is drawn
   about a quarter larger.
-- **Wiring the minus of a circuit's only battery, jack or power input names that net GND**, so
-  *Arrange* draws it as a ground symbol. On a circuit with no chip it was N3, an ordinary
-  signal.
+- **The two ends of a circuit's only battery, jack or power input are named V+ and GND when
+  they are wired**, so *Arrange* draws them as supply and ground symbols, the battery's wire is
+  red, and on a breadboard they go to the red and blue rails. They were N1 and N3, ordinary
+  signals.
 
 ### Fixed
 
+- **A jumper that runs under a part on a breadboard is told to be pushed in first.** The guide
+  said to solder it.
 - **"5V power", "12V adapter" and "güç kaynağı" find the power inputs in the Library**; they
   found nothing. "screw terminal 2" or "pin header 4" finds that terminal or header first.
 - **On the schematic, the names along a symbol's top and bottom no longer run into one
