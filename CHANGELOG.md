@@ -81,6 +81,12 @@ closed without a bump.
 
 ### Fixed
 
+- **An imported KiCad part whose pins are letters can be wired**, such as an audio jack's R, S
+  and T, a USB-C socket's A5 or a mounting pin MP. The pin did not exist on the guessed part,
+  and the circuit check reported it with nothing to be done. It gets a number here, with its
+  KiCad name written on the part, and keeps it when the file is imported again. A chip with
+  more than 40 pins comes in as a two-row pin header with a pin for each, a stand-in and not
+  its package.
 - **A chip from a KiCad netlist keeps the names of the pins wired to nothing.** They were
   blank; the same chip from the `.kicad_sch` had them.
 - **SPICE part names such as `Q2N3904` and `D1N4148` are recognised** as the catalog's 2N3904
