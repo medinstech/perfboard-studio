@@ -382,3 +382,34 @@ def test_a_wire_nobody_could_follow_is_a_name() -> None:
     named = {label.text for label in drawing.labels if label.kind == "net"}
     unwired = [net.name for net in nets if frozenset(net.nodes) not in wired]
     assert unwired and set(unwired) <= named
+
+
+def test_bus_connectors_stand_beside_each_other() -> None:
+    """Three connectors taller than any chip were stacked down the sheet's edge, and the
+    sheet was twice as tall as it was wide."""
+    from perfboard_studio.commands import (
+        AddPartPayload,
+        ImportNetlistPayload,
+        create_starter_document,
+    )
+    from perfboard_studio.model import Net, NetNode
+
+    doc = create_starter_document(DocumentMeta(name="t", created="", modified=""))
+    bus = CommandBus(
+        doc, create_standard_registry(), CommandContext(next_id=create_document_id_generator(doc))
+    )
+    sizes = {"J1": "hdr-2x31", "J2": "hdr-2x25", "J3": "hdr-2x20"}
+    for ref, footprint in {**sizes, "U1": "dip-20", "U2": "dip-20", "U3": "dip-20"}.items():
+        assert bus.dispatch("part.add", AddPartPayload(ref=ref, footprint_id=footprint)).ok
+    nets = tuple(
+        Net(id=f"n{k}", name=f"S{k}", nodes=tuple(NetNode(ref, str(k)) for ref in (*sizes, "U1")))
+        for k in range(1, 10)
+    )
+    assert bus.dispatch("netlist.import", ImportNetlistPayload(nets=nets)).ok
+    symbols = {
+        symbol.ref: symbol
+        for symbol in build_schematic(arranged(bus.document, REGISTRY), REGISTRY).symbols
+    }
+    tall = sorted((symbols[ref] for ref in sizes), key=lambda symbol: symbol.at.x)
+    for left, right in itertools.pairwise(tall):
+        assert left.at.x + left.width < right.at.x, (left.ref, right.ref)

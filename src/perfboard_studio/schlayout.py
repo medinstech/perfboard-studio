@@ -76,6 +76,10 @@ from .system import every_component
 
 #: A chip the sheet is arranged around: an IC, or a box with this many pins or more.
 HUB_MIN_PINS = 6
+#: And a connector with this many is one as well, not one more of what stands at the edge: a
+#: bus connector is taller than any chip beside it, and three of them down the edge made a
+#: sheet a metre tall.
+HUB_CONNECTOR_PINS = 25
 
 #: Kinds that are drawn upright whatever their pins want: their text and their pin rows
 #: read one way. A chip or a box may still be mirrored.
@@ -242,7 +246,9 @@ class _Layout:
                 self.net_of[(ref, pin.number)] = item
         for part in self.parts.values():
             pins = part.placed.body.pins
-            part.hub = part.kind in ("ic", "box") and len(pins) >= HUB_MIN_PINS
+            part.hub = (part.kind in ("ic", "box") and len(pins) >= HUB_MIN_PINS) or (
+                part.kind == "connector" and len(pins) >= HUB_CONNECTOR_PINS
+            )
         self.hubs = [p for p in self.parts.values() if p.hub]
         self.hubs.sort(key=lambda p: (-len(p.placed.body.pins), _ref_sort_key(p.ref)))
 
