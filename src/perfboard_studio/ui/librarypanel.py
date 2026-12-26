@@ -524,7 +524,9 @@ class LibraryPanelMixin:
         cat_id = item.data(0, _m().ROLE_CATALOG_ID)
         if not isinstance(fp_id, str) and not isinstance(cat_id, str):
             return
+        # Freed when it closes: the window is its parent, so each right-click left one behind.
         menu = QMenu(cast(QWidget, self))
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         key = f"cat:{cat_id}" if isinstance(cat_id, str) and cat_id else f"fp:{fp_id}"
         pinned = key in self._lib_favorites
         fav_act = menu.addAction(
@@ -537,7 +539,7 @@ class LibraryPanelMixin:
                 menu.addSeparator()
                 pinout_act = menu.addAction(t("Show Pinout"))
                 pinout_act.triggered.connect(lambda _c=False, c=card: self.show_pinout(c))
-        menu.exec(self.library_tree.viewport().mapToGlobal(pos))
+        menu.popup(self.library_tree.viewport().mapToGlobal(pos))
 
     def _toggle_lib_favorite(self, key: str) -> None:
         if key in self._lib_favorites:
