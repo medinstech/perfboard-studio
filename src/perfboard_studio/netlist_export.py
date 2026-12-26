@@ -28,7 +28,7 @@ from .model import (
     pin_name_of,
     pin_number_sort_key,
 )
-from .simparts import volts_in
+from .simparts import quantity, volts_in
 from .system import circuit_parts
 from .version import __version__
 
@@ -546,6 +546,7 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
     bjt_models: dict[str, str] = {}
     mos_models: dict[str, str] = {}
     subckts: dict[str, list[str]] = {}
+    node_names = {node.lower() for node in node_map.values()}
 
     for part in parts:
         fp = lookup(part.footprint_id)
@@ -577,6 +578,24 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
                     f"* {part.ref} is a supply whose voltage nobody has said: "
                     f"give it a value such as 9V to have a source here."
                 )
+
+        if part.symbol == "potentiometer" or (
+            fp is not None and fp.body.archetype == "potentiometer"
+        ):
+            # The two halves of its track, met at the wiper: as a stub it left every circuit
+            # with a knob on it open there.
+            taper = re.compile(r"^[ABCW](?=\d)", re.IGNORECASE)
+            ohms = quantity(taper.sub("", part.value.strip()), "ohms")
+            if ohms is not None and ohms > 0 and len(pins) == 3:
+                wiper = _find_pin_by_names(pins, pin_names, frozenset({"W", "WIPER"})) or pins[1]
+                first, last = (_node_for(p) for p in pins if p != wiper)
+                name = _spice_ref(part.ref, "R")
+                turn = f"turn_{_sanitize_spice_node(part.ref)}".replace("-", "_").replace("+", "_")
+                lines.append(f"* {part.ref} is turned halfway: set {turn} between 0.01 and 0.99.")
+                lines.append(f".param {turn}=0.5")
+                lines.append(f"{name}_1 {first} {_node_for(wiper)} {{{ohms:g}*{turn}}}")
+                lines.append(f"{name}_2 {_node_for(wiper)} {last} {{{ohms:g}*(1-{turn})}}")
+                continue
 
         kind = _spice_element_kind(part)
         # Only emit primitive 2-pin/3-pin SPICE cards when the pin count matches; otherwise
@@ -659,6 +678,17 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
         pin_labels = [
             f"{p}={pin_names[p]}" if pin_names.get(p) and pin_names[p] != p else p for p in pins
         ]
+        # One name is one stub with one number of pins. A second part of that value with
+        # other pins stops the whole netlist from loading; so can a button called RESET on a
+        # net called RESET, which ngspice may take for the subcircuit another part names.
+        plain = subckt
+        attempt = 1
+        while (plain.lower() in node_names and subckt == plain) or any(
+            known.lower() == subckt.lower() and (known != subckt or len(ports) != len(pins))
+            for known, ports in subckts.items()
+        ):
+            subckt = f"{plain}_{len(pins)}pin" + (f"_{attempt}" if attempt > 1 else "")
+            attempt += 1
         subckts.setdefault(subckt, pin_labels)
         nodes_str = " ".join(_node_for(p) for p in pins)
         comment = f" ; {' '.join(pin_labels)}" if any("=" in lbl for lbl in pin_labels) else ""

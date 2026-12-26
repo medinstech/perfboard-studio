@@ -336,3 +336,58 @@ def test_a_battery_is_a_source_and_not_a_stub() -> None:
     assert "V_BT2 VLOGIC 0 DC 3" in lines
     assert any(line.startswith("X_BT3 VSPARE 0 AA_holder") for line in lines)
     assert [line for line in lines if "nobody has said" in line and line.startswith("* BT3")]
+
+
+def _circuit_of(parts: list[AddPartPayload], nets: dict[str, tuple[NetNode, ...]]) -> list[str]:
+    doc = create_empty_document(DocumentMeta(name="Parts", created="", modified=""))
+    bus = BoardBus(
+        doc, create_standard_registry(),
+        CommandContext(next_id=create_document_id_generator(doc)),
+    )
+    for part in parts:
+        assert bus.dispatch("part.add", part).ok
+    made = tuple(Net(id=f"n{i}", name=name, nodes=nodes) for i, (name, nodes) in enumerate(nets.items()))
+    assert bus.dispatch("netlist.import", ImportNetlistPayload(nets=made)).ok
+    return export_spice_netlist(bus.system_document, footprint_lookup()).splitlines()
+
+
+def test_a_potentiometer_is_its_two_halves_and_not_a_stub() -> None:
+    """The wiper is the pin that says so, else the middle one; the turn can be set."""
+    lines = _circuit_of(
+        [
+            AddPartPayload(ref="RV1", footprint_id="wire-3", value="B10K", symbol="potentiometer"),
+            AddPartPayload(ref="RV2", footprint_id="wire-3", value="50k", symbol="potentiometer",
+                           pin_names=(("1", "W"), ("2", "A"), ("3", "B"))),
+            AddPartPayload(ref="RV3", footprint_id="wire-3", value="volume", symbol="potentiometer"),
+        ],
+        {name: tuple(NetNode(f"RV{n}", pin) for n in (1, 2, 3))
+         for name, pin in (("ONE", "1"), ("TWO", "2"), ("THREE", "3"))},
+    )
+    assert ".param turn_RV1=0.5" in lines
+    assert "RV1_1 ONE TWO {10000*turn_RV1}" in lines
+    assert "RV1_2 TWO THREE {10000*(1-turn_RV1)}" in lines
+    assert "RV2_1 TWO ONE {50000*turn_RV2}" in lines
+    assert "RV2_2 ONE THREE {50000*(1-turn_RV2)}" in lines
+    # Nothing in its value is a resistance, so none is made up.
+    assert "X_RV3 ONE TWO THREE volume" in lines
+
+
+def test_a_stub_has_one_number_of_pins_and_no_nets_name() -> None:
+    """ngspice loaded nothing of the ATmega example: its RESET button on the RESET net was
+    taken for the chip's own subcircuit. Two parts of one value and unlike pins do the same."""
+    lines = _circuit_of(
+        [
+            AddPartPayload(ref="SW1", footprint_id="wire-2", value="RESET"),
+            AddPartPayload(ref="J1", footprint_id="wire-2", value="POWER"),
+            AddPartPayload(ref="J2", footprint_id="wire-3", value="POWER"),
+            AddPartPayload(ref="J3", footprint_id="wire-3", value="POWER"),
+        ],
+        {"RESET": (NetNode("SW1", "1"), NetNode("J1", "1"))},
+    )
+    assert "X_SW1 RESET NC_SW1_2 RESET_2pin" in lines
+    assert "X_J1 RESET NC_J1_2 POWER" in lines
+    assert "X_J2 NC_J2_1 NC_J2_2 NC_J2_3 POWER_3pin" in lines
+    assert "X_J3 NC_J3_1 NC_J3_2 NC_J3_3 POWER_3pin" in lines
+    assert [line for line in lines if line.startswith("* .subckt ")] == [
+        "* .subckt POWER 1 2", "* .subckt POWER_3pin 1 2 3", "* .subckt RESET_2pin 1 2",
+    ]
