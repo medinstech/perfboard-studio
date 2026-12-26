@@ -51,6 +51,10 @@ closed without a bump.
 
 ### Fixed
 
+- **"push button" in the Library finds the 6 x 6 mm button with its named legs**, not the
+  bare package, which has no pin names and does not run in the simulator.
+- **The Circuit step says to press C before clicking two pins** on the sheet. Under the arrow
+  tool, two clicks only picked the parts.
 - **The sheet draws a push button by the legs that are joined inside it.** The 6 x 6 and
   12 x 12 mm buttons were drawn with pins 1-2 and 3-4 as the joined pairs, and in the part it
   is 1-3 and 2-4: a circuit wired left to right across the symbol was a button always pressed.
