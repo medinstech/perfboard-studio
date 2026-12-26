@@ -416,6 +416,8 @@ TEMPLATES: tuple[str, ...] = (
     "no footprint in the schematic; it was guessed from the reference",
     "pins renumbered to the part's own: {renumbered}",
     "{count} pins renumbered to the part's own numbers, by their names",
+    "pins numbered here, with their names on the part: {numbered}",
+    "{count} pins numbered here, with their names on the part",
     "{miswired} -- the board would be wired for the wrong pinout",
     # -- what an import or a hand-edited board file said on the way in --------------------
     'Component "{ref}" has no footprint; one will be guessed from its reference',
@@ -768,6 +770,13 @@ def _word(field: str, value: str) -> str:
         return re.sub(
             r"(\S+) \((.+?)\) is its pin (\S+?)(?=,|$)",
             lambda m: t("{pin} ({name}) is its pin {to}").format(pin=m[1], name=m[2], to=m[3]),
+            value,
+        )
+    if field == "numbered":
+        # "R is pin 1, S is pin 2" (the same).
+        return re.sub(
+            r"(\S+) is pin (\S+?)(?=,|$)",
+            lambda m: t("{pin} is pin {to}").format(pin=m[1], to=m[2]),
             value,
         )
     if field == "miswired":

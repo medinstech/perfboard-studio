@@ -10,6 +10,7 @@ connects to.
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 import pytest
@@ -17,14 +18,16 @@ import pytest
 from perfboard_studio.commands import create_empty_document
 from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.mcp.session import BoardSession, new_board
-from perfboard_studio.model import DocumentMeta
-from perfboard_studio.parsers.kicad import parse_kicad_netlist
+from perfboard_studio.model import DocumentMeta, SchematicPart
+from perfboard_studio.parsers.kicad import KicadNetlistImport, parse_kicad_netlist
 from perfboard_studio.parsers.kicad_parts import (
+    NetlistPlan,
     catalog_part_for,
     import_notes,
     kicad_footprint_ids,
     pin_renumbering,
     plan_import,
+    plan_refresh,
 )
 
 LOOKUP = footprint_lookup()
@@ -981,3 +984,98 @@ def test_a_pin_wired_to_nothing_keeps_its_name() -> None:
 def test_a_part_by_its_spice_name_is_the_part(value: str, part: str | None) -> None:
     found = catalog_part_for(value)
     assert (found.id if found else None) == part
+
+
+def _lettered(ref: str, pins: str, *, value: str = "x", names: str = "") -> KicadNetlistImport:
+    """One part with these pins, each in a net of its own with a test point."""
+    called = dict(zip(pins.split(), names.split(), strict=False))
+    nets = "".join(
+        f'(net (code "{i}") (name "N{pin}") (node (ref "{ref}") (pin "{pin}")'
+        + (f' (pinfunction "{called[pin]}")' if pin in called else "")
+        + f') (node (ref "TP{i}") (pin "1")))'
+        for i, pin in enumerate(pins.split(), 1)
+    )
+    comp = f'(comp (ref "{ref}") (value "{value}"))'
+    return parse_kicad_netlist(f'(export (version "E") (components {comp}) (nets {nets}))')
+
+
+def _where(plan: NetlistPlan, ref: str) -> dict[str, str]:
+    return {
+        net.name[1:]: node.pin for net in plan.nets for node in net.nodes if node.component_ref == ref
+    }
+
+
+def test_a_jack_whose_pins_are_letters_can_be_wired() -> None:
+    """KiCad calls an audio jack's pins R, S and T. It came in as a header with pins 1, 2 and
+    3, none of them wired, and nothing the user could do on the board made it right."""
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    plan = plan_import(_lettered("J1", "R S T"), document, LOOKUP)
+    assert _where(plan, "J1") == {"R": "1", "S": "2", "T": "3"}
+    assert plan.suggestions["J1"].footprint_id == "hdr-1x3"
+    assert plan.suggestions["J1"].pin_names == (("1", "R"), ("2", "S"), ("3", "T"))
+    assert plan.notes["J1"][-1] == (
+        "pins numbered here, with their names on the part: R is pin 1, S is pin 2, T is pin 3"
+    )
+
+
+def test_a_lettered_pin_takes_none_of_the_numbered_ones() -> None:
+    """A connector's bracket, MP: pin 2 is the connector's own though nothing is wired to it."""
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    plan = plan_import(_lettered("J1", "1 3 MP"), document, LOOKUP)
+    assert plan.suggestions["J1"].footprint_id == "hdr-1x4"
+    where = _where(plan, "J1")
+    assert (where["1"], where["3"]) == ("1", "3") and where["MP"] in ("2", "4")
+
+
+def test_a_socket_says_what_each_lettered_pin_does() -> None:
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    plan = plan_import(
+        _lettered("J1", "A1 A4 A5 A6 A7 B1 B4", names="GND VBUS CC1 D+ D- GND VBUS"), document, LOOKUP
+    )
+    names = dict(plan.suggestions["J1"].pin_names)
+    assert names["1"] == "A1 GND" and names["3"] == "A5 CC1" and names["6"] == "B1 GND"
+    assert plan.notes["J1"][-1] == "7 pins numbered here, with their names on the part"
+
+
+@pytest.mark.parametrize(
+    ("ref", "value", "pins", "where"),
+    [
+        # An LED has an A and a K of its own, and a BC547 its C, B and E.
+        ("LED1", "LED", "A K", {"A": "1", "K": "2"}),
+        ("Q1", "BC547", "B C E", {"C": "1", "B": "2", "E": "3"}),
+        # Nobody here knows which leg of this one is which: left for the circuit check.
+        ("Q1", "MYSTERY", "B C E", {"B": "B", "C": "C", "E": "E"}),
+    ],
+)
+def test_a_lettered_pin_goes_to_the_pin_of_that_name(
+    ref: str, value: str, pins: str, where: dict[str, str]
+) -> None:
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    plan = plan_import(_lettered(ref, pins, value=value), document, LOOKUP)
+    assert _where(plan, ref) == where
+
+
+def test_importing_a_lettered_part_again_moves_none_of_its_pins() -> None:
+    """R was wired to nothing at first, so S and T took pins 1 and 2. They keep them."""
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    first = plan_import(_lettered("J1", "S T 3"), document, LOOKUP)
+    given = first.suggestions["J1"]
+    part = SchematicPart(
+        id="p1", ref="J1", footprint_id=given.footprint_id, value="x", pin_names=given.pin_names
+    )
+    have = dataclasses.replace(document, parts=(part,))
+    again = plan_import(_lettered("J1", "S T 3"), have, LOOKUP)
+    assert _where(again, "J1") == _where(first, "J1")
+    assert plan_refresh(_lettered("J1", "S T 3"), have, LOOKUP) == ()
+    more = _where(plan_import(_lettered("J1", "R S T"), have, LOOKUP), "J1")
+    assert (more["S"], more["T"]) == (_where(first, "J1")["S"], _where(first, "J1")["T"])
+    assert more["R"] not in (more["S"], more["T"])
+
+
+def test_a_chip_of_more_pins_than_any_dip_has_a_pin_for_each() -> None:
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    pins = " ".join(str(n) for n in range(1, 58))
+    plan = plan_import(_lettered("U1", pins), document, LOOKUP)
+    footprint = LOOKUP(plan.suggestions["U1"].footprint_id)
+    assert footprint is not None
+    assert set(pins.split()) <= {pin.number for pin in footprint.pins}

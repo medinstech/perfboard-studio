@@ -6907,6 +6907,12 @@ TURKISH: Mapping[str, str] = {
         "{count} pin, adlarına bakılarak parçanın kendi numaralarına çevrildi",
     "{miswired} -- the board would be wired for the wrong pinout":
         "{miswired}. Kart yanlış pin dizilimine göre kablolanır",
+    "pins numbered here, with their names on the part: {numbered}":
+        "pinlere burada numara verildi, adları parçanın üzerinde: {numbered}",
+    "{count} pins numbered here, with their names on the part":
+        "{count} pine burada numara verildi, adları parçanın üzerinde",
+    "{pin} is pin {to}":
+        "{pin} → {to}. pin",
     "{pin} ({name}) is its pin {to}":
         "{pin} ({name}) → parçanın {to}. pini",
     "pin {pin} is {name} in the schematic but {other_name} on the part":

@@ -2884,6 +2884,12 @@ CHINESE: Mapping[str, str] = {
         "{count} 个引脚已按名称改为元件自身的编号",
     "{miswired} -- the board would be wired for the wrong pinout":
         "{miswired}。电路板会按错误的引脚排列布线",
+    "pins numbered here, with their names on the part: {numbered}":
+        "引脚已在此编号，名称标在元件上：{numbered}",
+    "{count} pins numbered here, with their names on the part":
+        "{count} 个引脚已在此编号，名称标在元件上",
+    "{pin} is pin {to}":
+        "{pin} 是第 {to} 脚",
     "{pin} ({name}) is its pin {to}":
         "{pin} ({name}) 是元件的第 {to} 脚",
     "pin {pin} is {name} in the schematic but {other_name} on the part":

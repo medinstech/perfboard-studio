@@ -691,8 +691,9 @@ def _transistor_symbol(component: ImportedComponent, names: list[str]) -> PartSy
 
 def _pins_needed(pins: set[str]) -> int:
     """How many pins a part has to have for these to be among them: a chip wired by its pins
-    1 and 20 is no DIP-8."""
-    return max(len(pins), max((int(pin) for pin in pins if pin.isdecimal()), default=0))
+    1 and 20 is no DIP-8, and a jack's R, S and T each take one more."""
+    numbers = [int(pin) for pin in pins if pin.isdecimal()]
+    return max(numbers, default=0) + len(pins) - len(numbers)
 
 
 def guess_footprint_id(ref: str, pin_count: int) -> str:
@@ -716,7 +717,8 @@ def guess_footprint_id(ref: str, pin_count: int) -> str:
         for pins in (8, 14, 16, 18, 20, 24, 28, 40):
             if pin_count <= pins:
                 return f"dip-{pins}"
-        return "dip-40"
+        # Nobody makes it as a DIP. A stand-in with too few pins could not be wired at all.
+        return f"hdr-2x{(pin_count + 1) // 2}"
     if letters == "C" and pin_count == 2:
         return "c-disc-p2"
     return _GUESS_BY_PREFIX.get(letters, "r-axial-3")
@@ -796,6 +798,52 @@ def pin_renumbering(
     if staying & set(moved.values()):
         return {}
     return moved
+
+
+#: A guess whose pins mean nothing by themselves. A guessed TO-92's do.
+_STAND_IN = re.compile(r"^(?:hdr|dip)-")
+
+
+def _numbered(
+    component: ImportedComponent,
+    pins: set[str],
+    footprint: Footprint,
+    ours: PinNames,
+    move: dict[str, str],
+    source: SuggestionSource,
+) -> tuple[dict[str, str], PinNames]:
+    """Where the pins go that the schematic calls by no number of the part's, and what to
+    call them there: a jack's R, S and T, a USB socket's A5, a bracket's MP.
+
+    To the pin of that name, where the part has one -- an LED's A and K, and a part that was
+    numbered here before, so importing it again moves nothing. Else, on a stand-in, whose
+    pins mean nothing by themselves, to the first ones free. Whatever is left stays as it was
+    and is reported by the circuit check.
+    """
+    numbers = [pin.number for pin in footprint.pins]
+    missing = sorted(pins - set(numbers) - set(move), key=pin_number_sort_key)
+    if not missing:
+        return {}, ()
+    taken = (pins & set(numbers)) - set(move) | set(move.values())
+    known: dict[str, str] = {}
+    for number, name in ours:
+        known.setdefault(name.split(" ", 1)[0], number)
+    placed: dict[str, str] = {}
+    for pin in missing:
+        at = known.get(pin)
+        if at is not None and at not in taken:
+            placed[pin] = at
+            taken.add(at)
+    called = dict(schematic_pin_names(component))
+    names: list[tuple[str, str]] = []
+    if source == "guess" and _STAND_IN.match(footprint.id):
+        named = {number for number, _name in ours}
+        free = [number for number in numbers if number not in taken and number not in named]
+        for pin, number in zip([p for p in missing if p not in placed], free, strict=False):
+            placed[pin] = number
+            says = called.get(pin)
+            names.append((number, pin if says in (None, pin) else f"{pin} {says}"))
+    return placed, tuple(names)
 
 
 #: What KiCad's own footprints call their pads, where that is not what the pins here are
@@ -925,6 +973,7 @@ def plan_import(
         schematic = schematic_pin_names(component)
         said: list[str] = []
         suggestion: PartSuggestion | None = None
+        source: SuggestionSource
         if ref not in placed and not pins and any(
             _NOT_A_PART.search(name) for name in (component.footprint or "", component.lib_part or "")
         ):
@@ -934,6 +983,8 @@ def plan_import(
         if ref in placed:
             on_board = placed[ref]
             footprint = lookup(on_board.footprint_id)
+            again, _ = _suggest(component, _pins_needed(pins), lookup)
+            source = again.source
             ours = (
                 tuple((p.number, pin_name_of(on_board, p) or "") for p in footprint.pins)
                 if footprint is not None
@@ -941,6 +992,7 @@ def plan_import(
             )
         else:
             suggestion, said = _suggest(component, _pins_needed(pins), lookup)
+            source = suggestion.source
             footprint = lookup(suggestion.footprint_id)
             ours = _part_names(footprint, suggestion.pin_names) if footprint is not None else ()
         ours = tuple((number, name) for number, name in ours if name)
@@ -980,6 +1032,20 @@ def plan_import(
             if wrong:
                 said.append("; ".join(wrong) + _WRONG_PINOUT)
 
+        numbered: dict[str, str] = {}
+        lettered: PinNames = ()
+        if footprint is not None:
+            numbered, lettered = _numbered(component, pins, footprint, ours, move, source)
+        if numbered:
+            moves[ref] = {**move, **numbered}
+        if lettered:
+            by_number = {number: pin for pin, number in numbered.items()}
+            if len(lettered) <= 6:
+                where = ", ".join(f"{by_number[number]} is pin {number}" for number, _n in lettered)
+                said.append(f"pins numbered here, with their names on the part: {where}")
+            else:
+                said.append(f"{len(lettered)} pins numbered here, with their names on the part")
+
         if suggestion is not None and footprint is not None:
             if suggestion.source != "catalog" and len(footprint.pins) >= 3:
                 # A schematic's own names, on a part the catalog does not know: printed on the
@@ -989,7 +1055,9 @@ def plan_import(
                 names = tuple(
                     (move.get(pin, pin), name)
                     for pin, name in schematic
-                    if own.get(move.get(pin, pin)) != name
+                    if move.get(pin, pin) in own
+                    and own[move.get(pin, pin)] != name
+                    and pin not in numbered
                 )
                 called = {**own, **dict(names)}
                 suggestion = replace(
@@ -998,6 +1066,14 @@ def plan_import(
                     symbol=suggestion.symbol
                     or _transistor_symbol(component, [name or "" for name in called.values()]),
                 )
+            if lettered:
+                names = tuple(
+                    sorted(
+                        (*suggestion.pin_names, *lettered),
+                        key=lambda named: pin_number_sort_key(named[0]),
+                    )
+                )
+                suggestion = replace(suggestion, pin_names=names)
             suggestions[ref] = suggestion
         if said:
             notes[ref] = said
@@ -1130,11 +1206,25 @@ def plan_refresh(
             ours = tuple((number, name) for number, name in ours if name)
             nets_here = net_by_ref.get(imp.ref, {})
             move = pin_renumbering(schematic, ours, pins, nets_here)
+            # A pin numbered at the first import keeps the number and the name it got.
+            before = _part_names(footprint, existing.pin_names)
+            numbered, lettered = _numbered(imp, pins, footprint, before, move, suggestion.source)
+            kept = tuple(
+                (number, name) for number, name in before if number in set(numbered.values())
+            )
             own = {pin.number: pin.name for pin in footprint.pins}
             names = tuple(
                 (move.get(pin, pin), name)
                 for pin, name in schematic
-                if own.get(move.get(pin, pin)) != name
+                if move.get(pin, pin) in own
+                and own[move.get(pin, pin)] != name
+                and pin not in numbered
+            )
+            names = tuple(
+                sorted(
+                    (*names, *(named for named in kept if own.get(named[0]) != named[1]), *lettered),
+                    key=lambda named: pin_number_sort_key(named[0]),
+                )
             )
             suggestion = replace(suggestion, pin_names=names)
 

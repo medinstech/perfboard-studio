@@ -666,6 +666,10 @@ def test_an_imported_parts_pin_note_is_translated_pin_by_pin(turkish: None) -> N
         "1 (C) → parçanın 3. pini, 3 (E) → parçanın 1. pini"
     )
     assert "14 pin" in say("14 pins renumbered to the part's own numbers, by their names")
+    assert say("pins numbered here, with their names on the part: R is pin 1, S is pin 2") == (
+        "Pinlere burada numara verildi, adları parçanın üzerinde: R → 1. pin, S → 2. pin"
+    )
+    assert "14 pin" in say("14 pins numbered here, with their names on the part")
 
 
 def test_the_pin_notes_the_import_writes_are_the_ones_translated() -> None:
@@ -675,6 +679,9 @@ def test_the_pin_notes_the_import_writes_are_the_ones_translated() -> None:
         "pins renumbered to the part's own: {what}",
         "{pin} ({name_of[pin]}) is its pin {to}",
         " pins renumbered to the part's own numbers, by their names",
+        "pins numbered here, with their names on the part: {where}",
+        "{by_number[number]} is pin {number}",
+        " pins numbered here, with their names on the part",
         "pin {pin} is {name} in the schematic but {part_says[pin]} on the part",
         '" -- the board would be wired for the wrong pinout"',
     ):
