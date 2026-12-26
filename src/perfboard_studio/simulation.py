@@ -35,6 +35,7 @@ import re
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from decimal import Decimal
 from functools import partial
 from itertools import pairwise
 from typing import Literal
@@ -1690,13 +1691,19 @@ class Simulation:
         return self.nodes[-1]
 
     def trace_csv(self, nodes: Sequence[int]) -> str:
-        """The trace of some nodes as a table: seconds, then a column of volts to a node."""
+        """The trace of some nodes as a table: seconds, then a column of volts to a node.
+
+        Written out in full, never as 1.2e-05: a spreadsheet that reads a decimal comma takes
+        that for a word."""
         names = {node.index: node.name for node in self.nodes}
         out = io.StringIO()
         table = csv.writer(out, lineterminator="\n")
         table.writerow(["time (s)", *(f"{names[n]} (V)" for n in nodes)])
         for at, volts in self.trace:
-            table.writerow([f"{at:.9g}", *(f"{volts[n]:.6g}" for n in nodes)])
+            table.writerow([
+                f"{Decimal(f'{at:.9g}'):f}",
+                *(f"{Decimal(f'{volts[n]:.6g}'):f}" for n in nodes),
+            ])
         return out.getvalue()
 
     def node_named(self, name: str) -> Node | None:

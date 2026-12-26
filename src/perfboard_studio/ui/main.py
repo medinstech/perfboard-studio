@@ -540,6 +540,7 @@ from .snippetsdialog import (
     load_user_snippets,
     store_user_snippets,
 )
+from .spreadsheet import write_csv
 from .systemview import SystemView
 from .toast import ToastCard, ToastHost, ToastKind
 from .tour import Spotlight, Tour
@@ -14665,7 +14666,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             return
         out = _ensure_suffix(chosen, ".csv")
         try:
-            out.write_text(csv_text, encoding="utf-8", newline="\n")
+            write_csv(out, csv_text)
         except OSError as err:
             QMessageBox.critical(
                 self,
@@ -19517,7 +19518,10 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 (chosen.with_name(f"{stem}_bom.csv"), bom_to_csv(guide)),
                 (chosen.with_name(f"{stem}_guide.json"), guide_to_json(guide)),
             ):
-                path.write_text(text, encoding="utf-8")
+                if path.suffix == ".csv":
+                    write_csv(path, text)
+                else:
+                    path.write_text(text, encoding="utf-8")
                 written.append(path)
         except OSError as err:
             QMessageBox.critical(
@@ -19680,7 +19684,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         others = len(written) - 1
         box.setInformativeText(
             (
-                t("Written to {folder}, with one other file.") if others == 1
+                t("Written to {folder}.") if others == 0
+                else t("Written to {folder}, with one other file.") if others == 1
                 else t("Written to {folder}, with {count} other files.")
             ).format(folder=written[0].parent, count=others)
         )

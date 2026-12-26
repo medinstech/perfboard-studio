@@ -2681,10 +2681,13 @@ def test_in_turkish_the_guide_panel_is_in_turkish() -> None:
 def test_a_turkish_window_exports_a_turkish_guide(tmp_path, monkeypatch) -> None:
     """The file a Turkish builder prints is the guide in their language -- the same one
     the panel beside the board lists, not the English it used to be."""
+    from PySide6.QtCore import QLocale
+
     from perfboard_studio.ui import main as main_module
-    from perfboard_studio.ui import view3d
+    from perfboard_studio.ui import spreadsheet, view3d
     from perfboard_studio.ui.i18n import language, set_language
 
+    monkeypatch.setattr(spreadsheet.QLocale, "system", staticmethod(lambda: QLocale("tr_TR")))
     monkeypatch.setattr(view3d, "offscreen_gl_available", lambda: False)
     monkeypatch.setattr("perfboard_studio.ui.main.QMessageBox.warning", lambda *a, **k: None)
     monkeypatch.setattr(main_module.MainWindow, "_offer_to_open", lambda self, written, **kwargs: None)
@@ -2706,7 +2709,8 @@ def test_a_turkish_window_exports_a_turkish_guide(tmp_path, monkeypatch) -> None
         set_language(before)
     page = (tmp_path / "board_guide.html").read_text(encoding="utf-8")
     assert '<html lang="tr">' in page and "Aşama 1" in page
-    assert (tmp_path / "board_cut_list.csv").read_text(encoding="utf-8").startswith("tür,")
+    # ...and the tables are in the form the Turkish computer's spreadsheet reads.
+    assert (tmp_path / "board_cut_list.csv").read_text(encoding="utf-8-sig").startswith("tür;")
 
 
 def _example_document(stem: str) -> PerfDocument:
@@ -13853,7 +13857,7 @@ def test_bom_and_wire_summary_dialog_highlights_filters_straightens_and_exports_
         out_csv = tmp_path / "bom.csv"
         monkeypatch.setattr(window, "_ask_where_to_export", lambda *_a, **_kw: out_csv)
         dlg.btn_export_bom.click()
-        csv_text = out_csv.read_text(encoding="utf-8")
+        csv_text = out_csv.read_text(encoding="utf-8-sig")
         assert "10k" in csv_text and "R1" in csv_text and "R2" in csv_text
     finally:
         if window._bom_dialog is not None:
