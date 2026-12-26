@@ -684,3 +684,28 @@ def test_a_mounting_hole_is_not_a_part_to_connect() -> None:
     # A hole whose pad is wired stays: there is a wire to solder to it.
     assert sorted(plan.suggestions) == ["H2", "R1", "TP1"]
     assert all("mounting hole" in plan.notes[ref][0] for ref in ("H1", "P5", "FID1"))
+
+
+@pytest.mark.parametrize(
+    ("ref", "pins", "footprint"),
+    [
+        ("U1", ("1", "20"), "dip-20"),  # two of its pins are wired, and it was a DIP-8
+        ("U2", ("1", "2", "3"), "dip-8"),
+        ("J1", ("1", "2", "3", "4", "5", "6"), "hdr-1x6"),  # was a DIP-8 too
+        ("P3", ("11", "12", "40"), "hdr-2x20"),
+        ("R1", ("1", "2"), "r-axial-3"),
+    ],
+)
+def test_a_guessed_part_has_every_pin_the_netlist_names(
+    ref: str, pins: tuple[str, ...], footprint: str
+) -> None:
+    nets = "".join(
+        f'(net (code "{i}") (name "N{i}") (node (ref "{ref}") (pin "{pin}")) (node (ref "TP{i}") (pin "1")))'
+        for i, pin in enumerate(pins, 1)
+    )
+    source = f'(export (version "E") (components (comp (ref "{ref}") (value "x"))) (nets {nets}))'
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    guessed = plan_import(parse_kicad_netlist(source), document, LOOKUP).suggestions[ref]
+    assert guessed.footprint_id == footprint
+    built = LOOKUP(footprint)
+    assert built is not None and set(pins) <= {pin.number for pin in built.pins}

@@ -549,6 +549,12 @@ _GUESS_BY_PREFIX = {
 }
 
 
+def _pins_needed(pins: set[str]) -> int:
+    """How many pins a part has to have for these to be among them: a chip wired by its pins
+    1 and 20 is no DIP-8."""
+    return max(len(pins), max((int(pin) for pin in pins if pin.isdecimal()), default=0))
+
+
 def guess_footprint_id(ref: str, pin_count: int) -> str:
     """A first guess at a footprint from a schematic reference and how many pins it uses.
 
@@ -562,14 +568,15 @@ def guess_footprint_id(ref: str, pin_count: int) -> str:
     if letters == "K":
         # Five pins, and not an IC: the pin count alone made every relay a DIP-8.
         return _GUESS_BY_PREFIX["K"]
+    if letters in ("J", "P", "CN"):
+        # Past a stick's worth a connector has two rows.
+        return f"hdr-1x{max(pin_count, 1)}" if pin_count <= 16 else f"hdr-2x{(pin_count + 1) // 2}"
     if letters in ("U", "IC") or pin_count > 4:
         # An IC, sized to what the netlist actually uses, rounded up to a real DIP.
         for pins in (8, 14, 16, 18, 20, 24, 28, 40):
             if pin_count <= pins:
                 return f"dip-{pins}"
         return "dip-40"
-    if letters in ("J", "P", "CN"):
-        return f"hdr-1x{max(pin_count, 1)}"
     if letters == "C" and pin_count == 2:
         return "c-disc-p2"
     return _GUESS_BY_PREFIX.get(letters, "r-axial-3")
@@ -782,7 +789,7 @@ def plan_import(
                 else ()
             )
         else:
-            suggestion, said = _suggest(component, len(pins), lookup)
+            suggestion, said = _suggest(component, _pins_needed(pins), lookup)
             footprint = lookup(suggestion.footprint_id)
             ours = _part_names(footprint, suggestion.pin_names) if footprint is not None else ()
         ours = tuple((number, name) for number, name in ours if name)
@@ -856,7 +863,7 @@ def plan_import(
         if ref not in placed and ref not in suggestions and not any(
             c.ref == ref for c in imported.components
         ):
-            suggestions[ref] = PartSuggestion(ref, guess_footprint_id(ref, len(pins)), "", "guess")
+            suggestions[ref] = PartSuggestion(ref, guess_footprint_id(ref, _pins_needed(pins)), "", "guess")
     return NetlistPlan(
         nets=nets,
         suggestions=suggestions,
@@ -904,7 +911,7 @@ def plan_refresh(
         if existing is None:
             continue
         pins = pins_by_ref.get(imp.ref, set())
-        suggestion, _said = _suggest(imp, len(pins), lookup)
+        suggestion, _said = _suggest(imp, _pins_needed(pins), lookup)
 
         new_value: str | None = (
             suggestion.value if suggestion.value != existing.value else None
