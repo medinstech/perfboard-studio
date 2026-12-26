@@ -2806,6 +2806,7 @@ CHINESE: Mapping[str, str] = {
     "Remove all wiring": "移除所有布线",
     "Remove the wiring of {count} nets": "移除 {count} 个网络的布线",
     "Remove the wiring of {name}": "移除 {name} 的布线",
+    "Use the current package on {count} parts": "为 {count} 个元件使用当前封装",
     "Remove {count} stale conductor": "移除 {count} 条过期导体",
     "Remove {count} stale conductors": "移除 {count} 条过期导体",
     "Replace {removed} conductor with {added}": "把 {removed} 条导体替换为 {added} 条",

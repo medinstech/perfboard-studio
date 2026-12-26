@@ -267,6 +267,7 @@ TEMPLATES: tuple[str, ...] = (
     "Remove all wiring",
     "Remove the wiring of {count} nets",
     "Remove the wiring of {name}",
+    "Use the current package on {count} parts",
     "Remove {count} stale conductor",
     "Remove {count} stale conductors",
     "Replace {removed} conductor with {added}",

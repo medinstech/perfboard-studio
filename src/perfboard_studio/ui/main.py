@@ -198,6 +198,7 @@ from perfboard_studio.commands import (
     DeleteLooseWiresPayload,
     DeleteNetPayload,
     DeletePartPayload,
+    DeletePartsPayload,
     DeleteSheetNotesPayload,
     DeleteSheetPortsPayload,
     DeleteSheetWiresPayload,
@@ -6134,7 +6135,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             self.act_board_align[board_mode] = align_act
         self.act_delete = edit_menu.addAction(t("&Delete"))
         self.act_delete.setShortcut(QKeySequence.StandardKey.Delete)
-        self.act_delete.triggered.connect(self.on_delete_selection)
+        self.act_delete.triggered.connect(self.on_delete)
         edit_menu.addSeparator()
         # F2 as well as the double-click, because renaming is what F2 means in every file
         # manager and half the editors -- and because a part small enough to be fiddly to
@@ -9658,8 +9659,23 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                     self.statusBar().showMessage(refused(result), 8000)
             self.schematic_view.set_selection([], [])
             return
-        for ref in self._sheet_selection():
-            self._remove_symbol(ref)
+        refs = self._sheet_selection()
+        design = [part for part in self.bus.system_document.parts if part.ref in set(refs)]
+        # One gesture is one undo step, as it is on the board.
+        together = {part.ref for part in design} if len(design) > 1 else set()
+        for ref in refs:
+            if ref not in together:
+                self._remove_symbol(ref)
+        if together:
+            result = self.bus.dispatch(
+                "part.deleteMany", DeletePartsPayload(ids=tuple(part.id for part in design))
+            )
+            if not result.ok:
+                self.statusBar().showMessage(refused(result), 8000)
+                return
+            self._schematic_ref = None
+            self._sync_schematic_highlight()
+            self.statusBar().showMessage(did(result.description), 6000)
 
     def on_schematic_auto_layout(self) -> None:
         """Arrange the sheet -- or a multi-symbol selection on it -- into an editable
@@ -15831,7 +15847,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         return block_to_json(self.bus.document, components, conductors)
 
     def on_copy(self) -> None:
-        if self.schematic_view.hasFocus():
+        if self._sheet_has_the_key():
             self.on_sheet_copy()
             return
         text = self._copied_block()
@@ -15868,7 +15884,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.statusBar().showMessage(message, 8000)
 
     def on_paste(self) -> None:
-        if self.schematic_view.hasFocus():
+        if self._sheet_has_the_key():
             self.on_sheet_paste()
             return
         self._paste_text(QApplication.clipboard().text(), "Paste")
@@ -15879,7 +15895,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         Duplicating a part is a board operation; it has no business throwing away what
         somebody had copied in another application to use in a minute.
         """
-        if self.schematic_view.hasFocus():
+        if self._sheet_has_the_key():
             self.on_sheet_duplicate()
             return
         text = self._copied_block()
@@ -16504,6 +16520,15 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 tail = t("it runs along {other} from {hole}.").format(other=other, hole=hole)
         self.statusBar().showMessage(_sentence(f"{head}: {tail}"), 12000)
 
+    def on_delete(self) -> None:
+        """Delete from the menu, or its key from any panel. The sheet takes the key itself when
+        it has the keyboard; with only the sheet in sight, this is about what is selected there
+        and never about the board behind it."""
+        if self._sheet_has_the_key():
+            self.on_sheet_delete()
+        else:
+            self.on_delete_selection()
+
     def on_delete_selection(self) -> None:
         """Delete whatever is selected -- parts, conductors, or both.
 
@@ -16538,7 +16563,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             # so. Parts keep theirs.
             wanted = set(conductor_ids)
             going = [c for c in self.bus.document.conductors if c.id in wanted]
-            label = f"Delete {len(conductor_ids)} conductor(s)"
+            label = f"Delete {count_noun(len(conductor_ids), 'conductor')}"
             result = self.bus.dispatch(
                 "conductor.deleteMany",
                 DeleteConductorsPayload(ids=conductor_ids, label=label),
@@ -16628,7 +16653,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         """Select everything on whichever canvas has the keyboard: the sheet when it does,
         the board otherwise. A text field keeps Ctrl+A for its own text -- Qt gives the
         focused line edit the shortcut first."""
-        if self.schematic_view.hasFocus():
+        if self._sheet_has_the_key():
             self.schematic_view.select_all()
             return
         self.scene.select_all()
@@ -16814,13 +16839,13 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         The schematic panel had a Fit button and no key, so Ctrl+0 over a sheet that had
         been zoomed into one pin fitted the BOARD behind it.
         """
-        if hasattr(self, "schematic_view") and self.schematic_view.hasFocus():
+        if self._sheet_has_the_key():
             self.schematic_view.fit(animate=True)
         else:
             self.view.fit_board(animate=True)
 
     def on_zoom(self, factor: float) -> None:
-        if hasattr(self, "schematic_view") and self.schematic_view.hasFocus():
+        if self._sheet_has_the_key():
             self.schematic_view.zoom_by(factor)
         else:
             self.view.zoom_by(factor)
@@ -17629,6 +17654,22 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
     # -- the two-click connect tool -------------------------------------------
 
+    def _sheet_has_the_key(self) -> bool:
+        """Whether a key the two canvases share is the sheet's: it has the keyboard, or the
+        keyboard is on neither -- in the Library after a part is added, say -- and the sheet is
+        the one in sight. Asked of the keyboard alone, Ctrl+A or a paste there went to the board
+        behind the sheet."""
+        # The window's focus widget, so the board's viewport counts as the board. A canvas
+        # behind another tab cannot take the keyboard at all: setFocus() on it leaves the
+        # keyboard elsewhere, which is the case the canvas in sight answers.
+        if not hasattr(self, "schematic_view"):
+            return False
+        focus = self.focusWidget()
+        on_board = focus is not None and (focus is self.view or self.view.isAncestorOf(focus))
+        return self.schematic_view.hasFocus() or (
+            not on_board and self.schematic_is_showing() and not self.board_is_showing()
+        )
+
     def on_connect_tool(self, checked: bool) -> None:
         """Connect, on whichever canvas has the keyboard: the sheet's when it does, the
         board's otherwise -- one key, C, for the one gesture the two canvases share, as
@@ -17638,20 +17679,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         With the keyboard on neither canvas, the one in sight: a new design opens on the
         sheet, and C pressed with the keyboard in the parts list or on a panel's tab armed
         the board's tool behind it."""
-        # The window's focus widget, so the board's viewport counts as the board. A canvas
-        # behind another tab cannot take the keyboard at all: setFocus() on it leaves the
-        # keyboard elsewhere, which is the case the canvas in sight answers.
-        focus = self.focusWidget()
-        on_board = focus is not None and (focus is self.view or self.view.isAncestorOf(focus))
-        sheet_in_sight = hasattr(self, "schematic_view") and (
-            self.schematic_view.hasFocus()
-            or (
-                not on_board
-                and self.schematic_is_showing()
-                and not self.board_is_showing()
-            )
-        )
-        if sheet_in_sight:
+        if self._sheet_has_the_key():
             # The board's tool is left as it was; the toggle the key made goes back.
             self.act_connect.setChecked(self.scene.connect_armed)
             self.on_sheet_tool("select" if self.schematic_view.tool == "wire" else "wire")
