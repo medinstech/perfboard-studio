@@ -805,6 +805,8 @@ def test_what_an_import_says_is_one_line_a_thing_and_the_worst_comes_first() -> 
         ("BT1", "x", "Battery", ("wire-2", "battery", "Battery", (("1", "+"), ("2", "-")))),
         ("V4", "VDC", "x", ("wire-2", "battery", "x", (("1", "+"), ("2", "-")))),
         ("V5", "VDC", "dc=3.3", ("wire-2", "battery", "3.3V", (("1", "+"), ("2", "-")))),
+        ("V6", "VDC", "ac=1", ("wire-2", None, "ac=1", ())),  # a signal, not 9 V
+        ("V7", "VSIN", "5", ("wire-2", None, "5", ())),
         ("B1", "Battery_Cell", "3xAA", ("wire-2", "battery", "3xAA", (("1", "+"), ("2", "-")))),
         ("J1", "Barrel_Jack", "9V", ("wire-2", "jack", "9V", (("1", "+"), ("2", "-")))),
     ],

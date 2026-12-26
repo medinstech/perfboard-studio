@@ -596,7 +596,12 @@ def _guessed_by_shape(kicad_footprint: str | None, pin_count: int) -> str | None
 #: An axial inductor's body, for one nobody gave a package.
 _INDUCTOR_BODY = "axial-4h-7.11x2.79"
 _BARREL_JACK = re.compile(r"^(?:Barrel_Jack|Jack-DC)", re.IGNORECASE)
-_PLAIN_VOLTS = re.compile(r"^(?:dc\s*=\s*)?(?P<sign>[-+]?)(?P<volts>\d+(?:[.,]\d+)?)\s*(?:V(?:DC)?)?$", re.IGNORECASE)
+_PLAIN_VOLTS = re.compile(r"^(?P<sign>[-+]?)(?P<volts>\d+(?:[.,]\d+)?)\s*(?:V(?:DC)?)?$", re.IGNORECASE)
+
+
+#: A SPICE source's parameters: "dc=5", "dc=5 ac=1". "ac=1" alone is a signal, not a supply.
+_DC_PARAMETER = re.compile(r"\bdc\s*=\s*(?P<sign>[-+]?)(?P<volts>\d+(?:\.\d+)?)(?=\s|$)", re.IGNORECASE)
+_SIGNAL_SOURCE = re.compile(r"V(?:SIN|PULSE|PWL|EXP|SFFM|AM|TRNOISE|TRRANDOM)", re.IGNORECASE)
 
 
 def _guessed_two_lead(component: ImportedComponent) -> PartSuggestion | None:
@@ -606,8 +611,9 @@ def _guessed_two_lead(component: ImportedComponent) -> PartSuggestion | None:
     ref, value = component.ref, component.value
     if re.fullmatch(r"L\d+", ref):
         return PartSuggestion(ref, _INDUCTOR_BODY, value, "guess", symbol="inductor")
-    volts = _PLAIN_VOLTS.match(value.strip())
     lib_part = component.lib_part or ""
+    is_dc = re.match(r"VDC", lib_part) is not None
+    volts = _PLAIN_VOLTS.match(value.strip()) or (_DC_PARAMETER.search(value) if is_dc else None)
     if _BARREL_JACK.match(lib_part):
         # KiCad's pin 1 is the centre contact. No jack fits a 0.1 inch grid: it is wired.
         return PartSuggestion(
@@ -615,8 +621,9 @@ def _guessed_two_lead(component: ImportedComponent) -> PartSuggestion | None:
         )
     if (
         re.fullmatch(r"BT\d+", ref)
-        or re.match(r"Battery|VDC", lib_part)
-        or (re.fullmatch(r"V\d+", ref) and volts is not None)
+        or lib_part.startswith("Battery")
+        or (is_dc and (volts is not None or "=" not in value))
+        or (re.fullmatch(r"V\d+", ref) and volts is not None and not _SIGNAL_SOURCE.match(lib_part))
     ):
         plus, minus = ("-", "+") if volts is not None and volts["sign"] == "-" else ("+", "-")
         return PartSuggestion(
