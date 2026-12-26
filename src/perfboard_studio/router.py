@@ -769,14 +769,13 @@ def _candidates(
     ceiling = math.inf
     if (
         best_only
-        and not two_faces
         and options.prefer is None
         and _net_preferred_side(doc, request.net_id) is None
     ):
         ceiling = min((c.cost for c in candidates), default=math.inf) + _COST_SLACK
     traces: list[RouteCandidate] = []
     trace = (
-        _two_face_trace_candidate(ctx, from_, to, buildup)
+        _two_face_trace_candidate(ctx, from_, to, buildup, ceiling)
         if two_faces
         else _solder_trace_candidate(ctx, from_, to, buildup, ceiling)
     )
@@ -2138,7 +2137,7 @@ def _endpoint_face_cost(ctx: _RouteContext, hole: HoleCoord, face: BoardSide) ->
 
 
 def _find_two_face_trace_path(
-    ctx: _RouteContext, from_: HoleCoord, to: HoleCoord
+    ctx: _RouteContext, from_: HoleCoord, to: HoleCoord, within: float = math.inf
 ) -> list[tuple[HoleCoord, int]] | None:
     """A* over (hole, face, heading): ``_find_turning_trace_path``'s moves on each face, and a
     move to the other face in the same hole where :func:`_face_change_cost` allows one.
@@ -2147,7 +2146,8 @@ def _find_two_face_trace_path(
     side, so the single-face searches keep reproducing the goldens byte for byte. The heap
     is on (f, push order), so it is deterministic. Given twice the turning search's node
     ceiling, a state per face; a search that cannot finish returns None, and the caller
-    falls back to the solder side alone.
+    falls back to the solder side alone. One that stops because nothing it could find costs
+    ``within`` or less returns an empty path: there is nothing to fall back for.
     """
     costs = ctx.opts.costs
     preferred = ctx.preferred_side
@@ -2172,7 +2172,9 @@ def _find_two_face_trace_path(
     ceiling = ctx.opts.max_expanded_nodes * 8
 
     while heap:
-        _f, _order, state = heapq.heappop(heap)
+        f, _order, state = heapq.heappop(heap)
+        if f > within:
+            return []
         col, row, face, heading_col, heading_row = state
         if (col, row) == goal:
             path: list[tuple[HoleCoord, int]] = []
@@ -2227,18 +2229,25 @@ def _find_two_face_trace_path(
 
 
 def _two_face_trace_candidate(
-    ctx: _RouteContext, from_: HoleCoord, to: HoleCoord, buildup: SolderBuildup
+    ctx: _RouteContext,
+    from_: HoleCoord,
+    to: HoleCoord,
+    buildup: SolderBuildup,
+    ceiling: float = math.inf,
 ) -> RouteCandidate | None:
     """A solder trace that may run on either face and change face on the way: one
     conductor per face run, as a hopped trace is several.
 
     Priced on the bill the search used -- the steps, their face, the risk, the bends, the
     face changes -- with each run's spine added after, as :func:`_solder_trace_candidate`
-    adds its one. A search that cannot finish falls back to the solder side alone.
+    adds its one. A search that cannot finish falls back to the solder side alone. One that
+    costs more than ``ceiling`` may be None.
     """
-    found = _find_two_face_trace_path(ctx, from_, to)
+    found = _find_two_face_trace_path(ctx, from_, to, ceiling)
     if found is None:
-        return _solder_trace_candidate(ctx, from_, to, buildup)
+        return _solder_trace_candidate(ctx, from_, to, buildup, ceiling)
+    if not found:
+        return None
 
     costs = ctx.opts.costs
     preferred = ctx.preferred_side
