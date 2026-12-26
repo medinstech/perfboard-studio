@@ -2877,6 +2877,8 @@ CHINESE: Mapping[str, str] = {
         "网络 {name} 与另一个网络编号相同；已导入为 {new}",
     'Symbol "{ref}" references missing lib_symbol "{lib}"':
         "符号 {ref} 所用的库符号 {lib} 不在文件中",
+    'Component "{ref}" is marked "exclude from board" in KiCad and was left out':
+        "元件 {ref} 在 KiCad 中标记为不放到电路板上；未导入",
     'Skipped a symbol "{lib}" with no Reference property':
         "跳过了一个没有位号的符号：{lib}",
     'Sub-sheet "{sheet}" has no Sheetfile property; skipped':

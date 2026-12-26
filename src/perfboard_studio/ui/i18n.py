@@ -6892,6 +6892,8 @@ TURKISH: Mapping[str, str] = {
         "{name} neti başka bir netle aynı numarayı taşıyor; {new} olarak alındı",
     'Symbol "{ref}" references missing lib_symbol "{lib}"':
         "{ref} sembolünün çizimi ({lib}) dosyada yok",
+    'Component "{ref}" is marked "exclude from board" in KiCad and was left out':
+        "{ref} parçası KiCad'de karta konmayacak diye işaretli; alınmadı",
     'Skipped a symbol "{lib}" with no Reference property':
         "Adı olmayan bir sembol atlandı: {lib}",
     'Sub-sheet "{sheet}" has no Sheetfile property; skipped':

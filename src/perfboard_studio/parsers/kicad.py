@@ -132,6 +132,18 @@ def _field_value(lst: list[SExpr] | None, tag: str) -> str | None:
 _UNCONNECTED_NET_NAME = re.compile(r"^unconnected-", re.IGNORECASE)
 
 
+_ESCAPED = {
+    "slash": "/", "backslash": "\\", "lt": "<", "gt": ">", "colon": ":", "bar": "|",
+    "dblquote": '"', "quote": "'", "space": " ", "brace": "{", "comma": ",",
+}
+_ESCAPED_RE = re.compile(r"\{(" + "|".join(_ESCAPED) + r")\}")
+
+
+def unescaped(name: str) -> str:
+    """A name as it was typed: KiCad keeps the slash of ``VPP/MCLR`` as ``{slash}``."""
+    return _ESCAPED_RE.sub(lambda m: _ESCAPED[m[1]], name)
+
+
 def _pluralize(count: int, noun: str) -> str:
     return f'{count} {noun}{"" if count == 1 else "s"}'
 
@@ -200,7 +212,7 @@ def _parse_nets(
 
     for net_form in _find_children(nets_list, "net"):
         code = _field_value(net_form, "code")
-        name = _field_value(net_form, "name") or ""
+        name = unescaped(_field_value(net_form, "name") or "")
 
         if _UNCONNECTED_NET_NAME.match(name):
             unconnected_count += 1

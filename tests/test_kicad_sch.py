@@ -232,3 +232,149 @@ def test_bus_and_bus_entry_merge_matching_member_signals() -> None:
     d0 = next(n for n in imp.nets if n.name == "D0")
     assert {(n.component_ref, n.pin) for n in d0.nodes} == {("R1", "2"), ("R2", "2")}
     assert all(n.name != "D[0..7]" for n in imp.nets)
+
+
+# What follows was found by reading KiCad's own demo projects both ways, the schematic with
+# this parser and the netlist KiCad made of it (``tools/compare_kicad.py``).
+
+_LIB = """
+  (lib_symbols
+    (symbol "Device:R" (symbol "R_1_1"
+      (pin passive line (at 0 2.54 270) (name "~") (number "1"))
+      (pin passive line (at 0 -2.54 90) (name "~") (number "2"))))
+    (symbol "Device:D" (symbol "D_1_1"
+      (pin passive line (at -2.54 0 0) (name "K") (number "1"))
+      (pin passive line (at 2.54 0 180) (name "A") (number "2"))))
+    (symbol "D_1" (symbol "D_1_1_1"
+      (pin passive line (at -5.08 0 0) (name "K") (number "1"))
+      (pin passive line (at 5.08 0 180) (name "A") (number "2"))))
+    (symbol "Logic:HC00" (symbol "HC00_1_1"
+      (pin input line (at -5.08 0 0) (name "IN") (number "1"))
+      (pin power_in line (at 0 5.08 270) (hide yes) (name "VCC") (number "14"))
+      (pin power_in line (at 0 -5.08 90) hide (name "GND") (number "7"))))
+    (symbol "power:VCC" (power) (symbol "VCC_1_1"
+      (pin power_in line (at 0 0 90) (hide yes) (name "VCC") (number "1"))))
+    (symbol "mine:PWR_FLAG" (power) (symbol "PWR_FLAG_0_0"
+      (pin power_out line (at 0 0 90) (name "pwr") (number "1")))))
+"""
+
+
+def _part(ref: str, lib: str, at: str, extra: str = "", value: str = "x") -> str:
+    return (
+        f'(symbol (lib_id "{lib}") (at {at}) {extra} (property "Reference" "{ref}")'
+        f' (property "Value" "{value}") (property "Footprint" "a:b"))'
+    )
+
+
+def _joined(body: str, sheets: dict[str, str] | None = None) -> dict[str, set[str]]:
+    """Each net's pins as "R1.1", by name. ``sheets`` are the sub-sheets' bodies, by file."""
+    def sheet(text: str, uuid: str) -> str:
+        return f'(kicad_sch (version 20231120) (uuid "{uuid}") {_LIB} {text})'
+
+    made = {name: sheet(text, name) for name, text in (sheets or {}).items()}
+    imp = parse_kicad_schematic(sheet(body, "top"), sheet_loader=made.get)
+    return {net.name: {f"{n.component_ref}.{n.pin}" for n in net.nodes} for net in imp.nets}
+
+
+def test_a_symbol_is_turned_before_it_is_mirrored() -> None:
+    """The other way round read a diode lying down, and mirrored, backwards."""
+    nets = _joined(
+        _part("D1", "Device:D", "50 50 90", "(mirror x)")
+        + _part("D2", "Device:D", "80 50 90")
+        + '(label "TOP1" (at 50 47.46 0)) (label "LOW1" (at 50 52.54 0))'
+        + '(label "TOP2" (at 80 47.46 0)) (label "LOW2" (at 80 52.54 0))'
+    )
+    assert nets == {"TOP1": {"D1.1"}, "LOW1": {"D1.2"}, "TOP2": {"D2.2"}, "LOW2": {"D2.1"}}
+
+
+def test_a_power_flag_names_no_net() -> None:
+    """Two flags called #U01 and #U02, on the supply and on ground, were a short."""
+    nets = _joined(
+        _part("R1", "Device:R", "50 50 0")
+        + _part("#U01", "mine:PWR_FLAG", "50 47.46 0", value="PWR_FLAG")
+        + _part("#U02", "mine:PWR_FLAG", "50 52.54 0", value="PWR_FLAG")
+        + '(label "+9V" (at 50 47.46 0)) (label "GND" (at 50 52.54 0))'
+    )
+    assert nets == {"+9V": {"R1.1"}, "GND": {"R1.2"}}
+
+
+def test_a_symbol_changed_on_its_sheet_is_read_as_it_was_changed() -> None:
+    nets = _joined(
+        _part("D1", "Device:D", "50 50 0", '(lib_name "D_1")')
+        + '(label "K" (at 44.92 50 0)) (label "A" (at 55.08 50 0))'
+    )
+    assert nets == {"K": {"D1.1"}, "A": {"D1.2"}}
+
+
+def test_hidden_supply_pins_are_on_the_net_their_name_says() -> None:
+    nets = _joined(
+        _part("U1", "Logic:HC00", "50 50 0") + _part("U2", "Logic:HC00", "90 50 0")
+        + _part("R1", "Device:R", "20 50 0") + _part("#PWR1", "power:VCC", "20 47.46 0", value="VCC")
+    )
+    assert nets == {"VCC": {"U1.14", "U2.14", "R1.1"}, "GND": {"U1.7", "U2.7"}}
+
+
+def test_a_name_is_read_as_it_was_typed() -> None:
+    """A slash is kept as {slash} in some places and not in others, which made two nets of
+    one; and V_{IN} is a subscript, not a bus."""
+    nets = _joined(
+        _part("R1", "Device:R", "50 50 0") + _part("R2", "Device:R", "80 50 0")
+        + '(label "VPP{slash}MCLR" (at 50 47.46 0)) (label "VPP/MCLR" (at 80 47.46 0))'
+        + '(label "V_{IN}" (at 50 52.54 0)) (label "V_{IN}" (at 80 52.54 0))'
+    )
+    assert nets == {"VPP/MCLR": {"R1.1", "R2.1"}, "V_{IN}": {"R1.2", "R2.2"}}
+
+
+def test_a_part_kept_off_the_board_in_kicad_is_left_out_and_said() -> None:
+    body = _part("R1", "Device:R", "50 50 0", "(on_board no)") + _part("R2", "Device:R", "80 50 0")
+    imp = parse_kicad_schematic(f'(kicad_sch (uuid "top") {_LIB} {body})')
+    assert [c.ref for c in imp.components] == ["R2"]
+    assert 'Component "R1" is marked "exclude from board" in KiCad and was left out' in imp.warnings
+
+
+def _sheet(name: str, file: str, *pins: tuple[str, str]) -> str:
+    said = " ".join(f'(pin "{pin}" bidirectional (at {at} 0))' for pin, at in pins)
+    return (
+        f'(sheet (at 0 0) (size 10 10) (uuid "{name}") (property "Sheetname" "{name}")'
+        f' (property "Sheetfile" "{file}") {said})'
+    )
+
+
+def test_a_bus_carries_its_nets_into_a_sheet_under_the_names_they_have_there() -> None:
+    """D[4..5] up here is Q[0..1] down there, and a group goes by its members' names."""
+    child = (
+        _part("R9", "Device:R", "50 50 0")
+        + '(hierarchical_label "Q[0..1]" (at 10 10 0)) (hierarchical_label "I2C{SDA, SCL}" (at 10 20 0))'
+        + '(label "Q1" (at 50 47.46 0)) (label "I2C.SCL" (at 50 52.54 0))'
+    )
+    nets = _joined(
+        '(bus_alias "WIRES" (members "SDA" "SCL"))'
+        + _part("R1", "Device:R", "50 50 0") + _part("R2", "Device:R", "80 50 0")
+        + '(label "D4" (at 50 47.46 0)) (label "D5" (at 80 47.46 0))'
+        + '(label "BUS.SDA" (at 50 52.54 0)) (label "BUS.SCL" (at 80 52.54 0))'
+        + '(bus (pts (xy 100 10) (xy 120 10))) (label "D[4..5]" (at 110 10 0))'
+        + '(bus (pts (xy 100 20) (xy 120 20))) (label "BUS{WIRES}" (at 110 20 0))'
+        + _sheet("one", "c.kicad_sch", ("Q[0..1]", "120 10"), ("I2C{SDA, SCL}", "120 20")),
+        {"c.kicad_sch": child},
+    )
+    assert sorted(map(sorted, nets.values())) == [
+        ["R1.1"], ["R1.2"], ["R2.1", "R9.1"], ["R2.2", "R9.2"],
+    ]
+
+
+def test_channels_of_one_sheet_on_a_bus_stay_apart() -> None:
+    """Each channel calls its output D0. Up here D0 is another member of the bus the
+    channels' wires leave through, and all of them were one net."""
+    child = _part("R1", "Device:R", "50 50 0", (
+        '(instances (project "p" (path "/top/one" (reference "R1") (unit 1))'
+        ' (path "/top/two" (reference "R2") (unit 1))))'
+    )) + '(hierarchical_label "D0" (at 50 47.46 0))'
+    nets = _joined(
+        '(bus (pts (xy 100 10) (xy 100 90))) (label "D[0..1]" (at 100 10 0))'
+        '(bus_entry (at 100 30) (size -5 -5)) (bus_entry (at 100 60) (size -5 -5))'
+        '(wire (pts (xy 95 25) (xy 80 25))) (wire (pts (xy 95 55) (xy 80 55)))'
+        '(label "D0" (at 90 25 0)) (label "D1" (at 90 55 0))'
+        + _sheet("one", "c.kicad_sch", ("D0", "80 25")) + _sheet("two", "c.kicad_sch", ("D0", "80 55")),
+        {"c.kicad_sch": child},
+    )
+    assert sorted(map(sorted, nets.values())) == [["R1.1"], ["R2.1"]]

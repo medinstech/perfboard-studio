@@ -415,6 +415,7 @@ TEMPLATES: tuple[str, ...] = (
     'Net "{name}" shares its code with another net; imported as "{new}"',
     'Symbol "{ref}" references missing lib_symbol "{lib}"',
     'Skipped a symbol "{lib}" with no Reference property',
+    'Component "{ref}" is marked "exclude from board" in KiCad and was left out',
     'Sub-sheet "{sheet}" has no Sheetfile property; skipped',
     'Sub-sheet "{sheet}" was not found and was skipped',
     'Sub-sheet "{sheet}" could not be parsed: {detail}',
