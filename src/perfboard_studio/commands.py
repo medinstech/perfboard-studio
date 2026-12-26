@@ -1138,6 +1138,13 @@ class DeletePartPayload:
 
 
 @dataclass(frozen=True, slots=True)
+class DeletePartsPayload:
+    """Several parts out of the design at once: the symbols selected on the sheet."""
+
+    ids: tuple[ComponentId, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class PartPlacement:
     """Where one schematic part is going."""
 
@@ -3029,6 +3036,44 @@ class _RefreshParts:
         return p.label or f"Update {count_noun(total, 'part')}"
 
 
+def _is_spoken_of(doc: PerfDocument, net: Net) -> bool:
+    """Whether a net with no pins left still means something: somebody said what it carries,
+    a port on the sheet names it, or copper on a board was laid for it."""
+    if net.current_a is not None or net.voltage_v is not None or net.preferred_side is not None:
+        return True
+    name = net.name.strip().upper()
+    if any(port.name.strip().upper() == name for port in doc.sheet_ports):
+        return True
+    return any(
+        conductor.net_id == net.id
+        for copper in (doc.conductors, *(board.conductors for board in doc.boards))
+        for conductor in copper
+    )
+
+
+class _DeleteParts:
+    """Several parts out of the design in one step, all or nothing: one Delete on the sheet
+    is one undo, however many symbols were selected."""
+
+    type = "part.deleteMany"
+
+    def apply(self, doc: PerfDocument, p: DeletePartsPayload, ctx: CommandContext) -> PerfDocument:
+        if not p.ids:
+            raise CommandError("nothing-to-do", "part.deleteMany needs at least one part.")
+        if len(set(p.ids)) != len(p.ids):
+            raise CommandError(
+                "duplicate-component", "A part appears twice in one part.deleteMany."
+            )
+        for id_ in p.ids:
+            doc = delete_part.apply(doc, DeletePartPayload(id=id_), ctx)
+        return doc
+
+    def describe(self, p: DeletePartsPayload, doc: PerfDocument) -> str:
+        if len(p.ids) == 1:
+            return delete_part.describe(DeletePartPayload(id=p.ids[0]), doc)
+        return f"Delete {count_noun(len(p.ids), 'part')} from the schematic"
+
+
 class _DeletePart:
     type = "part.delete"
 
@@ -3038,19 +3083,20 @@ class _DeletePart:
         # `component.delete` on purpose. Deleting a component takes it OFF THE BOARD; the
         # schematic still asks for it, and LVS is right to report the gap. Deleting a
         # schematic part means the design does not have it, so a net still naming its pins
-        # would be asking for a part nothing in the document has ever heard of.
-        nets = tuple(
-            dataclasses.replace(
-                net, nodes=tuple(n for n in net.nodes if n.component_ref != existing.ref)
-            )
-            if any(n.component_ref == existing.ref for n in net.nodes)
-            else net
-            for net in doc.nets
-        )
+        # would be asking for a part nothing in the document has ever heard of. And a net
+        # whose last pin this was goes too, unless something else still speaks of it: every
+        # part of a sheet deleted left its nets behind, each reported as a net with no pins.
+        nets: list[Net] = []
+        for net in doc.nets:
+            left = tuple(n for n in net.nodes if n.component_ref != existing.ref)
+            if len(left) == len(net.nodes):
+                nets.append(net)
+            elif left or _is_spoken_of(doc, net):
+                nets.append(dataclasses.replace(net, nodes=left))
         return dataclasses.replace(
             doc,
             parts=tuple(part for part in doc.parts if part.id != p.id),
-            nets=nets,
+            nets=tuple(nets),
             # And its cell on the sheet, which is the only thing that could still name it.
             # persist drops such an entry with a warning on load; leaving one here would
             # mean a document this application itself wrote loaded with a complaint.
@@ -6559,6 +6605,7 @@ DESIGN_COMMANDS = frozenset(
         "part.add",
         "part.addMany",
         "part.delete",
+        "part.deleteMany",
         "part.refreshMany",
         "part.renumber",
         "part.update",
@@ -7021,6 +7068,7 @@ add_parts: CommandDefinition[AddPartsPayload] = _AddParts()
 update_part: CommandDefinition[UpdatePartPayload] = _UpdatePart()
 refresh_parts: CommandDefinition[RefreshPartsPayload] = _RefreshParts()
 delete_part: CommandDefinition[DeletePartPayload] = _DeletePart()
+delete_parts: CommandDefinition[DeletePartsPayload] = _DeleteParts()
 place_parts: CommandDefinition[PlacePartsPayload] = _PlaceParts()
 move_symbols: CommandDefinition[MoveSymbolsPayload] = _MoveSymbols()
 auto_symbols: CommandDefinition[AutoSymbolsPayload] = _AutoSymbols()
@@ -7113,6 +7161,7 @@ _COMMANDS: tuple[CommandDefinition[Any], ...] = (
     update_part,
     refresh_parts,
     delete_part,
+    delete_parts,
     place_parts,
     move_symbols,
     draw_sheet_wire,

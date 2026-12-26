@@ -148,6 +148,7 @@ TEMPLATES: tuple[str, ...] = (
     "Add {ref} to the schematic",
     "Delete {ref} and its {count} connection",
     "Delete {ref} and its {count} connections",
+    "Delete {count} parts from the schematic",
     "Turn {count} symbol on the sheet",
     "Turn {count} symbols on the sheet",
     "Flip {count} symbol on the sheet",

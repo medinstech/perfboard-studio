@@ -46,6 +46,7 @@ from perfboard_studio.commands import (
     DeleteConductorsPayload,
     DeleteNetPayload,
     DeletePartPayload,
+    DeletePartsPayload,
     DisconnectPinsPayload,
     MirrorComponentPayload,
     MoveComponentPayload,
@@ -1725,6 +1726,52 @@ def test_deleting_a_part_takes_its_connections_with_it():
     assert result.ok, result.message
     assert result.description == "Delete R1 and its 1 connection"
     assert bus.document.nets[0].nodes == (NetNode("R2", "1"),)
+
+
+def test_deleting_a_net_s_last_part_takes_the_net_unless_something_speaks_of_it():
+    """Every part of a sheet deleted left its nets behind, and the empty sheet said it had
+    five problems: nets with no pins."""
+    bus = new_bus()
+    for ref in ("R1", "R2"):
+        add_part(bus, ref=ref)
+    for name, pin, volts in (("N1", "1", None), ("+12V", "2", 12.0)):
+        nodes = (NetNode("R1", pin), NetNode("R2", pin))
+        assert bus.dispatch("net.add", AddNetPayload(name=name, nodes=nodes, voltage_v=volts)).ok
+    first, second = (part.id for part in bus.document.parts)
+
+    bus.dispatch("part.delete", DeletePartPayload(id=first))
+    assert [len(net.nodes) for net in bus.document.nets] == [1, 1]
+    bus.dispatch("part.delete", DeletePartPayload(id=second))
+    # Somebody said what +12V carries; nobody ever said a thing about N1.
+    assert [(net.name, net.nodes) for net in bus.document.nets] == [("+12V", ())]
+    bus.undo()
+    assert [net.name for net in bus.document.nets] == ["N1", "+12V"]
+
+
+def test_several_parts_deleted_from_the_design_are_one_undo_step():
+    bus = new_bus()
+    for ref in ("R1", "R2", "R3"):
+        add_part(bus, ref=ref)
+    nodes = (NetNode("R1", "1"), NetNode("R3", "1"))
+    assert bus.dispatch("net.add", AddNetPayload(name="N1", nodes=nodes)).ok
+    before = bus.document
+    ids = tuple(part.id for part in before.parts)
+
+    # All or nothing, and never a no-op on the stack.
+    for bad, code in (((), "nothing-to-do"), ((ids[0], ids[0]), "duplicate-component"),
+                      ((ids[0], "nobody"), "part-not-found")):
+        refused = bus.dispatch("part.deleteMany", DeletePartsPayload(ids=bad))
+        assert not refused.ok and refused.code == code
+        assert bus.document is before
+
+    result = bus.dispatch("part.deleteMany", DeletePartsPayload(ids=ids[:2]))
+    assert result.ok and result.description == "Delete 2 parts from the schematic"
+    assert [part.ref for part in bus.document.parts] == ["R3"]
+    assert bus.document.nets[0].nodes == (NetNode("R3", "1"),)
+    bus.undo()
+    assert bus.document == before
+    # One part is that part's own delete, by its name.
+    assert bus.dispatch("part.deleteMany", DeletePartsPayload(ids=ids[1:2])).description == "Delete R2"
 
 
 def test_a_whole_circuit_drawn_before_the_board_survives_a_save_and_a_load():

@@ -2687,6 +2687,7 @@ CHINESE: Mapping[str, str] = {
     "Add {ref} to the schematic": "把 {ref} 添加到原理图",
     "Delete {ref} and its {count} connection": "删除 {ref} 及其 {count} 处连接",
     "Delete {ref} and its {count} connections": "删除 {ref} 及其 {count} 处连接",
+    "Delete {count} parts from the schematic": "从原理图中删除 {count} 个元件",
     "Turn {count} symbol on the sheet": "在图纸上转动 {count} 个符号",
     "Turn {count} symbols on the sheet": "在图纸上转动 {count} 个符号",
     "Flip {count} symbol on the sheet": "在图纸上翻转 {count} 个符号",

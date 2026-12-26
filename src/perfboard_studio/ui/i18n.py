@@ -6691,6 +6691,7 @@ TURKISH: Mapping[str, str] = {
     "Add {ref} to the schematic": "Şemaya {ref} ekle",
     "Delete {ref} and its {count} connection": "{ref} parçasını ve {count} bağlantısını sil",
     "Delete {ref} and its {count} connections": "{ref} parçasını ve {count} bağlantısını sil",
+    "Delete {count} parts from the schematic": "Şemadan {count} parçayı sil",
     "Turn {count} symbol on the sheet": "Şemada {count} sembolü döndür",
     "Turn {count} symbols on the sheet": "Şemada {count} sembolü döndür",
     "Flip {count} symbol on the sheet": "Şemada {count} sembolü çevir",

@@ -40,6 +40,7 @@ from perfboard_studio.commands import (
     DeleteConductorsPayload,
     DeleteNetPayload,
     DeletePartPayload,
+    DeletePartsPayload,
     DeleteSheetNotesPayload,
     DeleteSheetPortsPayload,
     DeleteSheetWiresPayload,
@@ -367,6 +368,9 @@ def _session() -> list[str]:
     run("net.delete", DeleteNetPayload(id=net("SPARE").id))
     run("part.delete", DeletePartPayload(id=part("R12").id))
     run("part.delete", DeletePartPayload(id=part("R10").id))
+    for ref in ("R20", "R21"):
+        run("part.add", AddPartPayload(ref=ref, footprint_id="r-axial-4"))
+    run("part.deleteMany", DeletePartsPayload(ids=(part("R20").id, part("R21").id)))
     run(
         "symbol.move",
         MoveSymbolsPayload(
