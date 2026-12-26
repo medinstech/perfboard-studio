@@ -531,7 +531,9 @@ must not be allowed to disagree with it:
   the same predicate), so DRC deliberately checks *less*: only holes
   strictly between the jumper's ends, because a body's bounding box covers its own pin
   holes and counting the ends would flag every jumper that lands on a part. DRC must
-  never object to copper the router was willing to lay.
+  never object to copper the router was willing to lay. DRC also leaves out parts mounted off the board (the
+  `flying-leads` footprints), of which only the wires' ends stand on their pads, while the
+  router still keeps clear of them: there too DRC checks less than the router does.
 - **`jumper-under-body` and the build guide.** A flagged jumper moves from phase 7 to
   phase 1, because by phase 7 the part standing over it is already soldered down. The
   phase and the part-step note both come from `guide.trapped_jumper_ids`, so the order

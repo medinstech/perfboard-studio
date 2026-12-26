@@ -69,6 +69,12 @@ closed without a bump.
 
 ### Fixed
 
+- **Deleting the last pin of a net takes the net too**, unless it has a voltage, a current, a
+  port or copper. An emptied sheet no longer reports nets with no pins.
+- **The build guide's last page says, for each check still open, which holes to touch and what
+  the meter should read.** Both were only in a tooltip there.
+- **"Jumper passes under" is no longer said about a part mounted off the board**, such as a
+  battery or a motor, which has only its wires' ends on the board.
 - **A jumper that runs under a part on a breadboard is told to be pushed in first.** The guide
   said to solder it.
 - **"5V power", "12V adapter" and "güç kaynağı" find the power inputs in the Library**; they
