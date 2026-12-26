@@ -36,6 +36,14 @@ closed without a bump.
   program ran. Thirteen modules, sensors and displays are held to the most their datasheet
   allows, any pin called 3V3 to 3.6 V, and a part with a supply and a ground pin says when it is
   supplied backwards.
+- **The simulator says what a first circuit most often gets wrong:** an input that only a button
+  holds, and which resistor it wants; a chip's supply pin or a battery's lead joined to
+  nothing; a relay given less than it pulls in at (about 75 % of its rated voltage); LEDs one
+  after the other that need more than the supply has; an LED kept dark by one of another
+  colour beside it on the same resistor; and a passive buzzer on a steady voltage.
+- **The Library's buzzers and the piezo disc are simulated**, and so is a push button whose
+  legs have no names. An active buzzer sounds or is backwards; a passive one is a plain
+  resistance, and its tone is not played.
 
 ### Changed
 
@@ -51,8 +59,14 @@ closed without a bump.
 
 ### Fixed
 
+- **A circuit drawn with one pin on +5V and one on GND runs**, where nothing else feeds it. The
+  simulator said nothing powers it.
+- **A supply's current and a part's heat are right from the first moment** of a simulation,
+  instead of climbing from nothing.
+- **After *Enter* in the Library with the sheet in front, the hint says to press C and join the
+  pins**, instead of to click a hole.
 - **"push button" in the Library finds the 6 x 6 mm button with its named legs**, not the
-  bare package, which has no pin names and does not run in the simulator.
+  bare package, which has no pin names.
 - **The Circuit step says to press C before clicking two pins** on the sheet. Under the arrow
   tool, two clicks only picked the parts.
 - **The sheet draws a push button by the legs that are joined inside it.** The 6 x 6 and
