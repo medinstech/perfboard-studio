@@ -80,6 +80,7 @@ from .simparts import (
     onboard_regulator,
     plugged_in,
     quantity,
+    supply_limits,
     volts_in,
 )
 from .simsolver import Element, Resistor, Solver, SolverError, Source
@@ -380,6 +381,10 @@ _TURNED_ON = frozenset({
 })
 
 
+#: The kinds of part a supply is brought through on its way to what it feeds.
+_PASSES_SUPPLY = frozenset({"switch", "diode", "fuse", "regulator", "transistor", "mosfet"})
+
+
 def _carries(name: str) -> int:
     """Which of a part's pins on one net to take its current for: the lowest."""
     if _is_rail(name):
@@ -467,6 +472,10 @@ class Simulation:
         #: The chips with no program: ref, supply, ground, and the volts each is made for. They
         #: are not simulated, but what is put on their supply is known all the same.
         self._idle_chips: list[tuple[str, int, int, float]] = []
+        #: The other parts with no model: ref, ground, and each supply pin's node and its limit.
+        self._idle_parts: list[tuple[str, int, list[tuple[int, float]]]] = []
+        #: The nodes a supply reaches with nothing but a switch, a diode or the like between.
+        self._fed: set[int] = set()
         self._chip_amps: dict[tuple[str, int], float] = {}
         self._chip_gaps: dict[str, int] = {}
         self._elements: list[Element] = []
@@ -560,6 +569,8 @@ class Simulation:
                 connectors.append((part, footprint, names))
             else:
                 self.skipped.append(Skipped(part.ref, part.value, made.reason))
+                if part.ref not in can:
+                    self._watch_supply(part, names, nodes, lone)
                 # A crystal between two clock pins changes nothing anybody would read there.
                 for number, node in nodes.items():
                     if made.reason != "crystal" and not _is_rail(names[number]):
@@ -583,8 +594,53 @@ class Simulation:
         for ref, model in self.models.items():
             if model.kind == "regulator" and self._fed_backwards(model, plugged | uncertain):
                 self._raise("regulator-backwards", ref)
+        self._fed = self._reached_from_supplies()
         self._offer_drives(connectors, parts)
         self._name_nodes(uncertain)
+
+    def _watch_supply(
+        self, part: _Part, names: dict[str, str], nodes: dict[str, int], lone: frozenset[int]
+    ) -> None:
+        """Keep an eye on what a part with no model is fed with: that is known all the same."""
+        ground = next((nodes[n] for n, name in names.items() if name in ("GND", "VSS")), None)
+        known = catalog_part_of(part.footprint_id, part.value)
+        limits = [
+            (nodes[number], most)
+            for number, most in supply_limits(known.id if known else "", names)
+            if nodes[number] not in lone
+        ]
+        if ground is not None and limits:
+            self._idle_parts.append((part.ref, ground, limits))
+
+    def _reached_from_supplies(self) -> set[int]:
+        """The nodes fed from a supply. One held up by a resistor alone is not: it may be the
+        3.3 V output of a board that is not simulated, with a pull-up to 5 V on it."""
+        stops = {0, *(supply.minus for supply in self.supplies)}
+        reached = {supply.plus for supply in self.supplies}
+        look = list(reached)
+        passing = [
+            {node for element in model.elements for node in element.nodes} - stops
+            for model in self.models.values() if model.kind in _PASSES_SUPPLY
+        ]
+        while look:
+            node = look.pop()
+            for nodes in passing:
+                if node in nodes:
+                    look += nodes - reached
+                    reached |= nodes
+        return reached
+
+    def _idle_alarms(self, v: Sequence[float]) -> Iterator[tuple[str, Alarm]]:
+        """What is wrong with the supply of each part that is not simulated, one thing a part."""
+        for ref, ground, limits in self._idle_parts:
+            for node, most in limits:
+                across = v[node] - v[ground]
+                if node in self._fed and across > most + 0.05:
+                    yield ref, ("over-voltage", {"volts": across, "limit": most})
+                    break
+                if ground in self._fed and across < -0.7:
+                    yield ref, ("supply-reversed", {"volts": -across})
+                    break
 
     def _used_as_one_side(self, joins: _Joins, ref: str, names: dict[str, str]) -> str:
         """The two pins a push button is wired between when they are one side of it, which the
@@ -1131,6 +1187,9 @@ class Simulation:
             for code, numbers in _chip_supply_alarms(v[plus] - v[minus], volts):
                 if self._lasts(code, ref, h):
                     self._raise(code, ref, numbers)
+        for ref, (code, numbers) in self._idle_alarms(v):
+            if self._lasts(code, ref, h):
+                self._raise(code, ref, numbers)
         for supply in self.supplies:
             now = -self._supply_sources[supply.id].currents(v)[0]
             now = now if supply.volts >= 0 else -now
