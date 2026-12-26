@@ -659,3 +659,42 @@ def test_staggered_to92_kicad_mapping_preserves_catalog_pinout() -> None:
     assert q1.source == "catalog"
     assert q1.symbol == "npn"
     assert dict(q1.pin_names) == {"1": "C", "2": "B", "3": "E"}
+
+
+@pytest.mark.parametrize(("tool", "suffix"), [("Eeschema 10.0.3", True), ("Eeschema 9.0.1", False)])
+def test_a_kicad_10_netlist_is_wired_like_one_from_kicad_9(tool: str, suffix: bool) -> None:
+    """KiCad 10 writes a pin's name with its number, "E_1", so no name matched the part's own:
+    a transistor went on back to front and an LED the wrong way round, and nothing said so."""
+    parts = {"Q1": "EBC", "LED1": "KA"}
+    nets = "".join(
+        f'(net (code "{ref}{i}") (name "{ref}-{leg}") (node (ref "{ref}") (pin "{i}")'
+        f' (pinfunction "{leg}{f"_{i}" if suffix else ""}")) (node (ref "TP{ref}{i}") (pin "1")))'
+        for ref, legs in parts.items()
+        for i, leg in enumerate(legs, 1)
+    )
+    comps = (
+        '(comp (ref "Q1") (value "BC547") (footprint "Package_TO_SOT_THT:TO-92_Inline"))'
+        '(comp (ref "LED1") (value "LED") (footprint "LED_SMD:LED_1206_3216Metric"))'
+    )
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    plan = plan_import(
+        parse_kicad_netlist(
+            f'(export (version "E") (design (tool "{tool}")) (components {comps}) (nets {nets}))'
+        ),
+        document, LOOKUP,
+    )
+    assert _pins(plan, "Q1-E") == {("Q1", "3"), ("TPQ11", "1")}
+    assert _pins(plan, "Q1-C") == {("Q1", "1"), ("TPQ13", "1")}
+    assert plan.suggestions["LED1"].footprint_id == "led-5mm"
+    assert _pins(plan, "LED1-K") == {("LED1", "2"), ("TPLED11", "1")}
+
+
+def test_a_pin_called_by_its_number_keeps_its_name_from_an_older_kicad() -> None:
+    source = (
+        '(export (version "E") (design (tool "Eeschema 9.0.1")) (components (comp (ref "J1") (value "x")))'
+        ' (nets (net (code "1") (name "A") (node (ref "J1") (pin "1") (pinfunction "IO_1"))'
+        ' (node (ref "R1") (pin "1")))))'
+    )
+    assert parse_kicad_netlist(source).components[0].pin_functions == (("1", "IO_1"),)
+    newer = source.replace("9.0.1", "10.0.3").replace("IO_1", "IO_1_1")
+    assert parse_kicad_netlist(newer).components[0].pin_functions == (("1", "IO_1"),)

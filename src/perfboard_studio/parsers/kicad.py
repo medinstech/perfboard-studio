@@ -316,6 +316,11 @@ def parse_kicad_netlist(source: str) -> KicadNetlistImport:
     components = _parse_components(_find_child(root, "components"), warnings)
     functions: dict[str, dict[str, str]] = {}
     nets = _parse_nets(_find_child(root, "nets"), warnings, functions)
+    if _numbers_its_pin_names(root):
+        functions = {
+            ref: {pin: name.removesuffix(f"_{pin}") for pin, name in named.items()}
+            for ref, named in functions.items()
+        }
     components = [
         replace(
             component,
@@ -329,6 +334,15 @@ def parse_kicad_netlist(source: str) -> KicadNetlistImport:
     ]
 
     return KicadNetlistImport(components=tuple(components), nets=tuple(nets), warnings=tuple(warnings))
+
+
+def _numbers_its_pin_names(root: list[SExpr]) -> bool:
+    """Whether this is a KiCad 10 netlist, which writes a pin's name with its number after it:
+    ``E_1`` where every KiCad before it wrote ``E``. Read as it stood, no pin had a name the
+    part's own could be matched with, and a transistor went on back to front without a word."""
+    tool = _field_value(_find_child(root, "design"), "tool") or ""
+    version = re.match(r"Eeschema\s+(\d+)", tool)
+    return version is not None and int(version[1]) >= 10
 
 
 def _pin_order(pin: str) -> tuple[int, str]:
