@@ -832,6 +832,29 @@ def _regulator(part: PartView) -> PartModel | Unmodelled:
     )
 
 
+#: The most a part that is not simulated takes on its supply pin, by its catalogue id: the top
+#: of the operating range in its chip's datasheet (Nordic nRF24L01+, Espressif ESP8266EX, NXP
+#: MFRC522, Bosch BMP280 and BME280, Analog Devices AD8232 and DS18B20, Aosong DHT11 and DHT22,
+#: the HC-SR04's manual, Hitachi HD44780U, Maxim MAX7219). None of these boards has a regulator.
+SUPPLY_LIMITS: dict[str, float] = {
+    "nrf24l01": 3.6, "esp-01": 3.6, "rc522-module": 3.6, "gy-bmp280": 3.6,
+    "gy-bme280-3v3": 3.6, "sparkfun-ad8232": 3.5, "ds18b20": 5.5, "dht11": 5.5, "dht22": 6.0,
+    "hc-sr04": 5.5, "lcd-1602": 5.5, "lcd-1602-i2c": 5.5, "max7219-matrix": 5.5,
+}
+
+_THREE_VOLTS = re.compile(r"\+?3(V3|[.,]3V)")
+
+
+def supply_limits(known: str, names: dict[str, str]) -> list[tuple[str, float]]:
+    """The supply pins of a part that is not simulated, each with the most it takes: infinity
+    where nothing here knows. A pin called 3V3 says it itself, whatever board it is on."""
+    most = SUPPLY_LIMITS.get(known, math.inf)
+    return [
+        (number, min(most, 3.6) if _THREE_VOLTS.fullmatch(name) else most)
+        for number, name in names.items() if is_supply_name(name)
+    ]
+
+
 def onboard_regulator(part: PartView) -> PartModel:
     """The regulator soldered to a microcontroller board, whose legs nobody sees."""
     made = _regulator(part)

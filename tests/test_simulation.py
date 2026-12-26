@@ -29,7 +29,14 @@ from perfboard_studio.model import (
     SchematicPart,
 )
 from perfboard_studio.persist import parse_document_or_throw
-from perfboard_studio.simparts import KINDS, STATES, quantity, volts_in
+from perfboard_studio.simparts import (
+    KINDS,
+    STATES,
+    SUPPLY_LIMITS,
+    quantity,
+    supply_limits,
+    volts_in,
+)
 from perfboard_studio.simulation import MESSAGES, Drive, SimFinding, Simulation, message_fields
 
 LOOKUP = footprint_lookup()
@@ -1142,3 +1149,56 @@ def test_an_led_put_along_one_row_of_a_breadboard_says_why_it_is_dark(rotation, 
     doc = replace(circuit([]), board=breadboard("400"), components=(led,))
     board = Simulation(doc, LOOKUP, wiring="board")
     assert ("part-bypassed" in codes(board)) is said
+
+
+# -- what a part that is not simulated is fed with -------------------------
+
+
+def pin_called(catalog_id: str, *names: str) -> str:
+    return next(n for n, name in BY_ID[catalog_id].pin_names if name.upper() in names)
+
+
+def fed(catalog_id: str, volts: str, *, backwards: bool = False) -> Simulation:
+    plus, ground = pin_called(catalog_id, "VCC", "VDD", "3.3V", "3V3"), pin_called(
+        catalog_id, "GND", "VSS")
+    if backwards:
+        plus, ground = ground, plus
+    return run(circuit([stock("J1", "power-header-2", volts), stock("U1", catalog_id)],
+                       VS=f"J1.1 U1.{plus}", GND=f"J1.2 U1.{ground}"))
+
+
+@pytest.mark.parametrize("catalog_id", sorted(SUPPLY_LIMITS))
+def test_a_part_that_is_not_simulated_still_says_it_is_fed_too_much(catalog_id: str) -> None:
+    most = SUPPLY_LIMITS[catalog_id]
+    [finding] = fed(catalog_id, "9V").findings
+    assert (finding.code, finding.ref) == ("over-voltage", "U1")
+    assert finding.numbers == pytest.approx({"volts": 9.0, "limit": most}, abs=0.1)
+    assert not fed(catalog_id, "3.3V" if most < 4 else "5V").findings
+    assert [f.code for f in fed(catalog_id, "3.3V", backwards=True).findings] == ["supply-reversed"]
+
+
+def test_five_volts_on_a_pin_called_3v3_is_too_much_on_any_board() -> None:
+    assert [f.code for f in fed("esp32-devkitc", "5V").findings] == ["over-voltage"]
+    assert not fed("esp32-devkitc", "3.3V").findings
+    # Nothing here knows what a display with its own regulator takes, so nothing is said.
+    assert supply_limits("ssd1306-i2c-gnd-vcc", {"1": "GND", "2": "VCC"}) == [("2", math.inf)]
+    assert not fed("ssd1306-i2c-gnd-vcc", "9V").findings
+
+
+def test_a_pull_up_to_5_v_does_not_feed_a_boards_3v3() -> None:
+    """The board makes its own 3.3 V, which is not simulated, so the pull-up seems to win."""
+    pin, ground = pin_called("esp32-devkitc", "3V3"), pin_called("esp32-devkitc", "GND")
+    parts = [stock("J1", "power-header-2", "5V"), stock("U1", "esp32-devkitc"), part("R1", "10k", R)]
+    simulation = run(circuit(parts, P5V="J1.1 R1.1", X=f"R1.2 U1.{pin}", GND=f"J1.2 U1.{ground}"))
+    assert not simulation.findings
+
+
+@pytest.mark.parametrize("closed", [False, True])
+def test_a_switch_and_a_diode_bring_the_supply_to_what_they_feed(closed: bool) -> None:
+    parts = [stock("BT1", "battery-9v-clip"), stock("SW1", "tact-6x6"), stock("D1", "1n4007"),
+             stock("U1", "hc-sr04")]
+    simulation = Simulation(circuit(
+        parts, V="BT1.1 SW1.1", A="SW1.2 D1.2", B="D1.1 U1.1", GND="BT1.2 U1.4"), LOOKUP, window=1.0)
+    simulation.set_control("SW1", float(closed))
+    assert simulation.advance(1.0)
+    assert ("over-voltage" in codes(simulation)) is closed
