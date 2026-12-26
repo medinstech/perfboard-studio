@@ -32,6 +32,7 @@ developer chose in their own window never changes what the tests measure.
 from __future__ import annotations
 
 import atexit
+import gc
 import os
 import shutil
 import sys
@@ -1934,7 +1935,21 @@ def apply(app: QApplication, tokens: Tokens | None = None) -> None:
     On the application rather than a window, so a dialog with no parent, a tooltip and a
     message box are themed too. Idempotent when ``tokens`` is already applied; passing
     another theme switches the running application live without restarting.
+
+    With the cyclic collector held off: Qt goes through every widget there is, asking Python
+    as it goes, and a closed window collected in the middle of that is a widget it still has
+    to come to. It ended the process, on a test run, with an access violation.
     """
+    collecting = gc.isenabled()
+    gc.disable()
+    try:
+        _apply(app, tokens)
+    finally:
+        if collecting:
+            gc.enable()
+
+
+def _apply(app: QApplication, tokens: Tokens | None) -> None:
     global ACTIVE, _applied
     target = ACTIVE if tokens is None else tokens
     changed = target is not ACTIVE

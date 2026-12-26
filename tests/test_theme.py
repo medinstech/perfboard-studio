@@ -10,6 +10,7 @@ fresh start in either theme.
 from __future__ import annotations
 
 import dataclasses
+import gc
 import io
 import os
 import re
@@ -22,7 +23,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, QSize, Qt
 from PySide6.QtGui import QColor, QIcon, QKeyEvent, QMouseEvent, QPalette
-from PySide6.QtWidgets import QApplication, QDialog, QLabel, QStyle
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QStyle, QWidget
 
 from perfboard_studio import persist
 from perfboard_studio.ui import icons, theme, view2d, viewsch
@@ -874,3 +875,35 @@ def test_the_guard_finds_each_way_round_the_tokens(tmp_path) -> None:  # type: i
     assert "sample.py:6: theme.ACCENT" in found
     assert "sample.py:1: imports TEXT_DIM from theme" in found
     assert "sample.py:3" not in found
+
+
+def test_no_window_is_collected_while_the_theme_goes_on() -> None:
+    """Qt goes through every widget there is. A closed window collected on the way was one it
+    still had to come to, and the process ended there with an access violation."""
+    collecting: list[bool] = []
+
+    class Asked(QWidget):
+        def event(self, event: QEvent) -> bool:
+            if event.type() in (QEvent.Type.StyleChange, QEvent.Type.PaletteChange):
+                collecting.append(gc.isenabled())
+            return super().event(event)
+
+    app = QApplication.instance()
+    assert isinstance(app, QApplication)
+    asked = Asked()
+    asked.show()
+    app.processEvents()
+    collecting.clear()
+    before = theme.ACTIVE
+    assert gc.isenabled()
+    try:
+        theme.apply(app, LIGHT if before is DARK else DARK)
+        assert collecting and not any(collecting)
+        assert gc.isenabled()
+        gc.disable()
+        theme.apply(app, before)
+        assert not gc.isenabled()  # Whoever held it off still does.
+    finally:
+        gc.enable()
+        theme.apply(app, before)
+        asked.deleteLater()
