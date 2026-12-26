@@ -29,6 +29,7 @@ from .kicad import (
     _find_children,
     _is_tagged_list,
     infer_net_class,
+    unescaped,
 )
 from .sexpr import SExpr, parse_sexpr
 
@@ -41,8 +42,13 @@ _CoordKey = tuple[str, int, int]  # (sheet_path, cx, cy)
 _COLLINEAR_TOL_MM = 0.02
 _MAX_SHEET_DEPTH = 16
 
-_BUS_RANGE_RE = re.compile(r"^([A-Za-z0-9_.\-/]+)\[(\d+)\.\.(\d+)\]$")
-_BUS_GROUP_RE = re.compile(r"^([A-Za-z0-9_.\-/]*)\{([^}]+)\}$")
+# "D[0..7]", and "USB{DP DM}" or "{SDA SCL}". A brace after ~, _ or ^ is how KiCad writes an
+# overbar, a subscript or a superscript, and is part of the name.
+_MARKUP = r"[~^_]\{[^{}]*\}"
+_BUS_RANGE_RE = re.compile(r"^([^\s\[\]]*)\[(\d+)\.\.(\d+)\]$")
+_BUS_GROUP_RE = re.compile(
+    rf"^((?:{_MARKUP}|[^\s{{}}])*)(?<![~^_])\{{((?:{_MARKUP}|[^{{}}])+)\}}$"
+)
 
 
 def _local_key(x: float, y: float) -> _LocalCoordKey:
@@ -108,27 +114,37 @@ def _sheet_uuid(node: list[SExpr], fallback: str) -> str:
     return fallback
 
 
-def _is_bus_vector_label(name: str) -> bool:
+def _is_bus_label(name: str) -> bool:
     return bool(_BUS_RANGE_RE.match(name) or _BUS_GROUP_RE.match(name))
 
 
-def _bus_member_names(label_name: str) -> set[str]:
-    """Expand a KiCad bus label (``D[0..7]``, ``BUS{A,B}``, ``{SDA,SCL}``) into members."""
-    m_range = _BUS_RANGE_RE.match(label_name)
-    if m_range:
-        prefix, a_s, b_s = m_range.groups()
-        lo, hi = sorted((int(a_s), int(b_s)))
-        if hi - lo <= 1024:
-            return {f"{prefix}{i}" for i in range(lo, hi + 1)}
-        return set()
-    m_group = _BUS_GROUP_RE.match(label_name)
-    if m_group:
-        prefix, inner = m_group.groups()
-        members = {part.strip() for part in inner.split(",") if part.strip()}
-        if prefix:
-            return {f"{prefix}.{m}" for m in members} | members
-        return members
-    return set()
+def _bus_members(label: str, aliases: dict[str, tuple[str, ...]]) -> dict[str, str]:
+    """The nets a bus label carries, each under what it is matched by where the bus goes on
+    under another label: its place among as many in ``D[0..7]``, its own name in
+    ``USB{DP DM}``."""
+    if m := _BUS_RANGE_RE.match(label):
+        low, high = sorted((int(m[2]), int(m[3])))
+        if high - low > 1024:
+            return {}
+        wide = high - low + 1
+        return {f"{n} of {wide}": f"{m[1]}{low + n}" for n in range(wide)}
+    m = _BUS_GROUP_RE.match(label)
+    if m is None:
+        return {}
+    said: list[str] = []
+    for word in m[2].replace(",", " ").split():
+        for name in aliases.get(word, (word,)):
+            said.extend(_bus_members(name, {}).values() or (name,))
+    return {name: f"{m[1]}.{name}" if m[1] else name for name in said}
+
+
+def _bus_aliases(root: list[SExpr]) -> dict[str, tuple[str, ...]]:
+    found: dict[str, tuple[str, ...]] = {}
+    for alias in _find_children(root, "bus_alias"):
+        members = _find_child(alias, "members")
+        if len(alias) >= 2 and isinstance(alias[1], str) and members is not None:
+            found[alias[1]] = tuple(m for m in members[1:] if isinstance(m, str))
+    return found
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,6 +153,13 @@ class _LibPin:
     name: str
     x: float
     y: float
+    #: A hidden power input: KiCad joins it to the net its name says, with nothing drawn.
+    implicit: bool = False
+
+
+def _is_hidden(pin: list[SExpr]) -> bool:
+    """``(hide yes)`` since KiCad 8, a bare ``hide`` before."""
+    return "hide" in pin or _field_value(pin, "hide") == "yes"
 
 
 def _collect_pins(symbol_node: list[SExpr], out: list[_LibPin], unit: int | None = None) -> None:
@@ -162,7 +185,8 @@ def _collect_pins(symbol_node: list[SExpr], out: list[_LibPin], unit: int | None
                 else ""
             )
             if pin_num is not None:
-                out.append(_LibPin(number=pin_num, name=pin_name, x=at[0], y=at[1]))
+                implicit = len(item) > 1 and item[1] == "power_in" and _is_hidden(item)
+                out.append(_LibPin(pin_num, pin_name, at[0], at[1], implicit))
         elif tag == "symbol" and len(item) >= 2 and isinstance(item[1], str):
             sub_name = item[1]
             parts = sub_name.rsplit("_", 2)
@@ -259,17 +283,20 @@ def _transform_pin(
     angle_deg: float,
     mirror: str | None,
 ) -> tuple[float, float]:
-    """Transform a lib_symbol pin coordinate (Y up) into sheet coordinate (Y down)."""
-    lx, ly = px, py
-    if mirror == "x":
-        ly = -ly
-    elif mirror == "y":
-        lx = -lx
+    """Transform a lib_symbol pin coordinate (Y up) into sheet coordinate (Y down).
+
+    KiCad turns the symbol first and mirrors what it has turned. The other way round is the
+    same on an upright symbol and end for end on one lying down, which read a diode backwards.
+    """
     rad = math.radians(angle_deg)
     cos_a = math.cos(rad)
     sin_a = math.sin(rad)
-    rx = lx * cos_a - ly * sin_a
-    ry = lx * sin_a + ly * cos_a
+    rx = px * cos_a - py * sin_a
+    ry = px * sin_a + py * cos_a
+    if mirror == "x":
+        ry = -ry
+    elif mirror == "y":
+        rx = -rx
     return (sx + rx, sy - ry)
 
 
@@ -342,6 +369,16 @@ def _symbol_is_power(sym: list[SExpr], ref: str) -> bool:
     return lib_id.startswith("power:")
 
 
+def _is_power_flag(lib_id: str, ref: str, value: str) -> bool:
+    """A mark for KiCad's own checks that a net is supplied. It names no net: read as one, a
+    flag on the supply and a flag on ground were a short between the two."""
+    return (
+        ref.startswith("#FLG")
+        or value.strip().upper() == "PWR_FLAG"
+        or lib_id.rsplit(":", 1)[-1].upper().startswith("PWR_FLAG")
+    )
+
+
 def _extract_segments(root: list[SExpr], tag: str) -> list[tuple[float, float, float, float]]:
     segments: list[tuple[float, float, float, float]] = []
     for node in _find_children(root, tag):
@@ -379,7 +416,12 @@ class _ParseState:
     comp_pins: dict[str, dict[str, str]]
     comp_order: list[str]
     warned_no_footprint: set[str]
-    bus_wire_links: list[tuple[tuple[str, _LocalCoordKey], _CoordKey]]
+    #: What each bus is called along its length: the label, and the scope its nets' names have.
+    buses: dict[tuple[str, _LocalCoordKey], list[tuple[str, str]]]
+    bus_aliases: dict[str, tuple[str, ...]]
+    #: The wires that leave a bus through an entry, and the pairs of buses one stands between.
+    bus_wires: dict[tuple[str, _LocalCoordKey], list[_CoordKey]]
+    bus_branches: list[tuple[tuple[str, _LocalCoordKey], tuple[str, _LocalCoordKey]]]
 
 
 def _parse_sheet_node(
@@ -397,6 +439,8 @@ def _parse_sheet_node(
     hier_labels: dict[str, list[_CoordKey]] = {}
     bus_points: dict[_LocalCoordKey, tuple[float, float]] = {}
     bus_uf: _UnionFind[_LocalCoordKey] = _UnionFind()
+    bus_labels: list[tuple[float, float, str, str]] = []
+    state.bus_aliases.update(_bus_aliases(root))
 
     # Symbols
     for sym in _find_children(root, "symbol"):
@@ -422,20 +466,29 @@ def _parse_sheet_node(
             footprint = None
 
         pins: list[_LibPin] = []
-        if not _collect_pins_for_lib(lib_symbols, lib_id, pins, unit=unit):
+        # A symbol changed in this sheet alone is kept under a name of its own.
+        lib_name = _field_value(sym, "lib_name")
+        drawn_as = lib_name if lib_name in lib_symbols else lib_id
+        if not _collect_pins_for_lib(lib_symbols, drawn_as, pins, unit=unit):
             state.warnings.append(
                 f'Symbol "{ref or lib_id}" references missing lib_symbol "{lib_id}"'
             )
 
         if _symbol_is_power(sym, ref):
-            net_name = value.strip()
-            if net_name and not ref.startswith("#FLG"):
+            net_name = unescaped(value.strip())
+            if net_name and not _is_power_flag(lib_id, ref, value):
                 for pin in pins:
                     wx, wy = _transform_pin(pin.x, pin.y, sx, sy, angle, mirror)
                     ck = _coord_key(sheet_path, wx, wy)
                     known_points[ck] = (wx, wy)
                     state.uf.find(ck)
                     state.net_labels.append((ck, net_name, "__global__"))
+            continue
+
+        if _field_value(sym, "on_board") == "no":
+            state.warnings.append(
+                f'Component "{ref}" is marked "exclude from board" in KiCad and was left out'
+            )
             continue
 
         if not ref:
@@ -463,9 +516,11 @@ def _parse_sheet_node(
             known_points[ck] = (wx, wy)
             state.uf.find(ck)
             state.pin_attachments.append((ck, ref, pin.number))
-            clean_name = pin.name.strip()
+            clean_name = unescaped(pin.name.strip())
             if clean_name and clean_name != "~":
                 state.comp_pins[ref].setdefault(pin.number, clean_name)
+                if pin.implicit:
+                    state.net_labels.append((ck, clean_name, "__global__"))
 
     # Junctions
     for junc in _find_children(root, "junction"):
@@ -480,7 +535,7 @@ def _parse_sheet_node(
         for lbl in _find_children(root, tag):
             if len(lbl) < 2 or not isinstance(lbl[1], str):
                 continue
-            name = lbl[1].strip()
+            name = unescaped(lbl[1].strip())
             if not name:
                 continue
             at = _parse_at(lbl)
@@ -491,9 +546,10 @@ def _parse_sheet_node(
             state.uf.find(ck)
             if tag == "hierarchical_label":
                 hier_labels.setdefault(name, []).append(ck)
-            if _is_bus_vector_label(name):
-                continue
             scope = "__global__" if tag == "global_label" else sheet_path
+            if _is_bus_label(name):
+                bus_labels.append((at[0], at[1], name, scope))
+                continue
             state.net_labels.append((ck, name, scope))
 
     # Wires
@@ -539,7 +595,7 @@ def _parse_sheet_node(
         for sp in _find_children(sheet, "pin"):
             if len(sp) < 2 or not isinstance(sp[1], str):
                 continue
-            sp_name = sp[1].strip()
+            sp_name = unescaped(sp[1].strip())
             sp_at = _parse_at(sp)
             if sp_name and sp_at is not None:
                 ck = _coord_key(sheet_path, sp_at[0], sp_at[1])
@@ -588,6 +644,10 @@ def _parse_sheet_node(
         for sp_name, sp_ck in sheet_pins:
             for child_ck in child_hier.get(sp_name, ()):
                 state.uf.union(sp_ck, child_ck)
+            if _is_bus_label(sp_name) and sp_name in child_hier:
+                # A bus goes down into the sheet: here it carries that sheet's own nets.
+                px, py = known_points[sp_ck]
+                bus_labels.append((px, py, sp_name, child_path))
 
     # Collinear wire merge within this sheet
     for x1, y1, x2, y2 in wire_segments:
@@ -619,20 +679,21 @@ def _parse_sheet_node(
             ):
                 bus_uf.union(bk1, bpk)
 
-    # Link bus clusters to the wire side of each bus_entry
-    def _touches_bus(px: float, py: float) -> _LocalCoordKey | None:
+    def _bus_at(px: float, py: float) -> _LocalCoordKey:
         for bx1, by1, bx2, by2 in bus_segments:
             if _point_on_segment(px, py, bx1, by1, bx2, by2):
                 return bus_uf.find(_local_key(bx1, by1))
-        return None
+        return bus_uf.find(_local_key(px, py))
 
+    # What leaves a bus through an entry is the part of it that its own label says: a wire is
+    # one net, and a narrower bus the nets the two have in common.
     for ex1, ey1, ex2, ey2 in bus_entries:
-        b1 = _touches_bus(ex1, ey1)
-        b2 = _touches_bus(ex2, ey2)
-        if b1 is not None and b2 is None:
-            state.bus_wire_links.append(((sheet_path, b1), _coord_key(sheet_path, ex2, ey2)))
-        elif b2 is not None and b1 is None:
-            state.bus_wire_links.append(((sheet_path, b2), _coord_key(sheet_path, ex1, ey1)))
+        one, other = (sheet_path, _bus_at(ex1, ey1)), (sheet_path, _bus_at(ex2, ey2))
+        state.bus_branches.append((one, other))
+        state.bus_wires.setdefault(one, []).append(_coord_key(sheet_path, ex2, ey2))
+        state.bus_wires.setdefault(other, []).append(_coord_key(sheet_path, ex1, ey1))
+    for px, py, name, scope in bus_labels:
+        state.buses.setdefault((sheet_path, _bus_at(px, py)), []).append((name, scope))
 
     del sheet_file
     return hier_labels
@@ -671,7 +732,10 @@ def parse_kicad_schematic(
         comp_pins={},
         comp_order=[],
         warned_no_footprint=set(),
-        bus_wire_links=[],
+        buses={},
+        bus_aliases={},
+        bus_wires={},
+        bus_branches=[],
     )
     _parse_sheet_node(
         root,
@@ -698,21 +762,37 @@ def parse_kicad_schematic(
         else:
             state.uf.union(prev, ck)
 
-    # Merge wires attached via bus_entry to the same bus cluster when they carry the same name.
-    if state.bus_wire_links:
-        wire_labels: dict[_CoordKey, set[str]] = {}
-        for ck, name, _scope in state.net_labels:
-            wire_labels.setdefault(state.uf.find(ck), set()).add(name)
-        seen_bus_member: dict[tuple[tuple[str, _LocalCoordKey], str], _CoordKey] = {}
-        for bus_cluster, wire_ck in state.bus_wire_links:
-            wroot = state.uf.find(wire_ck)
-            for name in wire_labels.get(wroot, ()):
-                bkey = (bus_cluster, name)
-                prev_ck = seen_bus_member.get(bkey)
-                if prev_ck is None:
-                    seen_bus_member[bkey] = wroot
-                else:
-                    state.uf.union(prev_ck, wroot)
+    # A bus called one thing here and another there carries the same nets under both names.
+    names_at: dict[_CoordKey, list[tuple[str, str]]] = {}
+    for ck, name, scope in state.net_labels:
+        names_at.setdefault(state.uf.find(ck), []).append((name, scope))
+    # A wire is the member it is called on the bus's own sheet: what a sheet further down
+    # calls it may be the name of another member up here.
+    named_wires = {
+        bus: [
+            (ck, name) for ck in wires for name, scope in names_at.get(state.uf.find(ck), ())
+            if scope in (bus[0], "__global__")
+        ]
+        for bus, wires in state.bus_wires.items()
+    }
+    members_of: dict[tuple[str, _LocalCoordKey], dict[str, _CoordKey]] = {}
+    for bus, called in state.buses.items():
+        carried: dict[str, _CoordKey] = {}
+        by_name = members_of.setdefault(bus, {})
+        for label, scope in called:
+            for place, name in _bus_members(label, state.bus_aliases).items():
+                lkey = ("__global__" if name in global_names else scope, name)
+                ck = first_coord_for_label.setdefault(lkey, (f"{lkey[0]} {name}", 0, 0))
+                state.uf.union(carried.setdefault(place, by_name.get(name, ck)), ck)
+                by_name.setdefault(name, ck)
+        for ck, name in named_wires.get(bus, ()):
+            if name in by_name:
+                state.uf.union(by_name[name], ck)
+    for one, other in state.bus_branches:
+        there = members_of.get(other, {})
+        for name, ck in members_of.get(one, {}).items():
+            if name in there:
+                state.uf.union(ck, there[name])
 
     labels_by_root: dict[_CoordKey, list[str]] = {}
     for ck, name, _scope in state.net_labels:
