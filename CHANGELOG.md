@@ -33,8 +33,8 @@ closed without a bump.
   a push button wired between two pins that are one side of it, so it is always closed.
 - **Too much supply, or the supply the wrong way round, is reported on a programmable chip with
   no program loaded and on parts that are not simulated.** On the chip it was said only once a
-  program ran. Thirteen modules, sensors and displays are held to their datasheet's supply
-  range, any pin called 3V3 to 3.6 V at most, and a part with a supply and a ground pin says when it is
+  program ran. Thirteen modules, sensors and displays are held to the most their datasheet
+  allows, any pin called 3V3 to 3.6 V, and a part with a supply and a ground pin says when it is
   supplied backwards.
 
 ### Changed
