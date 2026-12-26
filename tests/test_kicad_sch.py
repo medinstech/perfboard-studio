@@ -440,3 +440,14 @@ def test_a_range_goes_into_a_sheet_by_place(above: str, below: str, first: str, 
         {"c.kicad_sch": child},
     )
     assert sorted(map(sorted, nets.values())) == [["R1.1", "R9.1"], ["R1.2", "R9.2"]]
+
+
+def test_a_value_that_names_another_field_is_that_fields_text() -> None:
+    """KiCad's own simulation sources have the value ``${SIM.PARAMS}``, and it was shown so."""
+    changed = _SIMPLE_SCH.replace(
+        '(property "Value" "330")',
+        '(property "Value" "${SIM.PARAMS} ${NOT_A_FIELD}") (property "Sim.Params" "dc=5")',
+    )
+    assert changed != _SIMPLE_SCH
+    parts = {c.ref: c.value for c in parse_kicad_schematic(changed).components}
+    assert parts["R1"] == "dc=5 ${NOT_A_FIELD}"

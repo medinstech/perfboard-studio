@@ -105,6 +105,21 @@ def _property_value(node: list[SExpr], prop_name: str) -> str | None:
     return None
 
 
+_VARIABLE = re.compile(r"\$\{([^{}]+)\}")
+
+
+def _value_said(sym: list[SExpr]) -> str:
+    """A symbol's value as KiCad prints it: ``${SIM.PARAMS}`` stands for that field's text."""
+    fields = {
+        str(item[1]).upper(): str(item[2])
+        for item in sym
+        if _is_tagged_list(item, "property") and isinstance(item, list) and len(item) >= 3
+    }
+    return _VARIABLE.sub(
+        lambda m: fields.get(m[1].upper(), m[0]), _property_value(sym, "Value") or ""
+    )
+
+
 def _sheet_uuid(node: list[SExpr], fallback: str) -> str:
     uuid_node = _find_child(node, "uuid")
     if uuid_node is not None and len(uuid_node) >= 2 and isinstance(uuid_node[1], str):
@@ -461,7 +476,7 @@ def _parse_sheet_node(
             ref = inst_ref
         if inst_unit is not None:
             unit = inst_unit
-        value = _property_value(sym, "Value") or ""
+        value = _value_said(sym)
         footprint = _property_value(sym, "Footprint") or None
         if footprint == "":
             footprint = None

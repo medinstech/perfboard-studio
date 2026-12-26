@@ -593,6 +593,27 @@ def _guessed_by_shape(kicad_footprint: str | None, pin_count: int) -> str | None
     return None
 
 
+#: An axial inductor's body, for one nobody gave a package.
+_INDUCTOR_BODY = "axial-4h-7.11x2.79"
+_PLAIN_VOLTS = re.compile(r"^(?P<sign>[-+]?)(?P<volts>\d+(?:[.,]\d+)?)\s*(?:V(?:DC)?)?$", re.IGNORECASE)
+
+
+def _guessed_two_lead(component: ImportedComponent) -> PartSuggestion | None:
+    """A two-lead part whose footprint alone would not say what it is: a coil, which looked
+    like a resistor on the sheet, and a DC source or battery, which powered nothing."""
+    ref, value = component.ref, component.value
+    if re.fullmatch(r"L\d+", ref):
+        return PartSuggestion(ref, _INDUCTOR_BODY, value, "guess", symbol="inductor")
+    volts = _PLAIN_VOLTS.match(value.strip())
+    if re.fullmatch(r"BT\d+", ref) or (re.fullmatch(r"V\d+", ref) and volts is not None):
+        plus, minus = ("-", "+") if volts is not None and volts["sign"] == "-" else ("+", "-")
+        return PartSuggestion(
+            ref, "wire-2", f"{volts['volts']}V" if volts is not None else value, "guess",
+            pin_names=(("1", plus), ("2", minus)), symbol="battery",
+        )
+    return None
+
+
 def _pins_needed(pins: set[str]) -> int:
     """How many pins a part has to have for these to be among them: a chip wired by its pins
     1 and 20 is no DIP-8."""
@@ -786,6 +807,8 @@ def _suggest(
             PartSuggestion(component.ref, from_kicad, component.value, "kicad", symbol=symbol),
             notes,
         )
+    if pins_used <= 2 and (two_lead := _guessed_two_lead(component)) is not None:
+        return two_lead, notes
     guessed = _guessed_electrolytic(component) if pins_used <= 2 else None
     guessed = guessed or _guessed_by_shape(component.footprint, pins_used)
     guessed = guessed or guess_footprint_id(component.ref, pins_used)

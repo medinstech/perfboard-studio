@@ -791,3 +791,25 @@ def test_what_an_import_says_is_one_line_a_thing_and_the_worst_comes_first() -> 
         ("R1, R2, R3, R4, R5, R6 +2", "no footprint in the schematic; it was guessed from the reference"),
         ("H1, H2, H3, H4, H5, H6", "left out: a mounting hole, fiducial or logo is nothing to solder"),
     )
+
+
+@pytest.mark.parametrize(
+    ("ref", "value", "said"),
+    [
+        ("L1", "70u", ("axial-4h-7.11x2.79", "inductor", "70u", ())),  # drawn as a resistor
+        ("V1", "12", ("wire-2", "battery", "12V", (("1", "+"), ("2", "-")))),
+        ("V2", "-5V", ("wire-2", "battery", "5V", (("1", "-"), ("2", "+")))),
+        ("V3", "dc=0 ampl=1 f=1k", ("wire-2", None, "dc=0 ampl=1 f=1k", ())),
+        ("BT1", "Battery", ("wire-2", "battery", "Battery", (("1", "+"), ("2", "-")))),
+    ],
+)
+def test_a_guessed_coil_or_source_says_what_it_is(ref: str, value: str, said: tuple) -> None:
+    source = (
+        f'(export (version "E") (components (comp (ref "{ref}") (value "{value}"))) (nets'
+        f' (net (code "1") (name "A") (node (ref "{ref}") (pin "1")) (node (ref "TP1") (pin "1")))'
+        f' (net (code "2") (name "B") (node (ref "{ref}") (pin "2")) (node (ref "TP2") (pin "1")))))'
+    )
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    got = plan_import(parse_kicad_netlist(source), document, LOOKUP).suggestions[ref]
+    assert (got.footprint_id, got.symbol, got.value, got.pin_names) == said
+    assert got.source == "guess" and LOOKUP(got.footprint_id) is not None
