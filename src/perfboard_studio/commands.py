@@ -3974,7 +3974,8 @@ class _ArrangeSheet:
     ) -> PerfDocument:
         from .schlayout import arrange_sheet
 
-        known = {part.ref for part in circuit_parts(doc)}
+        parts = circuit_parts(doc)
+        known = {part.ref for part in parts}
         known.update(node.component_ref for net in doc.nets for node in net.nodes)
         if not known:
             raise CommandError("nothing-to-do", "There are no parts on this sheet to arrange.")
@@ -3983,11 +3984,27 @@ class _ArrangeSheet:
             if ref not in known:
                 raise CommandError("unknown-ref", f'No part "{ref}" exists on this sheet.')
         result = arrange_sheet(doc, footprint_lookup(), refs=refs or None)
+        # A part deleted from the board is still drawn while a net names it, and the layout
+        # gives it a place and wires. Only a part has an id to keep a place under -- persist
+        # drops any other with a warning, so a sheet arranged after a delete opened with a
+        # complaint -- and without one it stands at the sheet's edge, its wires drawn across
+        # everything between. It keeps its nets' names instead.
+        ids = {part.id for part in parts}
+        held = {part.ref for part in parts}
+        ports: list[SheetPort] = []
+        for port in result.ports:
+            links = tuple(link for link in port.links if link.pin.component_ref in held)
+            if links or not port.links:
+                ports.append(dataclasses.replace(port, links=links))
         return dataclasses.replace(
             doc,
-            sheet=result.placements,
-            sheet_wires=result.wires,
-            sheet_ports=result.ports,
+            sheet=tuple(placement for placement in result.placements if placement.id in ids),
+            sheet_wires=tuple(
+                wire
+                for wire in result.wires
+                if wire.a.component_ref in held and wire.b.component_ref in held
+            ),
+            sheet_ports=tuple(ports),
         )
 
     def describe(self, p: ArrangeSheetPayload, doc: PerfDocument) -> str:
