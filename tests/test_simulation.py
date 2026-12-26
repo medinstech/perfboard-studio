@@ -1467,3 +1467,24 @@ def test_a_half_bridges_motor_current_does_not_make_its_mosfets_look_backwards(w
             lowest = min(lowest, volts(simulation, "O"))
     assert lowest < -0.4  # The diode did conduct.
     assert not codes(simulation) & {"mosfet-backwards", "transistor-backwards"}
+
+
+@pytest.mark.parametrize(("value", "volts", "assumed"), [
+    ("5", 5.0, False), ("3,7", 3.7, False), ("DC 12", 12.0, False), ("9 volt", 9.0, False),
+    ("3xAA", 4.5, False), ("4 x AAA", 6.0, False), ("CR2032", 3.0, False),
+    ("18650", 3.7, False), ("2S LiPo", 7.4, False), ("3.7V 18650", 3.7, False),
+    ("6F22", 9.0, True), ("200", 9.0, True), ("Battery", 9.0, True), ("AA holder", 4.5, True),
+])
+def test_a_battery_has_the_voltage_its_value_says(value: str, volts: float, assumed: bool) -> None:
+    """"5" and "3xAA" were a 9 V battery, which on a 5 V chip is a warning about nothing."""
+    battery = replace(stock("BT1", "battery-9v-clip"), value=value)
+    simulation = run(circuit([battery, part("R1", "1k", R)], V="BT1.1 R1.1", GND="BT1.2 R1.2"))
+    (supply,) = simulation.supplies
+    assert supply.volts == pytest.approx(volts)
+    assert supply.assumed is assumed
+
+
+def test_a_number_on_a_jack_is_its_size() -> None:
+    jack = replace(part("J1", "2.1", "hdr-1x2"), symbol="jack")
+    simulation = run(circuit([jack, part("R1", "1k", R)], V="J1.1 R1.1", GND="J1.2 R1.2"))
+    assert [supply.volts for supply in simulation.supplies] == [5.0]

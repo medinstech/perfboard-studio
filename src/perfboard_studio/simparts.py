@@ -227,6 +227,33 @@ def volts_in(text: str) -> float | None:
     return -number if sign == "-" else number
 
 
+_BARE_VOLTS = re.compile(r"(?:DC\s*)?(\d+(?:[.,]\d+)?)(?:\s*VOLTS?)?", re.IGNORECASE)
+_ROUND_CELLS = re.compile(r"(?<![\dA-Z])(\d+)\s*[X×*]?\s*AA?A(?![A-Z])", re.IGNORECASE)
+_LITHIUM = re.compile(r"LI-?PO|LI-?ION|(?<!\d)(?:18650|14500|21700)(?!\d)", re.IGNORECASE)
+_IN_SERIES = re.compile(r"(?<![\dA-Z])(\d)\s*S(?![A-Z])", re.IGNORECASE)
+
+
+def cell_volts(value: str) -> float | None:
+    """The voltage of a battery as people write one down: "9V", or "5" and "3.7" with no unit
+    -- on a resistor that is ohms, on a battery it can only be volts -- "3xAA", "CR2032", "2S
+    LiPo". None where it does not say: "Battery", "AA holder"."""
+    if (volts := volts_in(value)) is not None:
+        return volts
+    if bare := _BARE_VOLTS.fullmatch(value.strip()):
+        # "200" and "18650" are a size or a capacity.
+        volts = float(bare[1].replace(",", "."))
+        if 0.5 <= volts <= 60:
+            return volts
+    if cells := _ROUND_CELLS.search(value):
+        return 1.5 * int(cells[1]) if 1 <= int(cells[1]) <= 16 else None
+    if re.search(r"CR(?:1[26]|20|24)\d\d", value, re.IGNORECASE):
+        return 3.0
+    if _LITHIUM.search(value):
+        series = _IN_SERIES.search(value)
+        return 3.7 * (int(series[1]) if series and series[1] != "0" else 1)
+    return None
+
+
 # ---------------------------------------------------------------------------
 # Small helpers
 # ---------------------------------------------------------------------------

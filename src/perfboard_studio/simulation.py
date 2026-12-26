@@ -78,6 +78,7 @@ from .simparts import (
     PartView,
     Reading,
     Unmodelled,
+    cell_volts,
     is_supply_name,
     led_volts,
     model_for,
@@ -1037,17 +1038,19 @@ class Simulation:
         wants = max((m.wants_volts or 0.0 for m in self.models.values()), default=0.0)
 
         def add(key: str, label: str, plus: int, minus: int, said: Sequence[str], cell: bool,
-                net: Net | None) -> None:
+                net: Net | None, itself: str = "") -> None:
             # What the net declares is somebody's answer to this very question.
             volts = net.voltage_v if net is not None else None
             if volts is None:
+                volts = cell_volts(itself)
+            if volts is None:
                 volts = next((v for text in said if (v := volts_in(text)) is not None), None)
-            if volts is None and any(re.search(r"CR20(16|25|32)", text.upper()) for text in said):
-                volts = 3.0
             assumed = volts is None
             if volts is None:
                 negative = any(names_a_negative_rail(text) for text in said)
-                volts = -12.0 if negative else wants or (9.0 if cell else 5.0)
+                # Two to four AA cells are a holder's usual load, and never 9 V.
+                usual = 4.5 if re.search(r"\bAAA?\b", itself.upper()) else 9.0
+                volts = -12.0 if negative else wants or (usual if cell else 5.0)
             held.add(plus)
             ohms = 1.5 if cell else _SUPPLY_OHMS
             self.supplies.append(Supply(key, label, volts, assumed, plus, minus, ohms))
@@ -1079,11 +1082,13 @@ class Simulation:
             if cell and minus_pin is not None:
                 plus_pin = next(n for n in names if n != minus_pin)
                 net = nets[plus_pin]
+                # "2.1" on a jack is the size of its pin.
+                itself = part.value if part.symbol != "jack" else ""
                 source = partial(
                     add, part.ref, part.ref, nodes[plus_pin], nodes[minus_pin],
                     [part.value, names[plus_pin], net.name if net else ""],
                     footprint.body.archetype in ("flying-leads", "generic-box")
-                    and part.symbol != "jack", net,
+                    and part.symbol != "jack", net, itself,
                 )
                 plug = part.symbol == "jack" or re.search(r"DC|SUPPLY|POWER", part.value.upper())
                 if plug and part.symbol != "battery" and volts_in(part.value) is None and (
