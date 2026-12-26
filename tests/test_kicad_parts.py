@@ -924,7 +924,8 @@ def test_an_led_numbered_with_the_diodes_is_an_led(
 @pytest.mark.parametrize(
     ("value", "legs", "symbol"),
     [
-        ("MPSA42", "EBC", "npn"), ("MPSA92", "EBC", "pnp"), ("2SC2240", "ECB", "npn"),
+        ("MPSA42", "EBC", "npn"), ("Q2N2222", "CBE", "npn"),
+        ("MPSA92", "EBC", "pnp"), ("2SC2240", "ECB", "npn"),
         ("2SA970", "ECB", "pnp"), ("BC307", "CBE", "pnp"), ("BS250", "DGS", "pmos"),
         ("BSS138LT1G", "GSD", "nmos"), ("MYSTERY1", "EBC", None), ("BC307", "GDS", None),
     ],
@@ -971,3 +972,12 @@ def test_a_pin_wired_to_nothing_keeps_its_name() -> None:
     document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
     plan = plan_import(imported, document, LOOKUP)
     assert dict(plan.suggestions["U1"].pin_names)["7"] == "OSC"
+
+
+@pytest.mark.parametrize(
+    ("value", "part"),
+    [("D1N4148", "1n4148"), ("Q2N3904", "2n3904"), ("D1N9999", None), ("QUAD2N", None)],
+)
+def test_a_part_by_its_spice_name_is_the_part(value: str, part: str | None) -> None:
+    found = catalog_part_for(value)
+    assert (found.id if found else None) == part

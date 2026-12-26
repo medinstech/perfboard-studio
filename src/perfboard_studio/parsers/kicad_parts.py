@@ -504,8 +504,9 @@ def kicad_footprint_ids(kicad_footprint: str) -> tuple[list[str], str]:
 # Value -> catalog part
 # ---------------------------------------------------------------------------
 
-#: What a maker puts in front of a regulator's number: an L7805 and an MC7805 are 7805s.
-_MAKER_PREFIX = re.compile(r"^(lm|mc|ua|ka|l)(?=\d)")
+#: What a maker puts in front of a regulator's number: an L7805 and an MC7805 are 7805s. And
+#: what SPICE puts before a JEDEC one: a Q2N2222 is a 2N2222, a D1N4148 a 1N4148.
+_MAKER_PREFIX = re.compile(r"^(?:(?:lm|mc|ua|ka|l)(?=\d)|q(?=2n\d)|d(?=1n\d))")
 
 
 def _normal(text: str) -> str:
@@ -661,15 +662,15 @@ _POLARITY: tuple[tuple[re.Pattern[str], frozenset[str], PartSymbol], ...] = (
 #: letter, and the families sold in pairs.
 _POLARITY_BY_NUMBER: tuple[tuple[re.Pattern[str], frozenset[str], PartSymbol], ...] = (
     (re.compile(
-        r"\b(?:2S[CD]\d|BC(?:10[789]|23[789]|33[78]|54[6-9]|550|84[6-9]|850)|BD13[579]"
+        r"\b(?:Q(?=2N))?(?:2S[CD]\d|BC(?:10[789]|23[789]|33[78]|54[6-9]|550|84[6-9]|850)|BD13[579]"
         r"|MPSA(?:0[56]|1[34]|4[23])|2N(?:2222|3055|3904|4401|5551)|S8050|TIP(?:31|41|12[012]))",
         re.IGNORECASE), frozenset("CBE"), "npn"),
     (re.compile(
-        r"\b(?:2S[AB]\d|BC(?:17[789]|30[789]|32[78]|55[6-9]|560|85[6-9]|860)|BD1(?:36|38|40)"
+        r"\b(?:Q(?=2N))?(?:2S[AB]\d|BC(?:17[789]|30[789]|32[78]|55[6-9]|560|85[6-9]|860)|BD1(?:36|38|40)"
         r"|MPSA(?:5[56]|6[34]|9[23])|2N(?:2907|3906|4403|5401)|S8550|MJ2955|TIP(?:32|42|12[567]))",
         re.IGNORECASE), frozenset("CBE"), "pnp"),
-    (re.compile(r"\b(?:2SK\d|2N700[02]|BS170|BSS138)", re.IGNORECASE), frozenset("GDS"), "nmos"),
-    (re.compile(r"\b(?:2SJ\d|BS250|BSS84)", re.IGNORECASE), frozenset("GDS"), "pmos"),
+    (re.compile(r"\b(?:Q(?=2N))?(?:2SK\d|2N700[02]|BS170|BSS138)", re.IGNORECASE), frozenset("GDS"), "nmos"),
+    (re.compile(r"\b(?:Q(?=2N))?(?:2SJ\d|BS250|BSS84)", re.IGNORECASE), frozenset("GDS"), "pmos"),
 )
 
 
