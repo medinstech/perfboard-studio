@@ -75,6 +75,15 @@ closed without a bump.
 
 ### Fixed
 
+- **A `.net` file from KiCad 10 wires a transistor and an LED to the right legs.** KiCad 10
+  writes a pin's name with its number (`E_1`), and the app no longer matched it: a transistor
+  drawn with a symbol whose pin order differs from the real part (a BC547 on `Q_NPN_EBC`), and
+  an LED such as `LED1` with a guessed package, were wired to the wrong legs without a word.
+  Import such a file again and compare the board with it. A `.kicad_sch` import was not
+  affected.
+- **An LED numbered D1 with an unknown package no longer comes in as a rectifier**, nor a
+  transistor called T5 as a DIP-8. MPSA42, 2SC2240, BS250 and similar are drawn as transistors
+  by their part number.
 - **The program could end with an access violation while the theme was being applied**, if a
   closed window was cleaned up at that moment.
 - **What a KiCad import has to say is one line a thing, the most serious first.** One line a
