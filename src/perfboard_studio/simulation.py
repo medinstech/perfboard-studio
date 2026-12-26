@@ -79,6 +79,7 @@ from .simparts import (
     names_a_load,
     onboard_regulator,
     plugged_in,
+    quantity,
     volts_in,
 )
 from .simsolver import Element, Resistor, Solver, SolverError, Source
@@ -118,6 +119,8 @@ MESSAGES: dict[str, str] = {
     "led-backwards": "{ref} has {volts:.1f} V across it backwards and has not lit: check which way round it is",
     "led-reversed": "{ref} has {volts:.1f} V across it backwards; an LED takes about 5 V",
     "led-open": "{ref} cannot light: its pin {pin} is joined to nothing",
+    "part-bypassed": "{ref} does nothing: its pins are all joined to each other",
+    "button-one-side": "{ref} is always closed: its pins {pin} are one side of it inside. Use two in opposite corners",
     "over-current": "{ref} carries {amps:.0f} mA; it is rated for {limit:.0f} mA",
     "over-power": "{ref} turns {watts:.2f} W into heat; it is made for {limit:.2f} W",
     "capacitor-reversed": "{ref} is charged backwards, {volts:.1f} V the wrong way round",
@@ -329,6 +332,9 @@ class _Joins:
             x, parent = parent, self._parent[parent]
         return x
 
+    def __contains__(self, x: _PinKey) -> bool:
+        return x in self._parent
+
     def join(self, a: _PinKey, b: _PinKey) -> None:
         ra, rb = sorted((self.find(a), self.find(b)))
         self._parent[rb] = ra
@@ -481,8 +487,16 @@ class Simulation:
             else:
                 parts.append((part, footprint, _names(part, footprint)))
 
+        self._net_of = {
+            (node.component_ref, node.pin): net for net in doc.nets for node in net.nodes
+        }
         joins = _Joins()
         _wire(doc, lookup, self.wiring, joins)
+        one_sided = {
+            part.ref: pins for part, footprint, names in parts
+            if footprint.body.archetype == "tactile-switch"
+            and (pins := self._used_as_one_side(joins, part.ref, names))
+        }
         for part, footprint, names in parts:
             self.bonds += _bond(joins, part.ref, footprint, names)
 
@@ -492,9 +506,6 @@ class Simulation:
                 key = (part.ref, pin.number)
                 members.setdefault(joins.find(key), []).append(key)
         self._members = members
-        self._net_of = {
-            (node.component_ref, node.pin): net for net in doc.nets for node in net.nodes
-        }
         ground = self._find_ground(parts)
         numbers: dict[_PinKey, int] = {}
         if ground is not None:
@@ -539,6 +550,12 @@ class Simulation:
                 loose = [number for number, node in nodes.items() if node in lone]
                 if made.kind == "led" and len(nodes) == 2 and len(loose) == 1:
                     self._raise("led-open", part.ref, pin=loose[0])
+                # A resistor of 0 ohms is a jumper, and joins what is joined already.
+                jumper = made.kind == "resistor" and quantity(part.value, "ohms") == 0
+                if len(nodes) > 1 and len(set(nodes.values())) == 1 and not jumper:
+                    self._raise("part-bypassed", part.ref)
+                elif part.ref in one_sided:
+                    self._raise("button-one-side", part.ref, pin=one_sided[part.ref])
             elif made is None:
                 connectors.append((part, footprint, names))
             else:
@@ -568,6 +585,18 @@ class Simulation:
                 self._raise("regulator-backwards", ref)
         self._offer_drives(connectors, parts)
         self._name_nodes(uncertain)
+
+    def _used_as_one_side(self, joins: _Joins, ref: str, names: dict[str, str]) -> str:
+        """The two pins a push button is wired between when they are one side of it, which the
+        metal inside joins whether it is pressed or not. Asked before the parts' own joins are
+        made. Nothing where the other side is wired too: the legs then carry a net across."""
+        wired = [number for number in names if (ref, number) in joins]
+        if len(wired) != 2 or not names[wired[0]] or names[wired[0]] != names[wired[1]]:
+            return ""
+        first, second = ((ref, number) for number in wired)
+        net = self._net_of.get(first)
+        same = net is not None and net is self._net_of.get(second)
+        return "" if same or joins.find(first) == joins.find(second) else ", ".join(wired)
 
     def _fed_backwards(self, regulator: PartModel, perhaps: set[int]) -> bool:
         """Whether a supply is on ``regulator``'s output and none can reach its input.

@@ -3679,6 +3679,8 @@ CHINESE: Mapping[str, str] = {
     "No power reaches the board: {refs} is drawn, but not wired on it yet": "电路板没有供电：{refs} 已画出，但还没有在板上接线",
     "No power reaches the board: {refs} are drawn, but not wired on it yet": "电路板没有供电：{refs} 已画出，但还没有在板上接线",
     "{ref} is on the sheet. Click its +, then the pin it feeds; then the same for its −.": "{ref} 已放到原理图上。先点击它的 +，再点击它供电的引脚；− 也同样操作。",
+    "{ref} does nothing: its pins are all joined to each other": "{ref} 不起作用：它的所有引脚都连在一起",
+    "{ref} is always closed: its pins {pin} are one side of it inside. Use two in opposite corners": "{ref} 始终闭合：它的引脚 {pin} 在内部是同一侧。请使用对角的两个引脚",
     "{ref} cannot light: its pin {pin} is joined to nothing": "{ref} 无法点亮：它的引脚 {pin} 没有接到任何地方",
     "{ref} has the supply on its output and nothing on its input: check which way round it is": "{ref} 的输出端接了电源，而输入端没有供电：请检查方向是否接反",
     "Nothing to run yet": "还没有可运行的电路",

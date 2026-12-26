@@ -7968,6 +7968,8 @@ TURKISH: Mapping[str, str] = {
     "No power reaches the board: {refs} is drawn, but not wired on it yet": "Karta güç ulaşmıyor: {refs} çizilmiş ama kartta henüz kablolanmamış",
     "No power reaches the board: {refs} are drawn, but not wired on it yet": "Karta güç ulaşmıyor: {refs} çizilmiş ama kartta henüz kablolanmamış",
     "{ref} is on the sheet. Click its +, then the pin it feeds; then the same for its −.": "{ref} şemaya kondu. Önce + ucuna, sonra beslediği pine tıklayın; − ucu için de aynısını yapın.",
+    "{ref} does nothing: its pins are all joined to each other": "{ref} bir işe yaramıyor: bütün pinleri birbirine bağlı",
+    "{ref} is always closed: its pins {pin} are one side of it inside. Use two in opposite corners": "{ref} hep kapalı duruyor: {pin} pinleri içeride aynı tarafın iki ucu. Çapraz köşelerdeki iki pini kullanın",
     "{ref} cannot light: its pin {pin} is joined to nothing": "{ref} yanamaz: {pin} pini hiçbir yere bağlı değil",
     "{ref} has the supply on its output and nothing on its input: check which way round it is": "{ref} beslemeyi çıkışından alıyor, girişinde besleme yok: yönünü denetleyin",
     "Nothing to run yet": "Henüz çalıştırılacak bir şey yok",

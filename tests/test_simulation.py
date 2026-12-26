@@ -14,12 +14,15 @@ from itertools import pairwise
 
 import pytest
 
+from perfboard_studio.breadboard import breadboard
 from perfboard_studio.catalog import CATALOG
 from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.model import (
     Board,
     BodyArchetype,
+    ComponentInstance,
     DocumentMeta,
+    HoleCoord,
     Net,
     NetNode,
     PerfDocument,
@@ -1092,3 +1095,50 @@ def test_a_regulator_in_backwards_with_its_load_on_the_input_is_still_said() -> 
              part("D1", "red", LED)]
     doc = circuit(parts, V="BT1.1 U1.3", G="BT1.2 U1.2 D1.2", O="U1.1 R1.1", L="R1.2 D1.1")
     assert "regulator-backwards" in codes(run(doc))
+
+
+def test_an_led_with_both_legs_in_one_net_does_nothing_and_says_so() -> None:
+    parts = [stock("BT1", "battery-9v-clip"), part("R1", "470", R), part("D1", "red", LED)]
+    simulation = run(circuit(parts, V="BT1.1 R1.1", M="R1.2 D1.1 D1.2 BT1.2"))
+    assert [(f.code, f.ref) for f in simulation.findings] == [("part-bypassed", "D1")]
+
+
+def test_a_resistor_of_no_ohms_may_join_what_is_joined_already() -> None:
+    for value, said in (("0R", False), ("470", True)):
+        parts = [stock("BT1", "battery-9v-clip"), part("R1", value, R), part("R2", "1k", R)]
+        doc = circuit(parts, V="BT1.1 R1.1 R1.2 R2.1", G="BT1.2 R2.2")
+        assert ("part-bypassed" in codes(run(doc))) is said
+
+
+@pytest.mark.parametrize(
+    ("pins", "said"),
+    [(("1", "3"), ["1, 3"]), (("2", "4"), ["2, 4"]), (("1", "2"), []), (("1", "4"), [])],
+)
+def test_a_button_wired_on_one_side_is_always_closed_and_says_so(pins, said) -> None:
+    parts = [stock("BT1", "battery-9v-clip"), stock("SW1", "tact-6x6"), part("R1", "1k", R)]
+    simulation = run(circuit(
+        parts, V=f"BT1.1 SW1.{pins[0]}", OUT=f"SW1.{pins[1]} R1.1", G="BT1.2 R1.2"))
+    assert [f.pin for f in simulation.findings if f.code == "button-one-side"] == said
+    out = simulation.volts[simulation.node_of("R1", "1")]
+    assert out == pytest.approx(9.0 if said else 0.0, abs=0.1)
+
+
+def test_a_button_whose_legs_carry_a_net_across_is_not_wired_wrong() -> None:
+    parts = [stock("BT1", "battery-9v-clip"), stock("SW1", "tact-6x6"), part("R1", "1k", R),
+             part("R2", "1k", R)]
+    # Both legs of one side on two wires, and the other side in use.
+    doc = circuit(parts, V="BT1.1 SW1.1", W="SW1.3 R2.1", OUT="SW1.2 R1.1", G="BT1.2 R1.2 R2.2")
+    assert "button-one-side" not in codes(run(doc))
+    # One net on both legs, the other side still to be drawn.
+    doc = circuit(parts, V="BT1.1 SW1.1 SW1.3 R1.1", G="BT1.2 R1.2")
+    assert "button-one-side" not in codes(run(doc))
+
+
+@pytest.mark.parametrize(("rotation", "said"), [(0, False), (90, True)])
+def test_an_led_put_along_one_row_of_a_breadboard_says_why_it_is_dark(rotation, said) -> None:
+    """The five holes of a row are one piece of metal, so both legs in it are joined."""
+    led = ComponentInstance(id="c-d1", ref="D1", value="red", footprint_id=LED,
+                            anchor=HoleCoord(10, 5), rotation=rotation)
+    doc = replace(circuit([]), board=breadboard("400"), components=(led,))
+    board = Simulation(doc, LOOKUP, wiring="board")
+    assert ("part-bypassed" in codes(board)) is said

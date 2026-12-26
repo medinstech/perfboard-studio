@@ -162,6 +162,11 @@ def messages() -> dict[str, str]:
             "round it is"
         ),
         "led-open": t("{ref} cannot light: its pin {pin} is joined to nothing"),
+        "part-bypassed": t("{ref} does nothing: its pins are all joined to each other"),
+        "button-one-side": t(
+            "{ref} is always closed: its pins {pin} are one side of it inside. Use two in "
+            "opposite corners"
+        ),
         "regulator-backwards": t(
             "{ref} has the supply on its output and nothing on its input: check which way "
             "round it is"
