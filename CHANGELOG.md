@@ -77,7 +77,8 @@ closed without a bump.
 - **A package guessed for an imported part has every pin the netlist names.** A chip wired on
   pins 1 and 20 was a DIP-8, and so was a six-pin connector.
 - **A guessed capacitor with a polarized symbol, or of 10 uF or more, is an electrolytic with
-  its plus marked.** It was a disc with no polarity.
+  its plus marked.** It was a disc with no polarity. A test point is guessed as one pin, and a battery or a speaker as
+  two wires.
 - **Importing a KiCad schematic (`.kicad_sch`) reads its wiring as KiCad does.** A symbol both
   turned and mirrored had its pins swapped, so a diode came in backwards; a symbol edited in its
   own schematic could come in with no connections; hidden supply pins were left open; nets on a
