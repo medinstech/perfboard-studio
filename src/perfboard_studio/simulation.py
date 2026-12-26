@@ -137,6 +137,8 @@ MESSAGES: dict[str, str] = {
     "gate-overvoltage": "{ref} has {volts:.0f} V on its gate; most take {limit:.0f} V",
     "regulator-dropout": "{ref} gets {volts:.1f} V and needs {limit:.1f} V to hold its output",
     "regulator-backwards": "{ref} has the supply on its output and nothing on its input: check which way round it is",
+    "transistor-backwards": "{ref} runs backwards and hardly amplifies: check that its collector and emitter are not swapped",
+    "mosfet-backwards": "{ref} conducts while it is off, through the diode inside it: check that its drain and source are not swapped",
     "regulator-pushed": "{ref} makes {limit:.1f} V and has {volts:.1f} V on its output: another supply is joined there",
     "regulator-limit": "{ref} is at its current limit, {limit:.0f} mA",
     "over-voltage": "{ref} is supplied with {volts:.1f} V; it takes {limit:.1f} V at most",

@@ -582,7 +582,11 @@ def _transistor(
 ) -> list[Element]:
     # What lets go when a coil's current has nowhere else to run: the collector breaking down
     # is what a missing flyback diode does to a real one.
-    guard = Diode(e, c, 1e-18, VT, volts * 1.3) if sign > 0 else Diode(c, e, 1e-18, VT, volts * 1.3)
+    # The other way it holds until the emitter gives way at about 7 V, unless it is a power
+    # Darlington, which has a diode there.
+    ends = (e, c) if sign > 0 else (c, e)
+    other_way = (1e-18, VT) if darlington else (5e-3 * math.exp(-7 / 0.05), 0.05)
+    guard = Diode(*ends, *other_way, volts * 1.3)
     if not darlington:
         return [Bjt(c, b, e, sign=sign, beta=beta), guard]
     middle = inner()
@@ -630,6 +634,8 @@ def _bjt(part: PartView) -> PartModel | Unmodelled:
         amps = abs(collector(v))
         if amps > limit:
             yield "over-current", {"amps": amps, "limit": limit}
+        if sign * (v[b] - v[c]) > 0.5 and sign * (v[e] - v[c]) > 0.3:
+            yield "transistor-backwards", {}
         if abs(breakdown.currents(v)[0]) > 1e-3 and abs(v[c] - v[e]) > volts:
             yield "breakdown", {"volts": abs(v[c] - v[e]), "limit": volts}
 
@@ -715,6 +721,8 @@ def _mosfet(part: PartView) -> PartModel | Unmodelled:
             yield "over-current", {"amps": amps, "limit": limit}
         if abs(v[g] - v[s]) > gate_limit:
             yield "gate-overvoltage", {"volts": abs(v[g] - v[s]), "limit": gate_limit}
+        if body.currents(v)[0] > 1e-3 and sign * (v[s] - v[d]) > 0.4:
+            yield "mosfet-backwards", {}
         if body.currents(v)[0] < -1e-3:
             yield "breakdown", {"volts": abs(v[d] - v[s]), "limit": volts}
 

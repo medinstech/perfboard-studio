@@ -1395,3 +1395,37 @@ def test_the_only_way_in_is_a_supply_even_on_a_regulators_output() -> None:
     parts = [stock("J1", "dc-jack-panel"), stock("U1", "7805"), part("R1", "1k", R)]
     simulation = run(circuit(parts, O="J1.1 U1.3", G="J1.2 U1.2 R1.2", V="U1.1 R1.1"))
     assert codes(simulation) == {"regulator-backwards"}
+
+
+def turned(catalog_id: str, legs: str, on: str) -> Simulation:
+    """A lamp switched by a transistor whose legs are (load end, control, rail end), low side
+    for an N type and high side for a P."""
+    load, control, rail = legs
+    high = catalog_id in ("bc557", "irf9540n")
+    parts = [part("R1", "330", R), part("D1", "red", LED), stock("Q1", catalog_id), part("R2", "10k", R)]
+    nets = {"P5V": "R1.1", "GND": "", "A": "R1.2 D1.1", "K": f"D1.2 Q1.{load}", "B": f"R2.2 Q1.{control}"}
+    if high:
+        nets = {"P5V": "", "GND": "D1.2", "A": "R1.2 D1.1", "K": f"R1.1 Q1.{load}", "B": f"R2.2 Q1.{control}"}
+    nets["P5V" if high else "GND"] += f" Q1.{rail}"
+    nets["P5V" if on == "plus" else "GND"] += " R2.1"
+    return run(circuit(parts, **nets))
+
+
+@pytest.mark.parametrize(
+    ("catalog_id", "right", "on", "code"),
+    [("bc547", "123", "plus", "transistor-backwards"), ("bc557", "123", "ground", "transistor-backwards"),
+     ("irlz44n", "213", "ground", "mosfet-backwards"), ("irf9540n", "213", "plus", "mosfet-backwards")],
+)
+def test_a_transistor_with_its_two_ends_swapped_says_so(
+    catalog_id: str, right: str, on: str, code: str
+) -> None:
+    """Pins 1 to 3 are C B E on a BC547 and G D S on an IRF: the most swapped legs there are."""
+    assert codes(turned(catalog_id, right[::-1], on)) == {code}
+    assert not turned(catalog_id, right, on).findings
+
+
+def test_a_mosfet_put_in_backwards_on_purpose_is_not_accused() -> None:
+    """Reverse-battery protection: a P-channel with the battery on its drain, which conducts
+    through its own channel as soon as its source has come up."""
+    parts = [stock("BT1", "battery-9v-clip"), stock("Q1", "irf9540n"), part("R1", "1k", R)]
+    assert not run(circuit(parts, V="BT1.1 Q1.2", O="Q1.3 R1.1", GND="BT1.2 Q1.1 R1.2")).findings
