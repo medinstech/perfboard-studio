@@ -913,6 +913,8 @@ CHINESE: Mapping[str, str] = {
     "The designator the schematic uses. Every net this part is wired into follows the new name, so a rename is safe at any point.": "原理图使用的位号。该元件接入的每个网络都会跟随新名称，因此在任何时候重命名都是安全的。",
     "What the part actually is. This is the column the build guide's bill of materials groups on, so a blank one becomes a line you cannot order.": "元件实际是什么。这是搭建指南元件清单用来分组的列，留空就会变成一行无法采购的记录。",
     "Given to each part as it is placed. Leave it blank and the part is placed without one; F2 sets it afterwards either way.": "放置每个元件时赋予它。留空则放置的元件没有位号；无论哪种情况，之后都可以用 F2 设置。",
+    "<b>{ref}</b> is on the sheet. Press C to join its pins. To place it on the board, open Board and click a hole.": "<b>{ref}</b> 已在图纸上。按 C 连接它的引脚。要放到电路板上，请打开电路板视图并单击一个孔。",
+    "Press Enter to put <b>{ref}</b> ({part}) on the sheet, or drag it there.": "按 Enter 将 <b>{ref}</b>（{part}）放到图纸上，或直接拖过去。",
     "Click a hole to place": "单击一个孔即可放置",
     "Esc cancels.": "按 Esc 取消。",
     "Part": "元件",

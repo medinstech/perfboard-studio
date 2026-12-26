@@ -1442,6 +1442,8 @@ TURKISH: Mapping[str, str] = {
         "Yerleştirilen her parçaya verilir. Boş bırakılırsa parça değeri olmadan yerleştirilir; "
         "her hâlükârda F2 ile sonradan da girilebilir."
     ),
+    "<b>{ref}</b> is on the sheet. Press C to join its pins. To place it on the board, open Board and click a hole.": "<b>{ref}</b> şemada. Pinlerini bağlamak için C'ye basın. Karta yerleştirmek için Kart'ı açıp bir deliğe tıklayın.",
+    "Press Enter to put <b>{ref}</b> ({part}) on the sheet, or drag it there.": "<b>{ref}</b> ({part}) parçasını şemaya koymak için Enter'a basın ya da oraya sürükleyin.",
     "Click a hole to place": "Yerleştirmek için bir deliğe tıklayın:",
     "Esc cancels.": "Esc iptal eder.",
     # -- panel headings --------------------------------------------------------
