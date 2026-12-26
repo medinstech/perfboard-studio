@@ -51,6 +51,10 @@ closed without a bump.
 
 ### Fixed
 
+- **The sheet draws a push button by the legs that are joined inside it.** The 6 x 6 and
+  12 x 12 mm buttons were drawn with pins 1-2 and 3-4 as the joined pairs, and in the part it
+  is 1-3 and 2-4: a circuit wired left to right across the symbol was a button always pressed.
+  Check a board wired from such a sheet.
 - **The build guide says when to plug in a module that sits on header strips**, such as an
   Arduino Nano. Its step said the module plugs in last, after the power-up checks, and no later
   step ever said to do it. The guide now ends with it: measure the supply at the empty strips,
