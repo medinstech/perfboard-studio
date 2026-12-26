@@ -5524,6 +5524,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if hasattr(self, "label_place_hint") and self.scene.armed_footprint_id:
             # The same part in hand goes on the sheet or in a hole, by which one is in front.
             self._on_placement_armed(self.scene.armed_footprint_id)
+        if hasattr(self, "act_edit_delete") and hasattr(self, "scene"):
+            self._refresh_shared_actions()
         if hasattr(self, "toasts"):
             # Once the panel has its place, which it has not yet.
             QTimer.singleShot(0, self._settle_toasts)
@@ -6133,9 +6135,13 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 lambda _checked=False, m=board_mode: self.on_board_align(m)
             )
             self.act_board_align[board_mode] = align_act
-        self.act_delete = edit_menu.addAction(t("&Delete"))
-        self.act_delete.setShortcut(QKeySequence.StandardKey.Delete)
-        self.act_delete.triggered.connect(self.on_delete)
+        self.act_edit_delete = edit_menu.addAction(t("&Delete"))
+        self.act_edit_delete.setShortcut(QKeySequence.StandardKey.Delete)
+        self.act_edit_delete.triggered.connect(self.on_delete)
+        # The board's own, for the bar over a part, its right-click menu and Properties: about
+        # the board's selection, which they can be showing while the sheet has the keyboard.
+        self.act_delete = QAction(t("&Delete"), self)
+        self.act_delete.triggered.connect(self.on_delete_selection)
         edit_menu.addSeparator()
         # F2 as well as the double-click, because renaming is what F2 means in every file
         # manager and half the editors -- and because a part small enough to be fiddly to
@@ -7173,6 +7179,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.act_rotate_cw.setIcon(icons.icon("rotate"))
         self.act_mirror.setIcon(icons.icon("mirror"))
         self.act_delete.setIcon(icons.icon("delete"))
+        self.act_edit_delete.setIcon(icons.icon("delete"))
         self.act_flip.setIcon(icons.icon("flip"))
         self.act_ratsnest.setIcon(icons.icon("ratsnest"))
         self.act_fit.setIcon(icons.icon("fit"))
@@ -7316,7 +7323,10 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         bar.add_separator()
         bar.add_action(self.act_route_selected)
         bar.add_separator()
-        bar.add_action(self.act_delete)
+        bar.add_action(
+            self.act_delete,
+            key=self.act_edit_delete.shortcut().toString(QKeySequence.SequenceFormat.NativeText),
+        )
         bar.add_action(self.act_selection_more)
         bar.hide()
         self.selection_bar = bar
@@ -9080,12 +9090,14 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
     def on_sheet_copy(self) -> None:
         text = self._copied_sheet_block()
         if not text:
+            self._say_pick_on_the_sheet()
             return
         QApplication.clipboard().setText(text)
 
     def on_sheet_cut(self) -> None:
         text = self._copied_sheet_block()
         if not text:
+            self._say_pick_on_the_sheet()
             return
         QApplication.clipboard().setText(text)
         if self.schematic_view.selected_ports:
@@ -9124,6 +9136,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
     def on_sheet_duplicate(self) -> None:
         text = self._copied_sheet_block()
         if not text:
+            self._say_pick_on_the_sheet()
             return
         self._paste_sheet_text(text, label="Duplicate on the sheet")
 
@@ -13608,16 +13621,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if self.scene.armed_footprint_id is not None:
             for action in (self.act_rotate_cw, self.act_rotate_ccw, self.act_mirror):
                 action.setEnabled(True)
-        # ...except that copper on its own is a block worth copying: a length of rail,
-        # or the three traces that make an input stage. Rotate and Mirror mean nothing
-        # without a part, so they stay off.
-        conductors = len(self.scene.selected_conductor_ids())
-        copyable = bool(components) or conductors > 0
-        self.act_copy.setEnabled(copyable)
-        self.act_duplicate.setEnabled(copyable)
-        # Delete too. A single bad route is the whole reason conductors are selectable,
-        # and the menu item was greyed out for exactly that selection. And a label.
-        self.act_delete.setEnabled(copyable or bool(self.scene.selected_board_note_ids()))
+        self._refresh_shared_actions()
         # Properties edits ONE part: a reference is unique by definition, so a dialog over
         # three of them could only offer the value, and a field that silently overwrites
         # three values with one is not worth the two it destroys.
@@ -13635,6 +13639,22 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 "3 mm LED for a 5 mm one, a resistor on a wider span. Its nets stay."
             )
         )
+
+    def _refresh_shared_actions(self) -> None:
+        """Copy, Duplicate and Delete, which the board and the sheet share."""
+        # Copper on its own is a block worth copying: a length of rail, or the three traces
+        # that make an input stage. Rotate and Mirror mean nothing without a part.
+        copyable = bool(self._selected_components() or self.scene.selected_conductor_ids())
+        # With the sheet in front they stay on, and say what to select when nothing is: a wire
+        # or a port picked there is no part, and the window is not told of every one.
+        sheet = hasattr(self, "schematic_view") and self.schematic_is_showing()
+        self.act_copy.setEnabled(copyable or sheet)
+        self.act_duplicate.setEnabled(copyable or sheet)
+        # Delete too. A single bad route is the whole reason conductors are selectable,
+        # and the menu item was greyed out for exactly that selection. And a label.
+        deletable = copyable or bool(self.scene.selected_board_note_ids())
+        self.act_delete.setEnabled(deletable)
+        self.act_edit_delete.setEnabled(deletable or sheet)
 
     # -- running a planner without freezing the window ----------------------
 
@@ -16524,10 +16544,13 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         """Delete from the menu, or its key from any panel. The sheet takes the key itself when
         it has the keyboard; with only the sheet in sight, this is about what is selected there
         and never about the board behind it."""
-        if self._sheet_has_the_key():
-            self.on_sheet_delete()
-        else:
+        if not self._sheet_has_the_key():
             self.on_delete_selection()
+        elif not self.schematic_view.delete_selection():
+            self._say_pick_on_the_sheet()
+
+    def _say_pick_on_the_sheet(self) -> None:
+        self.statusBar().showMessage(t("Select a symbol on the sheet first."), 5000)
 
     def on_delete_selection(self) -> None:
         """Delete whatever is selected -- parts, conductors, or both.

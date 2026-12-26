@@ -66,7 +66,7 @@ def test_delete_with_the_sheet_in_sight_leaves_the_board_behind_it_alone(monkeyp
         QApplication.processEvents()
         monkeypatch.setattr(type(window), "_confirm", lambda *_: True)
         window.schematic_view.set_selection(["R1"], [])
-        window.act_delete.trigger()
+        window.act_edit_delete.trigger()
         assert [c.ref for c in window.bus.document.components] == ["R9"]
         assert [part.ref for part in window.bus.document.parts] == ["R2", "R3"]
     finally:
@@ -104,5 +104,64 @@ def test_the_sheet_deletes_a_wire_from_wherever_it_is_asked() -> None:
         assert view.delete_selection()
         assert asked == [[("R1", "1", "R2", "1")]]
         assert len(window.bus.document.parts) == 3
+    finally:
+        _close(window)
+
+
+def test_the_menus_delete_takes_a_wire_with_nothing_selected_on_the_board() -> None:
+    """Greyed by the board's selection alone, it was dead for anything picked on the sheet."""
+    from perfboard_studio.model import NetNode
+
+    window = _drawn()
+    try:
+        view = window.schematic_view
+        asked: list[object] = []
+        view.wireDeleteRequested.disconnect()
+        view.wireDeleteRequested.connect(asked.append)
+        view.selected_wire = (NetNode("R1", "1"), NetNode("R2", "1"))
+        window.act_edit_delete.trigger()
+        assert asked == [[("R1", "1", "R2", "1")]]
+        view.set_selection([], [])
+        for action in (window.act_edit_delete, window.act_copy, window.act_duplicate):
+            window.statusBar().clearMessage()
+            action.trigger()
+            assert window.statusBar().currentMessage() == "Select a symbol on the sheet first."
+        window.show_board()
+        assert not window.act_edit_delete.isEnabled()
+    finally:
+        _close(window)
+
+
+def test_the_boards_own_delete_buttons_stay_the_boards(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Properties, and the bar over a part: about the board, whichever canvas has the keyboard."""
+    from perfboard_studio.commands import PlaceComponentPayload
+    from perfboard_studio.model import HoleCoord
+
+    window = _drawn()
+    try:
+        for ref, row in (("R8", 5), ("R9", 9)):
+            assert window.bus.dispatch("component.place", PlaceComponentPayload(
+                ref=ref, value="1k", footprint_id="r-axial-3", anchor=HoleCoord(5, row))).ok
+        monkeypatch.setattr(type(window), "_confirm", lambda *_: True)
+        window.show()
+        ids = {c.ref: c.id for c in window.bus.document.components}
+        window.scene.select_components([ids["R9"]])
+        window.show_schematic()
+        window.schematic_view.setFocus()
+        window.schematic_view.set_selection(["R1"], [])
+        window.act_delete.trigger()
+        assert [c.ref for c in window.bus.document.components] == ["R8"]
+
+        window.dock_schematic.setFloating(True)
+        window.show_board()
+        window.scene.select_components([ids["R8"]])
+        window.schematic_view.set_selection(["R1"], [])
+        window.schematic_view.setFocus()
+        QApplication.processEvents()
+        (button,) = [b for b in window.selection_bar.buttons
+                     if b.defaultAction() is window.act_delete]
+        button.click()
+        assert not window.bus.document.components
+        assert [part.ref for part in window.bus.document.parts] == ["R1", "R2", "R3"]
     finally:
         _close(window)
