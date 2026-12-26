@@ -117,6 +117,9 @@ CONNECTOR_TEXT_ROOM = 2
 #: slack, is not drawn: the net is named at the pin instead.
 DETOUR_FACTOR = 2.5
 DETOUR_SLACK_MM = 25.0
+#: Nor is one longer than this, about the width of an A4 page: nobody follows a line that far
+#: among a hundred others. The longest on the shipped examples is 173 mm.
+LONGEST_WIRE_MM = 250.0
 
 _OPPOSITE: dict[PinSide, PinSide] = {
     "left": "right", "right": "left", "top": "bottom", "bottom": "top"
@@ -1226,7 +1229,11 @@ class _Layout:
             ra, rb = find(net_id, first), find(net_id, second)
             if ra == rb:
                 continue
-            longest = math.inf if wire_all else DETOUR_FACTOR * gap + DETOUR_SLACK_MM
+            longest = (
+                math.inf if wire_all else min(DETOUR_FACTOR * gap + DETOUR_SLACK_MM, LONGEST_WIRE_MM)
+            )
+            if gap > longest:
+                break  # Every pair after this one is further apart still.
             path = route_sheet_wire(
                 dataclasses.replace(drawing, wires=tuple(laid)), first, second, within=longest
             )

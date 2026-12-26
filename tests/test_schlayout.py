@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import dataclasses
 import importlib.util
+import itertools
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -345,3 +346,39 @@ def test_a_sheet_of_many_chips_is_in_rows_and_not_one_strip() -> None:
         for i, a in enumerate(boxes)
         for b in boxes[:i]
     )
+
+
+def test_a_wire_nobody_could_follow_is_a_name() -> None:
+    """A bus connector and four chips from a KiCad schematic had lines a metre long between
+    them, and finding those took 15 seconds with the window standing still."""
+    from perfboard_studio.commands import (
+        AddPartPayload,
+        ImportNetlistPayload,
+        create_starter_document,
+    )
+    from perfboard_studio.model import Net, NetNode
+    from perfboard_studio.schlayout import LONGEST_WIRE_MM
+
+    doc = create_starter_document(DocumentMeta(name="t", created="", modified=""))
+    bus = CommandBus(
+        doc, create_standard_registry(), CommandContext(next_id=create_document_id_generator(doc))
+    )
+    assert bus.dispatch("part.add", AddPartPayload(ref="J1", footprint_id="hdr-2x40")).ok
+    nets = []
+    for n in range(1, 5):
+        assert bus.dispatch("part.add", AddPartPayload(ref=f"U{n}", footprint_id="dip-40")).ok
+        for k in range(1, 20):
+            pins = (NetNode("J1", str((n - 1) * 20 + k)), NetNode(f"U{n}", str(k)))
+            nets.append(Net(id=f"n{n}-{k}", name=f"S{n}_{k}", nodes=pins))
+    assert bus.dispatch("netlist.import", ImportNetlistPayload(nets=tuple(nets))).ok
+    placed = arranged(bus.document, REGISTRY)
+    lengths = [
+        sum(abs(q.x - p.x) + abs(q.y - p.y) for p, q in itertools.pairwise(wire.path))
+        for wire in placed.sheet_wires
+    ]
+    assert max(lengths, default=0.0) <= LONGEST_WIRE_MM
+    wired = {frozenset((wire.a, wire.b)) for wire in placed.sheet_wires}
+    drawing = build_schematic(placed, REGISTRY)
+    named = {label.text for label in drawing.labels if label.kind == "net"}
+    unwired = [net.name for net in nets if frozenset(net.nodes) not in wired]
+    assert unwired and set(unwired) <= named
