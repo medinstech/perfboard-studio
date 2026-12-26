@@ -1780,3 +1780,31 @@ def test_a_board_whose_cheapest_plan_is_clean_is_not_laid_again() -> None:
 
     assert not any(v.rewired for v in best.variants)
     assert best.rewired == ()
+
+
+def test_a_trace_dearer_than_a_wire_is_not_looked_for_to_the_end() -> None:
+    """Auto-wire reads only the best way. Stopping each trace search at the price of a wire
+    already found must never change which way that is, on any link of any example board."""
+    from perfboard_studio import router
+    from perfboard_studio.ratsnest import net_ratsnest
+
+    root = Path(__file__).resolve().parents[1]
+    lookup = footprint_lookup()
+    fewer = 0
+    for name in ("atmega328-relay", "led-heart-555", "ne555-astable"):
+        loaded = persist.deserialize_document(
+            (root / "examples" / f"{name}.perf").read_text(encoding="utf-8")
+        ).document
+        doc = dataclasses.replace(loaded, conductors=())
+        for net in doc.nets:
+            entry = net_ratsnest(doc, lookup, net.id)
+            for link in entry.links if entry else ():
+                request = router.RouteRequest(
+                    from_=link.from_, to=link.to, net_id=net.id, net_holes=entry.pin_holes
+                )
+                every = router.route_connection(doc, lookup, request)
+                best = router.route_connection(doc, lookup, request, best_only=True)
+                assert best.best == every.best, (name, link)
+                assert set(best.alternatives) <= set(every.alternatives)
+                fewer += len(every.alternatives) - len(best.alternatives)
+    assert fewer > 0

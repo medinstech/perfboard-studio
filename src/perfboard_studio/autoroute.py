@@ -1125,6 +1125,7 @@ def _chain_net(
                 from_pin=_pin_identity(working, link.a),
             ),
             options.router,
+            best_only=True,
         )
         if not result.ok or result.best is None:
             refused.add((link.a, link.b))

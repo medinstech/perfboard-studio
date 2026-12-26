@@ -630,7 +630,15 @@ def route_connection(
     lookup: FootprintLookup,
     request: RouteRequest,
     options: RouterOptions = DEFAULT_ROUTER_OPTIONS,
+    *,
+    best_only: bool = False,
 ) -> RouteResult:
+    """Every way from one hole to another, cheapest first.
+
+    ``best_only`` is for a caller that reads ``best`` and nothing else: ``best`` is the same,
+    and a trace that would cost more than a wire already found may be missing from
+    ``alternatives``.
+    """
     from_ = request.from_
     to = request.to
 
@@ -653,8 +661,8 @@ def route_connection(
     if same_hole(from_, to):
         return RouteResult(ok=False, alternatives=(), reason="Start and end are the same hole.")
 
-    candidates = _candidates(doc, lookup, request, options, dead)
-    candidates.extend(_rail_candidates(doc, lookup, request, options, dead))
+    candidates = _candidates(doc, lookup, request, options, dead, best_only=best_only)
+    candidates.extend(_rail_candidates(doc, lookup, request, options, dead, best_only=best_only))
     policy = options.crossing_policy
     # PREFERENCE RANKS BEFORE COST. With no preference this is the cost sort it has always
     # been (every rank is 0); with one, the family the builder committed to wins outright
@@ -691,8 +699,11 @@ def _candidates(
     request: RouteRequest,
     options: RouterOptions,
     dead: frozenset[tuple[int, int]],
+    *,
+    best_only: bool = False,
 ) -> list[RouteCandidate]:
-    """Every strategy's way from ``request.from_`` to ``request.to``, unsorted."""
+    """Every strategy's way from ``request.from_`` to ``request.to``, unsorted. For
+    ``best_only`` see :func:`route_connection`."""
     from_ = request.from_
     to = request.to
     avoided = _avoided_keys(options, from_, to)
@@ -711,21 +722,9 @@ def _candidates(
         has_component_side_copper(doc.board)
         and not (_pad_open(ctx, from_, 0) and _pad_open(ctx, to, 0))
     )
-    trace = (
-        _two_face_trace_candidate(ctx, from_, to, buildup)
-        if two_faces
-        else _solder_trace_candidate(ctx, from_, to, buildup)
-    )
-    if trace is not None:
-        candidates.append(trace)
-
     # What may be used when solder alone cannot get there is the BUILDER's decision, so it is
     # read from the options rather than assumed -- see CrossingPolicy.
     policy = options.crossing_policy
-    if policy == "hop":
-        hopped = _hopping_trace_candidate(ctx, from_, to, buildup)
-        if hopped is not None:
-            candidates.append(hopped)
     if policy != "refuse":
         if options.wire_path == "grid":
             wire = _grid_wire_candidate
@@ -755,12 +754,43 @@ def _candidates(
             if jumper is not None:
                 candidates.append(jumper)
 
-    candidates = [c for c in candidates if not _lands_on_a_closed_pad(ctx, c)]
-    if two_faces:
-        candidates = [_off_face(ctx, c) for c in candidates]
-    if avoided:
-        candidates = [c for c in candidates if not _touches(c, avoided)]
-    return candidates
+    def usable(found: list[RouteCandidate]) -> list[RouteCandidate]:
+        found = [c for c in found if not _lands_on_a_closed_pad(ctx, c)]
+        if two_faces:
+            found = [_off_face(ctx, c) for c in found]
+        return [c for c in found if not _touches(c, avoided)] if avoided else found
+
+    # MEASURED. The traces come after the wires, because on a full board nearly all of their
+    # time went into ways round it that no one would take: 33 holes for pins 7 apart, where a
+    # wire was cheaper all along. A caller that reads only the best has the search stop once
+    # nothing it could still find would be cheaper than a wire already in hand. Not where
+    # something ranks before the cost: a builder's preference, or a net's face.
+    candidates = usable(candidates)
+    ceiling = math.inf
+    if (
+        best_only
+        and not two_faces
+        and options.prefer is None
+        and _net_preferred_side(doc, request.net_id) is None
+    ):
+        ceiling = min((c.cost for c in candidates), default=math.inf) + _COST_SLACK
+    traces: list[RouteCandidate] = []
+    trace = (
+        _two_face_trace_candidate(ctx, from_, to, buildup)
+        if two_faces
+        else _solder_trace_candidate(ctx, from_, to, buildup, ceiling)
+    )
+    if trace is not None:
+        traces.append(trace)
+    if policy == "hop":
+        hopped = _hopping_trace_candidate(ctx, from_, to, buildup, ceiling)
+        if hopped is not None:
+            traces.append(hopped)
+    return [*usable(traces), *candidates]
+
+
+#: What two prices of one path may differ by for being added up in another order.
+_COST_SLACK = 1e-6
 
 
 #: How many of a rail's fingers a connection tries to reach, nearest first. Each is a whole
@@ -788,6 +818,8 @@ def _rail_candidates(
     request: RouteRequest,
     options: RouterOptions,
     dead: frozenset[tuple[int, int]],
+    *,
+    best_only: bool = False,
 ) -> list[RouteCandidate]:
     """Ways to reach the rail an end of this connection is already joined to, the way a
     pin of it would be reached: a route from the other end to the hole beside one of its
@@ -833,7 +865,7 @@ def _rail_candidates(
             )
             out.extend(
                 _bridged(c, bridge, cell, doc) if bridge is not None else c
-                for c in _candidates(doc, lookup, sub, options, dead)
+                for c in _candidates(doc, lookup, sub, options, dead, best_only=best_only)
             )
     return out
 
@@ -1278,9 +1310,14 @@ def _build_net_index(doc: PerfDocument, lookup: FootprintLookup) -> Callable[[Ho
 
 
 def _solder_trace_candidate(
-    ctx: _RouteContext, from_: HoleCoord, to: HoleCoord, buildup: SolderBuildup
+    ctx: _RouteContext,
+    from_: HoleCoord,
+    to: HoleCoord,
+    buildup: SolderBuildup,
+    ceiling: float = math.inf,
 ) -> RouteCandidate | None:
-    path = _find_solder_trace_path(ctx, from_, to)
+    """A trace all the way, or None. One that costs more than ``ceiling`` may be None too."""
+    path = _find_solder_trace_path(ctx, from_, to, ceiling)
     if path is None:
         return None
 
@@ -1349,7 +1386,11 @@ class _Step:
 
 
 def _hopping_trace_candidate(
-    ctx: _RouteContext, from_: HoleCoord, to: HoleCoord, buildup: SolderBuildup
+    ctx: _RouteContext,
+    from_: HoleCoord,
+    to: HoleCoord,
+    buildup: SolderBuildup,
+    ceiling: float = math.inf,
 ) -> RouteCandidate | None:
     """Solder trace most of the way, with a short insulated jumper over each blockage.
 
@@ -1362,8 +1403,10 @@ def _hopping_trace_candidate(
     Only offered under ``CrossingPolicy`` "hop". Under "wire" the whole run becomes one
     insulated wire instead, and under "refuse" neither is offered and the connection is
     reported unrouted -- the user's call, not the router's.
+
+    One that costs more than ``ceiling`` may be None.
     """
-    steps = _find_hopping_path(ctx, from_, to)
+    steps = _find_hopping_path(ctx, from_, to, _hopping_ceiling(ctx.opts, ctx.doc.board, ceiling))
     if steps is None:
         return None
     if not any(step.hopped for step in steps):
@@ -1438,6 +1481,22 @@ def _hopping_trace_candidate(
         explanation=f"Hopped solder trace: {'; '.join(parts)}.",
         risk_holes=tuple(risk_holes),
     )
+
+
+def _hopping_ceiling(options: RouterOptions, board: Board, ceiling: float) -> float:
+    """How far the hopping search has to look for every candidate up to ``ceiling``.
+
+    ``_fold_end_steps`` can make a candidate cheaper than the path it came from, by the
+    solder step at each end. And the search's estimate is of solder steps, so it promises
+    nothing where a hop could come cheaper than the steps it stands for."""
+    costs = options.costs
+    if any(
+        costs.insulated_hop_fixed + span * board.pitch * costs.insulated_wire_per_mm
+        < span * costs.solder_trace_step
+        for span in range(2, options.max_hop_holes + 2)
+    ):
+        return math.inf
+    return ceiling + 2 * (costs.solder_trace_step + costs.proximity_risk + costs.trace_bend)
 
 
 def _fold_end_steps(steps: list[_Step], max_hop_holes: int) -> list[_Step]:
@@ -1522,7 +1581,7 @@ def _emit_trace_run(
 
 
 def _find_hopping_path(
-    ctx: _RouteContext, from_: HoleCoord, to: HoleCoord
+    ctx: _RouteContext, from_: HoleCoord, to: HoleCoord, ceiling: float = math.inf
 ) -> list[_Step] | None:
     """A* over holes where, as well as stepping to a free neighbour, the search may JUMP over
     up to ``max_hop_holes`` blocked ones in a straight line and land on a free hole.
@@ -1531,10 +1590,12 @@ def _find_hopping_path(
     reproduces the TypeScript engine's search exactly and forty-five golden routes depend on
     it doing so. A hop is a different move with a different cost, and bolting it on would put
     the differential proof at risk for no gain.
+
+    Gives up once nothing it could find costs ``ceiling`` or less.
     """
     costs = ctx.opts.costs
     if costs.trace_bend > 0:
-        turning = _find_turning_trace_path(ctx, from_, to, hops=True)
+        turning = _find_turning_trace_path(ctx, from_, to, hops=True, within=ceiling)
         if turning is not None:
             return turning
     start_key = _key(from_)
@@ -1547,7 +1608,9 @@ def _find_hopping_path(
     expanded = 0
 
     while open_list:
-        current = open_list.pop()
+        f, current = open_list.pop()
+        if f > ceiling:
+            return None
         current_key = _key(current)
         if current_key == goal_key:
             return _reconstruct_steps(came_from, current, from_)
@@ -1592,7 +1655,7 @@ _Heading = tuple[int, int, int, int]
 
 
 def _find_turning_trace_path(
-    ctx: _RouteContext, from_: HoleCoord, to: HoleCoord, *, hops: bool
+    ctx: _RouteContext, from_: HoleCoord, to: HoleCoord, *, hops: bool, within: float = math.inf
 ) -> list[_Step] | None:
     """The trace searches with bends priced (``RouterCosts.trace_bend``): A* over (hole,
     heading), with exactly the moves and costs of ``_find_solder_trace_path`` -- or, with
@@ -1622,7 +1685,9 @@ def _find_turning_trace_path(
     leaving: dict[tuple[int, int], list[tuple[_Heading, bool, float, float]]] = {}
 
     while heap:
-        _f, _order, state = heapq.heappop(heap)
+        f, _order, state = heapq.heappop(heap)
+        if f > within:
+            return None
         col, row, heading_col, heading_row = state
         if (col, row) == goal:
             steps: list[_Step] = []
@@ -1763,23 +1828,25 @@ class _OpenList:
         heapq.heappush(self._heap, (f, self._pushed, hole))
         self._pushed += 1
 
-    def pop(self) -> HoleCoord:
-        return heapq.heappop(self._heap)[2]
+    def pop(self) -> tuple[float, HoleCoord]:
+        f, _order, hole = heapq.heappop(self._heap)
+        return f, hole
 
 
 def _find_solder_trace_path(
-    ctx: _RouteContext, from_: HoleCoord, to: HoleCoord
+    ctx: _RouteContext, from_: HoleCoord, to: HoleCoord, ceiling: float = math.inf
 ) -> list[HoleCoord] | None:
     """A* over holes, 4-connected.
 
     Blocked cells are holes whose solder-side copper already belongs to something
     else; the two endpoints are always allowed since they are what we are joining.
     The proximity risk is charged as step cost so the search prefers routes that
-    keep clear of foreign pads rather than merely legal ones.
+    keep clear of foreign pads rather than merely legal ones. Gives up once nothing it
+    could find costs ``ceiling`` or less.
     """
     costs = ctx.opts.costs
     if costs.trace_bend > 0:
-        turning = _find_turning_trace_path(ctx, from_, to, hops=False)
+        turning = _find_turning_trace_path(ctx, from_, to, hops=False, within=ceiling)
         if turning is not None:
             return [step.hole for step in turning]
     max_expanded_nodes = ctx.opts.max_expanded_nodes
@@ -1803,7 +1870,9 @@ def _find_solder_trace_path(
     expanded = 0
 
     while heap:
-        current = heapq.heappop(heap)[2]
+        f, _order, current = heapq.heappop(heap)
+        if f > ceiling:
+            return None
         if current == goal:
             path = [current]
             while current != start:
