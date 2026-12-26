@@ -3671,13 +3671,14 @@ def _supply_names(doc: PerfDocument, nodes: Sequence[NetNode]) -> dict[str, str]
     return found
 
 
-def _is_the_ground(doc: PerfDocument, nodes: Sequence[NetNode]) -> bool:
-    """Whether these pins are where the circuit's ground is: the "-" of the one thing that
-    powers it, on a circuit that has no ground yet.
+def _lone_supply_name(doc: PerfDocument, nodes: Sequence[NetNode]) -> str | None:
+    """What a net at one end of the one thing that powers a circuit is called: V+ at its +,
+    GND at its - on a circuit that has no ground yet, or None.
 
     A battery's or a jack's pins are called + and -, which name no net by themselves: a motor
-    driver with no chip on it had its ground called N3, and the sheet drew it as a signal.
-    With a second supply there is no telling -- two cells in series meet - to + -- and a
+    driver with no chip on it had its ground called N3 and its supply N1, two signals, so the
+    sheet drew no rails, a breadboard's own were left empty and the battery's wire was not
+    red. With a second supply there is no telling -- two cells in series meet - to + -- and a
     ground already there may be another one on purpose, so neither is guessed at.
     """
     owners: list[ComponentInstance | SchematicPart] = [*doc.parts, *every_component(doc)]
@@ -3687,11 +3688,16 @@ def _is_the_ground(doc: PerfDocument, nodes: Sequence[NetNode]) -> bool:
         if {name for _pin, name in part.pin_names} == {"+", "-"}
         and (part.symbol in ("battery", "jack") or part.value.strip().upper() == "DC IN")
     ]
-    if len(powering) != 1 or any(net.net_class == "ground" for net in doc.nets):
-        return False
+    if len(powering) != 1:
+        return None
     source = powering[0]
     ends = {declared_pin_name(source, n.pin) for n in nodes if n.component_ref == source.ref}
-    return ends == {"-"} and _net_called(doc, "GND") is None
+    if ends == {"+"} and _net_called(doc, "V+") is None:
+        return "V+"
+    grounded = any(net.net_class == "ground" for net in doc.nets)
+    if ends == {"-"} and not grounded and _net_called(doc, "GND") is None:
+        return "GND"
+    return None
 
 
 def _joined(net: Net, plan: PinJoin) -> Net:
@@ -3714,7 +3720,7 @@ def plan_pin_join(doc: PerfDocument, a: NetNode, b: NetNode) -> PinJoin:
     called GND joins the net called GND if there is one (both pins, when neither is on a
     net yet), and otherwise the new net is called GND. An automatically named net ("N3")
     that a supply pin joins takes the pin's name, unless something else is called that.
-    The "-" of the only supply in a circuit without a ground is its ground (``_is_the_ground``).
+    The two ends of a circuit's only supply are V+ and GND (``_lone_supply_name``).
     Two different supplies on one join -- VCC to GND -- name nothing: that is a short to
     be seen, not a net to be named after one end of it.
     """
@@ -3729,8 +3735,8 @@ def plan_pin_join(doc: PerfDocument, a: NetNode, b: NetNode) -> PinJoin:
         node = b if net_a is not None else a
         assert net is not None
         supplies = _supply_names(doc, (*net.nodes, node))
-        if not supplies and _is_the_ground(doc, (*net.nodes, node)):
-            supplies = {"GND": "GND"}
+        if not supplies and (end := _lone_supply_name(doc, (*net.nodes, node))) is not None:
+            supplies = {end: end}
         if (
             len(supplies) == 1
             and _AUTOMATIC_NET_NAME.fullmatch(net.name.strip())
@@ -3747,8 +3753,8 @@ def plan_pin_join(doc: PerfDocument, a: NetNode, b: NetNode) -> PinJoin:
                 )
         return PinJoin(kind="extend", net_a=net, nodes=(node,))
     supplies = _supply_names(doc, (a, b))
-    if not supplies and _is_the_ground(doc, (a, b)):
-        supplies = {"GND": "GND"}
+    if not supplies and (end := _lone_supply_name(doc, (a, b))) is not None:
+        supplies = {end: end}
     if len(supplies) == 1:
         name = next(iter(supplies.values()))
         existing = _net_called(doc, name)

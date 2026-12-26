@@ -131,11 +131,12 @@ def _powered(*sources: tuple[str, str]) -> CommandBus:
 
 
 @pytest.mark.parametrize("part_id", ["battery-9v-clip", "dc-jack-panel", "power-terminal-2"])
-def test_the_minus_of_the_only_supply_is_the_ground(part_id: str) -> None:
-    """A motor on a transistor has no pin called GND, so its ground was N3, a signal."""
+def test_the_ends_of_the_only_supply_are_v_plus_and_the_ground(part_id: str) -> None:
+    """A motor on a transistor has no pin called GND, so its ground was N3 and its supply N1."""
     bus = _powered(("J1", part_id))
     _wire(bus, _pin("J1", "1"), _pin("R1", "1"))
-    assert _net_of(bus, _pin("J1", "1")).name == "N1"
+    plus = _net_of(bus, _pin("J1", "1"))
+    assert (plus.name, plus.net_class) == ("V+", "power")
     _wire(bus, _pin("R1", "2"), _pin("C1", "2"))
     _wire(bus, _pin("C1", "2"), _pin("J1", "2"))
     gnd = _net_of(bus, _pin("J1", "2"))
@@ -150,6 +151,8 @@ def test_a_minus_that_may_not_be_the_ground_is_left_alone() -> None:
     bus = _powered(("BT1", "battery-9v-clip"), ("BT2", "battery-9v-clip"))
     _wire(bus, _pin("BT1", "2"), _pin("R1", "1"))
     assert _net_of(bus, _pin("BT1", "2")).name == "N1"
+    _wire(bus, _pin("BT2", "1"), _pin("R2", "1"))
+    assert _net_of(bus, _pin("BT2", "1")).name == "N2"
     # A ground there already: a wire from the supply's - does not reach over and join it.
     other = _powered(("J1", "dc-jack-panel"))
     _wire(other, _pin("U1", "1"), _pin("C1", "2"))
