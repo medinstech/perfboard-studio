@@ -25,6 +25,14 @@ closed without a bump.
 - **The simulator shows the schematic when a circuit is simulated as drawn**, so it runs before
   there is a board: wires coloured by their voltage, the current moving along them, LEDs lit,
   buttons to press, and the mouse wheel to go closer. That half of the window was empty.
+- **The simulator offers a battery to a drawn circuit that has no supply.** *Add a Battery*
+  puts three AA cells, 4.5 V, on the sheet, to be joined to the circuit there. A supply that is
+  drawn but not wired on the board yet is named instead of offering another.
+- **The simulator points out more wiring mistakes:** an LED with one leg joined to nothing, a
+  regulator with the supply on its output, a part whose pins are all joined to each other, and
+  a push button wired between two pins that are one side of it, so it is always closed.
+- **Too much supply, or the supply the wrong way round, is reported on a programmable chip with
+  no program loaded.** It was said only once a program ran.
 
 ### Changed
 
