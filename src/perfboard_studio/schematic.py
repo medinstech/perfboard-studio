@@ -612,7 +612,11 @@ class _Sheet:
 
 
 def route_sheet_wire(
-    drawing: SchematicDrawing, a: tuple[str, str], b: tuple[str, str]
+    drawing: SchematicDrawing,
+    a: tuple[str, str],
+    b: tuple[str, str],
+    *,
+    within: Mm = math.inf,
 ) -> tuple[Point2, ...] | None:
     """A wire from pin ``a`` to pin ``b`` that crosses no symbol, as an orthogonal path in
     sheet millimetres from one pin to the other -- or None when there is none to find (a
@@ -631,6 +635,10 @@ def route_sheet_wire(
     places and its wires round the outside. Neither join is drawn now while any route
     exists without it, and the search gives things up in the order ``ROUTE_CLUTTER_COST``
     lists only where it has to.
+
+    ``within`` is the longest wire the caller would take: nothing longer is looked for. On a
+    sheet of a hundred parts most of the time went into looking all over it for wires that
+    were then thrown away for their length.
     """
     pins: dict[tuple[str, str], tuple[Point2, str]] = {}
     for symbol in drawing.symbols:
@@ -671,6 +679,8 @@ def route_sheet_wire(
 
     leaving = _DIRECTIONS.index(_STEP[start_side])
     arriving = _DIRECTIONS.index((-_STEP[end_side][0], -_STEP[end_side][1]))
+    # One grid step each for the two pins that sit between grid points.
+    reach = within / GRID_MM - len(out) - len(back) + 2
     found = None
     for level in (0, 1, 2):
         sheet.level = level
@@ -681,7 +691,14 @@ def route_sheet_wire(
         ]
         if any(price is None for price in stubs):
             continue
-        found = _search(first, last, leaving, arriving, sheet, bounds)
+        try:
+            found = _search(first, last, leaving, arriving, sheet, bounds, reach)
+        except _OutOfVisits:
+            # Keeping off the names may be what made it look so far. Past that it is only a
+            # long way round, which somebody who drew the wire wants and an arrangement,
+            # where the net can be named instead, does not.
+            if level == 1 and reach < math.inf:
+                return None
         if found is not None:
             break
     if found is None:
@@ -843,6 +860,10 @@ def _clear_of(
     return None
 
 
+class _OutOfVisits(Exception):
+    """The search looked at ``ROUTE_MAX_VISITS`` points without getting there."""
+
+
 def _search(
     start: Cell,
     goal: Cell,
@@ -850,75 +871,125 @@ def _search(
     arriving: int,
     sheet: _Sheet,
     bounds: tuple[int, int, int, int],
+    reach: float = math.inf,
 ) -> list[Cell] | None:
     """A* over the grid with a corner cost: the points from ``start`` to ``goal``, both
     included, or None. The wire is already moving ``leaving`` at ``start`` (out of its pin)
     and has to be moving ``arriving`` at ``goal`` (into the other), so a turn at either is
-    a corner like any other."""
+    a corner like any other. A point no path of ``reach`` steps can go by is not looked at.
+
+    A point is one number, and what is known of it is in lists: this is most of what laying
+    out a big sheet costs, and sets and tuples of pairs were three times slower.
+    """
     lo_x, lo_y, hi_x, hi_y = bounds
-    blocked = sheet.blocked - {start, goal}
-
-    def guess(x: int, y: int) -> float:
-        return abs(goal[0] - x) + abs(goal[1] - y)
-
+    (start_x, start_y), (goal_x, goal_y) = start, goal
+    if reach < abs(goal_x - start_x) + abs(goal_y - start_y):
+        return None
     begin = sheet.through(start, _DIRECTIONS[leaving])
     if begin is None:
         return None
     if start == goal:
         return [start] if leaving == arriving else None
-    # (estimate, cost, tie, point, direction index)
-    frontier: list[tuple[float, float, int, Cell, int]] = [
-        (begin + guess(*start), begin, 0, start, leaving)
+
+    # The grid with a closed edge all round, so no step has to ask whether it left it.
+    left = min(lo_x, start_x, goal_x) - 1
+    top = min(lo_y, start_y, goal_y) - 1
+    across = max(hi_x, start_x, goal_x) - left + 2
+    down = max(hi_y, start_y, goal_y) - top + 2
+    closed = bytearray(b"\x01") * (across * down)
+    open_row = bytes(hi_x - lo_x + 1)
+    for y in range(lo_y, hi_y + 1):
+        at = (y - top) * across + lo_x - left
+        closed[at : at + len(open_row)] = open_row
+    for x, y in sheet.blocked:
+        if lo_x <= x <= hi_x and lo_y <= y <= hi_y:
+            closed[(y - top) * across + x - left] = 1
+    first = (start_y - top) * across + start_x - left
+    last = (goal_y - top) * across + goal_x - left
+    closed[first] = closed[last] = 0
+
+    #: By axis, the price of going straight through a point, asked once: -1 not yet, and
+    #: infinite where it is not done. The same for turning at one.
+    prices = ([-1.0] * len(closed), [-1.0] * len(closed))
+    corners = [-1.0] * len(closed)
+    steps = (1, -1, across, -across)
+    back = (1, 0, 3, 2)
+
+    def price(point: int, index: int) -> float:
+        y, x = divmod(point, across)
+        x, y = x + left, y + top
+        found: float | None = None
+        if abs(x - start_x) + abs(y - start_y) + abs(goal_x - x) + abs(goal_y - y) <= reach:
+            found = sheet.through((x, y), _DIRECTIONS[index])
+        prices[index >> 1][point] = known = math.inf if found is None else found
+        return known
+
+    def turn(point: int) -> float:
+        y, x = divmod(point, across)
+        found = sheet.corner((x + left, y + top))
+        corners[point] = known = math.inf if found is None else found
+        return known
+
+    # (estimate, cost, tie, state), a state being a point and the way it is come at.
+    begun = first * 4 + leaving
+    frontier: list[tuple[float, float, int, int]] = [
+        (begin + abs(goal_x - start_x) + abs(goal_y - start_y), begin, 0, begun)
     ]
-    best: dict[tuple[Cell, int], float] = {(start, leaving): begin}
-    came: dict[tuple[Cell, int], tuple[Cell, int] | None] = {(start, leaving): None}
-    tie = 0
-    visits = 0
+    best: dict[int, float] = {begun: begin}
+    came: dict[int, int] = {begun: -1}
+    push, pop = heapq.heappush, heapq.heappop
+    tie = visits = 0
     while frontier:
-        _estimate, cost, _tie, point, heading = heapq.heappop(frontier)
-        if cost > best.get((point, heading), math.inf):
+        _estimate, cost, _tie, state = pop(frontier)
+        if cost > best[state]:
             continue
-        if point == goal:
+        point, heading = state >> 2, state & 3
+        if point == last:
             path: list[Cell] = []
-            state: tuple[Cell, int] | None = (point, heading)
-            while state is not None:
-                path.append(state[0])
+            while state >= 0:
+                y, x = divmod(state >> 2, across)
+                path.append((x + left, y + top))
                 state = came[state]
             return path[::-1]
         visits += 1
         if visits > ROUTE_MAX_VISITS:
-            return None
-        for index, (dx, dy) in enumerate(_DIRECTIONS):
-            if (dx, dy) == (-_DIRECTIONS[heading][0], -_DIRECTIONS[heading][1]):
+            raise _OutOfVisits
+        for index in range(4):
+            if index == back[heading]:
                 continue
-            nxt = (point[0] + dx, point[1] + dy)
-            if nxt in blocked or not (lo_x <= nxt[0] <= hi_x and lo_y <= nxt[1] <= hi_y):
+            nxt = point + steps[index]
+            if closed[nxt]:
                 continue
-            on = sheet.through(nxt, (dx, dy))
-            if on is None:
-                continue
-            step_cost = 1.0 + on
+            on = prices[index >> 1][nxt]
+            if on < 0.0:
+                on = price(nxt, index)
+            total = 1.0 + on
             if index != heading:
-                turn = sheet.corner(point)
-                if turn is None:
-                    continue
-                step_cost += ROUTE_BEND_COST + turn
+                at_turn = corners[point]
+                if at_turn < 0.0:
+                    at_turn = turn(point)
+                total += ROUTE_BEND_COST + at_turn
             moving = index
-            if nxt == goal and index != arriving:
+            if nxt == last and index != arriving:
                 # The goal is where the wire turns into its pin, unless it runs straight in.
-                if (dx, dy) == (-_DIRECTIONS[arriving][0], -_DIRECTIONS[arriving][1]):
+                if index == back[arriving]:
                     continue
-                turn = sheet.corner(nxt)
-                if turn is None:
-                    continue
-                step_cost += ROUTE_BEND_COST + turn
+                at_turn = corners[nxt]
+                if at_turn < 0.0:
+                    at_turn = turn(nxt)
+                total += ROUTE_BEND_COST + at_turn
                 moving = arriving
-            total = cost + step_cost
-            if total < best.get((nxt, moving), math.inf):
-                best[(nxt, moving)] = total
-                came[(nxt, moving)] = (point, heading)
+            total += cost
+            key = nxt * 4 + moving
+            if total < best.get(key, math.inf):
+                best[key] = total
+                came[key] = state
                 tie += 1
-                heapq.heappush(frontier, (total + guess(*nxt), total, tie, nxt, moving))
+                y, x = divmod(nxt, across)
+                push(
+                    frontier,
+                    (total + abs(goal_x - left - x) + abs(goal_y - top - y), total, tie, key),
+                )
     return None
 
 

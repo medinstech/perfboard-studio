@@ -97,6 +97,11 @@ BAND_GAP = 8
 
 #: Grid steps the rows of a block of unjoined parts are across, to begin with.
 BLOCK_ACROSS = 64
+#: Chips' blocks go in rows when there are this many of them, and the whole sheet fitted
+#: into a panel this many times as wide as it is tall would then be drawn a fifth larger.
+WRAP_BLOCKS = 3
+WRAP_INTO = 1.3
+WRAP_WORTH = 0.8
 
 #: Free grid steps between two parts of a ladder: room for the wire that joins there.
 LADDER_GAP = 4
@@ -899,7 +904,7 @@ class _Layout:
             column_y += height
             row_height = max(row_height, column_y)
 
-    def arrange(self) -> None:
+    def arrange(self, *, wrapped: bool = False) -> None:
         if not any(item.rail or len(item.pins) > 1 for item in self.resolved):
             self.lay_block(self.as_added())
             self.into_the_corner()
@@ -941,6 +946,7 @@ class _Layout:
             hub_groups[hub_ref][side].append(group)
         top = 0.0
         prev_right: float | None = None
+        blocks: list[list[_Part]] = []
         for hub in self.hubs:
             before = {ref for ref, part in self.parts.items() if part.done}
             hub.x, hub.y, hub.done = 0.0, 0.0, True
@@ -954,6 +960,7 @@ class _Layout:
                 shift_x = _grid(prev_right + HUB_GAP * GRID_MM - block_left)
                 for part in block:
                     part.x = _grid(part.x + shift_x)
+            blocks.append(block)
             prev_right = max(
                 (
                     p.x + p.shape.width + self.side_label_room(p)
@@ -962,6 +969,8 @@ class _Layout:
                 ),
                 default=0.0,
             )
+        if wrapped:
+            self.wrap(blocks)
         if self.hubs:
             placed = [p for p in self.parts.values() if p.done]
             top = min(p.y - self.glyph_room(p)[0] for p in placed)
@@ -1011,6 +1020,60 @@ class _Layout:
                 part.x, part.y, part.done = _grid(x), _grid(y), True
                 x += part.shape.width + COLUMN_GAP * GRID_MM
         self.into_the_corner()
+
+    def wrap(self, blocks: Sequence[list[_Part]]) -> None:
+        """The chips' blocks in rows, where one row would be a strip.
+
+        A sheet of eight chips was six times as wide as it was tall, and fitted into the
+        window nothing on it could be read. A net between two blocks is named, not wired, so
+        a block may stand anywhere. In the order they were in, left to right and down.
+        """
+        gap_x, gap_y = HUB_GAP * GRID_MM, BAND_GAP * GRID_MM
+        text = CONNECTOR_TEXT_ROOM * GRID_MM
+        boxes = [
+            (
+                min(p.x for p in block),
+                min(p.y - self.glyph_room(p)[0] for p in block) - text,
+                max(p.x + p.shape.width + self.side_label_room(p) for p in block),
+                max(p.y + p.shape.height + self.glyph_room(p)[1] for p in block) + text,
+            )
+            for block in blocks
+        ]
+        sizes = [(x1 - x0, y1 - y0) for x0, y0, x1, y1 in boxes]
+
+        def rows(across: float) -> list[list[int]]:
+            out: list[list[int]] = [[]]
+            x = 0.0
+            for index, (width, _height) in enumerate(sizes):
+                if out[-1] and x + width > across:
+                    out.append([])
+                    x = 0.0
+                out[-1].append(index)
+                x += width + gap_x
+            return out
+
+        def zoomed_out(row: list[list[int]]) -> float:
+            width = max(sum(sizes[i][0] + gap_x for i in one) for one in row)
+            height = sum(max(sizes[i][1] for i in one) + gap_y for one in row)
+            return max(width / WRAP_INTO, height)
+
+        # Every width at which some row would just fit, and the one that is seen largest.
+        widths = {
+            sum(width + gap_x for width, _h in sizes[first : last + 1]) - gap_x
+            for first in range(len(sizes))
+            for last in range(first, len(sizes))
+        }
+        widest = max(width for width, _h in sizes)
+        best = min((rows(w) for w in sorted(widths) if w >= widest), key=zoomed_out)
+        y = 0.0
+        for row in best:
+            x = 0.0
+            for index in row:
+                dx, dy = _grid(x - boxes[index][0]), _grid(y - boxes[index][1])
+                for part in blocks[index]:
+                    part.x, part.y = _grid(part.x + dx), _grid(part.y + dy)
+                x += sizes[index][0] + gap_x
+            y += max(sizes[i][1] for i in row) + gap_y
 
     def into_the_corner(self) -> None:
         """Everything moved into the sheet's own corner."""
@@ -1163,12 +1226,11 @@ class _Layout:
             ra, rb = find(net_id, first), find(net_id, second)
             if ra == rb:
                 continue
+            longest = math.inf if wire_all else DETOUR_FACTOR * gap + DETOUR_SLACK_MM
             path = route_sheet_wire(
-                dataclasses.replace(drawing, wires=tuple(laid)), first, second
+                dataclasses.replace(drawing, wires=tuple(laid)), first, second, within=longest
             )
-            if path is None or (
-                not wire_all and _length(path) > DETOUR_FACTOR * gap + DETOUR_SLACK_MM
-            ):
+            if path is None or _length(path) > longest:
                 continue
             parent[(net_id, rb)] = ra
             a, b = NetNode(first[0], first[1]), NetNode(second[0], second[1])
@@ -1225,6 +1287,29 @@ def _shift_arrangement(
     return Arrangement(placements=placements, wires=wires, ports=ports)
 
 
+def _laid_out(
+    doc: PerfDocument, lookup: FootprintLookup, options: SchematicOptions
+) -> _Layout:
+    """The document's parts in place, a sheet of many chips in rows where that shows it
+    larger: judged on the whole sheet, with the band and everything else on it."""
+
+    def fitted(layout: _Layout) -> float:
+        parts = layout.parts.values()
+        width = max(p.x + p.shape.width for p in parts) - min(p.x for p in parts)
+        height = max(p.y + p.shape.height for p in parts) - min(p.y for p in parts)
+        return max(width / WRAP_INTO, height)
+
+    layout = _Layout(doc, lookup, options)
+    if layout.parts:
+        layout.arrange()
+        if len(layout.hubs) >= WRAP_BLOCKS:
+            in_rows = _Layout(doc, lookup, options)
+            in_rows.arrange(wrapped=True)
+            if fitted(in_rows) <= WRAP_WORTH * fitted(layout):
+                return in_rows
+    return layout
+
+
 def _arrange_subset(
     doc: PerfDocument,
     lookup: FootprintLookup,
@@ -1254,10 +1339,9 @@ def _arrange_subset(
         sheet_wires=(),
         sheet_ports=(),
     )
-    sub_layout = _Layout(sub_doc, lookup, options)
+    sub_layout = _laid_out(sub_doc, lookup, options)
     if not sub_layout.parts:
         return Arrangement(placements=doc.sheet, wires=doc.sheet_wires, ports=doc.sheet_ports)
-    sub_layout.arrange()
     sub_wires, sub_ports = sub_layout.wire_up()
     sub = Arrangement(
         placements=sub_layout.placements(), wires=sub_wires, ports=sub_ports
@@ -1352,10 +1436,9 @@ def arrange_sheet(
         all_refs = set(_collect_symbols(doc, lookup, notes))
         if selected and selected < all_refs:
             return _arrange_subset(doc, lookup, options, selected)
-    layout = _Layout(doc, lookup, options)
+    layout = _laid_out(doc, lookup, options)
     if not layout.parts:
         return Arrangement(placements=(), wires=(), ports=())
-    layout.arrange()
     wires, ports = layout.wire_up()
     return Arrangement(placements=layout.placements(), wires=wires, ports=ports)
 

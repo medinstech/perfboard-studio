@@ -307,3 +307,41 @@ def test_parts_nothing_joins_yet_make_a_block_that_stays_as_it_grows() -> None:
         for i, a in enumerate(boxes)
         for b in boxes[:i]
     )
+
+
+def test_a_sheet_of_many_chips_is_in_rows_and_not_one_strip() -> None:
+    """Six chips from a KiCad schematic were laid side by side, a sheet so wide that nothing
+    on it could be read when it was fitted into the window. Two chips stay beside each other."""
+    from perfboard_studio.commands import (
+        AddPartPayload,
+        ImportNetlistPayload,
+        create_starter_document,
+    )
+    from perfboard_studio.model import Net, NetNode
+
+    def shape(chips: int) -> tuple[float, list[tuple[float, float, float, float]]]:
+        doc = create_starter_document(DocumentMeta(name="t", created="", modified=""))
+        bus = CommandBus(
+            doc, create_standard_registry(), CommandContext(next_id=create_document_id_generator(doc))
+        )
+        nets = []
+        for n in range(1, chips + 1):
+            assert bus.dispatch("part.add", AddPartPayload(ref=f"U{n}", footprint_id="dip-14")).ok
+            for k in range(1, 5):
+                ref = f"R{n}{k}"
+                assert bus.dispatch("part.add", AddPartPayload(ref=ref, footprint_id="r-axial-4")).ok
+                pins = (NetNode(f"U{n}", str(k * 3)), NetNode(ref, "1"))
+                nets.append(Net(id=f"n{n}{k}", name=f"S{n}{k}", nodes=pins))
+        assert bus.dispatch("netlist.import", ImportNetlistPayload(nets=tuple(nets))).ok
+        drawing = build_schematic(arranged(bus.document, REGISTRY), REGISTRY)
+        boxes = [(s.at.x, s.at.y, s.at.x + s.width, s.at.y + s.height) for s in drawing.symbols]
+        return drawing.width / drawing.height, boxes
+
+    strip, _ = shape(2)
+    rows, boxes = shape(6)
+    assert strip > 1.0 and 0.6 < rows < 2.4, (strip, rows)
+    assert not any(
+        a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+        for i, a in enumerate(boxes)
+        for b in boxes[:i]
+    )

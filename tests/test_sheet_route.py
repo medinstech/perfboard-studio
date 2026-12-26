@@ -110,6 +110,18 @@ def test_no_wire_between_two_pins_of_an_example_crosses_a_symbol() -> None:
     assert tried >= 20
 
 
+def test_a_wire_longer_than_the_caller_takes_is_not_looked_for() -> None:
+    drawing = SchematicDrawing(
+        symbols=(_resistor("R1", 0.0, 0.0), _resistor("R2", 20 * G, 0.0), _resistor("R3", 10 * G, 0.0))
+    )
+    free = route_sheet_wire(drawing, ("R1", "2"), ("R2", "1"))
+    assert free is not None
+    length = sum(abs(q.x - p.x) + abs(q.y - p.y) for p, q in itertools.pairwise(free))
+    assert length > 17 * G  # Round R3.
+    assert route_sheet_wire(drawing, ("R1", "2"), ("R2", "1"), within=length) == free
+    assert route_sheet_wire(drawing, ("R1", "2"), ("R2", "1"), within=17 * G) is None
+
+
 def test_a_pin_that_is_not_there_is_no_route() -> None:
     drawing = SchematicDrawing(symbols=(_resistor("R1", 0.0, 0.0),))
     assert route_sheet_wire(drawing, ("R1", "1"), ("R9", "1")) is None
