@@ -659,3 +659,28 @@ def test_staggered_to92_kicad_mapping_preserves_catalog_pinout() -> None:
     assert q1.source == "catalog"
     assert q1.symbol == "npn"
     assert dict(q1.pin_names) == {"1": "C", "2": "B", "3": "E"}
+
+
+def test_a_mounting_hole_is_not_a_part_to_connect() -> None:
+    """KiCad's own valve preamp has four. Each came in as a one-pin header on no net, so the
+    circuit was never done and the window went on asking for its pins to be connected."""
+    comps = "".join(
+        f'(comp (ref "{ref}") (value "x") (footprint "{footprint}") (libsource (lib "{lib}") (part "{part}")))'
+        for ref, footprint, lib, part in (
+            ("H1", "MountingHole:MountingHole_3.2mm_M3", "Mechanical", "MountingHole"),
+            ("P5", "Footprints:MountingHole_3.2mm_M3_DIN965_Pad", "Connector", "CONN_1"),
+            ("H2", "MountingHole:MountingHole_3.2mm_M3_Pad", "Mechanical", "MountingHole_Pad"),
+            ("FID1", "Fiducial:Fiducial_1mm_Mask2mm", "Mechanical", "Fiducial"),
+            ("TP1", "TestPoint:TestPoint_Pad_D1.0mm", "Connector", "TestPoint"),
+            ("R1", "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal", "Device", "R"),
+        )
+    )
+    source = (
+        f'(export (version "E") (components {comps}) (nets (net (code "1") (name "GND")'
+        ' (node (ref "R1") (pin "1")) (node (ref "H2") (pin "1")))))'
+    )
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    plan = plan_import(parse_kicad_netlist(source), document, LOOKUP)
+    # A hole whose pad is wired stays: there is a wire to solder to it.
+    assert sorted(plan.suggestions) == ["H2", "R1", "TP1"]
+    assert all("mounting hole" in plan.notes[ref][0] for ref in ("H1", "P5", "FID1"))

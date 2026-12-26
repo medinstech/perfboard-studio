@@ -422,6 +422,11 @@ _UNMAPPED: tuple[tuple[re.Pattern[str], str], ...] = (
 
 
 _SMD_NOTE = "its footprint is surface-mount, which a perfboard cannot take"
+_NOT_A_PART_NOTE = "left out: a mounting hole, fiducial or logo is nothing to solder"
+#: What a schematic holds for the printed board alone, by its symbol's or footprint's name.
+_NOT_A_PART = re.compile(
+    r"(?:^|:)(?:Mounting_?Hole|Plain_Hole|Fiducial|\w*Logo)", re.IGNORECASE
+)
 _ADAPTER_NOTE = (
     "its footprint is surface-mount, so it goes on a DIP adapter, numbered pin for pin"
 )
@@ -762,6 +767,12 @@ def plan_import(
         schematic = schematic_pin_names(component)
         said: list[str] = []
         suggestion: PartSuggestion | None = None
+        if ref not in placed and not pins and any(
+            _NOT_A_PART.search(name) for name in (component.footprint or "", component.lib_part or "")
+        ):
+            # As a one-pin header it was a part never connected, and the circuit never done.
+            notes[ref] = [_NOT_A_PART_NOTE]
+            continue
         if ref in placed:
             on_board = placed[ref]
             footprint = lookup(on_board.footprint_id)

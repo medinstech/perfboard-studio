@@ -681,6 +681,17 @@ def test_the_pin_notes_the_import_writes_are_the_ones_translated() -> None:
         assert spelled in source, spelled
 
 
+def test_what_an_import_says_of_a_footprint_is_translated(translated: str) -> None:
+    """Why a part was not mapped is the line a builder acts on, and it came out in English."""
+    from perfboard_studio.parsers import kicad_parts
+
+    notes = [
+        kicad_parts._SMD_NOTE, kicad_parts._ADAPTER_NOTE, kicad_parts._NOT_A_PART_NOTE,
+        *(why for _pattern, why in kicad_parts._UNMAPPED),
+    ]
+    assert [note for note in notes if say(note).casefold() == note.casefold()] == []
+
+
 def test_a_finding_names_copper_by_its_ends() -> None:
     """"Top jumper cond-14 (d27 to c33) ... [axis-aligned bounding-box check]": the id is
     the document's handle and the bracket is the checker talking about itself. The panel

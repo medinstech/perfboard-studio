@@ -6881,6 +6881,24 @@ TURKISH: Mapping[str, str] = {
     'The router found no route.': "Kablolama aracı bir yol bulamadı.",
     'Skipped {count} unconnected nets': '{count} bağlantısız net atlandı',
     'Skipped {count} unconnected net': '{count} bağlantısız net atlandı',
+    "its footprint is surface-mount, which a perfboard cannot take":
+        "kılıfı yüzey montaj; perfboard'a takılamaz",
+    "its footprint is surface-mount, so it goes on a DIP adapter, numbered pin for pin":
+        "kılıfı yüzey montaj; pin numaraları aynı kalarak bir DIP adaptörüne takılır",
+    "left out: a mounting hole, fiducial or logo is nothing to solder":
+        "alınmadı: montaj deliği, hizalama işareti ya da logo lehimlenecek bir parça değildir",
+    "a resistor stood on end with its leads off the 0.1 inch grid has no footprint here; it was laid flat":
+        "bacakları 0,1 inçlik ızgaraya oturmayan dik direncin burada kılıfı yok; yatık yerleştirildi",
+    "a diode stood on end with its leads off the 0.1 inch grid has no footprint here; it was laid flat":
+        "bacakları 0,1 inçlik ızgaraya oturmayan dik diyodun burada kılıfı yok; yatık yerleştirildi",
+    "relay pinouts differ between makers; replace it with one that matches the relay in hand":
+        "röle pinleri üreticiden üreticiye değişir; elinizdeki röleye uyan bir parçayla değiştirin",
+    "only the 6 mm and 12 mm four-leg push buttons are here; this one was guessed":
+        "burada yalnızca 6 mm ve 12 mm dört bacaklı butonlar var; bunun kılıfı tahmin edildi",
+    "a module's KiCad footprint numbers its pins down one side and up the other, this program's across its rows, and its value names no module in the catalog; give it one (\"Arduino Nano\", \"Raspberry Pi Pico\") and its pins are renumbered by name":
+        'KiCad modülün pinlerini bir yandan aşağı, öbür yandan yukarı numaralar, bu program ise sıra sıra; değeri de katalogdaki bir modülün adı değil. Değerine modülün adını yazın ("Arduino Nano", "Raspberry Pi Pico"), pinleri adlarına göre yeniden numaralanır',
+    "only the upright three-leg TO-220 is here; a flat or five-leg one is not":
+        "burada yalnızca üç bacaklı dik TO-220 var; yatık ya da beş bacaklısı yok",
     "pins renumbered to the part's own: {renumbered}":
         "pinler parçanın kendi numaralarına çevrildi: {renumbered}",
     "{count} pins renumbered to the part's own numbers, by their names":

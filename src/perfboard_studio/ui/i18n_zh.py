@@ -2858,6 +2858,24 @@ CHINESE: Mapping[str, str] = {
     "The router found no route.": "布线器没有找到任何路径。",
     "Skipped {count} unconnected nets": "跳过了 {count} 个未连接的网络",
     "Skipped {count} unconnected net": "跳过了 {count} 个未连接的网络",
+    "its footprint is surface-mount, which a perfboard cannot take":
+        "其封装为表面贴装，洞洞板无法安装",
+    "its footprint is surface-mount, so it goes on a DIP adapter, numbered pin for pin":
+        "其封装为表面贴装，因此装在 DIP 转接板上，引脚编号一一对应",
+    "left out: a mounting hole, fiducial or logo is nothing to solder":
+        "未导入：安装孔、基准点或徽标不是需要焊接的元件",
+    "a resistor stood on end with its leads off the 0.1 inch grid has no footprint here; it was laid flat":
+        "引脚不在 0.1 英寸网格上的立式电阻在这里没有封装；已改为平放",
+    "a diode stood on end with its leads off the 0.1 inch grid has no footprint here; it was laid flat":
+        "引脚不在 0.1 英寸网格上的立式二极管在这里没有封装；已改为平放",
+    "relay pinouts differ between makers; replace it with one that matches the relay in hand":
+        "不同厂家的继电器引脚排列不同；请换成与手头继电器一致的元件",
+    "only the 6 mm and 12 mm four-leg push buttons are here; this one was guessed":
+        "这里只有 6 mm 和 12 mm 的四脚按键；此封装是推测的",
+    "a module's KiCad footprint numbers its pins down one side and up the other, this program's across its rows, and its value names no module in the catalog; give it one (\"Arduino Nano\", \"Raspberry Pi Pico\") and its pins are renumbered by name":
+        "KiCad 对模块引脚的编号是沿一侧向下、再沿另一侧向上，本程序则是逐行编号，而且其数值不是元件库中任何模块的名称；请把数值改为模块名称（“Arduino Nano”、“Raspberry Pi Pico”），引脚会按名称重新编号",
+    "only the upright three-leg TO-220 is here; a flat or five-leg one is not":
+        "这里只有直立的三脚 TO-220；没有平放或五脚的",
     "pins renumbered to the part's own: {renumbered}":
         "引脚已改为元件自身的编号：{renumbered}",
     "{count} pins renumbered to the part's own numbers, by their names":
