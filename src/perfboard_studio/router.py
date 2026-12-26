@@ -2796,62 +2796,88 @@ def _find_grid_wire_path(
         d_col, d_row = abs(col - goal[0]), abs(row - goal[1])
         return (d_col + d_row) * step + (bend if d_col and d_row else 0.0)
 
-    # A state is (col, row, heading), heading -1 at the start where there is none yet.
-    # A state's best is (cost, joints lain across), compared as a pair.
-    best: dict[tuple[int, int, int], tuple[float, int]] = {(start[0], start[1], -1): (0.0, 0)}
-    came_from: dict[tuple[int, int, int], tuple[int, int, int]] = {}
-    heap: list[tuple[float, int, int, float, int, int, int]] = [
-        (estimate(*start), 0, 0, 0.0, start[0], start[1], -1)
-    ]
-    order = 0
-    expanded = 0
-    while heap:
-        _f, joints, _order, g, col, row, heading = heapq.heappop(heap)
-        state = (col, row, heading)
-        if (g, joints) > best.get(state, (math.inf, 0)):
-            continue
-        if (col, row) == goal:
-            holes = [HoleCoord(col=col, row=row)]
-            while state in came_from:
-                state = came_from[state]
-                holes.append(HoleCoord(col=state[0], row=state[1]))
-            holes.reverse()
-            return holes, g
-        expanded += 1
-        # The ceiling counts HOLES, and this search may visit each one in four headings.
-        if expanded > ctx.opts.max_expanded_nodes * len(_GRID_STEPS):
-            return None
+    # Where a wire can go from each hole, worked out once: (heading, the hole it comes to,
+    # what that hole and the step to it add, whether it is a joint, the estimate from there).
+    # A hole is come to in up to four headings, and on a board of 200 wires asking the board
+    # the same things each time was a third of auto-wire. The additions stay apart and in
+    # this order, so a path costs the same to the last bit whichever way it is added up.
+    cols = board.cols
+    moves: dict[int, list[tuple[int, int, tuple[float, ...], int, float]]] = {}
+
+    def moves_from(cell: int) -> list[tuple[int, int, tuple[float, ...], int, float]]:
+        row, col = divmod(cell, cols)
+        here = (col, row)
+        found: list[tuple[int, int, tuple[float, ...], int, float]] = []
         for turn, (d_col, d_row) in enumerate(_GRID_STEPS):
-            if heading != -1 and turn == _REVERSE[heading]:
-                continue
             nxt = (col + d_col, row + d_row)
-            if not (0 <= nxt[0] < board.cols and 0 <= nxt[1] < board.rows):
+            if not (0 <= nxt[0] < cols and 0 <= nxt[1] < board.rows):
                 continue
             if nxt != goal and not _wire_may_lie_over(ctx, nxt, bare=bare):
                 continue
-            if bare and _step_crosses_copper(ctx, (col, row), nxt):
+            if bare and _step_crosses_copper(ctx, here, nxt):
                 continue
-            cost = g + step + (bend if heading not in (-1, turn) else 0.0)
-            next_joints = joints
+            extras: list[float] = []
+            joint = 0
             if nxt != goal:
                 if nxt in ctx.covered_holes:
-                    cost += over
+                    extras.append(over)
                 if nxt in ctx.joint_holes:
-                    cost += over_joint + over_stack * end_levels.get(nxt, 0)
-                    next_joints += 1
+                    extras.append(over_joint + over_stack * end_levels.get(nxt, 0))
+                    joint = 1
                 if nxt in ctx.loop_holes:
-                    cost += into_loop
-            if (min((col, row), nxt), max((col, row), nxt)) in ctx.covered_steps:
-                cost += along
-            next_state = (nxt[0], nxt[1], turn)
-            if (cost, next_joints) >= best.get(next_state, (math.inf, 0)):
+                    extras.append(into_loop)
+            if (min(here, nxt), max(here, nxt)) in ctx.covered_steps:
+                extras.append(along)
+            found.append((turn, nxt[1] * cols + nxt[0], tuple(extras), joint, estimate(*nxt)))
+        moves[cell] = found
+        return found
+
+    # A state is a hole and the heading it was come to in, as cell * 4 + heading; -1 is the
+    # start, where there is none yet. A state's best is (cost, joints lain across), compared
+    # as a pair.
+    best: dict[int, tuple[float, int]] = {}
+    came_from: dict[int, int] = {}
+    goal_cell = goal[1] * cols + goal[0]
+    heap: list[tuple[float, int, int, float, int]] = [(estimate(*start), 0, 0, 0.0, -1)]
+    order = 0
+    expanded = 0
+    # The ceiling counts HOLES, and this search may visit each one in four headings.
+    ceiling = ctx.opts.max_expanded_nodes * len(_GRID_STEPS)
+    while heap:
+        _f, joints, _order, g, state = heapq.heappop(heap)
+        if state < 0:
+            cell, back = start[1] * cols + start[0], -1
+        else:
+            if (g, joints) > best[state]:
+                continue
+            cell, heading = divmod(state, 4)
+            back = _REVERSE[heading]
+        if cell == goal_cell:
+            cells = [cell]
+            while state >= 0:
+                state = came_from[state]
+                cells.append(state // 4 if state >= 0 else start[1] * cols + start[0])
+            return [HoleCoord(col=c % cols, row=c // cols) for c in reversed(cells)], g
+        expanded += 1
+        if expanded > ceiling:
+            return None
+        straight = g + step
+        turned = g + step + bend
+        for turn, next_cell, extras, joint, ahead in moves.get(cell) or moves_from(cell):
+            if turn == back:
+                continue
+            cost = straight if back < 0 or turn == heading else turned
+            for extra in extras:
+                cost += extra
+            next_joints = joints + joint
+            next_state = next_cell * 4 + turn
+            known = best.get(next_state)
+            if known is not None and (cost, next_joints) >= known:
                 continue
             best[next_state] = (cost, next_joints)
             came_from[next_state] = state
             order += 1
-            heapq.heappush(
-                heap, (cost + estimate(*nxt), next_joints, order, cost, nxt[0], nxt[1], turn)
-            )
+            heapq.heappush(heap, (cost + ahead, next_joints, order, cost, next_state))
     return None
 
 

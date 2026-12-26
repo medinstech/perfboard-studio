@@ -14,6 +14,7 @@ Pure and deterministic: no I/O, no clock, no randomness.
 from __future__ import annotations
 
 import functools
+import heapq
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -38,7 +39,6 @@ from .model import (
     BoardSide,
     ComponentId,
     ComponentInstance,
-    Conductor,
     ConductorId,
     ConductorKind,
     Footprint,
@@ -436,7 +436,10 @@ def _stack(
 ) -> tuple[dict[ConductorId, int], tuple[tuple[ConductorId, ...], ...]]:
     conductors = sorted(doc.conductors, key=lambda c: c.id)
     layers: dict[ConductorId, int] = {}
-    placed: list[tuple[Conductor, int]] = []
+    # What is in place on each face: its box, its path and its level.
+    placed: dict[BoardSide, list[tuple[int, int, int, int, tuple[HoleCoord, ...], int]]] = {
+        "top": [], "bottom": [],
+    }
 
     # The traces first, ALL of them, before any wire is placed. They cannot move, so a wire
     # has to be judged against every one of them and not merely against the ones that
@@ -445,7 +448,10 @@ def _stack(
     for conductor in conductors:
         if contacts_every_path_hole(conductor) or len(conductor.path) < 2:
             layers[conductor.id] = conductor.layer_z
-            placed.append((conductor, conductor.layer_z))
+            if conductor.path:
+                placed[conductor.side].append(
+                    (*_box(conductor.path), conductor.path, conductor.layer_z)
+                )
     wires = [c for c in conductors if c.id not in layers]
 
     # Which wire ends where, per face, and which wires each one has to be above.
@@ -479,18 +485,37 @@ def _stack(
     # A loop is every wire that is, through others, above itself: the wires mutually
     # reachable along "lies above". Within one, nothing can satisfy every constraint, so its
     # members go in id order; every constraint from outside it still holds.
-    reach: list[set[int]] = []
-    for index in range(len(wires)):
+    #
+    # MEASURED. Auto-wire stacks the board once per connection it lays, and on a board of 200
+    # wires that was a third of the time, most of it here and in picking the next wire below.
+    # Most boards have no loop: whatever can be taken away one wire at a time, each lying
+    # above none that is left, is in none, and only the rest is followed round.
+    under: list[list[int]] = [[] for _ in wires]
+    for index, others in enumerate(above):
+        for other in others:
+            under[other].append(index)
+    waiting = [len(others) for others in above]
+    free = [index for index, count in enumerate(waiting) if count == 0]
+    for index in free:
+        for upper in under[index]:
+            waiting[upper] -= 1
+            if waiting[upper] == 0:
+                free.append(upper)
+    tangled = set(range(len(wires))) - set(free)
+    reach: dict[int, set[int]] = {}
+    for index in tangled:
         seen: set[int] = set()
-        stack = list(above[index])
+        stack = list(above[index] & tangled)
         while stack:
             other = stack.pop()
             if other not in seen:
                 seen.add(other)
-                stack.extend(above[other])
-        reach.append(seen)
+                stack.extend(above[other] & tangled)
+        reach[index] = seen
     loop_of = [
         frozenset({index} | {o for o in reach[index] if index in reach[o]})
+        if index in tangled
+        else frozenset({index})
         for index in range(len(wires))
     ]
     loops = sorted(
@@ -530,14 +555,16 @@ def _stack(
     # Ready once everything it lies above, outside its own loop, is placed; deepest dependent
     # chain first, earliest in id order on ties.
     order: list[int] = []
-    done: set[int] = set()
-    while len(order) < len(wires):
-        index = min(
-            (i for i in range(len(wires)) if i not in done and above[i] - loop_of[i] <= done),
-            key=lambda i: (-depth[i], i),
-        )
-        done.add(index)
+    left = [len(above[index] - loop_of[index]) for index in range(len(wires))]
+    ready = [(-depth[index], index) for index in range(len(wires)) if left[index] == 0]
+    heapq.heapify(ready)
+    while ready:
+        _depth, index = heapq.heappop(ready)
         order.append(index)
+        for upper in below_of[index]:
+            left[upper] -= 1
+            if left[upper] == 0:
+                heapq.heappush(ready, (-depth[upper], upper))
 
     for index in order:
         conductor = wires[index]
@@ -547,19 +574,23 @@ def _stack(
             [conductor.layer_z, 1 if over_stub[index] else 0]
             + [layers[wires[o].id] + 1 for o in above[index] if wires[o].id in layers]
         )
-        box = _box(conductor.path)
+        min_col, max_col, min_row, max_row = _box(conductor.path)
+        beside = placed[conductor.side]
         taken = {
             level
-            for other, level in placed
-            if other.side == conductor.side
-            and _boxes_meet(box, _box(other.path))
-            and _paths_meet(conductor.path, other.path)
+            for left_col, right_col, top_row, bottom_row, path, level in beside
+            if min_col <= right_col
+            and max_col >= left_col
+            and min_row <= bottom_row
+            and max_row >= top_row
+            and level >= floor
+            and _paths_meet(conductor.path, path)
         }
         level = floor
         while level in taken:
             level += 1
         layers[conductor.id] = level
-        placed.append((conductor, level))
+        beside.append((min_col, max_col, min_row, max_row, conductor.path, level))
 
     return layers, tuple(loops)
 
@@ -586,15 +617,6 @@ def _paths_meet(a: tuple[HoleCoord, ...], b: tuple[HoleCoord, ...]) -> bool:
     """Whether two wires on one face cross or share a stretch of line, remembered: the
     stacker asks it of the same pairs once per connection auto-wire lays."""
     return paths_cross(a, b) is not None or paths_overlap(a, b)
-
-
-def _boxes_meet(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
-    """Cheap bounding-box reject before the O(segments x segments) crossing test.
-
-    Most pairs on a real board are nowhere near each other, and ``paths_cross`` is the
-    expensive half of a function that runs on every rebuild of the 3D scene.
-    """
-    return a[0] <= b[1] and a[1] >= b[0] and a[2] <= b[3] and a[3] >= b[2]
 
 
 def conductors_touching(
