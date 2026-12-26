@@ -91,6 +91,9 @@ closed without a bump.
 
 ### Fixed
 
+- **A part deleted from the board is not given a place on the sheet by *Arrange*.** The saved
+  file then opened with a warning about a symbol that is not in the document, and the part's
+  wires were drawn right across the sheet.
 - **An imported KiCad part with no matching package is guessed closer to what it is.** A valve,
   a transformer, a motor, a lamp, and a switch with 3 or with 5 or more pins (not a DIP switch)
   come in on flying leads; a valve or transformer was guessed as a DIP and a motor as a
