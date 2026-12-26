@@ -7075,6 +7075,11 @@ TURKISH: Mapping[str, str] = {
     'Conductor {wire} is soldered at {hole}, which is part of edge connector {connector} and has no hole through it.': '{wire} iletkeni {hole} deliğinde lehimli; burası {connector} kenar konnektörünün parçası ve deliği yok.',
     'Conductor {wire} ends at {hole}, where the breadboard has no hole.': "{wire} iletkeni {hole} konumunda bitiyor; breadboard'ın orada deliği yok.",
     'Conductor {wire} is soldered at {hole}, where the track has been cut and the pad is gone.': '{wire} iletkeni {hole} deliğinde lehimli; orada şerit kesilmiş ve ped yok.',
+    'Top jumper {wire} passes under {ref}, which is {height} and covers {hole}. Push in the jumper before fitting {ref_b}, or the part has to come off to reach it.': (
+        "Üst yüz jumper {wire}, {ref} altından geçiyor; o {height} ve {hole} deliğini örtüyor. "
+        "Jumper'ı {ref_b} takılmadan önce yerine takın, yoksa ona ulaşmak için parçayı sökmek "
+        "gerekir."
+    ),
     'Top jumper {wire} passes under {ref}, which is {height} and covers {hole}. Solder the jumper before fitting {ref_b}, or the part has to come off to reach it.': "Üst yüz jumper {wire}, {ref} altından "
                                                                                                                                                                      "geçiyor; o {height} ve {hole} deliğini "
                                                                                                                                                                      "örtüyor. Jumper'ı {ref_b} takılmadan "

@@ -2657,6 +2657,8 @@ def _check_jumper_under_body(doc: PerfDocument, lookup: FootprintLookup) -> list
                 continue
             height = heights.get(component_id)
             height_note = f"{height:g} mm tall" if height is not None else "a part"
+            # Nothing is soldered on a breadboard: its jumpers are pushed in.
+            fit = "Push in" if is_breadboard(doc.board) else "Solder"
             violations.append(
                 DrcViolation(
                     rule="jumper-under-body",
@@ -2665,7 +2667,7 @@ def _check_jumper_under_body(doc: PerfDocument, lookup: FootprintLookup) -> list
                         f"Top jumper {conductor.id} ({_safe_hole(path[0], doc.board)} to "
                         f"{_safe_hole(path[-1], doc.board)}) passes under {crossed_part.ref}, which is "
                         f"{height_note} and covers {_safe_hole(hole, doc.board)} [axis-aligned "
-                        f"bounding-box check]. Solder the jumper before fitting "
+                        f"bounding-box check]. {fit} the jumper before fitting "
                         f"{crossed_part.ref}, or the part has to come off to reach it."
                     ),
                     holes=(hole, crossed_part.anchor),

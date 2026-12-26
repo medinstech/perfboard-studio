@@ -2951,6 +2951,7 @@ CHINESE: Mapping[str, str] = {
     "Conductor {wire} is soldered at {hole}, which is part of edge connector {connector} and has no hole through it.": "导体 {wire} 焊接在 {hole}，该孔属于边缘连接器 {connector}，没有通孔。",
     "Conductor {wire} ends at {hole}, where the breadboard has no hole.": "导体 {wire} 终止于 {hole}，而面包板在该处没有孔。",
     "Conductor {wire} is soldered at {hole}, where the track has been cut and the pad is gone.": "导体 {wire} 焊接在 {hole}，该处走线已被割断，焊盘也没有了。",
+    "Top jumper {wire} passes under {ref}, which is {height} and covers {hole}. Push in the jumper before fitting {ref_b}, or the part has to come off to reach it.": "顶层跳线 {wire} 从 {ref} 下方穿过，而它{height}，并遮住 {hole}。请在装上 {ref_b} 之前插好跳线，否则必须拆下该元件才能触及。",
     "Top jumper {wire} passes under {ref}, which is {height} and covers {hole}. Solder the jumper before fitting {ref_b}, or the part has to come off to reach it.": "顶层跳线 {wire} 从 {ref} 下方穿过，而它{height}，并遮住 {hole}。请在装上 {ref_b} 之前焊好跳线，否则必须拆下该元件才能触及。",
     "{wirekind} {wire} runs under {ref}, which is on the solder side and covers {hole}. Lay it before fitting {ref_b}, or the part has to come off to reach it.": "{wirekind} {wire} 从 {ref} 下方走过，而它位于焊接面并遮住 {hole}。请在装上 {ref_b} 之前铺好它，否则必须拆下该元件才能触及。",
     "{wirekind} {wire} runs under {ref} on the component side and covers {hole}. Copper on the component side is laid after the parts, so it cannot be laid there once {ref_b} is fitted: route it clear of {ref_c}.": "{wirekind} {wire} 在元件面从 {ref} 下方走过并遮住 {hole}。元件面的铜是在装好元件之后才铺的，所以一旦装好 {ref_b} 就无法在那里铺设：请让它避开 {ref_c} 走线。",

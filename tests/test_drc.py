@@ -32,6 +32,7 @@ this test file should depend on it.
 
 from __future__ import annotations
 
+import dataclasses
 import itertools
 import json
 from pathlib import Path
@@ -1139,6 +1140,31 @@ def test_jumper_under_body_flags_a_jumper_crossing_a_part() -> None:
     assert found[0].conductor_ids == ("j1",)
     assert found[0].component_ids == ("cmp-1",)
     assert "U1" in found[0].message
+
+
+def test_a_jumper_under_a_part_is_pushed_in_and_not_soldered_on_a_breadboard() -> None:
+    """The same finding on a perfboard says to solder it first; here nothing is soldered."""
+    from perfboard_studio.breadboard import breadboard
+    from perfboard_studio.ui import i18n
+    from perfboard_studio.ui.engine_text import finding_text, names_in
+
+    doc = make_doc(
+        components=(make_component("cmp-1", "U1", "dip-8", hole(10, 7)),),
+        conductors=(top_jumper("j1", (hole(5, 8), hole(20, 8))),),
+    )
+    on_breadboard = dataclasses.replace(doc, board=breadboard("400"))
+    language = i18n.language()
+    said = []
+    try:
+        i18n.set_language("tr")
+        for board in (doc, on_breadboard):
+            found = by_rule(run_drc(board, _FOOTPRINT_LOOKUP), "jumper-under-body")
+            message = found[0].message
+            said.append((message, finding_text(message, names_in(board, message, ("j1",)))))
+    finally:
+        i18n.set_language(language)
+    assert "Solder the jumper" in said[0][0] and "lehimleyin" in said[0][1]
+    assert "Push in the jumper" in said[1][0] and "yerine takın" in said[1][1]
 
 
 def test_jumper_under_body_reports_once_per_part_not_once_per_hole() -> None:
