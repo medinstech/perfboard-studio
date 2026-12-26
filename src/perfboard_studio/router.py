@@ -709,12 +709,7 @@ def _candidates(
     avoided = _avoided_keys(options, from_, to)
     ctx = _route_context(doc, lookup, request, options, dead | avoided)
 
-    candidates: list[RouteCandidate] = []
     buildup: SolderBuildup = request.buildup if request.buildup is not None else "normal"
-    if options.allow_lead_bend:
-        bend = _lead_bend_candidate(ctx, from_, to)
-        if bend is not None:
-            candidates.append(bend)
     # An end under its own part's body on the solder side -- a part turned over onto it,
     # on a board with copper on both -- can be reached only from the component side, so the
     # connection is given both faces whatever the options say.
@@ -725,67 +720,69 @@ def _candidates(
     # What may be used when solder alone cannot get there is the BUILDER's decision, so it is
     # read from the options rather than assumed -- see CrossingPolicy.
     policy = options.crossing_policy
-    if policy != "refuse":
+
+    def usable(*found: RouteCandidate | None) -> list[RouteCandidate]:
+        kept = [c for c in found if c is not None and not _lands_on_a_closed_pad(ctx, c)]
+        if two_faces:
+            kept = [_off_face(ctx, c) for c in kept]
+        return [c for c in kept if not _touches(c, avoided)] if avoided else kept
+
+    def wires() -> list[RouteCandidate]:
+        if policy == "refuse":
+            return []
         if options.wire_path == "grid":
             wire = _grid_wire_candidate
         elif options.wire_path == "l-bend":
             wire = _l_bend_wire_candidate
         else:
             wire = _straight_wire_candidate
-        bare = wire(ctx, from_, to, "bare-wire")
-        if bare is not None:
-            candidates.append(bare)
-        insulated = wire(ctx, from_, to, "insulated-wire")
-        if insulated is not None:
-            candidates.append(insulated)
+        found = [wire(ctx, from_, to, "bare-wire"), wire(ctx, from_, to, "insulated-wire")]
         if two_faces and options.wire_path in ("grid", "l-bend"):
-            over = _component_side_wire_candidate(
-                doc,
-                lookup,
-                ctx,
-                from_,
-                to,
-                max_bends=1 if options.wire_path == "l-bend" else None,
+            found.append(
+                _component_side_wire_candidate(
+                    doc,
+                    lookup,
+                    ctx,
+                    from_,
+                    to,
+                    max_bends=1 if options.wire_path == "l-bend" else None,
+                )
             )
-            if over is not None:
-                candidates.append(over)
         if options.allow_top_jumper:
-            jumper = _straight_wire_candidate(ctx, from_, to, "top-jumper")
-            if jumper is not None:
-                candidates.append(jumper)
+            found.append(_straight_wire_candidate(ctx, from_, to, "top-jumper"))
+        return usable(*found)
 
-    def usable(found: list[RouteCandidate]) -> list[RouteCandidate]:
-        found = [c for c in found if not _lands_on_a_closed_pad(ctx, c)]
-        if two_faces:
-            found = [_off_face(ctx, c) for c in found]
-        return [c for c in found if not _touches(c, avoided)] if avoided else found
+    def traces(ceiling: float) -> list[RouteCandidate]:
+        found = usable(
+            _two_face_trace_candidate(ctx, from_, to, buildup, ceiling)
+            if two_faces
+            else _solder_trace_candidate(ctx, from_, to, buildup, ceiling)
+        )
+        if policy == "hop":
+            if by_cost and found:
+                ceiling = min(ceiling, found[0].cost + _COST_SLACK)
+            found.extend(usable(_hopping_trace_candidate(ctx, from_, to, buildup, ceiling)))
+        return found
 
-    # MEASURED. The traces come after the wires, because on a full board nearly all of their
-    # time went into ways round it that no one would take: 33 holes for pins 7 apart, where a
-    # wire was cheaper all along. A caller that reads only the best has the search stop once
-    # nothing it could still find would be cheaper than a wire already in hand. Not where
-    # something ranks before the cost: a builder's preference, or a net's face.
-    candidates = usable(candidates)
-    ceiling = math.inf
-    if (
-        best_only
-        and options.prefer is None
-        and _net_preferred_side(doc, request.net_id) is None
-    ):
-        ceiling = min((c.cost for c in candidates), default=math.inf) + _COST_SLACK
-    traces: list[RouteCandidate] = []
-    trace = (
-        _two_face_trace_candidate(ctx, from_, to, buildup, ceiling)
-        if two_faces
-        else _solder_trace_candidate(ctx, from_, to, buildup, ceiling)
-    )
-    if trace is not None:
-        traces.append(trace)
-    if policy == "hop":
-        hopped = _hopping_trace_candidate(ctx, from_, to, buildup, ceiling)
-        if hopped is not None:
-            traces.append(hopped)
-    return [*usable(traces), *candidates]
+    # MEASURED. On a full board nearly all of the time the traces take went into ways round
+    # it that no one would take: 33 holes for pins 7 apart, where a wire was cheaper all
+    # along. A caller that reads only the best has the search stop once nothing it could
+    # still find would be cheaper than what is in hand, and a family the builder ranks lower
+    # is not looked for at all once there is one of a higher (``_preference_rank``). Not for
+    # a net with a face of its own, which ranks before both.
+    by_cost = best_only and _net_preferred_side(doc, request.net_id) is None
+    bends = usable(_lead_bend_candidate(ctx, from_, to) if options.allow_lead_bend else None)
+    if by_cost and options.prefer in ("solder", "lead-bend"):
+        if bends and options.prefer == "lead-bend":
+            return bends
+        soldered = traces(math.inf)
+        return soldered or [*bends, *wires()]
+    wired = wires()
+    if by_cost and options.prefer == "wire" and wired:
+        return wired
+    others = [*bends, *wired]
+    ceiling = min((c.cost for c in others), default=math.inf) + _COST_SLACK
+    return [*traces(ceiling if by_cost else math.inf), *others]
 
 
 #: What two prices of one path may differ by for being added up in another order.

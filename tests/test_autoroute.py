@@ -1782,17 +1782,18 @@ def test_a_board_whose_cheapest_plan_is_clean_is_not_laid_again() -> None:
     assert best.rewired == ()
 
 
+@pytest.mark.parametrize("prefer", [None, "solder", "wire", "lead-bend"])
 @pytest.mark.parametrize("faces", ["solder", "both"])
 def test_a_trace_dearer_than_a_wire_is_not_looked_for_to_the_end(
-    faces: router.RouterFaces,
+    faces: router.RouterFaces, prefer: router.StrategyPreference | None
 ) -> None:
     """Auto-wire reads only the best way. Stopping each trace search at the price of a wire
-    already found must never change which way that is, on any link of any example board."""
+    already found, and leaving out what the builder ranks lower, must never change which way that is, on any link of any example board."""
     from perfboard_studio.ratsnest import net_ratsnest
 
     root = Path(__file__).resolve().parents[1]
     lookup = footprint_lookup()
-    options = dataclasses.replace(router.DEFAULT_ROUTER_OPTIONS, faces=faces)
+    options = dataclasses.replace(router.DEFAULT_ROUTER_OPTIONS, faces=faces, prefer=prefer)
     fewer = 0
     for name in ("atmega328-relay", "led-heart-555", "ne555-astable"):
         loaded = persist.deserialize_document(
