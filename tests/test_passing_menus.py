@@ -1,0 +1,85 @@
+"""What the window puts up for a moment goes again: the menus a right-click opens, and the
+status bar's Show when the message it belongs to is no longer there."""
+
+from __future__ import annotations
+
+import pytest
+from PySide6.QtCore import QEvent, QPoint, QTimer
+from PySide6.QtWidgets import QApplication, QMenu
+
+from perfboard_studio import system
+from perfboard_studio.commands import PlaceComponentPayload
+from perfboard_studio.model import HoleCoord
+
+from .test_header_home import _qapp  # noqa: F401
+from .test_system_readers import _with_wire_to_r1
+from .test_ui import _blank_window, _close
+
+
+def _let_go() -> None:
+    """Deferred deletes are not run by ``processEvents`` outside an event loop."""
+    QApplication.processEvents()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+def test_a_right_click_menu_goes_when_it_closes() -> None:
+    window = _blank_window()
+    try:
+        assert window.bus.dispatch("component.place", PlaceComponentPayload(
+            ref="R1", value="1k", footprint_id="r-axial-3", anchor=HoleCoord(20, 10))).ok
+        window.show()
+        window.scene.select_components([window.bus.document.components[0].id])
+        # The real exec, with somebody pressing Escape: PySide takes no stub for it.
+        shown: list[str] = []
+
+        def escape() -> None:
+            menu = QApplication.activePopupWidget()
+            if isinstance(menu, QMenu):
+                shown.append(menu.actions()[0].text())
+                menu.close()
+
+        pressing = QTimer(window)
+        pressing.timeout.connect(escape)
+        pressing.start(5)
+        _let_go()
+        before = len(window.findChildren(QMenu))
+        here = QPoint(20, 20)
+        for _ in range(3):
+            window._on_board_context_menu(here)
+            window._on_sheet_context_menu(here)
+            window._on_nets_context_menu(here)
+            window._on_drc_context_menu(here)
+        pressing.stop()
+        window.scene.select_components([window.bus.document.components[0].id])
+        window._on_selection_more()
+        popup = QApplication.activePopupWidget()
+        assert isinstance(popup, QMenu)
+        popup.close()
+        assert len(shown) == 12
+        _let_go()
+        assert len(window.findChildren(QMenu)) == before
+    finally:
+        _close(window)
+
+
+@pytest.mark.parametrize("undos", [1, 2])
+def test_show_goes_when_the_move_is_undone(undos: int) -> None:
+    """Undone twice the board itself is gone, and Show raised a KeyError on it."""
+    from perfboard_studio.ui.main import MainWindow
+
+    window = MainWindow(_with_wire_to_r1())
+    try:
+        window.on_add_board()
+        added = window.bus.board_id
+        window._on_board_picked(system.FIRST_BOARD)
+        assert window.move_to_board("cmp-2", added).ok
+        offer, act = window._status_offer, window._status_offer_act
+        assert offer is not None and act is not None and not offer.isHidden()
+        for _ in range(undos):
+            window.on_undo()
+        assert offer.isHidden() and window._status_offer_act is None
+        # And pressed all the same, it takes nobody to a board the part is not on.
+        act()
+        assert window.bus.board_id == system.FIRST_BOARD
+    finally:
+        _close(window)

@@ -3458,6 +3458,14 @@ __all__ = [
 ]
 
 
+def _freed_when_closed(menu: QMenu) -> QMenu:
+    """``menu``, about to be shown, to be deleted once it closes. The window is its parent,
+    so every right-click otherwise left one behind, its actions' closures with it. Set where
+    a menu is shown and not where it is built: a menu that is only read is never closed."""
+    menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    return menu
+
+
 class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow):
     #: Where the selection was last made, so Properties describes that one
     #: (``_current_selection``).
@@ -7501,7 +7509,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         rect = self._sheet_selection_rect()
         if rect is None:
             return
-        menu = self.sheet_menu(rect.center())
+        menu = _freed_when_closed(self.sheet_menu(rect.center()))
         menu.popup(
             self.sheet_selection_bar.mapToGlobal(QPoint(0, self.sheet_selection_bar.height()))
         )
@@ -7533,7 +7541,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         rect = self._selection_rect()
         if rect is None:
             return
-        menu = self.board_menu(rect.center())
+        menu = _freed_when_closed(self.board_menu(rect.center()))
         menu.popup(self.selection_bar.mapToGlobal(QPoint(0, self.selection_bar.height())))
 
     def _build_library_dock(self) -> None:
@@ -11731,7 +11739,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
     # that gains a shortcut gains it in both places, because there is only one of it.
 
     def _on_board_context_menu(self, pos: QPoint) -> None:
-        self.board_menu(pos).exec(self.view.viewport().mapToGlobal(pos))
+        _freed_when_closed(self.board_menu(pos)).exec(self.view.viewport().mapToGlobal(pos))
 
     def board_menu(self, pos: QPoint) -> QMenu:
         """The menu for a right-click on the board, built around what is under it.
@@ -11915,7 +11923,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         )
 
     def _on_sheet_context_menu(self, pos: QPoint) -> None:
-        self.sheet_menu(pos).exec(self.schematic_view.viewport().mapToGlobal(pos))
+        menu = _freed_when_closed(self.sheet_menu(pos))
+        menu.exec(self.schematic_view.viewport().mapToGlobal(pos))
 
     def sheet_menu(self, pos: QPoint) -> QMenu:
         """The menu for a right-click on the sheet, built around what is under it.
@@ -12405,7 +12414,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         delete.triggered.connect(lambda _checked=False, i=net_id: self._delete_net(i))
 
     def _on_nets_context_menu(self, pos: QPoint) -> None:
-        self.nets_menu().exec(self.nets_tree.viewport().mapToGlobal(pos))
+        _freed_when_closed(self.nets_menu()).exec(self.nets_tree.viewport().mapToGlobal(pos))
 
     def nets_menu(self) -> QMenu:
         menu = QMenu(self)
@@ -12660,7 +12669,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         )
 
     def _on_drc_context_menu(self, pos: QPoint) -> None:
-        self.drc_menu(pos).exec(self.drc_tree.viewport().mapToGlobal(pos))
+        _freed_when_closed(self.drc_menu(pos)).exec(self.drc_tree.viewport().mapToGlobal(pos))
 
     def drc_menu(self, pos: QPoint) -> QMenu:
         """Copying a finding out is the point: a DRC message is what somebody pastes into
@@ -12792,7 +12801,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         # Held, so the popup outlives this call; popup() rather than exec(), so nothing
         # waits on it.
         self._wire_offer = menu
-        menu.popup(where)
+        _freed_when_closed(menu).popup(where)
 
     def _cap_the_drawer(self) -> None:
         """Folded: the list squeezed to nothing and the dock capped to the bar."""
@@ -16010,6 +16019,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
     _status_offer: QToolButton | None = None
     #: What that button does when it is pressed: the last thing offered.
     _status_offer_act: Callable[[], None] | None = None
+    #: The message it was offered beside.
+    _status_offer_message = ""
 
     @property
     def _shown_board(self) -> BoardId:
@@ -16092,30 +16103,40 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             # Not followed: somebody moving five parts off a board one by one is not flipped
             # back and forth five times. Show goes there and picks it.
             self._offer_in_status(
-                t("Show"), lambda: self._show_moved_part(board_id, component_id), 10000
+                t("Show"), lambda: self._show_moved_part(board_id, component_id)
             )
         return result
 
     def _show_moved_part(self, board_id: BoardId, component_id: str) -> None:
+        # Undone since it was offered: the part is not there, and the board may not be either.
+        placed = placed_components(self.bus.system_document)
+        if not any(b == board_id and c.id == component_id for b, c in placed):
+            return
         self._on_board_picked(board_id)
         self.go_to_component(component_id)
 
-    def _offer_in_status(self, label: str, act: Callable[[], None], ms: int) -> None:
+    def _offer_in_status(self, label: str, act: Callable[[], None]) -> None:
         """A button at the right of the status bar beside the message it belongs to, gone
-        when the message is: what Show and Undo look like in every editor that has them."""
+        when the message is -- timed out, or another one in its place, which is what Undo
+        writes: what Show and Undo look like in every editor that has them. Call it once
+        the message is up."""
         if self._status_offer is None:
             self._status_offer = QToolButton(self.statusBar())
             self._status_offer.setAutoRaise(True)
             self.statusBar().addPermanentWidget(self._status_offer)
-            self.statusBar().messageChanged.connect(
-                lambda text: self._status_offer.hide() if not text and self._status_offer else None
-            )
+            self.statusBar().messageChanged.connect(self._on_status_message)
             # Connected once, to whatever was offered last: disconnecting a signal with
             # nothing on it is a RuntimeWarning in PySide6, not an exception to suppress.
             self._status_offer.clicked.connect(self._take_status_offer)
         self._status_offer_act = act
+        self._status_offer_message = self.statusBar().currentMessage()
         self._status_offer.setText(label)
         self._status_offer.show()
+
+    def _on_status_message(self, text: str) -> None:
+        if self._status_offer is not None and text != self._status_offer_message:
+            self._status_offer.hide()
+            self._status_offer_act = None
 
     def _take_status_offer(self, _checked: bool = False) -> None:
         if self._status_offer is not None:
