@@ -725,3 +725,26 @@ def test_lvs_sees_a_short_made_at_a_pad_from_both_sides() -> None:
 
     result = run_lvs(doc, lookup)
     assert result.summary.shorts == 1, [issue.message for issue in result.issues]
+
+
+def test_a_part_that_moved_is_where_it_is_now() -> None:
+    """The pins' holes are kept between two questions about one board. After a move they are
+    another board's, and so they are after another lookup is handed in."""
+    doc, _expected = _load_golden("ne555")
+    before = extract_physical_nets(doc, _FOOTPRINT_LOOKUP)
+    first = doc.components[0]
+    away = dataclasses.replace(
+        first, anchor=HoleCoord(first.anchor.col, first.anchor.row + 1)
+    )
+    moved = dataclasses.replace(doc, components=(away, *doc.components[1:]))
+    after = extract_physical_nets(moved, _FOOTPRINT_LOOKUP)
+    footprint = _FOOTPRINT_LOOKUP(first.footprint_id)
+    assert footprint is not None
+    holes = {
+        (pin.number, hole.col, hole.row) for pin, hole in all_pin_holes(away, footprint)
+    }
+    for number, col, row in holes:
+        net = next(n for n in after if PhysicalPinRef(first.ref, number) in n.pins)
+        assert (col, row) in {(node.hole.col, node.hole.row) for node in net.nodes}
+    assert extract_physical_nets(doc, _FOOTPRINT_LOOKUP) == before
+    assert all(not net.pins for net in extract_physical_nets(doc, lambda _id: None))

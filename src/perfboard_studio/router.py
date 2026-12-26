@@ -1107,6 +1107,10 @@ class _RouteContext:
     #: neighbour that leads to it. The million calls above were about 2,000 distinct
     #: questions per search, asked over and over.
     risky_holes: dict[tuple[int, int, int, int, int, int], bool] = field(default_factory=dict)
+    #: The nets on the copper beside a hole that are not declared this net's own, with where.
+    nets_beside: dict[tuple[int, int], tuple[tuple[tuple[int, int], str], ...]] = field(
+        default_factory=dict
+    )
     #: Whether a solder trace may pass through a hole (``_is_traversable_by_trace``), by
     #: hole. Fixed for the life of the context like the two above, and asked by every
     #: search this context runs -- the plain trace, the hopping one -- once per neighbour
@@ -1779,50 +1783,69 @@ def _find_solder_trace_path(
         if turning is not None:
             return [step.hole for step in turning]
     max_expanded_nodes = ctx.opts.max_expanded_nodes
-    start_key = _key(from_)
-    goal_key = _key(to)
+    step_cost = costs.solder_trace_step
+    risky_cost = step_cost + costs.proximity_risk
+    cols, rows = ctx.doc.board.cols, ctx.doc.board.rows
+    start = _key(from_)
+    goal = _key(to)
+    goal_col, goal_row = goal
 
-    g_score: dict[tuple[int, int], float] = {start_key: 0.0}
-    came_from: dict[tuple[int, int], HoleCoord] = {}
+    # MEASURED. A hole is come to from up to four sides, and this search and the risk of each
+    # step were a third of the time a board of 57 parts took to route. What a step into a hole
+    # costs is worked out once a search, None where no trace may go.
+    into: dict[tuple[int, int], float | None] = {}
+    g_score: dict[tuple[int, int], float] = {start: 0.0}
+    came_from: dict[tuple[int, int], tuple[int, int]] = {}
     # Lowest f first, ties to the earliest pushed -- the original's scan, see _OpenList.
-    open_list = _OpenList(from_, manhattan(from_, to) * costs.solder_trace_step)
+    heap: list[tuple[float, int, tuple[int, int]]] = [(manhattan(from_, to) * step_cost, 0, start)]
+    pushed = 1
     closed: set[tuple[int, int]] = set()
     expanded = 0
 
-    while open_list:
-        current = open_list.pop()
-
-        current_key = _key(current)
-        if current_key == goal_key:
-            return _reconstruct(came_from, current, from_)
-        if current_key in closed:
+    while heap:
+        current = heapq.heappop(heap)[2]
+        if current == goal:
+            path = [current]
+            while current != start:
+                current = came_from[current]
+                path.append(current)
+            path.reverse()
+            return [HoleCoord(col=col, row=row) for col, row in path]
+        if current in closed:
             continue
-        closed.add(current_key)
+        closed.add(current)
 
         expanded += 1
         if expanded > max_expanded_nodes:
             return None
 
-        g = g_score.get(current_key, math.inf)
-        for next_hole in neighbors4(current, ctx.doc.board):
-            next_key = _key(next_hole)
-            if next_key in closed:
+        g = g_score[current]
+        col, row = current
+        # North, east, south, west: neighbors4's order, which is what breaks a tie.
+        for nxt in ((col, row - 1), (col + 1, row), (col, row + 1), (col - 1, row)):
+            if nxt in closed:
                 continue
-            is_endpoint = next_key == goal_key
-            if not is_endpoint and not _is_traversable_by_trace(ctx, next_hole):
+            if nxt in into:
+                step = into[nxt]
+            else:
+                next_col, next_row = nxt
+                step = None
+                if 0 <= next_col < cols and 0 <= next_row < rows:
+                    hole = HoleCoord(col=next_col, row=next_row)
+                    if nxt == goal or _is_traversable_by_trace(ctx, hole):
+                        risky = _has_foreign_neighbour(ctx, hole, from_, to)
+                        step = risky_cost if risky else step_cost
+                into[nxt] = step
+            if step is None:
                 continue
-
-            step = costs.solder_trace_step
-            if _has_foreign_neighbour(ctx, next_hole, from_, to):
-                step += costs.proximity_risk
-
             tentative = g + step
-            if tentative >= g_score.get(next_key, math.inf):
+            if tentative >= g_score.get(nxt, math.inf):
                 continue
-
-            g_score[next_key] = tentative
-            came_from[next_key] = current
-            open_list.push(next_hole, tentative + manhattan(next_hole, to) * costs.solder_trace_step)
+            g_score[nxt] = tentative
+            came_from[nxt] = current
+            ahead = (abs(nxt[0] - goal_col) + abs(nxt[1] - goal_row)) * step_cost
+            heapq.heappush(heap, (tentative + ahead, pushed, nxt))
+            pushed += 1
 
     return None
 
@@ -1900,33 +1923,21 @@ def _has_foreign_neighbour(
         own_nets = frozenset(found)
         ctx.endpoint_own_nets[key] = own_nets
 
-    risky = False
-    for neighbour in neighbors4(hole, ctx.doc.board):
-        if same_hole(neighbour, from_) or same_hole(neighbour, to):
-            continue
-        if _key(neighbour) in ctx.net_holes:
-            continue
-        net_id = ctx.net_at(neighbour)
-        if net_id is not None and net_id not in own_nets:
-            risky = True
-            break
+    # The nets beside a hole are the same whichever two holes are being joined, and beside
+    # most holes there are none.
+    beside = ctx.nets_beside.get((hole.col, hole.row))
+    if beside is None:
+        beside = ctx.nets_beside[(hole.col, hole.row)] = tuple(
+            (_key(neighbour), net_id)
+            for neighbour in neighbors4(hole, ctx.doc.board)
+            if _key(neighbour) not in ctx.net_holes
+            and (net_id := ctx.net_at(neighbour)) is not None
+        )
+    risky = any(
+        net_id not in own_nets and at != key[:2] and at != key[2:] for at, net_id in beside
+    )
     ctx.risky_holes[memo_key] = risky
     return risky
-
-
-def _reconstruct(
-    came_from: dict[tuple[int, int], HoleCoord], goal: HoleCoord, start: HoleCoord
-) -> list[HoleCoord]:
-    path: list[HoleCoord] = [goal]
-    cursor = goal
-    while not same_hole(cursor, start):
-        prev = came_from.get(_key(cursor))
-        if prev is None:
-            break
-        path.append(prev)
-        cursor = prev
-    path.reverse()
-    return path
 
 
 # ---------------------------------------------------------------------------
@@ -2320,6 +2331,7 @@ def _component_side_wire_candidate(
                 traversable={},
                 blocked_edges={},
                 risky_holes={},
+                nets_beside={},
                 endpoint_own_nets={},
                 face_traversable={},
             )

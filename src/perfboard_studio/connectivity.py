@@ -52,11 +52,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from itertools import pairwise
+from functools import lru_cache
 
 from .geometry import all_pin_holes, hole_key, is_inside_board, unusable_holes
 from .model import (
     BoardSide,
+    ComponentInstance,
     ConductorId,
     Footprint,
     HoleCoord,
@@ -100,79 +101,8 @@ class PhysicalNet:
 # ---------------------------------------------------------------------------
 
 
-def _node_key(hole: HoleCoord, side: BoardSide) -> str:
-    """String key for a (hole, side) node, used as the union-find element identity.
-
-    Built on geometry.hole_key so there is exactly one hole-encoding in the codebase.
-    """
-    return f"{hole_key(hole)}@{side}"
-
-
-def _node_sort_key(node: PhysicalNodeRef) -> tuple[int, int, str]:
-    return (node.hole.col, node.hole.row, node.side)
-
-
 def _pin_sort_key(pin: PhysicalPinRef) -> tuple[str, str]:
     return (pin.component_ref, pin.pin)
-
-
-# ---------------------------------------------------------------------------
-# Union-find (disjoint set): path compression + union by rank
-# ---------------------------------------------------------------------------
-
-
-class _DisjointSet:
-    """Union-find over opaque string keys."""
-
-    __slots__ = ("_parent", "_rank")
-
-    def __init__(self) -> None:
-        self._parent: dict[str, str] = {}
-        self._rank: dict[str, int] = {}
-
-    def make_set(self, x: str) -> None:
-        """Idempotent: registers ``x`` as its own singleton set if not already known."""
-        if x not in self._parent:
-            self._parent[x] = x
-            self._rank[x] = 0
-
-    def find(self, x: str) -> str:
-        self.make_set(x)
-
-        root = x
-        while True:
-            parent = self._parent.get(root)
-            if parent is None or parent == root:
-                break
-            root = parent
-
-        # Path compression: re-point every visited node directly at the root.
-        cur = x
-        while cur != root:
-            nxt = self._parent.get(cur)
-            if nxt is None:
-                break
-            self._parent[cur] = root
-            cur = nxt
-
-        return root
-
-    def union(self, a: str, b: str) -> None:
-        ra = self.find(a)
-        rb = self.find(b)
-        if ra == rb:
-            return
-
-        rank_a = self._rank.get(ra, 0)
-        rank_b = self._rank.get(rb, 0)
-
-        if rank_a < rank_b:
-            self._parent[ra] = rb
-        elif rank_a > rank_b:
-            self._parent[rb] = ra
-        else:
-            self._parent[rb] = ra
-            self._rank[ra] = rank_a + 1
 
 
 # ---------------------------------------------------------------------------
@@ -233,65 +163,93 @@ def extract_physical_nets_unplated(
     return _extract_physical_nets(doc, lookup, unplated=frozenset(hole_key(h) for h in holes))
 
 
-def _extract_physical_nets(
-    doc: PerfDocument, lookup: FootprintLookup, *, unplated: frozenset[str] = frozenset()
-) -> list[PhysicalNet]:
-    ds = _DisjointSet()
-    node_info: dict[str, PhysicalNodeRef] = {}
+@lru_cache(maxsize=1 << 16)
+def _node(col: int, row: int, side: BoardSide) -> PhysicalNodeRef:
+    return PhysicalNodeRef(hole=HoleCoord(col, row), side=side)
 
-    def touch(hole: HoleCoord, side: BoardSide) -> str:
-        key = _node_key(hole, side)
-        if key not in node_info:
-            node_info[key] = PhysicalNodeRef(hole=hole, side=side)
-        ds.make_set(key)
-        return key
 
-    # --- Pass 1: component pins bridge top and bottom at their hole (rule a). ---
-    pin_entries: list[tuple[PhysicalPinRef, str]] = []
-    pin_holes: set[str] = set()
+#: Every pin on a board with the hole it stands in, in the order nets list them.
+type _PinsInHoles = tuple[tuple[PhysicalPinRef, HoleCoord], ...]
 
+#: The last board's pins, with the components and the lookup they were found for. Matched by
+#: identity and held strongly, as ``_LAST_EXTRACTED`` is.
+_LAST_PINS: tuple[tuple[ComponentInstance, ...], FootprintLookup, _PinsInHoles] | None = None
+
+
+def _pins_in_holes(doc: PerfDocument, lookup: FootprintLookup) -> _PinsInHoles:
+    """Where each pin stands. The autorouter asks for a board's nets after every connection
+    it lays, and between two of them no part has moved."""
+    global _LAST_PINS
+    last = _LAST_PINS
+    if last is not None and last[0] is doc.components and last[1] is lookup:
+        return last[2]
+    found: list[tuple[PhysicalPinRef, HoleCoord]] = []
     for component in doc.components:
         footprint = lookup(component.footprint_id)
         if footprint is None:
             continue  # Unknown footprint: skip silently, record nothing.
-
         for pin, hole in all_pin_holes(component, footprint):
-            top_key = touch(hole, "top")
-            bottom_key = touch(hole, "bottom")
-            ds.union(top_key, bottom_key)
-            pin_holes.add(hole_key(hole))
-            pin_entries.append(
-                (PhysicalPinRef(component_ref=component.ref, pin=pin.number), top_key)
-            )
+            found.append((PhysicalPinRef(component_ref=component.ref, pin=pin.number), hole))
+    found.sort(key=lambda entry: _pin_sort_key(entry[0]))
+    pins = tuple(found)
+    _LAST_PINS = (doc.components, lookup, pins)
+    return pins
+
+
+def _extract_physical_nets(
+    doc: PerfDocument, lookup: FootprintLookup, *, unplated: frozenset[str] = frozenset()
+) -> list[PhysicalNet]:
+    """MEASURED. Routing a board of 57 parts asks for this 3500 times, and a quarter of the
+    time went on text keys for the holes and on finding every pin again. A node is its
+    (column, row, side) here, and a number in the union-find: which node is joined to which
+    first makes no difference to the islands, and they are read off in sorted order."""
+    index: dict[tuple[int, int, BoardSide], int] = {}
+    parent: list[int] = []
+
+    def touch(hole: HoleCoord, side: BoardSide) -> int:
+        key = (hole.col, hole.row, side)
+        at = index.get(key)
+        if at is None:
+            at = index[key] = len(parent)
+            parent.append(at)
+        return at
+
+    def find(x: int) -> int:
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    def union(a: int, b: int) -> None:
+        a, b = find(a), find(b)
+        if a != b:
+            parent[max(a, b)] = min(a, b)
+
+    # --- Pass 1: component pins bridge top and bottom at their hole (rule a). ---
+    pin_entries: list[tuple[PhysicalPinRef, int]] = []
+    pin_holes: set[tuple[int, int]] = set()
+
+    for pin_ref, hole in _pins_in_holes(doc, lookup):
+        top = touch(hole, "top")
+        union(top, touch(hole, "bottom"))
+        pin_holes.add((hole.col, hole.row))
+        pin_entries.append((pin_ref, top))
 
     # --- Pass 2: conductors (rules b and c). ---
     # Only CONTACT holes become nodes. For rule-b kinds that is every hole along the
     # path; for rule-c kinds it is the two endpoints only. Holes a rule-c conductor
     # merely passes over are not registered -- see the note in the module docstring.
-    conductor_contact: dict[ConductorId, str] = {}
+    conductor_contact: dict[ConductorId, int] = {}
 
     for conductor in doc.conductors:
         path = conductor.path
         if len(path) == 0:
             continue
-
-        contact: str | None
-
-        if contacts_every_path_hole(conductor):
-            keys = [touch(h, conductor.side) for h in path]
-            for a, b in pairwise(keys):
-                ds.union(a, b)
-            contact = keys[0]
-        else:
-            first = path[0]
-            last = path[-1]
-            first_key = touch(first, conductor.side)
-            last_key = touch(last, conductor.side)
-            ds.union(first_key, last_key)
-            contact = first_key
-
-        if contact is not None:
-            conductor_contact[conductor.id] = contact
+        touched = path if contacts_every_path_hole(conductor) else (path[0], path[-1])
+        contact = touch(touched[0], conductor.side)
+        for hole in touched[1:]:
+            union(contact, touch(hole, conductor.side))
+        conductor_contact[conductor.id] = contact
 
     # --- Pass 2b: a hole's pad joins what is soldered to it from either side (rule a'). ---
     #
@@ -310,21 +268,18 @@ def _extract_physical_nets(
     # golden fixtures -- none of which has such a hole -- keep every node they had. The
     # TypeScript engine did not join them; see JOINED_BEYOND_TYPESCRIPT in
     # tests/test_connectivity.py.
-    meeting = sorted(
-        key
-        for key, info in node_info.items()
-        if info.side == "top"
-        and hole_key(info.hole) not in pin_holes
-        and _node_key(info.hole, "bottom") in node_info
-    )
+    meeting = [
+        (col, row)
+        for col, row, side in index
+        if side == "top" and (col, row) not in pin_holes and (col, row, "bottom") in index
+    ]
     if meeting:
         no_copper = unusable_holes(doc) | cut_holes(doc)
-        for key in meeting:
-            hole = node_info[key].hole
-            if hole_key(hole) in unplated:
-                continue
-            if hole_key(hole) not in no_copper and is_inside_board(hole, doc.board):
-                ds.union(key, _node_key(hole, "bottom"))
+        for col, row in meeting:
+            hole = HoleCoord(col, row)
+            key = hole_key(hole)
+            if key not in unplated and key not in no_copper and is_inside_board(hole, doc.board):
+                union(index[(col, row, "top")], index[(col, row, "bottom")])
 
     # --- Pass 3: the board's own joins (stripboard and breadboard only). ---
     #
@@ -345,55 +300,35 @@ def _extract_physical_nets(
     # in a free hole joined nothing: LVS called the ordinary way of linking two strips an
     # open, and could not see a link that shorted them.
     if board_joins_holes(doc.board):
-        by_segment: dict[tuple[int, int], list[str]] = {}
-        for key in sorted(node_info):
-            info = node_info[key]
-            segment = segment_of(doc, info.hole)
+        first_on: dict[tuple[int, int], int] = {}
+        for (col, row, _side), at in index.items():
+            segment = segment_of(doc, HoleCoord(col, row))
             if segment is not None:
-                by_segment.setdefault(segment, []).append(key)
-        for keys in by_segment.values():
-            for a, b in pairwise(keys):
-                ds.union(a, b)
+                union(first_on.setdefault(segment, at), at)
 
-    # --- Assemble groups by union-find root. ---
-    groups: dict[str, _Group] = {}
+    # --- Assemble the islands: in the order of their lowest node, each one's nodes and pins
+    # in order, because the nodes and the pins are gone through in order. ---
+    groups: dict[int, _Group] = {}
+    for place in sorted(index):
+        root = find(index[place])
+        group = groups.get(root)
+        if group is None:
+            group = groups[root] = _Group()
+        group.nodes.append(_node(*place))
+    for pin_ref, at in pin_entries:
+        groups[find(at)].pins.append(pin_ref)
+    for conductor_id, at in conductor_contact.items():
+        groups[find(at)].conductor_ids.append(conductor_id)
 
-    def group_for(root: str) -> _Group:
-        g = groups.get(root)
-        if g is None:
-            g = _Group()
-            groups[root] = g
-        return g
-
-    for key, info in node_info.items():
-        group_for(ds.find(key)).nodes.append(info)
-    for pin_ref, key in pin_entries:
-        group_for(ds.find(key)).pins.append(pin_ref)
-    for conductor_id, key in conductor_contact.items():
-        group_for(ds.find(key)).conductor_ids.append(conductor_id)
-
-    # --- Build sorted, deterministic output. ---
-    with_lowest: list[tuple[PhysicalNet, PhysicalNodeRef]] = []
-
-    for group in groups.values():
-        nodes = sorted(group.nodes, key=_node_sort_key)
-        if not nodes:
-            continue  # Unreachable: a group always has >= 1 node.
-        lowest = nodes[0]
-
-        pins = sorted(group.pins, key=_pin_sort_key)
-        conductor_ids = sorted(set(group.conductor_ids))
-
-        net = PhysicalNet(
-            id=_net_id_for(lowest),
-            nodes=tuple(nodes),
-            pins=tuple(pins),
-            conductor_ids=tuple(conductor_ids),
+    return [
+        PhysicalNet(
+            id=_net_id_for(group.nodes[0]),
+            nodes=tuple(group.nodes),
+            pins=tuple(group.pins),
+            conductor_ids=tuple(sorted(group.conductor_ids)),
         )
-        with_lowest.append((net, lowest))
-
-    with_lowest.sort(key=lambda entry: _node_sort_key(entry[1]))
-    return [net for net, _lowest in with_lowest]
+        for group in groups.values()
+    ]
 
 
 def net_of_pin(
