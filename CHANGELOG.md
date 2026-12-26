@@ -22,11 +22,15 @@ closed without a bump.
 
 ## [0.33.1] - 2026-12-26
 
-A small fix release for what a first try of 0.33.0 turned up: finding a part, opening a KiCad
-netlist from Home, and installing from PyPI.
+A small fix release for what a first try of 0.33.0 turned up: a push button drawn wrongly on
+the sheet, finding a part, opening a KiCad netlist from Home, and installing from PyPI.
 
 ### Fixed
 
+- **The sheet draws a push button by the legs that are joined inside it.** The 6 x 6 and
+  12 x 12 mm buttons were drawn with pins 1-2 and 3-4 as the joined pairs, and in the part it
+  is 1-3 and 2-4: a circuit wired left to right across the symbol was a button always pressed.
+  Check a board wired from such a sheet.
 - **Searching the library for a kind of part finds that kind first.** *Enter* on "button"
   placed a coin cell holder. A round number from 100 up, such as 220 or 4700, is taken as a
   resistor of that many ohms, and the part gets it as its value. A second part taken from the
