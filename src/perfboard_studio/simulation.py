@@ -1027,8 +1027,10 @@ class Simulation:
 
         A battery is one. So is a jack, and a connector with one pin on ground and another on a
         supply -- unless a regulator here already holds that rail, which makes it where power
-        goes OUT: "DC IN" is only what the Library calls the terminal. Failing those, a rail a module holds up by itself (an Arduino's
-        5V from its USB socket), or, on a circuit with no way in at all, its positive rails.
+        goes OUT: "DC IN" is only what the Library calls the terminal. A plain connector on a
+        battery's own rail is a way out too, wherever it stands in the list. Failing those, a
+        rail a module holds up by itself (an Arduino's 5V from its USB socket), or, on a circuit
+        with no way in at all, its positive rails.
         """
         held = {node for model in self.models.values() for node in model.drives}
         wants = max((m.wants_volts or 0.0 for m in self.models.values()), default=0.0)
@@ -1049,18 +1051,23 @@ class Simulation:
             ohms = 1.5 if cell else _SUPPLY_OHMS
             self.supplies.append(Supply(key, label, volts, assumed, plus, minus, ohms))
 
+        def same_rail(start: Iterable[int]) -> set[int]:
+            """A rail is the same rail behind its fuse or its switch."""
+            reached = set(start)
+            look = list(reached)
+            while look:
+                node = look.pop()
+                for model in self.models.values():
+                    ends = model.elements[0].nodes if model.kind in ("fuse", "switch") else ()
+                    if node in ends:
+                        fresh = set(ends) - reached - {0}
+                        reached |= fresh
+                        look += fresh
+            return reached
+
         ways_out: list[Callable[[], None]] = []
-        # A rail is the same rail behind its fuse or its switch.
-        made_here = {node for model in self.models.values() for node in model.drives}
-        look = list(made_here)
-        while look:
-            node = look.pop()
-            for model in self.models.values():
-                ends = model.elements[0].nodes if model.kind in ("fuse", "switch") else ()
-                if node in ends:
-                    fresh = set(ends) - made_here - {0}
-                    made_here |= fresh
-                    look += fresh
+        plain: list[tuple[_Part, dict[str, str], dict[str, int], dict[str, Net | None]]] = []
+        made_here = same_rail(held)
         for part, footprint, names in connectors:
             nodes = {number: self._node_of[(part.ref, number)] for number in names}
             nets = {number: self._net_of.get((part.ref, number)) for number in names}
@@ -1085,8 +1092,10 @@ class Simulation:
                 else:
                     source()
                 continue
-            if 0 not in nodes.values() or not self._grounded:
-                continue
+            if 0 in nodes.values() and self._grounded:
+                plain.append((part, names, nodes, nets))
+        held |= same_rail(held)
+        for part, names, nodes, nets in plain:
             for number, name in names.items():
                 net = nets[number]
                 node = nodes[number]
@@ -1528,6 +1537,10 @@ class Simulation:
         if code == "buzzer-steady":
             # Slower than this is under 20 Hz, where nobody hears a tone.
             return total > 0.05
+        if code in ("transistor-backwards", "mosfet-backwards"):
+            # A coil's current runs on through a transistor that is the right way round, for the
+            # few milliseconds it lasts.
+            return total > max(0.05, self.window / 100)
         return total > self.window / (10 if code in _SLOW_TO_TELL else 100)
 
     def _raise(

@@ -1429,3 +1429,41 @@ def test_a_mosfet_put_in_backwards_on_purpose_is_not_accused() -> None:
     through its own channel as soon as its source has come up."""
     parts = [stock("BT1", "battery-9v-clip"), stock("Q1", "irf9540n"), part("R1", "1k", R)]
     assert not run(circuit(parts, V="BT1.1 Q1.2", O="Q1.3 R1.1", GND="BT1.2 Q1.1 R1.2")).findings
+
+
+@pytest.mark.parametrize("order", ["battery first", "connector first"])
+@pytest.mark.parametrize("behind", [False, True], ids=["same net", "behind a switch"])
+def test_a_plain_connector_on_a_batterys_rail_is_not_a_second_supply(order: str, behind: bool) -> None:
+    """A net called V+ is a supply by name, and the connector on it was taken as 5 V beside a
+    9 V battery wherever it came first in the list."""
+    ends = [stock("BT1", "battery-9v-clip"), part("J1", "OUT", "hdr-1x2")]
+    parts = [*(ends if order == "battery first" else reversed(ends)), part("R1", "1k", R),
+             stock("SW1", "tact-6x6")]
+    nets = {"X": "BT1.1 SW1.1", "V": "SW1.2 J1.1 R1.1"} if behind else {"V": "BT1.1 J1.1 R1.1"}
+    doc = circuit(parts, **nets, GND="BT1.2 J1.2 R1.2")
+    doc = replace(doc, nets=tuple(
+        replace(net, name="V+", net_class="power") if net.name == "V" else net for net in doc.nets))
+    simulation = run(doc)
+    assert [supply.label for supply in simulation.supplies] == ["BT1"]
+    assert not simulation.findings
+
+
+@pytest.mark.parametrize("window", [0.005, 0.05, 1.0])
+def test_a_half_bridges_motor_current_does_not_make_its_mosfets_look_backwards(window: float) -> None:
+    """When the high side lets go, the motor's current runs on through the diode inside the low
+    side, which is the right way round."""
+    parts = [stock("BT1", "battery-9v-clip"), stock("Q1", "irf9540n"), stock("Q2", "irfz44n"),
+             stock("M1", "dc-motor-130"), part("J2", "", "hdr-1x2"), part("R1", "10k", R),
+             part("R2", "10k", R)]
+    simulation = Simulation(circuit(
+        parts, V="BT1.1 Q1.3 R1.1", H="J2.1 Q1.1 R1.2", L="J2.2 Q2.1 R2.1",
+        O="Q1.2 Q2.2 M1.1", GND="BT1.2 Q2.3 M1.2 R2.2"), LOOKUP, window=window)
+    lowest = 0.0
+    for turn in range(4):
+        simulation.set_drive("J2.1", Drive("low" if turn % 2 == 0 else "open"))
+        until = simulation.time + 0.05
+        while simulation.time < until:
+            simulation.advance(simulation.time + 1e-4)
+            lowest = min(lowest, volts(simulation, "O"))
+    assert lowest < -0.4  # The diode did conduct.
+    assert not codes(simulation) & {"mosfet-backwards", "transistor-backwards"}
