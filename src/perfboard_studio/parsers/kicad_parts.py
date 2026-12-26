@@ -548,7 +548,9 @@ _GUESS_BY_PREFIX = {
     "K": "relay-spdt",
     "TB": "screw-terminal-2",
     "TP": "hdr-1x1",
-    # Off the board, on two wires.
+    # Off the board, on two wires. V and I are a simulation's sources: the bench supply.
+    "V": "wire-2",
+    "I": "wire-2",
     "BT": "wire-2",
     "LS": "wire-2",
 }
@@ -571,6 +573,22 @@ def _guessed_electrolytic(component: ImportedComponent) -> str | None:
     ):
         return None
     return "c-elec-d5-p2" if farads is None or farads < 50e-6 else "c-elec-d10-p2-h12.5"
+
+
+#: Packages with no match here whose shape KiCad's name still tells: their pins in one row.
+_TERMINAL_BLOCK = re.compile(r"^(?:TerminalBlock|Altech_AK|PhoenixContact)", re.IGNORECASE)
+_ONE_ROW = re.compile(r"^R_Array_SIP", re.IGNORECASE)
+
+
+def _guessed_by_shape(kicad_footprint: str | None, pin_count: int) -> str | None:
+    """A guess from what the KiCad footprint IS, where its size matches nothing: a 5.00 mm
+    terminal block is still a terminal block, and a nine-pin resistor array is no DIP."""
+    name = (kicad_footprint or "").rsplit(":", 1)[-1]
+    if _TERMINAL_BLOCK.match(name):
+        return f"screw-terminal-{max(pin_count, 2)}"
+    if _ONE_ROW.match(name) and pin_count:
+        return f"hdr-1x{pin_count}"
+    return None
 
 
 def _pins_needed(pins: set[str]) -> int:
@@ -767,6 +785,7 @@ def _suggest(
             notes,
         )
     guessed = _guessed_electrolytic(component) if pins_used <= 2 else None
+    guessed = guessed or _guessed_by_shape(component.footprint, pins_used)
     guessed = guessed or guess_footprint_id(component.ref, pins_used)
     return PartSuggestion(component.ref, guessed, component.value, "guess"), notes
 

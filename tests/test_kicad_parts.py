@@ -737,3 +737,29 @@ def test_a_guessed_capacitor_keeps_its_plus(
     built = LOOKUP(guessed["C1"].footprint_id)
     assert built is not None and built.polarized is polarized
     assert guessed["TP1"].footprint_id == "hdr-1x1"
+
+
+@pytest.mark.parametrize(
+    ("ref", "kicad", "pins", "footprint"),
+    [
+        ("P1", "TerminalBlock_Altech:Altech_AK300_1x02_P5.00mm_45-Degree", 2, "screw-terminal-2"),
+        ("J2", "TerminalBlock:TerminalBlock_MaiXu_MX126-5.0-03P_1x03_P5.00mm", 3, "screw-terminal-3"),
+        ("RR1", "Resistor_THT:R_Array_SIP9", 9, "hdr-1x9"),
+        ("V1", "", 2, "wire-2"),  # a SPICE source came in as a resistor
+    ],
+)
+def test_a_guess_keeps_the_shape_the_schematic_gives(
+    ref: str, kicad: str, pins: int, footprint: str
+) -> None:
+    nets = "".join(
+        f'(net (code "{i}") (name "N{i}") (node (ref "{ref}") (pin "{i}")) (node (ref "TP{i}") (pin "1")))'
+        for i in range(1, pins + 1)
+    )
+    source = (
+        f'(export (version "E") (components (comp (ref "{ref}") (value "x") (footprint "{kicad}")))'
+        f" (nets {nets}))"
+    )
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    guessed = plan_import(parse_kicad_netlist(source), document, LOOKUP).suggestions[ref]
+    assert (guessed.footprint_id, guessed.source) == (footprint, "guess")
+    assert LOOKUP(footprint) is not None
