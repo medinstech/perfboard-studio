@@ -742,6 +742,16 @@ SEARCH_STEP_MM = 1.5
 SEARCH_STEPS = 160
 
 
+#: Where the first thing is started from, in its own widths along the edge.
+ASIDE = (0.0, -0.5, 0.5, -1.0, 1.0)
+#: Up to so many things are tried that way; more fill the room round a board whatever is done.
+FEW = 4
+#: How much wider than tall the view is that the board and its things are framed in.
+VIEW_SHAPE = 1.3
+#: What a cable under a thing costs, in views.
+CROSSING_COST = 0.25
+
+
 def _middle(points: Sequence[QPointF]) -> QPointF:
     return QPointF(sum(p.x() for p in points) / len(points), sum(p.y() for p in points) / len(points))
 
@@ -812,13 +822,21 @@ def _clear(
 
 
 def _nearest_clear(
-    want: Wanted, board: QRectF, taken: Sequence[QRectF], corridors: Sequence[Corridor], outline: QRectF
+    want: Wanted,
+    board: QRectF,
+    taken: Sequence[QRectF],
+    corridors: Sequence[Corridor],
+    outline: QRectF,
+    aside: float = 0.0,
 ) -> QRectF:
     """The smallest move along the edge, either way, or outward, to where it is clear --
-    of the cables too if anywhere is, and of the things alone if nowhere is."""
-    first = _beyond(want, outline)
+    of the cables too if anywhere is, and of the things alone if nowhere is. Started
+    ``aside`` along the edge of its own first place, in its own widths."""
     side = want.side
     along = (abs(side[1]), abs(side[0]))
+    first = _beyond(want, outline).translated(
+        along[0] * aside * want.size[0], along[1] * aside * want.size[1]
+    )
     for cables_too in (True, False):
         if _clear(want, first, board, taken, corridors, cables_too):
             return first
@@ -836,8 +854,13 @@ def _nearest_clear(
 
 
 def _greedy(
-    order: Sequence[Wanted], board: QRectF, outline: QRectF, kept: Mapping[str, QPointF]
+    order: Sequence[Wanted],
+    board: QRectF,
+    outline: QRectF,
+    kept: Mapping[str, QPointF],
+    aside: float,
 ) -> dict[str, QRectF]:
+    """Each thing of ``order`` where it first fits, the first of them started ``aside``."""
     placed: dict[str, QRectF] = {}
     taken: list[QRectF] = []
     corridors: list[Corridor] = []
@@ -856,15 +879,19 @@ def _greedy(
     for want in order:
         if want.key in placed:
             continue
-        rect = _nearest_clear(want, board, taken, corridors, outline)
+        rect = _nearest_clear(want, board, taken, corridors, outline, aside)
+        aside = 0.0
         placed[want.key] = rect
         taken.append(rect)
         corridors.append(_corridor(want, rect))
     return placed
 
 
-def _cost(wanted: Sequence[Wanted], placed: Mapping[str, QRectF], outline: QRectF) -> tuple[int, float]:
-    """How bad a layout is: the cables that run under a thing, then how far things went."""
+def _cost(
+    wanted: Sequence[Wanted], placed: Mapping[str, QRectF], outline: QRectF
+) -> tuple[float, float]:
+    """How bad a layout is: how small the board is in a view that holds it all, each cable
+    that runs under a thing counted as a view a quarter larger, then how far things went."""
     crossings = 0
     moved = 0.0
     for want in wanted:
@@ -876,7 +903,11 @@ def _cost(wanted: Sequence[Wanted], placed: Mapping[str, QRectF], outline: QRect
         crossings += _crosses(corridor, _inside(rect))
         first = _beyond(want, outline).center()
         moved += math.hypot(rect.center().x() - first.x(), rect.center().y() - first.y())
-    return crossings, round(moved, 6)
+    frame = QRectF(outline)
+    for rect in placed.values():
+        frame = frame.united(rect)
+    seen = max(frame.width() / VIEW_SHAPE, frame.height()) * (1.0 + CROSSING_COST * crossings)
+    return round(seen, 3), round(moved, 6)
 
 
 def lay_out(
@@ -891,14 +922,43 @@ def lay_out(
 
     One thing at a time, each where it first fits, so the order matters: a battery placed
     first can take the very place a relay module beside it needed. So a few orders are tried
-    -- the document's, the biggest first, the smallest first, along the board -- and the one
-    whose cables run under the fewest things, then whose things moved least, is kept. Dragged
-    things stand first in every order, so one the builder put somewhere is never pushed.
+    -- the document's, the biggest first, the smallest first, along the board -- each with the
+    first thing straight over its wires and moved aside, and the one that leaves the board
+    largest in the view, with the fewest cables under a thing, is kept: a
+    battery that would not step aside sent the relay module beside it out past the board's
+    corner, and the board was drawn half the size it could be. Dragged things stand first in
+    every order, so one the builder put somewhere is never pushed.
     Deterministic: the same board lays out the same way every time it is drawn.
     """
-    board = outline.adjusted(-STAND_OFF_MM + 2.0, -STAND_OFF_MM + 2.0, STAND_OFF_MM - 2.0, STAND_OFF_MM - 2.0)
     if not wanted:
         return {}
+    asked = (
+        tuple(
+            (w.key, w.size, tuple((p.x(), p.y()) for p in w.ends), w.side, w.lands_centre)
+            for w in wanted
+        ),
+        (outline.x(), outline.y(), outline.width(), outline.height()),
+        tuple(sorted((key, at.x(), at.y()) for key, at in kept.items())),
+    )
+    known = _LAID_OUT.get(asked)
+    if known is None:
+        known = _laid_out(wanted, outline, kept)
+        if len(_LAID_OUT) >= LAID_OUT_LIMIT:
+            _LAID_OUT.pop(next(iter(_LAID_OUT)))
+        _LAID_OUT[asked] = known
+    return {key: QRectF(rect) for key, rect in known.items()}
+
+
+#: The layouts worked out last, by all they are worked out from: the board is drawn again
+#: after every edit, and most edits move no wire that leaves it.
+_LAID_OUT: dict[object, dict[str, QRectF]] = {}
+LAID_OUT_LIMIT = 32
+
+
+def _laid_out(
+    wanted: Sequence[Wanted], outline: QRectF, kept: Mapping[str, QPointF]
+) -> dict[str, QRectF]:
+    board = outline.adjusted(-STAND_OFF_MM + 2.0, -STAND_OFF_MM + 2.0, STAND_OFF_MM - 2.0, STAND_OFF_MM - 2.0)
 
     def area(want: Wanted) -> float:
         return want.size[0] * want.size[1]
@@ -915,14 +975,19 @@ def lay_out(
         list(reversed(wanted)),
     )
     best: dict[str, QRectF] | None = None
-    best_cost: tuple[int, float] | None = None
-    for order in orders:
-        placed = _greedy(order, board, outline, kept)
-        cost = _cost(wanted, placed, outline)
-        if best_cost is None or cost < best_cost:
-            best, best_cost = placed, cost
-        if cost[0] == 0 and order is orders[0]:
-            break
+    best_cost: tuple[float, float] | None = None
+    tried: set[tuple[tuple[str, ...], float]] = set()
+    free = sum(want.key not in kept for want in wanted)
+    for aside in ASIDE if 1 < free <= FEW else (0.0,):
+        for order in orders:
+            key = (tuple(want.key for want in order), aside)
+            if key in tried:
+                continue
+            tried.add(key)
+            placed = _greedy(order, board, outline, kept, aside)
+            cost = _cost(wanted, placed, outline)
+            if best_cost is None or cost < best_cost:
+                best, best_cost = placed, cost
     assert best is not None
     return best
 

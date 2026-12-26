@@ -282,6 +282,42 @@ def test_a_thing_dragged_somewhere_stays_there_and_the_rest_make_room() -> None:
     assert not placed["a"].intersects(placed["b"])
 
 
+def test_the_first_thing_steps_aside_where_that_shows_the_board_larger() -> None:
+    """A battery over its wires sent the relay module beside it out past the board's corner:
+    182 mm of picture for a 70 mm board. Moved aside itself, the two stand together."""
+    _app()
+    outline = QRectF(0.0, 0.0, 70.0, 30.0)
+    up = (0.0, -1.0)
+    wanted = [
+        Wanted("relay", (50.0, 34.0), tuple(QPointF(28.0 + n, -3.5) for n in (0, 2, 4)), up, (-25.0, 0.0)),
+        Wanted("battery", (26.5, 57.0), (QPointF(35.0, -3.5), QPointF(37.0, -3.5)), up, (0.0, 24.0)),
+    ]
+    frame = QRectF(outline)
+    for rect in lay_out(wanted, outline, {}).values():
+        frame = frame.united(rect)
+    assert frame.width() < 135.0 and frame.height() < 125.0
+
+
+def test_a_layout_is_worked_out_once_until_something_it_rests_on_changes(monkeypatch) -> None:
+    """The board is drawn again after every edit, and this was up to an eighth of a second of
+    each. What is handed out is the caller's own: moving it moves nobody else's."""
+    from perfboard_studio.ui import offboard
+
+    _app()
+    worked = []
+    real = offboard._laid_out
+    monkeypatch.setattr(offboard, "_laid_out", lambda *a: worked.append(1) or real(*a))
+    monkeypatch.setattr(offboard, "_LAID_OUT", {})
+    wanted, outline = _wanted()
+    first = lay_out(wanted, outline, {})
+    first["a"].translate(100.0, 0.0)
+    again = lay_out(wanted, outline, {})
+    assert len(worked) == 1 and again["a"] != first["a"]
+    lay_out(wanted, outline, {"a": QPointF(0.0, -40.0)})
+    lay_out(wanted, outline.adjusted(0.0, 0.0, 5.0, 0.0), {})
+    assert len(worked) == 3
+
+
 # -- the scene --------------------------------------------------------------------------------
 
 
