@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QTimer
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QMenu, QMessageBox
 
 from perfboard_studio import system
@@ -108,3 +109,21 @@ def test_a_dialog_goes_once_it_is_answered(monkeypatch: pytest.MonkeyPatch) -> N
         assert len(window.findChildren(QDialog)) == before
     finally:
         _close(window)
+
+
+def test_what_a_window_put_off_goes_with_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run after the window was deleted, one of these asked a deleted dock whether it was
+    hidden: an access violation in whichever later test next waited."""
+    window = _blank_window()
+    ran: list[str] = []
+    for name in ("_share_the_middle", "_pin_default_sizes", "_release_default_sizes"):
+        monkeypatch.setattr(type(window), name, lambda self, n=name: ran.append(n))
+    window.show()
+    window._two_turns_on(window._share_the_middle)
+    window._mark_saved()
+    window.close()
+    window.deleteLater()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    ran.clear()
+    QTest.qWait(50)
+    assert ran == []

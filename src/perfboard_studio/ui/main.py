@@ -3231,7 +3231,7 @@ class _FrameOnFirstSize(QObject):
             and watched.height() > 1
         ):
             watched.removeEventFilter(self)
-            QTimer.singleShot(0, self._frame)
+            QTimer.singleShot(0, self, self._frame)
         return False
 
 
@@ -3881,7 +3881,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             self._watch_current_path()
         self._constructing = False
         if self._defer_properties:
-            QTimer.singleShot(0, self._fill_properties)
+            QTimer.singleShot(0, self, self._fill_properties)
         # Somebody who knew the window before 0.23 is shown what moved, once
         # (``ui/whatsnew.py``); this version is written down as the window closes.
         settings = app_settings()
@@ -4539,7 +4539,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         menu, with nothing on screen to say so; ☰ opens instead. Alt+F lands here too, a
         moment before File drops -- so this looks again a turn later, and stands down when
         a menu is already open."""
-        QTimer.singleShot(0, self._alt_opened_the_menu_bar)
+        QTimer.singleShot(0, self, self._alt_opened_the_menu_bar)
 
     def _alt_opened_the_menu_bar(self) -> None:
         if QApplication.activePopupWidget() is not None or not self.isVisible():
@@ -5097,7 +5097,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if self.moved_card is not None:
             self.moved_card.raise_()
         spot.update()
-        QTimer.singleShot(self.POINTING_MS, spot.hide)
+        QTimer.singleShot(self.POINTING_MS, spot, spot.hide)
 
     def home_is_showing(self) -> bool:
         return self._home is not None and self._central_stack.currentWidget() is self._home
@@ -5309,7 +5309,15 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         419, 420 and 454 instead of three 431s.
         """
         if self.isVisible() and dock in self._views():
-            QTimer.singleShot(0, lambda: QTimer.singleShot(0, self._share_the_middle))
+            self._two_turns_on(self._share_the_middle)
+
+    def _two_turns_on(self, act: Callable[[], None]) -> None:
+        """``act``, two turns of the event loop later. With the window as the receiver, as
+        everything it puts off has it: Qt then drops the call when the window is deleted.
+        Without one it ran on, asked a deleted dock whether it was hidden, and that ended the
+        process with an access violation -- in the tests, which delete windows; the
+        application keeps its one to the end."""
+        QTimer.singleShot(0, self, lambda: QTimer.singleShot(0, self, act))
 
     def _share_the_middle(self) -> None:
         """The open views that stand side by side, given the same width each."""
@@ -5424,11 +5432,11 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         # already been laid out once -- applied from inside showEvent it is undone by the
         # very first layout pass that follows -- and the release has to come a turn after
         # that, or the splitters never move to where the cap put them.
-        QTimer.singleShot(0, self._pin_default_sizes)
+        QTimer.singleShot(0, self, self._pin_default_sizes)
 
     def _pin_default_sizes(self) -> None:
         self._cap_for_default_sizes(True)
-        QTimer.singleShot(0, self._release_default_sizes)
+        QTimer.singleShot(0, self, self._release_default_sizes)
 
     def _release_default_sizes(self) -> None:
         """Take the caps off without the layout springing back.
@@ -5509,7 +5517,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             wanted = min(self.LAYOUT_RIGHT_WIDTH, max(self.PANEL_OPEN_MIN_WIDTH, self.width() // 3))
             self.resizeDocks([dock], [wanted], Qt.Orientation.Horizontal)
 
-        QTimer.singleShot(0, widen)
+        QTimer.singleShot(0, self, widen)
 
     #: The narrowest the Parts and Nets panels may be. At 1280 x 720 they came up about
     #: 170 px wide: the parts list showed only icons, and the Nets panel's name column --
@@ -5548,14 +5556,14 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             self._refresh_shared_actions()
         if hasattr(self, "toasts"):
             # Once the panel has its place, which it has not yet.
-            QTimer.singleShot(0, self._settle_toasts)
+            QTimer.singleShot(0, self, self._settle_toasts)
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
         if self._sized_layout:
             return
         self._sized_layout = True
-        QTimer.singleShot(0, lambda: QTimer.singleShot(0, self._side_widths.start))
+        self._two_turns_on(self._side_widths.start)
         if not self._restored_layout:
             if self.home_is_showing():
                 self._sizes_after_home = True
@@ -5602,7 +5610,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             ):
                 self._apply_default_sizes()
 
-        QTimer.singleShot(0, lambda: QTimer.singleShot(0, check))
+        self._two_turns_on(check)
 
     #: The view panels, in the order the toolbar offers them. One tuple, so a rule about
     #: "the panels" cannot be applied to three of the four.
@@ -11507,7 +11515,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if on:
             self.drc_panel.setMaximumHeight(self.UNCAPPED)
             dock.setMaximumHeight(self.UNCAPPED)
-            QTimer.singleShot(0, self._give_the_drawer_its_height)
+            QTimer.singleShot(0, self, self._give_the_drawer_its_height)
         elif motion.enabled() and dock.isVisible() and dock.height() > PROBLEMS_BAR_HEIGHT:
             # Folded by sliding down to its bar, the list in view the whole way; the caps
             # go on as it lands (``_cap_the_drawer``).
@@ -12898,7 +12906,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         current = self.drc_tree.currentItem()
         if current is not None and current.childCount() == 0:
             return
-        QTimer.singleShot(0, self._go_to_next_problem)
+        QTimer.singleShot(0, self, self._go_to_next_problem)
 
     def _on_finding_picked(self, what: object) -> None:
         """A click on a ringed hole or a part drawn in error picks its finding's row: the
@@ -19836,7 +19844,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         # same loop and holds a modal open; a second modal over it stacked two dialogs on a
         # board the user had not seen yet. Asked again once the first is answered.
         if QApplication.activeModalWidget() is not None:
-            QTimer.singleShot(UPDATE_CHECK_DELAY_MS, self.consider_checking_for_updates)
+            QTimer.singleShot(
+                UPDATE_CHECK_DELAY_MS, self, self.consider_checking_for_updates
+            )
             return
         settings = app_settings()
         preference = updater.stored_preference(settings)
