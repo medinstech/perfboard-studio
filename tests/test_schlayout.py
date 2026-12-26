@@ -274,3 +274,36 @@ def test_arranging_a_net_with_a_blank_name_leaves_a_file_that_opens() -> None:
     assert after.sheet_ports, "the ground's ports are still there"
     assert all(port.name for port in after.sheet_ports)
     assert persist.deserialize_document(persist.serialize_document(after)).ok
+
+
+def test_parts_nothing_joins_yet_make_a_block_that_stays_as_it_grows() -> None:
+    """36 parts added from the Library went in one row across the top and one column down the
+    side, and the sheet had to be shown at 17%. They are laid in rows, and in the order they
+    were added: by name, every part added moved the ones already there."""
+    from perfboard_studio.commands import AddPartPayload, create_starter_document
+
+    blank = create_starter_document(DocumentMeta(name="blank", created="", modified=""))
+    bus = CommandBus(
+        blank,
+        create_standard_registry(),
+        CommandContext(next_id=create_document_id_generator(blank)),
+    )
+    kinds = ("r-axial-4", "dip-28", "led-5mm", "hdr-1x6", "to92", "wire-2")
+    before: dict[str, Point2] = {}
+    moved = 0
+    for number in range(36):
+        payload = AddPartPayload(ref=f"X{40 - number}", footprint_id=kinds[number % len(kinds)])
+        assert bus.dispatch("part.add", payload).ok
+        drawing = build_schematic(bus.document, footprint_lookup())
+        now = {symbol.ref: symbol.at for symbol in drawing.symbols}
+        moved += any(now[ref] != at for ref, at in before.items())
+        before = now
+    assert 1.0 <= drawing.width / drawing.height <= 2.5
+    # Only where the rows had to get wider.
+    assert moved <= 4
+    boxes = [(s.at.x, s.at.y, s.at.x + s.width, s.at.y + s.height) for s in drawing.symbols]
+    assert not any(
+        a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+        for i, a in enumerate(boxes)
+        for b in boxes[:i]
+    )

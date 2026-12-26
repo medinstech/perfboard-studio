@@ -95,6 +95,9 @@ COLUMN_GAP = 8
 STACK_GAP = 3
 BAND_GAP = 8
 
+#: Grid steps the rows of a block of unjoined parts are across, to begin with.
+BLOCK_ACROSS = 64
+
 #: Free grid steps between two parts of a ladder: room for the wire that joins there.
 LADDER_GAP = 4
 
@@ -851,7 +854,56 @@ class _Layout:
             part.done = True
             x += part.shape.width + max(2 * GRID_MM, self.side_label_room(part))
 
+    def as_added(self) -> list[_Part]:
+        """Every part, in the order they came into the document."""
+        order = [component.ref for component in every_component(self.doc)]
+        order += [part.ref for part in self.doc.parts]
+        rank = {ref: index for index, ref in reversed(list(enumerate(order)))}
+        return sorted(
+            self.parts.values(), key=lambda p: (rank.get(p.ref, len(rank)), _ref_sort_key(p.ref))
+        )
+
+    def lay_block(self, parts: Sequence[_Part]) -> None:
+        """Parts nothing joins yet, which is the sheet of somebody still adding them: in
+        rows, small ones stacked beside a tall one.
+
+        In the order given, and in rows whose width only ever doubles: a part added goes on
+        at the end, and those already on the sheet stay where somebody has just seen them.
+        """
+        gap_x, gap_y = COLUMN_GAP * GRID_MM, (STACK_GAP + 2) * GRID_MM
+        for part in parts:
+            _orient(part, {})
+        room = [
+            (
+                max(p.shape.width, 1.25 * _part_text_width(p.placed, self.options))
+                + self.side_label_room(p) + gap_x,
+                p.shape.height + gap_y,
+            )
+            for p in parts
+        ]
+        # Half as wide again as it is tall, which is about the shape of the panel it is in.
+        wanted = max(max(w for w, _ in room), math.sqrt(1.5 * sum(w * h for w, h in room)))
+        across = BLOCK_ACROSS * GRID_MM
+        while across < wanted:
+            across *= 2
+        row_y = column_y = row_height = column_x = column_width = 0.0
+        for part, (width, height) in zip(parts, room, strict=True):
+            if column_y + height > row_height or width > column_width:
+                # Not under the last one: beside it, or at the start of the next row.
+                column_x, column_y = column_x + column_width, 0.0
+                if column_x > 0 and column_x + width > across:
+                    row_y, row_height, column_x = row_y + row_height, 0.0, 0.0
+                column_width = width
+            part.x, part.y = _grid(column_x), _grid(row_y + column_y)
+            part.done = True
+            column_y += height
+            row_height = max(row_height, column_y)
+
     def arrange(self) -> None:
+        if not any(item.rail or len(item.pins) > 1 for item in self.resolved):
+            self.lay_block(self.as_added())
+            self.into_the_corner()
+            return
         groups = self.clusters()
         x = 0.0
         hub_groups: dict[str, dict[PinSide, list[list[str]]]] = {
@@ -958,7 +1010,10 @@ class _Layout:
                 _orient(part, {})
                 part.x, part.y, part.done = _grid(x), _grid(y), True
                 x += part.shape.width + COLUMN_GAP * GRID_MM
-        # Into the sheet's own corner.
+        self.into_the_corner()
+
+    def into_the_corner(self) -> None:
+        """Everything moved into the sheet's own corner."""
         min_x = min(p.x for p in self.parts.values())
         min_y = min(p.y for p in self.parts.values())
         margin = 6 * GRID_MM
