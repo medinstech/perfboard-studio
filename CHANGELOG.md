@@ -69,6 +69,22 @@ closed without a bump.
 
 ### Fixed
 
+- **Several symbols deleted from the sheet are one undo step**, and *Edit > Delete* also takes
+  a selected wire, loose wire or port there.
+- **With the schematic in sight, select all, copy, paste, duplicate, delete, fit and zoom no
+  longer act on the board behind it.**
+- **Exported tables open as columns in a spreadsheet where the decimal mark is a comma** (a
+  Turkish, German or French Windows), with their letters intact: the parts list, the cut list,
+  saved traces and the project folder's copies. The MCP server and `--headless` still write
+  commas and points.
+- **The SPICE netlist writes a battery, or a jack with a stated voltage, as a voltage source.**
+  It was a stub, so the circuit had no source in it. With no voltage stated it stays a stub,
+  with a comment that says how to give one.
+- **The board is fitted again when what stands beside it outgrows the view.** Its bottom rows
+  were left under the tool bar.
+- **Facing pin names inside a chip no longer run into each other** in a small window ("TRIGOUT"
+  on a 555).
+- **An export of one file no longer says "with 0 other files".**
 - **Deleting the last pin of a net takes the net too**, unless it has a voltage, a current, a
   port or copper. An emptied sheet no longer reports nets with no pins.
 - **The build guide's last page says, for each check still open, which holes to touch and what
