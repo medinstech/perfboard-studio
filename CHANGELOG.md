@@ -79,6 +79,9 @@ closed without a bump.
 - **A guessed capacitor with a polarized symbol, or of 10 uF or more, is an electrolytic with
   its plus marked.** It was a disc with no polarity. A test point is guessed as one pin, and a battery or a speaker as
   two wires.
+- **A KiCad terminal block of a 5.00 mm pitch is guessed as a screw terminal**, not a pin
+  header; a SIP resistor array as one row of pins, not a DIP-14; and a simulation's voltage or
+  current source as two wires off the board, not a resistor.
 - **Importing a KiCad schematic (`.kicad_sch`) reads its wiring as KiCad does.** A symbol both
   turned and mirrored had its pins swapped, so a diode came in backwards; a symbol edited in its
   own schematic could come in with no connections; hidden supply pins were left open; nets on a
