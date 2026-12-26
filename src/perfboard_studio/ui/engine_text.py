@@ -413,6 +413,7 @@ TEMPLATES: tuple[str, ...] = (
     "only the 6 mm and 12 mm four-leg push buttons are here; this one was guessed",
     "a module's KiCad footprint numbers its pins down one side and up the other, this program's across its rows, and its value names no module in the catalog; give it one (\"Arduino Nano\", \"Raspberry Pi Pico\") and its pins are renumbered by name",
     "only the upright three-leg TO-220 is here; a flat or five-leg one is not",
+    "no footprint in the schematic; it was guessed from the reference",
     "pins renumbered to the part's own: {renumbered}",
     "{count} pins renumbered to the part's own numbers, by their names",
     "{miswired} -- the board would be wired for the wrong pinout",

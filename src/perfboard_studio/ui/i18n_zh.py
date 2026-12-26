@@ -2876,6 +2876,8 @@ CHINESE: Mapping[str, str] = {
         "KiCad 对模块引脚的编号是沿一侧向下、再沿另一侧向上，本程序则是逐行编号，而且其数值不是元件库中任何模块的名称；请把数值改为模块名称（“Arduino Nano”、“Raspberry Pi Pico”），引脚会按名称重新编号",
     "only the upright three-leg TO-220 is here; a flat or five-leg one is not":
         "这里只有直立的三脚 TO-220；没有平放或五脚的",
+    "no footprint in the schematic; it was guessed from the reference":
+        "原理图中没有封装；已按位号推测",
     "pins renumbered to the part's own: {renumbered}":
         "引脚已改为元件自身的编号：{renumbered}",
     "{count} pins renumbered to the part's own numbers, by their names":

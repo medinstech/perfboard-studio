@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 from perfboard_studio.connectivity import FootprintLookup
 from perfboard_studio.footprints import standard_footprints
 from perfboard_studio.parsers.kicad import ImportedComponent, KicadNetlistImport
-from perfboard_studio.parsers.kicad_parts import NetlistPlan, PartSuggestion
+from perfboard_studio.parsers.kicad_parts import NetlistPlan, PartSuggestion, import_notes
 
 from . import theme
 from .i18n import counted, t
@@ -116,7 +116,7 @@ class KicadImportDialog(QDialog):
         theme.tone(self.summary_label, "secondary")
         root.addWidget(self.summary_label)
 
-        warn_count = len(imported.warnings) + sum(len(v) for v in plan.notes.values())
+        warn_count = len(import_notes(imported, plan))
         if warn_count:
             warn_label = QLabel(
                 counted(

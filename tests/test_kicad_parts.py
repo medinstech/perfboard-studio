@@ -21,6 +21,7 @@ from perfboard_studio.model import DocumentMeta
 from perfboard_studio.parsers.kicad import parse_kicad_netlist
 from perfboard_studio.parsers.kicad_parts import (
     catalog_part_for,
+    import_notes,
     kicad_footprint_ids,
     pin_renumbering,
     plan_import,
@@ -763,3 +764,30 @@ def test_a_guess_keeps_the_shape_the_schematic_gives(
     guessed = plan_import(parse_kicad_netlist(source), document, LOOKUP).suggestions[ref]
     assert (guessed.footprint_id, guessed.source) == (footprint, "guess")
     assert LOOKUP(footprint) is not None
+
+
+def test_what_an_import_says_is_one_line_a_thing_and_the_worst_comes_first() -> None:
+    """The window shows the first twelve lines. Six holes and eight parts with no footprint
+    filled them, and the one saying the board would be wired wrong was not shown."""
+    holes = "".join(
+        f'(comp (ref "H{i}") (value "x") (footprint "MountingHole:MountingHole_3.2mm_M3"))'
+        for i in range(1, 7)
+    )
+    bare = "".join(f'(comp (ref "R{i}") (value "1k"))' for i in range(1, 9))
+    q1 = (
+        '(comp (ref "Q1") (value "BC547") (footprint "Package_TO_SOT_THT:TO-92_Inline")'
+        ' (libsource (lib "x") (part "BC547")))'
+    )
+    source = (
+        f'(export (version "E") (components {holes}{bare}{q1}) (nets'
+        ' (net (code "1") (name "A") (node (ref "Q1") (pin "1") (pinfunction "C")) (node (ref "R1") (pin "1")))'
+        ' (net (code "2") (name "B") (node (ref "Q1") (pin "3") (pinfunction "C")) (node (ref "R2") (pin "1")))))'
+    )
+    imported = parse_kicad_netlist(source)
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    lines = import_notes(imported, plan_import(imported, document, LOOKUP))
+    assert lines[0][0] == "Q1" and lines[0][1].endswith("the wrong pinout"), lines
+    assert lines[-2:] == (
+        ("R1, R2, R3, R4, R5, R6 +2", "no footprint in the schematic; it was guessed from the reference"),
+        ("H1, H2, H3, H4, H5, H6", "left out: a mounting hole, fiducial or logo is nothing to solder"),
+    )

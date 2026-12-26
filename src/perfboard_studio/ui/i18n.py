@@ -6899,6 +6899,8 @@ TURKISH: Mapping[str, str] = {
         'KiCad modülün pinlerini bir yandan aşağı, öbür yandan yukarı numaralar, bu program ise sıra sıra; değeri de katalogdaki bir modülün adı değil. Değerine modülün adını yazın ("Arduino Nano", "Raspberry Pi Pico"), pinleri adlarına göre yeniden numaralanır',
     "only the upright three-leg TO-220 is here; a flat or five-leg one is not":
         "burada yalnızca üç bacaklı dik TO-220 var; yatık ya da beş bacaklısı yok",
+    "no footprint in the schematic; it was guessed from the reference":
+        "şemada kılıfı yok; adına bakılarak tahmin edildi",
     "pins renumbered to the part's own: {renumbered}":
         "pinler parçanın kendi numaralarına çevrildi: {renumbered}",
     "{count} pins renumbered to the part's own numbers, by their names":

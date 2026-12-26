@@ -428,6 +428,8 @@ _NOT_A_PART_NOTE = "left out: a mounting hole, fiducial or logo is nothing to so
 _NOT_A_PART = re.compile(
     r"(?:^|:)(?:Mounting_?Hole|Plain_Hole|Fiducial|\w*Logo)", re.IGNORECASE
 )
+_NO_FOOTPRINT_NOTE = "no footprint in the schematic; it was guessed from the reference"
+_WRONG_PINOUT = " -- the board would be wired for the wrong pinout"
 _ADAPTER_NOTE = (
     "its footprint is surface-mount, so it goes on a DIP adapter, numbered pin for pin"
 )
@@ -871,7 +873,7 @@ def plan_import(
                 and pin_name_key(name) != pin_name_key(part_says[pin])
             ]
             if wrong:
-                said.append("; ".join(wrong) + " -- the board would be wired for the wrong pinout")
+                said.append("; ".join(wrong) + _WRONG_PINOUT)
 
         if suggestion is not None and footprint is not None:
             if suggestion.source != "catalog" and len(footprint.pins) >= 3:
@@ -913,6 +915,46 @@ def plan_import(
         suggestions=suggestions,
         notes={ref: tuple(lines) for ref, lines in notes.items()},
     )
+
+
+#: How the parsers say, once per part, that a part has no footprint.
+_NO_FOOTPRINT_WARNING = re.compile(r'^Component "(?P<ref>[^"]+)" has no footprint; ')
+#: References named on one line of :func:`import_notes`; the rest are counted.
+_REFS_NAMED = 6
+
+
+def import_notes(imported: KicadNetlistImport, plan: NetlistPlan) -> tuple[tuple[str, str], ...]:
+    """What an import has to say, as (references, sentence), the most serious first.
+
+    One line per THING, not per part: twenty parts with no footprint are one line. The window
+    shows the first dozen, and a board wired for the wrong pinout was past them. The
+    references are empty for a sentence that names its own.
+    """
+    said: dict[str, list[str]] = {}
+    warnings: list[str] = []
+    for warning in imported.warnings:
+        match = _NO_FOOTPRINT_WARNING.match(warning)
+        if match is None:
+            warnings.append(warning)
+        else:
+            said.setdefault(_NO_FOOTPRINT_NOTE, []).append(match["ref"])
+    for ref, lines in plan.notes.items():
+        for line in lines:
+            said.setdefault(line, []).append(ref)
+
+    def named(refs: list[str]) -> str:
+        ordered = sorted(dict.fromkeys(refs), key=_natural_ref_key)
+        more = len(ordered) - _REFS_NAMED
+        return ", ".join(ordered[:_REFS_NAMED]) + (f" +{more}" if more > 0 else "")
+
+    def rank(line: str) -> int:
+        if line.endswith(_WRONG_PINOUT):
+            return 0
+        return {_NO_FOOTPRINT_NOTE: 3, _NOT_A_PART_NOTE: 4}.get(line, 2)
+
+    lines_out = [(rank(line), named(refs), line) for line, refs in said.items()]
+    lines_out += [(1, "", warning) for warning in dict.fromkeys(warnings)]
+    return tuple((refs, line) for _rank, refs, line in sorted(lines_out, key=lambda one: one[0]))
 
 
 def _natural_ref_key(ref: str) -> tuple[str, int, str]:

@@ -676,7 +676,7 @@ def test_the_pin_notes_the_import_writes_are_the_ones_translated() -> None:
         "{pin} ({name_of[pin]}) is its pin {to}",
         " pins renumbered to the part's own numbers, by their names",
         "pin {pin} is {name} in the schematic but {part_says[pin]} on the part",
-        " -- the board would be wired for the wrong pinout",
+        '" -- the board would be wired for the wrong pinout"',
     ):
         assert spelled in source, spelled
 
@@ -687,6 +687,7 @@ def test_what_an_import_says_of_a_footprint_is_translated(translated: str) -> No
 
     notes = [
         kicad_parts._SMD_NOTE, kicad_parts._ADAPTER_NOTE, kicad_parts._NOT_A_PART_NOTE,
+        kicad_parts._NO_FOOTPRINT_NOTE,
         *(why for _pattern, why in kicad_parts._UNMAPPED),
     ]
     assert [note for note in notes if say(note).casefold() == note.casefold()] == []
