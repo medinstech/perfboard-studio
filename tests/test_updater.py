@@ -126,7 +126,7 @@ def test_the_daily_check_is_scheduled_by_main_after_the_window_is_shown() -> Non
     the method itself would stop checking.
     """
     body = MAIN_SOURCE.split("def main() -> int:")[1]
-    assert "QTimer.singleShot(UPDATE_CHECK_DELAY_MS, window.consider_checking_for_updates)" in body
+    assert "QTimer.singleShot(UPDATE_CHECK_DELAY_MS, window, window.consider_checking_for_updates)" in body
     assert "window.show()" in body.split("QTimer.singleShot")[0]
 
 

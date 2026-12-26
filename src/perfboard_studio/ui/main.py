@@ -20604,7 +20604,7 @@ def main() -> int:
     # After the window is up rather than while it is being built, and through the event
     # loop rather than in line: the first thing somebody should see is their board, and
     # the reply to an update check arrives on the loop this call is scheduled on.
-    QTimer.singleShot(UPDATE_CHECK_DELAY_MS, window.consider_checking_for_updates)
+    QTimer.singleShot(UPDATE_CHECK_DELAY_MS, window, window.consider_checking_for_updates)
     # Before the update check and on a shorter fuse, because it is about work that already
     # exists: a board somebody spent an evening on is a more urgent thing to put in front
     # of them than a release. Still through the event loop, so the window is up and the
@@ -20616,9 +20616,9 @@ def main() -> int:
         window.say_what_was_not_understood(path.name if path else "", not_understood)
         window.offer_recovery()
 
-    QTimer.singleShot(RECOVERY_OFFER_DELAY_MS, say_and_offer)
+    QTimer.singleShot(RECOVERY_OFFER_DELAY_MS, window, say_and_offer)
     # After the window is up, like the rest: what moved in 0.23, for somebody upgrading.
-    QTimer.singleShot(0, window.consider_moved_card)
+    QTimer.singleShot(0, window, window.consider_moved_card)
     return app.exec()
 
 
