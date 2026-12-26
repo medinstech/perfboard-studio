@@ -62,6 +62,9 @@ closed without a bump.
 - **Parts beside the board, such as a battery or a relay module, stand closer together where
   that shows the board larger.** A 3 x 7 cm board with a 9 V battery and a relay module is drawn
   about a quarter larger.
+- **Wiring the minus of a circuit's only battery, jack or power input names that net GND**, so
+  *Arrange* draws it as a ground symbol. On a circuit with no chip it was N3, an ordinary
+  signal.
 
 ### Fixed
 
