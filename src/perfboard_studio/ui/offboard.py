@@ -54,7 +54,7 @@ from perfboard_studio.geometry import (
     flying_lead_side,
 )
 from perfboard_studio.model import ComponentInstance, Footprint, PerfDocument, Point2, pin_name_of
-from perfboard_studio.simparts import volts_in
+from perfboard_studio.simparts import cell_volts
 from perfboard_studio.ui.theme import ACTIVE as THEME_TOKENS
 
 #: How far past the board's edge a wire's run on the board ends: where the 2D view's flying
@@ -638,7 +638,7 @@ def art_for(comp: ComponentInstance, footprint: Footprint) -> Art | None:
     for words, art in BY_WORD:
         if any(word in value for word in words):
             return art
-    if comp.symbol == "battery" and volts_in(comp.value) not in (None, 9.0):
+    if comp.symbol == "battery" and cell_volts(comp.value) not in (None, 9.0):
         # A block with 9V printed on it is not the 5 V this one gives.
         return _generic_thing(comp.value)
     if comp.symbol is not None and comp.symbol in BY_SYMBOL:

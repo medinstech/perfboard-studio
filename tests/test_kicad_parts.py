@@ -796,18 +796,25 @@ def test_what_an_import_says_is_one_line_a_thing_and_the_worst_comes_first() -> 
 
 
 @pytest.mark.parametrize(
-    ("ref", "value", "said"),
+    ("ref", "lib_part", "value", "said"),
     [
-        ("L1", "70u", ("axial-4h-7.11x2.79", "inductor", "70u", ())),  # drawn as a resistor
-        ("V1", "12", ("wire-2", "battery", "12V", (("1", "+"), ("2", "-")))),
-        ("V2", "-5V", ("wire-2", "battery", "5V", (("1", "-"), ("2", "+")))),
-        ("V3", "dc=0 ampl=1 f=1k", ("wire-2", None, "dc=0 ampl=1 f=1k", ())),
-        ("BT1", "Battery", ("wire-2", "battery", "Battery", (("1", "+"), ("2", "-")))),
+        ("L1", "L", "70u", ("axial-4h-7.11x2.79", "inductor", "70u", ())),  # drawn as a resistor
+        ("V1", "x", "12", ("wire-2", "battery", "12V", (("1", "+"), ("2", "-")))),
+        ("V2", "x", "-5V", ("wire-2", "battery", "5V", (("1", "-"), ("2", "+")))),
+        ("V3", "VSIN", "dc=0 ampl=1 f=1k", ("wire-2", None, "dc=0 ampl=1 f=1k", ())),
+        ("BT1", "x", "Battery", ("wire-2", "battery", "Battery", (("1", "+"), ("2", "-")))),
+        ("V4", "VDC", "x", ("wire-2", "battery", "x", (("1", "+"), ("2", "-")))),
+        ("V5", "VDC", "dc=3.3", ("wire-2", "battery", "3.3V", (("1", "+"), ("2", "-")))),
+        ("B1", "Battery_Cell", "3xAA", ("wire-2", "battery", "3xAA", (("1", "+"), ("2", "-")))),
+        ("J1", "Barrel_Jack", "9V", ("wire-2", "jack", "9V", (("1", "+"), ("2", "-")))),
     ],
 )
-def test_a_guessed_coil_or_source_says_what_it_is(ref: str, value: str, said: tuple) -> None:
+def test_a_guessed_coil_or_source_says_what_it_is(
+    ref: str, lib_part: str, value: str, said: tuple
+) -> None:
     source = (
-        f'(export (version "E") (components (comp (ref "{ref}") (value "{value}"))) (nets'
+        f'(export (version "E") (components (comp (ref "{ref}") (value "{value}")'
+        f' (libsource (lib "x") (part "{lib_part}")))) (nets'
         f' (net (code "1") (name "A") (node (ref "{ref}") (pin "1")) (node (ref "TP1") (pin "1")))'
         f' (net (code "2") (name "B") (node (ref "{ref}") (pin "2")) (node (ref "TP2") (pin "1")))))'
     )

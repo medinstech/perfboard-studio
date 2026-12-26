@@ -595,17 +595,29 @@ def _guessed_by_shape(kicad_footprint: str | None, pin_count: int) -> str | None
 
 #: An axial inductor's body, for one nobody gave a package.
 _INDUCTOR_BODY = "axial-4h-7.11x2.79"
-_PLAIN_VOLTS = re.compile(r"^(?P<sign>[-+]?)(?P<volts>\d+(?:[.,]\d+)?)\s*(?:V(?:DC)?)?$", re.IGNORECASE)
+_BARREL_JACK = re.compile(r"^(?:Barrel_Jack|Jack-DC)", re.IGNORECASE)
+_PLAIN_VOLTS = re.compile(r"^(?:dc\s*=\s*)?(?P<sign>[-+]?)(?P<volts>\d+(?:[.,]\d+)?)\s*(?:V(?:DC)?)?$", re.IGNORECASE)
 
 
 def _guessed_two_lead(component: ImportedComponent) -> PartSuggestion | None:
     """A two-lead part whose footprint alone would not say what it is: a coil, which looked
-    like a resistor on the sheet, and a DC source or battery, which powered nothing."""
+    like a resistor on the sheet, and a DC source or battery, which powered nothing. A jack
+    powered nothing either."""
     ref, value = component.ref, component.value
     if re.fullmatch(r"L\d+", ref):
         return PartSuggestion(ref, _INDUCTOR_BODY, value, "guess", symbol="inductor")
     volts = _PLAIN_VOLTS.match(value.strip())
-    if re.fullmatch(r"BT\d+", ref) or (re.fullmatch(r"V\d+", ref) and volts is not None):
+    lib_part = component.lib_part or ""
+    if _BARREL_JACK.match(lib_part):
+        # KiCad's pin 1 is the centre contact. No jack fits a 0.1 inch grid: it is wired.
+        return PartSuggestion(
+            ref, "wire-2", value, "guess", pin_names=(("1", "+"), ("2", "-")), symbol="jack"
+        )
+    if (
+        re.fullmatch(r"BT\d+", ref)
+        or re.match(r"Battery|VDC", lib_part)
+        or (re.fullmatch(r"V\d+", ref) and volts is not None)
+    ):
         plus, minus = ("-", "+") if volts is not None and volts["sign"] == "-" else ("+", "-")
         return PartSuggestion(
             ref, "wire-2", f"{volts['volts']}V" if volts is not None else value, "guess",

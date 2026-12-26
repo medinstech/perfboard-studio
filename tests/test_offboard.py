@@ -234,7 +234,7 @@ def test_a_part_on_wires_is_known_by_its_value_then_its_symbol() -> None:
 
 @pytest.mark.parametrize(
     ("value", "key"),
-    [("5V", "thing"), ("12V", "thing"), ("9V", "battery-9v"), ("Battery", "battery-9v")],
+    [("5V", "thing"), ("12", "thing"), ("3xAA", "thing"), ("9V", "battery-9v"), ("Battery", "battery-9v")],
 )
 def test_a_battery_of_another_voltage_is_not_drawn_with_9v_on_it(value: str, key: str) -> None:
     footprint = LOOKUP("wire-2")
