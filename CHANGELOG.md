@@ -88,9 +88,18 @@ closed without a bump.
 - **A connector with 25 or more pins is arranged on the sheet as a block of its own, with its
   parts beside it**, like a chip, instead of being stacked down the sheet's edge. The sheet of
   KiCad's `interf_u` demo goes from 493 x 1006 mm to 589 x 602 mm.
+- **The 3D view and the build guide's step pictures are drawn faster**, the empty board being
+  built once and kept. On one machine the 82 step pictures of the `atmega328-relay` example took
+  9.6 s instead of 16.0, and the 72 of `led-heart` 7.6 s instead of 13.7; the pictures are the
+  same.
 
 ### Fixed
 
+- **A damaged or hand-edited `.perf` file with an absurd number in it no longer freezes the
+  window.** It is refused, with the place in the file named. A board can have at most 1000
+  columns and 1000 rows, in a file and through the MCP server; the window offers up to 300.
+  Something drawn more than 5 m away on the schematic is left out with a warning, and the rest
+  opens.
 - **A part deleted from the board is not given a place on the sheet by *Arrange*.** The saved
   file then opened with a warning about a symbol that is not in the document, and the part's
   wires were drawn right across the sheet.
