@@ -21357,6 +21357,48 @@ def test_a_bench_steps_rows_leave_with_it() -> None:
         _close(window)
 
 
+def test_a_fitted_board_makes_room_for_what_comes_to_stand_beside_it() -> None:
+    """A battery laid out over the board left its bottom rows under the bar at the foot of
+    the view, where the whole was a few pixels short of bringing a scroll bar."""
+    window = _window_on(_load_dense())
+    try:
+        window.resize(1440, 900)
+        window.show()
+        window.show_board()
+        view = window.view
+
+        def settle() -> None:
+            for _ in range(10):
+                QApplication.processEvents()
+
+        view.fit_board()
+        settle()  # the panels find their sizes, and each resize fits the board again
+
+        def grow_nearly_to_the_viewport() -> tuple[bool, float]:
+            """Whether the scene then keeps clear of the bars, and the scale before."""
+            scale = view.current_scale()
+            _across, down = view._overlay_room(view.viewport().rect())
+            assert down > 20
+            # Taller than its room, and short of the scroll bar whose coming refitted it.
+            tall = (view.viewport().height() - 40) / scale
+            board = view.scene().sceneRect()
+            view.scene().setSceneRect(board.adjusted(0, min(0.0, board.height() - tall), 0, 0))
+            size = view.viewport().size()
+            settle()
+            assert view.viewport().size() == size, "a resize would have fitted it anyway"
+            shown = view.mapFromScene(view.sceneRect()).boundingRect()
+            return shown.height() <= view.viewport().height() - 2 * down, scale
+
+        clear, before = grow_nearly_to_the_viewport()
+        assert clear and view.current_scale() < before
+        # A zoom of the person's own is theirs, whatever arrives.
+        view.zoom_by(1.05)
+        clear, before = grow_nearly_to_the_viewport()
+        assert view.current_scale() == pytest.approx(before)
+    finally:
+        _close(window)
+
+
 def test_a_fitted_board_stays_fitted_until_somebody_zooms_or_pans() -> None:
     """A fit was good for the size it was made at: a panel dragged wider or the docks laid
     out again left the board where it was, and it slid under the tool rail (ship's

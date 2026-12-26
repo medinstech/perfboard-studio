@@ -12052,6 +12052,13 @@ class BoardView(QGraphicsView):
         #: dragged wider, the window maximised, the docks laid out again -- fits it again
         #: (``resizeEvent``). A navigation of the person's own ends it (``_navigated``).
         self._fitted = False
+        #: The scene's rectangle changes twice in a rebuild -- the board's, then what stands
+        #: beside it -- so the look at whether it still fits waits for the rebuild to end.
+        self._outgrown = QTimer(self)
+        self._outgrown.setSingleShot(True)
+        self._outgrown.setInterval(0)
+        self._outgrown.timeout.connect(self._fit_what_grew)
+        scene.sceneRectChanged.connect(lambda _rect: self._outgrown.start())
         for scrollbar in (self.horizontalScrollBar(), self.verticalScrollBar()):
             # actionTriggered is somebody on the scrollbar; a resize moves it by setValue.
             scrollbar.actionTriggered.connect(lambda _action: self._navigated())
@@ -12570,6 +12577,20 @@ class BoardView(QGraphicsView):
         super().resizeEvent(event)
         if self._fitted:
             self.fit_board(animate=False)
+
+    def _fit_what_grew(self) -> None:
+        """Fit a fitted board again when what stands beside it no longer has room.
+
+        A battery laid out over the board refitted it only where it brought a scroll bar,
+        by the resize that makes: one a few pixels smaller than the view left the board's
+        bottom rows under the bar at the foot of it."""
+        if not self._fitted or QApplication.mouseButtons() != Qt.MouseButton.NoButton:
+            return
+        viewport = self.viewport().rect()
+        across, down = self._overlay_room(viewport)
+        shown = self.mapFromScene(self.sceneRect()).boundingRect()
+        if shown.width() > viewport.width() - 2 * across or shown.height() > viewport.height() - 2 * down:
+            self.fit_board()
 
     def _navigated(self) -> None:
         """The person zoomed or panned: a resize leaves the board where they put it."""
