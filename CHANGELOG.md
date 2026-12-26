@@ -75,6 +75,10 @@ closed without a bump.
 
 ### Fixed
 
+- **A chip from a KiCad netlist keeps the names of the pins wired to nothing.** They were
+  blank; the same chip from the `.kicad_sch` had them.
+- **SPICE part names such as `Q2N3904` and `D1N4148` are recognised** as the catalog's 2N3904
+  and 1N4148.
 - **A `.net` file from KiCad 10 wires a transistor and an LED to the right legs.** KiCad 10
   writes a pin's name with its number (`E_1`), and the app no longer matched it: a transistor
   drawn with a symbol whose pin order differs from the real part (a BC547 on `Q_NPN_EBC`), and
