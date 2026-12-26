@@ -45,7 +45,7 @@ _MAX_SHEET_DEPTH = 16
 # "D[0..7]", and "USB{DP DM}" or "{SDA SCL}". A brace after ~, _ or ^ is how KiCad writes an
 # overbar, a subscript or a superscript, and is part of the name.
 _MARKUP = r"[~^_]\{[^{}]*\}"
-_BUS_RANGE_RE = re.compile(r"^([^\s\[\]]*)\[(\d+)\.\.(\d+)\]$")
+_BUS_RANGE_RE = re.compile(r"^([^\s\[\]]*)\[(\d+)\.\.(\d+)\]([+\-PN]?)$")
 _BUS_GROUP_RE = re.compile(
     rf"^((?:{_MARKUP}|[^\s{{}}])*)(?<![~^_])\{{((?:{_MARKUP}|[^{{}}])+)\}}$"
 )
@@ -120,14 +120,12 @@ def _is_bus_label(name: str) -> bool:
 
 def _bus_members(label: str, aliases: dict[str, tuple[str, ...]]) -> dict[str, str]:
     """The nets a bus label carries, each under what it is matched by where the bus goes on
-    under another label: its place among as many in ``D[0..7]``, its own name in
-    ``USB{DP DM}``."""
+    under another label: its place in ``D[0..7]``, its own name in ``USB{DP DM}``."""
     if m := _BUS_RANGE_RE.match(label):
         low, high = sorted((int(m[2]), int(m[3])))
         if high - low > 1024:
             return {}
-        wide = high - low + 1
-        return {f"{n} of {wide}": f"{m[1]}{low + n}" for n in range(wide)}
+        return {f"[{n}]": f"{m[1]}{low + n}{m[4]}" for n in range(high - low + 1)}
     m = _BUS_GROUP_RE.match(label)
     if m is None:
         return {}
@@ -162,7 +160,9 @@ def _is_hidden(pin: list[SExpr]) -> bool:
     return "hide" in pin or _field_value(pin, "hide") == "yes"
 
 
-def _collect_pins(symbol_node: list[SExpr], out: list[_LibPin], unit: int | None = None) -> None:
+def _collect_pins(
+    symbol_node: list[SExpr], out: list[_LibPin], unit: int | None = None, body: int = 1
+) -> None:
     """Recursively collect ``(pin ...)`` definitions from a lib_symbol and its sub-units."""
     for item in symbol_node:
         if not isinstance(item, list) or not item:
@@ -193,11 +193,11 @@ def _collect_pins(symbol_node: list[SExpr], out: list[_LibPin], unit: int | None
             if len(parts) == 3 and parts[1].isdigit() and parts[2].isdigit():
                 sub_unit = int(parts[1])
                 sub_convert = int(parts[2])
-                if sub_convert not in (0, 1):
+                if sub_convert not in (0, body):
                     continue
                 if unit is not None and sub_unit not in (0, unit):
                     continue
-            _collect_pins(item, out, unit=unit)
+            _collect_pins(item, out, unit=unit, body=body)
 
 
 def _symbol_extends(symbol_node: list[SExpr]) -> str | None:
@@ -213,6 +213,7 @@ def _collect_pins_for_lib(
     out: list[_LibPin],
     *,
     unit: int | None = None,
+    body: int = 1,
     visited: set[str] | None = None,
 ) -> bool:
     """Collect pins for ``lib_id``, following KiCad 7/8/9 ``(extends ...)`` chains."""
@@ -234,8 +235,8 @@ def _collect_pins_for_lib(
                 else parent
             )
         )
-        _collect_pins_for_lib(lib_symbols, parent_key, out, unit=unit, visited=seen)
-    _collect_pins(lib_def, out, unit=unit)
+        _collect_pins_for_lib(lib_symbols, parent_key, out, unit=unit, body=body, visited=seen)
+    _collect_pins(lib_def, out, unit=unit, body=body)
     return True
 
 
@@ -469,7 +470,10 @@ def _parse_sheet_node(
         # A symbol changed in this sheet alone is kept under a name of its own.
         lib_name = _field_value(sym, "lib_name")
         drawn_as = lib_name if lib_name in lib_symbols else lib_id
-        if not _collect_pins_for_lib(lib_symbols, drawn_as, pins, unit=unit):
+        # The De Morgan drawing has its pins in other places: "convert" until KiCad 9.
+        turned = _field_value(sym, "body_style") or _field_value(sym, "convert") or "1"
+        body = int(turned) if turned.isdigit() else 1
+        if not _collect_pins_for_lib(lib_symbols, drawn_as, pins, unit=unit, body=body):
             state.warnings.append(
                 f'Symbol "{ref or lib_id}" references missing lib_symbol "{lib_id}"'
             )
@@ -477,12 +481,14 @@ def _parse_sheet_node(
         if _symbol_is_power(sym, ref):
             net_name = unescaped(value.strip())
             if net_name and not _is_power_flag(lib_id, ref, value):
+                kind = _find_child(lib_symbols.get(drawn_as) or [], "power")
+                scope = sheet_path if kind is not None and "local" in kind else "__global__"
                 for pin in pins:
                     wx, wy = _transform_pin(pin.x, pin.y, sx, sy, angle, mirror)
                     ck = _coord_key(sheet_path, wx, wy)
                     known_points[ck] = (wx, wy)
                     state.uf.find(ck)
-                    state.net_labels.append((ck, net_name, "__global__"))
+                    state.net_labels.append((ck, net_name, scope))
             continue
 
         if _field_value(sym, "on_board") == "no":
@@ -749,12 +755,12 @@ def parse_kicad_schematic(
     # Track which label names are global so a local label sharing the same name on the
     # same sheet stays joined with the global net (matches KiCad single-sheet behavior
     # while keeping sibling sub-sheet local labels isolated).
-    global_names: set[str] = {
-        name for _ck, name, scope in state.net_labels if scope == "__global__"
+    global_at: set[tuple[str, str]] = {
+        (ck[0], name) for ck, name, scope in state.net_labels if scope == "__global__"
     }
     first_coord_for_label: dict[tuple[str, str], _CoordKey] = {}
     for ck, name, scope in state.net_labels:
-        effective_scope = "__global__" if name in global_names else scope
+        effective_scope = "__global__" if (scope, name) in global_at else scope
         lkey = (effective_scope, name)
         prev = first_coord_for_label.get(lkey)
         if prev is None:
@@ -781,9 +787,11 @@ def parse_kicad_schematic(
         by_name = members_of.setdefault(bus, {})
         for label, scope in called:
             for place, name in _bus_members(label, state.bus_aliases).items():
-                lkey = ("__global__" if name in global_names else scope, name)
+                lkey = ("__global__" if (scope, name) in global_at else scope, name)
                 ck = first_coord_for_label.setdefault(lkey, (f"{lkey[0]} {name}", 0, 0))
-                state.uf.union(carried.setdefault(place, by_name.get(name, ck)), ck)
+                state.uf.union(
+                    carried.setdefault(place, ck if place[0] == "[" else by_name.get(name, ck)), ck
+                )
                 by_name.setdefault(name, ck)
         for ck, name in named_wires.get(bus, ()):
             if name in by_name:

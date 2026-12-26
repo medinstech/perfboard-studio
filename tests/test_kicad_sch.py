@@ -254,6 +254,14 @@ _LIB = """
       (pin power_in line (at 0 -5.08 90) hide (name "GND") (number "7"))))
     (symbol "power:VCC" (power) (symbol "VCC_1_1"
       (pin power_in line (at 0 0 90) (hide yes) (name "VCC") (number "1"))))
+    (symbol "power:LOC" (power local) (symbol "LOC_1_1"
+      (pin power_in line (at 0 0 90) (hide yes) (name "LOC") (number "1"))))
+    (symbol "Logic:GATE" (symbol "GATE_1_1"
+      (pin input line (at 0 0 0) (name "A") (number "1"))
+      (pin output line (at 5.08 0 0) (name "Y") (number "2")))
+     (symbol "GATE_1_2"
+      (pin input line (at 5.08 0 0) (name "A") (number "1"))
+      (pin output line (at 0 0 0) (name "Y") (number "2"))))
     (symbol "mine:PWR_FLAG" (power) (symbol "PWR_FLAG_0_0"
       (pin power_out line (at 0 0 90) (name "pwr") (number "1")))))
 """
@@ -378,3 +386,57 @@ def test_channels_of_one_sheet_on_a_bus_stay_apart() -> None:
         {"c.kicad_sch": child},
     )
     assert sorted(map(sorted, nets.values())) == [["R1.1"], ["R2.1"]]
+
+
+def test_a_global_name_takes_in_the_local_labels_of_its_own_sheet_only() -> None:
+    """A hidden VCC pin in a sub-sheet is not on what the sheet above calls VCC for itself."""
+    below = _part("U1", "Logic:HC00", "50 50 0") + _part("R2", "Device:R", "80 50 0") + (
+        '(label "VCC" (at 80 47.46 0))'
+    )
+    nets = _joined(
+        _part("R1", "Device:R", "50 50 0") + '(label "VCC" (at 50 47.46 0))'
+        + _sheet("one", "c.kicad_sch"),
+        {"c.kicad_sch": below},
+    )
+    assert sorted(map(sorted, nets.values())) == [["R1.1"], ["R2.1", "U1.14"], ["U1.7"]]
+
+
+def test_a_local_supply_stays_on_its_sheet() -> None:
+    below = _part("R2", "Device:R", "50 50 0") + _part("#PWR2", "power:LOC", "50 47.46 0", value="LOC")
+    nets = _joined(
+        _part("R1", "Device:R", "50 50 0") + _part("#PWR1", "power:LOC", "50 47.46 0", value="LOC")
+        + _sheet("one", "c.kicad_sch"),
+        {"c.kicad_sch": below},
+    )
+    assert sorted(map(sorted, nets.values())) == [["R1.1"], ["R2.1"]]
+
+
+@pytest.mark.parametrize("said", ["(convert 2)", "(body_style 2)"])
+def test_the_other_drawing_of_a_gate_has_its_own_pins(said: str) -> None:
+    nets = _joined(_part("U1", "Logic:GATE", "50 50 0", said) + '(label "HERE" (at 50 50 0))')
+    assert nets == {"HERE": {"U1.2"}}
+
+
+@pytest.mark.parametrize(
+    ("above", "below", "first", "second"),
+    [
+        ("D[0..3]", "Q[0..1]", "Q0", "Q1"),
+        # By place and not by name: the sheet's D2 is the first net of its bus.
+        ("D[0..3]", "D[2..3]", "D2", "D3"),
+        ("D[0..1]+", "Q[0..1]-", "Q0-", "Q1-"),
+    ],
+)
+def test_a_range_goes_into_a_sheet_by_place(above: str, below: str, first: str, second: str) -> None:
+    end = above.rpartition("]")[2]
+    child = (
+        _part("R9", "Device:R", "50 50 0") + f'(hierarchical_label "{below}" (at 10 10 0))'
+        + f'(label "{first}" (at 50 47.46 0)) (label "{second}" (at 50 52.54 0))'
+    )
+    nets = _joined(
+        _part("R1", "Device:R", "50 50 0")
+        + f'(label "D0{end}" (at 50 47.46 0)) (label "D1{end}" (at 50 52.54 0))'
+        + f'(bus (pts (xy 100 10) (xy 120 10))) (label "{above}" (at 110 10 0))'
+        + _sheet("one", "c.kicad_sch", (below, "120 10")),
+        {"c.kicad_sch": child},
+    )
+    assert sorted(map(sorted, nets.values())) == [["R1.1", "R9.1"], ["R1.2", "R9.2"]]
