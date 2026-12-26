@@ -59,7 +59,9 @@ closed without a bump.
 - **Auto-wire is faster, for the same copper.** Against 0.33.1, one pass over an already placed
   board in processor time went from 4.4 s to 2.6 s for KiCad's `pic_programmer` demo (57
   parts) and from 5.0 s to 2.5 s for `complex_hierarchy` (68 parts). On the small
-  `atmega328-relay` example the gain was about a quarter.
+  `atmega328-relay` example the gain was about a quarter. A later change took wires along the grid from 36.1 s to
+  23.5 s on KiCad's `interf_u` demo (110 nets, 9 x 15 cm) and from 17.6 s to 12.4 s on
+  `complex_hierarchy`; small boards gain little from it.
 - **Parts added from the Library and not joined yet stand in rows on the sheet**, in the order
   they were added, instead of one long row and one long column. With 36 parts the sheet is
   shown at about 40 % instead of 17 %, and adding a part no longer moves the others.
