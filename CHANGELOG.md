@@ -71,6 +71,13 @@ closed without a bump.
 
 ### Fixed
 
+- **An imported KiCad part is never guessed as a package with fewer pins than the netlist
+  wires.** An amplifier called A1 with four pins was a resistor, which stopped the Circuit step.
+- **A transistor the catalog does not know is drawn as NPN, PNP, N-channel or P-channel** when
+  KiCad's symbol name or description says which and its three legs are named. It was a plain
+  box.
+- **A battery whose value states a voltage other than 9 V is drawn beside the board as a box
+  with its value**, not as a block with "9V" on it.
 - **A KiCad import leaves out a mounting hole, fiducial or logo wired to nothing**, and says so.
   It came in as a one-pin header, whose pin the window went on asking to have connected.
 - **The notes on why an imported footprint was not matched are in Turkish and Chinese too.**
@@ -82,6 +89,11 @@ closed without a bump.
 - **A KiCad terminal block of a 5.00 mm pitch is guessed as a screw terminal**, not a pin
   header; a SIP resistor array as one row of pins, not a DIP-14; and a simulation's voltage or
   current source as two wires off the board, not a resistor.
+- **A coil imported from KiCad with no footprint comes in as an inductor**, not with a
+  resistor's body and symbol, and **a battery or a DC source as a battery with its voltage**, so
+  the simulation has a supply. An AC source is only two wires off the board.
+- **A value in a `.kicad_sch` that names another field, such as `${SIM.PARAMS}`, shows that
+  field's text.**
 - **Importing a KiCad schematic (`.kicad_sch`) reads its wiring as KiCad does.** A symbol both
   turned and mirrored had its pins swapped, so a diode came in backwards; a symbol edited in its
   own schematic could come in with no connections; hidden supply pins were left open; nets on a

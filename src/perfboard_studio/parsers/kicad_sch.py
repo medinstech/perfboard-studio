@@ -105,6 +105,21 @@ def _property_value(node: list[SExpr], prop_name: str) -> str | None:
     return None
 
 
+_VARIABLE = re.compile(r"\$\{([^{}]+)\}")
+
+
+def _value_said(sym: list[SExpr]) -> str:
+    """A symbol's value as KiCad prints it: ``${SIM.PARAMS}`` stands for that field's text."""
+    fields = {
+        str(item[1]).upper(): str(item[2])
+        for item in sym
+        if _is_tagged_list(item, "property") and isinstance(item, list) and len(item) >= 3
+    }
+    return _VARIABLE.sub(
+        lambda m: fields.get(m[1].upper(), m[0]), _property_value(sym, "Value") or ""
+    )
+
+
 def _sheet_uuid(node: list[SExpr], fallback: str) -> str:
     uuid_node = _find_child(node, "uuid")
     if uuid_node is not None and len(uuid_node) >= 2 and isinstance(uuid_node[1], str):
@@ -414,6 +429,7 @@ class _ParseState:
     # (coord, display_name, scope_key) — scope_key is GLOBAL or sheet_path
     net_labels: list[tuple[_CoordKey, str, str]]
     comp_meta: dict[str, tuple[str, str | None, str | None]]
+    comp_description: dict[str, str]
     comp_pins: dict[str, dict[str, str]]
     comp_order: list[str]
     warned_no_footprint: set[str]
@@ -461,7 +477,7 @@ def _parse_sheet_node(
             ref = inst_ref
         if inst_unit is not None:
             unit = inst_unit
-        value = _property_value(sym, "Value") or ""
+        value = _value_said(sym)
         footprint = _property_value(sym, "Footprint") or None
         if footprint == "":
             footprint = None
@@ -504,6 +520,7 @@ def _parse_sheet_node(
         if ref not in state.comp_meta:
             lib_part = lib_id.split(":", 1)[1] if ":" in lib_id else lib_id
             state.comp_meta[ref] = (value, footprint, lib_part)
+            state.comp_description[ref] = _property_value(sym, "Description") or ""
             state.comp_pins[ref] = {}
             state.comp_order.append(ref)
             if footprint is None and ref not in state.warned_no_footprint:
@@ -735,6 +752,7 @@ def parse_kicad_schematic(
         pin_attachments=[],
         net_labels=[],
         comp_meta={},
+        comp_description={},
         comp_pins={},
         comp_order=[],
         warned_no_footprint=set(),
@@ -886,6 +904,7 @@ def parse_kicad_schematic(
                 footprint=comp_fp,
                 lib_part=comp_lp,
                 pin_functions=pin_funcs,
+                description=state.comp_description[ref],
             )
         )
 

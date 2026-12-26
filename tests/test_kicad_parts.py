@@ -695,6 +695,8 @@ def test_a_mounting_hole_is_not_a_part_to_connect() -> None:
         ("J1", ("1", "2", "3", "4", "5", "6"), "hdr-1x6"),  # was a DIP-8 too
         ("P3", ("11", "12", "40"), "hdr-2x20"),
         ("R1", ("1", "2"), "r-axial-3"),
+        ("A1", ("1", "2", "3", "4"), "dip-8"),  # was a resistor, short of two pins
+        ("D1", ("1", "2", "3"), "dip-8"),
     ],
 )
 def test_a_guessed_part_has_every_pin_the_netlist_names(
@@ -791,3 +793,55 @@ def test_what_an_import_says_is_one_line_a_thing_and_the_worst_comes_first() -> 
         ("R1, R2, R3, R4, R5, R6 +2", "no footprint in the schematic; it was guessed from the reference"),
         ("H1, H2, H3, H4, H5, H6", "left out: a mounting hole, fiducial or logo is nothing to solder"),
     )
+
+
+@pytest.mark.parametrize(
+    ("ref", "value", "said"),
+    [
+        ("L1", "70u", ("axial-4h-7.11x2.79", "inductor", "70u", ())),  # drawn as a resistor
+        ("V1", "12", ("wire-2", "battery", "12V", (("1", "+"), ("2", "-")))),
+        ("V2", "-5V", ("wire-2", "battery", "5V", (("1", "-"), ("2", "+")))),
+        ("V3", "dc=0 ampl=1 f=1k", ("wire-2", None, "dc=0 ampl=1 f=1k", ())),
+        ("BT1", "Battery", ("wire-2", "battery", "Battery", (("1", "+"), ("2", "-")))),
+    ],
+)
+def test_a_guessed_coil_or_source_says_what_it_is(ref: str, value: str, said: tuple) -> None:
+    source = (
+        f'(export (version "E") (components (comp (ref "{ref}") (value "{value}"))) (nets'
+        f' (net (code "1") (name "A") (node (ref "{ref}") (pin "1")) (node (ref "TP1") (pin "1")))'
+        f' (net (code "2") (name "B") (node (ref "{ref}") (pin "2")) (node (ref "TP2") (pin "1")))))'
+    )
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    got = plan_import(parse_kicad_netlist(source), document, LOOKUP).suggestions[ref]
+    assert (got.footprint_id, got.symbol, got.value, got.pin_names) == said
+    assert got.source == "guess" and LOOKUP(got.footprint_id) is not None
+
+
+@pytest.mark.parametrize(
+    ("lib_part", "description", "legs", "symbol"),
+    [
+        ("Q_NPN_CBE", "", "CBE", "npn"),
+        ("2N4401", "0.6A Ic, 40V Vce, General Purpose PNP Transistor", "EBC", "pnp"),
+        ("IRF540N", "33A Id, 100V Vds, N-Channel HEXFET Power MOSFET, TO-220", "GDS", "nmos"),
+        ("Q_PMOS_GDS", "P-MOSFET transistor, gate/drain/source", "GDS", "pmos"),
+        ("X", "Complementary N-Channel and P-Channel pair", "GDS", None),
+        ("LM317", "NPN pass element", "AOI", None),  # not a transistor's legs
+    ],
+)
+def test_a_transistor_the_catalog_does_not_know_is_drawn_as_one(
+    lib_part: str, description: str, legs: str, symbol: str | None
+) -> None:
+    """KiCad says which it is in the symbol's name or description, and it was drawn as a box."""
+    nets = "".join(
+        f'(net (code "{i}") (name "N{i}") (node (ref "Q1") (pin "{i}") (pinfunction "{leg}"))'
+        f' (node (ref "TP{i}") (pin "1")))'
+        for i, leg in enumerate(legs, 1)
+    )
+    source = (
+        f'(export (version "E") (components (comp (ref "Q1") (value "mine") (description "{description}")'
+        f' (libsource (lib "Device") (part "{lib_part}")))) (nets {nets}))'
+    )
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    got = plan_import(parse_kicad_netlist(source), document, LOOKUP).suggestions["Q1"]
+    assert got.symbol == symbol
+    assert [name for _pin, name in got.pin_names] == list(legs)

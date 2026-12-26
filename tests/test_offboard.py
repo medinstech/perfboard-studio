@@ -232,6 +232,17 @@ def test_a_part_on_wires_is_known_by_its_value_then_its_symbol() -> None:
     assert art_for(mystery, footprint).key == "thing"  # type: ignore[union-attr]
 
 
+@pytest.mark.parametrize(
+    ("value", "key"),
+    [("5V", "thing"), ("12V", "thing"), ("9V", "battery-9v"), ("Battery", "battery-9v")],
+)
+def test_a_battery_of_another_voltage_is_not_drawn_with_9v_on_it(value: str, key: str) -> None:
+    footprint = LOOKUP("wire-2")
+    assert footprint is not None
+    battery = dataclasses.replace(_component(None), value=value, symbol="battery")
+    assert art_for(battery, footprint).key == key  # type: ignore[union-attr]
+
+
 def _component(part_id: str | None):  # type: ignore[no-untyped-def]
     # A thing with no picture of its own is drawn as a box with its name, measured in a
     # font -- and a QFont with no application aborts the process rather than raising.
