@@ -17494,6 +17494,8 @@ def test_every_action_the_old_toolbars_had_is_behind_the_menu_button() -> None:
     try:
         reachable = _reachable_from(window, window.header.app_menu)
         old = [*_old_toolbar_actions(window), *_old_sheet_row_actions(window)]
+        # The menu's Delete is about whichever canvas is in use; the toolbar's was the board's.
+        old = [window.act_edit_delete if a is window.act_delete else a for a in old]
         missing = [a.text() for a in old if a not in reachable]
         assert not missing, f"no longer reachable from the menus: {missing}"
     finally:
