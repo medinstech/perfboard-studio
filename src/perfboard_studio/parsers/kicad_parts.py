@@ -54,6 +54,7 @@ from ..model import (
     pin_name_of,
     pin_number_sort_key,
 )
+from ..simparts import quantity
 from .kicad import ImportedComponent, KicadNetlistImport
 
 #: Where a suggestion came from, most trusted first.
@@ -546,7 +547,30 @@ _GUESS_BY_PREFIX = {
     "SW": "sw-tactile-6x6",
     "K": "relay-spdt",
     "TB": "screw-terminal-2",
+    "TP": "hdr-1x1",
+    # Off the board, on two wires.
+    "BT": "wire-2",
+    "LS": "wire-2",
 }
+
+
+#: From here up a capacitor on a perfboard is an electrolytic, whatever its symbol.
+_ELECTROLYTIC_FARADS = 10e-6
+_POLARIZED = re.compile(r"^(?:CP(?:_|\d*$)|C_Pol)", re.IGNORECASE)
+
+
+def _guessed_electrolytic(component: ImportedComponent) -> str | None:
+    """The can for a capacitor that has a plus, or None for one that has not. A 100 uF part
+    guessed as a disc had no polarity anywhere: not on the board, nor in the guide."""
+    if not re.fullmatch(r"C\d*", component.ref):
+        return None
+    farads = quantity(component.value, "farads")
+    names = (component.lib_part or "", (component.footprint or "").rsplit(":", 1)[-1])
+    if not any(_POLARIZED.match(name) for name in names) and (
+        farads is None or farads < _ELECTROLYTIC_FARADS * 0.999
+    ):
+        return None
+    return "c-elec-d5-p2" if farads is None or farads < 50e-6 else "c-elec-d10-p2-h12.5"
 
 
 def _pins_needed(pins: set[str]) -> int:
@@ -568,7 +592,7 @@ def guess_footprint_id(ref: str, pin_count: int) -> str:
     if letters == "K":
         # Five pins, and not an IC: the pin count alone made every relay a DIP-8.
         return _GUESS_BY_PREFIX["K"]
-    if letters in ("J", "P", "CN"):
+    if letters in ("J", "JP", "P", "CN"):
         # Past a stick's worth a connector has two rows.
         return f"hdr-1x{max(pin_count, 1)}" if pin_count <= 16 else f"hdr-2x{(pin_count + 1) // 2}"
     if letters in ("U", "IC") or pin_count > 4:
@@ -742,7 +766,8 @@ def _suggest(
             PartSuggestion(component.ref, from_kicad, component.value, "kicad", symbol=symbol),
             notes,
         )
-    guessed = guess_footprint_id(component.ref, pins_used)
+    guessed = _guessed_electrolytic(component) if pins_used <= 2 else None
+    guessed = guessed or guess_footprint_id(component.ref, pins_used)
     return PartSuggestion(component.ref, guessed, component.value, "guess"), notes
 
 

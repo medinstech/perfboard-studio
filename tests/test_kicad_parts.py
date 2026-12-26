@@ -709,3 +709,31 @@ def test_a_guessed_part_has_every_pin_the_netlist_names(
     assert guessed.footprint_id == footprint
     built = LOOKUP(footprint)
     assert built is not None and set(pins) <= {pin.number for pin in built.pins}
+
+
+@pytest.mark.parametrize(
+    ("value", "footprint", "part", "polarized"),
+    [
+        ("100\u00b5F", "Capacitor_THT:CP_Axial_L18.0mm_D6.5mm_P25.00mm_Horizontal", "C", True),
+        ("22uF/25V", "Capacitor_THT:C_Axial_L12.0mm_D6.5mm_P20.00mm_Horizontal", "C", True),
+        ("1u", "", "CP", True),
+        ("x", "", "C_Polarized_Small", True),
+        ("1u", "", "C", False),
+        ("100n", "", "C_Small", False),
+        ("x", "", "C", False),
+    ],
+)
+def test_a_guessed_capacitor_keeps_its_plus(
+    value: str, footprint: str, part: str, polarized: bool
+) -> None:
+    source = (
+        f'(export (version "E") (components (comp (ref "C1") (value "{value}") (footprint "{footprint}")'
+        f' (libsource (lib "Device") (part "{part}")))) (nets'
+        ' (net (code "1") (name "A") (node (ref "C1") (pin "1")) (node (ref "TP1") (pin "1")))'
+        ' (net (code "2") (name "B") (node (ref "C1") (pin "2")) (node (ref "TP2") (pin "1")))))'
+    )
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    guessed = plan_import(parse_kicad_netlist(source), document, LOOKUP).suggestions
+    built = LOOKUP(guessed["C1"].footprint_id)
+    assert built is not None and built.polarized is polarized
+    assert guessed["TP1"].footprint_id == "hdr-1x1"
