@@ -9,7 +9,9 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QMenu
 
 from perfboard_studio.commands import PlaceComponentPayload, create_empty_document
 from perfboard_studio.model import DocumentMeta, HoleCoord
@@ -163,6 +165,34 @@ def test_quick_fix_buttons_appear_on_leaf_rows_and_resolve_findings() -> None:
     assert buttons, "expected Quick Fix button for floating-conductor leaf"
     buttons[0].click()
     assert not window.bus.document.conductors
+    window.close()
+
+
+def test_the_library_menu_works_and_is_freed_when_it_closes() -> None:
+    window = _window()
+    window._lib_favorites = []
+    window._lib_recent = ["cat:bc547"]
+    window.library_filter.clear()
+    window._refresh_library()
+    window.show()
+    QApplication.processEvents()
+    top = window.library_tree.topLevelItem(0)
+    assert top is not None
+    top.setExpanded(True)
+    pos = window.library_tree.visualItemRect(top.child(0)).center()
+    before = set(window.findChildren(QMenu))
+    for pinned in (["cat:bc547"], []):
+        window._on_library_context_menu(pos)
+        (menu,) = set(window.findChildren(QMenu)) - before
+        # A click, not trigger(): what closes the menu is part of what is asked here.
+        QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=menu.actionGeometry(menu.actions()[0]).center())
+        assert window._lib_favorites == pinned
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        assert set(window.findChildren(QMenu)) == before
+        top = window.library_tree.topLevelItem(0)
+        assert top is not None
+        top.setExpanded(True)
+        pos = window.library_tree.visualItemRect(top.child(0)).center()
     window.close()
 
 

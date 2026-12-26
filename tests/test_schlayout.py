@@ -413,3 +413,32 @@ def test_bus_connectors_stand_beside_each_other() -> None:
     tall = sorted((symbols[ref] for ref in sizes), key=lambda symbol: symbol.at.x)
     for left, right in itertools.pairwise(tall):
         assert left.at.x + left.width < right.at.x, (left.ref, right.ref)
+
+
+@pytest.mark.parametrize("ref", ["C1", "U1", "R1"])
+def test_a_deleted_part_a_net_still_names_is_kept_no_place(ref: str) -> None:
+    """Delete a part from the board, arrange, save: the file opened with a warning about a
+    symbol nothing in it has, and the phantom's wires ran across the sheet to its edge."""
+    from perfboard_studio.commands import DeleteComponentPayload
+
+    doc = _load(EXAMPLES_DIR / "ne555-astable.perf")
+    bus = CommandBus(
+        doc, create_standard_registry(), CommandContext(next_id=create_document_id_generator(doc))
+    )
+    (gone,) = (part for part in doc.components if part.ref == ref)
+    assert bus.dispatch("component.delete", DeleteComponentPayload(id=gone.id)).ok
+    assert bus.dispatch("sheet.arrange", ArrangeSheetPayload()).ok
+    arranged_doc = bus.document
+    assert {place.id for place in arranged_doc.sheet} == {part.id for part in arranged_doc.components}
+
+    text = persist.serialize_document(arranged_doc)
+    again = persist.deserialize_document(text)
+    assert again.ok and not again.warnings
+    assert persist.serialize_document(again.document) == text
+
+    drawing = build_schematic(arranged_doc, REGISTRY)
+    assert ref in {symbol.ref for symbol in drawing.symbols}  # still drawn: a net asks for it
+    ends = {end.component_ref for wire in arranged_doc.sheet_wires for end in (wire.a, wire.b)}
+    ends |= {link.pin.component_ref for port in arranged_doc.sheet_ports for link in port.links}
+    assert ref not in ends
+    assert all(port.links for port in arranged_doc.sheet_ports)
