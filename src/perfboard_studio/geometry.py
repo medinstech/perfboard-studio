@@ -287,6 +287,23 @@ def _normalize_axis_token(token: str) -> str:
     return str(int(token)) if token.isdigit() else token.upper()
 
 
+#: The most holes a board can have across it, and the furthest from its corner anything in a
+#: file can be: 2.5 m at 2.54 mm, where the window offers 300. What reads a board walks its
+#: holes and the holes under its wires, so one digit too many in a file edited by hand -- a
+#: row of 1 000 000 000 -- froze the window that opened it.
+LARGEST_GRID = 1000
+
+
+def board_size_problem(cols: int, rows: int) -> str | None:
+    """Why a board cannot have this many holes, or None if it can. One answer for
+    ``board.set`` and for loading a file, as ``breadboard.board_problem`` is."""
+    if cols < 1 or rows < 1:
+        return f"A board needs at least 1 column and 1 row; this one is {cols} × {rows}."
+    if cols > LARGEST_GRID or rows > LARGEST_GRID:
+        return f"A board has at most {LARGEST_GRID} columns and rows; this one is {cols} × {rows}."
+    return None
+
+
 def board_labels_problem(board: Board) -> str | None:
     """Why ``board.labels`` cannot serve as the board's hole addresses, or None.
 
@@ -1380,11 +1397,10 @@ def consumed_holes(doc: PerfDocument) -> frozenset[str]:
         # Only the immediate neighbourhood can be reached, so this stays O(mounting
         # holes) rather than O(holes) -- 3 pitches is comfortably past any plausible bore.
         span = int((mount.diameter + abs(mount.offset_x_mm) + abs(mount.offset_y_mm)) / doc.board.pitch) + 2
-        for d_col in range(-span, span + 1):
-            for d_row in range(-span, span + 1):
-                hole = HoleCoord(mount.at.col + d_col, mount.at.row + d_row)
-                if not is_inside_board(hole, doc.board):
-                    continue
+        col, row = mount.at.col, mount.at.row
+        for near_col in range(max(0, col - span), min(doc.board.cols, col + span + 1)):
+            for near_row in range(max(0, row - span), min(doc.board.rows, row + span + 1)):
+                hole = HoleCoord(near_col, near_row)
                 if mounting_bore_consumes(mount, hole, doc.board):
                     consumed.add(hole_key(hole))
     return frozenset(consumed)

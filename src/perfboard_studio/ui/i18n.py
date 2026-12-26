@@ -6963,6 +6963,8 @@ TURKISH: Mapping[str, str] = {
         "Şemada, bu devrede olmayan bir parçanın ({id}) sembolü var. Atlandı.",
     'The sheet places the symbol for "{id}" more than once; only the first is kept.':
         "Şemada {id} parçasının sembolü birden çok kez yer alıyor; yalnızca ilki tutuldu.",
+    '"{field}" is more than {count} m away, so it was left out.':
+        "{field} {count} metreden uzakta duruyor; dışarıda bırakıldı.",
     "{field}: {detail} The document still loaded -- this will be reported by DRC.":
         "{field}: Lehim yolu bitişik delikler boyunca gitmiyor. Kart yine de açıldı; sorun, Sorunlar listesinde görünür. ({detail})",
     "A printed legend needs at least one run, such as A-Z or 1-60.": (

@@ -59,6 +59,7 @@ from .geometry import (
     all_pin_holes,
     board_edge_margin_mm,
     board_labels_problem,
+    board_size_problem,
     board_text_problem,
     bridge_needs_spine,
     default_finger_length_mm,
@@ -3460,8 +3461,10 @@ class _SetBoard:
 
     def apply(self, doc: PerfDocument, p: SetBoardPayload, ctx: CommandContext) -> PerfDocument:
         b = p.board
-        if not _is_plain_int(b.cols) or not _is_plain_int(b.rows) or b.cols < 1 or b.rows < 1:
+        if not _is_plain_int(b.cols) or not _is_plain_int(b.rows):
             raise CommandError("invalid-board", "Board must have at least 1 column and 1 row.")
+        if (problem := board_size_problem(b.cols, b.rows)) is not None:
+            raise CommandError("invalid-board", problem)
         if not (b.pitch > 0) or not (b.pad_diameter > 0) or not (b.drill_diameter > 0):
             raise CommandError(
                 "invalid-board", "Pitch and pad/drill diameters must be positive."

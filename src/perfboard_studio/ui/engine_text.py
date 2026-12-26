@@ -443,6 +443,7 @@ TEMPLATES: tuple[str, ...] = (
     '"{field}" is on the solder side but not mirrored; it was mirrored, since a part put in from underneath has its pins reflected.',
     'The sheet places a symbol for "{id}", which is not a part or a component in this document. Ignored.',
     'The sheet places the symbol for "{id}" more than once; only the first is kept.',
+    '"{field}" is more than {count} m away, so it was left out.',
     "{field}: {detail} The document still loaded -- this will be reported by DRC.",
     # -- what the sheet says about what it could not draw (``SchematicDrawing.notes``) ----
     "{net}: only one pin, so it is drawn as a stub",
