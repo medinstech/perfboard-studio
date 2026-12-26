@@ -32,14 +32,16 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Literal, cast, get_args
 
 from .breadboard import board_problem, has_breadboard_pattern, is_breadboard
 from .geometry import (
+    LARGEST_GRID,
     board_labels_problem,
+    board_size_problem,
     board_text_problem,
     legend_problem,
     validate_orthogonal_chain,
@@ -1245,7 +1247,8 @@ def _expect_boolean(value: object, path: str) -> bool:
 def _expect_number(value: object, path: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValidationError("invalid-type", f'Expected a number at "{path}", got {_describe_type(value)}.', path)
-    if not math.isfinite(value):
+    # A number no board has any use for, as well as no number: squared, it is past a float.
+    if not math.isfinite(value) or abs(value) > 1e12:
         raise ValidationError("invalid-value", f'Expected a finite number at "{path}", got {value}.', path)
     return value
 
@@ -1255,6 +1258,19 @@ def _expect_integer(value: object, path: str) -> int:
     if not float(n).is_integer():
         raise ValidationError("invalid-value", f'Expected an integer at "{path}", got {n}.', path)
     return int(n)
+
+
+def _expect_place(value: object, path: str) -> int:
+    """A column, a row, or a count of them. Off the board is allowed -- DRC reports it --
+    but not so far off that nothing can be there (``geometry.LARGEST_GRID``)."""
+    n = _expect_integer(value, path)
+    if abs(n) > LARGEST_GRID:
+        raise ValidationError(
+            "invalid-value",
+            f'Expected a place within {LARGEST_GRID} holes of the board\'s corner at "{path}", got {n}.',
+            path,
+        )
+    return n
 
 
 def _expect_enum(value: object, path: str, allowed: tuple[str, ...]) -> str:
@@ -1385,8 +1401,8 @@ def _parse_hole(raw: object, path: str, warnings: list[str]) -> HoleCoord:
     obj = _expect_object(raw, path)
     _check_unknown_keys(obj, HOLE_KEY_ORDER, path, warnings)
     return HoleCoord(
-        col=_expect_integer(_require_field(obj, "col", path), _field_path(path, "col")),
-        row=_expect_integer(_require_field(obj, "row", path), _field_path(path, "row")),
+        col=_expect_place(_require_field(obj, "col", path), _field_path(path, "col")),
+        row=_expect_place(_require_field(obj, "row", path), _field_path(path, "row")),
     )
 
 
@@ -1603,12 +1619,8 @@ def _parse_board(raw: object, warnings: list[str]) -> Board:
     # same reason: a file with a zero pitch used to load without a word, and then every
     # repaint divided by it. Refused rather than warned about, because nothing on such a
     # board can be drawn, and a board a user cannot see is not one they can repair.
-    if cols < 1 or rows < 1:
-        raise ValidationError(
-            "invalid-board",
-            f"A board needs at least 1 column and 1 row; this one is {cols} × {rows}.",
-            path,
-        )
+    if (problem := board_size_problem(cols, rows)) is not None:
+        raise ValidationError("invalid-board", problem, path)
     if pitch <= 0 or pad_diameter <= 0 or drill_diameter <= 0:
         raise ValidationError(
             "invalid-board",
@@ -1690,8 +1702,8 @@ def _parse_edge_connector(raw: object, path: str, warnings: list[str]) -> EdgeCo
     return EdgeConnector(
         id=_expect_string(_require_field(obj, "id", path), _field_path(path, "id")),
         edge=_expect_enum(_require_field(obj, "edge", path), _field_path(path, "edge"), BOARD_EDGES),  # type: ignore[arg-type]
-        start=_expect_integer(_require_field(obj, "start", path), _field_path(path, "start")),
-        count=_expect_integer(_require_field(obj, "count", path), _field_path(path, "count")),
+        start=_expect_place(_require_field(obj, "start", path), _field_path(path, "start")),
+        count=_expect_place(_require_field(obj, "count", path), _field_path(path, "count")),
         finger_width=(
             2.0 if width_raw is None else _expect_number(width_raw, _field_path(path, "fingerWidth"))
         ),
@@ -1728,6 +1740,9 @@ def _parse_component(raw: object, path: str, warnings: list[str]) -> ComponentIn
             "put in from underneath has its pins reflected."
         )
         mirrored = True
+    lost = _is_out_of_reach(obj.get("offBoardAt"))
+    if lost:
+        warnings.append(_too_far_off(_field_path(path, "offBoardAt")))
     return ComponentInstance(
         id=_expect_string(_require_field(obj, "id", path), _field_path(path, "id")),
         ref=_expect_string(_require_field(obj, "ref", path), _field_path(path, "ref")),
@@ -1744,7 +1759,7 @@ def _parse_component(raw: object, path: str, warnings: list[str]) -> ComponentIn
         pin_roles=_parse_pin_roles(obj, path),
         off_board_at=(
             _parse_point(obj["offBoardAt"], _field_path(path, "offBoardAt"), warnings)
-            if "offBoardAt" in obj
+            if "offBoardAt" in obj and not lost
             else None
         ),
     )
@@ -1765,6 +1780,41 @@ def _parse_part(raw: object, path: str, warnings: list[str]) -> SchematicPart:
         note=_parse_note(obj, path),
         pin_roles=_parse_pin_roles(obj, path),
     )
+
+
+#: The furthest from its origin anything on the sheet, or beside the board, is kept: a sheet
+#: of a hundred parts is one metre across. Wires are laid over the ground between two ends,
+#: so an end a kilometre off took all the memory there was.
+FURTHEST_MM = 5000.0
+
+
+def _is_out_of_reach(raw: object) -> bool:
+    """Whether any point in ``raw``, however deep, is past ``FURTHEST_MM``."""
+    if isinstance(raw, list):
+        return any(_is_out_of_reach(item) for item in raw)
+    if not isinstance(raw, dict):
+        return False
+    return any(
+        abs(value) > FURTHEST_MM
+        if key in ("x", "y") and isinstance(value, (int, float))
+        else _is_out_of_reach(value)
+        for key, value in raw.items()
+    )
+
+
+def _within_reach(raw: list[object], name: str, warnings: list[str]) -> Iterator[tuple[int, object]]:
+    """The items of the sheet's list ``name`` with their numbers, without those drawn too far
+    off to be real. Left out with a warning and not refused: a drawing is not the circuit,
+    and a part without a place on the sheet is given one."""
+    for index, item in enumerate(raw):
+        if _is_out_of_reach(item):
+            warnings.append(_too_far_off(_index_path(name, index)))
+        else:
+            yield index, item
+
+
+def _too_far_off(path: str) -> str:
+    return f'"{path}" is more than {FURTHEST_MM / 1000:g} m away, so it was left out.'
 
 
 def _parse_point(raw: object, path: str, warnings: list[str]) -> Point2:
@@ -2453,14 +2503,14 @@ def _parse_document(raw_input: object) -> tuple[PerfDocument, list[str]]:
     wires_raw = _expect_array(migrated.get("sheetWires", []), "sheetWires")
     sheet_wires = tuple(
         _parse_sheet_wire(item, _index_path("sheetWires", index), warnings)
-        for index, item in enumerate(wires_raw)
+        for index, item in _within_reach(wires_raw, "sheetWires", warnings)
     )
     # A port, like a wire, is the drawing and not the circuit: a link to a pin that is not
     # on the net the port names is said below, once the nets are known, and not refused.
     ports_raw = _expect_array(migrated.get("sheetPorts", []), "sheetPorts")
     sheet_ports: list[SheetPort] = []
     seen_ports: set[str] = set()
-    for index, item in enumerate(ports_raw):
+    for index, item in _within_reach(ports_raw, "sheetPorts", warnings):
         port = _parse_sheet_port(item, _index_path("sheetPorts", index), warnings)
         if port.id in seen_ports:
             raise ValidationError(
@@ -2485,7 +2535,7 @@ def _parse_document(raw_input: object) -> tuple[PerfDocument, list[str]]:
     loose_raw = _expect_array(migrated.get("sheetLooseWires", []), "sheetLooseWires")
     sheet_loose: list[LooseWire] = []
     seen_loose: set[str] = set()
-    for index, item in enumerate(loose_raw):
+    for index, item in _within_reach(loose_raw, "sheetLooseWires", warnings):
         loose = _parse_loose_wire(item, _index_path("sheetLooseWires", index), warnings)
         if loose.id in seen_loose:
             raise ValidationError(
@@ -2498,7 +2548,7 @@ def _parse_document(raw_input: object) -> tuple[PerfDocument, list[str]]:
     notes_raw = _expect_array(migrated.get("sheetNotes", []), "sheetNotes")
     sheet_notes: list[SheetNote] = []
     seen_notes: set[str] = set()
-    for index, item in enumerate(notes_raw):
+    for index, item in _within_reach(notes_raw, "sheetNotes", warnings):
         note = _parse_sheet_note(item, _index_path("sheetNotes", index), warnings)
         if note.id in seen_notes:
             raise ValidationError(
@@ -2536,7 +2586,7 @@ def _parse_document(raw_input: object) -> tuple[PerfDocument, list[str]]:
     sheet_raw = _expect_array(migrated.get("sheet", []), "sheet")
     sheet: list[SymbolPlacement] = []
     positioned: set[str] = set()
-    for index, item in enumerate(sheet_raw):
+    for index, item in _within_reach(sheet_raw, "sheet", warnings):
         placement = _parse_symbol_placement(item, _index_path("sheet", index), warnings)
         if placement is None:
             continue

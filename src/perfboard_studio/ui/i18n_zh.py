@@ -2940,6 +2940,8 @@ CHINESE: Mapping[str, str] = {
         "原理图中有一个不属于本电路的元件 ({id}) 的符号。已忽略。",
     'The sheet places the symbol for "{id}" more than once; only the first is kept.':
         "原理图中 {id} 的符号出现了多次；仅保留第一个。",
+    '"{field}" is more than {count} m away, so it was left out.':
+        "{field} 距离超过 {count} 米，已忽略。",
     "{field}: {detail} The document still loaded -- this will be reported by DRC.":
         "{field}：焊接走线没有沿相邻的孔延伸。电路板仍已打开；该问题会显示在问题列表中。（{detail}）",
     "A printed legend needs at least one run, such as A-Z or 1-60.": "印刷图例至少需要一段序列，例如 A-Z 或 1-60。",
