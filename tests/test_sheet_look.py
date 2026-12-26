@@ -17,7 +17,15 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QPointF, QRectF
-from PySide6.QtGui import QColor, QFontDatabase, QImage, QPainter, QPolygonF, QTransform
+from PySide6.QtGui import (
+    QColor,
+    QFontDatabase,
+    QFontMetricsF,
+    QImage,
+    QPainter,
+    QPolygonF,
+    QTransform,
+)
 from PySide6.QtWidgets import QApplication, QGraphicsScene
 
 from perfboard_studio import persist
@@ -367,3 +375,45 @@ def test_a_pan_slides_the_labels_and_a_zoom_places_them_again() -> None:
     closer = item.places(QTransform.fromScale(30.0, 30.0))
     assert closer == viewsch.SheetItem(item.drawing).places(QTransform.fromScale(30.0, 30.0))
     assert len(closer) > len(still)
+
+
+def _nano() -> SchematicDrawing:
+    from perfboard_studio.catalog import catalog_part
+    from perfboard_studio.model import SchematicPart
+
+    doc = persist.parse_document_or_throw((EXAMPLES / "ne555-astable.perf").read_text(encoding="utf-8"))
+    made = catalog_part("arduino-nano")
+    assert made is not None
+    part = SchematicPart(
+        id="u9", ref="U9", value=made.value, footprint_id=made.footprint_id,
+        pin_names=made.pin_names, pin_roles=made.pin_roles,
+    )
+    alone = dataclasses.replace(doc, parts=(part,), components=(), conductors=(), nets=())
+    return build_schematic(alone, footprint_lookup())
+
+
+def test_the_names_on_a_symbols_edge_do_not_run_into_one_another() -> None:
+    """Where a sheet opens, an Arduino Nano's supplies read "VIN+5V3V3" and its grounds
+    "GNDGND": the names were held at a readable size on leads closer than that."""
+    if not QFontDatabase.families():
+        pytest.skip("no fonts to measure the text with")
+    drawing = _nano()
+    names = {i: label.text for i, label in enumerate(drawing.labels) if label.kind == "pin"}
+    scale = 3.4
+    shown = viewsch.edge_names(drawing, scale, viewsch.PIN_PX)
+    assert sorted(names[i] for i, (at, _size) in shown.items() if at is None) == ["GND"]
+    top = sorted(
+        (at.x() * scale, names[i], size)
+        for i, (at, size) in shown.items()
+        if at is not None and names[i] != "GND"
+    )
+    assert {name for _x, name, _size in top} == {"VIN", "+5V", "3V3"}
+    for (x, name, size), (after, following, _size) in itertools.pairwise(top):
+        assert viewsch.EDGE_NAME_PX <= size <= viewsch.PIN_PX
+        metrics = QFontMetricsF(viewsch.label_font(size))
+        assert x + metrics.horizontalAdvance(name) / 2 < after - metrics.horizontalAdvance(following) / 2
+
+
+def test_names_that_have_room_are_left_as_they_were() -> None:
+    assert viewsch.edge_names(_nano(), 9.0, viewsch.PIN_PX) == {}
+    assert viewsch.edge_names(_drawing("ne555-astable"), 3.4, viewsch.PIN_PX) == {}

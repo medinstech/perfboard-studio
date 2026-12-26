@@ -1090,6 +1090,7 @@ class SheetItem(QGraphicsItem):
         sizes = label_sizes(painter.transform())
         pins_fit = pin_text_fits(scale, sizes["pin"])
         places = self.places(painter.transform())
+        crowded = edge_names(self.drawing, scale, sizes["pin"])
         back = painter.transform().inverted()[0]
         rail_classes = {rail.net_name: rail.net_class for rail in self.drawing.rails}
         for index, label in enumerate(self.drawing.labels):
@@ -1113,6 +1114,14 @@ class SheetItem(QGraphicsItem):
                 if not pins_fit:
                     continue
                 colour, size, bold = INK_DIM, sizes["pin"], False
+                if index in crowded:
+                    at, size = crowded[index]
+                    if at is not None:
+                        draw_outlined_label(
+                            painter, at, label.text, size, label_alignment(label),
+                            bold=bold, colour=QColor(colour), halo=QColor(TEXT_HALO),
+                        )
+                    continue
             if label.kind == "net":
                 device, alignment = places[index]
                 draw_flag_label(
@@ -1430,6 +1439,67 @@ def _rail_name_places(
         (QPointF(bar.x() + gap, bar.y() + step), Qt.AlignmentFlag.AlignRight | stub_side),
         (QPointF(bar.x() - gap, bar.y() + step), Qt.AlignmentFlag.AlignLeft | stub_side),
     ]
+
+
+#: The least a pin name is made on a crowded top or bottom edge, and the gap kept there.
+EDGE_NAME_PX = 8
+EDGE_NAME_GAP_PX = 2.0
+
+
+def edge_names(
+    drawing: SchematicDrawing, px_per_mm: float, pin_px: int
+) -> dict[int, tuple[QPointF | None, int]]:
+    """The pin names along a symbol's top or bottom that would run into one another at this
+    zoom: by index into the labels, where each is drawn instead, in sheet millimetres, and
+    how tall. ``None`` for one its neighbour says already.
+
+    The leads there stand a pin pitch apart and a name is held at a readable size, so where
+    a sheet opens an Arduino Nano's supplies read "VIN+5V3V3" and its two grounds "GNDGND".
+    Neighbours with one name say it once between them, and the rest go down to
+    ``EDGE_NAME_PX`` if that is what parts them. The exports draw text at its own size,
+    which fits, and are not asked.
+    """
+    at_place = {
+        (round(label.at.x, 3), round(label.at.y, 3)): index
+        for index, label in enumerate(drawing.labels)
+        if label.kind == "pin" and label.anchor == "centre"
+    }
+    found: dict[int, tuple[QPointF | None, int]] = {}
+    inset = LEAD_MM + 0.5 * GRID_MM
+    for symbol in drawing.symbols:
+        for side, inward in (("top", inset), ("bottom", -inset)):
+            row: list[tuple[float, int]] = []
+            for pin in symbol.pins:
+                if pin.side != side or not pin.name:
+                    continue
+                x, y = symbol.at.x + pin.at.x, symbol.at.y + pin.at.y + inward
+                index = at_place.get((round(x, 3), round(y, 3)))
+                if index is not None and drawing.labels[index].text == pin.name:
+                    row.append((x, index))
+            row.sort()
+
+            def fits(names: Sequence[tuple[float, int]], size: int) -> bool:
+                metrics = QFontMetricsF(label_font(size))
+                half = [metrics.horizontalAdvance(drawing.labels[i].text) / 2 for _x, i in names]
+                return all(
+                    (b[0] - a[0]) * px_per_mm >= half[n] + half[n + 1] + EDGE_NAME_GAP_PX
+                    for n, (a, b) in enumerate(itertools.pairwise(names))
+                )
+
+            if fits(row, pin_px):
+                continue
+            said: list[tuple[float, int]] = []
+            for _name, run in itertools.groupby(row, key=lambda one: drawing.labels[one[1]].text):
+                together = list(run)
+                said.append(((together[0][0] + together[-1][0]) / 2, together[0][1]))
+                found.update({index: (None, pin_px) for _x, index in together[1:]})
+            size = next(
+                (px for px in range(pin_px, EDGE_NAME_PX - 1, -1) if fits(said, px)),
+                min(pin_px, EDGE_NAME_PX),
+            )
+            for x, index in said:
+                found[index] = (QPointF(x, drawing.labels[index].at.y), size)
+    return found
 
 
 def pin_text_fits(px_per_mm: float, pin_px: int) -> bool:
