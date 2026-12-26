@@ -134,6 +134,8 @@ class PartModel:
     inputs: list[tuple[str, int]] = field(default_factory=list)
     #: The voltage it needs at its input to do its job, for guessing an unnamed supply.
     wants_volts: float | None = None
+    #: The nodes it cannot work without: its supply and its ground.
+    power: tuple[int, ...] = ()
 
 
 #: Every ``PartModel.kind``.
@@ -430,10 +432,19 @@ _LED_VOLTS: dict[LedColour, float] = {
     "violet": 3.3, "white": 3.2, "warm-white": 3.2,
 }
 LED_FULL_AMPS = 0.02
+#: What an LED carries before anybody would call it lit, and how far under its full voltage
+#: that is.
+LED_LIT_AMPS = 2e-4
+LED_LIT_SHORT = 0.5
 LED_MAX_AMPS = 0.03
 #: Backwards by this much and never lit, an LED is most likely in the wrong way round. Over
 #: what a second one across it the other way would leave on it, which is a circuit people draw.
 LED_IN_BACKWARDS = 2.5
+
+
+def led_volts(colour: LedColour | None) -> float:
+    """What an LED of a colour has across it at 20 mA; red where nobody said."""
+    return _LED_VOLTS[colour or "red"]
 
 
 def _led_junction(anode: int, cathode: int, colour: LedColour | None) -> Diode:
@@ -454,13 +465,13 @@ def _led(part: PartView) -> PartModel | Unmodelled:
 
     def read(v: Volts) -> Reading:
         amps = junction.currents(v)[0]
-        return Reading(v[anode] - v[cathode], amps, "lit" if amps > 2e-4 else "dark")
+        return Reading(v[anode] - v[cathode], amps, "lit" if amps > LED_LIT_AMPS else "dark")
 
     lit = False
 
     def alarms(v: Volts, watts: float) -> Iterator[Alarm]:
         nonlocal lit
-        lit = lit or junction.currents(v)[0] > 2e-4
+        lit = lit or junction.currents(v)[0] > LED_LIT_AMPS
         if watts > at_limit * 1.08:
             yield "led-over-current", {"amps": max(junction.currents(v)[0], watts / 2.2),
                                        "limit": LED_MAX_AMPS}
@@ -829,6 +840,7 @@ def _regulator(part: PartView) -> PartModel | Unmodelled:
         max_watts=2.0 if package == "to220" else 0.6,
         alarms=alarms, drives=(out,),
         wants_volts=sign * (12.0 if kind.adjustable else max(nominal + 4.0, 5.0)),
+        power=(source, com),
     )
 
 
@@ -1090,7 +1102,7 @@ def _timer(part: PartView) -> PartModel | Unmodelled:
     trig = _pin(part, "TRIG", "TRI", "TR") or "2"
     thr = _pin(part, "THR", "THRES", "THRESH") or "6"
     return PartModel("timer", [chip], read, max_watts=0.6, alarms=alarms,
-                     inputs=[(trig, nodes[1]), (thr, nodes[5])])
+                     inputs=[(trig, nodes[1]), (thr, nodes[5])], power=(vcc, gnd))
 
 
 def _supply_alarms(volts: float, _alive: bool, most: float) -> Iterator[Alarm]:
@@ -1273,7 +1285,7 @@ def _digital(part: PartView) -> PartModel | Unmodelled:
     return PartModel(
         "logic", [element], read, max_watts=0.5, alarms=alarms,
         inputs=[(p, part.nodes[p]) for p in inputs if p is not None],
-        notes=["starts-cleared"] if chip.memory != 0 else [],
+        notes=["starts-cleared"] if chip.memory != 0 else [], power=(vdd, vss),
     )
 
 
@@ -1337,7 +1349,7 @@ def _amplifier(part: PartView) -> PartModel | Unmodelled:
         yield from _supply_alarms(v[vcc] - v[vee], True, most)
 
     return PartModel("comparator" if comparator else "opamp", elements, read, max_watts=0.6,
-                     alarms=alarms, inputs=inputs)
+                     alarms=alarms, inputs=inputs, power=(vcc, vee))
 
 
 def _op_amp(
@@ -1447,7 +1459,7 @@ def _darlington_array(part: PartView) -> PartModel | Unmodelled:
         if most > 0.5:
             yield "over-current", {"amps": most, "limit": 0.5}
 
-    return PartModel("driver", elements, read, max_watts=1.0, alarms=alarms)
+    return PartModel("driver", elements, read, max_watts=1.0, alarms=alarms, power=(gnd,))
 
 
 def _optocoupler(part: PartView) -> PartModel | Unmodelled:
@@ -1611,6 +1623,23 @@ def _thermistor(part: PartView) -> PartModel | Unmodelled:
 # ---------------------------------------------------------------------------
 
 
+#: How much of its rated voltage a relay's coil needs to move the contact.
+_PULLS_IN = 0.75
+
+
+class _Steady:
+    """Whether a voltage stands still: asked at every step, it follows one that moves."""
+
+    def __init__(self) -> None:
+        self._at = 0.0
+
+    def still(self, volts: float) -> bool:
+        if abs(volts - self._at) <= 0.02 * abs(self._at):
+            return True
+        self._at = volts
+        return False
+
+
 class _Blade(Discrete):
     """A relay's contact: COM on NC until the coil's current pulls it to NO."""
 
@@ -1630,15 +1659,15 @@ class _Blade(Discrete):
         return abs(self._coil.stored(v))
 
     def next_state(self, v: Volts) -> Hashable:
-        return self._amps(v) > self._pull * (0.2 if self.state else 0.75)
+        return self._amps(v) > self._pull * (0.2 if self.state else _PULLS_IN)
 
     def margins(self, v: Volts) -> Sequence[float]:
-        return [self._amps(v) - self._pull * (0.2 if self.state else 0.75)]
+        return [self._amps(v) - self._pull * (0.2 if self.state else _PULLS_IN)]
 
     def margins_before(self, v: Volts) -> Sequence[float]:
         # What the coil carried when the step began. Its terms are the new step's by now, so
         # asking it about the old voltages would answer something else.
-        return [abs(self._coil.x) - self._pull * (0.2 if self.state else 0.75)]
+        return [abs(self._coil.x) - self._pull * (0.2 if self.state else _PULLS_IN)]
 
     def _closed(self) -> Iterator[tuple[int, int]]:
         for one, other, energised in self._links:
@@ -1685,14 +1714,20 @@ def _relay(part: PartView) -> PartModel | Unmodelled:
     ohms = volts * volts / 0.36
     winding = Inductor(a, b, ohms * 2e-3, ohms)
     blade = _Blade(*contacts, winding, volts / ohms)
+    level = _Steady()
 
     def read(v: Volts) -> Reading:
         return Reading(v[a] - v[b], winding.currents(v)[0],
                        "energised" if blade.state else "released")
 
     def alarms(v: Volts, watts: float) -> Iterator[Alarm]:
+        across = abs(v[a] - v[b])
         if watts > 0.36 * 1.7:
-            yield "coil-overvoltage", {"volts": abs(v[a] - v[b]), "limit": volts * 1.3}
+            yield "coil-overvoltage", {"volts": across, "limit": volts * 1.3}
+        # Its current has come up to what the voltage gives and has not moved the contact.
+        full = abs(winding.currents(v)[0]) * ohms > across * 0.95
+        if level.still(across) and full and not blade.state and across > volts * 0.3:
+            yield "coil-undervoltage", {"volts": across, "limit": volts * _PULLS_IN}
 
     return PartModel("relay", [winding, blade], read, notes=notes, alarms=alarms)
 
@@ -1704,11 +1739,22 @@ def _buzzer(part: PartView) -> PartModel | Unmodelled:
         return Unmodelled("pins-unnamed")
     a = part.nodes[plus or part.pins[0]]
     b = part.nodes[minus or part.pins[1]]
+    level = _Steady()
+
+    def silent(v: Volts, _watts: float) -> Iterator[Alarm]:
+        across = abs(v[a] - v[b])
+        if level.still(across) and across > 1.0:
+            yield "buzzer-steady", {"volts": across}
+
     if "PIEZO" in part.text:
         disc = Capacitor(a, b, 20e-9)
-        return PartModel("buzzer", [disc], _across(a, b, disc))
+        return PartModel("buzzer", [disc], _across(a, b, disc), alarms=silent)
     passive = "PASSIVE" in part.text or "CEM1203" in part.text
     element = Resistor(a, b, 42.0 if passive else 170.0)
+
+    def backwards(v: Volts, _watts: float) -> Iterator[Alarm]:
+        if v[b] - v[a] > 1.0:
+            yield "supply-reversed", {"volts": v[b] - v[a]}
 
     def read(v: Volts) -> Reading:
         across = v[a] - v[b]
@@ -1717,7 +1763,8 @@ def _buzzer(part: PartView) -> PartModel | Unmodelled:
         state = "" if passive else "sounding" if across > 3.0 else "silent"
         return Reading(across, element.currents(v)[0], state)
 
-    return PartModel("buzzer", [element], read, notes=["buzzer"])
+    return PartModel("buzzer", [element], read, notes=["buzzer"],
+                     alarms=silent if passive else backwards)
 
 
 def _fuse(part: PartView) -> PartModel:
@@ -1866,6 +1913,10 @@ _MOTOR_NAMES = re.compile(
 _SERVO_NAMES = re.compile(r"((TOWERPRO|HOBBY|MICRO|MINI)?(SERVO|SG90|MG9\d{1,2}))+[RS]?\d?")
 
 
+#: The whole of a value that is a buzzer, as the Library places one.
+_BUZZER_NAMES = re.compile(r"((ACTIVE|PASSIVE|PIEZO)?BUZZER|PIEZO(DISC)?|CEM1203(\(42\))?)(\d+V)?")
+
+
 def plugged_in(part: PartView) -> PartModel | Unmodelled | None:
     """What is on the end of a plug or of loose wires, where the part's value names it and
     nothing else; None for any other. "MOTOR 12V" on a terminal is a motor's supply and stays
@@ -1877,6 +1928,8 @@ def plugged_in(part: PartView) -> PartModel | Unmodelled | None:
         return _motor(part)
     if part.symbol is None and len(part.pins) == 3 and _SERVO_NAMES.fullmatch(part.text):
         return _servo(part)
+    if part.symbol is None and len(part.pins) == 2 and _BUZZER_NAMES.fullmatch(part.text):
+        return _buzzer(part)
     return None
 
 
@@ -1941,7 +1994,8 @@ def _half_bridges(part: PartView) -> PartModel | Unmodelled:
     used = [(p, part.nodes[p]) for p in part.pins
             if any(part.nodes[p] in (e, c) and out not in part.open_nodes for e, c, out in channels)]
     return PartModel("driver", elements, read, max_watts=2.0, alarms=alarms, inputs=used,
-                     drives=tuple(o for o in outs if o is not None))
+                     drives=tuple(o for o in outs if o is not None),
+                     power=(logic, power, gnd))
 
 
 # ---------------------------------------------------------------------------
@@ -1997,7 +2051,8 @@ def _audio_amplifier(part: PartView) -> PartModel | Unmodelled:
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
         yield from _supply_alarms(v[supply] - v[gnd], True, most)
 
-    return PartModel("amplifier", elements, read, max_watts=0.7, alarms=alarms)
+    return PartModel("amplifier", elements, read, max_watts=0.7, alarms=alarms,
+                     power=(supply, gnd))
 
 
 class _SignalSwitches(_Powered):
@@ -2086,7 +2141,7 @@ def _signal_switches(part: PartView) -> PartModel | Unmodelled:
         yield from _supply_alarms(v[vdd] - low, switches.state[0], most)
 
     return PartModel("analog-switch", [switches], read, max_watts=0.5, alarms=alarms,
-                     inputs=[(p, part.nodes[p]) for p in pins])
+                     inputs=[(p, part.nodes[p]) for p in pins], power=(vdd, vss))
 
 
 # ---------------------------------------------------------------------------
@@ -2149,6 +2204,8 @@ def model_for(part: PartView) -> PartModel | Unmodelled:
         return _resistor(part)
     if two and archetype in ("radial-electrolytic", "disc-ceramic", "box-film"):
         return _capacitor(part)
+    if two and archetype == "generic-box" and _BUZZER_NAMES.fullmatch(text):
+        return _buzzer(part)
     if archetype in ("to92", "to220", "dip", "smd-adapter", "generic-box"):
         if part.names and {"CA", "CC"} & set(part.names.values()):
             return _led_group(part)

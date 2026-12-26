@@ -1444,6 +1444,8 @@ TURKISH: Mapping[str, str] = {
         "Yerleştirilen her parçaya verilir. Boş bırakılırsa parça değeri olmadan yerleştirilir; "
         "her hâlükârda F2 ile sonradan da girilebilir."
     ),
+    "<b>{ref}</b> is on the sheet. Press C to join its pins. To place it on the board, open Board and click a hole.": "<b>{ref}</b> şemada. Pinlerini bağlamak için C'ye basın. Karta yerleştirmek için Kart'ı açıp bir deliğe tıklayın.",
+    "Press Enter to put <b>{ref}</b> ({part}) on the sheet, or drag it there.": "<b>{ref}</b> ({part}) parçasını şemaya koymak için Enter'a basın ya da oraya sürükleyin.",
     "Click a hole to place": "Yerleştirmek için bir deliğe tıklayın:",
     "Esc cancels.": "Esc iptal eder.",
     # -- panel headings --------------------------------------------------------
@@ -7980,6 +7982,15 @@ TURKISH: Mapping[str, str] = {
     "{ref} is on the sheet. Click its +, then the pin it feeds; then the same for its −.": "{ref} şemaya kondu. Önce + ucuna, sonra beslediği pine tıklayın; − ucu için de aynısını yapın.",
     "{ref} does nothing: its pins are all joined to each other": "{ref} bir işe yaramıyor: bütün pinleri birbirine bağlı",
     "{ref} is always closed: its pins {pin} are one side of it inside. Use two in opposite corners": "{ref} hep kapalı duruyor: {pin} pinleri içeride aynı tarafın iki ucu. Çapraz köşelerdeki iki pini kullanın",
+    "{ref} stays dark: it needs about {limit:.1f} V and gets {volts:.1f} V": "{ref} yanmıyor: yaklaşık {limit:.1f} V ister, {volts:.1f} V alıyor",
+    "{pin} stay dark: one after the other they need about {limit:.1f} V and get {volts:.1f} V": "{pin} yanmıyor: arka arkaya bağlıyken toplam yaklaşık {limit:.1f} V isterler, {volts:.1f} V alıyorlar",
+    "{ref} stays dark: {pin} beside it lights at {volts:.1f} V and it needs about {limit:.1f} V. Give each its own resistor": "{ref} yanmıyor: yanındaki {pin} {volts:.1f} V ile yanıyor, {ref} ise yaklaşık {limit:.1f} V ister. Her birine kendi direncini verin",
+    "{ref}'s coil has {volts:.1f} V on it and does not pull in; it needs about {limit:.1f} V": "{ref} bobininde {volts:.1f} V var ve röle çekmiyor; yaklaşık {limit:.1f} V ister",
+    "{ref} is silent: a passive buzzer needs a tone, and it has a steady {volts:.1f} V on it": "{ref} ses çıkarmıyor: pasif buzzer değişen bir sinyal ister, üzerinde ise sabit {volts:.1f} V var",
+    "{ref} cannot work: its pin {pin} is joined to nothing": "{ref} çalışamaz: {pin} pini hiçbir yere bağlı değil",
+    "{ref} gives nothing: its lead {pin} is joined to nothing": "{ref} güç vermiyor: {pin} ucu hiçbir yere bağlı değil",
+    "{ref} pin {pin} is held by nothing while the button is open, and a real one drifts: join it to ground through about 10k": "{ref} {pin} pinini düğme açıkken tutan bir şey yok, gerçeğinde gerilim gezinir: yaklaşık 10k ile toprağa bağlayın",
+    "{ref} pin {pin} is held by nothing while the button is open, and a real one drifts: join it to the supply through about 10k": "{ref} {pin} pinini düğme açıkken tutan bir şey yok, gerçeğinde gerilim gezinir: yaklaşık 10k ile beslemeye bağlayın",
     "{ref} cannot light: its pin {pin} is joined to nothing": "{ref} yanamaz: {pin} pini hiçbir yere bağlı değil",
     "{ref} has the supply on its output and nothing on its input: check which way round it is": "{ref} beslemeyi çıkışından alıyor, girişinde besleme yok: yönünü denetleyin",
     "Nothing to run yet": "Henüz çalıştırılacak bir şey yok",

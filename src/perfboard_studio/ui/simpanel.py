@@ -161,6 +161,33 @@ def messages() -> dict[str, str]:
             "{ref} has {volts:.1f} V across it backwards and has not lit: check which way "
             "round it is"
         ),
+        "led-starved": t("{ref} stays dark: it needs about {limit:.1f} V and gets {volts:.1f} V"),
+        "led-row-starved": t(
+            "{pin} stay dark: one after the other they need about {limit:.1f} V and get "
+            "{volts:.1f} V"
+        ),
+        "led-outshone": t(
+            "{ref} stays dark: {pin} beside it lights at {volts:.1f} V and it needs about "
+            "{limit:.1f} V. Give each its own resistor"
+        ),
+        "coil-undervoltage": t(
+            "{ref}'s coil has {volts:.1f} V on it and does not pull in; it needs about "
+            "{limit:.1f} V"
+        ),
+        "buzzer-steady": t(
+            "{ref} is silent: a passive buzzer needs a tone, and it has a steady "
+            "{volts:.1f} V on it"
+        ),
+        "power-pin-open": t("{ref} cannot work: its pin {pin} is joined to nothing"),
+        "battery-open": t("{ref} gives nothing: its lead {pin} is joined to nothing"),
+        "input-needs-pull-down": t(
+            "{ref} pin {pin} is held by nothing while the button is open, and a real one "
+            "drifts: join it to ground through about 10k"
+        ),
+        "input-needs-pull-up": t(
+            "{ref} pin {pin} is held by nothing while the button is open, and a real one "
+            "drifts: join it to the supply through about 10k"
+        ),
         "led-open": t("{ref} cannot light: its pin {pin} is joined to nothing"),
         "part-bypassed": t("{ref} does nothing: its pins are all joined to each other"),
         "button-one-side": t(

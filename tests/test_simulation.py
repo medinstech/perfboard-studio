@@ -1055,8 +1055,8 @@ def test_a_4051_picks_the_one_its_address_names(address: int) -> None:
 
 def test_an_led_with_a_leg_in_the_air_says_why_it_is_dark() -> None:
     parts = [stock("BT1", "battery-9v-clip"), part("R1", "470", R), part("D1", "red", LED)]
-    said = [(f.code, f.ref, f.pin) for f in run(circuit(parts, V="BT1.1 R1.1", M="R1.2 D1.1")).findings]
-    assert said == [("led-open", "D1", "2")]
+    half = run(circuit(parts, V="BT1.1 R1.1", M="R1.2 D1.1"))
+    assert sorted(said(half)) == [("battery-open", "BT1", "-"), ("led-open", "D1", "2")]
     closed = circuit(parts, V="BT1.1 R1.1", M="R1.2 D1.1", G="BT1.2 D1.2")
     assert "led-open" not in codes(run(closed))
     # Not joined to anything yet: a part still to be drawn in, not a mistake.
@@ -1202,3 +1202,162 @@ def test_a_switch_and_a_diode_bring_the_supply_to_what_they_feed(closed: bool) -
     simulation.set_control("SW1", float(closed))
     assert simulation.advance(1.0)
     assert ("over-voltage" in codes(simulation)) is closed
+
+
+def said(simulation: Simulation) -> list[tuple[str, str, str]]:
+    return [(finding.code, finding.ref, finding.pin) for finding in simulation.findings]
+
+
+def test_the_smallest_circuit_there_is_runs_from_its_two_rails() -> None:
+    """A resistor on +5V and an LED on GND, one pin on each: that net IS the supply."""
+    simulation = run(circuit([part("R1", "330", R), part("D1", "red", LED)],
+                             P5V="R1.1", A="R1.2 D1.1", GND="D1.2"))
+    assert not simulation.findings
+    assert simulation.reading("D1").state == "lit"  # type: ignore[union-attr]
+    assert [supply.volts for supply in simulation.supplies] == [5.0]
+
+
+def test_a_rail_with_one_pin_is_open_where_something_else_feeds_the_circuit() -> None:
+    parts = [stock("BT1", "battery-9v-clip"), stock("Q1", "irlz44n"), part("R1", "1k", R)]
+    simulation = run(circuit(parts, V="BT1.1 R1.1", K="R1.2 Q1.2", P3V3="Q1.1", GND="BT1.2 Q1.3"))
+    assert said(simulation) == [("floating-input", "Q1", "1")]
+
+
+def switched(rail: str, extra: str = "") -> Simulation:
+    """A gate's input with a button to one rail, and a resistor to the other or to nothing."""
+    grounds = "U1.7 U1.3 U1.5 U1.9 U1.11 U1.13"
+    parts = [stock("SW1", "tact-6x6"), stock("U1", "74hc04"), part("R1", "10k", R)]
+    nets = {"P5V": "U1.14", "GND": grounds, "IN": "SW1.2 U1.1 R1.1", "X": "R1.2"}
+    nets["GND" if rail == "ground" else "P5V"] += " SW1.1"
+    if extra:
+        nets["GND" if extra == "ground" else "P5V"] += " R1.2"
+        del nets["X"]
+    return run(circuit(parts, **nets))
+
+
+@pytest.mark.parametrize(
+    ("rail", "code"), [("supply", "input-needs-pull-down"), ("ground", "input-needs-pull-up")]
+)
+def test_an_input_only_a_button_holds_is_told_which_resistor_it_wants(rail: str, code: str) -> None:
+    assert said(switched(rail)) == [(code, "U1", "1")]
+    assert not switched(rail, "ground" if rail == "supply" else "supply").findings
+
+
+def test_two_inputs_joined_to_each_other_and_nothing_else_are_open() -> None:
+    parts = [stock("U1", "74hc00")]
+    simulation = run(circuit(parts, P5V="U1.14", X="U1.1 U1.2", GND="U1.7 U1.4 U1.5 U1.9 U1.10 U1.12 U1.13"))
+    # Neither pin is alone on its node, but nothing there holds a voltage either.
+    assert said(simulation) == [("floating-input", "U1", "1"), ("floating-input", "U1", "2")]
+
+
+@pytest.mark.parametrize(("left", "pin"), [("1", "1 (GND)"), ("8", "8 (VCC)")])
+def test_a_chip_with_a_supply_pin_left_out_says_which(left: str, pin: str) -> None:
+    parts = [stock("U1", "ne555"), part("R1", "10k", R), part("C1", "1uF", DISC)]
+    nets = {"P5V": ["U1.8", "U1.4", "R1.1"], "GND": ["U1.1", "C1.2"]}
+    simulation = run(circuit(
+        parts, T="R1.2 U1.2 U1.6 C1.1",
+        **{name: " ".join(p for p in pins if p != f"U1.{left}") for name, pins in nets.items()},
+    ))
+    assert ("power-pin-open", "U1", pin) in said(simulation)
+
+
+def test_a_chip_not_drawn_in_yet_is_not_accused() -> None:
+    parts = [part("R1", "330", R), part("D1", "red", LED), stock("U1", "7805")]
+    assert not run(circuit(parts, P5V="R1.1", A="R1.2 D1.1", GND="D1.2")).findings
+
+
+def test_a_battery_with_one_lead_in_the_air_gives_nothing() -> None:
+    parts = [stock("BT1", "battery-9v-clip"), stock("BT2", "battery-9v-clip", "5V"),
+             part("R1", "1k", R), part("R2", "1k", R)]
+    simulation = run(circuit(parts, A="BT1.1 R1.1", B="BT2.1 R1.2 R2.1", GND="BT1.2 R2.2"))
+    assert said(simulation) == [("battery-open", "BT2", "-")]
+
+
+@pytest.mark.parametrize(("rated", "short"), [("srd-12vdc-sl-c", True), ("srd-05vdc-sl-c", False)])
+def test_a_relay_made_for_more_than_it_gets_says_so(rated: str, short: bool) -> None:
+    simulation = run(circuit([stock("K1", rated)], P5V="K1.2", GND="K1.5"))
+    assert ("coil-undervoltage" in codes(simulation)) is short
+    assert simulation.reading("K1").state == ("released" if short else "energised")  # type: ignore[union-attr]
+
+
+def lights(supply: str, *leds: str, ohms: str = "100") -> Simulation:
+    """LEDs in a row behind one resistor."""
+    parts = [part("R1", ohms, R)]
+    parts += [part(f"D{k}", colour, LED) for k, colour in enumerate(leds, 1)]
+    nets = {f"N{k}": f"{'R1.2' if k == 1 else f'D{k - 1}.2'} D{k}.1" for k in range(1, len(leds) + 1)}
+    return run(circuit(parts, **{supply: "R1.1", "GND": f"D{len(leds)}.2"}, **nets))
+
+
+def test_leds_that_need_more_than_the_supply_has_say_so() -> None:
+    simulation = lights("P5V", "blue", "blue", "blue")
+    assert said(simulation) == [("led-row-starved", "D1", "D1, D2, D3")]
+    assert simulation.findings[0].numbers == pytest.approx({"volts": 5.0, "limit": 9.6}, abs=0.05)
+    assert not lights("P12V", "blue", "blue", "blue", ohms="150").findings
+    assert said(lights("P1V5", "blue")) == [("led-starved", "D1", "")]
+    # Next to no current is a dim LED and not a short supply.
+    assert not lights("P5V", "red", ohms="100k").findings
+
+
+def test_an_led_behind_a_transistor_that_is_off_is_only_off() -> None:
+    parts = [part("R1", "330", R), part("D1", "blue", LED), stock("Q1", "irlz44n")]
+    assert not run(circuit(parts, P5V="R1.1", A="R1.2 D1.1", K="D1.2 Q1.2", GND="Q1.1 Q1.3")).findings
+
+
+def test_the_led_that_lights_first_keeps_the_one_beside_it_dark() -> None:
+    def pair(other: str) -> Simulation:
+        parts = [part("R1", "150", R), part("D1", "red", LED), part("D2", other, LED)]
+        return run(circuit(parts, P5V="R1.1", A="R1.2 D1.1 D2.1", GND="D1.2 D2.2"))
+
+    assert said(pair("blue")) == [("led-outshone", "D2", "D1")]
+    assert not pair("red").findings
+
+
+def test_a_buzzer_from_the_library_sounds_and_says_when_it_cannot() -> None:
+    def buzzer(catalog_id: str, plus: str = "1") -> Simulation:
+        minus = "2" if plus == "1" else "1"
+        return run(circuit([stock("BZ1", catalog_id)], P5V=f"BZ1.{plus}", GND=f"BZ1.{minus}"))
+
+    active = buzzer("buzzer-active-12mm")
+    assert not active.findings
+    assert active.reading("BZ1").state == "sounding"  # type: ignore[union-attr]
+    assert codes(buzzer("buzzer-active-12mm", plus="2")) == {"supply-reversed"}
+    assert codes(buzzer("buzzer-passive-12mm")) == {"buzzer-steady"}
+    assert codes(buzzer("piezo-disc-7bb")) == {"buzzer-steady"}
+
+
+def test_a_passive_buzzer_on_a_tone_is_not_called_silent() -> None:
+    parts = [stock("U1", "ne555"), part("R1", "1k", R), part("R2", "10k", R),
+             part("C1", "68nF", DISC), part("R3", "100", R), stock("BZ1", "buzzer-passive-12mm")]
+    simulation = run(circuit(
+        parts, P5V="U1.8 U1.4 R1.1", GND="U1.1 C1.2 BZ1.2", D="R1.2 U1.7 R2.1",
+        T="R2.2 U1.6 U1.2 C1.1", O="U1.3 R3.1", B="R3.2 BZ1.1"), 0.3)
+    assert not simulation.findings
+
+
+def test_a_module_on_two_rails_alone_is_still_held_to_its_supply() -> None:
+    vcc, ground = pin_called("nrf24l01", "VCC"), pin_called("nrf24l01", "GND")
+    simulation = run(circuit([stock("U1", "nrf24l01")], P5V=f"U1.{vcc}", GND=f"U1.{ground}"))
+    assert codes(simulation) == {"over-voltage"}
+
+
+def test_what_a_supply_gives_is_right_from_the_first_moment() -> None:
+    """An average that starts from nothing had a battery's current climbing for seconds beside
+    voltages that had stood still since the start."""
+    parts = [stock("BT1", "battery-9v-clip"), part("R1", "470", R), part("D1", "red", LED)]
+    simulation = run(circuit(parts, V="BT1.1 R1.1", A="R1.2 D1.1", GND="BT1.2 D1.2"), 0.05, window=5.0)
+    steady = simulation.reading("R1").amps  # type: ignore[union-attr]
+    assert steady is not None and steady > 0.014
+    assert simulation.supply_amps(simulation.supplies[0].id) == pytest.approx(steady, rel=0.02)
+    assert simulation.watts("R1") == pytest.approx(steady * steady * 470, rel=0.02)
+
+
+def test_a_push_button_nobody_named_is_joined_along_its_sides() -> None:
+    parts = [part("SW1", "", "sw-tactile"), part("R1", "330", R), part("D1", "red", LED)]
+    simulation = Simulation(circuit(
+        parts, P5V="SW1.1", S="SW1.3 R1.1", A="R1.2 D1.1", GND="D1.2"), LOOKUP, window=1.0)
+    lit = []
+    for pressed in (0.0, 1.0):
+        simulation.set_control("SW1", pressed)
+        simulation.advance(simulation.time + 0.2)
+        lit.append(simulation.reading("D1").state)  # type: ignore[union-attr]
+    assert lit == ["dark", "lit"] and not simulation.skipped

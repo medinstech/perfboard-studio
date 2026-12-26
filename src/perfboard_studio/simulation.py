@@ -68,6 +68,8 @@ from .simchip import (
 )
 from .simparts import (
     LED_FULL_AMPS,
+    LED_LIT_AMPS,
+    LED_LIT_SHORT,
     Alarm,
     Control,
     PartModel,
@@ -75,6 +77,7 @@ from .simparts import (
     Reading,
     Unmodelled,
     is_supply_name,
+    led_volts,
     model_for,
     names_a_load,
     onboard_regulator,
@@ -119,6 +122,9 @@ MESSAGES: dict[str, str] = {
     "led-over-current": "{ref} carries {amps:.0f} mA; an LED is made for {limit:.0f} mA at most",
     "led-backwards": "{ref} has {volts:.1f} V across it backwards and has not lit: check which way round it is",
     "led-reversed": "{ref} has {volts:.1f} V across it backwards; an LED takes about 5 V",
+    "led-starved": "{ref} stays dark: it needs about {limit:.1f} V and gets {volts:.1f} V",
+    "led-row-starved": "{pin} stay dark: one after the other they need about {limit:.1f} V and get {volts:.1f} V",
+    "led-outshone": "{ref} stays dark: {pin} beside it lights at {volts:.1f} V and it needs about {limit:.1f} V. Give each its own resistor",
     "led-open": "{ref} cannot light: its pin {pin} is joined to nothing",
     "part-bypassed": "{ref} does nothing: its pins are all joined to each other",
     "button-one-side": "{ref} is always closed: its pins {pin} are one side of it inside. Use two in opposite corners",
@@ -133,10 +139,16 @@ MESSAGES: dict[str, str] = {
     "regulator-limit": "{ref} is at its current limit, {limit:.0f} mA",
     "over-voltage": "{ref} is supplied with {volts:.1f} V; it takes {limit:.1f} V at most",
     "supply-reversed": "{ref} is supplied backwards, {volts:.1f} V the wrong way round",
+    "coil-undervoltage": "{ref}'s coil has {volts:.1f} V on it and does not pull in; it needs about {limit:.1f} V",
+    "buzzer-steady": "{ref} is silent: a passive buzzer needs a tone, and it has a steady {volts:.1f} V on it",
+    "power-pin-open": "{ref} cannot work: its pin {pin} is joined to nothing",
+    "battery-open": "{ref} gives nothing: its lead {pin} is joined to nothing",
     "coil-overvoltage": "{ref}'s coil has {volts:.1f} V on it; it is made for {limit:.1f} V at most",
     "supply-overload": "The supply {ref} gives {amps:.0f} mA: look for a short circuit",
     "pin-overload": "{ref} pin {pin} would have to give {amps:.0f} mA; most pins give {limit:.0f} mA",
     "floating-input": "{ref} pin {pin} is an input connected to nothing: a real one drifts",
+    "input-needs-pull-down": "{ref} pin {pin} is held by nothing while the button is open, and a real one drifts: join it to ground through about 10k",
+    "input-needs-pull-up": "{ref} pin {pin} is held by nothing while the button is open, and a real one drifts: join it to the supply through about 10k",
     "pin-overvoltage": "{ref} pin {pin} has {volts:.1f} V on it; it takes {limit:.1f} V at most",
     # What a program asked of its chip that the simulated one has not got.
     "chip-i2c": "{ref}'s program uses I2C: the bus works, but nothing on it answers",
@@ -347,7 +359,14 @@ def _is_rail(name: str) -> bool:
 
 
 def _names(part: _Part, footprint: Footprint) -> dict[str, str]:
-    return {pin.number: (pin_name_of(part, pin) or "").strip().upper() for pin in footprint.pins}
+    names = {pin.number: (pin_name_of(part, pin) or "").strip().upper() for pin in footprint.pins}
+    if footprint.body.archetype == "tactile-switch" and len(names) == 4 and not any(names.values()):
+        # A push button nobody named is joined along its columns, as the sheet draws it.
+        columns = [pin.d_col for pin in footprint.pins]
+        if columns.count(min(columns)) == columns.count(max(columns)) == 2:
+            for pin in footprint.pins:
+                names[pin.number] = "A" if pin.d_col == min(columns) else "B"
+    return names
 
 
 def _bond(
@@ -380,6 +399,11 @@ _TURNED_ON = frozenset({
     "driver", "optocoupler",
 })
 
+
+#: What may only be waiting: a program to start, or a voltage to come up.
+_SLOW_TO_TELL = frozenset({
+    "led-backwards", "led-starved", "led-row-starved", "led-outshone", "coil-undervoltage",
+})
 
 #: The kinds of part a supply is brought through on its way to what it feeds.
 _PASSES_SUPPLY = frozenset({"switch", "diode", "fuse", "regulator", "transistor", "mosfet"})
@@ -515,6 +539,9 @@ class Simulation:
                 key = (part.ref, pin.number)
                 members.setdefault(joins.find(key), []).append(key)
         self._members = members
+        self._led_rows: list[tuple[tuple[str, ...], int, int, float, Element]] = []
+        self._led_pairs: list[tuple[str, str, float, Element, Element]] = []
+        self._have_lit: set[str] = set()
         ground = self._find_ground(parts)
         numbers: dict[_PinKey, int] = {}
         if ground is not None:
@@ -522,6 +549,7 @@ class Simulation:
         for root in members:
             numbers.setdefault(root, len(numbers) + (0 if ground is not None else 1))
         self._node_of = {pin: numbers[root] for root, pins in members.items() for pin in pins}
+        self._pins_at = {numbers[root]: pins for root, pins in members.items()}
         self._pin_names = {
             (part.ref, number): name.upper()
             for part, _, names in parts for number, name in names.items()
@@ -536,6 +564,7 @@ class Simulation:
 
         connectors: list[tuple[_Part, Footprint, dict[str, str]]] = []
         uncertain: set[int] = set()
+        loose_leds: list[tuple[str, list[tuple[str, int]]]] = []
         self._find_chips(parts)
         seated = {seat.ref for seat in self._seats}
         can = {entry.ref for entry in self.programmable}
@@ -551,14 +580,11 @@ class Simulation:
                 self._elements += made.elements
                 self.controls += made.controls
                 self.notes += ((part.ref, code) for code in made.notes)
-                for number, node in made.inputs:
-                    if node in lone:
-                        self._raise("floating-input", part.ref, pin=number)
                 # One leg in the circuit and one in the air. Both in the air is a part not
                 # drawn in yet, and a display with a segment left out has more than two.
                 loose = [number for number, node in nodes.items() if node in lone]
-                if made.kind == "led" and len(nodes) == 2 and len(loose) == 1:
-                    self._raise("led-open", part.ref, pin=loose[0])
+                if made.kind == "led" and len(nodes) == 2 and len(loose) in (1, 2):
+                    loose_leds.append((part.ref, [(number, nodes[number]) for number in loose]))
                 # A resistor of 0 ohms is a jumper, and joins what is joined already.
                 jumper = made.kind == "resistor" and quantity(part.value, "ohms") == 0
                 if len(nodes) > 1 and len(set(nodes.values())) == 1 and not jumper:
@@ -570,7 +596,7 @@ class Simulation:
             else:
                 self.skipped.append(Skipped(part.ref, part.value, made.reason))
                 if part.ref not in can:
-                    self._watch_supply(part, names, nodes, lone)
+                    self._watch_supply(part, names, nodes)
                 # A crystal between two clock pins changes nothing anybody would read there.
                 for number, node in nodes.items():
                     if made.reason != "crystal" and not _is_rail(names[number]):
@@ -590,6 +616,14 @@ class Simulation:
             self._raise("no-supply")
         elif not self._grounded:
             self._raise("no-ground")
+        # A pin alone on a rail is on the rail: a +5V drawn at one resistor is the supply.
+        self._find_open_inputs(known)
+        self._find_open_supplies(connectors, known)
+        self._find_led_rows(known)
+        for ref, ends in loose_leds:
+            open_ends = [number for number, node in ends if node not in known]
+            if len(open_ends) == 1:
+                self._raise("led-open", ref, pin=open_ends[0])
         plugged = {self._node_of[(part.ref, n)] for part, _, names in connectors for n in names}
         for ref, model in self.models.items():
             if model.kind == "regulator" and self._fed_backwards(model, plugged | uncertain):
@@ -598,8 +632,117 @@ class Simulation:
         self._offer_drives(connectors, parts)
         self._name_nodes(uncertain)
 
+    def _find_open_inputs(self, known: set[int]) -> None:
+        """Every input that nothing holds, and every one held only while a button is pressed:
+        a button wants a resistor to the other rail, and a board without one drifts."""
+        inputs = {(ref, number) for ref, m in self.models.items() for number, _ in m.inputs}
+        for ref, model in self.models.items():
+            for number, start in model.inputs:
+                seen, look, switched = {start}, [start], []
+                while look and not seen & known:
+                    for key in self._pins_at[look.pop()]:
+                        if key in inputs:
+                            continue
+                        other = self.models.get(key[0])
+                        ends = other.elements[0].nodes if other is not None else ()
+                        if other is not None and other.kind == "resistor":
+                            fresh = set(ends) - seen
+                            seen |= fresh
+                            look += fresh
+                        elif other is not None and other.kind == "switch" and (
+                            [c.kind for c in other.controls] in (["button"], ["contact"])
+                        ):
+                            switched += [node for node in ends if node not in seen]
+                        else:
+                            seen |= known
+                if seen & known:
+                    continue
+                if switched:
+                    minus = {0, *(supply.minus for supply in self.supplies)}
+                    way = "up" if any(node in minus for node in switched) else "down"
+                    self._raise(f"input-needs-pull-{way}", ref, pin=number)
+                else:
+                    self._raise("floating-input", ref, pin=number)
+
+    def _find_open_supplies(
+        self, connectors: Sequence[tuple[_Part, Footprint, dict[str, str]]], known: set[int]
+    ) -> None:
+        """A chip with a supply pin nobody joined, or a battery with one lead in the air. A part
+        with none of its pins joined is not drawn in yet."""
+        power = [(ref, model.power) for ref, model in self.models.items() if model.power]
+        power += [(s.ref, (s.supply, s.ground)) for s in self._seats if s.pins.kind == "chip"]
+        for ref, nodes in power:
+            own = {node for node, pins in self._pins_at.items() if any(p[0] == ref for p in pins)}
+            alone = {node for node in own if all(p[0] == ref for p in self._pins_at[node])} - known
+            if alone == own:
+                continue
+            for node in nodes:
+                if node in alone:
+                    number = self._leads[(ref, node)]
+                    name = self._pin_names.get((ref, number), "")
+                    self._raise("power-pin-open", ref, pin=f"{number} ({name})" if name else number)
+        for part, _, names in connectors:
+            if not _is_cell(part, names):
+                continue
+            ends = [(name or n, self._node_of[(part.ref, n)]) for n, name in names.items()]
+            alone_ends = [name for name, node in ends if len(self._pins_at[node]) == 1]
+            if len(alone_ends) == 1 and len(ends) == 2:
+                self._raise("battery-open", part.ref, pin=alone_ends[0])
+
+    def _find_led_rows(self, known: set[int]) -> None:
+        """The LEDs that share one current, end to end, and the pairs that share one voltage."""
+        leds: dict[str, tuple[int, int, float, Element]] = {}
+        for ref, model in self.models.items():
+            if model.kind == "led" and len(model.lamps) == 1:
+                _, colour, junction = model.lamps[0]
+                anode, cathode = junction.nodes
+                leds[ref] = (anode, cathode, led_volts(colour), junction)
+        after: dict[str, str] = {}
+        for ref, (_, cathode, _, _) in leds.items():
+            pins = self._pins_at.get(cathode, [])
+            others = [key[0] for key in pins if key[0] != ref]
+            if len(pins) == 2 and cathode not in known and others and others[0] in leds and (
+                leds[others[0]][0] == cathode
+            ):
+                after[ref] = others[0]
+        for ref in leds:
+            if ref in after.values():
+                continue
+            row = [ref]
+            while (follows := after.get(row[-1])) is not None and follows not in row:
+                row.append(follows)
+            self._led_rows.append((
+                tuple(row), leds[ref][0], leds[row[-1]][1], sum(leds[r][2] for r in row),
+                leds[ref][3],
+            ))
+        for ref, (anode, cathode, needs, dim) in leds.items():
+            for other, (a, c, takes, lit) in leds.items():
+                if (a, c) == (anode, cathode) and needs - takes > LED_LIT_SHORT:
+                    self._led_pairs.append((ref, other, needs, dim, lit))
+                    break
+
+    def _led_alarms(self, v: Sequence[float]) -> Iterator[tuple[str, str, dict[str, float], str]]:
+        """An LED with nearly all there is across it that has never lit, and one held dark by
+        the LED beside it. One behind a transistor that is off has next to nothing on it."""
+        for row, top, bottom, needs, junction in self._led_rows:
+            if row[0] in self._have_lit:
+                continue
+            across = v[top] - v[bottom]
+            if junction.currents(v)[0] > LED_LIT_AMPS:
+                self._have_lit.add(row[0])
+            elif 1.0 < across < needs and across > 0.9 * (max(v) - min(v)):
+                numbers = {"volts": across, "limit": needs}
+                if len(row) == 1:
+                    yield "led-starved", row[0], numbers, ""
+                else:
+                    yield "led-row-starved", row[0], numbers, ", ".join(row)
+        for ref, other, needs, junction, brighter in self._led_pairs:
+            if junction.currents(v)[0] < LED_LIT_AMPS < brighter.currents(v)[0] / 5:
+                across = v[brighter.nodes[0]] - v[brighter.nodes[1]]
+                yield "led-outshone", ref, {"volts": across, "limit": needs}, other
+
     def _watch_supply(
-        self, part: _Part, names: dict[str, str], nodes: dict[str, int], lone: frozenset[int]
+        self, part: _Part, names: dict[str, str], nodes: dict[str, int]
     ) -> None:
         """Keep an eye on what a part with no model is fed with: that is known all the same."""
         ground = next((nodes[n] for n, name in names.items() if name in ("GND", "VSS")), None)
@@ -607,7 +750,6 @@ class Simulation:
         limits = [
             (nodes[number], most)
             for number, most in supply_limits(known.id if known else "", names)
-            if nodes[number] not in lone
         ]
         if ground is not None and limits:
             self._idle_parts.append((part.ref, ground, limits))
@@ -839,7 +981,8 @@ class Simulation:
         self, parts: Iterable[tuple[_Part, Footprint, dict[str, str]]]
     ) -> _PinKey | None:
         """The node everything is measured from: the ground net with the most pins on it, or
-        the node the most pins called GND are on, or a battery's minus."""
+        the node the most pins called GND are on, or a battery's minus. Failing all of those, a
+        ground net with one pin on it, which is how an LED's first circuit is drawn."""
         best: tuple[int, _PinKey] | None = None
         named: dict[_PinKey, int] = {}
         minus: _PinKey | None = None
@@ -851,18 +994,23 @@ class Simulation:
                 if name in _MINUS and part.symbol in ("battery", "jack") and minus is None:
                     minus = (part.ref, number)
         minus_root = None
+        single = None
         for root, pins in self._members.items():
             score = 0
             for pin in pins:
                 net = self._net_of.get(pin)
                 if net is not None and net.net_class == "ground":
                     score += 100
+                    if len(net.nodes) == 1 and single is None:
+                        single = root
                 score += 10 if pin in named else 0
                 if pin == minus:
                     minus_root = root
             if score >= 10 and len(pins) > 1 and (best is None or score > best[0]):
                 best = (score, root)
-        return best[1] if best is not None else minus_root
+        if best is not None:
+            return best[1]
+        return minus_root if minus_root is not None else single
 
     # -- power -------------------------------------------------------------
 
@@ -1080,6 +1228,8 @@ class Simulation:
             self._solver.holds.append(self._hold)
         self._watts = {ref: 0.0 for ref in self.models}
         self._supply_amps = {supply.id: 0.0 for supply in self.supplies}
+        #: How much of an average's whole weight has gone by: it starts from nothing.
+        self._weight = 0.0
         self._drive_amps: dict[str, float] = {}
         self._lit: dict[tuple[str, str], float] = {}
         #: (time, every node's voltage), oldest first.
@@ -1165,6 +1315,7 @@ class Simulation:
         """Keep each part's heat averaged over a tenth of the window, and look at its limits:
         an LED flashed at 60 mA for a microsecond at power-on is not an LED being burnt."""
         share = 1.0 - math.exp(-h / (self.window / 10))
+        self._weight += (1.0 - self._weight) * share
         for ref, model in self.models.items():
             watts = 0.0
             for element in model.elements:
@@ -1190,6 +1341,9 @@ class Simulation:
         for ref, (code, numbers) in self._idle_alarms(v):
             if self._lasts(code, ref, h):
                 self._raise(code, ref, numbers)
+        for code, ref, numbers, others in self._led_alarms(v):
+            if self._lasts(code, ref, h):
+                self._raise(code, ref, numbers, others)
         for supply in self.supplies:
             now = -self._supply_sources[supply.id].currents(v)[0]
             now = now if supply.volts >= 0 else -now
@@ -1343,7 +1497,10 @@ class Simulation:
         last, total = held.get(key, (-1.0, 0.0))
         total = total + h if last >= self.time - h * 1.001 else h
         held[key] = (self.time, total)
-        return total > self.window / (10 if code == "led-backwards" else 100)
+        if code == "buzzer-steady":
+            # Slower than this is under 20 Hz, where nobody hears a tone.
+            return total > 0.05
+        return total > self.window / (10 if code in _SLOW_TO_TELL else 100)
 
     def _raise(
         self, code: str, ref: str = "", numbers: dict[str, float] | None = None, pin: str = ""
@@ -1435,14 +1592,15 @@ class Simulation:
         return None if model is None else model.read(self._solver.v)
 
     def watts(self, ref: str) -> float:
-        """The heat a part makes, averaged over a tenth of the window."""
-        return self._watts.get(ref, 0.0)
+        """The heat a part makes, averaged over a tenth of the window, or over the run where
+        that is shorter: a steady part says its own figure from the first moment."""
+        return self._watts.get(ref, 0.0) / (self._weight or 1.0)
 
     def supply_amps(self, supply_id: str) -> float:
-        """What a supply is giving, averaged over a tenth of the window."""
+        """What a supply is giving, averaged as :meth:`watts` is."""
         if not any(supply.id == supply_id and supply.on for supply in self.supplies):
             return 0.0
-        return self._supply_amps.get(supply_id, 0.0)
+        return self._supply_amps.get(supply_id, 0.0) / (self._weight or 1.0)
 
     def lamps(self) -> list[Lamp]:
         return [

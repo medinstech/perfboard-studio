@@ -5520,6 +5520,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         """
         self._in_front.difference_update(self.tabifiedDockWidgets(dock))
         self._in_front.add(dock)
+        if hasattr(self, "label_place_hint") and self.scene.armed_footprint_id:
+            # The same part in hand goes on the sheet or in a hole, by which one is in front.
+            self._on_placement_armed(self.scene.armed_footprint_id)
         if hasattr(self, "toasts"):
             # Once the panel has its place, which it has not yet.
             QTimer.singleShot(0, self._settle_toasts)
@@ -7708,9 +7711,19 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if in_hand is not None:
             ref = in_hand.ref
             described = f"{in_hand.value} {name}" if in_hand.value else name
-        self.label_place_hint.setText(
-            f"{t('Click a hole to place')} <b>{ref}</b> ({described}). {t('Esc cancels.')}"
-        )
+        # With the sheet in front there is no hole to click, and what comes next is a wire.
+        if not self._is_in_front(getattr(self, "dock_schematic", None)):
+            said = f"{t('Click a hole to place')} <b>{ref}</b> ({described}). {t('Esc cancels.')}"
+        elif in_hand is not None:
+            said = t(
+                "<b>{ref}</b> is on the sheet. Press C to join its pins. To place it on the "
+                "board, open Board and click a hole."
+            ).format(ref=ref)
+        else:
+            said = t("Press Enter to put <b>{ref}</b> ({part}) on the sheet, or drag it there.").format(
+                ref=ref, part=described
+            )
+        self.label_place_hint.setText(said)
         self.label_place_hint.setProperty("armed", True)
         theme.restyle(self.label_place_hint)
         self.view.viewport().setCursor(Qt.CursorShape.CrossCursor)
