@@ -227,8 +227,8 @@ def volts_in(text: str) -> float | None:
     return -number if sign == "-" else number
 
 
-_BARE_VOLTS = re.compile(r"(?:DC\s*)?(\d+(?:[.,]\d+)?)(?:\s*VOLTS?)?", re.IGNORECASE)
-_ROUND_CELLS = re.compile(r"(?<![\dA-Z])(\d+)\s*[X×*]?\s*AA?A(?![A-Z])", re.IGNORECASE)
+_BARE_VOLTS = re.compile(r"(?:DC\s*)?(\d+(?:[.,]\d+)?)(?:\s*VOLTS?|(?<=[.,]\d)\s*AAA?)?", re.IGNORECASE)
+_ROUND_CELLS = re.compile(r"(?<![\dA-Z.,])(\d+)\s*[X×*]?\s*AA?A(?![A-Z])", re.IGNORECASE)
 _LITHIUM = re.compile(r"LI-?PO|LI-?ION|(?<!\d)(?:18650|14500|21700)(?!\d)", re.IGNORECASE)
 _IN_SERIES = re.compile(r"(?<![\dA-Z])(\d)\s*S(?![A-Z])", re.IGNORECASE)
 
