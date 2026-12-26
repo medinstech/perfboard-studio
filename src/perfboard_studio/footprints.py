@@ -48,6 +48,7 @@ Conventions used throughout this file (carried over from the TS source):
 
 from __future__ import annotations
 
+import functools
 import math
 import re
 from collections.abc import Callable
@@ -2959,6 +2960,7 @@ _GENERATED: tuple[tuple[re.Pattern[str], Callable[[re.Match[str]], Footprint]], 
 )
 
 
+@functools.lru_cache(maxsize=1024)
 def generated_footprint(id: str) -> Footprint | None:
     """Build the footprint an id describes, or ``None`` if it describes nothing.
 

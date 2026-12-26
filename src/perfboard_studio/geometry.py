@@ -15,6 +15,7 @@ physical board comes back wrong.
 
 from __future__ import annotations
 
+import functools
 import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
@@ -1389,6 +1390,19 @@ def consumed_holes(doc: PerfDocument) -> frozenset[str]:
     return frozenset(consumed)
 
 
+def _surviving_outside_fingers(
+    board: Board, connector: EdgeConnector, mounts: tuple[MountingHole, ...]
+) -> list[HoleCoord]:
+    return [
+        hole
+        for hole in edge_connector_holes(connector, board)
+        if not any(
+            _bore_touches_rect(mount, edge_finger_rect(connector, hole, board), board)
+            for mount in mounts
+        )
+    ]
+
+
 def surviving_finger_holes(doc: PerfDocument, connector: EdgeConnector) -> list[HoleCoord]:
     """The fingers of one connector that still have copper on them.
 
@@ -1403,14 +1417,7 @@ def surviving_finger_holes(doc: PerfDocument, connector: EdgeConnector) -> list[
     if connector.outside:
         # Not on a grid hole, so asked of the bores' geometry: a finger the corner screw's
         # bore cuts into is a finger the board does not have.
-        return [
-            hole
-            for hole in edge_connector_holes(connector, doc.board)
-            if not any(
-                _bore_touches_rect(mount, edge_finger_rect(connector, hole, doc.board), doc.board)
-                for mount in doc.mounting_holes
-            )
-        ]
+        return _surviving_outside_fingers(doc.board, connector, doc.mounting_holes)
     gone = consumed_holes(doc)
     return [
         hole
@@ -1845,14 +1852,26 @@ def finger_cells(doc: PerfDocument) -> dict[str, FingerCell]:
     pad, on the 9 x 15 cm 4 mm short of the copper. Anything that DRAWS solder on a finger
     draws it at :func:`finger_cell_mm`. A board of joined holes -- stripboard, a breadboard
     of either kind -- has no cells: its pattern decides what is joined, not solder."""
-    board = doc.board
+    if not doc.edge_connectors:
+        return {}
+    return dict(_finger_cells(doc.board, doc.edge_connectors, doc.mounting_holes))
+
+
+@functools.lru_cache(maxsize=64)
+def _finger_cells(
+    board: Board,
+    connectors: tuple[EdgeConnector, ...],
+    mounts: tuple[MountingHole, ...],
+) -> dict[str, FingerCell]:
+    """:func:`finger_cells`, remembered: auto-wire asks for them once per connection it lays,
+    of a board that does not change while it does. The dict is shared; the caller copies it."""
     if board.type == "stripboard" or has_breadboard_pattern(board):
         return {}
     cells: dict[str, FingerCell] = {}
-    for connector in doc.edge_connectors:
+    for connector in connectors:
         if not connector.outside:
             continue
-        for beside in surviving_finger_holes(doc, connector):
+        for beside in _surviving_outside_fingers(board, connector, mounts):
             rect = edge_finger_rect(connector, beside, board)
             if rect.width <= 0 or rect.height <= 0:
                 continue
