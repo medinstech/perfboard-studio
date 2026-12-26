@@ -1471,7 +1471,7 @@ def test_a_half_bridges_motor_current_does_not_make_its_mosfets_look_backwards(w
 
 @pytest.mark.parametrize(("value", "volts", "assumed"), [
     ("5", 5.0, False), ("3,7", 3.7, False), ("DC 12", 12.0, False), ("9 volt", 9.0, False),
-    ("3xAA", 4.5, False), ("4 x AAA", 6.0, False), ("CR2032", 3.0, False),
+    ("3xAA", 4.5, False), ("4 x AAA", 6.0, False), ("1.5 AA", 1.5, False), ("CR2032", 3.0, False),
     ("18650", 3.7, False), ("2S LiPo", 7.4, False), ("3.7V 18650", 3.7, False),
     ("6F22", 9.0, True), ("200", 9.0, True), ("Battery", 9.0, True), ("AA holder", 4.5, True),
 ])
