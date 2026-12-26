@@ -91,6 +91,11 @@ closed without a bump.
 
 ### Fixed
 
+- **An imported KiCad part with no matching package is guessed closer to what it is.** A valve,
+  a transformer, a motor, a lamp, and a switch with 3 or with 5 or more pins (not a DIP switch)
+  come in on flying leads; a valve or transformer was guessed as a DIP and a motor as a
+  resistor. A fuse, a buzzer, a two-lead varistor and a crystal called X1 come in as those
+  parts. The import review still marks each as a guess.
 - **An imported KiCad part whose pins are letters can be wired**, such as an audio jack's R, S
   and T, a USB-C socket's A5 or a mounting pin MP. The pin did not exist on the guessed part,
   and the circuit check reported it with nothing to be done. It gets a number here, with its
