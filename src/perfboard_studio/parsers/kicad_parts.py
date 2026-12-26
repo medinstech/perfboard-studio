@@ -546,8 +546,11 @@ _GUESS_BY_PREFIX = {
     "C": "c-disc-p2",
     "Q": "to92",
     "Y": "xtal-hc49",
+    "X": "xtal-hc49",
     "RV": "pot-3",
+    "POT": "pot-3",
     "SW": "sw-tactile-6x6",
+    "S": "sw-tactile-6x6",
     "K": "relay-spdt",
     "TB": "screw-terminal-2",
     "TP": "hdr-1x1",
@@ -555,8 +558,16 @@ _GUESS_BY_PREFIX = {
     "V": "wire-2",
     "I": "wire-2",
     "BT": "wire-2",
-    "LS": "wire-2",
 }
+#: KiCad's letters for what stands in the case or on the bench and is wired to the board: a
+#: motor, a loudspeaker, a microphone, a lamp, a solar cell, an aerial, and a transformer. As
+#: a resistor or a DIP, which is what their pin counts alone made them, they had a place on
+#: the board and the wrong one.
+_OFF_BOARD_PREFIXES = frozenset({"M", "LS", "MK", "LA", "SC", "AE", "T", "TR"})
+#: A valve, by its socket or its number. No socket for one fits the 0.1 inch grid.
+_VALVE = re.compile(
+    r"(?<![A-Z0-9])(?:EC[CFL]\d{2}|E[FLZ]\d{2}|KT\d{2}|12A[TUXY]7|6SN7|6[VL]6)", re.IGNORECASE
+)
 
 
 #: From here up a capacitor on a perfboard is an electrolytic, whatever its symbol.
@@ -583,6 +594,22 @@ _TERMINAL_BLOCK = re.compile(r"^(?:TerminalBlock|Altech_AK|PhoenixContact)", re.
 _ONE_ROW = re.compile(r"^R_Array_SIP", re.IGNORECASE)
 
 
+def _guessed_off_board(component: ImportedComponent, pin_count: int) -> str | None:
+    """Flying leads for a part no perfboard holds: a valve, and a switch with a lever or a
+    knob, which is on the panel. A row of DIP switches is a DIP."""
+    name = (component.footprint or "").rsplit(":", 1)[-1]
+    said = f"{component.lib_part or ''} {component.value}"
+    if pin_count > 2 and (name.startswith("Valve_") or _VALVE.search(said)):
+        return f"wire-{pin_count}"
+    if (
+        re.fullmatch(r"SW?\d+", component.ref)
+        and (pin_count == 3 or pin_count > 4)
+        and "DIP" not in f"{said} {name}".upper()
+    ):
+        return f"wire-{pin_count}"
+    return None
+
+
 def _guessed_by_shape(kicad_footprint: str | None, pin_count: int) -> str | None:
     """A guess from what the KiCad footprint IS, where its size matches nothing: a 5.00 mm
     terminal block is still a terminal block, and a nine-pin resistor array is no DIP."""
@@ -596,6 +623,9 @@ def _guessed_by_shape(kicad_footprint: str | None, pin_count: int) -> str | None
 
 #: An axial inductor's body, for one nobody gave a package.
 _INDUCTOR_BODY = "axial-4h-7.11x2.79"
+#: The 12 mm buzzer and a 7 mm varistor disc, likewise.
+_BUZZER_BODY = "box-2x1-p3-r1-12x12x9.5"
+_VARISTOR_BODY = "box-2x1-p2-r1-7x4x9"
 _BARREL_JACK = re.compile(r"^(?:Barrel_Jack|Jack-DC)", re.IGNORECASE)
 _PLAIN_VOLTS = re.compile(r"^(?P<sign>[-+]?)(?P<volts>\d+(?:[.,]\d+)?)\s*(?:V(?:DC)?)?$", re.IGNORECASE)
 
@@ -620,7 +650,7 @@ def _guessed_transistor(component: ImportedComponent) -> str | None:
     """A transistor by its legs' names, whatever it is called: a European T5 was a DIP-8."""
     legs = [name for _pin, name in component.pin_functions]
     named = len(legs) == 3 and set(legs) in (frozenset("CBE"), frozenset("GDS"))
-    return "to92" if named and re.fullmatch(r"[QT]\d+", component.ref) else None
+    return "to92" if named and re.fullmatch(r"[QTM]\d+", component.ref) else None
 
 
 def _guessed_two_lead(component: ImportedComponent) -> PartSuggestion | None:
@@ -630,6 +660,16 @@ def _guessed_two_lead(component: ImportedComponent) -> PartSuggestion | None:
     ref, value = component.ref, component.value
     if re.fullmatch(r"L\d+", ref):
         return PartSuggestion(ref, _INDUCTOR_BODY, value, "guess", symbol="inductor")
+    if re.fullmatch(r"F\d+", ref):
+        return PartSuggestion(ref, _INDUCTOR_BODY, value, "guess", symbol="fuse")
+    if re.fullmatch(r"BZ\d+", ref):
+        # KiCad's pin 1 is the plus.
+        return PartSuggestion(
+            ref, _BUZZER_BODY, value, "guess", pin_names=(("1", "+"), ("2", "-")), symbol="buzzer"
+        )
+    if re.fullmatch(r"RV\d+", ref):
+        # A varistor: KiCad gives it the potentiometer's letters, and it has two leads.
+        return PartSuggestion(ref, _VARISTOR_BODY, value, "guess")
     lib_part = component.lib_part or ""
     is_dc = re.match(r"VDC", lib_part) is not None
     volts = _PLAIN_VOLTS.match(value.strip()) or (_DC_PARAMETER.search(value) if is_dc else None)
@@ -709,6 +749,10 @@ def guess_footprint_id(ref: str, pin_count: int) -> str:
     if letters == "K":
         # Five pins, and not an IC: the pin count alone made every relay a DIP-8.
         return _GUESS_BY_PREFIX["K"]
+    if letters in ("T", "TR") and pin_count == 3:
+        return _GUESS_BY_PREFIX["Q"]  # A European transistor; a transformer has four at least.
+    if letters in _OFF_BOARD_PREFIXES:
+        return f"wire-{max(pin_count, 1)}"
     if letters in ("J", "JP", "P", "CN"):
         # Past a stick's worth a connector has two rows.
         return f"hdr-1x{max(pin_count, 1)}" if pin_count <= 16 else f"hdr-2x{(pin_count + 1) // 2}"
@@ -801,7 +845,7 @@ def pin_renumbering(
 
 
 #: A guess whose pins mean nothing by themselves. A guessed TO-92's do.
-_STAND_IN = re.compile(r"^(?:hdr|dip)-")
+_STAND_IN = re.compile(r"^(?:hdr|dip|wire)-")
 
 
 def _numbered(
@@ -936,6 +980,7 @@ def _suggest(
     if pins_used <= 2:
         guessed = _guessed_electrolytic(component) or _guessed_led(component)
     guessed = guessed or _guessed_transistor(component)
+    guessed = guessed or _guessed_off_board(component, pins_used)
     guessed = guessed or _guessed_by_shape(component.footprint, pins_used)
     guessed = guessed or guess_footprint_id(component.ref, pins_used)
     built = lookup(guessed)

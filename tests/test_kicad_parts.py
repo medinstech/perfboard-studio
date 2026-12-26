@@ -1079,3 +1079,42 @@ def test_a_chip_of_more_pins_than_any_dip_has_a_pin_for_each() -> None:
     footprint = LOOKUP(plan.suggestions["U1"].footprint_id)
     assert footprint is not None
     assert set(pins.split()) <= {pin.number for pin in footprint.pins}
+
+
+@pytest.mark.parametrize(
+    ("ref", "lib_part", "value", "kicad", "pins", "footprint", "symbol"),
+    [
+        ("U1", "ECC83", "ECC83", "Valve:Valve_ECC-83-1", 9, "wire-9", None),  # was a DIP-14
+        ("U2", "x", "12AX7", "", 9, "wire-9", None),
+        ("T1", "Transformer_1P_1S", "x", "", 4, "wire-4", None),  # was a DIP-8
+        ("T5", "x", "GD241", "", 3, "to92", None),
+        ("M1", "Motor_DC", "x", "", 2, "wire-2", None),  # was a resistor, as the next four
+        ("LA1", "Lamp", "x", "", 2, "wire-2", None),
+        ("F1", "Fuse", "1A", "", 2, "axial-4h-7.11x2.79", "fuse"),
+        ("BZ1", "Buzzer", "x", "", 2, "box-2x1-p3-r1-12x12x9.5", "buzzer"),
+        ("X1", "Crystal", "8MHz", "", 2, "xtal-hc49", None),
+        ("RV1", "R_Potentiometer", "10k", "", 3, "pot-3", None),
+        ("RV2", "Varistor", "x", "", 2, "box-2x1-p2-r1-7x4x9", None),  # was a potentiometer
+        ("SW1", "SW_Push", "x", "", 2, "sw-tactile-6x6", None),
+        ("SW2", "SW_SPDT", "x", "", 3, "wire-3", None),
+        ("SW3", "SW_DPDT_x2", "x", "", 6, "wire-6", None),
+        ("SW4", "SW_DIP_x04", "x", "", 8, "dip-8", None),
+    ],
+)
+def test_a_guess_does_not_put_on_the_board_what_does_not_fit_there(
+    ref: str, lib_part: str, value: str, kicad: str, pins: int, footprint: str, symbol: str | None
+) -> None:
+    nets = "".join(
+        f'(net (code "{i}") (name "N{i}") (node (ref "{ref}") (pin "{i}")) (node (ref "TP{i}") (pin "1")))'
+        for i in range(1, pins + 1)
+    )
+    source = (
+        f'(export (version "E") (components (comp (ref "{ref}") (value "{value}")'
+        f' (footprint "{kicad}") (libsource (lib "x") (part "{lib_part}") (description ""))))'
+        f" (nets {nets}))"
+    )
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    guessed = plan_import(parse_kicad_netlist(source), document, LOOKUP).suggestions[ref]
+    assert (guessed.footprint_id, guessed.source, guessed.symbol) == (footprint, "guess", symbol)
+    built = LOOKUP(footprint)
+    assert built is not None and len(built.pins) >= pins
