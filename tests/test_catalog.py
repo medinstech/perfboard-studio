@@ -17,6 +17,7 @@ from perfboard_studio import persist
 from perfboard_studio.catalog import (
     CATALOG,
     CATEGORY_ORDER,
+    RANK_NAME_HOLDS,
     catalog_part,
     free_reference,
     package_search_rank,
@@ -1785,3 +1786,35 @@ def test_a_drafted_roles_row_waits_without_roles_and_keeps_its_pin_count() -> No
         assert part.pin_roles == (), part_id
         assert len(words.split()) == len(part.pin_names), part_id
         assert set(words.split()) <= set(_ROLE_WORDS), part_id
+
+
+def test_a_supply_is_found_with_its_voltage_beside_it() -> None:
+    """"5V power" and "12V adapter" found nothing at all: what a supply gives is not in the
+    name of the jack or the terminal it comes in by."""
+    assert [part.id for part in search_catalog("12v adapter")] == ["dc-jack-panel"]
+    for text in ("5v power", "5 V supply", "+5V power supply"):
+        found = [part.id for part in search_catalog(text)]
+        assert "power-terminal-2" in found and "dc-jack-panel" in found, text
+        assert "battery-9v-clip" not in found, text
+    assert search_catalog("9v battery")[0].placed_value == "9V"
+    # Only for a supply: a relay asked for by its coil is still found by it.
+    assert all("relay" in part.category for part in search_catalog("5v relay"))
+    assert search_catalog("5v nonsense") == []
+
+
+def test_a_terminal_or_a_header_is_found_by_how_many_pins_it_has() -> None:
+    """"screw terminal 2" put a power input first, whose value is DC IN: used as an output, it
+    was simulated as a second supply. "pin header 4" put two sensor boards first."""
+    power = next(part for part in search_catalog("terminal") if part.id == "power-terminal-2")
+    for text, name, archetype in (
+        ("screw terminal 2", "Screw terminal, 2-way", "screw-terminal"),
+        ("terminal 2", "Screw terminal, 2-way", "screw-terminal"),
+        ("pin header 4", "Pin header, 1x4", "pin-header"),
+    ):
+        rank = package_search_rank(text, archetype, names=(name,))
+        ahead = part_rank(power, text)
+        assert rank is not None and rank <= RANK_NAME_HOLDS, text
+        assert ahead is None or rank < ahead, text
+    assert package_search_rank("terminal 2", "screw-terminal", names=("Screw terminal, 20-way",)) != (
+        RANK_NAME_HOLDS
+    )

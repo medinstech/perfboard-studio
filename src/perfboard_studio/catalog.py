@@ -4651,8 +4651,18 @@ _CATEGORY_WORDS: dict[str, tuple[str, ...]] = {
     "passive": ("pasif",),
     "sound": ("ses", "hoparlör", "buzzer"),
     "led": ("led", "diyot"),
-    "power": ("güç", "besleme"),
+    "power": ("güç", "besleme", "güç kaynağı"),
 }
+
+#: "5V", "12 V": how much, beside a word for a supply. What a supply gives is not in the name
+#: of the jack or the terminal it comes in by, so "12V adapter" is a search for "adapter".
+_VOLTS = re.compile(r"(?<!\S)\+?\d+(?:[.,]\d+)?\s*v(?:olt)?(?!\S)", re.IGNORECASE)
+
+
+def _unspaced(text: str) -> str:
+    """The words of a name without what is written between them: "Screw terminal, 2-way" is
+    what somebody typing "screw terminal 2" means, and the comma is not theirs to know."""
+    return " ".join(re.findall(r"\w+", text))
 
 
 #: Of those, the ones that say one kind of a category and not all of it: a connector is found
@@ -4773,6 +4783,9 @@ def search_rank(
     typed = " ".join(words)
     if names and folded(names[0]).startswith(typed):
         return RANK_NAME_STARTS
+    bare = _unspaced(typed)
+    if names and bare and _unspaced(folded(names[0])).startswith(bare):
+        return RANK_NAME_STARTS
     if len(typed) >= _KIND_LETTERS and any(folded(kind).startswith(typed) for kind in kinds):
         return RANK_NAME_STARTS
     called = folded(" ".join(names))
@@ -4807,7 +4820,23 @@ def package_search_rank(
     # Every name, not the first: that is the window's own ("Diyot, DO-35"), and a diode asked
     # about in Turkish was called a resistor.
     kinds = package_words(archetype, " ".join(names))
-    rank = search_rank(text, names=(*names, *kinds), said=said, kinds=kinds, fold=fold)
+    # A row of pins is asked for by how many: "pin header 4" is the 1x4.
+    counted = tuple(
+        plain for name in names if (plain := re.sub(r"\b1\s*[x×]\s*(?=\d)", "", name)) != name
+    )
+    rank = search_rank(
+        text, names=(*names, *counted, *kinds), said=said, kinds=kinds, fold=fold
+    )
+    if rank is not None and rank > RANK_NAME_STARTS:
+        # The same rule as a catalog part's (``part_rank``), ahead of a part that has the
+        # words apart: "klemens 2" is the 2-way terminal before a power input on one.
+        phrase = _unspaced(_plain(fold(text)))
+        called = [_unspaced(_plain(fold(name))) for name in (*names, *counted)]
+        if phrase and any(name.startswith(phrase) for name in called[len(names) :]):
+            return RANK_NAME_STARTS
+        whole = re.compile(rf"(?<!\w){re.escape(phrase)}(?!\d)")
+        if phrase and typed_value(text) is None and any(whole.search(name) for name in called):
+            return RANK_NAME_HOLDS
     if rank is None or typed_value(text) is None:
         return rank
     return RANK_NAME_STARTS if package_fits_value(archetype, text) else max(rank, RANK_NAMED)
@@ -4849,6 +4878,13 @@ def part_rank(
         kinds=tuple(word for word in kind if word not in _NOT_THE_KIND),
         fold=fold,
     )
+    if rank is None and part.category == "power":
+        # What is left once the voltage is out of it, behind whatever has the voltage in its
+        # name: "9v battery" is the 9 V clip, and never the answer to "5v power".
+        asked = _VOLTS.sub(" ", text)
+        if asked.strip() and asked != text and not _VOLTS.search(part.placed_value):
+            left = part_rank(part, asked, names=names, said=said, fold=fold)
+            return None if left is None else RANK_SAID
     if (rank is None or rank > RANK_NAMED) and _takes_value(part.placed_value, text):
         return RANK_NAMED
     # A part whose own name holds what was typed, whole and in a row ("soil moisture" in
