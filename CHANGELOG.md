@@ -131,8 +131,9 @@ closed without a bump.
   closed window was cleaned up at that moment.
 - **What a KiCad import has to say is one line a thing, the most serious first.** One line a
   part filled the box, and hid what would be wired wrongly.
-- **The simulator gives a battery the voltage its value says.** "5", "3xAA", "18650" and "2S
-  LiPo" were all a 9 V battery.
+- **The simulator gives a battery the voltage its value says.** "5", "3xAA", "CR2032",
+  "18650", "2S LiPo" and "3,7" were all a 9 V battery. An "AA holder" with no count is taken as
+  4.5 V, and a bare number on a barrel jack is read as its size, not its voltage.
 - **An imported KiCad part is never guessed as a package with fewer pins than the netlist
   wires.** An amplifier called A1 with four pins was a resistor, which stopped the Circuit step.
 - **A transistor the catalog does not know is drawn as NPN, PNP, N-channel or P-channel** when
@@ -166,8 +167,13 @@ closed without a bump.
   nets; and parts excluded from the board came along. If you imported a `.kicad_sch`, import it
   again and compare the board with it. A `.net` import was not affected, except that a slash
   was shown as `{slash}`.
-- **Picking a part on the sheet that is not on the board yet lets go of the part selected on
-  the board.** *L* then locked that other part, behind the sheet.
+- **Picking a part on the sheet lets go of parts still selected on the board**, so a key such
+  as *Delete* or *L* no longer reaches a part you were not looking at.
+- **"Show", offered after a part moves to another board, goes away with its message.** After
+  *Undo* it stayed, and gave an error once that board was undone too.
+- **Right-click menus and one-off dialogs no longer stay in memory after they close.** Each
+  dialog used to hold its memory for as long as the window was open, about 0.8 to 3.6 MB an
+  opening in the five measured.
 - **A power terminal on a regulator's output is taken as where power goes out.** The simulator
   ran it as a second supply, so a 7805's rail read 9 V with no warning. A plain connector on a
   battery's rail is no second supply either.
