@@ -2135,7 +2135,7 @@ class PackagePicker(QDialog):
 
     def on_custom_part(self) -> None:
         dialog = CustomPartDialog(self)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
+        if _answer(dialog) != QDialog.DialogCode.Accepted:
             return
         footprint = dialog.chosen()
         if footprint is None:
@@ -3442,7 +3442,7 @@ def _export_schematic_options_default(
     parent: QWidget, default_title: str
 ) -> tuple[SheetPageSize, TitleBlock | None] | None:
     dialog = SchematicExportDialog(default_title, parent)
-    if dialog.exec() != QDialog.DialogCode.Accepted:
+    if _answer(dialog) != QDialog.DialogCode.Accepted:
         return None
     return dialog.page_size(), dialog.title_block()
 
@@ -3456,6 +3456,24 @@ __all__ = [
     "count_group",
     "populate_part_tree",
 ]
+
+
+def _answer(dialog: QDialog) -> int:
+    """``dialog.exec()``, for a dialog asked once. The window is its parent, so it would
+    otherwise live as long as the window does, every one ever opened. What was chosen in it
+    can still be read: it goes when the event loop has the turn again, not here."""
+    try:
+        return dialog.exec()
+    finally:
+        dialog.deleteLater()
+
+
+def _freed_when_closed(menu: QMenu) -> QMenu:
+    """``menu``, about to be shown, to be deleted once it closes. The window is its parent,
+    so every right-click otherwise left one behind, its actions' closures with it. Set where
+    a menu is shown and not where it is built: a menu that is only read is never closed."""
+    menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    return menu
 
 
 class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow):
@@ -7080,7 +7098,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         act_glossary = help_menu.addAction(t("&Glossary…"))
         act_glossary.setToolTip(t("The words this window and the build guide use, explained."))
         act_glossary.triggered.connect(
-            lambda _checked=False: self._hang_help().GlossaryDialog(self).exec()
+            lambda _checked=False: _answer(self._hang_help().GlossaryDialog(self))
         )
         act_tour = help_menu.addAction(t("Getting Started T&our"))
         act_tour.setToolTip(
@@ -7501,7 +7519,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         rect = self._sheet_selection_rect()
         if rect is None:
             return
-        menu = self.sheet_menu(rect.center())
+        menu = _freed_when_closed(self.sheet_menu(rect.center()))
         menu.popup(
             self.sheet_selection_bar.mapToGlobal(QPoint(0, self.sheet_selection_bar.height()))
         )
@@ -7533,7 +7551,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         rect = self._selection_rect()
         if rect is None:
             return
-        menu = self.board_menu(rect.center())
+        menu = _freed_when_closed(self.board_menu(rect.center()))
         menu.popup(self.selection_bar.mapToGlobal(QPoint(0, self.selection_bar.height())))
 
     def _build_library_dock(self) -> None:
@@ -7663,7 +7681,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         find it again in a list.
         """
         dialog = CustomPartDialog(self)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
+        if _answer(dialog) != QDialog.DialogCode.Accepted:
             return
         footprint = dialog.chosen()
         if footprint is None:
@@ -10516,7 +10534,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             verdicts=choice.verdicts,
             complete=choice.complete,
         )
-        answer = dialog.exec()
+        answer = _answer(dialog)
         if answer == BoardSizeDialog.OTHER_BOARD:
             return self.on_design_board(), None
         if answer != QDialog.DialogCode.Accepted:
@@ -11731,7 +11749,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
     # that gains a shortcut gains it in both places, because there is only one of it.
 
     def _on_board_context_menu(self, pos: QPoint) -> None:
-        self.board_menu(pos).exec(self.view.viewport().mapToGlobal(pos))
+        _freed_when_closed(self.board_menu(pos)).exec(self.view.viewport().mapToGlobal(pos))
 
     def board_menu(self, pos: QPoint) -> QMenu:
         """The menu for a right-click on the board, built around what is under it.
@@ -11887,7 +11905,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             face=self.scene.solder_draw_face,
             parent=self,
         )
-        if dialog.exec() != QDialog.DialogCode.Accepted:
+        if _answer(dialog) != QDialog.DialogCode.Accepted:
             return None
         try:
             payload = dialog.payload()
@@ -11915,7 +11933,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         )
 
     def _on_sheet_context_menu(self, pos: QPoint) -> None:
-        self.sheet_menu(pos).exec(self.schematic_view.viewport().mapToGlobal(pos))
+        menu = _freed_when_closed(self.sheet_menu(pos))
+        menu.exec(self.schematic_view.viewport().mapToGlobal(pos))
 
     def sheet_menu(self, pos: QPoint) -> QMenu:
         """The menu for a right-click on the sheet, built around what is under it.
@@ -12405,7 +12424,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         delete.triggered.connect(lambda _checked=False, i=net_id: self._delete_net(i))
 
     def _on_nets_context_menu(self, pos: QPoint) -> None:
-        self.nets_menu().exec(self.nets_tree.viewport().mapToGlobal(pos))
+        _freed_when_closed(self.nets_menu()).exec(self.nets_tree.viewport().mapToGlobal(pos))
 
     def nets_menu(self) -> QMenu:
         menu = QMenu(self)
@@ -12660,7 +12679,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         )
 
     def _on_drc_context_menu(self, pos: QPoint) -> None:
-        self.drc_menu(pos).exec(self.drc_tree.viewport().mapToGlobal(pos))
+        _freed_when_closed(self.drc_menu(pos)).exec(self.drc_tree.viewport().mapToGlobal(pos))
 
     def drc_menu(self, pos: QPoint) -> QMenu:
         """Copying a finding out is the point: a DRC message is what somebody pastes into
@@ -12792,7 +12811,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         # Held, so the popup outlives this call; popup() rather than exec(), so nothing
         # waits on it.
         self._wire_offer = menu
-        menu.popup(where)
+        _freed_when_closed(menu).popup(where)
 
     def _cap_the_drawer(self) -> None:
         """Folded: the list squeezed to nothing and the dock capped to the bar."""
@@ -14495,7 +14514,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
     def on_insert_snippet(self) -> None:
         dialog = SnippetsDialog(self, self._user_snippets)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
+        if _answer(dialog) != QDialog.DialogCode.Accepted:
             if dialog.user_snippets_modified():
                 self._user_snippets = dialog.user_snippets()
                 store_user_snippets(app_settings(), self._user_snippets)
@@ -14543,7 +14562,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             )
             return
         dialog = SaveSnippetDialog(len(refs), self)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
+        if _answer(dialog) != QDialog.DialogCode.Accepted:
             return
         snippet = extract_snippet(
             self.bus.system_document,
@@ -15121,7 +15140,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             cancel = box.addButton(QMessageBox.StandardButton.Cancel)
             box.setDefaultButton(redo)
             box.setEscapeButton(cancel)
-            box.exec()
+            _answer(box)
             if box.clickedButton() is redo:
                 self.on_reroute(tuple(stale_nets), asked=True)
                 return
@@ -16010,6 +16029,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
     _status_offer: QToolButton | None = None
     #: What that button does when it is pressed: the last thing offered.
     _status_offer_act: Callable[[], None] | None = None
+    #: The message it was offered beside.
+    _status_offer_message = ""
 
     @property
     def _shown_board(self) -> BoardId:
@@ -16092,30 +16113,40 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             # Not followed: somebody moving five parts off a board one by one is not flipped
             # back and forth five times. Show goes there and picks it.
             self._offer_in_status(
-                t("Show"), lambda: self._show_moved_part(board_id, component_id), 10000
+                t("Show"), lambda: self._show_moved_part(board_id, component_id)
             )
         return result
 
     def _show_moved_part(self, board_id: BoardId, component_id: str) -> None:
+        # Undone since it was offered: the part is not there, and the board may not be either.
+        placed = placed_components(self.bus.system_document)
+        if not any(b == board_id and c.id == component_id for b, c in placed):
+            return
         self._on_board_picked(board_id)
         self.go_to_component(component_id)
 
-    def _offer_in_status(self, label: str, act: Callable[[], None], ms: int) -> None:
+    def _offer_in_status(self, label: str, act: Callable[[], None]) -> None:
         """A button at the right of the status bar beside the message it belongs to, gone
-        when the message is: what Show and Undo look like in every editor that has them."""
+        when the message is -- timed out, or another one in its place, which is what Undo
+        writes: what Show and Undo look like in every editor that has them. Call it once
+        the message is up."""
         if self._status_offer is None:
             self._status_offer = QToolButton(self.statusBar())
             self._status_offer.setAutoRaise(True)
             self.statusBar().addPermanentWidget(self._status_offer)
-            self.statusBar().messageChanged.connect(
-                lambda text: self._status_offer.hide() if not text and self._status_offer else None
-            )
+            self.statusBar().messageChanged.connect(self._on_status_message)
             # Connected once, to whatever was offered last: disconnecting a signal with
             # nothing on it is a RuntimeWarning in PySide6, not an exception to suppress.
             self._status_offer.clicked.connect(self._take_status_offer)
         self._status_offer_act = act
+        self._status_offer_message = self.statusBar().currentMessage()
         self._status_offer.setText(label)
         self._status_offer.show()
+
+    def _on_status_message(self, text: str) -> None:
+        if self._status_offer is not None and text != self._status_offer_message:
+            self._status_offer.hide()
+            self._status_offer_act = None
 
     def _take_status_offer(self, _checked: bool = False) -> None:
         if self._status_offer is not None:
@@ -16149,7 +16180,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         dialog = CableDialog(
             self.bus.system_document, self.lookup, free_reference(self.bus.system_document, "W"), a, self
         )
-        if dialog.exec() != QDialog.DialogCode.Accepted:
+        if _answer(dialog) != QDialog.DialogCode.Accepted:
             return
         ends = dialog.ends()
         if ends is None:
@@ -16684,7 +16715,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         box.setDefaultButton(cancel)
         box.setEscapeButton(cancel)
         theme.mark_destructive(box)
-        box.exec()
+        _answer(box)
         return box.clickedButton() is go
 
     def on_select_all(self) -> None:
@@ -16755,7 +16786,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         screen = self.screen().availableGeometry()
         picker.move(picker_position(beside, picker.minimumSize(), screen))
         picker.filter.setFocus()
-        if picker.exec() != QDialog.DialogCode.Accepted:
+        if _answer(picker) != QDialog.DialogCode.Accepted:
             return None
         chosen = picker.chosen_footprint_id()
         return (chosen, picker.chosen_catalog_part()) if chosen is not None else None
@@ -17069,7 +17100,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             apply=apply,
             features=(document.edge_connectors, document.mounting_holes),
         )
-        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        accepted = _answer(dialog) == QDialog.DialogCode.Accepted
         store_user_families(settings, dialog.saved)
         if accepted:
             self._board_chosen = True
@@ -17207,7 +17238,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         asker.setTextValue(text)
         asker.setOkButtonText(verb)
         asker.setCancelButtonText(t("Cancel"))
-        accepted = asker.exec() == QDialog.DialogCode.Accepted
+        accepted = _answer(asker) == QDialog.DialogCode.Accepted
         return asker.textValue(), accepted
 
     def on_new_project(self) -> None:
@@ -17960,7 +17991,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         plan = plan_import(imported, self.bus.document, self.lookup)
         if review_mappings and plan.suggestions:
             wizard = KicadImportDialog(self, imported, plan, self.lookup, path.name)
-            if wizard.exec() != QDialog.DialogCode.Accepted:
+            if _answer(wizard) != QDialog.DialogCode.Accepted:
                 return
             plan = wizard.updated_plan()
         # Compare against parts ALREADY in the document before adding brand-new ones, so
@@ -18074,13 +18105,10 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         """Show every existing part that the re-imported netlist disagrees with, with
         checkboxes, and apply the ticked ones in one undo step."""
         dialog = _NetlistRefreshDialog(refreshes, source_name, self)
-        try:
-            if dialog.exec() == QDialog.DialogCode.Accepted:
-                chosen = dialog.selected_refreshes()
-                if chosen:
-                    self._apply_netlist_refresh(chosen)
-        finally:
-            dialog.deleteLater()
+        if _answer(dialog) == QDialog.DialogCode.Accepted:
+            chosen = dialog.selected_refreshes()
+            if chosen:
+                self._apply_netlist_refresh(chosen)
 
     def _apply_netlist_refresh(self, selected: Sequence[PartRefresh]) -> bool:
         """Apply a chosen set of netlist updates as ONE ``part.refreshMany`` command."""
@@ -18131,9 +18159,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         Properties: in the window's language, saved into the project's ``outputs/``."""
         folder = save_folder(self.current_path)
         dialog = PinoutDialog(card, self.lookup, self._guide_language(), folder, self)
-        dialog.exec()
-        # Parented to the window, it would otherwise live as long as the window does.
-        dialog.deleteLater()
+        _answer(dialog)
 
     def on_save(self) -> bool:
         """Save, returning whether it happened. The bool is what the close guard needs."""
@@ -18256,7 +18282,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             discard.setText(t("Don't Save"))
         box.setDefaultButton(QMessageBox.StandardButton.Save)
         theme.mark_destructive(box)
-        answer = box.exec()
+        answer = _answer(box)
         if answer == QMessageBox.StandardButton.Save:
             return self.on_save()
         return answer == QMessageBox.StandardButton.Discard
@@ -18604,7 +18630,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             later = box.addButton(t("Decide Later"), QMessageBox.ButtonRole.RejectRole)
             box.setDefaultButton(later)
             theme.mark_destructive(box)
-            box.exec()
+            _answer(box)
 
             if box.clickedButton() is recover:
                 if self._load_recovered(record):
@@ -19280,7 +19306,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             on_select_refs=_select_refs,
             on_status=_notify,
         )
-        dialog.exec()
+        _answer(dialog)
 
     def on_wheel_scrolls(self, scrolls: bool) -> None:
         """Make the wheel pan both canvases (Ctrl+wheel zooms), or zoom them."""
@@ -19712,7 +19738,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         )
         show_it = box.addButton(t("Show the Folder"), QMessageBox.ButtonRole.ActionRole)
         box.addButton(t("Close"), QMessageBox.ButtonRole.RejectRole)
-        box.exec()
+        _answer(box)
         if box.clickedButton() is open_it:
             # The HTML, which is the one written to be read: offline, on a phone at the
             # bench. Handed to the desktop rather than to a browser by name, because
@@ -19722,10 +19748,10 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(written[0].parent)))
 
     def on_shortcuts(self) -> None:
-        ShortcutsDialog(self._menus, self).exec()
+        _answer(ShortcutsDialog(self._menus, self))
 
     def on_about(self) -> None:
-        self.about_dialog().exec()
+        _answer(self.about_dialog())
 
     def about_dialog(self) -> QDialog:
         """The version, in a form someone can copy into a bug report, and who makes it.
@@ -19841,7 +19867,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         )
         yes = box.addButton(t("Check for Updates"), QMessageBox.ButtonRole.AcceptRole)
         box.addButton(t("Do Not Check"), QMessageBox.ButtonRole.RejectRole)
-        box.exec()
+        _answer(box)
         enabled = box.clickedButton() is yes
         updater.remember_preference(settings, enabled)
         self.act_auto_updates.setChecked(enabled)
