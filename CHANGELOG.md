@@ -44,6 +44,8 @@ closed without a bump.
 - **The Library's buzzers and the piezo disc are simulated**, and so is a push button whose
   legs have no names. An active buzzer sounds or is backwards; a passive one is a plain
   resistance, and its tone is not played.
+- **The simulator warns of a supply wired onto a regulator's output**, and of a transistor or
+  MOSFET that looks fitted with its two ends swapped.
 
 ### Changed
 
@@ -69,6 +71,9 @@ closed without a bump.
 
 ### Fixed
 
+- **A power terminal on a regulator's output is taken as where power goes out.** The simulator
+  ran it as a second supply, so a 7805's rail read 9 V with no warning. A plain connector on a
+  battery's rail is no second supply either.
 - **Several symbols deleted from the sheet are one undo step**, and *Edit > Delete* also takes
   a selected wire, loose wire or port there.
 - **With the schematic in sight, select all, copy, paste, duplicate, delete, fit and zoom no
