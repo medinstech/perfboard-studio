@@ -4610,7 +4610,7 @@ _CATEGORY_WORDS: dict[str, tuple[str, ...]] = {
     "regulator": ("voltage regulator", "voltaj regülatörü"),
     # A push button is a "Tact buton" in Turkish and an "anahtar" to somebody looking for
     # one, which is also the word in a switching transistor's Turkish summary.
-    "switch": ("anahtar", "buton", "düğme", "button"),
+    "switch": ("anahtar", "buton", "düğme", "button", "push button"),
     # What a Turkish beginner types for each kind: "sensör", "röle", "transistör".
     "sensor": ("sensör",),
     "relay": ("röle",),

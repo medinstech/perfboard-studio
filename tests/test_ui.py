@@ -19924,6 +19924,8 @@ def _first_found(text: str) -> tuple[str, str]:
     [
         ("en", "resistor", None, "Resistor"),
         ("en", "power", "Power in", None),
+        # The button as made, named and simulated, not the bare package on a made-up grid.
+        ("en", "push button", "Switches", "Tactile switch 6x6 mm"),
         ("tr", "direnç", None, "Direnç"),
         ("tr", "LED", "LED'ler", None),
     ],

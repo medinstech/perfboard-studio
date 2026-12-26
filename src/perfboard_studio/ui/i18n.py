@@ -1205,7 +1205,9 @@ TURKISH: Mapping[str, str] = {
     "Type the value of {ref} and press Enter: 470, 10k, 100nF.": "{ref} için değeri yazıp Enter'a basın: 470, 10k, 100nF.",
     "{refs} and {count} more": "{refs} ve {count} tane daha",
     "Still connected to nothing: {parts}. Show Problems says which pins; join them on the sheet before the board.": "Hâlâ hiçbir yere bağlı değil: {parts}. Hangi pinler olduğunu Sorunları Göster söyler; karta geçmeden önce onları şemada bağlayın.",
-    "Still to join: {parts}. Click a pin, then the pin it connects to.": "Bağlanacaklar: {parts}. Bir pine, sonra bağlandığı pine tıklayın.",
+    "Still to join: {parts}. Press C, then click a pin and the pin it connects to.": (
+        "Bağlanacaklar: {parts}. C'ye basın, sonra bir pine ve bağlandığı pine tıklayın."
+    ),
     "Still to join: {parts}. Press C, then click a pin on the board and the pin it "
     "connects to.": (
         "Bağlanacaklar: {parts}. C'ye basın, sonra karttaki bir pine ve bağlandığı pine "
@@ -6507,9 +6509,9 @@ TURKISH: Mapping[str, str] = {
         "Karttaki parçaları birleştirin: C'ye basın, sonra bir pine ve bağlandığı pine "
         "tıklayın. Birleşmesi gereken her pinin bir bağlantısı olmalı."
     ),
-    "Join the parts on the sheet: click a pin, then the pin it connects to. Every pin that "
-    "should be joined needs a line.": (
-        "Şemadaki parçaları birleştirin: bir pine, sonra bağlandığı pine tıklayın. "
+    "Join the parts on the sheet: press C, then click a pin and the pin it connects to. "
+    "Every pin that should be joined needs a line.": (
+        "Şemadaki parçaları birleştirin: C'ye basın, sonra bir pine ve bağlandığı pine tıklayın. "
         "Birleşmesi gereken her pinin bir çizgisi olmalı."
     ),
     "Start with the parts. Type a part's name in the Library and press Enter: it goes on "

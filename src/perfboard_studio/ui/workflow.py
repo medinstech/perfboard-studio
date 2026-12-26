@@ -305,7 +305,7 @@ def step_hint(key: StepKey, facts: WorkflowFacts) -> str:
         ).format(parts=refs_said(facts.to_join))
     if key == "circuit" and parts and facts.to_join:
         return t(
-            "Still to join: {parts}. Click a pin, then the pin it connects to."
+            "Still to join: {parts}. Press C, then click a pin and the pin it connects to."
         ).format(parts=refs_said(facts.to_join))
     if key == "circuit" and parts and facts.nets and facts.valueless:
         return t(
@@ -319,7 +319,8 @@ def step_hint(key: StepKey, facts: WorkflowFacts) -> str:
         )
     if key == "circuit" and parts:
         return t(
-            "Join the parts on the sheet: click a pin, then the pin it connects to. "
+            "Join the parts on the sheet: press C, then click a pin and the pin it connects "
+            "to. "
             "Every pin that should be joined needs a line."
         )
     if key == "circuit":
