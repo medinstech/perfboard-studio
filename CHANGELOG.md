@@ -71,6 +71,14 @@ closed without a bump.
 
 ### Fixed
 
+- **Importing a KiCad schematic (`.kicad_sch`) reads its wiring as KiCad does.** A symbol both
+  turned and mirrored had its pins swapped, so a diode came in backwards; a symbol edited in its
+  own schematic could come in with no connections; hidden supply pins were left open; nets on a
+  bus were lost where it went into a sub-sheet; power flags whose reference does not start with
+  `#FLG` were one net, a short between supply and ground; a name with a slash could become two
+  nets; and parts excluded from the board came along. If you imported a `.kicad_sch`, import it
+  again and compare the board with it. A `.net` import was not affected, except that a slash
+  was shown as `{slash}`.
 - **Picking a part on the sheet that is not on the board yet lets go of the part selected on
   the board.** *L* then locked that other part, behind the sheet.
 - **A power terminal on a regulator's output is taken as where power goes out.** The simulator
