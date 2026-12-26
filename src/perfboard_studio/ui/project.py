@@ -40,6 +40,7 @@ from .export_schematic import SchematicRenderError, svg_to_pdf, svg_to_png
 from .export_step import export_step
 from .i18n import t
 from .loadproblem import reason
+from .spreadsheet import write_csv
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,14 +173,21 @@ def _producers(
 
         return write
 
+    def table_export(render: Any) -> Any:
+        def write(target: Path) -> Path:
+            write_csv(target, render())
+            return target
+
+        return write
+
     by_suffix = {
         "-board.pdf": board_pdf,
         "-schematic.svg": sheet_svg,
         "-schematic.pdf": sheet_pdf,
         "-schematic.png": sheet_png,
         "-guide.html": text_export(lambda: guide_to_html(guide, dict(step_images))),
-        "-bom.csv": text_export(lambda: bom_to_csv(guide)),
-        "-cuts.csv": text_export(lambda: cut_list_to_csv(guide)),
+        "-bom.csv": table_export(lambda: bom_to_csv(guide)),
+        "-cuts.csv": table_export(lambda: cut_list_to_csv(guide)),
         "-guide.json": text_export(lambda: guide_to_json(guide)),
         "-board.step": lambda target: export_step(document, lookup, target),
     }
