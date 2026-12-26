@@ -303,3 +303,36 @@ def test_spice_netlist_keeps_secondary_ground_separate_and_handles_mosfet() -> N
     # D=NC_M1_2, G=AGND, S=0, Bulk=0 (tied to S).
     assert "M1 NC_M1_2 AGND 0 0 IRLZ44N" in lines
     assert "* .model IRLZ44N NMOS()" in lines
+
+
+def test_a_battery_is_a_source_and_not_a_stub() -> None:
+    """Every circuit drawn with its battery came out with no source in it. The voltage is the
+    one its value or its net states; nobody's guess is written as if it were known."""
+    doc = create_empty_document(DocumentMeta(name="Lamp", created="", modified=""))
+    bus = BoardBus(
+        doc,
+        create_standard_registry(),
+        CommandContext(next_id=create_document_id_generator(doc)),
+    )
+    for ref, value in (("BT1", "9V"), ("BT2", "AA holder"), ("BT3", "AA holder")):
+        assert bus.dispatch(
+            "part.add",
+            AddPartPayload(
+                ref=ref, footprint_id="wire-2", value=value, symbol="battery",
+                # The second one's plus is its pin 2: the names say which, not the order.
+                pin_names=(("1", "+"), ("2", "-")) if ref != "BT2" else (("1", "-"), ("2", "+")),
+            ),
+        ).ok
+    ends = (("VBAT", None, NetNode("BT1", "1")), ("VLOGIC", 3.0, NetNode("BT2", "2")),
+            ("VSPARE", None, NetNode("BT3", "1")))
+    grounds = (NetNode("BT1", "2"), NetNode("BT2", "1"), NetNode("BT3", "2"))
+    nets = [Net(id=f"n{i}", name=name, nodes=(node,), voltage_v=volts)
+            for i, (name, volts, node) in enumerate(ends)]
+    nets.append(Net(id="g", name="GND", nodes=grounds, net_class="ground"))
+    assert bus.dispatch("netlist.import", ImportNetlistPayload(nets=tuple(nets))).ok
+
+    lines = export_spice_netlist(bus.system_document, footprint_lookup()).splitlines()
+    assert "V_BT1 VBAT 0 DC 9" in lines
+    assert "V_BT2 VLOGIC 0 DC 3" in lines
+    assert any(line.startswith("X_BT3 VSPARE 0 AA_holder") for line in lines)
+    assert [line for line in lines if "nobody has said" in line and line.startswith("* BT3")]

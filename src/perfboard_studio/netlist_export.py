@@ -28,6 +28,7 @@ from .model import (
     pin_name_of,
     pin_number_sort_key,
 )
+from .simparts import volts_in
 from .system import circuit_parts
 from .version import __version__
 
@@ -528,9 +529,11 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
     parts = _sorted_parts(doc)
 
     net_pins: dict[str, set[str]] = {}
+    net_volts: dict[tuple[str, str], float | None] = {}
     for net in doc.nets:
         for node in net.nodes:
             net_pins.setdefault(node.component_ref, set()).add(node.pin)
+            net_volts[(node.component_ref, node.pin)] = net.voltage_v
 
     node_map, ground_notes = _build_spice_node_map(doc)
 
@@ -555,6 +558,25 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
 
         def _node_for(pin: str, ref: str = part.ref) -> str:
             return node_map.get((ref, pin), f"NC_{_sanitize_spice_node(ref)}_{pin}")
+
+        if part.symbol in ("battery", "jack") and len(pins) == 2:
+            # Where the power comes in. Left as a stub like any other part, every circuit
+            # drawn with its battery came out with no source in it.
+            plus = _find_pin_by_names(pins, pin_names, frozenset({"+", "POS", "ANODE"}))
+            minus = _find_pin_by_names(pins, pin_names, frozenset({"-", "NEG", "CATHODE"}))
+            if plus is not None and minus is not None and plus != minus:
+                volts = net_volts.get((part.ref, plus))
+                if volts is None:
+                    volts = volts_in(part.value)
+                if volts is not None:
+                    lines.append(
+                        f"{_spice_ref(part.ref, 'V')} {_node_for(plus)} {_node_for(minus)} DC {volts:g}"
+                    )
+                    continue
+                lines.append(
+                    f"* {part.ref} is a supply whose voltage nobody has said: "
+                    f"give it a value such as 9V to have a source here."
+                )
 
         kind = _spice_element_kind(part)
         # Only emit primitive 2-pin/3-pin SPICE cards when the pin count matches; otherwise
