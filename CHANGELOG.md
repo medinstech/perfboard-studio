@@ -68,9 +68,15 @@ closed without a bump.
   they are wired**, so *Arrange* draws them as supply and ground symbols, the battery's wire is
   red, and on a breadboard they go to the red and blue rails. They were N1 and N3, ordinary
   signals.
+- **A sheet arranged with three or more chips goes in rows when one row would be a long strip**,
+  so more of it can be read in the window: KiCad's `complex_hierarchy` demo fits at 24 %
+  instead of 15 %. Arranging a big sheet is about three times faster, 114 parts in about 12 s
+  instead of 40 s on one machine.
 
 ### Fixed
 
+- **The program could end with an access violation while the theme was being applied**, if a
+  closed window was cleaned up at that moment.
 - **What a KiCad import has to say is one line a thing, the most serious first.** One line a
   part filled the box, and hid what would be wired wrongly.
 - **The simulator gives a battery the voltage its value says.** "5", "3xAA", "18650" and "2S
