@@ -59,9 +59,16 @@ closed without a bump.
 - **Parts added from the Library and not joined yet stand in rows on the sheet**, in the order
   they were added, instead of one long row and one long column. With 36 parts the sheet is
   shown at about 40 % instead of 17 %, and adding a part no longer moves the others.
+- **Parts beside the board, such as a battery or a relay module, stand closer together where
+  that shows the board larger.** A 3 x 7 cm board with a 9 V battery and a relay module is drawn
+  about a quarter larger.
 
 ### Fixed
 
+- **"5V power", "12V adapter" and "güç kaynağı" find the power inputs in the Library**; they
+  found nothing. "screw terminal 2" or "pin header 4" finds that terminal or header first.
+- **On the schematic, the names along a symbol's top and bottom no longer run into one
+  another** at the zoom a sheet opens at. An Arduino Nano read "VIN+5V3V3" and "GNDGND".
 - **Typing "wire" or "IC socket" in the Library says how each is had:** a wire is drawn with
   *C*, and the guide says when to fit a socket. "op amp" finds the op-amps before the
   microphone amplifiers.
