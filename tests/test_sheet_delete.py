@@ -86,3 +86,23 @@ def test_the_windows_undo_labels_are_said_in_turkish() -> None:
         assert say("Delete 3 parts from the schematic") == "Şemadan 3 parçayı sil"
     finally:
         i18n.set_language("en")
+
+
+def test_the_sheet_deletes_a_wire_from_wherever_it_is_asked() -> None:
+    """The Delete key knew a selected wire and the menu's Delete did not: it asked only for
+    symbols and notes."""
+    from perfboard_studio.model import NetNode
+
+    window = _drawn()
+    try:
+        view = window.schematic_view
+        asked: list[object] = []
+        view.wireDeleteRequested.disconnect()
+        view.wireDeleteRequested.connect(asked.append)
+        assert not view.delete_selection()
+        view.selected_wire = (NetNode("R1", "1"), NetNode("R2", "1"))
+        assert view.delete_selection()
+        assert asked == [[("R1", "1", "R2", "1")]]
+        assert len(window.bus.document.parts) == 3
+    finally:
+        _close(window)

@@ -3958,24 +3958,26 @@ class SchematicView(QGraphicsView):
             event.accept()
             return
         deleting = event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace)
-        if deleting and self.selected_ports:
-            self.portDeleteRequested.emit(list(self.selected_ports))
-            event.accept()
-            return
-        if deleting and self.selected_wire is not None:
-            a, b = self.selected_wire
-            self.wireDeleteRequested.emit([(a.component_ref, a.pin, b.component_ref, b.pin)])
-            event.accept()
-            return
-        if deleting and self.selected_loose is not None:
-            self.looseWireDeleteRequested.emit([self.selected_loose])
-            event.accept()
-            return
-        if deleting and (self.selected_refs or self.selected_notes):
-            self.deleteRequested.emit()
+        if deleting and self.delete_selection():
             event.accept()
             return
         super().keyPressEvent(event)
+
+    def delete_selection(self) -> bool:
+        """Ask for whatever is selected to go -- ports, a wire, a loose wire, or symbols and
+        notes -- and say whether anything was. The Delete key's, and the menu's."""
+        if self.selected_ports:
+            self.portDeleteRequested.emit(list(self.selected_ports))
+        elif self.selected_wire is not None:
+            a, b = self.selected_wire
+            self.wireDeleteRequested.emit([(a.component_ref, a.pin, b.component_ref, b.pin)])
+        elif self.selected_loose is not None:
+            self.looseWireDeleteRequested.emit([self.selected_loose])
+        elif self.selected_refs or self.selected_notes:
+            self.deleteRequested.emit()
+        else:
+            return False
+        return True
 
     def keyReleaseEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key.Key_Space:
