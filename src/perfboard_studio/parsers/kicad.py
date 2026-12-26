@@ -31,7 +31,7 @@ class ImportedComponent:
     value: str
     footprint: str | None = None
     lib_part: str | None = None
-    #: ``(pin, name)`` for each of its pins in a net whose symbol names it -- the node's
+    #: ``(pin, name)`` for each of its pins whose symbol names it, wired or not -- the node's
     #: ``pinfunction``, which KiCad writes for a named pin and leaves out for a passive's.
     #: In pin order. What ``kicad_parts`` checks the part's own pin numbers against.
     pin_functions: tuple[tuple[str, str], ...] = ()
@@ -200,6 +200,14 @@ def _parse_int_leading(s: str) -> float:
     return float(int(match.group(1))) if match else math.nan
 
 
+def _note_function(node_form: list[SExpr], into: dict[str, dict[str, str]] | None) -> None:
+    """A node's pin name into ``into``, by ref then pin."""
+    ref, pin = _field_value(node_form, "ref"), _field_value(node_form, "pin")
+    function = _field_value(node_form, "pinfunction")
+    if into is not None and ref is not None and pin is not None and function:
+        into.setdefault(ref, {})[pin] = function
+
+
 def _parse_nets(
     nets_list: list[SExpr] | None,
     warnings: list[str],
@@ -219,6 +227,9 @@ def _parse_nets(
 
         if _UNCONNECTED_NET_NAME.match(name):
             unconnected_count += 1
+            # Nothing to wire, but a pin nobody uses still has a name to show.
+            for node_form in _find_children(net_form, "node"):
+                _note_function(node_form, pin_functions)
             continue
 
         nodes: list[NetNode] = []
@@ -229,9 +240,7 @@ def _parse_nets(
                 warnings.append(f'Skipped a node with missing "ref"/"pin" in net "{name}"')
                 continue
             nodes.append(NetNode(component_ref=node_ref, pin=pin))
-            function = _field_value(node_form, "pinfunction")
-            if function and pin_functions is not None:
-                pin_functions.setdefault(node_ref, {})[pin] = function
+            _note_function(node_form, pin_functions)
 
         if len(nodes) < 2:
             warnings.append(f'net "{name}" has only {_pluralize(len(nodes), "node")}')

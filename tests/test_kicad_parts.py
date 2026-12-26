@@ -954,3 +954,20 @@ def test_a_transistor_called_t_is_not_a_chip() -> None:
     document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
     placed = plan_import(parse_kicad_netlist(source), document, LOOKUP).suggestions["T5"]
     assert (placed.footprint_id, placed.symbol) == ("to92", "pnp")
+
+
+def test_a_pin_wired_to_nothing_keeps_its_name() -> None:
+    """KiCad writes one in a net of its own, "unconnected-(U1-OSC-Pad7)", and its name went
+    with the net: a chip from a netlist had blank legs where one from a schematic had names."""
+    source = (
+        '(export (version "E") (design (tool "Eeschema 10.0.3")) (components (comp (ref "U1")'
+        ' (value "x"))) (nets (net (code "1") (name "A") (node (ref "U1") (pin "8")'
+        ' (pinfunction "V+_8")) (node (ref "TP1") (pin "1"))) (net (code "2")'
+        ' (name "unconnected-(U1-OSC-Pad7)") (node (ref "U1") (pin "7") (pinfunction "OSC_7")))))'
+    )
+    imported = parse_kicad_netlist(source)
+    assert [net.name for net in imported.nets] == ["A"]
+    assert imported.components[0].pin_functions == (("7", "OSC"), ("8", "V+"))
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    plan = plan_import(imported, document, LOOKUP)
+    assert dict(plan.suggestions["U1"].pin_names)["7"] == "OSC"

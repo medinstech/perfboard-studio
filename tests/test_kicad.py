@@ -245,10 +245,10 @@ def test_ne555_component_count_and_fields() -> None:
         value="NE555",
         footprint="Package_DIP:DIP-8_W7.62mm",
         lib_part="NE555",
-        # Each pin in a net, by what its symbol calls it; pin 4 (RESET) is in none.
+        # Each pin by what its symbol calls it, pin 4 as well, which nothing is wired to.
         pin_functions=(
-            ("1", "GND"), ("2", "TRIG"), ("3", "OUT"), ("5", "CV"), ("6", "THR"),
-            ("7", "DISCH"), ("8", "VCC"),
+            ("1", "GND"), ("2", "TRIG"), ("3", "OUT"), ("4", "RESET"), ("5", "CV"),
+            ("6", "THR"), ("7", "DISCH"), ("8", "VCC"),
         ),
     )
     by_ref = {c.ref: c for c in result.components}
