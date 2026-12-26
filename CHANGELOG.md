@@ -82,6 +82,11 @@ closed without a bump.
 - **A KiCad terminal block of a 5.00 mm pitch is guessed as a screw terminal**, not a pin
   header; a SIP resistor array as one row of pins, not a DIP-14; and a simulation's voltage or
   current source as two wires off the board, not a resistor.
+- **A coil imported from KiCad with no footprint comes in as an inductor**, not with a
+  resistor's body and symbol, and **a battery or a DC source as a battery with its voltage**, so
+  the simulation has a supply. An AC source is only two wires off the board.
+- **A value in a `.kicad_sch` that names another field, such as `${SIM.PARAMS}`, shows that
+  field's text.**
 - **Importing a KiCad schematic (`.kicad_sch`) reads its wiring as KiCad does.** A symbol both
   turned and mirrored had its pins swapped, so a diode came in backwards; a symbol edited in its
   own schematic could come in with no connections; hidden supply pins were left open; nets on a
