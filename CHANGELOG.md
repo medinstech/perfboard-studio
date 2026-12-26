@@ -22,11 +22,20 @@ closed without a bump.
 
 ## [0.33.1] - 2026-12-26
 
-A small fix release for what a first try of 0.33.0 turned up: a push button drawn wrongly on
-the sheet, finding a part, opening a KiCad netlist from Home, and installing from PyPI.
+A small fix release for what a first try of 0.33.0 turned up: a KiCad schematic read
+wrongly, a push button drawn wrongly on the sheet, finding a part, opening a KiCad netlist from
+Home, and installing from PyPI.
 
 ### Fixed
 
+- **Importing a KiCad schematic (`.kicad_sch`) reads its wiring as KiCad does.** A symbol both
+  turned and mirrored had its pins swapped, so a diode came in backwards; a symbol edited in its
+  own schematic could come in with no connections; hidden supply pins were left open; nets on a
+  bus were lost where it went into a sub-sheet; power flags whose reference does not start with
+  `#FLG` were one net, a short between supply and ground; a name with a slash could become two
+  nets; and parts excluded from the board came along. If you imported a `.kicad_sch`, import it
+  again and compare the board with it. A `.net` import was not affected, except that a slash
+  was shown as `{slash}`.
 - **The sheet draws a push button by the legs that are joined inside it.** The 6 x 6 and
   12 x 12 mm buttons were drawn with pins 1-2 and 3-4 as the joined pairs, and in the part it
   is 1-3 and 2-4: a circuit wired left to right across the symbol was a button always pressed.
