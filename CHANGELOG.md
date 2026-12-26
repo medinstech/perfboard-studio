@@ -71,6 +71,10 @@ closed without a bump.
 
 ### Fixed
 
+- **What a KiCad import has to say is one line a thing, the most serious first.** One line a
+  part filled the box, and hid what would be wired wrongly.
+- **The simulator gives a battery the voltage its value says.** "5", "3xAA", "18650" and "2S
+  LiPo" were all a 9 V battery.
 - **An imported KiCad part is never guessed as a package with fewer pins than the netlist
   wires.** An amplifier called A1 with four pins was a resistor, which stopped the Circuit step.
 - **A transistor the catalog does not know is drawn as NPN, PNP, N-channel or P-channel** when
@@ -91,7 +95,9 @@ closed without a bump.
   current source as two wires off the board, not a resistor.
 - **A coil imported from KiCad with no footprint comes in as an inductor**, not with a
   resistor's body and symbol, and **a battery or a DC source as a battery with its voltage**, so
-  the simulation has a supply. An AC source is only two wires off the board.
+  the simulation has a supply. A source that states only an AC or other signal is two wires off
+  the board. A barrel jack with no matching footprint comes in as a panel jack on two wires, so
+  it is a supply too.
 - **A value in a `.kicad_sch` that names another field, such as `${SIM.PARAMS}`, shows that
   field's text.**
 - **Importing a KiCad schematic (`.kicad_sch`) reads its wiring as KiCad does.** A symbol both
