@@ -108,9 +108,11 @@ from perfboard_studio.model import (
     BoardSide,
     CableEnd,
     Conductor,
+    DocumentMeta,
     Footprint,
     HoleCoord,
     Mm,
+    MountingHole,
     NetClass,
     PerfDocument,
     Point2,
@@ -424,9 +426,12 @@ def _reach(bore_x: float, bore_y: float, angle: float, rects: tuple[_Rect, ...])
 
 
 def _mounting_bores(doc: PerfDocument) -> list[_Bore]:
-    board = doc.board
+    return _bores(doc.board, doc.mounting_holes)
+
+
+def _bores(board: Board, mounting_holes: tuple[MountingHole, ...]) -> list[_Bore]:
     bores: list[_Bore] = []
-    for mount in doc.mounting_holes:
+    for mount in mounting_holes:
         # mounting_hole_centre_mm, NEVER hole_to_mm(mount.at): the offset is what puts a
         # corner hole in the border, and this view was drawing every one of them back on
         # the grid -- in the middle of four pads that are perfectly intact.
@@ -464,8 +469,14 @@ def patched_holes(doc: PerfDocument) -> frozenset[str]:
     around it. A superset of ``geometry.consumed_holes`` and usually the same set: a bore
     that ate a pad necessarily reaches into that tile.
     """
-    board = doc.board
-    rects = [rect for bore in _mounting_bores(doc) for rect in bore.covers]
+    return _patched(doc.board, doc.mounting_holes)
+
+
+@lru_cache(maxsize=8)
+def _patched(board: Board, mounting_holes: tuple[MountingHole, ...]) -> frozenset[str]:
+    """Asked twice each time the board is drawn, and every tile is measured against every
+    bore; the answer moves only with the board and its screw holes."""
+    rects = [rect for bore in _bores(board, mounting_holes) for rect in bore.covers]
     return frozenset(
         hole_key(HoleCoord(col, row))
         for col in range(board.cols)
@@ -6906,6 +6917,37 @@ def _label_decal(
     the tag in millimetres where it has to match one drawn elsewhere; left out, it is
     sized from the letters.
     """
+    from PySide6.QtGui import QFont, QGuiApplication
+
+    if QGuiApplication.instance() is None:
+        return None
+    data, width_mm, height_mm = _label_pixels(
+        text, height_mm, ink, ground, bold, pad_mm, tag_height_mm, pill_alpha, QFont().toString()
+    )
+    # The pixels are shared, the texture is not: a texture belongs to one window's GL context.
+    texture = vtk.vtkTexture()
+    texture.SetInputData(data)
+    texture.InterpolateOn()
+    texture.EdgeClampOn()
+    return texture, width_mm, height_mm
+
+
+#: About 0.2 MB a label, so 26 MB at the most; a board of modules has some sixty.
+@lru_cache(maxsize=128)
+def _label_pixels(
+    text: str,
+    height_mm: float,
+    ink: tuple[float, float, float],
+    ground: tuple[float, float, float] | None,
+    bold: bool,
+    pad_mm: float | None,
+    tag_height_mm: float | None,
+    pill_alpha: float,
+    _app_font: str,
+) -> tuple[vtk.vtkImageData, float, float]:
+    """``_label_decal``'s picture and the millimetres it spans. Kept, because the names on a
+    board are drawn again at every edit and at every step of a guide, and are the same
+    names; ``_app_font`` is in the key since it is what an unnamed ``QFont`` comes out as."""
     import numpy
     from PySide6.QtCore import QPointF as _Point
     from PySide6.QtCore import QRectF as _Rect
@@ -6914,14 +6956,11 @@ def _label_decal(
         QColor,
         QFont,
         QFontMetricsF,
-        QGuiApplication,
         QImage,
         QPainter,
         QPen,
     )
 
-    if QGuiApplication.instance() is None:
-        return None
     font = QFont()
     font.setPixelSize(96)
     font.setWeight(QFont.Weight.Bold if bold else QFont.Weight.DemiBold)
@@ -6961,12 +7000,8 @@ def _label_decal(
     )
     scalars.SetNumberOfComponents(4)
     data.GetPointData().SetScalars(scalars)
-    texture = vtk.vtkTexture()
-    texture.SetInputData(data)
-    texture.InterpolateOn()
-    texture.EdgeClampOn()
     per_px = height_mm / cap
-    return texture, width * per_px, height * per_px
+    return data, width * per_px, height * per_px
 
 
 def _board_note_frame(note: Any, board: Board) -> tuple[Any, bool]:
@@ -8445,6 +8480,88 @@ def _laid_conductor(
     return actors
 
 
+class BareBoard:
+    """The empty board's own actors, kept while the empty board stays the same.
+
+    A guide of 83 steps draws one board 83 times, and the bare board -- its laminate, its
+    pads and bores, the printed legend -- was most of what each picture took to build.
+    Built from the document with nothing on it, so that what is kept cannot depend on what
+    is not in the comparison.
+    """
+
+    def __init__(self) -> None:
+        self._built_from: tuple[PerfDocument, bool] | None = None
+        self._actors: list[vtk.vtkActor] = []
+
+    def actors(self, doc: PerfDocument, notes: bool) -> list[vtk.vtkActor]:
+        empty = PerfDocument(
+            meta=_NO_META,
+            board=doc.board,
+            cuts=doc.cuts,
+            mounting_holes=doc.mounting_holes,
+            edge_connectors=doc.edge_connectors,
+            board_notes=doc.board_notes,
+        )
+        if self._built_from != (empty, notes):
+            self._actors = _bare_board_actors(empty, notes)
+            self._built_from = (empty, notes)
+        return self._actors
+
+
+#: The bare board is the same whatever the document is called and whenever it was saved.
+_NO_META = DocumentMeta(name="", created="", modified="")
+
+
+def _bare_board_actors(doc: PerfDocument, notes: bool) -> list[vtk.vtkActor]:
+    """Everything of the board that is there before anything is fitted to it."""
+    board = doc.board
+    made: list[vtk.vtkActor] = []
+    # A breadboard is plastic with holes and print: no substrate, copper, legend, fingers,
+    # bores or solder joints, all of which the document refuses on one anyway.
+    breadboard = is_breadboard(board)
+    for actor in build_breadboard(doc) if breadboard else build_substrate(doc):
+        made.append(actor)
+    # The board's own copper goes down before the pads, so a stripboard reads as strips
+    # with holes in them rather than as a grid of islands that happen to line up.
+    for actor in () if breadboard else build_strips(doc):
+        made.append(actor)
+    # Copper face by face, because a single-sided board genuinely has none on top: the
+    # component side is bare phenolic with drilled holes, which is most of what makes
+    # those boards look and solder differently.
+    for face in () if breadboard else ("top", "bottom"):
+        if board.single_sided and face == "top":
+            continue
+        made.append(
+            build_pads(
+                board,
+                face,
+                holes_without_grid_pad(doc, face) | cut_holes(doc) | holeless_positions(board),
+            )
+        )
+    # A finger has no bore, so it gets no wall either -- and neither does a position a
+    # mounting bore's patch has taken over, where the plate is solid.
+    if not breadboard:
+        made.append(
+            build_drills(
+                board, patched_holes(doc) | undrilled_holes(doc) | holeless_positions(board)
+            )
+        )
+    for actor in () if breadboard else (*build_legend(doc), *build_board_text(doc)):
+        made.append(actor)
+    if is_solderable_breadboard(board):
+        # The breadboard's print in silkscreen, where a perfboard carries its legend.
+        for actor in build_pattern_print(board, LEGEND_RGB, 0.02):
+            made.append(actor)
+    if notes:
+        for actor in build_board_notes(doc):
+            made.append(actor)
+    for actor in build_edge_connectors(doc):
+        made.append(actor)
+    for actor in build_mounting_holes(doc):
+        made.append(actor)
+    return made
+
+
 def populate_renderer(
     ren: vtk.vtkRenderer,
     doc: PerfDocument,
@@ -8461,6 +8578,7 @@ def populate_renderer(
     arriving: list[vtk.vtkActor] | None = None,
     drawing: list[DrawOn] | None = None,
     owners: dict[vtk.vtkActor, ActorOwner] | None = None,
+    bare: BareBoard | None = None,
 ) -> dict[str, int]:
     """Rebuild the board's actors in an EXISTING renderer, leaving the camera alone.
 
@@ -8482,6 +8600,9 @@ def populate_renderer(
     (:class:`DrawOn`); its full drawing is in the renderer as always, and the animation
     takes it out when it starts.
 
+    ``bare``, if given, keeps the empty board's actors from one call to the next, for a
+    caller that draws the same board again and again with different things on it.
+
     The BOARD is never dimmed, only the other parts and the copper. A step card says which
     holes a part goes in, and a reader who cannot see the holes has been given a picture
     of the answer with the question rubbed out.
@@ -8499,48 +8620,8 @@ def populate_renderer(
     # makes this safe to call repeatedly without re-adding a light every time.
     ren.RemoveAllViewProps()
 
-    # A breadboard is plastic with holes and print: no substrate, copper, legend, fingers,
-    # bores or solder joints, all of which the document refuses on one anyway.
     breadboard = is_breadboard(board)
-    for actor in build_breadboard(doc) if breadboard else build_substrate(doc):
-        ren.AddActor(actor)
-    # The board's own copper goes down before the pads, so a stripboard reads as strips
-    # with holes in them rather than as a grid of islands that happen to line up.
-    for actor in () if breadboard else build_strips(doc):
-        ren.AddActor(actor)
-    # Copper face by face, because a single-sided board genuinely has none on top: the
-    # component side is bare phenolic with drilled holes, which is most of what makes
-    # those boards look and solder differently.
-    for face in () if breadboard else ("top", "bottom"):
-        if board.single_sided and face == "top":
-            continue
-        ren.AddActor(
-            build_pads(
-                board,
-                face,
-                holes_without_grid_pad(doc, face) | cut_holes(doc) | holeless_positions(board),
-            )
-        )
-    # A finger has no bore, so it gets no wall either -- and neither does a position a
-    # mounting bore's patch has taken over, where the plate is solid.
-    if not breadboard:
-        ren.AddActor(
-            build_drills(
-                board, patched_holes(doc) | undrilled_holes(doc) | holeless_positions(board)
-            )
-        )
-    for actor in () if breadboard else (*build_legend(doc), *build_board_text(doc)):
-        ren.AddActor(actor)
-    if is_solderable_breadboard(board):
-        # The breadboard's print in silkscreen, where a perfboard carries its legend.
-        for actor in build_pattern_print(board, LEGEND_RGB, 0.02):
-            ren.AddActor(actor)
-    if board_notes:
-        for actor in build_board_notes(doc):
-            ren.AddActor(actor)
-    for actor in build_edge_connectors(doc):
-        ren.AddActor(actor)
-    for actor in build_mounting_holes(doc):
+    for actor in (bare if bare is not None else BareBoard()).actors(doc, board_notes):
         ren.AddActor(actor)
     if exploded_mm <= 0 and not breadboard:
         # Not in an exploded view: the parts are off the board there, and a joint round a
@@ -10434,6 +10515,7 @@ def render_step_images(
             cameras[flipped] = camera
 
         images: dict[str, bytes] = {}
+        bare = BareBoard()
         for index, step in enumerate(steps):
             focus = step_focus(step)
             subject: list[vtk.vtkActor] = []
@@ -10443,6 +10525,7 @@ def render_step_images(
                 lookup,
                 highlight=focus,
                 subject_actors=subject,
+                bare=bare,
             )
             frame_step(ren, cameras[step_is_solder_side(doc, focus)], subject)
             win.Render()

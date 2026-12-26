@@ -54,6 +54,8 @@ class Viewport3DMixin:
     """VTK 3D dock lifecycle, picking, camera presets, X-Ray/ceiling, and build playback."""
 
     _camera_motion: QVariantAnimation | None = None
+    #: The empty board's actors, kept from one edit to the next, and the renderer they are in.
+    _3d_bare: tuple[Any, Any] | None = None
     _assembly_doc: Any = None
     _assembly_guide: Guide | None = None
     _assembly_cached: tuple[GuideStep, ...] = ()
@@ -764,6 +766,8 @@ class Viewport3DMixin:
                 if self._net_spotlight and self.scene.highlighted_nets
                 else frozenset()
             )
+            if self._3d_bare is None or self._3d_bare[0] is not self._vtk_renderer:
+                self._3d_bare = (self._vtk_renderer, view3d.BareBoard())
             view3d.populate_renderer(
                 self._vtk_renderer,
                 document,
@@ -778,6 +782,7 @@ class Viewport3DMixin:
                 arriving=arriving if lowering else None,
                 drawing=drawing if laying else None,
                 owners=self._3d_owners,
+                bare=self._3d_bare[1],
             )
             if lowering:
                 self._start_arrival(arriving, view3d.pad_z(document.board, "top"))
