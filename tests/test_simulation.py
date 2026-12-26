@@ -1361,3 +1361,109 @@ def test_a_push_button_nobody_named_is_joined_along_its_sides() -> None:
         simulation.advance(simulation.time + 0.2)
         lit.append(simulation.reading("D1").state)  # type: ignore[union-attr]
     assert lit == ["dark", "lit"] and not simulation.skipped
+
+
+def regulated(end: SchematicPart, chip: str = "7805") -> Simulation:
+    parts = [stock("J1", "dc-jack-panel", "9V"), stock("U1", chip), part("R1", "1k", R), end]
+    return run(circuit(parts, V="J1.1 U1.1", G=f"J1.2 U1.2 R1.2 {end.ref}.2", O=f"U1.3 R1.1 {end.ref}.1"))
+
+
+def test_a_power_terminal_on_a_regulators_output_is_where_power_goes_out() -> None:
+    """The Library calls it "Power in", so it was a second 9 V supply on the 5 V rail."""
+    simulation = regulated(stock("J2", "power-terminal-2"))
+    assert [supply.label for supply in simulation.supplies] == ["J1"]
+    assert volts(simulation, "O") == pytest.approx(5.0, abs=0.05)
+    assert not simulation.findings
+
+
+def test_a_power_terminal_behind_the_outputs_fuse_is_still_the_output() -> None:
+    parts = [stock("J1", "dc-jack-panel", "9V"), stock("U1", "7805"), part("R1", "1k", R),
+             stock("F1", "ptc-radial"), stock("J2", "power-terminal-2")]
+    simulation = run(circuit(parts, V="J1.1 U1.1", G="J1.2 U1.2 R1.2 J2.2", O="U1.3 F1.1", P="F1.2 R1.1 J2.1"))
+    assert [supply.label for supply in simulation.supplies] == ["J1"]
+    assert volts(simulation, "P") == pytest.approx(5.0, abs=0.05)
+
+
+def test_a_higher_supply_on_a_regulators_output_is_reported() -> None:
+    assert codes(regulated(stock("BT1", "battery-9v-clip"))) == {"regulator-pushed"}
+    # Whoever writes a voltage on a jack has said that it is a supply.
+    assert codes(regulated(stock("J2", "dc-jack-panel", "12V"))) == {"regulator-pushed"}
+    assert not regulated(stock("BT1", "battery-aa-holder", "5V")).findings
+
+
+def test_the_only_way_in_is_a_supply_even_on_a_regulators_output() -> None:
+    parts = [stock("J1", "dc-jack-panel"), stock("U1", "7805"), part("R1", "1k", R)]
+    simulation = run(circuit(parts, O="J1.1 U1.3", G="J1.2 U1.2 R1.2", V="U1.1 R1.1"))
+    assert codes(simulation) == {"regulator-backwards"}
+
+
+def turned(catalog_id: str, legs: str, on: str) -> Simulation:
+    """A lamp switched by a transistor whose legs are (load end, control, rail end), low side
+    for an N type and high side for a P."""
+    load, control, rail = legs
+    high = catalog_id in ("bc557", "irf9540n")
+    parts = [part("R1", "330", R), part("D1", "red", LED), stock("Q1", catalog_id), part("R2", "10k", R)]
+    nets = {"P5V": "R1.1", "GND": "", "A": "R1.2 D1.1", "K": f"D1.2 Q1.{load}", "B": f"R2.2 Q1.{control}"}
+    if high:
+        nets = {"P5V": "", "GND": "D1.2", "A": "R1.2 D1.1", "K": f"R1.1 Q1.{load}", "B": f"R2.2 Q1.{control}"}
+    nets["P5V" if high else "GND"] += f" Q1.{rail}"
+    nets["P5V" if on == "plus" else "GND"] += " R2.1"
+    return run(circuit(parts, **nets))
+
+
+@pytest.mark.parametrize(
+    ("catalog_id", "right", "on", "code"),
+    [("bc547", "123", "plus", "transistor-backwards"), ("bc557", "123", "ground", "transistor-backwards"),
+     ("irlz44n", "213", "ground", "mosfet-backwards"), ("irf9540n", "213", "plus", "mosfet-backwards")],
+)
+def test_a_transistor_with_its_two_ends_swapped_says_so(
+    catalog_id: str, right: str, on: str, code: str
+) -> None:
+    """Pins 1 to 3 are C B E on a BC547 and G D S on an IRF: the most swapped legs there are."""
+    assert codes(turned(catalog_id, right[::-1], on)) == {code}
+    assert not turned(catalog_id, right, on).findings
+
+
+def test_a_mosfet_put_in_backwards_on_purpose_is_not_accused() -> None:
+    """Reverse-battery protection: a P-channel with the battery on its drain, which conducts
+    through its own channel as soon as its source has come up."""
+    parts = [stock("BT1", "battery-9v-clip"), stock("Q1", "irf9540n"), part("R1", "1k", R)]
+    assert not run(circuit(parts, V="BT1.1 Q1.2", O="Q1.3 R1.1", GND="BT1.2 Q1.1 R1.2")).findings
+
+
+@pytest.mark.parametrize("order", ["battery first", "connector first"])
+@pytest.mark.parametrize("behind", [False, True], ids=["same net", "behind a switch"])
+def test_a_plain_connector_on_a_batterys_rail_is_not_a_second_supply(order: str, behind: bool) -> None:
+    """A net called V+ is a supply by name, and the connector on it was taken as 5 V beside a
+    9 V battery wherever it came first in the list."""
+    ends = [stock("BT1", "battery-9v-clip"), part("J1", "OUT", "hdr-1x2")]
+    parts = [*(ends if order == "battery first" else reversed(ends)), part("R1", "1k", R),
+             stock("SW1", "tact-6x6")]
+    nets = {"X": "BT1.1 SW1.1", "V": "SW1.2 J1.1 R1.1"} if behind else {"V": "BT1.1 J1.1 R1.1"}
+    doc = circuit(parts, **nets, GND="BT1.2 J1.2 R1.2")
+    doc = replace(doc, nets=tuple(
+        replace(net, name="V+", net_class="power") if net.name == "V" else net for net in doc.nets))
+    simulation = run(doc)
+    assert [supply.label for supply in simulation.supplies] == ["BT1"]
+    assert not simulation.findings
+
+
+@pytest.mark.parametrize("window", [0.005, 0.05, 1.0])
+def test_a_half_bridges_motor_current_does_not_make_its_mosfets_look_backwards(window: float) -> None:
+    """When the high side lets go, the motor's current runs on through the diode inside the low
+    side, which is the right way round."""
+    parts = [stock("BT1", "battery-9v-clip"), stock("Q1", "irf9540n"), stock("Q2", "irfz44n"),
+             stock("M1", "dc-motor-130"), part("J2", "", "hdr-1x2"), part("R1", "10k", R),
+             part("R2", "10k", R)]
+    simulation = Simulation(circuit(
+        parts, V="BT1.1 Q1.3 R1.1", H="J2.1 Q1.1 R1.2", L="J2.2 Q2.1 R2.1",
+        O="Q1.2 Q2.2 M1.1", GND="BT1.2 Q2.3 M1.2 R2.2"), LOOKUP, window=window)
+    lowest = 0.0
+    for turn in range(4):
+        simulation.set_drive("J2.1", Drive("low" if turn % 2 == 0 else "open"))
+        until = simulation.time + 0.05
+        while simulation.time < until:
+            simulation.advance(simulation.time + 1e-4)
+            lowest = min(lowest, volts(simulation, "O"))
+    assert lowest < -0.4  # The diode did conduct.
+    assert not codes(simulation) & {"mosfet-backwards", "transistor-backwards"}
