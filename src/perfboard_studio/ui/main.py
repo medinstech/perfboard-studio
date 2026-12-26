@@ -354,6 +354,7 @@ from perfboard_studio.parsers.kicad_parts import (  # noqa: F401 - guess_footpri
     PartRefresh,
     catalog_part_for,
     guess_footprint_id,
+    import_notes,
     plan_import,
     plan_refresh,
 )
@@ -17978,8 +17979,10 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             t("Imported {count} nets from {name}"),
             name=path.name,
         )
-        lines = [say(warning) for warning in imported.warnings] + [
-            f"{ref}: {say(line)}" for ref, said in sorted(plan.notes.items()) for line in said
+        # One line per thing and the worst first: the box shows a dozen of them.
+        lines = [
+            f"{refs}: {say(line)}" if refs else say(line)
+            for refs, line in import_notes(imported, plan)
         ]
         if lines:
             shown = "\n".join(f"  • {w}" for w in lines[:12])
