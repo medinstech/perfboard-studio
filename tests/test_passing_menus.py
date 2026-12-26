@@ -1,11 +1,11 @@
-"""What the window puts up for a moment goes again: the menus a right-click opens, and the
-status bar's Show when the message it belongs to is no longer there."""
+"""What the window puts up for a moment goes again: the menus a right-click opens, a dialog
+once it is answered, and the status bar's Show when its message is no longer there."""
 
 from __future__ import annotations
 
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QTimer
-from PySide6.QtWidgets import QApplication, QMenu
+from PySide6.QtWidgets import QApplication, QDialog, QMenu, QMessageBox
 
 from perfboard_studio import system
 from perfboard_studio.commands import PlaceComponentPayload
@@ -81,5 +81,30 @@ def test_show_goes_when_the_move_is_undone(undos: int) -> None:
         # And pressed all the same, it takes nobody to a board the part is not on.
         act()
         assert window.bus.board_id == system.FIRST_BOARD
+    finally:
+        _close(window)
+
+
+def test_a_dialog_goes_once_it_is_answered(monkeypatch: pytest.MonkeyPatch) -> None:
+    window = _blank_window()
+    try:
+        # A dialog of the window's own takes a stub, as the menus' exec does not.
+        monkeypatch.setattr(QMessageBox, "exec", lambda self: self.reject())
+        asked: list[QDialog] = []
+
+        class _Shut(QDialog):
+            def exec(self) -> int:  # type: ignore[override]
+                asked.append(self)
+                return 0
+
+        monkeypatch.setattr(type(window), "about_dialog", lambda self: _Shut(self))
+        _let_go()
+        before = len(window.findChildren(QDialog))
+        for _ in range(2):
+            window.on_about()
+            assert not window._confirm("Title", "Body", "Delete")
+        assert len(asked) == 2
+        _let_go()
+        assert len(window.findChildren(QDialog)) == before
     finally:
         _close(window)
