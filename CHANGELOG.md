@@ -59,9 +59,10 @@ closed without a bump.
 - **Auto-wire is faster, for the same copper.** Against 0.33.1, one pass over an already placed
   board in processor time went from 4.4 s to 2.6 s for KiCad's `pic_programmer` demo (57
   parts) and from 5.0 s to 2.5 s for `complex_hierarchy` (68 parts). On the small
-  `atmega328-relay` example the gain was about a quarter. A later change took wires along the grid from 36.1 s to
-  23.5 s on KiCad's `interf_u` demo (110 nets, 9 x 15 cm) and from 17.6 s to 12.4 s on
-  `complex_hierarchy`; small boards gain little from it.
+  `atmega328-relay` example the gain was about a quarter. A later change took one board trial of KiCad's
+  `interf_u` demo (24 parts, 110 nets) from 60.8 s to 28.2 s of processor time, with the same
+  placement and copper; small boards gain little from it. Wiring both faces of the same demo takes 21.7 s
+  instead of 37.7 s.
 - **Parts added from the Library and not joined yet stand in rows on the sheet**, in the order
   they were added, instead of one long row and one long column. With 36 parts the sheet is
   shown at about 40 % instead of 17 %, and adding a part no longer moves the others.
@@ -84,6 +85,9 @@ closed without a bump.
   On KiCad's `interf_u` demo, whose sheet had wires up to about a metre long, arranging went
   from 15.6 s to 0.9 s, time the window stood still for when the board was opened. The shipped
   examples' sheets are unchanged.
+- **A connector with 25 or more pins is arranged on the sheet as a block of its own, with its
+  parts beside it**, like a chip, instead of being stacked down the sheet's edge. The sheet of
+  KiCad's `interf_u` demo goes from 493 x 1006 mm to 589 x 602 mm.
 
 ### Fixed
 
