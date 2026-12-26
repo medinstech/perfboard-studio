@@ -56,9 +56,15 @@ closed without a bump.
   unchanged.
 - **Auto-wire takes about a quarter less time** for the same wiring, measured in processor time on
   one example board (`atmega328-relay`).
+- **Parts added from the Library and not joined yet stand in rows on the sheet**, in the order
+  they were added, instead of one long row and one long column. With 36 parts the sheet is
+  shown at about 40 % instead of 17 %, and adding a part no longer moves the others.
 
 ### Fixed
 
+- **Typing "wire" or "IC socket" in the Library says how each is had:** a wire is drawn with
+  *C*, and the guide says when to fit a socket. "op amp" finds the op-amps before the
+  microphone amplifiers.
 - **A circuit drawn with one pin on +5V and one on GND runs**, where nothing else feeds it. The
   simulator said nothing powers it.
 - **A supply's current and a part's heat are right from the first moment** of a simulation,
