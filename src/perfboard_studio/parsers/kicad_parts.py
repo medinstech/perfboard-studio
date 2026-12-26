@@ -604,6 +604,24 @@ _DC_PARAMETER = re.compile(r"\bdc\s*=\s*(?P<sign>[-+]?)(?P<volts>\d+(?:\.\d+)?)(
 _SIGNAL_SOURCE = re.compile(r"V(?:SIN|PULSE|PWL|EXP|SFFM|AM|TRNOISE|TRRANDOM)", re.IGNORECASE)
 
 
+_LED = re.compile(r"(?<![A-Z])LED(?![A-Z])", re.IGNORECASE)
+
+
+def _guessed_led(component: ImportedComponent) -> str | None:
+    """The LED behind a D: KiCad numbers LEDs with the diodes, and one whose footprint has no
+    match here came in as a rectifier, which on the board does not light."""
+    said = (component.lib_part or "", component.value, component.footprint or "")
+    is_led = re.fullmatch(r"D\d+", component.ref) and any(_LED.search(text) for text in said)
+    return "led-5mm" if is_led else None
+
+
+def _guessed_transistor(component: ImportedComponent) -> str | None:
+    """A transistor by its legs' names, whatever it is called: a European T5 was a DIP-8."""
+    legs = [name for _pin, name in component.pin_functions]
+    named = len(legs) == 3 and set(legs) in (frozenset("CBE"), frozenset("GDS"))
+    return "to92" if named and re.fullmatch(r"[QT]\d+", component.ref) else None
+
+
 def _guessed_two_lead(component: ImportedComponent) -> PartSuggestion | None:
     """A two-lead part whose footprint alone would not say what it is: a coil, which looked
     like a resistor on the sheet, and a DC source or battery, which powered nothing. A jack
@@ -639,17 +657,35 @@ _POLARITY: tuple[tuple[re.Pattern[str], frozenset[str], PartSymbol], ...] = (
     (re.compile(r"(?<![A-Z])N(?:-?MOS|[- ]channel)", re.IGNORECASE), frozenset("GDS"), "nmos"),
     (re.compile(r"(?<![A-Z])P(?:-?MOS|[- ]channel)", re.IGNORECASE), frozenset("GDS"), "pmos"),
 )
+#: The same from the part number, for a library that says nothing: the Japanese ones by their
+#: letter, and the families sold in pairs.
+_POLARITY_BY_NUMBER: tuple[tuple[re.Pattern[str], frozenset[str], PartSymbol], ...] = (
+    (re.compile(
+        r"\b(?:2S[CD]\d|BC(?:10[789]|23[789]|33[78]|54[6-9]|550|84[6-9]|850)|BD13[579]"
+        r"|MPSA(?:0[56]|1[34]|4[23])|2N(?:2222|3055|3904|4401|5551)|S8050|TIP(?:31|41|12[012]))",
+        re.IGNORECASE), frozenset("CBE"), "npn"),
+    (re.compile(
+        r"\b(?:2S[AB]\d|BC(?:17[789]|30[789]|32[78]|55[6-9]|560|85[6-9]|860)|BD1(?:36|38|40)"
+        r"|MPSA(?:5[56]|6[34]|9[23])|2N(?:2907|3906|4403|5401)|S8550|MJ2955|TIP(?:32|42|12[567]))",
+        re.IGNORECASE), frozenset("CBE"), "pnp"),
+    (re.compile(r"\b(?:2SK\d|2N700[02]|BS170|BSS138)", re.IGNORECASE), frozenset("GDS"), "nmos"),
+    (re.compile(r"\b(?:2SJ\d|BS250|BSS84)", re.IGNORECASE), frozenset("GDS"), "pmos"),
+)
 
 
 def _transistor_symbol(component: ImportedComponent, names: list[str]) -> PartSymbol | None:
     """What a three-legged part is by its library: its legs' names say transistor, and only
-    the symbol's name or description says which way round. None unless exactly one fits."""
+    the symbol's name or description says which way round, or else the part number. None
+    unless exactly one fits."""
     said = " ".join((component.lib_part or "", component.value, component.description))
-    fits = [
-        symbol for pattern, legs, symbol in _POLARITY
-        if len(names) == 3 and set(names) == legs and pattern.search(said)
-    ]
-    return fits[0] if len(fits) == 1 else None
+    for table in (_POLARITY, _POLARITY_BY_NUMBER):
+        fits = {
+            symbol for pattern, legs, symbol in table
+            if len(names) == 3 and set(names) == legs and pattern.search(said)
+        }
+        if fits:
+            return fits.pop() if len(fits) == 1 else None
+    return None
 
 
 def _pins_needed(pins: set[str]) -> int:
@@ -847,7 +883,10 @@ def _suggest(
         )
     if pins_used <= 2 and (two_lead := _guessed_two_lead(component)) is not None:
         return two_lead, notes
-    guessed = _guessed_electrolytic(component) if pins_used <= 2 else None
+    guessed = None
+    if pins_used <= 2:
+        guessed = _guessed_electrolytic(component) or _guessed_led(component)
+    guessed = guessed or _guessed_transistor(component)
     guessed = guessed or _guessed_by_shape(component.footprint, pins_used)
     guessed = guessed or guess_footprint_id(component.ref, pins_used)
     built = lookup(guessed)

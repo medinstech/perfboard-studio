@@ -893,3 +893,64 @@ def test_a_pin_called_by_its_number_keeps_its_name_from_an_older_kicad() -> None
     assert parse_kicad_netlist(source).components[0].pin_functions == (("1", "IO_1"),)
     newer = source.replace("9.0.1", "10.0.3").replace("IO_1", "IO_1_1")
     assert parse_kicad_netlist(newer).components[0].pin_functions == (("1", "IO_1"),)
+
+
+@pytest.mark.parametrize(
+    ("ref", "value", "footprint", "expected"),
+    [
+        ("D1", "LED", "LED_SMD:LED_0805_2012Metric", "led-5mm"),
+        ("D1", "RED-LED", "", "led-5mm"),
+        ("D1", "x", "easyeda2kicad:LED0603-RD_RED", "led-5mm"),
+        ("D1", "1N4001", "", "d-do41"),
+        ("D1", "SLEDGE", "", "d-do41"),
+        ("R1", "LED", "", "r-axial-3"),
+    ],
+)
+def test_an_led_numbered_with_the_diodes_is_an_led(
+    ref: str, value: str, footprint: str, expected: str
+) -> None:
+    """KiCad calls an LED D1. With no package to match it came in as a rectifier."""
+    source = (
+        f'(export (version "E") (components (comp (ref "{ref}") (value "{value}")'
+        f' (footprint "{footprint}"))) (nets (net (code "1") (name "A") (node (ref "{ref}")'
+        f' (pin "1")) (node (ref "TP1") (pin "1"))) (net (code "2") (name "B") (node (ref "{ref}")'
+        ' (pin "2")) (node (ref "TP2") (pin "1")))))'
+    )
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    plan = plan_import(parse_kicad_netlist(source), document, LOOKUP)
+    assert plan.suggestions[ref].footprint_id == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "legs", "symbol"),
+    [
+        ("MPSA42", "EBC", "npn"), ("MPSA92", "EBC", "pnp"), ("2SC2240", "ECB", "npn"),
+        ("2SA970", "ECB", "pnp"), ("BC307", "CBE", "pnp"), ("BS250", "DGS", "pmos"),
+        ("BSS138LT1G", "GSD", "nmos"), ("MYSTERY1", "EBC", None), ("BC307", "GDS", None),
+    ],
+)
+def test_a_transistor_known_by_its_number_is_drawn_as_one(
+    value: str, legs: str, symbol: str | None
+) -> None:
+    nets = "".join(
+        f'(net (code "{i}") (name "N{leg}") (node (ref "Q1") (pin "{i}") (pinfunction "{leg}"))'
+        f' (node (ref "TP{i}") (pin "1")))'
+        for i, leg in enumerate(legs, 1)
+    )
+    source = f'(export (version "E") (components (comp (ref "Q1") (value "{value}"))) (nets {nets}))'
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    plan = plan_import(parse_kicad_netlist(source), document, LOOKUP)
+    assert plan.suggestions["Q1"].symbol == symbol
+
+
+def test_a_transistor_called_t_is_not_a_chip() -> None:
+    """Q is KiCad's letter, T the one of much of Europe. T5 came in as a DIP-8."""
+    nets = "".join(
+        f'(net (code "{i}") (name "N{leg}") (node (ref "T5") (pin "{i}") (pinfunction "{leg}"))'
+        f' (node (ref "TP{i}") (pin "1")))'
+        for i, leg in enumerate("CBE", 1)
+    )
+    source = f'(export (version "E") (components (comp (ref "T5") (value "BC307"))) (nets {nets}))'
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    placed = plan_import(parse_kicad_netlist(source), document, LOOKUP).suggestions["T5"]
+    assert (placed.footprint_id, placed.symbol) == ("to92", "pnp")
