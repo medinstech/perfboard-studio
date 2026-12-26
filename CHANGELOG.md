@@ -169,6 +169,11 @@ closed without a bump.
   was shown as `{slash}`.
 - **Picking a part on the sheet lets go of parts still selected on the board**, so a key such
   as *Delete* or *L* no longer reaches a part you were not looking at.
+- **A value or name holding an invisible control character, pasted in with the text, no longer
+  spoils the schematic export.** No program opened the SVG and the PDF failed; those characters
+  are now left out.
+- **`--headless` no longer stops at the pinout card of a part with a slash in its name**, such
+  as `SW1/2`; the slash is written as `_` in the file name.
 - **"Show", offered after a part moves to another board, goes away with its message.** After
   *Undo* it stayed, and gave an error once that board was undone too.
 - **Right-click menus and one-off dialogs no longer stay in memory after they close.** Each
