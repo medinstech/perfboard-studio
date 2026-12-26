@@ -72,6 +72,10 @@ closed without a bump.
   so more of it can be read in the window: KiCad's `complex_hierarchy` demo fits at 24 %
   instead of 15 %. Arranging a big sheet is about three times faster, 114 parts in about 12 s
   instead of 40 s on one machine.
+- **Trying boards (*Choose a Board*) and auto-placing are faster on big circuits**, with the
+  same result. One board trial in one process, in processor time: `complex_hierarchy` (68
+  parts) went from 36 s to 25 s and `pic_programmer` (57 parts) from 38 s to 33 s; `royer1`
+  (17 parts) is about the same.
 
 ### Fixed
 
