@@ -22,12 +22,18 @@ closed without a bump.
 
 ## [0.33.1] - 2026-12-26
 
-A small fix release for what a first try of 0.33.0 turned up: a KiCad schematic read
+A small fix release for what a first try of 0.33.0 turned up: KiCad files read
 wrongly, a push button drawn wrongly on the sheet, finding a part, opening a KiCad netlist from
 Home, and installing from PyPI.
 
 ### Fixed
 
+- **A `.net` file from KiCad 10 wires a transistor and an LED to the right legs.** KiCad 10
+  writes a pin's name with its number (`E_1`), and the app no longer matched it: a transistor
+  drawn with a symbol whose pin order differs from the real part (a BC547 on `Q_NPN_EBC`), and
+  an LED such as `LED1` with a guessed package, were wired to the wrong legs without a word.
+  Import such a file again and compare the board with it. A `.kicad_sch` import was not
+  affected.
 - **Importing a KiCad schematic (`.kicad_sch`) reads its wiring as KiCad does.** A symbol both
   turned and mirrored had its pins swapped, so a diode came in backwards; a symbol edited in its
   own schematic could come in with no connections; hidden supply pins were left open; nets on a
