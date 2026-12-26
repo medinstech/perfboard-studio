@@ -429,6 +429,7 @@ class _ParseState:
     # (coord, display_name, scope_key) — scope_key is GLOBAL or sheet_path
     net_labels: list[tuple[_CoordKey, str, str]]
     comp_meta: dict[str, tuple[str, str | None, str | None]]
+    comp_description: dict[str, str]
     comp_pins: dict[str, dict[str, str]]
     comp_order: list[str]
     warned_no_footprint: set[str]
@@ -519,6 +520,7 @@ def _parse_sheet_node(
         if ref not in state.comp_meta:
             lib_part = lib_id.split(":", 1)[1] if ":" in lib_id else lib_id
             state.comp_meta[ref] = (value, footprint, lib_part)
+            state.comp_description[ref] = _property_value(sym, "Description") or ""
             state.comp_pins[ref] = {}
             state.comp_order.append(ref)
             if footprint is None and ref not in state.warned_no_footprint:
@@ -750,6 +752,7 @@ def parse_kicad_schematic(
         pin_attachments=[],
         net_labels=[],
         comp_meta={},
+        comp_description={},
         comp_pins={},
         comp_order=[],
         warned_no_footprint=set(),
@@ -901,6 +904,7 @@ def parse_kicad_schematic(
                 footprint=comp_fp,
                 lib_part=comp_lp,
                 pin_functions=pin_funcs,
+                description=state.comp_description[ref],
             )
         )
 

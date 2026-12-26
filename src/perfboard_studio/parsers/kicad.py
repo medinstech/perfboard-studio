@@ -35,6 +35,8 @@ class ImportedComponent:
     #: ``pinfunction``, which KiCad writes for a named pin and leaves out for a passive's.
     #: In pin order. What ``kicad_parts`` checks the part's own pin numbers against.
     pin_functions: tuple[tuple[str, str], ...] = ()
+    #: What the symbol's library says it is: "0.2A Ic, 40V Vce, Small Signal NPN Transistor".
+    description: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,6 +177,7 @@ def _parse_components(components_list: list[SExpr] | None, warnings: list[str]) 
                 value=value if value is not None else "",
                 footprint=footprint,
                 lib_part=lib_part,
+                description=_field_value(comp, "description") or "",
             )
         )
     return components

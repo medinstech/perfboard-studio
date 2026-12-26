@@ -614,6 +614,25 @@ def _guessed_two_lead(component: ImportedComponent) -> PartSuggestion | None:
     return None
 
 
+_POLARITY: tuple[tuple[re.Pattern[str], frozenset[str], PartSymbol], ...] = (
+    (re.compile(r"(?<![A-Z])NPN(?![A-Z])", re.IGNORECASE), frozenset("CBE"), "npn"),
+    (re.compile(r"(?<![A-Z])PNP(?![A-Z])", re.IGNORECASE), frozenset("CBE"), "pnp"),
+    (re.compile(r"(?<![A-Z])N(?:-?MOS|[- ]channel)", re.IGNORECASE), frozenset("GDS"), "nmos"),
+    (re.compile(r"(?<![A-Z])P(?:-?MOS|[- ]channel)", re.IGNORECASE), frozenset("GDS"), "pmos"),
+)
+
+
+def _transistor_symbol(component: ImportedComponent, names: list[str]) -> PartSymbol | None:
+    """What a three-legged part is by its library: its legs' names say transistor, and only
+    the symbol's name or description says which way round. None unless exactly one fits."""
+    said = " ".join((component.lib_part or "", component.value, component.description))
+    fits = [
+        symbol for pattern, legs, symbol in _POLARITY
+        if len(names) == 3 and set(names) == legs and pattern.search(said)
+    ]
+    return fits[0] if len(fits) == 1 else None
+
+
 def _pins_needed(pins: set[str]) -> int:
     """How many pins a part has to have for these to be among them: a chip wired by its pins
     1 and 20 is no DIP-8."""
@@ -913,7 +932,13 @@ def plan_import(
                     for pin, name in schematic
                     if own.get(move.get(pin, pin)) != name
                 )
-                suggestion = replace(suggestion, pin_names=names)
+                called = {**own, **dict(names)}
+                suggestion = replace(
+                    suggestion,
+                    pin_names=names,
+                    symbol=suggestion.symbol
+                    or _transistor_symbol(component, [name or "" for name in called.values()]),
+                )
             suggestions[ref] = suggestion
         if said:
             notes[ref] = said
