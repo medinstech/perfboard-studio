@@ -242,16 +242,28 @@ def _switch_poles(
     """The two nodes of a four-legged tactile switch, as pin numbers, or ``None``.
 
     THE ONE THING A SWITCH PACKAGE DOES SAY ABOUT ITSELF. A 6 mm tactile switch has four
-    legs in two pairs and the pair on each SIDE of the body is bonded together inside it --
-    that is what the part IS, not what one manufacturer chose, which is exactly the
-    difference from a TO-92's base. So this symbol may exist where a transistor's may not.
+    legs in two pairs, each pair one strip of metal inside it -- that is what the part IS,
+    not what one manufacturer chose, which is exactly the difference from a TO-92's base. So
+    this symbol may exist where a transistor's may not.
 
-    Read off the footprint's own GEOMETRY rather than off pin numbers: a package that
-    numbered its legs some other way gets a box instead of a lie, and the columns are what
-    the physical part is bonded along.
+    The legs' NAMES come first: ``footprints.push_button_footprint`` calls one strip A and
+    the other B, and a strip runs ACROSS the body, from one column to the other. Read off the
+    columns alone that button was drawn with its two contacts as one node, so a wire in on
+    the left and out on the right was a button pressed for ever.
+
+    A package that names nothing is read off its GEOMETRY rather than off pin numbers: the
+    columns are what ``sw-tactile`` is bonded along, and one laid out some other way gets a
+    box instead of a lie.
     """
     if footprint is None or len(footprint.pins) != 4:
         return None
+    strips: dict[str, list[str]] = {}
+    for pin in footprint.pins:
+        if pin.name:
+            strips.setdefault(pin.name, []).append(pin.number)
+    if len(strips) == 2 and all(len(legs) == 2 for legs in strips.values()):
+        one, two = strips.values()
+        return tuple(one), tuple(two)
     columns = sorted({pin.d_col for pin in footprint.pins})
     if len(columns) != 2:
         return None

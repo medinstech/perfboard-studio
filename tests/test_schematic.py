@@ -39,7 +39,7 @@ from typing import get_args
 import pytest
 
 from perfboard_studio import persist, schematic_export
-from perfboard_studio.footprints import footprint_lookup, standard_footprints
+from perfboard_studio.footprints import footprint_lookup, get_footprint, standard_footprints
 from perfboard_studio.model import (
     Board,
     BodyArchetype,
@@ -1065,6 +1065,22 @@ def test_a_tactile_switch_is_drawn_as_a_switch() -> None:
 
     assert _switch_poles(real) == (("1", "2"), ("3", "4"))
     assert symbol_kind_for(real, len(real.pins)) == "switch"
+
+
+@pytest.mark.parametrize("size", ["6x6", "12x12"])
+def test_a_push_button_as_made_is_drawn_by_the_legs_it_joins(size) -> None:
+    """Its strips run ACROSS the body, A on pins 1 and 3 and B on 2 and 4. Drawn by its
+    columns it had 1 and 2, the two contacts, as one node on the left: a wire in on the left
+    and out on the right was pins 1 and 3, a button pressed for ever."""
+    real = get_footprint(f"sw-tactile-{size}")
+    assert real is not None
+    assert _switch_poles(real) == (("1", "3"), ("2", "4"))
+
+    body = BUILDERS["switch"](
+        tuple(PinSpec(number=pin.number, name=pin.name) for pin in real.pins), real
+    )
+    sides = {(pin.side, pin.name) for pin in body.pins}
+    assert sides == {("left", "A"), ("right", "B")}
 
 
 def test_both_legs_of_a_switch_pole_are_drawn_and_meet() -> None:
