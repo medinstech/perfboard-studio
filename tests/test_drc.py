@@ -1167,6 +1167,19 @@ def test_a_jumper_under_a_part_is_pushed_in_and_not_soldered_on_a_breadboard() -
     assert "Push in the jumper" in said[1][0] and "yerine takın" in said[1][1]
 
 
+def test_a_jumper_between_the_wires_of_a_part_off_the_board_is_under_nothing() -> None:
+    """A motor and a battery on a stripboard were two warnings to solder a link before
+    "fitting" parts that are never on the board: only their wires' ends are."""
+    from perfboard_studio.footprints import get_footprint
+
+    jumper = top_jumper("j1", (hole(10, 5), hole(10, 9)))
+    for footprint, flagged in (("wire-2", False), ("r-axial-3", True)):
+        part = make_component("cmp-1", "M1", footprint, hole(9, 7))
+        body = make_doc(components=(part,), conductors=(jumper,))
+        assert build_occupancy(body, get_footprint).body_covers(hole(10, 7), "top") == "cmp-1"
+        assert bool(by_rule(run_drc(body, get_footprint), "jumper-under-body")) is flagged
+
+
 def test_jumper_under_body_reports_once_per_part_not_once_per_hole() -> None:
     """A jumper down the length of a DIP covers several of its holes. That is one thing
     to fix, so it is one message."""

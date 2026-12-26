@@ -2622,6 +2622,11 @@ def _check_jumper_under_body(doc: PerfDocument, lookup: FootprintLookup) -> list
     every jumper that lands on a part. That makes this rule a strict subset of the
     router's guard, which is the right direction: DRC never objects to copper the router
     was willing to lay.
+
+    A part mounted off the board is not over anything: what stands on its pads is the ends
+    of its wires, and a jumper between two of them goes in whenever the builder likes. A
+    battery and a motor on a stripboard were two warnings to solder a link before "fitting"
+    parts that are never on the board.
     """
     jumpers = [c for c in doc.conductors if c.kind == "top-jumper" and len(c.path) >= 2]
     if not jumpers:
@@ -2630,10 +2635,13 @@ def _check_jumper_under_body(doc: PerfDocument, lookup: FootprintLookup) -> list
     occupancy = build_occupancy(doc, lookup)
     components_by_id: dict[ComponentId, ComponentInstance] = {c.id: c for c in doc.components}
     heights: dict[ComponentId, float] = {}
+    off_board: set[ComponentId] = set()
     for component in doc.components:
         footprint = lookup(component.footprint_id)
         if footprint is not None:
             heights[component.id] = footprint.body_height
+            if footprint.body.archetype == "flying-leads":
+                off_board.add(component.id)
 
     violations: list[DrcViolation] = []
     for conductor in jumpers:
@@ -2648,8 +2656,9 @@ def _check_jumper_under_body(doc: PerfDocument, lookup: FootprintLookup) -> list
                 if hole_key(hole) in ends:
                     continue
                 component_id = occupancy.body_covers(hole, "top")
-                if component_id is not None and component_id not in first_hole:
-                    first_hole[component_id] = hole
+                if component_id is None or component_id in off_board:
+                    continue
+                first_hole.setdefault(component_id, hole)
 
         for component_id, hole in first_hole.items():
             crossed_part = components_by_id.get(component_id)
