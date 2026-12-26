@@ -56,8 +56,10 @@ closed without a bump.
   24 parts (`atmega328-relay`): Select All went from 18.6 to 2.8 ms, a move with everything
   selected from 75 to 57 ms, and a frame while zooming from 71 to 52 ms. Panning close up is
   unchanged.
-- **Auto-wire takes about a quarter less time** for the same wiring, measured in processor time on
-  one example board (`atmega328-relay`).
+- **Auto-wire is faster, for the same copper.** Against 0.33.1, one pass over an already placed
+  board in processor time went from 4.4 s to 2.6 s for KiCad's `pic_programmer` demo (57
+  parts) and from 5.0 s to 2.5 s for `complex_hierarchy` (68 parts). On the small
+  `atmega328-relay` example the gain was about a quarter.
 - **Parts added from the Library and not joined yet stand in rows on the sheet**, in the order
   they were added, instead of one long row and one long column. With 36 parts the sheet is
   shown at about 40 % instead of 17 %, and adding a part no longer moves the others.
@@ -73,7 +75,7 @@ closed without a bump.
   instead of 15 %. Arranging a big sheet is about three times faster, 114 parts in about 12 s
   instead of 40 s on one machine.
 - **Trying boards (*Choose a Board*) and auto-placing are faster on big circuits**, with the
-  same result. One board trial in one process, in processor time: `complex_hierarchy` (68
+  same result. One board trial in one process, in processor time, measured during 0.34 work: `complex_hierarchy` (68
   parts) went from 36 s to 25 s and `pic_programmer` (57 parts) from 38 s to 33 s; `royer1`
   (17 parts) is about the same.
 
