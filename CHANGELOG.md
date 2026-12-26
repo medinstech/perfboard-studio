@@ -78,6 +78,10 @@ closed without a bump.
   same result. One board trial in one process, in processor time, measured during 0.34 work: `complex_hierarchy` (68
   parts) went from 36 s to 25 s and `pic_programmer` (57 parts) from 38 s to 33 s; `royer1`
   (17 parts) is about the same.
+- **An arranged sheet names a net at its pins instead of drawing a wire longer than 250 mm.**
+  On KiCad's `interf_u` demo, whose sheet had wires up to about a metre long, arranging went
+  from 15.6 s to 0.9 s, time the window stood still for when the board was opened. The shipped
+  examples' sheets are unchanged.
 
 ### Fixed
 
