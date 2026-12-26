@@ -135,13 +135,14 @@ def catalog_texts() -> set[str]:
     t(): its summary, its check, and its NAME where the name describes the part -- a word
     in lower case, as in "Tactile switch 6x6 mm" -- rather than being a number or a maker's
     product name ("BC547", "Raspberry Pi Pico"), which reads the same in any language."""
-    from perfboard_studio.catalog import CATALOG, NOT_OFFERED
+    from perfboard_studio.catalog import CATALOG, NOT_OFFERED, NOT_PARTS
 
     described = {
         part.name for part in CATALOG if re.search(r"(?<![A-Za-z])[a-z]{3,}(?![A-Za-z])", part.name)
     }
     # And why it has no JST PH, which the Library says when somebody looks for one.
     refused = {answer.reason for _series, _pitch, answer in NOT_OFFERED}
+    refused |= {answer.reason for _called, answer in NOT_PARTS}
     return described | refused | {text for part in CATALOG for text in (part.summary, part.check) if text}
 
 

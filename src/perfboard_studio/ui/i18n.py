@@ -4838,6 +4838,14 @@ TURKISH: Mapping[str, str] = {
     "Molex KK 254 connector, 8-pin": (
         "Molex KK 254 konnektör, 8 pinli"
     ),
+    "A wire is drawn, not added: press C, then click the two pins it joins.": (
+        "Tel eklenmez, çizilir: C'ye basın, sonra birleştireceği iki pine tıklayın."
+    ),
+    "A chip's socket is not a part of its own: add the chip, and the build guide says when to "
+    "fit its socket.": (
+        "Entegre soketi ayrı bir parça değildir: entegreyi ekleyin, montaj rehberi soketin ne "
+        "zaman takılacağını söyler."
+    ),
     "JST PH is 2.0 mm a pin and does not go into a 0.1 in board's holes. A JST XH (2.5 "
     "mm) does, up to 4 pins.": (
         "JST PH 2,0 mm aralıklıdır ve 0,1 inçlik bir kartın deliklerine oturmaz. JST XH "

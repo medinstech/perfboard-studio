@@ -455,6 +455,9 @@ _FOUR_DIGITS_CHECK = (
 _POWER_WORDS = ("power", "supply", "battery", "pil", "besleme")
 
 
+#: What an op-amp is asked for as; its summary only ever says "op-amp".
+_OP_AMP = ("op amp", "opamp", "operational amplifier")
+
 CATALOG: tuple[CatalogPart, ...] = (
     # -- bipolar transistors ----------------------------------------------------------
     CatalogPart("bc547", "BC547", "transistor", "to92", "NPN, 45 V, 100 mA, general purpose",
@@ -601,7 +604,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "Red is + and black is -. With no colours, measure across it with the "
                     "cells in."
                 ),
-                aliases=(*_POWER_WORDS, "batarya", "AAA")),
+                aliases=(*_POWER_WORDS, "batarya", "AAA", "pil yatağı")),
     CatalogPart("dc-jack-panel", "DC barrel jack 5.5 x 2.1 mm, panel mount", "power", "wire-2",
                 "On the case, wired to the board from its centre pin and its sleeve",
                 _legs("+", "-"), value="DC IN", symbol="jack",
@@ -641,7 +644,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "on the holder before soldering, not to the order here."
                 ),
                 aliases=(*_POWER_WORDS, "CR2032", "coin cell", "button cell", "düğme pil",
-                         "pil yuvası")),
+                         "pil yuvası", "pil yatağı")),
     CatalogPart("power-terminal-2", "Power in, 2-way screw terminal", "power",
                 "screw-terminal-2", "Two wires in under screws, named + and -",
                 _legs("+", "-"), value="DC IN",
@@ -1346,7 +1349,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                 ref_prefix="U", source="TI NE555 datasheet, P package"),
     CatalogPart("lm358", "LM358", "ic", "dip-8", "Dual op-amp, single supply",
                 _legs("OUT1", "IN1-", "IN1+", "GND", "IN2+", "IN2-", "OUT2", "VCC"),
-                ref_prefix="U", source="TI LM358 datasheet, P package"),
+                ref_prefix="U", source="TI LM358 datasheet, P package",
+                aliases=_OP_AMP),
     CatalogPart("lm393", "LM393", "ic", "dip-8", "Dual comparator, open-collector outputs",
                 _legs("OUT1", "IN1-", "IN1+", "GND", "IN2+", "IN2-", "OUT2", "VCC"),
                 ref_prefix="U", source="TI LM393 datasheet, P package"),
@@ -1382,6 +1386,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                 "Dual JFET-input op-amp, low noise, for a split supply",
                 _legs("OUT1", "IN1-", "IN1+", "V-", "IN2+", "IN2-", "OUT2", "V+"),
                 ref_prefix="U", source="TI TL07x datasheet, P package",
+                aliases=_OP_AMP,
                 check=(
                     "Not a rail-to-rail part: on one low supply its inputs and its output cannot "
                     "come near either rail. The LM358 is the single-supply one."
@@ -1415,6 +1420,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                 _legs("OUT1", "IN1-", "IN1+", "VCC", "IN2+", "IN2-", "OUT2",
                       "OUT3", "IN3-", "IN3+", "GND", "IN4+", "IN4-", "OUT4"),
                 ref_prefix="U", source="TI LM324 datasheet, N package",
+                aliases=_OP_AMP,
                 check="VCC is pin 4 and GND pin 11, not the corners."),
     CatalogPart("74hc165", "74HC165", "ic", "dip-16", "8-bit shift register, parallel in, serial out",
                 _legs("SH/LD", "CLK", "E", "F", "G", "H", "~QH", "GND",
@@ -1599,6 +1605,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                 "Dual low-noise op-amp for audio, for a split supply",
                 _legs("OUT1", "IN1-", "IN1+", "V-", "IN2+", "IN2-", "OUT2", "V+"),
                 ref_prefix="U", source="TI NE5532 datasheet, P package",
+                aliases=_OP_AMP,
                 check=(
                     "Not a rail-to-rail part, and it wants about 10 V across it at least: on "
                     "one 5 V supply the LM358 is the one to use."
@@ -1607,6 +1614,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                 "The classic single op-amp, for a split supply",
                 _legs("NULL1", "IN-", "IN+", "V-", "NULL2", "OUT", "V+", "NC"),
                 ref_prefix="U", source="TI LM741 datasheet, P package",
+                aliases=_OP_AMP,
                 check=(
                     "Pins 1 and 5 are for a 10k offset-trim pot and can stay open; pin 8 is "
                     "not connected. It needs a split supply of about +-5 V or more."
@@ -4340,10 +4348,29 @@ NOT_OFFERED: tuple[tuple[str, str, NotOffered], ...] = (
 )
 
 
+#: What somebody looks for in the Library and is not a part there: (every way it is typed,
+#: whole, what to say). "wire" listed a boost module on four wires first, and Enter put it on
+#: the sheet of somebody who wanted to join two pins.
+NOT_PARTS: tuple[tuple[frozenset[str], NotOffered], ...] = (
+    (frozenset({"wire", "wires", "cable", "jumper", "jumper wire", "jumper wires", "hookup wire",
+                "kablo", "tel", "jumper kablo", "atlama teli", "bağlantı kablosu", "导线", "电线"}),
+     NotOffered("A wire is drawn, not added: press C, then click the two pins it joins.", ())),
+    (frozenset({"socket", "ic socket", "chip socket", "dip socket", "soket", "entegre soket",
+                "entegre soketi", "entegre yuvası", "ic soketi", "dip soket", "插座", "芯片插座"}),
+     NotOffered(
+         "A chip's socket is not a part of its own: add the chip, and the build guide says "
+         "when to fit its socket.", ())),
+)
+
+
 def not_offered(query: str) -> NotOffered | None:
     """Why the library has nothing called ``query``, where it deliberately has not: a JST
-    series on another pitch than a perfboard's. ``None`` for anything else -- "PH" alone,
-    "phone", "photo", or a JST the library does have."""
+    series on another pitch than a perfboard's, or what is not a part (``NOT_PARTS``). ``None``
+    for anything else -- "PH" alone, "phone", "photo", or a JST the library does have."""
+    typed = " ".join(query.lower().split())
+    for called, answer in NOT_PARTS:
+        if typed in called:
+            return answer
     words = re.findall(r"[a-z]+|\d+(?:\.\d+)?", query.lower())
     for series, pitch, answer in NOT_OFFERED:
         if series not in words:
@@ -4610,7 +4637,7 @@ _CATEGORY_WORDS: dict[str, tuple[str, ...]] = {
     "regulator": ("voltage regulator", "voltaj regülatörü"),
     # A push button is a "Tact buton" in Turkish and an "anahtar" to somebody looking for
     # one, which is also the word in a switching transistor's Turkish summary.
-    "switch": ("anahtar", "buton", "düğme", "button", "push button"),
+    "switch": ("anahtar", "buton", "düğme", "button"),
     # What a Turkish beginner types for each kind: "sensör", "röle", "transistör".
     "sensor": ("sensör",),
     "relay": ("röle",),
@@ -4811,6 +4838,9 @@ def part_rank(
     window adds the name in its own language FIRST, so "direnç" starts "Direnç ..." -- and
     as what it says, its summary and any ``said`` (the summary in the window's language)."""
     kind = (part.category, *_CATEGORY_WORDS.get(part.category, ()))
+    if part.footprint_id.startswith("sw-tactile-"):
+        # Of the switches, the ones a push button is: as the bare package is found by it.
+        kind += package_words("tactile-switch")
     rank = search_rank(
         text,
         names=(*names, part.name, part.id, *kind, *part.aliases),

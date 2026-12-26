@@ -21271,6 +21271,23 @@ def test_a_family_the_library_leaves_out_says_why_and_offers_what_fits() -> None
         _close(window)
 
 
+@pytest.mark.parametrize(
+    ("typed", "says"),
+    [("wire", "press C"), ("Kablo", "press C"), ("IC socket", "add the chip"), ("soket", "add the chip")],
+)
+def test_what_is_not_a_part_says_what_to_do_instead(typed, says) -> None:
+    """"wire" put a boost module on four wires on the sheet of somebody joining two pins, and
+    "entegre soket" found nothing: the note says how each is had."""
+    window = _window_on(_blank_document())
+    try:
+        window.library_filter.setText(typed)
+        assert not window.library_note.isHidden() and says in window.library_note.text()
+        window.library_filter.setText("wire terminal")
+        assert "press C" not in window.library_note.text()
+    finally:
+        _close(window)
+
+
 def test_the_reason_a_family_is_left_out_is_said_in_turkish() -> None:
     from perfboard_studio.catalog import not_offered
     from perfboard_studio.ui.i18n import language, set_language

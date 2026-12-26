@@ -1984,6 +1984,8 @@ CHINESE: Mapping[str, str] = {
     "Molex KK 254 connector, 5-pin": "Molex KK 254 连接器，5 针",
     "Molex KK 254 connector, 6-pin": "Molex KK 254 连接器，6 针",
     "Molex KK 254 connector, 8-pin": "Molex KK 254 连接器，8 针",
+    "A wire is drawn, not added: press C, then click the two pins it joins.": "导线是画出来的，不是添加的：按 C，然后点击它要连接的两个引脚。",
+    "A chip's socket is not a part of its own: add the chip, and the build guide says when to fit its socket.": "芯片插座不是单独的元件：添加芯片，搭建指南会说明何时安装插座。",
     "JST PH is 2.0 mm a pin and does not go into a 0.1 in board's holes. A JST XH (2.5 mm) does, up to 4 pins.": "JST PH 的引脚间距是 2.0 mm，插不进孔距 0.1 英寸的板孔里。JST XH（2.5 mm）可以，最多 4 针。",
     "JST ZH is 1.5 mm a pin and does not go into a 0.1 in board's holes. A JST XH (2.5 mm) does, up to 4 pins.": "JST ZH 的引脚间距是 1.5 mm，插不进孔距 0.1 英寸的板孔里。JST XH（2.5 mm）可以，最多 4 针。",
     "JST SH is 1.0 mm a pin, a surface-mount part that does not go into a 0.1 in board's holes. A JST XH (2.5 mm) does, up to 4 pins.": "JST SH 的引脚间距是 1.0 mm，是表贴元件，插不进孔距 0.1 英寸的板孔里。JST XH（2.5 mm）可以，最多 4 针。",

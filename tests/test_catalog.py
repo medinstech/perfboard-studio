@@ -1674,6 +1674,15 @@ def test_a_turkish_beginners_word_finds_the_catalog_part(typed, found) -> None:
     assert found in {part.id for part in search_catalog(typed)}
 
 
+@pytest.mark.parametrize(
+    ("typed", "first"),
+    [("op amp", "lm358"), ("opamp", "lm358"), ("pil yatağı", "battery-aa-holder")],
+)
+def test_a_beginners_words_put_the_part_meant_first(typed, first) -> None:
+    """"op amp" listed two microphone amplifiers before any op-amp: "amp" is in their name."""
+    assert search_catalog(typed)[0].id == first
+
+
 def test_a_part_has_a_role_for_every_pin_or_none() -> None:
     """The sheet never guesses: a part's roles are all there or not there at all, on the
     pin numbers its names are on."""
