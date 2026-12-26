@@ -8777,12 +8777,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if component is None:
             # Not on the board. That is the normal state of a part on a schematic being
             # drawn, so it is selected here and reported rather than treated as a miss.
-            if self.scene.selectedItems():
-                # The board lets go of what it had, as it takes up a part that is on it: L
-                # with this one picked locked the part still selected behind the sheet.
-                self.scene.clearSelection()
-                self._selection_from = "sheet"
-                self._refresh_properties()
+            self._put_board_selection_down([ref])
             self._sync_schematic_highlight()
             in_design = any(part.ref == ref for part in self.bus.system_document.parts)
             self.statusBar().showMessage(
@@ -9235,9 +9230,21 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             self._schematic_ref = str(refs[0])
         elif isinstance(refs, list) and not refs:
             self._schematic_ref = None
+        if isinstance(refs, list) and refs:
+            self._put_board_selection_down(refs)
         self._refresh_schematic_actions()
         self._selection_from = "sheet"
         self._refresh_properties()
+
+    def _put_board_selection_down(self, refs: Sequence[str]) -> None:
+        """``refs`` were picked on the sheet: the board lets go of a selection that has
+        anything else in it. L, or R from the Library, was about the part still selected
+        behind the sheet and not the ones just picked."""
+        picked = {component.ref for component in self._selected_components()}
+        if self.scene.selectedItems() and not (picked and picked <= set(refs)):
+            self.scene.clearSelection()
+            self._selection_from = "sheet"
+            self._refresh_properties()
 
     def _on_sheet_wire_drawn(
         self, ref_a: str, pin_a: str, ref_b: str, pin_b: str, path: object

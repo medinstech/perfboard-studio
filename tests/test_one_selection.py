@@ -48,3 +48,28 @@ def test_a_key_on_the_sheet_does_not_reach_a_part_left_selected_on_the_board() -
         assert window.bus.document.components[0].locked
     finally:
         _close(window)
+
+
+def test_symbols_taken_together_put_the_boards_selection_down() -> None:
+    """Select All on the sheet, or a band: R with the keyboard in the Library turned the part
+    left selected on the board."""
+    window = _blank_window()
+    try:
+        for ref in ("R1", "R2"):
+            _add(window, ref, "r-axial-3", "1k")
+        assert window.bus.dispatch("component.place", PlaceComponentPayload(
+            ref="R9", value="1k", footprint_id="r-axial-3", anchor=HoleCoord(20, 10))).ok
+        window.scene.select_components([window.bus.document.components[0].id])
+        window.show_schematic()
+        window.schematic_view.set_selection(["R1", "R2"])
+        window.schematic_view.selectionChanged.emit(["R1", "R2"])
+        assert not window.scene.selected_component_ids()
+        assert not window.act_rotate_cw.isEnabled()
+        assert window._current_selection().source == "sheet"
+
+        # The same part picked in both stays picked in both.
+        window.scene.select_components([window.bus.document.components[0].id])
+        window.schematic_view.selectionChanged.emit(["R9"])
+        assert window.scene.selected_component_ids()
+    finally:
+        _close(window)
