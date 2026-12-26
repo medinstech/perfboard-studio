@@ -71,6 +71,13 @@ closed without a bump.
 
 ### Fixed
 
+- **An imported KiCad part is never guessed as a package with fewer pins than the netlist
+  wires.** An amplifier called A1 with four pins was a resistor, which stopped the Circuit step.
+- **A transistor the catalog does not know is drawn as NPN, PNP, N-channel or P-channel** when
+  KiCad's symbol name or description says which and its three legs are named. It was a plain
+  box.
+- **A battery whose value states a voltage other than 9 V is drawn beside the board as a box
+  with its value**, not as a block with "9V" on it.
 - **A KiCad import leaves out a mounting hole, fiducial or logo wired to nothing**, and says so.
   It came in as a one-pin header, whose pin the window went on asking to have connected.
 - **The notes on why an imported footprint was not matched are in Turkish and Chinese too.**
