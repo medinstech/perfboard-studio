@@ -8777,6 +8777,12 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if component is None:
             # Not on the board. That is the normal state of a part on a schematic being
             # drawn, so it is selected here and reported rather than treated as a miss.
+            if self.scene.selectedItems():
+                # The board lets go of what it had, as it takes up a part that is on it: L
+                # with this one picked locked the part still selected behind the sheet.
+                self.scene.clearSelection()
+                self._selection_from = "sheet"
+                self._refresh_properties()
             self._sync_schematic_highlight()
             in_design = any(part.ref == ref for part in self.bus.system_document.parts)
             self.statusBar().showMessage(
