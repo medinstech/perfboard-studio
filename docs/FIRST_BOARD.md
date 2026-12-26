@@ -198,6 +198,25 @@ the [README](../README.md#switch-it-on-before-you-solder-it).
 the 1:1 print of the board, the schematic as SVG, PDF and PNG, the guide, the bill of
 materials and the cut list.
 
+## A circuit of your own
+
+The steps above are the same for a circuit you draw yourself. Only the start differs.
+
+1. **Start empty.** On Home, **New Circuit** opens a blank schematic.
+2. **Add the parts.** Press **Add a Part…**, type what the part is in the Library and press
+   Enter: `resistor`, `led`, `battery`, or `470` for a resistor that already has its value.
+   Include what powers the circuit, a battery or a screw terminal.
+3. **Join the pins.** Press **Connect the Pins** (or `C`), then click a pin and the pin it
+   connects to; click empty sheet on the way to turn a corner. Under the arrow tool a click
+   picks a part up instead. The ground and supply symbols are on the tool rail beside the
+   sheet.
+4. **Give the values.** Select a part and type its value in Properties: 470, 10k, 100nF.
+   The step card names the parts still to join or without a value.
+5. **Take out what you do not need** by selecting it and pressing Delete.
+
+From there the step bar offers the board, the placement, the wiring and the guide, as above.
+`F9` works before there is a board too, on the circuit as drawn.
+
 ## Several boards and a cable
 
 Some projects are not one board: a controller and its supply, a sensor head on a cable. A
