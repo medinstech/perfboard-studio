@@ -816,3 +816,20 @@ def test_what_is_printed_minus_is_joined_to_ground_and_missed_when_it_is_not(par
     bus = bench(("U90", "arduino-nano"), ("U1", part))
     assert bus.dispatch("part.power", choices(bus, "U1")[0].payload).ok
     assert {"U90.4"} < nets(bus)["GND"] and "supply-unconnected" not in {one.rule for one in run_erc(bus.document, LOOKUP)}
+
+
+def test_a_servo_board_answers_and_is_told_from_a_current_sensor_at_its_address() -> None:
+    bus = bench(("U90", "arduino-nano"), ("U1", "pca9685-servo-driver"), ("U2", "adafruit-ina219"))
+    for ref in ("U1", "U2"):
+        power(bus, ref, choices(bus, ref)[0].name)
+        if ref == "U2":
+            assert "i2c-same-address" not in {one.rule for one in run_erc(bus.document, LOOKUP)}
+        assert bus.dispatch("part.power", bus_choices(bus.document, LOOKUP, ref)[0].payload).ok
+    assert "i2c-same-address" in {one.rule for one in run_erc(bus.document, LOOKUP)}
+    alone = bench(("U90", "arduino-nano"), ("U1", "pca9685-servo-driver"))
+    power(alone, "U1", choices(alone, "U1")[0].name)
+    assert alone.dispatch("part.power", bus_choices(alone.document, LOOKUP, "U1")[0].payload).ok
+    (report,) = detect_mcus(alone.document, LOOKUP)
+    run = Simulation(alone.document, LOOKUP, window=1.0, programs={"U90": board_test(report)})
+    run.advance(2.0)
+    assert "answers at 0x40" in run.chips["U90"].take_sent().decode()

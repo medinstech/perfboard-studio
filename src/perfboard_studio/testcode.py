@@ -162,6 +162,7 @@ _ADDRESSES: Mapping[str, tuple[tuple[int, int], ...]] = {
     # Two address jumpers, each to ground or to the supply.
     **dict.fromkeys(("adafruit-ina219", "adafruit-ina219-stemma-qt"), ((0x40, 0x41), (0x44, 0x45))),
     "adafruit-mcp4725": ((0x62, 0x63),),
+    "pca9685-servo-driver": ((0x40, 0x40),),
     "adafruit-scd4x": ((0x62, 0x62),),
     "adafruit-ccs811": ((0x5A, 0x5B),),
     "adafruit-vl53l0x": ((0x29, 0x29),),

@@ -47,6 +47,7 @@ _ANSWERS: Mapping[str, tuple[int, Mapping[str, Mapping[Place, int]]]] = {
     "adafruit-ina219": (0x40, {}),
     "adafruit-ina219-stemma-qt": (0x40, {}),
     "adafruit-mcp4725": (0x62, {"A0": _ONE}),
+    "pca9685-servo-driver": (0x40, {}),
     "adafruit-scd4x": (0x62, {}),
     "adafruit-ccs811": (0x5A, {}),
     "adafruit-vl53l0x": (0x29, {}),
