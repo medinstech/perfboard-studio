@@ -77,18 +77,18 @@ class PartView:
 
 
 #: What a person can do to a part while it runs. ``button`` and ``touch`` spring back,
-#: ``contact``, ``motion``, ``magnet``, ``partner`` and ``sky`` stay, ``throw`` picks one of ``choices``, and the rest
+#: ``contact``, ``motion``, ``magnet``, ``partner``, ``sky`` and ``finger`` stay, ``throw`` picks one of ``choices``, and the rest
 #: are a position from 0 to 1.
 type ControlKind = Literal[
     "button", "contact", "throw", "pot", "light", "temperature", "load", "distance", "touch",
     "motion", "magnet", "field", "moisture", "current", "reflection", "signal", "lean", "humidity",
     "turn", "key", "pressure", "tilt", "weight", "loudness", "output",
     "colour", "angle", "heat", "card", "draw",
-    "partner", "co2", "sky", "memory",
+    "partner", "co2", "sky", "memory", "finger", "pulse",
 ]
 #: The ones that are let go of, and the ones that stay where they are put.
 SPRING_BACK: frozenset[ControlKind] = frozenset({"button", "touch", "key"})
-STAY: frozenset[ControlKind] = frozenset({"contact", "motion", "magnet", "partner", "sky", "memory"})
+STAY: frozenset[ControlKind] = frozenset({"contact", "motion", "magnet", "partner", "sky", "memory", "finger"})
 
 
 @dataclass(slots=True)

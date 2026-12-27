@@ -113,6 +113,7 @@ from perfboard_studio.simparts import (
     Far,
     distance_cm,
 )
+from perfboard_studio.simpulse import beats_a_minute
 from perfboard_studio.simremote import REMOTE
 from perfboard_studio.simsensors import gauss, sensed_amps
 from perfboard_studio.simulation import (
@@ -426,6 +427,15 @@ def messages() -> dict[str, str]:
         ),
         "laser-distance": t(
             "it sees up to 1.2 m, as it is set to begin with, and says 8190 for anything further"
+        ),
+        "laser-far": t(
+            "it sees up to 3.6 m, or 1.4 m set to short, and its GPIO pin is not simulated. "
+            "Adafruit's library says the distance you set, and Pololu's makes 2 % less of it"
+        ),
+        "pulse-sensor": t(
+            "put a finger on it under Controls, and set how fast the heart beats there. How much "
+            "light comes back is usual, not measured: with the 6 mA most programs give its LEDs a "
+            "finger is about 100000. Its INT pin is not simulated"
         ),
         "thermocouple": t(
             "what you set is the hot end of its wires: the chip itself stays at 25 °C"
@@ -3266,6 +3276,7 @@ class SimulationWindow(QDialog):
                 else t("Another radio answers") if control.kind == "partner"
                 else t("It sees the sky") if control.kind == "sky"
                 else t("A card is in it") if control.kind == "memory"
+                else t("A finger on it") if control.kind == "finger"
                 else contact_words().get(control.by, t("Closed"))
             )
             tick.setChecked(control.value > 0.5)
@@ -3312,7 +3323,7 @@ class SimulationWindow(QDialog):
     def _named(self, control: Control) -> QLabel:
         """Which part a control is on, by what is written on it too: "U1 · DHT22"."""
         # Where the words beside the slider say which of its own it is, a "RH" says no more.
-        name = control.ref if control.kind in ("humidity", "pressure", "co2") else control.key
+        name = control.ref if control.kind in ("humidity", "pressure", "co2", "pulse") else control.key
         value = self._values().get(control.ref, "")
         whole = f"{name} · {value}" if value and value != control.ref else name
         label = QLabel()
@@ -3470,6 +3481,7 @@ def slider_words() -> dict[str, tuple[str, str]]:
         "turn": (t("Its shaft"), t("How many clicks it is turned: the arrow keys turn it one at a time.")),
         "pressure": (t("Air pressure"), t("The pressure of the air: 1013 hPa at the sea.")),
         "co2": (t("Carbon dioxide"), t("How stale the air is: 400 ppm outdoors, 1500 in a full room with its windows shut.")),
+        "pulse": (t("Heartbeat"), t("How fast the heart beats: 60 to 100 a minute at rest.")),
         "tilt": (t("Tipped over"), t("How far it is tipped over: in the middle it lies flat.")),
         "humidity": (t("Humidity"), t("How damp the air is.")),
         "moisture": (t("Moisture"), t("How wet the soil is.")),
@@ -3516,6 +3528,8 @@ def knob_text(kind: str, value: float) -> str:
         return f"{hectopascals(value):.0f} hPa"
     if kind == "co2":
         return f"{co2_ppm(value):.0f} ppm"
+    if kind == "pulse":
+        return t("{number} a minute").format(number=round(beats_a_minute(value)))
     if kind == "tilt":
         return f"{tilt_degrees(value):+.0f}°" if round(tilt_degrees(value)) else "0°"
     if kind == "turn":
