@@ -916,6 +916,11 @@ def _circuits() -> list[object]:
             [cat("U1", "gy-521"), cat("U2", "ds3231-rtc"), cat("U3", "gy-521")],
             {"SDA": ("U1.4", "U2.3", "U3.4"), "SCL": ("U1.3", "U2.4", "U3.3")},
         ),
+        # signal-too-high
+        circuit(
+            [cat("U1", "esp32-devkitc"), cat("J1", "ttp223-touch")],
+            {"5V": ("U1.37", "J1.2"), "OUT": ("U1.13", "J1.3"), "GND": ("U1.14", "J1.1")},
+        ),
         # no-pull-up
         circuit(
             [cat("A1", "arduino-nano"), cat("U1", "ds18b20")],

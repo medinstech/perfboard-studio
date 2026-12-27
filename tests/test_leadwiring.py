@@ -70,7 +70,7 @@ def test_nothing_is_wrong_with_the_circuit_it_makes(chip: str, part: str) -> Non
     offered = signal_choices(bus.document, LOOKUP, "P1")
     if not offered:
         # A bare chip has no voltage of its own to give, and none has been named for it; and a
-        # coil of 5 V is not for a board of 3.3.
+        # coil of 5 V needs a pin the board's 5 V comes out of.
         assert GIVERS[chip].volts != "+5V" and any(recipe.supply for recipe in RECIPES[part])
         assert not GIVERS[chip].volts or RECIPES[part][0].driven
         return

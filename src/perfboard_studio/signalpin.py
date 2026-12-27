@@ -6,6 +6,9 @@ and nothing says so. This picks one, the way most sketches do: from D2 up, and a
 what is read as a voltage. The pins somebody will want for something else go last or not at all --
 the serial port's two, the I2C's two, and D13, which has the board's own LED on it.
 
+A 3.3 V controller is offered to what gives its pins no more than that (``siglevel``): a part run on
+3.3 V, one that only listens, or an HC-SR04, whose ECHO comes down over two resistors on the way.
+
 An LED or a button has no signal pin to name, and ``leadwiring`` says how one is wired whole.
 
 Pure, like the rest of the engine. ``part.power`` carries out what it finds.
@@ -17,9 +20,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from .catalog import catalog_part_of
-from .commands import PowerPartPayload, SupplyWiring
+from .commands import AddPartPayload, PowerPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
-from .leadwiring import lead_wirings
+from .leadwiring import GIVERS, lead_wirings
 from .model import (
     ComponentInstance,
     NetNode,
@@ -27,28 +30,8 @@ from .model import (
     SchematicPart,
     pin_name_of,
 )
+from .siglevel import RISES, divided, fits
 from .system import circuit_parts
-
-#: A controller's pins in the order they are given out: for a signal that is on or off, and for
-#: one read as a voltage. Only 5 V boards are here: a 5 V sensor's output is too much for a pin
-#: of a 3.3 V one, and one click must not be the thing that breaks it.
-_PINS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
-    "arduino-nano": (
-        ("D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9", "D10", "D11", "D12",
-         "A0", "A1", "A2", "A3", "D13"),
-        ("A0", "A1", "A2", "A3", "A6", "A7"),
-    ),
-    "atmega328p": (
-        ("PD2", "PD3", "PD4", "PD5", "PD6", "PD7", "PB0", "PB1", "PB2", "MOSI", "MISO",
-         "PC0", "PC1", "PC2", "PC3", "SCK"),
-        ("PC0", "PC1", "PC2", "PC3"),
-    ),
-    "sparkfun-pro-micro": (
-        ("D4", "D5", "D6", "D7", "D8", "D9", "D10", "D16/MOSI", "D14/MISO", "D15/SCK",
-         "A0", "A1", "A2", "A3"),
-        ("A0", "A1", "A2", "A3"),
-    ),
-}
 
 #: A part's signal pins by its catalogue id: the ones that are on or off, and the ones read as a
 #: voltage. Only parts whose other pins are a supply and a ground: a knob's two ends or a light
@@ -116,32 +99,36 @@ def signal_choices(
     taken = {net.name.strip().upper() for net in doc.nets}
     choices = []
     for other, controller in parts.items():
-        order = _PINS.get(_catalog_id(controller))
+        order = GIVERS.get(_catalog_id(controller))
         if order is None or other == ref:
+            continue
+        how = fits(doc, lookup, part, controller)
+        if how == "no":
             continue
         theirs = _open_pins(controller, lookup, wired)
         # The voltages first: there are fewer pins that read one, and the rest take what is left.
         given: dict[str, str] = {}
-        for names, pins in ((analog, order[1]), (digital, order[0])):
+        for names, pins in ((analog, order.analog), (digital, order.digital)):
             free = [pin for pin in pins if pin in theirs and pin not in given.values()]
             given.update(zip(names, free, strict=False))
         if len(given) < len(digital) + len(analog):
             continue
-        choices.append(SignalChoice(
-            controller=other,
-            pairs=tuple(given.items()),
-            payload=PowerPartPayload(
-                ref=ref,
-                wirings=tuple(
-                    SupplyWiring(
-                        name=_net_name(ref, name, taken), net_class="signal",
-                        nodes=(theirs[pin], mine[name.upper()]),
-                    )
-                    for name, pin in given.items()
-                ),
-                signals_of=other,
-            ),
-        ))
+        wirings: list[SupplyWiring] = []
+        added: tuple[AddPartPayload, ...] = ()
+        for name, pin in given.items():
+            net = _net_name(ref, name, taken)
+            if how == "divided" and name.upper() in RISES[_catalog_id(part)]:
+                halves = divided(doc, lookup, mine[name.upper()], _net_name(ref, f"{name}_5V", taken), other,
+                                 SupplyWiring(net, "signal", (theirs[pin],)))
+                if halves is None:
+                    break
+                added = halves[0]
+                wirings += halves[1]
+            else:
+                wirings.append(SupplyWiring(net, "signal", (theirs[pin], mine[name.upper()])))
+        else:
+            choices.append(SignalChoice(other, tuple(given.items()), PowerPartPayload(
+                ref=ref, wirings=tuple(wirings), signals_of=other, parts=added)))
     return tuple(choices)
 
 

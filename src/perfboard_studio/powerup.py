@@ -20,6 +20,7 @@ from .catalog import catalog_part_of
 from .commands import PowerPartPayload, SupplyWiring, next_net_name
 from .connectivity import FootprintLookup
 from .erc import KIND_BY_ARCHETYPE
+from .leadwiring import GIVERS
 from .model import (
     ComponentInstance,
     Net,
@@ -59,7 +60,7 @@ SUPPLY_V: Mapping[str, tuple[float, float]] = {
     # 5 V parts, which 3.3 V does not start.
     **dict.fromkeys(("hc-sr04", "lcd-1602-i2c", "6n137", "mcp2551", "max485", "max485-module", "ds1307",
                      "relay-module-1ch", "ds1307-tiny-rtc", "micro-sd-module", "sparkfun-acs712",
-                     "sparkfun-max30105", "ky-023-joystick", "ws2812b-strip"), (4.5, 5.5)),
+                     "sparkfun-max30105", "ws2812b-strip"), (4.5, 5.5)),
     "servo-header": (4.5, 6.0),
     "hc-05": (3.6, 6.0),
     "hc-06": (3.6, 6.0),
@@ -93,6 +94,9 @@ SUPPLY_V: Mapping[str, tuple[float, float]] = {
     "pololu-drv8833": (2.7, 10.8),
     "adafruit-drv8871": (6.5, 45.0),
 }
+#: Two knobs and a button, with "+5V" printed beside the pin: what they are given is what comes out,
+#: and a 3.3 V controller has to give them its own.
+_PRINTED_ONLY = frozenset({"ky-023-joystick"})
 #: Parts a supply pin of which is not to be put on a supply: a buzzer is switched, and a serial
 #: adapter's VCC gives.
 NOT_POWERED: frozenset[str] = frozenset({"buzzer-active-12mm", "buzzer-passive-12mm", "ftdi-basic"})
@@ -179,6 +183,8 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
                             PowerPartPayload(ref=ref, wirings=(ground,))),)
 
     asks = next((volts for lead in wanted if (volts := volts_in(lead.name)) is not None), None)
+    if id_ in _PRINTED_ONLY:
+        asks = None
     choices = []
     for source in _sources(doc, lookup, ref):
         if source.volts is None:
@@ -198,8 +204,17 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
             wirings.append(ground)
         choices.append(PowerChoice(source.name, source.volts, source.ref,
                                    PowerPartPayload(ref=ref, wirings=tuple(wirings))))
-    # A regulated supply before a battery's own voltage; one that says nothing is last.
-    return tuple(sorted(choices, key=lambda c: (c.volts is None, (c.volts or 0.0) > 5.5, -(c.volts or 0.0))))
+    # A regulated supply before a battery's own voltage; one that says nothing is last. Beside a
+    # 3.3 V controller its own voltage is first: what a part gives back is as high as its supply.
+    low = _only_3v3(parts)
+    return tuple(sorted(choices, key=lambda c: (
+        c.volts is None, (c.volts or 0.0) > 5.5, low and (c.volts or 0.0) > 3.6, -(c.volts or 0.0))))
+
+
+def _only_3v3(parts: Mapping[str, _Part]) -> bool:
+    """Whether every controller there is works at 3.3 V, and there is one."""
+    volts = [giver.volts for part in parts.values() if (giver := GIVERS.get(_catalog_id(part))) is not None]
+    return bool(volts) and all(one == "+3V3" for one in volts)
 
 
 def bus_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[BusChoice, ...]:

@@ -10,6 +10,7 @@ from perfboard_studio.catalog import catalog_part
 from perfboard_studio.command import CommandBus
 from perfboard_studio.commands import AddNetPayload
 from perfboard_studio.firmware import detect_mcus
+from perfboard_studio.leadwiring import GIVERS
 from perfboard_studio.model import NetNode
 from perfboard_studio.signalpin import SignalChoice, signal_choices
 from perfboard_studio.simulation import Simulation
@@ -52,11 +53,13 @@ def test_only_what_has_no_wire_yet_is_wired() -> None:
     assert "U3_ECHO_2" in {net.name for net in bus.document.nets}
 
 
-@pytest.mark.parametrize("chip", sorted(signalpin._PINS))
+@pytest.mark.parametrize("chip", sorted(GIVERS))
 def test_the_serial_port_and_the_i2c_are_left_alone_and_d13_goes_last(chip: str) -> None:
-    digital, analog = signalpin._PINS[chip]
+    digital, analog = GIVERS[chip].digital, GIVERS[chip].analog
     names = {name.upper() for _number, name in catalog_part(chip).pin_names}
     assert {*digital, *analog} <= names and len(set(digital)) == len(digital)
+    if chip not in ("arduino-nano", "atmega328p", "sparkfun-pro-mini", "sparkfun-pro-micro"):
+        return
     assert not {"D0/RX", "D1/TX", "RXD", "TXD", "RXI", "TXO", "A4", "A5", "PC4", "PC5",
                 "D2/SDA", "D3/SCL"} & {*digital, *analog}
     assert not {"A6", "A7"} & set(digital)

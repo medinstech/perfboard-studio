@@ -1,0 +1,183 @@
+"""Which signals are too high for a 3.3 V controller, and what brings them down.
+
+An ESP32's pin takes its own 3.3 V and 0.3 V more (Espressif's ESP32 datasheet, 5.3), and a Pico's
+or an ESP8266's is much the same. An HC-SR04 runs on 5 V and drives its ECHO to all of it, and the
+picture most people wire from was drawn for an Uno. Nothing else here would say so: the circuit is
+complete, and the board is the circuit.
+
+Only what DRIVES its wire up is told. A line that is only pulled up to 5 V through a few kilohms --
+a DHT22's DATA, an I2C display's SDA -- lets through less than half a milliamp, and every tutorial
+wires it so; it is not offered with one click either, but nobody is warned of it.
+
+Pure, like the rest of the engine. ``erc`` reports what ``too_high`` finds, ``quickfix`` mends it,
+and ``signalpin`` asks ``fits`` before it offers a pin.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Literal
+
+from .catalog import catalog_part_of
+from .commands import AddPartPayload, SupplyWiring
+from .connectivity import FootprintLookup
+from .leadwiring import GIVERS
+from .model import (
+    ComponentInstance,
+    Net,
+    NetNode,
+    PerfDocument,
+    SchematicPart,
+    pin_name_of,
+    supply_kind,
+)
+from .simparts import volts_in
+from .system import circuit_parts, references_in_use
+
+type _Part = ComponentInstance | SchematicPart
+
+#: The most a 3.3 V controller's pin takes.
+MOST_V = 3.6
+
+#: Outputs driven as high as the part's own supply, by catalogue id: a push-pull output, an
+#: amplifier's, or a knob's wiper at the end of its track.
+RISES: Mapping[str, tuple[str, ...]] = {
+    "hc-sr04": ("ECHO",),
+    "ttp223-touch": ("SIG",),
+    "ky-023-joystick": ("VRX", "VRY"),
+    "sparkfun-thumb-joystick": ("HORZ", "VERT"),
+    "ss49e": ("VOUT",),
+    "sparkfun-acs712": ("VOUT",),
+    "sparkfun-soil-moisture": ("SIG",),
+    "adafruit-max4466": ("OUT",),
+}
+
+#: Parts nothing of which is too high for a 3.3 V pin, whatever they run on: what only listens and
+#: hears 3.3 V (a servo; the relay module, whose maker drives its IN from an ESP32), what gives no
+#: more than 3.3 V from any supply (the PIR sensor, by its sheet; the thermometers at 10 mV a
+#: degree; the MAX9814, which is held to about 2.5 V), and a keypad, which has no supply at all.
+SAFE: frozenset[str] = frozenset({
+    "servo-header", "relay-module-1ch", "hc-sr501", "lm35", "tmp36", "adafruit-max9814", "keypad-4x4",
+})
+
+#: What takes 5 V to two thirds of it. ECHO gives under 2 mA into the two of them.
+_UPPER, _LOWER = "1k", "2k"
+
+
+@dataclass(frozen=True, slots=True)
+class TooHigh:
+    """A 5 V output wired straight to a 3.3 V controller."""
+
+    pin: NetNode
+    pin_name: str
+    volts: float
+    chip: NetNode
+    chip_pin_name: str
+    net: Net
+
+
+def controller_volts(doc: PerfDocument, lookup: FootprintLookup, part: _Part) -> float | None:
+    """What a controller's pins work at, or None for one nobody has said that of."""
+    giver = GIVERS.get(_catalog_id(part))
+    if giver is None:
+        return None
+    if giver.volts:
+        return 3.3 if giver.volts == "+3V3" else 5.0
+    return supply_volts(doc, lookup, part)
+
+
+def supply_volts(doc: PerfDocument, lookup: FootprintLookup, part: _Part) -> float | None:
+    """What a part is wired to run on, where its supply's net says."""
+    nets = {node: net for net in doc.nets for node in net.nodes if node.component_ref == part.ref}
+    roles = dict(part.pin_roles)
+    for name, node in _pins(part, lookup):
+        net = nets.get(node)
+        if net is None or net.net_class != "power":
+            continue
+        if roles.get(node.pin) == "power" if roles else (
+                supply_kind(name) == "positive" or name.upper() in ("+", "VIN") or bool(volts_in(name))):
+            return net.voltage_v if net.voltage_v is not None else volts_in(net.name)
+    return None
+
+
+def fits(
+    doc: PerfDocument, lookup: FootprintLookup, part: _Part, controller: _Part,
+) -> Literal["straight", "divided", "no"]:
+    """Whether ``part``'s signals can go to ``controller`` as they are, or with the one that is too
+    high brought down on the way. A part whose supply nobody knows is not put on a 3.3 V pin."""
+    volts = controller_volts(doc, lookup, controller)
+    id_ = _catalog_id(part)
+    if volts is None or volts > MOST_V or id_ in SAFE:
+        return "straight"
+    own = supply_volts(doc, lookup, part)
+    if own is not None and own <= MOST_V:
+        return "straight"
+    # Only what 3.3 V does not start: anything else is better run on that.
+    return "divided" if own is not None and own <= 5.5 and id_ in ("hc-sr04", "sparkfun-acs712") else "no"
+
+
+def too_high(doc: PerfDocument, lookup: FootprintLookup) -> tuple[TooHigh, ...]:
+    """Every pin that puts more on a controller's than that takes."""
+    parts = {part.ref: part for part in circuit_parts(doc)}
+    low = {ref for ref, part in parts.items()
+           if (volts := controller_volts(doc, lookup, part)) is not None and volts <= MOST_V}
+    if not low:
+        return ()
+    nets = {node: net for net in doc.nets for node in net.nodes}
+    found = []
+    for part in parts.values():
+        names = RISES.get(_catalog_id(part), ())
+        volts = supply_volts(doc, lookup, part) if names else None
+        if volts is None or volts <= MOST_V + 0.4:
+            continue
+        for name, node in _pins(part, lookup):
+            net = nets.get(node)
+            if name.upper() not in names or net is None:
+                continue
+            for other in net.nodes:
+                chip = parts.get(other.component_ref)
+                if chip is None or other.component_ref not in low:
+                    continue
+                called = next((n for n, its in _pins(chip, lookup) if its == other), "")
+                if called and supply_kind(called) is None:
+                    found.append(TooHigh(node, name, volts, other, called, net))
+                    break
+    return tuple(found)
+
+
+def divided(
+    doc: PerfDocument, lookup: FootprintLookup, high: NetNode, name: str, controller: str,
+    pin: SupplyWiring,
+) -> tuple[tuple[AddPartPayload, ...], tuple[SupplyWiring, ...]] | None:
+    """The two resistors between ``high`` and the net ``pin`` is about, and all the wiring of them;
+    None where there is no ground to go to yet. ``name`` is a net's, for the 5 V side."""
+    ground = next((net for net in doc.nets if net.net_class == "ground"
+                   and any(node.component_ref == controller for node in net.nodes)), None)
+    if ground is None:
+        return None
+    # A reference a net still names is a deleted part's, with its wires.
+    used = {ref.strip().upper() for ref in (
+        *references_in_use(doc), *(node.component_ref for net in doc.nets for node in net.nodes))}
+    upper, lower = (f"R{n}" for n in [n for n in range(1, len(used) + 3) if f"R{n}" not in used][:2])
+    return (
+        (AddPartPayload(ref=upper, footprint_id="r-axial-4", value=_UPPER),
+         AddPartPayload(ref=lower, footprint_id="r-axial-4", value=_LOWER)),
+        (SupplyWiring(pin.name, pin.net_class, (*pin.nodes, NetNode(upper, "2"), NetNode(lower, "1")), pin.net_id),
+         SupplyWiring(name, "signal", (high, NetNode(upper, "1"))),
+         SupplyWiring(ground.name, "ground", (NetNode(lower, "2"),), ground.id)),
+    )
+
+
+def _pins(part: _Part, lookup: FootprintLookup) -> list[tuple[str, NetNode]]:
+    footprint = lookup(part.footprint_id)
+    return [] if footprint is None else [
+        ((pin_name_of(part, pin) or "").strip(), NetNode(part.ref, pin.number)) for pin in footprint.pins]
+
+
+def _catalog_id(part: _Part) -> str:
+    known = catalog_part_of(part.footprint_id, part.value)
+    return known.id if known is not None else ""
+
+
+__all__ = ["MOST_V", "RISES", "SAFE", "TooHigh", "controller_volts", "divided", "fits", "too_high"]

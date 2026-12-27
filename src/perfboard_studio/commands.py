@@ -1897,6 +1897,9 @@ class PowerPartPayload:
     bus_of: str = ""
     signals_of: str = ""
     parts: tuple[AddPartPayload, ...] = ()
+    #: Pins taken off the net they are on first: a part moved to another supply, or one with a
+    #: resistor put in its way. A net that leaves with one pin on it and nothing else said of it goes.
+    leaving: tuple[NetNode, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -6083,6 +6086,16 @@ class _PowerPart:
             raise CommandError("empty-batch", "part.power needs a supply or a ground to wire.")
         for part in p.parts:
             doc = _AddPart().apply(doc, part, ctx)
+        if p.leaving:
+            off, joined = set(p.leaving), {wiring.net_id for wiring in p.wirings}
+            nets = []
+            for net in doc.nets:
+                left = tuple(node for node in net.nodes if node not in off)
+                if len(left) == len(net.nodes):
+                    nets.append(net)
+                elif len(left) > 1 or net.id in joined or _is_spoken_of(doc, net):
+                    nets.append(dataclasses.replace(net, nodes=left))
+            doc = dataclasses.replace(doc, nets=tuple(nets))
         for wiring in p.wirings:
             if wiring.net_id is not None:
                 doc = _ConnectPins().apply(

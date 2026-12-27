@@ -6,6 +6,7 @@ to be dispatched through ``CommandBus.dispatch`` as a single undo step.
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -24,9 +25,12 @@ from .commands import (
     NewConductor,
     NewSolderTraceConductor,
     NewWireConductor,
+    PowerPartPayload,
     ReplaceConductorsPayload,
     RotateComponentPayload,
+    SupplyWiring,
     SwapPinsPayload,
+    next_net_name,
 )
 from .connectivity import FootprintLookup
 from .drc import placed_body_box, placed_entry
@@ -51,6 +55,7 @@ from .model import (
 )
 from .pinfunctions import I2C_PINS
 from .powerup import power_choices
+from .siglevel import MOST_V, divided, too_high
 from .signalpin import signal_choices
 from .system import circuit_parts
 from .wiregauge import HEAVIEST_AWG, STOCKED_AWG, fits_hole, minimum_awg_for_current
@@ -76,6 +81,8 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Connect It to a Free Pin",
     "Swap SDA and SCL",
     "Change One Address",
+    "Power It from 3.3 V",
+    "Add Two Resistors",
 )
 
 
@@ -413,6 +420,39 @@ def _address_fix(doc: PerfDocument, lookup: FootprintLookup, refs: Sequence[str]
     return None
 
 
+def _level_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
+    """A part that gives more than a 3.3 V controller takes, on 3.3 V itself where it runs on that,
+    and otherwise with that one signal brought down by two resistors."""
+    high = next((one for one in too_high(doc, lookup) if one.pin.component_ref == ref), None)
+    if high is None:
+        return None
+    part = next(p for p in circuit_parts(doc) if p.ref == ref)
+    footprint = lookup(part.footprint_id)
+    own = tuple(node for net in doc.nets if net.net_class == "power" for node in net.nodes
+                if node.component_ref == ref and footprint is not None
+                and any(pin.number == node.pin for pin in footprint.pins))
+    bare = dataclasses.replace(doc, nets=tuple(
+        dataclasses.replace(net, nodes=tuple(node for node in net.nodes if node not in own)) for net in doc.nets))
+    lower = next((one for one in power_choices(bare, lookup, ref)
+                  if one.volts is not None and one.volts <= MOST_V), None)
+    if lower is not None:
+        return QuickFix(
+            id="power-from-3v3", label_key="Power It from 3.3 V", command_type="part.power",
+            payload=dataclasses.replace(lower.payload, leaving=own), scope="design")
+    names = {net.name.strip().upper() for net in doc.nets}
+    called = f"{ref}_{high.pin_name}_5V"
+    halves = divided(
+        doc, lookup, high.pin, called if called.upper() not in names else next_net_name(doc),
+        high.chip.component_ref, SupplyWiring(high.net.name, high.net.net_class, (), high.net.id))
+    if halves is None:
+        return None
+    return QuickFix(
+        id="divide-signal", label_key="Add Two Resistors", command_type="part.power",
+        payload=PowerPartPayload(ref=ref, wirings=halves[1], signals_of=high.chip.component_ref,
+                                 parts=halves[0], leaving=(high.pin,)),
+        scope="design")
+
+
 def suggest_quick_fixes(
     doc: PerfDocument,
     lookup: FootprintLookup,
@@ -526,6 +566,10 @@ def suggest_quick_fixes(
                 fixes.append(fix)
         elif rule == "i2c-same-address":
             fix = _address_fix(doc, lookup, refs)
+            if fix is not None:
+                fixes.append(fix)
+        elif rule == "signal-too-high" and refs:
+            fix = _level_fix(doc, lookup, refs[0])
             if fix is not None:
                 fixes.append(fix)
         elif rule == "i2c-pins" and len(refs) == 2:
