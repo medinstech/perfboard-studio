@@ -415,6 +415,12 @@ closed without a bump.
   with its program. It is not offered with a Pico, which has three analog inputs. Tried in the
   simulator only.
 - **The BNO055 is wired to a controller in one step, and it and the AD8232 are simulated.**
+- **2-channel and 4-channel relay modules are in the parts catalog**, active low as their maker's
+  guides say, with a ready circuit for four relays switched from a phone: each relay has a number
+  and 0 switches all off. Tried in the simulator only, not on a real module.
+- **The circuit check says when a small micro SD module shares the SPI wire with an RC522 or a
+  thermocouple module**, which are then not heard, and a MAX6675 or MAX31855 gets three pins of its
+  own.
 
 ### Changed
 
