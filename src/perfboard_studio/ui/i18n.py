@@ -7904,7 +7904,7 @@ TURKISH: Mapping[str, str] = {
     "One lithium cell with its charger, an on/off switch and a step-up module that makes 5 V. Charge it over the charger's own USB socket.": "Tek lityum pil, şarj modülü, açma kapama anahtarı ve 5 V üreten yükseltici modül. Şarj modülünün kendi USB soketinden şarj edilir.",
     "MCP1700 3.3 V Regulator": "MCP1700 3,3 V Regülatör",
     "3.3 V at up to 250 mA from 5 V or one lithium cell, with the 1uF capacitors its datasheet asks for.": "5 V'tan ya da tek lityum pilden 250 mA'e kadar 3,3 V; veri sayfasının istediği 1uF kondansatörlerle.",
-    "Night Light (LDR + BC547)": "Karanlıkta Yanan LED (LDR + BC547)",
+    "Night Light (LDR + BC547)": "Gece Lambası (LDR + BC547)",
     "An LED that comes on by itself in the dark: a light sensor holds the transistor off while there is light. No program needed.": "Karanlıkta kendiliğinden yanan LED: ışık varken ışık sensörü transistörü kapalı tutar. Program gerekmez.",
     "Light Sensor Divider (LDR + 10k)": "Işık Sensörü Bölücüsü (LDR + 10k)",
     "A photoresistor and 10kΩ between +5V and GND: the voltage between them rises with the light, for an analog pin.": "+5V ile GND arasında foto direnç ve 10kΩ: aralarındaki gerilim ışıkla yükselir, analog bir pine bağlanır.",
