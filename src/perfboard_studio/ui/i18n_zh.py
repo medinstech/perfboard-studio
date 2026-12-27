@@ -3757,6 +3757,18 @@ CHINESE: Mapping[str, str] = {
         "旋钮控制的舵机（电位器 + 舵机）",
     "A potentiometer and a hobby servo that turns as far as the knob is turned, with a capacitor for the moment the servo starts.":
         "一个电位器和一个随旋钮转动的舵机，另有一个电容应付舵机启动的瞬间。",
+    "Four Relays Switched from a Phone (HC-05)":
+        "手机控制的四路继电器（HC-05）",
+    "An HC-05 Bluetooth module and a board of four relays: a 1, 2, 3 or 4 sent from an Android phone switches that relay over, and a 0 switches them all off. An iPhone cannot connect to an HC-05. What they switch goes on the relays' own screw terminals, away from the board.":
+        "一个 HC-05 蓝牙模块和一块四路继电器板：安卓手机发来 1、2、3 或 4，就切换对应的继电器，发来 0 则全部关闭。iPhone 无法连接 HC-05。所切换的负载接在继电器自带的螺钉端子上，远离洞洞板。",
+    "Switch the relays from the phone":
+        "用手机切换继电器",
+    "Send 1 from the phone connected to {air}: the first relay of {relays} goes on, and off at the next 1. Each of the others has its own number, and a 0 switches them all off.":
+        "从连接到 {air} 的手机发送 1：{relays} 的第一个继电器吸合，再发一次 1 则释放。其余继电器各有自己的编号，发送 0 会全部关闭。",
+    "Relay {n}":
+        "继电器 {n}",
+    "All Off":
+        "全部关闭",
     "Robot Arm (4 servos + 4 knobs)":
         "机械臂（4 个舵机 + 4 个旋钮）",
     "Four hobby servos that each turn as far as their own knob, for the joints of a small arm. The servos take more than a USB socket gives, so everything runs from one 5 V supply of 3 A.":

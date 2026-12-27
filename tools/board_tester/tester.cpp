@@ -396,6 +396,12 @@ void doJob(const byte *with, byte count) {
     case HOT_THERMOMETER: return showHot(a[0], a[1], a[2], a[3]);
     case THERMOMETER_LCD: return showAirOnLcd(a[0], a[1]);
     case KNOB_SERVO: return knobServo(a[0], a[1], 1023);
+    case PHONE_RELAYS: {
+        int relays[8];
+        byte many = count - 3;
+        for (byte i = 0; i < many; i++) relays[i] = a[i + 2];
+        return phoneRelays(a[0], a[1], relays, many);
+    }
     case KNOB_SERVOS: {
         int knobs[8], servos[8];
         byte half = (count - 1) / 2;

@@ -8037,6 +8037,18 @@ TURKISH: Mapping[str, str] = {
         "Düğmeyle Dönen Servo (potansiyometre + servo)",
     "A potentiometer and a hobby servo that turns as far as the knob is turned, with a capacitor for the moment the servo starts.":
         "Bir potansiyometre ve düğme ne kadar çevrilirse o kadar dönen bir hobi servosu; servonun kalkış anı için bir de kondansatör.",
+    "Four Relays Switched from a Phone (HC-05)":
+        "Telefondan Çalışan Dört Röle (HC-05)",
+    "An HC-05 Bluetooth module and a board of four relays: a 1, 2, 3 or 4 sent from an Android phone switches that relay over, and a 0 switches them all off. An iPhone cannot connect to an HC-05. What they switch goes on the relays' own screw terminals, away from the board.":
+        "HC-05 Bluetooth modülü ve dört röleli bir kart: Android telefondan gönderilen 1, 2, 3 veya 4 o röleyi açıp kapatır, 0 hepsini kapatır. iPhone, HC-05'e bağlanamaz. Rölelerin anahtarladığı şeyler karttan uzakta, rölelerin kendi vidalı klemenslerine bağlanır.",
+    "Switch the relays from the phone":
+        "Röleleri Telefondan Aç Kapat",
+    "Send 1 from the phone connected to {air}: the first relay of {relays} goes on, and off at the next 1. Each of the others has its own number, and a 0 switches them all off.":
+        "{air} modülüne bağlı telefondan 1 gönderin: {relays} kartının ilk rölesi çalışır, bir sonraki 1'de kapanır. Ötekilerin de kendi numarası vardır; 0 hepsini kapatır.",
+    "Relay {n}":
+        "Röle {n}",
+    "All Off":
+        "Hepsini Kapat",
     "Robot Arm (4 servos + 4 knobs)":
         "Robot Kol (4 servo + 4 düğme)",
     "Four hobby servos that each turn as far as their own knob, for the joints of a small arm. The servos take more than a USB socket gives, so everything runs from one 5 V supply of 3 A.":

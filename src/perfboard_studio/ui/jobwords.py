@@ -45,6 +45,7 @@ def job_names() -> dict[str, str]:
         "temperature-logger": t("Log the temperature"),
         "phone-lamp": t("Run the lamp from the phone"),
         "phone-robot": t("Drive the robot from the phone"),
+        "phone-relays": t("Switch the relays from the phone"),
     }
 
 
@@ -93,6 +94,7 @@ def job_hints() -> dict[str, str]:
         "temperature-logger": t("{sensor} is read every ten seconds, and a line for it goes into log.csv on the card in {card}."),
         "phone-lamp": t("Send 1 from the phone connected to {air}: {lamp} goes on. A 0 switches it off."),
         "phone-robot": t("Send F, B, L or R from the phone connected to {air}: the robot goes that way for a second. S stops it."),
+        "phone-relays": t("Send 1 from the phone connected to {air}: the first relay of {relays} goes on, and off at the next 1. Each of the others has its own number, and a 0 switches them all off."),
     }
 
 
@@ -107,5 +109,6 @@ def sends(job: Job) -> tuple[str, tuple[tuple[str, str], ...]] | None:
     letters = {
         "phone-lamp": (("1", t("Switch On")), ("0", t("Switch Off"))),
         "phone-robot": (("F", t("Forwards")), ("L", t("Turn Left")), ("S", t("Stop")), ("R", t("Turn Right")), ("B", t("Backwards"))),
+        "phone-relays": (*((str(n), t("Relay {n}").format(n=n)) for n in range(1, len(job.pins) - 1)), ("0", t("All Off"))),
     }.get(job.id)
     return None if letters is None else (dict(job.fields)["air"], letters)

@@ -132,6 +132,7 @@ _ALSO_FOUND_BY: Mapping[str, str] = {
     "robot-arm": "robot kol eklem tutucu",
     "phone-robot": "araba uzaktan kumandalı mobil uygulama",
     "phone-lamp": "akıllı ev uzaktan mobil uygulama",
+    "phone-relays": "akıllı ev uzaktan mobil uygulama otomasyon",
     "stepper-a4988": "step motor cnc",
     "rainbow-strip": "şerit led gökkuşağı renkli dekor",
     "running-lights": "kara şimşek animasyon",
@@ -1026,6 +1027,25 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             nets=(
                 SnippetNet("+5V", "power", (("J1", "5"), ("J2", "1"), ("C1", "1")), merge_by_name=True),
                 SnippetNet("GND", "ground", (("J1", "4"), ("J2", "2"), ("C1", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="phone-relays",
+            name="Four Relays Switched from a Phone (HC-05)",
+            category="house",
+            summary="An HC-05 Bluetooth module and a board of four relays: a 1, 2, 3 or 4 sent from an Android phone "
+                    "switches that relay over, and a 0 switches them all off. An iPhone cannot connect to an HC-05. "
+                    "What they switch goes on the relays' own screw terminals, away from the board.",
+            tags=("bluetooth", "phone", "android", "app", "wireless", "smart", "home", "automation", "relay",
+                  "switch", "4", "channel", "hc-06"),
+            parts=(
+                _cat_part("J1", "hc-05"),
+                _cat_part("J2", "relay-module-4ch"),
+                _passive("C1", "c-disc-p2", "100nF"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("J1", "5"), ("J2", "6"), ("C1", "1")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("J1", "4"), ("J2", "1"), ("C1", "2")), merge_by_name=True),
             ),
         ),
         CircuitSnippet(
