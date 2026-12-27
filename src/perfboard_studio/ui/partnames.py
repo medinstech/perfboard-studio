@@ -21,7 +21,8 @@ from .i18n import language
 
 
 def footprint_label(name: str) -> str:
-    """``name`` as the interface should show it. Unchanged in English, by construction."""
+    """``name`` as the interface should show it. In English that is the name itself, but for a
+    body the catalog knows the part in (``phrasebook.PACKAGE_NAMES``)."""
     return phrasebook(guide_language(language())).footprint(name)
 
 

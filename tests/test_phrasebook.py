@@ -42,6 +42,7 @@ from perfboard_studio.phrasebook import (
     CHINESE,
     ENGLISH,
     NAME_TEMPLATES,
+    PACKAGE_NAMES,
     TURKISH,
     fill,
     guide_language,
@@ -119,6 +120,7 @@ def said_from_tables() -> set[str]:
         | set(guide_export.WIRE_TABLE_COLUMNS)
         | _warning_codes()
         | set(NAME_TEMPLATES)
+        | set(PACKAGE_NAMES.values())
         # The pinout card's legend, warnings and documents, said from its tables.
         | set(pinout_export.GROUP_WORDS.values())
         | set(pinout_export.OTHER_WORDS.values())
@@ -233,6 +235,25 @@ def test_every_footprint_name_the_engine_writes_is_recognised() -> None:
         if matching_template(footprint.name) is None and re.search(r"[a-z]{3,}", footprint.name)
     )
     assert untemplated == []
+
+
+def test_no_part_the_catalog_knows_is_called_a_custom_part() -> None:
+    """A builder gathering parts was told to find a "Custom part, 2x1 pins, 12x12x9.5 mm"
+    where the board takes a buzzer."""
+    from perfboard_studio.catalog import CATALOG
+    from perfboard_studio.footprints import get_footprint
+
+    named = set()
+    for part in CATALOG:
+        footprint = get_footprint(part.footprint_id)
+        assert footprint is not None
+        for language in ("en", "tr", "zh"):
+            said = phrasebook(language).footprint(footprint.name)
+            assert not said.startswith(("Custom part", "Özel parça", "自定义元件")), part.id
+        if footprint.name in PACKAGE_NAMES:
+            named.add(footprint.name)
+    # And no name is kept for a body no part has any more.
+    assert named == set(PACKAGE_NAMES)
 
 
 def test_a_footprint_name_keeps_its_numbers() -> None:

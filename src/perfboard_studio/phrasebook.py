@@ -119,7 +119,10 @@ class Phrasebook:
         return text
 
     def footprint(self, name: str) -> str:
-        """A footprint's name as this book says it. See :data:`NAME_TEMPLATES`."""
+        """A footprint's name as this book says it. See :data:`NAME_TEMPLATES` and
+        :data:`PACKAGE_NAMES`."""
+        if (known := PACKAGE_NAMES.get(name)) is not None:
+            return self(known)
         template = matching_template(name)
         if template is None:
             return name
@@ -196,6 +199,39 @@ def sentence_separator(language: GuideLanguage) -> str:
 # ---------------------------------------------------------------------------
 # Footprint names
 # ---------------------------------------------------------------------------
+
+#: What the bodies the catalog gives its own parts are. ``footprints.py`` can only name one by
+#: its size, and somebody getting their parts together looks for a buzzer, not for a "Custom
+#: part, 2x1 pins, 12x12x9.5 mm".
+PACKAGE_NAMES: dict[str, str] = {
+    "Custom part, 1x2 pins, 22.2x13.5x19.9 mm": "Coin cell holder, upright",
+    "Custom part, 3x1 pins, 9.53x4.83x11.05 mm": "Trimmer potentiometer, multi-turn",
+    "Custom part, 3x1 pins, 10.6x12.5x20 mm, body offset 0, -6.25 mm": (
+        "Potentiometer with a shaft"
+    ),
+    "Custom part, 2x1 pins, 11.5x5x3.5 mm": "Crystal, low can",
+    "Custom part, 2x2 pins, 10.3x5.9x7.2 mm": "Reflective infrared sensor",
+    "Custom part, 4x1 pins, 12x5.5x15.5 mm": "Humidity and temperature sensor",
+    "Custom part, 4x1 pins, 15.1x7.7x25.1 mm, body offset 0, 1.4 mm": (
+        "Humidity and temperature sensor"
+    ),
+    "Custom part, 4x1 pins, 45x16x22.5 mm, body offset 0, 6.8 mm": "Ultrasonic distance sensor",
+    "Custom part, 3x1 pins, 5.92x4.8x10.35 mm, body offset 0, 1 mm": (
+        "Infrared remote control receiver"
+    ),
+    "Custom part, 2x1 pins, 5x4.1x4 mm": "Light-dependent resistor (LDR)",
+    "Custom part, 2x1 pins, 3.8x2.5x9.5 mm": "Thermistor",
+    "Custom part, 16x1 pins, 80x36x15 mm, body offset 12.95, 15.5 mm": (
+        "Character display, 2 lines of 16"
+    ),
+    "Custom part, 2x5 pins, 19.05x12.7x8 mm, numbered as a DIP": "7-segment display, 1 digit",
+    "Custom part, 2x6 pins, 19x50.3x8.1 mm, numbered as a DIP": "7-segment display, 4 digits",
+    "Custom part, 2x1 pins, 5.5x5.5x11.9 mm": "Tilt switch",
+    "Custom part, 3x1 pins, 12.5x14.5x24.5 mm, body offset 0, -7.25 mm": "Rotary encoder",
+    "Custom part, 3x1 pins, 8.5x3.5x3.5 mm": "Slide switch",
+    "Custom part, 2x1 pins, 12x12x9.5 mm": "Buzzer, 12 mm",
+    "Custom part, 2x1 pins, 12x12x8.5 mm": "Buzzer, 12 mm",
+}
 
 #: The phrasings ``footprints.py`` names a footprint in, with each number or size as a
 #: numbered field. The engine keeps its English names -- they are in the footprint golden
@@ -1322,7 +1358,24 @@ TURKISH: dict[str, str] = {
     "flying-leads": "kart dışı parça",
     "smd-adapter": "SMD adaptör",
     "axial-upright": "dik eksenel",
-    # -- footprint names (NAME_TEMPLATES) -------------------------------------------------
+    # -- footprint names (PACKAGE_NAMES, NAME_TEMPLATES) ----------------------------------
+    "Coin cell holder, upright": "Düğme pil yuvası, dik",
+    "Trimmer potentiometer, multi-turn": "Trimpot, çok turlu",
+    "Potentiometer with a shaft": "Milli potansiyometre",
+    "Crystal, low can": "Kristal, alçak kılıf",
+    "Reflective infrared sensor": "Yansımalı kızılötesi sensör",
+    "Humidity and temperature sensor": "Nem ve sıcaklık sensörü",
+    "Ultrasonic distance sensor": "Ultrasonik mesafe sensörü",
+    "Infrared remote control receiver": "Kızılötesi kumanda alıcısı",
+    "Light-dependent resistor (LDR)": "Işığa bağlı direnç (LDR)",
+    "Thermistor": "Termistör",
+    "Character display, 2 lines of 16": "Karakter ekran, 16 karakterlik 2 satır",
+    "7-segment display, 1 digit": "7 segmentli gösterge, 1 hane",
+    "7-segment display, 4 digits": "7 segmentli gösterge, 4 hane",
+    "Tilt switch": "Eğim anahtarı",
+    "Rotary encoder": "Döner kodlayıcı",
+    "Slide switch": "Kaydırmalı anahtar",
+    "Buzzer, 12 mm": "Buzzer, 12 mm",
     "Flying leads, {0} wires to a part off the board, {1} mm": (
         "Kart dışındaki bir parçaya {0} tel, {1} mm"
     ),
@@ -1463,6 +1516,7 @@ __all__ = [
     "ENGLISH",
     "GUIDE_LANGUAGES",
     "NAME_TEMPLATES",
+    "PACKAGE_NAMES",
     "TURKISH",
     "GuideLanguage",
     "Phrasebook",
