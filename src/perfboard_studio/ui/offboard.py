@@ -78,6 +78,8 @@ class Arm:
     draw: Callable[[QPainter], None]
     #: Draws the thing without it.
     rest: Callable[[QPainter], None]
+    #: It goes in rather than turning, a lock's bolt: out at 0, and past a half not to be seen.
+    goes_in: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -345,15 +347,30 @@ def _draw_motor_130(p: QPainter) -> None:
     _disc(p, QPointF(-7.4, 12.6), 0.6, QColor("#c03a2a"))
 
 
-def _draw_solenoid_lock(p: QPainter) -> None:
-    """The lock from above: a steel cover over its coil on a plate with four slots, and its bolt."""
-    top, foot = -19.9, 33.7
-    bolt = QPainterPath(QPointF(-5.0, top))
-    for at in (QPointF(-5.0, -33.7), QPointF(5.0, -24.6), QPointF(5.0, top)):
+#: Where a lock's bolt comes out of it, in its frame.
+_LOCK_MOUTH = (0.0, -21.2)
+
+
+def _lock_bolt(p: QPainter) -> None:
+    bolt = QPainterPath(QPointF(-5.0, 0.0))
+    for at in (QPointF(-5.0, -12.5), QPointF(5.0, -3.4), QPointF(5.0, 0.0), QPointF(-5.0, 0.0)):
         bolt.lineTo(at)
     p.setPen(QPen(QColor("#7d8188"), 0.3))
     p.setBrush(_across(-5.0, 5.0, [(0, "#f0f1f3"), (1, "#b4b8bf")]))
     p.drawPath(bolt)
+
+
+def _draw_solenoid_lock(p: QPainter) -> None:
+    _lock_body(p)
+    p.save()
+    p.translate(*_LOCK_MOUTH)
+    _lock_bolt(p)
+    p.restore()
+
+
+def _lock_body(p: QPainter) -> None:
+    """The lock from above: a steel cover over its coil on a plate with four slots."""
+    top, foot = -19.9, 33.7
     _box(p, QRectF(-9.0, top - 1.0, 18.0, 1.6), 0.4, _GOLD)
     _box(p, QRectF(-21.0, top, 42.0, foot - top), 2.4, QColor("#cfd2d6"), QColor("#8d9198"))
     for x in (-16.0, 16.0):
@@ -1275,6 +1292,7 @@ BY_CATALOG_ID: Mapping[str, Art] = {
                         source="Mabuchi FA-130: 20.1 x 15.1 x 25.1 mm can, 2 mm shaft"),
     "solenoid-lock-12v": Art("solenoid-lock", (42.0, 67.5), _draw_solenoid_lock,
                              lambda n: _cycle([QPointF(-1.6, 33.4), QPointF(1.6, 33.4)], n), lettered=False,
+                             arm=Arm(_LOCK_MOUTH, _lock_bolt, _lock_body, goes_in=True),
                              source="the drawing on Adafruit's page for its 1512"),
     "solenoid-valve-12v": Art("solenoid-valve", (85.0, 41.0), _draw_solenoid_valve,
                               lambda n: _cycle([QPointF(-7.5, 20.0), QPointF(7.5, 20.0)], n), lettered=False,
@@ -1863,7 +1881,7 @@ class OffBoardItem(QGraphicsItem):
 
     def set_degrees(self, degrees: float | None) -> None:
         """How far its arm is turned while the circuit runs, 0 to 180 and the other way round from a
-        clock's hand; None as it is drawn, which is at 90."""
+        clock's hand, or for a bolt 0 out and 1 in; None as it is drawn, at 90 and out."""
         if self.art.arm is not None and degrees != self._degrees:
             self._degrees = degrees
             self.update()
@@ -1956,11 +1974,12 @@ class OffBoardItem(QGraphicsItem):
         painter.rotate(self.turn)
         if (arm := self.art.arm) is not None and self._degrees is not None:
             arm.rest(painter)
-            painter.save()
-            painter.translate(*arm.shaft)
-            painter.rotate(90.0 - self._degrees)
-            arm.draw(painter)
-            painter.restore()
+            if not arm.goes_in or self._degrees < 0.5:
+                painter.save()
+                painter.translate(*arm.shaft)
+                painter.rotate(0.0 if arm.goes_in else 90.0 - self._degrees)
+                arm.draw(painter)
+                painter.restore()
         else:
             self.art.draw(painter)
         painter.restore()
