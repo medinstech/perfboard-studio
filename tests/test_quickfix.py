@@ -137,3 +137,32 @@ def test_wire_too_thick_quick_fix() -> None:
     assert bus.dispatch(fixes[0].command_type, fixes[0].payload).ok
     cond = bus.document.conductors[0]
     assert cond.gauge_awg is not None and cond.gauge_awg > 12
+
+
+def test_an_led_with_no_resistor_is_given_one() -> None:
+    from perfboard_studio.erc import run_erc
+
+    for supply, volts, value in (
+        ("+5V", None, "330"), ("+9V", None, "680"), ("+12V", None, "1k"), ("VIN", 24.0, "2.2k"),
+        ("VBAT", None, "1k"), ("+48V", None, None),
+    ):
+        bus = _make_bus()
+        bus.dispatch("part.add", AddPartPayload(ref="D1", footprint_id="led-5mm", value="Red"))
+        bus.dispatch("part.add", AddPartPayload(ref="J1", footprint_id="hdr-1x2"))
+        bus.dispatch("net.add", AddNetPayload(name="GND", net_class="ground", nodes=(NetNode("D1", "2"), NetNode("J1", "2"))))
+        bus.dispatch("net.add", AddNetPayload(name=supply, net_class="power", voltage_v=volts, nodes=(NetNode("D1", "1"), NetNode("J1", "1"))))
+        found = [one for one in run_erc(bus.document, LOOKUP) if one.rule == "led-no-resistor"]
+        assert len(found) == 1
+        fixes = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="led-no-resistor", refs=found[0].refs)
+        if value is None:
+            assert fixes == ()
+            continue
+        before = bus.document
+        result = bus.dispatch(fixes[0].command_type, fixes[0].payload)
+        assert result.ok and result.description == f"Put R1 {value} in line with D1.1"
+        nets = {net.name: set(net.nodes) for net in bus.document.nets}
+        assert nets == {
+            "GND": {NetNode("D1", "2"), NetNode("J1", "2")}, supply: {NetNode("J1", "1"), NetNode("R1", "1")}, "N1": {NetNode("R1", "2"), NetNode("D1", "1")}}
+        assert not [one for one in run_erc(bus.document, LOOKUP) if one.rule == "led-no-resistor"]
+        bus.undo()
+        assert bus.document == before

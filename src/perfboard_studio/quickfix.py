@@ -10,12 +10,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from .catalog import free_reference
 from .commands import (
+    AddPartPayload,
     DeleteComponentPayload,
     DeleteConductorsPayload,
     DeleteNetPayload,
     DeletePartPayload,
     DisconnectPinsPayload,
+    InsertInLinePayload,
     NewConductor,
     NewSolderTraceConductor,
     NewWireConductor,
@@ -60,6 +63,7 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Disconnect NC Pin",
     "Flip Polarity",
     "Remove Unconnected Part",
+    "Add a Resistor",
 )
 
 
@@ -268,6 +272,48 @@ def _rotate_terminal_outward_fix(
     return None
 
 
+#: What an LED takes in line, by the most volts it can meet: some 10 mA with 2 V over the LED,
+#: and never over a quarter of a watt in the resistor. Past the last one it is not one resistor's work.
+_LED_RESISTORS: tuple[tuple[float, str], ...] = (
+    (5.5, "330"), (9.5, "680"), (13.0, "1k"), (16.0, "1.5k"), (25.0, "2.2k"),
+)
+
+
+def _led_resistor_fix(doc: PerfDocument, lookup: FootprintLookup, refs: Sequence[str]) -> QuickFix | None:
+    """A resistor on the LED's anode, of the size its supply asks for."""
+    from .simparts import volts_in  # late: the simulator's tables, for one name's voltage
+
+    part = next((p for p in circuit_parts(doc) if p.ref in refs[:1]), None)
+    footprint = lookup(part.footprint_id) if part is not None else None
+    if part is None or footprint is None:
+        return None
+    pins = {node.pin: net for net in doc.nets for node in net.nodes if node.component_ref == part.ref}
+    ends = [pin for pin in footprint.pins if pin.number in pins]
+    if len(ends) != 2:
+        return None
+    volts = 0.0
+    for net in pins.values():
+        said = net.voltage_v if net.voltage_v is not None else volts_in(net.name)
+        if said is None:
+            # A pin gives 5 V at most; a supply that does not say may be a car's battery.
+            said = 12.0 if net.net_class == "power" else 0.0
+        volts = max(volts, abs(said))
+    value = next((ohms for most, ohms in _LED_RESISTORS if volts <= most), None)
+    if value is None:
+        return None
+    anode = next((p for p in ends if (pin_name_of(part, p) or "").strip().upper() in ("A", "+", "ANODE")), ends[0])
+    return QuickFix(
+        id="add-led-resistor",
+        label_key="Add a Resistor",
+        command_type="part.insertInLine",
+        payload=InsertInLinePayload(
+            pin=NetNode(part.ref, anode.number),
+            part=AddPartPayload(ref=free_reference(doc, "R"), footprint_id="r-axial-4", value=value),
+        ),
+        scope="design",
+    )
+
+
 def suggest_quick_fixes(
     doc: PerfDocument,
     lookup: FootprintLookup,
@@ -371,6 +417,10 @@ def suggest_quick_fixes(
                             scope="design",
                         )
                     )
+        elif rule == "led-no-resistor":
+            fix = _led_resistor_fix(doc, lookup, refs)
+            if fix is not None:
+                fixes.append(fix)
         elif rule == "polarity-reversed" and refs:
             ref = refs[0]
             part = next((p for p in circuit_parts(doc) if p.ref == ref), None)

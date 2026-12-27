@@ -3478,6 +3478,8 @@ CHINESE: Mapping[str, str] = {
     "Delete Single-Pin Net": "删除单引脚网络",
     "Disconnect NC Pin": "断开 NC 引脚",
     "Flip Polarity": "翻转极性",
+    "Add a Resistor": "串入电阻",
+    "Put {part} in line with {pin}": "在 {pin} 上串联 {part}",
     "Remove Unconnected Part": "移除未连接元件",
     # -- engine_text templates ----------------------------------------------------------
     "Disconnect NC pin": "断开 NC 引脚",

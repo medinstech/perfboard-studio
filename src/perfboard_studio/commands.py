@@ -1860,6 +1860,19 @@ class SwapPinsPayload:
 
 
 @dataclass(frozen=True, slots=True)
+class InsertInLinePayload:
+    """A new part between one pin and the net it is on: the resistor an LED was drawn without.
+
+    ``part``'s ``near_pin`` takes the pin's place on the net, and the pin moves to a new net
+    with ``far_pin``."""
+
+    pin: NetNode
+    part: AddPartPayload
+    near_pin: str = "1"
+    far_pin: str = "2"
+
+
+@dataclass(frozen=True, slots=True)
 class InsertSnippetPayload:
     """Insert a reusable circuit block's parts and nets as ONE atomic command."""
 
@@ -5998,6 +6011,37 @@ class _SwapPins:
         return f"Swap pins {p.pin_a.strip()} and {p.pin_b.strip()} on {p.ref.strip()}"
 
 
+class _InsertInLine:
+    type = "part.insertInLine"
+
+    def apply(
+        self, doc: PerfDocument, p: InsertInLinePayload, ctx: CommandContext
+    ) -> PerfDocument:
+        pin = NetNode(p.pin.component_ref.strip(), p.pin.pin.strip())
+        net = next((net for net in doc.nets if pin in net.nodes), None)
+        if net is None:
+            raise CommandError(
+                "pin-not-on-net",
+                f"{pin.component_ref}.{pin.pin} is on no net, so there is nothing to put a part in line with.",
+            )
+        ref = p.part.ref.strip()
+        # Off the net first, so that the name free for the new net is asked of the net it leaves.
+        doc = _DisconnectPins().apply(doc, DisconnectPinsPayload(id=net.id, nodes=(pin,)), ctx)
+        doc = _AddPart().apply(doc, p.part, ctx)
+        doc = _ConnectPins().apply(
+            doc, ConnectPinsPayload(id=net.id, nodes=(NetNode(ref, p.near_pin.strip()),)), ctx
+        )
+        return _AddNet().apply(
+            doc,
+            AddNetPayload(name=next_net_name(doc), nodes=(NetNode(ref, p.far_pin.strip()), pin)),
+            ctx,
+        )
+
+    def describe(self, p: InsertInLinePayload, doc: PerfDocument) -> str:
+        what = f"{p.part.ref.strip()} {p.part.value}".strip()
+        return f"Put {what} in line with {p.pin.component_ref.strip()}.{p.pin.pin.strip()}"
+
+
 class _InsertSnippet:
     type = "snippet.insert"
 
@@ -6626,6 +6670,7 @@ DESIGN_COMMANDS = frozenset(
         "part.addMany",
         "part.delete",
         "part.deleteMany",
+        "part.insertInLine",
         "part.refreshMany",
         "part.renumber",
         "part.update",
@@ -7132,6 +7177,7 @@ merge_nets: CommandDefinition[MergeNetsPayload] = _MergeNets()
 connect_pins: CommandDefinition[ConnectPinsPayload] = _ConnectPins()
 disconnect_pins: CommandDefinition[DisconnectPinsPayload] = _DisconnectPins()
 swap_pins: CommandDefinition[SwapPinsPayload] = _SwapPins()
+insert_in_line: CommandDefinition[InsertInLinePayload] = _InsertInLine()
 insert_snippet: CommandDefinition[InsertSnippetPayload] = _InsertSnippet()
 add_cut: CommandDefinition[AddCutPayload] = _AddCut()
 apply_stripboard_plan: CommandDefinition[ApplyStripboardPlanPayload] = _ApplyStripboardPlan()
@@ -7225,6 +7271,7 @@ _COMMANDS: tuple[CommandDefinition[Any], ...] = (
     connect_pins,
     disconnect_pins,
     swap_pins,
+    insert_in_line,
     insert_snippet,
     add_cut,
     apply_stripboard_plan,

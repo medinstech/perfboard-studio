@@ -7781,6 +7781,8 @@ TURKISH: Mapping[str, str] = {
     "Delete Single-Pin Net": "Tek Pinli Neti Sil",
     "Disconnect NC Pin": "NC Pinini Ayır",
     "Flip Polarity": "Kutubu Çevir",
+    "Add a Resistor": "Araya Direnç Koy",
+    "Put {part} in line with {pin}": "{pin} ile seri {part} koy",
     "Remove Unconnected Part": "Bağsız Parçayı Kaldır",
     # -- engine_text templates ----------------------------------------------------------
     "Disconnect NC pin": "NC pinini ayır",
