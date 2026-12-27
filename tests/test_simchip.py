@@ -15,7 +15,7 @@ from perfboard_studio.catalog import CATALOG
 from perfboard_studio.model import PerfDocument
 from perfboard_studio.persist import parse_document_or_throw
 from perfboard_studio.simchip import Program, chip_pin, crystal_hz, pins_of
-from perfboard_studio.simparts import distance_cm
+from perfboard_studio.simparts import digits_shown, distance_cm
 from perfboard_studio.simulation import UNO, Drive, Simulation
 
 from .test_simulation import (
@@ -82,6 +82,29 @@ def test_a_program_reads_a_voltage_and_answers_with_a_pwm() -> None:
     # 3.75 V of 5 reads 767, and 767 >> 2 is 191: high for 192 ticks of 256.
     # (The filter's ripple is under 0.13 V either way.)
     assert volts(run, "OUT") == pytest.approx(5 * 192 / 256, abs=0.15)
+
+
+def four_digits() -> PerfDocument:
+    """CC56-12 on a Nano as ``show.c`` has it, each segment behind its own resistor."""
+    pins = {name: number for number, name in BY_ID["cc56-12"].pin_names}
+    parts, nets = [stock("A1", "arduino-nano"), stock("U1", "cc56-12")], {}
+    for k, segment in enumerate(("a", "b", "c", "d", "e", "f", "g", "DP")):
+        parts.append(part(f"R{k + 1}", "330", R))
+        nets[f"L{k}"] = f"{on(f'D{k + 2}')} R{k + 1}.1"
+        nets[f"S{k}"] = f"R{k + 1}.2 U1.{pins[segment]}"
+    for k in range(4):
+        nets[f"K{k}"] = f"{on(f'D{k + 10}')} U1.{pins[f'DIG{k + 1}']}"
+    return circuit(parts, **nets, GND=on("GND"))
+
+
+def test_a_program_lights_four_digits_in_turn() -> None:
+    run = switched_on(four_digits(), "show", 0.04)
+    assert run.advance(0.08)
+    levels = {lamp.which: lamp.level for lamp in run.lamps()}
+    assert digits_shown(levels, run.models["U1"].digits) == "12.34"
+    # A quarter of the time each, and nothing on a digit whose turn it is not.
+    assert levels["1B"] == pytest.approx(levels["4G"], rel=0.2)
+    assert levels["1A"] < 0.001
 
 
 @pytest.mark.parametrize("window", [0.05, 5.0])

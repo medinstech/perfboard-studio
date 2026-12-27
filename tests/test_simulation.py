@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 import pathlib
 import string
+from collections.abc import Sequence
 from dataclasses import replace
 from itertools import pairwise
 
@@ -33,6 +34,7 @@ from perfboard_studio.simparts import (
     KINDS,
     STATES,
     SUPPLY_LIMITS,
+    digits_shown,
     quantity,
     supply_limits,
     volts_in,
@@ -1076,6 +1078,53 @@ def test_a_temperature_sensor_gives_the_voltage_of_what_it_is_set_to(
     simulation.set_control("U1", 1.0)
     assert simulation.advance(1.1)
     assert volts(simulation, "OUT") == pytest.approx(at_25 + 75 * each, abs=0.005)
+
+
+@pytest.mark.parametrize(("lit", "said"), [
+    ("bc", "1"), ("abged", "2"), ("abcdefg", "8"), ("ag", "?"), ("", ""), (("b", "c", "DP"), "1."),
+])
+def test_a_digit_says_what_its_segments_spell(lit: Sequence[str], said: str) -> None:
+    pins = pins_of("sc56-11")
+    parts = [stock("BT1", "battery-9v-clip"), stock("U1", "sc56-11"), stock("U2", "sa56-11")]
+    nets = {"V": "BT1.1", "G": f"BT1.2 U1.{pins['CC']}"}
+    for k, segment in enumerate(lit):
+        parts.append(part(f"R{k + 1}", "1k", R))
+        nets["V"] += f" R{k + 1}.1"
+        nets[f"S{k}"] = f"R{k + 1}.2 U1.{pins[segment]}"
+    simulation = run(circuit(parts, **nets))
+    levels = {lamp.which: lamp.level for lamp in simulation.lamps() if lamp.ref == "U1"}
+    assert digits_shown(levels, 1) == said
+
+
+@pytest.mark.parametrize(("display", "value", "said"), [
+    ("cc56-12", "", "1111"), ("ca56-12", "", "1111"), ("cc56-12", "3461AS", "1111"),
+    ("ca56-12", "3461BS", "1111"), ("cc56-12", "3461BS", ""),
+])
+def test_four_digits_know_from_their_number_which_way_round_they_are(
+    display: str, value: str, said: str
+) -> None:
+    pins = pins_of(display)
+    segments = f"U1.{pins['b']} U1.{pins['c']}"
+    digits = " ".join(f"U1.{pins[f'DIG{k}']}" for k in range(1, 5))
+    made = stock("U1", display)
+    parts = [stock("BT1", "battery-9v-clip"), replace(made, value=value or made.value),
+             part("R1", "1k", R)]
+    a, b = (segments, digits) if display.startswith("cc") else (digits, segments)
+    simulation = run(circuit(parts, V="BT1.1 R1.1", A=f"R1.2 {a}", G=f"BT1.2 {b}"))
+    assert digits_shown({lamp.which: lamp.level for lamp in simulation.lamps()}, 4) == said
+
+
+@pytest.mark.parametrize(("lamps", "common", "lit"), [
+    ("rgb-led-5mm-cc", "K", "RA"), ("sc56-11", "CC", "a"),
+])
+def test_one_lamp_of_several_without_a_resistor_is_told(lamps: str, common: str, lit: str) -> None:
+    pins = pins_of(lamps)
+    parts = [stock("J1", "power-header-2", "5V"), stock("D1", lamps), part("R1", "220", R)]
+    bare = run(circuit(parts[:2], V=f"J1.1 D1.{pins[lit]}", GND=f"J1.2 D1.{pins[common]}"))
+    assert "led-over-current" in codes(bare)
+    behind = run(circuit(parts, V="J1.1 R1.1", A=f"R1.2 D1.{pins[lit]}",
+                         GND=f"J1.2 D1.{pins[common]}"))
+    assert not behind.findings
 
 
 def test_a_tilt_switch_starts_closed_and_a_reed_open() -> None:

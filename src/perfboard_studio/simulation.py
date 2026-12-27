@@ -72,6 +72,7 @@ from .simparts import (
     LED_FULL_AMPS,
     LED_LIT_AMPS,
     LED_LIT_SHORT,
+    LED_MAX_AMPS,
     Alarm,
     Control,
     PartModel,
@@ -1384,6 +1385,11 @@ class Simulation:
         self._weight = 0.0
         self._drive_amps: dict[str, float] = {}
         self._lit: dict[tuple[str, str], float] = {}
+        #: Each lamp of a part with several, as :attr:`_watts` is: one of them can burn alone.
+        self._lamp_amps = {
+            ref: [0.0] * len(model.lamps)
+            for ref, model in self.models.items() if len(model.lamps) > 1
+        }
         #: (time, every node's voltage), oldest first.
         self.trace: deque[tuple[float, tuple[float, ...]]] = deque()
         #: Where ``trace`` left samples out for being closer than a pixel: the time of the
@@ -1489,6 +1495,11 @@ class Simulation:
                     if self._lasts(code, ref, h):
                         self._raise(code, ref, numbers)
                     break
+        for ref, burning in self._lamp_amps.items():
+            for k, (_which, _colour, junction) in enumerate(self.models[ref].lamps):
+                burning[k] += (max(junction.currents(v)[0], 0.0) - burning[k]) * share
+            if max(burning) > LED_MAX_AMPS * 1.08:
+                self._raise("led-over-current", ref, {"amps": max(burning), "limit": LED_MAX_AMPS})
         for ref, plus, minus, volts in self._idle_chips:
             for code, numbers in _chip_supply_alarms(v[plus] - v[minus], volts):
                 if self._lasts(code, ref, h):
