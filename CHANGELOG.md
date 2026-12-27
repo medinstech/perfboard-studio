@@ -169,6 +169,12 @@ closed without a bump.
   was shown as `{slash}`.
 - **Picking a part on the sheet lets go of parts still selected on the board**, so a key such
   as *Delete* or *L* no longer reaches a part you were not looking at.
+- **A resistor written "10,000", "10.000" or "10 000" gets the colour bands of ten thousand
+  ohms**, on the board and in the build guide. The first two had the bands of a 10 ohm part and
+  the third none. A value followed by a tolerance or wattage, such as "10k 1%" or "10k 1/4W",
+  gets its bands too.
+- **The simulator reads "10,000", "10 000", "10.000" and "10 kilo ohm" as ten thousand ohms,
+  and "2,200uF" as 2200 uF.** It took them for 10 ohms and 2.2 uF without saying so.
 - **A value or name holding an invisible control character, pasted in with the text, no longer
   spoils the schematic export.** No program opened the SVG and the PDF failed; those characters
   are now left out.
