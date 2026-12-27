@@ -883,6 +883,11 @@ def _circuits() -> list[object]:
             {"TRIG": ("R1.1",), "BASE": ("R1.2", "Q1.2"), "C": ("Q1.1", "R2.1"), "GND": ("Q1.3", "U1.2"),
              "VIN": ("R2.2", "U1.1"), "+5V": ("U1.3",)},
         ),
+        # single-pin-net where a timer's output leads nowhere, where a pull-up waits for its line, and a plain one
+        circuit(
+            [cat("U1", "ne555"), plain("R1", "r-axial-4"), plain("R2", "r-axial-4"), plain("R3", "r-axial-4")],
+            {"OUT": ("U1.3",), "SDA": ("R1.1",), "+5V": ("R1.2", "U1.8", "R3.1"), "SENSE": ("R2.1",), "GND": ("U1.1", "R2.2")},
+        ),
         # supply-unconnected on a module, two pins
         circuit(
             [cat("A1", "arduino-nano"), plain("R1", "r-axial-4"), plain("LED1", "led-5mm")],

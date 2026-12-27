@@ -94,9 +94,9 @@ def test_example_round_trips_byte_identical(path: pathlib.Path) -> None:
 
 @pytest.mark.parametrize("path", PERF_FILES, ids=lambda p: p.stem)
 def test_example_has_no_drc_errors(path: pathlib.Path) -> None:
-    """Warnings are allowed and expected -- four of the boards carry an R5' proximity
-    warning (arduino-io-shield, atmega328-relay three times, lm317-supply and
-    ne555-astable), a trace laid beside another net's pin, which is the rule doing its job
+    """Warnings are allowed and expected -- five of the boards carry an R5' proximity
+    warning (arduino-io-shield, atmega328-relay three times, lm317-supply,
+    ne555-astable and parking-sensor), a trace laid beside another net's pin, which is the rule doing its job
     and becomes a checkpoint in the guide. An *error* is a board that cannot be built as
     drawn."""
     result = persist.deserialize_document(path.read_text(encoding="utf-8"))

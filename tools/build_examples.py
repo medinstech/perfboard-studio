@@ -61,6 +61,7 @@ from perfboard_studio.geometry import (  # noqa: E402
 )
 from perfboard_studio.guide import build_guide  # noqa: E402
 from perfboard_studio.harness import build_harness  # noqa: E402
+from perfboard_studio.lightrow import place_design_in_rows  # noqa: E402
 from perfboard_studio.lvs import run_lvs  # noqa: E402
 from perfboard_studio.model import (  # noqa: E402
     Board,
@@ -77,7 +78,6 @@ from perfboard_studio.parsers.kicad_parts import catalog_part_for, plan_import  
 from perfboard_studio.placer import (  # noqa: E402
     DesignPlacement,
     PlacementOptions,
-    place_design,
     placement_inputs,
 )
 from perfboard_studio.router import RouterOptions  # noqa: E402
@@ -604,7 +604,7 @@ def _placed(example: Example, parsed, lookup) -> _Placed | None:
     ):
         placed = verdict.trial.placed
     if placed is None:
-        placed = place_design(bus.document, lookup, PlacementOptions(seed=example.seed))
+        placed = place_design_in_rows(bus.document, lookup, PlacementOptions(seed=example.seed))
     if placed.unplaced:
         print(f"  {example.stem}: no room on {chosen.preset.name} for {list(placed.unplaced)}")  # type: ignore[attr-defined]
         return None

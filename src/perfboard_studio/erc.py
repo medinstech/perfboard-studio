@@ -707,6 +707,13 @@ def _check_net(
                    f"yet. Wire a controller's pin or a connector to it.")
         elif net.net_class == "power" and _given_at(circuit, only):
             why = f"{net.name} comes from {only.component_ref} pin {only.pin} and nothing runs on it yet."
+        elif net.net_class == "power":
+            why = (f"{net.name} reaches only {only.component_ref} pin {only.pin}, a supply with nothing else on it yet. "
+                   f"Wire what gives it or what takes it; where that is there already, its label is spelled differently.")
+        elif net.net_class == "signal" and _given_at(circuit, only):
+            why = f"{net.name} comes out of {only.component_ref} pin {only.pin} and leads nowhere yet."
+        elif net.net_class == "signal" and _held_up(circuit, only):
+            why = f"{net.name} is held up by {only.component_ref} and nothing else is on it yet."
         else:
             why = (f"{net.name} reaches only {only.component_ref} pin {only.pin}, so it connects "
                    f"nothing. A label spelled differently on the pin it was meant for is the usual "
@@ -720,8 +727,16 @@ def _check_net(
         )
 
 
+def _held_up(circuit: _Circuit, node: NetNode) -> bool:
+    """Whether this is a resistor with its other lead on a supply: a pull-up, waiting for its line."""
+    if not circuit.parts[node.component_ref].footprint_id.startswith("r-"):
+        return False
+    rest = [net for (ref, pin), net in circuit.net_of.items() if ref == node.component_ref and pin != node.pin]
+    return len(rest) == 1 and rest[0].net_class == "power" and not is_negative_rail(rest[0])
+
+
 def _given_at(circuit: _Circuit, node: NetNode) -> bool:
-    """Whether a converter or a regulator gives its supply at this pin."""
+    """Whether a converter or a regulator gives its supply at this pin, or a timer its signal."""
     part, footprint = circuit.parts[node.component_ref], circuit.footprints[node.component_ref]
     pin = None if footprint is None else next((one for one in footprint.pins if one.number == node.pin), None)
     return pin is not None and _upper(pin_name_of(part, pin)).rstrip("+") in ("OUT", "VOUT")

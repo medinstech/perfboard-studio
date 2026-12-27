@@ -215,9 +215,22 @@ def test_a_supply_spelled_two_ways_is_still_called_that() -> None:
     ("npn-relay-driver", "TRIG reaches only R1 pin 1, so nothing switches Q1 yet."),
     ("mosfet-lowside", "CTRL reaches only R1 pin 1, so nothing switches Q1 yet."),
     ("li-ion-5v", "+5V comes from U2 pin 3 and nothing runs on it yet."),
+    ("ne555-astable", "OUT comes out of U1 pin 3 and leads nowhere yet."),
 ])
 def test_what_a_ready_circuit_alone_still_wants_is_said_as_it_is(id_: str, said: str) -> None:
     bus = bench()
     put(bus, id_)
     (found,) = [one for one in run_erc(bus.document, LOOKUP) if one.rule == "single-pin-net"]
     assert found.message.startswith(said)
+
+
+def test_a_circuit_made_to_stand_between_two_others_is_not_told_of_a_wrong_label() -> None:
+    bus = bench()
+    put(bus, "rev-polarity-pfet")
+    put(bus, "i2c-pullups")
+    said = [one.message for one in run_erc(bus.document, LOOKUP) if one.rule == "single-pin-net"]
+    assert [one.split(",")[0] for one in said if "a supply with nothing else on it yet" in one] == [
+        "VIN reaches only Q1 pin 2", "VPROT reaches only Q1 pin 3"]
+    assert [one for one in said if "held up" in one] == [
+        f"{line} is held up by {ref} and nothing else is on it yet." for line, ref in (("SDA", "R2"), ("SCL", "R3"))]
+    assert not [one for one in said if "usual cause" in one]
