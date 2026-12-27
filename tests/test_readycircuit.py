@@ -97,7 +97,7 @@ def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip:
 
 
 def test_a_circuit_that_needs_no_controller_is_offered_none() -> None:
-    for id_ in ("night-light", "ne555-astable", "reg-7805", "led-indicator", "rev-polarity-pfet"):
+    for id_ in ("night-light", "ne555-astable", "reg-7805", "ac-5v", "led-indicator", "rev-polarity-pfet"):
         bus = bench()
         put(bus, id_)
         assert waiting(bus.document, LOOKUP) == () and with_controller(bus.document, LOOKUP, "arduino-nano") is None
@@ -160,6 +160,12 @@ def test_a_sensor_something_else_reads_or_on_more_than_the_pins_take_is_left_alo
     bus = bench(("U90", "arduino-nano"))
     put(bus, "night-light")
     assert "part-not-joined" not in {one.rule for one in run_erc(bus.document, LOOKUP)}
+
+
+def test_a_transformer_s_supply_has_nothing_left_to_ask_for() -> None:
+    bus = bench()
+    put(bus, "ac-5v")
+    assert not run_erc(bus.document, LOOKUP)
 
 
 def test_a_pump_with_nothing_to_run_it_is_said_and_a_cell_puts_it_right() -> None:

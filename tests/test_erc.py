@@ -486,6 +486,23 @@ def test_any_connector_or_module_on_a_supply_net_brings_power_in() -> None:
         assert [f for f in checked(doc, power_entry=True) if f.rule == "no-power-entry"] == [], extra.ref
 
 
+def test_what_comes_in_through_diodes_is_a_way_in() -> None:
+    """A transformer's two wires are on neither rail: a bridge stands between, in one part or four."""
+    terminal = plain("J1", "screw-terminal-2")
+    one = _blinker(terminal, cat("D1", "db107"), VCC=("D1.1",), GND=("D1.2",), X=("J1.1", "D1.4"), Y=("J1.2", "D1.3"))
+    four = _blinker(terminal, *(cat(f"D{n}", "1n4007") for n in range(1, 5)),
+                    VCC=("D1.1", "D2.1"), GND=("D3.2", "D4.2"), X=("J1.1", "D1.2", "D3.1"), Y=("J1.2", "D2.2", "D4.1"))
+    for doc in (one, four):
+        assert [f for f in checked(doc, power_entry=True) if f.rule == "no-power-entry"] == []
+    # The diode across a relay lets nothing in, and neither does a bridge with nothing before it.
+    for doc in (
+        _blinker(terminal, cat("Q1", "bc547"), cat("D1", "1n4007"),
+                 VCC=("D1.1",), DRAIN=("D1.2", "Q1.1", "J1.1"), GND=("Q1.3",)),
+        _blinker(cat("D1", "db107"), VCC=("D1.1",), GND=("D1.2",)),
+    ):
+        assert [f.rule for f in checked(doc, power_entry=True) if f.rule == "no-power-entry"] == ["no-power-entry"]
+
+
 def test_a_terminal_on_a_regulators_input_is_a_way_in() -> None:
     """Power comes in through a 7805: the terminal is on IN, the chips on OUT. Nothing about
     the topology is judged, so a connector on any supply net -- IN included -- is enough."""

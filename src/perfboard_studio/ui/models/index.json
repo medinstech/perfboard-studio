@@ -1090,6 +1090,83 @@
   ],
   "source": "OptoDevice/Vishay_TCRT5000"
  },
+ "box-2x2-p2-r2-9.8x9.8x7.4-ccw": {
+  "parts": [
+   {
+    "bounds": [
+     -1.4,
+     -7.4339,
+     0.0,
+     7.44,
+     2.3539,
+     7.4
+    ],
+    "color": "#000000",
+    "material": "moulded",
+    "mesh": "box-2x2-p2-r2-9.8x9.8x7.4-ccw.0.ply",
+    "role": "body"
+   },
+   {
+    "bounds": [
+     -0.4,
+     -5.4789,
+     -0.05,
+     5.48,
+     0.3989,
+     0.0
+    ],
+    "color": "#aaaaaa",
+    "material": "tinned",
+    "mesh": "box-2x2-p2-r2-9.8x9.8x7.4-ccw.1.ply"
+   }
+  ],
+  "source": "Diode_THT/Diode_Bridge_Round_D9.8mm"
+ },
+ "box-2x2-p3-r2-6.6x9.4x3.5-ccw": {
+  "parts": [
+   {
+    "bounds": [
+     -0.2,
+     -5.38,
+     -0.05,
+     7.82,
+     0.3,
+     1.72
+    ],
+    "color": "#aaaaaa",
+    "material": "tinned",
+    "mesh": "box-2x2-p3-r2-6.6x9.4x3.5-ccw.0.ply"
+   },
+   {
+    "bounds": [
+     0.56,
+     -6.79,
+     0.2,
+     7.06,
+     1.71,
+     3.5
+    ],
+    "color": "#000000",
+    "material": "moulded",
+    "mesh": "box-2x2-p3-r2-6.6x9.4x3.5-ccw.1.ply",
+    "role": "body"
+   },
+   {
+    "bounds": [
+     -0.2,
+     -5.38,
+     1.32,
+     7.82,
+     0.3,
+     1.72
+    ],
+    "color": "#aaaaaa",
+    "material": "tinned",
+    "mesh": "box-2x2-p3-r2-6.6x9.4x3.5-ccw.2.ply"
+   }
+  ],
+  "source": "Diode_THT/Diode_Bridge_DIP-4_W7.62mm_P5.08mm"
+ },
  "box-2x5-p6-r1-19.05x12.7x8-ccw": {
   "parts": [
    {

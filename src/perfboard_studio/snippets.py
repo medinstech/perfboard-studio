@@ -186,6 +186,33 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             ),
         ),
         CircuitSnippet(
+            id="ac-5v",
+            name="5 V Supply from a Transformer (DB107 + 7805)",
+            category="power",
+            summary="A 9 V AC transformer or adapter on the terminal becomes a steady 5 V, with an LED that says it "
+                    "is on. Only the low voltage side comes onto the board, never mains.",
+            tags=("ac", "transformer", "bridge", "rectifier", "5v", "supply", "power"),
+            parts=(
+                _passive("J1", "screw-terminal-2", "9V AC", pin_names=(("1", "AC1"), ("2", "AC2"))),
+                _cat_part("D1", "db107"),
+                _passive("C1", "c-elec-d10-p3", "1000uF 25V", pin_names=(("1", "+"), ("2", "-"))),
+                _passive("C2", "c-disc-p2", "100nF"),
+                _cat_part("U1", "7805"),
+                _passive("C3", "c-elec-d5-p2", "10uF", pin_names=(("1", "+"), ("2", "-"))),
+                _passive("R1", "r-axial-4", "330"),
+                _cat_part("D2", "led-5mm", value="green"),
+            ),
+            nets=(
+                SnippetNet("AC1", "signal", (("J1", "1"), ("D1", "4"))),
+                SnippetNet("AC2", "signal", (("J1", "2"), ("D1", "3"))),
+                SnippetNet("VIN", "power", (("D1", "1"), ("C1", "1"), ("C2", "1"), ("U1", "1")), merge_by_name=True),
+                SnippetNet("+5V", "power", (("U1", "3"), ("C3", "1"), ("R1", "1")), merge_by_name=True),
+                SnippetNet("LED_A", "signal", (("R1", "2"), ("D2", "1"))),
+                SnippetNet("GND", "ground", (("D1", "2"), ("C1", "2"), ("C2", "2"), ("U1", "2"), ("C3", "2"),
+                                            ("D2", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
             id="reg-lm317",
             name="LM317 Adjustable Regulator",
             category="power",

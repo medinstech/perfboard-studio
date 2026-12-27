@@ -61,7 +61,7 @@ def test_a_diode_is_named_from_its_banded_end() -> None:
     """Pin 1 is the cathode, the banded end -- the registry's convention and KiCad's. A
     zener named the other way round is one soldered in backwards, and conducting."""
     for part in CATALOG:
-        if part.category == "diode":
+        if part.category == "diode" and len(part.pin_names) == 2:
             assert dict(part.pin_names) == {"1": "K", "2": "A"}, part.id
 
 
@@ -73,6 +73,8 @@ def test_the_parts_whose_pinout_is_the_classic_trap_are_pinned_the_way_their_dat
     assert legs["2n7000"] == ("S", "G", "D")
     assert legs["bs170"] == ("D", "G", "S")  # the other way round from a 2N7000
     assert legs["7805"] == ("IN", "GND", "OUT")
+    assert legs["db107"] == ("+", "-", "AC2", "AC1")
+    assert legs["2w10"] == ("+", "AC1", "-", "AC2")  # across from each other, NOT a DB107's
     assert legs["7905"] == ("GND", "IN", "OUT")  # NOT a 7805's
     assert legs["lm317t"] == ("ADJ", "OUT", "IN")
     assert legs["78l05"] == ("OUT", "GND", "IN")
@@ -1679,7 +1681,9 @@ def test_a_turkish_beginners_word_finds_the_catalog_part(typed, found) -> None:
 @pytest.mark.parametrize(
     ("typed", "first"),
     [("op amp", "lm358"), ("opamp", "lm358"), ("pil yatağı", "battery-aa-holder"),
-     ("akü", "power-terminal-2"), ("su sensörü", "sensor-board-3pin")],
+     ("akü", "power-terminal-2"), ("su sensörü", "sensor-board-3pin"),
+     ("güneş paneli", "power-terminal-2"),
+     ("gerilim sensörü", "sensor-board-3pin"), ("köprü diyot", "db107"), ("bridge rectifier", "db107"), ("2W10", "2w10"), ("diyot", "1n4148")],
 )
 def test_a_beginners_words_put_the_part_meant_first(typed, first) -> None:
     """"op amp" listed two microphone amplifiers before any op-amp: "amp" is in their name."""

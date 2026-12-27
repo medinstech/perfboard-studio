@@ -77,7 +77,8 @@ def test_snippets_dialog_lists_builtins_and_filters() -> None:
     dlg = SnippetsDialog(None, [])
     assert dlg.list_widget.count() >= 9
     dlg.search.setText("7805")
-    assert dlg.list_widget.count() == 1
+    # The one called by it, before the one with it among its parts.
+    assert dlg.list_widget.count() == 2
     dlg._accept_current()
     chosen = dlg.chosen()
     assert chosen is not None and chosen.id == "reg-7805"

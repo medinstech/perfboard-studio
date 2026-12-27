@@ -485,6 +485,9 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
     return tuple(finding for rule in RULES for finding in circuit.findings[rule])
 
 
+#: What the two AC legs of a diode bridge are called.
+_AC_LEGS = frozenset({"AC", "AC1", "AC2", "~", "~1", "~2"})
+
 #: How many supply nets a ``no-power-entry`` finding names before it says how many more: a
 #: fixture of random parts can have a dozen, and a sentence listing them all is not read.
 NAMED_SUPPLY_NETS = 3
@@ -540,7 +543,8 @@ def _check_power_entry(circuit: _Circuit, nets: tuple[Net, ...]) -> frozenset[Ne
     module has a pin on one of those nets, but for one that is known to take its supply and
     give none: a sensor's module, a motor driver's. Whether the entry reaches both the rail and
     ground, or comes in through a regulator, is the circuit's topology and is not judged:
-    a terminal on a regulator's IN is an entry.
+    a terminal on a regulator's IN is an entry, and so is one that comes in through a
+    diode or a bridge of them, a transformer's two wires say.
 
     Returned are the nets it said that of.
     """
@@ -571,6 +575,7 @@ def _check_power_entry(circuit: _Circuit, nets: tuple[Net, ...]) -> frozenset[Ne
                 needing.append((NetNode(component_ref=ref, pin=pin.number), kind))
     if not supply:
         return frozenset()
+    fed = supply.keys() | _before_the_diodes(circuit, supply.values())
     for ref in circuit.parts:
         footprint = circuit.footprints[ref]
         if footprint is None or KIND_BY_ARCHETYPE[footprint.body.archetype] not in _ENTRY_KINDS:
@@ -579,7 +584,7 @@ def _check_power_entry(circuit: _Circuit, nets: tuple[Net, ...]) -> frozenset[Ne
             continue
         for lead in footprint.pins:
             net = circuit.net_of.get((ref, lead.number))
-            if net is not None and net.id in supply:
+            if net is not None and net.id in fed:
                 return _check_unfed(circuit, supply.values())
 
     ordered = [net for net in nets if net.id in supply]
@@ -620,6 +625,26 @@ def _only_pulls(circuit: _Circuit, ref: str, supply: Net) -> bool:
 
 def _diode(footprint: Footprint | None) -> bool:
     return footprint is not None and footprint.id.startswith("d-") and len(footprint.pins) == 2
+
+
+def _before_the_diodes(circuit: _Circuit, supplies: Iterable[Net]) -> set[NetId]:
+    """The nets that feed one of these through a diode: its anode's where its cathode is on a supply,
+    its cathode's where its anode is on ground, and both AC legs of a bridge."""
+    before: set[NetId] = set()
+    for supply in supplies:
+        pulled = _behind_a_transistor(circuit, supply)
+        for node in circuit.real_nodes[supply.id]:
+            ref, said = node.component_ref, _pin_said(circuit, node)
+            if ref in pulled:
+                continue
+            if _diode(circuit.footprints[ref]) and said == ("A" if supply.net_class == "ground" else "K"):
+                before |= circuit.nets_of(ref)
+            elif said in ("+", "-") and (footprint := circuit.footprints[ref]) is not None:
+                before |= {
+                    net.id for pin in footprint.pins
+                    if _upper(pin_name_of(circuit.parts[ref], pin)) in _AC_LEGS
+                    and (net := circuit.net_of.get((ref, pin.number))) is not None}
+    return before
 
 
 def _behind_a_transistor(circuit: _Circuit, supply: Net) -> dict[str, NetId]:

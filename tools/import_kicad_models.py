@@ -281,6 +281,12 @@ MODELS: tuple[Model, ...] = (
     Model("box-2x2-p2-r1-10.3x5.9x7.2", "OptoDevice", "Vishay_TCRT5000", offset=(-0.21, 0.0),
           leads=False, body="#050505",
           colours=(("#030d72", "#222a2d"), ("#222a2d", "#030d72"))),
+    # A diode bridge, flat as a DIP and round: KiCad's pads are numbered as ours are, pin for
+    # pin on the same holes. Its flat one has the shoulders of the legs in another grey, and
+    # its round one is 5.6 mm tall where a 2W10 is up to 7.4.
+    Model("box-2x2-p3-r2-6.6x9.4x3.5-ccw", "Diode_THT", "Diode_Bridge_DIP-4_W7.62mm_P5.08mm",
+          materials=(("#383838", "tinned"),), colours=(("#383838", "#aaaaaa"),)),
+    Model("box-2x2-p2-r2-9.8x9.8x7.4-ccw", "Diode_THT", "Diode_Bridge_Round_D9.8mm", height=7.4),
     Model("box-2x1-p3-r1-12x12x9.5", "Buzzer_Beeper", "Buzzer_12x9.5RM7.6", splay=True,
           materials=(("#9e2705", "moulded"),), colours=(("#9e2705", "#141414"),)),
     # The passive one, CUI's CEM-1203(42): the same 12 mm can on the same legs, 8.5 mm tall.
@@ -450,6 +456,7 @@ MATERIALS: dict[str, str] = {
     "#aaaaaa": "tinned",  # uncoloured in the source: a bare lead
     "#a5a392": "steel",  # KiCad's metal grey: a tab, a can, a crimped rim
     "#050505": "moulded",  # black epoxy: an IC body, a sleeve, a diode
+    "#000000": "moulded",  # the same, on a diode bridge
     "#04227c": "sleeve",  # an electrolytic's printed PVC
     "#6f6651": "sleeve",  # an electrolytic's minus stripe, printed down its sleeve (the top is #a5a392)
     "#c07635": "ceramic",  # a resistor's body

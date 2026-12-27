@@ -270,6 +270,8 @@ _TO220_ORDER = "TO-220 legs 1-2-3 left to right, printed face towards you, tab b
 _PMOS_CHECK = ("The tab is the drain. As a high-side switch: source to the supply. As "
                "reverse-polarity protection: drain to the input, source to the load.")
 _CHECK_LEGS = "Check the legs against the datasheet of the part you have before soldering."
+_BRIDGE_WORDS = ("bridge rectifier", "diode bridge", "rectifier bridge", "AC to DC",
+                 "köprü diyot", "köprü doğrultucu", "diyot köprüsü", "整流桥", "桥堆", "桥式整流器")
 _DIODE = _legs("K", "A")  # pin 1 is the banded end: the registry's and KiCad's convention
 #: Four two-input gates and six inverters, as TI names a 74HC's pins.
 _QUAD_GATE = _legs("1A", "1B", "1Y", "2A", "2B", "2Y", "GND",
@@ -699,7 +701,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "from; which way is + is the board's choice, not the terminal's"
                 ),
                 check="Print + and - beside it: the terminal itself does not say.",
-                aliases=(*_POWER_WORDS, "terminal block", "car battery", "lead acid battery", "akü", "蓄电池")),
+                aliases=(*_POWER_WORDS, "terminal block", "car battery", "lead acid battery", "akü", "蓄电池",
+                         "solar panel", "güneş paneli", "太阳能板")),
     CatalogPart("power-header-2", "Power in, 2-pin header", "power", "hdr-1x2",
                 "A power lead. Its cable plugs into this 2-pin header: + - from pin 1",
                 _legs("+", "-"), value="DC IN",
@@ -727,6 +730,38 @@ CATALOG: tuple[CatalogPart, ...] = (
     CatalogPart("bzx55c15", "BZX55C15", "diode", "d-do35",
                 "Zener, 15 V, 0.5 W (a MOSFET gate clamp)",
                 _DIODE, "zener", value="15V", source="Vishay BZX55; cathode is the banded end"),
+    # A bridge of four diodes, in the two packages whose legs stand on the 0.1 in grid. The
+    # flat one is numbered as a DIP and the round one round its circle, both as KiCad 10 has
+    # them (Diode_Bridge_DIP-4_W7.62mm_P5.08mm, Diode_Bridge_Round_D9.8mm).
+    CatalogPart("db107", "DB107 bridge rectifier", "diode", "box-2x2-p3-r2-6.6x9.4x3.5-ccw",
+                "Four diodes in one part: AC in, DC out, 1000 V, 1 A",
+                _legs("+", "-", "AC2", "AC1"), value="DB107",
+                source=(
+                    "Rectron DB101 thru DB107 (2021-07) and Diodes DS21211: top view, + and - on "
+                    "one side and the two AC legs on the other, 5.15 mm apart; body 6.6 x 9.4 mm "
+                    "at most; KiCad 10 Diode_Bridge_DIP-4_W7.62mm_P5.08mm for the holes and the "
+                    "height; 1.0 V a diode at 1 A, and two of them are in the way"
+                ),
+                check=(
+                    "+, - and two ~ are moulded on its top: + and - are on the same side. For the "
+                    "low voltage side of a transformer or adapter only, never mains on a perfboard."
+                ),
+                aliases=("DB101", "DB102", "DB103", "DB104", "DB105", "DB106", "DF10M", *_BRIDGE_WORDS)),
+    CatalogPart("2w10", "2W10 round bridge rectifier", "diode", "box-2x2-p2-r2-9.8x9.8x7.4-ccw",
+                "Four diodes in one round part: AC in, DC out, 1000 V, 2 A",
+                _legs("+", "AC1", "-", "AC2"), value="2W10",
+                source=(
+                    "Won-Top 2W005 - 2W10 (RB-20): seen from its legs, + and - across from each "
+                    "other and the two AC legs between them, 4.6 to 5.6 mm apart; body 9.4 mm "
+                    "across and 7.4 tall at most; KiCad 10 Diode_Bridge_Round_D9.8mm for the holes and its 9.8 mm; "
+                    "1.0 V a diode at 2 A, and two of them are in the way"
+                ),
+                check=(
+                    "Its longer leg is +, and - is straight across from it. For the low voltage "
+                    "side of a transformer or adapter only, never mains on a perfboard."
+                ),
+                aliases=("2W005", "2W01", "2W02", "2W04", "2W06", "2W08", "W10", "W04", "WOB",
+                         *_BRIDGE_WORDS)),
     # -- LEDs -------------------------------------------------------------------------
     # The plain ones first, smallest first as the library lists them, and on the library's
     # own footprints: "LED" and Enter in Add a Part takes the first row the word names,
@@ -2833,7 +2868,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                          "line tracking module", "light barrier module",
                          "vibration switch module", "sensör modülü", "vibration sensor",
                          "titreşim sensörü",
-                         "water level sensor", "water sensor module", "su seviye sensörü", "su sensörü")),
+                         "water level sensor", "water sensor module", "su seviye sensörü", "su sensörü",
+                         "voltage sensor", "gerilim sensörü", "电压传感器")),
     CatalogPart("sensor-board-4pin", "4-pin sensor board (D0 + - A0), on a header", "sensor", "hdr-1x4",
                 "The four-pin KY boards with a comparator and a sensitivity trimmer: a "
                 "digital and an analog output. Its cable plugs into this 4-pin header: D0 "
@@ -4110,6 +4146,9 @@ PIN_ROLES: dict[str, str] = {
     # differs ON PURPOSE: KiCad types it "input", TI's table says O -- it is an open
     # collector that pulls the timing node low, and the sheet should draw it with the outputs.
     "ne555": "gnd in out in pas in out pwr",
+    # A bridge of diodes: what goes in on the left of the sheet and what comes out on the right.
+    "db107": "pwr-out gnd in in",
+    "2w10": "pwr-out in gnd in",
     # Microchip ATmega328P. KiCad 10 (ATmega48PV-10P, which ATmega328P-P extends) types every
     # port pin bidirectional, and so do these. Differs ON PURPOSE on three pins: RESET is "in"
     # and XTAL1/XTAL2 are "in"/"out" (KiCad makes all three bidirectional, as the PC6/PB6/PB7
