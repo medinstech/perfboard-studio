@@ -602,15 +602,15 @@ void knobServo(int knob, int servo, int full) {
 }
 """
 _DIMMER = """\
-// On for as much of every two thousandths of a second as the knob says: too fast to be seen, and a motor
+// On for as much of every five thousandths of a second as the knob says: too fast to be seen, and a motor
 // feels it as less voltage. By hand and not with analogWrite(), so that any pin will do.
 void knobDimmer(int knob, int load, int on, int full) {
-  int us = analogRead(knob) * 2000L / full;
-  for (byte i = 0; i < 10; i++) {
+  int us = analogRead(knob) * 5000L / full;
+  for (byte i = 0; i < 4; i++) {
     if (us > 20) digitalWrite(load, on);
     delayMicroseconds(us + 1);
-    if (us < 1980) digitalWrite(load, !on);
-    delayMicroseconds(2001 - us);
+    if (us < 4980) digitalWrite(load, !on);
+    delayMicroseconds(5001 - us);
   }
 }
 """
