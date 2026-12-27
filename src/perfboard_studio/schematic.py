@@ -1156,12 +1156,21 @@ def _orient_body(body: SymbolBody, rotation: Rotation, mirrored: bool) -> Symbol
         turned = _SIDE_MIRRORED[side] if mirrored else side
         return _SIDE_AFTER_TURN[rotation][turned]
 
+    def set_down(shape: SymbolShape) -> tuple[Point2, ...]:
+        if not shape.upright:
+            return tuple(place(point) for point in shape.points)
+        xs, ys = [p.x for p in shape.points], [p.y for p in shape.points]
+        middle = _p((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2)
+        at = place(middle)
+        return tuple(_p(p.x - middle.x + at.x, p.y - middle.y + at.y) for p in shape.points)
+
     shapes = tuple(
         SymbolShape(
             kind=shape.kind,
-            points=tuple(place(point) for point in shape.points),
+            points=set_down(shape),
             radius=shape.radius,
             filled=shape.filled,
+            upright=shape.upright,
         )
         for shape in body.shapes
     )

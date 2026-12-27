@@ -54,6 +54,7 @@ from perfboard_studio.model import (
     PartSymbol,
     PerfDocument,
     Point2,
+    Rotation,
     SchematicPart,
     SheetNote,
     SheetWire,
@@ -83,6 +84,7 @@ from perfboard_studio.schematic import (
     Symbol,
     SymbolKind,
     _net_name_box,
+    _orient_body,
     _part_label_box,
     _rail_at_pin,
     _split_tall_layers,
@@ -103,6 +105,7 @@ from perfboard_studio.schsymbols import (
     _KIND_BY_ARCHETYPE,
     BUILDERS,
     PinSpec,
+    SymbolBody,
     _relay_sides,
     _switch_poles,
 )
@@ -2328,3 +2331,22 @@ def test_a_turned_two_pin_parts_labels_cross_no_wire_or_rail_glyph(
                     f"{path.stem} ({rotation} deg): {label.kind} {label.text} at {label.at} "
                     f"crosses a wire or rail glyph"
                 )
+
+
+@pytest.mark.parametrize("mirrored", [False, True])
+@pytest.mark.parametrize("rotation", [90, 180, 270])
+@pytest.mark.parametrize(("kind", "upright"), [("motor", 1), ("battery", 1), ("jack", 1)])
+def test_a_letter_and_a_minus_are_not_turned_with_their_symbol(
+    kind: SymbolKind, upright: int, rotation: Rotation, mirrored: bool
+) -> None:
+    """A motor under a supply had an M lying on its side, and a battery's minus stood up as a one."""
+    names = ("A", "B") if kind == "motor" else ("+", "-")
+    pins = tuple(PinSpec(number=str(at + 1), name=name) for at, name in enumerate(names))
+    body = BUILDERS[kind](pins, None)
+    turned = _orient_body(body, rotation, mirrored)
+
+    def drawn(one: SymbolBody) -> list[list[tuple[float, float]]]:
+        return [[(round(p.x - shape.points[0].x, 6), round(p.y - shape.points[0].y, 6)) for p in shape.points]
+                for shape in one.shapes if shape.upright]
+
+    assert drawn(turned) == drawn(body) and len(drawn(body)) == upright

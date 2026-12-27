@@ -135,6 +135,8 @@ class SymbolShape:
     #: ``circle`` only.
     radius: Mm = 0.0
     filled: bool = False
+    #: A letter drawn as strokes: it moves with the symbol and is never turned or mirrored.
+    upright: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1119,7 +1121,7 @@ def _battery_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> Sym
         SymbolShape(kind="polyline", points=(_p(plus_x, mark_y - arm), _p(plus_x, mark_y + arm)))
     )
     shapes.append(
-        SymbolShape(kind="polyline", points=(_p(minus_x - arm, mark_y), _p(minus_x + arm, mark_y)))
+        SymbolShape(kind="polyline", points=(_p(minus_x - arm, mark_y), _p(minus_x + arm, mark_y)), upright=True)
     )
     return SymbolBody(
         shapes=tuple(shapes),
@@ -1182,7 +1184,7 @@ def _jack_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> Symbol
             kind="polyline", points=(_p(plus_x, mark_y - arm), _p(plus_x, mark_y + arm))
         ),
         SymbolShape(
-            kind="polyline", points=(_p(minus_x - arm, mark_y), _p(minus_x + arm, mark_y))
+            kind="polyline", points=(_p(minus_x - arm, mark_y), _p(minus_x + arm, mark_y)), upright=True
         ),
     )
     return SymbolBody(
@@ -1694,7 +1696,7 @@ def _motor_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> Symbo
         _line(0, 2, 2.4, 2),
         _line(5.6, 2, 8, 2),
         _ring(4, 2, 1.6),
-        _line(3.3, 2.7, 3.3, 1.3, 4, 2.1, 4.7, 1.3, 4.7, 2.7),
+        replace(_line(3.3, 2.7, 3.3, 1.3, 4, 2.1, 4.7, 1.3, 4.7, 2.7), upright=True),
     )
     return SymbolBody(
         shapes, (_lead(pins[0], 0, 2, "left"), _lead(pins[1], 8, 2, "right")), 8 * GRID_MM, 4 * GRID_MM
