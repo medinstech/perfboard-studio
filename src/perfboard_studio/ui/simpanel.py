@@ -2457,7 +2457,15 @@ class SimulationWindow(QDialog):
         """Until something has been touched, what there is to touch: a night light on a bright
         day, or a thermometer nobody warms, looks like a board that does nothing."""
         controls = self.simulation.controls if self.simulation is not None else []
-        if self._has_turned or not controls:
+        if self._has_turned:
+            return ""
+        blinks = next((pin.ref for pin in self.simulation.drive_pins
+                       if self.simulation.drives_that_turn_on(pin.ref)), None) if (
+            self.simulation is not None) else None
+        if blinks is not None:
+            return t("{ref}'s program does not run here: press Blink Test, or set its pins "
+                     "yourself, and watch the board answer.").format(ref=blinks)
+        if not controls:
             return ""
         if any(control.kind in slider_words() for control in controls):
             return t("Move a slider under Controls and watch the board answer.")
@@ -3027,8 +3035,11 @@ class SimulationWindow(QDialog):
             ))
         if simulation.drive_pins:
             self._knob_rows.addWidget(_heading(t("Pins you set")))
+            refs = dict.fromkeys(pin.ref for pin in simulation.drive_pins)
             self._knob_rows.addWidget(self._grid(
-                [self._drive_row(pin) for pin in simulation.drive_pins]
+                [self._blink_row(ref, pins) for ref in refs
+                 if (pins := simulation.drives_that_turn_on(ref))]
+                + [self._drive_row(pin) for pin in simulation.drive_pins]
             ))
         self._knob_rows.addStretch(1)
 
@@ -3170,6 +3181,29 @@ class SimulationWindow(QDialog):
                 grid.addWidget(push, y, x)
         return [QLabel(ref), holder]
 
+    def _blink_row(self, ref: str, pins: Sequence[str]) -> list[QWidget]:
+        """What the ready blink is for a chip whose program runs here, for one whose does not."""
+        assert self.simulation is not None
+        blinks = all(self.simulation.drive(pin).kind == "square" for pin in pins)
+        button = QPushButton(t("Stop Blinking") if blinks else t("Blink Test"))
+        button.setAutoDefault(False)
+        button.setToolTip(t(
+            "Its program does not run here. This turns every pin that turns something on, on for "
+            "half a second and off for half, to see the board work. Pins with a button or a "
+            "sensor on them are left alone."
+        ))
+        button.clicked.connect(lambda: self.blink_by_hand(ref, not blinks))
+        return [QLabel(ref), button]
+
+    def blink_by_hand(self, ref: str, on: bool = True) -> None:
+        if self.simulation is None:
+            return
+        self._has_turned = True
+        volts = {pin.id: pin.volts for pin in self.simulation.drive_pins}
+        for pin in self.simulation.drives_that_turn_on(ref):
+            self.simulation.set_drive(pin, Drive("square" if on else "open", volts[pin], 1.0))
+        self._fill_knobs()
+
     def _drive_row(self, pin: DrivePin) -> list[QWidget]:
         assert self.simulation is not None
         now = self.simulation.drive(pin.id)
@@ -3190,6 +3224,7 @@ class SimulationWindow(QDialog):
         def changed() -> None:
             chosen: DriveKind = kind.currentData()
             rate.setVisible(chosen in ("square", "sine"))
+            self._has_turned = True
             if self.simulation is not None:
                 self.simulation.set_drive(pin.id, Drive(chosen, pin.volts, rate.value()))
 

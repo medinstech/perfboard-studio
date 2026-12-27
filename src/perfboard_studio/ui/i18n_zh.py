@@ -4055,6 +4055,12 @@ CHINESE: Mapping[str, str] = {
         "电机及其电源接在模块自带的螺丝端子上，假定已接好。角度按每圈 200 步的电机计算",
     "{ref} is sent steps while it is switched off: its EN has to be low":
         "{ref} 关闭时收到了步进脉冲：EN 要为低",
+    "Stop Blinking":
+        "停止闪烁",
+    "Its program does not run here. This turns every pin that turns something on, on for half a second and off for half, to see the board work. Pins with a button or a sensor on them are left alone.":
+        "它的程序不在此处运行。此按钮让每个能开启某个元件的引脚开半秒、关半秒，以便看到电路板工作。接有按钮或传感器的引脚不受影响。",
+    "{ref}'s program does not run here: press Blink Test, or set its pins yourself, and watch the board answer.":
+        "{ref} 的程序不在此处运行：按“闪烁测试”，或自行设置其引脚，观察电路板的反应。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

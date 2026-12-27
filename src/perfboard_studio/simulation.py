@@ -1486,24 +1486,34 @@ class Simulation:
         entry = next((e for e in self.programmable if e.ref == ref), None)
         if entry is None:
             return ()
-        rails = {0, *(node for s in self.supplies for node in (s.plus, s.minus))}
-        unknown = {skipped.ref for skipped in self.skipped} - {ref}
-        turned = {control.ref for control in self.controls}
         found = []
         for at, number in entry.pins.pins.items():
             if at >= 24 or at == 14 or at in clock_pins(entry.pins):
                 continue
             own, _, pin = number.rpartition(".") if ref == UNO else (ref, "", number)
-            node = self._node_of[(own, pin)]
-            others = [key for key in self._members_at(node) if key[0] != own]
-            if node in rails or any(key[0] in unknown | turned for key in others):
-                continue
-            models = [(key, self.models[key[0]]) for key in others if key[0] in self.models]
-            if any(self._may_hold(model, key) for key, model in models):
-                continue
-            if any(model.kind in _TURNED_ON for _, model in models):
+            if self._turns_on(self._node_of[(own, pin)], own):
                 found.append(at)
         return tuple(sorted(found))
+
+    def drives_that_turn_on(self, ref: str) -> tuple[str, ...]:
+        """The same of a controller whose program is not simulated: which of the pins that are
+        set by hand (``DrivePin.id``) turn something on."""
+        if ("module", ref) not in {(entry.reason, entry.ref) for entry in self.skipped}:
+            return ()
+        return tuple(pin.id for pin in self.drive_pins
+                     if pin.ref == ref and self._turns_on(pin.node, ref))
+
+    def _turns_on(self, node: int, own: str) -> bool:
+        """Whether driving a node from the part ``own`` turns something on, and is up to it alone."""
+        rails = {0, *(node for s in self.supplies for node in (s.plus, s.minus))}
+        unknown = {skipped.ref for skipped in self.skipped} - {own}
+        turned = {control.ref for control in self.controls}
+        others = [key for key in self._members_at(node) if key[0] != own]
+        if node in rails or any(key[0] in unknown | turned for key in others):
+            return False
+        models = [(key, self.models[key[0]]) for key in others if key[0] in self.models]
+        return (not any(self._may_hold(model, key) for key, model in models)
+                and any(model.kind in _TURNED_ON for _, model in models))
 
     def _may_hold(self, model: PartModel, key: _PinKey) -> bool:
         """Whether a part may be holding its pin at a voltage itself."""

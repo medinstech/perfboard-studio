@@ -8358,6 +8358,12 @@ TURKISH: Mapping[str, str] = {
         "motoru ve o motorun beslemesi kendi vidalı klemensindedir ve takılı sayılır. Dereceler, bir turu 200 adım olan bir motora göredir",
     "{ref} is sent steps while it is switched off: its EN has to be low":
         "{ref} parçasına kapalıyken adım gönderiliyor: EN alçak olmalı",
+    "Stop Blinking":
+        "Yakıp Söndürmeyi Durdur",
+    "Its program does not run here. This turns every pin that turns something on, on for half a second and off for half, to see the board work. Pins with a button or a sensor on them are left alone.":
+        "Bunun programı burada çalışmaz. Kartın çalıştığını görmeniz için, bir şeyi açan her pini yarım saniye açık, yarım saniye kapalı tutar. Üzerinde düğme ya da sensör olan pinlere dokunmaz.",
+    "{ref}'s program does not run here: press Blink Test, or set its pins yourself, and watch the board answer.":
+        "{ref} programı burada çalışmaz: Yakıp Söndür'e basın ya da pinlerini kendiniz ayarlayın, kartın karşılığını izleyin.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

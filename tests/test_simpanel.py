@@ -1224,6 +1224,39 @@ def test_an_mpr121_has_a_pad_for_each_of_its_twelve(opened) -> None:
     assert grid.getItemPosition(grid.indexOf(pads[11]))[:2] == (2, 3)
 
 
+def test_a_controller_whose_program_does_not_run_here_can_blink_its_outputs(opened) -> None:
+    pins = pins_of("esp32-devkitc")
+    window = opened(circuit(
+        [stock("U1", "esp32-devkitc"), stock("D1", "led-5mm"), part("R1", "330", R),
+         stock("SW1", "tact-6x6"), stock("J1", "power-header-2", "3.3V")],
+        P3V3=f"J1.1 U1.{pins['3V3']}", GND=f"J1.2 U1.{pins['GND']} D1.2 SW1.1",
+        LED=f"U1.{pins['IO14']} R1.1", A="R1.2 D1.1", PRESS=f"U1.{pins['IO13']} SW1.2",
+    ))
+    window.timer.stop()
+    window._show_probe()
+    assert window.probe_label.text().startswith("U1's program does not run here")
+
+    def blink() -> QPushButton:
+        window._fill_knobs()
+        found = [b for b in window.findChildren(QPushButton) if "Blink" in b.text() and not b.isHidden()]
+        return found[-1]
+
+    simulation = window.simulation
+    assert blink().text() == "Blink Test"
+    blink().click()
+    assert blink().text() == "Stop Blinking"
+    assert {p.name: simulation.drive(p.id).kind for p in simulation.drive_pins} == {
+        "IO14": "square", "IO13": "open"}
+    simulation.advance(0.3)
+    assert simulation.reading("D1").state == "lit"
+    simulation.advance(0.8)
+    assert simulation.reading("D1").state == "dark"
+    window._show_probe()
+    assert "does not run" not in window.probe_label.text()
+    blink().click()
+    assert all(simulation.drive(p.id).kind == "open" for p in simulation.drive_pins)
+
+
 def test_what_there_is_to_touch_is_said_until_something_has_been(opened) -> None:
     window = opened("night-light.perf")
     window._show_probe()
