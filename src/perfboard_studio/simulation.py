@@ -35,6 +35,7 @@ import re
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from decimal import Decimal
 from functools import partial
 from itertools import combinations, pairwise
@@ -173,6 +174,7 @@ MESSAGES: dict[str, str] = {
     "memory-empty": "it starts empty, every byte 255, and keeps what is written until the run is started anew",
     "wired-for-spi": "it is wired for SPI here, and only its I2C is simulated",
     "i2c-same-address": "{ref} and {pin} both answer at I2C address 0x{address:02X}, so a program hears neither right: change the address of one, or leave one out",
+    "clock-now": "it goes from the time it is now, which spares you setting it: a new one starts at 1 January 2000. It says that it has lost its power until a program sets it",
     "clock-goes": "it goes from the first moment, from 1 January 2000, and says that it has lost its power until a program sets it",
     "no-interrupt-pin": "its interrupt pin does nothing here: a program has to ask it",
     "remote": "the keys are the little 21-key remote of the Arduino kits, which speaks NEC",
@@ -674,10 +676,14 @@ class Simulation:
         wiring: Wiring = "circuit",
         window: float = 10.0,
         programs: Mapping[str, Program] | None = None,
+        starts: datetime | None = None,
     ) -> None:
         """``window`` is how many seconds a picture of the run covers: it decides the longest
         step, and how far back ``trace`` reaches. ``programs`` is what runs in the
-        microcontrollers, by reference; see ``programmable`` for which can take one."""
+        microcontrollers, by reference; see ``programmable`` for which can take one. ``starts``
+        is the time a DS3231 goes from, and without it that is the first of January 2000: whoever
+        runs this knows what time it is, and this does not."""
+        self._starts = starts
         self.wiring = wiring
         self.window = window
         self.skipped: list[Skipped] = []
@@ -1138,7 +1144,7 @@ class Simulation:
         view = PartView(
             ref=part.ref, value=part.value, symbol=part.symbol, footprint=footprint,
             pins=tuple(pin.number for pin in footprint.pins), names=names, nodes=nodes,
-            open_nodes=lone, inner=self._new_node,
+            open_nodes=lone, inner=self._new_node, starts=self._starts,
         )
         if part.symbol in ("battery", "jack"):
             return None

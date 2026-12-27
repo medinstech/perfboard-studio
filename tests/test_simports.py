@@ -4,6 +4,7 @@ board."""
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import datetime
 
 import pytest
 
@@ -13,6 +14,7 @@ from perfboard_studio.simparts import pot_ohms
 from perfboard_studio.simports import Ads1115, Eyes, Ina219, Mcp4725, Mcp23017, Pca9685, Pcf8574
 from perfboard_studio.simulation import Simulation
 
+from .test_jobs import Bench, given
 from .test_simchip import on, program
 from .test_simulation import LOOKUP, R, circuit, codes, part, pins_of, stock
 
@@ -122,6 +124,28 @@ def test_a_ds3231_goes_at_once_and_knows_how_warm_it_is() -> None:
     assert ask(clock, 2, 0x11) == bytes([0xF5, 0xC0])
     # And comes round to its seconds after its last register.
     assert ask(clock, 2, 0x12)[1] == 0x03
+
+
+def test_a_ds3231_goes_from_the_time_it_is_told_the_run_begins() -> None:
+    clock = Ds3231(Around(), goes=True, starts=datetime(2026, 12, 31, 23, 59, 58, 700_000))
+    assert ask(clock, 7, 0x00) == bytes([0x58, 0x59, 0x23, 4, 0x31, 0x12, 0x26])  # a Thursday
+    clock.at(3.0)
+    assert ask(clock, 7, 0x00) == bytes([0x01, 0x00, 0x00, 5, 0x01, 0x01, 0x27])
+    # It has yet to be set all the same, and what a program sets it to is what counts.
+    assert ask(clock, 1, 0x0F)[0] & 0x80
+    tell(clock, 0x00, 0x00, 0x30, 0x12)
+    assert ask(clock, 3, 0x00) == b"\x00\x30\x12"
+
+
+def test_a_ready_clock_shows_the_time_the_run_begins_at() -> None:
+    bench_ = Bench(given("desk-clock"))
+    programs = {ref: chip.program for ref, chip in bench_.run.chips.items()}
+    for starts, first, note in ((None, "00:00:00", "clock-goes"),
+                                (datetime(2026, 12, 27, 21, 5, 9), "21:05:09", "clock-now")):
+        run = Simulation(bench_.run._doc, LOOKUP, window=0.5, programs=programs, starts=starts)
+        run.advance(1.5)
+        assert run.chips[bench_.chip].take_sent().decode().split()[0] == first
+        assert note in {code for _, code in run.notes}
 
 
 @pytest.mark.parametrize(("value", "ohms"), [
