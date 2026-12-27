@@ -2950,6 +2950,12 @@ TURKISH: Mapping[str, str] = {
     "Sound": "Ses",
     "Trimmers and inductors": "Trimpotlar ve bobinler",
     "Bourns 3296W trimmer": "Bourns 3296W trimpot",
+    "LED 5 mm, infrared (940 nm)": "LED 5 mm, kızılötesi (940 nm)",
+    "The LED of a remote control: its light is not seen; legs 2.54 mm apart": "Uzaktan kumandaların LED'i: ışığı görünmez; bacaklar 2.54 mm arayla",
+    "The longer leg is the anode. It drops about 1.3 V, so from 5 V a 220 ohm resistor gives it 17 mA. A phone's camera shows it lit; an eye does not.": "Uzun bacak anottur. Üzerinde yaklaşık 1,3 V düşer; 5 V'tan 220 ohm'luk bir direnç 17 mA verir. Yandığını telefon kamerası gösterir, göz görmez.",
+    "Toggle switch, panel mount": "Kollu anahtar, panele takılan",
+    "A miniature toggle in the panel, one pole two positions, on its three wires: the lever joins the middle one to one end or the other": "Panelde duran, üç teliyle bağlanan küçük kollu anahtar, tek kutup iki konum: kol, ortadaki teli bir uca ya da öbürüne bağlar",
+    "To switch a supply on and off, wire the middle terminal and one end, and leave the third. Which way is on depends on how it stands in the panel: measure it.": "Beslemeyi açıp kapatmak için orta ucu ve uçlardan birini bağlayın, üçüncüsünü boş bırakın. Hangi yönün açık olduğu, panelde nasıl durduğuna bağlıdır: ölçün.",
     "Potentiometer 16 mm, panel mount": "Potansiyometre 16 mm, panele takılan",
     "A panel pot off the board on its three wires: CCW end, wiper, CW end": (
         "Kartın dışında, üç teliyle bağlanan bir panel potansiyometresi: CCW ucu, orta uç, CW "

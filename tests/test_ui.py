@@ -16014,6 +16014,23 @@ def test_a_part_is_found_by_what_it_is_and_how_much_together() -> None:
         _close(window)
 
 
+def test_a_value_is_not_a_reed_switch_that_is_on_the_board() -> None:
+    """Its glass is an axial body of this board's own, and "1k" placed one."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    window = _blank_window()
+    try:
+        window.show_schematic()
+        for typed in ("reed switch", "1k", "resistor"):
+            window.library_filter.setText(typed)
+            QTest.keyClick(window.library_filter, Qt.Key.Key_Return)
+        assert [(p.value, p.footprint_id) for p in window.bus.document.parts] == [
+            ("Reed switch", "axial-8h-14x2.2"), ("1k", "r-axial-3"), ("", "r-axial-3")]
+    finally:
+        _close(window)
+
+
 def test_the_parts_panel_lists_real_parts_and_places_them_described() -> None:
     """Picking BC547 places a BC547: value, pin names, symbol, and a Q reference -- the
     whole of what the catalog says, through the same arming a package uses."""

@@ -4770,6 +4770,12 @@ back and forth over the bend between nothing and its limit for ever. A node may 
 one round, and after eight rounds the whole step is halved each time it turns back on itself.
 What still will not settle is `lost`: said in the window, and the run stops.
 
+**A circuit that throws itself over is let go little by little.** Two transistors, each
+driving the other, can have no answer anywhere near the voltages they stood at.
+`simsolver.Solver._let_go` then holds every node where it was, loosens the hold step by step,
+and holds it harder again when the solve fails on its way over. It runs only once the step has
+shrunk below the first step's length, so a circuit that solved before takes the path it took.
+
 **No clock in the engine, no thread in the window.** `advance(until, keep_going)` is asked by
 its host whether to go on. The window gives it 16 ms a tick on the GUI thread, never a
 `QThread` -- see "The planner thread holds the cyclic collector off" -- and stands down while

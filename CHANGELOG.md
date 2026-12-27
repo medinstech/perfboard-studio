@@ -49,6 +49,17 @@ closed without a bump.
   resistance, and its tone is not played.
 - **The simulator warns of a supply wired onto a regulator's output**, and of a transistor or
   MOSFET that looks fitted with its two ends swapped.
+- **The parts search takes a value, a colour or a voltage along with the part**: "10k
+  resistor", "100nF capacitor", "500k pot", "white LED" or "3 AA battery", in Turkish too.
+  These found nothing before. The part is placed with that value.
+- **A light sensor and a thermistor have their own symbols on the schematic** instead of a
+  plain box.
+- **The simulator names mistakes that left a board dark with an empty list**: a resistor,
+  capacitor, diode, coil, buzzer, motor, light sensor, thermistor or transistor with one leg
+  joined to nothing; a diode in backwards in front of a chip or a regulator; a regulator with
+  its input and ground swapped, or in backwards behind a diode; an LED turned round behind its
+  own resistor; and a battery with its + on the ground.
+- **Each slider in the simulator says what it changes**: light, knob, temperature or load.
 
 ### Changed
 
@@ -174,6 +185,11 @@ closed without a bump.
   as *Delete* or *L* no longer reaches a part you were not looking at.
 - **A regulator is no longer reported as starved while its capacitor runs empty** after the
   power is switched off in a simulation.
+- **A flasher with a transistor in backwards no longer stops the simulation** with "could not
+  follow the circuit".
+- **The current shown on the copper adds up on a board that has just switched.**
+- **A battery drawn on solder-wire pads in KiCad keeps its plus and minus, and its battery
+  symbol,** when the netlist is imported.
 - **A resistor written "10,000", "10.000" or "10 000" gets the colour bands of ten thousand
   ohms**, on the board and in the build guide. The first two had the bands of a 10 ohm part and
   the third none. A value followed by a tolerance or wattage, such as "10k 1%" or "10k 1/4W",
