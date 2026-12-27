@@ -27,6 +27,7 @@ with the side its wires come in on facing +y unless ``Art.facing`` says otherwis
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
@@ -225,10 +226,16 @@ def _draw_battery_9v(p: QPainter) -> None:
     p.drawEllipse(QPointF(6.35, h / 2 - 5.2), 2.9, 2.9)
 
 
-def _draw_aa_holder(p: QPainter) -> None:
-    w, h = 31.5, 57.5
+#: From one round cell's middle to the next one's in a holder, and what the holder is wider
+#: than its cells.
+_CELL_STEP = 14.8
+_HOLDER_RIM = 1.9
+
+
+def _draw_aa_holder(p: QPainter, cells: int = 2) -> None:
+    w, h = cells * _CELL_STEP + _HOLDER_RIM, 57.5
     _box(p, QRectF(-w / 2, -h / 2, w, h), 1.6, QColor("#18181a"), QColor("#2e2e32"))
-    for x in (-7.4, 7.4):
+    for x in _xs(cells, _CELL_STEP):
         cell = QRectF(x - 7.1, -h / 2 + 3.5, 14.2, h - 7.0)
         _box(p, cell, 6.0, _across(cell.left(), cell.right(),
                                    [(0, "#7a2a10"), (0.4, "#e06a20"), (1, "#5a1a08")]))
@@ -610,6 +617,30 @@ BY_SYMBOL: Mapping[str, Art] = {
                source="a 5 mm LED in a chrome bezel"),
 }
 
+
+
+def _holder(cells: int) -> Art:
+    # Its two leads leave from the first cell and the last; those of one cell, from its two sides.
+    out = max(4.0, (cells - 1) * _CELL_STEP / 2)
+    return Art(f"battery-aa-{cells}", (cells * _CELL_STEP + _HOLDER_RIM, 57.5), lambda p: _draw_aa_holder(p, cells),
+               lambda n: _cycle([QPointF(-out, 28.0), QPointF(out, 28.0)], n),
+               source=f"{cells} AA cells side by side, 14.5 x 50.5 mm each")
+
+
+#: A battery of one to four round cells, which is most of them that are not a 9 V block.
+HOLDERS: Mapping[int, Art] = {cells: _holder(cells) for cells in range(1, 5)}
+
+
+def round_cells(value: str) -> int | None:
+    """How many round cells make the battery a value names, where up to four do: "3V", "4.5",
+    "3xAA". None for a coin or a lithium cell, which says so, and for any other voltage."""
+    volts = cell_volts(value)
+    if volts is None or re.search(r"CR\d|LI", value, re.IGNORECASE):
+        return None
+    cells = volts / 1.5
+    return int(cells) if cells in HOLDERS else None
+
+
 #: Words in a value that say what a part on wires is, before its symbol does.
 BY_WORD: Sequence[tuple[tuple[str, ...], Art]] = (
     (("e-stop", "estop", "emergency"), Art("estop", (60.0, 60.0), _draw_estop, _estop_lands, upright=True, round_lands=True,
@@ -639,6 +670,8 @@ def art_for(comp: ComponentInstance, footprint: Footprint) -> Art | None:
         if any(word in value for word in words):
             return art
     if comp.symbol == "battery" and cell_volts(comp.value) not in (None, 9.0):
+        if (cells := round_cells(comp.value)) is not None:
+            return HOLDERS[cells]
         # A block with 9V printed on it is not the 5 V this one gives.
         return _generic_thing(comp.value)
     if comp.symbol is not None and comp.symbol in BY_SYMBOL:

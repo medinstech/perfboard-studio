@@ -234,7 +234,8 @@ def test_a_part_on_wires_is_known_by_its_value_then_its_symbol() -> None:
 
 @pytest.mark.parametrize(
     ("value", "key"),
-    [("5V", "thing"), ("12", "thing"), ("3xAA", "thing"), ("9V", "battery-9v"), ("Battery", "battery-9v")],
+    [("5V", "thing"), ("12", "thing"), ("3xAA", "battery-aa-3"), ("4.5V", "battery-aa-3"),
+     ("3V", "battery-aa-2"), ("6", "battery-aa-4"), ("CR2032", "thing"), ("LiPo", "thing"), ("9V", "battery-9v"), ("Battery", "battery-9v")],
 )
 def test_a_battery_of_another_voltage_is_not_drawn_with_9v_on_it(value: str, key: str) -> None:
     footprint = LOOKUP("wire-2")
@@ -460,8 +461,8 @@ STANDS_OFF_BOARD: frozenset[str] = frozenset({
     "lcd-1602-i2c", "max485-module", "max7219-matrix", "micro-sd-module", "mt3608-boost", "nokia-5110",
     "pca9685-servo-driver", "piezo-disc-7bb", "pot-panel", "rc522-module", "relay-module-1ch",
     "sensor-board-3pin", "sensor-board-4pin", "servo-header", "sparkfun-ad8232", "sparkfun-max30105",
-    "sparkfun-temt6000", "st7735-tft-18", "tm1637-display", "tp4056-module", "ttp223-touch",
-    "uln2003-board", "ws2812b-strip", "xl6009-boost",
+    "sparkfun-temt6000", "st7735-tft-18", "tm1637-display", "toggle-panel", "tp4056-module",
+    "ttp223-touch", "uln2003-board", "ws2812b-strip", "xl6009-boost",
 })
 
 
