@@ -73,6 +73,7 @@ _SIGNALS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "adafruit-drv8871": (("IN1", "IN2"), ()),
     "pololu-a4988": (("STEP", "DIR"), ()),
     "pololu-drv8825": (("STEP", "DIR"), ()),
+    "adafruit-tmc2209": (("STEP", "DIR"), ()),
     "sparkfun-tb6612fng": (("PWMA", "AIN1", "AIN2", "PWMB", "BIN1", "BIN2", "STBY"), ()),
     "pololu-drv8833": (("AIN1", "AIN2", "BIN1", "BIN2"), ()),
     "l293d": (("EN12", "1A", "2A", "EN34", "3A", "4A"), ()),
@@ -94,7 +95,6 @@ _SIGNALS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 _UNASKED: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "sparkfun-ad8232": (("LO+", "LO-"), ("OUTPUT",)),
     "max485-module": (("RO", "DI", "DE"), ()),
-    "adafruit-tmc2209": (("STEP", "DIR"), ()),
     "adafruit-max98357": (("BCLK", "LRC", "DIN"), ()),
     "74hc165": (("SH/LD", "CLK", "QH"), ()),
     "max7219": (("DIN", "LOAD", "CLK"), ()),

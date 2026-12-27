@@ -102,6 +102,7 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "adafruit-drv8871": ("bridge", ("IN1", "IN2")),
     "pololu-a4988": ("stepper", ("STEP", "DIR")),
     "pololu-drv8825": ("stepper", ("STEP", "DIR")),
+    "adafruit-tmc2209": ("stepper", ("STEP", "DIR")),
     "uln2003-board": ("coils", ("IN1", "IN2", "IN3", "IN4")),
     "nrf24l01": ("radio", ("SCK", "MOSI", "MISO", "CSN", "CE")),
     "dfplayer-mini": ("player", ("RX", "TX")),
