@@ -279,8 +279,9 @@ bir parçanın üstüne gelince gerilimi, akımı ve gücü okunur.
 Uno — `.hex` dosyasını doğrudan, `.ino` dosyasını ise derlemek için Arduino IDE kuruluysa alır;
 seri port penceresi vardır ve seri hatları bağlı iki kart birbiriyle haberleşir. Henüz
 programınız yoksa *Yakıp Söndür*, bir şey açan pinleri yakıp söndürür; kablolamanın çalıştığını
-görürsünüz. Program belgeye
-kaydedilmez, pencereyi her açışta yeniden yüklenir.
+görürsünüz. Program dosyaya
+kaydedilmez: `.perf` yanındaki kartla aynı adlı `.hex` kendiliğinden yüklenir, başkasını her
+seferinde yeniden yüklersiniz.
 
 Yapmadıkları:
 
