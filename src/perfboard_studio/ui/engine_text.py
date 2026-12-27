@@ -590,6 +590,7 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     # A chip's supply left open, the module's ground first: its ending is its own sentence,
     # and ``consequence`` is only ever one of the chip's.
     "{ref} has no value, so nothing says which one to fit.",
+    "{ref} is between {net} and {net_b} with no resistor: nothing limits its current, so it or the pin that feeds it can burn out.",
     "{ref} has roles for {covered} of {count} pins, so it is drawn as a numbered box.",
     "{ref} has a role for pin {pin_no}, which the package does not have, so it is drawn as a numbered box.",
     "{ref} has a role for pins {pinlist}, which the package does not have, so it is drawn as a numbered box.",

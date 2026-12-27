@@ -80,7 +80,7 @@ class PartView:
 #: are a position from 0 to 1.
 type ControlKind = Literal[
     "button", "contact", "throw", "pot", "light", "temperature", "load", "distance", "touch",
-    "motion", "magnet", "field", "moisture", "current", "reflection", "signal", "lean",
+    "motion", "magnet", "field", "moisture", "current", "reflection", "signal", "lean", "humidity",
 ]
 #: The ones that are let go of, and the ones that stay where they are put.
 SPRING_BACK: frozenset[ControlKind] = frozenset({"button", "touch"})
@@ -157,8 +157,9 @@ class PartModel:
     inputs: list[tuple[str, int]] = field(default_factory=list)
     #: The voltage it needs at its input to do its job, for guessing an unnamed supply.
     wants_volts: float | None = None
-    #: Asked while a program runs: how many seconds until the part does something a program
-    #: times closely, so that what it then reads is not old. Infinity for nothing in sight.
+    #: Asked while a program runs: how many seconds until the part moves a pin by its own clock,
+    #: so that what the program then reads is not from before it. Infinity for nothing in sight,
+    #: and nought when it has just done so and the voltages at hand do not show it yet.
     due: Callable[[], float] | None = None
     #: The nodes it cannot work without: its supply and its ground.
     power: tuple[int, ...] = ()
@@ -1048,7 +1049,7 @@ def _regulator(part: PartView) -> PartModel | Unmodelled:
 #: the HC-SR04's manual, Hitachi HD44780U, Maxim MAX7219). None of these boards has a regulator.
 SUPPLY_LIMITS: dict[str, float] = {
     "nrf24l01": 3.6, "esp-01": 3.6, "rc522-module": 3.6, "gy-bmp280": 3.6,
-    "gy-bme280-3v3": 3.6, "sparkfun-ad8232": 3.5, "ds18b20": 5.5, "dht11": 5.5, "dht22": 6.0,
+    "gy-bme280-3v3": 3.6, "sparkfun-ad8232": 3.5,
     "max7219-matrix": 5.5,
 }
 
@@ -2105,14 +2106,15 @@ class _Echo(Discrete):
         self.state = ("off", 0.0)
         self.centimetres = 30.0
         self._clock = 0.0
+        self._shown: Hashable = self.state
 
     def accepted(self, v: Volts) -> None:
         self._clock = v[self.nodes[4]] - v[self.nodes[3]]
+        self._shown = self.state
 
     def due(self) -> float:
-        """How long until ECHO moves: at once while TRIG is held up, which a program lets go
-        of when it likes."""
-        if self.state[0] == "asked":
+        """How long until ECHO moves."""
+        if self.state != self._shown:
             return 0.0
         return max(self._until() - self._clock, 0.0) / self._RATE
 

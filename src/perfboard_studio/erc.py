@@ -56,6 +56,12 @@ and the warnings:
   about which one to fit, and the guide's step read "R1 -- I6 -> L6" with every check green
   (the newcomer walk). A chip, a module, a connector, a switch or an LED is named by its
   package or its pins, so it is never asked for one.
+- ``led-no-resistor`` -- an LED whose two legs are each on something that gives all the
+  current asked of it: a supply, ground, or a controller's pin with nothing but LEDs beside
+  it. The first circuit most people draw is an LED on pin 13, and every other check called
+  it perfect. A warning, because there are LEDs this is right for: one whose value names its
+  own volts has its resistor inside, and a coin cell gives too little to need one, so
+  neither is reported.
 - ``pin-roles-incomplete`` -- a part whose pin roles (``model.PinRole``) do not cover its
   package's pins exactly: a pin with none, or a role on a pin the package lacks. The
   functional symbol needs every pin, so the part is drawn as a numbered box. Reported, not
@@ -71,6 +77,7 @@ read, so a design with nothing placed is checked exactly as a finished board is.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -111,6 +118,7 @@ RULES: tuple[str, ...] = (
     "part-unconnected",
     "part-not-defined",
     "value-missing",
+    "led-no-resistor",
     "pin-roles-incomplete",
 )
 
@@ -126,6 +134,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "part-unconnected": "warning",
     "part-not-defined": "warning",
     "value-missing": "warning",
+    "led-no-resistor": "warning",
     "pin-roles-incomplete": "warning",
 }
 
@@ -360,7 +369,9 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
         elif kind == "chip":
             _check_chip_supplies(circuit, ref, pins)
         _check_wrong_net(circuit, ref, pins)
-        _check_polarity(circuit, ref, part, footprint, pins)
+        backwards = _check_polarity(circuit, ref, part, footprint, pins)
+        if not backwards and _is_led(part, footprint):
+            _check_led(circuit, ref, part, pins)
         if kind != "connector":
             _check_no_connect(circuit, ref, footprint, pins)
 
@@ -612,23 +623,23 @@ def _check_wrong_net(circuit: _Circuit, ref: str, pins: tuple[_Pin, ...]) -> Non
 
 def _check_polarity(
     circuit: _Circuit, ref: str, part: _Part, footprint: Footprint, pins: tuple[_Pin, ...]
-) -> None:
-    """``polarity-reversed``: the positive lead on ground and the negative on a supply."""
+) -> bool:
+    """``polarity-reversed``: the positive lead on ground and the negative on a supply.
+    Whether it was said."""
     by_name = {_upper(pin.name): pin for pin in pins}
     if len(pins) == 2 and "+" in by_name and "-" in by_name:
         positive, negative = by_name["+"], by_name["-"]
         words = ("+ lead", "- lead", "")
-    elif (footprint.body.archetype == "led-round" or part.symbol == "led") and (
-        "A" in by_name and "K" in by_name
-    ):
+    elif _is_led(part, footprint) and "A" in by_name and "K" in by_name:
         positive, negative = by_name["A"], by_name["K"]
         words = ("anode", "cathode", " and will never light")
     else:
-        return
+        return False
     up, down = circuit.joined(ref, positive.number), circuit.joined(ref, negative.number)
     if up is None or down is None:
-        return
-    if up.net_class == "ground" and _is_positive_rail(down):
+        return False
+    backwards = up.net_class == "ground" and _is_positive_rail(down)
+    if backwards:
         circuit.report(
             "polarity-reversed",
             f"{ref}'s {words[0]} (pin {positive.number}) is on {up.name}, a ground net, and "
@@ -638,6 +649,65 @@ def _check_polarity(
             pins=(NetNode(ref, positive.number), NetNode(ref, negative.number)),
             nets=(up, down),
         )
+    return backwards
+
+
+def _is_led(part: _Part, footprint: Footprint) -> bool:
+    return footprint.body.archetype == "led-round" or part.symbol == "led"
+
+
+#: A controller's own pins, on a devkit and on a bare chip: each gives tens of milliamperes to
+#: whatever asks. "A1" on a chip is as often an address, so a chip's have to be ports.
+_MODULE_PIN = re.compile(r"(?:D|A|IO|GP|GPIO|P[A-D])\d")
+_CHIP_PIN = re.compile(r"(?:P[A-D]|GP|GPIO|IO)\d")
+#: An LED sold for a voltage has its resistor inside it: "12V red".
+_FOR_VOLTS = re.compile(r"\d\s*V\b", re.IGNORECASE)
+_COIN_CELL = re.compile(r"\b(?:CR|LIR)\d{4}\b|\bcoin\b", re.IGNORECASE)
+
+
+def _check_led(circuit: _Circuit, ref: str, part: _Part, pins: tuple[_Pin, ...]) -> None:
+    """``led-no-resistor``: nothing between an LED and what feeds it holds its current down."""
+    nets = [circuit.joined(ref, pin.number) for pin in pins]
+    if len(nets) != 2 or _FOR_VOLTS.search(part.value):
+        return
+    a, b = nets
+    if a is None or b is None or a.id == b.id:
+        return
+    ends = [_feeds(circuit, net) for net in (a, b)]
+    if None in ends or (ends[0] == ends[1] and ends[0] != "pin"):
+        return
+    circuit.report(
+        "led-no-resistor",
+        f"{ref} is between {a.name} and {b.name} with no resistor: nothing limits its current, "
+        f"so it or the pin that feeds it can burn out.",
+        refs=(ref,),
+        pins=tuple(NetNode(ref, pin.number) for pin in pins),
+        nets=(a, b),
+    )
+
+
+def _feeds(circuit: _Circuit, net: Net) -> Literal["power", "ground", "pin"] | None:
+    """What stands behind a net that gives an LED all it asks for, or None: a resistor, a
+    transistor or anything else on a net of its own may be what limits it."""
+    pins = 0
+    fed_by_pins = True
+    for node in circuit.real_nodes[net.id]:
+        part, footprint = circuit.parts[node.component_ref], circuit.footprints[node.component_ref]
+        if footprint is None or _COIN_CELL.search(part.value):
+            return None
+        if _is_led(part, footprint):
+            continue
+        shape = {"module": _MODULE_PIN, "chip": _CHIP_PIN}.get(
+            KIND_BY_ARCHETYPE[footprint.body.archetype]
+        )
+        name = next(pin_name_of(part, pin) for pin in footprint.pins if pin.number == node.pin)
+        pins += 1
+        fed_by_pins = fed_by_pins and shape is not None and bool(shape.match(_upper(name)))
+    if net.net_class == "power":
+        return "power"
+    if net.net_class == "ground":
+        return "ground"
+    return "pin" if pins and fed_by_pins else None
 
 
 def _check_no_connect(

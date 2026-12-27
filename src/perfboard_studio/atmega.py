@@ -449,6 +449,9 @@ class ATmega328P:
         #: The cycle the circuit has got to, and how far behind a reading of it may be.
         self.circuit_at = 0
         self.slack = 0
+        #: Something out there moves a pin at this cycle: what a program reads after it must
+        #: come from after it.
+        self.known_until = _NEVER
         #: How many times slower than ``hz`` the program made its own clock.
         self.divided = 1
         self._divide_ref = (0, 0.0)
@@ -581,7 +584,7 @@ class ATmega328P:
                 return
 
     def _near(self, cycle: int) -> bool:
-        return cycle - self.circuit_at <= self.slack
+        return cycle - self.circuit_at <= self.slack and cycle <= self.known_until
 
     def present(self, cycle: int) -> bool:
         """Whether a pin can be read now: every move of its own has reached the circuit, and

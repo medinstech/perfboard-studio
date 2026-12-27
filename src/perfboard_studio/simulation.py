@@ -97,6 +97,7 @@ from .simparts import (
 )
 from .simsensors import sensor_for
 from .simsolver import Element, Resistor, Solver, SolverError, Source
+from .simwire import talks_on_one_wire
 from .system import board_document, board_ids, circuit_parts, every_component
 
 #: Whose word is taken for what is joined to what.
@@ -124,6 +125,10 @@ MESSAGES: dict[str, str] = {
     "light-sensor": "its resistance follows the light you set",
     "i2c-bytes": "the program's bytes reach it whole, so its SDA and SCL do not move on the scope",
     "distance-sensor": "it measures the distance you set",
+    "humidity-sensor": "it answers as often as it is asked, with what you set; a real DHT11 wants a second between two readings and a DHT22 two",
+    "wire-thermometer": "it measures the temperature you set, and says 85 degrees until it has been asked to measure, as a real one does",
+    "fed-by-its-data-wire": "its supply pin is on ground, so it lives off its data wire, which is not simulated: give it its supply",
+    "data-needs-pull-up": "{ref}'s data pin is held up by nothing, so nobody hears it: join it to its supply through about 4.7k",
     "motion-sensor": "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set",
     "touch-sensor": "its output is high while you touch it, as it comes: its solder jumpers can make it stay or turn it round",
     "moisture-sensor": "it gives more the wetter you make it, up to about 0.7 V under its supply in water",
@@ -449,9 +454,6 @@ _TWO_LEGS = frozenset({
     "led", "resistor", "capacitor", "inductor", "diode", "zener", "buzzer", "light-sensor",
     "thermistor", "motor",
 })
-
-#: How old a voltage may be while a program times it: a third of a centimetre of sound.
-_CLOSELY = 1e-5
 
 #: What an LED with a supply on it carries at least: less is a switch or a transistor that is
 #: off and leaks.
@@ -972,7 +974,7 @@ class Simulation:
             return None
         if (talker := on_two_wires(view)) is not None:
             return talker
-        if (sensor := sensor_for(view)) is not None:
+        if (sensor := sensor_for(view) or talks_on_one_wire(view)) is not None:
             return sensor
         if archetype == "module-board":
             return Unmodelled("module")
@@ -1404,12 +1406,10 @@ class Simulation:
         self._solver.breaks.append(self._next_edge)
         if self.chips:
             self._solver.holds.append(self._hold)
-        #: What a program may be timing, until when, and whether it is just now.
-        self._timed_until = -1.0
         for run in self.chips.values():
             self._join_two_wire(run)
+        #: Asked when the next thing a program may be timing happens.
         self._timed = [model.due for model in self.models.values() if model.due is not None]
-        self._timing = False
         self._watts = {ref: 0.0 for ref in self.models}
         self._supply_amps = {supply.id: 0.0 for supply in self.supplies}
         #: How much of an average's whole weight has gone by: it starts from nothing.
@@ -1663,18 +1663,11 @@ class Simulation:
         """Take every chip on beside the circuit, and answer how far that lets it go."""
         soonest: float | None = None
         due = min((ask() for ask in self._timed), default=math.inf)
-        # A program may be as far ahead of the circuit as its voltages may be old.
-        lead = self._slack + 5 * _CLOSELY
-        if due <= lead:
-            # And a little longer: what it ends with is on the pins one step after it ends.
-            self._timed_until = t + 5 * _CLOSELY
-        elif due < math.inf:
-            soonest = t + due - lead
-        close = t <= self._timed_until
-        if close is not self._timing:
-            self._timing = close
-            for run in self.chips.values():
-                run.set_slack(min(self._slack, _CLOSELY) if close else self._slack)
+        if 0 < due < math.inf:
+            # A hair past it, or it would take another step to be there.
+            soonest = t + due + 1e-7
+        for run in self.chips.values():
+            run.expect(t, due)
         for run in self.chips.values():
             upto, moved = run.hold(t, self._solver.v, self._solver.max_step)
             if moved:
@@ -1798,6 +1791,9 @@ class Simulation:
             # A coil's current runs on through a transistor that is the right way round, for the
             # few milliseconds it lasts.
             return total > max(0.05, self.window / 100)
+        if code == "data-needs-pull-up":
+            # A program holds the wire down for up to 20 ms to ask.
+            return total > max(0.05, self.window / 100)
         if code == "regulator-dropout":
             # However short a time is looked at, a capacitor takes its milliseconds to fill.
             return total > max(0.01, self.window / 100)
@@ -1818,7 +1814,6 @@ class Simulation:
         self.window = seconds
         for run in self.chips.values():
             run.set_slack(self._slack)
-        self._timing = False
         self._pace()
         self._solver.restart()
 

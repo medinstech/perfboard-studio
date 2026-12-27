@@ -901,6 +901,11 @@ def _circuits() -> list[object]:
             [cat("U1", "ne555"), plain("C1", "c-disc-p2")],
             {"+5V": ("U1.1", "C1.1"), "GND": ("U1.8", "C1.2")},
         ),
+        # led-no-resistor
+        circuit(
+            [cat("A1", "arduino-nano"), plain("LED1", "led-5mm")],
+            {"D13": ("A1.30", "LED1.1"), "GND": ("A1.7", "LED1.2")},
+        ),
         # polarity-reversed: an electrolytic, and an LED
         circuit(
             [plain("C1", "c-elec-d5-p2"), plain("R1", "r-axial-4")],

@@ -170,6 +170,18 @@ def messages() -> dict[str, str]:
             "the program's bytes reach it whole, so its SDA and SCL do not move on the scope"
         ),
         "distance-sensor": t("it measures the distance you set"),
+        "humidity-sensor": t(
+            "it answers as often as it is asked, with what you set; a real DHT11 wants a second between two readings and a DHT22 two"
+        ),
+        "wire-thermometer": t(
+            "it measures the temperature you set, and says 85 degrees until it has been asked to measure, as a real one does"
+        ),
+        "fed-by-its-data-wire": t(
+            "its supply pin is on ground, so it lives off its data wire, which is not simulated: give it its supply"
+        ),
+        "data-needs-pull-up": t(
+            "{ref}'s data pin is held up by nothing, so nobody hears it: join it to its supply through about 4.7k"
+        ),
         "motion-sensor": t(
             "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set"
         ),
@@ -2560,6 +2572,7 @@ def slider_words() -> dict[str, tuple[str, str]]:
         "load": (t("Load on it"), t("How hard its shaft is held back.")),
         "distance": (t("Distance"), t("How far away what is in front of it stands.")),
         "field": (t("Magnetic field"), t("How strong the magnet beside it is, and which pole.")),
+        "humidity": (t("Humidity"), t("How damp the air is.")),
         "moisture": (t("Moisture"), t("How wet the soil is.")),
         "current": (t("Measured current"), t("The current through its screw terminals.")),
         "reflection": (t("Light it gets back"), t("How much of its own light comes back to it.")),
