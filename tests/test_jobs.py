@@ -137,6 +137,7 @@ def test_every_letter_there_is_a_button_for_is_one_its_program_knows(circuit: st
     told = jobwords.sends(job)
     assert told is not None and told[0] == "J1"
     letters = "".join(letter for letter, _words in told[1])
+    assert jobwords.steers(job) == (circuit == "phone-robot")
     known = {"phone-lamp": "01", "phone-robot": "FBLRS", "phone-relays": "01234"}[circuit]
     assert sorted(letters) == sorted(known)
     assert circuit == "phone-relays" or all(one in getattr(jobs, way) for one in letters)

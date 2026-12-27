@@ -103,6 +103,12 @@ def said(job: Job) -> tuple[str, str]:
     return job_names()[job.id], job.says(job_hints()[job.hint])
 
 
+def steers(job: Job) -> bool:
+    """Whether those letters drive something: laid out as the keys that drive a car, and each sent
+    again for as long as its button is held. A relay that went over at each would never rest."""
+    return job.id == "phone-robot"
+
+
 def sends(job: Job) -> tuple[str, tuple[tuple[str, str], ...]] | None:
     """The part a phone is connected to, where the job is worked from one: each letter there is to
     send it, and what that does."""
