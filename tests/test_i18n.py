@@ -729,3 +729,10 @@ def test_the_engine_carries_no_translation_calls() -> None:
         text = source.read_text(encoding="utf-8")
         assert "from .ui" not in text, f"{source.name} imports the UI"
         assert not _TRANSLATED.search(text), f"{source.name} translates a string"
+
+
+def test_the_history_s_two_buttons_say_a_whole_word() -> None:
+    """"Geri al:" once stood before the name of a step, and then alone on a button."""
+    for said in CATALOGUES.values():
+        for key in ("Undo", "Redo"):
+            assert said[key] == bare(said["&" + key]).split("(")[0].strip(), said[key]

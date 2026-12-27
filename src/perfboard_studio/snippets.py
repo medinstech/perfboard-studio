@@ -129,6 +129,7 @@ _ALSO_FOUND_BY: Mapping[str, str] = {
     "motor-speed": "hız pervane",
     "two-motors": "robot araba tekerlek",
     "robot-car": "araba otonom",
+    "robot-arm": "robot kol eklem tutucu",
     "phone-robot": "araba uzaktan kumandalı mobil uygulama",
     "phone-lamp": "akıllı ev uzaktan mobil uygulama",
     "stepper-a4988": "step motor cnc",
@@ -771,6 +772,26 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             nets=(
                 SnippetNet("+5V", "power", (("J1", "2"), ("C1", "1")), merge_by_name=True),
                 SnippetNet("GND", "ground", (("J1", "3"), ("C1", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="robot-arm",
+            name="Robot Arm (4 servos + 4 knobs)",
+            category="motor",
+            summary="Four hobby servos that each turn as far as their own knob, for the joints of a small arm. The servos "
+                    "take more than a USB socket gives, so everything runs from one 5 V supply of 3 A.",
+            tags=("robot", "arm", "servo", "knob", "potentiometer", "joint", "gripper", "crane", "motor", "analog"),
+            parts=(
+                *(_cat_part(f"RV{k}", "rv09-pot") for k in range(1, 5)),
+                *(_cat_part(f"J{k}", "servo-header") for k in range(1, 5)),
+                _cat_part("J5", "dc-jack-panel", value="5V 3A DC IN"),
+                _passive("C1", "c-elec-d10-p3", "1000uF", pin_names=(("1", "+"), ("2", "-"))),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("J5", "1"), ("C1", "1"), *((f"J{k}", "2") for k in range(1, 5))),
+                           voltage_v=5.0, merge_by_name=True),
+                SnippetNet("GND", "ground", (("J5", "2"), ("C1", "2"), *((f"J{k}", "3") for k in range(1, 5))),
+                           merge_by_name=True),
             ),
         ),
         CircuitSnippet(

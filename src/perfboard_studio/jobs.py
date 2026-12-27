@@ -58,6 +58,7 @@ JOB_NAMES: Mapping[str, str] = {
     "distance-alarm": "Run the distance alarm",
     "thermometer": "Run the thermometer",
     "knob-servo": "Turn the servo with the knob",
+    "knob-servos": "Turn each servo with its own knob",
     "button-switch": "Switch it with the button",
     "running-light": "Run the lights",
     "stopwatch": "Run the stopwatch",
@@ -95,6 +96,7 @@ JOB_HINTS: Mapping[str, str] = {
     "distance-alarm": "Bring something nearer than {near} cm to {sensor}: the nearer it is, the faster it beeps.",
     "thermometer": "Change the temperature at {sensor}: {display} follows within two seconds.",
     "knob-servo": "Turn {knob}: {servo} turns with it.",
+    "knob-servos": "Turn {knob}: {servo} turns with it. Every other knob has a servo of its own.",
     "button-switch": "Press {button}: {load} goes on, and off at the next press.",
     "running-light": "The LEDs light one after another.",
     "running-light-button": "The LEDs light one after another. Hold {button} and all of them are on.",
@@ -783,6 +785,19 @@ void knobServo(int knob, int servo, int full) {
   delay(18);
 }
 """
+_KNOBS_SERVOS = """\
+// One servo after another, so that no two of them are waited for at once: a servo asks for a pulse of
+// 600 to 2400 millionths of a second some fifty times a second, and the length says how far to turn.
+void turnServos(const int knobs[], const int servos[], byte count, int full) {
+  for (byte i = 0; i < count; i++) {
+    int us = 600 + analogRead(knobs[i]) * 1800L / full;
+    digitalWrite(servos[i], HIGH);
+    delayMicroseconds(us);
+    digitalWrite(servos[i], LOW);
+  }
+  delay(count < 6 ? 18 - 2 * count : 6);
+}
+"""
 _DIMMER = """\
 // On for as much of every five thousandths of a second as the knob says: too fast to be seen, and a motor
 // feels it as less voltage. By hand and not with analogWrite(), so that any pin will do.
@@ -1298,6 +1313,7 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "phone-lamp": ((_HEAR, _PHONE_LAMP), "phoneLamp"),
     "phone-robot": ((_WHEELS, _HEAR, _PHONE_ROBOT), "phoneRobot"),
     "hot-thermometer": ((_FIGURES, _OLED_LINE, _HOT_FIGURES), "showHot"),
+    "knob-servos": ((_KNOBS_SERVOS,), "turnServos"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
 _LIGHT = frozenset({"gl5528"})
@@ -1608,6 +1624,20 @@ def _logger(board: _Board) -> Job | None:
                (sensor.constants[0], card.constants[3]), ("11" in sensor.name,), (sensor, clock, card))
 
 
+def _knobs(board: _Board) -> Job | None:
+    """Two servos or more, each with a knob: the first with the first, by their names."""
+    def named(kind: DeviceKind) -> list[Device]:
+        return sorted((one for one in board.report.devices if one.kind == kind and (
+            kind == "servo" or (one.ref in board.parts and kind_of(board.parts[one.ref]) in _KNOBS))),
+            key=lambda one: (len(one.ref), one.ref))
+    pairs = list(zip(named("analog"), named("servo"), strict=False))[:8]
+    if len(pairs) < 2:
+        return None
+    knobs, servos = zip(*pairs, strict=True)
+    return Job("knob-servos", "knob-servos", "knob-servos", (("knob", knobs[0].ref), ("servo", servos[0].ref)),
+               tuple(one.constants[0] for one in (*knobs, *servos)), (), (*knobs, *servos))
+
+
 def _knob(board: _Board) -> Job | None:
     knob, servo = board.part("analog", _KNOBS), board.device("servo")
     if knob is None or servo is None:
@@ -1737,7 +1767,7 @@ def _power(board: _Board) -> Job | None:
 #: In the order they are looked for: the ones of more parts first.
 _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
     _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermostat, _logger, _thermometer, _hot, _clock, _reaction,
-    _phone, _remote, _dark, _knob, _opener, _switch, _rainbow, _running, _shifted, _stopwatch, _robot, _steps, _music,
+    _phone, _remote, _dark, _knobs, _knob, _opener, _switch, _rainbow, _running, _shifted, _stopwatch, _robot, _steps, _music,
     _dimmer, _power, _door, _fill, _bell, _dice, _pulse)
 
 
@@ -1769,6 +1799,10 @@ def job_sketch(job: Job, report: McuReport, doc_name: str = "") -> str:
         lines += ["", *arrays]
     if job.way == "running-light":
         lines += ["", f"const int LEDS[] = {{{', '.join(_leds(job, report))}}};"]
+    if job.way == "knob-servos":
+        half = len(job.pins) // 2
+        lines += ["", f"const int KNOBS[] = {{{', '.join(job.pins[:half])}}};",
+                  f"const int SERVOS[] = {{{', '.join(job.pins[half:])}}};"]
     lines += ["", _called("\n".join((*helpers(job.devices), *code)), called).rstrip("\n")]
     sets = any("readClock(" in part for part in code)
     lines += ["", _SET_CLOCK.rstrip("\n")] if sets else []
@@ -1810,6 +1844,8 @@ def _given(job: Job, report: McuReport) -> list[str]:
     if job.way == "running-light":
         lights = _leds(job, report)
         return ["LEDS", str(len(lights)), "HIGH" if job.levels[0] else "LOW", *(job.pins[len(lights):] or ["-1"])]
+    if job.way == "knob-servos":
+        return ["KNOBS", "SERVOS", str(len(pins) // 2), str(4095 if report.family == "esp32" else 1023)]
     if job.way in ("traffic-light", "shift-lights", "stopwatch") and len(pins) == 3:
         pins.append("-1")  # No button.
     if (job.way == "clock" and not pins) or (job.way == "rainbow-strip" and len(pins) == 1) or (

@@ -735,6 +735,9 @@ CHINESE: Mapping[str, str] = {
     "Select All of {net}": "全选 {net}",
     "Part with no value": "元件缺少数值",
     "LED with no resistor": "LED 没有电阻",
+    "A part on SPI that is not heard": "SPI 上听不到的元件",
+    "{ref_b} holds the MISO wire of {chip} even when nobody asks it, so {ref} is not heard beside it. Use only one of the two, or a card module that lets go of that wire.": "{ref_b} 在没有被询问时也占着 {chip} 的 MISO 线，所以旁边的 {ref} 听不到。只使用其中一个，或换用会释放该线的存储卡模块。",
+    "Take one of the two off this controller, or fit a card module whose maker says it can share the SPI wires.": "把其中一个从该控制器上取下，或换用厂家说明可以共用 SPI 线的存储卡模块。",
     "Same I2C address": "I2C 地址相同",
     "{netlist} answer at the same I2C address, {address}, so a program cannot talk to one of them alone.": "{netlist} 使用相同的 I2C 地址（{address}），程序无法单独与其中一个通信。",
     "Put the address pin of one of them on its supply, or change its address jumper.": "把其中一个的地址引脚接到它的电源，或更改它的地址跳线。",
@@ -3749,6 +3752,10 @@ CHINESE: Mapping[str, str] = {
         "旋钮控制的舵机（电位器 + 舵机）",
     "A potentiometer and a hobby servo that turns as far as the knob is turned, with a capacitor for the moment the servo starts.":
         "一个电位器和一个随旋钮转动的舵机，另有一个电容应付舵机启动的瞬间。",
+    "Robot Arm (4 servos + 4 knobs)":
+        "机械臂（4 个舵机 + 4 个旋钮）",
+    "Four hobby servos that each turn as far as their own knob, for the joints of a small arm. The servos take more than a USB socket gives, so everything runs from one 5 V supply of 3 A.":
+        "四个舵机，各随自己的旋钮转动，用作小机械臂的关节。舵机所需电流超过 USB 接口所能提供的，所以全部由一个 5 V 3 A 电源供电。",
     "Running Lights (six LEDs + button)":
         "流水灯（六个 LED + 按钮）",
     "Six LEDs in a row, each with its own resistor and its own pin of a controller, that light one after another, and a button that has them all on.":
@@ -4154,6 +4161,8 @@ CHINESE: Mapping[str, str] = {
         "运行温度计",
     "Turn the servo with the knob":
         "用旋钮转动舵机",
+    "Turn each servo with its own knob":
+        "用各自的旋钮转动每个舵机",
     "Red, then green, then yellow, over and over.":
         "红、绿、黄，循环往复。",
     "Hold {button} while it is green: it turns red sooner.":
@@ -4170,6 +4179,8 @@ CHINESE: Mapping[str, str] = {
         "把物体移到距 {sensor} 不到 {near} cm 处：越近，响得越快。",
     "Change the temperature at {sensor}: {display} follows within two seconds.":
         "改变 {sensor} 处的温度：{display} 会在两秒内跟上。",
+    "Turn {knob}: {servo} turns with it. Every other knob has a servo of its own.":
+        "转动 {knob}：{servo} 会跟着转。其余旋钮也各有自己的舵机。",
     "Turn {knob}: {servo} turns with it.":
         "转动 {knob}：{servo} 会跟着转。",
     "Try Every Part":
