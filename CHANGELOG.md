@@ -352,10 +352,15 @@ closed without a bump.
   compiled.
 - **A design started from Home's *Ready Circuit…* is named after the circuit.**
 - **Two diode bridges (DB107 and 2W10) are in the parts catalog, with a ready circuit for a 5 V
-  supply from a transformer (low voltage side only).** The simulation has no model for the bridge yet and lists it as left out. A ready circuit for a rainbow on a WS2812B
+  supply from a transformer (low voltage side only).** In the simulation a connector on
+  a bridge's AC legs runs as a 50 Hz transformer, and the panel shows "V AC". A ready circuit for a rainbow on a WS2812B
   strip, with its program on a Nano, is there too.
 - **While the simulation runs, a relay, motor, buzzer or player says on the part itself what it is
   doing.**
+- **Motors, a stepper and an MP3 player have programs of their own too:** two motors that drive,
+  turn and back, the same with a distance sensor as a robot that turns away (a new ready circuit), a
+  stepper that turns each way, and a DFPlayer that plays track after track with a button for the
+  next. Tried in the simulator only.
 
 ### Changed
 
