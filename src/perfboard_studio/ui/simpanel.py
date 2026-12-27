@@ -84,7 +84,8 @@ from perfboard_studio.simbus import DotScreen
 from perfboard_studio.simchip import Program
 from perfboard_studio.simflow import CopperFlow, Flow
 from perfboard_studio.simlcd import LcdScreen
-from perfboard_studio.simparts import TEMPERATURE_RANGE, Control, distance_cm
+from perfboard_studio.simparts import SPRING_BACK, STAY, TEMPERATURE_RANGE, Control, distance_cm
+from perfboard_studio.simsensors import gauss, sensed_amps
 from perfboard_studio.simulation import (
     DRIVE_KINDS,
     Drive,
@@ -169,6 +170,42 @@ def messages() -> dict[str, str]:
             "the program's bytes reach it whole, so its SDA and SCL do not move on the scope"
         ),
         "distance-sensor": t("it measures the distance you set"),
+        "motion-sensor": t(
+            "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set"
+        ),
+        "touch-sensor": t(
+            "its output is high while you touch it, as it comes: its solder jumpers can make it stay or turn it round"
+        ),
+        "moisture-sensor": t(
+            "it gives more the wetter you make it, up to about 0.7 V under its supply in water"
+        ),
+        "field-sensor": t(
+            "it gives the voltage of the field you set"
+        ),
+        "current-sensor": t(
+            "the current it measures is the one you set: what runs through its screw terminals is not on this board"
+        ),
+        "hall-switch": t(
+            "its output only pulls low, while a magnet is near"
+        ),
+        "ambient-sensor": t(
+            "it gives the voltage of the light you set: half is about 100 lux, all of it the sun"
+        ),
+        "reflective-sensor": t(
+            "it sees as much of its own light as you set: little off black, much off white close by"
+        ),
+        "relay-board": t(
+            "it pulls in when its input is LOW, as most do; what its screw terminals switch is not on this board"
+        ),
+        "joystick": t(
+            "each of its two knobs is set by itself"
+        ),
+        "signal-sensor": t(
+            "nobody says which sensor it is, so its output is what you set, as a share of its supply"
+        ),
+        "signal-sensor-two": t(
+            "nobody says which sensor it is, so A0 is what you set, as a share of its supply, and D0 goes high past half of it"
+        ),
         "temperature-sensor": t("it gives the voltage of the temperature you set"),
         "thermistor": t("its resistance follows the temperature you set"),
         "relay-contacts": t("its contact pins have no names, so only the coil is simulated"),
@@ -1114,6 +1151,8 @@ class LoadedProgram:
     #: Its file; None for the blink test, which has none.
     path: Path | None
     program: Program
+    #: It was beside the board and nobody picked it.
+    found: bool = False
 
 
 class SimulationWindow(QDialog):
@@ -1159,6 +1198,9 @@ class SimulationWindow(QDialog):
         self._building: tuple[str, SketchBuild] | None = None
         self._program_note = ""
         self._folder = ""
+        #: The board's own file, and whether the program beside it has had its turn.
+        self._path: Path | None = None
+        self._beside_tried = False
         self._heard: dict[str, codecs.IncrementalDecoder] = {}
         #: The hole the pointer is on, and every hole's node on the board shown.
         self._pointed: HoleCoord | None = None
@@ -1421,8 +1463,25 @@ class SimulationWindow(QDialog):
 
     # -- the document ------------------------------------------------------
 
-    def refresh(self, system: PerfDocument, shown: PerfDocument) -> None:
-        """Run ``system``, the whole document, and picture ``shown``, the board in front."""
+    def start_over(self, path: Path | None) -> None:
+        """Another document is coming, out of ``path``: the programs, the voltages and the knobs
+        of the last one are not its. The same file read again keeps them."""
+        if path is not None and path == self._path:
+            return
+        self._stop_building()
+        self._path = path
+        self._programs.clear()
+        self._program_note = ""
+        self._beside_tried = self._wiring_chosen = False
+        self._system = self._shown = self.simulation = None
+        self._chosen = None
+
+    def refresh(
+        self, system: PerfDocument, shown: PerfDocument, path: Path | None = None
+    ) -> None:
+        """Run ``system``, the whole document, and picture ``shown``, the board in front, whose
+        file is ``path``."""
+        self._path = path or self._path
         if system is self._system and shown is self._shown:
             return
         first = self._system is None
@@ -1434,6 +1493,17 @@ class SimulationWindow(QDialog):
         self._sheet_due = True
         self._empty = not circuit_parts(system)
         self._rebuild()
+        self._look_beside()
+
+    def _look_beside(self) -> None:
+        """Load the program that lies beside the board under the board's own name, once, where
+        there is one chip to put it in and nothing in it."""
+        entries = self.simulation.programmable if self.simulation is not None else []
+        if self._beside_tried or self._path is None or len(entries) != 1 or self._programs:
+            return
+        beside = self._path.with_suffix(".hex")
+        if beside.is_file():
+            self.load_program(entries[0].ref, beside, found=True)
 
     def restart(self) -> None:
         self._rebuild()
@@ -1478,7 +1548,7 @@ class SimulationWindow(QDialog):
         self._take_copper()
         self.picture.wired = set(self._holes)
         self.picture.live = self.sheet.live = {
-            c.ref for c in simulation.controls if c.kind in ("button", "contact", "throw")
+            c.key for c in simulation.controls if c.kind in SPRING_BACK | STAY | {"throw"}
         }
         # The first instant, so that the window opens on a live board rather than on nought --
         # as much of it as there is time for. A 555 whose timing capacitor is not joined yet
@@ -2104,7 +2174,9 @@ class SimulationWindow(QDialog):
         said.setText(
             t("Compiling the sketch…") if building
             else t("No program loaded") if loaded is None
-            else loaded.path.name if loaded.path is not None else t("Blink test")
+            else t("Blink test") if loaded.path is None
+            else t("{name}, found beside the board").format(name=loaded.path.name) if loaded.found
+            else loaded.path.name
         )
         if loaded is None or building:
             theme.tone(said, "secondary")
@@ -2171,8 +2243,9 @@ class SimulationWindow(QDialog):
         if path:
             self.load_program(ref, Path(path))
 
-    def load_program(self, ref: str, path: Path) -> None:
+    def load_program(self, ref: str, path: Path, *, found: bool = False) -> None:
         """Put a ``.hex`` into a chip, or compile an ``.ino`` first."""
+        self._beside_tried = True
         self._folder = str(path.parent)
         if path.suffix.lower() == ".ino":
             self._compile(ref, path)
@@ -2185,16 +2258,16 @@ class SimulationWindow(QDialog):
             self._refuse(t("{name} could not be read: {why}").format(
                 name=path.name, why=error.strerror or str(error)))
             return
-        self._put_in(ref, path, text)
+        self._put_in(ref, path, text, found=found)
 
-    def _put_in(self, ref: str, path: Path, text: str) -> None:
+    def _put_in(self, ref: str, path: Path, text: str, *, found: bool = False) -> None:
         try:
             program = Program.from_hex(path.name, text)
         except HexError as error:
             self._refuse(refusals()[error.code].format(name=path.name, line=error.line))
             return
         self._program_note = ""
-        self._programs[ref] = LoadedProgram(path, program)
+        self._programs[ref] = LoadedProgram(path, program, found)
         self.restart()
 
     def _refuse(self, why: str) -> None:
@@ -2202,6 +2275,7 @@ class SimulationWindow(QDialog):
         self._fill_knobs()
 
     def _take_out(self, ref: str) -> None:
+        self._beside_tried = True
         self._programs.pop(ref, None)
         self._program_note = ""
         self._rebuild()
@@ -2367,25 +2441,28 @@ class SimulationWindow(QDialog):
         return [on, box, amps, mark]
 
     def _control_row(self, control: Control) -> list[QWidget]:
-        ref = control.ref
-        name = QLabel(ref)
+        key = control.key
+        name = QLabel(key)
         widget: QWidget
-        if control.kind == "button":
-            push = QPushButton(t("Hold down"))
+        if control.kind in SPRING_BACK:
+            push = QPushButton(t("Touch") if control.kind == "touch" else t("Hold down"))
             push.setAutoDefault(False)
-            push.pressed.connect(lambda: self._turn(ref, 1.0))
-            push.released.connect(lambda: self._turn(ref, 0.0))
+            push.pressed.connect(lambda: self._turn(key, 1.0))
+            push.released.connect(lambda: self._turn(key, 0.0))
             widget = push
-        elif control.kind == "contact":
-            tick = QCheckBox(t("Closed"))
+        elif control.kind in STAY:
+            tick = QCheckBox(
+                t("Something moves") if control.kind == "motion"
+                else t("Magnet beside it") if control.kind == "magnet" else t("Closed")
+            )
             tick.setChecked(control.value > 0.5)
-            tick.toggled.connect(lambda closed: self._turn(ref, float(closed)))
+            tick.toggled.connect(lambda closed: self._turn(key, float(closed)))
             widget = tick
         elif control.kind == "throw":
             choice = QComboBox()
             choice.addItems([t("Joined to {pin}").format(pin=side) for side in control.choices])
             choice.setCurrentIndex(round(control.value))
-            choice.currentIndexChanged.connect(lambda k: self._turn(ref, float(k)))
+            choice.currentIndexChanged.connect(lambda k: self._turn(key, float(k)))
             widget = choice
         else:
             slider = QSlider(Qt.Orientation.Horizontal)
@@ -2393,32 +2470,17 @@ class SimulationWindow(QDialog):
             slider.setValue(round(control.value * 100))
             said = QLabel(knob_text(control.kind, control.value))
             theme.tone(said, "secondary")
-            said.setMinimumWidth(said.fontMetrics().horizontalAdvance("-000 °C"))
+            said.setMinimumWidth(said.fontMetrics().horizontalAdvance("-0000 G"))
 
             def moved(position: int) -> None:
                 said.setText(knob_text(control.kind, position / 100))
-                self._turn(ref, position / 100)
+                self._turn(key, position / 100)
 
             slider.valueChanged.connect(moved)
-            slider.setToolTip(
-                {
-                    "pot": t("How far the knob is turned."),
-                    "light": t("How bright it is."),
-                    "temperature": t("How warm it is."),
-                    "load": t("How hard its shaft is held back."),
-                    "distance": t("How far away what is in front of it stands."),
-                }[control.kind]
-            )
-            self._control_widgets[ref] = slider
-            changes = QLabel(
-                {
-                    "pot": t("Its knob"),
-                    "light": t("Light on it"),
-                    "temperature": t("Its temperature"),
-                    "load": t("Load on it"),
-                    "distance": t("Distance"),
-                }[control.kind]
-            )
+            says, asks = slider_words()[control.kind]
+            slider.setToolTip(asks)
+            self._control_widgets[key] = slider
+            changes = QLabel(says)
             theme.tone(changes, "secondary")
             named = QWidget()
             lines = QVBoxLayout(named)
@@ -2427,7 +2489,7 @@ class SimulationWindow(QDialog):
             lines.addWidget(name)
             lines.addWidget(changes)
             return [named, slider, said]
-        self._control_widgets[ref] = widget
+        self._control_widgets[key] = widget
         return [name, widget]
 
     def _drive_row(self, pin: DrivePin) -> list[QWidget]:
@@ -2457,9 +2519,9 @@ class SimulationWindow(QDialog):
         rate.valueChanged.connect(changed)
         return [name, kind, rate]
 
-    def _turn(self, ref: str, value: float) -> None:
+    def _turn(self, key: str, value: float) -> None:
         if self.simulation is not None:
-            self.simulation.set_control(ref, value)
+            self.simulation.set_control(key, value)
 
     def _on_part_pressed(self, ref: str) -> None:
         """A press on the board turns the same knob the list does, and the list shows it."""
@@ -2489,7 +2551,28 @@ class SimulationWindow(QDialog):
             self._show()
 
 
+def slider_words() -> dict[str, tuple[str, str]]:
+    """What each kind of slider sets: the words beside it, and its tooltip."""
+    return {
+        "pot": (t("Its knob"), t("How far the knob is turned.")),
+        "light": (t("Light on it"), t("How bright it is.")),
+        "temperature": (t("Its temperature"), t("How warm it is.")),
+        "load": (t("Load on it"), t("How hard its shaft is held back.")),
+        "distance": (t("Distance"), t("How far away what is in front of it stands.")),
+        "field": (t("Magnetic field"), t("How strong the magnet beside it is, and which pole.")),
+        "moisture": (t("Moisture"), t("How wet the soil is.")),
+        "current": (t("Measured current"), t("The current through its screw terminals.")),
+        "reflection": (t("Light it gets back"), t("How much of its own light comes back to it.")),
+        "signal": (t("What it gives"), t("Its output, as a share of its supply.")),
+        "lean": (t("Its stick"), t("How far the stick is pushed: in the middle it is let go.")),
+    }
+
+
 def knob_text(kind: str, value: float) -> str:
+    if kind == "field":
+        return f"{gauss(value):+.0f} G" if abs(value - 0.5) > 1e-6 else "0 G"
+    if kind == "current":
+        return f"{sensed_amps(value):+.1f} A" if abs(value - 0.5) > 1e-6 else "0 A"
     if kind == "distance":
         return f"{distance_cm(value):.0f} cm"
     if kind == "temperature":

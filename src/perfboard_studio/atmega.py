@@ -1133,6 +1133,10 @@ class ATmega328P:
         """The master's end of the bus. Whoever is on it takes and gives whole bytes; where
         nobody is, a start goes through and no address is answered."""
         d = self.cpu.d
+        if not value & 4:
+            # Switched off: it has forgotten who it was speaking to and that it had started.
+            d[_TWSR] = d[_TWSR] & 3 | 0xF8
+            self._spoken_to = None
         if not value & 0x80 or not value & 4:
             d[_TWCR] = value & 0x7F | d[_TWCR] & 0x80 & ~value
             self._weigh()
@@ -1143,8 +1147,9 @@ class ATmega328P:
         if value & 0x10:
             d[_TWSR] = d[_TWSR] & 3 | 0xF8
             self._spoken_to = None
-            self._weigh()
-            return
+            if not value & 0x20:
+                self._weigh()
+                return
         if value & 0x20:
             answer = 0x08 if d[_TWSR] & 0xF8 == 0xF8 else 0x10
         elif d[_TWSR] & 0xF8 in (0x08, 0x10):
@@ -1159,6 +1164,8 @@ class ATmega328P:
             answer = 0x28
 
         def done(_cycle: int) -> None:
+            if not d[_TWCR] & 4:
+                return
             if came is not None:
                 d[_TWDR] = came
             d[_TWSR] = d[_TWSR] & 3 | answer
