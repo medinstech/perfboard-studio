@@ -474,6 +474,36 @@ def test_a_sketch_is_compiled_and_run(opened, compiling, tmp_path) -> None:
     assert "Compiler" not in shown_tabs(window)
 
 
+def test_the_compiler_is_told_of_the_libraries_the_ide_comes_with(
+    opened, compiling, tmp_path, monkeypatch
+) -> None:
+    """Without them a sketch with ``#include <Servo.h>`` compiles in the IDE and not here."""
+    from perfboard_studio.ui import sketch
+
+    home = tmp_path / "home"
+    libraries = {"win32": home / "local" / "Arduino15", "darwin": home / "Library" / "Arduino15"}.get(
+        sys.platform, home / ".arduino15") / "libraries"
+    monkeypatch.setattr(pathlib.Path, "home", lambda: home)
+    monkeypatch.setenv("LOCALAPPDATA", str(home / "local"))
+    monkeypatch.delenv("ARDUINO_DIRECTORIES_BUILTIN_LIBRARIES", raising=False)
+    assert sketch.bundled_libraries() is None
+    libraries.mkdir(parents=True)
+    compiling("import os\nprint(os.environ['ARDUINO_DIRECTORIES_BUILTIN_LIBRARIES']); sys.exit(1)")
+    window = opened("nano-relay.perf")
+    window.load_program("A1", tmp_path / "x.ino")
+    wait_for_build(window)
+    assert window.compiler_text.toPlainText() == str(libraries)
+    # Somebody who has said where they are, or has moved them, is believed.
+    settings = home / ".arduinoIDE" / "arduino-cli.yaml"
+    settings.parent.mkdir()
+    moved = tmp_path / "moved"
+    (moved / "libraries").mkdir(parents=True)
+    settings.write_text(f"directories:\n    data: {moved}\n    user: elsewhere\n", encoding="utf-8")
+    assert sketch.bundled_libraries() == moved / "libraries"
+    settings.write_text("directories:\n    builtin:\n        libraries: there\n", encoding="utf-8")
+    assert sketch.bundled_libraries() is None
+
+
 def test_a_sketch_that_does_not_compile_shows_what_the_compiler_said(
     opened, compiling, tmp_path
 ) -> None:

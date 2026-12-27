@@ -9,16 +9,27 @@ a command. It has ``LIMIT_S`` to finish, and can be stopped before.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QProcess, QTemporaryDir, QTimer, Signal
+from PySide6.QtCore import (
+    QObject,
+    QProcess,
+    QProcessEnvironment,
+    QTemporaryDir,
+    QTimer,
+    Signal,
+)
 
 from perfboard_studio.simulation import Programmable
 
 #: A first build compiles the whole Arduino core, which a slow machine takes a minute over.
 LIMIT_S = 240
+
+#: How arduino-cli is told where the libraries are that everybody has.
+_LIBRARIES = "ARDUINO_DIRECTORIES_BUILTIN_LIBRARIES"
 
 _IN_THE_IDE = Path("resources", "app", "lib", "backend", "resources")
 
@@ -54,10 +65,33 @@ def arguments(sketch: Path, target: Programmable, output: Path) -> list[str]:
     said = ["compile", "--no-color", "-b", board, "--output-dir", str(output)]
     if target.hz != 16_000_000 and target.pins.kind != "pro-mini":
         said += ["--build-property", f"build.f_cpu={target.hz}L"]
-    settings = Path.home() / ".arduinoIDE" / "arduino-cli.yaml"
-    if settings.is_file():
+    if (settings := _settings()).is_file():
         said += ["--config-file", str(settings)]
     return [*said, "--", str(sketch)]
+
+
+def _settings() -> Path:
+    """What the IDE tells its compiler, if it is there."""
+    return Path.home() / ".arduinoIDE" / "arduino-cli.yaml"
+
+
+def bundled_libraries() -> Path | None:
+    """Where the IDE keeps the libraries it comes with -- Servo, SD, LiquidCrystal, Stepper. It
+    tells its compiler so each time it starts it, and writes it down nowhere."""
+    if sys.platform == "win32":
+        data = Path(os.environ.get("LOCALAPPDATA", ""), "Arduino15")
+    elif sys.platform == "darwin":
+        data = Path.home() / "Library" / "Arduino15"
+    else:
+        data = Path.home() / ".arduino15"
+    try:
+        said = _settings().read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        said = ""
+    if moved := re.search(r"^ +data: *['\"]?(.+?)['\"]? *$", said, re.MULTILINE):
+        data = Path(moved[1])
+    found = data / "libraries"
+    return found if found.is_dir() and not re.search(r"^ +builtin:", said, re.MULTILINE) else None
 
 
 class SketchBuild(QObject):
@@ -82,6 +116,11 @@ class SketchBuild(QObject):
         self._limit.timeout.connect(self.stop)
         self.process.setProgram(str(compiler))
         self.process.setArguments(arguments(sketch, target, Path(self._output.path())))
+        around = QProcessEnvironment.systemEnvironment()
+        libraries = bundled_libraries()
+        if libraries is not None and not around.contains(_LIBRARIES):
+            around.insert(_LIBRARIES, str(libraries))
+        self.process.setProcessEnvironment(around)
 
     def start(self) -> None:
         self._limit.start(LIMIT_S * 1000)
@@ -111,4 +150,4 @@ class SketchBuild(QObject):
             self.done.emit(program, said)
 
 
-__all__ = ["LIMIT_S", "SketchBuild", "arguments", "find_compiler"]
+__all__ = ["LIMIT_S", "SketchBuild", "arguments", "bundled_libraries", "find_compiler"]
