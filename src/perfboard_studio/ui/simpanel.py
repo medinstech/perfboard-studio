@@ -297,6 +297,10 @@ def messages() -> dict[str, str]:
         "thermocouple": t(
             "what you set is the hot end of its wires: the chip itself stays at 25 °C"
         ),
+        "gesture-none": t(
+            "its gestures and its INT pin are not simulated: its colour, its light and how near "
+            "something is are"
+        ),
         "compass-flat": t(
             "it lies flat with no magnet and no iron near it, and at 0° its X points north"
         ),

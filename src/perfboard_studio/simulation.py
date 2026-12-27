@@ -174,6 +174,7 @@ MESSAGES: dict[str, str] = {
     "microphone": "it hears a steady hum, as loud as you set",
     "laser-distance": "it sees up to 1.2 m, as it is set to begin with, and says 8190 for anything further",
     "thermocouple": "what you set is the hot end of its wires: the chip itself stays at 25 °C",
+    "gesture-none": "its gestures and its INT pin are not simulated: its colour, its light and how near something is are",
     "compass-flat": "it lies flat with no magnet and no iron near it, and at 0° its X points north",
     "motion-sensor": "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set",
     "touch-sensor": "its output is high while you touch it, as it comes: its solder jumpers can make it stay or turn it round",

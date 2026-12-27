@@ -13,8 +13,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from perfboard_studio.simfeel import (
     COLOURS,
     Adxl345,
+    Apds9960,
     As5600,
     Hmc5883,
+    Lsm6ds3,
     Qmc5883p,
     Tcs34725,
     Vl53l0x,
@@ -49,6 +51,69 @@ def test_an_adxl345_feels_which_way_is_down() -> None:
     assert words(ask(device, 6, 0x32))[0] == 16
     tell(device, 0x31, 0x0B)
     assert words(ask(device, 6, 0x32))[0] == 128
+
+
+def test_an_lsm6ds3_feels_which_way_is_down_and_how_warm_it_is() -> None:
+    around = _Felt(across=30.0, warm=22.0)
+    device = Lsm6ds3(0x6A, around)
+    assert ask(device, 1, 0x0F) == b"\x69" and ask(device, 14, 0x20) == bytes(14)
+    assert ask(device, 1, 0x1E) == b"\x00"
+    # Its scales are not in order: 2, 16, 4 and 8 g.
+    for how, milli in ((0x40, 0.061), (0x44, 0.488), (0x48, 0.122), (0x4C, 0.244)):
+        tell(device, 0x10, how)
+        warm, *turning, x, y, z = words(ask(device, 14, 0x20))
+        assert (warm, turning, y) == (-48, [0, 0, 0], 0)
+        assert x * milli == pytest.approx(500, abs=milli) and z * milli == pytest.approx(866, abs=1)
+    assert ask(device, 1, 0x1E) == b"\x05"
+    tell(device, 0x12, 0x01)  # told to start over
+    assert ask(device, 1, 0x12) == b"\x04" and ask(device, 6, 0x28) == bytes(6)
+    later = Lsm6ds3(0x6A, around, tr_c=True)
+    tell(later, 0x11, 0x40)
+    assert ask(later, 1, 0x0F) == b"\x6a" and words(ask(later, 2, 0x20)) == [-768]
+
+
+def test_an_apds9960_sees_the_colour_and_what_is_near() -> None:
+    around = _Felt(light=300.0, millimetres=100.0)
+    device = Apds9960(0x39, around)
+    assert ask(device, 1, 0x92) == b"\xab"
+    assert ask(device, 10, 0x93) == bytes(10)
+    tell(device, 0x80, 0x07)
+    assert ask(device, 1, 0x93) == b"\x03"
+    # As its datasheet measures it: 100 ms at a gain of 16, 100 uW/cm2 of white light.
+    tell(device, 0x81, 0xDB)
+    tell(device, 0x8F, 0x0A)
+    clear, red, green, blue = words(ask(device, 8, 0x94))
+    assert clear == 2360 and red == green == blue == 787
+    # Eight pulses of 8 us, a gain of 4, a grey card at 10 cm; twice as far; and close by.
+    tell(device, 0x8E, 0x47)
+    assert ask(device, 1, 0x9C) == bytes([120])
+    around.millimetres = 200.0
+    assert ask(device, 1, 0x9C) == bytes([30])
+    around.millimetres = 40.0
+    assert ask(device, 1, 0x9C) == bytes([255])
+    # It counts no further than its time lets it, and has no gesture to tell.
+    around.light = 1e5
+    tell(device, 0x81, 0xFF)
+    assert int.from_bytes(ask(device, 2, 0x94), "little") == 1025
+    tell(device, 0x80, 0x45)
+    assert ask(device, 2, 0xAE) == bytes(2)
+
+
+@pytest.mark.parametrize(("id_", "tied", "address"), [
+    ("adafruit-lsm6ds3", "", 0x6A), ("adafruit-lsm6ds3", "DO", 0x6B), ("adafruit-apds9960", "", 0x39),
+])
+def test_a_sensor_answers_at_the_address_its_pin_gives_it(id_: str, tied: str, address: int) -> None:
+    p = pins_of(id_)
+    up = f" U1.{p[tied]}" if tied else ""
+    simulation = Simulation(circuit(
+        [stock("A1", "arduino-nano"), stock("U1", id_)],
+        P5V=f"{on('+5V')} U1.{p['VIN']}{up}", GND=f"{on('GND')} U1.{p['GND']}",
+        SDA=f"{on('A4')} U1.{p['SDA']}", SCL=f"{on('A5')} U1.{p['SCL']}",
+    ), LOOKUP)
+    bus = simulation.models["U1"].bus
+    assert bus is not None and bus.device.address == address
+    simulation.advance(0.1)
+    assert not codes(simulation) and not [left for left in simulation.skipped if left.ref == "U1"]
 
 
 @pytest.mark.parametrize("word", [0x80, 0xA0])

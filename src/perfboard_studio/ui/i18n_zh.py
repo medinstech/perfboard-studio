@@ -3835,6 +3835,8 @@ CHINESE: Mapping[str, str] = {
         "打开你的程序",
     "The sketch written for this board before: it opens in the Arduino IDE, and runs here again each time you save it.":
         "之前为此电路板编写的草图：它会在 Arduino IDE 中打开，每次保存后都会在这里重新运行。",
+    "its gestures and its INT pin are not simulated: its colour, its light and how near something is are":
+        "不仿真其手势和 INT 引脚；仿真其颜色、光线和接近程度",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

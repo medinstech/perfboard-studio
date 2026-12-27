@@ -533,7 +533,7 @@ def made_on_bus(
     )
 
 
-def _warm(part: PartView, around: Around) -> Control:
+def warmth(part: PartView, around: Around) -> Control:
     cold, hot = TEMPERATURE_RANGE
 
     def apply(value: float) -> None:
@@ -603,7 +603,7 @@ def i2c_part(part: PartView) -> PartModel | Unmodelled | None:
         own = part.text.startswith("ADAFRUIT")
         # Adafruit holds SDO up on its boards, and the bare modules hold it down.
         address = (0x76 if low("SDO") else 0x77) if own else 0x77 if high("SDO") else 0x76
-        controls = [_warm(part, around), _press(part, around)]
+        controls = [warmth(part, around), _press(part, around)]
         if damp:
             controls.append(_damp(part, around))
         return made_on_bus(part, Bosch(address, around, damp), controls, pins=pins,
@@ -612,18 +612,18 @@ def i2c_part(part: PartView) -> PartModel | Unmodelled | None:
         if pins is None:
             return Unmodelled("pins-unnamed")
         return made_on_bus(part, Mpu6050(0x69 if high("AD0") else 0x68, around),
-                     [*tilt_controls(part, around), _warm(part, around)], pins=pins,
+                     [*tilt_controls(part, around), warmth(part, around)], pins=pins,
                      idle=4e-3, notes=["stands-still"])
     if re.match(r"(GY)?SHT3[015]", text):
         if pins is None:
             return Unmodelled("pins-unnamed")
         return made_on_bus(part, Sht31(0x45 if high("ADR", "AD", "ADDR") else 0x44, around),
-                     [_warm(part, around), _damp(part, around)], pins=pins)
+                     [warmth(part, around), _damp(part, around)], pins=pins)
     if re.match(r"AHT[12]\d", text):
         if pins is None:
             return Unmodelled("pins-unnamed")
         return made_on_bus(part, Aht20(0x38, around),
-                     [_warm(part, around), _damp(part, around)], pins=pins)
+                     [warmth(part, around), _damp(part, around)], pins=pins)
     if re.match(r"(GY302|(GY)?BH1750)", text):
         if pins is None:
             return Unmodelled("pins-unnamed")
@@ -632,7 +632,7 @@ def i2c_part(part: PartView) -> PartModel | Unmodelled | None:
     if re.match(r"DS3231", text):
         if pins is None:
             return Unmodelled("pins-unnamed")
-        return made_on_bus(part, Ds3231(around, goes=True), [_warm(part, around)], pins=pins,
+        return made_on_bus(part, Ds3231(around, goes=True), [warmth(part, around)], pins=pins,
                      kind="logic", lowest=2.3, notes=["clock-goes"])
     if re.match(r"(DS1307|TINYRTC)", text):
         if pins is None:
