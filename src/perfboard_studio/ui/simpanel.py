@@ -360,6 +360,15 @@ def messages() -> dict[str, str]:
             "its motor and that motor's supply are on its own screw terminal and are taken to be there. The degrees are those of a motor with 200 steps to a turn"
         ),
         "steps-while-off": t("{ref} is sent steps while it is switched off: its EN has to be low"),
+        "display-driver": t(
+            "its digits take turns 800 times a second; here each turn is longer, which nobody sees"
+        ),
+        "iset-open": t(
+            "{ref} lights nothing: put a resistor from its ISET to V+, 10k for the usual LEDs"
+        ),
+        "iset-too-low": t(
+            "{ref} gives each segment {amps:.0f} mA, and 40 is its most: the resistor from its ISET to V+ has to be 9.53k or more"
+        ),
         "coils-out-of-order": t(
             "{ref} only shakes its motor: its coils are switched in the wrong order. With the Arduino Stepper library give the pins in the order IN1, IN3, IN2, IN4"
         ),

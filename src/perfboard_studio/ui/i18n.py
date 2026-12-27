@@ -8364,6 +8364,12 @@ TURKISH: Mapping[str, str] = {
         "Bunun programı burada çalışmaz. Kartın çalıştığını görmeniz için, bir şeyi açan her pini yarım saniye açık, yarım saniye kapalı tutar. Üzerinde düğme ya da sensör olan pinlere dokunmaz.",
     "{ref}'s program does not run here: press Blink Test, or set its pins yourself, and watch the board answer.":
         "{ref} programı burada çalışmaz: Yakıp Söndür'e basın ya da pinlerini kendiniz ayarlayın, kartın karşılığını izleyin.",
+    "its digits take turns 800 times a second; here each turn is longer, which nobody sees":
+        "haneleri saniyede 800 kez sırayla yanar; burada her sıra daha uzundur, gözle fark edilmez",
+    "{ref} lights nothing: put a resistor from its ISET to V+, 10k for the usual LEDs":
+        "{ref} hiçbir şey yakmıyor: ISET'inden V+'ya bir direnç koyun, bilinen LED'ler için 10k",
+    "{ref} gives each segment {amps:.0f} mA, and 40 is its most: the resistor from its ISET to V+ has to be 9.53k or more":
+        "{ref} her parçaya {amps:.0f} mA veriyor, en çok 40 verebilir: ISET ile V+ arasındaki direnç 9,53k ya da daha büyük olmalı",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
