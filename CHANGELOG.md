@@ -222,6 +222,18 @@ closed without a bump.
 - **The wires of SPI modules and displays move in the scope's plots.** They are thinned out, so a
   plot shows that there is traffic but not every byte, and MISO stays still on the RC522 and
   nRF24L01.
+- **The circuit check reports a supply that nothing feeds**, such as a "+12V" net, even when
+  another supply is fed; one click adds a barrel jack.
+- **Motor drivers are wired to the controller in one step:** TB6612, DRV8833 and L293D, with the
+  speed inputs on PWM pins. A driver with two supplies (A4988, TB6612, L293D) is offered its logic
+  supply first and the motor's second, never from a controller's own output.
+- **"Try Every Part" and the test sketch turn motors** through TB6612, DRV8833, L293D, L298N and
+  DRV8871, step an A4988 or DRV8825 200 steps and back, turn a ULN2003 board's motor and ask an
+  nRF24L01 whether it answers. Tried in the simulator only, not on hardware.
+- **SCD4x CO2 and CCS811 air quality sensors are simulated**, with sliders. A CCS811 whose !WAKE
+  pin is not on GND is named, since it does not answer; powering it in one step grounds it. Its
+  TVOC value simply follows its CO2 value. Checked with our own program against the datasheets,
+  not with the makers' libraries or real modules.
 
 ### Changed
 
