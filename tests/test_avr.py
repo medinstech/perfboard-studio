@@ -295,3 +295,29 @@ def test_what_the_chip_has_not_got_is_named_once() -> None:
     made = ATmega328P(flash, HZ)
     made.run(200)
     assert made.missing == ["comparator", "timer-clock-pin"]
+
+
+def two_wire(made: ATmega328P, *writes: tuple[int, int]) -> list[int]:
+    """What the I2C status register says once each write to its registers has had its effect."""
+    said = []
+    cycle = 0
+    for address, value in writes:
+        made.write(address, value, cycle)
+        cycle += 10_000
+        made.run(cycle)
+        said.append(made.cpu.d[0xB9] & 0xF8)
+    return said
+
+
+def test_a_stop_and_a_start_in_one_write_start_again() -> None:
+    made = ATmega328P(b"\xff\xcf" + bytes(0x7FFE), 16_000_000)
+    control = 0xBC
+    # Started; started again without a stop between; a stop and a start at once.
+    assert two_wire(made, (control, 0xA4), (control, 0xA4), (control, 0xB4)) == [0x08, 0x10, 0x08]
+    assert made.cpu.d[control] & 0x80
+
+
+def test_i2c_switched_off_forgets_that_it_had_started() -> None:
+    made = ATmega328P(b"\xff\xcf" + bytes(0x7FFE), 16_000_000)
+    control = 0xBC
+    assert two_wire(made, (control, 0xA4), (control, 0x00), (control, 0xA4)) == [0x08, 0xF8, 0x08]

@@ -3610,6 +3610,62 @@ CHINESE: Mapping[str, str] = {
         "{ref} 的程序呼叫 I2C 地址 0x{address:02X}，无人应答：{pin} 的地址是 0x{limit:02X}",
     "{ref}'s SDA and SCL are the wrong way round: swap the two wires":
         "{ref} 的 SDA 和 SCL 接反了：请对调这两根线",
+    "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set":
+        "只要您设定有物体移动，其输出就为高；实物会按微调电位器保持几秒到几分钟",
+    "its output is high while you touch it, as it comes: its solder jumpers can make it stay or turn it round":
+        "出厂状态下触摸时输出为高；用焊接跳线可改为自锁或反相",
+    "it gives more the wetter you make it, up to about 0.7 V under its supply in water":
+        "设得越湿输出越高，浸在水中时约比电源低 0.7 V",
+    "it gives the voltage of the field you set":
+        "它给出您所设磁场对应的电压",
+    "the current it measures is the one you set: what runs through its screw terminals is not on this board":
+        "它测量的是您设定的电流：流过其螺丝端子的电流不在这块板上",
+    "its output only pulls low, while a magnet is near":
+        "磁铁靠近时其输出只会拉低",
+    "it gives the voltage of the light you set: half is about 100 lux, all of it the sun":
+        "它给出您所设光照对应的电压：一半约为 100 lux，全部相当于阳光",
+    "it sees as much of its own light as you set: little off black, much off white close by":
+        "它看到多少自身的反射光由您设定：黑色反射少，近处的白色反射多",
+    "it pulls in when its input is LOW, as most do; what its screw terminals switch is not on this board":
+        "和多数模块一样，输入为 LOW 时吸合；其螺丝端子所切换的东西不在这块板上",
+    "each of its two knobs is set by itself":
+        "它的两个轴分别设定",
+    "nobody says which sensor it is, so its output is what you set, as a share of its supply":
+        "未说明是哪种传感器，因此其输出由您设定，按电源的比例计",
+    "nobody says which sensor it is, so A0 is what you set, as a share of its supply, and D0 goes high past half of it":
+        "未说明是哪种传感器，因此 A0 由您设定，按电源的比例计，超过一半时 D0 变高",
+    "Touch":
+        "触摸",
+    "Something moves":
+        "有物体移动",
+    "Magnet beside it":
+        "旁边有磁铁",
+    "Magnetic field":
+        "磁场",
+    "How strong the magnet beside it is, and which pole.":
+        "旁边磁铁的强弱及其磁极。",
+    "Moisture":
+        "湿度",
+    "How wet the soil is.":
+        "土壤有多湿。",
+    "Measured current":
+        "被测电流",
+    "The current through its screw terminals.":
+        "流过其螺丝端子的电流。",
+    "Light it gets back":
+        "收到的反射光",
+    "How much of its own light comes back to it.":
+        "它自身的光有多少返回。",
+    "What it gives":
+        "其输出",
+    "Its output, as a share of its supply.":
+        "其输出，按电源的比例计。",
+    "Its stick":
+        "摇杆",
+    "{name}, found beside the board":
+        "{name}，在板文件旁找到",
+    "How far the stick is pushed: in the middle it is let go.":
+        "摇杆推动的程度：居中即松开。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

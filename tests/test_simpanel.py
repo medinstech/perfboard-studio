@@ -908,3 +908,43 @@ def test_a_slider_says_what_it_changes(opened) -> None:
     said = [label.text() for label in window.findChildren(QLabel)]
     assert said[said.index("R2") + 1] == "Light on it"
     assert said[said.index("RV1") + 1] == "Its knob"
+
+
+def a_board_with(tmp_path, program: str | None) -> tuple[PerfDocument, pathlib.Path]:
+    """A board with a Nano on it, saved, with a program beside it under the board's name."""
+    doc = example("nano-relay.perf")
+    path = tmp_path / "blinker.perf"
+    path.write_text("a board", encoding="utf-8")
+    if program is not None:
+        path.with_suffix(".hex").write_bytes((PROGRAMS / program).read_bytes())
+    return doc, path
+
+
+def test_the_program_beside_the_board_is_loaded_by_itself(opened, tmp_path) -> None:
+    window = opened("ne555-astable.perf")
+    doc, path = a_board_with(tmp_path, "blink.hex")
+    window.start_over(path)
+    window.refresh(doc, doc, path)
+    assert "blinker.hex, found beside the board" in knob_texts(window)
+    run(window, 0.3)
+    assert window.simulation.chips["A1"].program.name == "blinker.hex"
+    # Taken out it stays out, though the board changes; the same file read again keeps that.
+    window._take_out("A1")
+    changed = replace(doc, meta=replace(doc.meta, name="again"))
+    window.refresh(changed, changed, path)
+    window.start_over(path)
+    window.refresh(doc, doc, path)
+    assert not window._programs
+
+
+def test_another_board_does_not_run_the_last_ones_program(opened, tmp_path) -> None:
+    window = opened("ne555-astable.perf")
+    doc, path = a_board_with(tmp_path, None)
+    window.start_over(path)
+    window.refresh(doc, doc, path)
+    assert not window._programs
+    window.load_program("A1", PROGRAMS / "blink.hex")
+    assert "blink.hex" in knob_texts(window)
+    window.start_over(tmp_path / "other.perf")
+    window.refresh(doc, doc, tmp_path / "other.perf")
+    assert not window._programs and "No program loaded" in knob_texts(window)

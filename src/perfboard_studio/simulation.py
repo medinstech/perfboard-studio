@@ -75,6 +75,7 @@ from .simparts import (
     LED_LIT_AMPS,
     LED_LIT_SHORT,
     LED_MAX_AMPS,
+    SPRING_BACK,
     Alarm,
     Bus,
     Control,
@@ -94,6 +95,7 @@ from .simparts import (
     supply_limits,
     volts_in,
 )
+from .simsensors import sensor_for
 from .simsolver import Element, Resistor, Solver, SolverError, Source
 from .system import board_document, board_ids, circuit_parts, every_component
 
@@ -122,6 +124,18 @@ MESSAGES: dict[str, str] = {
     "light-sensor": "its resistance follows the light you set",
     "i2c-bytes": "the program's bytes reach it whole, so its SDA and SCL do not move on the scope",
     "distance-sensor": "it measures the distance you set",
+    "motion-sensor": "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set",
+    "touch-sensor": "its output is high while you touch it, as it comes: its solder jumpers can make it stay or turn it round",
+    "moisture-sensor": "it gives more the wetter you make it, up to about 0.7 V under its supply in water",
+    "field-sensor": "it gives the voltage of the field you set",
+    "current-sensor": "the current it measures is the one you set: what runs through its screw terminals is not on this board",
+    "hall-switch": "its output only pulls low, while a magnet is near",
+    "ambient-sensor": "it gives the voltage of the light you set: half is about 100 lux, all of it the sun",
+    "reflective-sensor": "it sees as much of its own light as you set: little off black, much off white close by",
+    "relay-board": "it pulls in when its input is LOW, as most do; what its screw terminals switch is not on this board",
+    "joystick": "each of its two knobs is set by itself",
+    "signal-sensor": "nobody says which sensor it is, so its output is what you set, as a share of its supply",
+    "signal-sensor-two": "nobody says which sensor it is, so A0 is what you set, as a share of its supply, and D0 goes high past half of it",
     "temperature-sensor": "it gives the voltage of the temperature you set",
     "thermistor": "its resistance follows the temperature you set",
     "relay-contacts": "its contact pins have no names, so only the coil is simulated",
@@ -958,6 +972,8 @@ class Simulation:
             return None
         if (talker := on_two_wires(view)) is not None:
             return talker
+        if (sensor := sensor_for(view)) is not None:
+            return sensor
         if archetype == "module-board":
             return Unmodelled("module")
         if archetype in _CONNECTORS or part.symbol == "motor":
@@ -1956,9 +1972,10 @@ class Simulation:
                 source.on = on
                 self._solver.restart()
 
-    def set_control(self, ref: str, value: float) -> None:
+    def set_control(self, key: str, value: float) -> None:
+        """Turn one control by its ``Control.key``: the part's name, where it has only one."""
         for control in self.controls:
-            if control.ref == ref:
+            if control.key == key:
                 control.value = value
                 control.apply(value)
                 self._solver.restart()
@@ -2004,7 +2021,7 @@ class Simulation:
         """Everything set by hand, to put back on the run built from the next document."""
         return SimSettings(
             {s.id: (s.volts, s.on) for s in self.supplies if not s.assumed or not s.on},
-            {c.ref: c.value for c in self.controls},
+            {c.key: c.value for c in self.controls},
             dict(self._drives),
         )
 
@@ -2014,8 +2031,8 @@ class Simulation:
                 self.set_supply(supply.id, *settings.supplies[supply.id])
         for control in self.controls:
             # A button held down when the board changed is a button let go of.
-            if control.ref in settings.controls and control.kind != "button":
-                self.set_control(control.ref, settings.controls[control.ref])
+            if control.key in settings.controls and control.kind not in SPRING_BACK:
+                self.set_control(control.key, settings.controls[control.key])
         for pin_id, drive in settings.drives.items():
             self.set_drive(pin_id, drive)
 

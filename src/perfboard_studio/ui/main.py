@@ -4066,6 +4066,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         # Another document: the wiring before a route on the last one is nothing to
         # compare this one with, and Rearrange's cards are of another board.
         self._wiring_before = None
+        if getattr(self, "_simulation_window", None) is not None:
+            assert self._simulation_window is not None
+            self._simulation_window.start_over(self.current_path)
         if hasattr(self, "arrangement_strip"):
             self.close_arrangements()
             self._arrangements = None
@@ -13135,7 +13138,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if self._bom_dialog is not None and self._bom_dialog.isVisible():
             self._bom_dialog.refresh(self.bus.document, self.bus.system_document)
         if self._simulation_window is not None and self._simulation_window.isVisible():
-            self._simulation_window.refresh(self.bus.system_document, self.bus.document)
+            self._simulation_window.refresh(
+                self.bus.system_document, self.bus.document, self.current_path
+            )
         if self._history_dialog is not None and self._history_dialog.isVisible():
             self._history_dialog.refresh(self.bus.history(), self.bus.redo_history())
         self._refresh_status()
@@ -14434,7 +14439,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 on_add_battery=self._add_battery_to_design,
             )
         window = self._simulation_window
-        window.refresh(self.bus.system_document, self.bus.document)
+        window.refresh(self.bus.system_document, self.bus.document, self.current_path)
         window.show()
         window.raise_()
         window.activateWindow()

@@ -7911,6 +7911,62 @@ TURKISH: Mapping[str, str] = {
         "{ref} programı 0x{address:02X} I2C adresini çağırıyor ve yanıt veren yok: {pin} 0x{limit:02X} adresinde",
     "{ref}'s SDA and SCL are the wrong way round: swap the two wires":
         "{ref} parçasının SDA ve SCL uçları ters: iki teli yer değiştirin",
+    "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set":
+        "siz bir şey hareket ediyor dediğiniz sürece çıkışı yüksektir; gerçeği trimpotuna göre saniyelerce ya da dakikalarca yüksek tutar",
+    "its output is high while you touch it, as it comes: its solder jumpers can make it stay or turn it round":
+        "siz dokunurken çıkışı yüksektir, geldiği hâliyle böyledir; üzerindeki lehim köprüleriyle kalıcı ya da ters çalışacak hâle getirilebilir",
+    "it gives more the wetter you make it, up to about 0.7 V under its supply in water":
+        "siz ıslattıkça daha çok verir; suyun içinde beslemesinin yaklaşık 0,7 V altına kadar çıkar",
+    "it gives the voltage of the field you set":
+        "ayarladığınız manyetik alanın gerilimini verir",
+    "the current it measures is the one you set: what runs through its screw terminals is not on this board":
+        "ölçtüğü akım sizin ayarladığınızdır: vidalı klemenslerinden geçen akım bu kartta değildir",
+    "its output only pulls low, while a magnet is near":
+        "çıkışı yalnızca aşağı çeker, o da mıknatıs yakındayken",
+    "it gives the voltage of the light you set: half is about 100 lux, all of it the sun":
+        "ayarladığınız ışığın gerilimini verir: yarısı yaklaşık 100 lüks, tamamı güneş ışığıdır",
+    "it sees as much of its own light as you set: little off black, much off white close by":
+        "kendi ışığının ne kadarını gördüğünü siz ayarlarsınız: siyahtan az, yakındaki beyazdan çok döner",
+    "it pulls in when its input is LOW, as most do; what its screw terminals switch is not on this board":
+        "çoğu gibi, girişi LOW olunca çeker; vidalı klemenslerinin açıp kapattığı şey bu kartta değildir",
+    "each of its two knobs is set by itself":
+        "iki ekseninin her biri ayrı ayarlanır",
+    "nobody says which sensor it is, so its output is what you set, as a share of its supply":
+        "hangi sensör olduğu belirtilmemiş; bu yüzden çıkışı, beslemesinin payı olarak sizin ayarladığınızdır",
+    "nobody says which sensor it is, so A0 is what you set, as a share of its supply, and D0 goes high past half of it":
+        "hangi sensör olduğu belirtilmemiş; bu yüzden A0, beslemesinin payı olarak sizin ayarladığınızdır ve yarısını geçince D0 yükselir",
+    "Touch":
+        "Dokun",
+    "Something moves":
+        "Bir şey hareket ediyor",
+    "Magnet beside it":
+        "Yanında mıknatıs var",
+    "Magnetic field":
+        "Manyetik alan",
+    "How strong the magnet beside it is, and which pole.":
+        "Yanındaki mıknatısın ne kadar güçlü olduğu ve hangi kutbu.",
+    "Moisture":
+        "Nem",
+    "How wet the soil is.":
+        "Toprağın ne kadar ıslak olduğu.",
+    "Measured current":
+        "Ölçülen akım",
+    "The current through its screw terminals.":
+        "Vidalı klemenslerinden geçen akım.",
+    "Light it gets back":
+        "Geri aldığı ışık",
+    "How much of its own light comes back to it.":
+        "Kendi ışığının ne kadarının geri döndüğü.",
+    "What it gives":
+        "Verdiği değer",
+    "Its output, as a share of its supply.":
+        "Çıkışı, beslemesinin payı olarak.",
+    "Its stick":
+        "Çubuğu",
+    "{name}, found beside the board":
+        "{name}, kartın yanında bulundu",
+    "How far the stick is pushed: in the middle it is let go.":
+        "Kolun ne kadar itildiği: ortadayken bırakılmış demektir.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

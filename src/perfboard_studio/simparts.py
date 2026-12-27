@@ -75,11 +75,16 @@ class PartView:
         return re.sub(r"[\s\-_]+", "", self.value.upper())
 
 
-#: What a person can do to a part while it runs. ``button`` springs back, ``contact`` stays,
-#: ``throw`` picks one of ``choices``, and the rest are a position from 0 to 1.
+#: What a person can do to a part while it runs. ``button`` and ``touch`` spring back,
+#: ``contact``, ``motion`` and ``magnet`` stay, ``throw`` picks one of ``choices``, and the rest
+#: are a position from 0 to 1.
 type ControlKind = Literal[
-    "button", "contact", "throw", "pot", "light", "temperature", "load", "distance"
+    "button", "contact", "throw", "pot", "light", "temperature", "load", "distance", "touch",
+    "motion", "magnet", "field", "moisture", "current", "reflection", "signal", "lean",
 ]
+#: The ones that are let go of, and the ones that stay where they are put.
+SPRING_BACK: frozenset[ControlKind] = frozenset({"button", "touch"})
+STAY: frozenset[ControlKind] = frozenset({"contact", "motion", "magnet"})
 
 
 @dataclass(slots=True)
@@ -90,6 +95,13 @@ class Control:
     apply: Callable[[float], None]
     #: For a ``throw``, what each position is called; the value is an index into it.
     choices: tuple[str, ...] = ()
+    #: Which of the part's own it is, where there are several: a joystick's "VRX".
+    which: str = ""
+
+    @property
+    def key(self) -> str:
+        """What ``Simulation.set_control`` calls it: the part, and which of its controls."""
+        return f"{self.ref} {self.which}" if self.which else self.ref
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,7 +181,7 @@ KINDS: tuple[str, ...] = (
     "driver", "optocoupler", "switch", "relay", "buzzer", "fuse", "light-sensor", "thermistor",
     "supply", "connector", "microcontroller",
     "motor", "servo", "amplifier", "analog-switch", "temperature-sensor", "distance-sensor",
-    "display",
+    "display", "sensor",
 )
 
 
@@ -316,7 +328,7 @@ def _ramp(x: float, width: float) -> float:
     return width * math.log1p(math.exp(z)) if z > -200 else 0.0
 
 
-def _pin(part: PartView, *names: str) -> str | None:
+def pin_of(part: PartView, *names: str) -> str | None:
     """The first pin called one of ``names``."""
     for name in names:
         for number in part.pins:
@@ -325,8 +337,8 @@ def _pin(part: PartView, *names: str) -> str | None:
     return None
 
 
-def _node(part: PartView, *names: str) -> int | None:
-    number = _pin(part, *names)
+def node_of(part: PartView, *names: str) -> int | None:
+    number = pin_of(part, *names)
     return None if number is None else part.nodes[number]
 
 
@@ -339,7 +351,7 @@ def _by_name_or_number(
 ) -> list[int] | None:
     """The nodes of the leads called ``wanted``, each with its other spellings; or, on a part
     nobody named a pin of, the ones the datasheet numbers so. None when neither answers."""
-    found = [_node(part, *names) for names in wanted]
+    found = [node_of(part, *names) for names in wanted]
     if all(node is not None for node in found):
         return [node for node in found if node is not None]
     if _unnamed(part) and all(number in part.nodes for number in datasheet):
@@ -388,7 +400,7 @@ def _capacitor(part: PartView) -> PartModel | Unmodelled:
         return Unmodelled("no-value")
     a, b = (part.nodes[p] for p in part.pins)
     polarised = part.footprint.body.archetype == "radial-electrolytic"
-    plus = _pin(part, "+")
+    plus = pin_of(part, "+")
     if plus is not None:
         a = part.nodes[plus]
         b = next(part.nodes[p] for p in part.pins if p != plus)
@@ -418,8 +430,8 @@ def _inductor(part: PartView) -> PartModel | Unmodelled:
 def _anode_cathode(part: PartView) -> tuple[int, int] | None:
     if len(part.pins) != 2:
         return None
-    a = _pin(part, "A", "ANODE", "+")
-    k = _pin(part, "K", "C", "CATHODE", "-")
+    a = pin_of(part, "A", "ANODE", "+")
+    k = pin_of(part, "K", "C", "CATHODE", "-")
     if a is not None and k is not None:
         return part.nodes[a], part.nodes[k]
     if not _unnamed(part):
@@ -616,7 +628,7 @@ def _led_group(part: PartView) -> PartModel | Unmodelled:
         for pin in part.pins:
             name = part.names[pin]
             if len(name) == 2 and name[0] in colours and name[1] in "AK":
-                other = _node(part, "K" if name[1] == "A" else "A")
+                other = node_of(part, "K" if name[1] == "A" else "A")
                 if other is None:
                     return Unmodelled("pins-unnamed")
                 ends = (part.nodes[pin], other) if name[1] == "A" else (other, part.nodes[pin])
@@ -891,7 +903,7 @@ def _mosfet(part: PartView) -> PartModel | Unmodelled:
         if body.currents(v)[0] < -1e-3:
             yield "breakdown", {"volts": abs(v[d] - v[s]), "limit": volts}
 
-    gate = _pin(part, "G", "GATE") or numbers[1]
+    gate = pin_of(part, "G", "GATE") or numbers[1]
     return PartModel(
         "mosfet", [channel, body], read, notes=notes, max_watts=watts, alarms=alarms,
         inputs=[(gate, g)],
@@ -1280,18 +1292,18 @@ def _timer(part: PartView) -> PartModel | Unmodelled:
         return Reading(v[out] - v[gnd], amps, "unpowered" if not alive else "high" if high else "low")
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
-        yield from _supply_alarms(v[vcc] - v[gnd], chip.state[0], limit)
+        yield from supply_alarms(v[vcc] - v[gnd], chip.state[0], limit)
         amps = abs(chip.currents(v)[2])
         if amps > 0.2:
             yield "over-current", {"amps": amps, "limit": 0.2}
 
-    trig = _pin(part, "TRIG", "TRI", "TR") or "2"
-    thr = _pin(part, "THR", "THRES", "THRESH") or "6"
+    trig = pin_of(part, "TRIG", "TRI", "TR") or "2"
+    thr = pin_of(part, "THR", "THRES", "THRESH") or "6"
     return PartModel("timer", [chip], read, max_watts=0.6, alarms=alarms,
                      inputs=[(trig, nodes[1]), (thr, nodes[5])], power=(vcc, gnd))
 
 
-def _supply_alarms(volts: float, _alive: bool, most: float) -> Iterator[Alarm]:
+def supply_alarms(volts: float, _alive: bool, most: float) -> Iterator[Alarm]:
     if volts > most:
         yield "over-voltage", {"volts": volts, "limit": most}
     elif volts < -0.7:
@@ -1473,10 +1485,10 @@ def _digital(part: PartView) -> PartModel | Unmodelled:
     else:
         return Unmodelled("unknown-part")
     slow = "74" not in part.text[:4]
-    vdd = _node(part, "VCC", "VDD", "V+")
-    vss = _node(part, "GND", "VSS", "V-")
-    inputs = [_pin(part, name) for name in chip.inputs]
-    outputs = [_pin(part, name) for name in chip.outputs]
+    vdd = node_of(part, "VCC", "VDD", "V+")
+    vss = node_of(part, "GND", "VSS", "V-")
+    inputs = [pin_of(part, name) for name in chip.inputs]
+    outputs = [pin_of(part, name) for name in chip.outputs]
     if vdd is None or vss is None or None in inputs or None in outputs:
         return Unmodelled("pins-unnamed")
     input_nodes = [part.nodes[p] for p in inputs if p is not None]
@@ -1497,7 +1509,7 @@ def _digital(part: PartView) -> PartModel | Unmodelled:
         return Reading(v[vdd] - v[vss], None, "" if element.state[0] else "unpowered")
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
-        yield from _supply_alarms(v[vdd] - v[vss], element.state[0], most)
+        yield from supply_alarms(v[vdd] - v[vss], element.state[0], most)
         if not slow:
             first = 2 + len(input_nodes)
             amps = max(abs(i) for i in element.currents(v)[first:])
@@ -1541,14 +1553,14 @@ def _amplifier(part: PartView) -> PartModel | Unmodelled:
     if known is None:
         return Unmodelled("unknown-part")
     bandwidth, slew, top, bottom, limit, most = known
-    vcc = _node(part, "VCC", "V+", "VS+", "VDD", "VS")
-    vee = _node(part, "GND", "V-", "VS-", "VSS", "VEE")
+    vcc = node_of(part, "VCC", "V+", "VS+", "VDD", "VS")
+    vee = node_of(part, "GND", "V-", "VS-", "VSS", "VEE")
     channels: list[tuple[str, int, int, int]] = []
     inputs: list[tuple[str, int]] = []
     for k in ("", "1", "2", "3", "4"):
-        out = _pin(part, f"OUT{k}")
-        plus = _pin(part, f"IN{k}+", f"+IN{k}")
-        minus = _pin(part, f"IN{k}-", f"-IN{k}")
+        out = pin_of(part, f"OUT{k}")
+        plus = pin_of(part, f"IN{k}+", f"+IN{k}")
+        minus = pin_of(part, f"IN{k}-", f"-IN{k}")
         if out is not None and plus is not None and minus is not None:
             channels.append((k, part.nodes[plus], part.nodes[minus], part.nodes[out]))
             # An unused half with everything open is common, and is only untidy.
@@ -1571,7 +1583,7 @@ def _amplifier(part: PartView) -> PartModel | Unmodelled:
         return Reading(v[channels[0][3]], None, "")
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
-        yield from _supply_alarms(v[vcc] - v[vee], True, most)
+        yield from supply_alarms(v[vcc] - v[vee], True, most)
 
     return PartModel("comparator" if comparator else "opamp", elements, read, max_watts=0.6,
                      alarms=alarms, inputs=inputs, power=(vcc, vee))
@@ -1658,12 +1670,12 @@ class _Comparator(Discrete):
 def _darlington_array(part: PartView) -> PartModel | Unmodelled:
     """ULN2003 and ULN2803: a Darlington per channel, its base resistor, and a diode from
     each output to COM."""
-    gnd = _node(part, "GND", "E")
-    com = _node(part, "COM")
+    gnd = node_of(part, "GND", "E")
+    com = node_of(part, "COM")
     channels = [
         (part.nodes[i], part.nodes[o])
         for k in range(1, 9)
-        if (i := _pin(part, f"IN{k}")) is not None and (o := _pin(part, f"OUT{k}")) is not None
+        if (i := pin_of(part, f"IN{k}")) is not None and (o := pin_of(part, f"OUT{k}")) is not None
     ]
     if gnd is None or com is None or not channels:
         return Unmodelled("pins-unnamed")
@@ -1687,6 +1699,26 @@ def _darlington_array(part: PartView) -> PartModel | Unmodelled:
     return PartModel("driver", elements, read, max_watts=1.0, alarms=alarms, power=(gnd,))
 
 
+def photo_transistor(
+    part: PartView, anode: int, cathode: int, collector: int, emitter: int,
+    share: Callable[[], float], *, base: int | None = None, drop: float = 1.2, at: float = 0.02,
+) -> tuple[list[Element], Diode]:
+    """An infrared LED and the transistor its light falls on, which carries ``share`` of the
+    LED's current; the LED has ``drop`` volts on it ``at`` so many amps. The last of the
+    elements carries the collector's current."""
+    inside = part.inner()
+    base = part.inner() if base is None else base
+    beta, sense, scale = 200.0, 2.0, 1.95 * VT
+    light = Behaviour(
+        (anode, inside, collector, base),
+        lambda v: (0.0, 0.0, (i := max(0.0, v[0] - v[1]) / sense * share() / beta), -i),
+    )
+    diode = Diode(inside, cathode, at * math.exp(-(drop - sense * at) / scale), scale)
+    first, *rest = _transistor(collector, base, emitter, 1, beta, False, 35, part.inner)
+    return [Resistor(anode, inside, sense), diode, light, Resistor(base, emitter, 1e7),
+            *rest, first], diode
+
+
 def _optocoupler(part: PartView) -> PartModel | Unmodelled:
     four = re.match(r"(PC|EL|LTV|TLP)?(817|521|521GB)", part.text) is not None
     six = re.match(r"(4N(25|26|27|28|35|36|37)|(IL|MCT)\d)", part.text) is not None
@@ -1699,24 +1731,14 @@ def _optocoupler(part: PartView) -> PartModel | Unmodelled:
     if found is None:
         return Unmodelled("pins-unnamed")
     anode, cathode, collector, emitter = found
-    inside = part.inner()
-    base = _node(part, "B", "BASE") if six else None
-    base = part.inner() if base is None else base
-    beta = 200.0
+    base = node_of(part, "B", "BASE") if six else None
     # Half the LED's current comes out of a PC817's collector at worst; one and a bit typically.
-    share = (1.2 if four else 1.0) / beta
-    sense = 2.0
-    light = Behaviour(
-        (anode, inside, collector, base),
-        lambda at: (0.0, 0.0, (i := max(0.0, at[0] - at[1]) / sense * share), -i),
+    elements, diode = photo_transistor(
+        part, anode, cathode, collector, emitter, lambda: 1.2 if four else 1.0, base=base
     )
-    diode = Diode(inside, cathode, 1e-12, 1.95 * VT)
-    transistor = _transistor(collector, base, emitter, 1, beta, False, 35, part.inner)
-    elements: list[Element] = [Resistor(anode, inside, sense), diode, light, *transistor,
-                               Resistor(base, emitter, 1e7)]
 
     def read(v: Volts) -> Reading:
-        amps = transistor[0].currents(v)[0]
+        amps = elements[-1].currents(v)[0]
         return Reading(v[collector] - v[emitter], amps, "conducting" if amps > 1e-5 else "off")
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
@@ -1745,7 +1767,7 @@ def _potentiometer(part: PartView) -> PartModel | Unmodelled:
         return Unmodelled("no-value")
     if len(part.pins) != 3:
         return Unmodelled("pins-unnamed")
-    wiper = _pin(part, "W", "WIPER") or part.pins[1]
+    wiper = pin_of(part, "W", "WIPER") or part.pins[1]
     first, last = (p for p in part.pins if p != wiper)
     low, mid, high = part.nodes[first], part.nodes[wiper], part.nodes[last]
     below = Resistor(low, mid, ohms / 2)
@@ -1771,8 +1793,8 @@ def _button(part: PartView, *, latches: bool, closed_at_first: bool = False) -> 
     if len(part.pins) == 2:
         a, b = (part.nodes[p] for p in part.pins)
     else:
-        one = _node(part, "A")
-        two = _node(part, "B")
+        one = node_of(part, "A")
+        two = node_of(part, "B")
         if one is None or two is None:
             return Unmodelled("pins-unnamed")
         a, b = one, two
@@ -1793,7 +1815,7 @@ def _button(part: PartView, *, latches: bool, closed_at_first: bool = False) -> 
 
 def _changeover(part: PartView) -> PartModel | Unmodelled:
     """A slide or toggle switch: COM to one side or the other. Starts on the first."""
-    com = _pin(part, "COM", "C")
+    com = pin_of(part, "COM", "C")
     if com is None or len(part.pins) != 3:
         return Unmodelled("pins-unnamed")
     sides = [p for p in part.pins if p != com]
@@ -1874,7 +1896,7 @@ def _thermometer(part: PartView) -> PartModel | Unmodelled:
 
     def law(at: Volts) -> Sequence[float]:
         span = at[0] - at[2]
-        alive = _step(span - lowest * 0.9, 0.05)
+        alive = step(span - lowest * 0.9, 0.05)
         # On one supply it cannot say anything under its ground.
         wanted = max(at_zero + each * degrees[0], 0.0)
         amps = alive * limit * math.tanh((wanted - (at[1] - at[2])) / (limit * 1.0))
@@ -1889,7 +1911,7 @@ def _thermometer(part: PartView) -> PartModel | Unmodelled:
         return Reading(v[out] - v[gnd], -element.currents(v)[1], state)
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
-        yield from _supply_alarms(v[supply] - v[gnd], True, most)
+        yield from supply_alarms(v[supply] - v[gnd], True, most)
 
     return PartModel(
         "temperature-sensor", [element], read,
@@ -1900,9 +1922,9 @@ def _thermometer(part: PartView) -> PartModel | Unmodelled:
 
 def _character_display(part: PartView) -> PartModel | Unmodelled:
     """A character display on its sixteen pins, of as many letters as its value says."""
-    named = [_pin(part, name) for name in LCD_PINS]
-    vdd, vss = _node(part, "VDD", "VCC"), _node(part, "VSS", "GND")
-    contrast = _node(part, "VO", "V0", "VEE")
+    named = [pin_of(part, name) for name in LCD_PINS]
+    vdd, vss = node_of(part, "VDD", "VCC"), node_of(part, "VSS", "GND")
+    contrast = node_of(part, "VO", "V0", "VEE")
     if vdd is None or vss is None or contrast is None or None in named:
         return Unmodelled("pins-unnamed")
     pins = [pin for pin in named if pin is not None]
@@ -1920,7 +1942,7 @@ def _character_display(part: PartView) -> PartModel | Unmodelled:
         *(Resistor(vdd, node, 4e4) for k, node in enumerate(nodes) if k != 2),
     ]
     lamps: list[tuple[str, LedColour | None, Diode]] = []
-    anode, cathode = _node(part, "A", "LED+", "BLA"), _node(part, "K", "LED-", "BLK")
+    anode, cathode = node_of(part, "A", "LED+", "BLA"), node_of(part, "K", "LED-", "BLK")
     if anode is not None and cathode is not None:
         middle = part.inner()
         lamps = [("light", "green", _led_junction(middle, cathode, "green"))]
@@ -1938,7 +1960,7 @@ def _character_display(part: PartView) -> PartModel | Unmodelled:
         return Reading(v[vdd] - v[vss], amps, "" if chip.state[0] else "unpowered")
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
-        yield from _supply_alarms(v[vdd] - v[vss], chip.state[0], 5.5)
+        yield from supply_alarms(v[vdd] - v[vss], chip.state[0], 5.5)
         if chip.state[0] and chip.state[2].started and dark(v) < READABLE:
             yield "lcd-faint", {"volts": v[contrast] - v[vss],
                                 "limit": max(v[vdd] - v[vss] - 4.0, 0.0)}
@@ -1970,8 +1992,8 @@ class _Awake(_Powered):
 
 def _bus_pins(part: PartView) -> tuple[int, int, int, int] | None:
     """The nodes of a module's supply, ground, SDA and SCL."""
-    nodes = (_node(part, "VCC", "VDD", "5V", "VIN"), _node(part, "GND", "VSS"),
-             _node(part, "SDA"), _node(part, "SCL", "SCK"))
+    nodes = (node_of(part, "VCC", "VDD", "5V", "VIN"), node_of(part, "GND", "VSS"),
+             node_of(part, "SDA"), node_of(part, "SCL", "SCK"))
     if any(node is None for node in nodes):
         return None
     vcc, gnd, data, clock_ = (node for node in nodes if node is not None)
@@ -2006,7 +2028,7 @@ def _backpack_display(part: PartView) -> PartModel | Unmodelled:
         return Reading(v[vcc] - v[gnd], feed.currents(v)[0] + (v[vcc] - v[gnd]) / 4e3, state)
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
-        yield from _supply_alarms(v[vcc] - v[gnd], awake.state[0], 5.5)
+        yield from supply_alarms(v[vcc] - v[gnd], awake.state[0], 5.5)
         if awake.state[0] and dark(v) < READABLE:
             yield "display-starved", {"volts": v[vcc] - v[gnd], "limit": 4.5}
 
@@ -2038,7 +2060,7 @@ def _oled(part: PartView) -> PartModel | Unmodelled:
         return Reading(volts, volts / 400.0, "" if awake.state[0] else "unpowered")
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
-        yield from _supply_alarms(v[vcc] - v[gnd], awake.state[0], math.inf)
+        yield from supply_alarms(v[vcc] - v[gnd], awake.state[0], math.inf)
 
     return PartModel(
         "display", [awake, Resistor(vcc, gnd, 400.0), *_pulled_up(vcc, data, clock_, 1e4)],
@@ -2155,8 +2177,8 @@ class _Echo(Discrete):
 
 
 def _distance_sensor(part: PartView) -> PartModel | Unmodelled:
-    plus, trig = _node(part, "VCC", "5V", "+5V"), _node(part, "TRIG", "TRIGGER")
-    echo, minus = _node(part, "ECHO"), _node(part, "GND")
+    plus, trig = node_of(part, "VCC", "5V", "+5V"), node_of(part, "TRIG", "TRIGGER")
+    echo, minus = node_of(part, "ECHO"), node_of(part, "GND")
     if plus is None or trig is None or echo is None or minus is None:
         return Unmodelled("pins-unnamed")
     clock = part.inner()
@@ -2174,7 +2196,7 @@ def _distance_sensor(part: PartView) -> PartModel | Unmodelled:
         return Reading(v[plus] - v[minus], ears.currents(v)[0], state)
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
-        yield from _supply_alarms(v[plus] - v[minus], True, 5.5)
+        yield from supply_alarms(v[plus] - v[minus], True, 5.5)
 
     number = next(p for p in part.pins if part.nodes[p] == trig)
     return PartModel(
@@ -2268,7 +2290,7 @@ def _relay(part: PartView) -> PartModel | Unmodelled:
     notes: list[str] = []
     contacts: tuple[int | None, int | None, int | None]
     if len(coil) == 2:
-        contacts = (_node(part, "COM"), _node(part, "NO"), _node(part, "NC"))
+        contacts = (node_of(part, "COM"), node_of(part, "NO"), node_of(part, "NC"))
     elif _unnamed(part) and len(part.pins) == 5 and part.footprint.id == "relay-spdt":
         # The generic relay's coil is its first column; which contact is which it never says.
         coil = list(part.pins[:2])
@@ -2300,8 +2322,8 @@ def _relay(part: PartView) -> PartModel | Unmodelled:
 
 
 def _buzzer(part: PartView) -> PartModel | Unmodelled:
-    plus = _pin(part, "+", "RED")
-    minus = _pin(part, "-", "BLACK")
+    plus = pin_of(part, "+", "RED")
+    minus = pin_of(part, "-", "BLACK")
     if len(part.pins) != 2:
         return Unmodelled("pins-unnamed")
     a = part.nodes[plus or part.pins[0]]
@@ -2345,7 +2367,7 @@ def _fuse(part: PartView) -> PartModel:
 # ---------------------------------------------------------------------------
 
 
-def _step(x: float, width: float) -> float:
+def step(x: float, width: float) -> float:
     """0 well below zero and 1 well above."""
     return 0.5 + 0.5 * math.tanh(x / width)
 
@@ -2428,9 +2450,9 @@ _SERVO_MS = (0.544, 2.4)
 
 def _servo(part: PartView) -> PartModel | Unmodelled:
     """A hobby servo on its three-pin plug: it stands where the length of its pulse says."""
-    signal = _node(part, "PWM", "SIG", "S")
-    plus = _node(part, "+", "V+", "VCC", "5V", "+5V")
-    minus = _node(part, "-", "GND")
+    signal = node_of(part, "PWM", "SIG", "S")
+    plus = node_of(part, "+", "V+", "VCC", "5V", "+5V")
+    minus = node_of(part, "-", "GND")
     if signal is None or plus is None or minus is None:
         return Unmodelled("pins-unnamed")
     ramp, place = part.inner(), part.inner()
@@ -2451,7 +2473,7 @@ def _servo(part: PartView) -> PartModel | Unmodelled:
     def law(at: Volts) -> Sequence[float]:
         push = pull(at)
         # 60 degrees in a tenth of a second at 4.8 V; and 10 mA waiting, 200 more on its way.
-        amps = (0.01 + 0.2 * abs(push)) * _step(at[0] - at[1] - 2.5, 0.3)
+        amps = (0.01 + 0.2 * abs(push)) * step(at[0] - at[1] - 2.5, 0.3)
         return (amps, -amps, -push * farads * (60 / 180) / 0.1)
 
     shaft = Behaviour((plus, minus, place), law)
@@ -2463,7 +2485,7 @@ def _servo(part: PartView) -> PartModel | Unmodelled:
                        turned=180.0 * min(max(v[place], 0.0), 1.0))
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
-        yield from _supply_alarms(v[plus] - v[minus], True, 6.0)
+        yield from supply_alarms(v[plus] - v[minus], True, 6.0)
 
     number = next(p for p in part.pins if part.nodes[p] == signal)
     return PartModel(
@@ -2510,11 +2532,11 @@ def _half_bridges(part: PartView) -> PartModel | Unmodelled:
     """L293D: four outputs that push or pull through its transistors, which keep a volt and
     more for themselves, and a diode from each to both supplies. The L293 has no diodes, and
     it and the SN754410 carry 1 A where the L293D carries 0.6 (TI's datasheets)."""
-    logic, power = _node(part, "VCC1", "VSS"), _node(part, "VCC2", "VS")
-    gnd = _node(part, "GND")
+    logic, power = node_of(part, "VCC1", "VSS"), node_of(part, "VCC2", "VS")
+    gnd = node_of(part, "GND")
     channels = [
-        (_node(part, f"EN{'12' if k < 3 else '34'}", f"{'1,2' if k < 3 else '3,4'}EN"),
-         _node(part, f"{k}A", f"IN{k}"), _node(part, f"{k}Y", f"OUT{k}"))
+        (node_of(part, f"EN{'12' if k < 3 else '34'}", f"{'1,2' if k < 3 else '3,4'}EN"),
+         node_of(part, f"{k}A", f"IN{k}"), node_of(part, f"{k}Y", f"OUT{k}"))
         for k in (1, 2, 3, 4)
     ]
     if logic is None or power is None or gnd is None:
@@ -2525,8 +2547,8 @@ def _half_bridges(part: PartView) -> PartModel | Unmodelled:
 
     def law(at: Volts) -> Sequence[float]:
         enable, control, vcc1, vcc2, ground, out = at
-        on = _step(enable - ground - 1.5, 0.05) * _step(vcc1 - ground - 4.0, 0.2)
-        up = on * _step(control - ground - 1.5, 0.05)
+        on = step(enable - ground - 1.5, 0.05) * step(vcc1 - ground - 4.0, 0.2)
+        up = on * step(control - ground - 1.5, 0.05)
         # 1.4 V short of the supply and 1.2 V off ground at the limit, most of it there at
         # none, and no more than twice the limit.
         given = up * 2 * limit * math.tanh(_ramp(vcc2 - 0.8 - out, 0.03) / 1.2)
@@ -2552,8 +2574,8 @@ def _half_bridges(part: PartView) -> PartModel | Unmodelled:
         return Reading(v[power] - v[gnd], amps, state)
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
-        yield from _supply_alarms(v[logic] - v[gnd], True, 7.0)
-        yield from _supply_alarms(v[power] - v[gnd], True, 36.0)
+        yield from supply_alarms(v[logic] - v[gnd], True, 7.0)
+        yield from supply_alarms(v[power] - v[gnd], True, 36.0)
         if (amps := most(v)) > limit:
             yield "over-current", {"amps": amps, "limit": limit}
 
@@ -2575,9 +2597,9 @@ def _audio_amplifier(part: PartView) -> PartModel | Unmodelled:
     1.35 kilohms apart, the output gives 15 kilohms' worth of that current twice over, and it
     rests at half the supply. A capacitor across the 1.35 k (pins 1 and 8) makes 20 into 200."""
     gains = [part.nodes[p] for p in part.pins if part.names[p] == "GAIN"]
-    plus, minus = _node(part, "IN+", "+IN"), _node(part, "IN-", "-IN")
-    supply, gnd = _node(part, "VS", "VCC", "V+"), _node(part, "GND")
-    out = _node(part, "VOUT", "OUT")
+    plus, minus = node_of(part, "IN+", "+IN"), node_of(part, "IN-", "-IN")
+    supply, gnd = node_of(part, "VS", "VCC", "V+"), node_of(part, "GND")
+    out = node_of(part, "VOUT", "OUT")
     if len(gains) != 2 or None in (plus, minus, supply, gnd, out):
         return Unmodelled("pins-unnamed")
     assert plus is not None and minus is not None and out is not None
@@ -2592,7 +2614,7 @@ def _audio_amplifier(part: PartView) -> PartModel | Unmodelled:
     def output(at: Volts) -> Sequence[float]:
         n, x, ground, vs, o = at
         span = vs - ground
-        alive = _step(span - 3.0, 0.3)
+        alive = step(span - 3.0, 0.3)
         wanted = span / 2 + 30e3 * (x - n - 1.3) / 150.0
         # It stops a volt under the supply and a third of one off ground.
         bottom, top = 0.3, max(span - 1.0, 0.4)
@@ -2616,7 +2638,7 @@ def _audio_amplifier(part: PartView) -> PartModel | Unmodelled:
         return Reading(v[out] - v[gnd], -stage.currents(v)[4], "")
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
-        yield from _supply_alarms(v[supply] - v[gnd], True, most)
+        yield from supply_alarms(v[supply] - v[gnd], True, most)
 
     return PartModel("amplifier", elements, read, max_watts=0.7, alarms=alarms,
                      power=(supply, gnd))
@@ -2665,16 +2687,16 @@ class _SignalSwitches(_Powered):
 
 def _signal_switches(part: PartView) -> PartModel | Unmodelled:
     """4066, four switches with a pin to close each, and 4051, one of eight onto one."""
-    vdd, vss = _node(part, "VDD", "VCC"), _node(part, "VSS", "GND")
+    vdd, vss = node_of(part, "VDD", "VCC"), node_of(part, "VSS", "GND")
     one_of_eight = "4051" in part.text
     fast = "74" in part.text[:4]
     names = ["S0", "S1", "S2", "~E"] if one_of_eight else [f"CTL{x}" for x in "ABCD"]
-    controls = [_pin(part, name) for name in names]
+    controls = [pin_of(part, name) for name in names]
     pairs = (
         [("COM", f"A{k}") for k in range(8)] if one_of_eight
         else [(f"{x}1", f"{x}2") for x in "ABCD"]
     )
-    ends = [(_node(part, x), _node(part, y)) for x, y in pairs]
+    ends = [(node_of(part, x), node_of(part, y)) for x, y in pairs]
     found = [(x, y) for x, y in ends if x is not None and y is not None]
     if vdd is None or vss is None or None in controls or len(found) != len(pairs):
         return Unmodelled("pins-unnamed")
@@ -2696,7 +2718,7 @@ def _signal_switches(part: PartView) -> PartModel | Unmodelled:
     )
     most = 11.0 if fast else 18.0
     # The voltage a 4051's switches may pass goes down to its VEE, which is ground or below.
-    under = _node(part, "VEE") if one_of_eight else None
+    under = node_of(part, "VEE") if one_of_eight else None
 
     def read(v: Volts) -> Reading:
         on = any(switches.closed())
@@ -2705,7 +2727,7 @@ def _signal_switches(part: PartView) -> PartModel | Unmodelled:
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
         low = v[vss] if under is None else min(v[vss], v[under])
-        yield from _supply_alarms(v[vdd] - low, switches.state[0], most)
+        yield from supply_alarms(v[vdd] - low, switches.state[0], most)
 
     return PartModel("analog-switch", [switches], read, max_watts=0.5, alarms=alarms,
                      inputs=[(p, part.nodes[p]) for p in pins], power=(vdd, vss))
