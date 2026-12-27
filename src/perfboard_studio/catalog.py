@@ -612,6 +612,45 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "cells in."
                 ),
                 aliases=(*_POWER_WORDS, "batarya", "AAA", "pil yatağı")),
+    CatalogPart("battery-18650-holder", "18650 battery holder", "power", "wire-2",
+                "One lithium-ion cell, 3.7 V, on two leads",
+                _legs("+", "-"), value="18650 3.7V", ref_prefix="BT", symbol="battery",
+                source=(
+                    "IEC 61960 names the cell by its size: 18 mm across and 65.0 mm long; 3.6 or "
+                    "3.7 V nominal, 4.2 V full, by any maker's sheet of one"
+                ),
+                check=(
+                    "It gives 4.2 V when it is full and is empty at about 3 V. Use a cell with a "
+                    "protection circuit, or put one in its way: shorted, it gives enough to burn "
+                    "the wires. Charge it only with a charger for lithium cells."
+                ),
+                aliases=(*_POWER_WORDS, "batarya", "18650", "Li-ion", "lithium", "lityum")),
+    CatalogPart("battery-lipo", "LiPo battery, one cell", "power", "wire-2",
+                "A flat lithium-polymer cell, 3.7 V, on two leads",
+                _legs("+", "-"), value="LiPo 3.7V", ref_prefix="BT", symbol="battery",
+                source=(
+                    "Adafruit's Lithium Ion Polymer Battery pages (product 1578 and its sizes): "
+                    "3.7 V nominal, 4.2 V full, cut off at 3.0 V, a JST-PH plug on red and black leads"
+                ),
+                check=(
+                    "Check which lead is + with a meter: the plugs of different sellers are wired "
+                    "both ways round. Never bend, pierce or short it, and charge it only with a "
+                    "charger for lithium cells."
+                ),
+                aliases=(*_POWER_WORDS, "batarya", "LiPo", "Li-Po", "lithium", "lityum")),
+    CatalogPart("usb-c-panel", "USB-C power socket, on two wires", "power", "wire-2",
+                "5 V from a USB-C charger or a computer, on the case or on a small board of its own",
+                _legs("+", "-"), value="USB-C 5V", symbol="jack",
+                source=(
+                    "USB Type-C specification: a device that takes power has 5.1k from CC1 and "
+                    "another from CC2 to ground, and VBUS is 5 V until something asks for more"
+                ),
+                check=(
+                    "Buy one with two 5.1k resistors on it, one for each CC pin. Without them a "
+                    "USB-C charger gives nothing, though an old USB-A cable does."
+                ),
+                aliases=(*_POWER_WORDS, "USB", "USB-C", "USB C", "Type-C", "type c", "charger",
+                         "5V", "adaptör")),
     CatalogPart("dc-jack-panel", "DC barrel jack 5.5 x 2.1 mm, panel mount", "power", "wire-2",
                 "On the case, wired to the board from its centre pin and its sleeve",
                 _legs("+", "-"), value="DC IN", symbol="jack",
@@ -2639,6 +2678,22 @@ CATALOG: tuple[CatalogPart, ...] = (
                     + _CABLED_CHECK
                 ),
                 aliases=("Bluetooth", "HC06", "serial Bluetooth", "Bluetooth modülü")),
+    CatalogPart("gy-neo6mv2", "NEO-6M GPS module, GY-NEO6MV2 (on a header)", "connector", "hdr-1x4",
+                "GPS receiver on a serial port, 3.3 V logic, with its aerial beside it. Its cable "
+                "plugs into this 4-pin header: VCC RX TX GND from pin 1",
+                _legs("VCC", "RX", "TX", "GND"), value="GY-NEO6MV2", ref_prefix="J",
+                source=(
+                    "AITRIP GY-NEO6MV2 manual (power pins VCC, RX, TX, GND); u-blox NEO-6 data "
+                    "sheet GPS.G6-HW-09005 (3.6 V at most, which the board's own regulator makes); "
+                    "raw.org's NEO-6M page, on that regulator and on RX, which takes no 5 V"
+                ),
+                check=(
+                    "TX goes to the controller's RX and RX to its TX. RX is 3.3 V logic: from a 5 V "
+                    "board's TX, bring it down through a divider of 1k and 2k, or leave it unwired, "
+                    "as most programs only listen. It needs open sky and some minutes for its first "
+                    "position. " + _CABLED_CHECK
+                ),
+                aliases=("GPS", "NEO-6M", "NEO6MV2", "GNSS", "location", "konum")),
     # The common blue MAX485 board: the chip's two sides on two 4-pin headers at its two
     # ends, RO RE DE DI on one and VCC B A GND on the other, as the chip numbers them, with
     # A and B on a screw terminal as well. Here both are one header, in that order.
@@ -3297,7 +3352,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "Clones called 'ESP32 DevKit' come with 30 or 38 pins and more than one "
                     "row spacing: count your pins and measure across the rows. "
                     + _MODULE_TOP
-                )),
+                ),
+                aliases=("WiFi", "Bluetooth")),
     CatalogPart("esp32-devkit-v1", "ESP32 DevKit V1 (30-pin)", "module",
                 "mod-2x15-p10-r1-28x51.1x3.2-s8.5-o-0.3x1.81",
                 "ESP32-WROOM-32 dev board, 30 pins, rows 25.4 mm apart",
@@ -3317,13 +3373,14 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "inputs only, and nothing may hold D12 high as it starts (it sets the flash "
                     "voltage). " + _MODULE_TOP
                 ),
-                aliases=("ESP32 DOIT", "DOIT", "ESP-WROOM-32", "ESP32")),
+                aliases=("ESP32 DOIT", "DOIT", "ESP-WROOM-32", "ESP32", "WiFi", "Bluetooth")),
     CatalogPart("esp32-c3-devkitm-1", "ESP32-C3-DevKitM-1", "module",
                 "mod-2x15-p9-r1-25.4x44.31x3.5-s8.5-o0x-2.7",
                 "ESP32-C3 dev board, 30 pins, rows 22.86 mm apart",
                 _two_columns(_C3_DEVKITM_LEFT, _C3_DEVKITM_RIGHT), ref_prefix="U",
                 source="KiCad RF_Module:ESP32-C3-DevKitM-1 footprint and symbol",
-                check=_MODULE_TOP),
+                check=_MODULE_TOP,
+                aliases=("WiFi", "Bluetooth")),
     CatalogPart("esp32-s3-devkitc-1", "ESP32-S3-DevKitC-1", "module",
                 "mod-2x22-p9-r1-25.4x69.4x3.5-s8.5-o0x0.18",
                 "ESP32-S3 dev board, 44 pins, rows 22.86 mm apart",
@@ -3337,7 +3394,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "The pins are the same on revision 1.0 and 1.1; the RGB LED is on IO48 on 1.0 "
                     "and IO38 on 1.1. Clones with a USB-C socket or fewer pins are other boards. "
                     + _MODULE_TOP
-                )),
+                ),
+                aliases=("WiFi", "Bluetooth")),
     CatalogPart("esp32-cam", "ESP32-CAM (AI-Thinker)", "module",
                 "mod-2x8-p9-r1-27x40.5x4.5-s8.5-o0x6.86",
                 "ESP32 with a camera and a card slot, 16 pins, rows 22.86 mm apart",
@@ -3681,7 +3739,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "header rows and their nets; pin functions from Seeed's pin map"
                 ),
                 check="The USB-C socket stands about 1.8 mm past the end of the board. "
-                + _MODULE_TOP),
+                + _MODULE_TOP,
+                aliases=("WiFi", "Bluetooth")),
     CatalogPart("seeed-xiao-rp2040", "Seeed XIAO RP2040", "module",
                 "mod-2x7-p6-r1-17.78x21x3.2-s8.5",
                 "RP2040 board, 14 pins, rows 15.24 mm apart",
@@ -3710,13 +3769,14 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "SD0 to SD3, CMD and CLK are the module's flash: leave them free. LoLin's wider "
                     "\"V3\", rows 27.94 mm apart, is another board. " + _MODULE_TOP
                 ),
-                aliases=("NodeMCU", "ESP8266", "ESP-12E", "Amica", "CP2102")),
+                aliases=("NodeMCU", "ESP8266", "ESP-12E", "Amica", "CP2102", "WiFi")),
     CatalogPart("wemos-d1-mini", "WEMOS D1 mini", "module",
                 "mod-2x8-p9-r1-25.6x34.2x3.5-s8.5",
                 "ESP8266 board, 16 pins, rows 22.86 mm apart",
                 _two_columns(_D1_MINI_LEFT, _D1_MINI_RIGHT), ref_prefix="U",
                 source="KiCad RF_Module:WEMOS_D1_mini_light footprint and WEMOS_D1_mini symbol",
-                check=_MODULE_TOP),
+                check=_MODULE_TOP,
+                aliases=("WiFi", "ESP8266")),
     # Two radios nobody publishes a drawing of the parts on, so they are drawn as the plain
     # block (tests/test_module_art.py names them): the pins and the board are measured, what
     # stands on the board is not claimed.

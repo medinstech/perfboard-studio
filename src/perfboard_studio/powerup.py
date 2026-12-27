@@ -16,8 +16,8 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 
-from .catalog import catalog_part_of
-from .commands import PowerPartPayload, SupplyWiring, next_net_name
+from .catalog import catalog_part_of, free_reference
+from .commands import AddPartPayload, PowerPartPayload, SupplyWiring, next_net_name
 from .connectivity import FootprintLookup
 from .erc import KIND_BY_ARCHETYPE
 from .leadwiring import GIVERS, USB_5V
@@ -165,6 +165,8 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
     if not leads or _brings_power(part, lookup, leads):
         return ()
     id_ = _catalog_id(part)
+    if id_ in _LAMPS:
+        return _lamp_choices(doc, lookup, part, leads, parts)
     if id_ in NOT_POWERED:
         return ()
     least, most = SUPPLY_V.get(id_, USUAL_V)
@@ -209,6 +211,53 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
     low = _only_3v3(parts)
     return tuple(sorted(choices, key=lambda c: (
         c.volts is None, (c.volts or 0.0) > 5.5, low and (c.volts or 0.0) > 3.6, -(c.volts or 0.0))))
+
+
+#: LEDs one of a circuit's supplies may light by itself, which is what one is for where no
+#: controller switches it.
+_LAMPS = frozenset({"led-5mm", "led-3mm"})
+#: What an LED is given, and what is left of the supply across it.
+_LAMP_A, _LAMP_V = 0.01, 2.0
+_E12 = (10, 12, 15, 18, 22, 27, 33, 39, 47, 56, 68, 82)
+
+
+def _lamp_choices(
+    doc: PerfDocument, lookup: FootprintLookup, part: _Part, leads: list[_Lead], parts: Mapping[str, _Part],
+) -> tuple[PowerChoice, ...]:
+    """An LED with nothing on its leads, lit by a supply through a resistor of its own. Not beside
+    a controller: there ``leadwiring`` gives it a pin."""
+    if any(_catalog_id(one) in GIVERS for one in parts.values()) or any(lead.net for lead in leads):
+        return ()
+    anode, cathode = (next((lead for lead in leads if lead.name == name), None) for name in "AK")
+    if anode is None or cathode is None:
+        return ()
+    ref = part.ref
+    taken = {net.name.strip().upper() for net in doc.nets}
+    name = f"{ref}_LED"
+    choices = []
+    for source in _sources(doc, lookup, ref):
+        # Below 3 V many of them stay dark, and above 24 V the resistor gets hot.
+        if source.volts is None or not 3.0 <= source.volts <= 24.0 or name.upper() in taken:
+            continue
+        ground = _ground(doc, lookup, [cathode], parts.get(source.ref))
+        if ground is None:
+            continue
+        line = AddPartPayload(ref=free_reference(doc, "R", unwired=True), footprint_id="r-axial-4",
+                              value=_lamp_ohms(source.volts))
+        end = NetNode(line.ref, "1")
+        choices.append(PowerChoice(source.name, source.volts, source.ref, PowerPartPayload(ref=ref, wirings=(
+            SupplyWiring(name=source.name, net_class="power", net_id=source.net.id if source.net is not None else None,
+                         nodes=(end,) if source.node is None else (source.node, end)),
+            SupplyWiring(name=name, net_class="signal", nodes=(NetNode(line.ref, "2"), anode.node)),
+            ground), parts=(line,))))
+    return tuple(sorted(choices, key=lambda choice: choice.volts or 0.0))
+
+
+def _lamp_ohms(volts: float) -> str:
+    """The next resistor sold above the one that gives an LED its 10 mA."""
+    ohms = (volts - _LAMP_V) / _LAMP_A
+    sold = next(step * scale for scale in (1, 10, 100) for step in _E12 if step * scale >= ohms - 1e-6)
+    return f"{sold / 1000:g}k" if sold >= 1000 else str(sold)
 
 
 def _only_3v3(parts: Mapping[str, _Part]) -> bool:

@@ -190,6 +190,7 @@ SOLD_AS = {
     "hc-05": "HC-05",
     "hc-06": "HC-06",
     "hc-12": "HC-12",
+    "gy-neo6mv2": "GY-NEO6MV2",
     "adafruit-mpr121": "MPR121",
     "max485-module": "MAX485",
     "gy-bmp280": "GY-BMP280",

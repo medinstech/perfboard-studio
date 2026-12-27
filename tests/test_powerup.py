@@ -26,6 +26,7 @@ from perfboard_studio.powerup import (
     power_choices,
 )
 from perfboard_studio.simulation import Simulation
+from perfboard_studio.system import circuit_parts
 
 LOOKUP = footprint_lookup()
 
@@ -260,3 +261,27 @@ def test_a_boost_module_stands_between_a_battery_and_what_it_feeds() -> None:
     assert "VOUT+" not in {c.name for c in choices(bus, "U3")}
     power(bus, "U2", "VOUT+")
     assert nets(bus)["VOUT+"] == {"U1.3", "U2.1"} and "U2.4" in nets(bus)["GND"]
+
+
+@pytest.mark.parametrize(("supply", "volts", "ohms"), [
+    ("battery-9v-clip", 9.0, "820"), ("usb-c-panel", 5.0, "330"), ("battery-18650-holder", 3.7, "180"),
+    ("battery-lipo", 3.7, "180")])
+def test_an_led_with_no_controller_is_lit_by_the_supply_through_its_resistor(
+    supply: str, volts: float, ohms: str,
+) -> None:
+    bus = bench(("BT1", supply), ("D1", "led-5mm"))
+    (choice,) = choices(bus, "D1")
+    assert choice.volts == volts and [(one.ref, one.value) for one in choice.payload.parts] == [("R1", ohms)]
+    assert bus.dispatch("part.power", choice.payload).ok
+    assert run_erc(bus.document, LOOKUP) == ()
+    run = Simulation(bus.document, LOOKUP, wiring="circuit", window=1.0)
+    assert run.advance(0.1)
+    (lamp,) = run.lamps()
+    assert lamp.ref == "D1" and lamp.level > 0.2 and not run.findings
+    assert choices(bus, "D1") == ()
+    bus.undo()
+    assert not any(part.ref == "R1" for part in circuit_parts(bus.document))
+
+
+def test_an_led_beside_a_controller_is_given_a_pin_and_no_supply() -> None:
+    assert choices(bench(("BT1", "battery-9v-clip"), ("U1", "arduino-nano"), ("D1", "led-5mm")), "D1") == ()

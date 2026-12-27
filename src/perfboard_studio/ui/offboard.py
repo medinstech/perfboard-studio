@@ -248,6 +248,45 @@ def _draw_aa_holder(p: QPainter, cells: int) -> None:
         _box(p, QRectF(x - 2.0, h / 2 - 3.6, 4.0, 1.6), 0.4, QColor("#c7cbd2"))
 
 
+def _draw_18650_holder(p: QPainter) -> None:
+    w, h = 21.0, 77.0
+    _box(p, QRectF(-w / 2, -h / 2, w, h), 1.6, QColor("#18181a"), QColor("#2e2e32"))
+    cell = QRectF(-9.0, -32.5, 18.0, 65.0)
+    _box(p, cell, 1.4, _across(-9.0, 9.0, [(0, "#0f4a5e"), (0.4, "#35a3c4"), (1, "#0b3646")]))
+    _box(p, QRectF(-9.0, -32.5, 18.0, 2.6), 1.0, _across(-9.0, 9.0, _STEEL))
+    _box(p, QRectF(-3.2, -34.2, 6.4, 1.8), 0.5, _across(-3.2, 3.2, _STEEL))
+    draw_text(p, QPointF(0.0, -20.0), "+", 6.0, _INK, bold=True, centre=True)
+    draw_text(p, QPointF(0.0, 0.0), "18650", 4.4, _INK, bold=True, centre=True)
+    draw_text(p, QPointF(0.0, 6.0), "3.7 V", 3.0, _INK, centre=True)
+    for y in (-h / 2 + 0.7, h / 2 - 2.3):
+        _box(p, QRectF(-3.5, y, 7.0, 1.6), 0.4, QColor("#c7cbd2"))
+
+
+def _draw_lipo(p: QPainter) -> None:
+    # A silver pouch, folded over at the end its leads leave from, under yellow tape.
+    w, h = 34.0, 50.0
+    _box(p, QRectF(-w / 2, -h / 2, w, h), 1.6,
+         _across(-w / 2, w / 2, [(0, "#9aa0a8"), (0.3, "#dfe2e6"), (0.7, "#c3c7cd"), (1, "#8b9199")]), QColor("#7a8088"))
+    _box(p, QRectF(-w / 2, h / 2 - 7.0, w, 7.0), 0.8, QColor("#d9a21c"), QColor("#a87a10"))
+    draw_text(p, QPointF(0.0, -6.0), "LiPo", 6.0, _DARK_INK, bold=True, centre=True)
+    draw_text(p, QPointF(0.0, 2.5), "3.7 V", 4.0, _DARK_INK, centre=True)
+
+
+def _draw_usb_c(p: QPainter) -> None:
+    # The socket from the front, in the two-screw plate it is sold on: 9 x 3.2 mm, both ends round.
+    _box(p, QRectF(-13.0, -5.5, 26.0, 11.0), 5.0, QColor("#232428"), QColor("#43464d"))
+    for x in (-9.2, 9.2):
+        _disc(p, QPointF(x, 0.0), 1.7, _across(x - 1.7, x + 1.7, _STEEL), QColor("#6b6f78"), 0.2)
+        _disc(p, QPointF(x, 0.0), 0.8, QColor("#3a3d44"))
+    _box(p, QRectF(-5.0, -2.1, 10.0, 4.2), 2.1, _across(-5.0, 5.0, _STEEL), QColor("#6b6f78"), 0.2)
+    _box(p, QRectF(-4.3, -1.4, 8.6, 2.8), 1.4, QColor("#0c0c0e"))
+    _box(p, QRectF(-3.3, -0.35, 6.6, 0.7), 0.2, QColor("#3b3e45"))
+    for i in range(12):
+        _box(p, QRectF(-3.0 + i * 0.5, -0.3, 0.26, 0.6), 0.05, _GOLD)
+    for x in (-3.0, 3.0):
+        _box(p, QRectF(x - 1.0, 5.4, 2.0, 2.6), 0.3, QColor("#c9cdd3"), QColor("#7d828b"), 0.2)
+
+
 def _draw_dc_jack(p: QPainter) -> None:
     # A panel jack from the front: the nut on its thread, and the 5.5 mm socket.
     p.setPen(QPen(QColor("#6b6f78"), 0.25))
@@ -836,6 +875,17 @@ def _bluetooth(name: str) -> Callable[[QPainter], None]:
     return draw
 
 
+def _gps(p: QPainter) -> None:
+    # The receiver under its shield; its aerial is a square of ceramic on a lead of its own.
+    _metal(p, QRectF(-8.0, -12.0, 12.2, 16.0))
+    draw_text(p, QPointF(-1.9, -6.6), "NEO-6M", 2.2, _DARK_INK, bold=True, centre=True)
+    draw_text(p, QPointF(-1.9, -2.8), "GPS", 2.6, _DARK_INK, bold=True, centre=True)
+    _disc(p, QPointF(8.4, -11.0), 1.3, _GOLD)
+    _disc(p, QPointF(8.4, -11.0), 0.5, QColor("#f4f4f4"))
+    _coin(p, QPointF(8.4, -2.6), 2.4)
+    _chip(p, QPointF(8.4, 4.6), 3.6, 4.4, "", legs=4)
+
+
 def _hc12(p: QPainter) -> None:
     _metal(p, QRectF(-6.0, -9.5, 12.0, 11.5))
     draw_text(p, QPointF(0.0, -5.2), "HC-12", 2.4, _DARK_INK, bold=True, centre=True)
@@ -970,6 +1020,7 @@ _DRAWN: Mapping[str, _Drawn] = {
     "uln2003-board": _Drawn((32.0, 35.0), "#1f6b3a", _uln2003, "the common ULN2003 board: 35 x 32 mm"),
     "rc522-module": _Drawn((40.0, 60.0), "#1c3f8f", _rc522, "the common RC522 module: 60 x 40 mm"),
     "hc-05": _Drawn((15.6, 37.5), "#1c3f8f", _bluetooth("HC-05"), "the ZS-040 board: 37 x 15 mm"),
+    "gy-neo6mv2": _Drawn((25.0, 35.0), "#1b4fa3", _gps, "the common GY-NEO6MV2 board, about 25 x 35 mm"),
     "hc-06": _Drawn((15.6, 37.5), "#1c3f8f", _bluetooth("HC-06"), "the ZS-040 board: 37 x 15 mm"),
     "hc-12": _Drawn((14.4, 27.8), "#1c3f8f", _hc12, "HC-12 manual: 27.8 x 14.4 mm"),
     "ds3231-rtc": _Drawn((22.0, 38.0), "#1c3f8f", _ds3231, "the ZS-042 board: 38 x 22 mm"),
@@ -1048,6 +1099,15 @@ BY_CATALOG_ID: Mapping[str, Art] = {
                            source="IEC 6LR61 (PP3): 48.5 x 26.5 x 17.5 mm"),
     # Two to four cells: three where nobody says, which is what the simulation takes it for.
     "battery-aa-holder": HOLDERS[3],
+    "battery-18650-holder": Art("battery-18650", (21.0, 77.0), _draw_18650_holder,
+                                lambda n: _cycle([QPointF(-4.0, 37.5), QPointF(4.0, 37.5)], n),
+                                source="IEC 61960 18650: 18 x 65 mm, in the common one-cell holder"),
+    "battery-lipo": Art("battery-lipo", (34.0, 50.0), _draw_lipo,
+                        lambda n: _cycle([QPointF(-2.0, 24.0), QPointF(2.0, 24.0)], n),
+                        source="a 1000 mAh cell, about 34 x 50 mm; they are sold in every size"),
+    "usb-c-panel": Art("usb-c", (26.0, 16.0), _draw_usb_c,
+                       lambda n: _cycle([QPointF(-3.0, 7.8), QPointF(3.0, 7.8)], n), lettered=False,
+                       source="USB Type-C receptacle, 8.94 x 3.2 mm, on the common two-screw plate"),
     "dc-jack-panel": Art("dc-jack", (13.0, 20.0), _draw_dc_jack,
                          lambda n: _cycle([QPointF(-3.0, 9.8), QPointF(3.0, 9.8)], n), lettered=False,
                          source="5.5 x 2.1 mm panel jack on an M8 thread"),

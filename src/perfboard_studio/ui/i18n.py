@@ -3440,6 +3440,18 @@ TURKISH: Mapping[str, str] = {
         "Kırmızı kablo +'dır. Sizinkinin iki kablosu da aynı renkteyse, lehimlemeden önce "
         "pil takılıyken +'yı multimetreyle bulun."
     ),
+    "18650 battery holder": "18650 pil yuvası",
+    "One lithium-ion cell, 3.7 V, on two leads": "Bir lityum iyon pil, 3,7 V, iki telli",
+    "It gives 4.2 V when it is full and is empty at about 3 V. Use a cell with a protection circuit, or put one in its way: shorted, it gives enough to burn the wires. Charge it only with a charger for lithium cells.": "Doluyken 4,2 V verir, 3 V dolayında boşalmış sayılır. Koruma devreli bir pil kullanın ya da araya bir koruma devresi koyun: kısa devre olursa telleri yakacak kadar akım verir. Yalnızca lityum pil şarj aletiyle doldurun.",
+    "LiPo battery, one cell": "LiPo pil, tek hücre",
+    "A flat lithium-polymer cell, 3.7 V, on two leads": "Yassı bir lityum polimer hücre, 3,7 V, iki telli",
+    "Check which lead is + with a meter: the plugs of different sellers are wired both ways round. Never bend, pierce or short it, and charge it only with a charger for lithium cells.": "Hangi telin + olduğunu ölçü aletiyle kontrol edin: satıcıların fişleri iki türlü de bağlanmış olabiliyor. Bükmeyin, delmeyin, kısa devre etmeyin ve yalnızca lityum pil şarj aletiyle doldurun.",
+    "USB-C power socket, on two wires": "USB-C güç soketi, iki telli",
+    "5 V from a USB-C charger or a computer, on the case or on a small board of its own": "USB-C şarj aletinden ya da bilgisayardan 5 V, kutunun üstünde ya da kendi küçük kartında",
+    "Buy one with two 5.1k resistors on it, one for each CC pin. Without them a USB-C charger gives nothing, though an old USB-A cable does.": "Üstünde iki tane 5,1k direnç olanını alın, her CC pini için bir tane. Bunlar yoksa USB-C şarj aleti hiç vermez, eski bir USB-A kablosu ise verir.",
+    "NEO-6M GPS module, GY-NEO6MV2 (on a header)": "NEO-6M GPS modülü, GY-NEO6MV2 (header üzerinde)",
+    "GPS receiver on a serial port, 3.3 V logic, with its aerial beside it. Its cable plugs into this 4-pin header: VCC RX TX GND from pin 1": "Seri porttan konuşan GPS alıcısı, 3,3 V mantık, anteni yanında. Kablosu bu 4 pinli header'a takılır: 1. pinden başlayarak VCC RX TX GND",
+    "TX goes to the controller's RX and RX to its TX. RX is 3.3 V logic: from a 5 V board's TX, bring it down through a divider of 1k and 2k, or leave it unwired, as most programs only listen. It needs open sky and some minutes for its first position. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.": "TX denetleyicinin RX'ine, RX de TX'ine gider. RX 3,3 V mantıktır: 5 V'luk bir kartın TX'inden 1k ve 2k'lık bir bölücüyle düşürün ya da boş bırakın, çünkü programların çoğu yalnızca dinler. İlk konumu bulması için açık gökyüzü ve birkaç dakika gerekir. Her kabloyu yerine göre değil, modülün pinlerinin yanında yazan ada göre bağlayın: satıcıların kartları hep aynı sırayla bağlanmış değildir.",
     "AA battery holder": "AA pil yuvası",
     "Two to four AA or AAA cells in series, on two leads": (
         "Seri bağlı iki ile dört AA ya da AAA pil, iki kablolu"

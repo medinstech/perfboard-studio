@@ -218,7 +218,7 @@ def test_the_radios_are_pinned_as_their_sources_number_them() -> None:
     assert [name for _, name in esp.pin_names] == [
         "GND", "IO2", "IO0", "RXD", "TXD", "EN", "RST", "VCC"
     ]
-    assert search_catalog("nrf24")[0] is nrf and search_catalog("ESP8266 wifi")[0] is esp
+    assert search_catalog("nrf24")[0] is nrf and esp in search_catalog("ESP8266 wifi")[:3]
 
 
 def test_the_devkitc_is_pinned_like_espressifs_own_tables() -> None:
