@@ -147,6 +147,17 @@ def test_a_display_whose_contrast_is_wrong_is_told() -> None:
     assert "lcd-faint" in codes(run)
 
 
+def test_a_display_made_readable_by_its_trimmer_is_no_longer_called_faint() -> None:
+    simulation = switched_on(written_to("10k"), "letters", 0.6)
+    assert "lcd-faint" in codes(simulation)
+    simulation.models["R1"].elements[0].set_ohms(1000.0)
+    simulation.advance(0.8)
+    assert "lcd-faint" not in codes(simulation)
+    simulation.models["R1"].elements[0].set_ohms(10_000.0)
+    simulation.advance(1.2)
+    assert [f.code for f in simulation.findings] == ["lcd-faint"]
+
+
 def on_the_bus(data: str = "A4", clock: str = "A5", lcd: str = "", **more: str) -> PerfDocument:
     """An OLED and a character display with a backpack on a Nano's two I2C wires."""
     oled = {name: number for number, name in BY_ID["ssd1306-i2c-gnd-vcc"].pin_names}

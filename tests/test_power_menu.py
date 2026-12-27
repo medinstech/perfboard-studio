@@ -283,3 +283,24 @@ def test_the_board_offers_the_same_for_one_part_and_not_for_two() -> None:
         assert window.board_menu(away).actions()[0].text() != "Power It from"
     finally:
         _close(window)
+
+
+def test_a_part_that_waits_for_a_controller_is_offered_one_that_takes_it() -> None:
+    window = _blank_window()
+    try:
+        add(window, "U2", "dht22")
+        add(window, "U3", "ne555")
+        [offer] = [a for a in symbol_menu(window, "U2").actions() if a.text() == "Add a Controller"]
+        assert [a.text() for a in offer.menu().actions()] == [
+            "Arduino Nano", "ESP32-DevKitC V4", "Raspberry Pi Pico"]
+        assert "Add a Controller" not in [a.text() for a in symbol_menu(window, "U3").actions()]
+        before = window.bus.document
+        offer.menu().actions()[0].trigger()
+        parts = {part.value: part.ref for part in window.bus.document.parts}
+        nano = parts["Arduino Nano"]
+        assert _on(window, "+5V") >= {nano, "U2"} and _on(window, "GND") == {nano, "U2"}
+        assert "Add a Controller" not in [a.text() for a in symbol_menu(window, "U2").actions()]
+        window.bus.undo()
+        assert window.bus.document == before
+    finally:
+        _close(window)

@@ -472,6 +472,8 @@ _MINUS = frozenset({"-", "NEG", "MINUS", "IN-", "VIN-", "V-", "SLEEVE"})
 _SUPPLY_OHMS = 0.1
 #: A supply giving more than this is feeding a short, a battery apart (``cell_ohms``).
 _SHORT_AMPS = 3.0
+#: What was wrong only until somebody turned a knob, and is taken back then.
+_PASSING = ("lcd-faint",)
 #: How long a motor may take to get going, in seconds, before what it takes is too much.
 _STARTS_IN = 0.3
 #: What a computer's port has to give, USB 2.0, and what the fuse on an Arduino lets by.
@@ -1678,7 +1680,9 @@ class Simulation:
             if model.max_watts is not None and average > model.max_watts * 1.05:
                 self._raise("over-power", ref, {"watts": average, "limit": model.max_watts})
             if model.alarms is not None:
+                still = ""
                 for code, numbers in model.alarms(v, average):
+                    still = code
                     if code == "led-backwards" and not self._can_only_be_dark(model):
                         continue
                     if code == "regulator-dropout" and not self._is_fed(model, v):
@@ -1690,6 +1694,10 @@ class Simulation:
                     if self._lasts(code, ref, h, at_least):
                         self._raise(code, ref, numbers)
                     break
+                for code in _PASSING:
+                    if code != still and (code, ref, "") in self._raised:
+                        self._raised.remove((code, ref, ""))
+                        self.findings = [f for f in self.findings if (f.code, f.ref) != (code, ref)]
         for ref, burning in self._lamp_amps.items():
             for k, (_which, _colour, junction) in enumerate(self.models[ref].lamps):
                 burning[k] += (max(junction.currents(v)[0], 0.0) - burning[k]) * share

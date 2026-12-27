@@ -8350,6 +8350,10 @@ TURKISH: Mapping[str, str] = {
         "{count} bayt",
     "File size":
         "Boyut",
+    "Add a Controller":
+        "Denetleyici Ekle",
+    "Adds it and wires its supply, its ground and every part that waits for a controller to its pins, in one step.":
+        "Denetleyiciyi ekler; beslemesini, toprağını ve denetleyici bekleyen her parçayı onun pinlerine tek adımda bağlar.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

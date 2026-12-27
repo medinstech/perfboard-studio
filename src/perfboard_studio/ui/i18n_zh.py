@@ -4047,6 +4047,10 @@ CHINESE: Mapping[str, str] = {
         "{count} 字节",
     "File size":
         "大小",
+    "Add a Controller":
+        "添加控制器",
+    "Adds it and wires its supply, its ground and every part that waits for a controller to its pins, in one step.":
+        "添加控制器，并一步完成其电源、接地以及所有等待控制器的元件与其引脚的连接。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

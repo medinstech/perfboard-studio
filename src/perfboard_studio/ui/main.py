@@ -206,6 +206,7 @@ from perfboard_studio.commands import (
     DrawSheetWirePayload,
     ExtendLooseWirePayload,
     ImportNetlistPayload,
+    InsertSnippetPayload,
     LinkSheetPortPayload,
     LockComponentsPayload,
     MergeNetsPayload,
@@ -307,6 +308,7 @@ from perfboard_studio.guide import (
 )
 from perfboard_studio.guide import describe as describe_guide
 from perfboard_studio.guide_export import bom_to_csv, cut_list_to_csv, guide_to_html, guide_to_json
+from perfboard_studio.lightrow import place_design_in_rows
 from perfboard_studio.lvs import LvsResult, run_lvs, stale_conductor_ids
 from perfboard_studio.model import (
     UNTITLED_NAME,
@@ -371,7 +373,6 @@ from perfboard_studio.placer import (
     arrange,
     design_entries,
     merge_alternatives,
-    place_design,
     placement_inputs,
     plan_placements,
     recommended_board,
@@ -387,7 +388,7 @@ from perfboard_studio.placer import (
 from perfboard_studio.powerup import BusChoice, PowerChoice, bus_choices, power_choices
 from perfboard_studio.project import DOCUMENT_SUFFIX, document_in, project_name
 from perfboard_studio.ratsnest import NetRatsnest, ratsnest, summarize
-from perfboard_studio.readycircuit import joined
+from perfboard_studio.readycircuit import joined, with_controller
 from perfboard_studio.recovery import RecoveryRecord, is_worth_offering
 from perfboard_studio.router import (
     CrossingPolicy,
@@ -410,7 +411,7 @@ from perfboard_studio.schematic import (
     wires_as_drawn,
 )
 from perfboard_studio.schematic_export import PAPER, SheetPageSize, TitleBlock, drawing_to_svg
-from perfboard_studio.signalpin import SignalChoice, signal_choices
+from perfboard_studio.signalpin import SignalChoice, signal_choices, waiting
 from perfboard_studio.simparts import volts_in
 from perfboard_studio.snippets import (
     CircuitSnippet,
@@ -10397,7 +10398,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if placed is None:
             placed = self._run_planner(
                 t("Arranging the circuit on the board…"),
-                lambda should_stop: place_design(
+                lambda should_stop: place_design_in_rows(
                     document,
                     self.lookup,
                     PlacementOptions(seed=self._place_seed),
@@ -12152,8 +12153,43 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             )
             action.setToolTip(wires if len(pairs) < 4 else f"{wires} {each}")
             action.triggered.connect(lambda _checked=False, signal=signal: self.power_part(signal))
-        if choices or buses or signals:
+        controllers = self._offer_controllers(menu, ref)
+        if choices or buses or signals or controllers:
             menu.addSeparator()
+
+    def _offer_controllers(self, menu: QMenu, ref: str) -> bool:
+        """In a design with no controller, the ones that ``ref`` and everything else that waits
+        for one could be wired to. Whether there was any."""
+        document = self.bus.system_document
+        if ref not in waiting(document, self.lookup):
+            return False
+        found = [(id_, payload) for id_ in ("arduino-nano", "esp32-devkitc", "raspberry-pi-pico")
+                 if (payload := with_controller(document, self.lookup, id_)) is not None]
+        if not found:
+            return False
+        submenu = QMenu(t("Add a Controller"), menu)
+        submenu.setToolTipsVisible(True)
+        menu.addMenu(submenu)
+        for id_, payload in found:
+            part = catalog_part(id_)
+            assert part is not None
+            action = submenu.addAction(part.placed_value)
+            action.setToolTip(t(
+                "Adds it and wires its supply, its ground and every part that waits for a "
+                "controller to its pins, in one step."
+            ))
+            action.triggered.connect(
+                lambda _checked=False, payload=payload: self._add_controller(payload))
+        return True
+
+    def _add_controller(self, payload: InsertSnippetPayload) -> None:
+        result = self.bus.dispatch("snippet.insert", payload)
+        if not result.ok:
+            self.statusBar().showMessage(refused(result), 8000)
+            return
+        self._refresh_schematic_panel()
+        self.schematic_view.set_selection([part.ref for part in payload.parts][:1])
+        self.statusBar().showMessage(did(result.description), 6000)
 
     def _offer_power(self, menu: QMenu, ref: str, choices: Sequence[PowerChoice]) -> None:
         """What ``ref`` can be powered from, or where it is a controller, the supply that waits
