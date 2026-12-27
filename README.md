@@ -431,7 +431,7 @@ sequence the screenshots above come out of — see
 
 ### Or open one that is already built
 
-[Nine examples](https://github.com/medinstech/perfboard-studio/blob/main/examples/README.md) ship as both the netlist and the finished board:
+[Eleven examples](https://github.com/medinstech/perfboard-studio/blob/main/examples/README.md) ship as both the netlist and the finished board:
 
 ```sh
 perfboard-studio examples/lm317-supply.perf
@@ -439,6 +439,8 @@ perfboard-studio examples/lm317-supply.perf
 
 | | what it is there to show |
 |---|---|
+| `two-led-flasher` | a first project — two LEDs taking turns, two transistors and no chip |
+| `night-light` | a first project — an LED that comes on in the dark, with a light sensor and one transistor |
 | `ne555-astable` | the starting point — a 555 flashing an LED |
 | `lm317-supply` | a TO-220 regulator, so the heat rule has something to measure |
 | `lpb1-booster` | built on **FR-2**, the phenolic board whose pads lift |
@@ -449,7 +451,7 @@ perfboard-studio examples/lm317-supply.perf
 | `led-heart-555` | microcontroller-free and battery-powered: a 555 and CD4017 chasing ten red LEDs in a heart, with a speed pot and slide power switch |
 | `relay-and-supply` | several boards: the relay driver and its supply on two boards, joined by a cable, checked as one system |
 
-All nine route to completion, match their schematics under LVS and carry no DRC error —
+All eleven route to completion, match their schematics under LVS and carry no DRC error —
 `tests/test_examples.py` asserts it on every commit.
 
 ### From an agent
