@@ -235,6 +235,42 @@ def test_an_h_bridge_turns_its_motor_either_way_or_holds_it(
     assert not codes(simulation) - {"over-power", "battery-open"}
 
 
+def two_supplies(*up: str, motor: str = "6V") -> Simulation:
+    levels = {"P5V": "J2.1 VCC", "GND": "J1.2 J2.2 GND"}
+    for pin in ("STBY", "AIN1", "AIN2", "PWMA"):
+        if pin in up:
+            levels["P5V"] += f" {pin}"
+        elif pin != "STBY":
+            levels["GND"] += f" {pin}"
+    return run(circuit(
+        [stock("J1", "power-header-2", motor), stock("J2", "power-header-2", "5V"),
+         stock("U1", "sparkfun-tb6612fng"), part("R1", "10", R)],
+        **joined("U1", "sparkfun-tb6612fng", V="J1.1 VM", O1="A01 R1.1", O2="A02 R1.2", **levels),
+    ), 0.05, window=0.05)
+
+
+@pytest.mark.parametrize(("up", "across", "state"), [
+    (("STBY", "AIN1", "PWMA"), 5.7, "forwards"), (("STBY", "AIN2", "PWMA"), -5.7, "backwards"),
+    (("STBY", "AIN1", "AIN2", "PWMA"), 0.0, "braking"), (("STBY", "AIN1"), 0.0, "braking"),
+    (("STBY", "PWMA"), 0.0, "off"),
+    # Nobody holds STBY up, and the chip's own resistor holds it down.
+    (("AIN1", "PWMA"), 0.0, "off"),
+])
+def test_a_tb6612_follows_its_datasheets_table(
+    up: tuple[str, ...], across: float, state: str
+) -> None:
+    simulation = two_supplies(*up)
+    assert volts(simulation, "O1") - volts(simulation, "O2") == pytest.approx(across, abs=0.15)
+    reading = simulation.reading("U1")
+    assert reading is not None and reading.state == state
+    asleep = {"motor-asleep"} if "STBY" not in up else set()
+    assert codes(simulation) - {"over-power", "battery-open"} == asleep
+
+
+def test_a_tb6612_wants_enough_for_its_motor() -> None:
+    assert "motor-supply-low" in codes(two_supplies("STBY", "AIN1", "PWMA", motor="3V"))
+
+
 def test_a_driver_whose_motor_has_no_pins_says_which_way() -> None:
     simulation = run(circuit(
         [stock("J1", "power-header-2", "12V"), stock("J2", "power-header-2", "5V"),

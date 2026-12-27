@@ -8145,6 +8145,10 @@ TURKISH: Mapping[str, str] = {
         "{chip} Parçasına Bağla ({pins})",
     "Everything it needs in one step: its pin, its ground or supply, and a resistor or a transistor where it takes one. A program has to name the same pin.":
         "Gereken her şeyi tek adımda bağlar: pinini, toprağını ya da beslemesini ve gerekiyorsa direncini ya da transistörünü. Programda da aynı pin yazılmalıdır.",
+    "touch one of its twelve pads under Controls; how far its numbers fall under a finger is usual, not measured":
+        "Kumandalar bölümünde on iki yüzeyinden birine dokunun; parmak altında değerlerinin ne kadar düştüğü ölçüm değil, alışılmış değerdir",
+    "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high":
+        "{ref} uykudayken motorunu döndürmesi isteniyor: STBY bacağı yüksek tutulmalı",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

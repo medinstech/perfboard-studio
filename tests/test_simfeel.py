@@ -17,6 +17,7 @@ from perfboard_studio.simfeel import (
     As5600,
     Hmc5883,
     Lsm6ds3,
+    Mpr121,
     Qmc5883p,
     Tcs34725,
     Vl53l0x,
@@ -99,8 +100,53 @@ def test_an_apds9960_sees_the_colour_and_what_is_near() -> None:
     assert ask(device, 2, 0xAE) == bytes(2)
 
 
+def test_an_mpr121_counts_down_under_a_finger_once_it_runs() -> None:
+    device = Mpr121(0x5A)
+    assert ask(device, 1, 0x5D) == b"\x24"
+    device.fingers = {0, 9}
+    assert ask(device, 6, 0x00) == bytes(6)
+    tell(device, 0x41, 12)
+    tell(device, 0x41 + 18, 120)
+    tell(device, 0x5E, 0x8C)
+    # Its tenth pad is set to want more than a finger does.
+    assert ask(device, 2, 0x00) == b"\x01\x00"
+    assert words(ask(device, 4, 0x04)) == [150, 250] and ask(device, 1, 0x1E) == bytes([62])
+    # Nothing else is written while it runs, and only as many pads as it is told are looked at.
+    tell(device, 0x41 + 18, 12)
+    assert ask(device, 1, 0x41 + 18) == bytes([120])
+    tell(device, 0x5E, 0)
+    tell(device, 0x41 + 18, 12)
+    tell(device, 0x5E, 0x09)
+    assert ask(device, 2, 0x00) == b"\x01\x00"
+    tell(device, 0x5E, 0x0C)
+    assert ask(device, 2, 0x00) == b"\x01\x02"
+    tell(device, 0x80, 0x63)
+    assert ask(device, 1, 0x5E) == b"\x00"
+
+
+def test_an_mpr121_holds_its_irq_down_until_it_is_asked() -> None:
+    p = pins_of("adafruit-mpr121")
+    simulation = Simulation(circuit(
+        [stock("A1", "arduino-nano"), stock("U1", "adafruit-mpr121")],
+        P5V=f"{on('+5V')} U1.{p['VIN']}", GND=f"{on('GND')} U1.{p['GND']}",
+        SDA=f"{on('A4')} U1.{p['SDA']}", SCL=f"{on('A5')} U1.{p['SCL']}",
+        IRQ=f"{on('D2')} U1.{p['IRQ']}",
+    ), LOOKUP, programs={"A1": program("touch")})
+    chip = simulation.chips["A1"]
+    assert [c.which for c in simulation.controls] == [str(k) for k in range(12)]
+    simulation.advance(0.02)
+    # Its board pulls the pin up to 3.3 V, and the Nano's own pull-up a little further.
+    assert volts(simulation, "IRQ") == pytest.approx(3.68, abs=0.1) and not chip.take_sent()
+    for key, value in (("U1 0", 1.0), ("U1 11", 1.0), ("U1 0", 0.0), ("U1 11", 0.0)):
+        simulation.set_control(key, value)
+        simulation.advance(simulation.time + 0.01)
+    assert chip.take_sent() == b"001\n801\n800\n000\n"
+    assert volts(simulation, "IRQ") == pytest.approx(3.68, abs=0.1) and not codes(simulation)
+
+
 @pytest.mark.parametrize(("id_", "tied", "address"), [
     ("adafruit-lsm6ds3", "", 0x6A), ("adafruit-lsm6ds3", "DO", 0x6B), ("adafruit-apds9960", "", 0x39),
+    ("adafruit-mpr121", "", 0x5A), ("adafruit-mpr121", "ADDR", 0x5B),
 ])
 def test_a_sensor_answers_at_the_address_its_pin_gives_it(id_: str, tied: str, address: int) -> None:
     p = pins_of(id_)

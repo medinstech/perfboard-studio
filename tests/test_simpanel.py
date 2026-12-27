@@ -1093,6 +1093,20 @@ def test_a_keypad_is_sixteen_keys_to_press(opened) -> None:
     assert voltage(window, "OUT") < 0.1
 
 
+def test_an_mpr121_has_a_pad_for_each_of_its_twelve(opened) -> None:
+    pins = pins_of("adafruit-mpr121")
+    window = opened(circuit(
+        [stock("U1", "adafruit-mpr121"), stock("J1", "power-header-2", "5V")],
+        P5V=f"J1.1 U1.{pins['VIN']}", GND=f"J1.2 U1.{pins['GND']}",
+    ))
+    pads = [window._control_widgets[f"U1 {k}"] for k in range(12)]
+    assert [pad.text() for pad in pads] == [str(k) for k in range(12)]
+    assert len({pad.parentWidget() for pad in pads}) == 1
+    # Four to a row, in the order they are counted.
+    grid = pads[0].parentWidget().layout()
+    assert grid.getItemPosition(grid.indexOf(pads[11]))[:2] == (2, 3)
+
+
 def test_what_there_is_to_touch_is_said_until_something_has_been(opened) -> None:
     window = opened("night-light.perf")
     window._show_probe()

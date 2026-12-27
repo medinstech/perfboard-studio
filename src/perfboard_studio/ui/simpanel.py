@@ -87,7 +87,7 @@ from perfboard_studio.sheetflow import SheetFlow
 from perfboard_studio.simboards import trimmed_volts, weighed_kg
 from perfboard_studio.simbus import ColourScreen, DotScreen, Lights
 from perfboard_studio.simchip import Program
-from perfboard_studio.simfeel import heat_degrees, seen_colour, turned_degrees
+from perfboard_studio.simfeel import TOUCHES, heat_degrees, seen_colour, turned_degrees
 from perfboard_studio.simflow import CopperFlow, Flow
 from perfboard_studio.simi2c import hectopascals, tilt_degrees
 from perfboard_studio.simknob import KEYS, clicks
@@ -279,6 +279,9 @@ def messages() -> dict[str, str]:
         "steps-lost": t(
             "{ref} is sent steps while it is switched off: its RESET and SLEEP have to be high and its ENABLE low"
         ),
+        "motor-asleep": t(
+            "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high"
+        ),
         "motor-supply-low": t(
             "{ref} gets {volts:.1f} V for its motor and needs at least {limit:.1f} V"
         ),
@@ -296,6 +299,10 @@ def messages() -> dict[str, str]:
         ),
         "thermocouple": t(
             "what you set is the hot end of its wires: the chip itself stays at 25 °C"
+        ),
+        "touch-pads": t(
+            "touch one of its twelve pads under Controls; how far its numbers fall under a finger is "
+            "usual, not measured"
         ),
         "gesture-none": t(
             "its gestures and its INT pin are not simulated: its colour, its light and how near "
@@ -2875,14 +2882,15 @@ class SimulationWindow(QDialog):
         return label
 
     def _keypad_row(self, ref: str) -> list[QWidget]:
-        """A keypad or a remote control as it is held in the hand."""
+        """A keypad or a remote control as it is held in the hand, or the pads of an MPR121."""
         assert self.simulation is not None
         keys = {c.which: c.key for c in self.simulation.controls if c.ref == ref}
         holder = QWidget()
         grid = QGridLayout(holder)
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(theme.SPACE["xs"])
-        rows: Sequence[Sequence[str]] = KEYS if "D" in keys else REMOTE
+        rows: Sequence[Sequence[str]] = (
+            KEYS if "D" in keys else TOUCHES if "11" in keys else REMOTE)
         for y, names in enumerate(rows):
             for x, name in enumerate(names):
                 if (key := keys.get(name)) is None:

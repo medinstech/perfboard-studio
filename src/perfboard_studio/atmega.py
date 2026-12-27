@@ -1239,6 +1239,9 @@ class ATmega328P:
                 return
             if asked is not None:
                 came = asked.read() & 255
+                if (act := asked.act()) is not None:
+                    self.moves.append((at, -1, act))
+                    self.soon()
             if came is not None:
                 d[_TWDR] = came
             d[_TWSR] = d[_TWSR] & 3 | answer

@@ -60,7 +60,7 @@ class OnPins:
         raise NotImplementedError
 
     def act(self) -> Callable[[], None] | None:
-        """What the last byte it was told changes on the circuit, if anything."""
+        """What the last byte it was told or asked for changes on the circuit, if anything."""
         raise NotImplementedError
 
 

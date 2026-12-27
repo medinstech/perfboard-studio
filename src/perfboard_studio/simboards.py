@@ -469,6 +469,90 @@ def _two_motors(part: PartView) -> PartModel | Unmodelled:
     )
 
 
+def _tb6612(part: PartView) -> PartModel | Unmodelled:
+    """A TB6612FNG: two H-bridges of 0.5 ohms from supply to ground, 1.2 A each, with a pin that
+    takes the speed and a supply of its own for its logic. It pulls every input down, STBY too,
+    so that it does nothing until STBY is held up (Toshiba's datasheet)."""
+    motor, logic = node_of(part, "VM"), node_of(part, "VCC")
+    gnd, standby = node_of(part, "GND"), node_of(part, "STBY")
+    if motor is None or logic is None or gnd is None or standby is None:
+        return Unmodelled("pins-unnamed")
+    elements: list[Element] = [Resistor(logic, gnd, 3e3), Resistor(standby, gnd, 2e5)]
+
+    def high(volts: float, logic: float) -> float:
+        return step(volts - logic / 2, 0.05)
+
+    def law(at: Volts) -> Sequence[float]:
+        supply, ground, vcc, awake, first, second, speed, out1, out2 = at
+        vcc -= ground
+        on = step(vcc - 2.2, 0.1) * step(supply - ground - 2.5, 0.1) * high(awake - ground, vcc)
+        one, two, goes = (high(volts - ground, vcc) for volts in (first, second, speed))
+        up1, up2 = on * goes * one * (1 - two), on * goes * two * (1 - one)
+        # Told both ways at once, or told a way and held at no speed, it shorts the motor.
+        down1 = on * (two + one * (1 - two) * (1 - goes))
+        down2 = on * (one + two * (1 - one) * (1 - goes))
+        i1, i2 = up1 * (supply - out1) / 0.25, up2 * (supply - out2) / 0.25
+        j1, j2 = down1 * (out1 - ground) / 0.25, down2 * (out2 - ground) / 0.25
+        return (i1 + i2, -j1 - j2, 0.0, 0.0, 0.0, 0.0, 0.0, j1 - i1, j2 - i2)
+
+    bridges: list[Behaviour] = []
+    used: list[str] = []
+    ins: list[tuple[int, int, int]] = []
+    for letter in "AB":
+        names = [f"{letter}IN1", f"{letter}IN2", f"PWM{letter}"]
+        given = [node_of(part, name) for name in names]
+        # SparkFun prints a nought where the chip has the letter.
+        ends = [node_of(part, f"{letter}O{k}", f"{letter}0{k}") for k in (1, 2)]
+        nodes = [node for node in (*given, *ends) if node is not None]
+        if len(nodes) < 5:
+            return Unmodelled("pins-unnamed")
+        one, two, speed, out1, out2 = nodes
+        elements += [Resistor(node, gnd, 2e5) for node in (one, two, speed)]
+        if out1 in part.open_nodes or out2 in part.open_nodes:
+            continue
+        bridges.append(Behaviour((motor, gnd, logic, standby, *nodes), law))
+        used += names
+        ins.append((one, two, speed))
+        for end in (out1, out2):
+            elements += [Resistor(end, gnd, 1e6), Diode(end, motor, 1e-9, 2.5 * VT),
+                         Diode(gnd, end, 1e-9, 2.5 * VT)]
+    elements += bridges
+
+    def most(v: Volts) -> float:
+        return max((max(map(abs, b.currents(v)[7:9])) for b in bridges), default=0.0)
+
+    def read(v: Volts) -> Reading:
+        ground, half = v[gnd], (v[logic] - v[gnd]) / 2
+        if v[motor] - ground < 2.4 or half < 1.1:
+            return Reading(v[motor] - ground, None, "unpowered")
+        if v[standby] - ground < half:
+            return Reading(v[motor] - ground, None, "off")
+        turns = []
+        for one, two, speed in ins:
+            first, second = v[one] - ground > half, v[two] - ground > half
+            still = first is not second and v[speed] - ground < half
+            turns.append("braking" if still else _way(first, second))
+        return Reading(v[motor] - ground, most(v), turns[0] if len(set(turns)) == 1 else "")
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        volts = v[motor] - v[gnd]
+        yield from supply_alarms(volts, True, 15.0)
+        yield from supply_alarms(v[logic] - v[gnd], True, 6.0)
+        if 1.0 < volts < 4.5 * 0.9:
+            yield "motor-supply-low", {"volts": volts, "limit": 4.5}
+        half = (v[logic] - v[gnd]) / 2
+        if half > 1.1 and v[standby] - v[gnd] < half and any(
+                v[pin] - v[gnd] > half for pair in ins for pin in pair[:2]):
+            yield "motor-asleep", {}
+        if (amps := most(v)) > 1.2:
+            yield "over-current", {"amps": amps, "limit": 1.2}
+
+    return PartModel(
+        "driver", elements, read, alarms=alarms, power=(motor, gnd), wants_volts=6.0,
+        inputs=_joined(part, *used),
+    )
+
+
 def _one_motor(part: PartView) -> PartModel | Unmodelled:
     """A DRV8871 on its board, whose motor is on a terminal the part has no pins for."""
     motor, gnd = node_of(part, "VM"), node_of(part, "GND")
@@ -848,6 +932,7 @@ _BY_VALUE: tuple[tuple[str, Callable[[PartView], PartModel | Unmodelled]], ...] 
     (r"(POLOLU)?(A4988|DRV8825)", _stepper),
     (r"(POLOLU)?DRV8833", _two_motors),
     (r"(ADAFRUIT)?DRV8871", _one_motor),
+    (r"(SPARKFUN)?TB6612", _tb6612),
     (r"(SPARKFUN)?HX711", _load_cell),
     (r"(ADAFRUIT)?MAX(4466|9814)", _microphone),
     (r"(MAX|SP|ADM)485", _rs485),

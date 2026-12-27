@@ -1,6 +1,6 @@
 """More of what a program can feel: an ADXL345's or an LSM6DS3's tilt, a TCS34725's colour, an
 APDS9960's colour and nearness, an AS5600's angle, the direction an HMC5883L or a QMC5883P points
-in, a VL53L0X's distance and a MAX31855's heat.
+in, a VL53L0X's distance, a MAX31855's heat and a finger on an MPR121.
 
 Each answers with the registers its maker's own Arduino library reads and writes, so that the
 library makes of them what somebody has set. All but the MAX31855 are on I2C and hear whole bytes,
@@ -16,7 +16,7 @@ import re
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 
-from .simbus import Timely
+from .simbus import OnPins, Timely
 from .simi2c import Around, Registers, made_on_bus, tilt_controls, warmth
 from .simparts import (
     Alarm,
@@ -222,6 +222,78 @@ class Apds9960(Registers):
         red, green, blue = (clear * part / 3 for part in self.around.colour)
         raw = (red + green + blue, red, green, blue)[(at - 0x94) // 2]
         return min(round(raw), 1025 * rounds, 0xFFFF).to_bytes(2, "little")[at & 1]
+
+
+#: An MPR121's twelve electrodes, as its board's window shows them to be touched.
+TOUCHES = (("0", "1", "2", "3"), ("4", "5", "6", "7"), ("8", "9", "10", "11"))
+
+
+class Mpr121(Registers, OnPins):
+    """An MPR121: twelve electrodes, each a number that falls when it is touched. Where the
+    numbers lie is usual rather than measured: 250 with nobody near and 150 under a finger."""
+
+    _FREE, _TOUCHED = 250, 150
+
+    def __init__(self, address: int) -> None:
+        self.fingers: set[int] = set()
+        #: Its IRQ, which it only ever pulls down, and whether it does.
+        self.line: Resistor | None = None
+        self._told = 0
+        self._calls = self._pulls = False
+        super().__init__(address, Around())
+
+    def start(self) -> dict[int, int]:
+        return {0x5C: 0x10, 0x5D: 0x24}
+
+    def forget(self) -> None:
+        super().forget()
+        self._told, self._calls = 0, False
+        self.pull()
+
+    def _on(self) -> int:
+        """How many of its electrodes are looked at: none before it is told to run."""
+        return min(self.held.get(0x5E, 0) & 15, 12)
+
+    def _seen(self) -> int:
+        fell = self._FREE - self._TOUCHED
+        return sum(1 << k for k in self.fingers
+                   if k < self._on() and fell > self.held.get(0x41 + 2 * k, 0))
+
+    def look(self) -> None:
+        """Say on its IRQ that something is touched or let go of, until it is asked what."""
+        if (seen := self._seen()) != self._told:
+            self._told, self._calls = seen, True
+
+    def pull(self) -> None:
+        self._pulls = self._calls
+        if self.line is not None:
+            self.line.set_ohms(100.0 if self._pulls else 1e10)
+
+    def act(self) -> Callable[[], None] | None:
+        return self.pull if self._calls is not self._pulls else None
+
+    def store(self, at: int, value: int) -> None:
+        if at == 0x80:
+            if value == 0x63:
+                self.forget()
+        elif at == 0x5E or 0x73 <= at <= 0x7A or (at >= 0x1E and not self.held.get(0x5E, 0) & 0x3F):
+            # While it runs, the rest of its registers cannot be written.
+            self.held[at] = value
+            self.look()
+
+    def fetch(self, at: int) -> int:
+        if at in (0x00, 0x01):
+            self._calls = False
+            return self._seen() >> 8 * at & 255
+        which = (at - 0x04) // 2 if 0x04 <= at <= 0x1B else at - 0x1E
+        if 0x04 <= at <= 0x1D or 0x1E <= at <= 0x2A:
+            if which >= self._on():
+                return 0
+            if at >= 0x1E:
+                return self._FREE >> 2
+            now = self._TOUCHED if which in self.fingers else self._FREE
+            return now >> 8 * (at & 1) & 255
+        return super().fetch(at)
 
 
 class As5600(Registers):
@@ -538,12 +610,35 @@ def _turns(part: PartView, around: _Felt) -> Control:
     return Control(part.ref, "angle", 0.0, apply)
 
 
+def _touched(part: PartView, pins: tuple[int, int, int, int]) -> PartModel:
+    """An MPR121 on its board. ADDR goes to ground, the supply, SDA or SCL, and to ground by the
+    board where nobody wires it."""
+    vcc, gnd, data, clock = pins
+    chosen, line = node_of(part, "ADDR"), node_of(part, "IRQ")
+    device = Mpr121({vcc: 0x5B, data: 0x5C, clock: 0x5D}.get(-1 if chosen is None else chosen, 0x5A))
+    controls: list[Control] = []
+    for name in (name for row in TOUCHES for name in row):
+        def touch(value: float, which: int = int(name)) -> None:
+            (device.fingers.add if value > 0.5 else device.fingers.discard)(which)
+            device.look()
+            device.pull()
+
+        controls.append(Control(part.ref, "key", 0.0, touch, which=name))
+    more: list[Element] = []
+    if line is not None and line not in part.open_nodes:
+        device.line = Resistor(line, gnd, 1e10)
+        more = [device.line, Behaviour((vcc, gnd, line), lambda at: (
+            i := (min(max(at[0] - at[1], 0.0), 3.3) - at[2] + at[1]) / 1e4, 0.0, -i))]
+    return made_on_bus(part, device, controls, pins=pins, more=more, idle=1e-3,
+                       notes=["touch-pads"])
+
+
 def felt_part(part: PartView) -> PartModel | Unmodelled | None:
     """The model of one of these sensors, or None for anything else."""
     text = part.text.removeprefix("ADAFRUIT").removeprefix("GY")
     if re.match(r"MAX31855", text):
         return _thermocouple(part)
-    named = re.match(r"(ADXL345|LSM6DS3|TCS34725|APDS9960|AS5600|HMC5883|QMC5883P|VL53L0X)", text)
+    named = re.match(r"(ADXL345|LSM6DS3|TCS34725|APDS9960|AS5600|HMC5883|QMC5883P|VL53L0X|MPR121)", text)
     if named is None:
         return None
     pins = bus_pins(part)
@@ -585,6 +680,8 @@ def felt_part(part: PartView) -> PartModel | Unmodelled | None:
             part, Apds9960(0x39, around),
             [*seen, Control(part.ref, "distance", 0.1, near, which="N")],
             pins=pins, notes=["gesture-none"])
+    if kind == "MPR121":
+        return _touched(part, pins)
     if kind == "AS5600":
         device = As5600(0x36, around)
         out = node_of(part, "OUT")
@@ -610,6 +707,7 @@ def felt_part(part: PartView) -> PartModel | Unmodelled | None:
 
 
 __all__ = [
-    "COLOURS", "HOTTEST", "Adxl345", "Apds9960", "As5600", "Hmc5883", "Lsm6ds3", "Max31855", "Qmc5883p", "Tcs34725",
-    "Vl53l0x", "felt_part", "heat_degrees", "seen_colour", "turned_degrees",
+    "COLOURS", "HOTTEST", "TOUCHES", "Adxl345", "Apds9960", "As5600", "Hmc5883", "Lsm6ds3",
+    "Max31855", "Mpr121", "Qmc5883p", "Tcs34725", "Vl53l0x", "felt_part", "heat_degrees",
+    "seen_colour", "turned_degrees",
 ]

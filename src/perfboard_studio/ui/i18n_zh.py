@@ -3842,6 +3842,10 @@ CHINESE: Mapping[str, str] = {
         "连接到 {chip}（{pins}）",
     "Everything it needs in one step: its pin, its ground or supply, and a resistor or a transistor where it takes one. A program has to name the same pin.":
         "一步接好所需的一切：引脚、地或电源，以及需要时的电阻或晶体管。程序中必须使用相同的引脚。",
+    "touch one of its twelve pads under Controls; how far its numbers fall under a finger is usual, not measured":
+        "在“控制”中触摸十二个触点之一；手指触摸时数值下降多少为常见值，并非实测",
+    "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high":
+        "{ref} 处于待机状态却被要求转动电机：其 STBY 引脚必须保持高电平",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
