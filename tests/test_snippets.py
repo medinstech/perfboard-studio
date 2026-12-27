@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from collections import Counter
+
 import pytest
 
 from perfboard_studio.command import CommandBus, CommandContext
@@ -18,6 +21,7 @@ from perfboard_studio.model import DocumentMeta, NetNode
 from perfboard_studio.simulation import Simulation
 from perfboard_studio.snippets import (
     BUILTIN_SNIPPETS,
+    SNIPPET_CATEGORY_ORDER,
     block_found,
     block_rank,
     called_and_made_of,
@@ -171,3 +175,17 @@ def test_what_a_circuit_is_made_of_is_said_apart_from_its_name(catalogue: dict[s
         assert called and called[-1] not in ")）" and (made_of or "(" not in one.name), one.name
     assert called_and_made_of("Thermostat (DHT22 + LCD)") == ("Thermostat", "DHT22 + LCD")
     assert called_and_made_of("My filter") == ("My filter", "")
+
+
+def test_no_topic_is_empty_and_none_holds_most_of_the_circuits() -> None:
+    """Twenty of forty-one once stood under "Input", which is no help to somebody looking."""
+    held = Counter(block.category for block in BUILTIN_SNIPPETS)
+    assert set(held) == set(SNIPPET_CATEGORY_ORDER) - {"custom"}
+    assert max(held.values()) * 3 <= len(BUILTIN_SNIPPETS)
+
+
+@pytest.mark.parametrize(("before", "now"), [
+    ("driver", "piece"), ("indicator", "light"), ("power", "power"), ("custom", "custom"), ("motor", "motor")])
+def test_a_block_saved_under_a_topic_that_is_gone_is_still_under_one(before: str, now: str) -> None:
+    saved = json.loads(snippet_to_json(BUILTIN_SNIPPETS[0])) | {"category": before}
+    assert snippet_from_json(json.dumps(saved)).category == now
