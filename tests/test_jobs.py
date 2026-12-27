@@ -370,6 +370,8 @@ def test_any_key_of_a_remote_switches_the_lamp() -> None:
 
 def test_the_lamp_for_the_dark_goes_on_in_it() -> None:
     bench_ = Bench(given("dark-lamp"))
+    # As it stands, in the light of a room and with its knob in the middle, there is nothing to light.
+    assert bench_.after(1.0) == [] and bench_.run.reading("J1").state == "released"
     bench_.turn("RV1", 0.3)
     bench_.turn("R1", 1.0)
     assert bench_.after(2.0)[-1:] in ([], ["it is light"]) and bench_.run.reading("J1").state == "released"

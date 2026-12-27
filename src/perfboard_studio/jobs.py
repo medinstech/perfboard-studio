@@ -543,7 +543,8 @@ _DARK = """\
 // On below the light the knob asks for and off above it, with room between so that it does not flicker.
 void darkLamp(int sensor, int knob, int lamp, int on, int full) {
   static bool lit = false;
-  int light = analogRead(sensor), wanted = analogRead(knob);
+  // Half of the range is a lit room already: the knob has the darker half to itself.
+  int light = analogRead(sensor), wanted = analogRead(knob) / 2;
   if (lit ? light > wanted + full / 40 : light < wanted - full / 40) {
     lit = !lit;
     digitalWrite(lamp, lit ? on : !on);
