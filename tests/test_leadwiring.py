@@ -320,5 +320,5 @@ def test_a_controller_whose_ground_is_open_is_told_so_but_where_every_current_co
     bus = bench(("A1", "arduino-nano"), ("U1", "sa56-11"), ("U2", "dht22"))
     connect(bus, "U1")
     assert not [one for one in run_erc(bus.document, LOOKUP) if "A1" in one.refs]
-    assert bus.dispatch("net.add", AddNetPayload(name="DATA", nodes=(NetNode("A1", "23"), NetNode("U2", "2")))).ok
+    assert bus.dispatch("net.add", AddNetPayload(name="DATA", nodes=(NetNode("A1", "25"), NetNode("U2", "2")))).ok
     assert ("A1",) in [one.refs for one in run_erc(bus.document, LOOKUP) if one.rule == "supply-unconnected"]
