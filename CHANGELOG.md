@@ -411,9 +411,17 @@ closed without a bump.
   it, and now the MAX31855 too, which it passed over. Tried in the simulator only, with no real
   module, oven or board.
 - **The simulation window has buttons for what a phone would send** to the two Bluetooth circuits.
+- **A robot arm ready circuit, four servos each turned by its own knob** on one 5 V 3 A supply,
+  with its program. It is not offered with a Pico, which has three analog inputs. Tried in the
+  simulator only.
+- **The BNO055 is wired to a controller in one step, and it and the AD8232 are simulated.**
 
 ### Changed
 
+- **The firmware window's pin map and the sketch comments name the part at the end of a wire**,
+  "J1 CS (MAX6675)" instead of "header J1".
+- **A fresh layout is turned half round when a display would stand upside down** or a row of LEDs
+  would count from right to left.
 - **Ready circuits are found by more everyday Turkish words**, such as "müzik", "oyun", "garaj",
   "uzaktan" and "su", and a short word only where a word begins with it.
 - **Circuit Blocks are sorted by what they are for:** Light, Motors, Measurement, Around the House,
