@@ -146,7 +146,7 @@ def test_a_converter_gives_what_its_trimmer_is_set_to_and_takes_the_power_for_it
 def test_a_converter_says_what_it_cannot_do() -> None:
     assert "only-raises" in codes(converter("mt3608-boost", "9V"))
     assert volts(converter("mt3608-boost", "9V"), "OUT") == pytest.approx(8.6, abs=0.2)
-    assert "regulator-dropout" in codes(converter("lm2596-module", "5V"))
+    assert "regulator-set-high" in codes(converter("lm2596-module", "5V"))
     assert "regulator-limit" in codes(converter("mt3608-boost", "3.7V", "1"))
     assert "over-voltage" in codes(converter("mt3608-boost", "30V"))
 

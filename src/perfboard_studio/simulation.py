@@ -262,6 +262,7 @@ MESSAGES: dict[str, str] = {
     "capacitor-overvoltage": "{ref} has {volts:.1f} V on it and is rated for {limit:.0f} V",
     "breakdown": "{ref} has {volts:.0f} V across it and breaks down; it is rated for {limit:.0f} V",
     "gate-overvoltage": "{ref} has {volts:.0f} V on its gate; most take {limit:.0f} V",
+    "regulator-set-high": "{ref} is set for {output:.1f} V and gets only {volts:.1f} V: set it lower, or feed it {limit:.1f} V or more",
     "regulator-dropout": "{ref} gets {volts:.1f} V and needs {limit:.1f} V to hold its output",
     "regulator-backwards": "{ref} has the supply on its output and not on its input: check which way round it is",
     "diode-backwards": "{ref} lets no power through to {pin}: check which way round it is",
@@ -476,8 +477,13 @@ _MINUS = frozenset({"-", "NEG", "MINUS", "IN-", "VIN-", "V-", "SLEEVE"})
 _SUPPLY_OHMS = 0.1
 #: A supply giving more than this is feeding a short, a battery apart (``cell_ohms``).
 _SHORT_AMPS = 3.0
-#: What was wrong only until somebody turned a knob, and is taken back then.
-_PASSING = ("lcd-faint",)
+#: What was wrong only until somebody turned a knob or a supply, and is taken back then: nothing
+#: was harmed by it.
+_PASSING = ("lcd-faint", "regulator-set-high", "regulator-dropout", "motor-supply-low")
+#: How long the capacitors on a regulator's output may take to run down, in seconds.
+_EMPTIES_IN = 2.0
+#: Where a regulator cannot make what it is for or set for.
+_DROPS_OUT = ("regulator-set-high", "regulator-dropout")
 #: How long a motor may take to get going, in seconds, before what it takes is too much.
 _STARTS_IN = 0.3
 #: What a computer's port has to give, USB 2.0, and what the fuse on an Arduino lets by.
@@ -645,6 +651,8 @@ class Simulation:
         #: (reference, code) of what was assumed about parts that are in the run.
         self.notes: list[tuple[str, str]] = []
         self.findings: list[SimFinding] = []
+        #: When a control or a supply was last turned.
+        self._turned_at = 0.0
         self.models: dict[str, PartModel] = {}
         self.supplies: list[Supply] = []
         self.controls: list[Control] = []
@@ -1699,19 +1707,21 @@ class Simulation:
                     still = code
                     if code == "led-backwards" and not self._can_only_be_dark(model):
                         continue
-                    if code == "regulator-dropout" and not self._is_fed(model, v):
+                    if code in _DROPS_OUT and not self._is_fed(model, v):
                         continue
                     # A motor starting from rest takes a driver over what it can give for long,
                     # and every one is made for that, up to its peak.
                     peak = numbers.pop("peak", 0.0)
                     at_least = _STARTS_IN if numbers.get("amps", 0.0) < peak else 0.0
+                    if code == "regulator-pushed" and self._turned_at:
+                        # Turned down, it waits for its load to empty the capacitors behind it.
+                        at_least = _EMPTIES_IN
                     if self._lasts(code, ref, h, at_least):
                         self._raise(code, ref, numbers)
                     break
                 for code in _PASSING:
                     if code != still and (code, ref, "") in self._raised:
-                        self._raised.remove((code, ref, ""))
-                        self.findings = [f for f in self.findings if (f.code, f.ref) != (code, ref)]
+                        self._take_back(code, ref)
         for ref, burning in self._lamp_amps.items():
             for k, (_which, _colour, junction) in enumerate(self.models[ref].lamps):
                 burning[k] += (max(junction.currents(v)[0], 0.0) - burning[k]) * share
@@ -2179,7 +2189,7 @@ class Simulation:
         if code == "data-needs-pull-up":
             # A program holds the wire down for up to 20 ms to ask.
             return total > max(0.05, self.window / 100)
-        if code == "regulator-dropout":
+        if code in _DROPS_OUT:
             # However short a time is looked at, a capacitor takes its milliseconds to fill.
             return total > max(0.01, self.window / 100)
         return total > max(at_least, self.window / (10 if code in _SLOW_TO_TELL else 100))
@@ -2192,6 +2202,15 @@ class Simulation:
         self._raised.add((code, ref, pin))
         at = self._solver.t if hasattr(self, "_solver") else 0.0
         self.findings.append(SimFinding(code, ref, pin, numbers or {}, at))
+
+    def _take_back(self, code: str, ref: str) -> None:
+        """Drop a finding that is no longer true since somebody turned something. What a display's
+        contrast pin is at may be a program's doing too, so that one goes whenever it is over."""
+        turned = math.inf if code == "lcd-faint" else self._turned_at
+        kept = [f for f in self.findings if (f.code, f.ref) != (code, ref) or f.at >= turned]
+        if len(kept) < len(self.findings):
+            self._raised.remove((code, ref, ""))
+            self.findings = kept
 
     def set_window(self, seconds: float) -> None:
         """How much time the run is looked at over: the longest step, how far back ``trace``
@@ -2361,6 +2380,7 @@ class Simulation:
     # -- turning the knobs -------------------------------------------------
 
     def set_supply(self, supply_id: str, volts: float, on: bool = True) -> None:
+        self._turned_at = self.time
         for k, supply in enumerate(self.supplies):
             if supply.id == supply_id:
                 assumed = supply.assumed and volts == supply.volts
@@ -2372,6 +2392,7 @@ class Simulation:
 
     def set_control(self, key: str, value: float) -> None:
         """Turn one control by its ``Control.key``: the part's name, where it has only one."""
+        self._turned_at = self.time
         for control in self.controls:
             if control.key == key:
                 control.value = value

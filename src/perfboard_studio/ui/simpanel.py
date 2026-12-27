@@ -552,6 +552,9 @@ def messages() -> dict[str, str]:
             "{ref} has {volts:.0f} V across it and breaks down; it is rated for {limit:.0f} V"
         ),
         "gate-overvoltage": t("{ref} has {volts:.0f} V on its gate; most take {limit:.0f} V"),
+        "regulator-set-high": t(
+            "{ref} is set for {output:.1f} V and gets only {volts:.1f} V: set it lower, or feed it {limit:.1f} V or more"
+        ),
         "regulator-dropout": t(
             "{ref} gets {volts:.1f} V and needs {limit:.1f} V to hold its output"
         ),

@@ -704,10 +704,27 @@ def test_every_part_the_library_sells_is_run_or_left_out_with_a_reason() -> None
     assert kinds <= set(KINDS)
 
 
+def test_an_adjustable_regulator_set_too_high_is_told_so_until_it_is_turned_down() -> None:
+    """The example's trimmer stands in the middle, which asks for 14.4 V out of 12."""
+    simulation = run(example("lm317-supply.perf"))
+    [found] = simulation.findings
+    assert found.code == "regulator-set-high" and found.numbers["output"] == pytest.approx(14.4, abs=0.2)
+    assert "set it lower" in found.message
+    simulation.set_control("RV1", 0.1)
+    simulation.advance(simulation.time + 0.5)
+    assert not simulation.findings
+    simulation.set_control("RV1", 0.5)
+    simulation.advance(simulation.time + 0.5)
+    assert codes(simulation) == {"regulator-set-high"}
+    simulation.set_supply("J1", 24.0)
+    simulation.advance(simulation.time + 0.5)
+    assert not simulation.findings
+
+
 def test_every_message_takes_the_numbers_its_finding_carries() -> None:
     for code, template in MESSAGES.items():
         fields = {name for _, name, _, _ in string.Formatter().parse(template) if name}
-        assert fields <= {"ref", "pin", "volts", "amps", "watts", "limit", "address"}, code
+        assert fields <= {"ref", "pin", "volts", "amps", "watts", "limit", "output", "address"}, code
         numbers = dict.fromkeys(fields - {"ref", "pin"}, 1.0)
         finding = SimFinding(code, "R1", "3", numbers)
         assert "{" not in finding.message

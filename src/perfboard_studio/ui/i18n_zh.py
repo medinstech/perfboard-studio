@@ -4067,6 +4067,8 @@ CHINESE: Mapping[str, str] = {
         "{ref} 什么也不点亮：在 ISET 与 V+ 之间接一个电阻，常用 LED 用 10k",
     "{ref} gives each segment {amps:.0f} mA, and 40 is its most: the resistor from its ISET to V+ has to be 9.53k or more":
         "{ref} 给每段 {amps:.0f} mA，最多只能 40：ISET 与 V+ 之间的电阻必须不小于 9.53k",
+    "{ref} is set for {output:.1f} V and gets only {volts:.1f} V: set it lower, or feed it {limit:.1f} V or more":
+        "{ref} 设为 {output:.1f} V，却只得到 {volts:.1f} V：把输出调低，或至少给它 {limit:.1f} V",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

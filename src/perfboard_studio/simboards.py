@@ -209,7 +209,7 @@ def _converter(part: PartView) -> PartModel | Unmodelled:
         if kind.raises and vin - 0.5 > asked[0]:
             yield "only-raises", {"volts": vin, "limit": asked[0]}
         elif not kind.raises and vin < asked[0] + 1.2:
-            yield "regulator-dropout", {"volts": vin, "limit": asked[0] + 1.2}
+            yield "regulator-set-high", {"volts": vin, "limit": asked[0] + 1.2, "output": asked[0]}
         elif vout < asked[0] * 0.9:
             amps = -element.currents(v)[2]
             most = kind.amps if not kind.raises else 0.9 * kind.amps * vin / max(vout, vin)

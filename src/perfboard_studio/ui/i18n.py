@@ -8370,6 +8370,8 @@ TURKISH: Mapping[str, str] = {
         "{ref} hiçbir şey yakmıyor: ISET'inden V+'ya bir direnç koyun, bilinen LED'ler için 10k",
     "{ref} gives each segment {amps:.0f} mA, and 40 is its most: the resistor from its ISET to V+ has to be 9.53k or more":
         "{ref} her parçaya {amps:.0f} mA veriyor, en çok 40 verebilir: ISET ile V+ arasındaki direnç 9,53k ya da daha büyük olmalı",
+    "{ref} is set for {output:.1f} V and gets only {volts:.1f} V: set it lower, or feed it {limit:.1f} V or more":
+        "{ref} {output:.1f} V'a ayarlı ama yalnızca {volts:.1f} V alıyor: çıkışını düşürün ya da en az {limit:.1f} V verin",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

@@ -1145,8 +1145,11 @@ def _regulator(part: PartView) -> PartModel | Unmodelled:
             # its reference times what they divide the output by.
             across = v[out] - v[com]
             wanted = kind.volts * (v[out] / across if abs(across) > 0.05 else 1.0)
-            yield "regulator-dropout", {"volts": abs(v[source]),
-                                        "limit": abs(wanted) + kind.dropout}
+            short = {"volts": abs(v[source]), "limit": abs(wanted) + kind.dropout}
+            if kind.adjustable:
+                yield "regulator-set-high", {**short, "output": abs(wanted)}
+            else:
+                yield "regulator-dropout", short
         elif (
             vin < nominal + 0.5 and not kind.adjustable
             and sign * (v[out] - v[com]) > max(nominal * 1.1, vin + 0.7)
