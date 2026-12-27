@@ -382,7 +382,8 @@ closed without a bump.
 - **The TCA9548A multiplexer, the MAX30105 pulse sensor and the VL53L1X distance sensor are
   simulated.** You lay a finger on the pulse sensor and set the heartbeat.
 - **A 12 V solenoid door lock and a 12 V water valve stand beside the board and are simulated**;
-  the simulator warns when the lock is held open for more than 10 seconds.
+  the simulator warns when the lock is held open for more than 10 seconds. Tried in the simulator only,
+  not on a real board.
 - **A door opener ready circuit** opens the lock for 3 seconds at a press. The watering and tank
   programs also run a valve in place of a pump, and the code lock works a solenoid lock with no
   relay.
@@ -391,7 +392,6 @@ closed without a bump.
 - **A solenoid is wired to the controller in one step on a board with 12 V**, with its MOSFET,
   two resistors and diode.
 - **A DC motor has its own symbol on the schematic** instead of a plain connector.
-  Tried in the simulator and on screen only, not on a real board.
 
 ### Changed
 
