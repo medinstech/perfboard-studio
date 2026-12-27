@@ -151,6 +151,13 @@ closed without a bump.
   Address* moves one that has a free address pin).
 - **LSM6DS3 and APDS9960 sensors are simulated.** The LSM6DS3 stands still, and the
   APDS9960's gestures and INT pin are not simulated.
+- **A plain part is wired to the controller in one step:** right-click an LED, RGB LED, button,
+  switch, tilt or reed switch, active buzzer, piezo disc, knob, light sensor, thermistor or EC11
+  encoder that has no wire yet and choose *Connect It to U1 (D2)*. Its ground or supply is
+  joined too, the resistor it needs is added, and one undo takes it all back. It works with 14
+  controllers, 3.3 V ones included, though a bare chip or Pro Mini has to have its supply named
+  first for parts that need one. In the list of checks it is *Connect It to a Free Pin*. A passive
+  buzzer is left out: its coil takes more than a pin gives.
 
 ### Changed
 
@@ -298,6 +305,7 @@ closed without a bump.
   with a supply right under a ground (GND, VCC, SDA, SCL), and *Arrange* no longer draws that
   ground and supply on top of each other.
 - **A four-pin GY-BME280 is no longer reported as over its voltage on 5 V.**
+- **`--headless` counts a placement's DRC errors without the old wires.**
 - **A program that reads a logic chip very fast no longer gets each bit one place late.**
 - **A program reads a pin tied to ground as low** in the simulator.
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or

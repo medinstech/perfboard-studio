@@ -1559,6 +1559,13 @@ from its maker's data, and anything else is taken as `USUAL_V`; a part is offere
 outside these, because wrong on the high side is a dead module. `tests/test_powerup.py` holds
 the simulator's over-voltage limits against the table.
 
+**A plain part is wired the way every tutorial shows** (`leadwiring.py`). A module says what each
+of its pins wants; an LED says nothing. So the LED goes through a resistor to a pin, the button
+between a pin and ground on the chip's own pull-up, a light sensor over a resistor of its own.
+`signalpin` offers it beside a module's signal pins and `part.power` carries it out, adding the
+parts as one step. Only a part with no wire at all is offered it: one that has some is a circuit
+somebody is making.
+
 ## The design comes before the board, and the sheet is drawn from it
 
 Two halves that must not be confused.
