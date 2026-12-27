@@ -9,11 +9,13 @@ from perfboard_studio.boardtester import board_test
 from perfboard_studio.catalog import catalog_part
 from perfboard_studio.command import CommandBus
 from perfboard_studio.commands import AddNetPayload
+from perfboard_studio.erc import run_erc
 from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.leadwiring import GIVERS
 from perfboard_studio.model import NetNode
 from perfboard_studio.signalpin import SignalChoice, signal_choices
 from perfboard_studio.simulation import Simulation
+from perfboard_studio.system import circuit_parts
 from perfboard_studio.testcode import DEVICE_PINS, SECOND_DEVICE
 
 from .test_powerup import LOOKUP, bench, choices
@@ -107,3 +109,24 @@ def test_a_part_wired_by_the_menu_alone_is_tried(id_: str) -> None:
     simulation.advance(4.0)
     said = simulation.chips["U1"].take_sent().decode()
     assert "X1" in said and "no answer" not in said, said
+
+
+@pytest.mark.parametrize(("sensor", "pin"), [("dht11", "DATA"), ("dht22", "DATA"), ("ds18b20", "DQ")])
+@pytest.mark.parametrize("chip", ["arduino-nano", "raspberry-pi-pico"])
+def test_a_sensor_that_only_pulls_its_wire_down_brings_the_resistor_that_holds_it_up(
+    chip: str, sensor: str, pin: str,
+) -> None:
+    bus = bench(("U1", chip), ("U2", sensor))
+    before = bus.document
+    # Before it has a supply there is nothing to hold it up to, and no 3.3 V pin is offered it.
+    assert [one.payload.parts for one in offered(bus, "U2")] == ([()] if chip == "arduino-nano" else [])
+    supply = choices(bus, "U2")[0]
+    assert bus.dispatch("part.power", supply.payload).ok
+    (choice,) = signal_choices(bus.document, LOOKUP, "U2")
+    assert [(one.ref, one.value) for one in choice.payload.parts] == [("R1", "4.7k")]
+    join(bus, "U2")
+    nets = {net.name: {f"{node.component_ref}.{node.pin}" for node in net.nodes} for net in bus.document.nets}
+    assert len(nets[f"U2_{pin}"]) == 3 and "R1.2" in nets[f"U2_{pin}"] and "R1.1" in nets[supply.name]
+    assert not {one.rule for one in run_erc(bus.document, LOOKUP)} & {"no-pull-up", "signal-too-high"}
+    bus.undo()
+    assert not any(part.ref == "R1" for part in circuit_parts(bus.document))

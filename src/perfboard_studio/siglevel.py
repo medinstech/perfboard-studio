@@ -89,6 +89,12 @@ def controller_volts(doc: PerfDocument, lookup: FootprintLookup, part: _Part) ->
 
 def supply_volts(doc: PerfDocument, lookup: FootprintLookup, part: _Part) -> float | None:
     """What a part is wired to run on, where its supply's net says."""
+    net = supply_net(doc, lookup, part)
+    return None if net is None else net.voltage_v if net.voltage_v is not None else volts_in(net.name)
+
+
+def supply_net(doc: PerfDocument, lookup: FootprintLookup, part: _Part) -> Net | None:
+    """The net a part's supply pin is on."""
     nets = {node: net for net in doc.nets for node in net.nodes if node.component_ref == part.ref}
     roles = dict(part.pin_roles)
     for name, node in _pins(part, lookup):
@@ -97,7 +103,7 @@ def supply_volts(doc: PerfDocument, lookup: FootprintLookup, part: _Part) -> flo
             continue
         if roles.get(node.pin) == "power" if roles else (
                 supply_kind(name) == "positive" or name.upper() in ("+", "VIN") or bool(volts_in(name))):
-            return net.voltage_v if net.voltage_v is not None else volts_in(net.name)
+            return net
     return None
 
 
@@ -180,4 +186,4 @@ def _catalog_id(part: _Part) -> str:
     return known.id if known is not None else ""
 
 
-__all__ = ["MOST_V", "RISES", "SAFE", "TooHigh", "controller_volts", "divided", "fits", "too_high"]
+__all__ = ["MOST_V", "RISES", "SAFE", "TooHigh", "controller_volts", "divided", "fits", "supply_net", "too_high"]

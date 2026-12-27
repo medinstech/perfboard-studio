@@ -134,7 +134,8 @@ def test_what_the_first_supply_offered_makes_can_be_joined_to_an_esp32(part: str
         # The pin map sees the sensor through the resistor, with both of its pins.
         assert sum("J1" in str(one) for one in detect_mcus(bus.document, LOOKUP)[0].pins) == 2
     else:
-        assert choice.payload.parts == ()
+        # The thermometer only pulls its wire down: the resistor holds it up, to the 3.3 V it runs on.
+        assert [(one.ref, one.value) for one in choice.payload.parts] == ([("R1", "4.7k")] if part == "dht22" else [])
 
 
 def test_3v3_is_offered_first_only_beside_a_controller_of_3v3() -> None:
