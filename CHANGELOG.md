@@ -430,6 +430,12 @@ closed without a bump.
 - **The parts search finds more everyday words**, such as "photocell", "propeller" and "weight".
 - **`perfboard-studio --help` prints a usage text, and the simulation of the wired board names the
   nets a solder bridge joins.**
+- **A MAX7219 8x32 module, four LED matrices in one, with a scrolling text ready circuit**: it
+  scrolls HELLO until you send other words from the serial monitor. Tried in the simulator only; no
+  real module was tried, and the order of its five pins is assumed from the 8x8 module.
+- **The circuit check says when a controller has no free pin left**, and suggests chips that add
+  pins.
+- **The simulation panel has a button for each circuit's program** on a controller with several.
 
 ### Changed
 

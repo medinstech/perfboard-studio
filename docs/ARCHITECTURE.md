@@ -1562,6 +1562,9 @@ other wire (`signalpin.unjoined`): the board is right, and shows nothing.
 that takes 3.3 V (an HC or GPS module's RX, an RC522, an ST7735, a Nokia 5110, an ESP-01). One
 wire is offered its two resistors; several get advice only.
 
+`no-pin-left` says once which parts a controller has no free pin left for, and names chips that add
+pins.
+
 `coil-no-diode` is a warning on a motor or solenoid that a transistor switches with nothing to take
 its current when it lets go; *Add a Diode* puts one across it. A relay module and a driver chip
 have theirs inside and are not asked.
@@ -5014,6 +5017,8 @@ sketch and wants a compiler, so the same test is built ahead (`tools/build_board
 the board's parts into the empty one at its start. It is for an ATmega328P at 16 MHz; another
 clock would time everything wrong. `tests/test_boardtester.py` fails when the built program and
 its source differ.
+It is built twice from the one source, once to try the parts and once with `JOBS` for what a
+circuit is for (`JOBS_FLASH`), because one chip no longer held both.
 
 **A circuit's own program is in the same build** (`jobs.py`). The circuit is recognised from its
 parts and wires; each job is one function, told its pins by the table, built into the prebuilt
