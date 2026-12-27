@@ -191,6 +191,10 @@ MESSAGES: dict[str, str] = {
     "radio-address": "nobody hears {ref}: the address it writes to is not one the other radio reads",
     "radio-size": "nobody hears {ref}: the other radio expects messages of another size. Give both the same payload size",
     "wake-not-low": "{ref} does not answer: its !WAKE pin has to be low while it is spoken to. Wire it to GND",
+    "geared-stepper": "a 28BYJ-48 is taken to be in its socket, 4096 half steps to a turn of its shaft",
+    "motors-elsewhere": "its motors and their supply are on its own screw terminals and are taken to be there: what is shown is which way it is told to turn them",
+    "coils-out-of-order": "{ref} only shakes its motor: its coils are switched in the wrong order. With the Arduino Stepper library give the pins in the order IN1, IN3, IN2, IN4",
+    "steps-too-fast": "{ref} is stepped faster than its motor can follow, so it stands still. A 28BYJ-48 takes about 15 turns a minute at most: slow it down",
     "motor-asleep": "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high",
     "motor-supply-low": "{ref} gets {volts:.1f} V for its motor and needs at least {limit:.1f} V",
     "motor-on-its-terminal": "its motor is on its screw terminal, which has no pins here, so its state says which way it would turn",
@@ -435,6 +439,13 @@ type _PinKey = tuple[str, str]
 
 #: Packages that only pass wires through. Whether one is also where power comes in is asked of
 #: its pins.
+#: Modules the Library keeps among its connectors, since a cable goes to them, and which have no
+#: model. An FTDI adapter is not here: it feeds the board.
+_MODULES_ON_A_CABLE = frozenset({
+    "micro-sd-module", "pca9685-servo-driver", "adafruit-max98357", "adafruit-tmc2209", "hc-12",
+    "hc-05", "hc-06", "gy-neo6mv2", "adafruit-rfm9x-lora",
+})
+
 _CONNECTORS: frozenset[BodyArchetype] = frozenset(
     {
         "pin-header", "pin-socket", "pin-header-ra", "pin-socket-ra", "screw-terminal",
@@ -1089,7 +1100,8 @@ class Simulation:
             if part.symbol is not None:
                 return model_for(view)
             known = catalog_part_of(part.footprint_id, part.value)
-            if known is not None and known.category not in ("connector", "power"):
+            if known is not None and (known.category not in ("connector", "power")
+                                      or known.id in _MODULES_ON_A_CABLE):
                 return Unmodelled("plugged-in")
             return None
         made = model_for(view)

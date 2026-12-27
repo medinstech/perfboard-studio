@@ -2835,6 +2835,7 @@ def _erc_title(rule: str) -> str:
         "signal-too-high": t("Signal too high for the controller"),
         "signal-too-high-for-part": t("Signal too high for the part"),
         "part-not-joined": t("Part the controller cannot use yet"),
+        "pin-holds-it-off": t("Part held off by an open pin"),
         "pin-roles-incomplete": t("Pin roles don't fit the package"),
     }
     return titles.get(rule, rule)

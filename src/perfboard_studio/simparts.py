@@ -2726,6 +2726,18 @@ def names_a_load(value: str) -> bool:
     return re.search(r"MOTOR|SERVO|PUMP|SPEAKER|HOPARL", value.upper()) is not None
 
 
+def way(first: bool, second: bool) -> str:
+    """What an H-bridge does with its motor, by which of its two sides is up."""
+    return ("braking" if second else "forwards") if first else "backwards" if second else "off"
+
+
+def said_together(turns: Sequence[str]) -> str:
+    """One word for what several motors do: their own where they agree, or that something turns."""
+    if len(set(turns)) == 1:
+        return turns[0]
+    return "turning" if {"forwards", "backwards"} & set(turns) else ""
+
+
 def _half_bridges(part: PartView) -> PartModel | Unmodelled:
     """L293D: four outputs that push or pull through its transistors, which keep a volt and
     more for themselves, and a diode from each to both supplies. The L293 has no diodes, and
@@ -2765,10 +2777,24 @@ def _half_bridges(part: PartView) -> PartModel | Unmodelled:
     def most(v: Volts) -> float:
         return max(abs(bridge.currents(v)[5]) for bridge in bridges)
 
+    def ways(v: Volts) -> list[str]:
+        """What each two outputs do with a motor between them; one from an output to a supply is
+        a load like any other."""
+        turns = []
+        for a, b in ((0, 1), (2, 3)):
+            given, back = (bridges[k].currents(v)[5] for k in (a, b))
+            if max(abs(given), abs(back)) < 1e-3:
+                continue
+            if abs(given + back) > 0.1 * abs(given):
+                return []
+            turns.append(way(*(v[bridges[k].nodes[1]] - v[gnd] > 1.5 for k in (a, b))))
+        return turns
+
     def read(v: Volts) -> Reading:
         powered = v[logic] - v[gnd] > 4.0
         amps = most(v)
-        state = "unpowered" if not powered else "conducting" if amps > 1e-3 else "off"
+        state = "unpowered" if not powered else "off" if amps <= 1e-3 else (
+            said_together(turns) if (turns := ways(v)) else "conducting")
         return Reading(v[power] - v[gnd], amps, state)
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:

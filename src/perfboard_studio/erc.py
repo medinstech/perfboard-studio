@@ -79,6 +79,8 @@ and the warnings:
 - ``part-not-joined`` -- a part a controller reads or drives that has its supply and no other wire
   (``signalpin.unjoined``): a display with its SDA and SCL going nowhere. The board is right, and
   shows nothing.
+- ``pin-holds-it-off`` -- a part with its supply that does nothing while a pin of it is open
+  (``siglevel.held_off``): a DRV8825's RST and SLP, which it pulls down itself.
 - ``pin-roles-incomplete`` -- a part whose pin roles (``model.PinRole``) do not cover its
   package's pins exactly: a pin with none, or a role on a pin the package lacks. The
   functional symbol needs every pin, so the part is drawn as a numbered box. Reported, not
@@ -122,7 +124,7 @@ from .model import (
     supply_kind,
 )
 from .pinfunctions import FIXED_I2C, I2C_PINS
-from .siglevel import too_high, too_low_a_part
+from .siglevel import held_off, too_high, too_low_a_part
 from .signalpin import unjoined
 from .system import circuit_parts, connector_of
 
@@ -149,6 +151,7 @@ RULES: tuple[str, ...] = (
     "signal-too-high",
     "signal-too-high-for-part",
     "part-not-joined",
+    "pin-holds-it-off",
     "pin-roles-incomplete",
 )
 
@@ -171,6 +174,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "signal-too-high": "warning",
     "signal-too-high-for-part": "warning",
     "part-not-joined": "warning",
+    "pin-holds-it-off": "warning",
     "pin-roles-incomplete": "warning",
 }
 
@@ -407,6 +411,17 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
             f"{f'{", ".join(most)} and {last}' if most else last} still to be joined.",
             refs=(idle.ref, idle.controller),
             pins=tuple(node for _name, node in idle.pins),
+        )
+
+    for off in held_off(doc, lookup):
+        *most, last = (name for name, _node in off.pins)
+        circuit.report(
+            "pin-holds-it-off",
+            f"{off.ref} does nothing with {f'{", ".join(most)} and {last}' if most else last} left open: "
+            + ("join that to its logic supply, or to a pin a program holds high." if off.high
+               else "join that to ground, or to a pin a program holds low."),
+            refs=(off.ref,),
+            pins=tuple(node for _name, node in off.pins),
         )
 
     anything_joined = any(len(nodes) >= 2 for nodes in circuit.real_nodes.values())

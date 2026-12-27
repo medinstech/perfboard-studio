@@ -931,6 +931,11 @@ def _circuits() -> list[object]:
             [cat("U1", "esp32-devkitc"), cat("J1", "ttp223-touch"), cat("U2", "gy-521")],
             {"3V3": ("U1.1", "J1.2", "U2.1"), "GND": ("U1.14", "J1.1", "U2.2")},
         ),
+        # pin-holds-it-off, high and low
+        circuit(
+            [cat("U1", "pololu-drv8825"), cat("U2", "adafruit-ccs811"), cat("BT1", "battery-9v-clip")],
+            {"V+": ("BT1.1", "U1.2", "U2.1"), "GND": ("BT1.2", "U1.4", "U2.3")},
+        ),
         # no-pull-up
         circuit(
             [cat("A1", "arduino-nano"), cat("U1", "ds18b20")],

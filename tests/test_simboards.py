@@ -459,3 +459,82 @@ def test_a_4060_keeps_its_own_time_and_halves_it() -> None:
     model = simulation.models["U1"]
     count = model.elements[0].state[2][1]
     assert abs(count - beats) <= 1
+
+
+# -- drivers whose motors are on their own terminals ----------------------
+
+
+def geared(*low: str) -> Simulation:
+    pins = pins_of("arduino-nano")
+    nets = joined("J1", "uln2003-board", P5V=f"{on('+5V')} +", GND=f"{on('GND', *low)} -",
+                  **{f"I{k}": f"A1.{pins[f'D{7 + k}']} IN{k}" for k in range(1, 5)})
+    doc = circuit([stock("A1", "arduino-nano"), stock("J1", "uln2003-board")], **nets)
+    return Simulation(doc, LOOKUP, window=0.1, programs={"A1": program("coils")})
+
+
+def test_a_geared_stepper_turns_as_far_as_it_is_stepped_and_back() -> None:
+    simulation = geared()
+    simulation.advance(0.335)
+    there = simulation.reading("J1")
+    assert there is not None and there.turned is not None
+    assert abs(there.turned) == pytest.approx(22.5, abs=0.2) and there.state == "off"
+    simulation.advance(0.359)
+    # Two coils of 50 ohms on what the driver leaves of 5 V.
+    assert simulation.reading("J1").amps == pytest.approx(0.164, abs=0.01)
+    simulation.advance(0.55)
+    assert abs(simulation.reading("J1").turned) == pytest.approx(11.25, abs=0.2)
+    assert not simulation.findings and ("J1", "geared-stepper") in simulation.notes
+
+
+@pytest.mark.parametrize(("low", "code"), [("D2", "coils-out-of-order"), ("D3", "steps-too-fast")])
+def test_a_geared_stepper_that_only_shakes_says_why(low: str, code: str) -> None:
+    simulation = geared(low)
+    simulation.advance(0.2)
+    assert codes(simulation) == {code}
+    assert abs(simulation.reading("J1").turned) < 1.0
+
+
+@pytest.mark.parametrize(("up", "state"), [
+    ("ENA IN1 ENB IN3", "forwards"), ("ENA IN2 ENB IN4", "backwards"), ("ENA IN1 ENB IN4", "turning"),
+    ("IN1 IN3", "off"), ("ENA ENB IN1 IN2 IN3 IN4", "braking"),
+])
+def test_an_l298n_board_says_which_way_it_is_told_to_turn(up: str, state: str) -> None:
+    down = " ".join({"ENA", "ENB", "IN1", "IN2", "IN3", "IN4"} - set(up.split()))
+    simulation = run(circuit(
+        [stock("J2", "power-header-2", "5V"), stock("J1", "l298n-board"), part("R1", "1k", R)],
+        **joined("J1", "l298n-board", P5V=f"J2.1 R1.1 {up}", GND=f"J2.2 R1.2 {down}"),
+    ), 0.05)
+    # Every pin on one net is a part with both its ends joined, which is said too.
+    assert simulation.reading("J1").state == state and codes(simulation) <= {"part-bypassed"}
+
+
+def test_an_l298n_board_left_on_its_jumpers_turns() -> None:
+    simulation = run(circuit(
+        [stock("J2", "power-header-2", "5V"), stock("J1", "l298n-board")],
+        **joined("J1", "l298n-board", P5V="J2.1 IN1", GND="J2.2 IN2"),
+    ), 0.05)
+    assert simulation.reading("J1").state == "forwards"
+
+
+@pytest.mark.parametrize(("up", "down", "state"), [
+    ("1A", "2A", "forwards"), ("2A", "1A", "backwards"), ("", "1A 2A", "off"),
+])
+def test_an_l293d_says_which_way_the_motor_between_its_outputs_turns(
+    up: str, down: str, state: str
+) -> None:
+    simulation = run(circuit(
+        [stock("J1", "power-header-2", "9V"), stock("J2", "power-header-2", "5V"),
+         stock("U1", "l293d"), part("R1", "33", R)],
+        **joined("U1", "l293d", V="J1.1 VCC2", P5V=f"J2.1 VCC1 EN12 {up}",
+                 GND=f"J1.2 J2.2 GND 3A 4A EN34 {down}", O1="1Y R1.1", O2="2Y R1.2"),
+    ), 0.05)
+    assert simulation.reading("U1").state == state
+
+
+@pytest.mark.parametrize("id_", ["micro-sd-module", "hc-05", "gy-neo6mv2", "pca9685-servo-driver"])
+def test_a_module_on_a_cable_with_no_model_is_listed_as_left_out(id_: str) -> None:
+    names = pins_of(id_)
+    simulation = Simulation(circuit(
+        [stock("J2", "power-header-2", "5V"), stock("J1", id_)],
+        P5V=f"J2.1 J1.{names['VCC']}", GND=f"J2.2 J1.{names['GND']}"), LOOKUP, window=0.1)
+    assert [(s.ref, s.reason) for s in simulation.skipped] == [("J1", "plugged-in")]

@@ -78,6 +78,7 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Remove Unconnected Part",
     "Add a Resistor",
     "Connect Its Power",
+    "Switch It On",
     "Add a Pull-up Resistor",
     "Connect It to a Free Pin",
     "Swap SDA and SCL",
@@ -614,6 +615,16 @@ def suggest_quick_fixes(
                     label_key="Bring the Power In",
                     command_type="snippet.insert",
                     payload=entry,
+                    scope="design",
+                ))
+        elif rule == "pin-holds-it-off" and refs:
+            choice = next(iter(power_choices(doc, lookup, refs[0])), None)
+            if choice is not None:
+                fixes.append(QuickFix(
+                    id="switch-it-on",
+                    label_key="Switch It On",
+                    command_type="part.power",
+                    payload=choice.payload,
                     scope="design",
                 ))
         elif rule == "supply-unconnected" and refs:

@@ -738,6 +738,10 @@ CHINESE: Mapping[str, str] = {
     "Same I2C address": "I2C 地址相同",
     "{netlist} answer at the same I2C address, {address}, so a program cannot talk to one of them alone.": "{netlist} 使用相同的 I2C 地址（{address}），程序无法单独与其中一个通信。",
     "Put the address pin of one of them on its supply, or change its address jumper.": "把其中一个的地址引脚接到它的电源，或更改它的地址跳线。",
+    "Part held off by an open pin": "因引脚悬空而不工作的元件",
+    "{ref} does nothing with {netlist} left open: join that to its logic supply, or to a pin a program holds high.": "{ref} 的 {netlist} 悬空时什么都不做：把它接到逻辑电源，或接到程序保持高电平的引脚。",
+    "{ref} does nothing with {netlist} left open: join that to ground, or to a pin a program holds low.": "{ref} 的 {netlist} 悬空时什么都不做：把它接到地，或接到程序保持低电平的引脚。",
+    "Its board leaves that pin to you. On the supply or on ground it is always on; on a controller's pin a program can put it to sleep.": "它的板子把这个引脚留给你。接电源或接地就一直开着；接控制器的引脚，程序可以让它休眠。",
     "Part the controller cannot use yet": "控制器还用不了的元件",
     "{ref} has its supply, but {chip} cannot use it yet: {netlist} still to be joined.": "{ref} 已供电，但 {chip} 还用不了它：{netlist} 尚未连接。",
     "Join them to free pins of the controller. A Pro Mini's SDA and SCL are A4 and A5, on pads beside its rows of pins.": "把它们接到控制器的空闲引脚。Pro Mini 的 SDA 和 SCL 是 A4 和 A5，位于两排引脚旁边的焊盘上。",
@@ -3515,6 +3519,7 @@ CHINESE: Mapping[str, str] = {
     "Disconnect NC Pin": "断开 NC 引脚",
     "Flip Polarity": "翻转极性",
     "Add a Resistor": "串入电阻",
+    "Switch It On": "让它工作",
     "Connect Its Power": "接上它的电源",
     "Swap SDA and SCL": "交换 SDA 和 SCL",
     "Add a Pull-up Resistor": "加上拉电阻",
@@ -3963,6 +3968,14 @@ CHINESE: Mapping[str, str] = {
         "二氧化碳",
     "How stale the air is: 400 ppm outdoors, 1500 in a full room with its windows shut.":
         "空气有多浑浊：室外约 400 ppm，门窗紧闭且人多的房间约 1500 ppm。",
+    "a 28BYJ-48 is taken to be in its socket, 4096 half steps to a turn of its shaft":
+        "假定其插座上接有 28BYJ-48 电机，输出轴每转一圈为 4096 个半步",
+    "its motors and their supply are on its own screw terminals and are taken to be there: what is shown is which way it is told to turn them":
+        "电机及其电源接在模块自带的螺丝端子上，假定已接好：此处显示的是它被命令让电机朝哪个方向转",
+    "{ref} only shakes its motor: its coils are switched in the wrong order. With the Arduino Stepper library give the pins in the order IN1, IN3, IN2, IN4":
+        "{ref} 只会让电机抖动：线圈的通电顺序不对。使用 Arduino Stepper 库时，请按 IN1、IN3、IN2、IN4 的顺序给出引脚",
+    "{ref} is stepped faster than its motor can follow, so it stands still. A 28BYJ-48 takes about 15 turns a minute at most: slow it down":
+        "{ref} 的步进速度超过电机能跟上的速度，因此电机不转。28BYJ-48 每分钟最多约 15 转：请降低速度",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

@@ -1176,6 +1176,10 @@ TURKISH: Mapping[str, str] = {
     "Same I2C address": "Aynı I2C adresi",
     "{netlist} answer at the same I2C address, {address}, so a program cannot talk to one of them alone.": "{netlist} aynı I2C adresinde ({address}) cevap veriyor, bu yüzden bir program yalnızca biriyle konuşamaz.",
     "Put the address pin of one of them on its supply, or change its address jumper.": "Birinin adres pinini beslemesine bağlayın ya da adres köprüsünü değiştirin.",
+    "Part held off by an open pin": "Açık bir pini yüzünden çalışmayan parça",
+    "{ref} does nothing with {netlist} left open: join that to its logic supply, or to a pin a program holds high.": "{ref}, {netlist} açıkta kaldığı için hiçbir şey yapmaz: orayı lojik beslemesine ya da programın yüksekte tuttuğu bir pine bağlayın.",
+    "{ref} does nothing with {netlist} left open: join that to ground, or to a pin a program holds low.": "{ref}, {netlist} açıkta kaldığı için hiçbir şey yapmaz: orayı toprağa ya da programın alçakta tuttuğu bir pine bağlayın.",
+    "Its board leaves that pin to you. On the supply or on ground it is always on; on a controller's pin a program can put it to sleep.": "Kartı bu pini size bırakır. Beslemede ya da toprakta hep açık kalır; denetleyicinin bir pininde program onu uyutabilir.",
     "Part the controller cannot use yet": "Denetleyicinin henüz kullanamadığı parça",
     "{ref} has its supply, but {chip} cannot use it yet: {netlist} still to be joined.": "{ref} besleniyor, ama {chip} onu henüz kullanamaz: {netlist} bağlanmadı.",
     "Join them to free pins of the controller. A Pro Mini's SDA and SCL are A4 and A5, on pads beside its rows of pins.": "Denetleyicinin boş pinlerine bağlayın. Pro Mini'nin SDA ve SCL uçları A4 ve A5'tir, pin sıralarının yanındaki deliklerdedir.",
@@ -7818,6 +7822,7 @@ TURKISH: Mapping[str, str] = {
     "Disconnect NC Pin": "NC Pinini Ayır",
     "Flip Polarity": "Kutubu Çevir",
     "Add a Resistor": "Araya Direnç Koy",
+    "Switch It On": "Devreye Al",
     "Connect Its Power": "Beslemesini Bağla",
     "Swap SDA and SCL": "SDA ile SCL'yi Yer Değiştir",
     "Add a Pull-up Resistor": "Yukarı Çekme Direnci Koy",
@@ -8266,6 +8271,14 @@ TURKISH: Mapping[str, str] = {
         "Karbondioksit",
     "How stale the air is: 400 ppm outdoors, 1500 in a full room with its windows shut.":
         "Havanın ne kadar bayat olduğu: dışarıda 400 ppm, pencereleri kapalı kalabalık bir odada 1500.",
+    "a 28BYJ-48 is taken to be in its socket, 4096 half steps to a turn of its shaft":
+        "soketinde bir 28BYJ-48 motor var sayılır; milinin bir turu 4096 yarım adımdır",
+    "its motors and their supply are on its own screw terminals and are taken to be there: what is shown is which way it is told to turn them":
+        "motorları ve onların beslemesi kendi vidalı klemenslerindedir ve takılı sayılır: burada motorlara hangi yöne dönmelerinin söylendiği gösterilir",
+    "{ref} only shakes its motor: its coils are switched in the wrong order. With the Arduino Stepper library give the pins in the order IN1, IN3, IN2, IN4":
+        "{ref} motorunu döndürmüyor, yalnızca titretiyor: bobinler yanlış sırayla sürülüyor. Arduino'nun Stepper kütüphanesine pinleri IN1, IN3, IN2, IN4 sırasıyla verin",
+    "{ref} is stepped faster than its motor can follow, so it stands still. A 28BYJ-48 takes about 15 turns a minute at most: slow it down":
+        "{ref} motorunun yetişemeyeceği kadar hızlı adımlanıyor, bu yüzden motor duruyor. 28BYJ-48 dakikada en çok 15 tur kadar döner: hızı düşürün",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
