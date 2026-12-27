@@ -874,7 +874,7 @@ def test_a_servo_board_answers_and_is_told_from_a_current_sensor_at_its_address(
 
 
 @pytest.mark.parametrize(("id_", "brought", "rail"), [
-    ("l293d", "AA holder", "+6V"), ("sparkfun-tb6612fng", "AA holder", "+6V"), ("adafruit-drv8871", "DC IN", "+9V"),
+    ("l293d", "4xAA", "+6V"), ("sparkfun-tb6612fng", "4xAA", "+6V"), ("adafruit-drv8871", "DC IN", "+9V"),
     ("pololu-a4988", "DC IN", "+12V"), ("pololu-drv8825", "DC IN", "+12V")])
 def test_a_driver_with_nothing_for_its_motor_says_so_and_is_brought_a_supply(id_: str, brought: str, rail: str) -> None:
     """A TB6612 joined to a Nano and to nothing else had not a word said of it, and no motor turns on that."""

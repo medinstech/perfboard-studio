@@ -501,7 +501,8 @@ def motor_entry(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> InsertS
         return None
     plus = NetNode(free_reference(doc, "BT" if volts == 6.0 else "J", unwired=True), "1")
     new = [AddPartPayload(ref=plus.component_ref, footprint_id=brings.footprint_id,
-                          value=brings.placed_value, pin_names=brings.pin_names,
+                          # How many cells there are is the volts, and how many are drawn.
+                          value="4xAA" if volts == 6.0 else brings.placed_value, pin_names=brings.pin_names,
                           symbol=brings.symbol, pin_roles=brings.pin_roles)]
     if id_ in _RINGS:
         new.append(_capacitor(doc, parts, "100uF"))
