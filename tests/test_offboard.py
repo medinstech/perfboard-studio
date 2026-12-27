@@ -37,7 +37,7 @@ from perfboard_studio.commands import (
     create_standard_registry,
 )
 from perfboard_studio.footprints import footprint_lookup
-from perfboard_studio.model import HoleCoord, PerfDocument, Point2
+from perfboard_studio.model import ComponentInstance, HoleCoord, PerfDocument, Point2
 from perfboard_studio.ui.offboard import BY_CATALOG_ID, Wanted, art_for, lay_out
 from perfboard_studio.ui.view2d import BoardScene, print_scene
 
@@ -474,3 +474,68 @@ def test_which_catalog_parts_stand_beside_the_board_is_written_down() -> None:
         if stands_off_board(comp, LOOKUP(part.footprint_id)):
             found.add(part.id)
     assert found == STANDS_OFF_BOARD
+
+
+# -- a module says more in its value and stays the module -----------------------------------
+
+
+def test_a_module_told_more_about_still_stands_beside_the_board() -> None:
+    for part_id, value, known in (
+        ("ws2812b-strip", "WS2812B x24", True), ("lcd-1602-i2c", "LCD1602 I2C 0x3F", True),
+        ("tm1637-display", "TM1637 clock", True), ("tm1637-display", "TM16370", False),
+        ("tm1637-display", "TX RX", False), ("power-header-2", "5V", False),
+    ):
+        part = catalog_part(part_id)
+        assert part is not None
+        comp = ComponentInstance(id="c", ref="J1", value=value, footprint_id=part.footprint_id,
+                                 anchor=HoleCoord(2, 2), pin_names=part.pin_names)
+        footprint = LOOKUP(part.footprint_id)
+        assert footprint is not None
+        art = art_for(comp, footprint)
+        assert (art is not None) is known, value
+    # The same header with other names on its pins is another thing.
+    assert art_for(dataclasses.replace(comp, value="WS2812B x8", footprint_id="hdr-1x3", pin_names=()), LOOKUP("hdr-1x3")) is None
+
+
+def test_a_strip_is_as_long_as_it_says() -> None:
+    part = catalog_part("ws2812b-strip")
+    footprint = LOOKUP("hdr-1x3")
+    assert part is not None and footprint is not None
+    widths = []
+    for value in ("WS2812B x3", "WS2812B", "WS2812B x12", "WS2812B 60 LED"):
+        comp = ComponentInstance(id="c", ref="J1", value=value, footprint_id="hdr-1x3",
+                                 anchor=HoleCoord(2, 2), pin_names=part.pin_names)
+        art = art_for(comp, footprint)
+        assert art is not None
+        widths.append(art.size[0])
+    assert widths[0] < widths[1] < widths[2] == widths[3]
+
+
+def test_three_displays_on_one_edge_stand_together() -> None:
+    """Straight along the edge the third had to go past the first two's cables: it is stood
+    lower down instead, and the board stays large in the view."""
+    outline = QRectF(0, 0, 76, 50)
+    wanted = [
+        Wanted(f"J{k}", size, tuple(QPointF(x + i, 53.0) for i in range(4)), (0.0, 1.0), (-size[0] / 2, 0.0))
+        for k, (x, size) in enumerate(((38.0, (50.0, 24.0)), (43.0, (58.0, 32.4)), (33.0, (34.0, 19.0))))
+    ]
+    placed = lay_out(wanted, outline, {})
+    whole = QRectF(outline)
+    for rect in placed.values():
+        whole = whole.united(rect)
+    assert whole.width() < 200 and whole.height() < 200
+
+
+def test_what_lights_up_lies_inside_the_thing_and_every_pin_has_its_own_lug() -> None:
+    for part_id, art in BY_CATALOG_ID.items():
+        w, h = art.size
+        whole = QRectF(-w / 2 - 1, -h / 2 - 1, w + 2, h + 2)
+        if art.window is not None:
+            assert whole.contains(art.window), part_id
+        part = catalog_part(part_id)
+        assert part is not None
+        footprint = LOOKUP(part.footprint_id)
+        assert footprint is not None
+        lands = art.lands(len(footprint.pins))
+        assert len({(p.x(), p.y()) for p in lands}) == len(footprint.pins), part_id
+        assert all(whole.contains(p) for p in lands), part_id

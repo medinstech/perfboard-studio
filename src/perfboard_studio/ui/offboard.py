@@ -56,6 +56,7 @@ from perfboard_studio.geometry import (
 )
 from perfboard_studio.model import ComponentInstance, Footprint, PerfDocument, Point2, pin_name_of
 from perfboard_studio.simparts import cell_volts
+from perfboard_studio.simpixels import leds_in
 from perfboard_studio.ui.theme import ACTIVE as THEME_TOKENS
 
 #: How far past the board's edge a wire's run on the board ends: where the 2D view's flying
@@ -92,6 +93,8 @@ class Art:
     lettered: bool = True
     #: Where the size comes from.
     source: str = ""
+    #: What of it lights up, in its frame: the glass of a display, the face of a clock.
+    window: QRectF | None = None
 
 
 # --- drawing helpers -----------------------------------------------------------------------
@@ -375,6 +378,190 @@ def _draw_lcd_1602(p: QPainter) -> None:
         _box(p, QRectF(-w / 2 - 4.0, -3.81 + i * 2.54 - 0.32, 5.5, 0.64), 0.05, _GOLD)
 
 
+def _side_pins(p: QPainter, x: float, count: int) -> None:
+    """The header at a module's left end, its pins bent out past the board's edge."""
+    top = -(count - 1) / 2 * 2.54
+    _box(p, QRectF(x - 0.2, top - 1.27, 2.5, count * 2.54), 0.2, QColor("#141416"))
+    for i in range(count):
+        _box(p, QRectF(x - 4.0, top + i * 2.54 - 0.32, 5.4, 0.64), 0.05, _GOLD)
+
+
+def _side_lands(x: float, count: int) -> Callable[[int], list[QPointF]]:
+    top = -(count - 1) / 2 * 2.54
+    return lambda n: _cycle([QPointF(x - 4.0, top + i * 2.54) for i in range(count)], n)
+
+
+def _side_names(p: QPainter, x: float, names: Sequence[str]) -> None:
+    top = -(len(names) - 1) / 2 * 2.54
+    for i, name in enumerate(names):
+        draw_text(p, QPointF(x, top + i * 2.54), name, 1.35, _INK, bold=True)
+
+
+#: A digit's seven bars in a box of 6 by 10, in the order the middle one comes last.
+_BARS = ((1.0, 0.0, 5.0, 0.0), (5.0, 0.0, 5.0, 5.0), (5.0, 5.0, 5.0, 10.0), (1.0, 10.0, 5.0, 10.0),
+         (1.0, 5.0, 1.0, 10.0), (1.0, 0.0, 1.0, 5.0), (1.0, 5.0, 5.0, 5.0))
+
+
+def _draw_clock(p: QPainter) -> None:
+    w, h = 42.0, 24.0
+    _module_board(p, w, h, "#1c3f8f", holes=False)
+    for x in (-w / 2 + 2.2, w / 2 - 2.2):
+        for y in (-h / 2 + 2.2, h / 2 - 2.2):
+            _hole(p, QPointF(x, y), 1.1)
+    _side_pins(p, -w / 2, 4)
+    _side_names(p, -w / 2 + 2.9, ("CLK", "DIO", "VCC", "GND"))
+    face = _CLOCK_FACE
+    _box(p, face, 0.4, QColor("#141315"), QColor("#2c2a2e"), 0.25)
+    dark = QPen(QColor("#4a2b2e"), 0.85)
+    dark.setCapStyle(Qt.PenCapStyle.FlatCap)
+    for digit in range(4):
+        p.save()
+        p.translate(face.left() + 1.1 + digit * 7.15, face.center().y() - 4.6)
+        p.shear(-0.08, 0.0)
+        p.setPen(dark)
+        for x0, y0, x1, y1 in _BARS:
+            inset_x, inset_y = (0.5, 0.0) if y0 == y1 else (0.0, 0.5)
+            p.drawLine(QPointF(x0 + 0.7 + inset_x, (y0 + inset_y) * 0.92), QPointF(x1 + 0.7 - inset_x, (y1 - inset_y) * 0.92))
+        p.restore()
+    for y in (-2.0, 2.0):
+        _disc(p, QPointF(face.center().x() - 0.1, face.center().y() + y), 0.5, QColor("#4a2b2e"))
+
+
+_CLOCK_FACE = QRectF(-13.8, -7.0, 30.0, 14.0)
+
+
+_MATRIX_FACE = QRectF(-7.5, -16.0, 32.0, 32.0)
+
+
+def _draw_matrix(p: QPainter) -> None:
+    w, h = 50.0, 32.4
+    _module_board(p, w, h, "#1c3f8f", holes=False)
+    _side_pins(p, -w / 2, 5)
+    _side_names(p, -w / 2 + 2.9, ("VCC", "GND", "DIN", "CS", "CLK"))
+    # Its chip lies beside the matrix, under it on some.
+    _box(p, QRectF(-15.6, -12.0, 5.6, 12.6), 0.3, QColor("#1b1b1e"))
+    p.save()
+    p.translate(-12.8, -5.7)
+    p.rotate(-90)
+    draw_text(p, QPointF(0, 0), "MAX7219", 1.6, QColor("#9ea2aa"), bold=True, centre=True)
+    p.restore()
+    _box(p, QRectF(-14.4, 5.0, 3.4, 5.4), 0.4, QColor("#c9ccd2"))
+    _box(p, _MATRIX_FACE, 0.5, QColor("#161518"), QColor("#2c2a2e"), 0.25)
+    for row in range(8):
+        for col in range(8):
+            _disc(p, QPointF(_MATRIX_FACE.left() + 2.0 + col * 4.0, _MATRIX_FACE.top() + 2.0 + row * 4.0),
+                  1.5, QColor("#4a3135"))
+
+
+#: The keys of a 4 x 4 keypad, as they are printed on it.
+_KEYPAD = ("123A", "456B", "789C", "*0#D")
+
+
+def _draw_keypad(p: QPainter) -> None:
+    w, h = 69.0, 77.0
+    # The tail first: the sheet lies over its end.
+    _box(p, QRectF(-10.2, h / 2 - 1.0, 20.4, 9.5), 0.3, QColor("#d8dade"), QColor("#a4a8b0"), 0.2)
+    p.setPen(QPen(QColor("#8d929b"), 0.45))
+    for i in range(8):
+        x = -8.89 + i * 2.54
+        p.drawLine(QPointF(x, h / 2), QPointF(x, h / 2 + 8.0))
+    _box(p, QRectF(-10.4, h / 2 + 5.2, 20.8, 3.6), 0.3, QColor("#141416"))
+    _box(p, QRectF(-w / 2, -h / 2, w, h), 2.5, QColor("#16181c"), QColor("#2c3036"))
+    _box(p, QRectF(-w / 2 + 2.0, -h / 2 + 2.0, w - 4.0, h - 4.0), 1.8, QColor("#16181c"), QColor("#e6e9ee"), 0.35)
+    for row, names in enumerate(_KEYPAD):
+        for col, name in enumerate(names):
+            red = name in "ABCD*#"
+            key = QRectF(-w / 2 + 5.0 + col * 15.2, -h / 2 + 6.5 + row * 17.0, 13.4, 13.4)
+            _box(p, key, 1.6, QColor("#c4231d" if red else "#1f5fc0"), QColor("#e6e9ee"), 0.35)
+            draw_text(p, key.center(), name, 8.0, _INK, bold=True, centre=True)
+
+
+def _knob(p: QPainter, centre: QPointF, radius: float, shades: tuple[str, str, str]) -> None:
+    light = QRadialGradient(QPointF(centre.x() - radius * 0.35, centre.y() - radius * 0.4), radius * 1.6)
+    for at, shade in zip((0.0, 0.5, 1.0), shades, strict=True):
+        light.setColorAt(at, QColor(shade))
+    _disc(p, centre, radius, QBrush(light), QColor(shades[2]), 0.25)
+
+
+def _draw_encoder(p: QPainter) -> None:
+    w, h = 26.0, 19.0
+    _module_board(p, w, h, "#1e1f24", holes=False)
+    for y in (-h / 2 + 2.3, h / 2 - 2.3):
+        _hole(p, QPointF(w / 2 - 2.4, y), 1.3)
+    _side_pins(p, -w / 2, 5)
+    _side_names(p, -w / 2 + 2.8, ("CLK", "DT", "SW", "+", "GND"))
+    can = QRectF(-3.6, -6.3, 12.4, 12.6)
+    _box(p, can, 0.5, _across(can.left(), can.right(), _STEEL), QColor("#5d6168"), 0.25)
+    middle = can.center()
+    _knob(p, middle, 3.5, ("#eceef1", "#b0b4bb", "#6b6f78"))
+    # The shaft, with its flat.
+    _knob(p, middle, 2.9, ("#f6f7f8", "#c3c7cd", "#7d828b"))
+    p.setPen(QPen(QColor("#5d6168"), 0.35))
+    p.drawLine(QPointF(middle.x() - 2.1, middle.y() - 1.6), QPointF(middle.x() + 2.1, middle.y() - 1.6))
+
+
+def _draw_joystick(p: QPainter) -> None:
+    w, h = 34.0, 26.0
+    _module_board(p, w, h, "#1e1f24")
+    _side_pins(p, -w / 2, 5)
+    _side_names(p, -w / 2 + 2.8, ("GND", "+5V", "VRx", "VRy", "SW"))
+    middle = QPointF(4.0, 0.0)
+    _box(p, QRectF(middle.x() - 8.4, middle.y() - 8.4, 16.8, 16.8), 1.0, QColor("#2a2c31"), QColor("#4a4e56"), 0.25)
+    _knob(p, middle, 11.0, ("#5a5e66", "#2c2e33", "#101114"))
+    _knob(p, middle, 7.6, ("#3a3d43", "#26282c", "#17181b"))
+
+
+_COLOUR_LEDS: Mapping[str, tuple[tuple[str, ...], bool]] = {
+    # The names its pins have, and whether its LED is a flat one of 5 x 5 mm.
+    "ky-009-rgb-led": (("-", "G", "R", "B"), True),
+    "ky-016-rgb-led": (("-", "R", "G", "B"), False),
+    "ky-011-two-colour-led": (("G", "R", "-"), False),
+}
+
+
+def _colour_led(id_: str) -> Art:
+    names, flat = _COLOUR_LEDS[id_]
+    w, h = 21.0, 15.0
+
+    def draw(p: QPainter) -> None:
+        _module_board(p, w, h, "#1e1f24", holes=False)
+        _side_pins(p, -w / 2, len(names))
+        _side_names(p, -w / 2 + 2.8, names)
+        middle = QPointF(4.6, 0.0)
+        if flat:
+            _box(p, QRectF(middle.x() - 2.5, middle.y() - 2.5, 5.0, 5.0), 0.4, QColor("#eceef0"), QColor("#b8bcc4"), 0.2)
+            _knob(p, middle, 1.9, ("#fffdf0", "#efe7c4", "#c9bf95"))
+        else:
+            _knob(p, middle, 2.9, ("#ffffff", "#e4e8ee", "#aab0ba"))
+            _knob(p, middle, 2.4, ("#ffffff", "#eef1f5", "#c2c8d1"))
+
+    return Art(id_, (w + 8.0, h), draw, _side_lands(-w / 2, len(names)), facing=(-1.0, 0.0), upright=True,
+               source="the KY sensor boards: about 19 x 15 mm")
+
+
+#: How far apart the LEDs of a strip are drawn, and the most of them: one of 144 to the metre.
+_STRIP_STEP, _STRIP_MOST = 7.0, 12
+
+
+def _strip(count: int) -> Art:
+    shown = min(max(count, 1), _STRIP_MOST)
+    w, h = shown * _STRIP_STEP + 4.0, 10.0
+
+    def draw(p: QPainter) -> None:
+        _box(p, QRectF(-w / 2, -h / 2, w, h), 0.3, QColor("#17181b"), QColor("#2c3036"), 0.2)
+        for y in (-2.54, 0.0, 2.54):
+            _box(p, QRectF(-w / 2 + 0.3, y - 0.8, 2.0, 1.6), 0.4, QColor("#d9a066"))
+        for k in range(shown):
+            middle = QPointF(-w / 2 + 3.4 + (k + 0.5) * _STRIP_STEP - 0.6, 0.0)
+            _box(p, QRectF(middle.x() - 2.5, -2.5, 5.0, 5.0), 0.4, QColor("#f2f3f4"), QColor("#b8bcc4"), 0.2)
+            _disc(p, middle, 1.9, QColor("#d9d6c6"), QColor("#b9b5a2"), 0.15)
+            _box(p, QRectF(middle.x() - 0.45, -0.45, 0.9, 0.9), 0.1, QColor("#3a3d44"))
+
+    return Art(f"strip-{count}", (w, h), draw,
+               lambda n: _cycle([QPointF(-w / 2 + 0.4, y) for y in (-2.54, 0.0, 2.54)], n),
+               facing=(-1.0, 0.0), lettered=False, source="a WS2812B strip of 144 to the metre, 10 mm wide")
+
+
 def _draw_relay_module(p: QPainter) -> None:
     w, h = 50.0, 26.0
     _box(p, QRectF(-w / 2, -h / 2, w, h), 0.8, QColor("#1c3f8f"), QColor("#12295e"))
@@ -600,7 +787,25 @@ BY_CATALOG_ID: Mapping[str, Art] = {
                              facing=(-1.0, 0.0), source="the common AMS1117 module: 26 x 11 mm"),
     "lcd-1602-i2c": Art("lcd-1602", (89.0, 36.0), _draw_lcd_1602,
                         lambda n: _cycle([QPointF(-44.0, -3.81 + i * 2.54) for i in range(4)], n),
-                        facing=(-1.0, 0.0), upright=True, source="1602 character LCD: 80 x 36 mm"),
+                        facing=(-1.0, 0.0), upright=True, source="1602 character LCD: 80 x 36 mm",
+                        window=QRectF(-32.2, -7.7, 64.5, 15.4)),
+    "tm1637-display": Art("tm1637", (50.0, 24.0), _draw_clock, _side_lands(-21.0, 4),
+                          facing=(-1.0, 0.0), upright=True,
+                          source="the common TM1637 clock module: 42 x 24 mm, its 0.36 inch display 30 x 14 mm",
+                          window=_CLOCK_FACE),
+    "max7219-matrix": Art("max7219", (58.0, 32.4), _draw_matrix, _side_lands(-25.0, 5),
+                          facing=(-1.0, 0.0), upright=True,
+                          source="the common MAX7219 module: 50 x 32 mm, its 1088AS matrix 32 x 32 mm",
+                          window=_MATRIX_FACE),
+    "keypad-4x4": Art("keypad", (69.0, 94.0), _draw_keypad,
+                      lambda n: _cycle([QPointF(8.89 - i * 2.54, 47.0) for i in range(8)], n),
+                      upright=True, source="the common 4 x 4 membrane keypad: 69 x 77 mm and its tail"),
+    "ky-040-encoder": Art("ky-040", (34.0, 19.0), _draw_encoder, _side_lands(-13.0, 5),
+                          facing=(-1.0, 0.0), upright=True, source="Joy-IT KY-040: 26 x 19 mm"),
+    "ky-023-joystick": Art("ky-023", (42.0, 26.0), _draw_joystick, _side_lands(-17.0, 5),
+                           facing=(-1.0, 0.0), upright=True, source="Joy-IT KY-023: 34 x 26 mm"),
+    **{id_: _colour_led(id_) for id_ in _COLOUR_LEDS},
+    "ws2812b-strip": _strip(8),
     "relay-module-1ch": Art("relay-module", (57.0, 26.0), _draw_relay_module,
                             lambda n: _cycle([QPointF(-28.5, -2.54 + i * 2.54) for i in range(3)], n),
                             facing=(-1.0, 0.0), upright=True,
@@ -658,6 +863,8 @@ def art_for(comp: ComponentInstance, footprint: Footprint) -> Art | None:
         return None
     part = catalog_part_placed_as(comp)
     cabled = footprint.body.archetype != "flying-leads"
+    if part is not None and part.id == "ws2812b-strip" and (count := leds_in(comp.value)) is not None:
+        return _strip(count)
     if part is not None and part.id in BY_CATALOG_ID:
         return BY_CATALOG_ID[part.id]
     if cabled and part is not None:
@@ -775,6 +982,8 @@ ARRIVAL_MM = 4.0
 #: How far a thing is tried along its edge, and in what steps.
 SEARCH_STEP_MM = 1.5
 SEARCH_STEPS = 160
+#: The same, for one that is looked for in both directions at once.
+ASKEW_STEP_MM = 5.0
 
 
 #: Where the first thing is started from, in its own widths along the edge.
@@ -884,8 +1093,30 @@ def _nearest_clear(
             ):
                 moved = first.translated(dx, dy)
                 if _clear(want, moved, board, taken, corridors, cables_too):
-                    return moved
+                    near = _askew(want, first, board, taken, corridors, step) if cables_too else None
+                    return moved if near is None else near
     return first
+
+
+def _askew(
+    want: Wanted, first: QRectF, board: QRectF, taken: Sequence[QRectF],
+    corridors: Sequence[Corridor], reached: float,
+) -> QRectF | None:
+    """A place both outward and along the edge, for one that went further than its own size one
+    way alone: a third display is stood under the second rather than a hand's width past it."""
+    if reached <= max(want.size) + CLEARANCE_MM:
+        return None
+    side, along = want.side, (abs(want.side[1]), abs(want.side[0]))
+    for total in range(2, int(reached / ASKEW_STEP_MM)):
+        for out in range(1, total):
+            for way in (total - out, out - total):
+                at = first.translated(
+                    (along[0] * way + side[0] * out) * ASKEW_STEP_MM,
+                    (along[1] * way + side[1] * out) * ASKEW_STEP_MM,
+                )
+                if _clear(want, at, board, taken, corridors, True):
+                    return at
+    return None
 
 
 def _greedy(
@@ -957,7 +1188,7 @@ def lay_out(
 
     One thing at a time, each where it first fits, so the order matters: a battery placed
     first can take the very place a relay module beside it needed. So a few orders are tried
-    -- the document's, the biggest first, the smallest first, along the board -- each with the
+    -- the document's, the biggest first, the smallest first, along the board either way -- each with the
     first thing straight over its wires and moved aside, and the one that leaves the board
     largest in the view, with the fewest cables under a thing, is kept: a
     battery that would not step aside sent the relay module beside it out past the board's
@@ -1007,6 +1238,8 @@ def _laid_out(
         sorted(wanted, key=area, reverse=True),
         sorted(wanted, key=area),
         sorted(wanted, key=along),
+        # Displays wired at their left end stack up under their wires from the right.
+        sorted(wanted, key=along, reverse=True),
         list(reversed(wanted)),
     )
     best: dict[str, QRectF] | None = None
@@ -1141,7 +1374,9 @@ class OffBoardItem(QGraphicsItem):
         return out
 
     def _tag_centre(self) -> QPointF:
-        above = self.side == (0.0, -1.0)
+        # Not where its cable comes in.
+        cable = self._land_normal().y()
+        above = cable > 0.9 if abs(cable) > 0.9 and not self.art.round_lands else self.side == (0.0, -1.0)
         y = self._body.top() - TAG_GAP_MM - TAG_MM / 2 if above else self._body.bottom() + TAG_GAP_MM + TAG_MM / 2
         return QPointF(0.0, y)
 

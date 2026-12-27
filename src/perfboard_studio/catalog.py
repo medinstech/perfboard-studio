@@ -4428,8 +4428,18 @@ for _part in CATALOG:
 def catalog_part_placed_as(component: ComponentInstance) -> CatalogPart | None:
     """The catalog part ``component`` was placed from, as far as the board can tell: the one
     with its package and its value. A value edited by hand is a part the catalog does not
-    know, and None."""
-    return catalog_part_of(component.footprint_id, component.value)
+    know, and None -- but a module on a cable that has only been told more about, "WS2812B x8"
+    or "LCD1602 I2C 0x3F", is the module still."""
+    known = catalog_part_of(component.footprint_id, component.value)
+    if known is not None or not component.pin_names:
+        return known
+    said = component.value.upper()
+    for part in _CABLED_PARTS.get(component.footprint_id, ()):
+        name = part.placed_value.upper()
+        if (part.pin_names == component.pin_names and said.startswith(name)
+                and not said[len(name)].isalnum()):
+            return part
+    return None
 
 
 def catalog_part_of(footprint_id: str, value: str) -> CatalogPart | None:
@@ -4443,6 +4453,11 @@ CABLED = "cable plugs into this"
 #: Cabled, and with nothing on the other end worth drawing: a power lead goes to a bench
 #: supply or an adapter, whatever the builder has.
 NOT_A_THING: frozenset[str] = frozenset({"power-header-2"})
+#: The modules on a cable, by the header it plugs into.
+_CABLED_PARTS: dict[str, list[CatalogPart]] = {}
+for _part in CATALOG:
+    if CABLED in _part.summary and _part.placed_value:
+        _CABLED_PARTS.setdefault(_part.footprint_id, []).append(_part)
 
 
 def stands_off_board(component: ComponentInstance, footprint: Footprint | None) -> bool:
