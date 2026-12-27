@@ -115,6 +115,7 @@ closed without a bump.
   supply is not connected has a *Connect Its Power* button. A right-click on the part lists the
   same supplies as *Power It from*. It offers only a supply the part can take, so a DHT22 is never
   put on a 9 V battery or an nRF24L01 on 5 V.
+  It covers 16 more parts through their VIN, mostly Adafruit breakouts.
 - **Graphic displays are simulated:** a Nokia 5110, ST7735 and ILI9341 colour screens and
   Adafruit's 1.14 inch ST7789. They show a picture only while a program is loaded, red and blue
   are shown as the program means them although some real modules swap them, and of the panel
@@ -139,6 +140,14 @@ closed without a bump.
   such as *Connect Its Signal Pins to U1 (TRIG → D2, ECHO → D3)*, for 26 sensors, displays and
   relay modules on an Arduino Nano, a bare ATmega328P or a Pro Micro. It leaves the serial and
   I2C pins free and takes D13 last; your program has to name the same pins.
+- **"Write Your Own…" in the simulator** makes an Arduino sketch that already names the board's
+  pins and asks every part, saved in a folder beside the board, opens it in the Arduino IDE and
+  runs it. A loaded sketch or `.hex` runs again each time it is saved; if a save does not
+  compile, the program before it runs on and the *Compiler* tab says why. For ATmega328P boards,
+  and compiling needs Arduino IDE 2.
+- **The circuit check finds two I2C mistakes:** SDA or SCL on a pin where the chip has no I2C
+  (crossed wires get *Swap SDA and SCL*), and two parts answering at one address (*Change One
+  Address* moves one that has a free address pin).
 
 ### Changed
 

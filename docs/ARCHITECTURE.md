@@ -1535,6 +1535,12 @@ without one it is never heard. It is reported once per wire and *Add a Pull-up R
 4.7k there as one undo step. A module on a cable has its own, and what is past a connector is
 not known, so neither is reported.
 
+`i2c-pins` is a warning on a part whose SDA or SCL is on a pin of an AVR that is not its own:
+the chip's I2C is on two fixed pins, so `Wire` finds nothing elsewhere. A controller whose program
+chooses the pins (ESP32, Pico) is not reported. `i2c-same-address` is a warning for two parts on
+one pair of I2C wires that answer at one address (`i2caddress.py`); one whose address pin a
+program drives is not judged. Each offers the fix where there is one.
+
 `value-missing` is a warning on a resistor, a capacitor, an inductor, a diode, a crystal or a
 pot with no value (`erc.VALUE_ARCHETYPES`), because for those the value is what the builder
 fits, and a guide step reading "R1 -- I6 -> L6" says nothing. A chip, a module, a connector,
