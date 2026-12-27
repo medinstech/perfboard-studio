@@ -103,3 +103,16 @@ def test_a_strip_switched_off_forgets_and_is_dark() -> None:
     simulation.set_supply(supply.id, 5.0, False)
     simulation.advance(0.3)
     assert simulation.screen("J1") == Lights(())
+
+
+def test_two_strips_on_one_pin_show_the_same() -> None:
+    p = pins_of("ws2812b-strip")
+    simulation = Simulation(circuit(
+        [stock("A1", "arduino-nano"), stock("J1", "ws2812b-strip"), stock("J2", "ws2812b-strip")],
+        P5V=f"{on('+5V')} J1.{p['+5V']} J2.{p['+5V']}",
+        GND=f"{on('GND')} J1.{p['GND']} J2.{p['GND']}",
+        IN=f"{on('D6')} J1.{p['DIN']} J2.{p['DIN']}",
+    ), LOOKUP, programs={"A1": program("pixels")})
+    simulation.advance(0.02)
+    first, second = simulation.screen("J1"), simulation.screen("J2")
+    assert first == second and isinstance(first, Lights) and first.colours[0] == (255, 0, 0)

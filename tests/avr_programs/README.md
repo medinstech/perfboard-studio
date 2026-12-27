@@ -1,9 +1,9 @@
 # Programs for the simulated ATmega328P
 
 What `tests/test_avr.py`, `tests/test_simchip.py`, `tests/test_simpanel.py`,
-`tests/test_simwire.py`, `tests/test_simknob.py`, `tests/test_simserial.py` and
-`tests/test_simpixels.py` run. Each `.hex` is the `.c` beside it, built with avr-gcc 7.3.0 and
-avr-libc 2.0.0 as the Arduino AVR core 1.8.6 installs them:
+`tests/test_simwire.py`, `tests/test_simknob.py`, `tests/test_simserial.py`,
+`tests/test_simpixels.py` and `tests/test_simi2c.py` run. Each `.hex` is the `.c` beside it,
+built with avr-gcc 7.3.0 and avr-libc 2.0.0 as the Arduino AVR core 1.8.6 installs them:
 
 ```sh
 avr-gcc -mmcu=atmega328p -DF_CPU=16000000UL -std=gnu11 -Os -Wall -o blink.elf blink.c -lm

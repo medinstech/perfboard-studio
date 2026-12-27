@@ -69,6 +69,7 @@ from .simchip import (
     crystal_hz,
     pins_of,
 )
+from .simi2c import Ds1307, i2c_part
 from .simknob import turned_or_lit
 from .simlcd import LcdScreen
 from .simparts import (
@@ -142,6 +143,12 @@ MESSAGES: dict[str, str] = {
     "display-hears-nothing-din-cs-clk": "{ref}'s wires move and it understands nothing: look whether DIN, CS and CLK are each on the pin the program uses",
     "pixels": "its colours reach it whole, so its DIN does not move on the scope",
     "usb-overload": "{ref}'s USB socket gives {amps:.0f} mA, and a computer's port is only sure of {limit:.0f} mA: feed what takes the most from a supply of its own",
+    "stands-still": "it stands still however you tip it: its gyroscope reads nought",
+    "clock-from-zero": "it starts stopped at 1 January 2000, as a new one does, and goes once a program sets it",
+    "clock-no-crystal": "it has no crystal on X1 and X2, so its time stands still",
+    "memory-empty": "it starts empty, every byte 255, and keeps what is written until the run is started anew",
+    "wired-for-spi": "it is wired for SPI here, and only its I2C is simulated",
+    "i2c-same-address": "{ref} and {pin} both answer at I2C address 0x{address:02X}, so a program hears neither right: change the address of one, or leave one out",
     "motion-sensor": "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set",
     "touch-sensor": "its output is high while you touch it, as it comes: its solder jumpers can make it stay or turn it round",
     "moisture-sensor": "it gives more the wetter you make it, up to about 0.7 V under its supply in water",
@@ -241,7 +248,7 @@ def message_fields(finding: SimFinding) -> dict[str, object]:
     for name, number in finding.numbers.items():
         milli = name in _MILLI or (name == "limit" and finding.code in _MILLI_LIMITS)
         fields[name] = number * 1000 if milli else number
-        if finding.code == "chip-i2c-address":
+        if finding.code in ("chip-i2c-address", "i2c-same-address"):
             fields[name] = int(number)
     return fields
 
@@ -989,7 +996,7 @@ class Simulation:
         )
         if part.symbol in ("battery", "jack"):
             return None
-        if (talker := on_two_wires(view)) is not None:
+        if (talker := on_two_wires(view) or i2c_part(view)) is not None:
             return talker
         if (sensor := sensor_for(view) or talks_on_one_wire(view)) is not None:
             return sensor
@@ -1719,10 +1726,17 @@ class Simulation:
         there = self._on_two_wire(run)
 
         def at(address: int) -> TwoWire | None:
-            return next((bus.device for _, bus in there
-                         if bus.device.address == address and bus.awake()), None)
+            found = next((bus.device for _, bus in there
+                          if bus.device.address == address and bus.awake()), None)
+            if isinstance(found, Ds1307):
+                found.at(run.chip.seconds(run.chip.cycle))
+            return found
 
         run.chip.on_two_wire = at
+        taken: dict[int, str] = {}
+        for ref, bus in there:
+            if (first := taken.setdefault(bus.device.address, ref)) != ref:
+                self._raise("i2c-same-address", first, {"address": bus.device.address}, pin=ref)
         data, clock = run.node_at(12), run.node_at(13)
         for ref, model in self.models.items():
             if model.bus is not None and data is not None and data != clock and (
@@ -1733,6 +1747,7 @@ class Simulation:
     def _join_strips(self, run: ChipRun) -> None:
         """Have every strip hear the pin it is on, by itself or behind the resistor that is
         usual there."""
+        heard: dict[int, list[Strip]] = {}
         for model in self.models.values():
             strip = model.strip
             if strip is None:
@@ -1746,13 +1761,19 @@ class Simulation:
             near -= {supply.plus for supply in self.supplies}
             near -= {supply.minus for supply in self.supplies}
 
-            def pulse(seconds: float, high: bool, strip: Strip = strip) -> None:
-                if strip.awake():
-                    strip.pulse(seconds, high)
-
             for pin in range(24):
                 if run.node_at(pin) in near:
-                    run.chip.on_pulse[pin] = pulse
+                    heard.setdefault(pin, []).append(strip)
+
+        def passed_on(strips: list[Strip]) -> Callable[[float, bool], None]:
+            def pulse(seconds: float, high: bool) -> None:
+                for strip in strips:
+                    if strip.awake():
+                        strip.pulse(seconds, high)
+
+            return pulse
+
+        run.chip.on_pulse = {pin: passed_on(strips) for pin, strips in heard.items()}
 
     def _ask_two_wire(self, ref: str, run: ChipRun) -> None:
         """A program whose calls nobody has answered yet: is anybody there at all? One call or

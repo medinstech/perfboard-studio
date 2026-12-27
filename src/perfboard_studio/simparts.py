@@ -81,7 +81,7 @@ class PartView:
 type ControlKind = Literal[
     "button", "contact", "throw", "pot", "light", "temperature", "load", "distance", "touch",
     "motion", "magnet", "field", "moisture", "current", "reflection", "signal", "lean", "humidity",
-    "turn", "key",
+    "turn", "key", "pressure", "tilt",
 ]
 #: The ones that are let go of, and the ones that stay where they are put.
 SPRING_BACK: frozenset[ControlKind] = frozenset({"button", "touch", "key"})
@@ -1855,6 +1855,12 @@ def _changeover(part: PartView) -> PartModel | Unmodelled:
     )
 
 
+def light_lux(value: float) -> float:
+    """The light a ``light`` control's 0 to 1 stands for, on the sensors that measure it: a
+    hundred lux in the middle, which is a room in the evening, and the sun's at the end."""
+    return 10 ** (4 * value) if value > 0 else 0.0
+
+
 def _light_sensor(part: PartView) -> PartModel:
     a, b = (part.nodes[p] for p in part.pins)
     element = Resistor(a, b, 1e4)
@@ -1995,7 +2001,7 @@ def _character_display(part: PartView) -> PartModel | Unmodelled:
     )
 
 
-class _Awake(_Powered):
+class Awake(_Powered):
     """The part of a module that knows whether it has power, and forgets when it has not."""
 
     def __init__(self, vdd: int, vss: int, lowest: float, forget: Callable[[], None]) -> None:
@@ -2012,10 +2018,10 @@ class _Awake(_Powered):
         self._was = self.state[0]
 
 
-def _bus_pins(part: PartView) -> tuple[int, int, int, int] | None:
+def bus_pins(part: PartView) -> tuple[int, int, int, int] | None:
     """The nodes of a module's supply, ground, SDA and SCL."""
     nodes = (node_of(part, "VCC", "VDD", "5V", "VIN"), node_of(part, "GND", "VSS"),
-             node_of(part, "SDA"), node_of(part, "SCL", "SCK"))
+             node_of(part, "SDA", "SDI"), node_of(part, "SCL", "SCK"))
     if any(node is None for node in nodes):
         return None
     vcc, gnd, data, clock_ = (node for node in nodes if node is not None)
@@ -2024,7 +2030,7 @@ def _bus_pins(part: PartView) -> tuple[int, int, int, int] | None:
 
 def _backpack_display(part: PartView) -> PartModel | Unmodelled:
     """A character display with a PCF8574 on its back, its contrast trimmer already right."""
-    pins = _bus_pins(part)
+    pins = bus_pins(part)
     if pins is None:
         return Unmodelled("pins-unnamed")
     vcc, gnd, data, clock_ = pins
@@ -2036,7 +2042,7 @@ def _backpack_display(part: PartView) -> PartModel | Unmodelled:
         0x3F if re.search(r"8574A|0X3F", part.text) else 0x27,
         lambda on: feed.set_ohms(150.0 if on else _OPEN_OHMS),
     )
-    awake = _Awake(vcc, gnd, 2.7, device.forget)
+    awake = Awake(vcc, gnd, 2.7, device.forget)
     light = led_junction(middle, gnd, "blue")
 
     def dark(v: Volts) -> float:
@@ -2056,26 +2062,26 @@ def _backpack_display(part: PartView) -> PartModel | Unmodelled:
 
     return PartModel(
         "display",
-        [awake, Resistor(vcc, gnd, 4e3), feed, light, *_pulled_up(vcc, data, clock_, 4.7e3)],
+        [awake, Resistor(vcc, gnd, 4e3), feed, light, *pulled_up(vcc, data, clock_, 4.7e3)],
         read, alarms=alarms, lamps=[("light", "blue", light)], wants_volts=5.0,
         power=(vcc, gnd), screen=shows, notes=["i2c-bytes"],
         bus=Bus(data, clock_, device, lambda: awake.state[0]),
     )
 
 
-def _pulled_up(vcc: int, data: int, clock_: int, ohms: float) -> list[Element]:
+def pulled_up(vcc: int, data: int, clock_: int, ohms: float) -> list[Element]:
     return [Resistor(vcc, data, ohms), Resistor(vcc, clock_, ohms)]
 
 
 def _oled(part: PartView) -> PartModel | Unmodelled:
     """An SSD1306 module of 128 by 64 dots. It has a regulator of its own, so what it takes at
     most is its seller's to say."""
-    pins = _bus_pins(part)
+    pins = bus_pins(part)
     if pins is None:
         return Unmodelled("pins-unnamed")
     vcc, gnd, data, clock_ = pins
     device = Oled(0x3D if "0X3D" in part.text else 0x3C)
-    awake = _Awake(vcc, gnd, 2.6, device.forget)
+    awake = Awake(vcc, gnd, 2.6, device.forget)
 
     def read(v: Volts) -> Reading:
         volts = v[vcc] - v[gnd]
@@ -2085,7 +2091,7 @@ def _oled(part: PartView) -> PartModel | Unmodelled:
         yield from supply_alarms(v[vcc] - v[gnd], awake.state[0], math.inf)
 
     return PartModel(
-        "display", [awake, Resistor(vcc, gnd, 400.0), *_pulled_up(vcc, data, clock_, 1e4)],
+        "display", [awake, Resistor(vcc, gnd, 400.0), *pulled_up(vcc, data, clock_, 1e4)],
         read, alarms=alarms, wants_volts=5.0, power=(vcc, gnd),
         screen=lambda _v: device.screen(awake.state[0]), notes=["i2c-bytes"],
         bus=Bus(data, clock_, device, lambda: awake.state[0]),
