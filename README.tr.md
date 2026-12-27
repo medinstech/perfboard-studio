@@ -431,7 +431,7 @@ bu sıradan çıkıyor — bkz. [`tools/screenshots.py`](./tools/screenshots.py)
 
 ### Ya da hazır bir kart açın
 
-[Dokuz örnek](./examples/README.md) hem netlist hem de bitmiş kart olarak geliyor:
+[On bir örnek](./examples/README.md) hem netlist hem de bitmiş kart olarak geliyor:
 
 ```sh
 perfboard-studio examples/lm317-supply.perf
@@ -439,6 +439,8 @@ perfboard-studio examples/lm317-supply.perf
 
 | | neyi göstermek için var |
 |---|---|
+| `two-led-flasher` | ilk proje — sırayla yanan iki LED, iki transistör, entegre yok |
+| `night-light` | ilk proje — karanlıkta yanan bir LED; bir ışık sensörü ve tek transistör |
 | `ne555-astable` | başlangıç noktası — LED yakıp söndüren bir 555 |
 | `lm317-supply` | TO-220 regülatör, yani ısı kuralının ölçecek bir şeyi var |
 | `lpb1-booster` | **FR-2** üzerine kurulu — pedleri kalkan pertinaks kart |
@@ -449,7 +451,7 @@ perfboard-studio examples/lm317-supply.perf
 | `led-heart-555` | mikrodenetleyicisiz ve pille çalışan: hız potansiyometresi ve sürgülü güç anahtarıyla kalp biçiminde on kırmızı LED'i sırayla yakan 555 + CD4017 |
 | `relay-and-supply` | birden çok kart: röle sürücüsü ve besleme kartı iki kartta, bir kabloyla bağlı, tek sistem olarak denetlenir |
 
-Dokuzu da eksiksiz kablolanıyor, LVS'te şemalarıyla örtüşüyor ve hiçbir DRC hatası
+On biri de eksiksiz kablolanıyor, LVS'te şemalarıyla örtüşüyor ve hiçbir DRC hatası
 taşımıyor — `tests/test_examples.py` bunu her commit'te doğruluyor.
 
 ### Bir ajandan

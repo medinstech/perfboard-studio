@@ -356,7 +356,7 @@ Qt 和 VTK 占了那 400 MB 的大部分。没有更小的构建，因为 3D 视
 
 ### 或者打开一块已经做好的板
 
-[九个示例](https://github.com/medinstech/perfboard-studio/blob/main/examples/README.md)同时提供网表和做好的板：
+[十一个示例](https://github.com/medinstech/perfboard-studio/blob/main/examples/README.md)同时提供网表和做好的板：
 
 ```sh
 perfboard-studio examples/lm317-supply.perf
@@ -364,6 +364,8 @@ perfboard-studio examples/lm317-supply.perf
 
 | | 用来说明什么 |
 |---|---|
+| `two-led-flasher` | 入门项目——两个轮流亮的 LED，两个晶体管，不用芯片 |
+| `night-light` | 入门项目——天黑时点亮的 LED，一个光敏电阻和一个晶体管 |
 | `ne555-astable` | 起点——一个 555 闪烁 LED |
 | `lm317-supply` | 一个 TO-220 稳压器，让热规则有东西可量 |
 | `lpb1-booster` | 做在 **FR-2** 上，那种焊盘容易脱落的酚醛板 |
@@ -374,7 +376,7 @@ perfboard-studio examples/lm317-supply.perf
 | `led-heart-555` | 无单片机、电池供电：由 555 和 CD4017 驱动的十颗心形红色流水 LED，带调速电位器和滑动电源开关 |
 | `relay-and-supply` | 多块板：继电器驱动和它的电源在两块板上，用线缆连接，作为一个系统检查 |
 
-九个示例都能布通、在 LVS 下与原理图一致、没有 DRC 错误——
+十一个示例都能布通、在 LVS 下与原理图一致、没有 DRC 错误——
 `tests/test_examples.py` 在每次提交时都会断言这一点。
 
 ### 从 agent 开始

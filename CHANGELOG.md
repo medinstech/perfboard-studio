@@ -22,6 +22,10 @@ closed without a bump.
 
 ### Added
 
+- **Two first projects among the examples**, neither with a chip: two LEDs taking turns on two
+  transistors, and a night light that comes on when its light sensor is covered. Both can be
+  simulated as they are.
+
 - **The simulator shows the schematic when a circuit is simulated as drawn**, so it runs before
   there is a board: wires coloured by their voltage, the current moving along them, LEDs lit,
   buttons to press, and the mouse wheel to go closer. That half of the window was empty.
@@ -169,6 +173,8 @@ closed without a bump.
   was shown as `{slash}`.
 - **Picking a part on the sheet lets go of parts still selected on the board**, so a key such
   as *Delete* or *L* no longer reaches a part you were not looking at.
+- **A regulator is no longer reported as starved while its capacitor runs empty** after the
+  power is switched off in a simulation.
 - **A resistor written "10,000", "10.000" or "10 000" gets the colour bands of ten thousand
   ohms**, on the board and in the build guide. The first two had the bands of a 10 ohm part and
   the third none. A value followed by a tolerance or wattage, such as "10k 1%" or "10k 1/4W",
