@@ -3600,6 +3600,8 @@ CHINESE: Mapping[str, str] = {
     "not a type the simulation knows, so typical figures stand in for it": "仿真不认识此型号，使用典型参数代替",
     "starts from zero; a real one may wake up in any state": "从零开始；实物上电时可能处于任意状态",
     "its resistance follows the light you set": "其电阻随您设定的光照变化",
+    "{ref} is too faint to read: its contrast pin has {volts:.1f} V on it, and wants less than {limit:.1f} V":
+        "{ref} 太淡，无法看清：其对比度引脚上为 {volts:.1f} V，应低于 {limit:.1f} V",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

@@ -36,7 +36,7 @@ from perfboard_studio.schematic import GRID_MM, SchematicDrawing, Symbol
 from perfboard_studio.sheetflow import SheetRun
 
 from . import motion, theme, viewsch
-from .digits import Digits, face, paint_digits
+from .displays import Display
 from .simlive import LiveLines, glow_brush, glow_opacity, paint_mark, paint_scale
 
 #: Under the sheet in its picture: the colours' scale and the switch for them, as on a board.
@@ -90,7 +90,7 @@ class SheetPicture(QWidget):
         #: How long the last frame took to draw.
         self.paint_seconds = 0.0
         self._lamps: dict[str, tuple[float, str]] = {}
-        self._digits: dict[str, Digits] = {}
+        self._displays: dict[str, Display] = {}
         self._wires: list[tuple[NetId, tuple[QPointF, ...]]] = []
         self._area = QRectF()
         self._closer = 1.0
@@ -135,7 +135,7 @@ class SheetPicture(QWidget):
         self._drawn = None
         self.live_lines = None
         self._lamps = {}
-        self._digits = {}
+        self._displays = {}
         drawn = [(wire.net_id, wire.path) for wire in drawing.wires]
         drawn += [(rail.net_id, rail.path) for rail in drawing.rails]
         self._wires = [
@@ -165,9 +165,9 @@ class SheetPicture(QWidget):
         self._lamps = lamps
         self.update()
 
-    def set_digits(self, digits: dict[str, Digits]) -> None:
-        """Reference -> what its display says."""
-        self._digits = digits
+    def set_displays(self, displays: dict[str, Display]) -> None:
+        """Reference -> what it shows."""
+        self._displays = displays
         self.update()
 
     def set_marks(self, marks: dict[str, str]) -> None:
@@ -389,12 +389,10 @@ class SheetPicture(QWidget):
         if live is not None:
             live.paint(painter, moving=motion.enabled())
         for symbol in self.drawing.symbols:
-            if (digits := self._digits.get(symbol.ref)) is not None:
+            if (display := self._displays.get(symbol.ref)) is not None:
                 box = self._box(symbol)
                 inset = min(box.width(), box.height()) * 0.08
-                paint_digits(
-                    painter, digits, face(digits.count, box.adjusted(inset, inset, -inset, -inset))
-                )
+                display.paint(painter, box.adjusted(inset, inset, -inset, -inset))
                 continue
             level, colour = self._lamps.get(symbol.ref, (0.0, ""))
             if level > 0.004:

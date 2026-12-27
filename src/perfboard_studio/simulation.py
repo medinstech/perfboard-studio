@@ -68,6 +68,7 @@ from .simchip import (
     crystal_hz,
     pins_of,
 )
+from .simlcd import LcdScreen
 from .simparts import (
     LED_FULL_AMPS,
     LED_LIT_AMPS,
@@ -128,6 +129,7 @@ MESSAGES: dict[str, str] = {
     # What goes wrong while it runs.
     "led-over-current": "{ref} carries {amps:.0f} mA; an LED is made for {limit:.0f} mA at most",
     "led-backwards": "{ref} has {volts:.1f} V across it backwards and has not lit: check which way round it is",
+    "lcd-faint": "{ref} is too faint to read: its contrast pin has {volts:.1f} V on it, and wants less than {limit:.1f} V",
     "led-reversed": "{ref} has {volts:.1f} V across it backwards; an LED takes about 5 V",
     "led-starved": "{ref} stays dark: it needs about {limit:.1f} V and gets {volts:.1f} V",
     "led-too-little": "{ref} stays dark: {pin} lets {amps:.2f} mA through, and an LED takes a few. Try a smaller resistor",
@@ -1828,6 +1830,11 @@ class Simulation:
             for ref, model in self.models.items()
             for which, colour, _junction in model.lamps
         ]
+
+    def screen(self, ref: str) -> LcdScreen | None:
+        """What a character display shows."""
+        model = self.models.get(ref)
+        return None if model is None or model.screen is None else model.screen(self._solver.v)
 
     def node_of(self, ref: str, pin: str) -> int | None:
         return self._node_of.get((ref, pin))

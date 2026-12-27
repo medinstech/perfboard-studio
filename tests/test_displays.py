@@ -1,4 +1,4 @@
-"""A seven-segment display that is lit says its number (src/perfboard_studio/ui/digits.py)."""
+"""A display that is lit is seen to say what it says (src/perfboard_studio/ui/displays.py)."""
 
 from __future__ import annotations
 
@@ -16,10 +16,11 @@ from PySide6.QtWidgets import QApplication
 
 from perfboard_studio.geometry import all_pin_holes
 from perfboard_studio.model import ComponentInstance, HoleCoord, PerfDocument, WireConductor
-from perfboard_studio.ui.digits import Digits, face, paint_digits
+from perfboard_studio.simlcd import LcdScreen
+from perfboard_studio.ui.displays import Digits, Glass, face, paint_digits
 from perfboard_studio.ui.simpanel import SimulationWindow
 
-from .test_simulation import LOOKUP, R, circuit, part, pins_of, stock
+from .test_simulation import LOOKUP, R, circuit, display, part, pins_of, stock
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -81,7 +82,7 @@ def shown(doc: PerfDocument) -> SimulationWindow:
 def test_a_display_on_the_sheet_says_its_number_in_the_list_too() -> None:
     window = shown(seven())
     try:
-        assert window.sheet._digits["U1"].text == "7"
+        assert window.sheet._displays["U1"].text == "7"
         # And no glow over it, which would hide what it says.
         assert "U1" not in window.sheet._lamps
         said = [window.part_table.item(row, 2).text() for row in range(window.part_table.rowCount())]
@@ -96,8 +97,8 @@ def test_the_digits_lie_on_the_part_the_way_its_pins_say(rotation: int) -> None:
     doc = soldered(seven(), rotation)
     window = shown(doc)
     try:
-        assert window.picture.digits["U1"].digits.text == "7"
-        item = window.picture.digits["U1"]
+        assert window.picture.displays["U1"].display.text == "7"
+        item = window.picture.displays["U1"]
         scene = window.picture.board_scene
         assert scene is not None
         [part_item] = [i for i in scene.component_items.values() if i.comp.ref == "U1"]
@@ -139,3 +140,46 @@ def test_a_lit_segment_is_drawn_red_and_only_that_one() -> None:
     top, bottom = image.pixelColor(62, 20), image.pixelColor(50, 160)
     assert top.red() > 200 > 100 > top.green()
     assert bottom.red() < 100
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+def test_a_glass_lies_on_its_display_with_the_pins_along_its_top(rotation: int) -> None:
+    window = shown(soldered(display(), rotation))
+    try:
+        item = window.picture.displays["U1"]
+        assert isinstance(item.display, Glass)
+        assert item.display.lit and item.display.screen is not None and item.display.screen.blocks
+        scene = window.picture.board_scene
+        assert scene is not None
+        [part_item] = [i for i in scene.component_items.values() if i.comp.ref == "U1"]
+        body = part_item.mapToScene(part_item._local_outline()).boundingRect()
+        assert body.contains(item.sceneBoundingRect())
+        footprint = LOOKUP(part_item.comp.footprint_id)
+        assert footprint is not None
+        holes = {p.number: h for p, h in all_pin_holes(part_item.comp, footprint)}
+        first, last = (
+            item.mapFromScene(holes[n].col * 2.54, holes[n].row * 2.54) for n in ("1", "16")
+        )
+        assert first.x() < last.x()
+        assert first.y() < item.boundingRect().top() and last.y() < item.boundingRect().top()
+        assert not window.picture.grab().isNull()
+    finally:
+        window.close()
+
+
+def test_a_glass_shows_its_letters_as_dots() -> None:
+    glass = Glass()
+    glass.take(LcdScreen((b"-     ",), bytes(64), 1.0), 1.0)
+    assert glass.text == "-"
+    image = glass._image
+    dash, below = image.pixelColor(4 * 5 + 11, 4 * 5 + 16), image.pixelColor(4 * 5 + 11, 4 * 5 + 31)
+    assert dash.lightness() < 60 < below.lightness()
+    before = image.cacheKey()
+    glass.take(LcdScreen((b"-     ",), bytes(64), 1.0), 0.9)
+    assert glass._image.cacheKey() == before
+    # Without its light it is darker, and still read.
+    glass.take(LcdScreen((b"-     ",), bytes(64), 1.0), 0.0)
+    assert glass._image.pixelColor(2, 2).lightness() < image.pixelColor(2, 2).lightness()
+    # One of the ROM's own that is no dots here is a letter all the same.
+    glass.take(LcdScreen((bytes([0xB1, 0, 0xFF]),), bytes(64), 1.0), 1.0)
+    assert glass.text == "ｱ▪█"

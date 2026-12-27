@@ -29,6 +29,7 @@ from typing import Any, Literal
 
 from .ledcolour import LedColour, led_colour
 from .model import Footprint, PartSymbol, supply_kind
+from .simlcd import LCD_PINS, READABLE, LcdMemory, LcdScreen, clock, read_out, screen
 from .simsolver import (
     VT,
     Behaviour,
@@ -132,6 +133,8 @@ class PartModel:
     #: How many seven-segment digits its lamps make up. They are called "A" to "G" and "DP",
     #: with the digit's number in front, "2A", where it is one of several.
     digits: int = 0
+    #: What a character display shows, with these voltages on it.
+    screen: Callable[[Volts], LcdScreen] | None = None
     #: The nodes this part holds at a voltage: a regulator's output. No supply is guessed onto
     #: one of these.
     drives: tuple[int, ...] = ()
@@ -153,6 +156,7 @@ KINDS: tuple[str, ...] = (
     "driver", "optocoupler", "switch", "relay", "buzzer", "fuse", "light-sensor", "thermistor",
     "supply", "connector", "microcontroller",
     "motor", "servo", "amplifier", "analog-switch", "temperature-sensor", "distance-sensor",
+    "display",
 )
 
 
@@ -1020,7 +1024,7 @@ def _regulator(part: PartView) -> PartModel | Unmodelled:
 SUPPLY_LIMITS: dict[str, float] = {
     "nrf24l01": 3.6, "esp-01": 3.6, "rc522-module": 3.6, "gy-bmp280": 3.6,
     "gy-bme280-3v3": 3.6, "sparkfun-ad8232": 3.5, "ds18b20": 5.5, "dht11": 5.5, "dht22": 6.0,
-    "lcd-1602": 5.5, "lcd-1602-i2c": 5.5, "max7219-matrix": 5.5,
+    "lcd-1602-i2c": 5.5, "max7219-matrix": 5.5,
 }
 
 _THREE_VOLTS = re.compile(r"\+?3(V3|[.,]3V)")
@@ -1881,6 +1885,59 @@ def _thermometer(part: PartView) -> PartModel | Unmodelled:
     )
 
 
+def _character_display(part: PartView) -> PartModel | Unmodelled:
+    """A character display on its sixteen pins, of as many letters as its value says."""
+    named = [_pin(part, name) for name in LCD_PINS]
+    vdd, vss = _node(part, "VDD", "VCC"), _node(part, "VSS", "GND")
+    contrast = _node(part, "VO", "V0", "VEE")
+    if vdd is None or vss is None or contrast is None or None in named:
+        return Unmodelled("pins-unnamed")
+    pins = [pin for pin in named if pin is not None]
+    nodes = [part.nodes[pin] for pin in pins]
+    size = re.search(r"(16|20|8)X?0?([124])", part.text)
+    columns, rows = (int(size[1]), int(size[2])) if size else (16, 2)
+    chip = _Powered(
+        vdd, vss, nodes, nodes[3:], logic=clock, drive=read_out, memory=LcdMemory(),
+        lowest=2.7, ohms=lambda _volts: 1000.0, fixed_levels=(0.6, 2.2),
+    )
+    # Its inputs but E are pulled up inside, weakly; the glass hangs on a chain of resistors
+    # from its supply to VO, which is what VO rises to where it is left open.
+    elements: list[Element] = [
+        chip, Resistor(vdd, vss, 4e3), Resistor(vdd, contrast, 1.1e4),
+        *(Resistor(vdd, node, 4e4) for k, node in enumerate(nodes) if k != 2),
+    ]
+    lamps: list[tuple[str, LedColour | None, Diode]] = []
+    anode, cathode = _node(part, "A", "LED+", "BLA"), _node(part, "K", "LED-", "BLK")
+    if anode is not None and cathode is not None:
+        middle = part.inner()
+        lamps = [("light", "green", _led_junction(middle, cathode, "green"))]
+        elements += [Resistor(anode, middle, 150.0), lamps[0][2]]
+
+    def dark(v: Volts) -> float:
+        """How black it gets: nothing under 3.2 V across the glass and all of it at 4.2."""
+        return min(max(v[vdd] - v[contrast] - 3.2, 0.0), 1.0) if chip.state[0] else 0.0
+
+    def shows(v: Volts) -> LcdScreen:
+        return screen(chip.state[2], dark(v), columns, rows)
+
+    def read(v: Volts) -> Reading:
+        amps = (v[vdd] - v[vss]) / 4e3
+        return Reading(v[vdd] - v[vss], amps, "" if chip.state[0] else "unpowered")
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        yield from _supply_alarms(v[vdd] - v[vss], chip.state[0], 5.5)
+        if chip.state[0] and chip.state[2].started and dark(v) < READABLE:
+            yield "lcd-faint", {"volts": v[contrast] - v[vss],
+                                "limit": max(v[vdd] - v[vss] - 4.0, 0.0)}
+
+    return PartModel(
+        "display", elements, read, alarms=alarms, lamps=lamps, wants_volts=5.0,
+        power=(vdd, vss), screen=shows,
+        # Its lower four data pins are left open by everybody who writes over four wires.
+        inputs=[(pin, part.nodes[pin]) for k, pin in enumerate(pins) if not 3 <= k < 7],
+    )
+
+
 #: What an HC-SR04 can be told to see, in centimetres.
 _NEAR_CM, _FAR_CM = 2.0, 400.0
 
@@ -2548,6 +2605,7 @@ _BY_VALUE: tuple[tuple[str, _Maker], ...] = (
     (r"L293|SN754410", _half_bridges),
     (r"LM386", _audio_amplifier),
     (r"HCSR04", _distance_sensor),
+    (r"(LCD|WC|HD44780|QAPASS)?-?((16|20|8)X?0?[124]|HD44780)(?!\d|.*I2C)", _character_display),
     (r"(CD|HEF|HCF|MC1|(SN)?74HCT?)?40(51|66)(?!\d)", _signal_switches),
 )
 

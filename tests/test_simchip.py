@@ -107,6 +107,34 @@ def test_a_program_lights_four_digits_in_turn() -> None:
     assert levels["1A"] < 0.001
 
 
+def written_to(contrast: str) -> PerfDocument:
+    """An LCD 1602 on a Nano as the LiquidCrystal examples wire it, ``contrast`` on VO."""
+    pins = {name: number for number, name in BY_ID["lcd-1602"].pin_names}
+    wires = {"D12": "RS", "D11": "E", "D5": "D4", "D4": "D5", "D3": "D6", "D2": "D7"}
+    return circuit(
+        [stock("A1", "arduino-nano"), stock("U1", "lcd-1602"), part("R1", contrast, R)],
+        V=f"{on('+5V')} U1.{pins['VDD']} U1.{pins['A']}", VO=f"R1.1 U1.{pins['VO']}",
+        GND=f"{on('GND')} R1.2 U1.{pins['VSS']} U1.{pins['K']} U1.{pins['RW']}",
+        **{f"L{k}": f"{on(chip)} U1.{pins[name]}" for k, (chip, name) in enumerate(wires.items())},
+    )
+
+
+def test_a_program_writes_on_a_character_display() -> None:
+    run = switched_on(written_to("1k"), "letters", 0.2, window=5.0)
+    screen = run.screen("U1")
+    assert screen is not None
+    assert screen.text == ("Hello, world! ▪", "23°C")
+    assert screen.drawn[:8] == bytes([0, 10, 31, 31, 14, 4, 0, 0])
+    assert not run.findings
+
+
+def test_a_display_whose_contrast_is_wrong_is_told() -> None:
+    run = switched_on(written_to("10k"), "letters", 0.6)
+    screen = run.screen("U1")
+    assert screen is not None and screen.text == ("", "")
+    assert "lcd-faint" in codes(run)
+
+
 @pytest.mark.parametrize("window", [0.05, 5.0])
 def test_a_program_times_the_echo_of_a_distance_sensor(window: float) -> None:
     pins = {name: number for number, name in BY_ID["hc-sr04"].pin_names}
