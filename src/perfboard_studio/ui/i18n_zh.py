@@ -3651,6 +3651,14 @@ CHINESE: Mapping[str, str] = {
         "带显示屏的温度计（DHT22 + OLED）",
     "DHT22 temperature and humidity sensor with its 4.7k pull-up, and a 128x64 OLED display to show what it reads. A controller asks the sensor and writes to the display over I2C.":
         "带 4.7k 上拉电阻的 DHT22 温湿度传感器，以及显示读数的 128x64 OLED 显示屏。控制器读取传感器，并通过 I2C 写入显示屏。",
+    "Plant Watering (soil sensor + pump)":
+        "植物浇水（土壤传感器 + 水泵）",
+    "A soil moisture sensor, and a small pump switched by an IRLZ44N, so that a controller can water a plant when its soil is dry. The pump runs from a lithium cell, not from the controller.":
+        "土壤湿度传感器和由 IRLZ44N 开关的小水泵，土壤变干时控制器可以给植物浇水。水泵由锂电池供电，不由控制器供电。",
+    "Temperature Logger (DHT22 + clock + SD card)":
+        "温度记录仪（DHT22 + 时钟 + SD 卡）",
+    "DHT22 temperature and humidity sensor, a DS3231 clock that keeps the time without power, and a micro SD card for a controller to write each reading to, with the time it was taken.":
+        "DHT22 温湿度传感器、断电也能走时的 DS3231 时钟，以及 micro SD 卡，控制器可以把每次读数连同时间写入卡中。",
     "Distance Alarm (HC-SR04 + buzzer)":
         "距离报警器（HC-SR04 + 蜂鸣器）",
     "HC-SR04 ultrasonic distance sensor and a 5 V buzzer switched by a BC547, so that a controller can sound it when something comes near. The buzzer's own current never goes through a pin.":

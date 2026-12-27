@@ -9,7 +9,7 @@ from perfboard_studio.boardtester import board_test
 from perfboard_studio.command import CommandBus
 from perfboard_studio.erc import run_erc
 from perfboard_studio.firmware import detect_mcus
-from perfboard_studio.powerup import bus_choices, fed
+from perfboard_studio.powerup import bus_choices, fed, power_entry
 from perfboard_studio.readycircuit import joined, with_controller
 from perfboard_studio.signalpin import signal_choices, waiting
 from perfboard_studio.simulation import Simulation
@@ -71,7 +71,7 @@ def test_two_ready_circuits_after_each_other_share_nothing_but_the_supply() -> N
 
 @pytest.mark.parametrize("chip", CHIPS)
 @pytest.mark.parametrize("id_", ["thermometer", "distance-alarm", "mp3-player", "npn-relay-driver", "stepper-a4988",
-                                 "light-divider", "debounced-button"])
+                                 "light-divider", "debounced-button", "plant-watering", "temperature-logger"])
 def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip: str) -> None:
     bus = bench()
     put(bus, id_)
@@ -106,6 +106,22 @@ def test_a_lone_module_is_given_a_controller_that_powers_it(part: str) -> None:
     payload = with_controller(bus.document, LOOKUP, "arduino-nano")
     assert payload is not None and bus.dispatch("snippet.insert", payload).ok
     assert not run_erc(bus.document, LOOKUP)
+
+
+@pytest.mark.parametrize(("id_", "answers"), [
+    ("plant-watering", ("DC motor: runs", "Soil Moisture: ")),
+    ("temperature-logger", ("22.00 C", "answers at 0x68", "reads its card"))])
+def test_every_part_of_it_answers_the_board_s_own_test(id_: str, answers: tuple[str, ...]) -> None:
+    bus = bench(("U90", "arduino-nano"))
+    put(bus, id_)
+    if (entry := power_entry(bus.document, LOOKUP)) is not None:
+        assert bus.dispatch("snippet.insert", entry).ok
+    assert not run_erc(bus.document, LOOKUP)
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    run = Simulation(bus.document, LOOKUP, window=1.0, programs={"U90": board_test(report)})
+    run.advance(6.0)
+    said = run.chips["U90"].take_sent().decode()
+    assert all(word in said for word in answers) and not run.findings, said
 
 
 def test_the_light_and_the_button_are_read_as_they_come() -> None:

@@ -7930,6 +7930,14 @@ TURKISH: Mapping[str, str] = {
         "Ekranlı Termometre (DHT22 + OLED)",
     "DHT22 temperature and humidity sensor with its 4.7k pull-up, and a 128x64 OLED display to show what it reads. A controller asks the sensor and writes to the display over I2C.":
         "4.7k pull-up direnciyle DHT22 sıcaklık ve nem sensörü ve okuduğunu gösteren 128x64 OLED ekran. Denetleyici sensöre sorar ve ekrana I2C üzerinden yazar.",
+    "Plant Watering (soil sensor + pump)":
+        "Bitki Sulama (toprak nem sensörü + pompa)",
+    "A soil moisture sensor, and a small pump switched by an IRLZ44N, so that a controller can water a plant when its soil is dry. The pump runs from a lithium cell, not from the controller.":
+        "Toprak nem sensörü ve IRLZ44N ile açılan küçük bir pompa: toprak kuruyunca denetleyici bitkiyi sulayabilir. Pompa denetleyiciden değil, lityum pilden beslenir.",
+    "Temperature Logger (DHT22 + clock + SD card)":
+        "Sıcaklık Kaydedici (DHT22 + saat + SD kart)",
+    "DHT22 temperature and humidity sensor, a DS3231 clock that keeps the time without power, and a micro SD card for a controller to write each reading to, with the time it was taken.":
+        "DHT22 sıcaklık ve nem sensörü, enerjisi kesilse de saati tutan DS3231 ve denetleyicinin her ölçümü saatiyle birlikte yazacağı micro SD kart.",
     "Distance Alarm (HC-SR04 + buzzer)":
         "Mesafe Alarmı (HC-SR04 + buzzer)",
     "HC-SR04 ultrasonic distance sensor and a 5 V buzzer switched by a BC547, so that a controller can sound it when something comes near. The buzzer's own current never goes through a pin.":

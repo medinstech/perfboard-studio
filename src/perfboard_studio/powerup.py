@@ -499,13 +499,17 @@ def fed(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPayload)
         made: set[float] | None = None
     else:
         made = {_REGULATORS[id_][0] for id_ in brought if id_ in _REGULATORS}
-    lower = _only_3v3(parts) and (bool(brought & _HEARS_ITS_OWN) or all(_only_signals(part, lookup) for part in block.parts))
+    low, its_own = _only_3v3(parts), bool(brought & _HEARS_ITS_OWN)
     new, existing = list(block.new_nets), list(block.connect_existing)
     giver = next((part for part in parts.values() if _catalog_id(part) in GIVERS), None)
     for net in block.new_nets:
         volts = net.voltage_v if net.voltage_v is not None else volts_in(net.name)
         if net.net_class != "power" or volts is None or volts <= 0 or made is None or volts in made:
             continue
+        # A resistor there may be on its way to an LED: then all of the circuit has to do with less.
+        on_it = [part for part in block.parts if any(node.component_ref == part.ref for node in net.nodes)]
+        sensed = any(part.pin_roles for part in on_it)
+        lower = low and (its_own or all(_only_signals(part, lookup) for part in (on_it if sensed else block.parts)))
         wanted = 3.3 if lower and volts == 5.0 else volts
         turns = any(_turns(part, node.pin) for part in block.parts for node in net.nodes if node.component_ref == part.ref)
         source = next((one for one in _sources(doc, lookup, "") if one.volts is not None
@@ -555,7 +559,7 @@ def _only_signals(part: AddPartPayload | _Part, lookup: FootprintLookup) -> bool
     """A resistor, a capacitor, a button, a sensor that is a resistor or one that runs on 3.3 V as
     well: what is between a supply and a pin that reads it."""
     known, footprint = catalog_part_of(part.footprint_id, part.value), lookup(part.footprint_id)
-    if known is not None and (on_i2c(known.id) or known.id in HELD_UP):
+    if known is not None and (on_i2c(known.id) or known.id in HELD_UP or known.id in ("sparkfun-soil-moisture", "sparkfun-temt6000")):
         # What pulls its own wire up: to the voltage that is on it.
         return SUPPLY_V.get(known.id, USUAL_V)[0] <= 3.3
     return (known is not None and known.id in ("gl5528", "ntc-mf52")) or (

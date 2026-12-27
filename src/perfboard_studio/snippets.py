@@ -437,6 +437,50 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             ),
         ),
         CircuitSnippet(
+            id="plant-watering",
+            name="Plant Watering (soil sensor + pump)",
+            category="input",
+            summary="A soil moisture sensor, and a small pump switched by an IRLZ44N, so that a controller can water a "
+                    "plant when its soil is dry. The pump runs from a lithium cell, not from the controller.",
+            tags=("plant", "soil", "moisture", "water", "watering", "irrigation", "pump", "garden", "sensor"),
+            parts=(
+                _cat_part("U1", "sparkfun-soil-moisture"),
+                _cat_part("Q1", "irlz44n"),
+                _passive("R1", "r-axial-4", "100"),
+                _passive("R2", "r-axial-4", "10k"),
+                _cat_part("D1", "1n4007"),
+                _cat_part("M1", "dc-motor-130"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("U1", "3"),), merge_by_name=True),
+                SnippetNet("+3V7", "power", (("M1", "1"), ("D1", "1")), merge_by_name=True),
+                SnippetNet("PUMP_LOW", "signal", (("Q1", "2"), ("M1", "2"), ("D1", "2"))),
+                SnippetNet("GATE", "signal", (("Q1", "1"), ("R1", "2"), ("R2", "1"))),
+                SnippetNet("PUMP_ON", "signal", (("R1", "1"),)),
+                SnippetNet("GND", "ground", (("U1", "2"), ("Q1", "3"), ("R2", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="temperature-logger",
+            name="Temperature Logger (DHT22 + clock + SD card)",
+            category="input",
+            summary="DHT22 temperature and humidity sensor, a DS3231 clock that keeps the time without power, and a "
+                    "micro SD card for a controller to write each reading to, with the time it was taken.",
+            tags=("temperature", "humidity", "logger", "data", "record", "log", "clock", "rtc", "sd", "card", "csv", "sensor"),
+            parts=(
+                _cat_part("U1", "dht22"),
+                _cat_part("J1", "ds3231-rtc"),
+                _cat_part("J2", "micro-sd-module"),
+                _passive("R1", "r-axial-4", "4.7k"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("J2", "2"),), merge_by_name=True),
+                SnippetNet("+3V3", "power", (("U1", "1"), ("J1", "2"), ("R1", "1")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("U1", "4"), ("J1", "1"), ("J2", "1")), merge_by_name=True),
+                SnippetNet("DHT_DATA", "signal", (("U1", "2"), ("R1", "2"))),
+            ),
+        ),
+        CircuitSnippet(
             id="light-divider",
             name="Light Sensor Divider (LDR + 10k)",
             category="input",
