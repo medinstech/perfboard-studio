@@ -1493,7 +1493,7 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "phone-relays": ((_HEAR, _PHONE_RELAYS), "phoneRelays"),
     "scrolling-text": ((_SCROLLED,), "scrollWords"),
     "distance-shake": ((_SHAKE,), "shakeNear"),
-    "warm-fan": ((_WARM_FAN,), "fanWhenWarm"),
+    "warm-fan": ((_FIGURES, _WARM_FAN), "fanWhenWarm"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
 _LIGHT = frozenset({"gl5528"})

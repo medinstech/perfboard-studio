@@ -128,6 +128,22 @@ def test_a_ready_circuit_is_known_for_what_it_does(circuit: str, job: str, chip:
     assert (job_program(found, report) is not None) == (chip == "arduino-nano")
 
 
+_MAKES = re.compile(r"^[A-Za-z][\w ]*[ *&]([a-z]\w+)\([^;]*\) \{$", re.MULTILINE)
+
+
+@pytest.mark.parametrize("circuit", CIRCUITS)
+def test_a_sketch_holds_every_function_it_calls(circuit: str) -> None:
+    """The simulator runs these ready built, so one that is missing shows on somebody's computer only."""
+    bus = given(circuit)
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    job = find_job(bus.document, report)
+    assert job is not None
+    sketch = job_sketch(job, report)
+    ours = {name for code, _called in WAYS.values() for piece in code for name in _MAKES.findall(piece)}
+    assert {"readAir", "figures", "oledLine"} <= ours
+    assert not (ours & set(re.findall(r"\b([a-z]\w+)\(", sketch))) - set(_MAKES.findall(sketch))
+
+
 def test_every_name_and_hint_is_somebody_s() -> None:
     assert {way.removesuffix("-oled").removesuffix("-lcd").replace("shift-lights", "running-light") for way in WAYS} == set(JOB_NAMES)
     assert {hint.removesuffix("-button").removesuffix("-knob").removesuffix("-motor") for hint in JOB_HINTS} == set(JOB_NAMES)
