@@ -101,7 +101,7 @@ def test_the_board_s_own_test_finds_it_and_nothing_burns(part: str) -> None:
     run.advance(1.4)
     assert run.findings == []
     if part == "srd-05vdc-sl-c":
-        assert "Q1: on" in said(bus, 1.4) or "P1: on" in said(bus, 1.4)
+        assert "P1: clicks" in said(bus, 1.4)
     elif part != "ec11-encoder":  # it says something only when it is turned
         assert any(line.startswith("P1") for line in said(bus, 1.4))
 
