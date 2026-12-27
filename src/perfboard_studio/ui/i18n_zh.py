@@ -3578,7 +3578,6 @@ CHINESE: Mapping[str, str] = {
     "Click to undo {count} steps": "点击撤销 {count} 步",
     "Click to redo 1 step": "点击重做 1 步",
     "Click to redo {count} steps": "点击重做 {count} 步",
-    "{parts} parts · {nets} nets": "{parts} 个元件 · {nets} 条网络",
     "Set a net's current (A) in Properties to see resistance, voltage drop, and minimum AWG estimates.": "在属性中设置网络电流 (A) 以查看电阻、压降和最小 AWG 估算。",
     "Apply change to matching parts": "将更改应用于匹配的元件",
     "Assigned Package": "分配的封装",

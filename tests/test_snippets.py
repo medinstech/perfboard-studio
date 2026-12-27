@@ -20,12 +20,13 @@ from perfboard_studio.snippets import (
     BUILTIN_SNIPPETS,
     block_found,
     block_rank,
+    called_and_made_of,
     extract_snippet,
     plan_insert_snippet,
     snippet_from_json,
     snippet_to_json,
 )
-from perfboard_studio.ui.i18n import TURKISH
+from perfboard_studio.ui.i18n import CHINESE, TURKISH
 
 LOOKUP = footprint_lookup()
 
@@ -161,3 +162,12 @@ def test_a_circuit_called_by_the_word_comes_before_one_with_it_among_its_parts()
 
     assert order("saat")[:2] == ["desk-clock", "temperature-logger"]
     assert order("clock")[0] == "desk-clock" and order("servo")[0] == "knob-servo"
+
+
+@pytest.mark.parametrize("catalogue", [{}, TURKISH, CHINESE])
+def test_what_a_circuit_is_made_of_is_said_apart_from_its_name(catalogue: dict[str, str]) -> None:
+    for one in BUILTIN_SNIPPETS:
+        called, made_of = called_and_made_of(catalogue.get(one.name, one.name))
+        assert called and called[-1] not in ")）" and (made_of or "(" not in one.name), one.name
+    assert called_and_made_of("Thermostat (DHT22 + LCD)") == ("Thermostat", "DHT22 + LCD")
+    assert called_and_made_of("My filter") == ("My filter", "")

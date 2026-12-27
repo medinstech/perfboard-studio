@@ -7883,7 +7883,6 @@ TURKISH: Mapping[str, str] = {
     "Click to undo {count} steps": "{count} adım geri almak için tıklayın",
     "Click to redo 1 step": "1 adım yinelemek için tıklayın",
     "Click to redo {count} steps": "{count} adım yinelemek için tıklayın",
-    "{parts} parts · {nets} nets": "{parts} parça · {nets} net",
     "Set a net's current (A) in Properties to see resistance, voltage drop, and minimum AWG estimates.": "Direnç, gerilim düşümü ve en küçük AWG tahminlerini görmek için Özellikler bölümünden bir netin akım (A) değerini girin.",
     "Apply change to matching parts": "Değişikliği eşleşen parçalara uygula",
     "Assigned Package": "Atanan Kılıf",

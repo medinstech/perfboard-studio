@@ -51,12 +51,13 @@ from perfboard_studio.snippets import (
     CircuitSnippet,
     block_found,
     block_rank,
+    called_and_made_of,
     snippet_from_json,
     snippet_to_json,
 )
 
 from . import theme, viewsch
-from .i18n import language, t
+from .i18n import counted, language, t
 from .partnames import footprint_label
 from .scenetext import draw_flag_label
 
@@ -160,12 +161,13 @@ class _SnippetItemDelegate(QStyledItemDelegate):
 
         title_x = rect.left() + 10.0
         avail_w = int(max(40.0, rect.right() - title_x - 10.0))
+        name, made_of = called_and_made_of(block_name(snippet))
         title_font = QFont(option.font)
         title_font.setWeight(QFont.Weight.DemiBold if selected else QFont.Weight.Normal)
         painter.setFont(title_font)
         painter.setPen(QColor(tok.text if selected else tok.text_secondary))
         title_elided = painter.fontMetrics().elidedText(
-            block_name(snippet), Qt.TextElideMode.ElideRight, avail_w
+            name, Qt.TextElideMode.ElideRight, avail_w
         )
         painter.drawText(
             QRectF(title_x, rect.top() + 6.0, avail_w, 20.0),
@@ -178,9 +180,8 @@ class _SnippetItemDelegate(QStyledItemDelegate):
         painter.setFont(meta_font)
         painter.setPen(QColor(tok.text_tertiary))
         saved_prefix = f"{t('Saved')} · " if snippet.user else ""
-        meta = f"{saved_prefix}{category_label(snippet.category)} · " + t(
-            "{parts} parts · {nets} nets"
-        ).format(parts=len(snippet.parts), nets=len(snippet.nets))
+        meta = f"{saved_prefix}{made_of or category_label(snippet.category)} · " + counted(
+            len(snippet.parts), t("{count} part"), t("{count} parts"))
         meta_elided = painter.fontMetrics().elidedText(
             meta, Qt.TextElideMode.ElideRight, avail_w
         )
