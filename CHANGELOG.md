@@ -421,6 +421,7 @@ closed without a bump.
 - **The circuit check says when a small micro SD module shares the SPI wire with an RC522 or a
   thermocouple module**, which are then not heard, and a MAX6675 or MAX31855 gets three pins of its
   own.
+- **Simulating the board as wired warns when a net is in pieces or not wired yet.**
 
 ### Changed
 
@@ -617,6 +618,8 @@ closed without a bump.
   instead of 10k and is told 12 V comes in.
 - **A motor's M and the minus of a battery or jack stay upright on the schematic** when the
   symbol is turned.
+- **A logic chip whose ground wire is missing no longer brings the simulation almost to a stop**
+  (74HC00, 04, 14, 86 and 595, CD4011, 4093 and 4017, with their other pins held high).
 - **A program that reads a logic chip very fast no longer gets each bit one place late.**
 - **A program reads a pin tied to ground as low** in the simulator.
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or
