@@ -268,7 +268,7 @@ is wired** runs the copper you laid, so a missing wire is an open circuit and a 
 short; **The circuit as it is drawn** runs the schematic. LEDs light by their current on the
 picture of the board, buttons and switches can be pressed, and DC motors, small servos, the
 L293D, the LM386, the 4051 and 4066 switches, an HC-SR04 distance sensor, temperature sensors
-such as the LM35 and seven-segment displays are modelled. Click a hole to read its
+such as the LM35, seven-segment displays, the LCD 1602 and the SSD1306 OLED are modelled. Click a hole to read its
 voltage, set two cursors on the scope and save the traces as CSV. It warns about too much
 current or heat, a reversed capacitor or supply, a relay with no flyback diode and a short,
 among others.
@@ -286,7 +286,8 @@ What it does not do:
 
 - ESP32, ESP8266, RP2040, Nano Every and other chips do **not** run a program; their pins are
   set by hand.
-- Nothing answers on I2C, so a display or sensor on it is not simulated; SPI is master only.
+- On I2C only the LCD 1602 backpack and the SSD1306 OLED answer, and the traffic does not show
+  on the scope; no sensor on it is simulated. SPI is master only.
   There is no analog comparator, no timer clocked from a pin, no timer-triggered ADC and no
   writing to flash. The window warns when a program uses one.
 - On the one machine it was measured on, an Arduino example runs at between about half and three

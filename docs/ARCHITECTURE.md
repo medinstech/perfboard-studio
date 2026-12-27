@@ -4847,8 +4847,20 @@ the speed. `Solver.alone` holds each at its rail, so a probe still reads it.
 
 **The wrong chip is refused, not run.** A Nano Every, 33, ESP32 or RP2040 shares the Nano's outline
 and not its processor; `simchip._ANOTHER` turns them away and the pins stay a person's to set.
-What the chip lacks is a finding with its own sentence (`chip-…`): I2C is worked but nobody answers,
+What the chip lacks is a finding with its own sentence (`chip-…`): I2C has no other master and no slave mode,
 SPI only as the master, no comparator, no timer clocked from a pin, no writing to flash.
+
+**I2C goes by whole bytes, not by edges.** `Chip.on_two_wire` finds who is at an address
+(`simbus.TwoWire`), and TWDR is handed over whole; SDA and SCL stay at their pull-ups, so the
+scope shows two flat lines and the display's note says why. A screenful is over a thousand
+bytes, and nine clocks to each byte would have been that many steps of the solver for a picture
+nobody reads off the wire. What is still taken from the circuit is whether the device can hear:
+`Simulation._join_two_wire` matches the nodes of its SDA and SCL to the chip's own, and a device
+without power does not acknowledge and forgets what it held. Swapped wires are `i2c-crossed`,
+an empty bus is `chip-i2c`, and `chip-i2c-address` waits for five calls with none ever answered,
+so that a scanner is not told off for scanning. A display draws on its own glass on the board
+(`ui/displays.display_over`); one at the end of a cable, and every one on the sheet, is in the
+strip under the picture, because inside a schematic symbol the letters were too small to read.
 
 **Serial on the wire is read off its edges.** What the window types and what another chip sends
 arrive by one road (`receive`), a frame's time to each byte. `_line_moved` keeps the edges the
