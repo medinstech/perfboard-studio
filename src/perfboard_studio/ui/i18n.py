@@ -8169,6 +8169,8 @@ TURKISH: Mapping[str, str] = {
         "{ref} programı USI'yi bir zamanlayıcıyla ilerletiyor; bu simüle edilmiyor",
     "The Arduino IDE compiles for an ATtiny85 once it has ATTinyCore. In its Preferences put {url} under Additional boards manager URLs, then install ATTinyCore from the Boards Manager.":
         "Arduino IDE, ATTinyCore kurulunca ATtiny85 için derler. Tercihler'de Ek devre kartı yöneticisi URL'leri alanına {url} adresini ekleyin, ardından Kart Yöneticisi'nden ATTinyCore'u kurun.",
+    "Wires what the part says and hears to free pins of the controller in one step, with the 4.7k resistor its data wire needs up to the supply. A program has to name the same pins.":
+        "Parçanın gönderdiği ve aldığı sinyalleri denetleyicinin boş pinlerine tek adımda bağlar; veri hattını beslemeye çeken 4,7k direnci de ekler. Programda da aynı pinler yazılmalıdır.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

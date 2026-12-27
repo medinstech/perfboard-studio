@@ -3866,6 +3866,8 @@ CHINESE: Mapping[str, str] = {
         "{ref} 的程序用定时器驱动 USI，这里不仿真",
     "The Arduino IDE compiles for an ATtiny85 once it has ATTinyCore. In its Preferences put {url} under Additional boards manager URLs, then install ATTinyCore from the Boards Manager.":
         "Arduino IDE 安装 ATTinyCore 后才能为 ATtiny85 编译。请在首选项的“附加开发板管理器网址”中填入 {url}，然后在开发板管理器中安装 ATTinyCore。",
+    "Wires what the part says and hears to free pins of the controller in one step, with the 4.7k resistor its data wire needs up to the supply. A program has to name the same pins.":
+        "一步将该元件收发信号的引脚接到控制器的空闲引脚，并加上数据线接到电源所需的 4.7k 电阻。程序中也要写同样的引脚。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

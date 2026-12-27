@@ -44,6 +44,7 @@ from .attiny import ATtiny85
 from .catalog import catalog_part_of
 from .connectivity import FootprintLookup, extract_physical_nets
 from .geometry import all_pin_holes
+from .leadwiring import GIVERS, USB_5V
 from .ledcolour import LedColour
 from .model import (
     BodyArchetype,
@@ -420,6 +421,8 @@ _CONNECTORS: frozenset[BodyArchetype] = frozenset(
         "screw-terminal-vertical", "box-header", "wire-to-board", "flying-leads",
     }
 )
+#: The pins a controller board takes its own supply at, whatever its size.
+_WAYS_IN = frozenset({"VIN", "VBUS", "VSYS"})
 _MINUS = frozenset({"-", "NEG", "MINUS", "IN-", "VIN-", "V-", "SLEEVE"})
 #: A supply is this stiff unless it is a battery, which is not.
 _SUPPLY_OHMS = 0.1
@@ -1343,19 +1346,28 @@ class Simulation:
         if not self._grounded:
             return
         skipped = {entry.ref for entry in self.skipped} | set(self.chips)
-        for part, _footprint, names in parts:
+        for part, footprint, names in parts:
             if part.ref not in skipped or not isinstance(part, ComponentInstance | SchematicPart):
                 continue
             roles = dict(part.pin_roles)
+            known = catalog_part_of(footprint.id, part.value)
+            from_usb = USB_5V.get(known.id) if known is not None else None
+            if any(name in _WAYS_IN and name != from_usb and self._node_of[(part.ref, number)] in held
+                   for number, name in names.items()):
+                from_usb = None  # it runs from that, and there is no cable in its USB
             for number, name in names.items():
                 pin = (part.ref, number)
                 node = self._node_of[pin]
                 net = self._net_of.get(pin)
                 gives = roles.get(number) == "power-out" and is_supply_name(name)
-                # A board drawn before pins had roles still has its 3V3 give.
-                gives = gives or (part.ref in self.chips and name in ("3V3", "3.3V"))
+                # A board whose pins have no roles still has its 3V3 give.
+                gives = gives or (name in ("3V3", "3.3V") and (
+                    part.ref in self.chips or (known is not None and known.id in GIVERS)))
+                said = [name, net.name] if net is not None else []
+                if name == from_usb:
+                    gives, said = True, [*said[1:], "5V"]
                 if gives and net is not None and len(net.nodes) > 1 and node not in held:
-                    add(f"net:{net.id}", net.name, node, 0, [name, net.name], False, net)
+                    add(f"net:{net.id}", net.name, node, 0, said, False, net)
         for seat in self._seats:
             if seat.pins.kind != "chip" and seat.supply not in held:
                 # Nothing on the board feeds it, so it is plugged into a computer.

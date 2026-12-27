@@ -134,6 +134,34 @@ def test_an_echo_of_5_v_brings_its_resistors_to_an_esp32_and_the_menu_says_so() 
         _close(window)
 
 
+def test_a_dht22_brings_its_pull_up_and_the_menu_says_so() -> None:
+    window = _blank_window()
+    try:
+        add(window, "U1", "arduino-nano")
+        add(window, "U2", "dht22")
+        window.power_part(power_choices(window.bus.document, window.lookup, "U2")[0])
+        [action] = [a for a in symbol_menu(window, "U2").actions() if "Signal Pins" in a.text()]
+        assert "4.7k resistor" in action.toolTip()
+        parts = len(window.bus.document.parts)
+        action.trigger()
+        assert len(window.bus.document.parts) == parts + 1
+    finally:
+        _close(window)
+
+
+def test_a_part_with_its_supply_and_no_signal_is_work_left_and_not_a_fault_yet() -> None:
+    window = _blank_window()
+    try:
+        add(window, "U1", "arduino-nano")
+        add(window, "U2", "ssd1306-i2c-gnd-vcc")
+        window.power_part(power_choices(window.bus.document, window.lookup, "U2")[0])
+        window._run_board_checks(window.bus.document)
+        assert "part-not-joined" in {f.rule for f in window._last_erc}
+        assert "part-not-joined" not in {f.rule for f in window._erc_shown()}
+    finally:
+        _close(window)
+
+
 def test_one_supply_is_offered_by_name_and_a_battery_with_its_voltage() -> None:
     window = _blank_window()
     try:
