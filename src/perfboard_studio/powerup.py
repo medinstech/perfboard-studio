@@ -20,7 +20,7 @@ from .catalog import catalog_part_of
 from .commands import PowerPartPayload, SupplyWiring, next_net_name
 from .connectivity import FootprintLookup
 from .erc import KIND_BY_ARCHETYPE
-from .leadwiring import GIVERS
+from .leadwiring import GIVERS, USB_5V
 from .model import (
     ComponentInstance,
     Net,
@@ -364,6 +364,12 @@ def _sources(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> Iterator[_
                 continue  # A second pin of the same supply, joined to the first inside.
             seen.add(lead.name)
             yield _Source(name, volts, other, None, lead.node)
+        # A Pico's 5 V is on a pin its battery could be on instead: it gives where nothing feeds it.
+        usb = USB_5V.get(_catalog_id(part))
+        ways_in = [lead for lead in leads[other] if lead.name.upper() in ("VIN", "VBUS", "VSYS")]
+        if usb is not None and not any(lead.net for lead in ways_in):
+            node = next(lead.node for lead in ways_in if lead.name.upper() == usb)
+            yield _Source("5V" if "5V" not in taken else next_net_name(doc), 5.0, other, None, node)
 
 
 def _ground(

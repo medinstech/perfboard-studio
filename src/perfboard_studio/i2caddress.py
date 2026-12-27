@@ -49,6 +49,7 @@ _ANSWERS: Mapping[str, tuple[int, Mapping[str, Mapping[Place, int]]]] = {
     "adafruit-as5600": (0x36, {}),
     "adafruit-lsm6ds3": (0x6A, {"DO": _ONE}),
     "adafruit-apds9960": (0x39, {}),
+    "adafruit-mpr121": (0x5A, {"ADDR": _FOUR_WAYS}),
     "ds1307": (0x68, {}),
     "ds1307-tiny-rtc": (0x68, {}),
     "ds3231-rtc": (0x68, {}),

@@ -144,6 +144,26 @@ def test_3v3_is_offered_first_only_beside_a_controller_of_3v3() -> None:
     assert choices(both, "J1")[0].volts == 5.0
 
 
+@pytest.mark.parametrize("chip", ["raspberry-pi-pico", "esp32-devkit-v1", "nodemcu-devkit-1.0"])
+def test_the_5_v_of_the_usb_is_a_supply_while_nothing_else_feeds_the_board(chip: str) -> None:
+    usb = {"raspberry-pi-pico": "VBUS"}.get(chip, "VIN")
+    bus = bench(("U1", chip), ("J1", "servo-header"), ("J2", "relay-module-1ch"))
+    assert [(one.name, one.volts) for one in choices(bus, "J1")] == [("5V", 5.0)]
+    power(bus, "J1", "5V")
+    power(bus, "J2", "5V")
+    at = pin("U1", chip, usb)
+    assert f"U1.{at.pin}" in nets(bus)["5V"] and len(nets(bus)["5V"]) == 3
+    assert len(signal_choices(bus.document, LOOKUP, "J1")) == 1
+    assert not [one for one in run_erc(bus.document, LOOKUP) if one.severity == "error"]
+    # With a battery on it, it is the battery's voltage.
+    fed = bench(("BT1", "battery-9v-clip"), ("U1", chip), ("J1", "servo-header"), ("K1", "srd-05vdc-sl-c"))
+    battery = next(p for p in circuit_parts(fed.document) if p.ref == "BT1")
+    assert fed.dispatch("net.add", AddNetPayload(name="V+", net_class="power", nodes=(
+        NetNode("BT1", dict((name, number) for number, name in battery.pin_names)["+"]), at))).ok
+    assert all(one.volts != 5.0 for one in choices(fed, "J1"))
+    assert signal_choices(fed.document, LOOKUP, "K1") == ()
+
+
 def test_a_part_with_no_supply_yet_is_not_put_on_a_low_pin() -> None:
     bus = bench(("U1", "esp32-devkitc"), ("J1", "dht22"))
     parts = {part.ref: part for part in circuit_parts(bus.document)}

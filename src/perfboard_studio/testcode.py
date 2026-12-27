@@ -126,6 +126,7 @@ I2C_KINDS: frozenset[DeviceKind] = frozenset({"i2c", "lcd", "oled"})
 #: The addresses a part on the I2C wires can answer at, whichever way its address pins are.
 _ADDRESSES: Mapping[str, tuple[tuple[int, int], ...]] = {
     "gy-521": ((0x68, 0x69),),
+    "adafruit-mpr121": ((0x5A, 0x5D),),
     "gy-bmp280": ((0x76, 0x77),),
     "gy-bme280": ((0x76, 0x77),),
     "gy-bme280-3v3": ((0x76, 0x77),),
