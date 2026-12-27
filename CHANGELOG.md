@@ -305,6 +305,10 @@ closed without a bump.
   that suits it with its ground: four AA cells for 6 V, a 9 V DC jack for a DRV8871, 12 V with a
   capacitor for the stepper drivers. A DC motor joins the free outputs of an L293D, TB6612FNG or
   DRV8833 in one step. Simulated only, not on real hardware.
+- **A TCRT5000 line sensor, a single seven-segment digit (SC56-11, SA56-11) and a 12 V relay are
+  wired to the controller in one step**, with their resistors, or the relay's transistor and diode;
+  the 12 V relay only where the circuit already has 12 V. The circuit check no longer says a
+  controller's ground is unconnected where no current needs it. Simulated only.
 
 ### Changed
 
