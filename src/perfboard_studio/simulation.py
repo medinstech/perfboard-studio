@@ -1408,7 +1408,7 @@ class Simulation:
         self._timed_until = -1.0
         for run in self.chips.values():
             self._join_two_wire(run)
-        self._timed = [model.timed for model in self.models.values() if model.timed is not None]
+        self._timed = [model.due for model in self.models.values() if model.due is not None]
         self._timing = False
         self._watts = {ref: 0.0 for ref in self.models}
         self._supply_amps = {supply.id: 0.0 for supply in self.supplies}
@@ -1616,7 +1616,7 @@ class Simulation:
             for node, charge in zip(nodes, drawn, strict=True):
                 add(ref, node, charge / self._drawn_for)
         for supply in self.supplies:
-            ref = supply.id.removeprefix("usb:") if supply.id.startswith("usb:") else supply.label
+            ref = self._comes_from(supply)
             plus, minus = self._given.get(supply.id, (0.0, 0.0))
             add(ref, supply.plus, plus / self._drawn_for)
             add(ref, supply.minus, minus / self._drawn_for)
@@ -1627,12 +1627,21 @@ class Simulation:
                 found[key] = found.get(key, 0.0) + amps
         return found
 
+    def _comes_from(self, supply: Supply) -> str:
+        """The part a supply's current comes out of: the board whose USB socket it is, the
+        plug it is on, or, for one that is only a net, the board with no program in it
+        whose own regulator is on that net."""
+        if supply.id.startswith("usb:"):
+            return supply.id.removeprefix("usb:")
+        return next((ref for ref, plus, _, _ in self._idle_chips
+                     if supply.id.startswith("net:") and plus == supply.plus), supply.label)
+
     def ways_in(self) -> list[tuple[str, str]]:
         """The pins power comes in and goes back by, the first supply's first, then those a
         cable joins to another board: what ``pin_amps`` cannot account for goes there."""
         pins: list[tuple[str, str]] = []
         for supply in self.supplies:
-            ref = supply.id.removeprefix("usb:") if supply.id.startswith("usb:") else supply.label
+            ref = self._comes_from(supply)
             for node in (supply.minus, supply.plus):
                 lead = self._leads.get((ref, node))
                 if lead is not None:
@@ -1653,9 +1662,14 @@ class Simulation:
     def _hold(self, t: float) -> float | None:
         """Take every chip on beside the circuit, and answer how far that lets it go."""
         soonest: float | None = None
-        if any(ask() for ask in self._timed):
+        due = min((ask() for ask in self._timed), default=math.inf)
+        # A program may be as far ahead of the circuit as its voltages may be old.
+        lead = self._slack + 5 * _CLOSELY
+        if due <= lead:
             # And a little longer: what it ends with is on the pins one step after it ends.
             self._timed_until = t + 5 * _CLOSELY
+        elif due < math.inf:
+            soonest = t + due - lead
         close = t <= self._timed_until
         if close is not self._timing:
             self._timing = close

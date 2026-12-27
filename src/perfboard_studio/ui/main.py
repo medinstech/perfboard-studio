@@ -4056,20 +4056,24 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
     # -- bus wiring ----------------------------------------------------------
 
-    def _new_bus(self, document: PerfDocument) -> BoardBus:
+    def _new_bus(self, document: PerfDocument, example: Path | None = None) -> BoardBus:
         """A bus whose id generator cannot collide with the document's existing ids.
 
         ``create_id_generator()`` restarts at zero, so on a document loaded from disk with
         conductors already named ``cond-1``.. the very next edit would be refused as a
         duplicate id. Every bus this window makes has to be seeded from the document it is
         given -- see ``commands.create_document_id_generator``.
+
+        ``example`` is the shipped example the document was read from: it has no path of its
+        own to save to, but its program lies beside it like any board's.
         """
+        self._example_path = example
         # Another document: the wiring before a route on the last one is nothing to
         # compare this one with, and Rearrange's cards are of another board.
         self._wiring_before = None
         if getattr(self, "_simulation_window", None) is not None:
             assert self._simulation_window is not None
-            self._simulation_window.start_over(self.current_path)
+            self._simulation_window.start_over(self._board_file)
         if hasattr(self, "arrangement_strip"):
             self.close_arrangements()
             self._arrangements = None
@@ -13140,7 +13144,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             self._bom_dialog.refresh(self.bus.document, self.bus.system_document)
         if self._simulation_window is not None and self._simulation_window.isVisible():
             self._simulation_window.refresh(
-                self.bus.system_document, self.bus.document, self.current_path
+                self.bus.system_document, self.bus.document, self._board_file
             )
         if self._history_dialog is not None and self._history_dialog.isVisible():
             self._history_dialog.refresh(self.bus.history(), self.bus.redo_history())
@@ -14440,7 +14444,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 on_add_battery=self._add_battery_to_design,
             )
         window = self._simulation_window
-        window.refresh(self.bus.system_document, self.bus.document, self.current_path)
+        window.refresh(self.bus.system_document, self.bus.document, self._board_file)
         window.show()
         window.raise_()
         window.activateWindow()
@@ -17224,7 +17228,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.current_path = None
         self._disk_text = None
         self._watch_current_path()
-        self.bus = self._new_bus(_named_in_the_windows_language(result.document))
+        self.bus = self._new_bus(
+            _named_in_the_windows_language(result.document), example=path
+        )
         self._subscribe_bus()
         self.scene.bus = self.bus
         self._forget_the_previous_document()
@@ -18196,7 +18202,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if not path_str:
             return False
         path = _ensure_suffix(Path(path_str), ".perf")
-        previous = self.current_path
+        previous, source = self.current_path, self._board_file
         self.current_path = path
         if not self._save_to(path):
             # Not saved there, so not "the file this window is on" either.
@@ -18205,7 +18211,32 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self._remember_board_in_front()
         if previous is not None and previous != path:
             self._carry_progress(previous, path)
+        if source is not None:
+            self._carry_program(source, path)
         return True
+
+    @property
+    def _board_file(self) -> Path | None:
+        """The file the board was read from or saved to: its own, or the example's."""
+        return self.current_path or self._example_path
+
+    def _carry_program(self, source: Path, path: Path) -> None:
+        """The program beside a board (``SimulationWindow._look_beside``) goes with a copy of
+        it, and so does its sketch. A file already there is somebody's own and stays."""
+        carried = []
+        for suffix in (".hex", ".ino"):
+            theirs, ours = source.with_suffix(suffix), path.with_suffix(suffix)
+            try:
+                if theirs.is_file() and not ours.exists():
+                    ours.write_bytes(theirs.read_bytes())
+                    carried.append(ours.name)
+            except OSError:
+                continue  # The board is saved; a program can be loaded by hand.
+        if carried:
+            self.statusBar().showMessage(
+                t("Saved, with its program beside it: {names}").format(names=", ".join(carried)),
+                8000,
+            )
 
     # -- unsaved work --------------------------------------------------------
 

@@ -3672,6 +3672,8 @@ CHINESE: Mapping[str, str] = {
         "{name}，在板文件旁找到",
     "How far the stick is pushed: in the middle it is let go.":
         "摇杆推动的程度：居中即松开。",
+    "Saved, with its program beside it: {names}":
+        "已保存，其程序也放在旁边：{names}",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

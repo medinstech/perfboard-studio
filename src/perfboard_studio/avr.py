@@ -518,6 +518,7 @@ class _Writer:
         wants.reverse()
         before.reverse()
 
+        self.count_down()
         for k, (pc, ins, after, to) in enumerate(steps):
             if not self.calculate(ins, wants[k]):
                 self.act(pc, ins, after, to, before[k], wants[k])
@@ -526,6 +527,39 @@ class _Writer:
             self.go(self.path.end, self.cycles)
         body = "\n".join("  " + part for line in self.lines for part in line.split("\n"))
         return f"def path():\n while 1:\n{body}\n"
+
+    def count_down(self) -> None:
+        """A path that begins by taking one off a number until it is nought -- what every delay
+        is made of -- does all its rounds but the last in one go, as far as the clock may run.
+        The last is done as any other, so the flags and the way out are what they were."""
+        counts: list[int] = []
+        cycles = 0
+        for _, (op, d, r, _), _, _ in self.path.steps:
+            if op == "brbc" and _FLAGS[d:d + 1] == "Z" and r == self.path.start and counts:
+                break
+            if not counts and op == "sbiw" and r == 1:
+                counts = [d, d + 1]
+            elif not counts and op in ("dec", "subi") and (op == "dec" or r == 1):
+                counts = [d]
+                one = op
+            elif counts and op == "sbci" and r == 0 and d not in counts and one == "subi":
+                counts.append(d)
+            else:
+                return
+            if op == "sbiw":
+                one = op
+            cycles += _CYCLES.get(op, 1)
+        else:
+            return
+        cycles += 2
+        number = "|".join(f"D[{n}]" + (f"<<{8 * k}" if k else "") for k, n in enumerate(counts))
+        top = 1 << 8 * len(counts)
+        self.say(f"n={number}")
+        self.say(f"k=min((n or {top})-1,(X[1]-X[0]-1)//{cycles})")
+        self.say("if k>0:")
+        self.say(f" n=(n or {top})-k;X[0]+=k*{cycles}")
+        for k, n in enumerate(counts):
+            self.say(f" D[{n}]=n>>{8 * k}&255")
 
     def _ways_out(self, ins: _Ins, after: int) -> list[int]:
         """Where a step may leave the path for, besides its end."""

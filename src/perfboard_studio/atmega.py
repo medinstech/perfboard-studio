@@ -470,6 +470,8 @@ class ATmega328P:
         self._count = 0
         self._state: list[PinState] = ["in"] * 24
         self._high = [False] * 24
+        #: What each port reads as, until one of its pins changes.
+        self._levels: list[int | None] = [None] * 3
         self._asleep = False
         self._stopped_clocks: list[int] | None = None
         self.reset(0x01)
@@ -686,6 +688,7 @@ class ATmega328P:
         now = self.pin_state(pin)
         if now != self._state[pin]:
             self._state[pin] = now
+            self._levels[pin >> 3] = None
             if pin in self._watched:
                 self.moves.append((cycle, pin, now))
                 self.soon()
@@ -709,6 +712,7 @@ class ATmega328P:
                     now = self._state[pin] in ("high", "pullup")
                 if now != was:
                     self._high[pin] = now
+                    self._levels[port] = None
                     changed |= 1 << bit
                     if pin in (18, 19):
                         self._external(pin - 18, now)
@@ -742,8 +746,7 @@ class ATmega328P:
         if address < 32 or 0x5D <= address <= 0x5F:
             raise Fault("program-register", self.cpu.pc)
         if address in _PIN:
-            port = _PIN.index(address)
-            return sum(1 << bit for bit in range(8) if self._level(port * 8 + bit))
+            return self._port_level(_PIN.index(address))
         timer = self._by_address.get(address)
         if timer is not None and address in self.hears_reads:
             return timer.read(address, cycle)
@@ -775,7 +778,20 @@ class ATmega328P:
             return timer.low_count
         if address in _TIFR:
             return self._timers[_TIFR.index(address)].flags
+        if address in _PIN:
+            port = _PIN.index(address)
+            return lambda _cycle: self._port_level(port)
         return lambda cycle: self.read(address, cycle)
+
+    def _port_level(self, port: int) -> int:
+        """The eight pins of a port as a program reads them. Kept from one reading to the next:
+        a program waiting for a pin reads it a million times a second."""
+        level = self._levels[port]
+        if level is None:
+            level = self._levels[port] = sum(
+                1 << bit for bit in range(8) if self._level(port * 8 + bit)
+            )
+        return level
 
     def _level(self, pin: int) -> bool:
         if pin == 15:
