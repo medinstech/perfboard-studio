@@ -46,7 +46,7 @@ CIRCUITS = {
     "rainbow-strip": "rainbow-strip", "two-motors": "robot-drive", "robot-car": "robot-avoid",
     "stepper-a4988": "stepper-turn", "mp3-player": "music-player",
     "led-dimmer": "knob-dimmer", "motor-speed": "knob-dimmer", "power-meter": "power-meter",
-    "door-alarm": "door-alarm", "tank-filler": "tank-filler", "doorbell": "doorbell",
+    "door-alarm": "door-alarm", "tank-filler": "tank-filler", "doorbell": "doorbell", "dice": "dice",
 }
 
 
@@ -326,6 +326,28 @@ def test_the_bell_plays_two_notes_for_each_press() -> None:
     bench_.after(0.2)
     bench_.turn("SW1", 1.0)
     assert bench_.after(0.1) == ["ding dong"]
+
+
+def test_the_die_on_the_display_has_the_pips_it_says() -> None:
+    bench_ = Bench(given("dice"))
+
+    def pips() -> int:
+        """The dark places of the nine on the white die."""
+        screen = bench_.run.screen("U1")
+        assert isinstance(screen, DotScreen)
+        return sum(not screen.pages[(4 + y) // 8 * 128 + 36 + x] >> ((4 + y) % 8) & 1
+                   for y in (12, 28, 44) for x in (12, 28, 44))
+
+    assert bench_.after(0.5) == [] and pips() == 1
+    rolled = set()
+    for wait in (0.1, 0.113, 0.127, 0.131, 0.149, 0.158):
+        bench_.after(wait)
+        bench_.turn("SW1", 1.0)
+        said = bench_.after(1.4)
+        bench_.turn("SW1", 0.0)
+        assert len(said) == 1 and 1 <= int(said[0]) <= 6 and pips() == int(said[0]), said
+        rolled.add(said[0])
+    assert len(rolled) > 2
 
 
 def test_the_pump_stops_when_the_float_is_lifted() -> None:

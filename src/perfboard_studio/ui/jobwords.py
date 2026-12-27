@@ -37,6 +37,7 @@ def job_names() -> dict[str, str]:
         "door-alarm": t("Run the door alarm"),
         "tank-filler": t("Fill the tank"),
         "doorbell": t("Run the doorbell"),
+        "dice": t("Roll the dice"),
     }
 
 
@@ -77,6 +78,7 @@ def job_hints() -> dict[str, str]:
         "door-alarm": t("It beeps while the door at {door} is open. Shut it, and it is quiet."),
         "tank-filler": t("The pump runs until {float} says that the tank is full. After {seconds} seconds it stops in any case."),
         "doorbell": t("Press {button}: {bell} plays two notes, and again at the next press."),
+        "dice": t("Press {button}: a die rolls on {display} and stops on one to six."),
     }
 
 

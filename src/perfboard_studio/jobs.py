@@ -76,6 +76,7 @@ JOB_NAMES: Mapping[str, str] = {
     "door-alarm": "Run the door alarm",
     "tank-filler": "Fill the tank",
     "doorbell": "Run the doorbell",
+    "dice": "Roll the dice",
 }
 JOB_HINTS: Mapping[str, str] = {
     "traffic-light": "Red, then green, then yellow, over and over.",
@@ -112,6 +113,7 @@ JOB_HINTS: Mapping[str, str] = {
     "door-alarm": "It beeps while the door at {door} is open. Shut it, and it is quiet.",
     "tank-filler": "The pump runs until {float} says that the tank is full. After {seconds} seconds it stops in any case.",
     "doorbell": "Press {button}: {bell} plays two notes, and again at the next press.",
+    "dice": "Press {button}: a die rolls on {display} and stops on one to six.",
 }
 
 _TRAFFIC = """\
@@ -914,6 +916,61 @@ void doorbell(int button, int buzzer, int on) {
 }
 """
 
+_DICE = """\
+// A white die of 56 x 56 dots in the middle of the display, with its black pips. 0 leaves it dark.
+void drawDie(byte at, byte pips) {
+  // Which of the nine places have a pip, from the corner at the top left.
+  static const int PLACES[] = {0, 0x10, 0x101, 0x111, 0x145, 0x155, 0x16D};
+  const byte where[] = {0x00, 0x21, 0, 127, 0x22, 0, 7};
+  Wire.beginTransmission(at);
+  Wire.write(where, sizeof where);
+  Wire.endTransmission();
+  for (int sent = 0; sent < 1024; sent++) {
+    if (sent % 16 == 0) {
+      Wire.beginTransmission(at);
+      Wire.write(byte(0x40));
+    }
+    int x = sent % 128 - 36;
+    byte dots = 0;
+    for (byte bit = 0; pips && x >= 0 && x < 56 && bit < 8; bit++) {
+      int y = sent / 128 * 8 + bit - 4;
+      if (y < 0 || y > 55 || (x < 28 ? x : 55 - x) + (y < 28 ? y : 55 - y) < 5) continue;
+      byte across = x < 20 ? 0 : x < 36 ? 1 : 2, down = y < 20 ? 0 : y < 36 ? 1 : 2;
+      int dx = x - 12 - across * 16, dy = y - 12 - down * 16;
+      if (dx * dx + dy * dy > 28 || !(PLACES[pips] >> (down * 3 + across) & 1)) dots |= 1 << bit;
+    }
+    Wire.write(dots);
+    if (sent % 16 == 15) Wire.endTransmission();
+  }
+}
+
+// No hand can tell which thousandth of a second it presses in, so that is the chance in it.
+void rollDice(int button) {
+  static byte at = 0;
+  static bool was = false;
+  if (at == 0) {
+    at = wakeOled();
+    if (at) drawDie(at, 1);
+    else {
+      Serial.println(F("the display does not answer"));
+      delay(2000);
+    }
+  }
+  bool pressed = digitalRead(button) == LOW;
+  if (pressed && !was) {
+    static const byte ROLL[] = {3, 1, 4, 2, 5, 0};
+    byte chance = millis() % 6;
+    for (byte turn = 0; turn < 6; turn++) {
+      if (at) drawDie(at, (chance + ROLL[turn]) % 6 + 1);
+      delay(turn * 25);
+    }
+    Serial.println(chance + 1);
+  }
+  was = pressed;
+  delay(5);
+}
+"""
+
 #: The functions of each way to do a job, and what the first of them called is called. The ready
 #: program knows a way by its place here, from 1 up.
 WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
@@ -946,6 +1003,7 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "door-alarm": ((_CHIRP, _DOOR), "doorAlarm"),
     "tank-filler": ((_FILL,), "fillTank"),
     "doorbell": ((_BELL,), "doorbell"),
+    "dice": ((_DICE,), "rollDice"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
 _LIGHT = frozenset({"gl5528"})
@@ -1105,6 +1163,15 @@ def _bell(board: _Board) -> Job | None:
         return None  # Beside anything else, a button and a buzzer are for that.
     return Job("doorbell", "doorbell", "doorbell", (("button", button.connected_refs[-1]), ("bell", bell.ref)),
                (button.macro_name, bell.constants[0]), (not bell.active_low,), (bell,))
+
+
+def _dice(board: _Board) -> Job | None:
+    button, display = board.pin("button"), board.device("oled")
+    if button is None or display is None or not button.active_low or len(board.report.devices) > 1 or len(
+            [pin for pin in board.report.pins if pin.role != "gpio"]) > 1:
+        return None
+    return Job("dice", "dice", "dice", (("button", button.connected_refs[-1]), ("display", display.ref)),
+               (button.macro_name,), (), (display,))
 
 
 def _fill(board: _Board) -> Job | None:
@@ -1306,7 +1373,7 @@ def _power(board: _Board) -> Job | None:
 _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
     _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermostat, _thermometer, _clock, _reaction,
     _remote, _dark, _knob, _switch, _rainbow, _running, _shifted, _stopwatch, _robot, _steps, _music,
-    _dimmer, _power, _door, _fill, _bell)
+    _dimmer, _power, _door, _fill, _bell, _dice)
 
 
 def find_job(doc: PerfDocument, report: McuReport) -> Job | None:

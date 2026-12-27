@@ -867,6 +867,23 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             ),
         ),
         CircuitSnippet(
+            id="dice",
+            name="Electronic Dice (button + OLED)",
+            category="display",
+            summary="A button and a small display: press it, and a die rolls on the display and stops on one to six. "
+                    "Four wires for the display and two for the button.",
+            tags=("dice", "die", "game", "random", "roll", "button", "oled", "display", "fun", "beginner"),
+            parts=(
+                _cat_part("U1", "ssd1306-i2c-gnd-vcc"),
+                _cat_part("SW1", "tact-6x6"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("U1", "2"),), merge_by_name=True),
+                SnippetNet("GND", "ground", (("U1", "1"), ("SW1", "2")), merge_by_name=True),
+                SnippetNet("BUTTON", "signal", (("SW1", "1"),)),
+            ),
+        ),
+        CircuitSnippet(
             id="motion-light",
             name="Motion-Switched Lamp (PIR + relay)",
             category="light",
