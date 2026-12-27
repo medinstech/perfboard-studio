@@ -331,9 +331,11 @@ class _Scan(Discrete):
         return links
 
     def _charge(self) -> float:
-        if self.told is None:
+        told = self.told
+        if told is None:
             return 0.0
-        return self.FARADS / _TURN_S * (1 if self.state.up else -1)
+        turn = _ROUND_S / (8 if told.test else told.last + 1)
+        return self.FARADS / turn * (1 if self.state.up else -1)
 
     def stamp(self, a: list[float], b: list[float], v: list[float]) -> None:
         count = len(self.nodes)
@@ -443,9 +445,9 @@ def _matrix(part: PartView) -> PartModel | Unmodelled:
     return made
 
 
-#: How long a digit's turn is: the real one takes some 0.16 ms, too short to solve a circuit for
-#: every one of, and at this length eight digits are still lit fifty times a second.
-_TURN_S = 2.5e-3
+#: How long the digits take for a turn each: the real one some 1.2 ms, too short to solve a
+#: circuit for every one of, and at this length they are still lit fifty times a second.
+_ROUND_S = 0.02
 #: Where the chip holds ISET, below V+, so that 9.53k has it give a segment 40 mA: a hundred times
 #: what flows there.
 _ISET_BELOW = 3.81
