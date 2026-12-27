@@ -18,6 +18,7 @@ from perfboard_studio.signalpin import signal_choices
 from perfboard_studio.simbus import DotScreen
 from perfboard_studio.simulation import Simulation
 from perfboard_studio.system import circuit_parts
+from perfboard_studio.ui import jobwords
 
 from .test_powerup import LOOKUP, bench, choices
 from .test_readycircuit import put
@@ -88,6 +89,12 @@ def test_a_ready_circuit_is_known_for_what_it_does(circuit: str, job: str, chip:
 def test_every_name_and_hint_is_somebody_s() -> None:
     assert {way.removesuffix("-oled").removesuffix("-lcd") for way in WAYS} == set(JOB_NAMES)
     assert {hint.removesuffix("-button") for hint in JOB_HINTS} == set(JOB_NAMES)
+
+
+def test_the_window_has_a_word_for_each() -> None:
+    assert jobwords.job_names() == JOB_NAMES and jobwords.job_hints() == JOB_HINTS
+    job, _report = job_of(given("keypad-lock"))
+    assert jobwords.said(job) == ("Run the door lock", job.says())
 
 
 @pytest.mark.parametrize("id_", ["night-light", "npn-relay-driver", "temperature-logger", "eight-leds", "four-digits"])

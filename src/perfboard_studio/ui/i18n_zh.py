@@ -3930,6 +3930,41 @@ CHINESE: Mapping[str, str] = {
         "导线末端有多热。",
     "Cyan":
         "青色",
+    # What a circuit is for (perfboard_studio.jobs).
+    "Run the traffic light":
+        "运行交通灯",
+    "Run the door lock":
+        "运行门锁",
+    "Run the gate":
+        "运行道闸",
+    "Run the plant watering":
+        "运行植物浇水",
+    "Run the motion lamp":
+        "运行人体感应灯",
+    "Run the distance alarm":
+        "运行距离报警",
+    "Run the thermometer":
+        "运行温度计",
+    "Turn the servo with the knob":
+        "用旋钮转动舵机",
+    "Red, then green, then yellow, over and over.":
+        "红、绿、黄，循环往复。",
+    "Hold {button} while it is green: it turns red sooner.":
+        "绿灯时按住 {button}：会更快变红。",
+    "Type {code} on {keypad}: {lock} opens for three seconds.":
+        "在 {keypad} 上输入 {code}：{lock} 打开三秒。",
+    "Hold a card to {reader}: the first one it sees is the one that opens the gate.":
+        "把卡片靠近 {reader}：它看到的第一张卡就是开闸的卡。",
+    "The pump runs for two seconds at a time while {sensor} finds the soil dry. Make it wet, and it stops.":
+        "只要 {sensor} 测得土壤干燥，水泵就每次运行两秒。把土壤弄湿，它就停下。",
+    "Let {sensor} see somebody: {lamp} is on for as long as it does.":
+        "让 {sensor} 感应到人：感应期间 {lamp} 一直接通。",
+    "Bring something nearer than {near} cm to {sensor}: the nearer it is, the faster it beeps.":
+        "把物体移到距 {sensor} 不到 {near} cm 处：越近，响得越快。",
+    "Change the temperature at {sensor}: {display} follows within two seconds.":
+        "改变 {sensor} 处的温度：{display} 会在两秒内跟上。",
+    "Turn {knob}: {servo} turns with it.":
+        "转动 {knob}：{servo} 会跟着转。",
     "Try Every Part":
         "测试所有零件",
     "Trying every part":
