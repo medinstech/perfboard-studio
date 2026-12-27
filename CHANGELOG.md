@@ -309,6 +309,9 @@ closed without a bump.
   wired to the controller in one step**, with their resistors, or the relay's transistor and diode;
   the 12 V relay only where the circuit already has 12 V. The circuit check no longer says a
   controller's ground is unconnected where no current needs it. Simulated only.
+- **The parts search knows more everyday words**, such as "robot", "water pump", "alev" and "çizgi
+  izleyen"; "mic" lists the microphones before the micro SD board, and the MOSFET load driver among
+  the ready circuits is found by "pump", "solenoid", "valve" and "lock".
 
 ### Changed
 
