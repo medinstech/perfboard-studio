@@ -138,9 +138,8 @@ class Receiver(Discrete):
 
     def _links(self) -> list[tuple[int, int, float]]:
         state = self.state
-        links = [(0, 1, 1 / 3e4)]
-        if state.alive:
-            links.append((0, 2, 0.35e-3 / 5))
+        # What it draws it draws below its lowest too, or a weak supply would come back up.
+        links = [(0, 1, 1 / 3e4), (0, 2, 0.35e-3 / 5)]
         if self.sees:
             links.append((1, 2, 1 / 100.0))
         if not state.times:

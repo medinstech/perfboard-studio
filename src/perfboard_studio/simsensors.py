@@ -270,7 +270,7 @@ def _relay_board(part: PartView) -> PartModel | Unmodelled:
         span = at[0] - at[2]
         alive = step(span - 3.75, 0.05)
         # An optocoupler's LED and a small one beside it, with a kilohm.
-        lit = max(at[0] - at[1] - 2.2, 0.0) / 1e3 if span > 0 else 0.0
+        lit = max(at[0] - at[1] - 2.2, 0.0) / 1e3
         coil = alive * step(at[0] - at[1] - 2.6, 0.1) * max(span, 0.0) / 70
         return (lit + coil, -lit, -coil)
 

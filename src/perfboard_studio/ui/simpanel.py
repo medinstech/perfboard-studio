@@ -568,6 +568,10 @@ def messages() -> dict[str, str]:
         "led-open": t("{ref} cannot light: its pin {pin} is joined to nothing"),
         "diode-backwards": t(
             "{ref} lets no power through to {pin}: check which way round it is"),
+        "net-in-pieces": t(
+            "{ref} is not joined to the rest of {pin} on the board: a wire is missing"
+        ),
+        "nets-not-wired": t("Not wired on the board yet: {pin}"),
         "leg-open": t("{ref} does nothing: its pin {pin} is joined to nothing"),
         "part-bypassed": t("{ref} does nothing: its pins are all joined to each other"),
         "button-one-side": t(

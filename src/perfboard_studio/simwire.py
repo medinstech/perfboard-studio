@@ -118,7 +118,8 @@ class _OnOneWire(Discrete):
         return max(self.state.until - self._now, 0.0)
 
     def _links(self) -> list[tuple[int, int, float]]:
-        links = [(0, 2, self._idle)] if self.state.alive else []
+        # Drawn below its lowest too, or a weak supply would come back up and have it on and off.
+        links = [(0, 2, self._idle)]
         if self.state.pulls:
             links.append((1, 2, 1 / 40.0))
         if self.state.memory is None:

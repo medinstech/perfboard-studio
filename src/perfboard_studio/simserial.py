@@ -272,11 +272,9 @@ class _Clocked(Discrete):
         return found
 
     def _links(self) -> list[tuple[int, int, float]]:
-        state = self.state
-        if not state.alive:
-            return []
+        # What it draws it draws below its lowest too, or a weak supply would come back up.
         links = [(0, 1, self._amps(self.chip) / 5.0)]
-        if self.chip.pulls:
+        if self.state.alive and self.chip.pulls:
             links.append((3, 1, 1 / 50.0))
         return links
 

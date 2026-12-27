@@ -2419,10 +2419,11 @@ class _Echo(Discrete):
 
     def _links(self) -> list[tuple[int, int, float]]:
         doing, _ = self.state
-        links = []
+        # It draws 15 mA, and too little to work on does not stop that at once: were it to, a weak
+        # supply would come back up, and the part be on and off without end.
+        links = [(0, 3, 3e-3)]
         if doing != "off":
-            # It drives ECHO to one rail or the other, and draws 15 mA.
-            links = [(2, 0 if doing == "hears" else 3, 1 / 200.0), (0, 3, 3e-3)]
+            links.append((2, 0 if doing == "hears" else 3, 1 / 200.0))
         if doing in ("off", "waits"):
             links.append((4, 3, 0.1))
         return links
