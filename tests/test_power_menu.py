@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import sys
+
+import pytest
+import shiboken6
 from PySide6.QtCore import QPoint
-from PySide6.QtWidgets import QDialog, QMenu
+from PySide6.QtWidgets import QApplication, QDialog, QMenu
 
 from perfboard_studio.catalog import catalog_part
 from perfboard_studio.commands import AddPartPayload, PlaceComponentPayload
@@ -304,3 +308,15 @@ def test_a_part_that_waits_for_a_controller_is_offered_one_that_takes_it() -> No
         assert window.bus.document == before
     finally:
         _close(window)
+
+
+def test_a_window_that_is_destroyed_calls_nothing_of_its_own(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Its panels are hidden once more on the way, and a lambda connected to that still ran."""
+    raised: list[object] = []
+    monkeypatch.setattr(sys, "excepthook", lambda _kind, error, _trace: raised.append(error))
+    window = _blank_window()
+    window.show()
+    QApplication.processEvents()
+    shiboken6.delete(window)
+    QApplication.processEvents()
+    assert not raised

@@ -3867,7 +3867,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             # All four open from the start now, so the last one shut can be the 3D view or
             # the guide, whose own handlers did not ask whether anything was left open:
             # the window stood blank without the hint that says how to get a view back.
-            dock.visibilityChanged.connect(lambda _visible: self._sync_central_hint())
+            dock.visibilityChanged.connect(self._on_view_shown_or_shut)
             # Opened rather than merely uncovered: the switch is checked only by opening.
             dock.toggleViewAction().toggled.connect(
                 lambda opened, dock=dock: self._on_view_opened(dock) if opened else None
@@ -3920,9 +3920,15 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             bottom_clearance=self._toast_bottom_clearance,
             right_inset=self._toast_right_inset,
         )
-        self.dock_properties.visibilityChanged.connect(
-            lambda _visible: self.toasts.reposition(animate=False)
-        )
+        self.dock_properties.visibilityChanged.connect(self._on_properties_shown_or_shut)
+
+    # Methods of the window, which Qt lets go of with it: the docks are hidden once more as the
+    # window is destroyed, and a lambda is still called then.
+    def _on_view_shown_or_shut(self, _visible: bool) -> None:
+        self._sync_central_hint()
+
+    def _on_properties_shown_or_shut(self, _visible: bool) -> None:
+        self.toasts.reposition(animate=False)
 
     def _toast_right_inset(self) -> int:
         if (
