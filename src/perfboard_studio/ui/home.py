@@ -577,6 +577,7 @@ class Home(QWidget):
     newCircuit = Signal()
     openFile = Signal()
     importNetlist = Signal()
+    readyCircuit = Signal()
     #: The getting-started tour (ui/tour.py), which opens the walkthrough example itself.
     startTour = Signal()
     #: An example's path, as a string.
@@ -1032,6 +1033,16 @@ class Home(QWidget):
         self.open_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.open_button.setToolTip(t("A board you saved (.perf)."))
         self.open_button.clicked.connect(self.openFile)
+        self.ready_button = QPushButton(t("Ready Circuit…"))
+        self.ready_button.setObjectName("homeImport")
+        self.ready_button.setIcon(icons.icon("blocks"))
+        self.ready_button.setIconSize(QSize(16, 16))
+        self.ready_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.ready_button.setToolTip(t(
+            "Start from a circuit that is drawn already, such as a parking sensor or a door lock, "
+            "with the controller you have."
+        ))
+        self.ready_button.clicked.connect(self.readyCircuit)
         importer = QPushButton(t("Import from KiCad…"))
         importer.setObjectName("homeImport")
         importer.setIcon(icons.icon("import"))
@@ -1041,6 +1052,7 @@ class Home(QWidget):
         importer.clicked.connect(self.importNetlist)
         column.addWidget(self.new_button)
         column.addWidget(self.open_button)
+        column.addWidget(self.ready_button)
         column.addWidget(importer)
         column.addSpacing(theme.SPACE["sm"])
         rule = QFrame()

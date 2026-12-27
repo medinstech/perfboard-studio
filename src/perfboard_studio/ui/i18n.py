@@ -7757,6 +7757,15 @@ TURKISH: Mapping[str, str] = {
     "Saved Blocks": "Kayıtlı Bloklar",
     "Delete Block": "Bloku Sil",
     "Insert Block": "Bloku Ekle",
+    "Ready Circuits": "Hazır Devreler",
+    "Start with This Circuit": "Bu Devreyle Başla",
+    "Ready Circuit…": "Hazır Devre…",
+    "Start from a circuit that is drawn already, such as a parking sensor or a door lock, with the controller you have.":
+        "Park sensörü ya da kapı kilidi gibi çizilmiş bir devreyle, elinizdeki denetleyiciyle başlayın.",
+    "Controller": "Denetleyici",
+    "None, I will add it later": "Yok, sonra ekleyeceğim",
+    "Adds the controller with the circuit and wires the two to each other, in one step.":
+        "Denetleyiciyi devreyle birlikte ekler ve ikisini tek adımda birbirine bağlar.",
     "No circuit block matches this filter.": "Bu filtreyle eşleşen devre bloku yok.",
     "Block name": "Blok adı",
     "Description": "Açıklama",

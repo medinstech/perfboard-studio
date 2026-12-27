@@ -3452,6 +3452,15 @@ CHINESE: Mapping[str, str] = {
     "Saved Blocks": "已保存模块",
     "Delete Block": "删除模块",
     "Insert Block": "插入模块",
+    "Ready Circuits": "现成电路",
+    "Start with This Circuit": "从这个电路开始",
+    "Ready Circuit…": "现成电路…",
+    "Start from a circuit that is drawn already, such as a parking sensor or a door lock, with the controller you have.":
+        "从已经画好的电路开始，例如倒车雷达或门锁，并配上您手头的控制器。",
+    "Controller": "控制器",
+    "None, I will add it later": "不加，稍后再添加",
+    "Adds the controller with the circuit and wires the two to each other, in one step.":
+        "把控制器和电路一起加入，并一步接好两者之间的连线。",
     "No circuit block matches this filter.": "没有匹配筛选条件的电路模块。",
     "Block name": "模块名称",
     "Description": "说明",

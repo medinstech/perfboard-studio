@@ -13,9 +13,19 @@ from PySide6.QtCore import QEvent, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMenu
 
-from perfboard_studio.commands import PlaceComponentPayload, create_empty_document
+from perfboard_studio.command import CommandBus, CommandContext
+from perfboard_studio.commands import (
+    PlaceComponentPayload,
+    create_document_id_generator,
+    create_empty_document,
+    create_standard_registry,
+)
+from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.model import DocumentMeta, HoleCoord
 from perfboard_studio.persist import parse_document_or_throw
+from perfboard_studio.readycircuit import with_each_controller
+from perfboard_studio.signalpin import waiting
+from perfboard_studio.snippets import plan_insert_snippet
 from perfboard_studio.ui.analyticsdialog import AnalyticsPanel
 from perfboard_studio.ui.historydialog import HistoryDialog
 from perfboard_studio.ui.main import ROLE_FINDING_KEY, MainWindow
@@ -71,6 +81,63 @@ def test_snippets_dialog_lists_builtins_and_filters() -> None:
     dlg._accept_current()
     chosen = dlg.chosen()
     assert chosen is not None and chosen.id == "reg-7805"
+
+
+def _with_controllers(snippet):  # type: ignore[no-untyped-def]
+    empty = create_empty_document(DocumentMeta(name="x", created="", modified=""))
+    lookup = footprint_lookup()
+    return with_each_controller(empty, lookup, plan_insert_snippet(empty, snippet))
+
+
+def test_a_block_that_waits_for_a_controller_is_offered_one_with_it() -> None:
+    _app()
+    dlg = SnippetsDialog(None, [], controllers=_with_controllers)
+    dlg.search.setText("keypad")
+    assert not dlg.controller_row.isHidden()
+    names = [dlg.controller_combo.itemText(row) for row in range(dlg.controller_combo.count())]
+    assert names[1:] == ["Arduino Nano", "ESP32-DevKitC V4", "Raspberry Pi Pico"]
+    dlg._accept_current()
+    # Nobody asked for one, so none comes.
+    assert dlg.chosen() is not None and dlg.chosen_step() is None
+    dlg.controller_combo.setCurrentIndex(2)
+    dlg.controller_combo.activated.emit(2)
+    # The one picked is kept from one block to the next, and a regulator waits for none.
+    dlg.search.setText("7805")
+    assert dlg.controller_row.isHidden()
+    dlg._accept_current()
+    assert dlg.chosen_step() is None
+    dlg.search.setText("keypad")
+    dlg._accept_current()
+    step = dlg.chosen_step()
+    assert step is not None and "ESP32-DevKitC V4" in {part.value for part in step.parts}
+    bus = CommandBus(
+        create_empty_document(DocumentMeta(name="x", created="", modified="")),
+        create_standard_registry(), CommandContext(create_document_id_generator(
+            create_empty_document(DocumentMeta(name="x", created="", modified="")))))
+    assert bus.dispatch("snippet.insert", step).ok
+    assert waiting(bus.document, footprint_lookup()) == ()
+    bus.undo()
+    assert not bus.document.parts and not bus.document.nets
+
+
+def test_starting_from_a_block_the_whole_circuits_come_first_with_a_controller() -> None:
+    _app()
+    dlg = SnippetsDialog(None, [], controllers=_with_controllers, starting=True)
+    assert dlg.btn_insert.text() == "Start with This Circuit"
+    first = dlg.list_widget.item(0).data(0x0100)
+    last = dlg.list_widget.item(dlg.list_widget.count() - 1).data(0x0100)
+    assert _with_controllers(first) and not _with_controllers(last)
+    dlg._accept_current()
+    step = dlg.chosen_step()
+    assert step is not None and "Arduino Nano" in {part.value for part in step.parts}
+
+
+def test_the_block_a_word_names_comes_before_the_ones_it_is_only_about() -> None:
+    _app()
+    dlg = SnippetsDialog(None, [])
+    dlg.search.setText("park")
+    found = [dlg.list_widget.item(row).data(0x0100).id for row in range(dlg.list_widget.count())]
+    assert found == ["parking-sensor", "distance-alarm"]
 
 
 def test_analytics_panel_and_bom_tab() -> None:

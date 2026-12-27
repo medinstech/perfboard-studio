@@ -62,6 +62,14 @@ def test_a_first_start_offers_one_door_first(app) -> None:
     assert asked == ["new"]
 
 
+def test_a_ready_circuit_is_a_door_too(app) -> None:
+    home = make(app)
+    asked: list[str] = []
+    home.readyCircuit.connect(lambda: asked.append("ready"))
+    home.ready_button.click()
+    assert asked == ["ready"]
+
+
 def test_somebody_with_boards_sees_them_as_cards(app, tmp_path) -> None:
     boards = [str(tmp_path / "pedal.perf"), str(tmp_path / "supply.perf")]
     home = make(app, boards)
