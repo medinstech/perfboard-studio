@@ -27,6 +27,7 @@ from .commands import (
 )
 from .connectivity import FootprintLookup
 from .erc import KIND_BY_ARCHETYPE
+from .i2caddress import lines_of
 from .leadwiring import GIVERS, USB_5V
 from .model import (
     ComponentInstance,
@@ -542,7 +543,7 @@ def bus_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[B
     part = parts.get(ref)
     if part is None or _catalog_id(part) in I2C_PINS:
         return ()
-    own = _pair(_leads(doc, lookup, part), ("SDA", "SCL"))
+    own = _pair(_leads(doc, lookup, part), lines_of(_catalog_id(part)))
     if own is None or any(lead.net for lead in own):
         return ()
     choices = []
@@ -580,7 +581,8 @@ def _is_line(doc: PerfDocument, lookup: FootprintLookup, net: Net, its: NetNode,
         footprint = lookup(part.footprint_id)
         if lead is None or footprint is None:
             return False
-        if lead.name.upper() != line and KIND_BY_ARCHETYPE[footprint.body.archetype] not in (
+        called = dict(zip(lines_of(_catalog_id(part)), ("SDA", "SCL"), strict=True)).get(lead.name.upper())
+        if called != line and KIND_BY_ARCHETYPE[footprint.body.archetype] not in (
             "passive", "connector"):
             return False
     return True

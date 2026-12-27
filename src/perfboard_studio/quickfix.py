@@ -42,8 +42,9 @@ from .geometry import (
     on_edge_reach_mm,
     substrate_edges_mm,
 )
-from .i2caddress import address_pins, i2c_address, same_addresses
+from .i2caddress import Place, address_pins, i2c_address, same_addresses
 from .model import (
+    Net,
     NetNode,
     PerfDocument,
     Rotation,
@@ -394,8 +395,9 @@ def _swap_i2c_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str, chip: st
 
 
 def _address_fix(doc: PerfDocument, lookup: FootprintLookup, refs: Sequence[str]) -> QuickFix | None:
-    """The unwired address pin of one of the parts on that part's own supply, where that puts it
-    at an address nobody on the wires has. The last added is the first to move."""
+    """The unwired address pin of one of the parts on that part's own supply, or on the ground for
+    one its board holds up, where that puts it at an address nobody on the wires has. The last added
+    is the first to move."""
     clash = next((one for one in same_addresses(doc, lookup) if set(one.refs) == set(refs)), None)
     parts = {p.ref: p for p in circuit_parts(doc)}
     nets = {node: net for net in doc.nets for node in net.nodes}
@@ -407,15 +409,17 @@ def _address_fix(doc: PerfDocument, lookup: FootprintLookup, refs: Sequence[str]
         pins = {(pin_name_of(part, p) or "").upper(): NetNode(ref, p.number) for p in footprint.pins}
         supply = next((nets[node] for name, node in pins.items() if (name == "VIN" or supply_kind(name) == "positive")
                        and node in nets and nets[node].net_class == "power"), None)
-        for name in address_pins(known.id) if supply is not None else ():
+        ground = next((nets[node] for name, node in pins.items() if supply_kind(name) == "ground" and node in nets), None)
+        ways: tuple[tuple[Place, Net | None], ...] = (("up", supply), ("down", ground))
+        for name, way, rail in ((name, way, rail) for name in address_pins(known.id) for way, rail in ways):
             # What moves it from where it is now, whatever its other address pins are on.
-            step = (i2c_address(known.id, part.value, {name: "up"}) or 0) - (i2c_address(known.id, part.value, {}) or 0)
-            if supply is not None and pins[name] not in nets and clash.address + step not in clash.taken:
+            step = (i2c_address(known.id, part.value, {name: way}) or 0) - (i2c_address(known.id, part.value, {}) or 0)
+            if step and rail is not None and pins[name] not in nets and clash.address + step not in clash.taken:
                 return QuickFix(
                     id="change-i2c-address",
                     label_key="Change One Address",
                     command_type="net.connect",
-                    payload=ConnectPinsPayload(id=supply.id, nodes=(pins[name],)),
+                    payload=ConnectPinsPayload(id=rail.id, nodes=(pins[name],)),
                     scope="design",
                 )
     return None

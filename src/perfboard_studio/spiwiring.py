@@ -1,0 +1,211 @@
+"""What joins a colour display, a card socket, an RFID reader or a radio to a controller over SPI.
+
+Two or three of the wires are not a matter of choice: the clock and the data go to the pins the
+board's Arduino core gives ``SPI``, and every part on them shares those. What is left -- the select
+of its own, a display's D/C and its reset -- goes to any free pin, the board's own SS first: on an
+AVR that one has to be an output for SPI to work at all, and a select makes it one.
+
+A part is offered where its pins take what the controller gives them. An nRF24L01+ and the boards
+with a level shifter take 5 V; an RC522, a Nokia 5110 and the common ST7735 module are made for
+3.3 V by the sheets the catalogue names, and so are not offered to a 5 V board.
+
+Pure, like the rest of the engine. ``signalpin`` lists what this finds beside its own.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from .catalog import catalog_part_of
+from .commands import SupplyWiring
+from .connectivity import FootprintLookup
+from .leadwiring import GIVERS
+from .model import (
+    ComponentInstance,
+    Net,
+    NetNode,
+    PerfDocument,
+    SchematicPart,
+    pin_name_of,
+)
+from .siglevel import MOST_V, controller_volts, supply_net, supply_volts
+from .system import circuit_parts
+
+type _Part = ComponentInstance | SchematicPart
+
+
+@dataclass(frozen=True, slots=True)
+class _Port:
+    """A controller's SPI, by its pins' names."""
+
+    clock: str
+    out: str
+    back: str
+    #: Where a select, a D/C and a reset go first; its other free pins come after them.
+    first: tuple[str, ...] = ()
+    #: Nothing after them: the others are for what the chip does as it starts.
+    only: bool = False
+
+
+#: Read from ``pins_arduino.h`` of each board in its Arduino core, the same cores as
+#: ``pinfunctions.I2C_PINS``. An ESP8266's three pins left over have to be let alone as it starts,
+#: which a pin that only listens does; D8 has to be low then, and some selects are held high.
+_PORTS: Mapping[str, _Port] = {
+    "arduino-nano": _Port("D13", "D11", "D12", ("D10", "D9", "D8", "D7", "D6")),
+    "sparkfun-pro-mini": _Port("D13", "D11", "D12", ("D10", "D9", "D8", "D7", "D6")),
+    "sparkfun-pro-micro": _Port("D15/SCK", "D16/MOSI", "D14/MISO", ("D10", "D9", "D8", "D7", "D6")),
+    "atmega328p": _Port("SCK", "MOSI", "MISO", ("PB2", "PB1", "PB0", "PD7", "PD6")),
+    "esp32-devkitc": _Port("IO18", "IO23", "IO19"),
+    "esp32-devkit-v1": _Port("D18", "D23", "D19"),
+    "esp32-s3-devkitc-1": _Port("IO12", "IO11", "IO13", ("IO10",)),
+    "esp32-c3-devkitm-1": _Port("IO4", "IO6", "IO5", ("IO7",)),
+    "raspberry-pi-pico": _Port("GP18", "GP19", "GP16", ("GP17", "GP20", "GP21", "GP22")),
+    "seeed-xiao-esp32c3": _Port("D8/SCK", "D10/MOSI", "D9/MISO"),
+    "seeed-xiao-rp2040": _Port("D8/SCK", "D10/MOSI", "D9/MISO"),
+    "nodemcu-devkit-1.0": _Port("D5", "D7", "D6", ("D0", "D4", "D3"), only=True),
+    "wemos-d1-mini": _Port("SCK/D5", "MOSI/D7", "MISO/D6", ("D0", "D4", "D3"), only=True),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class _Talks:
+    """A part's end of it, by its pins' names."""
+
+    clock: str
+    #: What it is told on, and what it answers on: a thermocouple amplifier is told nothing, and a
+    #: display says nothing.
+    out: str = ""
+    back: str = ""
+    #: The pins of its own that it listens on, and the ones it speaks on.
+    hears: tuple[str, ...] = ()
+    says: tuple[str, ...] = ()
+    #: Whether its pins take 5 V. What it gives back is never more than 3.3 V.
+    takes_5v: bool = False
+    #: A backlight that its maker says to tie to 3.3 V.
+    lamp: str = ""
+    #: It drives its answer when nobody asked it, so no other part's answer is heard beside it.
+    alone: bool = False
+
+
+_TALKS: Mapping[str, _Talks] = {
+    "st7735-tft-18": _Talks("SCK", "SDA", hears=("CS", "A0", "RESET"), lamp="LED"),
+    "adafruit-ili9341-tft": _Talks("CLK", "MOSI", "MISO", ("CS", "D/C", "RST"), takes_5v=True),
+    "adafruit-tft-1-14": _Talks("SCK", "MOSI", "MISO", ("TFTCS", "DC", "RST"), takes_5v=True),
+    "nokia-5110": _Talks("CLK", "DIN", hears=("CE", "DC", "RST")),
+    "micro-sd-module": _Talks("SCK", "MOSI", "MISO", ("CS",), takes_5v=True, alone=True),
+    "rc522-module": _Talks("SCK", "MOSI", "MISO", ("SDA", "RST")),
+    "nrf24l01": _Talks("SCK", "MOSI", "MISO", ("CSN", "CE"), takes_5v=True),
+    "adafruit-max31855": _Talks("CLK", "", "DO", ("CS",), takes_5v=True),
+    "adafruit-rfm9x-lora": _Talks("SCK", "MOSI", "MISO", ("CS", "RST"), ("G0",), takes_5v=True),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class SpiWiring:
+    """A controller a part's SPI can go to, and everything that takes."""
+
+    controller: str
+    #: The part's pin and the controller's, by the names printed on them.
+    pairs: tuple[tuple[str, str], ...]
+    wirings: tuple[SupplyWiring, ...]
+
+
+def spi_pins(part_id: str) -> tuple[str, ...]:
+    """Every pin a part's SPI takes, or nothing for a part that has none here."""
+    talks = _TALKS.get(part_id)
+    return () if talks is None else tuple(
+        name for name in (talks.clock, talks.out, talks.back, *talks.hears, *talks.says) if name)
+
+
+def spi_wirings(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[SpiWiring, ...]:
+    """The controllers whose SPI ``ref`` can join, for a part none of whose pins for it is wired."""
+    parts = {part.ref: part for part in circuit_parts(doc)}
+    part = parts.get(ref)
+    talks = _TALKS.get(_catalog_id(part)) if part is not None else None
+    if part is None or talks is None:
+        return ()
+    nets = {node: net for net in doc.nets for node in net.nodes}
+    mine = _pins(part, lookup)
+    if any(name not in mine or mine[name] in nets for name in spi_pins(_catalog_id(part))):
+        return ()
+    found = []
+    for other, controller in parts.items():
+        port, giver = _PORTS.get(_catalog_id(controller)), GIVERS.get(_catalog_id(controller))
+        volts = controller_volts(doc, lookup, controller)
+        if port is None or giver is None or not (talks.takes_5v or (volts is not None and volts <= MOST_V)):
+            continue
+        theirs = _pins(controller, lookup)
+        lines = [(own, its) for own, its in (
+            (talks.clock, port.clock), (talks.out, port.out), (talks.back, port.back)) if own]
+        taken = {net.name.strip().upper() for net in doc.nets}
+        wirings: list[SupplyWiring] = []
+        for (own, its), line in zip(lines, _lines(talks), strict=True):
+            net = nets.get(theirs[its]) if its in theirs else None
+            if its not in theirs or (net is not None and not _shared(doc, lookup, net, theirs[its], line, talks, parts)):
+                break
+            name = net.name if net is not None else next(
+                (one for one in (line, f"{line} {other}") if one.upper() not in taken), "")
+            if not name:
+                break
+            wirings.append(SupplyWiring(name, "signal", (mine[own],), net.id) if net is not None
+                           else SupplyWiring(name, "signal", (theirs[its], mine[own])))
+        if len(wirings) < len(lines):
+            continue
+        bus = {port.clock, port.out, port.back}
+        rest = [pin for pin in giver.digital if pin not in port.first and pin not in bus]
+        free = [pin for pin in (*port.first, *(() if port.only else rest))
+                if pin in theirs and theirs[pin] not in nets]
+        given = dict(zip(talks.hears, free, strict=False))
+        spoken = [pin for pin in rest if pin in theirs and theirs[pin] not in nets and pin not in given.values()]
+        given.update(zip(talks.says, spoken, strict=False))
+        if len(given) < len(talks.hears) + len(talks.says):
+            continue
+        for name, pin in given.items():
+            called, again = f"{ref}_{name}", 1
+            while called.upper() in taken:
+                again += 1
+                called = f"{ref}_{name}_{again}"
+            wirings.append(SupplyWiring(called, "signal", (theirs[pin], mine[name])))
+        supply, given_volts = supply_net(doc, lookup, part), supply_volts(doc, lookup, part)
+        if talks.lamp and mine.get(talks.lamp) not in nets and supply is not None and (
+                given_volts is not None and given_volts <= MOST_V):
+            wirings.append(SupplyWiring(supply.name, "power", (mine[talks.lamp],), supply.id))
+        found.append(SpiWiring(other, (*lines, *given.items()), tuple(wirings)))
+    return tuple(found)
+
+
+def _lines(talks: _Talks) -> tuple[str, ...]:
+    return tuple(line for line, own in (("SCK", talks.clock), ("MOSI", talks.out), ("MISO", talks.back)) if own)
+
+
+def _shared(
+    doc: PerfDocument, lookup: FootprintLookup, net: Net, its: NetNode, line: str, talks: _Talks,
+    parts: Mapping[str, _Part],
+) -> bool:
+    """Whether a net on the controller's pin is that line of other parts' SPI and nothing more."""
+    for node in net.nodes:
+        part = parts.get(node.component_ref)
+        if node == its or part is None:
+            continue
+        other = _TALKS.get(_catalog_id(part))
+        if other is None or (line == "MISO" and (other.alone or talks.alone)):
+            return False
+        own = {"SCK": other.clock, "MOSI": other.out, "MISO": other.back}[line]
+        if not own or _pins(part, lookup).get(own) != node:
+            return False
+    return True
+
+
+def _pins(part: _Part, lookup: FootprintLookup) -> dict[str, NetNode]:
+    footprint = lookup(part.footprint_id)
+    return {} if footprint is None else {
+        (pin_name_of(part, pin) or "").strip(): NetNode(part.ref, pin.number) for pin in footprint.pins}
+
+
+def _catalog_id(part: _Part) -> str:
+    known = catalog_part_of(part.footprint_id, part.value)
+    return known.id if known is not None else ""
+
+
+__all__ = ["SpiWiring", "spi_pins", "spi_wirings"]

@@ -22,6 +22,10 @@ from .system import circuit_parts
 #: itself; or on one of the two wires, which a few chips tell apart.
 type Place = Literal["up", "down", "SDA", "SCL"]
 
+#: What the two wires are called on a board that prints its chip's SPI names, SDA and then SCL.
+_LINES: Mapping[str, tuple[str, str]] = dict.fromkeys(
+    ("adafruit-bme280", "adafruit-bmp280", "adafruit-bmp280-stemma-qt"), ("SDI", "SCK"))
+
 _ONE: Mapping[Place, int] = {"up": 1}
 _THREE: Mapping[str, Mapping[Place, int]] = {f"A{k}": {"up": 1 << k} for k in range(3)}
 _FOUR_WAYS: Mapping[Place, int] = {"up": 1, "SDA": 2, "SCL": 3}
@@ -32,6 +36,8 @@ _ANSWERS: Mapping[str, tuple[int, Mapping[str, Mapping[Place, int]]]] = {
     "gy-521": (0x68, {"AD0": _ONE}),
     "gy-bmp280": (0x76, {"SDO": _ONE}),
     "gy-bme280": (0x76, {}),
+    # Adafruit's own hold SDO up, so what moves one is a wire to ground.
+    **{id_: (0x77, {"SDO": {"down": -1}}) for id_ in _LINES},
     "gy-bme280-3v3": (0x76, {"SDO": _ONE}),
     "adafruit-sht31": (0x44, {"ADR": _ONE}),
     "adafruit-bh1750": (0x23, {"ADDR": {"up": 0x5C - 0x23}}),
@@ -73,15 +79,20 @@ def on_i2c(part_id: str) -> bool:
     return part_id in _ANSWERS
 
 
+def lines_of(part_id: str) -> tuple[str, str]:
+    """What a part calls its SDA and its SCL."""
+    return _LINES.get(part_id, ("SDA", "SCL"))
+
+
 def i2c_address(part_id: str, value: str, places: Mapping[str, Place]) -> int | None:
     """Where the part answers, its address pins being where ``places`` says; one it does not
-    name is down. None for a part this has no address for."""
+    name is on nothing. None for a part this has no address for."""
     if part_id not in _ANSWERS:
         return None
     base, pins = _ANSWERS[part_id]
     if "8574A" in value.upper():
         base = 0x3F if part_id == "lcd-1602-i2c" else 0x38
-    return base + sum(adds.get(places.get(name, "down"), 0) for name, adds in pins.items())
+    return base + sum(adds.get(places[name], 0) for name, adds in pins.items() if name in places)
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,13 +126,17 @@ def answering(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Answering, ..
             continue
         on = {(pin_name_of(part, pin) or "").strip().upper(): nets.get(NetNode(part.ref, pin.number))
               for pin in footprint.pins}
-        data, clock = on.get("SDA"), on.get("SCL")
-        if data is None or clock is None:
+        data, clock = (on.get(line) for line in lines_of(known.id))
+        # With a select of its own such a board is on SPI, and these are not I2C's.
+        if data is None or clock is None or (known.id in _LINES and on.get("CS") is not None):
             continue
         places: dict[str, Place] = {}
         for name in address_pins(known.id):
             net = on.get(name)
-            if net is None or len(net.nodes) < 2 or net.net_class == "ground":
+            if net is None or len(net.nodes) < 2:
+                continue
+            if net.net_class == "ground":
+                places[name] = "down"
                 continue
             if net.net_class != "power" and net.id not in (data.id, clock.id):
                 break

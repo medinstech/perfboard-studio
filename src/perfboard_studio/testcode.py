@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .catalog import catalog_part_of
-from .i2caddress import Answering
+from .i2caddress import Answering, lines_of
 from .model import ComponentInstance, Footprint, SchematicPart, pin_name_of
 
 type DeviceKind = Literal[
@@ -128,6 +128,7 @@ _ADDRESSES: Mapping[str, tuple[tuple[int, int], ...]] = {
     "gy-521": ((0x68, 0x69),),
     "adafruit-mpr121": ((0x5A, 0x5D),),
     "gy-bmp280": ((0x76, 0x77),),
+    **dict.fromkeys(("adafruit-bme280", "adafruit-bmp280", "adafruit-bmp280-stemma-qt"), ((0x76, 0x77),)),
     "gy-bme280": ((0x76, 0x77),),
     "gy-bme280-3v3": ((0x76, 0x77),),
     "adafruit-sht31": ((0x44, 0x45),),
@@ -185,8 +186,8 @@ def devices(
         kind: DeviceKind
         if id_ in DEVICE_PINS:
             kind, wanted = DEVICE_PINS[id_]
-        elif {"SDA", "SCL"} <= pins.keys() and id_:
-            kind, wanted = "i2c", ("SDA", "SCL")
+        elif set(lines_of(id_)) <= pins.keys() and id_ and (lines_of(id_) == ("SDA", "SCL") or "CS" not in pins):
+            kind, wanted = "i2c", lines_of(id_)
         else:
             continue
         own = tuple((pin, pins[pin.upper()].constant) for pin in wanted

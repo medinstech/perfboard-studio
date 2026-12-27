@@ -9,6 +9,9 @@ the serial port's two, the I2C's two, and D13, which has the board's own LED on 
 A 3.3 V controller is offered to what gives its pins no more than that (``siglevel``): a part run on
 3.3 V, one that only listens, or an HC-SR04, whose ECHO comes down over two resistors on the way.
 
+A colour display, a card socket or a radio has its clock and its data on pins that are the board's to
+say, and ``spiwiring`` joins those with the rest.
+
 An LED or a button has no signal pin to name, and ``leadwiring`` says how one is wired whole.
 
 Pure, like the rest of the engine. ``part.power`` carries out what it finds.
@@ -22,7 +25,7 @@ from dataclasses import dataclass
 from .catalog import catalog_part_of, free_reference
 from .commands import AddPartPayload, PowerPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
-from .i2caddress import on_i2c
+from .i2caddress import lines_of, on_i2c
 from .leadwiring import GIVERS, lead_wirings
 from .model import (
     ComponentInstance,
@@ -32,6 +35,7 @@ from .model import (
     pin_name_of,
 )
 from .siglevel import RISES, divided, fits, supply_net
+from .spiwiring import spi_pins, spi_wirings
 from .system import circuit_parts
 
 #: A part's signal pins by its catalogue id: the ones that are on or off, and the ones read as a
@@ -94,6 +98,11 @@ def signal_choices(
     parts = {part.ref: part for part in circuit_parts(doc)}
     part = parts.get(ref)
     signals = _SIGNALS.get(_catalog_id(part)) if part is not None else None
+    if part is not None and spi_pins(_catalog_id(part)):
+        return tuple(
+            SignalChoice(one.controller, one.pairs, PowerPartPayload(
+                ref=ref, wirings=one.wirings, signals_of=one.controller))
+            for one in spi_wirings(doc, lookup, ref))
     if part is None or signals is None:
         return tuple(
             SignalChoice(one.controller, one.pairs, PowerPartPayload(
@@ -169,12 +178,14 @@ def unjoined(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Unjoined, ...]
     found = []
     for part in parts:
         id_ = _catalog_id(part)
-        digital, analog = _SIGNALS.get(id_, (("SDA", "SCL") if on_i2c(id_) else (), ()))
+        digital, analog = _SIGNALS.get(id_, (lines_of(id_) if on_i2c(id_) else spi_pins(id_), ()))
         names = (*digital, *analog)
         mine = _open_pins(part, lookup, wired)
         if not names or any(name.upper() not in mine for name in names):
             continue
         supply = supply_net(doc, lookup, part)
+        if spi_pins(id_) and not spi_wirings(doc, lookup, part.ref):
+            continue  # Made for less than this controller gives, or no pin is left for it.
         if supply is not None and len(supply.nodes) > 1:
             found.append(Unjoined(part.ref, chip, tuple((name, mine[name.upper()]) for name in names)))
     return tuple(found)

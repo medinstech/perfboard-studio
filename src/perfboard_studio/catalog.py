@@ -4103,6 +4103,12 @@ PIN_ROLES: dict[str, str] = {
     # Espressif's ESP32-DevKitC V4 user guide, J2 and J3 header tables (type P, I, I/O, G):
     "esp32-devkitc": ("pwr-out gnd in io in io in io in io in io io gnd io io io io io io io io io io io io "
                       "gnd io io io io io io io io io pwr-out io"),
+    # DOIT's own one-sheet schematic of the 30-pin board (title block "ESP12E", V0, 2014-04-13, company
+    # DOIT; the copy at embedded-systems-design.github.io/overview-of-the-esp32-devkit-doit-v1), headers
+    # J1 and J2 read pin by pin: 3V3 is the NCP1117's output, VIN its input, which USB feeds through an
+    # SS14, and EN the module's enable. GPIO34 to 39 are input only by Espressif's ESP32 datasheet.
+    "esp32-devkit-v1": ("in io in io in io in io in io io io io io io io io io io io io io io io io io gnd "
+                        "gnd pwr pwr-out"),
     # Espressif's ESP32-C3-DevKitM-1 and ESP32-S3-DevKitC-1 v1.1 user guides: RST is typed I.
     "esp32-c3-devkitm-1": ("gnd gnd pwr-out io pwr-out io io gnd io io gnd io in gnd gnd io io io io io io io "
                            "gnd gnd pwr-out io pwr-out io gnd gnd"),
@@ -4373,12 +4379,6 @@ PIN_ROLES: dict[str, str] = {
 #: from named beside it. ``tests/test_catalog.py`` holds the drafts to their packages' pin counts, so
 #: one does not go stale while it waits.
 _ROLES_WAITING: dict[str, str] = {
-    # The 30-pin DevKit V1 is the same module on a clone's board: its names are the DevKitC's, its
-    # VIN the regulator's input. No maker document: DOIT's own pin layout is not on the web any
-    # more and the clones' pages are third-party pinouts. Espressif's ESP32 datasheet makes GPIO34-39
-    # input only, which is all the "in" on VP, VN, D34 and D35 rests on.
-    "esp32-devkit-v1": ("in io in io in io in io in io io io io io io io io io io io io io io io io io gnd "
-                        "gnd pwr pwr-out"),
     # SS49E: the one sheet read ("SS49E V2.00, 28 Mar 2008": 1 Vdd P, 2 Gnd P, 3 Output O) names no
     # maker, so it is not a maker's document; Honeywell's own sheet did not load from here.
     "ss49e": "pwr gnd out",
