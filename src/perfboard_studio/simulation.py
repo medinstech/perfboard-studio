@@ -224,6 +224,7 @@ MESSAGES: dict[str, str] = {
     "laser-distance": "it sees up to 1.2 m, as it is set to begin with, and says 8190 for anything further",
     "laser-far": "it sees up to 3.6 m, or 1.4 m set to short, and its GPIO pin is not simulated. Adafruit's library says the distance you set, and Pololu's makes 2 % less of it",
     "pulse-sensor": "put a finger on it under Controls, and set how fast the heart beats there. How much light comes back is usual, not measured: with the 6 mA most programs give its LEDs a finger is about 100000. Its INT pin is not simulated",
+    "thermocouple-slow": "what you set is the hot end of its wires. It measures only between two questions and needs about 0.2 s for it: a program that asks more often is told the old value again",
     "thermocouple": "what you set is the hot end of its wires: the chip itself stays at 25 °C",
     "touch-pads": "touch one of its twelve pads under Controls; how far its numbers fall under a finger is usual, not measured",
     "gesture-none": "its gestures and its INT pin are not simulated: its colour, its light and how near something is are",

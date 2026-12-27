@@ -3897,6 +3897,9 @@ TURKISH: Mapping[str, str] = {
         "pinlerinin yanında yazan ada göre bağlayın: satıcıların kartları aynı sırayla "
         "bağlanmamıştır."
     ),
+    "MAX6675 thermocouple module (on a header)": "MAX6675 termokupl modülü (header üzerinde)",
+    "K-type thermocouple amplifier, 0 to 1023 C, on SPI: an oven, a kiln or a hot plate. Its cable plugs into this 5-pin header: GND VCC SCK CS SO from pin 1": "SPI üzerinden K tipi termokupl yükselticisi, 0 ile 1023 C arası: fırın, seramik fırını ya da ısıtıcı tabla. Kablosu bu 5 pinli header'a takılır: 1. pinden GND VCC SCK CS SO",
+    "The thermocouple goes to the module's own screw terminal, its + and - as they are marked there: the wrong way round it reads colder as it gets hotter. It measures five times a second at most and nothing below 0 C. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.": "Termokupl, modülün kendi vidalı klemensine bağlanır; uçlarını oradaki + ve - işaretine göre takın: ters takılırsa ısındıkça daha soğuk gösterir. Saniyede en çok beş kez ölçer ve 0 C altını ölçmez. Her kabloyu yerine göre değil, modülün pinlerinin yanında yazan ada göre bağlayın: satıcıların kartları aynı sırayla bağlanmamıştır.",
     "Adafruit MAX31855 thermocouple amplifier (on a header)": (
         "Adafruit MAX31855 termokupl yükselticisi (header üzerinde)"
     ),
@@ -8404,6 +8407,10 @@ TURKISH: Mapping[str, str] = {
     "A push button and a 12 V solenoid lock switched by an IRLZ44N, with the diode its coil needs: a controller opens the door for three seconds at each press. Everything runs from one 12 V supply.": "Bir buton ve IRLZ44N ile açılıp kapanan 12 V'luk solenoid kilit, bobininin istediği diyotla birlikte: denetleyici her basışta kapıyı üç saniye açar. Hepsi tek bir 12 V beslemeden çalışır.",
     "Run the power meter": "Güç Ölçeri Çalıştır",
     "{display} shows the voltage and the current that {sensor} measures, twice a second.": "{display}, {sensor} modülünün ölçtüğü gerilimi ve akımı saniyede iki kez gösterir.",
+    "Oven Thermometer (MAX6675 + OLED)": "Fırın Termometresi (MAX6675 + OLED)",
+    "A K-type thermocouple on its MAX6675 module and a small display: the heat of an oven, a kiln or a hot plate, up to 1023 °C.": "MAX6675 modülüne bağlı K tipi termokupl ve küçük bir ekran: fırının, seramik fırınının ya da ısıtıcı tablanın sıcaklığı, 1023 °C'ye kadar.",
+    "Run the oven thermometer": "Fırın Termometresini Çalıştır",
+    "Turn up the heat at {sensor}: {display} follows. It says when no thermocouple is on it.": "{sensor} parçasının sıcaklığını artırın: {display} onu izler. Termokupl takılı değilse onu da söyler.",
     "Power Meter (INA219 + OLED)": "Güç Ölçer (INA219 + OLED)",
     "An INA219 between a battery or an adapter and what it feeds, and a small display for how many volts there are and how many amperes go through: up to 26 V and 3.2 A.": "Voltmetre ve ampermetre bir arada: bir pil ya da adaptör ile beslediği şeyin arasına giren INA219 ve kaç volt olduğunu, kaç amper geçtiğini gösteren küçük bir ekran: 26 V ve 3,2 A'e kadar.",
     "Run the lamp for the dark":
@@ -8676,6 +8683,11 @@ TURKISH: Mapping[str, str] = {
         "kapalı, su akmıyor",
     "it goes from the time it is now, which spares you setting it: a new one starts at 1 January 2000. It says that it has lost its power until a program sets it":
         "şu anki saatten başlar, ayarlamanıza gerek kalmaz: yenisi 1 Ocak 2000'den başlar. Bir program ayarlayana kadar gücünün kesildiğini bildirir",
+    "Sends {letter} to {ref} from the phone, and again for as long as you hold it.":
+        "Telefondan {ref} modülüne {letter} gönderir, basılı tuttuğunuz sürece yineler.",
+    "what you set is the hot end of its wires. It measures only between two questions and needs about 0.2 s for it: a program that asks more often is told the old value again":
+        "ayarladığınız, tellerinin sıcak ucudur. Yalnızca iki soru arasında ölçer ve bunun için yaklaşık 0,2 s ister: daha sık soran programa eski değeri yeniden söyler",
+    "Its thermocouple is connected": "Termokuplu bağlı",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

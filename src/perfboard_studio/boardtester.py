@@ -31,7 +31,7 @@ from .testcode import Device, DeviceKind, all_helpers
 KINDS: tuple[str, ...] = (
     "LED", "RELAY", "MOTOR", "RELAY_MODULE", "BUZZER", "SERVO", "DHT11", "DHT22", "DS18B20",
     "DISTANCE", "ANALOG", "I2C", "LCD", "OLED", "TM1637", "MAX7219", "TFT", "NOKIA", "PLAYER", "RADIO",
-    "BRIDGE", "STEPPER", "COILS", "GPS", "AIR", "SCALE", "MEMORY", "SHIFT", "CHANNELS", "STRIP", "LETTERS", "JOB",
+    "BRIDGE", "STEPPER", "COILS", "GPS", "AIR", "SCALE", "MAX6675", "MAX31855", "MEMORY", "SHIFT", "CHANNELS", "STRIP", "LETTERS", "JOB",
     "BUTTON", "CONTACT", "DIGITAL", "ENCODER", "KEYPAD", "REMOTE", "RFID",
 )
 #: The clock it was built for: a chip at another one would hear and time everything wrong.
@@ -43,7 +43,7 @@ _KIND_OF: dict[DeviceKind, str] = {
     "ds18b20": "DS18B20", "distance": "DISTANCE", "analog": "ANALOG", "i2c": "I2C", "lcd": "LCD",
     "oled": "OLED", "tm1637": "TM1637", "max7219": "MAX7219", "tft": "TFT", "nokia": "NOKIA", "rfid": "RFID",
     "player": "PLAYER", "radio": "RADIO", "bridge": "BRIDGE", "stepper": "STEPPER", "coils": "COILS",
-    "gps": "GPS", "air": "AIR", "scale": "SCALE", "sd": "MEMORY", "shift": "SHIFT", "channels": "CHANNELS",
+    "gps": "GPS", "air": "AIR", "scale": "SCALE", "max6675": "MAX6675", "max31855": "MAX31855", "sd": "MEMORY", "shift": "SHIFT", "channels": "CHANNELS",
     "strip": "STRIP", "letters": "LETTERS", "contact": "CONTACT",
     "digital": "DIGITAL", "encoder": "ENCODER", "keypad": "KEYPAD", "remote": "REMOTE",
 }

@@ -128,7 +128,10 @@ class Port(Discrete):
             return _Port(gone=len(self.said))
         now = v[nodes[3]] - ground
         if not s.alive:
-            return replace(s, alive=True, since=now)
+            # A byte begins by the line falling. One that is low already is a program's that has
+            # not begun yet, and its going high was heard as a letter nobody sent.
+            high = len(nodes) < 5 or v[nodes[4]] - ground > 1.5
+            return replace(s, alive=True, high=high, since=now - _BIT)
         while now >= self._until(s):
             s = self._due(s, now)
         if len(nodes) > 4 and (v[nodes[4]] - ground > (1.0 if s.high else 2.0)) != s.high:

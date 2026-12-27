@@ -1940,6 +1940,9 @@ CHINESE: Mapping[str, str] = {
     "Adafruit TCS34725 RGB colour sensor (on a header)": "Adafruit TCS34725 RGB 颜色传感器（带排针）",
     "RGB colour and light sensor with an infrared filter, on I2C. Its cable plugs into this 7-pin header: VIN GND 3V3 SCL SDA INT LED from pin 1": "带红外滤光片的 RGB 颜色与光强传感器，走 I2C。它的线束插在这个 7 针排针上：从引脚 1 起依次为 VIN、GND、3V3、SCL、SDA、INT、LED",
     "VIN takes 3.3 to 5 V by the board's silkscreen: a 3.3 V regulator makes the sensor's supply, and 3V3 is its output, not a second input. SCL and SDA go through level-shifting transistors, so the bus is safe at 5 V. LED is the gate of the transistor that switches the board's white LED, and a resistor holds it high, so the LED is on until LED is pulled low. INT comes straight from the sensor with no pull-up on the board, so leave it unwired unless the program uses it. Other TCS34725 boards carry a different header, so compare the names printed on yours with these. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.": "按板上丝印，VIN 可接 3.3 至 5 V：一个 3.3 V 稳压器产生传感器所需的电源，3V3 是它的输出，而不是第二个输入。SCL 和 SDA 经过电平转换晶体管，因此总线在 5 V 下是安全的。LED 是开关板上白色 LED 的那只晶体管的栅极，有一个电阻把它保持在高电平，所以只要 LED 不被拉低，那只 LED 就一直亮。INT 直接来自传感器，板上没有上拉，因此除非程序用到它，否则可以一直不接。其他 TCS34725 板子带的排针与此不同，请把您板上印的名称与这些逐一对照。请把每根引脚对到模块引脚旁印的名称，而不是对到它所在的位置：各家卖的板子并非都按同一顺序接线。",
+    "MAX6675 thermocouple module (on a header)": "MAX6675 热电偶模块（带排针）",
+    "K-type thermocouple amplifier, 0 to 1023 C, on SPI: an oven, a kiln or a hot plate. Its cable plugs into this 5-pin header: GND VCC SCK CS SO from pin 1": "走 SPI 的 K 型热电偶放大器，0 到 1023 C：烤箱、窑炉或加热板。它的线束插在这个 5 针排针上：从引脚 1 起依次为 GND VCC SCK CS SO",
+    "The thermocouple goes to the module's own screw terminal, its + and - as they are marked there: the wrong way round it reads colder as it gets hotter. It measures five times a second at most and nothing below 0 C. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.": "热电偶接在模块自己的螺钉端子上，按那里标的 + 和 - 接线：接反时越热读数反而越低。每秒最多测五次，测不了 0 C 以下。",
     "Adafruit MAX31855 thermocouple amplifier (on a header)": "Adafruit MAX31855 热电偶放大器（带排针）",
     "K-type thermocouple amplifier, -200 to 1350 C, on SPI. Its cable plugs into this 6-pin header: Vin 3Vo GND DO CS CLK from pin 1": "K 型热电偶放大器，-200 至 1350 C，走 SPI。它的线束插在这个 6 针排针上：从引脚 1 起依次为 Vin、3Vo、GND、DO、CS、CLK",
     "Vin takes 3 to 5 V by the board's silkscreen: a 3.3 V regulator makes the chip's supply, and 3Vo is its output, up to 100 mA, not a second input. CS and CLK reach the chip through a diode and a pull-up to 3.3 V, which is what makes them 5 V compatible; DO is the chip's own output. The thermocouple itself goes to the screw terminal on the board, not to this header: the silkscreen marks yellow as + and red as -, and says K-type wire only. Other MAX31855 boards carry a different header, so compare the names printed on yours with these. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.": "按板上丝印，Vin 可接 3 至 5 V：一个 3.3 V 稳压器产生芯片所需的电源，3Vo 是它的输出，可提供至多 100 mA，而不是第二个输入。CS 和 CLK 经一个二极管和一个上拉到 3.3 V 的电阻到达芯片，正因如此它们才兼容 5 V；DO 是芯片自身的输出。热电偶本身接在板上的螺钉接线端子上，而不是接这个排针：丝印把黄色标为 +、红色标为 -，并注明只能使用 K 型导线。其他 MAX31855 板子带的排针与此不同，请把您板上印的名称与这些逐一对照。请把每根引脚对到模块引脚旁印的名称，而不是对到它所在的位置：各家卖的板子并非都按同一顺序接线。",
@@ -4099,6 +4102,10 @@ CHINESE: Mapping[str, str] = {
     "A push button and a 12 V solenoid lock switched by an IRLZ44N, with the diode its coil needs: a controller opens the door for three seconds at each press. Everything runs from one 12 V supply.": "一个按钮和一把由 IRLZ44N 开关的 12 V 电磁锁，并带有线圈所需的二极管：每按一次，控制器开门三秒。全部由一个 12 V 电源供电。",
     "Run the power meter": "运行功率计",
     "{display} shows the voltage and the current that {sensor} measures, twice a second.": "{display} 每秒两次显示 {sensor} 测得的电压和电流。",
+    "Oven Thermometer (MAX6675 + OLED)": "烤箱温度计（MAX6675 + OLED）",
+    "A K-type thermocouple on its MAX6675 module and a small display: the heat of an oven, a kiln or a hot plate, up to 1023 °C.": "接在 MAX6675 模块上的 K 型热电偶和一块小显示屏：测烤箱、窑炉或加热板的温度，最高 1023 °C。",
+    "Run the oven thermometer": "运行烤箱温度计",
+    "Turn up the heat at {sensor}: {display} follows. It says when no thermocouple is on it.": "调高 {sensor} 的温度：{display} 会跟着变。没接热电偶时也会说明。",
     "Power Meter (INA219 + OLED)": "功率计（INA219 + OLED）",
     "An INA219 between a battery or an adapter and what it feeds, and a small display for how many volts there are and how many amperes go through: up to 26 V and 3.2 A.": "电压表与电流表合一：INA219 接在电池或适配器与负载之间，小显示屏显示电压和电流：最高 26 V、3.2 A。",
     "Run the lamp for the dark":
@@ -4371,6 +4378,11 @@ CHINESE: Mapping[str, str] = {
         "关闭，无水流",
     "it goes from the time it is now, which spares you setting it: a new one starts at 1 January 2000. It says that it has lost its power until a program sets it":
         "它从现在的时间开始走时，免得您去设置：全新的会从 2000 年 1 月 1 日开始。在程序设置之前，它会报告曾经断电",
+    "Sends {letter} to {ref} from the phone, and again for as long as you hold it.":
+        "从手机向 {ref} 发送 {letter}，按住时会不断重复发送。",
+    "what you set is the hot end of its wires. It measures only between two questions and needs about 0.2 s for it: a program that asks more often is told the old value again":
+        "您设置的是它导线热端的温度。它只在两次询问之间测量，大约需要 0.2 秒：询问得更频繁的程序会再次得到旧值",
+    "Its thermocouple is connected": "热电偶已连接",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

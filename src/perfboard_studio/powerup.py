@@ -78,6 +78,7 @@ SUPPLY_V: Mapping[str, tuple[float, float]] = {
     **dict.fromkeys(("hc-sr04", "lcd-1602-i2c", "6n137", "mcp2551", "max485", "max485-module", "ds1307",
                      "relay-module-1ch", "ds1307-tiny-rtc", "micro-sd-module", "sparkfun-acs712",
                      "sparkfun-max30105", "ws2812b-strip"), (4.5, 5.5)),
+    "max6675-module": (3.0, 5.5),
     "servo-header": (4.5, 6.0),
     "hc-05": (3.6, 6.0),
     "hc-06": (3.6, 6.0),
@@ -601,7 +602,8 @@ def fed(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPayload)
 
 #: What runs on 3.3 V as well as on 5, and answers at the height of its supply or hears by it.
 _READ_ON_3V3 = frozenset({
-    "sparkfun-soil-moisture", "sparkfun-soil-moisture-cable", "sparkfun-temt6000", "mcp3008", "74hc595", "74hc165"})
+    "sparkfun-soil-moisture", "sparkfun-soil-moisture-cable", "sparkfun-temt6000", "mcp3008", "74hc595", "74hc165",
+    "max6675-module"})
 
 
 def could_be_3v3(doc: PerfDocument, lookup: FootprintLookup, net: Net) -> bool:

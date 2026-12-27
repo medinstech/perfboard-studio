@@ -442,6 +442,10 @@ def messages() -> dict[str, str]:
             "light comes back is usual, not measured: with the 6 mA most programs give its LEDs a "
             "finger is about 100000. Its INT pin is not simulated"
         ),
+        "thermocouple-slow": t(
+            "what you set is the hot end of its wires. It measures only between two questions and "
+            "needs about 0.2 s for it: a program that asks more often is told the old value again"
+        ),
         "thermocouple": t(
             "what you set is the hot end of its wires: the chip itself stays at 25 °C"
         ),
@@ -1630,6 +1634,8 @@ class SimulationWindow(QDialog):
         self._speakers: dict[str, ChipRun | Far] = {}
         #: What each of them has said, the end of it.
         self._papers: dict[str, str] = {}
+        #: The phone's button that is down: whom it sends to, its letter, and when it last did.
+        self._holding: tuple[str, str, float] | None = None
         self._cards: dict[str, Callable[[], Mapping[str, bytes]]] = {}
         #: The files on them when they were last looked at, by the card and the name.
         self._written: dict[tuple[str, str], bytes] = {}
@@ -2226,6 +2232,8 @@ class SimulationWindow(QDialog):
             real = simulated = 0.0
         self._stretch = (real, simulated)
         self._hear()
+        if self._holding is not None and simulation.time - self._holding[2] >= _AGAIN_S:
+            self._send_letter(*self._holding[:2])
         if self._lanes_untried and simulation.time >= simulation.window / 10:
             self._lanes_untried = False
             better = livelier_lanes(simulation, self._showing)
@@ -2839,6 +2847,8 @@ class SimulationWindow(QDialog):
                 told = QLabel(hint)
                 told.setWordWrap(True)
                 rows.insert(1, [told])
+                if (sent := jobwords.sends(ready_job[0])) is not None:
+                    rows.insert(2, [self._phone(*sent)])
             else:
                 # The first thing to press on a board nobody has written a program for.
                 does = QPushButton(called)
@@ -2855,6 +2865,36 @@ class SimulationWindow(QDialog):
             theme.tone(again, "secondary")
             rows.append([again])
         return rows
+
+    def _phone(self, ref: str, letters: Sequence[tuple[str, str]]) -> QWidget:
+        """What a phone would send to the module ``ref``, to press: side by side, and five of them
+        as the keys that drive a car, ahead and back above and below the ones between."""
+        holder = QWidget()
+        grid = QGridLayout(holder)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(theme.SPACE["xs"])
+        places = [(0, 1), (1, 0), (1, 1), (1, 2), (2, 1)] if len(letters) == 5 else [
+            (0, k) for k in range(len(letters))]
+        for (letter, does), (row, column) in zip(letters, places, strict=True):
+            push = QPushButton(does)
+            push.setAutoDefault(False)
+            push.setToolTip(t("Sends {letter} to {ref} from the phone, and again for as long as you hold it.")
+                            .format(letter=letter, ref=ref))
+            push.pressed.connect(lambda letter=letter: self._send_letter(ref, letter))
+            push.released.connect(self._let_go)
+            grid.addWidget(push, row, column)
+        grid.setColumnStretch(3, 1)
+        return holder
+
+    def _send_letter(self, ref: str, letter: str) -> None:
+        far = self._speakers.get(ref)
+        if self.simulation is None or not isinstance(far, Far):
+            return
+        far.says(letter.encode())
+        self._holding = (ref, letter, self.simulation.time)
+
+    def _let_go(self) -> None:
+        self._holding = None
 
     def _sketch(self, folder: Path, board: str, ref: str) -> Path:
         chips = len(self.simulation.programmable) if self.simulation is not None else 1
@@ -3203,6 +3243,7 @@ class SimulationWindow(QDialog):
         self._supply_amps = {}
         self._supply_marks = {}
         self._control_widgets = {}
+        self._holding = None  # The button that was down is gone, and nothing says it was let go.
         if simulation.programmable:
             self._knob_rows.addWidget(_heading(t("Programs")))
             self._knob_rows.addWidget(self._grid(
@@ -3471,6 +3512,8 @@ def _display_for(screen: LcdScreen | DotScreen | ColourScreen | Lights | None) -
 
 #: How many letters of what somebody said are kept to be shown again.
 _PAPER = 200_000
+#: How often a phone's button that is held sends its letter again, in seconds of the run.
+_AGAIN_S = 0.4
 
 
 def contact_words() -> dict[str, str]:
@@ -3482,6 +3525,7 @@ def contact_words() -> dict[str, str]:
         "magnet": t("Magnet beside it"),
         "upright": t("It stands upright"),
         "pushed": t("Something pushes it"),
+        "thermocouple": t("Its thermocouple is connected"),
     }
 
 

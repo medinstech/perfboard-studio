@@ -58,6 +58,7 @@ RISES: Mapping[str, tuple[str, ...]] = {
     "adafruit-max4466": ("OUT",),
     "max485-module": ("RO",),
     "mcp3008": ("DOUT",),
+    "max6675-module": ("SO",),
     "74hc165": ("QH",),
 }
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import math
 import os
+from dataclasses import replace
 
 import pytest
 
@@ -30,7 +31,7 @@ from perfboard_studio.simulation import Simulation
 
 from .test_simchip import on, program
 from .test_simi2c import ask, signed, tell
-from .test_simulation import LOOKUP, circuit, codes, pins_of, stock, volts
+from .test_simulation import LOOKUP, circuit, codes, part, pins_of, stock, volts
 
 
 def words(data: bytes, order: str = "little") -> list[int]:
@@ -311,6 +312,51 @@ def test_a_program_reads_the_heat_and_the_distance_that_are_set() -> None:
     assert "D1FFE" in simulation.chips["A1"].take_sent().decode()
     assert not codes(simulation)
     assert {code for _, code in simulation.notes} >= {"thermocouple", "laser-distance"}
+
+
+def heat_module() -> Simulation:
+    """A MAX6675 module's five pins on a header, as it stands beside a board."""
+    header = replace(part("J1", "MAX6675", "hdr-1x5"), pin_names=(
+        ("1", "GND"), ("2", "VCC"), ("3", "SCK"), ("4", "CS"), ("5", "SO")))
+    return Simulation(
+        circuit([stock("A1", "arduino-nano"), header],
+                GND=f"{on('GND')} J1.1", P5V=f"{on('+5V')} J1.2", SCK=f"{on('D13')} J1.3",
+                CS=f"{on('D10')} J1.4", SO=f"{on('D12')} J1.5"),
+        LOOKUP, window=0.5, programs={"A1": program("hot")})
+
+
+def test_a_max6675_measures_between_two_questions_and_says_the_old_value_to_who_asks_too_soon() -> None:
+    simulation = heat_module()
+    assert {code for _, code in simulation.notes} >= {"thermocouple-slow"}
+    heard = b""
+
+    def lines(until: float) -> list[int]:
+        nonlocal heard
+        assert simulation.advance(until)
+        heard += simulation.chips["A1"].take_sent()
+        *whole, heard = heard.split(b"\n")
+        return [int(line[1:], 16) for line in whole]
+
+    simulation.set_control("J1", 0.4215)
+    # The clock is low before the first look and high before the second: both read the same.
+    assert lines(0.55) == [421 * 4 + 2 << 3] * 2
+    simulation.set_control("J1 TC", 0.0)
+    assert lines(0.8) == [0b100]
+    simulation.set_control("J1 TC", 1.0)
+    simulation.set_control("J1", 0.1)
+    assert lines(1.05) == [400 << 3]
+    # Every 50 ms from here on, which leaves it no time to measure.
+    simulation.set_control("J1", 0.9)
+    told = lines(1.5)
+    assert len(told) >= 6 and set(told) == {400 << 3}
+    assert not codes(simulation)
+
+
+def test_a_max31855_says_when_its_thermocouple_is_off() -> None:
+    simulation = bench("adafruit-max31855")
+    simulation.set_control("J1 TC", 0.0)
+    assert simulation.advance(0.1)
+    assert f"H{400 << 4 | 0x10001:08X}" in simulation.chips["A1"].take_sent().decode()
 
 
 def test_a_distance_sensor_held_down_by_its_shdn_pin_does_not_answer() -> None:

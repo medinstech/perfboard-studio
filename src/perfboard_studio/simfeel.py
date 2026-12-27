@@ -1,10 +1,11 @@
 """More of what a program can feel: an ADXL345's or an LSM6DS3's tilt, a TCS34725's colour, an
 APDS9960's colour and nearness, an AS5600's angle, the direction an HMC5883L or a QMC5883P points
-in, a VL53L0X's or a VL53L1X's distance, a MAX31855's heat and a finger on an MPR121.
+in, a VL53L0X's or a VL53L1X's distance, a MAX31855's or a MAX6675's heat and a finger on an
+MPR121.
 
 Each answers with the registers its maker's own Arduino library reads and writes, so that the
-library makes of them what somebody has set. All but the MAX31855 are on I2C and hear whole bytes,
-as in ``simbus``; the MAX31855 gives thirty-two bits to the edges of its clock.
+library makes of them what somebody has set. All but the two thermocouple chips are on I2C and hear
+whole bytes, as in ``simbus``; those give thirty-two bits, or sixteen, to the edges of a clock.
 
 Hangs off ``simi2c``, ``simbus``, ``simparts`` and ``simsolver``.
 """
@@ -32,7 +33,7 @@ from .simparts import (
     node_of,
     supply_alarms,
 )
-from .simsolver import Behaviour, Discrete, Element, Resistor
+from .simsolver import Behaviour, Capacitor, Discrete, Element, Resistor
 
 #: What a ``colour`` control goes through: each one's name, and how much red, green and blue
 #: light comes off it.
@@ -591,7 +592,7 @@ class Vl53l1x(Registers, Timely):
 
 
 # ---------------------------------------------------------------------------
-# The MAX31855
+# The MAX31855 and the MAX6675
 # ---------------------------------------------------------------------------
 
 
@@ -604,6 +605,11 @@ class _Told:
     bits: int = 0
     left: int = 0
     out: float | None = None
+    #: Whether the clock has gone up since CS fell: libraries that leave it high between two
+    #: questions let it fall first, and read the first bit after that.
+    rose: bool = False
+    #: Of a MAX6675: whether it has measured since CS last went high.
+    measured: bool = False
 
 
 class Max31855(Discrete):
@@ -640,8 +646,10 @@ class Max31855(Discrete):
             return replace(now, left=0, out=None)
         if was.levels[0]:
             bits = self._says()
-            return replace(now, bits=bits, left=31, out=high if bits >> 31 else 0.0)
-        if was.levels[1] and not clock:
+            return replace(now, bits=bits, left=31, out=high if bits >> 31 else 0.0, rose=False)
+        if clock:
+            return replace(now, rose=True)
+        if was.levels[1] and was.rose:
             left = max(was.left - 1, -1)
             return replace(now, left=left,
                            out=high if left >= 0 and was.bits >> left & 1 else 0.0)
@@ -668,31 +676,137 @@ class Max31855(Discrete):
         return (0.0, -amps, 0.0, 0.0, amps)
 
 
-def _thermocouple(part: PartView) -> PartModel | Unmodelled:
+class Max6675(Max31855):
+    """Sixteen bits given the same way: a nought, twelve of the hot end in quarters of a degree,
+    whether the thermocouple is off, a nought, and one it lets go of the line for (Analog's
+    datasheet 19-2235). It measures while CS is high, which takes it a while; asked before that,
+    it says what it said last. That it goes on measuring until it is asked is taken here, and so
+    is that it says 0 before its first."""
+
+    FARADS = 1e-7
+    #: How long it takes to measure, typically; 0.22 s is the most.
+    MEASURES_S = 0.17
+
+    def __init__(self, nodes: Sequence[int], says: Callable[[], int]) -> None:
+        """``nodes`` are the supply, ground, CS, SCK, SO and a node of its own for its clock."""
+        super().__init__(nodes, says)
+        self._now = 0.0
+        self._shown = self.state
+
+    def _levels(self, v: Volts) -> list[float]:
+        # It has no regulator: 0.3 and 0.7 of its supply are sure, and what turns it is between.
+        plus, minus = v[self.nodes[0]], v[self.nodes[1]]
+        return [v[node] - minus - (plus - minus) * (0.45 if high else 0.55)
+                for node, high in zip(self.nodes[2:4], self.state.levels, strict=True)]
+
+    @property
+    def _measuring(self) -> bool:
+        s = self.state
+        return s.alive and s.levels[0] and not s.measured
+
+    def _clock(self, v: Volts) -> float:
+        return v[self.nodes[5]] - v[self.nodes[1]] - self.MEASURES_S
+
+    def next_state(self, v: Volts) -> _Told:
+        was = self.state
+        if self._span(v) <= 0:
+            return _Told()
+        select, clock = (over > 0 for over in self._levels(v))
+        if not was.alive:
+            return _Told(True, (select, clock))
+        if self._measuring and self._clock(v) >= 0:
+            was = replace(was, measured=True)
+        if (select, clock) == was.levels:
+            return was
+        now = replace(was, levels=(select, clock))
+        if select:
+            return now if was.levels[0] else replace(now, left=0, out=None, measured=False)
+        if was.levels[0]:
+            return replace(now, bits=self._says() if was.measured else was.bits, left=15, out=0.0,
+                           rose=False)
+        if clock:
+            return replace(now, rose=True)
+        if was.levels[1] and was.rose:
+            left = max(was.left - 1, 0)
+            high = v[self.nodes[0]] - v[self.nodes[1]]
+            return replace(now, left=left,
+                           out=None if left == 0 else high if was.bits >> left & 1 else 0.0)
+        return now
+
+    def margins(self, v: Volts) -> Sequence[float]:
+        return (*super().margins(v), self._clock(v) if self._measuring else 0.0)
+
+    def accepted(self, v: Volts) -> None:
+        self._now = v[self.nodes[5]] - v[self.nodes[1]]
+        self._shown = self.state
+
+    def due(self) -> float:
+        if self.state is not self._shown:
+            return 0.0
+        return max(self.MEASURES_S - self._now, 0.0) if self._measuring else math.inf
+
+    def stamp(self, a: list[float], b: list[float], v: list[float]) -> None:
+        super().stamp(a, b, v)
+        if self._measuring:
+            b[self.nodes[5]] += self.FARADS
+            b[self.nodes[1]] -= self.FARADS
+            return
+        s, count, g = self._s, len(self.nodes), 0.1
+        a[s[5 * count + 5]] += g
+        a[s[1 * count + 1]] += g
+        a[s[5 * count + 1]] -= g
+        a[s[1 * count + 5]] -= g
+
+    def currents(self, v: Volts) -> tuple[float, ...]:
+        plus, minus, select, clock, out = super().currents(v)
+        amps = -self.FARADS if self._measuring else 0.1 * (v[self.nodes[5]] - v[self.nodes[1]])
+        return (plus, minus - amps, select, clock, out, amps)
+
+
+def _thermocouple(part: PartView, sixteen: bool) -> PartModel | Unmodelled:
     wanted = (("VIN", "VCC", "VDD"), ("GND",), ("CS",), ("CLK", "SCK"), ("DO", "SO", "MISO"))
     nodes = [node for names in wanted if (node := node_of(part, *names)) is not None]
     if len(nodes) < len(wanted):
         return Unmodelled("pins-unnamed")
-    hot = [25.0]
+    hot, there = [25.0], [True]
 
     def says() -> int:
-        return (round(hot[0] * 4) & 0x3FFF) << 18 | (round(25.0 * 16) & 0xFFF) << 4
+        # What the heat reads as with nothing connected is in neither datasheet: 0 here.
+        quarters = round(hot[0] * 4) if there[0] else 0
+        if sixteen:
+            return (quarters & 0xFFF) << 3 | (not there[0]) << 2
+        return (quarters & 0x3FFF) << 18 | (round(25.0 * 16) & 0xFFF) << 4 | (0 if there[0] else 0x10001)
 
     def heat(value: float) -> None:
         hot[0] = heat_degrees(value)
 
+    def fitted(value: float) -> None:
+        there[0] = value > 0.5
+
     vcc, gnd = nodes[:2]
-    chip = Max31855(nodes, says)
+    ohms = 7e3 if sixteen else 5e3
+    more: list[Element] = [Resistor(vcc, gnd, ohms)]
+    due: Callable[[], float] | None = None
+    chip: Max31855
+    if sixteen:
+        clock = part.inner()
+        chip = slow = Max6675([*nodes, clock], says)
+        more.append(Capacitor(clock, gnd, Max6675.FARADS))
+        due = slow.due
+    else:
+        chip = Max31855(nodes, says)
 
     def read(v: Volts) -> Reading:
-        return Reading(v[vcc] - v[gnd], (v[vcc] - v[gnd]) / 5e3, "" if chip.state.alive else "unpowered")
+        return Reading(v[vcc] - v[gnd], (v[vcc] - v[gnd]) / ohms, "" if chip.state.alive else "unpowered")
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
         yield from supply_alarms(v[vcc] - v[gnd], True, 5.5)
 
     return PartModel(
-        "sensor", [chip, Resistor(vcc, gnd, 5e3)], read,
-        [Control(part.ref, "heat", 25.0 / HOTTEST, heat)], notes=["thermocouple"], alarms=alarms,
+        "sensor", [chip, *more], read,
+        [Control(part.ref, "heat", 25.0 / HOTTEST, heat),
+         Control(part.ref, "contact", 1.0, fitted, which="TC", by="thermocouple")],
+        notes=["thermocouple-slow" if sixteen else "thermocouple"], alarms=alarms, due=due,
         wants_volts=5.0, power=(vcc, gnd),
         inputs=[(pin, part.nodes[pin]) for pin, name in part.names.items()
                 if name.upper() in ("CS", "CLK", "SCK")],
@@ -737,8 +851,8 @@ def _touched(part: PartView, pins: tuple[int, int, int, int]) -> PartModel:
 def felt_part(part: PartView) -> PartModel | Unmodelled | None:
     """The model of one of these sensors, or None for anything else."""
     text = part.text.removeprefix("ADAFRUIT").removeprefix("GY")
-    if re.match(r"MAX31855", text):
-        return _thermocouple(part)
+    if (chip := re.match(r"MAX31855|MAX6675", text)) is not None:
+        return _thermocouple(part, chip[0] == "MAX6675")
     named = re.match(r"(ADXL345|LSM6DS3|TCS34725|APDS9960|AS5600|HMC5883|QMC5883P|VL53L[01]X|MPR121)", text)
     if named is None:
         return None
@@ -810,7 +924,23 @@ def felt_part(part: PartView) -> PartModel | Unmodelled | None:
 
 
 __all__ = [
-    "COLOURS", "HOTTEST", "TOUCHES", "Adxl345", "Apds9960", "As5600", "Hmc5883", "Lsm6ds3",
-    "Max31855", "Mpr121", "Qmc5883p", "Tcs34725", "Vl53l0x", "Vl53l1x", "felt_part", "heat_degrees",
-    "seen_colour", "turned_degrees",
+    "COLOURS",
+    "HOTTEST",
+    "TOUCHES",
+    "Adxl345",
+    "Apds9960",
+    "As5600",
+    "Hmc5883",
+    "Lsm6ds3",
+    "Max6675",
+    "Max31855",
+    "Mpr121",
+    "Qmc5883p",
+    "Tcs34725",
+    "Vl53l0x",
+    "Vl53l1x",
+    "felt_part",
+    "heat_degrees",
+    "seen_colour",
+    "turned_degrees",
 ]

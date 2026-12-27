@@ -27,6 +27,7 @@ type DeviceKind = Literal[
     "analog", "remote", "i2c", "lcd", "oled", "tm1637", "max7219", "keypad", "encoder",
     "tft", "nokia", "rfid", "player", "radio", "bridge", "stepper", "coils",
     "gps", "air", "scale", "sd", "shift", "channels", "strip", "letters",
+    "max6675", "max31855",
 ]
 
 
@@ -115,6 +116,8 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "hc-06": ("air", ("RXD", "TXD")),
     "hc-12": ("air", ("RXD", "TXD")),
     "sparkfun-hx711": ("scale", ("DAT", "SCK")),
+    "max6675-module": ("max6675", ("SCK", "SO", "CS")),
+    "adafruit-max31855": ("max31855", ("CLK", "DO", "CS")),
     "micro-sd-module": ("sd", ("SCK", "MOSI", "MISO", "CS")),
     "mcp3008": ("channels", ("CLK", "DIN", "DOUT", "CS/SHDN")),
     "74hc595": ("shift", ("SER", "SRCLK", "RCLK")),
@@ -650,20 +653,24 @@ bool tellPlayer(int to, int from, byte what, byte value) {
   const byte said[] = {0x7E, 0xFF, 0x06, what, 1, 0, value, byte(check >> 8), byte(check), 0xEF};
   for (byte i = 0; i < sizeof said; i++) {
     unsigned int bits = 0x200 | said[i] << 1;
+    noInterrupts();
     for (byte bit = 0; bit < 10; bit++, bits >>= 1) {
       digitalWrite(to, bits & 1);
       delayMicroseconds(101);
     }
+    interrupts();
   }
   for (unsigned long began = millis(); digitalRead(from) == HIGH;) {
     if (millis() - began > 200) return false;
   }
   byte came = 0;
+  noInterrupts();
   delayMicroseconds(50);
   for (byte bit = 0; bit < 8; bit++) {
     delayMicroseconds(101);
     came |= digitalRead(from) << bit;
   }
+  interrupts();
   delay(20);
   return came == 0x7E;
 }
@@ -687,11 +694,13 @@ int hearByte(int from, unsigned int wait) {
     if (millis() - began > wait) return -1;
   }
   byte came = 0;
+  noInterrupts();
   delayMicroseconds(50);
   for (byte bit = 0; bit < 8; bit++) {
     delayMicroseconds(101);
     came |= digitalRead(from) << bit;
   }
+  interrupts();
   return came;
 }
 
@@ -712,14 +721,17 @@ byte hearGps(int from) {
 }
 """
 _AIR = """\
-// A line through a Bluetooth module or a radio, at the 9600 baud it is sold with.
+// A line through a Bluetooth module or a radio, at the 9600 baud it is sold with. Nothing may come between
+// the bits of a letter: what Serial is still printing would make them too long.
 void sayThrough(int to, const char *text) {
   for (; *text; text++) {
     unsigned int bits = 0x200 | byte(*text) << 1;
+    noInterrupts();
     for (byte bit = 0; bit < 10; bit++, bits >>= 1) {
       digitalWrite(to, bits & 1);
       delayMicroseconds(101);
     }
+    interrupts();
   }
 }
 """
@@ -738,6 +750,29 @@ bool readScale(int dat, int sck, long &weighs) {
   }
   if (weighs & 0x800000) weighs -= 0x1000000;
   return true;
+}
+"""
+_HOT = """\
+// The first sixteen bits of a thermocouple's amplifier, a quarter of a degree a step. In a MAX6675 (coldest
+// is 0) bit 2 says that no thermocouple is on it, in a MAX31855 bit 0. Gives 2 for a temperature, 1 for no
+// thermocouple and 0 for no answer.
+byte readHot(int clock, int out, int select, bool below, float &celsius) {
+  digitalWrite(clock, LOW);
+  digitalWrite(select, LOW);
+  delayMicroseconds(10);
+  unsigned int said = 0;
+  for (byte i = 0; i < 16; i++) {
+    said = said << 1 | digitalRead(out);
+    digitalWrite(clock, HIGH);
+    delayMicroseconds(10);
+    digitalWrite(clock, LOW);
+    delayMicroseconds(10);
+  }
+  digitalWrite(select, HIGH);
+  if (said & (below ? 2 : 0x8002)) return 0;
+  if (said & (below ? 1 : 4)) return 1;
+  celsius = below ? (int16_t(said) >> 2) * 0.25 : (said >> 3) * 0.25;
+  return 2;
 }
 """
 _SD = """\
@@ -940,7 +975,7 @@ _HELPERS: Mapping[DeviceKind, str] = {
     "tm1637": _TM1637, "max7219": _MAX7219, "keypad": _KEYPAD, "encoder": _ENCODER,
     "tft": _TFT, "nokia": _NOKIA, "rfid": _CARDS, "player": _PLAYER,
     "radio": _RADIO, "bridge": _BRIDGE, "stepper": _STEPPER, "coils": _COILS,
-    "gps": _GPS, "air": _AIR, "scale": _SCALE, "sd": _SD, "shift": _SHIFT, "channels": _CHANNELS,
+    "gps": _GPS, "air": _AIR, "scale": _SCALE, "max6675": _HOT, "max31855": _HOT, "sd": _SD, "shift": _SHIFT, "channels": _CHANNELS,
     "strip": _STRIP, "letters": _LETTERS,
 }
 
@@ -1016,6 +1051,9 @@ def setup_lines(found: Sequence[Device]) -> list[str]:
                       f"pinMode({one.constants[1]}, INPUT_PULLUP);"]
         elif one.kind == "scale":
             lines += [f"pinMode({one.constants[0]}, INPUT_PULLUP);", f"pinMode({one.constants[1]}, OUTPUT);"]
+        elif one.kind in ("max6675", "max31855"):
+            lines += [f"digitalWrite({one.constants[2]}, HIGH);", f"pinMode({one.constants[2]}, OUTPUT);",
+                      f"pinMode({one.constants[0]}, OUTPUT);", f"pinMode({one.constants[1]}, INPUT_PULLUP);"]
         elif one.kind == "tm1637":
             for pin in one.constants:
                 lines += [f"digitalWrite({pin}, HIGH);", f"pinMode({pin}, OUTPUT);"]
@@ -1133,6 +1171,12 @@ def _try(one: Device, said: str, *, serial: bool) -> list[str]:
         case "scale":
             return ["{", "  long weighs;", f"  bool there = readScale({pins}, weighs);", f'  Serial.print(F("{said}: "));',
                     "  if (there) Serial.println(weighs);", '  else Serial.println(F("no answer"));', "}"]
+        case "max6675" | "max31855":
+            below = "true" if one.kind == "max31855" else "false"
+            return ["{", "  float celsius;", f"  byte there = readHot({pins}, {below}, celsius);",
+                    f'  Serial.print(F("{said}: "));', "  if (there == 2) {", "    Serial.print(celsius);",
+                    '    Serial.println(F(" C"));', "  } else {",
+                    '    Serial.println(there ? F("no thermocouple") : F("no answer"));', "  }", "}"]
         case "rfid":
             return [f'Serial.print(F("{said}: "));',
                     f'Serial.println(wakeCardReader({", ".join(one.constants[3:])}) ? F("answers") : F("no answer"));']
