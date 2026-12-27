@@ -3995,6 +3995,30 @@ CHINESE: Mapping[str, str] = {
         "恒温器（DHT22 + 旋钮 + LCD + 继电器）",
     "A DHT22 that measures how warm it is, a knob for how warm it should be, a two-line display with both, and a relay module for a heater. The heater goes on the relay's own screw terminal, away from the board.":
         "DHT22 测量当前温度，旋钮设定所需温度，两行显示屏同时显示两者，继电器模块控制加热器。加热器接在继电器自己的螺钉端子上，不经过电路板。",
+    "Play the reaction game":
+        "玩反应力游戏",
+    "Run the lamp on the remote":
+        "运行遥控灯",
+    "Run the lamp for the dark":
+        "运行天黑自动灯",
+    "Press {button} as soon as {light} is on, and not before. The display shows how fast you were.":
+        "{light} 一亮就按下 {button}，不要提前按。显示屏显示您的反应有多快。",
+    "Press a key of a remote control in front of {eye}: {lamp} goes on, and off at the next key.":
+        "在 {eye} 前按遥控器的任意键：{lamp} 打开，再按任意键关闭。",
+    "Make it dark at {sensor}: {lamp} goes on. {knob} sets how dark that is.":
+        "遮暗 {sensor}：{lamp} 打开。多暗才打开由 {knob} 设定。",
+    "Reaction Game (LED + button + LCD)":
+        "反应力游戏（LED + 按钮 + LCD）",
+    "An LED that lights when nobody expects it, a button to press as fast as you can, and a two-line display that shows how many thousandths of a second it took, and the best so far.":
+        "一个在意料之外点亮的 LED、一个要尽快按下的按钮，以及一个显示用时（毫秒）和最好成绩的两行显示屏。",
+    "Lamp on a Remote Control (IR receiver + relay)":
+        "遥控灯（红外接收头 + 继电器）",
+    "An infrared receiver and a relay module: any key of a TV's remote control switches the lamp on, and off again. The lamp goes on the relay's own screw terminal, away from the board.":
+        "红外接收头和继电器模块：电视遥控器的任意键打开灯，再按一次关闭。灯接在继电器自己的螺钉端子上，不经过电路板。",
+    "Lamp for the Dark (LDR + knob + relay)":
+        "天黑自动灯（LDR + 旋钮 + 继电器）",
+    "A photoresistor that sees when it gets dark, a knob for how dark is dark enough, and a relay module for the lamp. Keep the lamp's own light off the photoresistor, or it switches itself off again.":
+        "感知天黑的光敏电阻、设定多暗才开灯的旋钮，以及控制灯的继电器模块。不要让灯自己的光照到光敏电阻，否则灯会把自己关掉。",
     "Run the stopwatch":
         "运行秒表",
     "The display shows the minutes and the seconds since it started.":

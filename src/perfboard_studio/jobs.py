@@ -19,7 +19,15 @@ import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
-from .firmware import ON_SPI, McuReport, PinMapping, programming_comment, sketch_comment, wire_lines
+from .firmware import (
+    ON_SPI,
+    McuReport,
+    PinMapping,
+    is_ground_net,
+    programming_comment,
+    sketch_comment,
+    wire_lines,
+)
 from .leadwiring import kind_of
 from .ledcolour import led_colour
 from .model import PerfDocument
@@ -51,6 +59,9 @@ JOB_NAMES: Mapping[str, str] = {
     "stopwatch": "Run the stopwatch",
     "clock": "Run the clock",
     "thermostat": "Run the thermostat",
+    "reaction-game": "Play the reaction game",
+    "remote-lamp": "Run the lamp on the remote",
+    "dark-lamp": "Run the lamp for the dark",
 }
 JOB_HINTS: Mapping[str, str] = {
     "traffic-light": "Red, then green, then yellow, over and over.",
@@ -71,6 +82,9 @@ JOB_HINTS: Mapping[str, str] = {
     "clock": "The display shows the time {clock} keeps and how warm it is.",
     "clock-button": "The display shows the time {clock} keeps and how warm it is. Hold {button} to set it: slowly at first, then ten minutes at a time.",
     "thermostat": "Turn {knob} above the temperature at {sensor}: {heater} goes on, and off when it is warm enough.",
+    "reaction-game": "Press {button} as soon as {light} is on, and not before. The display shows how fast you were.",
+    "remote-lamp": "Press a key of a remote control in front of {eye}: {lamp} goes on, and off at the next key.",
+    "dark-lamp": "Make it dark at {sensor}: {lamp} goes on. {knob} sets how dark that is.",
 }
 
 _TRAFFIC = """\
@@ -468,6 +482,76 @@ void thermostat(int pin, int knob, int heater, int on, bool eleven, int full) {
   delay(2000);
 }
 """
+_REACTION = """\
+// The light goes on after a while nobody can tell beforehand, and the time until the button counts.
+void reactionGame(int light, int button, int on) {
+  static byte at = 0;
+  static int best = 0;
+  if (at == 0) {
+    at = tryLcd("");
+    if (at == 0) Serial.println(F("the display does not answer"));
+  }
+  while (digitalRead(button) == LOW) delay(10);
+  Serial.println(F("wait for the light"));
+  if (at) lcdLine(at, 0, "Wait for the LED");
+  for (int wait = 1500 + millis() * 7 % 3000; wait; wait--) {
+    delay(1);
+    if (digitalRead(button) != LOW) continue;
+    Serial.println(F("too soon"));
+    if (at) lcdLine(at, 0, "Too soon!");
+    delay(1500);
+    return;
+  }
+  digitalWrite(light, on);
+  unsigned long from = millis();
+  int took = 0;
+  while (digitalRead(button) != LOW && took < 5000) {
+    delay(1);
+    took = millis() - from;
+  }
+  digitalWrite(light, !on);
+  if (took >= 5000) return;
+  if (best == 0 || took < best) best = took;
+  char words[16];
+  itoa(took, words, 10);
+  strcat(words, " ms");
+  Serial.println(words);
+  if (at) lcdLine(at, 0, words);
+  strcpy(words, "Best ");
+  itoa(best, words + 5, 10);
+  strcat(words, " ms");
+  if (at) lcdLine(at, 1, words);
+  delay(2500);
+}
+"""
+_REMOTE = """\
+// Any key of any remote control switches it over. A held key says itself again nine times a second:
+// it counts as one until there has been quiet for a fifth of a second.
+void remoteLamp(int eye, int lamp, int on) {
+  static bool lit = false;
+  if (digitalRead(eye) != LOW) return;
+  delayMicroseconds(500);  // Sunlight and lamps make it blink for less than that.
+  if (digitalRead(eye) != LOW) return;
+  lit = !lit;
+  digitalWrite(lamp, lit ? on : !on);
+  Serial.println(lit ? F("switched on") : F("switched off"));
+  for (unsigned long last = millis(); millis() - last < 200;)
+    if (digitalRead(eye) == LOW) last = millis();
+}
+"""
+_DARK = """\
+// On below the light the knob asks for and off above it, with room between so that it does not flicker.
+void darkLamp(int sensor, int knob, int lamp, int on, int full) {
+  static bool lit = false;
+  int light = analogRead(sensor), wanted = analogRead(knob);
+  if (lit ? light > wanted + full / 40 : light < wanted - full / 40) {
+    lit = !lit;
+    digitalWrite(lamp, lit ? on : !on);
+    Serial.println(lit ? F("it is dark") : F("it is light"));
+  }
+  delay(200);
+}
+"""
 _KNOB = """\
 // One pulse for every look at the knob, which is how a servo is told where to turn.
 void knobServo(int knob, int servo, int full) {
@@ -561,10 +645,14 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "running-light": ((_LIGHTS,), "runningLight"),
     "shift-lights": ((_SHIFTED,), "shiftLights"),
     "stopwatch": ((_STOPWATCH,), "stopwatch"),
+    "reaction-game": ((_LCD_LINE, _REACTION), "reactionGame"),
+    "remote-lamp": ((_REMOTE,), "remoteLamp"),
+    "dark-lamp": ((_DARK,), "darkLamp"),
     "clock": ((_FIGURES, _LCD_LINE, _CLOCK), "showClock"),
     "thermostat": ((_FIGURES, _LCD_LINE, _THERMOSTAT), "thermostat"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
+_LIGHT = frozenset({"gl5528"})
 _KNOBS = frozenset({"pot-panel", "bourns-3296w", "rv09-pot"})
 #: One function of a sketch with the comment over it, and what it is called.
 _FUNCTION = re.compile(r"(?:^//[^\n]*\n)*^\w[\w ]*[ *&](\w+)\([^;]*?\) \{\n.*?^\}\n", re.MULTILINE | re.DOTALL)
@@ -607,6 +695,7 @@ class _Board:
 
     def __init__(self, doc: PerfDocument, report: McuReport) -> None:
         self.report = report
+        self.nets = doc.nets
         self.parts = {part.ref: part for part in circuit_parts(doc)}
 
     def device(self, *kinds: DeviceKind) -> Device | None:
@@ -709,6 +798,35 @@ def _thermostat(board: _Board) -> Job | None:
                (sensor, knob, display, *more), (pin,) if low else ())
 
 
+def _reaction(board: _Board) -> Job | None:
+    light, button, display = board.pin("led"), board.pin("button"), board.device("lcd")
+    if light is None or button is None or display is None or not button.active_low or any(
+            one.kind not in ("lcd", "contact") for one in board.report.devices):
+        return None
+    return Job("reaction-game", "reaction-game", "reaction-game",
+               (("button", button.connected_refs[-1]), ("light", light.connected_refs[-1])),
+               (light.macro_name, button.macro_name), (not light.active_low,), (display,))
+
+
+def _remote(board: _Board) -> Job | None:
+    eye, lamp = board.device("remote"), board.switched()
+    if eye is None or lamp is None:
+        return None
+    ref, pin, low, more = lamp
+    return Job("remote-lamp", "remote-lamp", "remote-lamp", (("eye", eye.ref), ("lamp", ref)),
+               (eye.constants[0], pin), (not low,), (eye, *more), (pin,) if low else ())
+
+
+def _dark(board: _Board) -> Job | None:
+    sensor, knob, lamp = board.part("analog", _LIGHT), board.part("analog", _KNOBS), board.switched()
+    if sensor is None or knob is None or lamp is None or any(
+            is_ground_net(net) and node.component_ref == sensor.ref for net in board.nets for node in net.nodes):
+        return None  # With its resistor above it, it reads higher in the dark.
+    ref, pin, low, more = lamp
+    return Job("dark-lamp", "dark-lamp", "dark-lamp", (("sensor", sensor.ref), ("lamp", ref), ("knob", knob.ref)),
+               (sensor.constants[0], knob.constants[0], pin), (not low,), (sensor, knob, *more), (pin,) if low else ())
+
+
 def _clock(board: _Board) -> Job | None:
     clock, display = board.part("i2c", frozenset({"ds3231-rtc"})), board.device("lcd")
     if clock is None or display is None or any(
@@ -795,7 +913,8 @@ def _stopwatch(board: _Board) -> Job | None:
 
 #: In the order they are looked for: the ones of more parts first.
 _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
-    _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermostat, _thermometer, _clock, _knob, _switch, _running, _shifted, _stopwatch)
+    _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermostat, _thermometer, _clock, _reaction,
+    _remote, _dark, _knob, _switch, _running, _shifted, _stopwatch)
 
 
 def find_job(doc: PerfDocument, report: McuReport) -> Job | None:
@@ -872,7 +991,7 @@ def _given(job: Job, report: McuReport) -> list[str]:
         pins += ["HIGH" if on else "LOW", "true" if eleven else "false"]
         return [*pins, str(4095 if report.family == "esp32" else 1023)]
     levels = [("true" if level else "false") if job.id == "thermometer" else "HIGH" if level else "LOW" for level in job.levels]
-    full = [str(4095 if report.family == "esp32" else 1023)] if job.way in ("plant-watering", "knob-servo") else []
+    full = [str(4095 if report.family == "esp32" else 1023)] if job.way in ("plant-watering", "knob-servo", "dark-lamp") else []
     return [*pins, *levels, *full]
 
 

@@ -8300,6 +8300,30 @@ TURKISH: Mapping[str, str] = {
         "Termostat (DHT22 + ayar düğmesi + LCD + röle)",
     "A DHT22 that measures how warm it is, a knob for how warm it should be, a two-line display with both, and a relay module for a heater. The heater goes on the relay's own screw terminal, away from the board.":
         "Ortamın sıcaklığını ölçen DHT22, istenen sıcaklık için bir ayar düğmesi, ikisini de gösteren iki satırlık ekran ve ısıtıcı için bir röle modülü. Isıtıcı kartın dışında, rölenin kendi klemensine bağlanır.",
+    "Play the reaction game":
+        "Refleks Oyununu Oyna",
+    "Run the lamp on the remote":
+        "Kumandalı Lambayı Çalıştır",
+    "Run the lamp for the dark":
+        "Karanlıkta Yanan Lambayı Çalıştır",
+    "Press {button} as soon as {light} is on, and not before. The display shows how fast you were.":
+        "{light} yanar yanmaz {button} düğmesine basın, önce basmayın. Ekran ne kadar hızlı olduğunuzu gösterir.",
+    "Press a key of a remote control in front of {eye}: {lamp} goes on, and off at the next key.":
+        "{eye} alıcısının karşısında bir kumandanın herhangi bir tuşuna basın: {lamp} açılır, sonraki tuşta kapanır.",
+    "Make it dark at {sensor}: {lamp} goes on. {knob} sets how dark that is.":
+        "{sensor} üzerini karartın: {lamp} açılır. Ne kadar karanlıkta açılacağını {knob} ayarlar.",
+    "Reaction Game (LED + button + LCD)":
+        "Refleks Oyunu (LED + buton + LCD)",
+    "An LED that lights when nobody expects it, a button to press as fast as you can, and a two-line display that shows how many thousandths of a second it took, and the best so far.":
+        "Beklenmedik bir anda yanan bir LED, olabildiğince hızlı basılacak bir buton ve geçen süreyi milisaniye olarak, en iyi sonuçla birlikte gösteren iki satırlık ekran.",
+    "Lamp on a Remote Control (IR receiver + relay)":
+        "Kumandalı Lamba (IR alıcı + röle)",
+    "An infrared receiver and a relay module: any key of a TV's remote control switches the lamp on, and off again. The lamp goes on the relay's own screw terminal, away from the board.":
+        "Kızılötesi alıcı ve röle modülü: televizyon kumandasının herhangi bir tuşu lambayı açar, bir sonraki kapatır. Lamba kartın dışında, rölenin kendi klemensine bağlanır.",
+    "Lamp for the Dark (LDR + knob + relay)":
+        "Karanlıkta Yanan Lamba (LDR + ayar düğmesi + röle)",
+    "A photoresistor that sees when it gets dark, a knob for how dark is dark enough, and a relay module for the lamp. Keep the lamp's own light off the photoresistor, or it switches itself off again.":
+        "Havanın karardığını gören bir fotodirenç, ne kadar karanlıkta yanacağı için bir ayar düğmesi ve lamba için bir röle modülü. Lambanın kendi ışığı fotodirence gelmesin, yoksa lamba kendini kapatır.",
     "Run the stopwatch":
         "Kronometreyi Çalıştır",
     "The display shows the minutes and the seconds since it started.":

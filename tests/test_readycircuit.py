@@ -76,7 +76,7 @@ def test_two_ready_circuits_after_each_other_share_nothing_but_the_supply() -> N
                                  "light-divider", "debounced-button", "plant-watering", "temperature-logger",
                                  "eight-leds", "four-digits", "motion-light", "keypad-lock", "card-gate",
                                  "traffic-light", "parking-sensor", "button-lamp", "knob-servo", "running-lights",
-                                 "desk-clock", "thermostat"])
+                                 "desk-clock", "thermostat", "dark-lamp", "remote-lamp", "reaction-game"])
 def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip: str) -> None:
     bus = bench()
     put(bus, id_)

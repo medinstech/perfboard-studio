@@ -24,6 +24,9 @@ def job_names() -> dict[str, str]:
         "stopwatch": t("Run the stopwatch"),
         "clock": t("Run the clock"),
         "thermostat": t("Run the thermostat"),
+        "reaction-game": t("Play the reaction game"),
+        "remote-lamp": t("Run the lamp on the remote"),
+        "dark-lamp": t("Run the lamp for the dark"),
     }
 
 
@@ -48,6 +51,9 @@ def job_hints() -> dict[str, str]:
         "clock": t("The display shows the time {clock} keeps and how warm it is."),
         "clock-button": t("The display shows the time {clock} keeps and how warm it is. Hold {button} to set it: slowly at first, then ten minutes at a time."),
         "thermostat": t("Turn {knob} above the temperature at {sensor}: {heater} goes on, and off when it is warm enough."),
+        "reaction-game": t("Press {button} as soon as {light} is on, and not before. The display shows how fast you were."),
+        "remote-lamp": t("Press a key of a remote control in front of {eye}: {lamp} goes on, and off at the next key."),
+        "dark-lamp": t("Make it dark at {sensor}: {lamp} goes on. {knob} sets how dark that is."),
     }
 
 

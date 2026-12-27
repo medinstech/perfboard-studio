@@ -13,6 +13,7 @@ from perfboard_studio.catalog import catalog_part
 from perfboard_studio.command import CommandBus, CommandContext
 from perfboard_studio.commands import (
     AddPartPayload,
+    ConnectPinsPayload,
     DisconnectPinsPayload,
     create_document_id_generator,
     create_standard_registry,
@@ -41,6 +42,7 @@ CIRCUITS = {
     "thermometer": "thermometer", "parking-sensor": "parking-aid", "button-lamp": "button-switch",
     "knob-servo": "knob-servo", "running-lights": "running-light",
     "eight-leds": "running-light", "four-digits": "stopwatch", "desk-clock": "clock", "thermostat": "thermostat",
+    "dark-lamp": "dark-lamp", "remote-lamp": "remote-lamp", "reaction-game": "reaction-game",
 }
 
 
@@ -352,6 +354,64 @@ def test_the_thermostat_heats_up_to_what_the_knob_asks_for() -> None:
     warm = next(one for one in bench_.run.controls if one.ref == "U1" and one.kind == "temperature")
     bench_.turn(warm.key, 1.0)
     assert "warm enough" in bench_.after(4.0) and bench_.run.reading("J2").state == "released"
+
+
+def test_any_key_of_a_remote_switches_the_lamp() -> None:
+    bench_ = Bench(given("remote-lamp"))
+    assert bench_.after(1.0) == [] and bench_.run.reading("J1").state == "released"
+    bench_.turn("U1 5", 1.0)
+    # Held for a second it says itself again and again, and is one press all the same.
+    assert bench_.after(1.0) == ["switched on"] and bench_.run.reading("J1").state == "energised"
+    bench_.turn("U1 5", 0.0)
+    assert bench_.after(1.0) == []
+    bench_.turn("U1 VOL+", 1.0)
+    assert bench_.after(0.5) == ["switched off"] and bench_.run.reading("J1").state == "released"
+
+
+def test_the_lamp_for_the_dark_goes_on_in_it() -> None:
+    bench_ = Bench(given("dark-lamp"))
+    bench_.turn("RV1", 0.3)
+    bench_.turn("R1", 1.0)
+    assert bench_.after(2.0)[-1:] in ([], ["it is light"]) and bench_.run.reading("J1").state == "released"
+    bench_.turn("R1", 0.0)
+    assert bench_.after(1.0) == ["it is dark"] and bench_.run.reading("J1").state == "energised"
+    # The knob all the way down: it is never dark enough.
+    bench_.turn("R1", 0.3)
+    bench_.turn("RV1", 0.0)
+    assert bench_.after(1.0) == ["it is light"] and bench_.run.reading("J1").state == "released"
+
+
+def test_a_light_sensor_wired_the_other_way_round_has_no_lamp_for_the_dark() -> None:
+    bus = given("dark-lamp")
+    nets_ = {net.name: net.id for net in bus.document.nets}
+    for name, node in (("+3V3", NetNode("R1", "1")), ("GND", NetNode("R2", "2"))):
+        assert bus.dispatch("net.disconnect", DisconnectPinsPayload(id=nets_[name], nodes=(node,))).ok
+        assert bus.dispatch("net.connect", ConnectPinsPayload(id=nets_["GND" if name == "+3V3" else "+3V3"], nodes=(node,))).ok
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    assert find_job(bus.document, report) is None
+
+
+def test_the_reaction_game_counts_from_the_light_and_not_before() -> None:
+    bench_ = Bench(given("reaction-game"))
+    assert bench_.after(1.0) == ["wait for the light"] and lines_of(bench_, "J1")[0] == "Wait for the LED"
+    bench_.turn("SW1", 1.0)
+    assert bench_.after(0.5) == ["too soon"] and lines_of(bench_, "J1") == ["Too soon!", ""]
+    bench_.turn("SW1", 0.0)
+
+    def react(after: float) -> int:
+        while not any(lamp.ref == "D1" and lamp.level > 0.05 for lamp in bench_.run.lamps()):
+            bench_.after(0.02)
+            assert bench_.at < 30
+        bench_.after(after)
+        bench_.turn("SW1", 1.0)
+        said = next(line for line in bench_.after(0.2) if line.endswith(" ms"))
+        bench_.turn("SW1", 0.0)
+        return int(said.split()[0])
+
+    first = react(0.3)
+    assert 300 <= first <= 330 and lines_of(bench_, "J1") == [f"{first} ms", f"Best {first} ms"]
+    slower = react(0.5)
+    assert 500 <= slower <= 530 and lines_of(bench_, "J1") == [f"{slower} ms", f"Best {first} ms"]
 
 
 def test_a_thermostat_whose_sensor_does_not_answer_heats_nothing() -> None:

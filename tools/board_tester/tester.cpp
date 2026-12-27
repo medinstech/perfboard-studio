@@ -262,6 +262,9 @@ void doJob(const byte *with, byte count) {
     case SHIFT_LIGHTS: return shiftLights(a[0], a[1], a[2], count > 4 ? a[3] : -1);
     case CLOCK: return showClock(count > 1 ? a[0] : -1);
     case THERMOSTAT: return thermostat(a[0], a[1], a[2], a[3], a[4], 1023);
+    case REACTION_GAME: return reactionGame(a[0], a[1], a[2]);
+    case REMOTE_LAMP: return remoteLamp(a[0], a[1], a[2]);
+    case DARK_LAMP: return darkLamp(a[0], a[1], a[2], a[3], 1023);
     case STOPWATCH: return stopwatch(a[0], a[1], a[2], count > 4 ? a[3] : -1);
     }
 }

@@ -610,6 +610,70 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             ),
         ),
         CircuitSnippet(
+            id="dark-lamp",
+            name="Lamp for the Dark (LDR + knob + relay)",
+            category="input",
+            summary="A photoresistor that sees when it gets dark, a knob for how dark is dark enough, and a "
+                    "relay module for the lamp. Keep the lamp's own light off the photoresistor, or it "
+                    "switches itself off again.",
+            tags=("ldr", "light", "dark", "night", "lamp", "relay", "photoresistor", "knob", "automatic", "street"),
+            parts=(
+                _cat_part("R1", "gl5528"),
+                _passive("R2", "r-axial-4", "10k"),
+                _cat_part("RV1", "rv09-pot"),
+                _cat_part("J1", "relay-module-1ch"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("J1", "1"),), merge_by_name=True),
+                # On 3.3 V the light reads no higher than any controller takes.
+                SnippetNet("+3V3", "power", (("R1", "1"),), merge_by_name=True),
+                SnippetNet("LIGHT", "signal", (("R1", "2"), ("R2", "1"))),
+                SnippetNet("GND", "ground", (("R2", "2"), ("J1", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="remote-lamp",
+            name="Lamp on a Remote Control (IR receiver + relay)",
+            category="input",
+            summary="An infrared receiver and a relay module: any key of a TV's remote control switches the "
+                    "lamp on, and off again. The lamp goes on the relay's own screw terminal, away from the "
+                    "board.",
+            tags=("infrared", "ir", "remote", "control", "tv", "lamp", "relay", "switch", "tsop38238", "vs1838b"),
+            parts=(
+                _cat_part("U1", "tsop38238"),
+                # Beside it, as its datasheet has it: a disturbance on its supply is a key pressed.
+                _passive("C1", "c-elec-d5-p2", "4.7uF", pin_names=(("1", "+"), ("2", "-"))),
+                _cat_part("J1", "relay-module-1ch"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("J1", "1"),), merge_by_name=True),
+                SnippetNet("+3V3", "power", (("U1", "3"), ("C1", "1")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("U1", "2"), ("C1", "2"), ("J1", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="reaction-game",
+            name="Reaction Game (LED + button + LCD)",
+            category="input",
+            summary="An LED that lights when nobody expects it, a button to press as fast as you can, and a "
+                    "two-line display that shows how many thousandths of a second it took, and the best so "
+                    "far.",
+            tags=("game", "reaction", "reflex", "speed", "button", "led", "lcd", "display", "fun", "beginner"),
+            parts=(
+                _cat_part("D1", "led-5mm", value="Red LED"),
+                _passive("R1", "r-axial-4", "330R"),
+                _cat_part("SW1", "tact-6x6"),
+                _cat_part("J1", "lcd-1602-i2c"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("J1", "2"),), merge_by_name=True),
+                SnippetNet("GND", "ground", (("D1", "2"), ("SW1", "2"), ("J1", "1")), merge_by_name=True),
+                SnippetNet("LIGHT", "signal", (("R1", "1"),)),
+                SnippetNet("LED_A", "signal", (("R1", "2"), ("D1", "1"))),
+                SnippetNet("BUTTON", "signal", (("SW1", "1"),)),
+            ),
+        ),
+        CircuitSnippet(
             id="motion-light",
             name="Motion-Switched Lamp (PIR + relay)",
             category="input",

@@ -624,7 +624,7 @@ def _is_power_or_ground_net(net: Net) -> bool:
     return upper in {"GND", "AGND", "DGND", "VCC", "VDD", "+5V", "5V", "+3V3", "3V3", "3.3V", "VIN", "+12V", "12V"}
 
 
-def _is_ground_net(net: Net) -> bool:
+def is_ground_net(net: Net) -> bool:
     return net.net_class == "ground" or net.name.strip().upper() in {"GND", "AGND", "DGND", "VSS"}
 
 
@@ -680,7 +680,7 @@ def _pin_touches_ground(
     by_pin: dict[tuple[str, str], list[Net]],
 ) -> bool:
     return any(
-        _is_ground_net(net)
+        is_ground_net(net)
         for _pin, net in _other_nets_on_part(ref, entered_pin, by_ref, by_pin=by_pin)
     )
 

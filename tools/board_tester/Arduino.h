@@ -7,6 +7,8 @@
 #include <avr/interrupt.h>
 #include <avr/io.h>
 #include <avr/pgmspace.h>
+#include <stdlib.h>
+#include <string.h>
 #include <util/delay.h>
 #include <util/twi.h>
 
