@@ -196,6 +196,8 @@ MESSAGES: dict[str, str] = {
     "wake-not-low": "{ref} does not answer: its !WAKE pin has to be low while it is spoken to. Wire it to GND",
     "geared-stepper": "a 28BYJ-48 is taken to be in its socket, 4096 half steps to a turn of its shaft",
     "motors-elsewhere": "its motors and their supply are on its own screw terminals and are taken to be there: what is shown is which way it is told to turn them",
+    "stepper-elsewhere": "its motor and that motor's supply are on its own screw terminal and are taken to be there. The degrees are those of a motor with 200 steps to a turn",
+    "steps-while-off": "{ref} is sent steps while it is switched off: its EN has to be low",
     "coils-out-of-order": "{ref} only shakes its motor: its coils are switched in the wrong order. With the Arduino Stepper library give the pins in the order IN1, IN3, IN2, IN4",
     "steps-too-fast": "{ref} is stepped faster than its motor can follow, so it stands still. A 28BYJ-48 takes about 15 turns a minute at most: slow it down",
     "gps": "it stands at one place and tells it every second in two kinds of sentence, GGA and RMC. A real one needs open sky and some minutes first",
@@ -453,8 +455,7 @@ type _PinKey = tuple[str, str]
 #: Modules the Library keeps among its connectors, since a cable goes to them, and which have no
 #: model. An FTDI adapter is not here: it feeds the board.
 _MODULES_ON_A_CABLE = frozenset({
-    "adafruit-max98357", "adafruit-tmc2209",
-    "adafruit-rfm9x-lora",
+    "adafruit-max98357", "adafruit-rfm9x-lora",
 })
 
 #: Packages that only pass wires through. Whether one is also where power comes in is asked of
@@ -1485,24 +1486,34 @@ class Simulation:
         entry = next((e for e in self.programmable if e.ref == ref), None)
         if entry is None:
             return ()
-        rails = {0, *(node for s in self.supplies for node in (s.plus, s.minus))}
-        unknown = {skipped.ref for skipped in self.skipped} - {ref}
-        turned = {control.ref for control in self.controls}
         found = []
         for at, number in entry.pins.pins.items():
             if at >= 24 or at == 14 or at in clock_pins(entry.pins):
                 continue
             own, _, pin = number.rpartition(".") if ref == UNO else (ref, "", number)
-            node = self._node_of[(own, pin)]
-            others = [key for key in self._members_at(node) if key[0] != own]
-            if node in rails or any(key[0] in unknown | turned for key in others):
-                continue
-            models = [(key, self.models[key[0]]) for key in others if key[0] in self.models]
-            if any(self._may_hold(model, key) for key, model in models):
-                continue
-            if any(model.kind in _TURNED_ON for _, model in models):
+            if self._turns_on(self._node_of[(own, pin)], own):
                 found.append(at)
         return tuple(sorted(found))
+
+    def drives_that_turn_on(self, ref: str) -> tuple[str, ...]:
+        """The same of a controller whose program is not simulated: which of the pins that are
+        set by hand (``DrivePin.id``) turn something on."""
+        if ("module", ref) not in {(entry.reason, entry.ref) for entry in self.skipped}:
+            return ()
+        return tuple(pin.id for pin in self.drive_pins
+                     if pin.ref == ref and self._turns_on(pin.node, ref))
+
+    def _turns_on(self, node: int, own: str) -> bool:
+        """Whether driving a node from the part ``own`` turns something on, and is up to it alone."""
+        rails = {0, *(node for s in self.supplies for node in (s.plus, s.minus))}
+        unknown = {skipped.ref for skipped in self.skipped} - {own}
+        turned = {control.ref for control in self.controls}
+        others = [key for key in self._members_at(node) if key[0] != own]
+        if node in rails or any(key[0] in unknown | turned for key in others):
+            return False
+        models = [(key, self.models[key[0]]) for key in others if key[0] in self.models]
+        return (not any(self._may_hold(model, key) for key, model in models)
+                and any(model.kind in _TURNED_ON for _, model in models))
 
     def _may_hold(self, model: PartModel, key: _PinKey) -> bool:
         """Whether a part may be holding its pin at a voltage itself."""

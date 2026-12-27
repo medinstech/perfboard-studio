@@ -290,3 +290,20 @@ def test_a_plain_part_that_shows_or_says_nothing_alone_is_joined_whole_to_any_co
     assert [f.message for f in run_erc(bus.document, LOOKUP) if f.severity == "error"] == []
     assert waiting(bus.document, LOOKUP) == ()
     assert any(node.component_ref == "X1" for net in bus.document.nets for node in net.nodes)
+
+
+def test_a_tmc2209_gets_a_controller_whose_own_test_turns_it() -> None:
+    """Its motor is on its own terminal, so what is seen is the count: 200 eighths of a step are 45 degrees."""
+    bus = bench(("J1", "adafruit-tmc2209"))
+    made = with_controller(bus.document, LOOKUP, "arduino-nano")
+    assert made is not None and bus.dispatch("snippet.insert", made).ok
+    assert not run_erc(bus.document, LOOKUP)
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    simulation = Simulation(bus.document, LOOKUP, wiring="circuit", programs={report.ref: board_test(report)})
+    furthest, said = 0.0, b""
+    for step in range(1, 40):
+        simulation.advance(step / 10)
+        furthest = max(furthest, abs(simulation.reading("J1").turned or 0.0))
+        said += simulation.chips[report.ref].take_sent()
+    assert furthest == pytest.approx(45, abs=1) and b"TMC2209: turns" in said
+    assert "steps-while-off" not in {finding.code for finding in simulation.findings}

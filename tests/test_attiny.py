@@ -1,6 +1,7 @@
 """The ATtiny85 (``attiny.py``), and I2C that a program does by itself (``simline.py``).
 
-``avr_programs/tiny.c`` is the program, compiled by avr-gcc: it says there what it leaves where.
+``avr_programs/tiny.c`` and ``own.c`` are the programs, compiled by avr-gcc: they say there what
+they leave where.
 """
 
 from __future__ import annotations
@@ -9,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from perfboard_studio.atmega import ATmega328P
 from perfboard_studio.attiny import ATtiny85
 from perfboard_studio.model import PerfDocument
 from perfboard_studio.simchip import FLASH_BYTES, Program
@@ -196,3 +198,26 @@ def test_a_nano_does_i2c_by_hand_on_two_ordinary_pins() -> None:
     run.advance(0.03)
     assert run.chips["U1"].chip.eeprom[:3].hex(" ") == "42 00 01"
     assert not run.findings
+
+
+def test_what_the_libraries_for_a_tiny_look_at_is_there() -> None:
+    """ATTinyCore reads the signature row before ``setup``, which was once called writing to
+    the flash, and TinyWireM says a message failed where no stop was flagged after it."""
+    run = _run(_board(), program("own"))
+    run.advance(0.05)
+    chip = run.chips["U1"].chip
+    assert chip.eeprom[:5].hex(" ") == "1e 93 0b 01 01"
+    assert not run.findings and not chip.missing
+
+
+@pytest.mark.parametrize(("asks", "row", "missing"), [(0x21, 0x95, set()), (0x03, None, {"flash-writing"})])
+def test_only_the_reading_right_after_asking_is_out_of_the_signature_row(
+    asks: int, row: int | None, missing: set[str],
+) -> None:
+    # r30 = 2, r31 = 0, r24 = asks; OUT SPMCSR, r24; LPM r16, Z; LPM r17, Z; and there it stays.
+    words = (0xE0E2, 0xE0F0, 0xE080 | (asks & 0xF0) << 4 | asks & 15, 0xBF87, 0x9104, 0x9114, 0xCFFF)
+    flash = b"".join(word.to_bytes(2, "little") for word in words)
+    chip = ATmega328P(flash + b"\xff" * (FLASH_BYTES - len(flash)), 16_000_000)
+    chip.run(40)
+    assert chip.cpu.d[16] == (flash[2] if row is None else row)
+    assert chip.cpu.d[17] == flash[2] and set(chip.missing) == missing

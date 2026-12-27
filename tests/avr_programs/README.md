@@ -13,7 +13,7 @@ avr-gcc -mmcu=atmega328p -DF_CPU=16000000UL -std=gnu11 -Os -Wall -o blink.elf bl
 avr-objcopy -O ihex -R .eeprom blink.elf blink.hex
 ```
 
-`tiny.c` is the one for an ATtiny85, so its first line has `-mmcu=attiny85 -DF_CPU=8000000UL`.
+`tiny.c` and `own.c` are for an ATtiny85, so their first line has `-mmcu=attiny85 -DF_CPU=8000000UL`.
 
 They are plain C on purpose. A sketch built in the Arduino IDE has the Arduino core in it, which
 is LGPL-2.1; these have only avr-libc (a modified BSD licence, © its authors, see

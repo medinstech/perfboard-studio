@@ -234,7 +234,7 @@ class _Step:
     awake: bool = False
     levels: tuple[bool, ...] = ()
     #: How far it has been stepped, in 32nds of a full step.
-    at: int = 0
+    at: float = 0.0
     #: Steps asked for while it was held in reset, asleep or switched off.
     lost: int = 0
 
@@ -245,7 +245,7 @@ class _StepKind:
     #: What each of those has on the board or in the chip: True holds it up, False down.
     held: tuple[bool | None, ...]
     #: How many 32nds of a step a pulse is, by how its three mode pins stand.
-    sizes: tuple[int, ...]
+    sizes: tuple[float, ...]
     lowest: float
     most: float
     amps: float
@@ -261,6 +261,10 @@ _STEPPERS: tuple[tuple[str, _StepKind], ...] = (
     (r"(POLOLU)?DRV8825", _StepKind(
         _STEP_PINS, (False,) * 8, (32, 16, 8, 4, 2, 1, 1, 1), 8.2, 45.0, 1.5)),
 )
+#: A TMC2209 has no RESET, no SLEEP and no third mode pin, and never steps coarser than an eighth.
+_TMC2209 = _StepKind(
+    (("STEP",), ("DIR",), ("EN", "ENN"), ("MS1",), ("MS2",)), (False,) * 5,
+    (4, 1, 0.5, 2), 3.0, 5.5, 0.0)
 
 
 class _Stepper(Discrete):
@@ -299,12 +303,12 @@ class _Stepper(Discrete):
             return was
         pulsed = was.awake and now[0] and not was.levels[0]
         at, lost = was.at, was.lost
-        if not now[3] or not now[4]:
+        if now[2] or not now[3] or not now[4]:
+            # Switched off its count would go on, and the motor it is about would not.
             lost += pulsed
         elif pulsed:
             size = self._kind.sizes[now[5] + 2 * now[6] + 4 * now[7]]
             at += size if now[1] else -size
-            lost += now[2]
         return _Step(True, now, at, lost)
 
     def margins(self, v: Volts) -> Sequence[float]:
@@ -320,6 +324,33 @@ class _Stepper(Discrete):
 
     def currents(self, v: Volts) -> tuple[float, ...]:
         return (0.0,) * len(self.nodes)
+
+
+def _stepper_on_its_terminal(part: PartView) -> PartModel | Unmodelled:
+    """A TMC2209 on Adafruit's board, whose motor is on a terminal the part has no pins for: it
+    counts its steps."""
+    kind = _TMC2209
+    vdd, gnd = node_of(part, "VDD", "VIO"), node_of(part, "GND")
+    inputs = [node_of(part, *names) for names in kind.pins]
+    if vdd is None or gnd is None or None in inputs:
+        return Unmodelled("pins-unnamed")
+    pulse, way_, off, *sizes = wired = [node for node in inputs if node is not None]
+    counter = _Stepper(kind, (pulse, way_, off, vdd, vdd, *sizes, gnd), vdd, gnd, None)
+
+    def read(v: Volts) -> Reading:
+        state = "unpowered" if not counter.state.awake else "" if counter.drives else "off"
+        return Reading(v[vdd] - v[gnd], None, state, counter.state.at / 32 * 1.8)
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        yield from supply_alarms(v[vdd] - v[gnd], counter.state.awake, kind.most)
+        if counter.state.lost > 3:
+            yield "steps-while-off", {}
+
+    return PartModel(
+        "driver", [counter, Resistor(vdd, gnd, 1e3), *(Resistor(node, gnd, 1e5) for node in wired)],
+        read, notes=["stepper-elsewhere"], alarms=alarms, power=(vdd, gnd), wants_volts=5.0,
+        inputs=_joined(part, "STEP", "DIR"),
+    )
 
 
 def _stepper(part: PartView) -> PartModel | Unmodelled:
@@ -1173,6 +1204,7 @@ _BY_VALUE: tuple[tuple[str, Callable[[PartView], PartModel | Unmodelled]], ...] 
     (r"LOGICLEVEL(CONVERTER|SHIFTER)|LEVELSHIFTER|KY051|TXS010[48]", _level_shifter),
     (r"MT3608|XL6009|LM2596MODULE", _converter),
     (r"(POLOLU)?(A4988|DRV8825)", _stepper),
+    (r"(ADAFRUIT)?TMC2209", _stepper_on_its_terminal),
     (r"(POLOLU)?DRV8833", _two_motors),
     (r"ULN2003(DRIVER)?(BOARD|MODULE)", _geared_stepper),
     (r"L298N?(DRIVER)?(BOARD|MODULE)", _two_motors_of_its_own),

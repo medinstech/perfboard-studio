@@ -211,6 +211,24 @@ def test_a_stepper_driver_wants_enough_for_its_motor() -> None:
     assert reading is not None and reading.state == "unpowered"
 
 
+@pytest.mark.parametrize(("up", "turned", "code"), [
+    ("", 6 * 1.8 / 8, set()), ("MS1", 6 * 1.8 / 32, set()), ("MS2", 6 * 1.8 / 64, set()),
+    ("MS1 MS2", 6 * 1.8 / 16, set()), ("EN", 0.0, {"steps-while-off"}),
+])
+def test_a_tmc2209_counts_the_steps_of_a_motor_on_its_own_terminal(
+    up: str, turned: float, code: set[str],
+) -> None:
+    nets = joined("J1", "adafruit-tmc2209", STEP=f"{on('D2')} STEP", DIR=f"{on('D3')} DIR",
+                  P5V=f"{on('+5V')} VDD {up}".strip(), GND=f"{on('GND', 'D5')} GND")
+    simulation = Simulation(
+        circuit([stock("A1", "arduino-nano"), stock("J1", "adafruit-tmc2209")], **nets),
+        LOOKUP, window=0.05, programs={"A1": program("boards")})
+    assert simulation.advance(0.02)
+    reading = simulation.reading("J1")
+    assert reading.turned == pytest.approx(turned) and reading.state == ("off" if code else "")
+    assert codes(simulation) == code and ("J1", "stepper-elsewhere") in simulation.notes
+
+
 def bridge(first: bool, second: bool) -> Simulation:
     levels = {"P5V": "J2.1", "GND": "J1.2 J2.2 GND"}
     for pin, high in (("AIN1", first), ("AIN2", second)):
@@ -536,12 +554,12 @@ def test_an_l293d_says_which_way_the_motor_between_its_outputs_turns(
     assert simulation.reading("U1").state == state
 
 
-@pytest.mark.parametrize("id_", ["adafruit-tmc2209"])
+@pytest.mark.parametrize("id_", ["adafruit-rfm9x-lora"])
 def test_a_module_on_a_cable_with_no_model_is_listed_as_left_out(id_: str) -> None:
     names = pins_of(id_)
     simulation = Simulation(circuit(
         [stock("J2", "power-header-2", "5V"), stock("J1", id_)],
-        P5V=f"J2.1 J1.{names.get('VCC') or names['VDD']}", GND=f"J2.2 J1.{names['GND']}"), LOOKUP, window=0.1)
+        P5V=f"J2.1 J1.{names['VIN']}", GND=f"J2.2 J1.{names['GND']}"), LOOKUP, window=0.1)
     assert [(s.ref, s.reason) for s in simulation.skipped] == [("J1", "plugged-in")]
 
 
