@@ -356,7 +356,7 @@ Qt 和 VTK 占了那 400 MB 的大部分。没有更小的构建，因为 3D 视
 
 ### 或者打开一块已经做好的板
 
-[十一个示例](https://github.com/medinstech/perfboard-studio/blob/main/examples/README.md)同时提供网表和做好的板：
+[十二个示例](https://github.com/medinstech/perfboard-studio/blob/main/examples/README.md)同时提供网表和做好的板：
 
 ```sh
 perfboard-studio examples/lm317-supply.perf
@@ -370,13 +370,14 @@ perfboard-studio examples/lm317-supply.perf
 | `lm317-supply` | 一个 TO-220 稳压器，让热规则有东西可量 |
 | `lpb1-booster` | 做在 **FR-2** 上，那种焊盘容易脱落的酚醛板 |
 | `arduino-io-shield` | 两排排针，盾板基本上就是这个 |
+| `parking-sensor` | 一块 Nano、超声波测距、三个 LED 和一个蜂鸣器，附带程序，可仿真也可上传 |
 | `atmega328-relay` | 规模：二十四个元件，所有规则同时出现 |
 | `nano-relay` | 来自 KiCad 网表的真实元件——排针上的 Nano、目录里的 BC547 和 7805、引脚上的名字、板上的标签 |
 | `led-heart` | 装饰板：Arduino Nano 上方排列成心形的十二颗蓝色 LED，直接从 KiCad 导入并自动重排引脚编号 |
 | `led-heart-555` | 无单片机、电池供电：由 555 和 CD4017 驱动的十颗心形红色流水 LED，带调速电位器和滑动电源开关 |
 | `relay-and-supply` | 多块板：继电器驱动和它的电源在两块板上，用线缆连接，作为一个系统检查 |
 
-十一个示例都能布通、在 LVS 下与原理图一致、没有 DRC 错误——
+十二个示例都能布通、在 LVS 下与原理图一致、没有 DRC 错误——
 `tests/test_examples.py` 在每次提交时都会断言这一点。
 
 ### 从 agent 开始

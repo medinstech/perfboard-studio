@@ -257,6 +257,14 @@ The guide's part step names the edge (`guide._part_step`), and `view2d._paint_wi
 `#AARRGGBB`: `"#000000b4"` is a fully transparent blue, which is how the openings were first
 drawn invisible — give the alpha to `QColor(r, g, b, a)`.
 
+**A module's USB socket is a mouth too, but higher up.** A module stands on headers, so its
+plug passes over low parts and only a tall one is in the way. `footprints.plug_room` gives the
+box in front of the socket and the height a part may have there, for the module boards whose
+sockets it knows; `drc._check_usb_sockets` reports `usb-socket-blocked` and the placer counts
+the same pairs (`plug_pair`), so the two cannot disagree. The plug is an estimate (12 mm wide,
+20 mm long, 1 mm below the module's board). The `led-heart` example had the fault.
+`tests/test_usb_sockets.py` pins it.
+
 ## A part off the board is the pads its wires land in
 
 A pot on the panel, a jack, a footswitch: on the board it is `wire-<n>[-p<step>][-l<mm>]`,

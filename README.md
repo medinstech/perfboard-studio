@@ -433,7 +433,7 @@ sequence the screenshots above come out of — see
 
 ### Or open one that is already built
 
-[Eleven examples](https://github.com/medinstech/perfboard-studio/blob/main/examples/README.md) ship as both the netlist and the finished board:
+[Twelve examples](https://github.com/medinstech/perfboard-studio/blob/main/examples/README.md) ship as both the netlist and the finished board:
 
 ```sh
 perfboard-studio examples/lm317-supply.perf
@@ -447,13 +447,14 @@ perfboard-studio examples/lm317-supply.perf
 | `lm317-supply` | a TO-220 regulator, so the heat rule has something to measure |
 | `lpb1-booster` | built on **FR-2**, the phenolic board whose pads lift |
 | `arduino-io-shield` | two headers, which is what a shield mostly is |
+| `parking-sensor` | a Nano, a distance sensor, three LEDs and a buzzer, with its program beside it to simulate or upload |
 | `atmega328-relay` | scale: twenty-four parts, and every rule at once |
 | `nano-relay` | real parts from a KiCad netlist — a Nano on header strips, the catalog's BC547 and 7805, names on the pins, labels on the board |
 | `led-heart` | a decorative build: twelve blue LEDs in a heart above an Arduino Nano, imported from KiCad with automatic pin renumbering |
 | `led-heart-555` | microcontroller-free and battery-powered: a 555 and CD4017 chasing ten red LEDs in a heart, with a speed pot and slide power switch |
 | `relay-and-supply` | several boards: the relay driver and its supply on two boards, joined by a cable, checked as one system |
 
-All eleven route to completion, match their schematics under LVS and carry no DRC error —
+All twelve route to completion, match their schematics under LVS and carry no DRC error —
 `tests/test_examples.py` asserts it on every commit.
 
 ### From an agent
