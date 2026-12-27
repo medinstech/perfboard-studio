@@ -384,9 +384,10 @@ from perfboard_studio.placer import (
 from perfboard_studio.placer import (
     summarize_changes as summarize_placement,
 )
-from perfboard_studio.powerup import BusChoice, PowerChoice, bus_choices, fed, power_choices
+from perfboard_studio.powerup import BusChoice, PowerChoice, bus_choices, power_choices
 from perfboard_studio.project import DOCUMENT_SUFFIX, document_in, project_name
 from perfboard_studio.ratsnest import NetRatsnest, ratsnest, summarize
+from perfboard_studio.readycircuit import joined
 from perfboard_studio.recovery import RecoveryRecord, is_worth_offering
 from perfboard_studio.router import (
     CrossingPolicy,
@@ -14672,9 +14673,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         snippet = dialog.chosen()
         if snippet is None:
             return
-        # On the supply and the ground of the controller that is there, where there is one.
+        # On the supply and the pins of the controller that is there, where there is one.
         document = self.bus.system_document
-        payload = fed(document, self.lookup, plan_insert_snippet(document, snippet))
+        payload = joined(document, self.lookup, plan_insert_snippet(document, snippet))
         result = self.bus.dispatch("snippet.insert", payload)
         if not result.ok:
             self.statusBar().showMessage(refused(result), 8000)
