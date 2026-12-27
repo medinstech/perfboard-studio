@@ -156,3 +156,53 @@ def test_a_part_with_its_supply_and_no_other_wire_is_told_of_until_one_is_joined
 def test_a_part_that_only_powers_is_not_told_of() -> None:
     assert not any(one.rule == "part-not-joined" for one in run_erc(
         bench(("U1", "arduino-nano"), ("M1", "dc-motor-130"), ("RV1", "rv09-pot")).document, LOOKUP))
+
+
+@pytest.mark.parametrize("chip", ["arduino-nano", "raspberry-pi-pico", "esp32-devkit-v1", "nodemcu-devkit-1.0"])
+@pytest.mark.parametrize("id_", ["hc-05", "hc-06", "hc-12"])
+def test_a_serial_module_hears_no_more_than_3_3_volts(chip: str, id_: str) -> None:
+    bus = bench(("U1", chip), ("J1", id_))
+    assert bus.dispatch("part.power", choices(bus, "J1")[0].payload).ok
+    (choice,) = signal_choices(bus.document, LOOKUP, "J1")
+    pairs = join(bus, "J1")
+    nets = {net.name: {f"{node.component_ref}.{node.pin}" for node in net.nodes} for net in bus.document.nets}
+    if chip == "arduino-nano":
+        assert pairs == {"TXD": "D2", "RXD": "D3"}
+        assert [part.value for part in choice.payload.parts] == ["1k", "2k"]
+        assert nets["J1_RXD_5V"] > {"R1.1"} and {"R1.2", "R2.1"} < nets["J1_RXD"] and "R2.2" in nets["GND"]
+    else:
+        assert choice.payload.parts == () and len(nets["J1_RXD"]) == 2
+    assert not {one.rule for one in run_erc(bus.document, LOOKUP)} & {"signal-too-high", "part-not-joined"}
+
+
+def test_a_pro_micro_hears_a_serial_module_only_where_its_library_can() -> None:
+    bus = bench(("U1", "sparkfun-pro-micro"), ("J1", "gy-neo6mv2"), ("J2", "hc-05"))
+    # Nobody has said that this one is the 5 V kind, so what a module may hear is not known.
+    assert offered(bus, "J2") == ()
+    assert join(bus, "J1") == {"TX": "D8"}
+
+
+@pytest.mark.parametrize("id_", sorted(signalpin._UNASKED))
+def test_the_rest_name_pins_the_part_has_and_are_joined_whole(id_: str) -> None:
+    digital, analog = signalpin._UNASKED[id_]
+    names = {name for _number, name in catalog_part(id_).pin_names}
+    assert {*digital, *analog} <= names
+    assert id_ not in DEVICE_PINS or id_ == "sparkfun-ad8232"
+    bus = bench(("U1", "arduino-nano"), ("X1", id_))
+    if power := choices(bus, "X1"):
+        assert bus.dispatch("part.power", power[0].payload).ok
+        # Its ground is in the same step.
+        assert any(net.net_class == "ground" and any(node.component_ref == "X1" for node in net.nodes)
+                   for net in bus.document.nets)
+        assert "part-not-joined" in {one.rule for one in run_erc(bus.document, LOOKUP)}
+    assert set(join(bus, "X1")) == {*digital, *analog}
+    assert "part-not-joined" not in {one.rule for one in run_erc(bus.document, LOOKUP)}
+
+
+def test_a_motor_driver_takes_the_motor_s_supply_and_the_board_the_other() -> None:
+    bus = bench(("U1", "arduino-nano"), ("J1", "dc-jack-panel"), ("U2", "adafruit-drv8871"), ("U3", "uln2003-board"))
+    assert choices(bus, "U3")[0].volts == 5.0
+    # 5 V does not start it: the jack is what it is offered, and its ground is everybody's.
+    (motor,) = choices(bus, "U2")
+    assert motor.source == "J1" and bus.dispatch("part.power", motor.payload).ok
+    assert join(bus, "U2") == {"IN1": "D2", "IN2": "D3"}

@@ -34,7 +34,7 @@ from .model import (
     SchematicPart,
     pin_name_of,
 )
-from .siglevel import RISES, divided, fits, supply_net
+from .siglevel import MOST_V, RISES, controller_volts, divided, fits, supply_net
 from .spiwiring import spi_pins, spi_wirings
 from .system import circuit_parts
 
@@ -71,6 +71,28 @@ _SIGNALS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 }
 
 
+#: The same for parts the board's own test has nothing to ask: what a serial module hears is up to
+#: who is at the other end of it, and a motor driver answers nobody. An L298N's ENA and ENB are on
+#: the jumpers it comes with, and most programs only listen to a GPS.
+_UNASKED: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "hc-05": (("TXD", "RXD"), ()),
+    "hc-06": (("TXD", "RXD"), ()),
+    "hc-12": (("TXD", "RXD"), ()),
+    "gy-neo6mv2": (("TX",), ()),
+    "uln2003-board": (("IN1", "IN2", "IN3", "IN4"), ()),
+    "l298n-board": (("IN1", "IN2", "IN3", "IN4"), ()),
+    "adafruit-drv8871": (("IN1", "IN2"), ()),
+    "sparkfun-hx711": (("DAT", "SCK"), ()),
+    "sparkfun-ad8232": (("LO+", "LO-"), ("OUTPUT",)),
+}
+#: Inputs that 5 V is too much for, by their makers: a 5 V controller's comes down over two resistors.
+_LOWERED = frozenset({("hc-05", "RXD"), ("hc-06", "RXD"), ("hc-12", "RXD")})
+#: Where ``SoftwareSerial`` hears, on a chip where that is not everywhere (its own notes say so).
+_HEARS_SERIAL: Mapping[str, tuple[str, ...]] = {
+    "sparkfun-pro-micro": ("D8", "D9", "D10", "D16/MOSI", "D14/MISO", "D15/SCK"),
+}
+
+
 #: Pins that only ever pull their wire down, and what their datasheets hold it up with. An Arduino's
 #: own pull-up is about ten times weaker, and not every library asks for it.
 _HELD_UP: Mapping[str, tuple[str, str]] = {
@@ -97,8 +119,9 @@ def signal_choices(
     the whole of a plain part."""
     parts = {part.ref: part for part in circuit_parts(doc)}
     part = parts.get(ref)
-    signals = _SIGNALS.get(_catalog_id(part)) if part is not None else None
-    if part is not None and spi_pins(_catalog_id(part)):
+    id_ = _catalog_id(part) if part is not None else ""
+    signals = _SIGNALS.get(id_) or _UNASKED.get(id_)
+    if spi_pins(id_):
         return tuple(
             SignalChoice(one.controller, one.pairs, PowerPartPayload(
                 ref=ref, wirings=one.wirings, signals_of=one.controller))
@@ -122,21 +145,35 @@ def signal_choices(
         how = fits(doc, lookup, part, controller)
         if how == "no":
             continue
+        volts = controller_volts(doc, lookup, controller)
+        lowered = {name for name in digital if (id_, name) in _LOWERED and (volts is None or volts > MOST_V)}
+        if lowered and volts is None:
+            continue  # Nobody has said whether its pins are 5 V or 3.3 V.
         theirs = _open_pins(controller, lookup, wired)
         # The voltages first: there are fewer pins that read one, and the rest take what is left.
         given: dict[str, str] = {}
-        for names, pins in ((analog, order.analog), (digital, order.digital)):
+        heard = [name for name in digital if name in ("TX", "TXD")]
+        ears = _HEARS_SERIAL.get(_catalog_id(controller), order.digital)
+        for names, pins in ((analog, order.analog), (heard, ears),
+                            ([name for name in digital if name not in heard], order.digital)):
             free = [pin for pin in pins if pin in theirs and pin not in given.values()]
             given.update(zip(names, free, strict=False))
         if len(given) < len(digital) + len(analog):
             continue
         wirings: list[SupplyWiring] = []
         added: tuple[AddPartPayload, ...] = ()
-        held, ohms = _HELD_UP.get(_catalog_id(part), ("", ""))
+        held, ohms = _HELD_UP.get(id_, ("", ""))
         supply = supply_net(doc, lookup, part) if held else None
         for name, pin in given.items():
             net = _net_name(ref, name, taken)
-            if how == "divided" and name.upper() in RISES[_catalog_id(part)]:
+            if name in lowered:
+                halves = divided(doc, lookup, theirs[pin], _net_name(ref, f"{name}_5V", taken), other,
+                                 SupplyWiring(net, "signal", (mine[name.upper()],)))
+                if halves is None:
+                    break
+                added = halves[0]
+                wirings += halves[1]
+            elif how == "divided" and name.upper() in RISES[id_]:
                 halves = divided(doc, lookup, mine[name.upper()], _net_name(ref, f"{name}_5V", taken), other,
                                  SupplyWiring(net, "signal", (theirs[pin],)))
                 if halves is None:
@@ -171,6 +208,7 @@ def unjoined(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Unjoined, ...]
     """The powered parts nothing asks and nothing hears. One with a single wire is left alone: a
     stick whose switch nobody wants is wired as its builder means it."""
     parts = circuit_parts(doc)
+    known = {**_UNASKED, **_SIGNALS}
     chip = next((part.ref for part in parts if _catalog_id(part) in GIVERS), None)
     if chip is None:
         return ()
@@ -178,13 +216,13 @@ def unjoined(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Unjoined, ...]
     found = []
     for part in parts:
         id_ = _catalog_id(part)
-        digital, analog = _SIGNALS.get(id_, (lines_of(id_) if on_i2c(id_) else spi_pins(id_), ()))
+        digital, analog = known.get(id_, (lines_of(id_) if on_i2c(id_) else spi_pins(id_), ()))
         names = (*digital, *analog)
         mine = _open_pins(part, lookup, wired)
         if not names or any(name.upper() not in mine for name in names):
             continue
         supply = supply_net(doc, lookup, part)
-        if spi_pins(id_) and not spi_wirings(doc, lookup, part.ref):
+        if (spi_pins(id_) or id_ in _UNASKED) and not signal_choices(doc, lookup, part.ref):
             continue  # Made for less than this controller gives, or no pin is left for it.
         if supply is not None and len(supply.nodes) > 1:
             found.append(Unjoined(part.ref, chip, tuple((name, mine[name.upper()]) for name in names)))

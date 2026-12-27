@@ -129,6 +129,9 @@ _CONVERTERS: Mapping[str, Mapping[str, str]] = {
     "tp4056-module": {"OUT+": "power-out", "OUT-": "ground"},
 }
 
+#: A board whose supply's two pins are printed "+" and "-", among others.
+_PLUS_MINUS: Mapping[str, Mapping[str, str]] = {"uln2003-board": {"+": "power", "-": "ground"}}
+
 #: What a regulator in a three-legged package gives, and the capacitor its sheet asks for at its
 #: input and at its output: without them it may sing instead of holding still.
 _REGULATORS: Mapping[str, tuple[float, str, str]] = {
@@ -605,7 +608,7 @@ def _leads(doc: PerfDocument, lookup: FootprintLookup, part: _Part) -> list[_Lea
         return []
     nets = {node: net for net in doc.nets for node in net.nodes}
     roles: Mapping[str, str] = dict(part.pin_roles)
-    named = _CONVERTERS.get(_catalog_id(part), {})
+    named = _CONVERTERS.get(_catalog_id(part)) or _PLUS_MINUS.get(_catalog_id(part), {})
     return [
         _Lead(node, name, roles.get(pin.number, "") or named.get(name, ""), nets.get(node))
         for pin in footprint.pins

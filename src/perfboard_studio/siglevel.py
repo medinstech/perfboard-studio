@@ -56,9 +56,11 @@ RISES: Mapping[str, tuple[str, ...]] = {
 #: Parts nothing of which is too high for a 3.3 V pin, whatever they run on: what only listens and
 #: hears 3.3 V (a servo; the relay module, whose maker drives its IN from an ESP32), what gives no
 #: more than 3.3 V from any supply (the PIR sensor, by its sheet; the thermometers at 10 mV a
-#: degree; the MAX9814, which is held to about 2.5 V), and a keypad, which has no supply at all.
+#: degree; the MAX9814, which is held to about 2.5 V; the serial modules, which are 3.3 V inside),
+#: and a keypad, which has no supply at all.
 SAFE: frozenset[str] = frozenset({
     "servo-header", "relay-module-1ch", "hc-sr501", "lm35", "tmp36", "adafruit-max9814", "keypad-4x4",
+    "hc-05", "hc-06", "hc-12", "gy-neo6mv2", "uln2003-board", "l298n-board", "adafruit-drv8871",
 })
 
 #: What takes 5 V to two thirds of it. ECHO gives under 2 mA into the two of them.
