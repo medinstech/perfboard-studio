@@ -12552,7 +12552,7 @@ def test_the_part_list_counts_sizes_as_numbers() -> None:
 
     dialog = PackagePicker(_load_dense())
     dialog.filter.setText("LED")
-    assert dialog.chosen_footprint_id() == "led-3mm"
+    assert dialog.chosen_footprint_id() == "led-5mm"
     dialog.filter.setText("header, 1x")
     # The pin headers among them: a female header's catalog row says "header, 1x" too.
     ids = [

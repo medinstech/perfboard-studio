@@ -138,7 +138,7 @@ def test_a_name_is_not_a_value(typed: str) -> None:
         ("500k pot", "pot-panel", "500k"),
         ("10k pot", "pot-panel", "B10K"),
         ("trimpot 100k", "bourns-3296w", "100k"),
-        ("white led", "led-3mm", "White LED"),
+        ("white led", "led-5mm", "White LED"),
         ("5mm red led", "led-5mm", "Red LED"),
         ("9v battery", "battery-9v-clip", "9V"),
         ("4.5v battery", "battery-aa-holder", "4.5V"),
@@ -205,3 +205,11 @@ def test_a_quarter_watt_is_what_every_resistor_is() -> None:
     assert "Resistor (axial, 3-hole span)" in _best_packages("1/4W resistor")
     assert all("Resistor" in name for name in _best_packages("10k 0.25 W resistor"))
     assert all("DIP" in name for name in _best_packages("ic socket"))
+
+
+def test_an_led_is_the_five_millimetre_one_and_a_red_one_is_not_infrared() -> None:
+    assert [part.id for part in search_catalog("led")[:2]] == ["led-5mm", "led-3mm"]
+    assert search_catalog("3 mm led")[0].id == "led-3mm"
+    assert search_catalog("red led")[0].id == "led-5mm"
+    assert "ir-led-5mm" not in [part.id for part in search_catalog("red led")]
+    assert search_catalog("infrared led")[0].id == "ir-led-5mm"

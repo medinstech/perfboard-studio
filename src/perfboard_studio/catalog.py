@@ -686,19 +686,19 @@ CATALOG: tuple[CatalogPart, ...] = (
     # The plain ones first, smallest first as the library lists them, and on the library's
     # own footprints: "LED" and Enter in Add a Part takes the first row the word names,
     # and that has to be an LED everybody means rather than a four-legged one.
-    CatalogPart("led-3mm", "LED 3 mm", "led", "led-3mm",
-                "The small indicator LED, any colour; legs 2.54 mm apart",
-                _legs("A", "K"), "led", value="LED",
-                source=(
-                    "Kingbright WP710A10ID datasheet: the cathode is the shorter lead, on the "
-                    "flat of the rim; leads 2.54 mm apart"
-                ),
-                check=_LED_CHECK, aliases=("indicator", "light", "ışık")),
     CatalogPart("led-5mm", "LED 5 mm", "led", "led-5mm",
                 "The standard indicator LED, any colour; legs 2.54 mm apart",
                 _legs("A", "K"), "led", value="LED",
                 source=(
                     "Kingbright WP7113ID datasheet: the cathode is the shorter lead, on the "
+                    "flat of the rim; leads 2.54 mm apart"
+                ),
+                check=_LED_CHECK, aliases=("indicator", "light", "ışık")),
+    CatalogPart("led-3mm", "LED 3 mm", "led", "led-3mm",
+                "The small indicator LED, any colour; legs 2.54 mm apart",
+                _legs("A", "K"), "led", value="LED",
+                source=(
+                    "Kingbright WP710A10ID datasheet: the cathode is the shorter lead, on the "
                     "flat of the rim; leads 2.54 mm apart"
                 ),
                 check=_LED_CHECK, aliases=("indicator", "light", "ışık")),
@@ -5044,6 +5044,11 @@ def part_rank(
             left = part_rank(part, asked, names=names, said=said, fold=fold)
             return None if left is None else RANK_SAID
     wanted = searched_value(text)
+    if wanted is not None and wanted.kind == "colour":
+        own = led_colour(part.placed_value)
+        if own is not None and own != led_colour(wanted.value):
+            # "red led" is written in "infrared LED", which gives no light anybody sees.
+            return None
     if wanted is not None and wanted.rest and _sold_in(part, wanted.kind) and (
         rank is None or wanted.kind == "colour"
     ) and not (wanted.kind == "volts" and _VOLTS.search(part.placed_value)):

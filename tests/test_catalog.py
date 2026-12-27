@@ -394,7 +394,7 @@ def test_a_name_is_named_from_the_start_of_a_word() -> None:
     chip, whose alias it is, and the OLEDs only after them. And "voltage regulator" names
     the regulators by their kind, which no 7805's own words say."""
     led = [part.id for part in search_catalog("led")]
-    assert led[0] == "led-3mm"
+    assert led[0] == "led-5mm"
     leds = [part.id for part in CATALOG if part.category == "led"]
     assert led[: len(leds)] == leds
     assert led[len(leds) : len(leds) + 2] == ["max7219-matrix", "max7219"]
