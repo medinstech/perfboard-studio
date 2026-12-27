@@ -2830,6 +2830,7 @@ def _erc_title(rule: str) -> str:
         "led-no-resistor": t("LED with no resistor"),
         "no-pull-up": t("Data wire with no pull-up"),
         "i2c-pins": t("I2C on the wrong pins"),
+        "i2c-same-address": t("Same I2C address"),
         "pin-roles-incomplete": t("Pin roles don't fit the package"),
     }
     return titles.get(rule, rule)

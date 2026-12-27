@@ -69,6 +69,8 @@ and the warnings:
 - ``i2c-pins`` -- a part whose SDA or SCL is on a pin of an AVR that is not its SDA or SCL.
   Its I2C is on two pins inside the chip, so ``Wire`` finds nothing there. A controller whose
   program chooses the pins, an ESP32 or a Pico, is not reported.
+- ``i2c-same-address`` -- two parts on one pair of I2C wires that answer at one address
+  (``i2caddress``). One whose address pin a program drives is not judged.
 - ``pin-roles-incomplete`` -- a part whose pin roles (``model.PinRole``) do not cover its
   package's pins exactly: a pin with none, or a role on a pin the package lacks. The
   functional symbol needs every pin, so the part is drawn as a numbered box. Reported, not
@@ -90,6 +92,7 @@ from typing import Literal
 
 from .catalog import catalog_part_of
 from .connectivity import FootprintLookup
+from .i2caddress import Place, address_pins, i2c_address
 from .model import (
     BodyArchetype,
     ComponentInstance,
@@ -130,6 +133,7 @@ RULES: tuple[str, ...] = (
     "led-no-resistor",
     "no-pull-up",
     "i2c-pins",
+    "i2c-same-address",
     "pin-roles-incomplete",
 )
 
@@ -148,6 +152,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "led-no-resistor": "warning",
     "no-pull-up": "warning",
     "i2c-pins": "warning",
+    "i2c-same-address": "warning",
     "pin-roles-incomplete": "warning",
 }
 
@@ -349,6 +354,13 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
         _check_pull_up(circuit, net)
     _check_cables(circuit, doc)
     _check_i2c_pins(circuit)
+    for clash in same_addresses(doc, lookup):
+        circuit.report(
+            "i2c-same-address",
+            f"{', '.join(clash.refs[:-1])} and {clash.refs[-1]} answer at the same I2C address, 0x{clash.address:02X}, so a "
+            f"program cannot talk to one of them alone.",
+            refs=clash.refs,
+        )
 
     anything_joined = any(len(nodes) >= 2 for nodes in circuit.real_nodes.values())
     for ref, part in parts.items():
@@ -737,6 +749,45 @@ def _check_i2c_pins(circuit: _Circuit) -> None:
                 refs=(ref, chip),
                 pins=tuple(NetNode(ref, lines[line]) for line, _pin in wrong),
             )
+
+
+@dataclass(frozen=True, slots=True)
+class SameAddress:
+    """Parts that answer at one address on one pair of wires."""
+
+    address: int
+    refs: tuple[str, ...]
+    #: Every address in use on those wires.
+    taken: frozenset[int]
+
+
+def same_addresses(doc: PerfDocument, lookup: FootprintLookup) -> tuple[SameAddress, ...]:
+    """``i2c-same-address``, for every pair of wires in the system."""
+    nets = {node: net for net in doc.nets for node in net.nodes}
+    buses: dict[tuple[NetId, NetId], dict[int, list[str]]] = {}
+    for part in circuit_parts(doc):
+        known, footprint = catalog_part_of(part.footprint_id, part.value), lookup(part.footprint_id)
+        if known is None or footprint is None:
+            continue
+        on = {_upper(pin_name_of(part, pin)): nets.get(NetNode(part.ref, pin.number)) for pin in footprint.pins}
+        data, clock = on.get("SDA"), on.get("SCL")
+        if data is None or clock is None:
+            continue
+        places: dict[str, Place] = {}
+        for name in address_pins(known.id):
+            net = on.get(name)
+            if net is None or len(net.nodes) < 2 or net.net_class == "ground":
+                continue
+            if net.net_class != "power" and net.id not in (data.id, clock.id):
+                break  # a program's pin, or a resistor: there is no saying
+            places[name] = "up" if net.net_class == "power" else "SDA" if net.id == data.id else "SCL"
+        else:
+            address = i2c_address(known.id, part.value, places)
+            if address is not None:
+                buses.setdefault((data.id, clock.id), {}).setdefault(address, []).append(part.ref)
+    return tuple(
+        SameAddress(address, tuple(refs), frozenset(bus))
+        for bus in buses.values() for address, refs in bus.items() if len(refs) > 1)
 
 
 def _check_pull_up(circuit: _Circuit, net: Net) -> None:

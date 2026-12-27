@@ -911,6 +911,11 @@ def _circuits() -> list[object]:
             [cat("A1", "arduino-nano"), cat("U1", "gy-521"), cat("U2", "gy-521")],
             {"SDA": ("A1.14", "U1.4"), "SCL": ("A1.16", "U1.3"), "D": ("A1.9", "U2.4")},
         ),
+        # i2c-same-address, three of a kind
+        circuit(
+            [cat("U1", "gy-521"), cat("U2", "ds3231-rtc"), cat("U3", "gy-521")],
+            {"SDA": ("U1.4", "U2.3", "U3.4"), "SCL": ("U1.3", "U2.4", "U3.3")},
+        ),
         # no-pull-up
         circuit(
             [cat("A1", "arduino-nano"), cat("U1", "ds18b20")],

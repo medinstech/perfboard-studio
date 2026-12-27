@@ -12,6 +12,7 @@ from perfboard_studio import boardtester, data_board_tester, testcode
 from perfboard_studio.boardtester import board_test
 from perfboard_studio.command import CommandBus
 from perfboard_studio.commands import ConnectPinsPayload
+from perfboard_studio.i2caddress import i2c_address
 from perfboard_studio.model import NetNode
 from perfboard_studio.powerup import bus_choices
 from perfboard_studio.simulation import Simulation
@@ -78,7 +79,9 @@ def test_every_part_with_an_address_answers_once_the_menu_has_wired_it(id_: str)
     (joined,) = bus_choices(bus.document, LOOKUP, "U2")
     assert bus.dispatch("part.power", joined.payload).ok
     answers = [line for line in said(bus, 1.2) if line.startswith("U2 ")]
-    assert answers and "answers at 0x" in answers[0], answers
+    part = next(p for p in bus.document.parts if p.ref == "U2")
+    at = i2c_address(id_, part.value, {})
+    assert at is not None and answers and answers[0].endswith(f"answers at 0x{at:02X}"), answers
 
 
 def test_a_part_that_is_not_there_is_said_to_give_no_answer() -> None:

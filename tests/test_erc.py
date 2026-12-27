@@ -651,3 +651,20 @@ def test_i2c_is_not_judged_where_the_program_chooses_or_nobody_knows() -> None:
     assert _astray([cat("A1", "arduino-nano"), gyro, cat("U2", "gy-521")],
                    {"SDA": ("U2.4", "U1.4"), "SCL": ("U2.3", "U1.3")}) == []
     assert _astray([cat("A1", "arduino-nano"), cat("U3", "rc522-module")], {"SS": ("A1.25", "U3.8")}) == []
+
+
+def test_two_parts_at_one_i2c_address_are_told_until_one_is_moved() -> None:
+    def said(parts: list[SchematicPart], nets: dict[str, tuple[str, ...]]) -> list[tuple[str, tuple[str, ...]]]:
+        return [(f.message.split(", ")[-2], f.refs) for f in checked(circuit(parts, nets)) if f.rule == "i2c-same-address"]
+
+    gyro, clock = cat("U1", "gy-521"), cat("U2", "ds3231-rtc")
+    bus = {"SDA": ("U1.4", "U2.3"), "SCL": ("U1.3", "U2.4"), "GND": ("U1.2", "U2.1")}
+    supply = ("U1.1", "U2.2")
+    assert said([gyro, clock], {**bus, "+5V": supply}) == [("0x68", ("U1", "U2"))]
+    # AD0 on ground is where it was; on the supply the gyroscope is at 0x69.
+    assert said([gyro, clock], {**bus, "+5V": supply, "GND": (*bus["GND"], "U1.7")})
+    assert said([gyro, clock], {**bus, "+5V": (*supply, "U1.7")}) == []
+    # A program holds AD0, or the two are on wires of their own: nothing to say.
+    nano = cat("A1", "arduino-nano")
+    assert said([gyro, clock, nano], {**bus, "+5V": supply, "PICK": ("A1.9", "U1.7")}) == []
+    assert said([gyro, clock], {"SDA": ("U1.4", "U2.3"), "SCL": ("U1.3", "J1.1"), "CLOCK": ("U2.4", "J1.2")}) == []

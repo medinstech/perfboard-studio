@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from perfboard_studio.command import CommandBus, CommandContext
 from perfboard_studio.commands import (
     AddConductorPayload,
@@ -213,3 +215,36 @@ def test_two_crossed_i2c_wires_are_swapped_in_one_step() -> None:
     assert not [f for f in run_erc(bus.document, lookup) if f.rule == "i2c-pins"]
     # On other pins a swap mends nothing, and what is on A4 and A5 is not ours to move.
     assert fix(("A1.D2", "U1.SDA"), ("A1.D3", "U1.SCL"))[1] == ()
+
+
+@pytest.mark.parametrize(("other", "mends"), [("gy-521", True), ("ds3231-rtc", True), ("adafruit-ads1115", None)])
+def test_one_of_two_parts_at_one_address_is_moved(other: str, mends: bool | None) -> None:
+    """Powered and joined from the menu, told of, moved in one step, and both found by the test."""
+    from perfboard_studio.powerup import bus_choices
+
+    from .test_boardtester import said
+    from .test_powerup import LOOKUP as lookup
+    from .test_powerup import bench, power
+
+    bus = bench(("A1", "arduino-nano"), ("U1", "gy-521"), ("U2", other))
+    for ref in ("U1", "U2"):
+        power(bus, ref, "+5V")
+        assert bus.dispatch("part.power", bus_choices(bus.document, lookup, ref)[0].payload).ok
+    found = [f for f in run_erc(bus.document, lookup) if f.rule == "i2c-same-address"]
+    assert bool(found) is (mends is not None)
+    if not found:
+        return
+    (fix,) = suggest_quick_fixes(bus.document, lookup, group="erc", rule=found[0].rule, refs=found[0].refs)
+    assert bus.dispatch(fix.command_type, fix.payload).ok
+    assert not [f for f in run_erc(bus.document, lookup) if f.rule == "i2c-same-address"]
+    answers = [line for line in said(bus, 1.5) if line[:2] in ("U1", "U2")]
+    assert {line.split(":")[0].split()[0] for line in answers if "answers at 0x" in line} == {"U1", "U2"}
+
+
+def test_two_displays_with_no_address_pin_are_told_and_left_to_a_soldering_iron() -> None:
+    from .test_powerup import LOOKUP as lookup
+    from .test_testcode import wired
+
+    bus = wired({"U1": "ssd1306-i2c-gnd-vcc", "U2": "ssd1306-i2c-gnd-vcc"}, ("U1.SDA", "U2.SDA"), ("U1.SCL", "U2.SCL"))
+    (one,) = [f for f in run_erc(bus.document, lookup) if f.rule == "i2c-same-address"]
+    assert suggest_quick_fixes(bus.document, lookup, group="erc", rule=one.rule, refs=one.refs) == ()
