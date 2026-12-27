@@ -333,6 +333,8 @@ closed without a bump.
 
 ### Changed
 
+- **Searching the ready circuits goes word by word**, with or without Turkish letters, and finds a
+  softened Turkish ending: "kilit" finds "Kapı Kilidi".
 - **LEDs that belong together are placed in a row**, in order, each with its resistor behind it:
   three or more on a shared net, on pad-per-hole boards. Smaller boards take rows of four or five;
   where no row fits, they are placed as before.
