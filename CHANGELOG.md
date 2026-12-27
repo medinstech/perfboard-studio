@@ -127,7 +127,7 @@ closed without a bump.
 - **"Try Every Part" in the simulator** runs a ready program, with no compiler needed, on a board
   with an ATmega328P at 16 MHz: it lights LEDs, clicks relays, runs motors and servos, beeps,
   reads sensors and analogue parts, looks for parts on I2C, writes on displays (SPI ones get colour
-  stripes, a Nokia 5110 squares), reads a card held to an RC522, and says on the *Serial* tab what
+  stripes, a Nokia 5110 squares), reads a card held to an RC522, plays a DFPlayer's first track, and says on the *Serial* tab what
   each part answered. Other chips the simulator runs still get *Blink Test*.
 - **Level shifters, boost and buck modules, motor drivers and more sensors are simulated:** MT3608,
   XL6009 and LM2596 with a slider as the trimmer; A4988 and DRV8825, which count steps and show
@@ -203,9 +203,24 @@ closed without a bump.
   datasheets, not with a library or a real reader.
 - **The circuit check warns of a 5 V controller wired straight to inputs that take 3.3 V**, such
   as an HC-05's RXD, an RC522 or an ESP-01. A single wire gets *Add Two Resistors*.
+- **A DFPlayer Mini and a speaker are simulated:** a program can play, pause, skip, repeat, set
+  the volume and ask questions, and the buttons on IO1, IO2 and ADKEY work. There is no memory
+  card and no sound from the computer: folders 01 to 10 each hold ten 5 s tracks of one steady
+  tone, and resistor-ladder keys on ADKEY are not modelled. A two-pin connector with the value
+  "Speaker 8R" says whether it sounds. Neither DFRobot's library nor a real module was tried.
+- **One-step signal wiring covers more:** a DFPlayer Mini (its RX through a 1k / 2k divider on 5 V
+  boards), a MAX485 module, a MAX98357 amplifier (ESP32 and Pico only), and STEP and DIR of an
+  A4988 or DRV8825. None of it was tried on real hardware.
+- **Ready circuits join the controller already in the design**, its supply and ground in the same
+  step, on 3.3 V where the controller is 3.3 V; a controller added afterwards is offered *Power
+  +5V from It*.
+- **Two more ready circuits, a stepper motor driver (A4988) and an MP3 player (DFPlayer and
+  speaker)**, and a 40 mm loudspeaker in the parts catalog.
 
 ### Changed
 
+- **Programs that talk fast to a part without a model no longer make the simulation crawl.** In one
+  measured case 14 ms of such a program went from 3.9 s to under 0.1 s on one machine.
 - **Beside a 3.3 V controller, 3V3 is offered before 5V**, and a Pico's VBUS or the VIN of an
   ESP32 DevKit V1 or NodeMCU counts as the USB's 5 V while nothing else feeds the board.
 - **The board's own test says a relay "clicks"** instead of "on".
@@ -357,6 +372,8 @@ closed without a bump.
 - **A part that brings its own resistor no longer takes the reference of a deleted part** whose
   wires are still in the circuit.
 - **A display a sketch resets a second time is no longer said to stay off** while bytes arrive.
+- **A sensor or driver that only takes a supply no longer counts as what brings power onto the
+  board** in the circuit check.
 - **A program that reads a logic chip very fast no longer gets each bit one place late.**
 - **A program reads a pin tied to ground as low** in the simulator.
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or
