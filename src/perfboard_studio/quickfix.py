@@ -56,7 +56,7 @@ from .model import (
 )
 from .pinfunctions import I2C_PINS
 from .powerup import power_choices, power_entry
-from .siglevel import MOST_V, divided, too_high
+from .siglevel import MOST_V, divided, too_high, too_low_a_part
 from .signalpin import signal_choices
 from .system import circuit_parts
 from .wiregauge import HEAVIEST_AWG, STOCKED_AWG, fits_hole, minimum_awg_for_current
@@ -425,6 +425,27 @@ def _address_fix(doc: PerfDocument, lookup: FootprintLookup, refs: Sequence[str]
     return None
 
 
+def _lowered_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
+    """A 5 V controller's one wire to a part of 3.3 V, brought down by two resistors. A whole SPI
+    of them is a level shifter's work, and ten resistors are nobody's one click."""
+    low = next((one for one in too_low_a_part(doc, lookup) if one.ref == ref), None)
+    if low is None or len(low.pins) > 1:
+        return None
+    ((name, _own, its, net),) = low.pins
+    if len(net.nodes) > 2:
+        return None
+    names = {one.name.strip().upper() for one in doc.nets}
+    called = f"{ref}_{name}_5V"
+    halves = divided(
+        doc, lookup, its, called if called.upper() not in names else next_net_name(doc),
+        low.controller, SupplyWiring(net.name, net.net_class, (), net.id))
+    return None if halves is None else QuickFix(
+        id="divide-signal", label_key="Add Two Resistors", command_type="part.power",
+        payload=PowerPartPayload(ref=ref, wirings=halves[1], signals_of=low.controller,
+                                 parts=halves[0], leaving=(its,)),
+        scope="design")
+
+
 def _level_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
     """A part that gives more than a 3.3 V controller takes, on 3.3 V itself where it runs on that,
     and otherwise with that one signal brought down by two resistors."""
@@ -575,6 +596,10 @@ def suggest_quick_fixes(
                 fixes.append(fix)
         elif rule == "signal-too-high" and refs:
             fix = _level_fix(doc, lookup, refs[0])
+            if fix is not None:
+                fixes.append(fix)
+        elif rule == "signal-too-high-for-part" and refs:
+            fix = _lowered_fix(doc, lookup, refs[0])
             if fix is not None:
                 fixes.append(fix)
         elif rule == "i2c-pins" and len(refs) == 2:

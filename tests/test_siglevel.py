@@ -12,7 +12,7 @@ from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.leadwiring import GIVERS
 from perfboard_studio.model import NetNode
 from perfboard_studio.quickfix import QuickFix, suggest_quick_fixes
-from perfboard_studio.siglevel import RISES, SAFE, fits, too_high
+from perfboard_studio.siglevel import RISES, SAFE, TAKES_3V3, fits, too_high
 from perfboard_studio.signalpin import _SIGNALS, signal_choices
 from perfboard_studio.system import circuit_parts
 from perfboard_studio.ui.engine_text import say_finding
@@ -188,3 +188,60 @@ def test_a_pin_leaves_its_net_only_where_it_is_asked_to() -> None:
     echo = pin("J1", "hc-sr04", "ECHO")
     result = bus.dispatch("net.connect", ConnectPinsPayload(id=bus.document.nets[0].id, nodes=(echo,)))
     assert not result.ok
+
+
+def on_a_nano(part: str, *joined: str, chip: str = "arduino-nano") -> CommandBus:
+    """``part`` on 5 V or 3.3 V, and its inputs on a controller as a drawing without resistors has it."""
+    bus = bench(("U1", chip), ("J1", part))
+    power(bus, "J1", choices(bus, "J1")[0].name)
+    at = ("D6", "D7", "D8", "D9", "D10") if chip == "arduino-nano" else ("IO25", "IO26", "IO27", "IO32", "IO33")
+    for name, its in zip(joined, at, strict=False):
+        assert bus.dispatch("net.add", AddNetPayload(
+            name=f"N_{name}", net_class="signal", nodes=(pin("U1", chip, its), pin("J1", part, name)))).ok
+    return bus
+
+
+def low(bus: CommandBus) -> list[str]:
+    return [found.message for found in run_erc(bus.document, LOOKUP) if found.rule == "signal-too-high-for-part"]
+
+
+def test_every_input_of_3v3_is_a_pin_of_its_part() -> None:
+    known = {part.id: {name for _, name in part.pin_names} for part in CATALOG}
+    assert all(set(names) <= known[id_] for id_, names in TAKES_3V3.items())
+
+
+@pytest.mark.parametrize(("part", "ear"), [("hc-05", "RXD"), ("hc-06", "RXD"), ("hc-12", "RXD"), ("gy-neo6mv2", "RX")])
+def test_an_unos_tx_on_a_module_of_3v3_is_brought_down(part: str, ear: str) -> None:
+    bus = on_a_nano(part, ear)
+    assert low(bus) == [f"U1 works at 5 V, and these inputs of J1 take 3.3 V: {ear}. That can damage it."]
+    before = bus.document
+    (one,) = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="signal-too-high-for-part", refs=("J1", "U1"))
+    assert one.label_key == "Add Two Resistors"
+    assert bus.dispatch(one.command_type, one.payload).ok
+    assert low(bus) == told(bus) == []
+    ((chip_side, module_side),) = [(nets(bus)[f"J1_{ear}_5V"], nets(bus)[f"N_{ear}"])]
+    assert {node.split(".")[0] for node in chip_side} == {"U1", "R1"}
+    assert {node.split(".")[0] for node in module_side} == {"J1", "R1", "R2"}
+    assert "R2.2" in nets(bus)["GND"]
+    bus.undo()
+    assert bus.document == before
+
+
+def test_a_whole_spi_of_them_is_said_once_and_not_mended_with_ten_resistors() -> None:
+    bus = on_a_nano("rc522-module", "SCK", "MOSI", "SDA", "RST", "MISO")
+    (message,) = low(bus)
+    assert "MISO" not in message and " and " in message.split(": ")[1]
+    assert not suggest_quick_fixes(
+        bus.document, LOOKUP, group="erc", rule="signal-too-high-for-part", refs=("J1", "U1"))
+
+
+def test_nothing_is_said_of_a_part_of_3v3_on_a_controller_of_3v3() -> None:
+    assert low(on_a_nano("hc-05", "RXD", chip="esp32-devkitc")) == []
+    assert low(on_a_nano("rc522-module", "SCK", "MOSI", "SDA", "RST", chip="esp32-devkitc")) == []
+    # What it says goes up to 3.3 V, which a Nano hears.
+    assert low(on_a_nano("hc-05", "TXD")) == []
+    # A pin held high by the supply is not a signal.
+    bus = bench(("U1", "arduino-nano"), ("J1", "esp-01"))
+    assert bus.dispatch("net.add", AddNetPayload(
+        name="+3V3", net_class="power", nodes=(pin("U1", "arduino-nano", "3V3"), pin("J1", "esp-01", "EN")))).ok
+    assert low(bus) == []

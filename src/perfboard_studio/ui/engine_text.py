@@ -599,6 +599,7 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     "{netlist} answer at the same I2C address, {address}, so a program cannot talk to one of them alone.",
     "{ref} has its supply, but {chip} cannot use it yet: {netlist} still to be joined.",
     "{ref} pin {pin_no} ({name}) goes up to the {volts} V it runs on, and {first} of {chip} takes 3.3 V. That can damage the controller.",
+    "{chip} works at {volts} V, and these inputs of {ref} take 3.3 V: {netlist}. That can damage it.",
     "{ref}'s SDA and SCL go to {first} and {second} of {chip}. The I2C that Wire uses is on its {sda} (SDA) and {scl} (SCL), so Wire does not find it.",
     "{ref}'s {line} goes to {first} of {chip}. The I2C that Wire uses is on its {sda} (SDA) and {scl} (SCL), so Wire does not find it.",
     "{ref} pin {pin_no} (DQ) has no resistor up to its supply, so nothing on {net} is heard. It takes one of about 4.7k, whatever the number of sensors on it.",

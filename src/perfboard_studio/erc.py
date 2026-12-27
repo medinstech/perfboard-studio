@@ -74,6 +74,8 @@ and the warnings:
 - ``signal-too-high`` -- a 5 V part's output straight on a pin of a 3.3 V controller, which takes
   0.3 V more than its own supply (``siglevel``): an HC-SR04's ECHO on an ESP32. Only an output that
   drives its wire is reported, never one a few kilohms pull up.
+- ``signal-too-high-for-part`` -- the other way round: a 5 V controller's pins straight on a part
+  whose inputs take 3.3 V, an Uno's TX on an HC-05's RXD or its SPI on an RC522.
 - ``part-not-joined`` -- a part a controller reads or drives that has its supply and no other wire
   (``signalpin.unjoined``): a display with its SDA and SCL going nowhere. The board is right, and
   shows nothing.
@@ -118,7 +120,7 @@ from .model import (
     supply_kind,
 )
 from .pinfunctions import FIXED_I2C, I2C_PINS
-from .siglevel import too_high
+from .siglevel import too_high, too_low_a_part
 from .signalpin import unjoined
 from .system import circuit_parts, connector_of
 
@@ -143,6 +145,7 @@ RULES: tuple[str, ...] = (
     "i2c-pins",
     "i2c-same-address",
     "signal-too-high",
+    "signal-too-high-for-part",
     "part-not-joined",
     "pin-roles-incomplete",
 )
@@ -164,6 +167,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "i2c-pins": "warning",
     "i2c-same-address": "warning",
     "signal-too-high": "warning",
+    "signal-too-high-for-part": "warning",
     "part-not-joined": "warning",
     "pin-roles-incomplete": "warning",
 }
@@ -382,6 +386,16 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
             refs=(pin.component_ref, chip),
             pins=(pin, high.chip),
             nets=(high.net,),
+        )
+    for low in too_low_a_part(doc, lookup):
+        *most, last = (name for name, _pin, _its, _net in low.pins)
+        circuit.report(
+            "signal-too-high-for-part",
+            f"{low.controller} works at {low.volts:g} V, and these inputs of {low.ref} take 3.3 V: "
+            f"{f'{", ".join(most)} and {last}' if most else last}. That can damage it.",
+            refs=(low.ref, low.controller),
+            pins=tuple(node for _name, pin, its, _net in low.pins for node in (pin, its)),
+            nets=tuple(net for _name, _pin, _its, net in low.pins),
         )
     for idle in unjoined(doc, lookup):
         *most, last = (name for name, _node in idle.pins)
