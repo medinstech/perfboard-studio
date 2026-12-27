@@ -198,6 +198,11 @@ def messages() -> dict[str, str]:
         "crystal": t("a crystal only matters to the chip it clocks"),
         "module": t("it runs a program or a protocol, so set its pins by hand"),
         "no-program": t("load the program it runs, or set its pins by hand"),
+        "fan-5v": t("taken as a 40 mm fan of 5 V: 0.10 A, and up to 0.30 A as it starts"),
+        "fan-12v": t("taken as a 40 mm fan of 12 V: 0.07 A, and up to 0.09 A as it starts"),
+        "vibration-motor": t("taken as a 10 mm coin motor: 60 mA at 3 V"),
+        "water-pump": t("taken as a small pump that lies in the water: 120 mA at 3 V, and made for 6 V at most"),
+        "fan-starved": t("{ref} gets {volts:.1f} V and stands still: it is made for {limit:.1f} V or more"),
         "motor": t("taken as a Mabuchi FA-130, a 3 V motor that takes 2.1 A held still"),
         "servo": t("taken as a small 9 g servo, 0 to 180 degrees for pulses of 0.54 to 2.4 ms"),
         "chip-own-clock": t("no crystal on its clock pins, so it runs on its own 8 MHz"),
@@ -713,7 +718,7 @@ def messages() -> dict[str, str]:
 #: lit LED is not one, for it glows, and neither is a transistor that conducts.
 DOES = frozenset({
     "energised", "sounding", "turning", "forwards", "backwards", "playing", "charging",
-    "unlocked", "valve-open",
+    "unlocked", "valve-open", "shaking", "pumping",
 })
 
 
@@ -752,6 +757,8 @@ def states() -> dict[str, str]:
         "in-reset": t("held in reset"),
         "stopped": t("program stopped"),
         "turning": t("turning"),
+        "shaking": t("shaking"),
+        "pumping": t("pumping"),
         "forwards": t("forwards"),
         "backwards": t("backwards"),
         "braking": t("braking"),

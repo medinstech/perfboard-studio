@@ -144,6 +144,7 @@ STATES: tuple[str, ...] = (
     "high", "low", "sounding", "silent", "unpowered", "regulating", "dropping-out", "breakdown",
     "running", "in-reset", "stopped", "turning", "still", "forwards", "backwards", "braking",
     "charging", "playing", "paused", "listening", "unlocked", "locked", "valve-open", "valve-shut",
+    "shaking", "pumping",
 )
 
 #: One limit passed: which message, and its numbers. See ``simulation.MESSAGES``. A "peak" among
@@ -2704,40 +2705,128 @@ def step(x: float, width: float) -> float:
     return 0.5 + 0.5 * math.tanh(x / width)
 
 
+@dataclass(frozen=True, slots=True)
+class _Brushed:
+    """A brushed motor by its sheet: what it takes at 3 V running, and its winding."""
+
+    note: str
+    amps: float
+    ohms: float
+    #: The rotor's weight seen from the wires, as a capacitor.
+    farads: float
+    #: Turns a minute at 3 V, where they are worth saying.
+    rpm: float | None = None
+    does: str = "turning"
+    #: The fewest volts it moves at, and the most it is made for.
+    least: float = 0.16
+    most: float | None = None
+    #: It can be held still by hand.
+    held: bool = False
+
+
 #: A Mabuchi FA-130 at 3 V, from Pololu's page for it (pololu.com/product/77/specs): 2.1 A
 #: held still and 150 mA running free. Its winding is 3 V / 2.1 A, and what it turns against
-#: by itself is what takes 150 mA of the voltage it makes.
-_MOTOR_OHMS = 3.0 / 2.1
-_MOTOR_DRAG = (3.0 - 0.15 * _MOTOR_OHMS) / 0.15
-#: Turns a minute to each volt it makes as it turns: 12300 running free (Mabuchi's sheet for the
-#: FA-130RA-18100), which also gives the sheet's 9710 at 0.56 A.
-_MOTOR_RPM = 12300 / (3.0 - 0.15 * _MOTOR_OHMS)
-#: The rotor's weight seen from the wires, as a capacitor: up to speed in a tenth of a second.
-_MOTOR_FARADS = 0.05
+#: by itself is what takes 150 mA of the voltage it makes. 12300 turns running free are Mabuchi's
+#: for the FA-130RA-18100, which also gives the sheet's 9710 at 0.56 A. Up to speed in a tenth of
+#: a second.
+_FA130 = _Brushed("motor", 0.15, 3.0 / 2.1, 0.05, rpm=12300, held=True)
+#: The 10 mm coin motor: 28 ohm by its sheet (Adafruit 1201), and by Adafruit's own measurements
+#: 40, 60, 80 and 100 mA at 2, 3, 4 and 5 V, which is a straight line. Its weight is a guess that
+#: has it up to speed in some 60 ms.
+_COIN = _Brushed("vibration-motor", 0.06, 28.0, 5e-3, does="shaking", least=1.6, most=5.5)
+#: A small pump under water: 120 mA at 3 V and 180 at 4.5, and it starts at 1 V (the maker's sheet
+#: for Adafruit 4546); the ones like it are sold for 2.5 to 6 V. Nobody says what it takes held
+#: still, so its winding is a guess, and nothing here holds it.
+_PUMP = _Brushed("water-pump", 0.12, 8.0, 0.02, does="pumping", least=1.0, most=6.2)
 
 
-def _motor(part: PartView) -> PartModel | Unmodelled:
+def _motor(part: PartView, kind: _Brushed = _FA130) -> PartModel | Unmodelled:
     """A brushed motor. The voltage it makes as it turns is its speed, so the rotor is a
     capacitor the winding charges and what brakes it a resistor across that."""
     if len(part.pins) != 2:
         return Unmodelled("pins-unnamed")
     a, b = (part.nodes[p] for p in part.pins)
     speed = part.inner()
-    winding = Winding(a, b, speed, 3e-4, _MOTOR_OHMS)
-    drag = Resistor(speed, 0, _MOTOR_DRAG)
+    # What it makes at 3 V, and what takes its current of that.
+    made = 3.0 - kind.amps * kind.ohms
+    against = made / kind.amps
+    winding = Winding(a, b, speed, 3e-4, kind.ohms)
+    drag = Resistor(speed, 0, against)
 
     def brake(value: float) -> None:
-        drag.set_ohms(_MOTOR_DRAG * (1.0 - value) ** 2 + 0.05)
+        drag.set_ohms(against * (1.0 - value) ** 2 + 0.05)
 
     def read(v: Volts) -> Reading:
-        turning = abs(v[speed]) > 0.15
-        return Reading(v[a] - v[b], winding.currents(v)[0], "turning" if turning else "still",
-                       rpm=abs(v[speed]) * _MOTOR_RPM if turning else None)
+        moves = abs(v[speed]) > kind.least * made / 3.0
+        return Reading(v[a] - v[b], winding.currents(v)[0], kind.does if moves else "still",
+                       rpm=abs(v[speed]) / made * kind.rpm if moves and kind.rpm is not None else None)
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        if kind.most is not None and abs(v[a] - v[b]) > kind.most:
+            yield "over-voltage", {"volts": abs(v[a] - v[b]), "limit": kind.most}
 
     return PartModel(
-        "motor", [winding, Capacitor(speed, 0, _MOTOR_FARADS), drag], read, notes=["motor"],
-        controls=[Control(part.ref, "load", 0.0, brake)], wants_volts=3.0,
+        "motor", [winding, Capacitor(speed, 0, kind.farads), drag], read, notes=[kind.note], alarms=alarms,
+        controls=[Control(part.ref, "load", 0.0, brake)] if kind.held else [], wants_volts=3.0,
     )
+
+
+@dataclass(frozen=True, slots=True)
+class _FanSheet:
+    note: str
+    volts: float
+    amps: float
+    #: What it takes at most, which is as it starts.
+    starts: float
+    least: float
+    most: float
+
+
+#: Two 40 mm fans by Orion's sheet for them, the OD4010-05HB and the OD4010-12HB: 8000 turns each,
+#: and kept from harm the wrong way round.
+_FANS = {
+    "5": _FanSheet("fan-5v", 5.0, 0.10, 0.30, 4.5, 5.5),
+    "12": _FanSheet("fan-12v", 12.0, 0.07, 0.09, 10.8, 13.2),
+}
+_FAN_RPM = 8000
+
+
+def _fan(part: PartView, sheet: _FanSheet) -> PartModel | Unmodelled:
+    """A fan with its own electronics: it takes current one way round only, and next to none while
+    there is too little for it to run on. No sheet says where that begins; here it is at six tenths
+    of what the fan is made for."""
+    plus, minus = node_of(part, "+", "V+", "VCC", "RED"), node_of(part, "-", "GND", "BLACK")
+    if plus is None or minus is None:
+        plus, minus = (part.nodes[p] for p in part.pins)
+    speed = part.inner()
+    #: Of its full speed a second for each part of it that is missing: there in half a second or so.
+    hurry, farads = 5.0, 1e-3
+
+    def law(at: Volts) -> Sequence[float]:
+        share = (at[0] - at[1]) / sheet.volts
+        runs = step(share - 0.6, 0.02)
+        lacks = runs * share - at[2]
+        amps = runs * (0.98 * sheet.amps * share
+                       + (sheet.starts - sheet.amps) * 0.5 * (lacks + math.hypot(lacks, 0.02)))
+        # Its electronics, on too little to run: what leaks through a transistor that is off is less.
+        amps += 0.02 * sheet.amps * _ramp(share, 0.01)
+        return (amps, -amps, -lacks * hurry * farads)
+
+    rotor = Behaviour((plus, minus, speed), law)
+
+    def read(v: Volts) -> Reading:
+        turns = v[speed] > 0.1
+        return Reading(v[plus] - v[minus], rotor.currents(v)[0], "turning" if turns else "still",
+                       rpm=v[speed] * _FAN_RPM if turns else None)
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        across = v[plus] - v[minus]
+        yield from supply_alarms(across, True, sheet.most)
+        if 1.0 < across < 0.6 * sheet.volts and v[speed] < 0.1:
+            yield "fan-starved", {"volts": across, "limit": sheet.least}
+
+    return PartModel("motor", [rotor, Capacitor(speed, 0, farads)], read, notes=[sheet.note], alarms=alarms,
+                     wants_volts=sheet.volts)
 
 
 class _PulseWidth(Discrete):
@@ -2835,6 +2924,10 @@ _MOTOR_NAMES = re.compile(
     r"MOTOR(130)?\d?|(MABUCHI|TAMIYA)?FA130\w*"
     r"|((BRUSHED|DC|GEAR(ED)?|HOBBY|N20|TOY|TT)+MOTOR|MOTOR(DC|N20|TT))\d?(\d+(\.\d+)?V)?"
 )
+_COIN_NAMES = re.compile(r"(MINI|MICRO|COIN|PANCAKE)*(VIBRATI(ON|NG)|COIN|PANCAKE)MOTOR\d?(\d+(\.\d+)?V)?")
+_PUMP_NAMES = re.compile(r"(MINI|MICRO|DC|SUBMERSIBLE)*WATERPUMP([3-6](\.\d+)?V)?")
+#: Only where the part is drawn as a motor: "FAN 12V" on a terminal is as likely a fan's supply.
+_FAN_NAMES = re.compile(r"(COOLING|DC|MINI)*FAN(5|12)V(DC)?")
 _SERVO_NAMES = re.compile(r"((TOWERPRO|HOBBY|MICRO|MINI)?(SERVO|SG90|MG9\d{1,2}))+[RS]?\d?")
 
 
@@ -2939,6 +3032,16 @@ def plugged_in(part: PartView) -> PartModel | Unmodelled | None:
     """What is on the end of a plug or of loose wires, where the part's value names it and
     nothing else; None for any other. "MOTOR 12V" on a terminal is a motor's supply and stays
     a plug, and so does one that only mentions a motor: see ``names_a_load``."""
+    if len(part.pins) == 2 and part.symbol in (None, "motor"):
+        if _COIN_NAMES.fullmatch(part.text):
+            return _motor(part, _COIN)
+        if _PUMP_NAMES.fullmatch(part.text):
+            return _motor(part, _PUMP)
+    if len(part.pins) == 2 and part.symbol == "motor":
+        if (fan := _FAN_NAMES.fullmatch(part.text)) is not None:
+            return _fan(part, _FANS[fan[2]])
+        if re.search(r"FAN|PUMP|VIBRA", part.text):
+            return Unmodelled("plugged-in")  # Another one than these, and no FA-130 either.
     if len(part.pins) == 2 and (
         part.symbol == "motor"
         or (part.symbol is None and _MOTOR_NAMES.fullmatch(part.text))

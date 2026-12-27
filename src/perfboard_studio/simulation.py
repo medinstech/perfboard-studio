@@ -252,6 +252,11 @@ MESSAGES: dict[str, str] = {
     "relay-contacts": "its contact pins have no names, so only the coil is simulated",
     "buzzer": "taken as a plain resistance",
     "fuse": "never blows in the simulation",
+    "fan-5v": "taken as a 40 mm fan of 5 V: 0.10 A, and up to 0.30 A as it starts",
+    "fan-12v": "taken as a 40 mm fan of 12 V: 0.07 A, and up to 0.09 A as it starts",
+    "vibration-motor": "taken as a 10 mm coin motor: 60 mA at 3 V",
+    "water-pump": "taken as a small pump that lies in the water: 120 mA at 3 V, and made for 6 V at most",
+    "fan-starved": "{ref} gets {volts:.1f} V and stands still: it is made for {limit:.1f} V or more",
     "motor": "taken as a Mabuchi FA-130, a 3 V motor that takes 2.1 A held still",
     "servo": "taken as a small 9 g servo, 0 to 180 degrees for pulses of 0.54 to 2.4 ms",
     "tiny-own-clock": "it runs on its own 8 MHz, as Tools > Burn Bootloader sets it. A new ATtiny85 is set to 1 MHz until that is done",
@@ -609,6 +614,7 @@ _TURNED_ON = frozenset({
 #: What may only be waiting: a program to start, or a voltage to come up.
 _SLOW_TO_TELL = frozenset({
     "led-backwards", "led-starved", "led-too-little", "led-row-starved", "led-outshone", "coil-undervoltage",
+    "fan-starved",
 })
 
 #: How long a door lock's coil may be held, in seconds: its maker says 1 to 10 at a time.
