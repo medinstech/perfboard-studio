@@ -79,6 +79,7 @@ _UNASKED: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "hc-06": (("TXD", "RXD"), ()),
     "hc-12": (("TXD", "RXD"), ()),
     "gy-neo6mv2": (("TX",), ()),
+    "dfplayer-mini": (("TX", "RX"), ()),
     "uln2003-board": (("IN1", "IN2", "IN3", "IN4"), ()),
     "l298n-board": (("IN1", "IN2", "IN3", "IN4"), ()),
     "adafruit-drv8871": (("IN1", "IN2"), ()),

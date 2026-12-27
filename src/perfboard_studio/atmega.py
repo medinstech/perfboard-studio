@@ -453,6 +453,14 @@ class ATmega328P:
         self.on_pulse: dict[int, Callable[[float, bool], None]] = {}
         #: Those of them that something else in the circuit is on too: they are moves as well.
         self.shared: frozenset[int] = frozenset()
+        #: The pins that lead nowhere. Only a picture is made of them, so one that moves again
+        #: within ``lonely_gap`` cycles does not have the circuit solved for it: it is ``late``.
+        self.lonely: frozenset[int] = frozenset()
+        self.lonely_gap = 0
+        #: Nobody hears the SPI port, so its bits are not made one by one.
+        self.unheard = False
+        self.late: set[int] = set()
+        self._shown_until = [0] * 24
         #: Who hears the bytes of the SPI port whole, where only such parts are on its wires.
         self.on_byte: Callable[[int], None] | None = None
         #: Asked first with a byte of the SPI port: whoever is selected and speaks itself answers
@@ -743,6 +751,11 @@ class ATmega328P:
                 self.on_pulse[pin](self.seconds(cycle), now == "high")
                 if pin not in self.shared:
                     return
+            if pin in self.lonely and not self.listens:
+                if cycle < self._shown_until[pin]:
+                    self.late.add(pin)
+                    return
+                self._shown_until[pin] = cycle + self.lonely_gap
             if pin in self._watched:
                 self.moves.append((cycle, pin, now))
                 self.soon()
@@ -776,7 +789,7 @@ class ATmega328P:
             for bit in range(8):
                 pin = port * 8 + bit
                 was = self._high[pin]
-                if pin in self._watched:
+                if pin in self._watched and pin not in self.lonely:
                     now = volts[pin] > (low if was else high)
                 else:
                     # Nothing is on it, so it is where the chip itself puts it.
@@ -874,7 +887,7 @@ class ATmega328P:
         if pin in self.ears:
             ear, (data, _) = self.ears[pin]
             return self._let_go(pin) and not (pin == data and ear.pulls)
-        if pin in self._watched:
+        if pin in self._watched and pin not in self.lonely:
             return self._high[pin]
         return self._state[pin] in ("high", "pullup")
 
@@ -1215,6 +1228,17 @@ class ATmega328P:
             self._spi_in = 255 if self._high[4] else 0
             self.at(cycle + 8 * bit + 1, lambda c: self.raise_flag(_SPSR, 7))
             return
+        if self.unheard:
+            self._spi_in = 255 if self._level(4) else 0
+            self._put(3, bool(value >> order[0] & 1), cycle)
+            self._put(5, not rest, cycle)
+
+            def over(c: int) -> None:
+                self._put(5, rest, c)
+                self.raise_flag(_SPSR, 7)
+
+            self.at(cycle + 8 * bit + 1, over)
+            return
         self._spi_in = 0
         for k, which in enumerate(order):
             start = cycle + k * bit
@@ -1226,7 +1250,7 @@ class ATmega328P:
             self.at(out, lambda c, high=high: self._put(3, high, c))  # type: ignore[misc]
             self.at(first, lambda c: self._put(5, not rest, c))
             self.at(second, lambda c: self._put(5, rest, c))
-            if 4 in self._watched:
+            if 4 in self._watched and 4 not in self.lonely:
                 self.at(second if late else first, lambda c, which=which: self._spi_bit(which),  # type: ignore[misc]
                         present=True)
         self.at(cycle + 8 * bit + 1, lambda c: self.raise_flag(_SPSR, 7))

@@ -296,6 +296,21 @@ def messages() -> dict[str, str]:
         "card-reader": t(
             "the two cards are new MIFARE Classic 1K ones: every key is FF FF FF FF FF FF"
         ),
+        "speaker-grounded": t(
+            "SPK1 and SPK2 of {ref} both drive the speaker: neither may go to ground"
+        ),
+        "serial-not-crossed": t(
+            "the TX of {ref} is on another TX: cross the two wires, TX to RX and RX to TX"
+        ),
+        "speaker-steady": t(
+            "{ref} is silent: a speaker needs a sound, and it has a steady {volts:.1f} V on it, which only warms it"
+        ),
+        "speaker": t(
+            "taken as 8 ohms: write another in its value, such as Speaker 4R"
+        ),
+        "music-player": t(
+            "in place of a memory card: ten tracks of five seconds in every folder from 01 to 10, each one steady tone"
+        ),
         "motor-asleep": t(
             "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high"
         ),
@@ -569,6 +584,8 @@ def states() -> dict[str, str]:
         "braking": t("braking"),
         "still": t("standing still"),
         "charging": t("charging the cell"),
+        "playing": t("playing"),
+        "paused": t("paused"),
     }
 
 
@@ -2096,6 +2113,8 @@ class SimulationWindow(QDialog):
             state = self._states.get(reading.state, "")
             if reading.turned is not None:
                 state += f" · {reading.turned:.0f}°"
+            if reading.track is not None:
+                state += " · " + t("track {number}").format(number=reading.track)
             if (display := self._displays.get(ref)) is not None and display.text.strip():
                 state = " · ".join(filter(None, (state, display.text)))
             _put(self.part_table, row, 2, state)

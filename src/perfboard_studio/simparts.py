@@ -117,6 +117,8 @@ class Reading:
     state: str = ""
     #: How far a servo has turned, or a stepper been stepped, in degrees.
     turned: float | None = None
+    #: Which track a music player is at.
+    track: int | None = None
 
 
 #: Every word ``Reading.state`` can hold: the window says each in its own language.
@@ -124,7 +126,7 @@ STATES: tuple[str, ...] = (
     "lit", "dark", "conducting", "off", "saturated", "closed", "open", "energised", "released",
     "high", "low", "sounding", "silent", "unpowered", "regulating", "dropping-out", "breakdown",
     "running", "in-reset", "stopped", "turning", "still", "forwards", "backwards", "braking",
-    "charging",
+    "charging", "playing", "paused",
 )
 
 #: One limit passed: which message, and its numbers. See ``simulation.MESSAGES``.
@@ -2647,6 +2649,49 @@ _SERVO_NAMES = re.compile(r"((TOWERPRO|HOBBY|MICRO|MINI)?(SERVO|SG90|MG9\d{1,2})
 _BUZZER_NAMES = re.compile(r"((ACTIVE|PASSIVE|PIEZO)?BUZZER|PIEZO(DISC)?|CEM1203(\(42\))?)(\d+V)?")
 
 
+_SPEAKER_OHMS = r"(\d+(?:\.\d+)?)(?:R|OHMS?|[ΩΩ])"
+_SPEAKER_NAMES = re.compile(
+    rf"(?:{_SPEAKER_OHMS})?(?:\d+(?:\.\d+)?W)?(?:LOUD)?(?:SPEAKER|HOPARL[OÖ]R)"
+    rf"(?:{_SPEAKER_OHMS})?(?:\d+(?:\.\d+)?W)?"
+)
+
+
+class _Swing:
+    """How far a voltage moves about its own middle, over the last fifty steps or so: a tone has
+    several to each half of it, so no part of the circuit has to be worked out for this."""
+
+    def __init__(self) -> None:
+        self._mean = self._square = 0.0
+        self._begun = False
+
+    def follow(self, volts: float) -> None:
+        if not self._begun:
+            self._begun, self._mean, self._square = True, volts, volts * volts
+        self._mean += (volts - self._mean) / 50
+        self._square += (volts * volts - self._square) / 50
+
+    @property
+    def heard(self) -> bool:
+        return self._square - self._mean**2 > 0.02**2
+
+
+def _speaker(part: PartView, ohms: str | None) -> PartModel:
+    """A loudspeaker as the resistance its value gives, or 8 ohms."""
+    a, b = (part.nodes[p] for p in part.pins)
+    coil, swing = Resistor(a, b, max(float(ohms or 8), 1.0)), _Swing()
+
+    def read(v: Volts) -> Reading:
+        return Reading(v[a] - v[b], coil.currents(v)[0], "sounding" if swing.heard else "silent")
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        across = v[a] - v[b]
+        swing.follow(across)
+        if abs(across) > 0.3 and not swing.heard:
+            yield "speaker-steady", {"volts": abs(across)}
+
+    return PartModel("buzzer", [coil], read, notes=[] if ohms else ["speaker"], alarms=alarms)
+
+
 def plugged_in(part: PartView) -> PartModel | Unmodelled | None:
     """What is on the end of a plug or of loose wires, where the part's value names it and
     nothing else; None for any other. "MOTOR 12V" on a terminal is a motor's supply and stays
@@ -2660,13 +2705,17 @@ def plugged_in(part: PartView) -> PartModel | Unmodelled | None:
         return _servo(part)
     if part.symbol is None and len(part.pins) == 2 and _BUZZER_NAMES.fullmatch(part.text):
         return _buzzer(part)
+    if part.symbol is None and len(part.pins) == 2 and (
+        named := _SPEAKER_NAMES.fullmatch(part.text)
+    ):
+        return _speaker(part, named[1] or named[2])
     return None
 
 
 def names_a_load(value: str) -> bool:
-    """Whether a plug's value speaks of something that turns. "Motor board" may be what feeds
+    """Whether a plug's value speaks of something that turns or sounds. "Motor board" may be what feeds
     the board or what the board drives; it is the wiring that says which."""
-    return re.search(r"MOTOR|SERVO|PUMP", value.upper()) is not None
+    return re.search(r"MOTOR|SERVO|PUMP|SPEAKER|HOPARL", value.upper()) is not None
 
 
 def _half_bridges(part: PartView) -> PartModel | Unmodelled:

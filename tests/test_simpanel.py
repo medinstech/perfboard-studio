@@ -508,6 +508,19 @@ def test_with_no_arduino_ide_the_way_round_is_said(opened, monkeypatch, tmp_path
     assert any("Export Compiled Binary" in shown for shown in knob_texts(window))
 
 
+def test_the_track_a_player_is_at_is_said_beside_its_state(opened) -> None:
+    from tests.test_simplayer import playing
+
+    run = playing()
+    window = opened(run._doc)
+    run.advance(0.8)
+    window.simulation = run
+    window._show_tables()
+    row = list(run.models).index("U1")
+    assert window.part_table.item(row, 2).text() == (
+        f"{i18n.t('playing')} · {i18n.t('track {number}').format(number=3)}")
+
+
 def test_a_card_is_picked_by_its_number_and_held_to_the_reader(opened) -> None:
     from tests.test_simcards import reading
 

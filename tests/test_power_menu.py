@@ -9,9 +9,11 @@ from perfboard_studio.catalog import catalog_part
 from perfboard_studio.commands import AddPartPayload, PlaceComponentPayload
 from perfboard_studio.model import HoleCoord
 from perfboard_studio.powerup import power_choices
+from perfboard_studio.simulation import Simulation
 from perfboard_studio.ui.main import MainWindow, pins_in_short
 
 from .test_header_home import _qapp  # noqa: F401
+from .test_simchip import program
 from .test_ui import _blank_window, _close
 
 
@@ -145,6 +147,27 @@ def test_an_echo_of_5_v_brings_its_resistors_to_an_esp32_and_the_menu_says_so() 
         parts = len(window.bus.document.parts)
         action.trigger()
         assert len(window.bus.document.parts) == parts + 2
+    finally:
+        _close(window)
+
+
+def test_a_card_reader_of_3_3_v_brings_all_its_resistors_and_the_menu_says_how_many() -> None:
+    window = _blank_window()
+    try:
+        add(window, "U1", "arduino-nano")
+        add(window, "U2", "rc522-module")
+        window.power_part(power_choices(window.bus.document, window.lookup, "U2")[0])
+        [action] = [a for a in symbol_menu(window, "U2").actions() if "Signal Pins" in a.text()]
+        parts = len(window.bus.document.parts)
+        action.trigger()
+        assert (brought := len(window.bus.document.parts) - parts) == 8
+        assert f"{brought} resistors" in action.toolTip()
+        run = Simulation(window.bus.document, window.lookup, window=0.5,
+                         programs={"U1": program("cards")})
+        run.set_control("U2", 1.0)
+        run.advance(0.2)
+        said = bytes(run.chips["U1"].chip.sent).decode("latin-1").split()
+        assert not run.findings and said[0] == "v92" and "73A15C0E" in said
     finally:
         _close(window)
 

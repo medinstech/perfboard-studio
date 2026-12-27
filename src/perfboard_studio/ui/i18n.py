@@ -8212,6 +8212,24 @@ TURKISH: Mapping[str, str] = {
         "Kart {number}",
     "No card":
         "Kart yok",
+    "SPK1 and SPK2 of {ref} both drive the speaker: neither may go to ground":
+        "{ref} hoparlörü SPK1 ve SPK2 ile birlikte sürer: ikisi de toprağa bağlanmaz",
+    "the TX of {ref} is on another TX: cross the two wires, TX to RX and RX to TX":
+        "{ref} parçasının TX'i başka bir TX'e bağlı: iki teli çaprazlayın, TX RX'e, RX TX'e gitsin",
+    "{ref} is silent: a speaker needs a sound, and it has a steady {volts:.1f} V on it, which only warms it":
+        "{ref} ses vermiyor: hoparlöre ses sinyali gerekir, üzerinde ise yalnızca ısıtan sabit {volts:.1f} V var",
+    "taken as 8 ohms: write another in its value, such as Speaker 4R":
+        "8 ohm sayıldı: başkaysa değerine yazın, örneğin Speaker 4R",
+    "in place of a memory card: ten tracks of five seconds in every folder from 01 to 10, each one steady tone":
+        "hafıza kartı yerine: 01'den 10'a her klasörde beşer saniyelik on parça, her biri tek bir ton",
+    "playing":
+        "çalıyor",
+    "paused":
+        "duraklatıldı",
+    "track {number}":
+        "{number}. parça",
+    "Wires what the part says and hears to free pins of the controller in one step, with the {n} resistors that bring the controller's 5 V signals down to the 3.3 V the part takes. A program has to name the same pins.":
+        "Parçanın gönderdiği ve aldığı sinyalleri denetleyicinin boş pinlerine tek adımda bağlar; denetleyicinin 5 V'luk sinyallerini parçanın kaldırabileceği 3,3 V'a indiren {n} direnci de ekler. Programda da aynı pinler yazılmalıdır.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
