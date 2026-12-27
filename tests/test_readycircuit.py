@@ -276,3 +276,17 @@ def test_a_circuit_made_to_stand_between_two_others_is_not_told_of_a_wrong_label
     assert [one for one in said if "held up" in one] == [
         f"{line} is held up by {ref} and nothing else is on it yet." for line, ref in (("SDA", "R2"), ("SCL", "R3"))]
     assert not [one for one in said if "usual cause" in one]
+
+
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkit-v1", "raspberry-pi-pico"])
+@pytest.mark.parametrize("part", [
+    "sa56-11", "sc56-11", "tcrt5000", "ec11-encoder", "buzzer-passive-12mm", "ky-009-rgb-led", "ky-016-rgb-led",
+    "ky-011-two-colour-led"])
+def test_a_plain_part_that_shows_or_says_nothing_alone_is_joined_whole_to_any_controller(part: str, chip: str) -> None:
+    bus = bench(("X1", part))
+    assert waiting(bus.document, LOOKUP) == ("X1",)
+    made = with_controller(bus.document, LOOKUP, chip)
+    assert made is not None and bus.dispatch("snippet.insert", made).ok
+    assert [f.message for f in run_erc(bus.document, LOOKUP) if f.severity == "error"] == []
+    assert waiting(bus.document, LOOKUP) == ()
+    assert any(node.component_ref == "X1" for net in bus.document.nets for node in net.nodes)

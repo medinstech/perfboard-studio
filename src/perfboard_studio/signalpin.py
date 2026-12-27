@@ -102,7 +102,10 @@ _UNASKED: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 #: What goes in a line on the way to an input: Adafruit's 300 to 500 ohm before the first NeoPixel.
 _ON_THE_WAY: Mapping[str, tuple[str, str]] = {"ws2812b-strip": ("DIN", "330")}
 #: Plain by its wiring, every wire at once, and of no use with nothing to tell it what to show.
-_TOLD_WHOLE = frozenset({"lcd-1602"})
+_TOLD_WHOLE = frozenset({
+    "lcd-1602", "sa56-11", "sc56-11", "tcrt5000", "ec11-encoder", "buzzer-passive-12mm", "ky-009-rgb-led", "ky-016-rgb-led",
+    "ky-011-two-colour-led",
+})
 #: A pin that shares another's wire: a MAX485 listens with RE low and speaks with DE high, and its
 #: maker joins the two.
 _TOGETHER: Mapping[str, tuple[str, str]] = {"max485-module": ("DE", "RE")}
