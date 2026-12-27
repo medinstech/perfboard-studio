@@ -44,6 +44,8 @@ GMIN = 1e-10
 VT = 0.02585
 
 _MAX_NEWTON = 80
+#: How often a circuit that has thrown itself over is let go a little further.
+_MAX_LET_GO = 2000
 #: Newton has settled when no node moves further than this between passes.
 _V_REL = 1e-4
 _V_ABS = 1e-5
@@ -692,9 +694,12 @@ class Solver:
 
     # -- one solve ---------------------------------------------------------
 
-    def _newton(self, start: Sequence[float], extra: float = 0.0) -> list[float]:
+    def _newton(
+        self, start: Sequence[float], extra: float = 0.0, held: Sequence[float] | None = None
+    ) -> list[float]:
         """The voltages every element agrees on, from ``start``. ``extra`` is added to
-        every node's path to ground, which is how a hard DC solve is walked up to."""
+        every node's path to ground, or to the voltage it is ``held`` at, which is how a hard
+        solve is walked up to."""
         size = self._lu.size
         base_a = [0.0] * size
         base_b = [0.0] * self._count
@@ -703,6 +708,10 @@ class Solver:
             base_a[slot] = GMIN + extra
         for n, volts in self.alone.items():
             base_b[n] = (GMIN + extra) * volts
+        if held is not None:
+            for n in range(1, self._count):
+                if n not in self.alone:
+                    base_b[n] += extra * held[n]
         for element in self._linear:
             element.stamp(base_a, base_b, v)
         if not self._nonlinear:
@@ -802,6 +811,29 @@ class Solver:
             extra /= 10
         return self._newton(v)
 
+    def _let_go(self) -> list[float]:
+        """The solve for a circuit that has just thrown itself over -- two transistors, each
+        driving the other -- where the voltages it stood at are no answer any more and the next
+        ones are far off. Every node is held where it was, let go a little, held where it came
+        to, and so on: what the few picofarads in every real part make of it."""
+        for element in self._nonlinear:
+            element.forget()
+        v = list(self.v)
+        hold = 1.0
+        for _ in range(_MAX_LET_GO):
+            try:
+                if hold < GMIN:
+                    return self._newton(v)
+                v = self._newton(v, hold, v)
+                hold /= 2
+            except SolverError:
+                # On its way over. It has to be held hard enough to be followed there, and a
+                # hold too light to matter would leave it standing on the edge.
+                hold = max(hold * 4, 1e-4)
+                if hold > 1e4:
+                    raise
+        raise SolverError("no rest")
+
     # -- time --------------------------------------------------------------
 
     def kept(self) -> Callable[[], None]:
@@ -855,14 +887,18 @@ class Solver:
         landing = max(1e-9, self.max_step * 1e-5)
         cuts = 0
         failures = 0
+        thrown = False
         while True:
             try:
-                new = self._try(h)
+                new = self._try(h, thrown)
             except SolverError:
                 failures += 1
                 h /= 8
                 if h < _MIN_STEP or failures > 14:
                     raise SolverError(f"no solution past {self.t:g} s") from None
+                # Nothing on this side of a jump is an answer beyond it, and creeping up on
+                # one takes hundreds of ever shorter steps: near enough, it is made.
+                thrown = h < self._first_step()
                 self._steps = []
                 for element in self._nonlinear:
                     element.forget()
@@ -911,7 +947,7 @@ class Solver:
     def _long_enough(self) -> bool:
         return all(len(s.history) >= 2 for s in self._storage)
 
-    def _try(self, h: float) -> list[float]:
+    def _try(self, h: float, thrown: bool = False) -> list[float]:
         t = self.t + h
         for source in self._sources:
             source.at(t)
@@ -927,6 +963,8 @@ class Solver:
             for storage in self._storage:
                 storage.c0 = 1 / h
                 storage.past = -storage.history[0] / h
+        if thrown:
+            return self._let_go()
         try:
             return self._newton(self.v)
         except SolverError:

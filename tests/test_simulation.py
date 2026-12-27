@@ -1191,6 +1191,37 @@ def test_a_regulator_with_its_input_and_ground_swapped_is_supplied_backwards() -
     assert ("supply-reversed", "U1", "") in said(wrong)
 
 
+@pytest.mark.parametrize("which", [("Q1",), ("Q2",), ("Q1", "Q2")])
+def test_a_flasher_with_a_transistor_in_backwards_is_followed(which: tuple[str, ...]) -> None:
+    """Each transistor throws the other over at once, and the run stopped there and then. The
+    times are those of the same circuit with 10 pF across every junction."""
+    doc = parse_document_or_throw((EXAMPLES / "two-led-flasher.perf").read_text(encoding="utf-8"))
+    ends = {"1": "3", "3": "1"}
+    turned = replace(doc, nets=tuple(
+        replace(net, nodes=tuple(
+            replace(n, pin=ends.get(n.pin, n.pin)) if n.component_ref in which else n
+            for n in net.nodes
+        ))
+        for net in doc.nets
+    ))
+    simulation = Simulation(turned, LOOKUP, wiring="circuit", window=0.5)
+    left, right = (simulation.node_named(name) for name in ("Q1_C", "Q2_C"))
+    assert left is not None and right is not None
+    flips, was = [], None
+    for k in range(1, 501):
+        assert simulation.advance(k * 0.005)
+        now = simulation.volts[left.index] > simulation.volts[right.index]
+        if was is not None and now is not was:
+            flips.append(simulation.time)
+        was = now
+    round_trip = flips[-1] - flips[-3]
+    assert round_trip == pytest.approx({"Q1": 0.64, "Q2": 0.67}[which[0]] if len(which) == 1
+                                       else 0.12, abs=0.03)
+    assert {(f.code, f.ref) for f in simulation.findings} >= {
+        ("transistor-backwards", ref) for ref in which
+    }
+
+
 def test_an_led_with_both_legs_in_one_net_does_nothing_and_says_so() -> None:
     parts = [stock("BT1", "battery-9v-clip"), part("R1", "470", R), part("D1", "red", LED)]
     simulation = run(circuit(parts, V="BT1.1 R1.1", M="R1.2 D1.1 D1.2 BT1.2"))
