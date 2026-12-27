@@ -1,10 +1,11 @@
 /* Every part a board has, tried in turn: the smoke test with the board in a table instead of in
- * its code, so that it is built once. perfboard_studio.boardtester writes the table over this one. */
+ * its code, so that it is built once. perfboard_studio.boardtester writes the table over this one.
+ * A table that begins with a JOB does what its circuit is for instead (perfboard_studio.jobs). */
 
 const uint8_t TABLE[1024] PROGMEM = "PSTESTER";
 
 struct Entry {
-    byte kind, count, pins[8];
+    byte kind, count, pins[12];
     bool low;
     const __FlashStringHelper *name;
 };
@@ -105,6 +106,8 @@ void setup() {
             break;
         case I2C: case LCD: case OLED:
             wires = true;
+            break;
+        case JOB:;
         }
     }
     for (byte i = 0; i < 24; i++) was[i] = -1;
@@ -230,9 +233,31 @@ void watchPart(const Entry &one) {
     }
 }
 
+/* Which way of which job, and its pins and levels as its function takes them. */
+void doJob(const byte *with, byte count) {
+    const byte *a = with + 1;
+    switch (with[0]) {
+    case TRAFFIC_LIGHT: return trafficLight(a[0], a[1], a[2], count > 4 ? a[3] : -1);
+    case KEYPAD_LOCK: {
+        int rows[4], columns[4];
+        for (byte i = 0; i < 4; i++) rows[i] = a[i], columns[i] = a[i + 4];
+        return keypadLock(rows, columns, a[8], a[9]);
+    }
+    case CARD_GATE: return cardGate(a[0], a[1], a[2]);
+    case PLANT_WATERING: return waterPlant(a[0], a[1], a[2], 1023);
+    case MOTION_LAMP: return motionLamp(a[0], a[1], a[2]);
+    case DISTANCE_ALARM: return distanceAlarm(a[0], a[1], a[2], a[3]);
+    case THERMOMETER_OLED: return showAirOnOled(a[0], a[1]);
+    case THERMOMETER_LCD: return showAirOnLcd(a[0], a[1]);
+    case KNOB_SERVO: return knobServo(a[0], a[1], 1023);
+    }
+}
+
 void loop() {
     Entry one;
     bool watched = false;
+    readEntry(TABLE + 8, one);
+    if (one.kind == JOB) return doJob(one.pins, one.count);
     for (const uint8_t *at = TABLE + 8; at = readEntry(at, one), one.kind;) {
         tryPart(one);
         watched |= one.kind >= FIRST_WATCHED;
