@@ -249,7 +249,9 @@ class Dots:
 
     def paint(self, painter: QPainter, box: QRectF) -> None:
         if not self._image.isNull():
-            _lay(painter, self._image, box)
+            # The 5110's dots are taller than they are wide, and fill its glass.
+            glass = self.screen is not None and self.screen.glass is not None
+            _lay(painter, self._image, box, fill=glass)
 
 
 def _leds(screen: DotScreen) -> QImage:
@@ -420,10 +422,21 @@ def _seen(colour: tuple[int, int, int]) -> QColor:
                     for part in colour))
 
 
-def _lay(painter: QPainter, image: QImage, box: QRectF) -> None:
-    """Draw ``image`` as large as ``box`` holds, in its middle."""
-    scale = min(box.width() / image.width(), box.height() / image.height())
-    wide, tall = image.width() * scale, image.height() * scale
+def _lay(painter: QPainter, image: QImage, box: QRectF, *, fill: bool = False) -> None:
+    """Draw ``image`` as large as ``box`` holds, in its middle, or over all of it."""
+    across, down = box.width() / image.width(), box.height() / image.height()
+    if not fill:
+        across = down = min(across, down)
+    wide, tall = image.width() * across, image.height() * down
+    # Drawn at less than half its size a picture loses whole rows of dots: they are averaged
+    # first, to as many as there are pixels on the screen.
+    seen = painter.worldTransform()
+    zoom = math.hypot(seen.m11(), seen.m12()) * painter.device().devicePixelRatioF()
+    if zoom * min(across, down) < 0.5 and zoom > 0:
+        image = image.scaled(
+            max(1, round(wide * zoom)), max(1, round(tall * zoom)),
+            Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation,
+        )
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
     painter.drawImage(

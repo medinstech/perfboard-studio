@@ -869,24 +869,29 @@ def _tiny_rtc(p: QPainter) -> None:
     _metal(p, QRectF(8.8, -1.8, 2.4, 6.2))
 
 
+_TFT_GLASS = QRectF(-14.8, -22.6, 29.6, 36.8)
+_TFT_LARGE_GLASS = QRectF(-22.0, -34.0, 44.0, 58.5)
+_NOKIA_GLASS = QRectF(-18.0, -14.6, 36.0, 26.0)
+
+
 def _tft(p: QPainter) -> None:
     _corners(p, 34.0, 56.0, 2.4, 1.4)
     _box(p, QRectF(-16.6, -24.0, 33.2, 40.5), 0.4, QColor("#e9ebee"), QColor("#b8bcc4"), 0.2)
-    _box(p, QRectF(-14.8, -22.6, 29.6, 36.8), 0.2, QColor("#101216"))
+    _box(p, _TFT_GLASS, 0.2, QColor("#101216"))
     draw_text(p, QPointF(0.0, -5.5), "128 × 160", 2.6, QColor("#4b515b"), bold=True, centre=True)
 
 
 def _tft_large(p: QPainter) -> None:
     _corners(p, 52.0, 84.0, 2.6, 1.4, lower=False)
     _box(p, QRectF(-25.2, -36.8, 50.4, 69.0), 0.4, QColor("#e9ebee"), QColor("#b8bcc4"), 0.2)
-    _box(p, QRectF(-22.0, -34.0, 44.0, 58.5), 0.2, QColor("#101216"))
+    _box(p, _TFT_LARGE_GLASS, 0.2, QColor("#101216"))
     draw_text(p, QPointF(0.0, -5.0), "240 × 320", 3.6, QColor("#4b515b"), bold=True, centre=True)
 
 
 def _nokia(p: QPainter) -> None:
     _corners(p, 43.6, 45.0, 2.4, 1.3)
     _metal(p, QRectF(-20.0, -17.4, 40.0, 33.0))
-    _box(p, QRectF(-18.0, -14.6, 36.0, 26.0), 0.6, QColor("#8fa38a"), QColor("#56624f"), 0.3)
+    _box(p, _NOKIA_GLASS, 0.6, QColor("#8fa38a"), QColor("#56624f"), 0.3)
     draw_text(p, QPointF(0.0, -1.6), "84 × 48", 3.0, QColor("#5d6d59"), bold=True, centre=True)
 
 
@@ -956,6 +961,8 @@ class _Drawn:
     source: str
     #: The middle of its header, along its bottom edge.
     header: float = 0.0
+    #: A display's glass, which the simulation lights up.
+    window: QRectF | None = None
 
 
 _DRAWN: Mapping[str, _Drawn] = {
@@ -967,9 +974,12 @@ _DRAWN: Mapping[str, _Drawn] = {
     "hc-12": _Drawn((14.4, 27.8), "#1c3f8f", _hc12, "HC-12 manual: 27.8 x 14.4 mm"),
     "ds3231-rtc": _Drawn((22.0, 38.0), "#1c3f8f", _ds3231, "the ZS-042 board: 38 x 22 mm"),
     "ds1307-tiny-rtc": _Drawn((28.0, 27.0), "#1c3f8f", _tiny_rtc, "the common Tiny RTC board: 28 x 27 mm"),
-    "st7735-tft-18": _Drawn((34.0, 56.0), "#b3242a", _tft, "the common 1.8 inch module: 56 x 34 mm"),
-    "adafruit-ili9341-tft": _Drawn((52.0, 84.0), "#1c1d20", _tft_large, "Adafruit 1770: about 84 x 52 mm"),
-    "nokia-5110": _Drawn((43.6, 45.0), "#b3242a", _nokia, "the common 5110 module: 45 x 43 mm"),
+    "st7735-tft-18": _Drawn((34.0, 56.0), "#b3242a", _tft, "the common 1.8 inch module: 56 x 34 mm",
+                            window=_TFT_GLASS),
+    "adafruit-ili9341-tft": _Drawn((52.0, 84.0), "#1c1d20", _tft_large, "Adafruit 1770: about 84 x 52 mm",
+                                   window=_TFT_LARGE_GLASS),
+    "nokia-5110": _Drawn((43.6, 45.0), "#b3242a", _nokia, "the common 5110 module: 45 x 43 mm",
+                          window=_NOKIA_GLASS),
     "micro-sd-module": _Drawn((24.0, 42.0), "#1c3f8f", _micro_sd, "the common micro SD module: 42 x 24 mm"),
     "ftdi-basic": _Drawn((17.8, 37.0), "#b8262b", _ftdi, "an FT232RL board with its 6-pin header: about 37 x 18 mm"),
     "ttp223-touch": _Drawn((24.0, 24.0), "#1c3f8f", _touch, "the common TTP223B module: 24 x 24 mm"),
@@ -993,7 +1003,7 @@ def _drawn_module(drawn: _Drawn, pins: Sequence[str], catalog_id: str) -> Art:
 
     return Art(f"module:{catalog_id}", (w, h), draw,
                lambda n: _cycle([QPointF(first + i * 2.54, h / 2 - 1.6) for i in range(count)], n),
-               source=drawn.source)
+               source=drawn.source, window=drawn.window)
 
 
 def _pin_row(p: QPainter, pins: Sequence[str], first: float, h: float) -> None:
