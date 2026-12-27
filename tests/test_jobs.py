@@ -23,7 +23,7 @@ from perfboard_studio.firmware import McuReport, detect_mcus
 from perfboard_studio.jobs import FILL_S, JOB_HINTS, JOB_NAMES, WAYS, Job, find_job, job_sketch
 from perfboard_studio.model import NetNode
 from perfboard_studio.persist import parse_document_or_throw
-from perfboard_studio.powerup import power_entry
+from perfboard_studio.powerup import bus_choices, power_entry
 from perfboard_studio.readycircuit import with_controller
 from perfboard_studio.signalpin import signal_choices
 from perfboard_studio.simbus import DotScreen, Lights
@@ -376,7 +376,7 @@ def test_a_valve_waters_as_a_pump_does_and_a_lock_opens_for_a_code_with_no_relay
         for ref, _id in parts:
             for fed_from in choices(bus, ref)[:1]:
                 assert bus.dispatch("part.power", fed_from.payload).ok
-            for joined in signal_choices(bus.document, LOOKUP, ref)[:1]:  # A display's come with its supply.
+            for joined in (*bus_choices(bus.document, LOOKUP, ref), *signal_choices(bus.document, LOOKUP, ref))[:1]:
                 assert bus.dispatch("part.power", joined.payload).ok
         return bus
 
