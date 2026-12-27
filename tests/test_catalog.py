@@ -1678,7 +1678,8 @@ def test_a_turkish_beginners_word_finds_the_catalog_part(typed, found) -> None:
 
 @pytest.mark.parametrize(
     ("typed", "first"),
-    [("op amp", "lm358"), ("opamp", "lm358"), ("pil yatağı", "battery-aa-holder")],
+    [("op amp", "lm358"), ("opamp", "lm358"), ("pil yatağı", "battery-aa-holder"),
+     ("akü", "power-terminal-2"), ("su sensörü", "sensor-board-3pin")],
 )
 def test_a_beginners_words_put_the_part_meant_first(typed, first) -> None:
     """"op amp" listed two microphone amplifiers before any op-amp: "amp" is in their name."""

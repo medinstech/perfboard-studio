@@ -699,7 +699,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "from; which way is + is the board's choice, not the terminal's"
                 ),
                 check="Print + and - beside it: the terminal itself does not say.",
-                aliases=(*_POWER_WORDS, "terminal block")),
+                aliases=(*_POWER_WORDS, "terminal block", "car battery", "lead acid battery", "akü", "蓄电池")),
     CatalogPart("power-header-2", "Power in, 2-pin header", "power", "hdr-1x2",
                 "A power lead. Its cable plugs into this 2-pin header: + - from pin 1",
                 _legs("+", "-"), value="DC IN",
@@ -2833,7 +2833,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                          "line tracking module", "light barrier module",
                          "vibration switch module", "sensör modülü", "vibration sensor",
                          "titreşim sensörü",
-                         "water level sensor", "water sensor module", "su seviye sensörü",)),
+                         "water level sensor", "water sensor module", "su seviye sensörü", "su sensörü")),
     CatalogPart("sensor-board-4pin", "4-pin sensor board (D0 + - A0), on a header", "sensor", "hdr-1x4",
                 "The four-pin KY boards with a comparator and a sensitivity trimmer: a "
                 "digital and an analog output. Its cable plugs into this 4-pin header: D0 "
