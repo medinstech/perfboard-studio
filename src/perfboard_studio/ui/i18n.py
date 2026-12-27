@@ -8235,6 +8235,41 @@ TURKISH: Mapping[str, str] = {
         "Tellerinin ucunun ne kadar sıcak olduğu.",
     "Cyan":
         "Camgöbeği",
+    # What a circuit is for (perfboard_studio.jobs).
+    "Run the traffic light":
+        "Trafik Işığını Çalıştır",
+    "Run the door lock":
+        "Kapı Kilidini Çalıştır",
+    "Run the gate":
+        "Geçiş Kapısını Çalıştır",
+    "Run the plant watering":
+        "Bitki Sulamayı Çalıştır",
+    "Run the motion lamp":
+        "Hareket Lambasını Çalıştır",
+    "Run the distance alarm":
+        "Mesafe Alarmını Çalıştır",
+    "Run the thermometer":
+        "Termometreyi Çalıştır",
+    "Turn the servo with the knob":
+        "Servoyu Düğmeyle Çevir",
+    "Red, then green, then yellow, over and over.":
+        "Kırmızı, yeşil, sarı; baştan sona tekrar eder.",
+    "Hold {button} while it is green: it turns red sooner.":
+        "Yeşil yanarken {button} düğmesini basılı tutun: daha çabuk kırmızıya döner.",
+    "Type {code} on {keypad}: {lock} opens for three seconds.":
+        "{keypad} üzerinde {code} yazın: {lock} üç saniye açılır.",
+    "Hold a card to {reader}: the first one it sees is the one that opens the gate.":
+        "{reader} okuyucusuna bir kart tutun: gördüğü ilk kart kapıyı açan kart olur.",
+    "The pump runs for two seconds at a time while {sensor} finds the soil dry. Make it wet, and it stops.":
+        "{sensor} toprağı kuru buldukça pompa ikişer saniye çalışır. Toprağı ıslatın, durur.",
+    "Let {sensor} see somebody: {lamp} is on for as long as it does.":
+        "{sensor} birini görsün: gördüğü sürece {lamp} açık kalır.",
+    "Bring something nearer than {near} cm to {sensor}: the nearer it is, the faster it beeps.":
+        "{sensor} sensörüne {near} cm'den yakın bir şey getirin: yaklaştıkça daha sık öter.",
+    "Change the temperature at {sensor}: {display} follows within two seconds.":
+        "{sensor} sıcaklığını değiştirin: {display} iki saniye içinde gösterir.",
+    "Turn {knob}: {servo} turns with it.":
+        "{knob} düğmesini çevirin: {servo} onunla birlikte döner.",
     "Try Every Part":
         "Tüm Parçaları Dene",
     "Trying every part":
