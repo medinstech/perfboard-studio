@@ -117,7 +117,6 @@ def test_a_sensor_that_only_pulls_its_wire_down_brings_the_resistor_that_holds_i
     chip: str, sensor: str, pin: str,
 ) -> None:
     bus = bench(("U1", chip), ("U2", sensor))
-    before = bus.document
     # Before it has a supply there is nothing to hold it up to, and no 3.3 V pin is offered it.
     assert [one.payload.parts for one in offered(bus, "U2")] == ([()] if chip == "arduino-nano" else [])
     supply = choices(bus, "U2")[0]
