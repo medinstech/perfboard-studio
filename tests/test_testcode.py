@@ -52,12 +52,12 @@ def sketch(bus: CommandBus) -> str:
 
 
 def test_every_part_it_knows_is_in_the_catalogue_with_those_pins() -> None:
-    for id_, (_kind, names) in testcode._KINDS.items():
+    for id_, (_kind, names) in testcode.DEVICE_PINS.items():
         part = catalog_part(id_)
         assert part is not None, id_
         if part.pin_names:
             assert set(names) <= {name for _number, name in part.pin_names}, id_
-    for id_, (_kind, name) in testcode._ALSO.items():
+    for id_, (_kind, name) in testcode.SECOND_DEVICE.items():
         part = catalog_part(id_)
         assert part is not None and name in {named for _number, named in part.pin_names}, id_
     assert all(catalog_part(id_) is not None for id_ in testcode._ADDRESSES)

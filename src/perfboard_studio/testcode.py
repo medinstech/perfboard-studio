@@ -59,7 +59,7 @@ class Device:
 
 
 #: The parts that are asked something, by catalogue id: how, and with which of their pins.
-_KINDS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
+DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "dht11": ("dht", ("DATA",)),
     "dht22": ("dht", ("DATA",)),
     "ds18b20": ("ds18b20", ("DQ",)),
@@ -106,7 +106,7 @@ _KINDS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "sensor-board-4pin": ("analog", ("A0",)),
 }
 #: The switch that a stick or a knob is pressed on, and a sensor board's yes-or-no pin.
-_ALSO: Mapping[str, tuple[DeviceKind, str]] = {
+SECOND_DEVICE: Mapping[str, tuple[DeviceKind, str]] = {
     "ky-023-joystick": ("contact", "SW"),
     "sparkfun-thumb-joystick": ("contact", "SEL"),
     "ky-040-encoder": ("contact", "SW"),
@@ -173,12 +173,12 @@ def devices(
         known = catalog_part_of(part.footprint_id, part.value)
         id_ = known.id if known is not None else ""
         name = part.value.strip() or (known.value if known is not None else "") or footprint.name
-        if id_ in _ALSO and _ALSO[id_][1] in pins:
-            also, pin = _ALSO[id_]
+        if id_ in SECOND_DEVICE and SECOND_DEVICE[id_][1] in pins:
+            also, pin = SECOND_DEVICE[id_]
             found.append(Device(also, ref, f"{name} {pin}", ((pin, pins[pin].constant),)))
         kind: DeviceKind
-        if id_ in _KINDS:
-            kind, wanted = _KINDS[id_]
+        if id_ in DEVICE_PINS:
+            kind, wanted = DEVICE_PINS[id_]
         elif {"SDA", "SCL"} <= pins.keys() and id_:
             kind, wanted = "i2c", ("SDA", "SCL")
         else:
