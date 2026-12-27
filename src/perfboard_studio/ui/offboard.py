@@ -232,7 +232,7 @@ _CELL_STEP = 14.8
 _HOLDER_RIM = 1.9
 
 
-def _draw_aa_holder(p: QPainter, cells: int = 2) -> None:
+def _draw_aa_holder(p: QPainter, cells: int) -> None:
     w, h = cells * _CELL_STEP + _HOLDER_RIM, 57.5
     _box(p, QRectF(-w / 2, -h / 2, w, h), 1.6, QColor("#18181a"), QColor("#2e2e32"))
     for x in _xs(cells, _CELL_STEP):
@@ -551,15 +551,26 @@ def _generic_thing(name: str) -> Art:
                source="no idea what it is: a box with its name")
 
 
+def _holder(cells: int) -> Art:
+    # Its two leads leave from the first cell and the last; those of one cell, from its two sides.
+    out = max(4.0, (cells - 1) * _CELL_STEP / 2)
+    return Art(f"battery-aa-{cells}", (cells * _CELL_STEP + _HOLDER_RIM, 57.5), lambda p: _draw_aa_holder(p, cells),
+               lambda n: _cycle([QPointF(-out, 28.0), QPointF(out, 28.0)], n),
+               source=f"{cells} AA cells side by side, 14.5 x 50.5 mm each")
+
+
+#: A battery of one to four round cells, which is most of them that are not a 9 V block.
+HOLDERS: Mapping[int, Art] = {cells: _holder(cells) for cells in range(1, 5)}
+
+
 #: The things the catalog sells, by catalog id. Sizes are the maker's where ``source`` names
 #: one and the common part's otherwise.
 BY_CATALOG_ID: Mapping[str, Art] = {
     "battery-9v-clip": Art("battery-9v", (26.5, 48.5), _draw_battery_9v,
                            lambda n: _cycle([QPointF(-2.0, 24.0), QPointF(2.0, 24.0)], n),
                            source="IEC 6LR61 (PP3): 48.5 x 26.5 x 17.5 mm"),
-    "battery-aa-holder": Art("battery-aa", (31.5, 57.5), _draw_aa_holder,
-                             lambda n: _cycle([QPointF(-7.4, 28.0), QPointF(7.4, 28.0)], n),
-                             source="two AA cells side by side, 14.5 x 50.5 mm each"),
+    # Two to four cells: three where nobody says, which is what the simulation takes it for.
+    "battery-aa-holder": HOLDERS[3],
     "dc-jack-panel": Art("dc-jack", (13.0, 20.0), _draw_dc_jack,
                          lambda n: _cycle([QPointF(-3.0, 9.8), QPointF(3.0, 9.8)], n), lettered=False,
                          source="5.5 x 2.1 mm panel jack on an M8 thread"),
@@ -616,19 +627,6 @@ BY_SYMBOL: Mapping[str, Art] = {
                lambda n: [QPointF(x, 5.0) for x in _xs(n, 2.54)], upright=True, round_lands=True,
                source="a 5 mm LED in a chrome bezel"),
 }
-
-
-
-def _holder(cells: int) -> Art:
-    # Its two leads leave from the first cell and the last; those of one cell, from its two sides.
-    out = max(4.0, (cells - 1) * _CELL_STEP / 2)
-    return Art(f"battery-aa-{cells}", (cells * _CELL_STEP + _HOLDER_RIM, 57.5), lambda p: _draw_aa_holder(p, cells),
-               lambda n: _cycle([QPointF(-out, 28.0), QPointF(out, 28.0)], n),
-               source=f"{cells} AA cells side by side, 14.5 x 50.5 mm each")
-
-
-#: A battery of one to four round cells, which is most of them that are not a 9 V block.
-HOLDERS: Mapping[int, Art] = {cells: _holder(cells) for cells in range(1, 5)}
 
 
 def round_cells(value: str) -> int | None:
