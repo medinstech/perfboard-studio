@@ -13,7 +13,7 @@ the payload of ``part.power``, one step on the undo stack.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Container, Iterator, Mapping
 from dataclasses import dataclass, replace
 
 from .catalog import catalog_part, catalog_part_of, free_reference
@@ -312,18 +312,9 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
         wanted += [lead for lead in leads if lead.net is None and lead.name in HELD_HIGH.get(id_, ())
                    and lead not in wanted]
     if id_ in _HUNGRY:
-        sources = [one for one in sources if _catalog_id(parts[one.ref]) not in _WEAK_3V3 or (
-            one.net is not None and any(_gives_to(doc, lookup, parts, node) and _catalog_id(
-                parts[node.component_ref]) not in _WEAK_3V3 for node in one.net.nodes))]
+        sources = [one for one in sources if _from_beside(doc, lookup, parts, one, _WEAK_3V3)]
     if turning or id_ in _TURNS:
-        def apart(one: _Source) -> bool:
-            """Whether it is a supply of its own, and not what a controller has left."""
-            if one.net is None:
-                return _catalog_id(parts[one.ref]) not in GIVERS
-            return any(_gives_to(doc, lookup, parts, node) and _catalog_id(
-                parts[node.component_ref]) not in GIVERS for node in one.net.nodes)
-
-        own = [one for one in sources if apart(one)]
+        own = [one for one in sources if _from_beside(doc, lookup, parts, one, GIVERS)]
         # A small motor turns on a controller's 5 V, which is its USB's; its 3.3 V is for sensors.
         sources = own if own or turning else [one for one in sources if one.volts is None or one.volts > _LOW_V]
     if id_ in _CONVERTERS:
@@ -361,6 +352,17 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
     low = _only_3v3(parts)
     return tuple(sorted(choices, key=lambda c: (
         c.volts is None, (c.volts or 0.0) > 5.5, low and (c.volts or 0.0) > 3.6, -(c.volts or 0.0))))
+
+
+def _from_beside(
+    doc: PerfDocument, lookup: FootprintLookup, parts: Mapping[str, _Part], source: _Source, boards: Container[str],
+) -> bool:
+    """Whether a supply comes from something other than one of ``boards``: a battery, a jack, and
+    not what a controller has left."""
+    if source.net is None:
+        return _catalog_id(parts[source.ref]) not in boards
+    return any(_gives_to(doc, lookup, parts, node) and _catalog_id(parts[node.component_ref]) not in boards
+               for node in source.net.nodes)
 
 
 def _board_choices(
@@ -473,6 +475,16 @@ def power_entry(doc: PerfDocument, lookup: FootprintLookup) -> InsertSnippetPayl
     return None
 
 
+def _turns(part: AddPartPayload, pin: str) -> bool:
+    """Whether a motor runs from what is on this pin."""
+    known = catalog_part_of(part.footprint_id, part.value)
+    if known is None:
+        return False
+    name = dict(known.pin_names).get(pin, "")
+    return name == _MOTOR_SUPPLY[known.id][0] if known.id in _MOTOR_SUPPLY else (
+        known.id in _TURNS and dict(known.pin_roles).get(pin, "power") == "power" and name in ("VIN", "VM"))
+
+
 def fed(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPayload) -> InsertSnippetPayload:
     """A ready circuit on what there is already: its +5V on the controller's 5 V or on the net that
     has it under another name, and its ground with theirs. A supply it makes itself is left alone,
@@ -492,8 +504,10 @@ def fed(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPayload)
         if net.net_class != "power" or volts is None or volts <= 0 or made is None or volts in made:
             continue
         wanted = 3.3 if lower and volts == 5.0 else volts
+        turns = any(_turns(part, node.pin) for part in block.parts for node in net.nodes if node.component_ref == part.ref)
         source = next((one for one in _sources(doc, lookup, "") if one.volts is not None
-                       and abs(one.volts - wanted) <= _SAME_V), None)
+                       and abs(one.volts - wanted) <= _SAME_V
+                       and (not turns or _from_beside(doc, lookup, parts, one, GIVERS))), None)
         if source is None:
             continue
         giver = parts[source.ref]

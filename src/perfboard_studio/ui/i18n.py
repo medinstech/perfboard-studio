@@ -7914,6 +7914,9 @@ TURKISH: Mapping[str, str] = {
     "One lithium cell with its charger, an on/off switch and a step-up module that makes 5 V. Charge it over the charger's own USB socket.": "Tek lityum pil, şarj modülü, açma kapama anahtarı ve 5 V üreten yükseltici modül. Şarj modülünün kendi USB soketinden şarj edilir.",
     "MCP1700 3.3 V Regulator": "MCP1700 3,3 V Regülatör",
     "3.3 V at up to 250 mA from 5 V or one lithium cell, with the 1uF capacitors its datasheet asks for.": "5 V'tan ya da tek lityum pilden 250 mA'e kadar 3,3 V; veri sayfasının istediği 1uF kondansatörlerle.",
+    "Two DC Motors (DRV8833)": "İki DC Motor (DRV8833)",
+    "DRV8833 board with two small motors, each turned either way and at its own speed, and the 100uF their supply wants beside it. The motors run from a lithium cell, not from the controller.":
+        "DRV8833 kartı ve iki yöne de, her biri kendi hızında dönen iki küçük motor; beslemelerinin yanında istediği 100uF ile. Motorlar denetleyiciden değil, tek bir lityum pilden çalışır.",
     "Stepper Motor Driver (A4988)": "Adım Motoru Sürücü (A4988)",
     "A4988 board with the 100uF its motor supply needs beside it, SLEEP and RESET joined, and a pin header for the motor's four wires. Set its current limit before the motor is connected.":
         "A4988 kartı, motor beslemesinin yanında istediği 100uF, birleştirilmiş SLEEP ve RESET ve motorun dört kablosu için pin header. Motoru bağlamadan önce akım sınırını ayarlayın.",
