@@ -1374,6 +1374,8 @@ class Simulation:
                 for code, numbers in model.alarms(v, average):
                     if code == "led-backwards" and not self._can_only_be_dark(model):
                         continue
+                    if code == "regulator-dropout" and not self._is_fed(model, v):
+                        continue
                     if self._lasts(code, ref, h):
                         self._raise(code, ref, numbers)
                     break
@@ -1407,6 +1409,17 @@ class Simulation:
                         {"amps": self._drive_amps[pin.id], "limit": _DRIVE_LIMIT},
                         pin=pin.name or pin.pin,
                     )
+
+    def _is_fed(self, model: PartModel, v: Sequence[float]) -> bool:
+        """Whether what a part takes comes from a supply, and not from a capacitor running
+        empty: one switched off, or a switch opened in front of it, is no supply too weak."""
+        given = sum(
+            abs(source.currents(v)[0])
+            for source in (*self._supply_sources.values(), *self._drive_sources.values())
+            if source.on
+        )
+        taken = max(abs(amps) for element in model.elements for amps in element.currents(v))
+        return given >= taken / 2
 
     def _draw(self, v: Sequence[float], h: float) -> None:
         self._drawn_for += h
@@ -1547,6 +1560,9 @@ class Simulation:
             # A coil's current runs on through a transistor that is the right way round, for the
             # few milliseconds it lasts.
             return total > max(0.05, self.window / 100)
+        if code == "regulator-dropout":
+            # However short a time is looked at, a capacitor takes its milliseconds to fill.
+            return total > max(0.01, self.window / 100)
         return total > self.window / (10 if code in _SLOW_TO_TELL else 100)
 
     def _raise(

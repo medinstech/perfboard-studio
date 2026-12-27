@@ -1110,6 +1110,32 @@ def test_a_regulator_in_backwards_with_its_load_on_the_input_is_still_said() -> 
     assert "regulator-backwards" in codes(run(doc))
 
 
+@pytest.mark.parametrize("window", [0.001, 0.5])
+@pytest.mark.parametrize("how", ["supply", "switch"])
+def test_a_regulator_running_its_capacitor_empty_is_not_starved(how: str, window: float) -> None:
+    """Somebody switched the board off: nothing about its supply is too low."""
+    parts = [stock("BT1", "battery-9v-clip"), stock("U1", "7805"), part("SW1", "", "sw-tactile"),
+             part("C1", "100uF", CAN), part("R1", "470", R)]
+    doc = circuit(parts, V="BT1.1 SW1.1", I="SW1.3 U1.1 C1.1", O="U1.3 R1.1",
+                  G="BT1.2 U1.2 C1.2 R1.2")
+    simulation = Simulation(doc, LOOKUP, window=window)
+    simulation.set_control("SW1", 1.0)
+    assert simulation.advance(0.05)
+    battery = simulation.supplies[0]
+    if how == "supply":
+        simulation.set_supply(battery.id, battery.volts, False)
+    else:
+        simulation.set_control("SW1", 0.0)
+    assert simulation.advance(0.05 + (0.3 if window > 0.1 else 0.06))
+    assert volts(simulation, "O") < 4.5
+    assert "regulator-dropout" not in codes(simulation)
+    # And one that is fed too little is still said.
+    simulation.set_control("SW1", 1.0)
+    simulation.set_supply(battery.id, 6.0)
+    assert simulation.advance(simulation.time + 0.1)
+    assert "regulator-dropout" in codes(simulation)
+
+
 def test_an_led_with_both_legs_in_one_net_does_nothing_and_says_so() -> None:
     parts = [stock("BT1", "battery-9v-clip"), part("R1", "470", R), part("D1", "red", LED)]
     simulation = run(circuit(parts, V="BT1.1 R1.1", M="R1.2 D1.1 D1.2 BT1.2"))
