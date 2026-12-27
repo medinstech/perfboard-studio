@@ -6395,6 +6395,8 @@ TURKISH: Mapping[str, str] = {
     # What each example is, in words.
     "A 555 blinker, drawn and not built": "Çizilmiş, kurulmamış 555 flaşör",
     "555 LED flasher": "555 LED flaşör",
+    "Two LEDs taking turns (no chip)": "Sırayla yanan iki LED (entegresiz)",
+    "Night light": "Gece lambası",
     "Adjustable supply (LM317)": "Ayarlı güç kaynağı (LM317)",
     "Arduino I/O shield": "Arduino giriş/çıkış kartı",
     "Guitar booster pedal": "Gitar booster pedalı",
@@ -8032,6 +8034,7 @@ TURKISH: Mapping[str, str] = {
     "{ref} gives nothing: its lead {pin} is joined to nothing": "{ref} güç vermiyor: {pin} ucu hiçbir yere bağlı değil",
     "{ref} pin {pin} is held by nothing while the button is open, and a real one drifts: join it to ground through about 10k": "{ref} {pin} pinini düğme açıkken tutan bir şey yok, gerçeğinde gerilim gezinir: yaklaşık 10k ile toprağa bağlayın",
     "{ref} pin {pin} is held by nothing while the button is open, and a real one drifts: join it to the supply through about 10k": "{ref} {pin} pinini düğme açıkken tutan bir şey yok, gerçeğinde gerilim gezinir: yaklaşık 10k ile beslemeye bağlayın",
+    "{ref} does nothing: its pin {pin} is joined to nothing": "{ref} işe yaramıyor: {pin} pini hiçbir yere bağlı değil",
     "{ref} cannot light: its pin {pin} is joined to nothing": "{ref} yanamaz: {pin} pini hiçbir yere bağlı değil",
     "{ref} has the supply on its output and nothing on its input: check which way round it is": "{ref} beslemeyi çıkışından alıyor, girişinde besleme yok: yönünü denetleyin",
     "Nothing to run yet": "Henüz çalıştırılacak bir şey yok",
