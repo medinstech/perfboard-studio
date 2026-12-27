@@ -1,6 +1,6 @@
 # Examples
 
-Eleven finished circuits, each shipped twice: as the `.net` a schematic tool exports, and as
+Twelve finished circuits, each shipped twice: as the `.net` a schematic tool exports, and as
 the `.perf` that importing, placing and routing it produces. One **system** —
 `relay-and-supply` — which is two of them on two boards with a cable between, as one
 schematic and one file. And one **project** —
@@ -36,6 +36,7 @@ cleanly on 7 × 9.
 | **lpb1-booster** | 12 | **5 × 7 cm**, 18 × 24, **FR-2** | The material mattering. Phenolic is what a pedal actually gets built on and it is the board whose pads lift, so the guide drops the iron 30 °C (350 → 320) and cuts the dwell from 3 s to 2 s. |
 | **arduino-io-shield** | 11 | **2 × 8 cm**, 6 × 28, FR-4 | Headers. Two of them, 8-pin and 6-pin, which is what a shield mostly is — and the case where lead bends and short traces do nearly all the work. |
 | **parking-sensor** | 12 | **6 × 8 cm**, 22 × 27, FR-4 | A program beside the board. An Arduino Nano, an HC-SR04, three LEDs and a buzzer through a BC547, on 9 V: the nearer something is, the more lights and the faster the beep. 21 conductors, a 33-step guide. Move the distance slider in the simulator and watch. |
+| **room-thermometer** | 8 | **7 × 9 cm**, 26 × 31, FR-4 | A display that runs. An Arduino Nano, a DHT22, an LCD 1602 over I2C on a cable and a blue LED, on 9 V: the display follows the sensor's temperature and humidity sliders, and the LED lights from 60 % humidity. 21 conductors, a 29-step guide. |
 | **atmega328-relay** | 24 | **7 × 9 cm**, 26 × 31, FR-4 | Scale, and what it costs. An ATmega328 with a 7805, a crystal, a relay and four connectors: 24 nets, 58 conductors, an 82-step guide with 100 checkpoints and 53 wires to cut. It is also every rule at once — a TO-220 and a relay both run hot, two electrolytics mind, and the board's finger strips and corner screws take 50 holes nothing can be soldered into. |
 | **nano-relay** | 14 | **6 × 8 cm**, 22 × 27, FR-4 | Real parts, out of a KiCad netlist as it stands. An Arduino Nano switching a 12 V relay through a BC547, fed by a 7805, with a push button and an LED. Nothing is named for it here: the Nano, the BC547, the 1N4007 and the 7805 come out of the catalog by their values, with their pin names; everything else by its KiCad footprint; and the Nano's pins, which KiCad numbers down one side and up the other, and the LED's, which it numbers cathode first, are renumbered by name. The terminals carry their pin names and the board two labels. |
 | **led-heart** | 28 | **7 × 9 cm**, 26 × 31, FR-4 | A decorative build: twelve 5 mm blue LEDs shaped into a symmetric heart above a horizontal Arduino Nano, flanked by twelve upright 330 Ω current-limiting resistors, a `MODE` push button, a `5V IN` header and a 100 µF decoupling capacitor. Imported straight from its KiCad netlist with automatic pin renumbering, then placed explicitly so the heart silhouette is preserved and routed cleanly with zero DRC errors. |
@@ -43,7 +44,7 @@ cleanly on 7 × 9.
 | **relay-and-supply** | 25 | **6 × 8 cm** twice, 22 × 27, FR-4 | Several boards. nano-relay's driver and lm317-supply's regulator drawn as one schematic, the supply's parts numbered in the hundreds and its output called +12V like the relay's input, so KiCad exports one netlist. Each board is sized, placed and routed on its own, as it is with that board in front in the window; cable W1 carries +12V and GND from the supply's J102 to the relay's J1, LVS proves the whole system through it, and each board's guide measures only its own pins and ends with the harness. |
 | **ne555-blinker/** | 10 | *none yet* | The workflow, rather than its result. Ten parts in the design and nothing on the board, so **Choose a Board** has a board to find and **Place on the Board** an arrangement to make. Its own [README](./ne555-blinker/README.md) walks through it. |
 
-All twelve route to completion, match their schematics under LVS — the system's as one
+All thirteen route to completion, match their schematics under LVS — the system's as one
 circuit across both boards and the cable — and carry no DRC error on any board.
 `tests/test_examples.py` asserts exactly that on every commit, so an example cannot rot
 quietly — and for the project it asserts the walkthrough its README promises instead:
@@ -106,10 +107,11 @@ most people open; seed 5 wires with no warning and one step fewer. Placing the d
 in the window gives a different arrangement, but the board is still exactly what the script
 builds with the application's own placer and router, not one drawn by hand.
 
-The parking sensor's program is two files: `parking-sensor.ino`, to read or to upload to a
-Nano, and `parking-sensor.hex`, which the simulator runs. The build script does not make the
-`.hex`. It is compiled against `tools/arduino_shim/Arduino.h`, a small header of this
-project's own, so that there is none of the Arduino core in it:
+The parking sensor and the room thermometer each come with a program in two files: the `.ino`,
+to read or to upload to a Nano, and the `.hex`, which the simulator runs. Neither needs a
+library. The build script does not make the `.hex`. It is compiled against `tools/arduino_shim/Arduino.h`, a small header of this
+project's own, so that there is none of the Arduino core in it (the room thermometer's is built
+the same way, with its own name):
 
 ```sh
 avr-gcc -mmcu=atmega328p -DF_CPU=16000000UL -std=gnu++11 -Os -I tools/arduino_shim -include Arduino.h -x c++ -o p.elf examples/parking-sensor.ino

@@ -262,15 +262,15 @@ zaten ray simgeleri söylüyor, fotokopi ise rengi değil biçimi taşıyor.
 
 ## Lehimlemeden önce çalıştırın
 
-*Devre ▸ Simülasyon…* (`F9`) ya da kartın ve şemanın üstündeki simülasyon düğmesi,
-devreye ayrı bir pencerede güç verir. **Kart, kablolandığı gibi**
-döşediğiniz bakırı çalıştırır; eksik tel açık devre, köprü kısa devre olur. **Devre, çizildiği
-gibi** şemayı çalıştırır. Kart resminde LED'ler akımlarına göre parlar, düğme ve anahtarlara
-basılır; DC motor, küçük servo, L293D, LM386, 4051, 4066, HC-SR04 mesafe sensörü, LM35 gibi sıcaklık sensörleri, yedi parçalı
-göstergeler, LCD 1602, SSD1306 OLED ve DHT11, DHT22, DS18B20 sensörleri modellidir. Bir deliğe tıklayıp
-gerilimini okursunuz, osiloskopa iki imleç koyar ve izleri CSV olarak kaydedersiniz. Fazla akım
-ya da ısı, ters bağlı kondansatör ya da besleme, koruma diyodu olmayan röle ve kısa devre gibi
-durumlarda uyarır.
+*Devre ▸ Simülasyon…* (`F9`) ya da kartın ve şemanın üstündeki simülasyon düğmesi, devreye ayrı
+bir pencerede güç verir. **Kart, kablolandığı gibi** döşediğiniz bakırı çalıştırır; eksik tel açık
+devre, köprü kısa devre olur. **Devre, çizildiği gibi** şemayı çalıştırır. Kart resminde LED'ler
+akımlarına göre parlar, düğme ve anahtarlara basılır; DC motor, küçük servo, L293D, LM386, 4051,
+4066, HC-SR04 mesafe sensörü, LM35 gibi sıcaklık sensörleri, yedi parçalı göstergeler, LCD 1602,
+SSD1306 OLED ve DHT11, DHT22, DS18B20 sensörleri, döner enkoderler, 4 x 4 tuş takımı, WS2812B
+şeritler ve bir dizi I2C modülü modellidir. Bir deliğe tıklayıp gerilimini okursunuz, osiloskopa
+iki imleç koyar ve izleri CSV olarak kaydedersiniz. Fazla akım ya da ısı, ters bağlı kondansatör
+ya da besleme, koruma diyodu olmayan röle ve kısa devre gibi durumlarda uyarır.
 
 Bu penceredeki kart canlıdır: bakır gerilimine göre renklenir, noktalar akımın yönünde ilerler ve
 bir parçanın üstüne gelince gerilimi, akımı ve gücü okunur.
@@ -287,8 +287,7 @@ Yapmadıkları:
 
 - ESP32, ESP8266, RP2040, Nano Every ve diğer çipler program **çalıştırmaz**; pinlerini elle
   ayarlarsınız.
-- I2C'de yalnızca LCD 1602 adaptörü ve SSD1306 OLED cevap verir, trafik osiloskopta görünmez; ona
-  bağlı sensörler simüle edilmez. SPI yalnızca
+- I2C'de yalnızca modellediği modüller cevap verir, trafik osiloskopta görünmez. SPI yalnızca
   master'dır. Analog karşılaştırıcı, pinden saatlenen zamanlayıcı, zamanlayıcıyla başlatılan ADC
   ve flash'a yazma yoktur. Program bunlardan birini kullanınca pencere uyarır.
 - Ölçüldüğü tek bilgisayarda bir Arduino örneği, karta ve bilgisayarda o sırada çalışan diğer
@@ -434,7 +433,7 @@ bu sıradan çıkıyor — bkz. [`tools/screenshots.py`](./tools/screenshots.py)
 
 ### Ya da hazır bir kart açın
 
-[On iki örnek](./examples/README.md) hem netlist hem de bitmiş kart olarak geliyor:
+[On üç örnek](./examples/README.md) hem netlist hem de bitmiş kart olarak geliyor:
 
 ```sh
 perfboard-studio examples/lm317-supply.perf
@@ -449,13 +448,14 @@ perfboard-studio examples/lm317-supply.perf
 | `lpb1-booster` | **FR-2** üzerine kurulu — pedleri kalkan pertinaks kart |
 | `arduino-io-shield` | iki header; bir shield zaten büyük ölçüde budur |
 | `parking-sensor` | bir Nano, mesafe sensörü, üç LED ve buzzer; simüle etmek ya da karta yüklemek için programı yanında |
+| `room-thermometer` | bir Nano, DHT22 ve kabloyla bağlı bir LCD 1602; nem artınca yanan ışık ve programı yanında |
 | `atmega328-relay` | ölçek: yirmi dört parça, ve bütün kurallar bir arada |
 | `nano-relay` | KiCad netlist'inden gerçek parçalar — başlıklarındaki bir Nano, katalogdan BC547 ve 7805, pinlerde adlar, kartta etiketler |
 | `led-heart` | dekoratif bir kart: bir Arduino Nano üzerinde kalp biçiminde on iki mavi LED, KiCad'den otomatik pin yeniden numaralamayla içe aktarılmış |
 | `led-heart-555` | mikrodenetleyicisiz ve pille çalışan: hız potansiyometresi ve sürgülü güç anahtarıyla kalp biçiminde on kırmızı LED'i sırayla yakan 555 + CD4017 |
 | `relay-and-supply` | birden çok kart: röle sürücüsü ve besleme kartı iki kartta, bir kabloyla bağlı, tek sistem olarak denetlenir |
 
-On ikisi de eksiksiz kablolanıyor, LVS'te şemalarıyla örtüşüyor ve hiçbir DRC hatası
+On üçü de eksiksiz kablolanıyor, LVS'te şemalarıyla örtüşüyor ve hiçbir DRC hatası
 taşımıyor — `tests/test_examples.py` bunu her commit'te doğruluyor.
 
 ### Bir ajandan
