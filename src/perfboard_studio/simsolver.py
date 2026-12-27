@@ -304,6 +304,8 @@ class Inductor(Storage):
         self.henries = henries
         self.ohms = max(ohms, 1e-3)
         self.x = 0.0
+        #: The most it has carried of late.
+        self.carried = 0.0
         self.history = [0.0]
         self.c0 = 0.0
         self.past = 0.0
@@ -735,6 +737,8 @@ class Solver:
             worst = 0.0
             for n, (old, now) in enumerate(zip(v, new, strict=True)):
                 far = now - old
+                if -_V_ABS < far < _V_ABS:
+                    continue  # nearly every node on nearly every pass, and it is there
                 moved = abs(far) / (_V_REL * abs(now) + _V_ABS)
                 if moved > worst:
                     worst = moved
@@ -938,6 +942,8 @@ class Solver:
         for storage in self._storage:
             storage.x = storage.stored(new)
             storage.history.insert(0, storage.x)
+            if isinstance(storage, Inductor):
+                storage.carried = max(abs(storage.x), storage.carried * math.exp(-h / 0.02))
             del storage.history[3:]
         self._steps.insert(0, h)
         del self._steps[2:]
@@ -1030,7 +1036,7 @@ class Solver:
             x = storage.stored(new)
             allowed = _LTE_REL * max(abs(x), abs(x0)) + _LTE_ABS
             if isinstance(storage, Inductor):
-                allowed = _LTE_REL * 5 * max(abs(x), abs(x0)) + 1e-5
+                allowed = _LTE_REL * 5 * max(abs(x), abs(x0), storage.carried) + 1e-5
             miss = share * abs(x - guess) / allowed
             if miss > worst:
                 worst = miss
