@@ -1,8 +1,11 @@
 """The boards that stand between a chip and something bigger, louder or fainter: level shifters,
 voltage converters, motor drivers, a load cell's amplifier, microphones and an RS-485 driver.
 
-What each does is its chip's datasheet, and what its board adds is its maker's schematic: the
-pull-ups of a level shifter, the pull-downs that leave a DRV8825 asleep. A driver whose motor is
+The supply ranges of the converters and the motor drivers, the pull-downs that leave a DRV8825
+asleep, how a DRV8871 is told which way, what turns a 6N137 on and where a MAX9814 rests were
+read in their makers' pages. The pull-ups of the level shifters, how far a microphone swings, how
+strongly a MAX485 drives its wires and what a converter loses are usual figures, not read ones.
+A driver whose motor is
 on a screw terminal the part has no pins for says only which way it would turn.
 
 Hangs off ``simparts`` and ``simsolver``.

@@ -8099,7 +8099,7 @@ TURKISH: Mapping[str, str] = {
     "How far round it is turned.":
         "Ne kadar döndürüldüğü.",
     "Heat":
-        "Isı",
+        "Uç sıcaklığı",
     "How hot the end of its wires is.":
         "Tellerinin ucunun ne kadar sıcak olduğu.",
     "Cyan":
