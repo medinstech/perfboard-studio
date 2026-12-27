@@ -42,6 +42,7 @@ _ANSWERS: Mapping[str, tuple[int, Mapping[str, Mapping[Place, int]]]] = {
     "adafruit-sht31": (0x44, {"ADR": _ONE}),
     "adafruit-bh1750": (0x23, {"ADDR": {"up": 0x5C - 0x23}}),
     "adafruit-aht20": (0x38, {}),
+    "adafruit-bno055": (0x28, {}),
     "adafruit-ads1115": (0x48, {"ADDR": _FOUR_WAYS}),
     "ky-053-ads1115": (0x48, {"ADDR": _FOUR_WAYS}),
     "adafruit-ina219": (0x40, {}),

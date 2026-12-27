@@ -174,6 +174,7 @@ _ADDRESSES: Mapping[str, tuple[tuple[int, int], ...]] = {
     "adafruit-sht31": ((0x44, 0x45),),
     "adafruit-bh1750": ((0x23, 0x23), (0x5C, 0x5C)),
     "adafruit-aht20": ((0x38, 0x38),),
+    "adafruit-bno055": ((0x28, 0x29),),
     **dict.fromkeys(("adafruit-ads1115", "ky-053-ads1115"), ((0x48, 0x4B),)),
     # Two address jumpers, each to ground or to the supply.
     **dict.fromkeys(("adafruit-ina219", "adafruit-ina219-stemma-qt"), ((0x40, 0x41), (0x44, 0x45))),
