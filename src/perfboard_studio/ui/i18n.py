@@ -8154,6 +8154,8 @@ TURKISH: Mapping[str, str] = {
         "Kumandalar bölümünde on iki yüzeyinden birine dokunun; parmak altında değerlerinin ne kadar düştüğü ölçüm değil, alışılmış değerdir",
     "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high":
         "{ref} uykudayken motorunu döndürmesi isteniyor: STBY bacağı yüksek tutulmalı",
+    "Wires what the part says and hears to free pins of the controller in one step, with the two resistors that bring its 5 V signal down to what a 3.3 V pin takes. A program has to name the same pins.":
+        "Parçanın gönderdiği ve aldığı sinyalleri denetleyicinin boş pinlerine tek adımda bağlar; 5 V'luk sinyalini 3,3 V'luk pinin kaldırabileceği düzeye indiren iki direnci de ekler. Programda da aynı pinler yazılmalıdır.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

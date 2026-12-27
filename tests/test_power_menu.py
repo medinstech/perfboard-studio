@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QMenu
 from perfboard_studio.catalog import catalog_part
 from perfboard_studio.commands import AddPartPayload, PlaceComponentPayload
 from perfboard_studio.model import HoleCoord
+from perfboard_studio.powerup import power_choices
 from perfboard_studio.ui.main import MainWindow
 
 from .test_header_home import _qapp  # noqa: F401
@@ -112,6 +113,23 @@ def test_a_plain_part_is_connected_whole_and_says_so() -> None:
         for _ in range(4):
             window.bus.undo()
         assert window.bus.document == before
+    finally:
+        _close(window)
+
+
+def test_an_echo_of_5_v_brings_its_resistors_to_an_esp32_and_the_menu_says_so() -> None:
+    window = _blank_window()
+    try:
+        add(window, "U1", "esp32-devkitc")
+        add(window, "U2", "hc-sr04")
+        five = next(c for c in power_choices(window.bus.document, window.lookup, "U2")
+                    if c.volts == 5.0)
+        window.power_part(five)
+        [action] = [a for a in symbol_menu(window, "U2").actions() if "Signal Pins" in a.text()]
+        assert "two resistors" in action.toolTip()
+        parts = len(window.bus.document.parts)
+        action.trigger()
+        assert len(window.bus.document.parts) == parts + 2
     finally:
         _close(window)
 

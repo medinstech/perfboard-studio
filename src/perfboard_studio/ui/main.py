@@ -12119,6 +12119,10 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             action = menu.addAction(t("Connect Its Signal Pins to {chip} ({pins})").format(
                 chip=signal.controller, pins=where))
             action.setToolTip(t(
+                "Wires what the part says and hears to free pins of the controller in one step, "
+                "with the two resistors that bring its 5 V signal down to what a 3.3 V pin takes. "
+                "A program has to name the same pins."
+            ) if signal.payload.parts else t(
                 "Wires what the part says and hears to free pins of the controller in one step. "
                 "A program has to name the same pins."
             ))
