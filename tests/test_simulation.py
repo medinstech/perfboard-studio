@@ -112,6 +112,9 @@ def codes(simulation: Simulation) -> set[str]:
     [("330", 330), ("330R", 330), ("4k7", 4700), ("4.7k", 4700), ("10 kΩ", 1e4), ("1M", 1e6),
      ("4R7", 4.7), ("10k 1%", 1e4), ("2,2k", 2200), ("0R", 0), ("10K", 1e4), ("1MEG", 1e6),
      ("220 ohm", 220), ("100 5%", 100), ("47 1W", 47),
+     ("10,000", 1e4), ("10 000", 1e4), ("10.000 ohm", 1e4), ("1,000,000", 1e6), ("4.700k", 4700),
+     ("0,100", 0.1), ("10.00", 10), ("100 100mW", 100), ("10 kilo ohm", 1e4), ("1 mega-ohm", 1e6),
+     ("220E", 220), ("0E", 0), ("1E3", None),
      ("", None), ("3296W", None), ("100nF", None), ("R1", None), ("LDR", None), ("1N4148", None)],
 )
 def test_a_resistors_value_is_read_or_refused(text: str, ohms: float | None) -> None:
@@ -122,7 +125,9 @@ def test_a_resistors_value_is_read_or_refused(text: str, ohms: float | None) -> 
     ("text", "farads"),
     [("100nF", 1e-7), ("0.1uF", 1e-7), ("4u7", 4.7e-6), ("22pF", 22e-12), ("470µF 25V", 470e-6),
      ("104", 1e-7), ("223", 22e-9), ("10u", 1e-5), ("0.01uF", 1e-8),
-     ("100", 10e-12), ("10k", None), ("", None), ("0.1", None)],
+     ("100", 10e-12), ("10k", None), ("", None), ("0.1", None),
+     ("2,200uF 16V", 2.2e-3), ("1 000 uF", 1e-3), ("2.200uF", 2.2e-6), ("0,100uF", 1e-7),
+     ("10 microfarad", 1e-5), ("100 nanofarads", 1e-7), ("22 pico farad", 22e-12)],
 )
 def test_a_capacitors_value_is_read_or_refused(text: str, farads: float | None) -> None:
     assert quantity(text, "farads") == (None if farads is None else pytest.approx(farads))

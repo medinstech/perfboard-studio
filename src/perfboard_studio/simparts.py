@@ -160,9 +160,23 @@ class Unmodelled:
 # ---------------------------------------------------------------------------
 
 _NUMBER = re.compile(
-    r"^(?P<num>\d+(?:[.,]\d+)?|[.,]\d+)(?:\s*(?P<prefix>MEG|[PNUΜMKG]|R)(?P<tail>\d+)?)?"
+    r"^(?P<num>\d+(?:[.,]\d+)?|[.,]\d+)(?:\s*(?P<prefix>MEG|[PNUΜMKG]|R)(?P<tail>\d+)?|\s*E)?"
     r"\s*(?P<unit>F|H|Ω|OHMS?|R)?(?![A-Z0-9])",
     re.IGNORECASE,
+)
+#: "10,000", "10 000" and "10.000": a number in threes, which no decimal is written in.
+_IN_THREES = re.compile(
+    r"([1-9]\d{0,2})(([ ,.\u00a0\u202f'])\d{3}(?:\3\d{3})*)(?![\d.,])"
+    r"(?!\s*(?:M?W|V)\b)\s*([KMG](?!F))?",
+    re.IGNORECASE,
+)
+#: A prefix or a unit written out: "10 kilo ohm", "100 nanofarad".
+_IN_WORDS = tuple(
+    (re.compile(rf"(?<=[\d\s]){word}[\s-]*(?=OHM|Ω|FARAD|HENR|\W|$)", re.IGNORECASE), letter)
+    for word, letter in (
+        ("KILO", "k"), ("MEGA", "MEG"), ("MI[CK]RO", "u"), ("NANO", "n"), ("PI[CK]O", "p"),
+        ("MILI|MILLI", "m"),
+    )
 )
 _FACTOR = {"": 1.0, "R": 1.0, "p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3, "k": 1e3, "M": 1e6,
            "G": 1e9}
@@ -174,7 +188,8 @@ def quantity(text: str, what: Quantity) -> float | None:
 
     None means None: nothing is assumed for a value nobody can read, and a bare number is
     ohms on a resistor and unreadable on a capacitor, except a ceramic's printed three-digit
-    code ("104"), which is picofarads and a power of ten.
+    code ("104"), which is picofarads and a power of ten. Read as far as it made sense, "10
+    000" and "10 kilo ohm" were ten ohms, without a word.
 
     On a resistor a small "m" is MEGA, as ``resistorcode.parse_resistance`` reads it for the
     colour bands: "4m7" is how half the netlists spell 4M7, and nobody fits a milliohm by
@@ -183,6 +198,15 @@ def quantity(text: str, what: Quantity) -> float | None:
     text = text.strip().replace("µ", "u").replace("μ", "u")
     if what == "farads" and re.fullmatch(r"[1-9]\d[0-7]", text):
         return int(text[:2]) * 10.0 ** int(text[2]) * 1e-12
+    for word, letter in _IN_WORDS:
+        text = word.sub(letter, text, count=1)
+    text = re.sub(r"(?<=[pnum])FARADS?|(?<=\d)\s*FARADS?", "F", text, flags=re.IGNORECASE)
+    text = re.sub(r"(?<=[pnum])HENR(?:Y|IES)|(?<=\d)\s*HENR(?:Y|IES)", "H", text, flags=re.IGNORECASE)
+    threes = _IN_THREES.match(text)
+    # "4.700k" and "1.000uF" are a decimal to three places.
+    if threes and (threes[3] not in ".," or not threes[4]) and (threes[3] != "." or what == "ohms"):
+        end = threes.end(2)
+        text = threes[1] + re.sub(r"\D", "", threes[2]) + text[end:]
     match = _NUMBER.match(text)
     if match is None:
         return None
