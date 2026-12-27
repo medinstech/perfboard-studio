@@ -1,5 +1,5 @@
-"""The LED displays a program clocks its bytes into itself: the four digits of a TM1637 module and
-the 8 x 8 dots of a MAX7219 one.
+"""The LED displays a program clocks its bytes into itself: the four digits of a TM1637 module, the
+8 x 8 dots of a MAX7219 one, and a MAX7219 alone with whatever LEDs are wired to it.
 
 Both are heard edge by edge in the circuit, so the wires that carry them are seen on the scope
 and one that is swapped or missing leaves the display dark, as it does on the bench.
@@ -10,6 +10,7 @@ may take back. Hangs off ``simparts`` and ``simsolver``.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
@@ -26,7 +27,7 @@ from .simparts import (
     node_of,
     supply_alarms,
 )
-from .simsolver import Discrete, Element, Resistor
+from .simsolver import Behaviour, Capacitor, Discrete, Element, Resistor, Source
 
 #: How many times its wires may move before one that has understood nothing says so.
 _ENOUGH = 120
@@ -110,11 +111,15 @@ class Max7219:
     shifted: int = 0
     count: int = 0
     understood: bool = False
+    #: What it hands on to the next one: a bit it heard sixteen clocks ago.
+    out: bool = False
 
     #: What it hears: DIN, CS, CLK.
     INPUTS = 3
 
     def hear(self, which: int, high: bool, levels: Sequence[bool]) -> Max7219:
+        if which == 2 and not high:
+            return replace(self, out=bool(self.shifted >> 15))
         if not high or which == 0:
             return self
         if which == 2:
@@ -250,6 +255,109 @@ class _Clocked(Discrete):
         return tuple(out)
 
 
+@dataclass(frozen=True, slots=True)
+class _Lighting:
+    """Which digit's turn it is, and whether the clock that says when it is over runs up."""
+
+    digit: int = 0
+    up: bool = True
+
+
+class _Scan(Discrete):
+    """The part of a MAX7219 that has its digits take turns: the one whose turn it is on ground,
+    the others and every segment that is dark held where nothing flows."""
+
+    FARADS = 1e-9
+    state: _Lighting
+
+    def __init__(self, heard: _Clocked, digits: Sequence[int], segments: Sequence[int], out: int,
+                 clock: int, iset: tuple[int, int]) -> None:
+        self._plus, self._minus = heard.nodes[:2]
+        self.nodes = (self._plus, self._minus, clock, out, *digits, *segments)
+        self._heard = heard
+        self._clock = clock
+        self._iset = iset
+        #: The current a segment is given, as ISET asked for it a step ago: it hardly moves.
+        self.amps = 0.0
+        self._rows: tuple[Max7219 | None, tuple[int, ...]] = (None, ())
+        self.state = _Lighting()
+
+    def accepted(self, v: Volts) -> None:
+        # A hundred times what flows through the hundred ohms between the two.
+        self.amps = max(v[self._iset[0]] - v[self._iset[1]], 0.0)
+
+    @property
+    def told(self) -> Max7219 | None:
+        """What it has been told, while it shows anything."""
+        chip = self._heard.state.chip
+        assert isinstance(chip, Max7219)
+        return chip if self._heard.state.alive and (chip.awake or chip.test) else None
+
+    @property
+    def row(self) -> int:
+        """The segments of the digit whose turn it is, a bit to each, the point's the highest."""
+        told = self.told
+        if told is None:
+            return 0
+        if self._rows[0] is not told:
+            self._rows = (told, told.lit)
+        return self._rows[1][self.state.digit]
+
+    def _over(self, v: Volts) -> float:
+        passed = v[self._clock] - v[self._minus]
+        return passed - 2.0 if self.state.up else 1.0 - passed
+
+    def next_state(self, v: Volts) -> _Lighting:
+        was, told = self.state, self.told
+        if told is None or self._over(v) < 0:
+            return was
+        return _Lighting((was.digit + 1) % (8 if told.test else told.last + 1), not was.up)
+
+    def margins(self, v: Volts) -> Sequence[float]:
+        return (self._over(v),)
+
+    def _links(self) -> list[tuple[int, int, float]]:
+        state = self._heard.state
+        if not state.alive:
+            return []
+        assert isinstance(state.chip, Max7219)
+        links = [(3, 0 if state.chip.out else 1, 0.02)]
+        shows = self.told is not None
+        links += [(4 + k, 1, 0.5) if shows and k == self.state.digit else (4 + k, 0, 5e-3)
+                  for k in range(8)]
+        row = self.row
+        # Bit 7 is the point and bit 6 segment A, down to G.
+        links += [(12 + k, 1, 1 / 60) for k in range(8) if not row >> (7 if k == 7 else 6 - k) & 1]
+        return links
+
+    def _charge(self) -> float:
+        if self.told is None:
+            return 0.0
+        return self.FARADS / _TURN_S * (1 if self.state.up else -1)
+
+    def stamp(self, a: list[float], b: list[float], v: list[float]) -> None:
+        count = len(self.nodes)
+        for i, j, g in self._links():
+            a[self._s[i * count + i]] += g
+            a[self._s[j * count + j]] += g
+            a[self._s[i * count + j]] -= g
+            a[self._s[j * count + i]] -= g
+        charge = self._charge()
+        b[self._clock] += charge
+        b[self._minus] -= charge
+
+    def currents(self, v: Volts) -> tuple[float, ...]:
+        out = [0.0] * len(self.nodes)
+        for i, j, g in self._links():
+            amps = g * (v[self.nodes[i]] - v[self.nodes[j]])
+            out[i] += amps
+            out[j] -= amps
+        charge = self._charge()
+        out[2] -= charge
+        out[1] += charge
+        return tuple(out)
+
+
 def _shown_by(
     part: PartView, chip: _Clocked, extra: list[Element], *, most: float, notes: list[str],
     wires: str,
@@ -335,12 +443,76 @@ def _matrix(part: PartView) -> PartModel | Unmodelled:
     return made
 
 
+#: How long a digit's turn is: the real one takes some 0.16 ms, too short to solve a circuit for
+#: every one of, and at this length eight digits are still lit fifty times a second.
+_TURN_S = 2.5e-3
+#: Where the chip holds ISET, below V+, so that 9.53k has it give a segment 40 mA: a hundred times
+#: what flows there.
+_ISET_BELOW = 3.81
+
+
+def _driver(part: PartView) -> PartModel | Unmodelled:
+    """A MAX7219 itself, with digits or a matrix on its pins that are parts of their own."""
+    plus, minus = node_of(part, "V+", "VCC"), node_of(part, "GND")
+    inputs = [node_of(part, name) for name in ("DIN", "LOAD", "CLK")]
+    digits = [node_of(part, f"DIG{k}") for k in range(8)]
+    segments = [node_of(part, f"SEG{name}") for name in SEGMENTS]
+    out, iset = node_of(part, "DOUT"), node_of(part, "ISET")
+    if plus is None or minus is None or out is None or iset is None or None in (
+            *inputs, *digits, *segments):
+        return Unmodelled("pins-unnamed")
+    rows = [node for node in segments if node is not None]
+    chip = _Clocked(plus, minus, [node for node in inputs if node is not None], Max7219(),
+                    lambda _chip: 4e-3, lowest=4.0)
+    clock, below = part.inner(), part.inner()
+    scan = _Scan(chip, [node for node in digits if node is not None], rows, out, clock,
+                 (iset, below))
+
+    def segment(which: int) -> Callable[[Sequence[float]], Sequence[float]]:
+        bit = 7 if which == 7 else 6 - which
+
+        def law(at: Volts) -> Sequence[float]:
+            told = scan.told
+            if told is None or not scan.row >> bit & 1:
+                return (0.0, 0.0)
+            amps = scan.amps * told.duty * math.tanh(max(at[0] - at[1], 0.0) / 0.5)
+            return (amps, -amps)
+
+        return law
+
+    made = _shown_by(part, chip, [
+        scan, Capacitor(clock, minus, _Scan.FARADS), Source(plus, below, _ISET_BELOW, 1.0),
+        Resistor(iset, below, 100.0),
+        *(Behaviour((plus, node), segment(k)) for k, node in enumerate(rows)
+          if node not in part.open_nodes),
+    ], most=5.5, notes=["display-driver"], wires="din-cs-clk")
+    heard = made.alarms
+    assert heard is not None
+
+    def alarms(v: Volts, watts: float) -> Iterator[Alarm]:
+        yield from heard(v, watts)
+        if scan.told is not None:
+            if scan.amps < 1e-3:
+                yield "iset-open", {}
+            elif scan.amps > 0.043:
+                yield "iset-too-low", {"amps": scan.amps}
+
+    made.alarms = alarms
+    made.kind = "driver"
+    made.drives = tuple(rows)
+    made.inputs = [(pin, node) for pin, node in ((n, part.nodes[n]) for n in part.pins)
+                   if part.names[pin] in ("DIN", "LOAD", "CLK")]
+    return made
+
+
 def clocked_display(part: PartView) -> PartModel | Unmodelled | None:
     """The model of a TM1637 or a MAX7219 module, or None for anything else."""
     if re.match(r"TM1637", part.text):
         return _four_digits(part)
     if re.match(r"MAX7219", part.text) and node_of(part, "SEGA") is None:
         return _matrix(part)
+    if re.match(r"MAX72(19|21)", part.text):
+        return _driver(part)
     return None
 
 

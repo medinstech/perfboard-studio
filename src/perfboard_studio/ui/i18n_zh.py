@@ -4061,6 +4061,12 @@ CHINESE: Mapping[str, str] = {
         "它的程序不在此处运行。此按钮让每个能开启某个元件的引脚开半秒、关半秒，以便看到电路板工作。接有按钮或传感器的引脚不受影响。",
     "{ref}'s program does not run here: press Blink Test, or set its pins yourself, and watch the board answer.":
         "{ref} 的程序不在此处运行：按“闪烁测试”，或自行设置其引脚，观察电路板的反应。",
+    "its digits take turns 800 times a second; here each turn is longer, which nobody sees":
+        "各位数码管每秒轮流点亮 800 次；此处每次的时间更长，肉眼看不出",
+    "{ref} lights nothing: put a resistor from its ISET to V+, 10k for the usual LEDs":
+        "{ref} 什么也不点亮：在 ISET 与 V+ 之间接一个电阻，常用 LED 用 10k",
+    "{ref} gives each segment {amps:.0f} mA, and 40 is its most: the resistor from its ISET to V+ has to be 9.53k or more":
+        "{ref} 给每段 {amps:.0f} mA，最多只能 40：ISET 与 V+ 之间的电阻必须不小于 9.53k",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

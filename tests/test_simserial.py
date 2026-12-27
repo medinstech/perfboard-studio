@@ -7,13 +7,14 @@ from collections.abc import Sequence
 
 import pytest
 
+from perfboard_studio.model import PerfDocument
 from perfboard_studio.simbus import DotScreen
 from perfboard_studio.simparts import digits_shown
 from perfboard_studio.simserial import Max7219, Tm1637
 from perfboard_studio.simulation import Simulation
 
 from .test_simchip import on, program
-from .test_simulation import LOOKUP, circuit, codes, pins_of, stock
+from .test_simulation import LOOKUP, R, circuit, codes, part, pins_of, stock
 
 
 class Lines:
@@ -147,3 +148,48 @@ def test_wires_that_are_swapped_leave_it_dark_and_are_told() -> None:
     assert codes(simulation) >= {"display-hears-nothing-clk-dio"}
     screen = simulation.screen("J2")
     assert isinstance(screen, DotScreen) and not any(screen.pages)
+
+
+def test_a_max7219_hands_on_what_it_heard_sixteen_clocks_ago() -> None:
+    chip, first = Max7219(), 0xA5C3
+    said = [first >> k & 1 for k in range(15, -1, -1)]
+    heard = []
+    for bit in (*said, *[0] * 16):
+        for high in (True, False):
+            chip = chip.hear(2, high, (bool(bit), False, high))
+        heard.append(int(chip.out))
+    assert heard[15:31] == said and not any(heard[:15])
+
+
+def driven(iset: str = "R1.1", ohms: str = "10k") -> PerfDocument:
+    """Four digits on a MAX7219 of their own, their cathodes on its DIG pins."""
+    chip, shows = pins_of("max7219"), pins_of("cc56-12")
+    segments = {f"S{name}": f"U1.{chip[f'SEG{name.upper()}']} U2.{shows[name]}"
+                for name in ("a", "b", "c", "d", "e", "f", "g", "DP")}
+    digits = {f"K{k}": f"U1.{chip[f'DIG{k}']} U2.{shows[f'DIG{k + 1}']}" for k in range(4)}
+    return circuit(
+        [stock("A1", "arduino-nano"), stock("U1", "max7219"), stock("U2", "cc56-12"),
+         part("R1", ohms, R)],
+        P5V=f"{on('+5V')} U1.{chip['V+']} R1.2", GND=f"{on('GND')} U1.4 U1.9",
+        SET=f"U1.{chip['ISET']} {iset}", DIN=f"{on('D12')} U1.{chip['DIN']}",
+        CLK=f"{on('D11')} U1.{chip['CLK']}", LOAD=f"{on('D10')} U1.{chip['LOAD']}",
+        **segments, **digits,
+    )
+
+
+def test_a_max7219_lights_the_digits_wired_to_it() -> None:
+    simulation = Simulation(driven(), LOOKUP, window=0.1, programs={"A1": program("digits")})
+    simulation.advance(0.12)
+    levels = {lamp.which: lamp.level for lamp in simulation.lamps() if lamp.ref == "U2"}
+    assert digits_shown(levels, 4) == "12.34"
+    assert min(level for which, level in levels.items() if which in ("1B", "2A", "4G")) > 0.05
+    assert levels["1A"] < 0.001
+    assert not simulation.findings and not simulation.skipped
+
+
+@pytest.mark.parametrize(("iset", "ohms", "code"), [
+    ("", "10k", "iset-open"), ("R1.1", "4k7", "iset-too-low")])
+def test_a_max7219_says_what_its_iset_wants(iset: str, ohms: str, code: str) -> None:
+    simulation = Simulation(driven(iset, ohms), LOOKUP, window=0.1, programs={"A1": program("digits")})
+    simulation.advance(0.12)
+    assert code in {finding.code for finding in simulation.findings}
