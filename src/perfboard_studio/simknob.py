@@ -22,7 +22,7 @@ from .simparts import (
     led_junction,
     node_of,
 )
-from .simsolver import Capacitor, Diode, Discrete, Element, Resistor
+from .simsolver import Clock, Diode, Discrete, Element, Resistor
 
 #: How many clicks a ``turn`` control goes either way from its middle.
 MOST_CLICKS = 50
@@ -115,7 +115,7 @@ def _encoder(part: PartView, a: int, b: int, common: int) -> PartModel:
     clock = part.inner()
     shaft = _Encoder(a, b, common, clock)
     return PartModel(
-        "switch", [shaft, Capacitor(clock, common, _Encoder.FARADS)],
+        "switch", [shaft, Clock(clock, common, _Encoder.FARADS)],
         lambda _v: Reading(None, None, "turning" if shaft.turning else "still"),
         [Control(part.ref, "turn", 0.5, lambda value: shaft.turn_to(clicks(value)))],
         notes=["encoder"],

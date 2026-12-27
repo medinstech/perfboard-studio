@@ -33,7 +33,7 @@ from .simparts import (
     node_of,
     supply_alarms,
 )
-from .simsolver import Behaviour, Capacitor, Discrete, Element, Resistor
+from .simsolver import Behaviour, Clock, Discrete, Element, Resistor
 
 #: What a ``colour`` control goes through: each one's name, and how much red, green and blue
 #: light comes off it.
@@ -791,7 +791,7 @@ def _thermocouple(part: PartView, sixteen: bool) -> PartModel | Unmodelled:
     if sixteen:
         clock = part.inner()
         chip = slow = Max6675([*nodes, clock], says)
-        more.append(Capacitor(clock, gnd, Max6675.FARADS))
+        more.append(Clock(clock, gnd, Max6675.FARADS))
         due = slow.due
     else:
         chip = Max31855(nodes, says)

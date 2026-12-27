@@ -324,6 +324,9 @@ def messages() -> dict[str, str]:
         "cell-cut-off": t(
             "{ref} has cut the cell off: it is below {limit:.1f} V, or more than {amps:.0f} A is taken from it"
         ),
+        "spi-held": t(
+            "{ref} is not heard: {pin} holds the MISO wire even when nobody asks it. Use one of the two, or a card module that lets go of that wire"
+        ),
         "spi-not-on-port": t(
             "{ref} is only followed on the chip's own SPI pins: SCK on D13, MISO on D12, MOSI on D11, and a pin of its own for SDA"
         ),
@@ -568,6 +571,10 @@ def messages() -> dict[str, str]:
         "led-open": t("{ref} cannot light: its pin {pin} is joined to nothing"),
         "diode-backwards": t(
             "{ref} lets no power through to {pin}: check which way round it is"),
+        "net-in-pieces": t(
+            "{ref} is not joined to the rest of {pin} on the board: a wire is missing"
+        ),
+        "nets-not-wired": t("Not wired on the board yet: {pin}"),
         "leg-open": t("{ref} does nothing: its pin {pin} is joined to nothing"),
         "part-bypassed": t("{ref} does nothing: its pins are all joined to each other"),
         "button-one-side": t(

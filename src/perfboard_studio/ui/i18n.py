@@ -8721,6 +8721,11 @@ TURKISH: Mapping[str, str] = {
     "connect its electrodes under Controls, and set how fast the heart beats. The shape of a beat is a usual one, a millivolt high at the skin, with no noise and no muscle in it":
         "elektrotlarını Kumandalar'dan bağlayın ve kalbin ne hızla attığını ayarlayın. Atışın biçimi olağan bir atıştır: deride bir milivolt yüksekliğinde, gürültüsüz ve kas kıpırtısız",
     "Its electrodes are on the skin": "Elektrotları deride",
+    "{ref} is not joined to the rest of {pin} on the board: a wire is missing":
+        "{ref} kartta {pin} netinin kalanına bağlı değil: bir kablo eksik",
+    "Not wired on the board yet: {pin}": "Kartta henüz kablolanmamış: {pin}",
+    "{ref} is not heard: {pin} holds the MISO wire even when nobody asks it. Use one of the two, or a card module that lets go of that wire":
+        "{ref} duyulmuyor: {pin}, kimse sormasa da MISO hattını tutuyor. İkisinden yalnız birini ya da hattı bırakan bir kart modülü kullanın",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

@@ -4416,6 +4416,11 @@ CHINESE: Mapping[str, str] = {
     "connect its electrodes under Controls, and set how fast the heart beats. The shape of a beat is a usual one, a millivolt high at the skin, with no noise and no muscle in it":
         "在“控制”下接上电极，并设置心跳的快慢。心跳的波形是常见的一种，在皮肤上高一毫伏，没有噪声，也没有肌肉干扰",
     "Its electrodes are on the skin": "电极已贴在皮肤上",
+    "{ref} is not joined to the rest of {pin} on the board: a wire is missing":
+        "{ref} 在板上没有接到 {pin} 的其余部分：少了一根线",
+    "Not wired on the board yet: {pin}": "板上还没有接线：{pin}",
+    "{ref} is not heard: {pin} holds the MISO wire even when nobody asks it. Use one of the two, or a card module that lets go of that wire":
+        "听不到 {ref}：即使没有人询问，{pin} 也占住 MISO 线。请只用其中一个，或换用会释放该线的卡模块",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

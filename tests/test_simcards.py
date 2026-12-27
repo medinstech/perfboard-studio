@@ -49,6 +49,30 @@ def test_a_reader_on_other_pins_than_the_spi_ports_says_so() -> None:
         ("spi-not-on-port", "J1")]
 
 
+def beside_a_card_module(supply: str) -> Simulation:
+    legs, theirs = pins_of("rc522-module"), pins_of("micro-sd-module")
+    nets = {name: f"{on(pin)} J1.{legs[name]}" for name, pin in _USUAL.items()}
+    for name in ("SCK", "MISO", "MOSI"):
+        nets[name] += f" J2.{theirs[name]}"
+    doc = circuit(
+        [stock("A1", "arduino-nano"), stock("J1", "rc522-module"), stock("J2", "micro-sd-module")],
+        CARD=f"{on('D4')} J2.{theirs['CS']}", **nets, SUP=f"{on('3V3')} J1.{legs['3.3V']}",
+        P5V=f"{on(supply)} J2.{theirs['VCC']}" if supply == "+5V" else f"J2.{theirs['VCC']}",
+        GND=f"{on('GND')} J1.{legs['GND']} J2.{theirs['GND']}")
+    return Simulation(doc, LOOKUP, window=0.5, programs={"A1": program("cards")})
+
+
+def test_a_reader_is_not_heard_beside_a_card_module_that_holds_the_wire() -> None:
+    """The small module's buffer is on whether or not its card is selected."""
+    run = beside_a_card_module("+5V")
+    assert run.advance(0.12)
+    assert said(run) == ["vFF"]
+    assert ("spi-held", "J1", "J2") in {(f.code, f.ref, f.pin) for f in run.findings}
+    without = beside_a_card_module("none")
+    assert without.advance(0.12)
+    assert said(without) == ["v92"] and "spi-held" not in {f.code for f in without.findings}
+
+
 def test_a_reader_on_5_v_is_told_it_is_too_much() -> None:
     run = reading("+5V")
     run.advance(0.05)

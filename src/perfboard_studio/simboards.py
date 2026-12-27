@@ -39,6 +39,7 @@ from .simsolver import (
     VT,
     Behaviour,
     Capacitor,
+    Clock,
     Diode,
     Discrete,
     Element,
@@ -777,7 +778,7 @@ def _load_cell(part: PartView) -> PartModel | Unmodelled:
 
     clock = part.inner()
     chip = _Hx711((plus, sck, dat, gnd, clock), weighs)
-    elements: list[Element] = [chip, Capacitor(clock, gnd, _Hx711.FARADS)]
+    elements: list[Element] = [chip, Clock(clock, gnd, _Hx711.FARADS)]
     if analog is not None and bridge is not None:
         elements.append(Resistor(analog, bridge, 10.0))
     elements += [Resistor(end, gnd, 1e8) for end in ends if end is not None]
