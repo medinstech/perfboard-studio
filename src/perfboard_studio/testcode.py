@@ -25,7 +25,7 @@ from .model import ComponentInstance, Footprint, SchematicPart, pin_name_of
 type DeviceKind = Literal[
     "dht", "ds18b20", "distance", "buzzer", "motor", "servo", "relay-module", "digital", "contact",
     "analog", "remote", "i2c", "lcd", "oled", "tm1637", "max7219", "keypad", "encoder",
-    "tft", "nokia",
+    "tft", "nokia", "rfid",
 ]
 
 
@@ -93,6 +93,7 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "adafruit-ili9341-tft": ("tft", ("CLK", "MOSI", "CS", "D/C", "RST")),
     "adafruit-tft-1-14": ("tft", ("SCK", "MOSI", "TFTCS", "DC", "RST")),
     "nokia-5110": ("nokia", ("CLK", "DIN", "CE", "DC", "RST")),
+    "rc522-module": ("rfid", ("SCK", "MOSI", "MISO", "SDA", "RST")),
     # The pins a voltage is read on.
     "lm35": ("analog", ("VOUT",)),
     "tmp36": ("analog", ("VOUT",)),
@@ -466,6 +467,8 @@ _TFT = """\
 void tryTft(int clk, int din, int cs, int dc, int rst) {
   static byte turn = 0;
   turn++;
+  pinMode(clk, OUTPUT);
+  pinMode(din, OUTPUT);
   digitalWrite(rst, LOW);
   delay(10);
   digitalWrite(rst, HIGH);
@@ -492,12 +495,73 @@ _NOKIA = """\
 void tryNokia(int clk, int din, int cs, int dc, int rst) {
   static bool other = false;
   other = !other;
+  pinMode(clk, OUTPUT);
+  pinMode(din, OUTPUT);
   digitalWrite(rst, LOW);
   delay(10);
   digitalWrite(rst, HIGH);
   const byte wake[] = {0x21, 0xB8, 0x14, 0x20, 0x0C, 0x40, 0x80};
   for (byte one : wake) panelSend(clk, din, cs, dc, false, one);
   for (int i = 0; i < 504; i++) panelSend(clk, din, cs, dc, true, (i % 84 / 12 + i / 84 + other) % 2 ? 0xFF : 0x00);
+}
+"""
+_CARDS = """\
+// An RC522 on the controller's own SPI: one of its registers, written, or read where value is -1.
+byte cardReader(int cs, byte where, int value) {
+  SPI.beginTransaction(SPISettings(4000000, MSBFIRST, SPI_MODE0));
+  digitalWrite(cs, LOW);
+  SPI.transfer(where << 1 | (value < 0 ? 0x80 : 0));
+  byte came = SPI.transfer(value < 0 ? 0 : value);
+  digitalWrite(cs, HIGH);
+  SPI.endTransaction();
+  return came;
+}
+
+bool wakeCardReader(int cs, int rst) {
+  digitalWrite(rst, LOW);
+  delay(2);
+  digitalWrite(rst, HIGH);
+  delay(50);
+  SPI.begin();
+  // It waits 3 ms for an answer, speaks as these cards do, and its aerial is on.
+  const byte wake[] = {0x2A, 0x80, 0x2B, 0xA9, 0x2C, 0, 0x2D, 100, 0x15, 0x40, 0x11, 0x3D, 0x14, 0x83};
+  for (byte i = 0; i < sizeof wake; i += 2) cardReader(cs, wake[i], wake[i + 1]);
+  byte version = cardReader(cs, 0x37, -1);
+  SPI.end();
+  return version != 0x00 && version != 0xFF;
+}
+
+// Says something to the card in front of it, and how many bytes that answered.
+byte askCard(int cs, const byte *said, byte count, byte bits, byte *heard) {
+  cardReader(cs, 0x01, 0);
+  cardReader(cs, 0x04, 0x7F);
+  cardReader(cs, 0x0A, 0x80);
+  while (count--) cardReader(cs, 0x09, *said++);
+  cardReader(cs, 0x01, 0x0C);
+  cardReader(cs, 0x0D, 0x80 | bits);
+  byte happened = 0;
+  for (unsigned long began = millis(); !(happened & 0x21) && millis() - began < 10;) happened = cardReader(cs, 0x04, -1);
+  if (!(happened & 0x20)) return 0;
+  byte came = cardReader(cs, 0x0A, -1);
+  for (byte i = 0; i < came && i < 5; i++) heard[i] = cardReader(cs, 0x09, -1);
+  return came;
+}
+
+void watchCards(int cs, const __FlashStringHelper *name) {
+  const byte anybody = 0x26, who[] = {0x93, 0x20};
+  byte number[5];
+  SPI.begin();
+  bool here = askCard(cs, &anybody, 1, 7, number) == 2 && askCard(cs, who, 2, 0, number) == 5;
+  SPI.end();
+  if (!here) return;
+  Serial.print(name);
+  Serial.print(F(": card"));
+  for (byte i = 0; i < 4; i++) {
+    Serial.print(number[i] < 16 ? F(" 0") : F(" "));
+    Serial.print(number[i], HEX);
+  }
+  Serial.println(F(""));
+  delay(200);
 }
 """
 _KEYPAD = """\
@@ -536,7 +600,7 @@ _HELPERS: Mapping[DeviceKind, str] = {
     "dht": _DHT, "ds18b20": _ONE_WIRE, "distance": _DISTANCE, "buzzer": _BEEP, "servo": _SERVO,
     "digital": WATCH_HELPER, "contact": WATCH_HELPER, "i2c": _FIND, "lcd": _LCD, "oled": _OLED,
     "tm1637": _TM1637, "max7219": _MAX7219, "keypad": _KEYPAD, "encoder": _ENCODER,
-    "tft": _TFT, "nokia": _NOKIA,
+    "tft": _TFT, "nokia": _NOKIA, "rfid": _CARDS,
 }
 
 
@@ -590,6 +654,9 @@ def setup_lines(found: Sequence[Device]) -> list[str]:
             for pin in one.constants:
                 lines += [f"digitalWrite({pin}, HIGH);"] if pin in (select, reset) else []
                 lines.append(f"pinMode({pin}, OUTPUT);")
+        elif one.kind == "rfid":
+            lines += [line for pin in one.constants[3:]
+                      for line in (f"digitalWrite({pin}, HIGH);", f"pinMode({pin}, OUTPUT);")]
         elif one.kind == "tm1637":
             for pin in one.constants:
                 lines += [f"digitalWrite({pin}, HIGH);", f"pinMode({pin}, OUTPUT);"]
@@ -673,6 +740,9 @@ def _try(one: Device, said: str, *, serial: bool) -> list[str]:
             return [*_announce(f"{said}: three stripes of colour", serial), f"tryTft({pins});"]
         case "nokia":
             return [*_announce(f"{said}: squares", serial), f"tryNokia({pins});"]
+        case "rfid":
+            return [f'Serial.print(F("{said}: "));',
+                    f'Serial.println(wakeCardReader({", ".join(one.constants[3:])}) ? F("answers") : F("no answer"));']
         case _:
             return []
 
@@ -693,6 +763,8 @@ def watch_lines(found: Sequence[Device]) -> list[str]:
         elif one.kind == "remote":
             lines += [f"if (digitalRead({pins[0]}) == LOW) {{", f'  Serial.println(F("{said}: hears a remote"));',
                       "  delay(200);", "}"]
+        elif one.kind == "rfid":
+            lines.append(f'watchCards({pins[3]}, F("{said}"));')
         elif one.kind == "keypad":
             lines.append(f"watchKeys(rows_{_ident(one.ref)}, columns_{_ident(one.ref)});")
         elif one.kind == "encoder":

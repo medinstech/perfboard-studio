@@ -111,6 +111,13 @@ class SpiWiring:
     wirings: tuple[SupplyWiring, ...]
 
 
+def own_spi(controller_id: str) -> tuple[str, str, str] | None:
+    """The pins a controller's own SPI is on, clock, out and in, by their names on the board: the
+    ones its core's ``SPI.begin()`` takes."""
+    port = _PORTS.get(controller_id)
+    return None if port is None else (port.clock, port.out, port.back)
+
+
 def spi_pins(part_id: str) -> tuple[str, ...]:
     """Every pin a part's SPI takes, or nothing for a part that has none here."""
     talks = _TALKS.get(part_id)
@@ -208,4 +215,4 @@ def _catalog_id(part: _Part) -> str:
     return known.id if known is not None else ""
 
 
-__all__ = ["SpiWiring", "spi_pins", "spi_wirings"]
+__all__ = ["SpiWiring", "own_spi", "spi_pins", "spi_wirings"]

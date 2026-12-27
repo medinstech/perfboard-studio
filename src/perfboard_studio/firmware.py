@@ -33,9 +33,11 @@ from .model import (
     SchematicPart,
     pin_name_of,
 )
+from .spiwiring import own_spi
 from .system import circuit_parts
 from .testcode import (
     I2C_KINDS,
+    PANEL_KINDS,
     SILENT_KINDS,
     WATCH_HELPER,
     Device,
@@ -482,6 +484,21 @@ def _on_two_wire(spec: _McuSpec, device: Device, pins: list[PinMapping]) -> bool
     codes = {pin.macro_name: pin.code_pin for pin in pins}
     own = ("2", "3") if "32U4" in spec.board_hint else ("A4", "A5")
     return tuple(codes[constant] for constant in device.constants) == own
+
+
+def _on_own_spi(
+    spec: _McuSpec, chip: ComponentInstance | SchematicPart, device: Device,
+    found: tuple[Device, ...], pins: list[PinMapping],
+) -> bool:
+    """Whether ``SPI`` can reach a part: it is on the pins ``SPI.begin()`` takes with nothing said.
+    On an AVR that makes SS an output too, which nothing else may be driving."""
+    names = {pin.macro_name: pin.pin_name for pin in pins}
+    known = catalog_part_of(chip.footprint_id, chip.value)
+    if known is None or tuple(names[constant] for constant in device.constants[:3]) != own_spi(known.id):
+        return False
+    selects = {constant for one in found if one.kind in PANEL_KINDS | {"rfid", "max7219"} for constant in one.constants}
+    return spec.family != "avr-arduino" or not any(
+        name in ("D10", "PB2") and constant not in selects for constant, name in names.items())
 
 
 def _is_skip_pin(pin_name: str) -> bool:
@@ -963,6 +980,7 @@ def detect_mcus(doc: PerfDocument, lookup: FootprintLookup) -> tuple[McuReport, 
                 )
             )
 
+        tried = devices(wired, parts_by_ref, on_wires)
         mappings.sort(key=lambda m: _sort_pin_key(m.code_pin, m.pin_number))
         reports.append(
             McuReport(
@@ -974,8 +992,9 @@ def detect_mcus(doc: PerfDocument, lookup: FootprintLookup) -> tuple[McuReport, 
                 programming=programming,
                 pins=tuple(mappings),
                 devices=tuple(
-                    device for device in devices(wired, parts_by_ref, on_wires)
-                    if device.kind not in I2C_KINDS or _on_two_wire(spec, device, mappings)
+                    device for device in tried
+                    if (device.kind not in I2C_KINDS or _on_two_wire(spec, device, mappings))
+                    and (device.kind != "rfid" or _on_own_spi(spec, part, device, tried, mappings))
                 ),
             )
         )
@@ -1063,6 +1082,8 @@ def generate_arduino_smoke_test(report: McuReport, doc_name: str = "") -> str:
     lines.append("")
     if on_wires:
         lines += ["#include <Wire.h>", ""]
+    if any(device.kind == "rfid" for device in found):
+        lines += ["#include <SPI.h>", ""]
     for pin in report.pins:
         lines.append(
             f"const int {pin.macro_name:<20} = {pin.code_pin:<4}; // {_comment(pin.summary)}"

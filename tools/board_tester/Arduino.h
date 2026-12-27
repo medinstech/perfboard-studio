@@ -162,6 +162,30 @@ struct TwoWire {
 };
 static TwoWire Wire;
 
+#define SPI_MODE0 0
+struct SPISettings {
+    SPISettings(uint32_t, uint8_t, uint8_t) {}
+};
+
+/* Highest bit first, at a quarter of the clock, as the core's is made to be here. */
+struct SpiPort {
+    void begin() {
+        if (!(DDRB & _BV(2))) PORTB |= _BV(2);
+        DDRB |= _BV(2);
+        SPCR = _BV(SPE) | _BV(MSTR);
+        DDRB |= _BV(3) | _BV(5);
+    }
+    void end() { SPCR = 0; }
+    void beginTransaction(SPISettings) {}
+    void endTransaction() {}
+    uint8_t transfer(uint8_t one) {
+        SPDR = one;
+        while (!(SPSR & _BV(SPIF))) {}
+        return SPDR;
+    }
+};
+static SpiPort SPI;
+
 void setup();
 void loop();
 

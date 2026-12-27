@@ -9,9 +9,9 @@ import pytest
 from perfboard_studio import spiwiring
 from perfboard_studio.boardtester import board_test
 from perfboard_studio.catalog import catalog_part
-from perfboard_studio.commands import AddNetPayload, ConnectPinsPayload
+from perfboard_studio.commands import AddNetPayload, ConnectPinsPayload, DisconnectPinsPayload
 from perfboard_studio.erc import run_erc
-from perfboard_studio.firmware import detect_mcus
+from perfboard_studio.firmware import detect_mcus, generate_arduino_smoke_test
 from perfboard_studio.leadwiring import GIVERS
 from perfboard_studio.model import NetNode
 from perfboard_studio.powerup import bus_choices, power_choices
@@ -140,9 +140,65 @@ def test_a_display_wired_by_the_menu_is_tried(id_: str) -> None:
     simulation.advance(1.5)
     said = simulation.chips["U1"].take_sent().decode()
     screen = simulation.screen("X1")
+    assert not simulation.findings
     if isinstance(screen, DotScreen):
         assert "squares" in said and screen.pages.count(255) == screen.pages.count(0) == 252
         return
     assert "three stripes of colour" in said and isinstance(screen, ColourScreen)
     dots = Counter(screen.pixels[at:at + 2] for at in range(0, len(screen.pixels), 2))
     assert [count for _dot, count in dots.most_common(4)][1:] == [768, 768, 768]
+
+
+def on_its_spi(chip: str, *others: str) -> CommandBus:
+    """An RC522 on a controller's own SPI: by the menu on 3.3 V, and by hand on a Nano."""
+    bus = bench(("U1", chip), ("X1", "rc522-module"), *((f"X{n}", id_) for n, id_ in enumerate(others, 2)))
+    supplied(bus, *(f"X{n}" for n in range(1, len(others) + 2)))
+    if spiwiring.spi_wirings(bus.document, LOOKUP, "X1"):
+        joined(bus, "X1")
+        return bus
+    for name, pin in {"SCK": "D13", "MOSI": "D11", "MISO": "D12", "SDA": "D10", "RST": "D9"}.items():
+        its, own = (next(number for number, said in catalog_part(part).pin_names if said == wanted)
+                    for part, wanted in ((chip, pin), ("rc522-module", name)))
+        assert bus.dispatch("net.add", AddNetPayload(
+            name=name if name in ("SCK", "MOSI", "MISO") else f"X1_{name}", net_class="signal",
+            nodes=(NetNode("U1", its), NetNode("X1", own)))).ok
+    return bus
+
+
+def test_a_card_held_to_the_reader_says_its_number_beside_a_display_on_the_same_wires() -> None:
+    bus = on_its_spi("arduino-nano", "adafruit-ili9341-tft")
+    joined(bus, "X2")
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    program = board_test(report)
+    assert program is not None
+    simulation = Simulation(bus.document, LOOKUP, window=1.0, programs={"U1": program})
+    simulation.advance(1.5)
+    simulation.set_control("X1", 2.0)
+    simulation.advance(4.5)
+    said = simulation.chips["U1"].take_sent().decode()
+    assert "X1 RC522: answers" in said and "X1 RC522: card B4 2D 96 F8" in said
+    screen = simulation.screen("X2")
+    assert isinstance(screen, ColourScreen) and len(set(screen.pixels)) > 2
+    assert not simulation.findings
+
+
+def test_a_reader_is_tried_only_where_the_spi_library_finds_it() -> None:
+    def kinds(bus: CommandBus) -> set[str]:
+        return {device.kind for device in detect_mcus(bus.document, LOOKUP)[0].devices}
+
+    for chip in ("arduino-nano", "esp32-devkitc", "raspberry-pi-pico"):
+        bus = on_its_spi(chip)
+        assert kinds(bus) == {"rfid"}
+        sketch = generate_arduino_smoke_test(detect_mcus(bus.document, LOOKUP)[0])
+        assert "#include <SPI.h>" in sketch and "watchCards(PIN_X1_SDA" in sketch
+    # SS is an output from SPI.begin() on, and an echo drives it already.
+    bus = on_its_spi("arduino-nano", "hc-sr04")
+    nets_ = {net.name: net.id for net in bus.document.nets}
+    select = next(net for net in bus.document.nets if net.name == "X1_SDA")
+    nano = next(node for node in select.nodes if node.component_ref == "U1")
+    assert bus.dispatch("net.disconnect", DisconnectPinsPayload(id=nets_["X1_SDA"], nodes=(nano,))).ok
+    echo = next(number for number, said in catalog_part("hc-sr04").pin_names if said == "ECHO")
+    d8 = next(number for number, said in catalog_part("arduino-nano").pin_names if said == "D8")
+    assert bus.dispatch("net.add", AddNetPayload(name="ECHO", net_class="signal", nodes=(nano, NetNode("X2", echo)))).ok
+    assert bus.dispatch("net.connect", ConnectPinsPayload(id=nets_["X1_SDA"], nodes=(NetNode("U1", d8),))).ok
+    assert "rfid" not in kinds(bus)
