@@ -16,6 +16,7 @@ from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QImage, QMouseEvent, QPainter, QPicture, QWheelEvent
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 
+from perfboard_studio.commands import UpdatePartPayload
 from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.model import PerfDocument
 from perfboard_studio.persist import parse_document_or_throw
@@ -23,7 +24,7 @@ from perfboard_studio.schematic import build_schematic
 from perfboard_studio.ui import livesheet, simpanel, viewsch
 from perfboard_studio.ui.simpanel import SimulationWindow
 
-from .test_jobs import given
+from .test_jobs import given, put
 from .test_simulation import circuit, pins_of, stock
 
 EXAMPLES = pathlib.Path(__file__).resolve().parent.parent / "examples"
@@ -367,3 +368,65 @@ def test_a_button_that_turns_a_relay_over_does_it_once_however_long_it_is_held(o
     row[1].released.emit()
     assert window._doing(window.simulation) == {"J2": "pulled in · 2"}
     assert [line for line in window._papers["U1"].split("\n") if line] == ["relay 2 on"]
+
+
+def jobs(window: SimulationWindow) -> dict[str, QPushButton]:
+    """What can be pressed to run what a circuit is for, by the hint it has."""
+    QApplication.processEvents()
+    ready = window._ready_jobs(window.simulation.programmable[0])
+    hints = {simpanel.jobwords.said(job)[1] for job, _ in ready}
+    return {b.text(): b for b in window._knobs.findChildren(QPushButton)
+            if b.isVisibleTo(window) and b.toolTip() in hints}
+
+
+def test_each_circuit_of_a_board_has_its_own_program_to_run(opened) -> None:
+    """The second circuit put on a controller had none: only the first was offered."""
+    bus = given("doorbell")
+    put(bus, "power-meter")
+    window = opened(bus.document)
+    chip = window.simulation.programmable[0].ref
+    assert set(jobs(window)) == {"Run the doorbell", "Run the power meter"}
+    jobs(window)["Run the doorbell"].click()
+    window.timer.stop()
+    assert window._programs[chip].program.name == "job-doorbell"
+    assert set(jobs(window)) == {"Run the power meter"}, "the one that runs is not offered again"
+    # Something is changed on the board: it goes on with the one that was picked, the second.
+    bus.dispatch("meta.set", {"name": "Hall"})
+    window.refresh(bus.document, bus.document)
+    window.timer.stop()
+    assert window._programs[chip].program.name == "job-doorbell"
+    jobs(window)["Run the power meter"].click()
+    window.timer.stop()
+    assert window._programs[chip].program.name == "job-power-meter"
+    assert set(jobs(window)) == {"Run the doorbell"}
+
+
+def test_the_program_that_was_picked_is_kept_when_its_circuit_changes(opened) -> None:
+    bus = given("doorbell")
+    put(bus, "power-meter")
+    window = opened(bus.document)
+    chip = window.simulation.programmable[0].ref
+    jobs(window)["Run the doorbell"].click()
+    window.timer.stop()
+    button = next(part.id for part in bus.document.parts if part.ref == "SW1")
+    assert bus.dispatch("part.update", UpdatePartPayload(id=button, ref="SW9")).ok
+    window.refresh(bus.document, bus.document)
+    window.timer.stop()
+    kept = window._programs[chip]
+    assert kept.job is not None and kept.job.id == "doorbell" and "SW9" in kept.job.says()
+
+
+def test_two_circuits_of_one_kind_are_told_apart_by_a_part(opened) -> None:
+    bus = given("button-lamp")
+    put(bus, "button-lamp")
+    window = opened(bus.document)
+    chip = window.simulation.programmable[0].ref
+    assert len(jobs(window)) == 2 and all(name.endswith((" · SW1", " · SW2")) for name in jobs(window))
+    next(button for name, button in jobs(window).items() if name.endswith("SW2")).click()
+    window.timer.stop()
+    kept = window._programs[chip].job
+    assert kept is not None and "SW2" in kept.says()
+    assert [name[-3:] for name in jobs(window)] == ["SW1"]
+    window.refresh(bus.document, bus.document)
+    window.timer.stop()
+    assert window._programs[chip].job == kept
