@@ -12,6 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from perfboard_studio.simboards import trimmed_volts, weighed_kg
 from perfboard_studio.simulation import Simulation
+from tests.test_jobs import given
 from tests.test_simchip import on, program
 from tests.test_simulation import (
     DISC,
@@ -582,3 +583,10 @@ def test_a_motor_may_start_from_a_driver_but_not_be_held_still(driver: str) -> N
     simulation.advance(2.0)
     [held] = simulation.findings
     assert (held.code, held.ref) == ("over-current", "U1") and set(held.numbers) == {"amps", "limit"}
+
+
+def test_the_plug_of_a_steppers_motor_is_not_left_out() -> None:
+    """The driver is modelled with the motor on it, so nothing is missing where it plugs in."""
+    simulation = Simulation(given("stepper-a4988").document, LOOKUP)
+    assert "J1" not in {entry.ref for entry in simulation.skipped}
+    assert not any(node.uncertain for node in simulation.nodes if node.name.startswith("MOTOR"))

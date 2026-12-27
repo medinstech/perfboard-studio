@@ -1211,6 +1211,7 @@ class BoardPicture(QGraphicsView):
     def _paint_marks(self, painter: QPainter) -> None:
         scene = self.board_scene
         assert scene is not None
+        taken: list[QRectF] = []
         for item in scene.component_items.values():
             ref = item.comp.ref
             mark, word = self.marks.get(ref, ""), self.doing.get(ref, "")
@@ -1223,7 +1224,7 @@ class BoardPicture(QGraphicsView):
                 painter.drawPolygon(outline)
             box, port = QRectF(outline.boundingRect()), QRectF(self.viewport().rect())
             if word:
-                paint_doing(painter, word, box, port, self.font())
+                paint_doing(painter, word, box, port, self.font(), taken)
             if mark:
                 paint_mark(painter, mark, box, port, self.font())
 

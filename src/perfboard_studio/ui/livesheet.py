@@ -402,6 +402,7 @@ class SheetPicture(QWidget):
         painter.drawPixmap(-SPARE_PX, -SPARE_PX, names)
         painter.resetTransform()
         port = QRectF(self.rect())
+        taken: list[QRectF] = []
         for symbol in self.drawing.symbols:
             box = transform.mapRect(self._box(symbol))
             if symbol.ref == self._part:
@@ -409,7 +410,7 @@ class SheetPicture(QWidget):
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawRoundedRect(box.adjusted(-3, -3, 3, 3), 5, 5)
             if word := self.doing.get(symbol.ref, ""):
-                paint_doing(painter, word, box, port, self.font())
+                paint_doing(painter, word, box, port, self.font(), taken)
             if mark := self.marks.get(symbol.ref, ""):
                 paint_mark(painter, mark, box, port, self.font())
         if live is not None and live.highest > 0:

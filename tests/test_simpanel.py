@@ -6,6 +6,7 @@ of their own rather than waiting for the timer, so they say the same thing on a 
 
 from __future__ import annotations
 
+import itertools
 import os
 import pathlib
 import string
@@ -17,8 +18,8 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEvent, QPointF, QRect, Qt
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, Qt
+from PySide6.QtGui import QImage, QMouseEvent, QPainter
 from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLabel, QPushButton
 
 from perfboard_studio.commands import DeleteConductorPayload
@@ -1043,6 +1044,24 @@ def test_a_part_that_does_something_says_so_on_itself(opened) -> None:
             window._turn("SW1", down)
             run(window, 0.3)
         assert view.doing == {}
+
+
+def test_the_words_of_two_parts_do_not_cover_each_other() -> None:
+    _app()
+    from perfboard_studio.ui.simlive import paint_doing
+
+    image = QImage(200, 120, QImage.Format.Format_ARGB32)
+    painter, port = QPainter(image), QRectF(0, 0, 200, 120)
+    taken: list[QRectF] = []
+    for left in (40.0, 60.0, 80.0):
+        paint_doing(painter, "turning", QRectF(left, 50, 30, 30), port, painter.font(), taken)
+    assert len(taken) == 3 and all(port.contains(one) for one in taken)
+    assert not any(a.intersects(b) for a, b in itertools.combinations(taken, 2))
+    # With no room left it is drawn over the others rather than looked for for ever.
+    for _ in range(12):
+        paint_doing(painter, "turning", QRectF(40, 50, 30, 30), port, painter.font(), taken)
+    assert all(port.contains(one) for one in taken)
+    painter.end()
 
 
 def test_a_beep_is_said_for_long_enough_to_read(opened, monkeypatch) -> None:

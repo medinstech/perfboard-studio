@@ -8604,7 +8604,7 @@ TURKISH: Mapping[str, str] = {
     "released": "bırakılmış",
     "output high": "çıkış yüksek",
     "output low": "çıkış düşük",
-    "sounding": "ötüyor",
+    "sounding": "ses veriyor",
     "silent": "sessiz",
     "no power": "beslemesiz",
     "regulating": "gerilimi tutuyor",
