@@ -320,7 +320,7 @@ def _led_resistor_fix(doc: PerfDocument, lookup: FootprintLookup, refs: Sequence
         command_type="part.insertInLine",
         payload=InsertInLinePayload(
             pin=NetNode(part.ref, anode.number),
-            part=AddPartPayload(ref=free_reference(doc, "R"), footprint_id="r-axial-4", value=value),
+            part=AddPartPayload(ref=free_reference(doc, "R", unwired=True), footprint_id="r-axial-4", value=value),
         ),
         scope="design",
     )
@@ -338,7 +338,7 @@ def _pull_up_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickF
                    and p.number in nets and nets[p.number].net_class == "power"), None)
     if data is None or supply is None:
         return None
-    resistor = AddPartPayload(ref=free_reference(doc, "R"), footprint_id="r-axial-4", value="4.7k")
+    resistor = AddPartPayload(ref=free_reference(doc, "R", unwired=True), footprint_id="r-axial-4", value="4.7k")
     return QuickFix(
         id="add-pull-up",
         label_key="Add a Pull-up Resistor",

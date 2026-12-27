@@ -1056,6 +1056,9 @@ class UpdateComponentPayload:
 @dataclass(frozen=True, slots=True)
 class DeleteComponentPayload:
     id: ComponentId
+    #: Out of the design as well, its connections with it, as ``part.delete`` does. Without it the
+    #: circuit still asks for the part, and LVS says it is missing.
+    from_design: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -2877,6 +2880,8 @@ class _DeleteComponent:
         existing = require_component(doc, p.id)
         if existing.locked:
             raise CommandError("component-locked", f"{existing.ref} is locked.")
+        if p.from_design:
+            doc = dataclasses.replace(doc, nets=_nets_without(doc, existing.ref))
         # Lead bends belong to the component; nothing else can own them, so they go
         # too. Wires and traces are deliberately left in place: they may still be
         # wanted, and silently deleting a user's routing is worse than leaving
@@ -3112,6 +3117,17 @@ class _DeleteParts:
         return f"Delete {count_noun(len(p.ids), 'part')} from the schematic"
 
 
+def _nets_without(doc: PerfDocument, ref: str) -> tuple[Net, ...]:
+    nets: list[Net] = []
+    for net in doc.nets:
+        left = tuple(n for n in net.nodes if n.component_ref != ref)
+        if len(left) == len(net.nodes):
+            nets.append(net)
+        elif left or _is_spoken_of(doc, net):
+            nets.append(dataclasses.replace(net, nodes=left))
+    return tuple(nets)
+
+
 class _DeletePart:
     type = "part.delete"
 
@@ -3124,17 +3140,10 @@ class _DeletePart:
         # would be asking for a part nothing in the document has ever heard of. And a net
         # whose last pin this was goes too, unless something else still speaks of it: every
         # part of a sheet deleted left its nets behind, each reported as a net with no pins.
-        nets: list[Net] = []
-        for net in doc.nets:
-            left = tuple(n for n in net.nodes if n.component_ref != existing.ref)
-            if len(left) == len(net.nodes):
-                nets.append(net)
-            elif left or _is_spoken_of(doc, net):
-                nets.append(dataclasses.replace(net, nodes=left))
         return dataclasses.replace(
             doc,
             parts=tuple(part for part in doc.parts if part.id != p.id),
-            nets=tuple(nets),
+            nets=_nets_without(doc, existing.ref),
             # And its cell on the sheet, which is the only thing that could still name it.
             # persist drops such an entry with a warning on load; leaving one here would
             # mean a document this application itself wrote loaded with a complaint.

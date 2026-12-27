@@ -7,14 +7,21 @@ import pytest
 from perfboard_studio.boardtester import board_test
 from perfboard_studio.catalog import CATALOG
 from perfboard_studio.command import CommandBus
-from perfboard_studio.commands import AddNetPayload, ConnectPinsPayload
+from perfboard_studio.commands import (
+    AddNetPayload,
+    ConnectPinsPayload,
+    DeleteComponentPayload,
+    PartPlacement,
+    PlacePartsPayload,
+)
 from perfboard_studio.erc import run_erc
 from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.leadwiring import GIVERS, RECIPES
-from perfboard_studio.model import NetNode
+from perfboard_studio.model import HoleCoord, NetNode
 from perfboard_studio.quickfix import suggest_quick_fixes
 from perfboard_studio.signalpin import SignalChoice, signal_choices
 from perfboard_studio.simulation import Simulation
+from perfboard_studio.snippets import BUILTIN_SNIPPETS, plan_insert_snippet
 
 from .test_boardtester import said
 from .test_powerup import LOOKUP, bench, choices
@@ -134,3 +141,30 @@ def test_a_coil_is_driven_by_a_transistor_with_a_diode_over_it() -> None:
     assert "Q1.3" in wired["GND"]
     bus.undo()
     assert bus.document == before
+
+
+def test_a_deleted_resistor_s_reference_is_not_given_out_with_its_wires() -> None:
+    """The circuit still asks for R1, so what brings wires of its own is called R2."""
+    bus = powered(("D1", "led-5mm"), ("D2", "led-3mm"))
+    connect(bus, "D1")
+    assert bus.dispatch("part.place", PlacePartsPayload(placements=(
+        PartPlacement(next(p.id for p in bus.document.parts if p.ref == "R1"), HoleCoord(1, 1), 0),))).ok
+    r1 = next(c.id for c in bus.document.components if c.ref == "R1")
+    assert bus.dispatch("component.delete", DeleteComponentPayload(id=r1)).ok
+    assert any("R1.1" in nodes for nodes in nets(bus).values())
+    connect(bus, "D2")
+    assert nets(bus)["D2_LED"] == {"A1.11", "R2.1"}
+    for block in BUILTIN_SNIPPETS:
+        assert bus.dispatch("snippet.insert", plan_insert_snippet(bus.document, block)).ok, block.id
+
+
+def test_a_part_can_be_deleted_from_the_design_too() -> None:
+    bus = powered(("D1", "led-5mm"))
+    connect(bus, "D1")
+    assert bus.dispatch("part.place", PlacePartsPayload(placements=(
+        PartPlacement(next(p.id for p in bus.document.parts if p.ref == "D1"), HoleCoord(1, 1), 0),))).ok
+    d1 = next(c.id for c in bus.document.components if c.ref == "D1")
+    assert bus.dispatch("component.delete", DeleteComponentPayload(id=d1, from_design=True)).ok
+    assert not any(node.startswith("D1.") for nodes in nets(bus).values() for node in nodes)
+    bus.undo()
+    assert "D1.2" in nets(bus)["GND"]

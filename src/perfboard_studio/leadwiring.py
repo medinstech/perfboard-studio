@@ -28,7 +28,7 @@ from .model import (
     SchematicPart,
     pin_name_of,
 )
-from .system import circuit_parts
+from .system import circuit_parts, references_in_use
 
 #: What stands between a pin and an LED: 9 mA from a 5 V pin over a red one, 4 mA from a 3.3 V one.
 _IN_LINE = "330"
@@ -185,7 +185,9 @@ def _wired(
     mine: Mapping[str, NetNode], theirs: Mapping[str, list[NetNode]], nets: Mapping[NetNode, Net],
 ) -> LeadWiring | None:
     names = {net.name.strip().upper() for net in doc.nets}
-    refs = {one.ref.strip().upper() for one in circuit_parts(doc)}
+    # A reference a net still names is a deleted part's, with its wires.
+    refs = {ref.strip().upper() for ref in (
+        *references_in_use(doc), *(node.component_ref for net in doc.nets for node in net.nodes))}
     added: list[AddPartPayload] = []
     signals: list[SupplyWiring] = []
     ground = [mine[name] for name in recipe.ground]

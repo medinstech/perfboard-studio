@@ -153,10 +153,16 @@ _PREFIX_BY_CATEGORY: dict[str, str] = {
 }
 
 
-def free_reference(document: PerfDocument, prefix: str) -> str:
+def free_reference(document: PerfDocument, prefix: str, *, unwired: bool = False) -> str:
     """The first unused reference with this prefix, across every board, the design and
-    the cables -- a reference is unique across all of them (``commands.assert_ref_free``)."""
+    the cables -- a reference is unique across all of them (``commands.assert_ref_free``).
+
+    ``unwired`` passes over the ones a net still names as well. A part deleted from the board
+    leaves its wires to whatever takes its place, which is right for a part somebody puts there
+    and wrong for one that brings wires of its own."""
     used = references_in_use(document)
+    if unwired:
+        used |= {node.component_ref for net in document.nets for node in net.nodes}
     index = 1
     while f"{prefix}{index}" in used:
         index += 1

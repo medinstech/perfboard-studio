@@ -485,13 +485,13 @@ def _next_free_ref(used: set[str], prefix: str) -> str:
 
 def plan_insert_snippet(doc: PerfDocument, snippet: CircuitSnippet) -> InsertSnippetPayload:
     """Assign collision-free references and net names and build one atomic command payload."""
-    used_refs = set(references_in_use(doc))
+    used_refs = references_in_use(doc) | {node.component_ref for net in doc.nets for node in net.nodes}
     # Ensure deterministic reference allocation starting from free_reference for each prefix.
     ref_map: dict[str, str] = {}
     parts_payload: list[AddPartPayload] = []
     for part in snippet.parts:
         prefix = _ref_prefix(part.local_ref)
-        candidate = free_reference(doc, prefix)
+        candidate = free_reference(doc, prefix, unwired=True)
         if candidate in used_refs:
             new_ref = _next_free_ref(used_refs, prefix)
         else:
