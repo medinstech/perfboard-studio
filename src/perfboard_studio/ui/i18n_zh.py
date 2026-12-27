@@ -4302,6 +4302,18 @@ CHINESE: Mapping[str, str] = {
     "Pushed: joined to {pin}": "压下：接到 {pin}",
     "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is there, but on channel {limit} of a multiplexer, which the program has not opened":
         "{ref} 的程序呼叫 I2C 地址 0x{address:02X}，无人应答：{pin} 就在该地址，但接在多路复用器的通道 {limit} 上，而程序没有打开这个通道",
+    "it sees up to 3.6 m, or 1.4 m set to short, and its GPIO pin is not simulated. Adafruit's library says the distance you set, and Pololu's makes 2 % less of it":
+        "它能看到 3.6 m，设为短距离时为 1.4 m；其 GPIO 引脚不仿真。Adafruit 的库给出您设定的距离，Pololu 的库会少 2 %",
+    "put a finger on it under Controls, and set how fast the heart beats there. How much light comes back is usual, not measured: with the 6 mA most programs give its LEDs a finger is about 100000. Its INT pin is not simulated":
+        "在“控制”中把手指放上去，并设定心跳的快慢。返回的光是常见值，并非实测：多数程序给 LED 6 mA，此时手指约为 100000。其 INT 引脚不仿真",
+    "A finger on it":
+        "上面有手指",
+    "Heartbeat":
+        "心跳",
+    "How fast the heart beats: 60 to 100 a minute at rest.":
+        "心跳的快慢：静息时每分钟 60 到 100 次。",
+    "{number} a minute":
+        "每分钟 {number} 次",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

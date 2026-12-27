@@ -8607,6 +8607,18 @@ TURKISH: Mapping[str, str] = {
     "Pushed: joined to {pin}": "Basılı: {pin} pinine bağlı",
     "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is there, but on channel {limit} of a multiplexer, which the program has not opened":
         "{ref} programı 0x{address:02X} I2C adresini çağırıyor ve yanıt veren yok: {pin} o adreste, ama bir çoklayıcının {limit} numaralı kanalında ve program o kanalı açmadı",
+    "it sees up to 3.6 m, or 1.4 m set to short, and its GPIO pin is not simulated. Adafruit's library says the distance you set, and Pololu's makes 2 % less of it":
+        "3,6 metreye kadar, kısa menzile ayarlanırsa 1,4 metreye kadar görür; GPIO bacağı simüle edilmez. Adafruit kütüphanesi ayarladığınız uzaklığı söyler, Pololu'nunki yüzde 2 azını",
+    "put a finger on it under Controls, and set how fast the heart beats there. How much light comes back is usual, not measured: with the 6 mA most programs give its LEDs a finger is about 100000. Its INT pin is not simulated":
+        "Kumandalar bölümünden üstüne parmak koyun, kalbin ne hızla attığını da oradan ayarlayın. Geri dönen ışık ölçülmüş değil, alışılmış bir değerdir: çoğu programın LED'lerine verdiği 6 mA ile parmak yaklaşık 100000 okunur. INT bacağı simüle edilmez",
+    "A finger on it":
+        "Üstünde parmak var",
+    "Heartbeat":
+        "Nabız",
+    "How fast the heart beats: 60 to 100 a minute at rest.":
+        "Kalbin ne hızla attığı: dinlenirken dakikada 60 ile 100 arası.",
+    "{number} a minute":
+        "dakikada {number}",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

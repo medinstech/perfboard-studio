@@ -111,6 +111,7 @@ from .simparts import (
 from .simpixels import pixel_strip
 from .simplayer import music_player
 from .simports import more_pins
+from .simpulse import pulse_sensor
 from .simradio import radio_module, radios_meet
 from .simremote import remote_receiver
 from .simscreens import spi_display
@@ -219,6 +220,8 @@ MESSAGES: dict[str, str] = {
     "load-cell": "it weighs what you set, on a 5 kg load cell that gives 1 mV for each volt of its supply. A program has to scale the number it reads, as with a real one",
     "microphone": "it hears a steady hum, as loud as you set",
     "laser-distance": "it sees up to 1.2 m, as it is set to begin with, and says 8190 for anything further",
+    "laser-far": "it sees up to 3.6 m, or 1.4 m set to short, and its GPIO pin is not simulated. Adafruit's library says the distance you set, and Pololu's makes 2 % less of it",
+    "pulse-sensor": "put a finger on it under Controls, and set how fast the heart beats there. How much light comes back is usual, not measured: with the 6 mA most programs give its LEDs a finger is about 100000. Its INT pin is not simulated",
     "thermocouple": "what you set is the hot end of its wires: the chip itself stays at 25 °C",
     "touch-pads": "touch one of its twelve pads under Controls; how far its numbers fall under a finger is usual, not measured",
     "gesture-none": "its gestures and its INT pin are not simulated: its colour, its light and how near something is are",
@@ -1135,6 +1138,7 @@ class Simulation:
         if part.symbol in ("battery", "jack"):
             return None
         if (talker := on_two_wires(view) or i2c_part(view) or air_sensor(view) or more_pins(view)
+                or pulse_sensor(view)
                 or felt_part(view)) is not None:
             return talker
         if (sensor := sensor_for(view) or talks_on_one_wire(view) or remote_receiver(view)) is not None:

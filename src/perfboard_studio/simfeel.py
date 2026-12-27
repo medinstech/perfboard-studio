@@ -1,6 +1,6 @@
 """More of what a program can feel: an ADXL345's or an LSM6DS3's tilt, a TCS34725's colour, an
 APDS9960's colour and nearness, an AS5600's angle, the direction an HMC5883L or a QMC5883P points
-in, a VL53L0X's distance, a MAX31855's heat and a finger on an MPR121.
+in, a VL53L0X's or a VL53L1X's distance, a MAX31855's heat and a finger on an MPR121.
 
 Each answers with the registers its maker's own Arduino library reads and writes, so that the
 library makes of them what somebody has set. All but the MAX31855 are on I2C and hear whole bytes,
@@ -489,6 +489,107 @@ class Vl53l0x(Registers, Timely):
         return self.held.get(at, 0)
 
 
+class Vl53l1x(Registers, Timely):
+    """A VL53L1X, whose registers go by two bytes. It holds the settings it is given, and answers
+    what ST's driver and Pololu's library ask: which chip it is, whether it has looked, and what it
+    saw. How long a look takes is worked out of the settings, as they work them out."""
+
+    around: _Felt
+    #: How far it sees in the dark in each of its modes, in millimetres, by its first light's
+    #: period: short, medium and long.
+    FARTHEST: Mapping[int, float] = {0x07: 1360.0, 0x0B: 2900.0, 0x0F: 3600.0}
+    #: The clocks it says it has: the quick one, and the slow one's turns in a millisecond.
+    _QUICK, _SLOW = 0xBCCC, 600
+    #: What a look takes besides looking.
+    _GUARD = 0.004528
+
+    def __init__(self, around: _Felt) -> None:
+        self._now = 0.0
+        super().__init__(0x29, around)
+
+    def start(self) -> dict[int, int]:
+        self.address = 0x29
+        self._high: int | None = None
+        self._ready: float | None = None
+        self._each: float | None = None
+        self._looks = 0
+        self._told = False
+        held = {0x10F: 0xEA, 0x110: 0xCC, 0x111: 0x10, 0xE5: 0x03, 0x30: 0x11, 0x31: 0x02,
+                0x5E: 0x01, 0x5F: 0xCC, 0x60: 0x0F, 0x61: 0x01, 0x62: 0xF1, 0x63: 0x0D}
+        for at, clock in ((0x06, self._QUICK), (0xDE, self._SLOW)):
+            held[at], held[at + 1] = clock.to_bytes(2)
+        return held
+
+    def begin(self) -> None:
+        super().begin()
+        self._high = None
+
+    def write(self, value: int) -> None:
+        if self._placed:
+            super().write(value)
+        elif self._high is None:
+            self._high = value
+        else:
+            self._at, self._placed = self._high << 8 | value, True
+
+    def follow(self, at: int) -> int:
+        return at + 1 & 0xFFFF
+
+    def at(self, seconds: float) -> None:
+        self._now = seconds
+        if self._ready is None or seconds < self._ready or self._told:
+            return
+        far = self.around.millimetres
+        seen = far <= self.FARTHEST.get(self.held.get(0x60, 0), 3600.0)
+        self._looks = self._looks % 255 + 1
+        # Nine is a good look and four one that nothing came back from. Then how many looks, how
+        # many of its pixels saw, how much light, how bright it is around, and how far away.
+        light = round(0x0A00 * min(1.0, (1000 / max(far, 1.0)) ** 2)) if seen else 0
+        results = bytes((9 if seen else 4, 0, self._looks)) + b"".join(
+            word.to_bytes(2) for word in (0xC800, light, 0x10, 8 if seen else 0, 0,
+                                          round(far) if seen else 0, light))
+        self.held |= {0x89 + k: byte for k, byte in enumerate(results)}
+        self._told = True
+        self._ready = None if self._each is None else max(self._ready + self._each, seconds)
+
+    def _look(self) -> float:
+        """How long a look takes, in seconds: its two halves are so many turns of a light each."""
+        def word(at: int) -> int:
+            return self.held.get(at, 0) << 8 | self.held.get(at + 1, 0)
+
+        whole = self._GUARD
+        for period, turns in ((0x60, 0x5E), (0x63, 0x61)):
+            turn = 2304 * 2 * (self.held.get(period, 0) + 1) * 64e-6 / self._QUICK
+            whole += turn * (((word(turns) & 0xFF) << min(word(turns) >> 8, 16)) + 1)
+        return whole
+
+    def store(self, at: int, value: int) -> None:
+        if at == 0x00:
+            if not value & 1:  # Held in reset. What comes next is a chip that knows nothing.
+                self.held = self.start()
+        elif at == 0x01:
+            self.address = value & 0x7F
+        elif at == 0x86:
+            self._told = self._told and not value & 1
+        elif at == 0x87:
+            self._each = self._ready = None
+            if value & 0x70:
+                look = self._look()
+                self._ready = self._now + look
+                self._told = False
+                if not value & 0x10:
+                    between = int.from_bytes(bytes(self.held.get(k, 0) for k in range(0x6C, 0x70)))
+                    self._each = max(look, between / self._SLOW / 1000 if value & 0x40 else 0.0)
+        elif at != 0x31 and not 0x88 <= at < 0x120:
+            self.held[at] = value
+
+    def fetch(self, at: int) -> int:
+        if at == 0x31:
+            # Its GPIO pin, low when it has looked unless it is told to be high then.
+            return 0x02 | (self._told is not bool(self.held.get(0x30, 0) & 0x10))
+        return self.held.get(at, 0)
+
+
 # ---------------------------------------------------------------------------
 # The MAX31855
 # ---------------------------------------------------------------------------
@@ -638,7 +739,7 @@ def felt_part(part: PartView) -> PartModel | Unmodelled | None:
     text = part.text.removeprefix("ADAFRUIT").removeprefix("GY")
     if re.match(r"MAX31855", text):
         return _thermocouple(part)
-    named = re.match(r"(ADXL345|LSM6DS3|TCS34725|APDS9960|AS5600|HMC5883|QMC5883P|VL53L0X|MPR121)", text)
+    named = re.match(r"(ADXL345|LSM6DS3|TCS34725|APDS9960|AS5600|HMC5883|QMC5883P|VL53L[01]X|MPR121)", text)
     if named is None:
         return None
     pins = bus_pins(part)
@@ -695,19 +796,21 @@ def felt_part(part: PartView) -> PartModel | Unmodelled | None:
             more.append(Behaviour((vcc, gnd, out), follows))
         return made_on_bus(part, device, [_turns(part, around)], pins=pins, more=more,
                            idle=6.5e-3)
-    if kind == "VL53L0X":
+    if kind in ("VL53L0X", "VL53L1X"):
         def away(value: float) -> None:
             around.millimetres = 10 * distance_cm(value)
 
         shut = node_of(part, "SHDN", "XSHUT")
-        return made_on_bus(part, Vl53l0x(around), [Control(part.ref, "distance", 0.26, away)],
-                           pins=pins, idle=1.9e-2, asleep=shut, notes=["laser-distance"])
+        short = kind == "VL53L0X"
+        return made_on_bus(part, Vl53l0x(around) if short else Vl53l1x(around),
+                           [Control(part.ref, "distance", 0.26, away)], pins=pins, idle=1.9e-2,
+                           asleep=shut, notes=["laser-distance" if short else "laser-far"])
     compass: _Compass = Qmc5883p(0x2C, around) if kind == "QMC5883P" else Hmc5883(0x1E, around)
     return made_on_bus(part, compass, [_turns(part, around)], pins=pins, notes=["compass-flat"])
 
 
 __all__ = [
     "COLOURS", "HOTTEST", "TOUCHES", "Adxl345", "Apds9960", "As5600", "Hmc5883", "Lsm6ds3",
-    "Max31855", "Mpr121", "Qmc5883p", "Tcs34725", "Vl53l0x", "felt_part", "heat_degrees",
+    "Max31855", "Mpr121", "Qmc5883p", "Tcs34725", "Vl53l0x", "Vl53l1x", "felt_part", "heat_degrees",
     "seen_colour", "turned_degrees",
 ]
