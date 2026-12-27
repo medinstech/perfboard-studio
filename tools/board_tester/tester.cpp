@@ -71,6 +71,10 @@ void setup() {
                 pinMode(one.pins[i], OUTPUT);
             }
             break;
+        case SD:
+            digitalWrite(one.pins[3], HIGH);
+            pinMode(one.pins[3], OUTPUT);
+            break;
         case PLAYER:
             digitalWrite(one.pins[0], HIGH);
             pinMode(one.pins[0], OUTPUT);
@@ -171,6 +175,7 @@ void tryPart(const Entry &one) {
     case STEPPER: say(one, F(": turns")); return stepMotor(pins[0], pins[1]);
     case COILS: say(one, F(": turns")); return turnCoils(pins[0], pins[1], pins[2], pins[3]);
     case RADIO: return say(one, findRadio(pins[3]) ? F(": answers") : F(": no answer"));
+    case SD: return say(one, readSd(pins[3]) ? F(": reads its card") : F(": no card answers"));
     case PLAYER: return say(one, tryPlayer(pins[0], pins[1]) ? F(": plays") : F(": no answer"));
     case GPS: {
         byte heard = hearGps(pins[0]);

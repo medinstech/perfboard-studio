@@ -26,7 +26,7 @@ type DeviceKind = Literal[
     "dht", "ds18b20", "distance", "buzzer", "motor", "servo", "relay-module", "digital", "contact",
     "analog", "remote", "i2c", "lcd", "oled", "tm1637", "max7219", "keypad", "encoder",
     "tft", "nokia", "rfid", "player", "radio", "bridge", "stepper", "coils",
-    "gps", "air", "scale",
+    "gps", "air", "scale", "sd",
 ]
 
 
@@ -110,6 +110,7 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "hc-06": ("air", ("RXD", "TXD")),
     "hc-12": ("air", ("RXD", "TXD")),
     "sparkfun-hx711": ("scale", ("DAT", "SCK")),
+    "micro-sd-module": ("sd", ("SCK", "MOSI", "MISO", "CS")),
     "rc522-module": ("rfid", ("SCK", "MOSI", "MISO", "SDA", "RST")),
     # The pins a voltage is read on.
     "lm35": ("analog", ("VOUT",)),
@@ -713,6 +714,51 @@ bool readScale(int dat, int sck, long &weighs) {
   return true;
 }
 """
+_SD = """\
+// A memory card on the controller's own SPI: what it answers to one command.
+byte askSd(int cs, byte command, unsigned long with, byte check) {
+  digitalWrite(cs, HIGH);
+  SPI.transfer(0xFF);
+  digitalWrite(cs, LOW);
+  SPI.transfer(0xFF);
+  SPI.transfer(0x40 | command);
+  for (char shift = 24; shift >= 0; shift -= 8) SPI.transfer(with >> shift);
+  SPI.transfer(check);
+  byte said = 0xFF;
+  for (byte i = 0; i < 10 && (said & 0x80); i++) said = SPI.transfer(0xFF);
+  return said;
+}
+
+// Wakes the card and reads its first block. Nothing is written to it.
+bool readSd(int cs) {
+  SPI.begin();
+  SPI.beginTransaction(SPISettings(250000, MSBFIRST, SPI_MODE0));
+  digitalWrite(cs, HIGH);
+  for (byte i = 0; i < 10; i++) SPI.transfer(0xFF);
+  byte said = 0xFF;
+  for (byte i = 0; i < 10 && said != 1; i++) said = askSd(cs, 0, 0, 0x95);
+  bool reads = said == 1;
+  if (reads) {
+    askSd(cs, 8, 0x1AA, 0x87);
+    for (unsigned long began = millis(); said && millis() - began < 1000;) {
+      askSd(cs, 55, 0, 0xFF);
+      said = askSd(cs, 41, 0x40000000, 0xFF);
+    }
+    reads = !said && !askSd(cs, 17, 0, 0xFF);
+  }
+  if (reads) {
+    said = 0xFF;
+    for (unsigned long began = millis(); said == 0xFF && millis() - began < 300;) said = SPI.transfer(0xFF);
+    reads = said == 0xFE;
+    for (int i = 0; i < 514; i++) SPI.transfer(0xFF);
+  }
+  digitalWrite(cs, HIGH);
+  SPI.transfer(0xFF);
+  SPI.endTransaction();
+  SPI.end();
+  return reads;
+}
+"""
 _RADIO = """\
 // An nRF24L01 on the controller's own SPI: what is written to its first register is read back.
 bool findRadio(int csn) {
@@ -775,7 +821,7 @@ _HELPERS: Mapping[DeviceKind, str] = {
     "tm1637": _TM1637, "max7219": _MAX7219, "keypad": _KEYPAD, "encoder": _ENCODER,
     "tft": _TFT, "nokia": _NOKIA, "rfid": _CARDS, "player": _PLAYER,
     "radio": _RADIO, "bridge": _BRIDGE, "stepper": _STEPPER, "coils": _COILS,
-    "gps": _GPS, "air": _AIR, "scale": _SCALE,
+    "gps": _GPS, "air": _AIR, "scale": _SCALE, "sd": _SD,
 }
 
 
@@ -840,6 +886,8 @@ def setup_lines(found: Sequence[Device]) -> list[str]:
         elif one.kind == "rfid":
             lines += [line for pin in one.constants[3:]
                       for line in (f"digitalWrite({pin}, HIGH);", f"pinMode({pin}, OUTPUT);")]
+        elif one.kind == "sd":
+            lines += [f"digitalWrite({one.constants[3]}, HIGH);", f"pinMode({one.constants[3]}, OUTPUT);"]
         elif one.kind == "player":
             lines += [f"digitalWrite({one.constants[0]}, HIGH);", f"pinMode({one.constants[0]}, OUTPUT);",
                       f"pinMode({one.constants[1]}, INPUT);"]
@@ -941,6 +989,9 @@ def _try(one: Device, said: str, *, serial: bool) -> list[str]:
         case "radio":
             return [f'Serial.print(F("{said}: "));',
                     f'Serial.println(findRadio({one.constants[3]}) ? F("answers") : F("no answer"));']
+        case "sd":
+            return [f'Serial.print(F("{said}: "));',
+                    f'Serial.println(readSd({one.constants[3]}) ? F("reads its card") : F("no card answers"));']
         case "player":
             return [f'Serial.print(F("{said}: "));',
                     f'Serial.println(tryPlayer({pins}) ? F("plays") : F("no answer"));']

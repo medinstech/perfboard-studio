@@ -216,3 +216,22 @@ def test_a_radio_answers_the_board_s_own_test() -> None:
     simulation.advance(1.0)
     assert "X1 nRF24L01+: answers" in simulation.chips["U1"].take_sent().decode()
     assert not simulation.findings
+
+
+def test_a_memory_card_is_read_and_never_written_to() -> None:
+    bus = bench(("U1", "arduino-nano"), ("X1", "micro-sd-module"))
+    supplied(bus, "X1")
+    joined(bus, "X1")
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    assert {device.kind for device in report.devices} == {"sd"}
+    assert "readSd(PIN_X1_CS" in generate_arduino_smoke_test(report)
+    program = board_test(report)
+    assert program is not None
+    simulation = Simulation(bus.document, LOOKUP, window=1.0, programs={"U1": program})
+    simulation.advance(1.5)
+    assert "X1 Micro SD: reads its card" in simulation.chips["U1"].take_sent().decode()
+    files = simulation.models["X1"].files
+    assert files is not None and files() == {}
+    simulation.set_control("X1", 0.0)
+    simulation.advance(6.0)
+    assert "X1 Micro SD: no card answers" in simulation.chips["U1"].take_sent().decode()
