@@ -406,6 +406,11 @@ closed without a bump.
   that stops on S or after a second of silence. An iPhone cannot connect to an HC-05. Tried in the
   simulator only, with no real module, phone or robot.
 - **A simulated DS3231 clock starts from the computer's time**, not from 1 January 2000.
+- **A MAX6675 thermocouple module (0 to 1023 °C) is in the parts catalog**, wired in one step and
+  simulated, with an oven thermometer ready circuit (OLED) and its program. "Try Every Part" asks
+  it, and now the MAX31855 too, which it passed over. Tried in the simulator only, with no real
+  module, oven or board.
+- **The simulation window has buttons for what a phone would send** to the two Bluetooth circuits.
 
 ### Changed
 
