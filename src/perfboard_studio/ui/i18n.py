@@ -8134,6 +8134,10 @@ TURKISH: Mapping[str, str] = {
         "{path} olarak kaydedildi.",
     "{name} does not compile as it is saved now: the Compiler tab says why. The one before it runs on.":
         "{name} şu anki haliyle derlenmiyor, nedeni Derleyici sekmesinde. Önceki hali çalışmaya devam ediyor.",
+    "Open Your Program":
+        "Programını Aç",
+    "The sketch written for this board before: it opens in the Arduino IDE, and runs here again each time you save it.":
+        "Bu kart için daha önce yazılan taslak: Arduino IDE'de açılır ve her kaydettiğinizde burada yeniden çalışır.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
