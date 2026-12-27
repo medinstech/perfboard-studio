@@ -330,6 +330,13 @@ closed without a bump.
   simulator, not on a real board.
 - **An LED, buzzer or button that is already on ground is offered a free pin in one step**, and an
   LED or push button is recognised whatever its value says ("Green", "START").
+- **The simulation runs what a circuit is for, with nothing to compile:** a traffic light, keypad
+  lock, card gate, plant watering, motion lamp, parking sensor, distance alarm, thermometer, servo
+  knob, relay button or LED row, known from its parts and wires, so a hand-drawn one counts too.
+  *Write Your Own…* starts from the same program as an Arduino sketch, and the firmware window has
+  it too. It runs on ATmega328-type boards such as a Nano; an ESP32 or Pico gets the sketch only,
+  and those sketches have not been compiled. Nothing was tried on a real board.
+- **An adjustable regulator set above what its supply allows is told to be set lower.**
 
 ### Changed
 
@@ -503,6 +510,7 @@ closed without a bump.
 - **A sketch that uses a library bundled with the Arduino IDE**, such as Servo, LiquidCrystal, SD or
   Stepper, **now compiles in the simulation window** instead of stopping with "No such file or
   directory". Tried on Windows only.
+- **The board test's OLED picture is the right way up** as most modules stand.
 - **A program that reads a logic chip very fast no longer gets each bit one place late.**
 - **A program reads a pin tied to ground as low** in the simulator.
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or

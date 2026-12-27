@@ -5011,6 +5011,10 @@ the board's parts into the empty one at its start. It is for an ATmega328P at 16
 clock would time everything wrong. `tests/test_boardtester.py` fails when the built program and
 its source differ.
 
+**A circuit's own program is in the same build** (`jobs.py`). The circuit is recognised from its
+parts and wires; each job is one function, told its pins by the table, built into the prebuilt
+program beside the board test and written out as a sketch for the Arduino core.
+
 **Blink Test is a program like any other.** `Program.blink` is made of instructions written
 here (Timer 1 and sleep), `Simulation.pins_that_drive` reads off the circuit which pins to
 drive, and `_blink_again` in `ui/simpanel.py` refreshes that list at every rebuild.
