@@ -234,3 +234,15 @@ def test_every_controller_has_the_pins_the_table_names() -> None:
         ports = dict(zip(names, pins.ports, strict=True))
         for name, line in ((sda, "SDA"), (scl, "SCL")):
             assert line in {f.label for f in pinfunctions.port_functions(pins.mcu, ports[name]) if f.kind == "i2c"}
+
+
+def test_a_boost_module_stands_between_a_battery_and_what_it_feeds() -> None:
+    bus = bench(("BT1", "coin-holder-keystone-1067"), ("U1", "mt3608-boost"), ("U2", "dht22"), ("U3", "nrf24l01"))
+    assert [(c.name, c.source) for c in choices(bus, "U1")] == [("V+", "BT1")]
+    power(bus, "U1", "V+")
+    assert nets(bus) == {"V+": {"BT1.1", "U1.1"}, "GND": {"BT1.2", "U1.2", "U1.4"}}
+    # What comes out is its trimmer's to say: a 3.3 V part is not put on it unasked.
+    assert ("VOUT+", None, "U1") in [(c.name, c.volts, c.source) for c in choices(bus, "U2")]
+    assert "VOUT+" not in {c.name for c in choices(bus, "U3")}
+    power(bus, "U2", "VOUT+")
+    assert nets(bus)["VOUT+"] == {"U1.3", "U2.1"} and "U2.4" in nets(bus)["GND"]
