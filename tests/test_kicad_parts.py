@@ -373,7 +373,7 @@ def test_the_catalog_has_the_buttons_as_made() -> None:
         part = catalog_part(part_id)
         assert part is not None and part.footprint_id == footprint
         assert LOOKUP(footprint) is not None
-    assert [p.id for p in search_catalog("push button")] == ["tact-6x6", "tact-12x12"]
+    assert [p.id for p in search_catalog("push button")] == ["tact-6x6", "tact-12x12", "push-button-panel"]
 
 
 NANO_NETLIST = """(export (version "E")
