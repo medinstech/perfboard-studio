@@ -79,7 +79,7 @@ from perfboard_studio.boardtester import HZ as TESTER_HZ
 from perfboard_studio.boardtester import board_test
 from perfboard_studio.catalog import stands_off_board
 from perfboard_studio.connectivity import FootprintLookup
-from perfboard_studio.firmware import detect_mcus, generate_arduino_smoke_test, sketch_stem
+from perfboard_studio.firmware import detect_mcus, generate_arduino_smoke_test
 from perfboard_studio.geometry import format_hole
 from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.schematic import build_schematic
@@ -127,7 +127,7 @@ from .i18n import counted, t
 from .livesheet import SheetPicture, lines_of
 from .numberbox import NumberBox
 from .simlive import LiveCopper, glow_brush, glow_opacity, paint_mark, paint_scale
-from .sketch import SketchBuild, find_compiler, open_in_editor, saved_at
+from .sketch import SketchBuild, find_compiler, open_in_editor, saved_at, sketch_of
 from .spreadsheet import write_csv
 from .updater import ElidingLabel
 from .view2d import BoardScene, ComponentItem, hole_to_screen, screen_to_hole
@@ -2464,9 +2464,14 @@ class SimulationWindow(QDialog):
                     lambda: self.run_test(ref),
                 )
             if loaded is None or loaded.path is None:
+                own = self._own_file()
+                written = own is not None and self._sketch(own.parent, own.stem, ref).is_file()
                 button(
-                    t("Write Your Own…"),
+                    t("Open Your Program") if written else t("Write Your Own…"),
                     t(
+                        "The sketch written for this board before: it opens in the Arduino IDE, "
+                        "and runs here again each time you save it."
+                    ) if written else t(
                         "Makes an Arduino sketch that already knows this board: every pin by "
                         "name, every part asked. It opens in the Arduino IDE to be changed, and "
                         "runs here again each time you save it."
@@ -2489,6 +2494,10 @@ class SimulationWindow(QDialog):
             rows.append([again])
         return rows
 
+    def _sketch(self, folder: Path, board: str, ref: str) -> Path:
+        chips = len(self.simulation.programmable) if self.simulation is not None else 1
+        return sketch_of(folder, board, ref, alone=chips < 2)
+
     def write_program(self, ref: str) -> None:
         """Make a sketch for this board to go on from, or find the one made before, and open it
         where it is written: the ready test, which has every pin by name and asks every part."""
@@ -2502,11 +2511,7 @@ class SimulationWindow(QDialog):
         if not folder:
             return
         board = own.stem if own is not None else self._system.meta.name
-        stem = sketch_stem(board, ref)
-        if len(self.simulation.programmable) > 1:
-            stem = f"{stem}_{sketch_stem(ref, ref)}"
-        # The Arduino IDE opens a sketch only out of a folder of its own name.
-        path = Path(folder, stem, f"{stem}.ino")
+        path = self._sketch(Path(folder), board, ref)
         try:
             if not path.exists():
                 path.parent.mkdir(exist_ok=True)

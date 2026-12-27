@@ -18300,7 +18300,10 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
     def _carry_program(self, source: Path, path: Path) -> None:
         """The program beside a board (``SimulationWindow._look_beside``) goes with a copy of
-        it, and so does its sketch. A file already there is somebody's own and stays."""
+        it, and so does its sketch, and one written for it in a folder of its own
+        (``SimulationWindow.write_program``). What is already there is somebody's own and stays."""
+        from .sketch import carry_sketch, sketch_of
+
         carried = []
         for suffix in (".hex", ".ino"):
             theirs, ours = source.with_suffix(suffix), path.with_suffix(suffix)
@@ -18310,6 +18313,16 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                     carried.append(ours.name)
             except OSError:
                 continue  # The board is saved; a program can be loaded by hand.
+        for report in detect_mcus(self.bus.system_document, self.lookup):
+            for alone in (True, False):
+                theirs, ours = (
+                    sketch_of(at.parent, at.stem, report.ref, alone=alone) for at in (source, path)
+                )
+                try:
+                    if carry_sketch(theirs, ours):
+                        carried.append(ours.name)
+                except OSError:
+                    continue
         if carried:
             self.statusBar().showMessage(
                 t("Saved, with its program beside it: {names}").format(names=", ".join(carried)),

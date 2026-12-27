@@ -16,6 +16,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QProcess, QTemporaryDir, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 
+from perfboard_studio.firmware import sketch_stem
 from perfboard_studio.simulation import Programmable
 
 #: A first build compiles the whole Arduino core, which a slow machine takes a minute over.
@@ -61,13 +62,39 @@ def arguments(sketch: Path, target: Programmable, output: Path) -> list[str]:
     return [*said, "--", str(sketch)]
 
 
+def sketch_of(folder: Path, board: str, ref: str, *, alone: bool) -> Path:
+    """Where the program somebody writes for the chip ``ref`` of ``board`` is kept. The Arduino
+    IDE opens a sketch only out of a folder of its own name, so it has one; and where the chip
+    is not ``alone`` on the board, its reference is in the name."""
+    stem = sketch_stem(board, ref)
+    if not alone:
+        stem = f"{stem}_{sketch_stem(ref, ref)}"
+    return folder / stem / f"{stem}.ino"
+
+
+def carry_sketch(theirs: Path, ours: Path) -> bool:
+    """Copy a sketch with the sources in its folder, unless there is one at ``ours``."""
+    if not theirs.is_file() or ours.parent.exists():
+        return False
+    ours.parent.mkdir()
+    for file in _sources(theirs):
+        (ours.parent / (ours.name if file.name == theirs.name else file.name)).write_bytes(
+            file.read_bytes())
+    return True
+
+
+def _sources(sketch: Path) -> list[Path]:
+    return [f for f in sketch.parent.iterdir()
+            if f.suffix in (".ino", ".h", ".cpp", ".c") and f.is_file()]
+
+
 def saved_at(path: Path) -> int | None:
     """When a program was last saved, or None while there is no file: an editor may take it away
     for a moment. A sketch in a folder of its own is all the source there."""
     try:
         files = [path]
         if path.suffix.lower() == ".ino" and path.parent.name == path.stem:
-            files += [f for f in path.parent.iterdir() if f.suffix in (".ino", ".h", ".cpp", ".c")]
+            files += _sources(path)
         return max(file.stat().st_mtime_ns for file in files)
     except OSError:
         return None
@@ -130,4 +157,7 @@ class SketchBuild(QObject):
             self.done.emit(program, said)
 
 
-__all__ = ["LIMIT_S", "SketchBuild", "arguments", "find_compiler", "open_in_editor", "saved_at"]
+__all__ = [
+    "LIMIT_S", "SketchBuild", "arguments", "carry_sketch", "find_compiler", "open_in_editor",
+    "saved_at", "sketch_of",
+]

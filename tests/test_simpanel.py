@@ -565,9 +565,13 @@ def test_a_program_of_ones_own_starts_from_the_board_and_runs_each_time_it_is_sa
     assert window._programs["A1"] is not first and "Compiler" not in shown_tabs(window)
     assert not any("does not compile" in said for said in knob_texts(window))
 
-    # The second time it is the same sketch, and what was written in it stays.
+    # The second time, here or after the board is opened again, it is the same sketch, and what
+    # was written in it stays.
     window._take_out("A1")
-    window.write_program("A1")
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    buttons = {b.text(): b for b in window._knobs.findChildren(QPushButton)}
+    assert "Write Your Own…" not in buttons
+    buttons["Open Your Program"].click()
     wait_for_build(window)
     assert sketch.read_text() == "right" and shown == [sketch, sketch]
 

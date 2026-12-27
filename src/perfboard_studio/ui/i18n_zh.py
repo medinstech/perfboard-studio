@@ -3831,6 +3831,10 @@ CHINESE: Mapping[str, str] = {
         "已保存为 {path}。",
     "{name} does not compile as it is saved now: the Compiler tab says why. The one before it runs on.":
         "{name} 按当前保存的内容无法编译，原因见编译器标签页。之前的版本继续运行。",
+    "Open Your Program":
+        "打开你的程序",
+    "The sketch written for this board before: it opens in the Arduino IDE, and runs here again each time you save it.":
+        "之前为此电路板编写的草图：它会在 Arduino IDE 中打开，每次保存后都会在这里重新运行。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

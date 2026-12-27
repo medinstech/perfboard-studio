@@ -85,3 +85,38 @@ def test_a_board_with_no_program_is_saved_without_a_word_of_one(
                         lambda *_a, **_k: (str(tmp_path / "blink.perf"), ""))
     assert window.on_save_as()
     assert [path.name for path in tmp_path.iterdir()] == ["blink.perf"]
+
+
+def test_a_program_written_for_a_board_is_found_again_and_goes_with_a_copy(
+    window, monkeypatch, tmp_path,
+) -> None:
+    """Out of its own folder, as the Arduino IDE wants it, under the new board's name."""
+    from perfboard_studio.ui import simpanel
+
+    opened = []
+    monkeypatch.setattr(simpanel, "find_compiler", lambda: None)
+    monkeypatch.setattr(simpanel, "open_in_editor", opened.append)
+    window.on_open_example(EXAMPLE)
+    for name in ("park.perf", "other.perf", "third.perf"):
+        monkeypatch.setattr(QFileDialog, "getSaveFileName",
+                            lambda *_a, name=name, **_k: (str(tmp_path / name), ""))
+        assert window.on_save_as()
+        if name == "park.perf":
+            simulated(window).write_program("A1")
+            sketch = tmp_path / "park" / "park.ino"
+            assert opened == [sketch]
+            sketch.write_text("mine")
+            (sketch.parent / "notes.h").write_text("a tab of it")
+            (sketch.parent / "photo.png").write_bytes(b"not a source")
+            (tmp_path / "third").mkdir()
+    copied = tmp_path / "other"
+    assert {f.name: f.read_text() for f in copied.iterdir()} == {
+        "other.ino": "mine", "notes.h": "a tab of it"}
+    assert not list((tmp_path / "third").iterdir()), "a folder already there is somebody's own"
+
+    window._load_path(tmp_path / "other.perf")
+    assert window.current_path == tmp_path / "other.perf"
+    panel = simulated(window)
+    panel._take_out("A1")
+    panel.write_program("A1")
+    assert opened[-1] == copied / "other.ino" and opened[-1].read_text() == "mine"
