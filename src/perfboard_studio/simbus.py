@@ -96,10 +96,33 @@ class DotScreen:
     level: float
     #: A matrix of red LEDs, whose dots are round and stand apart.
     red: bool = False
+    #: Dark dots on a liquid crystal's glass, and how brightly it is lit from behind; None for
+    #: dots that light up themselves.
+    glass: float | None = None
+    #: How dark the dots between the dark ones are: a contrast set too high blackens them all.
+    shade: float = 0.0
 
     @property
     def text(self) -> tuple[str, ...]:
         """No letters: what it shows is a picture."""
+        return ()
+
+
+@dataclass(frozen=True, slots=True)
+class ColourScreen:
+    """A colour display's picture as it is on its glass, upright as the module stands."""
+
+    width: int
+    height: int
+    #: Two bytes to a dot, the low one first: five bits of red, six of green and five of blue.
+    pixels: bytes
+    #: How bright it is, 0 to 1.
+    level: float
+    #: How many quarter turns to the right the program has turned what it draws.
+    turned: int = 0
+
+    @property
+    def text(self) -> tuple[str, ...]:
         return ()
 
 

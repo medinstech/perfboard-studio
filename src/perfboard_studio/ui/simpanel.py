@@ -81,7 +81,7 @@ from perfboard_studio.geometry import format_hole
 from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.schematic import build_schematic
 from perfboard_studio.sheetflow import SheetFlow
-from perfboard_studio.simbus import DotScreen, Lights
+from perfboard_studio.simbus import ColourScreen, DotScreen, Lights
 from perfboard_studio.simchip import Program
 from perfboard_studio.simflow import CopperFlow, Flow
 from perfboard_studio.simi2c import hectopascals, tilt_degrees
@@ -108,6 +108,7 @@ from perfboard_studio.system import circuit_parts
 from . import motion, theme
 from .bodies import LED_BODY_STYLES
 from .displays import (
+    Colours,
     Digits,
     Display,
     DisplayItem,
@@ -207,6 +208,18 @@ def messages() -> dict[str, str]:
         ),
         "display-hears-nothing-din-cs-clk": t(
             "{ref}'s wires move and it understands nothing: look whether DIN, CS and CLK are each on the pin the program uses"
+        ),
+        "display-hears-nothing-spi": t(
+            "{ref} is sent bytes and stays switched off: look whether its clock, data, D/C and CS are each on the pin the program uses"
+        ),
+        "display-unlit": t(
+            "{ref}'s picture is there and nobody sees it: its backlight pin is not high"
+        ),
+        "display-5110": t(
+            "its bytes reach it whole, so its wires do not move on the scope. It is made for 3.3 V: a 5 V board wants a resistor in each of its five wires, or a level shifter. Some are lit by a LIGHT pin that is high and some by a low one, so here either does"
+        ),
+        "display-colour": t(
+            "its bytes reach it whole, so its wires do not move on the scope. Some of these want red and blue the other way round, which the program sets"
         ),
         "pixels": t(
             "its colours reach it whole, so its DIN does not move on the scope"
@@ -1902,6 +1915,8 @@ class SimulationWindow(QDialog):
                 display.take(screen, max(levels.values(), default=0.0))
             elif isinstance(display, Dots) and isinstance(screen, DotScreen):
                 display.take(screen)
+            if isinstance(display, Colours) and isinstance(screen, ColourScreen):
+                display.take(screen)
             if isinstance(display, Lamps) and isinstance(screen, Lights):
                 display.take(screen)
         self.picture.set_displays(self._displays)
@@ -2731,7 +2746,9 @@ class SimulationWindow(QDialog):
             self._show()
 
 
-def _display_for(screen: LcdScreen | DotScreen | Lights | None) -> Display:
+def _display_for(screen: LcdScreen | DotScreen | ColourScreen | Lights | None) -> Display:
+    if isinstance(screen, ColourScreen):
+        return Colours()
     if isinstance(screen, Lights):
         return Lamps()
     return Dots() if isinstance(screen, DotScreen) else Glass()

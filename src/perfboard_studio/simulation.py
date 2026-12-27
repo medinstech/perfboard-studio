@@ -57,7 +57,7 @@ from .model import (
     pin_name_of,
     supply_kind,
 )
-from .simbus import DotScreen, Lights, TwoWire
+from .simbus import ColourScreen, DotScreen, Lights, TwoWire
 from .simchip import (
     PIN_LIMIT,
     PULLUP_OHMS,
@@ -84,6 +84,7 @@ from .simparts import (
     PartModel,
     PartView,
     Reading,
+    Spi,
     Strip,
     Unmodelled,
     cell_volts,
@@ -101,6 +102,7 @@ from .simparts import (
 from .simpixels import pixel_strip
 from .simports import more_pins
 from .simremote import remote_receiver
+from .simscreens import spi_display
 from .simsensors import sensor_for
 from .simserial import clocked_display
 from .simsolver import Element, Resistor, Solver, SolverError, Source
@@ -143,6 +145,10 @@ MESSAGES: dict[str, str] = {
     "display-matrix": "its first row is drawn on top with the highest bit on the left; some modules are mounted turned",
     "display-hears-nothing-clk-dio": "{ref}'s wires move and it understands nothing: look whether CLK and DIO are the wrong way round",
     "display-hears-nothing-din-cs-clk": "{ref}'s wires move and it understands nothing: look whether DIN, CS and CLK are each on the pin the program uses",
+    "display-hears-nothing-spi": "{ref} is sent bytes and stays switched off: look whether its clock, data, D/C and CS are each on the pin the program uses",
+    "display-unlit": "{ref}'s picture is there and nobody sees it: its backlight pin is not high",
+    "display-5110": "its bytes reach it whole, so its wires do not move on the scope. It is made for 3.3 V: a 5 V board wants a resistor in each of its five wires, or a level shifter. Some are lit by a LIGHT pin that is high and some by a low one, so here either does",
+    "display-colour": "its bytes reach it whole, so its wires do not move on the scope. Some of these want red and blue the other way round, which the program sets",
     "pixels": "its colours reach it whole, so its DIN does not move on the scope",
     "usb-overload": "{ref}'s USB socket gives {amps:.0f} mA, and a computer's port is only sure of {limit:.0f} mA: feed what takes the most from a supply of its own",
     "stands-still": "it stands still however you tip it: its gyroscope reads nought",
@@ -503,6 +509,17 @@ def _carries(name: str) -> int:
     if "OUT" in name:
         return 1
     return 3 if _LISTENS.match(name) else 2
+
+
+def _all_of(each: Sequence[Callable[[float, bool], None]]) -> Callable[[float, bool], None]:
+    if len(each) == 1:
+        return each[0]
+
+    def pulse(seconds: float, high: bool) -> None:
+        for one in each:
+            one(seconds, high)
+
+    return pulse
 
 
 def _wire(doc: PerfDocument, lookup: FootprintLookup, wiring: Wiring, joins: _Joins) -> None:
@@ -1008,6 +1025,8 @@ class Simulation:
             return sensor
         if (module := turned_or_lit(view) or clocked_display(view) or pixel_strip(view)) is not None:
             return module
+        if (display := spi_display(view)) is not None:
+            return display
         if archetype == "module-board":
             return Unmodelled("module")
         if archetype in _CONNECTORS or part.symbol == "motor":
@@ -1101,7 +1120,6 @@ class Simulation:
             ends = {
                 at: seat.nodes[number] for at, number in pins.pins.items()
                 if at != 14 and not (at in (6, 7) and pins.clock)
-                and seat.nodes[number] not in (seat.supply, seat.ground)
             }
             joined = {at: n for at, n in ends.items() if at < 24 and len(self._members_at(n)) > 1}
             port = ChipPort(seat.supply, seat.ground, joined)
@@ -1300,6 +1318,8 @@ class Simulation:
                 node = self._node_of[pin]
                 net = self._net_of.get(pin)
                 gives = roles.get(number) == "power-out" and is_supply_name(name)
+                # A board drawn before pins had roles still has its 3V3 give.
+                gives = gives or (part.ref in self.chips and name in ("3V3", "3.3V"))
                 if gives and net is not None and len(net.nodes) > 1 and node not in held:
                     add(f"net:{net.id}", net.name, node, 0, [name, net.name], False, net)
         for seat in self._seats:
@@ -1440,7 +1460,7 @@ class Simulation:
             self._solver.holds.append(self._hold)
         for run in self.chips.values():
             self._join_two_wire(run)
-            self._join_strips(run)
+            self._join_listeners(run)
         #: Asked when the next thing a program may be timing happens.
         self._timed = [model.due for model in self.models.values() if model.due is not None]
         self._watts = {ref: 0.0 for ref in self.models}
@@ -1750,36 +1770,93 @@ class Simulation:
             ):
                 self._raise("i2c-crossed", ref)
 
-    def _join_strips(self, run: ChipRun) -> None:
+    def _pins_near(self, run: ChipRun, node: int, ohms: float) -> list[int]:
+        """The chip's pins that are on a node, or behind a resistor of no more than ``ohms``."""
+        near = {node}
+        for other in self.models.values():
+            if other.kind == "resistor" and len(other.elements) == 1:
+                one = other.elements[0]
+                if isinstance(one, Resistor) and one.g >= 1 / ohms and node in one.nodes:
+                    near |= set(one.nodes)
+        near -= {supply.plus for supply in self.supplies}
+        near -= {supply.minus for supply in self.supplies}
+        return [pin for pin in range(24) if run.node_at(pin) in near]
+
+    def _join_listeners(self, run: ChipRun) -> None:
         """Have every strip hear the pin it is on, by itself or behind the resistor that is
-        usual there."""
-        heard: dict[int, list[Strip]] = {}
-        for model in self.models.values():
-            strip = model.strip
-            if strip is None:
-                continue
-            near = {strip.data}
-            for other in self.models.values():
-                if other.kind == "resistor" and len(other.elements) == 1:
-                    one = other.elements[0]
-                    if isinstance(one, Resistor) and one.g >= 1 / 2200 and strip.data in one.nodes:
-                        near |= set(one.nodes)
-            near -= {supply.plus for supply in self.supplies}
-            near -= {supply.minus for supply in self.supplies}
+        usual there, and every display on SPI its wires where all it needs of them come
+        straight from the chip."""
+        heard: dict[int, list[Callable[[float, bool], None]]] = {}
+        on_port: list[Spi] = []
+        told: dict[int, set[str]] = {}
 
-            for pin in range(24):
-                if run.node_at(pin) in near:
-                    heard.setdefault(pin, []).append(strip)
-
-        def passed_on(strips: list[Strip]) -> Callable[[float, bool], None]:
+        def strip_hears(strip: Strip) -> Callable[[float, bool], None]:
             def pulse(seconds: float, high: bool) -> None:
-                for strip in strips:
-                    if strip.awake():
-                        strip.pulse(seconds, high)
+                if strip.awake():
+                    strip.pulse(seconds, high)
 
             return pulse
 
-        run.chip.on_pulse = {pin: passed_on(strips) for pin, strips in heard.items()}
+        def display_hears(spi: Spi, which: str) -> Callable[[float, bool], None]:
+            def pulse(_seconds: float, high: bool) -> None:
+                if spi.awake():
+                    spi.ear.edge(which, high)
+
+            return pulse
+
+        def level_of(spi: Spi, pins: dict[str, int]) -> Callable[[str], bool]:
+            in_circuit, up = spi.ear.level, run.chip.puts_out
+
+            def level(which: str) -> bool:
+                pin = pins.get(which)
+                return in_circuit(which) if pin is None else up(pin)
+
+            return level
+
+        for ref, model in self.models.items():
+            if model.strip is not None:
+                for pin in self._pins_near(run, model.strip.data, 2200):
+                    heard.setdefault(pin, []).append(strip_hears(model.strip))
+            if model.spi is not None and not model.spi.ear.direct:
+                spi = model.spi
+                pins = {which: found[0] for which, node in spi.wires.items()
+                        if (found := self._pins_near(run, node, 22_000))}
+                if not {"clock", "data", "dc"} <= set(pins) or len(set(pins.values())) < len(pins):
+                    continue
+                spi.ear.level = level_of(spi, pins)
+                spi.ear.direct = True
+                for which, pin in pins.items():
+                    heard.setdefault(pin, []).append(display_hears(spi, which))
+                    told.setdefault(pin, set()).add(ref)
+                if (pins["clock"], pins["data"]) == (5, 3):
+                    on_port.append(spi)
+        run.chip.shared = frozenset(
+            pin for pin, refs in told.items() if self._others_on(run.node_at(pin), refs, run.ref)
+        )
+        run.chip.on_pulse = {pin: _all_of(each) for pin, each in heard.items()}
+        if on_port and not run.chip.shared & {3, 5}:
+            def byte(value: int) -> None:
+                for spi in on_port:
+                    if spi.awake():
+                        spi.ear.byte(value)
+
+            run.chip.on_byte = byte
+
+    def _others_on(self, node: int | None, refs: set[str], chip: str) -> bool:
+        """Whether a node of ``chip`` reaches anything but the parts called ``refs``, a resistor
+        on its way there and one that holds it up or down."""
+        there = {node for ref in refs for element in self.models[ref].elements
+                 for node in element.nodes}
+        there |= {end for supply in self.supplies for end in (supply.plus, supply.minus)}
+        for ref, model in self.models.items():
+            if ref in refs or ref == chip:
+                continue
+            for element in model.elements:
+                if node in element.nodes and (
+                    model.kind != "resistor" or not set(element.nodes) <= {node, *there}
+                ):
+                    return True
+        return False
 
     def _ask_two_wire(self, ref: str, run: ChipRun) -> None:
         """A program whose calls nobody has answered yet: is anybody there at all? One call or
@@ -1992,7 +2069,7 @@ class Simulation:
             for which, level in model.glows(self._solver.v).items()
         ]
 
-    def screen(self, ref: str) -> LcdScreen | DotScreen | Lights | None:
+    def screen(self, ref: str) -> LcdScreen | DotScreen | ColourScreen | Lights | None:
         """What a character display or a graphic one shows."""
         model = self.models.get(ref)
         return None if model is None or model.screen is None else model.screen(self._solver.v)

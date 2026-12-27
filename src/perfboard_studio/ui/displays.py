@@ -24,7 +24,7 @@ from PySide6.QtWidgets import QGraphicsItem, QStyleOptionGraphicsItem, QWidget
 
 from perfboard_studio.catalog import stands_off_board
 from perfboard_studio.geometry import all_pin_holes
-from perfboard_studio.simbus import DotScreen, Lights
+from perfboard_studio.simbus import ColourScreen, DotScreen, Lights
 from perfboard_studio.simlcd import LcdScreen, character
 from perfboard_studio.simparts import SEGMENTS, digits_shown
 
@@ -242,7 +242,10 @@ class Dots:
     def take(self, screen: DotScreen) -> None:
         if screen != self.screen:
             self.screen = screen
-            self._image = _leds(screen) if screen.red else _dots(screen)
+            self._image = (
+                _leds(screen) if screen.red
+                else _ink(screen) if screen.glass is not None else _dots(screen)
+            )
 
     def paint(self, painter: QPainter, box: QRectF) -> None:
         if not self._image.isNull():
@@ -289,6 +292,72 @@ def _dots(screen: DotScreen) -> QImage:
             image.setPixel(x, page * 8 + bit.bit_length() - 1, lit)
             column ^= bit
     return image
+
+
+#: The Nokia 5110's glass with its light on and off, and its ink.
+_GREY_GLASS = (QColor(190, 214, 196), QColor(132, 148, 130))
+_GREY_INK = QColor(22, 28, 26)
+
+
+def _ink(screen: DotScreen) -> QImage:
+    """Dark dots on a lit glass, with the gaps between them there to see."""
+    pitch = 5
+    image = QImage(screen.width * pitch, screen.height * pitch, QImage.Format.Format_RGB32)
+    image.fill(_GREY_GLASS[0 if screen.glass else 1])
+    painter = QPainter(image)
+    for at, column in enumerate(screen.pages):
+        page, x = divmod(at, screen.width)
+        for bit in range(8):
+            dark = screen.level if column >> bit & 1 else screen.shade
+            if dark > 0:
+                painter.setOpacity(dark)
+                painter.fillRect(x * pitch, (page * 8 + bit) * pitch, pitch - 1, pitch - 1, _GREY_INK)
+    painter.end()
+    return image
+
+
+class Colours:
+    """A colour display, dot for dot, as the program means it to be looked at: one it has turned
+    on its side is shown lying."""
+
+    #: Where the glass of a 1.14 inch module is, by its maker's drawing (``ui/moduleart``).
+    SHARE = (24.91 / 31.75, 14.86 / 27.81)
+    RISE = 0.0
+    ground = _PANEL
+    text = ""
+
+    def __init__(self) -> None:
+        self.screen: ColourScreen | None = None
+        self._image = QImage()
+
+    def take(self, screen: ColourScreen) -> None:
+        if screen is self.screen or screen == self.screen:
+            return
+        self.screen = screen
+        image = QImage(
+            screen.pixels, screen.width, screen.height, 2 * screen.width,
+            QImage.Format.Format_RGB16,
+        ).convertToFormat(QImage.Format.Format_RGB32)
+        if screen.level < 1.0:
+            painter = QPainter(image)
+            painter.setOpacity(1.0 - screen.level**0.4)
+            painter.fillRect(image.rect(), _PANEL)
+            painter.end()
+        self._image = image.transformed(QTransform().rotate(-90 * screen.turned))
+
+    @property
+    def size(self) -> tuple[int, int]:
+        """How many dots across and down, as it is shown."""
+        return (self._image.width(), self._image.height()) if self.screen is not None else (128, 160)
+
+    def paint(self, painter: QPainter, box: QRectF) -> None:
+        """As large as ``box`` holds, lying on its side where that is how the glass is."""
+        image = self._image
+        if image.isNull():
+            return
+        if (image.width() > image.height()) != (box.width() > box.height()):
+            image = image.transformed(QTransform().rotate(90))
+        _lay(painter, image, box)
 
 
 class Lamps:
@@ -363,7 +432,7 @@ def _lay(painter: QPainter, image: QImage, box: QRectF) -> None:
     painter.restore()
 
 
-type Display = Digits | Glass | Dots | Lamps
+type Display = Digits | Glass | Dots | Colours | Lamps
 
 
 class DisplayItem(QGraphicsItem):
@@ -451,7 +520,10 @@ def display_over(
     right = QPointF(right.x() / wide, right.y() / wide)
     # Square to the row, on the side the rest of it is on.
     turned = QPointF(-right.y(), right.x())
-    down = turned if QPointF.dotProduct(turned, down) > 0 else -turned
+    if isinstance(display, Colours):
+        down = turned  # its row is along the bottom, from the left
+    else:
+        down = turned if QPointF.dotProduct(turned, down) > 0 else -turned
     level = abs(right.x()) > abs(right.y())
     across, high = outline.width(), outline.height()
     if not level:
@@ -523,12 +595,19 @@ def shape(display: Display) -> tuple[float, float]:
     if isinstance(display, Lamps):
         across = min(max(len(display.colours), 1), display.ACROSS)
         return across * display.PITCH, display.rows * display.PITCH
+    if isinstance(display, Colours):
+        wide, tall = display.size
+        scale = min(1.0, 200.0 / tall)
+        return wide * scale, tall * scale
     if display.screen is not None and display.screen.red:
         return 96.0, 96.0
+    if display.screen is not None and display.screen.glass is not None:
+        return 84 * 2.5, 48 * 2.5
     return 192.0, 96.0
 
 
 __all__ = [
+    "Colours",
     "Digits",
     "Display",
     "DisplayItem",
