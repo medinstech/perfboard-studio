@@ -730,14 +730,10 @@ def test_a_lamp_goes_on_and_off_from_a_phone_which_is_told_so() -> None:
 
 
 def test_each_relay_goes_over_at_its_own_number_and_all_go_off_at_a_nought() -> None:
-    bus = given("phone-relays")
-    pins = {name: number for part in circuit_parts(bus.document) if part.ref == "J2" for number, name in part.pin_names}
-    bench_ = Bench(bus)
+    bench_ = Bench(given("phone-relays"))
 
     def on() -> str:
-        """The relays that are on: those whose input is low."""
-        at = {n: bench_.run.node_of("J2", pins[f"IN{n}"]) for n in range(1, 5)}
-        return "".join(str(n) for n, node in at.items() if node is not None and bench_.run.volts[node] < 1.0)
+        return "".join(str(number) for number, _turned, _up in bench_.run.reading("J2").channels)
 
     assert bench_.after(0.5) == [] and on() == ""
     far = bench_.run.models["J1"].far
