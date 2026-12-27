@@ -252,7 +252,8 @@ def signal_choices(
         steady = PWM.get(kind_of(controller), ())
         for names, pins in ((analog, order.analog), (heard, ears), (fast, (*steady, *order.digital)),
                             ([name for name in digital if name not in heard and name not in fast], order.digital)):
-            free = [pin for pin in pins if pin in theirs and pin not in given.values()]
+            # Once each: a pin that sets a speed is among the plain ones too.
+            free = [pin for pin in dict.fromkeys(pins) if pin in theirs and pin not in given.values()]
             given.update(zip(names, free, strict=False))
         if len(given) < len(digital) + len(analog):
             continue
