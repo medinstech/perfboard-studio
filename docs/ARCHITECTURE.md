@@ -1539,6 +1539,14 @@ Engine messages are English like DRC's; the panel's titles are `ui/main._erc_tit
 `erc.RULES` by `test_every_rule_and_every_lvs_finding_has_a_title_in_words`. No golden moved:
 the NE555 fixture has no ERC error, so its guide carries no `erc-error`.
 
+**A supply is offered, never guessed** (`powerup.py`, *Connect Its Power*). Most of what is
+joined on a board with a module on it is the same two wires, and they are the two a beginner
+gets wrong. What gives a supply is listed with its voltage and a person chooses; the choice is
+one `part.power` command, one undo step. `SUPPLY_V` holds what each part runs on by catalog id,
+from its maker's data, and anything else is taken as `USUAL_V`; a part is offered nothing
+outside these, because wrong on the high side is a dead module. `tests/test_powerup.py` holds
+the simulator's over-voltage limits against the table.
+
 ## The design comes before the board, and the sheet is drawn from it
 
 Two halves that must not be confused.
