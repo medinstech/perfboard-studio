@@ -1054,7 +1054,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                 "Temperature sensor, 1-Wire, needs a 4.7k pull-up on DQ",
                 _legs("GND", "DQ", "VDD"), ref_prefix="U",
                 source=f"Analog Devices DS18B20 datasheet; {_TO92_ORDER}", check=_CHECK_LEGS,
-                aliases=("one-wire",)),
+                aliases=("thermometer", "termometre", "one-wire",)),
     # The hall sensors come in Allegro's UA case, a flat 4.2 x 3.1 mm SIP with its legs
     # 1.27 mm apart: bent out to the grid and drawn as the TO-92 they are sold beside, a
     # little larger than they are, which is the side DRC can afford to be wrong on.
@@ -1098,7 +1098,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                 check=(
                     "Also sold on a small board with three pins, in more than one order: on "
                     "one of those, go by what the board itself has printed beside each pin."
-                )),
+                ),
+                aliases=("thermometer", "termometre")),
     CatalogPart("dht22", "DHT22 (AM2302)", "sensor", "box-4x1-p1-r1-15.1x7.7x25.1-o0x1.4",
                 "Humidity and temperature sensor, 0-100 %RH, -40 to 80 degrees C, single wire",
                 _legs("VDD", "DATA", "NC", "GND"), value="DHT22", ref_prefix="U",
@@ -1111,7 +1112,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "KiCad's AM2302 symbol calls pin 3 GND; Aosong's datasheet says it is not "
                     "connected, and so does this. Also sold on a small board with three pins: "
                     "on one of those, go by what the board itself has printed."
-                )),
+                ),
+                aliases=("thermometer", "termometre")),
     # Its board stands up on its four pins, the transducers facing down the rows: a box as
     # wide as the board, as deep as it reaches -- the right-angle header's plastic 1.2 mm
     # behind the pins, the cans 12 mm out in front of the board (``moduleart.HC_SR04_BOARD``)
