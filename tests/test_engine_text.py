@@ -921,6 +921,11 @@ def _circuits() -> list[object]:
             [cat("U1", "esp32-devkitc"), cat("J1", "ttp223-touch")],
             {"5V": ("U1.37", "J1.2"), "OUT": ("U1.13", "J1.3"), "GND": ("U1.14", "J1.1")},
         ),
+        # part-not-joined, one pin and two
+        circuit(
+            [cat("U1", "esp32-devkitc"), cat("J1", "ttp223-touch"), cat("U2", "gy-521")],
+            {"3V3": ("U1.1", "J1.2", "U2.1"), "GND": ("U1.14", "J1.1", "U2.2")},
+        ),
         # no-pull-up
         circuit(
             [cat("A1", "arduino-nano"), cat("U1", "ds18b20")],

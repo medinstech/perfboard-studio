@@ -126,8 +126,8 @@ GIVERS: Mapping[str, Giver] = {
     "raspberry-pi-pico": Giver(_pins("GP", 2, 3, *range(6, 23)), _pins("GP", 26, 27, 28), "3V3", "+3V3"),
     "nodemcu-devkit-1.0": Giver(_pins("D", 5, 6, 7), ("A0",), "3V3", "+3V3"),
     "wemos-d1-mini": Giver(("SCK/D5", "MISO/D6", "MOSI/D7"), ("A0",), "3V3", "+3V3"),
-    "seeed-xiao-esp32c3": Giver(("D1", "D2", "D3", "D10/MOSI"), ("D1", "D2"), "3V3", "+3V3"),
-    "seeed-xiao-rp2040": Giver(("D0", "D1", "D2", "D3", "D8/SCK", "D9/MISO", "D10/MOSI"),
+    "seeed-xiao-esp32c3": Giver(("D1", "D2", "D3", "D10/MOSI", "D7/RX"), ("D1", "D2"), "3V3", "+3V3"),
+    "seeed-xiao-rp2040": Giver(("D0", "D1", "D2", "D3", "D8/SCK", "D9/MISO", "D10/MOSI", "D7/RX", "D6/TX"),
                                _pins("D", 0, 1, 2, 3), "3V3", "+3V3"),
 }
 

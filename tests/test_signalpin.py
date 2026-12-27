@@ -129,3 +129,30 @@ def test_a_sensor_that_only_pulls_its_wire_down_brings_the_resistor_that_holds_i
     assert not {one.rule for one in run_erc(bus.document, LOOKUP)} & {"no-pull-up", "signal-too-high"}
     bus.undo()
     assert not any(part.ref == "R1" for part in circuit_parts(bus.document))
+
+
+def test_a_part_with_its_supply_and_no_other_wire_is_told_of_until_one_is_joined() -> None:
+    def told(bus: CommandBus) -> list[str]:
+        return [one.message for one in run_erc(bus.document, LOOKUP) if one.rule == "part-not-joined"]
+
+    bus = bench(("U1", "sparkfun-pro-mini"), ("U2", "ssd1306-i2c-gnd-vcc"), ("U3", "hc-sr04"),
+                ("J1", "ky-023-joystick"))
+    assert told(bus) == []  # nothing has its supply yet
+    for ref in ("U2", "U3", "J1"):
+        assert bus.dispatch("part.power", choices(bus, ref)[0].payload).ok
+    said = "{} has its supply, but U1 cannot use it yet: {} still to be joined."
+    assert sorted(told(bus)) == [
+        said.format("J1", "SW, VRx and VRy"), said.format("U2", "SDA and SCL"), said.format("U3", "TRIG and ECHO")]
+    join(bus, "U3")
+    pins = {name: NetNode("J1", number) for number, name in catalog_part("ky-023-joystick").pin_names}
+    assert bus.dispatch("net.add", AddNetPayload(
+        name="X", net_class="signal", nodes=(pins["VRx"], NetNode("U1", "16")))).ok
+    # A Pro Mini's own SDA and SCL are not among its header pins, so the display stays to be done.
+    assert told(bus) == [said.format("U2", "SDA and SCL")]
+    # With no controller in the design there is nobody to join them to.
+    assert told(bench(("U2", "ssd1306-i2c-gnd-vcc"), ("U3", "hc-sr04"))) == []
+
+
+def test_a_part_that_only_powers_is_not_told_of() -> None:
+    assert not any(one.rule == "part-not-joined" for one in run_erc(
+        bench(("U1", "arduino-nano"), ("M1", "dc-motor-130"), ("RV1", "rv09-pot")).document, LOOKUP))

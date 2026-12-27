@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from .catalog import catalog_part_of, free_reference
 from .commands import AddPartPayload, PowerPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
+from .i2caddress import on_i2c
 from .leadwiring import GIVERS, lead_wirings
 from .model import (
     ComponentInstance,
@@ -146,6 +147,37 @@ def signal_choices(
             choices.append(SignalChoice(other, tuple(given.items()), PowerPartPayload(
                 ref=ref, wirings=tuple(wirings), signals_of=other, parts=added)))
     return tuple(choices)
+
+
+@dataclass(frozen=True, slots=True)
+class Unjoined:
+    """A part with a supply that no controller can use: every signal pin of it goes nowhere."""
+
+    ref: str
+    controller: str
+    pins: tuple[tuple[str, NetNode], ...]
+
+
+def unjoined(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Unjoined, ...]:
+    """The powered parts nothing asks and nothing hears. One with a single wire is left alone: a
+    stick whose switch nobody wants is wired as its builder means it."""
+    parts = circuit_parts(doc)
+    chip = next((part.ref for part in parts if _catalog_id(part) in GIVERS), None)
+    if chip is None:
+        return ()
+    wired = {node for net in doc.nets if len(net.nodes) > 1 for node in net.nodes}
+    found = []
+    for part in parts:
+        id_ = _catalog_id(part)
+        digital, analog = _SIGNALS.get(id_, (("SDA", "SCL") if on_i2c(id_) else (), ()))
+        names = (*digital, *analog)
+        mine = _open_pins(part, lookup, wired)
+        if not names or any(name.upper() not in mine for name in names):
+            continue
+        supply = supply_net(doc, lookup, part)
+        if supply is not None and len(supply.nodes) > 1:
+            found.append(Unjoined(part.ref, chip, tuple((name, mine[name.upper()]) for name in names)))
+    return tuple(found)
 
 
 def _net_name(ref: str, pin: str, taken: set[str]) -> str:

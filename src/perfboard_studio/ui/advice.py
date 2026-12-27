@@ -149,6 +149,9 @@ def advice(group: str, rule: str) -> str:
             "signal-too-high": t(
                 "Run the part on 3.3 V if it can, or bring the signal down with 1k in its way and 2k "
                 "from the controller's pin to ground."),
+            "part-not-joined": t(
+                "Join them to free pins of the controller. A Pro Mini's SDA and SCL are A4 and A5, on "
+                "pads beside its rows of pins."),
             "i2c-pins": t(
                 "Move its SDA and SCL to those two pins. On others it needs a library that makes I2C "
                 "in software."),

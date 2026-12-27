@@ -68,6 +68,11 @@ def address_pins(part_id: str) -> tuple[str, ...]:
     return tuple(_ANSWERS[part_id][1]) if part_id in _ANSWERS else ()
 
 
+def on_i2c(part_id: str) -> bool:
+    """Whether the part talks over SDA and SCL, and so is no use without them."""
+    return part_id in _ANSWERS
+
+
 def i2c_address(part_id: str, value: str, places: Mapping[str, Place]) -> int | None:
     """Where the part answers, its address pins being where ``places`` says; one it does not
     name is down. None for a part this has no address for."""
@@ -138,4 +143,4 @@ def same_addresses(doc: PerfDocument, lookup: FootprintLookup) -> tuple[SameAddr
         for bus in buses.values() for address, refs in bus.items() if len(refs) > 1)
 
 
-__all__ = ["Answering", "Place", "SameAddress", "address_pins", "answering", "i2c_address", "same_addresses"]
+__all__ = ["Answering", "Place", "SameAddress", "address_pins", "answering", "i2c_address", "on_i2c", "same_addresses"]
