@@ -214,23 +214,26 @@ def too_low_a_part(doc: PerfDocument, lookup: FootprintLookup) -> tuple[TooLowAP
 
 def divided(
     doc: PerfDocument, lookup: FootprintLookup, high: NetNode, name: str, controller: str,
-    pin: SupplyWiring,
+    pin: SupplyWiring, *, on: Net | None = None, beside: tuple[AddPartPayload, ...] = (),
 ) -> tuple[tuple[AddPartPayload, ...], tuple[SupplyWiring, ...]] | None:
     """The two resistors between ``high`` and the net ``pin`` is about, and all the wiring of them;
-    None where there is no ground to go to yet. ``name`` is a net's, for the 5 V side."""
+    None where there is no ground to go to yet. ``name`` is a net's, for the 5 V side, or that is
+    the net ``on``, which has ``high`` already. ``beside`` comes with them, so its names are taken."""
     ground = next((net for net in doc.nets if net.net_class == "ground"
                    and any(node.component_ref == controller for node in net.nodes)), None)
     if ground is None:
         return None
     # A reference a net still names is a deleted part's, with its wires.
     used = {ref.strip().upper() for ref in (
-        *references_in_use(doc), *(node.component_ref for net in doc.nets for node in net.nodes))}
+        *references_in_use(doc), *(one.ref for one in beside),
+        *(node.component_ref for net in doc.nets for node in net.nodes))}
     upper, lower = (f"R{n}" for n in [n for n in range(1, len(used) + 3) if f"R{n}" not in used][:2])
     return (
         (AddPartPayload(ref=upper, footprint_id="r-axial-4", value=_UPPER),
          AddPartPayload(ref=lower, footprint_id="r-axial-4", value=_LOWER)),
         (SupplyWiring(pin.name, pin.net_class, (*pin.nodes, NetNode(upper, "2"), NetNode(lower, "1")), pin.net_id),
-         SupplyWiring(name, "signal", (high, NetNode(upper, "1"))),
+         SupplyWiring(name, "signal", (high, NetNode(upper, "1"))) if on is None
+         else SupplyWiring(on.name, on.net_class, (NetNode(upper, "1"),), on.id),
          SupplyWiring(ground.name, "ground", (NetNode(lower, "2"),), ground.id)),
     )
 

@@ -16,9 +16,11 @@ from perfboard_studio.leadwiring import GIVERS
 from perfboard_studio.model import NetNode
 from perfboard_studio.powerup import bus_choices, power_choices
 from perfboard_studio.quickfix import suggest_quick_fixes
+from perfboard_studio.siglevel import TAKES_3V3
 from perfboard_studio.signalpin import signal_choices, unjoined
 from perfboard_studio.simbus import ColourScreen, DotScreen
 from perfboard_studio.simulation import Simulation
+from perfboard_studio.system import circuit_parts
 
 from .test_powerup import LOOKUP, CommandBus, bench, nets
 
@@ -57,9 +59,10 @@ def test_a_part_is_joined_whole_or_not_offered(chip: str, id_: str) -> None:
     supplied(bus, "U1", "X1")
     choices = signal_choices(bus.document, LOOKUP, "X1")
     five_volts = GIVERS[chip].volts != "+3V3"
-    if five_volts and not spiwiring._TALKS[id_].takes_5v and chip == "arduino-nano":
-        assert choices == () and unjoined(bus.document, LOOKUP) == ()
-        return
+    if chip == "arduino-nano":
+        # Two resistors for each pin that takes 3.3 V, and none for a part that takes 5 V.
+        (one,) = choices
+        assert len(one.payload.parts) == 2 * len(TAKES_3V3.get(id_, ()))
     if not choices:
         # A radio speaks on a pin of its own, and an ESP8266 has none left to hear it on.
         assert (id_ == "adafruit-rfm9x-lora" and spiwiring._PORTS[chip].only) or five_volts
@@ -67,7 +70,7 @@ def test_a_part_is_joined_whole_or_not_offered(chip: str, id_: str) -> None:
     pairs = joined(bus, "X1")
     assert set(pairs) == set(spiwiring.spi_pins(id_)) and len(set(pairs.values())) == len(pairs)
     assert not {one.rule for one in run_erc(bus.document, LOOKUP)} & {
-        "signal-too-high", "part-not-joined", "i2c-pins", "single-pin-net"}
+        "signal-too-high", "signal-too-high-for-part", "part-not-joined", "i2c-pins", "single-pin-net"}
     bus.undo()
     assert signal_choices(bus.document, LOOKUP, "X1") == choices
 
@@ -120,19 +123,7 @@ def test_a_display_wired_by_the_menu_is_tried(id_: str) -> None:
     """The supply, the bus, the ready program and the simulator's own screen."""
     bus = bench(("U1", "arduino-nano"), ("X1", id_))
     supplied(bus, "X1")
-    if spiwiring._TALKS[id_].takes_5v:
-        joined(bus, "X1")
-    else:  # Nothing offers these to a 5 V board; somebody has wired one by hand.
-        talks = spiwiring._TALKS[id_]
-        for name, pin in zip((talks.clock, talks.out, *talks.hears), ("D7", "D6", "D5", "D4", "D3"), strict=True):
-            its, own = (next(number for number, said in catalog_part(part).pin_names if said == wanted)
-                        for part, wanted in (("arduino-nano", pin), (id_, name)))
-            assert bus.dispatch("net.add", AddNetPayload(
-                name=f"X_{pin}", net_class="signal", nodes=(NetNode("U1", its), NetNode("X1", own)))).ok
-        if talks.lamp:
-            supply = next(net for net in bus.document.nets if net.net_class == "power")
-            lamp = next(number for number, said in catalog_part(id_).pin_names if said == talks.lamp)
-            assert bus.dispatch("net.connect", ConnectPinsPayload(id=supply.id, nodes=(NetNode("X1", lamp),))).ok
+    joined(bus, "X1")
     (report,) = detect_mcus(bus.document, LOOKUP)
     program = board_test(report)
     assert program is not None
@@ -150,24 +141,18 @@ def test_a_display_wired_by_the_menu_is_tried(id_: str) -> None:
 
 
 def on_its_spi(chip: str, *others: str) -> CommandBus:
-    """An RC522 on a controller's own SPI: by the menu on 3.3 V, and by hand on a Nano."""
+    """An RC522 on a controller's own SPI, by the menu, and other parts with their supply."""
     bus = bench(("U1", chip), ("X1", "rc522-module"), *((f"X{n}", id_) for n, id_ in enumerate(others, 2)))
     supplied(bus, *(f"X{n}" for n in range(1, len(others) + 2)))
-    if spiwiring.spi_wirings(bus.document, LOOKUP, "X1"):
-        joined(bus, "X1")
-        return bus
-    for name, pin in {"SCK": "D13", "MOSI": "D11", "MISO": "D12", "SDA": "D10", "RST": "D9"}.items():
-        its, own = (next(number for number, said in catalog_part(part).pin_names if said == wanted)
-                    for part, wanted in ((chip, pin), ("rc522-module", name)))
-        assert bus.dispatch("net.add", AddNetPayload(
-            name=name if name in ("SCK", "MOSI", "MISO") else f"X1_{name}", net_class="signal",
-            nodes=(NetNode("U1", its), NetNode("X1", own)))).ok
+    joined(bus, "X1")
     return bus
 
 
 def test_a_card_held_to_the_reader_says_its_number_beside_a_display_on_the_same_wires() -> None:
     bus = on_its_spi("arduino-nano", "adafruit-ili9341-tft")
-    joined(bus, "X2")
+    # Through the resistors of the first the second still sees that the wires are the SPI's.
+    assert {"SCK": "D13", "MOSI": "D11"}.items() <= {
+        {"CLK": "SCK"}.get(own, own): its for own, its in joined(bus, "X2").items()}.items()
     (report,) = detect_mcus(bus.document, LOOKUP)
     program = board_test(report)
     assert program is not None
@@ -194,11 +179,25 @@ def test_a_reader_is_tried_only_where_the_spi_library_finds_it() -> None:
     # SS is an output from SPI.begin() on, and an echo drives it already.
     bus = on_its_spi("arduino-nano", "hc-sr04")
     nets_ = {net.name: net.id for net in bus.document.nets}
-    select = next(net for net in bus.document.nets if net.name == "X1_SDA")
+    select = next(net for net in bus.document.nets if net.name == "X1_SDA_5V")
     nano = next(node for node in select.nodes if node.component_ref == "U1")
-    assert bus.dispatch("net.disconnect", DisconnectPinsPayload(id=nets_["X1_SDA"], nodes=(nano,))).ok
+    assert bus.dispatch("net.disconnect", DisconnectPinsPayload(id=nets_["X1_SDA_5V"], nodes=(nano,))).ok
     echo = next(number for number, said in catalog_part("hc-sr04").pin_names if said == "ECHO")
     d8 = next(number for number, said in catalog_part("arduino-nano").pin_names if said == "D8")
     assert bus.dispatch("net.add", AddNetPayload(name="ECHO", net_class="signal", nodes=(nano, NetNode("X2", echo)))).ok
-    assert bus.dispatch("net.connect", ConnectPinsPayload(id=nets_["X1_SDA"], nodes=(NetNode("U1", d8),))).ok
+    assert bus.dispatch("net.connect", ConnectPinsPayload(id=nets_["X1_SDA_5V"], nodes=(NetNode("U1", d8),))).ok
     assert "rfid" not in kinds(bus)
+
+
+def test_a_part_of_3v3_joins_wires_another_part_has_already() -> None:
+    bus = bench(("U1", "arduino-nano"), ("X1", "nrf24l01"), ("X2", "rc522-module"), ("X3", "nokia-5110"))
+    supplied(bus, "X1", "X2", "X3")
+    for ref in ("X1", "X2", "X3"):
+        joined(bus, ref)
+    wired = nets(bus)
+    # The radio takes 5 V and is on the wire itself; the other two are behind a resistor each.
+    assert len(wired["SCK"]) == 4 and {node[0] for node in wired["SCK"]} == {"U", "X", "R"}
+    assert len({node for node in wired["MISO"]}) == 3
+    refs = [part.ref for part in circuit_parts(bus.document)]
+    assert len(refs) == len(set(refs)) == 4 + 2 * (4 + 5)
+    assert not [one for one in run_erc(bus.document, LOOKUP) if one.rule in ("signal-too-high-for-part", "single-pin-net")]

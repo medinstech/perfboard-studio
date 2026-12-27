@@ -122,7 +122,7 @@ def signal_choices(
     if spi_pins(id_):
         return tuple(
             SignalChoice(one.controller, one.pairs, PowerPartPayload(
-                ref=ref, wirings=one.wirings, signals_of=one.controller))
+                ref=ref, wirings=one.wirings, signals_of=one.controller, parts=one.parts))
             for one in spi_wirings(doc, lookup, ref))
     if part is None or signals is None:
         return tuple(
