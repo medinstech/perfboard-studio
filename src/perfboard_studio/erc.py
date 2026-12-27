@@ -66,6 +66,9 @@ and the warnings:
   with no resistor up to a supply. The part only ever pulls that wire down, so without one it
   is never heard, whatever the program does. A module on a cable has its own, and what is
   past a connector is not known, so neither is reported.
+- ``i2c-pins`` -- a part whose SDA or SCL is on a pin of an AVR that is not its SDA or SCL.
+  Its I2C is on two pins inside the chip, so ``Wire`` finds nothing there. A controller whose
+  program chooses the pins, an ESP32 or a Pico, is not reported.
 - ``pin-roles-incomplete`` -- a part whose pin roles (``model.PinRole``) do not cover its
   package's pins exactly: a pin with none, or a role on a pin the package lacks. The
   functional symbol needs every pin, so the part is drawn as a numbered box. Reported, not
@@ -85,6 +88,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Literal
 
+from .catalog import catalog_part_of
 from .connectivity import FootprintLookup
 from .model import (
     BodyArchetype,
@@ -104,6 +108,7 @@ from .model import (
     shorts_supplies,
     supply_kind,
 )
+from .pinfunctions import FIXED_I2C, I2C_PINS
 from .system import circuit_parts, connector_of
 
 type ErcSeverity = Literal["error", "warning"]
@@ -124,6 +129,7 @@ RULES: tuple[str, ...] = (
     "value-missing",
     "led-no-resistor",
     "no-pull-up",
+    "i2c-pins",
     "pin-roles-incomplete",
 )
 
@@ -141,6 +147,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "value-missing": "warning",
     "led-no-resistor": "warning",
     "no-pull-up": "warning",
+    "i2c-pins": "warning",
     "pin-roles-incomplete": "warning",
 }
 
@@ -341,6 +348,7 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
         _check_net(circuit, net)
         _check_pull_up(circuit, net)
     _check_cables(circuit, doc)
+    _check_i2c_pins(circuit)
 
     anything_joined = any(len(nodes) >= 2 for nodes in circuit.real_nodes.values())
     for ref, part in parts.items():
@@ -691,6 +699,44 @@ def _check_led(circuit: _Circuit, ref: str, part: _Part, pins: tuple[_Pin, ...])
         pins=tuple(NetNode(ref, pin.number) for pin in pins),
         nets=(a, b),
     )
+
+
+def _check_i2c_pins(circuit: _Circuit) -> None:
+    """``i2c-pins``, once for each part, with both of its wires where both are wrong."""
+    chips = {}
+    for ref, part in circuit.parts.items():
+        known = catalog_part_of(part.footprint_id, part.value)
+        if known is not None and known.id in FIXED_I2C:
+            chips[ref] = I2C_PINS[known.id]
+    if not chips:
+        return
+    names = {
+        (ref, pin.number): _upper(pin_name_of(part, pin))
+        for ref, part in circuit.parts.items() if (footprint := circuit.footprints[ref]) is not None
+        for pin in footprint.pins}
+    for ref in circuit.parts:
+        lines = {name: number for (owner, number), name in names.items() if owner == ref and name in ("SDA", "SCL")}
+        if ref in chips or len(lines) < 2:
+            continue  # An RC522's one SDA is its SPI select.
+        for chip, own in chips.items():
+            wrong = []
+            for line, right in zip(("SDA", "SCL"), own, strict=True):
+                net = circuit.net_of.get((ref, lines[line]))
+                there = [] if net is None else [
+                    names[chip, node.pin] for node in circuit.real_nodes[net.id] if node.component_ref == chip]
+                if there and right.upper() not in there:
+                    wrong.append((line, there[0]))
+            if not wrong:
+                continue
+            what = (f"SDA and SCL go to {wrong[0][1]} and {wrong[1][1]}" if len(wrong) == 2
+                    else f"{wrong[0][0]} goes to {wrong[0][1]}")
+            circuit.report(
+                "i2c-pins",
+                f"{ref}'s {what} of {chip}. The I2C that Wire uses is on its {own[0]} (SDA) and {own[1]} "
+                f"(SCL), so Wire does not find it.",
+                refs=(ref, chip),
+                pins=tuple(NetNode(ref, lines[line]) for line, _pin in wrong),
+            )
 
 
 def _check_pull_up(circuit: _Circuit, net: Net) -> None:

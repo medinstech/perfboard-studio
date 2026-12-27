@@ -906,6 +906,11 @@ def _circuits() -> list[object]:
             [cat("A1", "arduino-nano"), plain("LED1", "led-5mm")],
             {"D13": ("A1.30", "LED1.1"), "GND": ("A1.7", "LED1.2")},
         ),
+        # i2c-pins, both and one
+        circuit(
+            [cat("A1", "arduino-nano"), cat("U1", "gy-521"), cat("U2", "gy-521")],
+            {"SDA": ("A1.14", "U1.4"), "SCL": ("A1.16", "U1.3"), "D": ("A1.9", "U2.4")},
+        ),
         # no-pull-up
         circuit(
             [cat("A1", "arduino-nano"), cat("U1", "ds18b20")],

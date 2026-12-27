@@ -31,6 +31,7 @@ from .model import (
     supply_kind,
     supply_net_class,
 )
+from .pinfunctions import I2C_PINS
 from .simparts import cell_volts, volts_in
 from .system import circuit_parts
 
@@ -101,27 +102,6 @@ _CONVERTERS: Mapping[str, Mapping[str, str]] = {
     "xl6009-boost": {"IN+": "power", "IN-": "ground", "OUT+": "power-out", "OUT-": "ground"},
     "lm2596-module": {"IN+": "power", "IN-": "ground", "OUT+": "power-out", "OUT-": "ground"},
 }
-
-#: Where each controller's I2C is unless its program says otherwise, SDA and then SCL, by its pins'
-#: names. The AVRs' are the chip's own (``pinfunctions``); the others' are what ``Wire.begin()``
-#: takes, read from ``pins_arduino.h`` of the board in its Arduino core: arduino-esp32
-#: (esp32, doitESP32devkitV1, esp32c3, esp32s3, XIAO_ESP32C3), esp8266 (nodemcu, d1_mini),
-#: arduino-pico (rpipico, seeed_xiao_rp2040) and ArduinoCore-avr (leonardo).
-I2C_PINS: Mapping[str, tuple[str, str]] = {
-    "atmega328p": ("PC4", "PC5"),
-    "arduino-nano": ("A4", "A5"),
-    "sparkfun-pro-micro": ("D2/SDA", "D3/SCL"),
-    "esp32-devkitc": ("IO21", "IO22"),
-    "esp32-devkit-v1": ("D21", "D22"),
-    "esp32-c3-devkitm-1": ("IO8", "IO9"),
-    "esp32-s3-devkitc-1": ("IO8", "IO9"),
-    "seeed-xiao-esp32c3": ("D4/SDA", "D5/SCL"),
-    "seeed-xiao-rp2040": ("D4/SDA", "D5/SCL"),
-    "nodemcu-devkit-1.0": ("D2", "D1"),
-    "wemos-d1-mini": ("SDA/D2", "SCL/D1"),
-    "raspberry-pi-pico": ("GP4", "GP5"),
-}
-
 
 @dataclass(frozen=True, slots=True)
 class BusChoice:

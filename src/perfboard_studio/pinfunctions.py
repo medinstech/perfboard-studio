@@ -25,6 +25,7 @@ Hangs off nothing at all -- tables and lookups, like ``ledcolour``.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal, TypeAlias
 
@@ -365,6 +366,28 @@ BOARD_MAP: dict[str, BoardPins] = {
         (Document("user-guide", "Espressif ESP32-DevKitC V4"),),
     ),
 }
+
+#: Where each controller's I2C is unless its program says otherwise, SDA and then SCL, by its pins'
+#: names. The AVRs' are the chip's own (:data:`MCU_FUNCTIONS`); the others' are what ``Wire.begin()``
+#: takes, read from ``pins_arduino.h`` of the board in its Arduino core: arduino-esp32
+#: (esp32, doitESP32devkitV1, esp32c3, esp32s3, XIAO_ESP32C3), esp8266 (nodemcu, d1_mini),
+#: arduino-pico (rpipico, seeed_xiao_rp2040) and ArduinoCore-avr (leonardo).
+I2C_PINS: Mapping[str, tuple[str, str]] = {
+    "atmega328p": ("PC4", "PC5"),
+    "arduino-nano": ("A4", "A5"),
+    "sparkfun-pro-micro": ("D2/SDA", "D3/SCL"),
+    "esp32-devkitc": ("IO21", "IO22"),
+    "esp32-devkit-v1": ("D21", "D22"),
+    "esp32-c3-devkitm-1": ("IO8", "IO9"),
+    "esp32-s3-devkitc-1": ("IO8", "IO9"),
+    "seeed-xiao-esp32c3": ("D4/SDA", "D5/SCL"),
+    "seeed-xiao-rp2040": ("D4/SDA", "D5/SCL"),
+    "nodemcu-devkit-1.0": ("D2", "D1"),
+    "wemos-d1-mini": ("SDA/D2", "SCL/D1"),
+    "raspberry-pi-pico": ("GP4", "GP5"),
+}
+#: Those whose I2C is on these two pins and no others, being wired to them inside the chip.
+FIXED_I2C: frozenset[str] = frozenset({"atmega328p", "arduino-nano", "sparkfun-pro-micro"})
 
 #: Parts that want a card and are not read from their maker's document yet, with what is
 #: missing. A part here gets no functions rather than functions from memory.

@@ -627,3 +627,27 @@ def test_a_one_wire_sensor_held_up_or_not_joined_yet_is_not_reported() -> None:
     # The other sensors have their own, or a library that holds the wire up by itself.
     humid = {"+5V": ("A1.8", "U2.1"), "GND": ("A1.7", "U2.4"), "DATA": ("A1.9", "U2.2")}
     assert _unheard([nano, cat("U2", "dht22")], humid) == []
+
+
+def _astray(parts: list[SchematicPart], nets: dict[str, tuple[str, ...]]) -> list[str]:
+    return [f.message for f in checked(circuit(parts, nets)) if f.rule == "i2c-pins"]
+
+
+def test_i2c_on_pins_an_avr_has_none_on_is_reported_once_for_the_part() -> None:
+    nano, gyro = cat("A1", "arduino-nano"), cat("U1", "gy-521")
+    crossed = {"SDA": ("A1.14", "U1.4"), "SCL": ("A1.16", "U1.3")}
+    assert _astray([nano, gyro], crossed) == [
+        "U1's SDA and SCL go to A5 and A4 of A1. The I2C that Wire uses is on its A4 (SDA) and A5 (SCL), "
+        "so Wire does not find it."]
+    (one,) = _astray([nano, gyro], {"SDA": ("A1.9", "U1.4"), "SCL": ("A1.14", "U1.3")})
+    assert one.startswith("U1's SDA goes to D2 of A1.")
+    assert _astray([nano, gyro], {"SDA": ("A1.16", "U1.4"), "SCL": ("A1.14", "U1.3")}) == []
+
+
+def test_i2c_is_not_judged_where_the_program_chooses_or_nobody_knows() -> None:
+    gyro = cat("U1", "gy-521")
+    assert _astray([cat("A1", "esp32-devkit-v1"), gyro], {"SDA": ("A1.24", "U1.4"), "SCL": ("A1.22", "U1.3")}) == []
+    # Two sensors joined to each other and to no controller yet; and an RC522, whose SDA is SPI's.
+    assert _astray([cat("A1", "arduino-nano"), gyro, cat("U2", "gy-521")],
+                   {"SDA": ("U2.4", "U1.4"), "SCL": ("U2.3", "U1.3")}) == []
+    assert _astray([cat("A1", "arduino-nano"), cat("U3", "rc522-module")], {"SS": ("A1.25", "U3.8")}) == []

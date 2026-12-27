@@ -144,6 +144,9 @@ def advice(group: str, rule: str) -> str:
             "led-no-resistor": t(
                 "Put a resistor in line with the LED, on either leg: about 330 Ω on 5 V, 1k on "
                 "12 V."),
+            "i2c-pins": t(
+                "Move its SDA and SCL to those two pins. On others it needs a library that makes I2C "
+                "in software."),
             "no-pull-up": t(
                 "Put about 4.7k between the data wire and the sensor's supply."),
             "pin-roles-incomplete": t(
