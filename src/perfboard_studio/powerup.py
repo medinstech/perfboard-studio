@@ -16,8 +16,15 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, replace
 
-from .catalog import catalog_part_of, free_reference
-from .commands import AddPartPayload, PowerPartPayload, SupplyWiring, next_net_name
+from .catalog import catalog_part, catalog_part_of, free_reference
+from .commands import (
+    AddPartPayload,
+    ConnectPinsPayload,
+    InsertSnippetPayload,
+    PowerPartPayload,
+    SupplyWiring,
+    next_net_name,
+)
 from .connectivity import FootprintLookup
 from .erc import KIND_BY_ARCHETYPE
 from .leadwiring import GIVERS, USB_5V
@@ -338,6 +345,42 @@ def fed_beside_usb(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> NetN
         return None
     return next((lead.node for lead in _leads(doc, lookup, part) if lead.name == pin and lead.net is not None and any(
         node.component_ref != ref and _gives_to(doc, lookup, parts, node) for node in lead.net.nodes)), None)
+
+
+def power_entry(doc: PerfDocument, lookup: FootprintLookup) -> InsertSnippetPayload | None:
+    """What a circuit with a supply net and nothing on it to feed it could have there, joined to it
+    and to the ground: a USB-C socket for 5 V, a battery for 9 V or one cell's 3.7 V, a barrel jack
+    for more. None where nobody can say how much it wants."""
+    parts = {part.ref: part for part in circuit_parts(doc)}
+    nets = [net for net in doc.nets if net.nodes]
+    ground = next((net for net in nets if net.net_class == "ground"), None)
+    if ground is None:
+        return None
+    for net in nets:
+        if net.net_class != "power" or is_negative_rail(net) or any(
+                _gives_to(doc, lookup, parts, node) for node in net.nodes):
+            continue
+        volts = net.voltage_v if net.voltage_v is not None else volts_in(net.name)
+        if volts is None:
+            # What everything on it can run from, 5 V before 9.
+            takes = [SUPPLY_V.get(id_, USUAL_V) for node in net.nodes if node.component_ref in parts
+                     and (id_ := _catalog_id(parts[node.component_ref])) and KIND_BY_ARCHETYPE[
+                         footprint.body.archetype if (footprint := lookup(parts[node.component_ref].footprint_id))
+                         else "module-board"] in ("chip", "module")]
+            volts = next((one for one in (5.0, 9.0) if takes and all(a <= one <= b for a, b in takes)), None)
+        id_ = {5.0: "usb-c-panel", 9.0: "battery-9v-clip", 3.7: "battery-lipo"}.get(
+            volts or 0.0, "dc-jack-panel" if volts is not None and 6.0 <= volts <= 24.0 else "")
+        part = catalog_part(id_)
+        if part is None:
+            continue
+        ref = free_reference(doc, "BT" if part.symbol == "battery" else "J", unwired=True)
+        return InsertSnippetPayload(
+            name=part.name, brings_power=True,
+            parts=(AddPartPayload(ref=ref, footprint_id=part.footprint_id, value=part.placed_value,
+                                  pin_names=part.pin_names, symbol=part.symbol, pin_roles=part.pin_roles),),
+            connect_existing=(ConnectPinsPayload(id=net.id, nodes=(NetNode(ref, "1"),)),
+                              ConnectPinsPayload(id=ground.id, nodes=(NetNode(ref, "2"),))))
+    return None
 
 
 def _gives_to(doc: PerfDocument, lookup: FootprintLookup, parts: Mapping[str, _Part], node: NetNode) -> bool:

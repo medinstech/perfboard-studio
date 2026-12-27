@@ -245,6 +245,7 @@ TEMPLATES: tuple[str, ...] = (
     "Power {part} from {net}",
     "Connect {part} to the I2C of {controller}",
     "Connect {part} to {target}",
+    "Bring the power in with {ref}",
     "Insert circuit block '{block}' ({count} part)",
     "Insert circuit block '{block}' ({count} parts)",
     "Reinforce {count} trace with wire spine",

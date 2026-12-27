@@ -26,6 +26,7 @@ from perfboard_studio.powerup import (
     bus_choices,
     power_choices,
 )
+from perfboard_studio.quickfix import suggest_quick_fixes
 from perfboard_studio.simulation import Simulation
 from perfboard_studio.system import circuit_parts
 
@@ -388,3 +389,39 @@ def test_a_relay_s_coil_is_on_the_five_volts_there_are(supply: str | None, net: 
         _first(bus, "U1")
     offered = lead_wirings(bus.document, LOOKUP, "K1")
     assert [next(w.name for w in one.wirings if w.net_class == "power") for one in offered] == ([net] if net else [])
+
+
+@pytest.mark.parametrize(("name", "volts", "brought"), [
+    ("+5V", None, "J1 USB-C 5V"), ("V+", 9.0, "BT1 9V"), ("+12V", None, "J1 DC IN"), ("CELL", 3.7, "BT1 LiPo 3.7V"),
+    # Nobody said: what the part on it can run from.
+    ("VCC", None, "J1 USB-C 5V"),
+    ("+3V3", None, None),
+])
+def test_a_circuit_with_no_supply_is_offered_one(name: str, volts: float | None, brought: str | None) -> None:
+    bus = bench(("U1", "ne555"), ("U2", "ne555"))
+    for net, class_, volt, pin in ((name, "power", volts, "8"), ("GND", "ground", None, "1")):
+        assert bus.dispatch("net.add", AddNetPayload(
+            name=net, net_class=class_, voltage_v=volt, nodes=(NetNode("U1", pin), NetNode("U2", pin)))).ok
+    (missing,) = [one for one in run_erc(bus.document, LOOKUP) if one.rule == "no-power-entry"]
+    fixes = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="no-power-entry", refs=missing.refs)
+    if brought is None:
+        assert fixes == ()
+        return
+    (fix,) = fixes
+    done = bus.dispatch(fix.command_type, fix.payload)
+    assert done.ok and done.description == f"Bring the power in with {brought.split()[0]}"
+    (part,) = [one for one in circuit_parts(bus.document) if not one.ref.startswith("U")]
+    assert f"{part.ref} {part.value}" == brought
+    assert not [one for one in run_erc(bus.document, LOOKUP) if one.rule == "no-power-entry"]
+    bus.undo()
+    assert len(circuit_parts(bus.document)) == 2
+
+
+def test_a_supply_a_regulator_makes_is_not_brought_in_again() -> None:
+    bus = bench(("U1", "7805"), ("U2", "atmega328p"))
+    for net, class_, nodes in (("VIN", "power", ("U1.1",)), ("+5V", "power", ("U1.3", "U2.7")), ("GND", "ground", ("U1.2", "U2.8"))):
+        assert bus.dispatch("net.add", AddNetPayload(name=net, net_class=class_, nodes=tuple(
+            NetNode(*one.split(".")) for one in nodes))).ok
+    (fix,) = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="no-power-entry")
+    assert bus.dispatch(fix.command_type, fix.payload).ok
+    assert nets(bus)["VIN"] == {"U1.1", "BT1.1"}

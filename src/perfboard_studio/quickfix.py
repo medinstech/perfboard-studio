@@ -54,7 +54,7 @@ from .model import (
     supply_kind,
 )
 from .pinfunctions import I2C_PINS
-from .powerup import power_choices
+from .powerup import power_choices, power_entry
 from .siglevel import MOST_V, divided, too_high
 from .signalpin import signal_choices
 from .system import circuit_parts
@@ -83,6 +83,7 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Change One Address",
     "Power It from 3.3 V",
     "Add Two Resistors",
+    "Bring the Power In",
 )
 
 
@@ -576,6 +577,16 @@ def suggest_quick_fixes(
             fix = _swap_i2c_fix(doc, lookup, *refs)
             if fix is not None:
                 fixes.append(fix)
+        elif rule == "no-power-entry":
+            entry = power_entry(doc, lookup)
+            if entry is not None:
+                fixes.append(QuickFix(
+                    id="bring-power-in",
+                    label_key="Bring the Power In",
+                    command_type="snippet.insert",
+                    payload=entry,
+                    scope="design",
+                ))
         elif rule == "supply-unconnected" and refs:
             # The likeliest of what suits the part; the undo step says which it was.
             choice = next(iter(power_choices(doc, lookup, refs[0])), None)

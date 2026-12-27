@@ -1910,6 +1910,9 @@ class InsertSnippetPayload:
     parts: tuple[AddPartPayload, ...]
     new_nets: tuple[AddNetPayload, ...] = ()
     connect_existing: tuple[ConnectPinsPayload, ...] = ()
+    #: The block is one part, and what it is for is this: the socket or the battery the circuit
+    #: waits for (``powerup.power_entry``).
+    brings_power: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -6141,6 +6144,8 @@ class _InsertSnippet:
         return current
 
     def describe(self, p: InsertSnippetPayload, doc: PerfDocument) -> str:
+        if p.brings_power:
+            return f"Bring the power in with {p.parts[0].ref}"
         count = len(p.parts)
         return f"Insert circuit block '{p.name}' ({count} {'part' if count == 1 else 'parts'})"
 

@@ -8102,6 +8102,8 @@ TURKISH: Mapping[str, str] = {
     "Connect Its Ground to {net}": "Toprağını {net} Netine Bağla",
     "Take this supply off while the board's own USB cable is in: two supplies on one pin can harm the board.": "Kartın kendi USB kablosu takılıyken bu beslemeyi ayırın: aynı bacakta iki besleme karta zarar verebilir.",
     "Turn the converter's screw until a meter reads 5 V at its output, and only then connect the board. Take this supply off while the board's own USB cable is in.": "Dönüştürücünün vidasını, çıkışında ölçü aleti 5 V gösterene kadar çevirin; kartı ancak ondan sonra bağlayın. Kartın kendi USB kablosu takılıyken bu beslemeyi ayırın.",
+    "Bring the Power In": "Beslemeyi Getir",
+    "Bring the power in with {ref}": "{ref} ile besleme getir",
     "Wires its supply and its ground in one step.": "Beslemesini ve toprağını tek adımda bağlar.",
     "{ref}'s low side gets {volts:.1f} V and its high side only {limit:.1f} V: its two supplies are the wrong way round": "{ref} parçasının düşük tarafına {volts:.1f} V, yüksek tarafına yalnızca {limit:.1f} V geliyor: iki beslemesi yer değiştirmiş",
     "{ref} only raises a voltage: {volts:.1f} V goes in, so {limit:.1f} V cannot come out": "{ref} gerilimi yalnızca yükseltir: {volts:.1f} V girdiği için {limit:.1f} V çıkamaz",
