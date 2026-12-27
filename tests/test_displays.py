@@ -370,6 +370,33 @@ def test_a_strip_lights_up_led_by_led_and_a_long_one_under_the_board_too(
         window.close()
 
 
+def test_a_servo_turns_its_arm_beside_the_board() -> None:
+    pins, knob = pins_of("servo-header"), pins_of("rv09-pot")
+    doc = circuit([stock("A1", "arduino-nano"), stock("J1", "servo-header"), stock("RV1", "rv09-pot")],
+                  P5V=f"{on('+5V')} J1.{pins['+']} RV1.{knob['1']}",
+                  GND=f"{on('GND')} J1.{pins['-']} RV1.{knob['3']}",
+                  PWM=f"{on('D9')} J1.{pins['PWM']}", WIPER=f"{on('A0')} RV1.{knob['W']}")
+    window = beside(doc)
+    try:
+        window.run_job("A1")
+        window.timer.stop()
+        assert set(things(window)) == {"J1"}
+        window.picture.resize(700, 500)
+        window.picture._fit()
+        seen = []
+        for k, value in enumerate((0.05, 0.95), start=1):
+            assert window.simulation is not None
+            window.simulation.set_control("RV1", value)
+            window.simulation.advance(1.2 * k)
+            window._show()
+            seen.append(window.picture.grab().toImage())
+            assert things(window)["J1"]._degrees == round(window.simulation.reading("J1").turned)
+        box = window.picture.mapFromScene(things(window)["J1"].sceneBoundingRect()).boundingRect()
+        assert seen[0].copy(box) != seen[1].copy(box), "drawn once and kept, its arm stands still"
+    finally:
+        window.close()
+
+
 def test_only_what_does_something_stands_beside_the_board() -> None:
     """A switch on its wires is there to be pressed; the battery would only take the room."""
     pins = pins_of("toggle-panel")
