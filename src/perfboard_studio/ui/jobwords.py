@@ -36,6 +36,7 @@ def job_names() -> dict[str, str]:
         "power-meter": t("Run the power meter"),
         "door-alarm": t("Run the door alarm"),
         "tank-filler": t("Fill the tank"),
+        "doorbell": t("Run the doorbell"),
     }
 
 
@@ -75,6 +76,7 @@ def job_hints() -> dict[str, str]:
         "power-meter": t("{display} shows the voltage and the current that {sensor} measures, twice a second."),
         "door-alarm": t("It beeps while the door at {door} is open. Shut it, and it is quiet."),
         "tank-filler": t("The pump runs until {float} says that the tank is full. After {seconds} seconds it stops in any case."),
+        "doorbell": t("Press {button}: {bell} plays two notes, and again at the next press."),
     }
 
 

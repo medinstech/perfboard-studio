@@ -274,6 +274,7 @@ void doJob(const byte *with, byte count) {
     case POWER_METER: return powerMeter();
     case DOOR_ALARM: return doorAlarm(a[0], a[1], a[2]);
     case TANK_FILLER: return fillTank(a[0], a[1], a[2]);
+    case DOORBELL: return doorbell(a[0], a[1], a[2]);
     case STOPWATCH: return stopwatch(a[0], a[1], a[2], count > 4 ? a[3] : -1);
     }
 }

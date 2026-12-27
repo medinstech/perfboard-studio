@@ -46,7 +46,7 @@ CIRCUITS = {
     "rainbow-strip": "rainbow-strip", "two-motors": "robot-drive", "robot-car": "robot-avoid",
     "stepper-a4988": "stepper-turn", "mp3-player": "music-player",
     "led-dimmer": "knob-dimmer", "motor-speed": "knob-dimmer", "power-meter": "power-meter",
-    "door-alarm": "door-alarm", "tank-filler": "tank-filler",
+    "door-alarm": "door-alarm", "tank-filler": "tank-filler", "doorbell": "doorbell",
 }
 
 
@@ -304,6 +304,28 @@ def test_the_alarm_sounds_while_the_door_is_open() -> None:
     assert bench_.after(1.0) == ["the door is open"] and heard()
     bench_.turn("SW1", 1.0)
     assert bench_.after(1.0) == ["the door is shut"] and not heard()
+
+
+def test_the_bell_plays_two_notes_for_each_press() -> None:
+    bench_ = Bench(given("doorbell"))
+
+    def heard() -> bool:
+        """Whether the pin goes up and down: the disc moves with it."""
+        volts = []
+        for _ in range(20):
+            bench_.after(0.0101)
+            volts.append(bench_.run.reading("LS1").volts)
+        return max(volts) - min(volts) > 3.0
+
+    assert bench_.after(0.5) == [] and not heard()
+    bench_.turn("SW1", 1.0)
+    assert bench_.after(0.1) == ["ding dong"] and heard()
+    # Held down, it does not ring again.
+    assert bench_.after(2.0) == [] and not heard()
+    bench_.turn("SW1", 0.0)
+    bench_.after(0.2)
+    bench_.turn("SW1", 1.0)
+    assert bench_.after(0.1) == ["ding dong"]
 
 
 def test_the_pump_stops_when_the_float_is_lifted() -> None:

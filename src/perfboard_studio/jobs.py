@@ -75,6 +75,7 @@ JOB_NAMES: Mapping[str, str] = {
     "power-meter": "Run the power meter",
     "door-alarm": "Run the door alarm",
     "tank-filler": "Fill the tank",
+    "doorbell": "Run the doorbell",
 }
 JOB_HINTS: Mapping[str, str] = {
     "traffic-light": "Red, then green, then yellow, over and over.",
@@ -110,6 +111,7 @@ JOB_HINTS: Mapping[str, str] = {
     "power-meter": "{display} shows the voltage and the current that {sensor} measures, twice a second.",
     "door-alarm": "It beeps while the door at {door} is open. Shut it, and it is quiet.",
     "tank-filler": "The pump runs until {float} says that the tank is full. After {seconds} seconds it stops in any case.",
+    "doorbell": "Press {button}: {bell} plays two notes, and again at the next press.",
 }
 
 _TRAFFIC = """\
@@ -887,6 +889,31 @@ void fillTank(int lifted, int pump, int on) {{
 }}
 """
 
+_BELL = """\
+// One note, by hand: ``half`` is half of its wave, in millionths of a second.
+void note(int buzzer, int on, int half, int ms) {
+  for (long left = ms * 500L / half; left > 0; left--) {
+    digitalWrite(buzzer, on);
+    delayMicroseconds(half);
+    digitalWrite(buzzer, !on);
+    delayMicroseconds(half);
+  }
+}
+
+// An E and the C below it, once for each press.
+void doorbell(int button, int buzzer, int on) {
+  static bool was = false;
+  bool pressed = digitalRead(button) == LOW;
+  if (pressed && !was) {
+    Serial.println(F("ding dong"));
+    note(buzzer, on, 758, 350);
+    note(buzzer, on, 956, 600);
+  }
+  was = pressed;
+  delay(10);
+}
+"""
+
 #: The functions of each way to do a job, and what the first of them called is called. The ready
 #: program knows a way by its place here, from 1 up.
 WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
@@ -918,6 +945,7 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "power-meter": ((_OLED_LINE, _POWER), "powerMeter"),
     "door-alarm": ((_CHIRP, _DOOR), "doorAlarm"),
     "tank-filler": ((_FILL,), "fillTank"),
+    "doorbell": ((_BELL,), "doorbell"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
 _LIGHT = frozenset({"gl5528"})
@@ -1068,6 +1096,15 @@ def _door(board: _Board) -> Job | None:
         return None
     return Job("door-alarm", "door-alarm", "door-alarm", (("door", door.ref),),
                (door.constants[0], buzzer.constants[0]), (not buzzer.active_low,), (door, buzzer))
+
+
+def _bell(board: _Board) -> Job | None:
+    button, bell = board.pin("button"), board.device("buzzer")
+    if button is None or bell is None or not button.active_low or len(board.report.devices) > 1 or len(
+            [pin for pin in board.report.pins if pin.role != "gpio"]) > 1:
+        return None  # Beside anything else, a button and a buzzer are for that.
+    return Job("doorbell", "doorbell", "doorbell", (("button", button.connected_refs[-1]), ("bell", bell.ref)),
+               (button.macro_name, bell.constants[0]), (not bell.active_low,), (bell,))
 
 
 def _fill(board: _Board) -> Job | None:
@@ -1269,7 +1306,7 @@ def _power(board: _Board) -> Job | None:
 _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
     _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermostat, _thermometer, _clock, _reaction,
     _remote, _dark, _knob, _switch, _rainbow, _running, _shifted, _stopwatch, _robot, _steps, _music,
-    _dimmer, _power, _door, _fill)
+    _dimmer, _power, _door, _fill, _bell)
 
 
 def find_job(doc: PerfDocument, report: McuReport) -> Job | None:
