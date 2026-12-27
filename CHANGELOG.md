@@ -296,6 +296,9 @@ closed without a bump.
 
 ### Changed
 
+- **The circuit check says what a circuit with nothing powering it needs**: a lone LED and resistor
+  now get "Nothing brings power onto the board" with a one-click fix, a relay or MOSFET block says
+  nothing switches its transistor yet, and a converter that nothing runs on its output yet.
 - **Programs that talk fast to a part without a model no longer make the simulation crawl.** In one
   measured case 14 ms of such a program went from 3.9 s to under 0.1 s on one machine.
 - **Beside a 3.3 V controller, 3V3 is offered before 5V**, and a Pico's VBUS or the VIN of an

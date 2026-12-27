@@ -664,6 +664,12 @@ most trouble goes back to the design, one at a time, until it is (`_conflicts_by
 same terms `is_legal` reads). `DesignPlacement.document` is the input with the payload
 applied through the real `part.place`, so what a trial judged is what the bus will hold.
 
+**LEDs that belong together go in as one part** (`lightrow.py`). Three or more LEDs of one size on
+a shared net, each with its own resistor, are handed to the placer side by side in the order of
+their names, resistors behind them, so the placer and its goldens did not change. Smaller boards
+take rows of four or five; where no row fits, and on stripboard and breadboards, the parts are
+placed one by one.
+
 ## Which board to buy is tried, not estimated
 
 **A stock board is a product, and a product comes in sizes** (`boardfamily.py`). A
