@@ -280,6 +280,12 @@ def waiting(doc: PerfDocument, lookup: FootprintLookup) -> tuple[str, ...]:
     return tuple(one.ref for one in _idle(doc, lookup, ""))
 
 
+def untold(doc: PerfDocument, lookup: FootprintLookup) -> dict[NetNode, str]:
+    """Where each transistor nothing switches yet is to be told from, and which one that is."""
+    return {inlet.end: part.ref for part in circuit_parts(doc)
+            if (inlet := _inlet(doc, lookup, part)) is not None}
+
+
 def _idle(doc: PerfDocument, lookup: FootprintLookup, chip: str) -> tuple[Unjoined, ...]:
     parts = circuit_parts(doc)
     known = {**_UNASKED, **_SIGNALS}

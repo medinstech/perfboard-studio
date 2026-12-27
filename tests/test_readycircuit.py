@@ -209,3 +209,15 @@ def test_a_supply_spelled_two_ways_is_still_called_that() -> None:
     assert bus.dispatch("net.add", AddNetPayload(name="5V", net_class="power", nodes=(NetNode("R9", "1"),))).ok
     said = [one.message.split(" reaches")[0] for one in run_erc(bus.document, LOOKUP) if one.rule == "single-pin-net"]
     assert "+5V" in said and "5V" in said
+
+
+@pytest.mark.parametrize(("id_", "said"), [
+    ("npn-relay-driver", "TRIG reaches only R1 pin 1, so nothing switches Q1 yet."),
+    ("mosfet-lowside", "CTRL reaches only R1 pin 1, so nothing switches Q1 yet."),
+    ("li-ion-5v", "+5V comes from U2 pin 3 and nothing runs on it yet."),
+])
+def test_what_a_ready_circuit_alone_still_wants_is_said_as_it_is(id_: str, said: str) -> None:
+    bus = bench()
+    put(bus, id_)
+    (found,) = [one for one in run_erc(bus.document, LOOKUP) if one.rule == "single-pin-net"]
+    assert found.message.startswith(said)

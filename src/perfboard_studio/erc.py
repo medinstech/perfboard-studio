@@ -97,7 +97,7 @@ read, so a design with nothing placed is checked exactly as a finished board is.
 from __future__ import annotations
 
 import re
-from collections.abc import Container, Iterable
+from collections.abc import Container, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -125,7 +125,7 @@ from .model import (
 )
 from .pinfunctions import FIXED_I2C, I2C_PINS
 from .siglevel import held_off, too_high, too_low_a_part
-from .signalpin import talked_to, unjoined
+from .signalpin import talked_to, unjoined, untold
 from .simparts import volts_in
 from .system import circuit_parts, connector_of
 
@@ -377,12 +377,13 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
             circuit.net_of.setdefault((node.component_ref, node.pin), net)
 
     waiting = unjoined(doc, lookup)
+    switched = untold(doc, lookup)
     inlets = {node for idle in waiting for _name, node in idle.pins if node.component_ref != idle.ref}
     joined_up = any(len(nodes) >= 2 for nodes in circuit.real_nodes.values())
     unfed = _check_power_entry(circuit, doc.nets) if joined_up else frozenset()
     for net in doc.nets:
         # A supply nothing brings in is that, and not a label somebody spelled another way.
-        _check_net(circuit, net, circuit.real_nodes[net.id] if net.id in unfed else inlets)
+        _check_net(circuit, net, circuit.real_nodes[net.id] if net.id in unfed else inlets, switched)
         _check_pull_up(circuit, net)
     _check_cables(circuit, doc)
     _check_i2c_pins(circuit)
@@ -670,7 +671,9 @@ def _check_cables(circuit: _Circuit, doc: PerfDocument) -> None:
                 )
 
 
-def _check_net(circuit: _Circuit, net: Net, inlets: Container[NetNode]) -> None:
+def _check_net(
+    circuit: _Circuit, net: Net, inlets: Container[NetNode], switched: Mapping[NetNode, str],
+) -> None:
     """``part-not-defined``, ``pin-not-on-part`` and ``single-pin-net``: that one not of where a
     transistor waits to be told, which is ``part-not-joined`` and one click to put right."""
     for node in dict.fromkeys(net.nodes):
@@ -699,15 +702,29 @@ def _check_net(circuit: _Circuit, net: Net, inlets: Container[NetNode]) -> None:
         circuit.report("single-pin-net", f"{net.name} reaches no pin at all.", nets=(net,))
     elif len(real) == 1 and real[0] not in inlets:
         only = real[0]
+        if only in switched:
+            why = (f"{net.name} reaches only {only.component_ref} pin {only.pin}, so nothing switches {switched[only]} "
+                   f"yet. Wire a controller's pin or a connector to it.")
+        elif net.net_class == "power" and _given_at(circuit, only):
+            why = f"{net.name} comes from {only.component_ref} pin {only.pin} and nothing runs on it yet."
+        else:
+            why = (f"{net.name} reaches only {only.component_ref} pin {only.pin}, so it connects "
+                   f"nothing. A label spelled differently on the pin it was meant for is the usual "
+                   f"cause.")
         circuit.report(
             "single-pin-net",
-            f"{net.name} reaches only {only.component_ref} pin {only.pin}, so it connects "
-            f"nothing. A label spelled differently on the pin it was meant for is the usual "
-            f"cause.",
+            why,
             refs=(only.component_ref,),
             pins=(only,),
             nets=(net,),
         )
+
+
+def _given_at(circuit: _Circuit, node: NetNode) -> bool:
+    """Whether a converter or a regulator gives its supply at this pin."""
+    part, footprint = circuit.parts[node.component_ref], circuit.footprints[node.component_ref]
+    pin = None if footprint is None else next((one for one in footprint.pins if one.number == node.pin), None)
+    return pin is not None and _upper(pin_name_of(part, pin)).rstrip("+") in ("OUT", "VOUT")
 
 
 def _cabled(pins: tuple[_Pin, ...]) -> bool:

@@ -877,6 +877,12 @@ def _circuits() -> list[object]:
             {"OUT": ("U1.3", "R1.1"), "GND": ("U1.1", "C1.2"), "VCC": ("U1.8",),
              "Vcc": ("C1.1",), "EMPTY": ()},
         ),
+        # single-pin-net where a transistor waits to be told, and where a regulator gives what nothing takes
+        circuit(
+            [cat("Q1", "bc547"), plain("R1", "r-axial-4"), plain("R2", "r-axial-4"), cat("U1", "7805")],
+            {"TRIG": ("R1.1",), "BASE": ("R1.2", "Q1.2"), "C": ("Q1.1", "R2.1"), "GND": ("Q1.3", "U1.2"),
+             "VIN": ("R2.2", "U1.1"), "+5V": ("U1.3",)},
+        ),
         # supply-unconnected on a module, two pins
         circuit(
             [cat("A1", "arduino-nano"), plain("R1", "r-axial-4"), plain("LED1", "led-5mm")],

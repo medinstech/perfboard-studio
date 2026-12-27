@@ -618,6 +618,8 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     "{net} names {ref}, which is neither on the board nor in the design.",
     "{net} names {ref} pin {pin_no}, which {footprint_id} does not have.",
     "{net} reaches no pin at all.",
+    "{net} reaches only {ref} pin {pin_no}, so nothing switches {part} yet. Wire a controller's pin or a connector to it.",
+    "{net} comes from {ref} pin {pin_no} and nothing runs on it yet.",
     "{net} reaches only {ref} pin {pin_no}, so it connects nothing. A label spelled differently on the pin it was meant for is the usual cause.",
     "{ref} pin {pin_no} ({pinname}) is connected to nothing, so the module shares no ground with the rest of the circuit.",
     "{ref} pins {pinlist} ({pinname}) are connected to nothing, so the module shares no ground with the rest of the circuit.",

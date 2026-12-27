@@ -776,6 +776,8 @@ CHINESE: Mapping[str, str] = {
     "{net} names {ref}, which is neither on the board nor in the design.": "{net} 引用了 {ref}，但它既不在电路板上，也不在设计中。",
     "{net} names {ref} pin {pin_no}, which {footprint_id} does not have.": "{net} 引用了 {ref} 的引脚 {pin_no}，但 {footprint_id} 没有这个引脚。",
     "{net} reaches no pin at all.": "{net} 没有连到任何引脚。",
+    "{net} reaches only {ref} pin {pin_no}, so nothing switches {part} yet. Wire a controller's pin or a connector to it.": "{net} 只连到 {ref} 的引脚 {pin_no}，因此还没有任何东西控制 {part}。请把控制器的引脚或连接器接上去。",
+    "{net} comes from {ref} pin {pin_no} and nothing runs on it yet.": "{net} 由 {ref} 的引脚 {pin_no} 提供，但还没有任何东西使用它。",
     "{net} reaches only {ref} pin {pin_no}, so it connects nothing. A label spelled differently on the pin it was meant for is the usual cause.": "{net} 只连到 {ref} 的引脚 {pin_no}，因此没有连接任何东西。常见原因是它原本要连接的那个引脚上标签拼写不同。",
     "{ref} pin {pin_no} ({pinname}) is connected to nothing, so the module shares no ground with the rest of the circuit.": "{ref} 的引脚 {pin_no}（{pinname}）未连接任何东西，因此该模块与电路其余部分没有共地。",
     "{ref} pins {pinlist} ({pinname}) are connected to nothing, so the module shares no ground with the rest of the circuit.": "{ref} 的引脚 {pinlist}（{pinname}）未连接任何东西，因此该模块与电路其余部分没有共地。",
