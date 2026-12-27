@@ -1529,6 +1529,12 @@ it. An LED straight on pin 13 passed every circuit and board check; only the sim
 it. It is silent about an LED whose value names volts (its resistor is inside) and one on a
 coin cell, and it does not add up the volts of LEDs in a row.
 
+`no-pull-up` is a warning on the data wire of a bare one-wire sensor (a DS18B20) that reaches a
+chip or a module with no resistor up to a supply: the part only ever pulls that wire down, so
+without one it is never heard. It is reported once per wire and *Add a Pull-up Resistor* puts a
+4.7k there as one undo step. A module on a cable has its own, and what is past a connector is
+not known, so neither is reported.
+
 `value-missing` is a warning on a resistor, a capacitor, an inductor, a diode, a crystal or a
 pot with no value (`erc.VALUE_ARCHETYPES`), because for those the value is what the builder
 fits, and a guide step reading "R1 -- I6 -> L6" says nothing. A chip, a module, a connector,

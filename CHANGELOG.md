@@ -114,6 +114,11 @@ closed without a bump.
 - **A part's supply and ground can be connected in one step.** In the list of checks, a part
   whose supply is not connected has a *Connect Its Power* button. It offers only a supply the
   part can take, so a DHT22 is never put on a 9 V battery or an nRF24L01 on 5 V.
+- **Graphic displays are simulated:** a Nokia 5110, ST7735 and ILI9341 colour screens and
+  Adafruit's 1.14 inch ST7789. They show a picture only while a program is loaded.
+- **The circuit check warns of a DS18B20 with no pull-up resistor** on its data wire, and *Add a
+  Pull-up Resistor* adds a 4.7k in one step. It says nothing about a wire that leaves through a
+  connector, or about a DHT11 or DHT22.
 
 ### Changed
 
@@ -256,6 +261,7 @@ closed without a bump.
 - **On the sheet drawn for you, a wire no longer runs through a supply's name** on a connector
   with a supply right under a ground (GND, VCC, SDA, SCL), and *Arrange* no longer draws that
   ground and supply on top of each other.
+- **A program reads a pin tied to ground as low** in the simulator.
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or
   display by what it is.** Nineteen of these bodies all read "Custom part, 2x1 pins,
   12x12x9.5 mm".
