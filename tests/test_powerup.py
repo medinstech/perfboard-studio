@@ -1,0 +1,169 @@
+"""What a part can be powered from, and the one step that does it (``powerup.py``)."""
+
+from __future__ import annotations
+
+import pytest
+
+from perfboard_studio.catalog import CATALOG, catalog_part
+from perfboard_studio.command import CommandBus, CommandContext
+from perfboard_studio.commands import (
+    AddNetPayload,
+    AddPartPayload,
+    create_document_id_generator,
+    create_empty_document,
+    create_standard_registry,
+)
+from perfboard_studio.erc import run_erc
+from perfboard_studio.footprints import footprint_lookup
+from perfboard_studio.model import DocumentMeta, NetNode
+from perfboard_studio.powerup import NOT_POWERED, SUPPLY_V, USUAL_V, PowerChoice, power_choices
+from perfboard_studio.simulation import Simulation
+
+LOOKUP = footprint_lookup()
+
+
+def bench(*parts: tuple[str, str]) -> CommandBus:
+    """A design with these catalog parts in it, by reference, and nothing joined."""
+    document = create_empty_document(DocumentMeta(name="P", created="2026-01-01", modified="2026-01-01"))
+    bus = CommandBus(document, create_standard_registry(), CommandContext(create_document_id_generator(document)))
+    for ref, id_ in parts:
+        part = catalog_part(id_)
+        assert part is not None, id_
+        assert bus.dispatch("part.add", AddPartPayload(
+            ref=ref, footprint_id=part.footprint_id, value=part.placed_value,
+            pin_names=part.pin_names, symbol=part.symbol, pin_roles=part.pin_roles)).ok
+    return bus
+
+
+def choices(bus: CommandBus, ref: str) -> tuple[PowerChoice, ...]:
+    return power_choices(bus.document, LOOKUP, ref)
+
+
+def nets(bus: CommandBus) -> dict[str, set[str]]:
+    return {net.name: {f"{n.component_ref}.{n.pin}" for n in net.nodes} for net in bus.document.nets}
+
+
+def power(bus: CommandBus, ref: str, name: str) -> str:
+    choice = next(c for c in choices(bus, ref) if c.name == name)
+    result = bus.dispatch("part.power", choice.payload)
+    assert result.ok, result
+    return result.description
+
+
+def test_a_board_a_battery_and_a_sensor_are_powered_in_two_steps() -> None:
+    bus = bench(("BT1", "battery-9v-clip"), ("U1", "arduino-nano"), ("U2", "dht22"))
+    assert choices(bus, "BT1") == ()  # it is what gives
+    assert [(c.name, c.volts, c.source) for c in choices(bus, "U1")] == [("V+", 9.0, "BT1")]
+    assert power(bus, "U1", "V+") == "Power U1 from V+"
+    assert nets(bus) == {"V+": {"BT1.1", "U1.2"}, "GND": {"BT1.2", "U1.4", "U1.7"}}
+    assert choices(bus, "U1") == ()
+    # Never the battery's own 9 V: this sensor takes six.
+    assert [(c.name, c.volts) for c in choices(bus, "U2")] == [("+5V", 5.0), ("3V3", 3.3)]
+    before = bus.document
+    power(bus, "U2", "+5V")
+    assert nets(bus)["+5V"] == {"U1.8", "U2.1"} and "U2.4" in nets(bus)["GND"]
+    assert {net.name: net.net_class for net in bus.document.nets} == {
+        "V+": "power", "GND": "ground", "+5V": "power"}
+    bus.undo()
+    assert bus.document == before
+
+
+def test_the_giver_s_ground_goes_with_its_supply() -> None:
+    """A sensor on a bare Nano: 5 V from it is nothing without its ground."""
+    bus = bench(("U1", "arduino-nano"), ("U2", "lcd-1602-i2c"))
+    power(bus, "U2", "+5V")
+    assert nets(bus) == {"+5V": {"U1.8", "U2.2"}, "GND": {"U1.4", "U2.1"}}
+
+
+def test_a_supply_already_wired_is_joined_and_not_made_again() -> None:
+    bus = bench(("U1", "arduino-nano"), ("U2", "dht22"), ("U3", "ds18b20"))
+    power(bus, "U2", "+5V")
+    assert [c.name for c in choices(bus, "U3")] == ["+5V", "3V3"]
+    power(bus, "U3", "+5V")
+    assert nets(bus) == {"+5V": {"U1.8", "U2.1", "U3.3"}, "GND": {"U1.4", "U2.4", "U3.1"}}
+
+
+def test_a_part_with_its_supply_and_no_ground_is_given_the_ground() -> None:
+    bus = bench(("U1", "arduino-nano"), ("U2", "dht22"), ("U3", "ds18b20"))
+    power(bus, "U2", "+5V")
+    five = next(net for net in bus.document.nets if net.name == "+5V")
+    from perfboard_studio.commands import ConnectPinsPayload
+
+    assert bus.dispatch("net.connect", ConnectPinsPayload(id=five.id, nodes=(NetNode("U3", "3"),))).ok
+    (only,) = choices(bus, "U3")
+    assert (only.name, only.volts) == ("GND", None)
+    assert bus.dispatch("part.power", only.payload).description == "Connect U3 to GND"
+    assert "U3.1" in nets(bus)["GND"] and choices(bus, "U3") == ()
+
+
+@pytest.mark.parametrize("id_", ["pololu-a4988", "l293d", "raspberry-pi-pico"])
+def test_a_part_with_two_different_supplies_is_left_to_whoever_knows_it(id_: str) -> None:
+    assert choices(bench(("U1", "arduino-nano"), ("BT1", "battery-9v-clip"), ("U2", id_)), "U2") == ()
+
+
+def test_a_negative_rail_and_a_resistor_offer_nothing() -> None:
+    bus = bench(("U1", "dht22"))
+    bus.dispatch("part.add", AddPartPayload(ref="J1", footprint_id="hdr-1x2"))
+    bus.dispatch("part.add", AddPartPayload(ref="R1", footprint_id="r-axial-4", value="10k"))
+    bus.dispatch("net.add", AddNetPayload(name="-12V", net_class="power", nodes=(NetNode("J1", "1"),)))
+    assert choices(bus, "U1") == () and choices(bus, "R1") == () and choices(bus, "nobody") == ()
+
+
+def test_no_part_is_offered_a_supply_that_would_end_it() -> None:
+    given = (("U1", "arduino-nano"), ("BT1", "battery-9v-clip"))
+    for id_, names in (
+        ("nrf24l01", ["3V3"]), ("esp-01", ["3V3"]), ("gy-bme280-3v3", ["3V3"]), ("gy-bme280", ["+5V", "3V3"]),
+        ("hc-sr04", ["+5V"]), ("ne555", ["+5V", "V+"]), ("cd4017", ["+5V", "3V3", "V+"]),
+        ("buzzer-active-12mm", []), ("ftdi-basic", []), ("rc522-module", ["3V3"]),
+    ):
+        assert [c.name for c in choices(bench(*given, ("U2", id_)), "U2")] == names, id_
+    # A supply that does not say what it is: not for a part 5 V would end.
+    for id_, count in (("nrf24l01", 0), ("dht22", 1)):
+        bus = bench(("U2", id_))
+        bus.dispatch("part.add", AddPartPayload(ref="J1", footprint_id="hdr-1x2"))
+        bus.dispatch("net.add", AddNetPayload(name="VCC", net_class="power", nodes=(NetNode("J1", "1"),)))
+        assert len(choices(bus, "U2")) == count, id_
+
+
+def test_the_table_names_parts_there_are_and_the_simulator_agrees() -> None:
+    """The simulator's own limits were read against the datasheets part by part; a supply this
+    offers is never one it calls too much."""
+    ids = {part.id for part in CATALOG}
+    assert set(SUPPLY_V) | NOT_POWERED <= ids
+    for id_, (least, most) in SUPPLY_V.items():
+        assert 0 < least < most, id_
+        assert (least, most) != USUAL_V, id_
+    judged = 0
+    for part in CATALOG:
+        _least, most = SUPPLY_V.get(part.id, USUAL_V)
+        bus = bench(("J1", "power-header-2"), ("X1", part.id))
+        bus.dispatch("net.add", AddNetPayload(name="V+", net_class="power", voltage_v=most, nodes=(NetNode("J1", "1"),)))
+        bus.dispatch("net.add", AddNetPayload(name="GND", net_class="ground", nodes=(NetNode("J1", "2"),)))
+        offered = choices(bus, "X1")
+        if not offered:
+            continue
+        bus.dispatch("part.power", offered[0].payload)
+        simulation = Simulation(bus.document, LOOKUP)
+        assert simulation.advance(0.05), part.id
+        too_much = [f for f in simulation.findings if f.code == "over-voltage" and "X1" in f.refs]
+        assert not too_much, (part.id, most, too_much[0])
+        judged += 1
+    assert judged > 60
+
+
+SUPPLY_RULES = {"supply-on-wrong-net", "supply-unconnected", "supply-pin-open", "net-supply-short"}
+
+
+@pytest.mark.parametrize("part", CATALOG, ids=lambda part: part.id)
+def test_every_part_of_the_catalog_is_powered_without_a_word_from_the_checks(part) -> None:
+    """Whatever is chosen, no supply pin of it is left over or on the wrong net."""
+    base = (("U90", "arduino-nano"), ("BT9", "battery-9v-clip"))
+    for at in range(4):
+        bus = bench(*base, ("X1", part.id))
+        offered = choices(bus, "X1")
+        if at >= len(offered):
+            break
+        assert bus.dispatch("part.power", offered[at].payload).ok
+        wrong = [f for f in run_erc(bus.document, LOOKUP) if f.rule in SUPPLY_RULES and "X1" in f.refs]
+        assert not wrong, (offered[at].name, wrong[0].message)
+        assert choices(bus, "X1") == ()

@@ -1,0 +1,283 @@
+"""What can power a part, and the one step that wires it there.
+
+Most of what is joined on a board with a module on it is the same two wires over again: its
+supply and its ground. They are also the two a beginner gets wrong, so they are not guessed at
+here. What gives a supply is listed with its voltage, and somebody chooses.
+
+Pure, like the rest of the engine: ``power_choices`` reads the circuit and every choice carries
+the payload of ``part.power``, one step on the undo stack.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
+
+from .catalog import catalog_part_of
+from .commands import PowerPartPayload, SupplyWiring, next_net_name
+from .connectivity import FootprintLookup
+from .erc import KIND_BY_ARCHETYPE
+from .model import (
+    ComponentInstance,
+    Net,
+    NetNode,
+    PerfDocument,
+    SchematicPart,
+    is_negative_rail,
+    pin_name_of,
+    supply_kind,
+    supply_net_class,
+)
+from .simparts import cell_volts, volts_in
+from .system import circuit_parts
+
+type _Part = ComponentInstance | SchematicPart
+
+#: Supply pins of one chip that are one supply, whatever each is called: a core and its
+#: analogue half. Any other two names are two voltages (a stepper driver's VDD and VMOT).
+_ONE_SUPPLY = frozenset({"VCC", "AVCC", "DVCC", "VDD", "AVDD", "DVDD", "VDDA", "VCCA"})
+#: The most two voltages may differ by and still be called the same: 3 V for 3.3 V.
+_SAME_V = 0.4
+
+#: What a part is taken to run on where nothing below says: any supply a small board has, and
+#: never a battery's or an adapter's own voltage.
+USUAL_V = (2.7, 5.5)
+
+#: What each part runs on, least and most, where that is not ``USUAL_V``: by catalog id, from
+#: its maker's data. Wrong on the high side it is a dead module, so a part is offered no supply
+#: outside these, and the test holds the simulator's own limits against them.
+SUPPLY_V: Mapping[str, tuple[float, float]] = {
+    # 3.3 V parts. 5 V is the end of them.
+    **dict.fromkeys(("nrf24l01", "esp-01", "gy-bmp280", "gy-bme280-3v3", "nokia-5110",
+                     "rc522-module", "sparkfun-ad8232"), (2.7, 3.6)),
+    # 5 V parts, which 3.3 V does not start.
+    **dict.fromkeys(("hc-sr04", "lcd-1602-i2c", "6n137", "mcp2551", "max485", "max485-module",
+                     "relay-module-1ch", "ds1307-tiny-rtc", "micro-sd-module", "sparkfun-acs712",
+                     "sparkfun-max30105", "ky-023-joystick", "ws2812b-strip"), (4.5, 5.5)),
+    "servo-header": (4.5, 6.0),
+    "hc-05": (3.6, 6.0),
+    "hc-06": (3.6, 6.0),
+    "max7219": (4.0, 5.5),
+    "max7219-matrix": (4.0, 5.5),
+    # What a battery may be put on.
+    "lm35": (4.0, 30.0),
+    "a3144": (4.5, 24.0),
+    "hc-sr501": (4.5, 20.0),
+    "ne555": (4.5, 16.0),
+    "lm386": (4.0, 12.0),
+    "lm358": (3.0, 32.0),
+    "lm324": (3.0, 32.0),
+    "lm393": (2.0, 36.0),
+    "lm339": (2.0, 36.0),
+    **dict.fromkeys(("cd4011", "cd4013", "cd4017", "cd4060", "cd4066", "cd4093"), (3.0, 18.0)),
+    "uln2003-board": (5.0, 12.0),
+    "ams1117-33-module": (4.75, 12.0),
+    # A board with its regulator behind this pin.
+    "arduino-nano": (7.0, 12.0),
+    "sparkfun-pro-mini": (6.0, 12.0),
+    "sparkfun-pro-micro": (6.0, 12.0),
+    "nodemcu-devkit-1.0": (4.5, 10.0),
+    # A motor driver's one supply is the motor's.
+    "pololu-drv8825": (8.2, 45.0),
+    "pololu-drv8833": (2.7, 10.8),
+    "adafruit-drv8871": (6.5, 45.0),
+}
+#: Parts a supply pin of which is not to be put on a supply: a buzzer is switched, and a serial
+#: adapter's VCC gives.
+NOT_POWERED: frozenset[str] = frozenset({"buzzer-active-12mm", "buzzer-passive-12mm", "ftdi-basic"})
+
+
+@dataclass(frozen=True, slots=True)
+class PowerChoice:
+    """One thing a part can be powered from."""
+
+    #: What the supply is called: its net's name, or the one it is about to have.
+    name: str
+    #: What it gives, where anything says.
+    volts: float | None
+    #: The part it comes from: the one whose pin gives it, or the first on the net.
+    source: str
+    payload: PowerPartPayload
+
+
+@dataclass(frozen=True, slots=True)
+class _Lead:
+    node: NetNode
+    name: str
+    role: str
+    net: Net | None
+
+    @property
+    def ground(self) -> bool:
+        return self.role == "ground" or (not self.role and supply_net_class(self.name) == "ground")
+
+
+@dataclass(frozen=True, slots=True)
+class _Source:
+    name: str
+    volts: float | None
+    ref: str
+    net: Net | None
+    node: NetNode | None
+
+
+def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[PowerChoice, ...]:
+    """What ``ref`` can be powered from, the likeliest first, and nothing that would harm it:
+    empty where it needs nothing, has two different supplies, or no supply there is suits it. A part whose supply is wired and whose
+    ground is not has one choice, with no voltage: the ground."""
+    parts = {part.ref: part for part in circuit_parts(doc)}
+    part = parts.get(ref)
+    if part is None:
+        return ()
+    leads = _leads(doc, lookup, part)
+    if not leads or _brings_power(part, lookup, leads):
+        return ()
+    known = catalog_part_of(part.footprint_id, part.value)
+    id_ = known.id if known is not None else ""
+    if id_ in NOT_POWERED:
+        return ()
+    least, most = SUPPLY_V.get(id_, USUAL_V)
+    wanted = _supply_pins(part, lookup, leads)
+    if wanted is None:
+        return ()
+    grounds = [lead for lead in leads if lead.ground]
+    bare = grounds if not any(lead.net for lead in grounds) else []
+    if not wanted:
+        # Only a part that is powered already: on its own, a ground is half an answer.
+        ground = _ground(doc, lookup, bare, None) if bare and any(
+            lead.net is not None and lead.net.net_class == "power" for lead in leads) else None
+        if ground is None:
+            return ()
+        return (PowerChoice(ground.name, None, _first_ref(ground, ref),
+                            PowerPartPayload(ref=ref, wirings=(ground,))),)
+
+    asks = next((volts for lead in wanted if (volts := volts_in(lead.name)) is not None), None)
+    choices = []
+    for source in _sources(doc, lookup, ref):
+        if source.volts is None:
+            # Nobody knows what it is, so a part 5 V would end is not put on it.
+            if most < 5:
+                continue
+        elif not least <= source.volts <= most or (
+            asks is not None and abs(asks - source.volts) > _SAME_V):
+            continue
+        nodes = tuple(lead.node for lead in wanted)
+        wirings = [SupplyWiring(
+            name=source.name, net_class="power", net_id=source.net.id if source.net is not None else None,
+            nodes=nodes if source.node is None else (source.node, *nodes))]
+        giver = parts.get(source.ref)
+        ground = _ground(doc, lookup, bare, giver)
+        if ground is not None:
+            wirings.append(ground)
+        choices.append(PowerChoice(source.name, source.volts, source.ref,
+                                   PowerPartPayload(ref=ref, wirings=tuple(wirings))))
+    # A regulated supply before a battery's own voltage; one that says nothing is last.
+    return tuple(sorted(choices, key=lambda c: (c.volts is None, (c.volts or 0.0) > 5.5, -(c.volts or 0.0))))
+
+
+def _leads(doc: PerfDocument, lookup: FootprintLookup, part: _Part) -> list[_Lead]:
+    footprint = lookup(part.footprint_id)
+    if footprint is None:
+        return []
+    nets = {node: net for net in doc.nets for node in net.nodes}
+    roles = dict(part.pin_roles)
+    return [
+        _Lead(node, (pin_name_of(part, pin) or "").strip(), roles.get(pin.number, ""), nets.get(node))
+        for pin in footprint.pins
+        for node in (NetNode(part.ref, pin.number),)
+    ]
+
+
+def _brings_power(part: _Part, lookup: FootprintLookup, leads: list[_Lead]) -> bool:
+    """Whether a part is where power comes in: a battery, a jack, or a connector with nothing
+    but a supply on it. A module's own header has its signals on it as well."""
+    if part.symbol in ("battery", "jack"):
+        return True
+    footprint = lookup(part.footprint_id)
+    if footprint is None or part.pin_roles or KIND_BY_ARCHETYPE[footprint.body.archetype] != "connector":
+        return False
+    return any(_gives(lead) for lead in leads) and all(_gives(lead) or lead.ground or not lead.name or
+                                                        lead.name in ("+", "-") for lead in leads)
+
+
+def _gives(lead: _Lead) -> bool:
+    """Whether a connector's pin is named as a supply: "+5V", "VCC", "VIN", "+"."""
+    volts = volts_in(lead.name)
+    return (supply_kind(lead.name) == "positive" or lead.name == "+" or lead.name.upper() == "VIN"
+            or (volts is not None and volts > 0))
+
+
+def _supply_pins(part: _Part, lookup: FootprintLookup, leads: list[_Lead]) -> list[_Lead] | None:
+    """The pins to be powered, none of them if one is already, or None where there is no saying."""
+    if any(lead.role == "power-neg" for lead in leads):
+        return None
+    if part.pin_roles:
+        pins = [lead for lead in leads if lead.role == "power"]
+    else:
+        pins = [lead for lead in leads if _gives(lead)]
+    names = {lead.name.upper() for lead in pins}
+    if not pins or (len(names) > 1 and not names <= _ONE_SUPPLY):
+        return None
+    if any(lead.net for lead in pins):
+        return []
+    return pins
+
+
+def _sources(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> Iterator[_Source]:
+    parts = {part.ref: part for part in circuit_parts(doc)}
+    leads = {other: _leads(doc, lookup, part) for other, part in parts.items()}
+    own = {lead.net.id for lead in leads[ref] if lead.net is not None}
+    given = {lead.net.id: (other, lead) for other in parts for lead in leads[other]
+             if lead.net is not None and lead.name == "+" and _brings_power(parts[other], lookup, leads[other])}
+    for net in doc.nets:
+        if net.net_class != "power" or is_negative_rail(net) or not net.nodes or net.id in own:
+            continue
+        volts = net.voltage_v if net.voltage_v is not None else volts_in(net.name)
+        if volts is None and net.id in given:
+            volts = cell_volts(parts[given[net.id][0]].value)
+        yield _Source(net.name, volts, net.nodes[0].component_ref, net, None)
+    taken = {net.name.strip().upper() for net in doc.nets}
+    for other, part in parts.items():
+        if other == ref:
+            continue
+        brings = _brings_power(part, lookup, leads[other])
+        seen: set[str] = set()
+        for lead in leads[other]:
+            if lead.net is not None or not (lead.role == "power-out" or (brings and _gives(lead))):
+                continue
+            volts = volts_in(lead.name)
+            if volts is None and brings:
+                volts = cell_volts(part.value) if part.symbol == "battery" else volts_in(part.value)
+            name = lead.name if lead.name != "+" else "V+"
+            if name.upper() in taken:
+                name = f"+{volts:g}V" if volts is not None and f"+{volts:g}V" not in taken else next_net_name(doc)
+            if lead.name in seen:
+                continue  # A second pin of the same supply, joined to the first inside.
+            seen.add(lead.name)
+            yield _Source(name, volts, other, None, lead.node)
+
+
+def _ground(
+    doc: PerfDocument, lookup: FootprintLookup, bare: list[_Lead], giver: _Part | None
+) -> SupplyWiring | None:
+    """The ground to put ``bare`` on, with the ground of what gives the supply: a supply from a
+    module whose own ground is on nothing gives no current. None where there is nothing to do."""
+    open_: list[NetNode] = [lead.node for lead in bare]
+    net: Net | None = None
+    if giver is not None:
+        theirs = [lead for lead in _leads(doc, lookup, giver) if lead.ground or lead.name == "-"]
+        net = next((lead.net for lead in theirs if lead.net is not None), None)
+        if net is None:
+            open_ = [lead.node for lead in theirs[:1]] + open_
+    net = net or next((n for n in doc.nets if n.net_class == "ground" and n.nodes), None)
+    if not open_ or (net is None and len(open_) < 2):
+        return None
+    if net is None:
+        net = next((n for n in doc.nets if n.name.strip().upper() == "GND"), None)
+    return SupplyWiring(
+        name=net.name if net is not None else "GND", net_class="ground",
+        net_id=net.id if net is not None else None, nodes=tuple(dict.fromkeys(open_)))
+
+
+def _first_ref(wiring: SupplyWiring, ref: str) -> str:
+    return next((node.component_ref for node in wiring.nodes if node.component_ref != ref), ref)
