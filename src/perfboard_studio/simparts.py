@@ -83,7 +83,7 @@ type ControlKind = Literal[
     "motion", "magnet", "field", "moisture", "current", "reflection", "signal", "lean", "humidity",
     "turn", "key", "pressure", "tilt", "weight", "loudness", "output",
     "colour", "angle", "heat", "card",
-    "partner",
+    "partner", "co2",
 ]
 #: The ones that are let go of, and the ones that stay where they are put.
 SPRING_BACK: frozenset[ControlKind] = frozenset({"button", "touch", "key"})

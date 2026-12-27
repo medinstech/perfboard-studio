@@ -84,6 +84,7 @@ from perfboard_studio.geometry import format_hole
 from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.schematic import build_schematic
 from perfboard_studio.sheetflow import SheetFlow
+from perfboard_studio.simair import co2_ppm
 from perfboard_studio.simboards import trimmed_volts, weighed_kg
 from perfboard_studio.simbus import ColourScreen, DotScreen, Lights
 from perfboard_studio.simchip import Program
@@ -328,6 +329,9 @@ def messages() -> dict[str, str]:
         ),
         "radio-size": t(
             "nobody hears {ref}: the other radio expects messages of another size. Give both the same payload size"
+        ),
+        "wake-not-low": t(
+            "{ref} does not answer: its !WAKE pin has to be low while it is spoken to. Wire it to GND"
         ),
         "motor-asleep": t(
             "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high"
@@ -2953,7 +2957,7 @@ class SimulationWindow(QDialog):
     def _named(self, control: Control) -> QLabel:
         """Which part a control is on, by what is written on it too: "U1 · DHT22"."""
         # Where the words beside the slider say which of its own it is, a "RH" says no more.
-        name = control.ref if control.kind in ("humidity", "pressure") else control.key
+        name = control.ref if control.kind in ("humidity", "pressure", "co2") else control.key
         value = self._values().get(control.ref, "")
         whole = f"{name} · {value}" if value and value != control.ref else name
         label = QLabel()
@@ -3064,6 +3068,7 @@ def slider_words() -> dict[str, tuple[str, str]]:
         "field": (t("Magnetic field"), t("How strong the magnet beside it is, and which pole.")),
         "turn": (t("Its shaft"), t("How many clicks it is turned: the arrow keys turn it one at a time.")),
         "pressure": (t("Air pressure"), t("The pressure of the air: 1013 hPa at the sea.")),
+        "co2": (t("Carbon dioxide"), t("How stale the air is: 400 ppm outdoors, 1500 in a full room with its windows shut.")),
         "tilt": (t("Tipped over"), t("How far it is tipped over: in the middle it lies flat.")),
         "humidity": (t("Humidity"), t("How damp the air is.")),
         "moisture": (t("Moisture"), t("How wet the soil is.")),
@@ -3105,6 +3110,8 @@ def knob_text(kind: str, value: float) -> str:
         return f"{trimmed_volts(value):.1f} V"
     if kind == "pressure":
         return f"{hectopascals(value):.0f} hPa"
+    if kind == "co2":
+        return f"{co2_ppm(value):.0f} ppm"
     if kind == "tilt":
         return f"{tilt_degrees(value):+.0f}°" if round(tilt_degrees(value)) else "0°"
     if kind == "turn":
