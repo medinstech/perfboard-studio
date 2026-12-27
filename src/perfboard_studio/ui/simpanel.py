@@ -75,6 +75,7 @@ from PySide6.QtWidgets import (
 )
 
 from perfboard_studio.avr import HexError
+from perfboard_studio.catalog import stands_off_board
 from perfboard_studio.connectivity import FootprintLookup
 from perfboard_studio.geometry import format_hole
 from perfboard_studio.model import HoleCoord, PerfDocument
@@ -123,7 +124,7 @@ from .simlive import LiveCopper, glow_brush, glow_opacity, paint_mark, paint_sca
 from .sketch import SketchBuild, find_compiler
 from .spreadsheet import write_csv
 from .updater import ElidingLabel
-from .view2d import BoardScene, hole_to_screen, screen_to_hole
+from .view2d import BoardScene, ComponentItem, hole_to_screen, screen_to_hole
 
 #: How often the picture moves on, and what the engine may take of that: what drawing leaves
 #: it, less a little for the window to answer in, and never under the first or over the second.
@@ -808,6 +809,9 @@ class BoardPicture(QGraphicsView):
         self.wired: set[tuple[int, int]] = set()
         #: Reference -> what to put on it: "!" on one in trouble, "?" on one left out.
         self.marks: dict[str, str] = {}
+        #: The parts drawn beside the board where they are not on it.
+        self._beside: set[str] = set()
+        self._drawn_from: tuple[PerfDocument, FootprintLookup] | None = None
         self._part = ""
         self.glows: dict[str, QGraphicsEllipseItem] = {}
         self.displays: dict[str, DisplayItem] = {}
@@ -935,6 +939,43 @@ class BoardPicture(QGraphicsView):
         painter.end()
         self.paint_seconds = perf_counter() - began
 
+    def show_beside(self, refs: set[str]) -> None:
+        """Draw these of the parts off the board beside it: the ones that light up or can be
+        pressed. A battery would only make the board smaller."""
+        if refs == self._beside:
+            return
+        self._beside = refs
+        scene = self.board_scene
+        if scene is not None and self._drawn_from is not None and any(
+            stands_off_board(item.comp, item.fp) for item in scene.component_items.values()
+        ):
+            self.show_board(*self._drawn_from)
+
+    def _stand_beside(self, scene: BoardScene) -> None:
+        if not any(
+            item.comp.ref in self._beside and stands_off_board(item.comp, item.fp)
+            for item in scene.component_items.values()
+        ):
+            return
+        area = scene.sceneRect()
+        scene.set_show_off_board(True)
+        for comp_id, thing in list(scene.off_board_items.items()):
+            if thing.comp.ref in self._beside:
+                area = area.united(thing.sceneBoundingRect().adjusted(-3.0, -3.0, 3.0, 3.0))
+                continue
+            scene.removeItem(thing)
+            del scene.off_board_items[comp_id]
+            scene.component_items[comp_id].leads_carry_on = False
+        scene.setSceneRect(area)
+
+    def _outline(self, item: ComponentItem) -> QPolygonF:
+        """A part's outline on the scene: beside the board, that of the thing its wires go to."""
+        assert self.board_scene is not None
+        thing = self.board_scene.off_board_items.get(item.comp.id)
+        if thing is not None:
+            return thing.mapToScene(thing.shape().boundingRect())
+        return item.mapToScene(item._local_outline())
+
     def _paint_marks(self, painter: QPainter) -> None:
         scene = self.board_scene
         assert scene is not None
@@ -943,7 +984,7 @@ class BoardPicture(QGraphicsView):
             mark = self.marks.get(ref, "")
             if not mark and ref != self._part:
                 continue
-            outline = self.mapFromScene(item.mapToScene(item._local_outline()))
+            outline = self.mapFromScene(self._outline(item))
             if ref == self._part:
                 painter.setPen(QPen(QColor(theme.ACTIVE.accent), 2))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -963,6 +1004,8 @@ class BoardPicture(QGraphicsView):
         scene = BoardScene(
             doc, lookup, show_ratsnest=False, show_rulers=False, show_pin_names=False
         )
+        self._stand_beside(scene)
+        self._drawn_from = (doc, lookup)
         scene.setParent(self)
         self.board_scene = scene
         self.live_copper = None
@@ -991,7 +1034,7 @@ class BoardPicture(QGraphicsView):
             level, colour = lamp
             glow = self.glows.get(item.comp.ref)
             if glow is None:
-                body = item.mapToScene(item._local_outline()).boundingRect()
+                body = self._outline(item).boundingRect()
                 reach = max(4.0, min(body.width(), body.height()) * 1.1)
                 centre = body.center()
                 glow = QGraphicsEllipseItem(
@@ -1021,7 +1064,7 @@ class BoardPicture(QGraphicsView):
             if made is None or made.display is not display:
                 if made is not None:
                     scene.removeItem(made)
-                made = display_over(item, display)
+                made = display_over(item, display, scene.off_board_items.get(item.comp.id))
                 if made is None:
                     continue
                 scene.addItem(made)
@@ -1037,12 +1080,13 @@ class BoardPicture(QGraphicsView):
         there = [
             item for item in scene.component_items.values()
             if (item.comp.ref in self.live or not live)
-            and item.contains(item.mapFromScene(point))
+            and (item.contains(item.mapFromScene(point))
+                 or self._outline(item).containsPoint(point, Qt.FillRule.OddEvenFill))
         ]
         if not there:
             return ""
         size = [(box.width() * box.height(), k) for k, item in enumerate(there)
-                for box in (item._local_outline().boundingRect(),)]
+                for box in (self._outline(item).boundingRect(),)]
         return there[min(size)[1]].comp.ref
 
     def _read_at(self, event: QMouseEvent) -> tuple[HoleCoord | None, str]:
@@ -1599,6 +1643,12 @@ class SimulationWindow(QDialog):
             for ref, model in simulation.models.items()
             if model.digits or model.screen is not None
         }
+        self.picture.live = self.sheet.live = {
+            c.key for c in simulation.controls if c.kind in SPRING_BACK | STAY | {"throw"}
+        }
+        self.picture.show_beside(
+            {*self._displays, *(lamp.ref for lamp in simulation.lamps()), *self.picture.live}
+        )
         # A supply drawn and not wired on the board yet is not missing, and is asked of the
         # drawing itself: a battery, a jack, a terminal and a header all count there.
         self._drawn_supplies = ()
@@ -1620,9 +1670,6 @@ class SimulationWindow(QDialog):
         self._fill_serial()
         self._take_copper()
         self.picture.wired = set(self._holes)
-        self.picture.live = self.sheet.live = {
-            c.key for c in simulation.controls if c.kind in SPRING_BACK | STAY | {"throw"}
-        }
         # The first instant, so that the window opens on a live board rather than on nought --
         # as much of it as there is time for. A 555 whose timing capacitor is not joined yet
         # runs at megahertz, and all of its first instant was 13 seconds of a frozen window.
@@ -1855,7 +1902,7 @@ class SimulationWindow(QDialog):
         on_board = self.shown_in.currentWidget() is self.picture
         self.display_strip.show_displays({
             ref: display for ref, display in self._displays.items()
-            if not (on_board and ref in self.picture.displays)
+            if not (on_board and ref in self.picture.displays and self.picture.displays[ref].whole)
         })
         self.picture.set_lamps(lamps)
         self.sheet.set_lamps(lamps)

@@ -30,6 +30,7 @@ from perfboard_studio.simparts import SEGMENTS, digits_shown
 
 from . import theme
 from .dotfont import dots
+from .offboard import OffBoardItem
 from .view2d import ComponentItem, hole_to_screen
 
 #: One digit is drawn in a box this wide and this tall, its point included.
@@ -325,6 +326,19 @@ class Lamps:
             painter.drawEllipse(middle, pitch * 0.36, pitch * 0.36)
         painter.restore()
 
+    def paint_row(self, painter: QPainter, box: QRectF, count: int) -> None:
+        """The first ``count`` over the LEDs of a strip that is already drawn."""
+        pitch = box.width() / count
+        painter.save()
+        painter.setPen(Qt.PenStyle.NoPen)
+        for at, colour in enumerate(self.colours[:count]):
+            middle = QPointF(box.left() + (at + 0.5) * pitch, box.center().y())
+            painter.setBrush(_seen(colour))
+            painter.drawRoundedRect(
+                QRectF(middle.x() - 2.5, middle.y() - 2.5, 5.0, 5.0), 0.8, 0.8
+            )
+        painter.restore()
+
 
 def _seen(colour: tuple[int, int, int]) -> QColor:
     """An LED as the eye has it: a tenth of its light is far more than a tenth as bright, and
@@ -354,14 +368,26 @@ type Display = Digits | Glass | Dots | Lamps
 
 class DisplayItem(QGraphicsItem):
     """What a display shows, over it on the board: ``frame`` lays ``box``, upright and around
-    its own middle, onto the part as it is turned."""
+    its own middle, onto the part as it is turned. ``lights`` is how many LEDs of a strip are
+    drawn there."""
 
-    def __init__(self, display: Display, box: QRectF, frame: QTransform) -> None:
+    def __init__(
+        self, display: Display, box: QRectF, frame: QTransform, lights: int | None = None
+    ) -> None:
         super().__init__()
         self.display = display
+        self._lights = lights
         self._box = box
         self.setTransform(frame)
         self.setZValue(1000)
+
+    @property
+    def whole(self) -> bool:
+        """Whether all of it is to be seen here."""
+        display = self.display
+        return not isinstance(display, Lamps) or self._lights is None or (
+            len(display.colours) <= self._lights
+        )
 
     def boundingRect(self) -> QRectF:
         return self._box
@@ -369,6 +395,9 @@ class DisplayItem(QGraphicsItem):
     def paint(
         self, painter: QPainter, option: QStyleOptionGraphicsItem, widget: QWidget | None = None
     ) -> None:
+        if isinstance(self.display, Lamps) and self._lights is not None:
+            self.display.paint_row(painter, self._box, self._lights)
+            return
         # Over all of it: what the part is drawn with is in the way of this.
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(_FACE if isinstance(self.display, Digits) else self.display.ground)
@@ -376,11 +405,31 @@ class DisplayItem(QGraphicsItem):
         self.display.paint(painter, self._box)
 
 
-def display_over(item: ComponentItem, display: Display) -> DisplayItem | None:
+#: The ends of a strip that hold its pads and no LED, on the drawing of it, in millimetres.
+_STRIP_START, _STRIP_ENDS, _STRIP_STEP = 2.8, 4.0, 7.0
+
+
+def _over_thing(thing: OffBoardItem, display: Display) -> DisplayItem | None:
+    """The same for a display that stands beside the board, on the window its drawing has."""
+    frame = QTransform().translate(thing.pos().x(), thing.pos().y()).rotate(thing.turn)
+    if isinstance(display, Lamps):
+        wide, high = thing.art.size
+        box = QRectF(_STRIP_START - wide / 2, -high / 2, wide - _STRIP_ENDS, high)
+        return DisplayItem(display, box, frame, round(box.width() / _STRIP_STEP))
+    if thing.art.window is None:
+        return None
+    return DisplayItem(display, thing.art.window, frame)
+
+
+def display_over(
+    item: ComponentItem, display: Display, thing: OffBoardItem | None = None
+) -> DisplayItem | None:
     """What a display shows laid over it as it stands on the board. Its pins say which way is
     up: digits have theirs in two rows, along the bottom from the left and back along the top,
-    and a character display has one row, from the left along its top. None for one that is not
-    on the board but at the end of a cable."""
+    and a character display has one row, from the left along its top. ``thing`` is the drawing
+    of one at the end of a cable; None where there is no place on either."""
+    if thing is not None:
+        return _over_thing(thing, display)
     if stands_off_board(item.comp, item.fp):
         return None
     holes = {pin.number: hole for pin, hole in all_pin_holes(item.comp, item.fp)}
