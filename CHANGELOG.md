@@ -22,6 +22,9 @@ closed without a bump.
 
 ### Added
 
+- **A room thermometer among the examples, with its program:** an Arduino Nano, a DHT22, an LCD
+  1602 over I2C on a cable and a light for when it is damp. In the simulator the display follows
+  the sensor's sliders.
 - **A parking sensor among the examples, with its program:** an Arduino Nano, a distance
   sensor, three LEDs and a buzzer. The `.ino` is there to read or upload, and the simulator
   runs the `.hex` beside it.
@@ -93,9 +96,23 @@ closed without a bump.
 - **The circuit check warns of an LED with no resistor**: one leg on a supply, ground or a
   controller's pin and the other on another of these. It is silent about an LED whose value names
   volts, one on a coin cell, one behind a transistor or driver, and LEDs in a row.
+  *Add a Resistor* puts one in line in one click, sized by the supply's voltage (up to 25 V).
+- **Many more parts and modules are simulated:** KY-040 and EC11 rotary encoders, a 4 x 4 keypad,
+  the KY LED boards, a TM1637 clock, a MAX7219 matrix module, WS2812B strips (the value sets the
+  length, "WS2812B x8"), an LM311, an infrared remote receiver, PCF8574 and MCP23017 pin
+  expanders, MCP3008, ADS1115 and INA219 converters, an MCP4725, and over I2C the BMP280,
+  BME280, MPU-6050, SHT31, AHT20 and BH1750 sensors, DS1307 and DS3231 clocks and a 24LC256
+  memory. The MPU-6050 stands still, the BMP280 and BME280 work over I2C only, and the memory
+  forgets when a run is restarted.
+- **The simulator warns of two parts on one I2C address, and of more than 500 mA through a
+  board's USB socket.**
+- **Modules on a cable are drawn as themselves beside the board**, among them the TM1637 clock,
+  MAX7219 matrix, keypad, KY-040, HC-05, RC522, L298N, DS3231, ST7735, Nokia 5110 and a
+  WS2812B strip as long as its value says. They were plain boxes with a name.
 
 ### Changed
 
+- **Several displays along one edge stand together** beside the board, not the last far off.
 - **Programs run faster in the simulator.** On one machine, a second of the parking sensor
   example took 0.19 s of work instead of 1.31 s with something near, and 0.43 s instead of
   2.97 s with it far.
