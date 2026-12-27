@@ -559,3 +559,43 @@ def test_the_power_modules_on_wires_are_not_chips_and_a_wired_supply_chain_is_qu
         power_entry=True,
     )
     assert finding.refs == ("A1",)
+
+
+def _leds(doc: PerfDocument) -> list[str]:
+    return [f.message.split(" with ")[0] for f in checked(doc) if f.rule == "led-no-resistor"]
+
+
+def test_an_led_with_nothing_to_hold_its_current_down_is_reported() -> None:
+    nano, led = cat("A1", "arduino-nano"), plain("LED1", "led-5mm")
+    battery = dataclasses.replace(plain("BT1", "wire-2"), value="9V")
+    pin_13 = {"D13": ("A1.30", "LED1.1"), "GND": ("A1.7", "LED1.2")}
+    assert _leds(circuit([nano, led], pin_13)) == ["LED1 is between D13 and GND"]
+    # Lit when the pin is low, and between two pins.
+    assert _leds(circuit([nano, led], {"D13": ("A1.30", "LED1.2"), "+5V": ("A1.8", "LED1.1")})) == [
+        "LED1 is between +5V and D13"]
+    assert _leds(circuit([nano, led], {"A": ("A1.11", "LED1.1"), "K": ("A1.13", "LED1.2"),
+                                       "GND": ("A1.7", "A1.4")})) == ["LED1 is between A and K"]
+    # Straight across a battery, and two side by side on one pin.
+    assert _leds(circuit([battery, led], {"VCC": ("BT1.1", "LED1.1"), "GND": ("BT1.2", "LED1.2")})) == [
+        "LED1 is between VCC and GND"]
+    two = {"D13": ("A1.30", "LED1.1", "LED2.1"), "GND": ("A1.7", "LED1.2", "LED2.2")}
+    assert _leds(circuit([nano, led, plain("LED2", "led-3mm")], two)) == [
+        "LED1 is between D13 and GND", "LED2 is between D13 and GND"]
+
+
+def test_an_led_that_is_held_down_or_needs_nothing_is_not_reported() -> None:
+    nano, led, r1 = cat("A1", "arduino-nano"), plain("LED1", "led-5mm"), plain("R1", "r-axial-4")
+    behind = {"D13": ("A1.30", "R1.1"), "LIT": ("R1.2", "LED1.1"), "GND": ("A1.7", "LED1.2")}
+    before = {"D13": ("A1.30", "LED1.1"), "LIT": ("R1.2", "LED1.2"), "GND": ("A1.7", "R1.1")}
+    assert _leds(circuit([nano, led, r1], behind)) == _leds(circuit([nano, led, r1], before)) == []
+    # In a row it is another LED that takes the volts, and this does not add them up.
+    row = {"D13": ("A1.30", "LED1.1"), "MID": ("LED1.2", "LED2.1"), "GND": ("A1.7", "LED2.2")}
+    assert _leds(circuit([nano, led, plain("LED2", "led-5mm")], row)) == []
+    # A transistor's collector is not a supply, a 12 V LED has its own resistor, and a coin
+    # cell gives no more than an LED takes.
+    driven = {"+5V": ("A1.8", "LED1.1"), "C": ("Q1.1", "LED1.2"), "B": ("A1.30", "Q1.2"), "GND": ("A1.7", "Q1.3")}
+    assert _leds(circuit([nano, led, cat("Q1", "bc547")], driven)) == []
+    across = {"VCC": ("BT1.1", "LED1.1"), "GND": ("BT1.2", "LED1.2")}
+    for cell, value in (("12V", "Red 12 V"), ("CR2032", "Red")):
+        parts = [dataclasses.replace(plain("BT1", "wire-2"), value=cell), dataclasses.replace(led, value=value)]
+        assert _leds(circuit(parts, across)) == []

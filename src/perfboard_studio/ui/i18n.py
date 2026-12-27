@@ -1172,9 +1172,11 @@ TURKISH: Mapping[str, str] = {
     "Deleted {count} conductors · Ctrl+Z brings them back": "{count} iletken silindi · Ctrl+Z ile geri getirebilirsiniz",
     "Select All of {net}": "{net} Netinin Tümünü Seç",
     "Part with no value": "Değeri olmayan parça",
+    "LED with no resistor": "Dirençsiz LED",
     "Pin roles don't fit the package": "Pin görevleri kılıfa uymuyor",
     # -- the circuit's findings, said where they are shown (ui/engine_text.FINDING_TEMPLATES)
     "{ref} has no value, so nothing says which one to fit.": "{ref} parçasının değeri yok; hangisinin takılacağı hiçbir yerde yazmıyor.",
+    "{ref} is between {net} and {net_b} with no resistor: nothing limits its current, so it or the pin that feeds it can burn out.": "{ref}, {net} ile {net_b} arasında dirençsiz: akımını sınırlayan bir şey yok; kendisi ya da onu besleyen pin yanabilir.",
     "{ref} has roles for {covered} of {count} pins, so it is drawn as a numbered box.": "{ref} parçasının {count} pininden yalnızca {covered} tanesinin görevi var; bu yüzden numaralı bir kutu olarak çiziliyor.",
     "{ref} has a role for pin {pin_no}, which the package does not have, so it is drawn as a numbered box.": "{ref} parçasının {pin_no}. pinine görev verilmiş, ama kılıfında böyle bir pin yok; bu yüzden numaralı bir kutu olarak çiziliyor.",
     "{ref} has a role for pins {pinlist}, which the package does not have, so it is drawn as a numbered box.": "{ref} parçasının {pinlist} pinlerine görev verilmiş, ama kılıfında bu pinler yok; bu yüzden numaralı bir kutu olarak çiziliyor.",
@@ -1509,6 +1511,7 @@ TURKISH: Mapping[str, str] = {
     "Wire the part into the circuit, or delete it.": "Parçayı devreye bağlayın ya da silin.",
     "Add the part, or take its pins off the net.": "Parçayı ekleyin ya da pinlerini netten çıkarın.",
     'Give the part a value under Properties.': "Özellikler'den parçaya bir değer verin.",
+    "Put a resistor in line with the LED, on either leg: about 330 Ω on 5 V, 1k on 12 V.": "LED'in bacaklarından birine seri bir direnç koyun: 5 V için yaklaşık 330 Ω, 12 V için 1k.",
     "These pin roles don't match this package. Give every pin of this package a role, and only those pins, or put the part back on the package they were written for. Until then it is drawn as a plain numbered box; nothing else about the part changes.": "Bu pin görevleri bu kılıfa uymuyor. Bu kılıfın her pinine, yalnızca onlara, bir görev verin ya da parçayı görevlerin yazıldığı kılıfa geri alın. O zamana kadar parça düz, numaralı bir kutu olarak çizilir; parçanın başka hiçbir şeyi değişmez.",
     "What to do:": "Ne yapmalı:",
     "Point at a problem, or pick one: it is said here in full, with what to do about it.": (
