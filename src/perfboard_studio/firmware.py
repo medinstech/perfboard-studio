@@ -24,6 +24,7 @@ from typing import Literal
 
 from .catalog import catalog_part_of
 from .connectivity import FootprintLookup
+from .i2caddress import answering
 from .model import (
     ComponentInstance,
     Footprint,
@@ -893,6 +894,7 @@ def detect_mcus(doc: PerfDocument, lookup: FootprintLookup) -> tuple[McuReport, 
 
     by_pin, by_ref = _build_net_index(doc)
     reports: list[McuReport] = []
+    on_wires = answering(doc, lookup)
 
     for ref, (part, fp) in sorted(parts_by_ref.items()):
         spec = _classify_mcu(part, fp)
@@ -972,7 +974,7 @@ def detect_mcus(doc: PerfDocument, lookup: FootprintLookup) -> tuple[McuReport, 
                 programming=programming,
                 pins=tuple(mappings),
                 devices=tuple(
-                    device for device in devices(wired, parts_by_ref)
+                    device for device in devices(wired, parts_by_ref, on_wires)
                     if device.kind not in I2C_KINDS or _on_two_wire(spec, device, mappings)
                 ),
             )

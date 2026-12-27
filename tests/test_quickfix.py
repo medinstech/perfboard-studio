@@ -238,7 +238,9 @@ def test_one_of_two_parts_at_one_address_is_moved(other: str, mends: bool | None
     assert bus.dispatch(fix.command_type, fix.payload).ok
     assert not [f for f in run_erc(bus.document, lookup) if f.rule == "i2c-same-address"]
     answers = [line for line in said(bus, 1.5) if line[:2] in ("U1", "U2")]
-    assert {line.split(":")[0].split()[0] for line in answers if "answers at 0x" in line} == {"U1", "U2"}
+    # Each where it is, and not the first of the two for both.
+    assert {line[:2]: line[-4:] for line in answers[:2]} == {"U1": "0x68", "U2": "0x69"} if other == "gy-521" else {
+        "U1": "0x69", "U2": "0x68"}
 
 
 def test_two_displays_with_no_address_pin_are_told_and_left_to_a_soldering_iron() -> None:

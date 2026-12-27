@@ -92,7 +92,7 @@ from typing import Literal
 
 from .catalog import catalog_part_of
 from .connectivity import FootprintLookup
-from .i2caddress import Place, address_pins, i2c_address
+from .i2caddress import same_addresses
 from .model import (
     BodyArchetype,
     ComponentInstance,
@@ -749,45 +749,6 @@ def _check_i2c_pins(circuit: _Circuit) -> None:
                 refs=(ref, chip),
                 pins=tuple(NetNode(ref, lines[line]) for line, _pin in wrong),
             )
-
-
-@dataclass(frozen=True, slots=True)
-class SameAddress:
-    """Parts that answer at one address on one pair of wires."""
-
-    address: int
-    refs: tuple[str, ...]
-    #: Every address in use on those wires.
-    taken: frozenset[int]
-
-
-def same_addresses(doc: PerfDocument, lookup: FootprintLookup) -> tuple[SameAddress, ...]:
-    """``i2c-same-address``, for every pair of wires in the system."""
-    nets = {node: net for net in doc.nets for node in net.nodes}
-    buses: dict[tuple[NetId, NetId], dict[int, list[str]]] = {}
-    for part in circuit_parts(doc):
-        known, footprint = catalog_part_of(part.footprint_id, part.value), lookup(part.footprint_id)
-        if known is None or footprint is None:
-            continue
-        on = {_upper(pin_name_of(part, pin)): nets.get(NetNode(part.ref, pin.number)) for pin in footprint.pins}
-        data, clock = on.get("SDA"), on.get("SCL")
-        if data is None or clock is None:
-            continue
-        places: dict[str, Place] = {}
-        for name in address_pins(known.id):
-            net = on.get(name)
-            if net is None or len(net.nodes) < 2 or net.net_class == "ground":
-                continue
-            if net.net_class != "power" and net.id not in (data.id, clock.id):
-                break  # a program's pin, or a resistor: there is no saying
-            places[name] = "up" if net.net_class == "power" else "SDA" if net.id == data.id else "SCL"
-        else:
-            address = i2c_address(known.id, part.value, places)
-            if address is not None:
-                buses.setdefault((data.id, clock.id), {}).setdefault(address, []).append(part.ref)
-    return tuple(
-        SameAddress(address, tuple(refs), frozenset(bus))
-        for bus in buses.values() for address, refs in bus.items() if len(refs) > 1)
 
 
 def _check_pull_up(circuit: _Circuit, net: Net) -> None:

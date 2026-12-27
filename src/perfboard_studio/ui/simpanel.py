@@ -79,7 +79,7 @@ from perfboard_studio.boardtester import HZ as TESTER_HZ
 from perfboard_studio.boardtester import board_test
 from perfboard_studio.catalog import stands_off_board
 from perfboard_studio.connectivity import FootprintLookup
-from perfboard_studio.firmware import detect_mcus
+from perfboard_studio.firmware import detect_mcus, generate_arduino_smoke_test, sketch_stem
 from perfboard_studio.geometry import format_hole
 from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.schematic import build_schematic
@@ -127,11 +127,13 @@ from .i18n import counted, t
 from .livesheet import SheetPicture, lines_of
 from .numberbox import NumberBox
 from .simlive import LiveCopper, glow_brush, glow_opacity, paint_mark, paint_scale
-from .sketch import SketchBuild, find_compiler
+from .sketch import SketchBuild, find_compiler, open_in_editor, saved_at
 from .spreadsheet import write_csv
 from .updater import ElidingLabel
 from .view2d import BoardScene, ComponentItem, hole_to_screen, screen_to_hole
 
+#: How often a loaded program's file is looked at, to run it again when it has been saved.
+SAVED_MS = 1000
 #: How often the picture moves on, and what the engine may take of that: what drawing leaves
 #: it, less a little for the window to answer in, and never under the first or over the second.
 TICK_MS = 33
@@ -1343,9 +1345,12 @@ class SimulationWindow(QDialog):
         on_select_net: Callable[[str], None],
         busy: Callable[[], bool] = lambda: False,
         on_add_battery: Callable[[], None] | None = None,
+        own_file: Callable[[], Path | None] = lambda: None,
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(t("Simulation"))
+        #: The board's file where it is the person's own: a program may be written beside it.
+        self._own_file = own_file
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
         # The whole window on a 1366 x 768 laptop, under its title and over the taskbar.
         room = self.screen().availableGeometry()
@@ -1376,6 +1381,15 @@ class SimulationWindow(QDialog):
         #: The programs loaded, by the reference of the chip they are in.
         self._programs: dict[str, LoadedProgram] = {}
         self._building: tuple[str, SketchBuild] | None = None
+        #: Whether the build was started by a file being saved, and by nobody here.
+        self._quietly = False
+        #: What was last read for each chip, and when it had been saved; and what it was at the
+        #: last look, as an editor may still be at it.
+        self._read: dict[str, tuple[Path, int | None]] = {}
+        self._seen: dict[str, int | None] = {}
+        self._saved_timer = QTimer(self)
+        self._saved_timer.setInterval(SAVED_MS)
+        self._saved_timer.timeout.connect(self._look_for_saved)
         self._program_note = ""
         self._folder = ""
         #: The board's own file, and whether the program beside it has had its turn.
@@ -1648,9 +1662,10 @@ class SimulationWindow(QDialog):
         of the last one are not its. The same file read again keeps them."""
         if path is not None and path == self._path:
             return
-        self._stop_building()
+        self._drop_building()
         self._path = path
         self._programs.clear()
+        self._read.clear()
         self._program_note = ""
         self._beside_tried = self._wiring_chosen = False
         self._system = self._shown = self.simulation = None
@@ -1940,14 +1955,20 @@ class SimulationWindow(QDialog):
         super().showEvent(event)
         self._last_tick = 0.0
         self.timer.start()
+        self._saved_timer.start()
 
     def hideEvent(self, event: QHideEvent) -> None:
         # Nothing runs behind a closed window, and a button is not left held down in one.
         self.timer.stop()
+        self._saved_timer.stop()
         self.picture.let_go()
         self.sheet.let_go()
         if self._building is not None:
-            self._building[1].stop()
+            # Taken up again when the window is back.
+            ref = self._building[0]
+            self._drop_building()
+            self._read[ref] = (self._read[ref][0], None)
+            self._fill_knobs()
         super().hideEvent(event)
 
     def closeEvent(self, event: QCloseEvent) -> None:
@@ -2382,7 +2403,8 @@ class SimulationWindow(QDialog):
 
     def _program_rows(self, entry: Programmable) -> list[list[QWidget]]:
         ref = entry.ref
-        building = self._building is not None and self._building[0] == ref
+        busy = self._building is not None and not self._quietly
+        building = busy and self._building is not None and self._building[0] == ref
         loaded = self._programs.get(ref)
         name = QLabel(f"{ref} · {entry.hz / 1e6:g} MHz")
         said = ElidingLabel()
@@ -2404,7 +2426,7 @@ class SimulationWindow(QDialog):
             made = QPushButton(text)
             made.setAutoDefault(False)
             made.setToolTip(tip)
-            made.setEnabled(self._building is None or building)
+            made.setEnabled(not busy or building)
             made.clicked.connect(lambda: does())
             across.addWidget(made)
 
@@ -2441,6 +2463,16 @@ class SimulationWindow(QDialog):
                     ),
                     lambda: self.run_test(ref),
                 )
+            if loaded is None or loaded.path is None:
+                button(
+                    t("Write Your Own…"),
+                    t(
+                        "Makes an Arduino sketch that already knows this board: every pin by "
+                        "name, every part asked. It opens in the Arduino IDE to be changed, and "
+                        "runs here again each time you save it."
+                    ),
+                    lambda: self.write_program(ref),
+                )
             if loaded is not None and (path := loaded.path) is not None:
                 button(t("Load Again"), t("Read the file again after you have changed it."),
                        lambda: self.load_program(ref, path))
@@ -2448,7 +2480,63 @@ class SimulationWindow(QDialog):
                 button(t("Take Out"), t("Run without the program and set its pins by hand."),
                        lambda: self._take_out(ref))
         across.addStretch(1)
-        return [[name, said], [holder]]
+        rows: list[list[QWidget]] = [[name, said], [holder]]
+        if loaded is not None and loaded.path is not None and not building:
+            said.setToolTip(str(loaded.path))
+            again = QLabel(t("Runs again each time the file is saved."))
+            again.setWordWrap(True)
+            theme.tone(again, "secondary")
+            rows.append([again])
+        return rows
+
+    def write_program(self, ref: str) -> None:
+        """Make a sketch for this board to go on from, or find the one made before, and open it
+        where it is written: the ready test, which has every pin by name and asks every part."""
+        report = next((r for r in detect_mcus(self._system, self._lookup) if r.ref == ref),
+                      None) if self._system is not None else None
+        if report is None or self._system is None or self.simulation is None:
+            return
+        own = self._own_file()
+        folder = str(own.parent) if own is not None else QFileDialog.getExistingDirectory(
+            self, t("Choose Folder for Arduino Sketch"), self._folder)
+        if not folder:
+            return
+        board = own.stem if own is not None else self._system.meta.name
+        stem = sketch_stem(board, ref)
+        if len(self.simulation.programmable) > 1:
+            stem = f"{stem}_{sketch_stem(ref, ref)}"
+        # The Arduino IDE opens a sketch only out of a folder of its own name.
+        path = Path(folder, stem, f"{stem}.ino")
+        try:
+            if not path.exists():
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(
+                    "// Yours to change: it starts as the test that tries every part of the board.\n"
+                    "// Save it, and the simulation in Perfboard Studio runs it again.\n"
+                    + generate_arduino_smoke_test(report, board),
+                    encoding="utf-8", newline="\n",
+                )
+        except OSError as error:
+            self._refuse(t("{name} could not be written: {why}").format(
+                name=path.name, why=error.strerror or str(error)))
+            return
+        self.load_program(ref, path)
+        if self._program_note:  # No compiler here: where the sketch is, all the same.
+            self._refuse(f"{t('Saved as {path}.').format(path=path)} {self._program_note}")
+        open_in_editor(path)
+
+    def _look_for_saved(self) -> None:
+        """Read a program again that has been saved since: one second after, as an editor that
+        saves by itself does it in the middle of a word."""
+        if self._building is not None:
+            return
+        for ref, (path, read) in list(self._read.items()):
+            now = saved_at(path)
+            still = now == self._seen.get(ref, read)
+            self._seen[ref] = now
+            if now is not None and now != read and still:
+                self.load_program(ref, path, again=True)
+                return
 
     def run_test(self, ref: str) -> None:
         """Run what is ready for a chip (``_ready_test``), and show what it says if it speaks."""
@@ -2458,6 +2546,7 @@ class SimulationWindow(QDialog):
         ready = self._ready_test(simulation, entry) if simulation is not None and entry else None
         if ready is None:
             return
+        self._forget_file(ref)
         self._program_note = ""
         self._programs[ref] = LoadedProgram(None, ready)
         self.restart()
@@ -2472,13 +2561,22 @@ class SimulationWindow(QDialog):
         if path:
             self.load_program(ref, Path(path))
 
-    def load_program(self, ref: str, path: Path, *, found: bool = False) -> None:
-        """Put a ``.hex`` into a chip, or compile an ``.ino`` first."""
+    def load_program(
+        self, ref: str, path: Path, *, found: bool = False, again: bool = False
+    ) -> None:
+        """Put a ``.hex`` into a chip, or compile an ``.ino`` first. ``again``: nobody asked for
+        it here, the file was saved."""
+        if self._quietly:
+            self._drop_building()
+        self._read[ref] = (path, saved_at(path))
+        self._seen.pop(ref, None)
         self._beside_tried = True
         self._folder = str(path.parent)
         if path.suffix.lower() == ".ino":
-            self._compile(ref, path)
+            self._compile(ref, path, quietly=again)
             return
+        if again and (was := self._programs.get(ref)) is not None:
+            found = was.found
         try:
             # More than any program for the chip takes; a wrong file is not read to its end.
             with path.open("rb") as file:
@@ -2503,13 +2601,20 @@ class SimulationWindow(QDialog):
         self._program_note = why
         self._fill_knobs()
 
+    def _forget_file(self, ref: str) -> None:
+        """Nothing saved from now on is for this chip."""
+        if self._quietly:
+            self._drop_building()
+        self._read.pop(ref, None)
+
     def _take_out(self, ref: str) -> None:
+        self._forget_file(ref)
         self._beside_tried = True
         self._programs.pop(ref, None)
         self._program_note = ""
         self._rebuild()
 
-    def _compile(self, ref: str, path: Path) -> None:
+    def _compile(self, ref: str, path: Path, *, quietly: bool = False) -> None:
         entry = next((e for e in self.simulation.programmable if e.ref == ref),
                      None) if self.simulation is not None else None
         if entry is None or self._building is not None:
@@ -2526,25 +2631,47 @@ class SimulationWindow(QDialog):
             return
         build = SketchBuild(compiler, path, entry, self)
         self._building = (ref, build)
-        self._program_note = ""
+        self._quietly = quietly
+        if not quietly:
+            self._program_note = ""
 
         def done(text: str, said: str) -> None:
-            self._building = None
             build.deleteLater()
+            if self._building is None or self._building[1] is not build:
+                return  # Given up for something else.
+            self._building, self._quietly = None, False
             at = self.tabs.indexOf(self.compiler_text)
+            read = self.tabs.currentIndex() == at
             self.compiler_text.setPlainText(said)
             self.tabs.setTabVisible(at, not text)
             if text:
                 self._put_in(ref, path, text)
+                if read:
+                    self.tabs.setCurrentWidget(self.serial_tab)
+            elif quietly and ref in self._programs:
+                self._refuse(
+                    t(
+                        "{name} does not compile as it is saved now: the Compiler tab says why. "
+                        "The one before it runs on."
+                    ).format(name=path.name)
+                )
             else:
-                self.tabs.setCurrentIndex(at)
+                if not quietly:
+                    self.tabs.setCurrentIndex(at)
                 self._refuse(
                     t("{name} did not compile: the Compiler tab says why.").format(name=path.name)
                 )
 
         build.done.connect(done)
-        self._fill_knobs()
+        if not quietly:  # A knob is not taken out of the hand that is turning it.
+            self._fill_knobs()
         build.start()
+
+    def _drop_building(self) -> None:
+        """Give up a build whose answer nobody waits for any more."""
+        given_up, self._building, self._quietly = self._building, None, False
+        if given_up is not None:
+            given_up[1].stop()
 
     def _stop_building(self) -> None:
         if self._building is not None:

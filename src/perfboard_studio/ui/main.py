@@ -14519,6 +14519,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 on_select_net=self._select_net,
                 busy=lambda: self._planner_running,
                 on_add_battery=self._add_battery_to_design,
+                own_file=lambda: self.current_path,
             )
         window = self._simulation_window
         window.refresh(self.bus.system_document, self.bus.document, self._board_file)

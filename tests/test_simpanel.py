@@ -506,6 +506,101 @@ def test_with_no_arduino_ide_the_way_round_is_said(opened, monkeypatch, tmp_path
     assert any("Export Compiled Binary" in shown for shown in knob_texts(window))
 
 
+#: A compiler that gives ``blink.hex`` for a sketch with no "oops" in it.
+BLINKS = (
+    "out = pathlib.Path(args[args.index('--output-dir') + 1])\n"
+    "sketch = pathlib.Path(args[-1])\n"
+    "if 'oops' in sketch.read_text():\n"
+    "    print('expected a semicolon'); sys.exit(1)\n"
+    f"(out / (sketch.name + '.hex')).write_text(pathlib.Path({str(PROGRAMS / 'blink.hex')!r})"
+    ".read_text())\n"
+)
+
+
+def save(path: pathlib.Path, text: str) -> None:
+    """Saved, and later than before whatever the clock of the disk is worth."""
+    before = path.stat().st_mtime_ns
+    path.write_text(text)
+    os.utime(path, ns=(before + 10**9, before + 10**9))
+
+
+def test_a_program_of_ones_own_starts_from_the_board_and_runs_each_time_it_is_saved(
+    opened, compiling, monkeypatch, tmp_path,
+) -> None:
+    compiling(BLINKS)
+    shown: list[pathlib.Path] = []
+    monkeypatch.setattr(simpanel, "open_in_editor", shown.append)
+    window = opened("nano-relay.perf")
+    window._own_file = lambda: tmp_path / "my relay.perf"
+    buttons = {b.text(): b for b in window._knobs.findChildren(QPushButton)}
+    buttons["Write Your Own…"].click()
+    sketch = tmp_path / "my_relay" / "my_relay.ino"
+    assert shown == [sketch] and "PIN_" in sketch.read_text(encoding="utf-8")
+    wait_for_build(window)
+    first = window._programs["A1"]
+    assert first.path == sketch
+    assert "Runs again each time the file is saved." in knob_texts(window)
+    window._look_for_saved()
+    assert window._building is None
+
+    # Half a word, saved by an editor that saves by itself: the program that ran runs on.
+    save(sketch, "oops")
+    window._look_for_saved()
+    assert window._building is None, "saved this moment, and maybe not finished"
+    window._look_for_saved()
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert window._building is not None and "Compiling the sketch…" not in knob_texts(window)
+    tab = window.tabs.currentIndex()
+    wait_for_build(window)
+    assert window._programs["A1"] is first and window.tabs.currentIndex() == tab
+    assert any("does not compile as it is saved now" in said for said in knob_texts(window))
+    window._look_for_saved()
+    assert window._building is None, "one answer to one saving"
+
+    save(sketch, "right")
+    window._look_for_saved()
+    window._look_for_saved()
+    wait_for_build(window)
+    QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert window._programs["A1"] is not first and "Compiler" not in shown_tabs(window)
+    assert not any("does not compile" in said for said in knob_texts(window))
+
+    # The second time it is the same sketch, and what was written in it stays.
+    window._take_out("A1")
+    window.write_program("A1")
+    wait_for_build(window)
+    assert sketch.read_text() == "right" and shown == [sketch, sketch]
+
+
+def test_a_build_nobody_waits_for_puts_nothing_in(opened, compiling, tmp_path) -> None:
+    compiling(BLINKS)
+    window = opened("nano-relay.perf")
+    sketch = tmp_path / "x.ino"
+    sketch.write_text("")
+    window.load_program("A1", sketch, again=True)
+    build = window._building[1]
+    window._take_out("A1")
+    assert window._building is None and not window._read
+    assert build.process.waitForFinished(10000)
+    QApplication.processEvents()
+    assert not window._programs and "Compiler" not in shown_tabs(window)
+
+
+def test_with_no_ide_the_sketch_is_written_all_the_same(opened, monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(simpanel, "find_compiler", lambda: None)
+    monkeypatch.setattr(simpanel, "open_in_editor", lambda path: None)
+    folders = iter(["", str(tmp_path)])
+    monkeypatch.setattr(simpanel.QFileDialog, "getExistingDirectory",
+                        lambda *asked: next(folders))
+    window = opened("nano-relay.perf")
+    window.write_program("A1")
+    assert not list(tmp_path.iterdir()), "a board with no file of its own asks where"
+    window.write_program("A1")
+    [sketch] = tmp_path.rglob("*.ino")
+    assert sketch.parent.name == sketch.stem
+    assert any(str(sketch) in said and "Export Compiled" in said for said in knob_texts(window))
+
+
 def test_the_compiler_is_told_the_board_and_its_clock() -> None:
     from perfboard_studio.simchip import ChipPins
     from perfboard_studio.simulation import Programmable

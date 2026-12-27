@@ -3,16 +3,20 @@
 A part's address is fixed in the chip but for a pin or three of it, and two parts at one address
 are a trap of the first shared bus: an accelerometer and a clock module are both at 0x68, and
 nothing about the wiring looks wrong. ``erc`` reads this to say so, and ``quickfix`` to say which
-pin moves one of them. The simulator works its addresses out in its own models; a test holds the
+pin moves one of them, and ``firmware`` to ask each part where it is. The simulator works its addresses out in its own models; a test holds the
 two to one answer.
-
-A table and a lookup, like ``pinfunctions``: nothing here reads a document.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Literal
+
+from .catalog import catalog_part_of
+from .connectivity import FootprintLookup
+from .model import NetId, NetNode, PerfDocument, pin_name_of
+from .system import circuit_parts
 
 #: Where an address pin is: on the supply; on ground, or on nothing, which a board holds down
 #: itself; or on one of the two wires, which a few chips tell apart.
@@ -72,4 +76,63 @@ def i2c_address(part_id: str, value: str, places: Mapping[str, Place]) -> int | 
     return base + sum(adds.get(places.get(name, "down"), 0) for name, adds in pins.items())
 
 
-__all__ = ["Place", "address_pins", "i2c_address"]
+@dataclass(frozen=True, slots=True)
+class Answering:
+    """A part on the I2C wires, and where it answers."""
+
+    ref: str
+    address: int
+    #: The nets of its SDA and its SCL.
+    bus: tuple[NetId, NetId]
+
+
+@dataclass(frozen=True, slots=True)
+class SameAddress:
+    """Parts that answer at one address on one pair of wires."""
+
+    address: int
+    refs: tuple[str, ...]
+    #: Every address in use on those wires.
+    taken: frozenset[int]
+
+
+def answering(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Answering, ...]:
+    """Every part on a pair of I2C wires whose address can be told. One whose address pin a
+    program drives, or something holds through a resistor, is not here."""
+    nets = {node: net for net in doc.nets for node in net.nodes}
+    found = []
+    for part in circuit_parts(doc):
+        known, footprint = catalog_part_of(part.footprint_id, part.value), lookup(part.footprint_id)
+        if known is None or known.id not in _ANSWERS or footprint is None:
+            continue
+        on = {(pin_name_of(part, pin) or "").strip().upper(): nets.get(NetNode(part.ref, pin.number))
+              for pin in footprint.pins}
+        data, clock = on.get("SDA"), on.get("SCL")
+        if data is None or clock is None:
+            continue
+        places: dict[str, Place] = {}
+        for name in address_pins(known.id):
+            net = on.get(name)
+            if net is None or len(net.nodes) < 2 or net.net_class == "ground":
+                continue
+            if net.net_class != "power" and net.id not in (data.id, clock.id):
+                break
+            places[name] = "up" if net.net_class == "power" else "SDA" if net.id == data.id else "SCL"
+        else:
+            address = i2c_address(known.id, part.value, places)
+            if address is not None:
+                found.append(Answering(part.ref, address, (data.id, clock.id)))
+    return tuple(found)
+
+
+def same_addresses(doc: PerfDocument, lookup: FootprintLookup) -> tuple[SameAddress, ...]:
+    """The parts that cannot be told apart, for every pair of wires in the system."""
+    buses: dict[tuple[NetId, NetId], dict[int, list[str]]] = {}
+    for one in answering(doc, lookup):
+        buses.setdefault(one.bus, {}).setdefault(one.address, []).append(one.ref)
+    return tuple(
+        SameAddress(address, tuple(refs), frozenset(bus))
+        for bus in buses.values() for address, refs in bus.items() if len(refs) > 1)
+
+
+__all__ = ["Answering", "Place", "SameAddress", "address_pins", "answering", "i2c_address", "same_addresses"]

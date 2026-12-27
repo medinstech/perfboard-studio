@@ -3821,6 +3821,16 @@ CHINESE: Mapping[str, str] = {
         "将其信号引脚连接到 {chip}（{pins}）",
     "Wires what the part says and hears to free pins of the controller in one step. A program has to name the same pins.":
         "一步将零件的信号引脚接到控制器的空闲引脚。程序中必须使用相同的引脚。",
+    "Write Your Own…":
+        "自己编写…",
+    "Makes an Arduino sketch that already knows this board: every pin by name, every part asked. It opens in the Arduino IDE to be changed, and runs here again each time you save it.":
+        "生成一个已了解此电路板的 Arduino 草图：每个引脚都有名称，每个零件都会被询问。它会在 Arduino IDE 中打开供你修改，每次保存后都会在这里重新运行。",
+    "Runs again each time the file is saved.":
+        "每次保存文件后都会重新运行。",
+    "Saved as {path}.":
+        "已保存为 {path}。",
+    "{name} does not compile as it is saved now: the Compiler tab says why. The one before it runs on.":
+        "{name} 按当前保存的内容无法编译，原因见编译器标签页。之前的版本继续运行。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
