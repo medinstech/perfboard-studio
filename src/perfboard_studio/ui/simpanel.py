@@ -86,11 +86,12 @@ from PySide6.QtWidgets import (
 
 from perfboard_studio.avr import HexError
 from perfboard_studio.boardtester import HZ as TESTER_HZ
-from perfboard_studio.boardtester import board_test
+from perfboard_studio.boardtester import board_test, job_program
 from perfboard_studio.catalog import stands_off_board
 from perfboard_studio.connectivity import FootprintLookup
-from perfboard_studio.firmware import detect_mcus, generate_arduino_smoke_test
+from perfboard_studio.firmware import McuReport, detect_mcus, generate_arduino_smoke_test
 from perfboard_studio.geometry import format_hole
+from perfboard_studio.jobs import JOB_HINTS, JOB_NAMES, Job, find_job, job_sketch
 from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.schematic import build_schematic
 from perfboard_studio.sheetflow import SheetFlow
@@ -1945,15 +1946,35 @@ class SimulationWindow(QDialog):
             programs={ref: loaded.program for ref, loaded in self._programs.items()},
         )
 
+    def _report(self, ref: str) -> McuReport | None:
+        """What is on a controller's pins."""
+        if self._system is None:
+            return None
+        return next((r for r in detect_mcus(self._system, self._lookup) if r.ref == ref), None)
+
+    def _job(self, ref: str) -> tuple[Job, McuReport] | None:
+        """What the circuit round a controller is for, where that can be told."""
+        report = self._report(ref)
+        if report is None or self._system is None:
+            return None
+        job = find_job(self._system, report)
+        return (job, report) if job is not None else None
+
+    def _ready_job(self, entry: Programmable) -> tuple[Job, Program] | None:
+        """The program that does that, where the ready one runs in this chip."""
+        if entry.hz != TESTER_HZ or entry.pins.kind == "tiny" or (found := self._job(entry.ref)) is None:
+            return None
+        made = job_program(*found)
+        return (found[0], made) if made is not None else None
+
     def _ready_test(self, simulation: Simulation, entry: Programmable) -> Program | None:
         """What there is to run in a chip before anybody has written it a program: one that tries
         every part it knows and says what each answers, or where there is none for this chip or
         nothing it could ask, the pins that turn something on, one after half a second."""
         tiny = entry.pins.kind == "tiny"
-        if entry.hz == TESTER_HZ and not tiny and self._system is not None:
-            for report in detect_mcus(self._system, self._lookup):
-                if report.ref == entry.ref and (made := board_test(report)) is not None:
-                    return made
+        report = self._report(entry.ref) if entry.hz == TESTER_HZ and not tiny else None
+        if report is not None and (made := board_test(report)) is not None:
+            return made
         pins = simulation.pins_that_drive(entry.ref)
         return Program.blink("blink", pins, entry.hz, tiny=tiny) if pins else None
 
@@ -1965,7 +1986,8 @@ class SimulationWindow(QDialog):
             loaded = self._programs.get(entry.ref)
             if loaded is None or loaded.path is not None:
                 continue
-            fresh = self._ready_test(simulation, entry)
+            does = self._ready_job(entry) if loaded.program.name.startswith("job-") else None
+            fresh = does[1] if does is not None else self._ready_test(simulation, entry)
             if fresh is None:
                 del self._programs[entry.ref]
             elif fresh != loaded.program:
@@ -2292,7 +2314,15 @@ class SimulationWindow(QDialog):
         """The one line that says how far to believe the rest of the window."""
         lines = []
         # A circuit with nothing in it is told what to do instead, where its picture would be.
+        codes = {finding.code for finding in simulation.findings}
+        by_usb = [] if "no-supply" not in codes or self._drawn_supplies else [
+            entry.ref for entry in simulation.programmable
+            if entry.pins.on_a_board and entry.ref not in self._programs]
         for code in () if self._empty else ("lost", "no-supply", "no-ground"):
+            if code == "no-supply" and by_usb:
+                lines.append(t("Nothing has power yet: with a program in it, {ref} feeds the "
+                               "circuit from its USB socket.").format(ref=by_usb[0]))
+                continue
             lines += [self.say(f) for f in simulation.findings if f.code == code]
         refs = [entry.ref for entry in simulation.skipped]
         if refs:
@@ -2306,7 +2336,7 @@ class SimulationWindow(QDialog):
             self._can_add_battery
             and not self._empty
             and not self._drawn_supplies
-            and any(f.code == "no-supply" for f in simulation.findings)
+            and "no-supply" in codes and not by_usb
         )
 
     def _fill_limits(self) -> None:
@@ -2469,8 +2499,10 @@ class SimulationWindow(QDialog):
         """Until something has been touched, what there is to touch: a night light on a bright
         day, or a thermometer nobody warms, looks like a board that does nothing."""
         controls = self.simulation.controls if self.simulation is not None else []
-        if self._has_turned:
-            return ""
+        if self._has_turned or any(
+                one.path is None and one.program.name.startswith("job-")
+                for one in self._programs.values()):
+            return ""  # A ready program says beside its name what there is to do.
         blinks = next((pin.ref for pin in self.simulation.drive_pins
                        if self.simulation.drives_that_turn_on(pin.ref)), None) if (
             self.simulation is not None) else None
@@ -2600,12 +2632,18 @@ class SimulationWindow(QDialog):
         busy = self._building is not None and not self._quietly
         building = busy and self._building is not None and self._building[0] == ref
         loaded = self._programs.get(ref)
+        by_hand = loaded is None or loaded.path is None
+        ready_job = self._ready_job(entry) if by_hand and not building else None
+        at_work = loaded is not None and by_hand and loaded.program.name.startswith("job-")
         name = QLabel(f"{ref} · {entry.hz / 1e6:g} MHz")
         said = ElidingLabel()
         said.setText(
             t("Compiling the sketch…") if building
             else t("No program loaded") if loaded is None
-            else (t("Blink test") if loaded.program.name == "blink" else t("Trying every part"))
+            else (
+                t("Blink test") if loaded.program.name == "blink"
+                else t("Ready program") if at_work else t("Trying every part")
+            )
             if loaded.path is None
             else t("{name}, found beside the board").format(name=loaded.path.name) if loaded.found
             else loaded.path.name
@@ -2680,6 +2718,21 @@ class SimulationWindow(QDialog):
                        lambda: self._take_out(ref))
         across.addStretch(1)
         rows: list[list[QWidget]] = [[name, said], [holder]]
+        if ready_job is not None:
+            hint = ready_job[0].says(t(JOB_HINTS[ready_job[0].hint]))
+            if at_work:
+                told = QLabel(hint)
+                told.setWordWrap(True)
+                rows.insert(1, [told])
+            else:
+                # The first thing to press on a board nobody has written a program for.
+                does = QPushButton(t(JOB_NAMES[ready_job[0].id]))
+                does.setAutoDefault(False)
+                does.setEnabled(not busy)
+                does.setToolTip(hint)
+                theme.variant(does, "primary")
+                does.clicked.connect(lambda: self.run_job(ref))
+                rows.insert(1, [does])
         if loaded is not None and loaded.path is not None and not building:
             said.setToolTip(str(loaded.path))
             again = QLabel(t("Runs again each time the file is saved."))
@@ -2694,9 +2747,9 @@ class SimulationWindow(QDialog):
 
     def write_program(self, ref: str) -> None:
         """Make a sketch for this board to go on from, or find the one made before, and open it
-        where it is written: the ready test, which has every pin by name and asks every part."""
-        report = next((r for r in detect_mcus(self._system, self._lookup) if r.ref == ref),
-                      None) if self._system is not None else None
+        where it is written: what the circuit is for, or else the ready test, which has every pin
+        by name and asks every part."""
+        report, found = self._report(ref), self._job(ref)
         if report is None or self._system is None or self.simulation is None:
             return
         own = self._own_file()
@@ -2709,10 +2762,14 @@ class SimulationWindow(QDialog):
         try:
             if not path.exists():
                 path.parent.mkdir(exist_ok=True)
+                starts, text = (
+                    ("the test that tries every part of the board",
+                     generate_arduino_smoke_test(report, board))
+                    if found is None else
+                    ("a program that does what the circuit is for", job_sketch(*found, board)))
                 path.write_text(
-                    "// Yours to change: it starts as the test that tries every part of the board.\n"
-                    "// Save it, and the simulation in Perfboard Studio runs it again.\n"
-                    + generate_arduino_smoke_test(report, board),
+                    f"// Yours to change: it starts as {starts}.\n"
+                    "// Save it, and the simulation in Perfboard Studio runs it again.\n" + text,
                     encoding="utf-8", newline="\n",
                 )
         except OSError as error:
@@ -2743,8 +2800,18 @@ class SimulationWindow(QDialog):
         entry = next((e for e in simulation.programmable if e.ref == ref),
                      None) if simulation is not None else None
         ready = self._ready_test(simulation, entry) if simulation is not None and entry else None
-        if ready is None:
-            return
+        if ready is not None:
+            self._run_ready(ref, ready)
+
+    def run_job(self, ref: str) -> None:
+        """Run what the circuit round a chip is for."""
+        entry = next((e for e in self.simulation.programmable if e.ref == ref),
+                     None) if self.simulation is not None else None
+        found = self._ready_job(entry) if entry is not None else None
+        if found is not None:
+            self._run_ready(ref, found[1])
+
+    def _run_ready(self, ref: str, ready: Program) -> None:
         self._forget_file(ref)
         self._program_note = ""
         self._programs[ref] = LoadedProgram(None, ready)
