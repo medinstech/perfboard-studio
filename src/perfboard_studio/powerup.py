@@ -13,7 +13,7 @@ the payload of ``part.power``, one step on the undo stack.
 
 from __future__ import annotations
 
-from collections.abc import Container, Iterator, Mapping
+from collections.abc import Container, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from .catalog import catalog_part, catalog_part_of, free_reference
@@ -557,15 +557,33 @@ def fed(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPayload)
     low, its_own = _only_3v3(parts), bool(brought & _HEARS_ITS_OWN)
     new, existing = list(block.new_nets), list(block.connect_existing)
     giver = next((part for part in parts.values() if _catalog_id(part) in GIVERS), None)
+
+    def lower(nodes: Sequence[NetNode]) -> bool:
+        """Whether what is on them is better off on 3.3 V here than on the 5 V it was drawn for."""
+        # A resistor there may be on its way to an LED: then all of the circuit has to do with less.
+        on_it = [part for part in block.parts if any(node.component_ref == part.ref for node in nodes)]
+        sensed = any(part.pin_roles for part in on_it)
+        return low and (its_own or all(_only_signals(part, lookup) for part in (on_it if sensed else block.parts)))
+
+    named = {net.id: net for net in doc.nets if net.net_class == "power"}
+    for one in block.connect_existing:
+        # A 5 V net that is there already took it by its name.
+        there = named.get(one.id)
+        if there is None or made is None or not lower(one.nodes) or (
+                there.voltage_v if there.voltage_v is not None else volts_in(there.name)) != 5.0:
+            continue
+        less = next((source for source in _sources(doc, lookup, "") if source.volts is not None
+                     and abs(source.volts - 3.3) <= _SAME_V), None)
+        if less is not None and less.net is not None:
+            existing[existing.index(one)] = ConnectPinsPayload(id=less.net.id, nodes=one.nodes)
+        elif less is not None and less.node is not None:
+            existing.remove(one)
+            new.append(AddNetPayload(name=less.name, net_class="power", nodes=(less.node, *one.nodes)))
     for net in block.new_nets:
         volts = net.voltage_v if net.voltage_v is not None else volts_in(net.name)
         if net.net_class != "power" or volts is None or volts <= 0 or made is None or volts in made:
             continue
-        # A resistor there may be on its way to an LED: then all of the circuit has to do with less.
-        on_it = [part for part in block.parts if any(node.component_ref == part.ref for node in net.nodes)]
-        sensed = any(part.pin_roles for part in on_it)
-        lower = low and (its_own or all(_only_signals(part, lookup) for part in (on_it if sensed else block.parts)))
-        wanted = 3.3 if lower and volts == 5.0 else volts
+        wanted = 3.3 if volts == 5.0 and lower(net.nodes) else volts
         turns = any(_turns(part, node.pin) for part in block.parts for node in net.nodes if node.component_ref == part.ref)
         source = next((one for one in _sources(doc, lookup, "") if one.volts is not None
                        and abs(one.volts - wanted) <= _SAME_V

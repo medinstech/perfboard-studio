@@ -225,7 +225,9 @@ def test_an_led_is_the_five_millimetre_one_and_a_red_one_is_not_infrared() -> No
 
 
 @pytest.mark.parametrize(("typed", "first"), [
-    ("mic", "adafruit-max4466"), ("ldr", "gl5528"), ("su pompası", "dc-motor-130"), ("water pump", "dc-motor-130"),
+    ("mic", "adafruit-max4466"), ("ldr", "gl5528"), ("su pompası", "dc-motor-130"),
+    ("fotosel", "gl5528"), ("pervane", "dc-motor-130"), ("şarj devresi", "tp4056-module"),
+    ("ağırlık sensörü", "sparkfun-hx711"), ("voltaj sensörü", "sensor-board-3pin"), ("water pump", "dc-motor-130"),
     ("alev", "sensor-board-4pin"), ("7 segman", "sa56-11"), ("çizgi izleyen", "tcrt5000")])
 def test_a_beginner_s_word_finds_what_it_means_first(typed: str, first: str) -> None:
     """"mic" was a micro SD card and a Pro Micro before any microphone, and "su pompası" nothing."""

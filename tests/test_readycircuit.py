@@ -13,7 +13,7 @@ from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.model import NetNode
 from perfboard_studio.powerup import bus_choices, fed, power_choices, power_entry
 from perfboard_studio.readycircuit import joined, with_controller
-from perfboard_studio.signalpin import signal_choices, waiting
+from perfboard_studio.signalpin import signal_choices, unjoined, waiting
 from perfboard_studio.simulation import Simulation
 from perfboard_studio.snippets import BUILTIN_SNIPPETS, plan_insert_snippet
 from perfboard_studio.system import circuit_parts
@@ -114,6 +114,30 @@ def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip:
         assert ("+5V" in nets(bus)) == (chip == "arduino-nano") and ("3V3" in nets(bus)) == (chip != "arduino-nano")
     bus.undo()
     assert bus.document == before
+
+
+@pytest.mark.parametrize(("first", "second"), [("parking-sensor", "robot-car"), ("card-gate", "two-motors")])
+def test_a_motor_driver_beside_another_circuit_takes_the_pins_that_are_left(first: str, second: str) -> None:
+    """Fewer than four of a Nano's that set a speed are: the rest are plain ones, and none is taken twice."""
+    bus = bench(("U90", "arduino-nano"))
+    put(bus, first)
+    put(bus, second)
+    assert not unjoined(bus.document, LOOKUP)
+
+
+@pytest.mark.parametrize("chip", ["esp32-devkitc", "raspberry-pi-pico"])
+@pytest.mark.parametrize(("first", "second"), [("distance-alarm", "eight-leds"), ("distance-alarm", "plant-watering"),
+                                               ("phone-robot", "stepper-a4988"), ("door-alarm", "thermometer")])
+def test_what_runs_on_3v3_goes_on_that_beside_a_circuit_that_brought_5_v(first: str, second: str, chip: str) -> None:
+    """At 5 V it would not hear a 3.3 V pin, or would put too much on one."""
+    bus = bench(("U90", chip))
+    put(bus, first)
+    put(bus, second)
+    assert not unjoined(bus.document, LOOKUP)
+    assert "part-not-joined" not in {one.rule for one in run_erc(bus.document, LOOKUP)}
+    bus.undo()
+    bus.undo()
+    assert len(bus.document.parts) == 1
 
 
 def test_a_circuit_that_needs_no_controller_is_offered_none() -> None:
