@@ -8305,6 +8305,31 @@ def test_the_same_part_is_only_drawn_once() -> None:
         assert part_icon(resistors[0]) is part_icon(resistors[1])
 
 
+def test_a_thing_on_wires_is_pictured_as_itself_in_the_list() -> None:
+    """A battery, a motor and a display are three packages of holes for wires, and the list
+    showed all three as the wires."""
+    from PySide6.QtGui import QIcon
+
+    from perfboard_studio.catalog import catalog_part
+    from perfboard_studio.footprints import get_footprint
+    from perfboard_studio.ui.icons import PART_SIZE, catalog_icon, part_icon
+
+    def seen(icon: QIcon) -> bytes:
+        return bytes(icon.pixmap(PART_SIZE, PART_SIZE).toImage().constBits())
+
+    pictures = set()
+    ids = ("battery-9v-clip", "dc-motor-130", "toggle-panel", "lcd-1602-i2c", "servo-header")
+    for id_ in ids:
+        part = catalog_part(id_)
+        assert part is not None, id_
+        footprint = get_footprint(part.footprint_id)
+        assert footprint is not None
+        assert catalog_icon(part, footprint) is catalog_icon(part, footprint)
+        pictures.add(seen(catalog_icon(part, footprint)))
+        assert seen(catalog_icon(part, footprint)) != seen(part_icon(footprint)), id_
+    assert len(pictures) == len(ids)
+
+
 def test_the_parts_panel_shows_a_picture_on_every_row() -> None:
     window = _window_on(_load_dense())
     tree = window.library_tree

@@ -412,7 +412,7 @@ def catalog_leaf(part: CatalogPart) -> QTreeWidgetItem:
     leaf.setData(0, _m().ROLE_CATALOG_ID, part.id)
     leaf.setTextAlignment(1, PINS_ALIGNMENT)
     if packaged is not None:
-        leaf.setIcon(0, icons.part_icon(packaged))
+        leaf.setIcon(0, icons.catalog_icon(part, packaged))
     leaf.setToolTip(0, _m()._catalog_tooltip(part))
     return leaf
 
