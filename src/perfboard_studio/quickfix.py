@@ -51,6 +51,7 @@ from .model import (
 )
 from .pinfunctions import I2C_PINS
 from .powerup import power_choices
+from .signalpin import signal_choices
 from .system import circuit_parts
 from .wiregauge import HEAVIEST_AWG, STOCKED_AWG, fits_hole, minimum_awg_for_current
 
@@ -72,6 +73,7 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Add a Resistor",
     "Connect Its Power",
     "Add a Pull-up Resistor",
+    "Connect It to a Free Pin",
     "Swap SDA and SCL",
     "Change One Address",
 )
@@ -560,6 +562,18 @@ def suggest_quick_fixes(
                         )
                     )
         elif rule == "part-unconnected" and refs:
+            # An LED, a button, a knob: all of its wires at once, to the first pin that is free.
+            whole = next((one for one in signal_choices(doc, lookup, refs[0]) if one.whole), None)
+            if whole is not None:
+                fixes.append(
+                    QuickFix(
+                        id="connect-to-pin",
+                        label_key="Connect It to a Free Pin",
+                        command_type="part.power",
+                        payload=whole.payload,
+                        scope="design",
+                    )
+                )
             ref = refs[0]
             comp = next((c for c in doc.components if c.ref == ref), None)
             if comp is not None:

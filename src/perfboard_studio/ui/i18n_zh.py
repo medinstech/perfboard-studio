@@ -3494,6 +3494,7 @@ CHINESE: Mapping[str, str] = {
     "Connect Its Power": "接上它的电源",
     "Swap SDA and SCL": "交换 SDA 和 SCL",
     "Add a Pull-up Resistor": "加上拉电阻",
+    "Connect It to a Free Pin": "接到空闲引脚",
     "Put {part} in line with {pin}": "在 {pin} 上串联 {part}",
     "Power {part} from {net}": "用 {net} 给 {part} 供电",
     "Connect {part} to the I2C of {controller}": "把 {part} 接到 {controller} 的 I2C",

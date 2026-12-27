@@ -76,6 +76,7 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "sensor-board-3pin": ("digital", ("S",)),
     "a3144": ("contact", ("OUT",)),
     "reed-switch-glass": ("contact", ("1", "2")),
+    "sw-520d": ("contact", ("1", "2")),
     "toggle-panel": ("contact", ("COM", "A", "B")),
     "ss-12d00": ("contact", ("COM", "A", "B")),
     "tsop38238": ("remote", ("OUT",)),

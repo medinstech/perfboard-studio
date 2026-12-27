@@ -1,0 +1,117 @@
+"""An LED, a button, a knob: wired to a controller whole, and what the board then does."""
+
+from __future__ import annotations
+
+import pytest
+
+from perfboard_studio.boardtester import board_test
+from perfboard_studio.catalog import CATALOG
+from perfboard_studio.command import CommandBus
+from perfboard_studio.commands import ConnectPinsPayload
+from perfboard_studio.erc import run_erc
+from perfboard_studio.firmware import detect_mcus
+from perfboard_studio.leadwiring import GIVERS, RECIPES
+from perfboard_studio.model import NetNode
+from perfboard_studio.quickfix import suggest_quick_fixes
+from perfboard_studio.signalpin import SignalChoice, signal_choices
+from perfboard_studio.simulation import Simulation
+
+from .test_boardtester import said
+from .test_powerup import LOOKUP, bench, choices
+from .test_testcode import report
+
+ANODE_IN_COMMON = ("rgb-led-5mm-ca", "rgb-led-5mm-ca-kingbright")
+
+
+def connect(bus: CommandBus, ref: str) -> SignalChoice:
+    choice = signal_choices(bus.document, LOOKUP, ref)[0]
+    assert choice.whole
+    result = bus.dispatch("part.power", choice.payload)
+    assert result.ok, result
+    return choice
+
+
+def nets(bus: CommandBus) -> dict[str, set[str]]:
+    return {net.name: {f"{n.component_ref}.{n.pin}" for n in net.nodes} for net in bus.document.nets}
+
+
+def powered(*parts: tuple[str, str]) -> CommandBus:
+    bus = bench(("BT1", "battery-9v-clip"), ("A1", "arduino-nano"), *parts)
+    assert bus.dispatch("part.power", choices(bus, "A1")[0].payload).ok
+    return bus
+
+
+def test_every_part_and_controller_named_is_in_the_library() -> None:
+    assert {*RECIPES, *GIVERS} <= {part.id for part in CATALOG}
+
+
+@pytest.mark.parametrize("chip", GIVERS)
+def test_every_pin_given_out_is_one_a_program_can_use(chip: str) -> None:
+    """An LED on each: the pin map calls it one, so none is an input only, and has its number."""
+    count = len(GIVERS[chip].digital)
+    bus = bench(("A1", chip), *((f"D{n}", "led-5mm") for n in range(1, count + 1)))
+    given = [connect(bus, f"D{n}").pairs for n in range(1, count + 1)]
+    assert [pin for ((_, pin),) in given] == list(GIVERS[chip].digital)
+    mapped = [pin for pin in detect_mcus(bus.document, LOOKUP)[0].pins if pin.role == "led"]
+    assert len(mapped) == count and all(pin.code_pin and pin.direction == "OUTPUT" for pin in mapped)
+
+
+@pytest.mark.parametrize("chip", GIVERS)
+@pytest.mark.parametrize("part", RECIPES)
+def test_nothing_is_wrong_with_the_circuit_it_makes(chip: str, part: str) -> None:
+    bus = bench(("A1", chip), ("P1", part))
+    offered = signal_choices(bus.document, LOOKUP, "P1")
+    if not offered:
+        # A bare chip has no voltage of its own to give, and none has been named for it.
+        assert not GIVERS[chip].volts and any(recipe.supply for recipe in RECIPES[part])
+        return
+    connect(bus, "P1")
+    assert not [found for found in run_erc(bus.document, LOOKUP) if "P1" in found.refs]
+    bus.undo()
+    assert not bus.document.nets and [p.ref for p in bus.document.parts if p.ref.startswith("R")] == []
+
+
+def test_an_led_has_a_resistor_and_uses_the_ground_there_is() -> None:
+    bus = powered(("D1", "led-5mm"), ("SW1", "tact-6x6"), ("RV1", "pot-panel"))
+    for ref in ("D1", "SW1", "RV1"):
+        connect(bus, ref)
+    wired = nets(bus)
+    assert wired["D1_LED"] == {"A1.9", "R1.1"} and wired["D1_A_R"] == {"R1.2", "D1.1"}
+    assert wired["SW1_BUTTON"] == {"A1.11", "SW1.1"} and wired["RV1_KNOB"] == {"A1.24", "RV1.2"}
+    assert {"D1.2", "SW1.2", "RV1.1", "BT1.2"} <= wired["GND"] and "RV1.3" in wired["+5V"]
+    assert next(p for p in bus.document.parts if p.ref == "R1").value == "330"
+
+
+@pytest.mark.parametrize("part", RECIPES)
+def test_the_board_s_own_test_finds_it_and_nothing_burns(part: str) -> None:
+    bus = powered(("P1", part))
+    connect(bus, "P1")
+    program = board_test(report(bus))
+    assert program is not None
+    run = Simulation(bus.document, LOOKUP, wiring="circuit", window=1.0, programs={"A1": program})
+    run.advance(1.4)
+    assert run.findings == []
+    if part != "ec11-encoder":  # it says something only when it is turned
+        assert any(line.startswith("P1") for line in said(bus, 1.4))
+
+
+def test_a_common_anode_led_is_known_by_its_leads() -> None:
+    for part in ANODE_IN_COMMON:
+        bus = powered(("D1", part))
+        assert [mine for mine, _ in connect(bus, "D1").pairs] == ["RK", "GK", "BK"]
+        assert "D1.2" in nets(bus)["+5V"]
+
+
+def test_a_part_that_has_a_wire_is_somebody_s_own_circuit() -> None:
+    bus = powered(("D1", "led-5mm"))
+    ground = next(net for net in bus.document.nets if net.name == "GND")
+    assert bus.dispatch("net.connect", ConnectPinsPayload(id=ground.id, nodes=(NetNode("D1", "2"),))).ok
+    assert signal_choices(bus.document, LOOKUP, "D1") == ()
+
+
+def test_the_checks_offer_it() -> None:
+    bus = powered(("D1", "led-5mm"))
+    fix, removal = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="part-unconnected", refs=("D1",))
+    assert fix.label_key == "Connect It to a Free Pin" and removal.id == "remove-unconnected-part"
+    result = bus.dispatch(fix.command_type, fix.payload)
+    assert result.ok and not [f for f in run_erc(bus.document, LOOKUP) if "D1" in f.refs]

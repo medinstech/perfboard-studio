@@ -6,6 +6,8 @@ and nothing says so. This picks one, the way most sketches do: from D2 up, and a
 what is read as a voltage. The pins somebody will want for something else go last or not at all --
 the serial port's two, the I2C's two, and D13, which has the board's own LED on it.
 
+An LED or a button has no signal pin to name, and ``leadwiring`` says how one is wired whole.
+
 Pure, like the rest of the engine. ``part.power`` carries out what it finds.
 """
 
@@ -17,6 +19,7 @@ from dataclasses import dataclass
 from .catalog import catalog_part_of
 from .commands import PowerPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
+from .leadwiring import lead_wirings
 from .model import (
     ComponentInstance,
     NetNode,
@@ -88,17 +91,23 @@ class SignalChoice:
     #: The part's pin and the controller's, by the names printed on them.
     pairs: tuple[tuple[str, str], ...]
     payload: PowerPartPayload
+    #: The part is a plain one with no wire yet, and this is all of its wiring.
+    whole: bool = False
 
 
 def signal_choices(
     doc: PerfDocument, lookup: FootprintLookup, ref: str,
 ) -> tuple[SignalChoice, ...]:
-    """The controllers with pins free for every signal pin of ``ref`` that has no wire yet."""
+    """The controllers with pins free for every signal pin of ``ref`` that has no wire yet, or for
+    the whole of a plain part."""
     parts = {part.ref: part for part in circuit_parts(doc)}
     part = parts.get(ref)
     signals = _SIGNALS.get(_catalog_id(part)) if part is not None else None
     if part is None or signals is None:
-        return ()
+        return tuple(
+            SignalChoice(one.controller, one.pairs, PowerPartPayload(
+                ref=ref, wirings=one.wirings, signals_of=one.controller, parts=one.parts), whole=True)
+            for one in lead_wirings(doc, lookup, ref))
     wired = {node for net in doc.nets for node in net.nodes}
     mine = _open_pins(part, lookup, wired)
     digital, analog = ([name for name in names if name.upper() in mine] for names in signals)

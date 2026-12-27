@@ -7797,6 +7797,7 @@ TURKISH: Mapping[str, str] = {
     "Connect Its Power": "Beslemesini Bağla",
     "Swap SDA and SCL": "SDA ile SCL'yi Yer Değiştir",
     "Add a Pull-up Resistor": "Yukarı Çekme Direnci Koy",
+    "Connect It to a Free Pin": "Boş Bir Pine Bağla",
     "Put {part} in line with {pin}": "{pin} ile seri {part} koy",
     "Power {part} from {net}": "{part} parçasını {net} ile besle",
     "Connect {part} to the I2C of {controller}": "{part} parçasını {controller} I2C hattına bağla",

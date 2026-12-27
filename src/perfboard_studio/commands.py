@@ -1886,12 +1886,14 @@ class SupplyWiring:
 class PowerPartPayload:
     """A part's supply and its ground, wired as ONE step (``powerup.power_choices``); or its SDA
     and SCL, to the controller called ``bus_of`` (``powerup.bus_choices``); or its other signal
-    pins, to free pins of the one called ``signals_of`` (``signalpin.signal_choices``)."""
+    pins, to free pins of the one called ``signals_of`` (``signalpin.signal_choices``), with the
+    ``parts`` that takes: an LED's resistor."""
 
     ref: str
     wirings: tuple[SupplyWiring, ...]
     bus_of: str = ""
     signals_of: str = ""
+    parts: tuple[AddPartPayload, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -6070,6 +6072,8 @@ class _PowerPart:
     def apply(self, doc: PerfDocument, p: PowerPartPayload, ctx: CommandContext) -> PerfDocument:
         if not p.wirings:
             raise CommandError("empty-batch", "part.power needs a supply or a ground to wire.")
+        for part in p.parts:
+            doc = _AddPart().apply(doc, part, ctx)
         for wiring in p.wirings:
             if wiring.net_id is not None:
                 doc = _ConnectPins().apply(

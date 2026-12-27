@@ -68,8 +68,10 @@ def test_nothing_is_offered_without_room_or_to_a_part_that_is_half_a_circuit() -
     bus = bench(("U1", "arduino-nano"), ("K1", "keypad-4x4"), ("K2", "keypad-4x4"),
                 ("K3", "keypad-4x4"), ("M1", "dc-motor-130"), ("R1", "gl5528"), ("RV1", "rv09-pot"))
     assert len(join(bus, "K1")) == len(join(bus, "K2")) == 8
-    for ref in ("K3", "M1", "R1", "RV1", "U1"):
+    for ref in ("K3", "M1", "U1"):
         assert not offered(bus, ref), ref
+    # What reads as a voltage still has the two pins that do nothing else.
+    assert join(bus, "R1") == {"2": "A6"} and join(bus, "RV1") == {"W": "A7"}
     three_volts = bench(("U1", "esp32-devkit-v1"), ("U2", "hc-sr04"))
     assert not offered(three_volts, "U2")
 
