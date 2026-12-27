@@ -12103,6 +12103,15 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         signals = signal_choices(self.bus.system_document, self.lookup, ref)
         for signal in signals:
             pairs = signal.pairs
+            if signal.whole:
+                action = menu.addAction(t("Connect It to {chip} ({pins})").format(
+                    chip=signal.controller, pins=", ".join(its for _mine, its in pairs)))
+                action.setToolTip(t(
+                    "Everything it needs in one step: its pin, its ground or supply, and a "
+                    "resistor where it takes one. A program has to name the same pin."
+                ))
+                action.triggered.connect(lambda _checked=False, signal=signal: self.power_part(signal))
+                continue
             where = ", ".join(f"{mine} → {its}" for mine, its in pairs) if len(pairs) < 4 else (
                 f"{pairs[0][1]} … {pairs[-1][1]}")
             action = menu.addAction(t("Connect Its Signal Pins to {chip} ({pins})").format(

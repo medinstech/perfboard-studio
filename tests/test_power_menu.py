@@ -95,6 +95,27 @@ def test_a_sensors_signals_go_to_free_pins_of_the_controller_in_one_step() -> No
         _close(window)
 
 
+def test_a_plain_part_is_connected_whole_and_says_so() -> None:
+    window = _blank_window()
+    try:
+        add(window, "U1", "arduino-nano")
+        before = window.bus.document
+        for ref, id_, pins in (("LED1", "led-5mm", "D2"), ("SW1", "tact-6x6", "D3")):
+            add(window, ref, id_)
+            added = window.bus.document
+            words = f"Connect It to U1 ({pins})"
+            [action] = [a for a in symbol_menu(window, ref).actions() if a.text() == words]
+            action.trigger()
+            assert window.bus.document != added and "U1" in window.statusBar().currentMessage()
+            assert not any("Connect It" in a.text() for a in symbol_menu(window, ref).actions())
+        assert len(window.bus.document.parts) == 4, "the LED brought its resistor"
+        for _ in range(4):
+            window.bus.undo()
+        assert window.bus.document == before
+    finally:
+        _close(window)
+
+
 def test_one_supply_is_offered_by_name_and_a_battery_with_its_voltage() -> None:
     window = _blank_window()
     try:
