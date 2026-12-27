@@ -156,8 +156,10 @@ closed without a bump.
   encoder that has no wire yet and choose *Connect It to U1 (D2)*. Its ground or supply is
   joined too, the resistor it needs is added, and one undo takes it all back. It works with 14
   controllers, 3.3 V ones included, though a bare chip or Pro Mini has to have its supply named
-  first for parts that need one. In the list of checks it is *Connect It to a Free Pin*. A passive
-  buzzer is left out: its coil takes more than a pin gives.
+  first for parts that need one. In the list of checks it is *Connect It to a Free Pin*. On a Nano
+  or Pro Micro a bare 5 V relay (SRD-05VDC-SL-C) and a passive buzzer are wired too, each through
+  a BC547 with its base resistor and a 1N4148 over the coil. DC motors are left out: they can
+  stall at more than the board's 5 V gives.
 
 ### Changed
 
