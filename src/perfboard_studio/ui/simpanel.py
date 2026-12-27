@@ -87,6 +87,7 @@ from perfboard_studio.simi2c import hectopascals, tilt_degrees
 from perfboard_studio.simknob import KEYS, clicks
 from perfboard_studio.simlcd import LcdScreen
 from perfboard_studio.simparts import SPRING_BACK, STAY, TEMPERATURE_RANGE, Control, distance_cm
+from perfboard_studio.simremote import REMOTE
 from perfboard_studio.simsensors import gauss, sensed_amps
 from perfboard_studio.simulation import (
     DRIVE_KINDS,
@@ -229,6 +230,18 @@ def messages() -> dict[str, str]:
         ),
         "i2c-same-address": t(
             "{ref} and {pin} both answer at I2C address 0x{address:02X}, so a program hears neither right: change the address of one, or leave one out"
+        ),
+        "clock-goes": t(
+            "it goes from the first moment, from 1 January 2000, and says that it has lost its power until a program sets it"
+        ),
+        "no-interrupt-pin": t(
+            "its interrupt pin does nothing here: a program has to ask it"
+        ),
+        "remote": t(
+            "the keys are the little 21-key remote of the Arduino kits, which speaks NEC"
+        ),
+        "trimmer-assumed": t(
+            "its value does not say how many ohms it has: 10 kΩ is assumed"
         ),
         "motion-sensor": t(
             "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set"
@@ -2559,14 +2572,15 @@ class SimulationWindow(QDialog):
         return [name, widget]
 
     def _keypad_row(self, ref: str) -> list[QWidget]:
-        """A keypad as it is held in the hand: four keys to a row."""
+        """A keypad or a remote control as it is held in the hand."""
         assert self.simulation is not None
         keys = {c.which: c.key for c in self.simulation.controls if c.ref == ref}
         holder = QWidget()
         grid = QGridLayout(holder)
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(theme.SPACE["xs"])
-        for y, names in enumerate(KEYS):
+        rows: Sequence[Sequence[str]] = KEYS if "D" in keys else REMOTE
+        for y, names in enumerate(rows):
             for x, name in enumerate(names):
                 if (key := keys.get(name)) is None:
                     continue

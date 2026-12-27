@@ -26,7 +26,7 @@ from collections.abc import Callable, Sequence
 from typing import Literal
 
 from .avr import CYCLES, FLAG_I, PENDING, STOP, Cpu, Fault
-from .simbus import TwoWire
+from .simbus import OnPins, TwoWire
 
 #: What a pin does to its net: nothing, holds it at one rail or the other, or a weak pull-up.
 type PinState = Literal["in", "low", "high", "pullup"]
@@ -430,7 +430,7 @@ class ATmega328P:
         self._watched = frozenset(watched)
         self.cpu = Cpu(flash, self)
         #: What the pins did and nobody has taken yet: (cycle, pin, what it does now).
-        self.moves: deque[tuple[int, int, PinState]] = deque()
+        self.moves: deque[tuple[int, int, PinState | Callable[[], None]]] = deque()
         #: What the program sent on its serial port, and what waits to be sent to it.
         self.sent = bytearray()
         self.to_receive: deque[int] = deque()
@@ -1166,6 +1166,8 @@ class ATmega328P:
             return
         d[_TWCR] = value & 0x6F
         bit = 16 + 2 * d[_TWBR] * 4 ** (d[_TWSR] & 3)
+        #: Who is asked for a byte, or has just been told one, where the circuit has a say in it.
+        asked = told = None
         came: int | None = None
         if value & 0x10:
             d[_TWSR] = d[_TWSR] & 3 | 0xF8
@@ -1180,19 +1182,30 @@ class ATmega328P:
         elif self._spoken_to is None:
             answer = 0x30
         elif d[_TWSR] & 0xF8 in (0x40, 0x50):
-            came = self._spoken_to.read() & 255
+            if isinstance(self._spoken_to, OnPins):
+                asked = self._spoken_to
+            else:
+                came = self._spoken_to.read() & 255
             answer = 0x50 if value & 0x40 else 0x58
         else:
             self._spoken_to.write(d[_TWDR])
+            if isinstance(self._spoken_to, OnPins):
+                told = self._spoken_to
             answer = 0x28
 
-        def done(_cycle: int) -> None:
+        def done(at: int) -> None:
+            nonlocal came
+            if told is not None and (act := told.act()) is not None:
+                self.moves.append((at, -1, act))
+                self.soon()
             if not d[_TWCR] & 4:
                 return
+            if asked is not None:
+                came = asked.read() & 255
             if came is not None:
                 d[_TWDR] = came
             d[_TWSR] = d[_TWSR] & 3 | answer
             self.raise_flag(_TWCR, 7)
 
-        self.at(cycle + (bit if value & 0x20 else 9 * bit), done)
+        self.at(cycle + (bit if value & 0x20 else 9 * bit), done, present=asked is not None)
         self._weigh()

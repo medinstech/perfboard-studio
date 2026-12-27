@@ -1115,7 +1115,7 @@ def _tl431(part: PartView) -> PartModel | Unmodelled:
 # ---------------------------------------------------------------------------
 
 
-class _Powered(Discrete):
+class Powered(Discrete):
     """A chip between two supply pins: outputs are switches to one rail or the other, inputs
     draw nothing, and below its lowest supply it does nothing at all."""
 
@@ -1511,7 +1511,7 @@ def _digital(part: PartView) -> PartModel | Unmodelled:
     input_nodes = [part.nodes[p] for p in inputs if p is not None]
     output_nodes = [part.nodes[p] for p in outputs if p is not None]
     ttl = re.search(r"74(HCT|ACT)", part.text) is not None
-    element = _Powered(
+    element = Powered(
         vdd, vss, input_nodes, output_nodes,
         logic=chip.logic, drive=chip.drive, memory=chip.memory,
         lowest=3.0 if slow else 2.0,
@@ -1783,10 +1783,28 @@ def _contact(a: int, b: int, *, closed: bool = False) -> Resistor:
     return Resistor(a, b, _CLOSED_OHMS if closed else _OPEN_OHMS)
 
 
+#: The families a trimmer is sold by, which says nothing of its resistance.
+_TRIMMERS = re.compile(r"\b(?:3006|3266|3296|3306|3362|3386|RM0?65)[A-Z]?(?:-1(?=-))?-?", re.IGNORECASE)
+_ASSUMED_POT = 1e4
+
+
+def pot_ohms(value: str) -> float | None:
+    """A potentiometer's resistance, and nought where its value is only the family it is of. The
+    three digits printed on a trimmer are two and how many noughts: 103 is 10k."""
+    text = _TRIMMERS.sub(" ", value).strip()
+    if text != value.strip() and not re.search(r"\d", text):
+        return 0.0
+    if printed := re.fullmatch(r"[ABCW]?([1-9]\d)([1-6])(?:LF)?", text, re.IGNORECASE):
+        return int(printed[1]) * 10.0 ** int(printed[2])
+    return quantity(re.sub(r"^[ABCW](?=\d)", "", text, flags=re.IGNORECASE), "ohms")
+
+
 def _potentiometer(part: PartView) -> PartModel | Unmodelled:
-    ohms = quantity(re.sub(r"^[ABCW](?=\d)", "", part.value.strip(), flags=re.IGNORECASE), "ohms")
-    if ohms is None or ohms <= 0:
+    ohms = pot_ohms(part.value)
+    if ohms is None or ohms < 0:
         return Unmodelled("no-value")
+    notes = [] if ohms else ["trimmer-assumed"]
+    ohms = ohms or _ASSUMED_POT
     if len(part.pins) != 3:
         return Unmodelled("pins-unnamed")
     wiper = pin_of(part, "W", "WIPER") or part.pins[1]
@@ -1805,7 +1823,7 @@ def _potentiometer(part: PartView) -> PartModel | Unmodelled:
     return PartModel(
         "potentiometer", [below, above],
         lambda v: Reading(v[mid], None, ""),
-        [Control(part.ref, "pot", 0.5, turn)], max_watts=0.25,
+        [Control(part.ref, "pot", 0.5, turn)], notes, 0.25,
     )
 
 
@@ -1959,7 +1977,7 @@ def _character_display(part: PartView) -> PartModel | Unmodelled:
     nodes = [part.nodes[pin] for pin in pins]
     size = re.search(r"(16|20|8)X?0?([124])", part.text)
     columns, rows = (int(size[1]), int(size[2])) if size else (16, 2)
-    chip = _Powered(
+    chip = Powered(
         vdd, vss, nodes, nodes[3:], logic=clock, drive=read_out, memory=LcdMemory(),
         lowest=2.7, ohms=lambda _volts: 1000.0, fixed_levels=(0.6, 2.2),
     )
@@ -2001,7 +2019,7 @@ def _character_display(part: PartView) -> PartModel | Unmodelled:
     )
 
 
-class Awake(_Powered):
+class Awake(Powered):
     """The part of a module that knows whether it has power, and forgets when it has not."""
 
     def __init__(self, vdd: int, vss: int, lowest: float, forget: Callable[[], None]) -> None:
@@ -2684,7 +2702,7 @@ def _audio_amplifier(part: PartView) -> PartModel | Unmodelled:
                      power=(supply, gnd))
 
 
-class _SignalSwitches(_Powered):
+class _SignalSwitches(Powered):
     """Switches for signals inside a chip: which pairs of its pins are joined follows from its
     inputs. The pins' order is the supply, ground, the inputs, then each switch's two ends."""
 

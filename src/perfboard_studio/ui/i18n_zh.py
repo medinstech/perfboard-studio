@@ -3733,6 +3733,14 @@ CHINESE: Mapping[str, str] = {
         "倾斜的程度：在中间时水平放置。",
     "{ref} and {pin} both answer at I2C address 0x{address:02X}, so a program hears neither right: change the address of one, or leave one out":
         "{ref} 和 {pin} 的 I2C 地址都是 0x{address:02X}，程序无法正确读取任何一个：请更改其中一个的地址，或去掉一个",
+    "it goes from the first moment, from 1 January 2000, and says that it has lost its power until a program sets it":
+        "它从第一刻起就从 2000 年 1 月 1 日开始走时，并在程序设置之前报告曾经断电",
+    "its interrupt pin does nothing here: a program has to ask it":
+        "它的中断引脚在这里不起作用：程序必须主动去询问它",
+    "the keys are the little 21-key remote of the Arduino kits, which speaks NEC":
+        "这些按键是 Arduino 套件里那个 21 键小遥控器的，它使用 NEC 编码",
+    "its value does not say how many ohms it has: 10 kΩ is assumed":
+        "它的数值没有说明阻值：假定为 10 kΩ",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

@@ -99,6 +99,8 @@ from .simparts import (
     volts_in,
 )
 from .simpixels import pixel_strip
+from .simports import more_pins
+from .simremote import remote_receiver
 from .simsensors import sensor_for
 from .simserial import clocked_display
 from .simsolver import Element, Resistor, Solver, SolverError, Source
@@ -149,6 +151,10 @@ MESSAGES: dict[str, str] = {
     "memory-empty": "it starts empty, every byte 255, and keeps what is written until the run is started anew",
     "wired-for-spi": "it is wired for SPI here, and only its I2C is simulated",
     "i2c-same-address": "{ref} and {pin} both answer at I2C address 0x{address:02X}, so a program hears neither right: change the address of one, or leave one out",
+    "clock-goes": "it goes from the first moment, from 1 January 2000, and says that it has lost its power until a program sets it",
+    "no-interrupt-pin": "its interrupt pin does nothing here: a program has to ask it",
+    "remote": "the keys are the little 21-key remote of the Arduino kits, which speaks NEC",
+    "trimmer-assumed": "its value does not say how many ohms it has: 10 kΩ is assumed",
     "motion-sensor": "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set",
     "touch-sensor": "its output is high while you touch it, as it comes: its solder jumpers can make it stay or turn it round",
     "moisture-sensor": "it gives more the wetter you make it, up to about 0.7 V under its supply in water",
@@ -996,9 +1002,9 @@ class Simulation:
         )
         if part.symbol in ("battery", "jack"):
             return None
-        if (talker := on_two_wires(view) or i2c_part(view)) is not None:
+        if (talker := on_two_wires(view) or i2c_part(view) or more_pins(view)) is not None:
             return talker
-        if (sensor := sensor_for(view) or talks_on_one_wire(view)) is not None:
+        if (sensor := sensor_for(view) or talks_on_one_wire(view) or remote_receiver(view)) is not None:
             return sensor
         if (module := turned_or_lit(view) or clocked_display(view) or pixel_strip(view)) is not None:
             return module

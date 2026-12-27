@@ -8036,6 +8036,14 @@ TURKISH: Mapping[str, str] = {
         "Ne kadar eğildiği: ortada düz durur.",
     "{ref} and {pin} both answer at I2C address 0x{address:02X}, so a program hears neither right: change the address of one, or leave one out":
         "{ref} ve {pin} aynı I2C adresinde, 0x{address:02X}, yanıt veriyor; program ikisini de doğru duyamaz: birinin adresini değiştirin ya da birini çıkarın",
+    "it goes from the first moment, from 1 January 2000, and says that it has lost its power until a program sets it":
+        "ilk andan itibaren, 1 Ocak 2000'den başlayarak işler ve bir program ayarlayana kadar gücünün kesildiğini bildirir",
+    "its interrupt pin does nothing here: a program has to ask it":
+        "kesme ucu burada bir şey yapmaz: programın ona kendisi sorması gerekir",
+    "the keys are the little 21-key remote of the Arduino kits, which speaks NEC":
+        "tuşlar, Arduino setlerindeki 21 tuşlu küçük kumandanındır; NEC kodu gönderir",
+    "its value does not say how many ohms it has: 10 kΩ is assumed":
+        "değeri kaç ohm olduğunu söylemiyor: 10 kΩ varsayıldı",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
