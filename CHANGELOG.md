@@ -261,6 +261,15 @@ closed without a bump.
   base or gate resistor ends in the air is offered a PWM pin.**
 - **The parts search knows "scale", "weight", "clock" and "stepper driver"**, and the Turkish
   words for these, for distance and for a remote control.
+- **A ready circuit put into a design with one controller is wired to it in the same step**, its
+  supply, ground, sensors, displays and switches on free pins, dividers included; one undo takes it
+  all back.
+- **The PCA9685 16-channel servo board is simulated:** the Parts list says how far each output's
+  servo is turned or how long it is on. The servos plug into the board's own headers, so they are not
+  drawn moving and their current is not counted. A starting motor no longer brings an over-current
+  warning from its driver; one held still longer than about 0.3 s does.
+- **The PCA9685's I2C address (0x40) is known**, so the board test asks for it and it is reported
+  against an INA219 at the same address.
 
 ### Changed
 
@@ -421,6 +430,8 @@ closed without a bump.
   board** in the circuit check.
 - **Modules without a model on a cable are listed as not simulated**, such as a micro SD,
   PCA9685, MAX98357 or TMC2209; nine of them were left out of the list.
+- **"Bring the Power In" joins the "-" pin of a servo or a sensor board to ground too**, not only its
+  "+", and the circuit check reports a "-" left open.
 - **A program that reads a logic chip very fast no longer gets each bit one place late.**
 - **A program reads a pin tied to ground as low** in the simulator.
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or
