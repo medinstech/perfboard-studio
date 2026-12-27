@@ -270,6 +270,12 @@ closed without a bump.
   warning from its driver; one held still longer than about 0.3 s does.
 - **The PCA9685's I2C address (0x40) is known**, so the board test asks for it and it is reported
   against an INA219 at the same address.
+- **A micro SD card module is simulated**, with a *Memory Card* tab where you read and save the
+  files a program writes. The card is an empty 4 GB one each time the simulation starts. Tried with
+  Arduino's SD library, not with SdFat or a real card.
+- **"Try Every Part" and the test sketch read a micro SD card's first block**, and never write to it.
+- **The parts search knows "memory card", "card reader", "data logger", "barometer", "pump", "fan",
+  "converter" and "headphone"**, and the Turkish words.
 
 ### Changed
 
@@ -432,6 +438,9 @@ closed without a bump.
   PCA9685, MAX98357 or TMC2209; nine of them were left out of the list.
 - **"Bring the Power In" joins the "-" pin of a servo or a sensor board to ground too**, not only its
   "+", and the circuit check reports a "-" left open.
+- **A sketch that uses a library bundled with the Arduino IDE**, such as Servo, LiquidCrystal, SD or
+  Stepper, **now compiles in the simulation window** instead of stopping with "No such file or
+  directory". Tried on Windows only.
 - **A program that reads a logic chip very fast no longer gets each bit one place late.**
 - **A program reads a pin tied to ground as low** in the simulator.
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or
