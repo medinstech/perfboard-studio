@@ -351,9 +351,16 @@ closed without a bump.
   Arduino core; nothing was tried on a real board, and the ESP32 and Pico sketches were not
   compiled.
 - **A design started from Home's *Ready Circuit…* is named after the circuit.**
+- **Two diode bridges (DB107 and 2W10) are in the parts catalog, with a ready circuit for a 5 V
+  supply from a transformer (low voltage side only).** A ready circuit for a rainbow on a WS2812B
+  strip, with its program on a Nano, is there too.
+- **While the simulation runs, a relay, motor, buzzer or player says on the part itself what it is
+  doing.**
 
 ### Changed
 
+- **Circuit Blocks shows a circuit's parts on a second line under its name**, not in brackets
+  after it.
 - **A search in Circuit Blocks shows a circuit called by the word before one that only has it among
   its parts**, and *Parts* finds a power terminal for "car battery" or "akü".
 - **A search in the ready circuits shows the circuit a word names first**: "park" gives the parking
@@ -529,6 +536,8 @@ closed without a bump.
   Stepper, **now compiles in the simulation window** instead of stopping with "No such file or
   directory". Tried on Windows only.
 - **The board test's OLED picture is the right way up** as most modules stand.
+- **"Nothing brings power onto the board" no longer comes up when power comes in through a diode
+  bridge or diodes.**
 - **A program that reads a logic chip very fast no longer gets each bit one place late.**
 - **A program reads a pin tied to ground as low** in the simulator.
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or
