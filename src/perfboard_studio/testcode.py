@@ -130,13 +130,24 @@ _ADDRESSES: Mapping[str, tuple[tuple[int, int], ...]] = {
     "adafruit-sht31": ((0x44, 0x45),),
     "adafruit-bh1750": ((0x23, 0x23), (0x5C, 0x5C)),
     "adafruit-aht20": ((0x38, 0x38),),
-    "adafruit-ads1115": ((0x48, 0x4B),),
+    **dict.fromkeys(("adafruit-ads1115", "ky-053-ads1115"), ((0x48, 0x4B),)),
+    # Two address jumpers, each to ground or to the supply.
+    **dict.fromkeys(("adafruit-ina219", "adafruit-ina219-stemma-qt"), ((0x40, 0x41), (0x44, 0x45))),
+    "adafruit-mcp4725": ((0x62, 0x63),),
+    "adafruit-vl53l0x": ((0x29, 0x29),),
+    "adafruit-tcs34725": ((0x29, 0x29),),
+    "adafruit-adxl345": ((0x53, 0x53), (0x1D, 0x1D)),
+    "adafruit-hmc5883l": ((0x1E, 0x1E),),
+    "adafruit-qmc5883p": ((0x2C, 0x2C),),
+    "adafruit-as5600": ((0x36, 0x36),),
     "ds1307": ((0x68, 0x68),),
     "ds3231-rtc": ((0x68, 0x68),),
     "ds1307-tiny-rtc": ((0x68, 0x68),),
     "24lc256": ((0x50, 0x57),),
-    "mcp23017": ((0x20, 0x27),),
+    **dict.fromkeys(("mcp23017", "pcf8574", "adafruit-pcf8574-qt"), ((0x20, 0x27),)),
 }
+#: A PCF8574A is the same chip somewhere else.
+_PCF8574A = ((0x38, 0x3F),)
 
 
 def pin_label(
@@ -180,7 +191,8 @@ def devices(
         active_low = kind in ("buzzer", "motor") and (
             first.driver_inverts if first.driver_inverts is not None else own[0][0] in ("-", "Black"))
         if len(own) == len(wanted) or kind in _ANY_PIN:
-            found.append(Device(kind, ref, name, own, _ADDRESSES.get(id_, ()), active_low))
+            at = _PCF8574A if id_ == "pcf8574" and "8574A" in part.value.upper() else _ADDRESSES.get(id_, ())
+            found.append(Device(kind, ref, name, own, at, active_low))
     return tuple(found)
 
 

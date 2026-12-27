@@ -6,11 +6,17 @@ import re
 import time
 from pathlib import Path
 
+import pytest
+
 from perfboard_studio import boardtester, data_board_tester, testcode
 from perfboard_studio.boardtester import board_test
 from perfboard_studio.command import CommandBus
+from perfboard_studio.commands import ConnectPinsPayload
+from perfboard_studio.model import NetNode
+from perfboard_studio.powerup import bus_choices
 from perfboard_studio.simulation import Simulation
 
+from .test_powerup import bench, power
 from .test_testcode import LOOKUP, report, wired
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,6 +64,21 @@ def test_sensors_and_displays_answer() -> None:
     assert "U3 SHT31: answers at 0x44" in lines and "J1 LCD1602 I2C: answers at 0x27" in lines
     assert "BZ1 Buzzer: beeps" in lines and "DS1 TM1637: counts" in lines
     assert "SW1: HIGH" in lines
+
+
+@pytest.mark.parametrize("id_", sorted(testcode._ADDRESSES))
+def test_every_part_with_an_address_answers_once_the_menu_has_wired_it(id_: str) -> None:
+    """The supply, the two data wires, the address asked and the simulator's own model of the
+    part, all from one place each: what a newcomer gets from three clicks."""
+    bus = bench(("A1", "arduino-nano"), ("U2", id_))
+    power(bus, "U2", "3V3" if id_.endswith("3v3") or id_ == "gy-bmp280" else "+5V")
+    if id_ == "mcp23017":  # a bare chip, held in reset until that pin is up as well
+        five = next(net for net in bus.document.nets if net.name == "+5V")
+        assert bus.dispatch("net.connect", ConnectPinsPayload(id=five.id, nodes=(NetNode("U2", "18"),))).ok
+    (joined,) = bus_choices(bus.document, LOOKUP, "U2")
+    assert bus.dispatch("part.power", joined.payload).ok
+    answers = [line for line in said(bus, 1.2) if line.startswith("U2 ")]
+    assert answers and "answers at 0x" in answers[0], answers
 
 
 def test_a_part_that_is_not_there_is_said_to_give_no_answer() -> None:

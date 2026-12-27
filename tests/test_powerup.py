@@ -109,6 +109,19 @@ def test_a_part_with_two_different_supplies_is_left_to_whoever_knows_it(id_: str
     assert choices(bench(("U1", "arduino-nano"), ("BT1", "battery-9v-clip"), ("U2", id_)), "U2") == ()
 
 
+@pytest.mark.parametrize(("id_", "wired"), [
+    ("adafruit-bh1750", "VIN"), ("adafruit-vl53l0x", "VIN"), ("adafruit-ads1115", "VIN"),
+    ("adafruit-bno055", "Vin"), ("ds1307", "VCC"),
+])
+def test_what_a_board_makes_and_a_coin_cell_s_pin_are_not_supplies_to_choose_between(id_: str, wired: str) -> None:
+    bus = bench(("U1", "arduino-nano"), ("U2", id_))
+    power(bus, "U2", "+5V")
+    part = catalog_part(id_)
+    assert part is not None
+    number = {name: number for number, name in part.pin_names}
+    assert [node for node in nets(bus)["+5V"] if node.startswith("U2.")] == [f"U2.{number[wired]}"]
+
+
 def test_a_negative_rail_and_a_resistor_offer_nothing() -> None:
     bus = bench(("U1", "dht22"))
     bus.dispatch("part.add", AddPartPayload(ref="J1", footprint_id="hdr-1x2"))
@@ -151,9 +164,10 @@ def test_the_table_names_parts_there_are_and_the_simulator_agrees() -> None:
         if not offered:
             continue
         bus.dispatch("part.power", offered[0].payload)
-        simulation = Simulation(bus.document, LOOKUP)
+        # A window long enough to call it: an alarm wants the level held for a part of it.
+        simulation = Simulation(bus.document, LOOKUP, window=1.0)
         assert simulation.advance(0.05), part.id
-        too_much = [f for f in simulation.findings if f.code == "over-voltage" and "X1" in f.refs]
+        too_much = [f for f in simulation.findings if f.code == "over-voltage" and f.ref == "X1"]
         assert not too_much, (part.id, most, too_much[0])
         judged += 1
     assert judged > 60

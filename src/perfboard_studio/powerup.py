@@ -39,6 +39,7 @@ type _Part = ComponentInstance | SchematicPart
 
 #: Supply pins of one chip that are one supply, whatever each is called: a core and its
 #: analogue half. Any other two names are two voltages (a stepper driver's VDD and VMOT).
+_CELL_PINS = frozenset({"VBAT", "BAT"})
 _ONE_SUPPLY = frozenset({"VCC", "AVCC", "DVCC", "VDD", "AVDD", "DVDD", "VDDA", "VCCA"})
 #: The most two voltages may differ by and still be called the same: 3 V for 3.3 V.
 _SAME_V = 0.4
@@ -53,9 +54,10 @@ USUAL_V = (2.7, 5.5)
 SUPPLY_V: Mapping[str, tuple[float, float]] = {
     # 3.3 V parts. 5 V is the end of them.
     **dict.fromkeys(("nrf24l01", "esp-01", "gy-bmp280", "gy-bme280-3v3", "nokia-5110",
-                     "rc522-module", "sparkfun-ad8232"), (2.7, 3.6)),
+                     "rc522-module"), (2.7, 3.6)),
+    "sparkfun-ad8232": (2.7, 3.5),
     # 5 V parts, which 3.3 V does not start.
-    **dict.fromkeys(("hc-sr04", "lcd-1602-i2c", "6n137", "mcp2551", "max485", "max485-module",
+    **dict.fromkeys(("hc-sr04", "lcd-1602-i2c", "6n137", "mcp2551", "max485", "max485-module", "ds1307",
                      "relay-module-1ch", "ds1307-tiny-rtc", "micro-sd-module", "sparkfun-acs712",
                      "sparkfun-max30105", "ky-023-joystick", "ws2812b-strip"), (4.5, 5.5)),
     "servo-header": (4.5, 6.0),
@@ -85,6 +87,7 @@ SUPPLY_V: Mapping[str, tuple[float, float]] = {
     "sparkfun-pro-mini": (6.0, 12.0),
     "sparkfun-pro-micro": (6.0, 12.0),
     "nodemcu-devkit-1.0": (4.5, 10.0),
+    "esp32-devkit-v1": (4.5, 10.0),
     # A motor driver's one supply is the motor's.
     "pololu-drv8825": (8.2, 45.0),
     "pololu-drv8833": (2.7, 10.8),
@@ -302,6 +305,10 @@ def _supply_pins(part: _Part, lookup: FootprintLookup, leads: list[_Lead]) -> li
         pins = [lead for lead in leads if lead.role == "power"]
     else:
         pins = [lead for lead in leads if _gives(lead)]
+        # What a board makes for itself is on the pins beside its VIN: 3Vo, 2v8, AVDD.
+        pins = [lead for lead in pins if lead.name.upper() == "VIN"] or pins
+    # A clock's second supply is its coin cell's.
+    pins = [lead for lead in pins if lead.name.upper() not in _CELL_PINS] or pins
     names = {lead.name.upper() for lead in pins}
     if not pins or (len(names) > 1 and not names <= _ONE_SUPPLY):
         return None
