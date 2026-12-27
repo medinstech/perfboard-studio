@@ -370,6 +370,8 @@ def test_a_cell_goes_to_its_charger_and_the_circuit_behind_it() -> None:
     assert {one.source for ref in ("U2", "U4") for one in choices(bus, ref)} <= {"U1", "U2"}
     _first(bus, "U1")
     assert nets(bus) == {"CELL+": {"BT1.1", "U1.5"}, "CELL-": {"BT1.2", "U1.6"}}
+    # Red and black, as a cell's two wires are, and no other part's supply or ground.
+    assert [net.net_class for net in bus.document.nets] == ["power", "ground"]
     assert [(one.name, one.volts) for one in choices(bus, "U2")] == [("OUT+", 3.7)]
     _first(bus, "U2")
     note = _first(bus, "U3").note

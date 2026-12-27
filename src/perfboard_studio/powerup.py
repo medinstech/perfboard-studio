@@ -24,6 +24,7 @@ from .leadwiring import GIVERS, USB_5V
 from .model import (
     ComponentInstance,
     Net,
+    NetId,
     NetNode,
     PerfDocument,
     SchematicPart,
@@ -367,9 +368,9 @@ def _charger_choices(
         poles = _pair(theirs, ("+", "-"))
         if poles is None or any(lead.net for lead in poles) or not _is_cell(cell):
             continue
-        choices.append(PowerChoice(ref, _CELL, ref, PowerPartPayload(ref=part.ref, wirings=tuple(
-            SupplyWiring(name=name, net_class="signal", nodes=(pole.node, end.node))
-            for name, pole, end in zip(names, poles, ends, strict=True)))))
+        choices.append(PowerChoice(names[0], _CELL, ref, PowerPartPayload(ref=part.ref, wirings=(
+            SupplyWiring(name=names[0], net_class="power", nodes=(poles[0].node, ends[0].node)),
+            SupplyWiring(name=names[1], net_class="ground", nodes=(poles[1].node, ends[1].node))))))
     return tuple(choices)
 
 
@@ -377,6 +378,12 @@ def _makes(part: _Part) -> float | None:
     """What a part's output is, where its pin's name does not say and the part does."""
     id_ = _catalog_id(part)
     return _REGULATORS[id_][0] if id_ in _REGULATORS else _CELL if id_ == _CHARGER else None
+
+
+def _behind_a_charger(doc: PerfDocument, lookup: FootprintLookup) -> set[NetId]:
+    """The two nets between a cell and its charger, which are nothing else's supply or ground."""
+    return {lead.net.id for part in circuit_parts(doc) if _catalog_id(part) == _CHARGER
+            for lead in _leads(doc, lookup, part) if lead.name in ("B+", "B-") and lead.net is not None}
 
 
 def _is_cell(part: _Part) -> bool:
@@ -603,7 +610,7 @@ def _supply_pins(part: _Part, lookup: FootprintLookup, leads: list[_Lead]) -> li
 def _sources(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> Iterator[_Source]:
     parts = {part.ref: part for part in circuit_parts(doc)}
     leads = {other: _leads(doc, lookup, part) for other, part in parts.items()}
-    own = {lead.net.id for lead in leads[ref] if lead.net is not None}
+    own = {lead.net.id for lead in leads[ref] if lead.net is not None} | _behind_a_charger(doc, lookup)
     given = {lead.net.id: (other, lead) for other in parts for lead in leads[other]
              if lead.net is not None and lead.name == "+" and _brings_power(parts[other], lookup, leads[other])}
     for net in doc.nets:
@@ -664,7 +671,8 @@ def _ground(
         net = next((lead.net for lead in theirs if lead.net is not None), None)
         if net is None:
             open_ = [lead.node for lead in theirs[:1]] + open_
-    net = net or next((n for n in doc.nets if n.net_class == "ground" and n.nodes), None)
+    shut = _behind_a_charger(doc, lookup)
+    net = net or next((n for n in doc.nets if n.net_class == "ground" and n.nodes and n.id not in shut), None)
     if not open_ or (net is None and len(open_) < 2):
         return None
     if net is None:
