@@ -1547,6 +1547,9 @@ drives its wire up is told; a line pulled up to 5 V through a few kilohms lets t
 half a milliamp and is left alone. The fix is 3.3 V power where the part runs on it, else a
 1k / 2k divider, and `signalpin` asks `fits` before it offers a pin.
 
+`part-not-joined` is a warning on a part a controller reads or drives that has its supply and no
+other wire (`signalpin.unjoined`): the board is right, and shows nothing.
+
 `value-missing` is a warning on a resistor, a capacitor, an inductor, a diode, a crystal or a
 pot with no value (`erc.VALUE_ARCHETYPES`), because for those the value is what the builder
 fits, and a guide step reading "R1 -- I6 -> L6" says nothing. A chip, a module, a connector,
@@ -4923,6 +4926,11 @@ wire runs in the circuit itself: without the resistor holding it up nothing is h
 program's own timing decides whether a bit is read right. A protocol there is a function of what
 it remembers, what happened and when, and it changes nothing, because the solver asks about
 steps it may take back.
+
+**The ATtiny85 is the ATmega328P at other addresses** (`attiny.py`): the same port, first timer,
+ADC, EEPROM and interrupts with its registers renumbered, plus a second timer and the USI of its
+own, which is what its I2C and SPI are made of. `simline.py` decodes SDA and SCL from the chip's
+own pins and holds SDA down for the other end; those edges are not sent into the circuit.
 
 **Serial on the wire is read off its edges.** What the window types and what another chip sends
 arrive by one road (`receive`), a frame's time to each byte. `_line_moved` keeps the edges the

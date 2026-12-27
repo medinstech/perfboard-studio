@@ -278,7 +278,8 @@ way the current does, and pointing at a part reads its voltage, current and powe
 
 **It runs your program.** An ATmega328P — a Nano, a Pro Mini, a bare DIP-28 or an Uno under
 its shield — takes a `.hex` directly, or an `.ino` if the Arduino IDE is installed to compile
-it, and has a serial monitor; two boards wired serial to serial talk to each other. Before there
+it, and has a serial monitor; two boards wired serial to serial talk to each other. An ATtiny85
+runs programs too (it has no serial port). Before there
 is a program, *Try Every Part* runs a ready one on an ATmega328P at 16 MHz, which tries the parts
 and says on the serial monitor what each answers; where it does not fit, *Blink Test* switches
 the pins that turn something on. Your program

@@ -167,6 +167,27 @@ closed without a bump.
   adds a 1k / 2k divider. It covers outputs that drive their wire up, not a line that is only
   pulled up to 5 V. The limits come from the makers' datasheets; nothing was tried on hardware.
 - **The MPR121 touch sensor and the TB6612FNG motor driver are simulated.**
+- **ATtiny85 programs run in the simulator**, a `.hex` or the ready blink: pins, both timers with
+  PWM, the ADC, the EEPROM, sleep, pin-change interrupts and I2C through its USI. With no crystal
+  it runs at 8 MHz. An `.ino` needs ATTinyCore in the Arduino IDE (the panel says how); no Arduino
+  library was tried on it. The 64 MHz timer clock and a timer-clocked USI are not simulated. I2C a
+  program does by itself on two ordinary pins is followed too.
+- **The TP4056 charger module is simulated:** a lithium cell feeds the circuit through it, it cuts
+  the cell off below 2.4 V or above 3 A, and 5 V on its input charges it. The simulated cell keeps
+  its voltage, so battery life cannot be read from it.
+- **More ways to power a circuit in one step:** a Pico (VSYS), ESP32 DevKitC, S3 and C3, a D1 mini
+  or a Nano can be fed, with a warning, repeated in the build guide, where the supply would share a
+  wire with the board's own USB. A 7805, 7809, 7812, 78L05, MCP1700 or LD1117V33 comes with its two
+  capacitors, an 18650 or LiPo cell goes to a TP4056, and an LED with no controller is lit through
+  its own resistor. A circuit with nothing to feed it is offered *Bring the Power In*: a USB-C
+  socket, a 9 V clip, a LiPo cell or a barrel jack. The ranges come from makers' pages and
+  datasheets where one could be found; none of it has been tried on hardware.
+- **The circuit check says when a part has its supply but the controller cannot use it yet.**
+  *Connect Its Signal Pins* now adds the 4.7k pull-up a DHT11, DHT22 or DS18B20 needs, and joins an
+  ATtiny85's I2C.
+- **New parts and ready circuits:** a USB-C power socket, an 18650 holder, a LiPo cell and a
+  NEO-6M GPS module; and circuit blocks for a rechargeable 5 V supply (18650, TP4056, MT3608), an
+  MCP1700 3.3 V regulator, a night light and a light sensor divider.
 
 ### Changed
 
