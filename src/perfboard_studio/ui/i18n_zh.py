@@ -3801,6 +3801,12 @@ CHINESE: Mapping[str, str] = {
         "导线末端有多热。",
     "Cyan":
         "青色",
+    "Try Every Part":
+        "测试所有零件",
+    "Trying every part":
+        "正在测试所有零件",
+    "See the board work before it has a program: a ready one lights each LED, clicks each relay, reads each sensor and writes on each display, and says on the Serial tab what each part answers.":
+        "在没有程序时先看电路板工作：现成的程序会点亮每个 LED、吸合每个继电器、读取每个传感器、在每个显示屏上写字，并在串口标签页中说明每个零件的回应。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

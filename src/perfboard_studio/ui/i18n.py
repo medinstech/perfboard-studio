@@ -8104,6 +8104,12 @@ TURKISH: Mapping[str, str] = {
         "Tellerinin ucunun ne kadar sıcak olduğu.",
     "Cyan":
         "Camgöbeği",
+    "Try Every Part":
+        "Tüm Parçaları Dene",
+    "Trying every part":
+        "Tüm parçalar deneniyor",
+    "See the board work before it has a program: a ready one lights each LED, clicks each relay, reads each sensor and writes on each display, and says on the Serial tab what each part answers.":
+        "Programı olmadan kartın çalıştığını görün: hazır bir program her LED'i yakar, her röleyi çektirir, her sensörü okur, her ekrana yazar ve her parçanın ne yanıt verdiğini Seri Port sekmesinde söyler.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
