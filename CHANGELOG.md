@@ -123,9 +123,23 @@ closed without a bump.
 - **The circuit check warns of a DS18B20 with no pull-up resistor** on its data wire, and *Add a
   Pull-up Resistor* adds a 4.7k in one step. It says nothing about a wire that leaves through a
   connector, or about a DHT11 or DHT22.
+- **"Try Every Part" in the simulator** runs a ready program, with no compiler needed, on a board
+  with an ATmega328P at 16 MHz: it lights LEDs, clicks relays, runs motors and servos, beeps,
+  reads sensors and analogue parts, looks for parts on I2C, writes on displays, and says on the
+  *Serial* tab what each part answered. Other chips the simulator runs still get *Blink Test*.
+- **Level shifters, boost and buck modules, motor drivers and more sensors are simulated:** MT3608,
+  XL6009 and LM2596 with a slider as the trimmer; A4988 and DRV8825, which count steps and show
+  the shaft's angle but do not simulate the motor; DRV8833 and DRV8871; HX711 (a 5 kg cell is
+  assumed), MAX4466 and MAX9814; a MAX485 pair, 6N137 and CD4060; and ADXL345, TCS34725, AS5600,
+  HMC5883L and QMC5883P compasses, VL53L0X and MAX31855. The accelerometer and compasses stand
+  still, with no noise.
+- **A part's right-click menu connects its I2C** to the controller in one step, such as *Connect
+  Its I2C to U1 (SDA A4, SCL A5)*. Boost and buck modules can be powered the same way.
 
 ### Changed
 
+- **The smoke-test sketch in *Firmware and Pin Map* asks the same parts in the same way**, needs no
+  library but `Wire`, and lists in a comment what it does not try.
 - **The simulation window fits the screen**, each slider carries its part's name, and a hint says
   what to touch first.
 - **The build guide names a part that is off the board by what it is**, such as "Battery off the
@@ -267,6 +281,7 @@ closed without a bump.
 - **On the sheet drawn for you, a wire no longer runs through a supply's name** on a connector
   with a supply right under a ground (GND, VCC, SDA, SCL), and *Arrange* no longer draws that
   ground and supply on top of each other.
+- **A program that reads a logic chip very fast no longer gets each bit one place late.**
 - **A program reads a pin tied to ground as low** in the simulator.
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or
   display by what it is.** Nineteen of these bodies all read "Custom part, 2x1 pins,

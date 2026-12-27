@@ -4931,6 +4931,13 @@ the elements themselves into SPICE cards; `tools/compare_ngspice.py --bless` fre
 ngspice's version. That proves the arithmetic. Whether a model is the part in your hand is the
 datasheet's business, and no board has been measured against it.
 
+**Try Every Part is built once, not compiled per board** (`boardtester.py`). The smoke test is a
+sketch and wants a compiler, so the same test is built ahead (`tools/build_board_tester.py`,
+`tools/board_tester/`) from the same functions (`testcode.py`), and `board_test` writes a table of
+the board's parts into the empty one at its start. It is for an ATmega328P at 16 MHz; another
+clock would time everything wrong. `tests/test_boardtester.py` fails when the built program and
+its source differ.
+
 **Blink Test is a program like any other.** `Program.blink` is made of instructions written
 here (Timer 1 and sleep), `Simulation.pins_that_drive` reads off the circuit which pins to
 drive, and `_blink_again` in `ui/simpanel.py` refreshes that list at every rebuild.

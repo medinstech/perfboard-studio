@@ -278,8 +278,9 @@ bir parçanın üstüne gelince gerilimi, akımı ve gücü okunur.
 **Programınızı çalıştırır.** ATmega328P — Nano, Pro Mini, çıplak DIP-28 ya da shield'in altındaki
 Uno — `.hex` dosyasını doğrudan, `.ino` dosyasını ise derlemek için Arduino IDE kuruluysa alır;
 seri port penceresi vardır ve seri hatları bağlı iki kart birbiriyle haberleşir. Henüz
-programınız yoksa *Yakıp Söndür*, bir şey açan pinleri yakıp söndürür; kablolamanın çalıştığını
-görürsünüz. Program dosyaya
+programınız yoksa *Tüm Parçaları Dene*, 16 MHz'lik bir ATmega328P'de hazır bir program çalıştırır:
+parçaları dener ve her birinin ne yanıt verdiğini seri port penceresine yazar. Bunun uymadığı
+yerde *Yakıp Söndür*, bir şey açan pinleri yakıp söndürür. Programınız dosyaya
 kaydedilmez: `.perf` yanındaki kartla aynı adlı `.hex` kendiliğinden yüklenir, başkasını her
 seferinde yeniden yüklersiniz.
 
