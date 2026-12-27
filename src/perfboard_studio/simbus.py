@@ -1,0 +1,211 @@
+"""What answers a program on its I2C wires: the expander on the back of a character display,
+and an SSD1306 graphic display.
+
+A program's bytes come here whole, as the chip's own I2C hardware hands them over, and not as
+edges on the wires: nothing on this bus is a level anybody could see on the scope. What stays
+true is who is on which wires, whether it has power, and what address it answers at.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Protocol
+
+from .simlcd import LcdMemory, clock
+
+
+class TwoWire(Protocol):
+    """Something that answers at an I2C address."""
+
+    address: int
+
+    def begin(self) -> None:
+        """It has been called, and what follows is a new message."""
+
+    def write(self, value: int) -> None:
+        """A byte of the message."""
+
+    def read(self) -> int:
+        """A byte it was asked for."""
+
+    def forget(self) -> None:
+        """Its power went."""
+
+
+class Backpack:
+    """A PCF8574 with a character display on its eight pins: RS, RW, E and the light, and the
+    upper four of the display's data."""
+
+    def __init__(self, address: int, light: Callable[[bool], None]) -> None:
+        self.address = address
+        self._light = light
+        self.port = 0xFF
+        self.memory = LcdMemory()
+
+    def begin(self) -> None:
+        """Every byte stands by itself."""
+
+    def write(self, value: int) -> None:
+        self.port = value
+        bits = [bool(value >> k & 1) for k in range(8)]
+        self.memory = clock(self.memory, (*bits[:3], *[False] * 4, *bits[4:]))
+        self._light(bits[3])
+
+    def read(self) -> int:
+        return self.port
+
+    def forget(self) -> None:
+        # Its pins come up high, and the light with them.
+        self.port, self.memory = 0xFF, LcdMemory()
+        self._light(True)
+
+
+@dataclass(frozen=True, slots=True)
+class DotScreen:
+    """A graphic display's dots as they are seen: ``pages`` is a byte to eight of them one under
+    the other, its lowest bit on top, from the left and then from the top."""
+
+    width: int
+    height: int
+    pages: bytes
+    #: 0 is dark and 1 as bright as it gets.
+    level: float
+
+    @property
+    def text(self) -> tuple[str, ...]:
+        """No letters: what it shows is a picture."""
+        return ()
+
+
+#: How many bytes follow each SSD1306 command that has any.
+_FOLLOW = {0x20: 1, 0x21: 2, 0x22: 2, 0x26: 6, 0x27: 6, 0x29: 5, 0x2A: 5, 0x81: 1, 0x8D: 1,
+           0xA3: 2, 0xA8: 1, 0xD3: 1, 0xD5: 1, 0xD9: 1, 0xDA: 1, 0xDB: 1}
+
+_TURNED = bytes(int(f"{k:08b}"[::-1], 2) for k in range(256))
+_OPPOSITE = bytes(255 - k for k in range(256))
+
+
+class Oled:
+    """An SSD1306 with 128 by 64 dots. Scrolling by itself is taken and not done."""
+
+    def __init__(self, address: int) -> None:
+        self.address = address
+        self.forget()
+
+    def forget(self) -> None:
+        self._ram = bytearray(1024)
+        self._on = self._charged = self._all = self._inverted = False
+        self._across = self._upwards = False
+        self._contrast = 0x7F
+        #: How it moves on: 0 along the row and then down, 1 down and then along, 2 along only.
+        self._mode = 2
+        self._columns, self._pages = (0, 127), (0, 7)
+        self._column = self._page = 0
+        self._start = self._offset = 0
+        self._waiting: list[int] = []
+        self._control: int | None = None
+
+    def begin(self) -> None:
+        self._control = None
+
+    def read(self) -> int:
+        return 0x00 if self._on else 0x40
+
+    def write(self, value: int) -> None:
+        if self._control is None:
+            self._control = value
+            return
+        if self._control & 0x40:
+            self._draw(value)
+        else:
+            self._command(value)
+        if self._control & 0x80:
+            # That was for one byte only, and another of these comes.
+            self._control = None
+
+    def _draw(self, value: int) -> None:
+        self._ram[self._page * 128 + self._column] = value
+        first, last = self._columns if self._mode != 2 else (0, 127)
+        top, bottom = self._pages
+        if self._mode == 1:
+            self._page = top if self._page == bottom else self._page + 1 & 7
+            if self._page != top:
+                return
+        if self._column != last:
+            self._column = self._column + 1 & 127
+            return
+        self._column = first
+        if self._mode == 0:
+            self._page = top if self._page == bottom else self._page + 1 & 7
+
+    def _command(self, value: int) -> None:
+        if not self._waiting and value not in _FOLLOW:
+            self._told(value)
+            return
+        self._waiting.append(value)
+        command, *after = self._waiting
+        if len(after) < _FOLLOW[command]:
+            return
+        self._waiting = []
+        if command == 0x20:
+            self._mode = min(after[0] & 3, 2)
+        elif command == 0x21:
+            self._columns = (after[0] & 127, after[1] & 127)
+            self._column = self._columns[0]
+        elif command == 0x22:
+            self._pages = (after[0] & 7, after[1] & 7)
+            self._page = self._pages[0]
+        elif command == 0x81:
+            self._contrast = after[0]
+        elif command == 0x8D:
+            self._charged = bool(after[0] & 4)
+        elif command == 0xD3:
+            self._offset = after[0] & 63
+
+    def _told(self, value: int) -> None:
+        if value < 0x10:
+            self._column = self._column & 0x70 | value
+        elif value < 0x20:
+            self._column = self._column & 0x0F | (value & 7) << 4
+        elif 0x40 <= value < 0x80:
+            self._start = value & 63
+        elif value in (0xA0, 0xA1):
+            self._across = value == 0xA1
+        elif value in (0xA4, 0xA5):
+            self._all = value == 0xA5
+        elif value in (0xA6, 0xA7):
+            self._inverted = value == 0xA7
+        elif value in (0xAE, 0xAF):
+            self._on = value == 0xAF
+        elif 0xB0 <= value < 0xB8:
+            self._page = value & 7
+        elif value in (0xC0, 0xC8):
+            self._upwards = value == 0xC8
+
+    def screen(self, powered: bool) -> DotScreen:
+        """What it shows. Its panel is mounted head down, so upright is both ways turned."""
+        if not (powered and self._on and self._charged):
+            return DotScreen(128, 64, bytes(1024), 0.0)
+        pages = b"\xff" * 1024 if self._all else bytes(self._ram)
+        if self._inverted and not self._all:
+            pages = pages.translate(_OPPOSITE)
+        by = (self._start + self._offset) & 63
+        rows = [pages[k * 128 : k * 128 + 128] for k in range(8)]
+        if by:
+            whole = by // 8
+            rows = rows[whole:] + rows[:whole]
+            if bits := by % 8:
+                rows = [
+                    bytes((one >> bits | two << 8 - bits) & 255
+                          for one, two in zip(rows[k], rows[(k + 1) % 8], strict=True))
+                    for k in range(8)
+                ]
+        if not self._across:
+            rows = [row[::-1] for row in rows]
+        if not self._upwards:
+            rows = [row.translate(_TURNED) for row in reversed(rows)]
+        return DotScreen(128, 64, b"".join(rows), 0.45 + 0.55 * self._contrast / 255)
+
+
+__all__ = ["Backpack", "DotScreen", "Oled", "TwoWire"]

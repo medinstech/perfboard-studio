@@ -1,22 +1,34 @@
 """What a display shows while the circuit runs, over the display on the sheet and on the board:
-a seven-segment one's lit digits, and a character one's letters, dot by dot. What it says is
-the point of it, and one glow over all of it says nothing.
+a seven-segment one's lit digits, a character one's letters, dot by dot, and a graphic one's
+dots. What it says is the point of it, and one glow over all of it says nothing.
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
-from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QTransform
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QImage,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QPen,
+    QTransform,
+)
 from PySide6.QtWidgets import QGraphicsItem, QStyleOptionGraphicsItem, QWidget
 
+from perfboard_studio.catalog import stands_off_board
 from perfboard_studio.geometry import all_pin_holes
+from perfboard_studio.simbus import DotScreen
 from perfboard_studio.simlcd import LcdScreen, character
 from perfboard_studio.simparts import SEGMENTS, digits_shown
 
+from . import theme
 from .dotfont import dots
 from .view2d import ComponentItem, hole_to_screen
 
@@ -46,8 +58,10 @@ class Digits:
     """How brightly each segment of a display is seen to glow. The eye holds on to a light for
     a moment, which is what makes digits lit in turn stand still; so does this."""
 
-    #: How much of the part it covers, across and down.
+    #: How much of the part it covers, across and down, and how far above its middle it sits,
+    #: as a share of how tall the part is.
     SHARE = (0.98, 0.98)
+    RISE = 0.0
 
     count: int
     levels: dict[str, float] = field(default_factory=dict)
@@ -115,6 +129,9 @@ def _stroke(painter: QPainter, segment: str, ink: QColor) -> None:
 #: The glass of a character display and its ink: with its light behind it, and without.
 _GLASS = (QColor(181, 197, 52), QColor(98, 108, 56))
 _INK = QColor(24, 30, 14)
+#: The same of one with white letters, which has none to show without its light.
+_BLUE_GLASS = (QColor(40, 88, 214), QColor(22, 40, 92))
+_BLUE_INK = QColor(240, 246, 255)
 #: A dot is drawn this many pixels wide, one of them the gap to the next.
 _DOT = 5
 #: Dots left free around the letters.
@@ -125,6 +142,7 @@ class Glass:
     """A character display's glass, drawn again only when something on it changes."""
 
     SHARE = (0.83, 0.435)
+    RISE = 0.0
 
     def __init__(self) -> None:
         self.screen: LcdScreen | None = None
@@ -134,8 +152,7 @@ class Glass:
     def take(self, screen: LcdScreen, light: float) -> None:
         lit = light > 0.05
         # In steps, or a contrast that ripples would have it drawn again every frame.
-        shown = LcdScreen(screen.rows, screen.drawn, round(screen.contrast * 20) / 20,
-                          screen.blocks, screen.cursor)
+        shown = replace(screen, contrast=round(screen.contrast * 20) / 20)
         if shown != self.screen or lit != self.lit:
             self.screen, self.lit = shown, lit
             self._image = _glass(shown, lit)
@@ -145,17 +162,14 @@ class Glass:
         """Its rows, one after the other."""
         return "" if self.screen is None else " / ".join(row for row in self.screen.text if row)
 
+    @property
+    def ground(self) -> QColor:
+        blue = self.screen is not None and self.screen.blue
+        return (_BLUE_GLASS if blue else _GLASS)[0 if self.lit else 1]
+
     def paint(self, painter: QPainter, box: QRectF) -> None:
-        if self._image.isNull():
-            return
-        scale = min(box.width() / self._image.width(), box.height() / self._image.height())
-        wide, tall = self._image.width() * scale, self._image.height() * scale
-        painter.save()
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        painter.drawImage(
-            QRectF(box.center().x() - wide / 2, box.center().y() - tall / 2, wide, tall), self._image
-        )
-        painter.restore()
+        if not self._image.isNull():
+            _lay(painter, self._image, box)
 
 
 def _glass(screen: LcdScreen, lit: bool) -> QImage:
@@ -164,7 +178,10 @@ def _glass(screen: LcdScreen, lit: bool) -> QImage:
         (columns * 6 - 1 + 2 * _RIM) * _DOT, (rows * 9 - 1 + 2 * _RIM) * _DOT,
         QImage.Format.Format_ARGB32_Premultiplied,
     )
-    image.fill(_GLASS[0 if lit else 1])
+    image.fill((_BLUE_GLASS if screen.blue else _GLASS)[0 if lit else 1])
+    ink = QColor(_BLUE_INK if screen.blue else _INK)
+    if screen.blue and not lit:
+        ink = QColor(70, 92, 150)
     painter = QPainter(image)
     font = QFont()
     font.setPixelSize(7 * _DOT)
@@ -172,9 +189,9 @@ def _glass(screen: LcdScreen, lit: bool) -> QImage:
     for row, letters in enumerate(screen.rows):
         for column, code in enumerate(letters):
             x, y = (_RIM + column * 6) * _DOT, (_RIM + row * 9) * _DOT
-            painter.setPen(_INK)
+            painter.setPen(ink)
             painter.setOpacity(0.05 + 0.05 * screen.contrast)
-            painter.fillRect(x, y, 5 * _DOT, 8 * _DOT, _INK)
+            painter.fillRect(x, y, 5 * _DOT, 8 * _DOT, ink)
             painter.setOpacity(screen.contrast)
             shape = dots(0xFF if screen.blocks and row % 2 == 0 else code, screen.drawn)
             if shape is None:
@@ -184,12 +201,71 @@ def _glass(screen: LcdScreen, lit: bool) -> QImage:
             if screen.cursor == (column, row):
                 shape |= {(k, 7) for k in range(5)}
             for dot_x, dot_y in shape:
-                painter.fillRect(x + dot_x * _DOT, y + dot_y * _DOT, _DOT - 1, _DOT - 1, _INK)
+                painter.fillRect(x + dot_x * _DOT, y + dot_y * _DOT, _DOT - 1, _DOT - 1, ink)
     painter.end()
     return image
 
 
-type Display = Digits | Glass
+_PANEL = QColor(6, 8, 12)
+_DOT_LIT = QColor(190, 232, 255)
+
+
+class Dots:
+    """A graphic display, dot for dot."""
+
+    #: Where the panel of a 0.96 inch module is, by its maker's drawing (``ui/moduleart``).
+    SHARE = (23.74 / 27.15, 12.86 / 27.15)
+    RISE = 2.1 / 27.15
+    ground = _PANEL
+    #: A picture, and nothing to read out in a list.
+    text = ""
+
+    def __init__(self) -> None:
+        self.screen: DotScreen | None = None
+        self._image = QImage()
+
+    def take(self, screen: DotScreen) -> None:
+        if screen != self.screen:
+            self.screen = screen
+            self._image = _dots(screen)
+
+    def paint(self, painter: QPainter, box: QRectF) -> None:
+        if not self._image.isNull():
+            _lay(painter, self._image, box)
+
+
+def _dots(screen: DotScreen) -> QImage:
+    image = QImage(screen.width, screen.height, QImage.Format.Format_RGB32)
+    image.fill(_PANEL)
+    if screen.level <= 0:
+        return image
+    red, green, blue = (
+        round(channel(_PANEL) + (channel(_DOT_LIT) - channel(_PANEL)) * screen.level)
+        for channel in (QColor.red, QColor.green, QColor.blue)
+    )
+    lit = QColor(red, green, blue).rgb()
+    for at, column in enumerate(screen.pages):
+        page, x = divmod(at, screen.width)
+        while column:
+            bit = column & -column
+            image.setPixel(x, page * 8 + bit.bit_length() - 1, lit)
+            column ^= bit
+    return image
+
+
+def _lay(painter: QPainter, image: QImage, box: QRectF) -> None:
+    """Draw ``image`` as large as ``box`` holds, in its middle."""
+    scale = min(box.width() / image.width(), box.height() / image.height())
+    wide, tall = image.width() * scale, image.height() * scale
+    painter.save()
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    painter.drawImage(
+        QRectF(box.center().x() - wide / 2, box.center().y() - tall / 2, wide, tall), image
+    )
+    painter.restore()
+
+
+type Display = Digits | Glass | Dots
 
 
 class DisplayItem(QGraphicsItem):
@@ -211,9 +287,7 @@ class DisplayItem(QGraphicsItem):
     ) -> None:
         # Over all of it: what the part is drawn with is in the way of this.
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(
-            _FACE if isinstance(self.display, Digits) else _GLASS[0 if self.display.lit else 1]
-        )
+        painter.setBrush(_FACE if isinstance(self.display, Digits) else self.display.ground)
         painter.drawRoundedRect(self._box, 0.6, 0.6)
         self.display.paint(painter, self._box)
 
@@ -221,7 +295,10 @@ class DisplayItem(QGraphicsItem):
 def display_over(item: ComponentItem, display: Display) -> DisplayItem | None:
     """What a display shows laid over it as it stands on the board. Its pins say which way is
     up: digits have theirs in two rows, along the bottom from the left and back along the top,
-    and a character display has one row, from the left along its top."""
+    and a character display has one row, from the left along its top. None for one that is not
+    on the board but at the end of a cable."""
+    if stands_off_board(item.comp, item.fp):
+        return None
     holes = {pin.number: hole for pin, hole in all_pin_holes(item.comp, item.fp)}
     count = len(holes)
     row = count // 2 if isinstance(display, Digits) else count
@@ -247,16 +324,81 @@ def display_over(item: ComponentItem, display: Display) -> DisplayItem | None:
     if not level:
         across, high = high, across
     across, high = across * display.SHARE[0], high * display.SHARE[1]
+    rise = display.RISE * (outline.height() if level else outline.width())
     frame = QTransform(right.x(), right.y(), down.x(), down.y(), middle.x(), middle.y())
-    return DisplayItem(display, QRectF(-across / 2, -high / 2, across, high), frame)
+    return DisplayItem(display, QRectF(-across / 2, -high / 2 - rise, across, high), frame)
+
+
+class DisplayStrip(QWidget):
+    """The displays the picture has no room to show, large enough to read, with their names."""
+
+    picked = Signal(str)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._shown: dict[str, Display] = {}
+        self._cards: list[tuple[str, QRectF]] = []
+        self.hide()
+
+    def show_displays(self, displays: dict[str, Display]) -> None:
+        tallest = max((shape(display)[1] for display in displays.values()), default=0.0)
+        if self.height() != (tall := round(tallest) + self._name_tall()):
+            self.setFixedHeight(tall)
+        self.setVisible(bool(displays))
+        self._shown = dict(displays)
+        self.update()
+
+    def _name_tall(self) -> int:
+        return self.fontMetrics().height() + theme.SPACE["xs"]
+
+    def paintEvent(self, _event: QPaintEvent) -> None:
+        gap = theme.SPACE["md"]
+        shapes = [shape(display) for display in self._shown.values()]
+        room = self.width() - gap * (len(shapes) - 1)
+        scale = min(1.0, room / max(sum(wide for wide, _ in shapes), 1.0))
+        painter = QPainter(self)
+        painter.setRenderHints(
+            QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing
+        )
+        x, top = 0.0, self._name_tall()
+        self._cards = []
+        for (ref, display), (wide, tall) in zip(self._shown.items(), shapes, strict=True):
+            box = QRectF(x, top, wide * scale, tall * scale)
+            painter.setPen(self.palette().color(self.foregroundRole()))
+            painter.drawText(QRectF(x, 0, box.width(), top), Qt.AlignmentFlag.AlignVCenter, ref)
+            display.paint(painter, box)
+            self._cards.append((ref, box))
+            x += box.width() + gap
+        painter.end()
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        for ref, box in self._cards:
+            if box.contains(event.position()):
+                self.picked.emit(ref)
+                return
+        super().mousePressEvent(event)
+
+
+def shape(display: Display) -> tuple[float, float]:
+    """How wide and how tall a display is drawn by itself, in pixels."""
+    if isinstance(display, Digits):
+        return display.count * _WIDE * 3.5, _TALL * 3.5
+    if isinstance(display, Glass):
+        rows = len(display.screen.rows) if display.screen is not None else 2
+        columns = len(display.screen.rows[0]) if display.screen is not None else 16
+        return (columns * 6 + 7) * 3.0, (rows * 9 + 7) * 3.0
+    return 192.0, 96.0
 
 
 __all__ = [
     "Digits",
     "Display",
     "DisplayItem",
+    "DisplayStrip",
+    "Dots",
     "Glass",
     "display_over",
     "face",
     "paint_digits",
+    "shape",
 ]

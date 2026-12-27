@@ -270,6 +270,10 @@ class ChipRun:
         self._looked = -1.0
         self._offset = 0.0
 
+    def node_at(self, pin: int) -> int | None:
+        """The node a pin of the chip is on."""
+        return self._node.get(pin)
+
     # -- the two clocks ----------------------------------------------------
 
     def set_slack(self, seconds: float) -> None:

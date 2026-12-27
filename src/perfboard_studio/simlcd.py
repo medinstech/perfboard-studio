@@ -54,6 +54,8 @@ class LcdScreen:
     blocks: bool = False
     #: (column, row) of the cursor, where it is shown.
     cursor: tuple[int, int] | None = None
+    #: White letters on blue, as the ones sold with a backpack are, and not black on green.
+    blue: bool = False
 
     @property
     def text(self) -> tuple[str, ...]:

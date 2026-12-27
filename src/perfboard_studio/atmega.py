@@ -13,10 +13,10 @@ WHAT IS LEFT OUT IS SAID. A register that does something here has code here. One
 something on the real chip and nothing here puts a name in :attr:`ATmega328P.missing` the first
 time a program uses it, and the window shows it; the program is never left to believe it.
 
-I2C is the one that is half there: the bus works and nobody answers on it, which is what a
-program sees with the module unplugged.
+I2C goes by whole bytes: whoever ``on_two_wire`` finds at an address is handed them, and where
+it finds nobody the program sees what it does with the module unplugged.
 
-Hangs off ``avr`` alone.
+Hangs off ``avr``, and ``simbus`` for what can answer.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from collections.abc import Callable, Sequence
 from typing import Literal
 
 from .avr import CYCLES, FLAG_I, PENDING, STOP, Cpu, Fault
+from .simbus import TwoWire
 
 #: What a pin does to its net: nothing, holds it at one rail or the other, or a weak pull-up.
 type PinState = Literal["in", "low", "high", "pullup"]
@@ -435,6 +436,11 @@ class ATmega328P:
         self.to_receive: deque[int] = deque()
         #: Names of what the program used and this chip has not got, in the order it did.
         self.missing: list[str] = []
+        #: What is at an address on the I2C wires just now, for whoever put the chip in to say.
+        self.on_two_wire: Callable[[int], TwoWire | None] = lambda _address: None
+        #: The addresses nobody answered at, each with how often, and whether anybody ever did.
+        self.unanswered: dict[int, int] = {}
+        self.answered = False
         self.eeprom = bytearray(b"\xff" * 1024)
         self.volts: list[float] = [0.0] * 24
         self.analog_only: list[float] = [0.0, 0.0]  # ADC6 and ADC7
@@ -479,6 +485,7 @@ class ATmega328P:
         d[_UCSRA], d[_UCSRC] = 0x20, 0x06
         d[_TWSR], d[_TWDR] = 0xF8, 0xFF
         self._events.clear()
+        self._spoken_to: TwoWire | None = None
         for timer in self._timers:
             timer.wipe()
             timer.since = timer.seen = 0
@@ -1111,27 +1118,49 @@ class ATmega328P:
         if self._high[4]:
             self._spi_in |= 1 << which
 
+    def _call_two_wire(self, said: int) -> int:
+        """Call an address, and answer with what the status register then says."""
+        address, reading = said >> 1, said & 1
+        self._spoken_to = found = self.on_two_wire(address)
+        if found is None:
+            self.unanswered[address] = self.unanswered.get(address, 0) + 1
+            return 0x48 if reading else 0x20
+        self.answered = True
+        found.begin()
+        return 0x40 if reading else 0x18
+
     def _write_two_wire(self, value: int, cycle: int) -> None:
-        """A bus with nothing on it: a start goes through, and no address is answered."""
+        """The master's end of the bus. Whoever is on it takes and gives whole bytes; where
+        nobody is, a start goes through and no address is answered."""
         d = self.cpu.d
         if not value & 0x80 or not value & 4:
             d[_TWCR] = value & 0x7F | d[_TWCR] & 0x80 & ~value
             self._weigh()
             return
-        self.miss("i2c")
         d[_TWCR] = value & 0x6F
         bit = 16 + 2 * d[_TWBR] * 4 ** (d[_TWSR] & 3)
+        came: int | None = None
         if value & 0x10:
             d[_TWSR] = d[_TWSR] & 3 | 0xF8
+            self._spoken_to = None
             self._weigh()
             return
         if value & 0x20:
-            answer = 0x10 if d[_TWSR] & 0xF8 in (0x08, 0x10, 0x20, 0x30, 0x48) else 0x08
+            answer = 0x08 if d[_TWSR] & 0xF8 == 0xF8 else 0x10
+        elif d[_TWSR] & 0xF8 in (0x08, 0x10):
+            answer = self._call_two_wire(d[_TWDR])
+        elif self._spoken_to is None:
+            answer = 0x30
+        elif d[_TWSR] & 0xF8 in (0x40, 0x50):
+            came = self._spoken_to.read() & 255
+            answer = 0x50 if value & 0x40 else 0x58
         else:
-            starting = d[_TWSR] & 0xF8 in (0x08, 0x10)
-            answer = (0x48 if d[_TWDR] & 1 else 0x20) if starting else 0x30
+            self._spoken_to.write(d[_TWDR])
+            answer = 0x28
 
         def done(_cycle: int) -> None:
+            if came is not None:
+                d[_TWDR] = came
             d[_TWSR] = d[_TWSR] & 3 | answer
             self.raise_flag(_TWCR, 7)
 

@@ -3602,6 +3602,14 @@ CHINESE: Mapping[str, str] = {
     "its resistance follows the light you set": "其电阻随您设定的光照变化",
     "{ref} is too faint to read: its contrast pin has {volts:.1f} V on it, and wants less than {limit:.1f} V":
         "{ref} 太淡，无法看清：其对比度引脚上为 {volts:.1f} V，应低于 {limit:.1f} V",
+    "{ref} gets {volts:.1f} V and is too faint to read under about {limit:.1f} V":
+        "{ref} 得到 {volts:.1f} V，低于约 {limit:.1f} V 时太淡，无法看清",
+    "the program's bytes reach it whole, so its SDA and SCL do not move on the scope":
+        "程序的字节整个送达它，因此示波器上看不到 SDA 和 SCL 变化",
+    "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is at 0x{limit:02X}":
+        "{ref} 的程序呼叫 I2C 地址 0x{address:02X}，无人应答：{pin} 的地址是 0x{limit:02X}",
+    "{ref}'s SDA and SCL are the wrong way round: swap the two wires":
+        "{ref} 的 SDA 和 SCL 接反了：请对调这两根线",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

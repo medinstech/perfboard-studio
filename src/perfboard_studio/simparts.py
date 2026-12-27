@@ -24,11 +24,12 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from .ledcolour import LedColour, led_colour
 from .model import Footprint, PartSymbol, supply_kind
+from .simbus import Backpack, DotScreen, Oled, TwoWire
 from .simlcd import LCD_PINS, READABLE, LcdMemory, LcdScreen, clock, read_out, screen
 from .simsolver import (
     VT,
@@ -134,7 +135,9 @@ class PartModel:
     #: with the digit's number in front, "2A", where it is one of several.
     digits: int = 0
     #: What a character display shows, with these voltages on it.
-    screen: Callable[[Volts], LcdScreen] | None = None
+    screen: Callable[[Volts], LcdScreen | DotScreen] | None = None
+    #: Where it listens on I2C.
+    bus: Bus | None = None
     #: The nodes this part holds at a voltage: a regulator's output. No supply is guessed onto
     #: one of these.
     drives: tuple[int, ...] = ()
@@ -147,6 +150,16 @@ class PartModel:
     timed: Callable[[], bool] | None = None
     #: The nodes it cannot work without: its supply and its ground.
     power: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Bus:
+    """A part on I2C wires: their nodes, who it is there, and whether it has power."""
+
+    data: int
+    clock: int
+    device: TwoWire
+    awake: Callable[[], bool]
 
 
 #: Every ``PartModel.kind``.
@@ -1024,7 +1037,7 @@ def _regulator(part: PartView) -> PartModel | Unmodelled:
 SUPPLY_LIMITS: dict[str, float] = {
     "nrf24l01": 3.6, "esp-01": 3.6, "rc522-module": 3.6, "gy-bmp280": 3.6,
     "gy-bme280-3v3": 3.6, "sparkfun-ad8232": 3.5, "ds18b20": 5.5, "dht11": 5.5, "dht22": 6.0,
-    "lcd-1602-i2c": 5.5, "max7219-matrix": 5.5,
+    "max7219-matrix": 5.5,
 }
 
 _THREE_VOLTS = re.compile(r"\+?3(V3|[.,]3V)")
@@ -1936,6 +1949,114 @@ def _character_display(part: PartView) -> PartModel | Unmodelled:
         # Its lower four data pins are left open by everybody who writes over four wires.
         inputs=[(pin, part.nodes[pin]) for k, pin in enumerate(pins) if not 3 <= k < 7],
     )
+
+
+class _Awake(_Powered):
+    """The part of a module that knows whether it has power, and forgets when it has not."""
+
+    def __init__(self, vdd: int, vss: int, lowest: float, forget: Callable[[], None]) -> None:
+        super().__init__(
+            vdd, vss, (), (), logic=lambda memory, _x: memory, drive=lambda _m, _x: (),
+            memory=0, lowest=lowest, ohms=lambda _volts: 1.0,
+        )
+        self._forget = forget
+        self._was = False
+
+    def accepted(self, v: Volts) -> None:
+        if self._was and not self.state[0]:
+            self._forget()
+        self._was = self.state[0]
+
+
+def _bus_pins(part: PartView) -> tuple[int, int, int, int] | None:
+    """The nodes of a module's supply, ground, SDA and SCL."""
+    nodes = (_node(part, "VCC", "VDD", "5V", "VIN"), _node(part, "GND", "VSS"),
+             _node(part, "SDA"), _node(part, "SCL", "SCK"))
+    if any(node is None for node in nodes):
+        return None
+    vcc, gnd, data, clock_ = (node for node in nodes if node is not None)
+    return vcc, gnd, data, clock_
+
+
+def _backpack_display(part: PartView) -> PartModel | Unmodelled:
+    """A character display with a PCF8574 on its back, its contrast trimmer already right."""
+    pins = _bus_pins(part)
+    if pins is None:
+        return Unmodelled("pins-unnamed")
+    vcc, gnd, data, clock_ = pins
+    size = re.search(r"(16|20)X?0?([24])", part.text)
+    columns, rows = (int(size[1]), int(size[2])) if size else (16, 2)
+    middle = part.inner()
+    feed = Resistor(vcc, middle, 150.0)
+    device = Backpack(
+        0x3F if re.search(r"8574A|0X3F", part.text) else 0x27,
+        lambda on: feed.set_ohms(150.0 if on else _OPEN_OHMS),
+    )
+    awake = _Awake(vcc, gnd, 2.7, device.forget)
+    light = _led_junction(middle, gnd, "blue")
+
+    def dark(v: Volts) -> float:
+        return min(max(v[vcc] - v[gnd] - 3.6, 0.0), 1.0) if awake.state[0] else 0.0
+
+    def shows(v: Volts) -> LcdScreen:
+        return replace(screen(device.memory, dark(v), columns, rows), blue=True)
+
+    def read(v: Volts) -> Reading:
+        state = "" if awake.state[0] else "unpowered"
+        return Reading(v[vcc] - v[gnd], feed.currents(v)[0] + (v[vcc] - v[gnd]) / 4e3, state)
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        yield from _supply_alarms(v[vcc] - v[gnd], awake.state[0], 5.5)
+        if awake.state[0] and dark(v) < READABLE:
+            yield "display-starved", {"volts": v[vcc] - v[gnd], "limit": 4.5}
+
+    return PartModel(
+        "display",
+        [awake, Resistor(vcc, gnd, 4e3), feed, light, *_pulled_up(vcc, data, clock_, 4.7e3)],
+        read, alarms=alarms, lamps=[("light", "blue", light)], wants_volts=5.0,
+        power=(vcc, gnd), screen=shows, notes=["i2c-bytes"],
+        bus=Bus(data, clock_, device, lambda: awake.state[0]),
+    )
+
+
+def _pulled_up(vcc: int, data: int, clock_: int, ohms: float) -> list[Element]:
+    return [Resistor(vcc, data, ohms), Resistor(vcc, clock_, ohms)]
+
+
+def _oled(part: PartView) -> PartModel | Unmodelled:
+    """An SSD1306 module of 128 by 64 dots. It has a regulator of its own, so what it takes at
+    most is its seller's to say."""
+    pins = _bus_pins(part)
+    if pins is None:
+        return Unmodelled("pins-unnamed")
+    vcc, gnd, data, clock_ = pins
+    device = Oled(0x3D if "0X3D" in part.text else 0x3C)
+    awake = _Awake(vcc, gnd, 2.6, device.forget)
+
+    def read(v: Volts) -> Reading:
+        volts = v[vcc] - v[gnd]
+        return Reading(volts, volts / 400.0, "" if awake.state[0] else "unpowered")
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        yield from _supply_alarms(v[vcc] - v[gnd], awake.state[0], math.inf)
+
+    return PartModel(
+        "display", [awake, Resistor(vcc, gnd, 400.0), *_pulled_up(vcc, data, clock_, 1e4)],
+        read, alarms=alarms, wants_volts=5.0, power=(vcc, gnd),
+        screen=lambda _v: device.screen(awake.state[0]), notes=["i2c-bytes"],
+        bus=Bus(data, clock_, device, lambda: awake.state[0]),
+    )
+
+
+def on_two_wires(part: PartView) -> PartModel | Unmodelled | None:
+    """The model of a module that is spoken to over I2C, where there is one of it."""
+    if not {"SDA", "SCL"} <= set(part.names.values()):
+        return None
+    if re.search(r"SSD1306", part.text):
+        return _oled(part)
+    if re.search(r"LCD|1602|2004", part.text):
+        return _backpack_display(part)
+    return None
 
 
 #: What an HC-SR04 can be told to see, in centimetres.

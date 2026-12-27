@@ -706,7 +706,7 @@ def test_every_part_the_library_sells_is_run_or_left_out_with_a_reason() -> None
 def test_every_message_takes_the_numbers_its_finding_carries() -> None:
     for code, template in MESSAGES.items():
         fields = {name for _, name, _, _ in string.Formatter().parse(template) if name}
-        assert fields <= {"ref", "pin", "volts", "amps", "watts", "limit"}, code
+        assert fields <= {"ref", "pin", "volts", "amps", "watts", "limit", "address"}, code
         numbers = dict.fromkeys(fields - {"ref", "pin"}, 1.0)
         finding = SimFinding(code, "R1", "3", numbers)
         assert "{" not in finding.message
@@ -1503,6 +1503,13 @@ def test_a_part_that_is_not_simulated_still_says_it_is_fed_too_much(catalog_id: 
     assert finding.numbers == pytest.approx({"volts": 9.0, "limit": most}, abs=0.1)
     assert not fed(catalog_id, "3.3V" if most < 4 else "5V").findings
     assert [f.code for f in fed(catalog_id, "3.3V", backwards=True).findings] == ["supply-reversed"]
+
+
+def test_a_display_on_i2c_says_what_is_wrong_with_its_supply() -> None:
+    assert codes(fed("lcd-1602-i2c", "9V")) == {"over-voltage"}
+    assert codes(fed("lcd-1602-i2c", "3.3V")) == {"display-starved"}
+    assert not fed("lcd-1602-i2c", "5V").findings
+    assert codes(fed("ssd1306-i2c-vcc-gnd", "5V", backwards=True)) == {"supply-reversed"}
 
 
 def test_a_distance_sensor_says_what_is_wrong_with_its_supply() -> None:

@@ -7,6 +7,7 @@ circuit when the program moves it, and that the program reads what the circuit h
 from __future__ import annotations
 
 import pathlib
+from dataclasses import replace
 from itertools import pairwise
 
 import pytest
@@ -14,7 +15,9 @@ import pytest
 from perfboard_studio.catalog import CATALOG
 from perfboard_studio.model import PerfDocument
 from perfboard_studio.persist import parse_document_or_throw
+from perfboard_studio.simbus import DotScreen
 from perfboard_studio.simchip import Program, chip_pin, crystal_hz, pins_of
+from perfboard_studio.simlcd import LcdScreen
 from perfboard_studio.simparts import digits_shown, distance_cm
 from perfboard_studio.simulation import UNO, Drive, Simulation
 
@@ -133,6 +136,56 @@ def test_a_display_whose_contrast_is_wrong_is_told() -> None:
     screen = run.screen("U1")
     assert screen is not None and screen.text == ("", "")
     assert "lcd-faint" in codes(run)
+
+
+def on_the_bus(data: str = "A4", clock: str = "A5", lcd: str = "", **more: str) -> PerfDocument:
+    """An OLED and a character display with a backpack on a Nano's two I2C wires."""
+    oled = {name: number for number, name in BY_ID["ssd1306-i2c-gnd-vcc"].pin_names}
+    back = {name: number for number, name in BY_ID["lcd-1602-i2c"].pin_names}
+    behind = stock("J1", "lcd-1602-i2c")
+    return circuit(
+        [stock("A1", "arduino-nano"), stock("U1", "ssd1306-i2c-gnd-vcc"),
+         replace(behind, value=lcd or behind.value)],
+        V=f"{on('+5V')} U1.{oled['VCC']} J1.{back['VCC']}",
+        GND=f"{on('GND')} U1.{oled['GND']} J1.{back['GND']}",
+        DATA=f"{on(data)} U1.{oled['SDA']} J1.{back['SDA']}",
+        CLK=f"{on(clock)} U1.{oled['SCL']} J1.{back['SCL']}", **more,
+    )
+
+
+def test_a_program_writes_on_two_displays_over_i2c() -> None:
+    run = switched_on(on_the_bus(), "bus", 0.1)
+    letters, dots = run.screen("J1"), run.screen("U1")
+    assert isinstance(letters, LcdScreen) and isinstance(dots, DotScreen)
+    assert letters.text == ("Hi", "") and letters.blue
+    assert dots.pages[0] == 0xFF and not any(dots.pages[1:]) and dots.level > 0.5
+    # Acknowledged twice and at 0x50 not; then called for reading, a byte without an
+    # acknowledge, and that byte: the last half letter as it was written.
+    assert run.chips["A1"].take_sent().split() == [b"18", b"18", b"20", b"40", b"58", b"99"]
+    assert not run.findings
+    assert [lamp.level > 0.3 for lamp in run.lamps() if lamp.ref == "J1"] == [True]
+
+
+def test_sda_and_scl_the_wrong_way_round_are_told() -> None:
+    run = switched_on(on_the_bus("A5", "A4"), "bus", 0.1)
+    assert {("i2c-crossed", "J1"), ("i2c-crossed", "U1"), ("chip-i2c", "A1")} == {
+        (finding.code, finding.ref) for finding in run.findings
+    }
+    screen = run.screen("J1")
+    assert screen is not None and isinstance(screen, LcdScreen) and screen.blocks
+
+
+def test_nobody_on_the_bus_is_told_and_the_wrong_address_too() -> None:
+    alone = switched_on(circuit([stock("A1", "arduino-nano")], GND=on("GND")), "bus", 0.1)
+    assert codes(alone) == {"chip-i2c"}
+    pins = {name: number for number, name in BY_ID["lcd-1602-i2c"].pin_names}
+    behind = replace(stock("J1", "lcd-1602-i2c"), value="LCD1602 I2C 0x3F")
+    doc = circuit([stock("A1", "arduino-nano"), behind],
+                  V=f"{on('+5V')} J1.{pins['VCC']}", GND=f"{on('GND')} J1.{pins['GND']}",
+                  DATA=f"{on('A4')} J1.{pins['SDA']}", CLK=f"{on('A5')} J1.{pins['SCL']}")
+    [finding] = switched_on(doc, "bus", 0.1).findings
+    assert (finding.code, finding.pin) == ("chip-i2c-address", "J1")
+    assert "0x27" in finding.message and "0x3F" in finding.message
 
 
 @pytest.mark.parametrize("window", [0.05, 5.0])
