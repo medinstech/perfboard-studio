@@ -197,7 +197,7 @@ closed without a bump.
   ILI9341 and 1.14" screens, which ran in the simulator; nothing was tried on hardware.
 - **An RC522 card reader is simulated, with two cards to hold to it.** A program can find a card,
   read its number, open a sector with the factory key, read and write a block and put the card to
-  sleep. It works only on the ATmega328P's own SPI pins, the sector access bits are not enforced.
+  sleep. It works only on the ATmega328P's own SPI pins, and the sector access bits are not enforced.
   It was checked with a program written from NXP's datasheets, not with a library or a real
   reader.
 - **The circuit check warns of a 5 V controller wired straight to inputs that take 3.3 V**, such
