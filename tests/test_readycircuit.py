@@ -359,3 +359,21 @@ def test_four_digits_are_lit_through_a_max7219() -> None:
         run.advance(step / 10)
         lit |= {lamp.which for lamp in run.lamps() if lamp.ref == shown and lamp.level > 0.05}
     assert len(lit) >= 16, lit
+
+
+def test_the_adjustable_regulator_runs_from_twelve_volts_and_its_knob_is_of_use_all_the_way() -> None:
+    bus = bench()
+    put(bus, "reg-lm317")
+    entry = power_entry(bus.document, LOOKUP)
+    assert entry is not None and bus.dispatch("snippet.insert", entry).ok
+    run = Simulation(bus.document, LOOKUP)
+    assert [one.volts for one in run.supplies] == [12.0]
+    out = run.node_of("U1", "2")
+    assert out is not None
+    given = []
+    for place in (0.1, 0.4, 0.7):
+        run.set_control("RV1", place)
+        run.advance(run.time + 0.3)
+        given.append(run.volts[out])
+    assert sorted(given) == given == pytest.approx([1.25 * (1 + 2000 * share / 240) for share in (0.1, 0.4, 0.7)], rel=0.05)
+    assert not run.findings

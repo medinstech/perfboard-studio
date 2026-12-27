@@ -3662,7 +3662,7 @@ CHINESE: Mapping[str, str] = {
     "7805 5V Linear Regulator": "7805 5V 线性稳压器",
     "Fixed +5V regulated supply with input/output bulk and 100nF bypass capacitors.": "固定 +5V 稳压电源，带输入/输出储能电容和 100nF 旁路电容。",
     "LM317 Adjustable Regulator": "LM317 可调稳压器",
-    "Adjustable linear regulator with 240Ω reference resistor and 10kΩ trim potentiometer.": "可调线性稳压器，带 240Ω 基准电阻和 10kΩ 微调电位器。",
+    "An LM317 with a 240Ω resistor and a 2kΩ trimmer that sets what comes out: 1.25 V to about 10 V from 12 V in.": "LM317 配 240Ω 电阻和设定输出的 2kΩ 微调电位器：输入 12 V 时输出 1.25 V 到约 10 V。",
     "P-MOSFET Reverse-Polarity Protection": "P-MOSFET 防反接保护",
     "Low-drop high-side reverse-polarity switch using an IRF9540N (drain=VIN, source=VPROT).": "使用 IRF9540N 的低压降高边防反接开关（漏极=VIN，源极=VPROT）。",
     "NPN Relay Driver (BC547 + 1N4148)": "NPN 继电器驱动（BC547 + 1N4148）",

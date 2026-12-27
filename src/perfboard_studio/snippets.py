@@ -223,20 +223,21 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             id="reg-lm317",
             name="LM317 Adjustable Regulator",
             category="power",
-            summary="Adjustable linear regulator with 240Ω reference resistor and 10kΩ trim potentiometer.",
+            summary="An LM317 with a 240Ω resistor and a 2kΩ trimmer that sets what comes out: 1.25 V to about 10 V from 12 V in.",
             tags=("adjustable", "regulator", "linear", "power"),
             parts=(
                 _cat_part("U1", "lm317t"),
                 _passive("R1", "r-axial-4", "240"),
-                _passive("RV1", "pot-3", "10k"),
+                # 10k would ask for 27 V in the middle of its travel, with all of the use in the first sixth.
+                _passive("RV1", "pot-3", "2k"),
                 _passive("C1", "c-disc-p2", "100nF"),
                 _passive("C2", "c-elec-d6.3-p2", "10uF", pin_names=(("1", "+"), ("2", "-"))),
             ),
             nets=(
-                SnippetNet("VIN", "power", (("U1", "3"), ("C1", "1")), merge_by_name=True),
+                SnippetNet("VIN", "power", (("U1", "3"), ("C1", "1")), voltage_v=12.0, merge_by_name=True),
                 SnippetNet("VOUT", "power", (("U1", "2"), ("R1", "1"), ("C2", "1")), merge_by_name=True),
-                SnippetNet("ADJ", "signal", (("U1", "1"), ("R1", "2"), ("RV1", "1"), ("RV1", "2"))),
-                SnippetNet("GND", "ground", (("RV1", "3"), ("C1", "2"), ("C2", "2")), merge_by_name=True),
+                SnippetNet("ADJ", "signal", (("U1", "1"), ("R1", "2"), ("RV1", "3"), ("RV1", "2"))),
+                SnippetNet("GND", "ground", (("RV1", "1"), ("C1", "2"), ("C2", "2")), merge_by_name=True),
             ),
         ),
         CircuitSnippet(

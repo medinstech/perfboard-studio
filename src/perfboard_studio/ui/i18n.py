@@ -7942,7 +7942,7 @@ TURKISH: Mapping[str, str] = {
     "7805 5V Linear Regulator": "7805 5V Lineer Regülatör",
     "Fixed +5V regulated supply with input/output bulk and 100nF bypass capacitors.": "Giriş ve çıkış kondansatörleri ile 100nF bypass kondansatörü olan sabit +5V regüleli besleme.",
     "LM317 Adjustable Regulator": "LM317 Ayarlı Regülatör",
-    "Adjustable linear regulator with 240Ω reference resistor and 10kΩ trim potentiometer.": "240Ω referans direnci ve 10kΩ trimpotla ayarlanan lineer regülatör.",
+    "An LM317 with a 240Ω resistor and a 2kΩ trimmer that sets what comes out: 1.25 V to about 10 V from 12 V in.": "240Ω direnç ve çıkışı ayarlayan 2kΩ trimpotla LM317: 12 V girişten 1,25 V ile yaklaşık 10 V arası.",
     "P-MOSFET Reverse-Polarity Protection": "P-MOSFET ile Ters Kutup Koruması",
     "Low-drop high-side reverse-polarity switch using an IRF9540N (drain=VIN, source=VPROT).": "IRF9540N ile artı hatta düşük kayıplı ters kutup koruması (drain=VIN, source=VPROT).",
     "NPN Relay Driver (BC547 + 1N4148)": "NPN Röle Sürücü (BC547 + 1N4148)",
