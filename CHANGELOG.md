@@ -361,6 +361,8 @@ closed without a bump.
   turn and back, the same with a distance sensor as a robot that turns away (a new ready circuit), a
   stepper that turns each way, and a DFPlayer that plays track after track with a button for the
   next. Tried in the simulator only.
+- **Two ready circuits for a knob: it sets how bright an LED is or how fast a motor turns.** Each
+  comes with its program; tried in the simulator only.
 
 ### Changed
 
