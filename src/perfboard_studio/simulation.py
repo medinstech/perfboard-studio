@@ -95,6 +95,7 @@ from .simparts import (
     Strip,
     Talk,
     Unmodelled,
+    cell_ohms,
     cell_volts,
     is_supply_name,
     led_volts,
@@ -349,6 +350,8 @@ class Supply:
     minus: int
     ohms: float = 0.1
     on: bool = True
+    #: Giving more than this it is feeding a short.
+    most: float = 3.0
 
 
 #: ``pullup`` is an input with its weak pull-up on, which is how a button is usually read.
@@ -462,9 +465,8 @@ _WAYS_IN = frozenset({"VIN", "VBUS", "VSYS"})
 _MINUS = frozenset({"-", "NEG", "MINUS", "IN-", "VIN-", "V-", "SLEEVE"})
 #: A supply is this stiff unless it is a battery, which is not.
 _SUPPLY_OHMS = 0.1
-#: A supply giving more than this is feeding a short.
+#: A supply giving more than this is feeding a short, a battery apart (``cell_ohms``).
 _SHORT_AMPS = 3.0
-_BATTERY_SHORT_AMPS = 0.8
 #: What a computer's port has to give, USB 2.0, and what the fuse on an Arduino lets by.
 _USB_AMPS = 0.5
 #: A microcontroller's pin: about 25 ohms, and 40 mA is where most of them are damaged.
@@ -1313,8 +1315,9 @@ class Simulation:
                 usual = 4.5 if re.search(r"\bAAA?\b", itself.upper()) else 9.0
                 volts = -12.0 if negative else wants or (usual if cell else 5.0)
             held.add(plus)
-            ohms = 1.5 if cell else _SUPPLY_OHMS
-            self.supplies.append(Supply(key, label, volts, assumed, plus, minus, ohms))
+            ohms, most = cell_ohms(itself, volts) if cell else (_SUPPLY_OHMS, _SHORT_AMPS)
+            self.supplies.append(
+                Supply(key, label, volts, assumed, plus, minus, ohms, most=most))
 
         def same_rail(start: Iterable[int]) -> set[int]:
             """A rail is the same rail behind its fuse or its switch."""
@@ -1703,8 +1706,7 @@ class Simulation:
             now = -self._supply_sources[supply.id].currents(v)[0]
             now = now if supply.volts >= 0 else -now
             self._supply_amps[supply.id] += (now - self._supply_amps[supply.id]) * share
-            most = _BATTERY_SHORT_AMPS if supply.ohms > 1 else _SHORT_AMPS
-            if self._supply_amps[supply.id] > most:
+            if self._supply_amps[supply.id] > supply.most:
                 self._raise("supply-overload", supply.label,
                             {"amps": self._supply_amps[supply.id]})
             elif supply.id in self._from_usb and self._supply_amps[supply.id] > _USB_AMPS:

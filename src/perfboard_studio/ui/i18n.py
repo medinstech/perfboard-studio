@@ -8282,9 +8282,9 @@ TURKISH: Mapping[str, str] = {
     "it stands at one place and tells it every second in two kinds of sentence, GGA and RMC. A real one needs open sky and some minutes first":
         "tek bir yerde durur ve yerini her saniye iki tür cümleyle bildirir: GGA ve RMC. Gerçeği önce açık gökyüzü ve birkaç dakika ister",
     "a phone is taken to be connected to it. What the program sends it is in the Serial tab, under its name, and you can write back there. AT commands are not answered":
-        "ona bağlı bir telefon var sayılır. Programın gönderdikleri Seri sekmesinde bu parçanın adı altındadır, oradan cevap yazabilirsiniz. AT komutlarına cevap verilmez",
+        "ona bağlı bir telefon var sayılır. Programın gönderdikleri Seri Port sekmesinde bu parçanın adı altındadır, oradan cevap yazabilirsiniz. AT komutlarına cevap verilmez",
     "another one is taken to be at the far end. What the program sends is in the Serial tab, under its name, and you can write back there. AT commands are not answered":
-        "karşıda aynı modülden bir tane daha var sayılır. Programın gönderdikleri Seri sekmesinde bu parçanın adı altındadır, oradan cevap yazabilirsiniz. AT komutlarına cevap verilmez",
+        "karşıda aynı modülden bir tane daha var sayılır. Programın gönderdikleri Seri Port sekmesinde bu parçanın adı altındadır, oradan cevap yazabilirsiniz. AT komutlarına cevap verilmez",
     "{ref} makes nothing of what it is sent: it speaks {limit:.0f} baud. Set the same speed in the program":
         "{ref} kendisine gönderilenlerden bir şey anlamıyor: {limit:.0f} baud hızında konuşur. Programda da aynı hızı ayarlayın",
     "It sees the sky":

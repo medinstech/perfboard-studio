@@ -546,8 +546,9 @@ def _tb6612(part: PartView) -> PartModel | Unmodelled:
         volts = v[motor] - v[gnd]
         yield from supply_alarms(volts, True, 15.0)
         yield from supply_alarms(v[logic] - v[gnd], True, 6.0)
-        if 1.0 < volts < 4.5 * 0.9:
-            yield "motor-supply-low", {"volts": volts, "limit": 4.5}
+        # Toshiba's own table goes down to 2.5 V, with less current below 4.5.
+        if 1.0 < volts < 2.5 * 0.95:
+            yield "motor-supply-low", {"volts": volts, "limit": 2.5}
         half = (v[logic] - v[gnd]) / 2
         if half > 1.1 and v[standby] - v[gnd] < half and any(
                 v[pin] - v[gnd] > half for pair in ins for pin in pair[:2]):

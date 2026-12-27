@@ -421,6 +421,23 @@ def cell_volts(value: str) -> float | None:
     return None
 
 
+def cell_ohms(value: str, volts: float) -> tuple[float, float]:
+    """What is inside a battery in series with its volts, and the current it can only be giving
+    to a short. A fresh AA has 0.15 to 0.3 ohm (Energizer E91), a coin cell up to 15 (its data
+    sheet, at 1 kHz), an 18650 some 22 milliohms (Samsung 25R) and with its holder, its leads and
+    its protection nearer a tenth, and a 9 V block between one and two."""
+    volts = abs(volts)
+    if re.search(r"CR(?:1[26]|20|24)\d\d", value, re.IGNORECASE):
+        return 15.0, 0.1
+    if not _ROUND_CELLS.search(value):
+        cells = max(round(volts / 3.7), 1)
+        if _LITHIUM.search(value) or 3.6 <= volts / cells <= 4.2:
+            return 0.1 * cells, 3.0
+        if 8.0 < volts < 10.0:
+            return 1.5, 0.8
+    return max(0.2 * volts / 1.5, 0.2), 3.0
+
+
 # ---------------------------------------------------------------------------
 # Small helpers
 # ---------------------------------------------------------------------------
