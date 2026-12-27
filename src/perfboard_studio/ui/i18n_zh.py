@@ -3968,6 +3968,14 @@ CHINESE: Mapping[str, str] = {
         "二氧化碳",
     "How stale the air is: 400 ppm outdoors, 1500 in a full room with its windows shut.":
         "空气有多浑浊：室外约 400 ppm，门窗紧闭且人多的房间约 1500 ppm。",
+    "a 28BYJ-48 is taken to be in its socket, 4096 half steps to a turn of its shaft":
+        "假定其插座上接有 28BYJ-48 电机，输出轴每转一圈为 4096 个半步",
+    "its motors and their supply are on its own screw terminals and are taken to be there: what is shown is which way it is told to turn them":
+        "电机及其电源接在模块自带的螺丝端子上，假定已接好：此处显示的是它被命令让电机朝哪个方向转",
+    "{ref} only shakes its motor: its coils are switched in the wrong order. With the Arduino Stepper library give the pins in the order IN1, IN3, IN2, IN4":
+        "{ref} 只会让电机抖动：线圈的通电顺序不对。使用 Arduino Stepper 库时，请按 IN1、IN3、IN2、IN4 的顺序给出引脚",
+    "{ref} is stepped faster than its motor can follow, so it stands still. A 28BYJ-48 takes about 15 turns a minute at most: slow it down":
+        "{ref} 的步进速度超过电机能跟上的速度，因此电机不转。28BYJ-48 每分钟最多约 15 转：请降低速度",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

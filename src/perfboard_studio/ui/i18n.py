@@ -8271,6 +8271,14 @@ TURKISH: Mapping[str, str] = {
         "Karbondioksit",
     "How stale the air is: 400 ppm outdoors, 1500 in a full room with its windows shut.":
         "Havanın ne kadar bayat olduğu: dışarıda 400 ppm, pencereleri kapalı kalabalık bir odada 1500.",
+    "a 28BYJ-48 is taken to be in its socket, 4096 half steps to a turn of its shaft":
+        "soketinde bir 28BYJ-48 motor var sayılır; milinin bir turu 4096 yarım adımdır",
+    "its motors and their supply are on its own screw terminals and are taken to be there: what is shown is which way it is told to turn them":
+        "motorları ve onların beslemesi kendi vidalı klemenslerindedir ve takılı sayılır: burada motorlara hangi yöne dönmelerinin söylendiği gösterilir",
+    "{ref} only shakes its motor: its coils are switched in the wrong order. With the Arduino Stepper library give the pins in the order IN1, IN3, IN2, IN4":
+        "{ref} motorunu döndürmüyor, yalnızca titretiyor: bobinler yanlış sırayla sürülüyor. Arduino'nun Stepper kütüphanesine pinleri IN1, IN3, IN2, IN4 sırasıyla verin",
+    "{ref} is stepped faster than its motor can follow, so it stands still. A 28BYJ-48 takes about 15 turns a minute at most: slow it down":
+        "{ref} motorunun yetişemeyeceği kadar hızlı adımlanıyor, bu yüzden motor duruyor. 28BYJ-48 dakikada en çok 15 tur kadar döner: hızı düşürün",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
