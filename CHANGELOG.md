@@ -365,9 +365,13 @@ closed without a bump.
   comes with its program; tried in the simulator only.
 - **A power meter ready circuit (INA219 and OLED)** shows volts and amperes, up to 26 V and 3.2 A,
   with its program. Tried in the simulator only.
+- **A two-pin plug called "Load" with one pin on GND draws current in the simulation**, set with a
+  slider from 0 to 1 A, so the power meter circuit has something to show.
 
 ### Changed
 
+- **Circuit Blocks are sorted by what they are for:** Light, Motors, Measurement, Around the House,
+  Display and Sound, Power and Building Blocks. Blocks you saved before move to the nearest one.
 - **Circuit Blocks shows a circuit's parts on a second line under its name**, not in brackets
   after it.
 - **A search in Circuit Blocks shows a circuit called by the word before one that only has it among
