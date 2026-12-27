@@ -22,6 +22,7 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Literal
 
+from .catalog import catalog_part_of
 from .connectivity import FootprintLookup
 from .model import (
     ComponentInstance,
@@ -32,6 +33,20 @@ from .model import (
     pin_name_of,
 )
 from .system import circuit_parts
+from .testcode import (
+    I2C_KINDS,
+    SILENT_KINDS,
+    WATCH_HELPER,
+    Device,
+    Wired,
+    devices,
+    helpers,
+    loop_lines,
+    pin_label,
+    setup_lines,
+    state_lines,
+    watch_lines,
+)
 
 type McuFamily = Literal["avr-arduino", "attiny", "esp32", "esp8266", "rp2040", "generic-mcu"]
 type ProgrammingInterface = Literal["usb-builtin", "uart-header", "icsp-header", "none"]
@@ -178,6 +193,10 @@ _GENERIC_GPIO_RE = re.compile(r"^(?:GP\d+|IO\d+|GPIO\d+|P[A-F]\d+)$")
 _CORE_MACRO_RE = re.compile(r"^PIN_(?:A\d+|LED|NEOPIXEL|(?:SPI|WIRE\d?|SERIAL\d?)_\w+)$")
 
 
+#: A net the window or an importer named for want of anything better.
+_UNNAMED_NET_RE = re.compile(r"(?:N|NET)[-_ ]?\$?\d+|Net-\(.*\)", re.IGNORECASE)
+
+
 @dataclass(frozen=True, slots=True)
 class PinMapping:
     """One wired GPIO/peripheral pin on a detected microcontroller."""
@@ -217,6 +236,8 @@ class McuReport:
     supports_micropython: bool
     programming: ProgrammingStatus
     pins: tuple[PinMapping, ...]
+    #: The sensors, displays and the rest the smoke test can ask in their own way.
+    devices: tuple[Device, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -436,6 +457,32 @@ def _classify_mcu(
     return None
 
 
+def _reads_volts(spec: _McuSpec, code_pin: str) -> bool:
+    """Whether ``analogRead`` works on a pin. On an ESP32 the second converter's pins are left
+    out: they read nothing while Wi-Fi is on."""
+    if spec.family in ("avr-arduino", "esp8266", "attiny"):
+        return code_pin.startswith("A")
+    if not code_pin.isdigit():
+        return False
+    number = int(code_pin)
+    if spec.family == "rp2040":
+        return 26 <= number <= 28
+    if spec.family == "esp32":
+        if spec.uart == ("20", "21"):
+            return number <= 4
+        return 1 <= number <= 10 if spec.uart == ("44", "43") else 32 <= number <= 39
+    return False
+
+
+def _on_two_wire(spec: _McuSpec, device: Device, pins: list[PinMapping]) -> bool:
+    """Whether ``Wire`` can reach a part: an AVR has its SDA and SCL on two pins and no others."""
+    if spec.family != "avr-arduino":
+        return spec.family != "attiny"
+    codes = {pin.macro_name: pin.code_pin for pin in pins}
+    own = ("2", "3") if "32U4" in spec.board_hint else ("A4", "A5")
+    return tuple(codes[constant] for constant in device.constants) == own
+
+
 def _is_skip_pin(pin_name: str) -> bool:
     tokens = _pin_tokens(pin_name)
     if not tokens:
@@ -600,6 +647,19 @@ def _pin_touches_ground(
     )
 
 
+def _is_transistor(part: ComponentInstance | SchematicPart, fp: Footprint) -> bool:
+    """A thermometer and a Hall switch come in a transistor's case and drive nothing."""
+    known = catalog_part_of(part.footprint_id, part.value)
+    return fp.body.archetype in _TRANSISTOR_ARCHETYPES and (
+        known is None or known.category in ("transistor", "mosfet"))
+
+
+def _is_reed(part: ComponentInstance | SchematicPart) -> bool:
+    """A reed switch is a glass tube with a lead at each end, and is not on the way to anything."""
+    known = catalog_part_of(part.footprint_id, part.value)
+    return known is not None and known.id == "reed-switch-glass"
+
+
 def _trace_pin(
     mcu_ref: str,
     start_pin: str,
@@ -629,7 +689,7 @@ def _trace_pin(
                 continue
             _part, fp = entry
             arch = fp.body.archetype
-            if arch in _RESISTOR_ARCHETYPES and not fp.polarized:
+            if arch in _RESISTOR_ARCHETYPES and not fp.polarized and not _is_reed(_part):
                 visited_parts.add(ref)
                 if depth < 3:
                     for _other_pin, next_net in _other_nets_on_part(
@@ -639,7 +699,7 @@ def _trace_pin(
                             visited_nets.add(next_net.id)
                             queue.append((next_net, depth + 1, [*path, ref]))
                 continue
-            if arch in _TRANSISTOR_ARCHETYPES:
+            if _is_transistor(_part, fp):
                 visited_parts.add(ref)
                 if depth < 3:
                     for _other_pin, next_net in _other_nets_on_part(
@@ -669,7 +729,7 @@ def _driver_inverts(
     source sits on a supply, which is a PNP or a P-channel MOSFET switching the high side."""
     for ref in via_refs:
         part, fp = parts_by_ref[ref]
-        if fp.body.archetype not in _TRANSISTOR_ARCHETYPES:
+        if not _is_transistor(part, fp):
             continue
         for pin in fp.pins:
             if _pin_label(part, fp, pin.number).upper() in ("E", "S") and any(
@@ -772,9 +832,7 @@ def _classify_pin(
     all_connected = tuple(dict.fromkeys([*via_refs, *target_refs]))
 
     # Priority: physical loads first (relay, LED, button, potentiometer).
-    transistor_driven = any(
-        parts_by_ref[ref][1].body.archetype in _TRANSISTOR_ARCHETYPES for ref in via_refs
-    )
+    transistor_driven = any(_is_transistor(*parts_by_ref[ref]) for ref in via_refs)
     inverted = _driver_inverts(via_refs, parts_by_ref, by_pin)
     for t_ref, _t_pin, t_arch in targets:
         if t_arch == "relay-box":
@@ -844,6 +902,7 @@ def detect_mcus(doc: PerfDocument, lookup: FootprintLookup) -> tuple[McuReport, 
         programming = _check_programming(ref, spec, fp, part, parts_by_ref, by_pin, by_ref)
         used_macros: set[str] = set()
         mappings: list[PinMapping] = []
+        wired: list[Wired] = []
 
         for pin in fp.pins:
             pname = _pin_label(part, fp, pin.number)
@@ -868,6 +927,11 @@ def detect_mcus(doc: PerfDocument, lookup: FootprintLookup) -> tuple[McuReport, 
             ):
                 direction = "INPUT"
                 summary += ", needs its own pull-up resistor (none inside this pin)"
+            if role in ("gpio", "header") and targets and _UNNAMED_NET_RE.fullmatch(net.name.strip()):
+                # Nobody named the net: the part's own pin says more than "N4" does.
+                other, number, _arch = targets[0]
+                summary = f"{other} {pin_label(other, number, parts_by_ref)}"
+                base_macro = f"PIN_{_sanitize_ident(summary)}"
             if _CORE_MACRO_RE.match(base_macro):
                 base_macro = base_macro.replace("PIN_", "PIN_NET_", 1)
             macro, count = base_macro, 1
@@ -875,6 +939,11 @@ def detect_mcus(doc: PerfDocument, lookup: FootprintLookup) -> tuple[McuReport, 
                 count += 1
                 macro = f"{base_macro}_{count}"
             used_macros.add(macro)
+            driven = any(_is_transistor(*parts_by_ref[v]) for v in via_refs)
+            wired.append(Wired(
+                macro, _reads_volts(spec, code_pin), tuple((other, number) for other, number, _arch in targets),
+                _driver_inverts(via_refs, parts_by_ref, by_pin) if driven else None,
+            ))
             mappings.append(
                 PinMapping(
                     mcu_ref=ref,
@@ -902,6 +971,10 @@ def detect_mcus(doc: PerfDocument, lookup: FootprintLookup) -> tuple[McuReport, 
                 supports_micropython=spec.supports_micropython,
                 programming=programming,
                 pins=tuple(mappings),
+                devices=tuple(
+                    device for device in devices(wired, parts_by_ref)
+                    if device.kind not in I2C_KINDS or _on_two_wire(spec, device, mappings)
+                ),
             )
         )
 
@@ -966,25 +1039,44 @@ def generate_arduino_smoke_test(report: McuReport, doc_name: str = "") -> str:
     use_serial = report.family != "attiny"
     leds = [p for p in report.pins if p.role == "led"]
     relays = [p for p in report.pins if p.role == "relay"]
-    buttons = [p for p in report.pins if p.role == "button"]
-    analogs = [p for p in report.pins if p.role == "analog"]
+    buttons = [p for p in report.pins if p.role == "button"] if use_serial else []
+    found = [d for d in report.devices if use_serial or d.kind in SILENT_KINDS]
+    asked = {constant for device in found for constant in device.constants}
+    analogs = [p for p in report.pins if p.role == "analog" and p.macro_name not in asked] if use_serial else []
+    on_wires = any(device.kind in I2C_KINDS for device in found)
 
     lines = [
         "// Hardware Smoke Test — generated by Perfboard Studio",
         f"// Board: {title}",
         f"// MCU: {report.ref} ({_comment(report.name)}) — {_comment(report.board_hint)}",
         f"// Programming: {_programming_comment(report)}",
-        "",
     ]
+    if use_serial:
+        lines.append("// Every part is tried in turn. What it answers is in the Serial Monitor, at 115200 baud.")
+    untried = [p for p in report.pins
+               if p.macro_name not in asked and p.role in ("gpio", "header", "bus-spi", "bus-uart")]
+    if untried:
+        lines.append("// Not tried, as it takes a library or is off this board:")
+        lines += [f"//   {p.macro_name} ({_comment(p.summary)})" for p in untried]
+    lines.append("")
+    if on_wires:
+        lines += ["#include <Wire.h>", ""]
     for pin in report.pins:
         lines.append(
             f"const int {pin.macro_name:<20} = {pin.code_pin:<4}; // {_comment(pin.summary)}"
         )
+    remembered = [f"int was_{pin.macro_name} = -1;" for pin in buttons] + state_lines(found)
+    if remembered:
+        lines += ["", *remembered]
+    for helper in dict.fromkeys(([WATCH_HELPER] if buttons else []) + helpers(found)):
+        lines += ["", helper.rstrip("\n")]
 
     lines.extend(["", "void setup() {"])
     if use_serial:
         lines.append("  Serial.begin(115200);")
         lines.append(f'  Serial.println(F("Perfboard Studio smoke test: {_c_string(title)}"));')
+    if on_wires:
+        lines += [f"  {line}" for line in _wire_lines(report, found)]
     for pin in report.pins:
         if pin.direction == "OUTPUT" and pin.role in ("led", "relay"):
             off_state = "HIGH" if pin.active_low else "LOW"
@@ -992,46 +1084,52 @@ def generate_arduino_smoke_test(report: McuReport, doc_name: str = "") -> str:
             lines.append(f"  digitalWrite({pin.macro_name}, {off_state});")
         elif pin.role == "button":
             lines.append(f"  pinMode({pin.macro_name}, {pin.direction});")
+    lines += [f"  {line}" for line in setup_lines(found)]
     lines.append("}")
     lines.extend(["", "void loop() {"])
 
-    if leds or relays:
-        for pin in leds:
-            on_s = "LOW" if pin.active_low else "HIGH"
-            off_s = "HIGH" if pin.active_low else "LOW"
+    for word, pins, on_ms, off_ms in (("LED", leds, 350, 150), ("RELAY", relays, 800, 400)):
+        for pin in pins:
+            on_s, off_s = ("LOW", "HIGH") if pin.active_low else ("HIGH", "LOW")
             if use_serial:
-                lines.append(f'  Serial.println(F("LED ON: {pin.macro_name}"));')
+                lines.append(f'  Serial.println(F("{word} ON: {pin.macro_name}"));')
             lines.append(f"  digitalWrite({pin.macro_name}, {on_s});")
-            lines.append("  delay(350);")
+            lines.append(f"  delay({on_ms});")
             lines.append(f"  digitalWrite({pin.macro_name}, {off_s});")
-            lines.append("  delay(150);")
-        for pin in relays:
-            on_s = "LOW" if pin.active_low else "HIGH"
-            off_s = "HIGH" if pin.active_low else "LOW"
-            if use_serial:
-                lines.append(f'  Serial.println(F("RELAY ON: {pin.macro_name}"));')
-            lines.append(f"  digitalWrite({pin.macro_name}, {on_s});")
-            lines.append("  delay(800);")
-            lines.append(f"  digitalWrite({pin.macro_name}, {off_s});")
-            lines.append("  delay(400);")
+            lines.append(f"  delay({off_ms});")
+    for pin in analogs:
+        lines.append(f'  Serial.print(F("{pin.macro_name}: "));')
+        lines.append(f"  Serial.println(analogRead({pin.macro_name}));")
+    lines += [f"  {line}".rstrip() for line in loop_lines(found, serial=use_serial)]
 
-    if buttons and use_serial:
-        for pin in buttons:
-            pressed = "LOW" if pin.active_low else "HIGH"
-            lines.append(f"  if (digitalRead({pin.macro_name}) == {pressed}) {{")
-            lines.append(f'    Serial.println(F("BUTTON pressed: {pin.macro_name}"));')
-            lines.append("  }")
-
-    if analogs and use_serial:
-        for pin in analogs:
-            lines.append(f'  Serial.print(F("{pin.macro_name}: "));')
-            lines.append(f"  Serial.println(analogRead({pin.macro_name}));")
-
-    if not (leds or relays):
-        lines.append("  delay(250);")
+    watched = [
+        f'watch({pin.macro_name}, was_{pin.macro_name}, F("BUTTON {pin.macro_name}"));' for pin in buttons
+    ] + watch_lines(found)
+    if watched:
+        lines += [
+            "",
+            "  // Three seconds to press, turn and wave at things.",
+            "  for (unsigned long began = millis(); millis() - began < 3000;) {",
+            *(f"    {line}" for line in watched),
+            "  }",
+        ]
+    elif not (leds or relays) or analogs or found:
+        # A DHT is not ready to be asked again before two seconds.
+        lines.append(f"  delay({2000 if any(one.kind == 'dht' for one in found) else 1000});")
     lines.append("}")
     lines.append("")
     return "\n".join(lines)
+
+
+def _wire_lines(report: McuReport, found: list[Device]) -> list[str]:
+    """How the I2C wires are begun: an AVR has them on two pins and no others, and the rest are
+    told which two."""
+    sda, scl = next(one.constants for one in found if one.kind in I2C_KINDS)
+    if report.family in ("esp32", "esp8266"):
+        return [f"Wire.begin({sda}, {scl});"]
+    if report.family == "rp2040":
+        return ["#ifdef ARDUINO_ARCH_RP2040", f"Wire.setSDA({sda});", f"Wire.setSCL({scl});", "#endif", "Wire.begin();"]
+    return ["Wire.begin();"]
 
 
 def generate_micropython_pins(report: McuReport, doc_name: str = "") -> str:
