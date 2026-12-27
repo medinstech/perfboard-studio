@@ -1,0 +1,149 @@
+"""The displays a program clocks its bytes into (src/perfboard_studio/simserial.py): what each
+chip makes of its edges, and both on a board with a program."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+import pytest
+
+from perfboard_studio.simbus import DotScreen
+from perfboard_studio.simparts import digits_shown
+from perfboard_studio.simserial import Max7219, Tm1637
+from perfboard_studio.simulation import Simulation
+
+from .test_simchip import on, program
+from .test_simulation import LOOKUP, circuit, codes, pins_of, stock
+
+
+class Lines:
+    """The wires of a chip, moved one at a time."""
+
+    def __init__(self, chip: Tm1637 | Max7219, levels: Sequence[int]) -> None:
+        self.chip = chip
+        self.levels = [bool(level) for level in levels]
+
+    def set(self, which: int, high: int) -> None:
+        if self.levels[which] is not bool(high):
+            self.levels[which] = bool(high)
+            self.chip = self.chip.hear(which, bool(high), self.levels)
+
+
+def tell(lines: Lines, *data: int) -> None:
+    """One frame to a TM1637: a start, bytes with the lowest bit first, a stop."""
+    lines.set(1, 0)
+    for byte in data:
+        for k in range(8):
+            lines.set(0, 0)
+            lines.set(1, byte >> k & 1)
+            lines.set(0, 1)
+        assert not lines.chip.pulls
+        lines.set(0, 0)
+        assert lines.chip.pulls
+        lines.set(1, 1)
+        lines.set(0, 1)
+        lines.set(0, 0)
+        assert not lines.chip.pulls
+    lines.set(1, 0)
+    lines.set(0, 1)
+    lines.set(1, 1)
+
+
+def put(lines: Lines, *data: int) -> None:
+    """Bytes to a MAX7219, highest bit first, and then CS."""
+    lines.set(1, 0)
+    for byte in data:
+        for k in reversed(range(8)):
+            lines.set(0, byte >> k & 1)
+            lines.set(2, 1)
+            lines.set(2, 0)
+    lines.set(1, 1)
+
+
+def test_a_tm1637_takes_bytes_in_a_row_or_one_by_its_place() -> None:
+    lines = Lines(Tm1637(), (1, 1))
+    tell(lines, 0x40)
+    tell(lines, 0xC0, 1, 2, 3, 4)
+    assert lines.chip.ram == (1, 2, 3, 4, 0, 0)
+    tell(lines, 0x44)
+    tell(lines, 0xC2, 0x7F)
+    assert lines.chip.ram == (1, 2, 0x7F, 4, 0, 0)
+    assert lines.chip.bright is None
+    tell(lines, 0x8B)
+    assert lines.chip.bright == 3
+    tell(lines, 0x80)
+    assert lines.chip.bright is None
+
+
+def test_a_max7219_wakes_dark_and_shows_as_many_rows_as_it_is_told() -> None:
+    lines = Lines(Max7219(), (0, 1, 0))
+    put(lines, 1, 0xF0)
+    put(lines, 2, 0x0F)
+    assert not any(lines.chip.lit)
+    put(lines, 0x0C, 1)
+    assert lines.chip.lit == (0xF0, 0, 0, 0, 0, 0, 0, 0)
+    put(lines, 0x0B, 7)
+    assert lines.chip.lit[:2] == (0xF0, 0x0F)
+    put(lines, 0x09, 0x02)
+    put(lines, 2, 0x83)
+    assert lines.chip.lit[:2] == (0xF0, 0x80 | 0x79)
+    put(lines, 0x0F, 1)
+    assert lines.chip.lit == (255,) * 8
+
+
+def test_a_max7219_takes_the_last_sixteen_bits_and_nothing_shorter() -> None:
+    lines = Lines(Max7219(), (0, 1, 0))
+    put(lines, 0x0C, 1, 0x01, 0xAA)
+    assert (lines.chip.awake, lines.chip.rows[0]) == (False, 0xAA)
+    put(lines, 0x0C)
+    assert not lines.chip.awake
+
+
+def board(clock: str = "D2", data: str = "D3", load: str = "D10"):
+    t, m = pins_of("tm1637-display"), pins_of("max7219-matrix")
+    other = "D12" if load == "D10" else "D10"
+    return circuit(
+        [stock("A1", "arduino-nano"), stock("J1", "tm1637-display"),
+         stock("J2", "max7219-matrix")],
+        P5V=f"{on('+5V')} J1.{t['VCC']} J2.{m['VCC']}",
+        GND=f"{on('GND')} J1.{t['GND']} J2.{m['GND']}",
+        N1=f"{on(clock)} J1.{t['CLK']}", N2=f"{on(data)} J1.{t['DIO']}",
+        N3=f"{on(other)} J2.{m['DIN']}", N4=f"{on('D11')} J2.{m['CLK']}",
+        N5=f"{on(load)} J2.{m['CS']}",
+    )
+
+
+def shown(simulation: Simulation) -> str:
+    return digits_shown(
+        {lamp.which: lamp.level for lamp in simulation.lamps() if lamp.ref == "J1"}, 4
+    )
+
+
+@pytest.mark.parametrize("window", [0.05, 5.0])
+def test_a_program_writes_on_both(window: float) -> None:
+    simulation = Simulation(board(), LOOKUP, window=window, programs={"A1": program("clocked")})
+    simulation.advance(0.05)
+    assert simulation.chips["A1"].take_sent() == b"ack\n"
+    assert shown(simulation) == "12.34"
+    screen = simulation.screen("J2")
+    assert isinstance(screen, DotScreen) and screen.red and screen.level > 0.9
+    rows = ["".join("#" if screen.pages[x] >> y & 1 else "." for x in range(8)) for y in range(8)]
+    assert rows == [
+        "...#....", "...##...", "######..", "#######.", "######..", "...##...", "...#....",
+        "........",
+    ]
+    assert not simulation.findings
+    # What they light is drawn from the supply: 25 dots at 5 mA each.
+    drawn = simulation.models["J2"].read(simulation._solver.v).amps
+    assert drawn == pytest.approx(0.122, rel=0.03)
+
+
+def test_wires_that_are_swapped_leave_it_dark_and_are_told() -> None:
+    simulation = Simulation(
+        board("D3", "D2", "D12"), LOOKUP, window=0.5, programs={"A1": program("clocked")}
+    )
+    simulation.advance(0.5)
+    assert shown(simulation) == ""
+    assert codes(simulation) >= {"display-hears-nothing-clk-dio"}
+    screen = simulation.screen("J2")
+    assert isinstance(screen, DotScreen) and not any(screen.pages)

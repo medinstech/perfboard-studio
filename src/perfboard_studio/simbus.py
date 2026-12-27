@@ -71,6 +71,8 @@ class DotScreen:
     pages: bytes
     #: 0 is dark and 1 as bright as it gets.
     level: float
+    #: A matrix of red LEDs, whose dots are round and stand apart.
+    red: bool = False
 
     @property
     def text(self) -> tuple[str, ...]:

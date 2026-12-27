@@ -81,6 +81,7 @@ class PartView:
 type ControlKind = Literal[
     "button", "contact", "throw", "pot", "light", "temperature", "load", "distance", "touch",
     "motion", "magnet", "field", "moisture", "current", "reflection", "signal", "lean", "humidity",
+    "turn",
 ]
 #: The ones that are let go of, and the ones that stay where they are put.
 SPRING_BACK: frozenset[ControlKind] = frozenset({"button", "touch"})
@@ -146,6 +147,10 @@ class PartModel:
     #: How many seven-segment digits its lamps make up. They are called "A" to "G" and "DP",
     #: with the digit's number in front, "2A", where it is one of several.
     digits: int = 0
+    #: The point of the second of them is a clock's colon.
+    colon: bool = False
+    #: How brightly each lamp glows that a chip inside it lights, 0 to 1, by the names above.
+    glows: Callable[[Volts], Mapping[str, float]] | None = None
     #: What a character display shows, with these voltages on it.
     screen: Callable[[Volts], LcdScreen | DotScreen] | None = None
     #: Where it listens on I2C.
@@ -536,7 +541,7 @@ def led_volts(colour: LedColour | None) -> float:
     return _LED_VOLTS[colour or "red"]
 
 
-def _led_junction(anode: int, cathode: int, colour: LedColour | None) -> Diode:
+def led_junction(anode: int, cathode: int, colour: LedColour | None) -> Diode:
     at_20ma = _LED_VOLTS[colour or "red"]
     # 0.15 V less at a quarter of the current, which is what the datasheets' curves do.
     scale = 0.15 / math.log(4)
@@ -573,7 +578,7 @@ def _led(part: PartView) -> PartModel | Unmodelled:
     colour = led_colour(part.value)
     if colour == "infrared" or re.match(r"TSAL\d|TSUS\d", part.text):
         return _infrared(*leads)
-    junction = _led_junction(*leads, colour)
+    junction = led_junction(*leads, colour)
     anode, cathode = leads
     at_limit = LED_MAX_AMPS * _LED_VOLTS[colour or "red"]
 
@@ -624,7 +629,7 @@ def _led_group(part: PartView) -> PartModel | Unmodelled:
             if part.names[pin] in SEGMENTS:
                 node = part.nodes[pin]
                 ends = (first, node) if common_anode else (node, first)
-                lamps.append((part.names[pin], "red", _led_junction(*ends, "red")))
+                lamps.append((part.names[pin], "red", led_junction(*ends, "red")))
     else:
         for pin in part.pins:
             name = part.names[pin]
@@ -634,16 +639,16 @@ def _led_group(part: PartView) -> PartModel | Unmodelled:
                     return Unmodelled("pins-unnamed")
                 ends = (part.nodes[pin], other) if name[1] == "A" else (other, part.nodes[pin])
                 colour = colours[name[0]]
-                lamps.append((name[0], colour, _led_junction(*ends, colour)))
+                lamps.append((name[0], colour, led_junction(*ends, colour)))
     if not lamps:
         return Unmodelled("pins-unnamed")
     return PartModel(
-        "led", [*extra, *(d for _, _, d in lamps)], _all_of(lamps), lamps=lamps,
+        "led", [*extra, *(d for _, _, d in lamps)], all_lit(lamps), lamps=lamps,
         digits=1 if common_anode or common_cathode else 0,
     )
 
 
-def _all_of(lamps: Sequence[tuple[str, LedColour | None, Diode]]) -> Callable[[Volts], Reading]:
+def all_lit(lamps: Sequence[tuple[str, LedColour | None, Diode]]) -> Callable[[Volts], Reading]:
     def read(v: Volts) -> Reading:
         amps = sum(max(0.0, d.currents(v)[0]) for _, _, d in lamps)
         return Reading(None, amps, "lit" if amps > LED_LIT_AMPS else "dark")
@@ -666,11 +671,11 @@ def _digits(part: PartView, row: Sequence[str]) -> PartModel | Unmodelled:
             continue
         for number, digit in enumerate(row, 1):
             ends = (part.nodes[digit], part.nodes[pin])
-            junction = _led_junction(*(ends if common_anode else ends[::-1]), "red")
+            junction = led_junction(*(ends if common_anode else ends[::-1]), "red")
             lamps.append((f"{number}{name}", "red", junction))
     if not lamps:
         return Unmodelled("pins-unnamed")
-    return PartModel("led", [d for _, _, d in lamps], _all_of(lamps), lamps=lamps,
+    return PartModel("led", [d for _, _, d in lamps], all_lit(lamps), lamps=lamps,
                      digits=len(row))
 
 
@@ -1946,7 +1951,7 @@ def _character_display(part: PartView) -> PartModel | Unmodelled:
     anode, cathode = node_of(part, "A", "LED+", "BLA"), node_of(part, "K", "LED-", "BLK")
     if anode is not None and cathode is not None:
         middle = part.inner()
-        lamps = [("light", "green", _led_junction(middle, cathode, "green"))]
+        lamps = [("light", "green", led_junction(middle, cathode, "green"))]
         elements += [Resistor(anode, middle, 150.0), lamps[0][2]]
 
     def dark(v: Volts) -> float:
@@ -2016,7 +2021,7 @@ def _backpack_display(part: PartView) -> PartModel | Unmodelled:
         lambda on: feed.set_ohms(150.0 if on else _OPEN_OHMS),
     )
     awake = _Awake(vcc, gnd, 2.7, device.forget)
-    light = _led_junction(middle, gnd, "blue")
+    light = led_junction(middle, gnd, "blue")
 
     def dark(v: Volts) -> float:
         return min(max(v[vcc] - v[gnd] - 3.6, 0.0), 1.0) if awake.state[0] else 0.0

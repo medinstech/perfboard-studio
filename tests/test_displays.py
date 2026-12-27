@@ -19,7 +19,7 @@ from perfboard_studio.geometry import all_pin_holes
 from perfboard_studio.model import ComponentInstance, HoleCoord, PerfDocument, WireConductor
 from perfboard_studio.simbus import DotScreen
 from perfboard_studio.simlcd import LcdScreen
-from perfboard_studio.ui.displays import Digits, Dots, Glass, face, paint_digits
+from perfboard_studio.ui.displays import Digits, Dots, Glass, face, paint_digits, shape
 from perfboard_studio.ui.simpanel import SimulationWindow
 
 from .test_simulation import LOOKUP, R, circuit, display, part, pins_of, stock
@@ -225,3 +225,29 @@ def test_a_glass_shows_its_letters_as_dots() -> None:
     # One of the ROM's own that is no dots here is a letter all the same.
     glass.take(LcdScreen((bytes([0xB1, 0, 0xFF]),), bytes(64), 1.0), 1.0)
     assert glass.text == "ｱ▪█"
+
+
+def test_a_clock_display_has_its_colon_in_the_middle() -> None:
+    digits = Digits(4, {"1B": 1.0, "2B": 1.0, "2DP": 1.0, "3B": 1.0, "4B": 1.0}, colon=True)
+    assert digits.text.count(":") == 1 and "." not in digits.text
+    image = QImage(480, 180, QImage.Format.Format_ARGB32)
+    image.fill(0)
+    painter = QPainter(image)
+    paint_digits(painter, digits, face(4, QRectF(image.rect())))
+    painter.end()
+    # Two red dots one over the other between the second digit and the third, and no point.
+    red = [y for y in range(180) if any(image.pixelColor(x, y).red() > 200 for x in range(232, 244))]
+    assert red and min(red) < 90 < max(red) and 90 not in red
+    assert not any(image.pixelColor(x, 160).red() > 200 for x in range(200, 260))
+
+
+def test_a_matrix_of_leds_is_round_dots_and_square() -> None:
+    dots = Dots()
+    dots.take(DotScreen(8, 8, bytes([0x01, 0, 0, 0, 0, 0, 0, 0x80]), 1.0, red=True))
+    pitch = dots._image.width() // 8
+    lit = [(x, y) for x in range(8) for y in range(8)
+           if dots._image.pixelColor(x * pitch + pitch // 2, y * pitch + pitch // 2).red() > 200]
+    assert lit == [(0, 0), (7, 7)]
+    assert dots._image.pixelColor(1, 1).red() < 60
+    wide, tall = shape(dots)
+    assert wide == tall

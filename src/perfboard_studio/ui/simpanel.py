@@ -83,6 +83,7 @@ from perfboard_studio.sheetflow import SheetFlow
 from perfboard_studio.simbus import DotScreen
 from perfboard_studio.simchip import Program
 from perfboard_studio.simflow import CopperFlow, Flow
+from perfboard_studio.simknob import clicks
 from perfboard_studio.simlcd import LcdScreen
 from perfboard_studio.simparts import SPRING_BACK, STAY, TEMPERATURE_RANGE, Control, distance_cm
 from perfboard_studio.simsensors import gauss, sensed_amps
@@ -181,6 +182,27 @@ def messages() -> dict[str, str]:
         ),
         "data-needs-pull-up": t(
             "{ref}'s data pin is held up by nothing, so nobody hears it: join it to its supply through about 4.7k"
+        ),
+        "encoder": t(
+            "its contacts do not bounce here; a real one's do, so a program that counts every edge counts too many"
+        ),
+        "encoder-button-floats": t(
+            "its SW pin has no pull-up here, as on many of these boards: use INPUT_PULLUP"
+        ),
+        "led-board-bare": t(
+            "taken as LEDs with no resistors: some of these boards have them already, and theirs glow dimmer"
+        ),
+        "display-digits": t(
+            "its colon is the point of its second digit, as most clock displays have it"
+        ),
+        "display-matrix": t(
+            "its first row is drawn on top with the highest bit on the left; some modules are mounted turned"
+        ),
+        "display-hears-nothing-clk-dio": t(
+            "{ref}'s wires move and it understands nothing: look whether CLK and DIO are the wrong way round"
+        ),
+        "display-hears-nothing-din-cs-clk": t(
+            "{ref}'s wires move and it understands nothing: look whether DIN, CS and CLK are each on the pin the program uses"
         ),
         "motion-sensor": t(
             "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set"
@@ -1533,7 +1555,7 @@ class SimulationWindow(QDialog):
             simulation.restore(kept)
         self.simulation = simulation
         self._displays = {
-            ref: Digits(model.digits) if model.digits
+            ref: Digits(model.digits, colon=model.colon) if model.digits
             else Dots() if isinstance(simulation.screen(ref), DotScreen) else Glass()
             for ref, model in simulation.models.items()
             if model.digits or model.screen is not None
@@ -2572,6 +2594,7 @@ def slider_words() -> dict[str, tuple[str, str]]:
         "load": (t("Load on it"), t("How hard its shaft is held back.")),
         "distance": (t("Distance"), t("How far away what is in front of it stands.")),
         "field": (t("Magnetic field"), t("How strong the magnet beside it is, and which pole.")),
+        "turn": (t("Its shaft"), t("How many clicks it is turned: the arrow keys turn it one at a time.")),
         "humidity": (t("Humidity"), t("How damp the air is.")),
         "moisture": (t("Moisture"), t("How wet the soil is.")),
         "current": (t("Measured current"), t("The current through its screw terminals.")),
@@ -2586,6 +2609,8 @@ def knob_text(kind: str, value: float) -> str:
         return f"{gauss(value):+.0f} G" if abs(value - 0.5) > 1e-6 else "0 G"
     if kind == "current":
         return f"{sensed_amps(value):+.1f} A" if abs(value - 0.5) > 1e-6 else "0 A"
+    if kind == "turn":
+        return f"{clicks(value):+d}" if clicks(value) else "0"
     if kind == "distance":
         return f"{distance_cm(value):.0f} cm"
     if kind == "temperature":
