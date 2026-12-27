@@ -105,6 +105,7 @@ from perfboard_studio.simi2c import hectopascals, tilt_degrees
 from perfboard_studio.simknob import KEYS, clicks
 from perfboard_studio.simlcd import LcdScreen
 from perfboard_studio.simparts import (
+    LOAD_AMPS_MOST,
     SPRING_BACK,
     STAY,
     TEMPERATURE_RANGE,
@@ -205,6 +206,7 @@ def messages() -> dict[str, str]:
             "taken as a transformer's 50 Hz AC: the voltage is the effective one, and its peak is "
             "1.41 times that"
         ),
+        "load": t("taken as something that draws the current you set, whatever the voltage is"),
         "generic-diode": t(
             "not a type the simulation knows, so it is taken as an ordinary silicon diode"
         ),
@@ -3446,6 +3448,7 @@ def slider_words() -> dict[str, tuple[str, str]]:
         "tilt": (t("Tipped over"), t("How far it is tipped over: in the middle it lies flat.")),
         "humidity": (t("Humidity"), t("How damp the air is.")),
         "moisture": (t("Moisture"), t("How wet the soil is.")),
+        "draw": (t("What it draws"), t("How much current what is plugged in here takes.")),
         "current": (t("Measured current"), t("The current through its screw terminals.")),
         "reflection": (t("Light it gets back"), t("How much of its own light comes back to it.")),
         "signal": (t("What it gives"), t("Its output, as a share of its supply.")),
@@ -3472,6 +3475,8 @@ def knob_text(kind: str, value: float) -> str:
         return f"{gauss(value):+.0f} G" if abs(value - 0.5) > 1e-6 else "0 G"
     if kind == "current":
         return f"{sensed_amps(value):+.1f} A" if abs(value - 0.5) > 1e-6 else "0 A"
+    if kind == "draw":
+        return f"{value * LOAD_AMPS_MOST:.2f} A"
     if kind == "weight":
         return f"{weighed_kg(value):.2f} kg"
     if kind == "colour":

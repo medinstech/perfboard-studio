@@ -142,6 +142,7 @@ MESSAGES: dict[str, str] = {
     "led-infrared": "its light is infrared, which nobody sees",
     "led-colour": "no colour in its value, so it is taken as red",
     "ac-supply": "taken as a transformer's 50 Hz AC: the voltage is the effective one, and its peak is 1.41 times that",
+    "load": "taken as something that draws the current you set, whatever the voltage is",
     "generic-diode": "not a type the simulation knows, so it is taken as an ordinary silicon diode",
     "generic-transistor": "not a type the simulation knows, so typical figures stand in for it",
     "starts-cleared": "starts from zero; a real one may wake up in any state",
@@ -1009,7 +1010,7 @@ class Simulation:
         passing = [
             {node for element in model.elements for node in element.nodes} - stops
             for model in self.models.values() if model.kind in _PASSES_SUPPLY
-        ]
+        ] + [set(model.shunt) - stops for model in self.models.values() if model.shunt is not None]
         while look:
             node = look.pop()
             for nodes in passing:
@@ -1364,13 +1365,14 @@ class Simulation:
                 Supply(key, label, volts, assumed, plus, minus, ohms, most=most))
 
         def same_rail(start: Iterable[int]) -> set[int]:
-            """A rail is the same rail behind its fuse or its switch."""
+            """A rail is the same rail behind its fuse, its switch or a meter."""
             reached = set(start)
             look = list(reached)
             while look:
                 node = look.pop()
                 for model in self.models.values():
-                    ends = model.elements[0].nodes if model.kind in ("fuse", "switch") else ()
+                    ends = model.elements[0].nodes if model.kind in ("fuse", "switch") else (
+                        model.shunt or ())
                     if node in ends:
                         fresh = set(ends) - reached - {0}
                         reached |= fresh
