@@ -215,6 +215,8 @@ closed without a bump.
   +5V from It*.
 - **Two more ready circuits, a stepper motor driver (A4988) and an MP3 player (DFPlayer and
   speaker)**, and a 40 mm loudspeaker in the parts catalog.
+- **A ready circuit for two small DC motors (DRV8833)**, both ways and at their own speed, with a
+  100 uF capacitor; a lithium cell for the motors is offered in one click.
 - **The nRF24L01 radio is simulated:** two radios in one design hear each other, one alone has an
   assumed partner that answers (it can be unticked), and it says why a message is not heard. The
   IRQ pin, distance and loss are not simulated. It was checked with our own program against
@@ -244,6 +246,15 @@ closed without a bump.
   the wrong order or too fast; L298N and L293D show which way each motor is told to turn (an
   L298N's motors are assumed, not simulated). The top speed is an approximate figure, not checked
   on a real motor.
+- **GPS (NEO-6M), Bluetooth (HC-05, HC-06) and HC-12 modules are simulated**, and a page of the
+  *Serial* tab is the far end of a radio, where you read what the program sent and write back. They
+  run at 9600 baud with no AT commands; the GPS stands at one place, sends GGA and RMC only and has
+  its place after 2 seconds, far sooner than a real one. Tried with our own programs, not with
+  TinyGPS++ or real modules.
+- **"Try Every Part" asks a GPS, says hello through an HC module and reads an HX711's number**, and
+  these join the controller in one step. Nothing was tried on real modules.
+- **Each kind of battery sags in its own way in the simulator** (AA, lithium, coin cell, 9 V
+  block); all of them behaved like a 9 V block.
 
 ### Changed
 
@@ -403,7 +414,7 @@ closed without a bump.
 - **A sensor or driver that only takes a supply no longer counts as what brings power onto the
   board** in the circuit check.
 - **Modules without a model on a cable are listed as not simulated**, such as a micro SD,
-  PCA9685, MAX98357 or HC-05; nine of them were left out of the list.
+  PCA9685, MAX98357 or TMC2209; nine of them were left out of the list.
 - **A program that reads a logic chip very fast no longer gets each bit one place late.**
 - **A program reads a pin tied to ground as low** in the simulator.
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or
