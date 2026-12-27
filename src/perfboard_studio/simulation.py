@@ -115,6 +115,7 @@ MESSAGES: dict[str, str] = {
     "generic-transistor": "not a type the simulation knows, so typical figures stand in for it",
     "starts-cleared": "starts from zero; a real one may wake up in any state",
     "light-sensor": "its resistance follows the light you set",
+    "distance-sensor": "it measures the distance you set",
     "temperature-sensor": "it gives the voltage of the temperature you set",
     "thermistor": "its resistance follows the temperature you set",
     "relay-contacts": "its contact pins have no names, so only the coil is simulated",
@@ -422,6 +423,9 @@ _TWO_LEGS = frozenset({
     "led", "resistor", "capacitor", "inductor", "diode", "zener", "buzzer", "light-sensor",
     "thermistor", "motor",
 })
+
+#: How old a voltage may be while a program times it: a third of a centimetre of sound.
+_CLOSELY = 1e-5
 
 #: What an LED with a supply on it carries at least: less is a switch or a transistor that is
 #: off and leaks.
@@ -1370,6 +1374,10 @@ class Simulation:
         self._solver.breaks.append(self._next_edge)
         if self.chips:
             self._solver.holds.append(self._hold)
+        #: What a program may be timing, until when, and whether it is just now.
+        self._timed_until = -1.0
+        self._timed = [model.timed for model in self.models.values() if model.timed is not None]
+        self._timing = False
         self._watts = {ref: 0.0 for ref in self.models}
         self._supply_amps = {supply.id: 0.0 for supply in self.supplies}
         #: How much of an average's whole weight has gone by: it starts from nothing.
@@ -1603,6 +1611,14 @@ class Simulation:
     def _hold(self, t: float) -> float | None:
         """Take every chip on beside the circuit, and answer how far that lets it go."""
         soonest: float | None = None
+        if any(ask() for ask in self._timed):
+            # And a little longer: what it ends with is on the pins one step after it ends.
+            self._timed_until = t + 5 * _CLOSELY
+        close = t <= self._timed_until
+        if close is not self._timing:
+            self._timing = close
+            for run in self.chips.values():
+                run.set_slack(min(self._slack, _CLOSELY) if close else self._slack)
         for run in self.chips.values():
             upto, moved = run.hold(t, self._solver.v, self._solver.max_step)
             if moved:
@@ -1708,6 +1724,7 @@ class Simulation:
         self.window = seconds
         for run in self.chips.values():
             run.set_slack(self._slack)
+        self._timing = False
         self._pace()
         self._solver.restart()
 

@@ -15,6 +15,7 @@ from perfboard_studio.catalog import CATALOG
 from perfboard_studio.model import PerfDocument
 from perfboard_studio.persist import parse_document_or_throw
 from perfboard_studio.simchip import Program, chip_pin, crystal_hz, pins_of
+from perfboard_studio.simparts import distance_cm
 from perfboard_studio.simulation import UNO, Drive, Simulation
 
 from .test_simulation import (
@@ -81,6 +82,24 @@ def test_a_program_reads_a_voltage_and_answers_with_a_pwm() -> None:
     # 3.75 V of 5 reads 767, and 767 >> 2 is 191: high for 192 ticks of 256.
     # (The filter's ripple is under 0.13 V either way.)
     assert volts(run, "OUT") == pytest.approx(5 * 192 / 256, abs=0.15)
+
+
+@pytest.mark.parametrize("window", [0.05, 5.0])
+def test_a_program_times_the_echo_of_a_distance_sensor(window: float) -> None:
+    pins = {name: number for number, name in BY_ID["hc-sr04"].pin_names}
+    doc = circuit([stock("A1", "arduino-nano"), stock("U1", "hc-sr04")],
+                  P5V=f"{on('+5V')} U1.{pins['VCC']}", T=f"{on('D9')} U1.{pins['TRIG']}",
+                  E=f"{on('D10')} U1.{pins['ECHO']}", GND=f"{on('GND')} U1.{pins['GND']}")
+    run = switched_on(doc, "ping", 0.05, window=window)
+    for k, value in enumerate((None, 0.0, 1.0), 1):
+        if value is not None:
+            run.set_control("U1", value)
+        run.chips["A1"].take_sent()
+        assert run.advance(0.05 + 0.25 * k)
+        said = run.chips["A1"].take_sent().split()
+        true = distance_cm(0.26 if value is None else value) * 2 / 0.0343
+        assert abs(int(said[-1]) - true) < 6, said
+    assert not run.findings
 
 
 def test_a_program_reads_a_button_through_its_own_pull_up() -> None:

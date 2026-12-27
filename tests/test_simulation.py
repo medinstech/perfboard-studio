@@ -1436,6 +1436,12 @@ def test_a_part_that_is_not_simulated_still_says_it_is_fed_too_much(catalog_id: 
     assert [f.code for f in fed(catalog_id, "3.3V", backwards=True).findings] == ["supply-reversed"]
 
 
+def test_a_distance_sensor_says_what_is_wrong_with_its_supply() -> None:
+    assert "over-voltage" in codes(fed("hc-sr04", "9V"))
+    assert "over-voltage" not in codes(fed("hc-sr04", "5V"))
+    assert "supply-reversed" in codes(fed("hc-sr04", "5V", backwards=True))
+
+
 def test_five_volts_on_a_pin_called_3v3_is_too_much_on_any_board() -> None:
     assert [f.code for f in fed("esp32-devkitc", "5V").findings] == ["over-voltage"]
     assert not fed("esp32-devkitc", "3.3V").findings

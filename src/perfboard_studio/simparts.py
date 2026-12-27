@@ -75,7 +75,9 @@ class PartView:
 
 #: What a person can do to a part while it runs. ``button`` springs back, ``contact`` stays,
 #: ``throw`` picks one of ``choices``, and the rest are a position from 0 to 1.
-type ControlKind = Literal["button", "contact", "throw", "pot", "light", "temperature", "load"]
+type ControlKind = Literal[
+    "button", "contact", "throw", "pot", "light", "temperature", "load", "distance"
+]
 
 
 @dataclass(slots=True)
@@ -134,6 +136,9 @@ class PartModel:
     inputs: list[tuple[str, int]] = field(default_factory=list)
     #: The voltage it needs at its input to do its job, for guessing an unnamed supply.
     wants_volts: float | None = None
+    #: Asked while a program runs: whether this is a moment it times closely, so that what it
+    #: reads must not be old.
+    timed: Callable[[], bool] | None = None
     #: The nodes it cannot work without: its supply and its ground.
     power: tuple[int, ...] = ()
 
@@ -144,7 +149,7 @@ KINDS: tuple[str, ...] = (
     "transistor", "mosfet", "regulator", "reference", "timer", "opamp", "comparator", "logic",
     "driver", "optocoupler", "switch", "relay", "buzzer", "fuse", "light-sensor", "thermistor",
     "supply", "connector", "microcontroller",
-    "motor", "servo", "amplifier", "analog-switch", "temperature-sensor",
+    "motor", "servo", "amplifier", "analog-switch", "temperature-sensor", "distance-sensor",
 )
 
 
@@ -948,7 +953,7 @@ def _regulator(part: PartView) -> PartModel | Unmodelled:
 SUPPLY_LIMITS: dict[str, float] = {
     "nrf24l01": 3.6, "esp-01": 3.6, "rc522-module": 3.6, "gy-bmp280": 3.6,
     "gy-bme280-3v3": 3.6, "sparkfun-ad8232": 3.5, "ds18b20": 5.5, "dht11": 5.5, "dht22": 6.0,
-    "hc-sr04": 5.5, "lcd-1602": 5.5, "lcd-1602-i2c": 5.5, "max7219-matrix": 5.5,
+    "lcd-1602": 5.5, "lcd-1602-i2c": 5.5, "max7219-matrix": 5.5,
 }
 
 _THREE_VOLTS = re.compile(r"\+?3(V3|[.,]3V)")
@@ -1809,6 +1814,132 @@ def _thermometer(part: PartView) -> PartModel | Unmodelled:
     )
 
 
+#: What an HC-SR04 can be told to see, in centimetres.
+_NEAR_CM, _FAR_CM = 2.0, 400.0
+
+
+def distance_cm(value: float) -> float:
+    """What a ``distance`` control at ``value``, 0 to 1, stands for: finer close by, where most
+    of what anybody measures is."""
+    return _NEAR_CM + (_FAR_CM - _NEAR_CM) * value * value
+
+
+class _Echo(Discrete):
+    """An HC-SR04: a pulse of ten microseconds on TRIG sends it off, and ECHO is then high for
+    as long as sound takes there and back. Its clock is a capacitor charged a tenth of a volt a
+    millisecond; the state is what it is doing and where that clock stood when it began."""
+
+    state: tuple[Literal["off", "waits", "asked", "sends", "hears"], float]
+    FARADS = 1e-7
+    _RATE = 100.0
+
+    def __init__(self, plus: int, trig: int, echo: int, minus: int, clock: int) -> None:
+        self.nodes = (plus, trig, echo, minus, clock)
+        self.state = ("off", 0.0)
+        self.centimetres = 30.0
+
+    def _until(self) -> float:
+        """Where the clock stands when what it is doing is done."""
+        doing, since = self.state
+        if doing == "sends":
+            return since + 450e-6 * self._RATE
+        if doing == "hears":
+            return since + self.centimetres * 2 / 34300 * self._RATE
+        return math.inf
+
+    def next_state(self, v: Volts) -> Hashable:
+        plus, trig, _, minus, clock = self.nodes
+        doing, _ = self.state
+        span = v[plus] - v[minus]
+        if span < (4.0 if doing == "off" else 3.8):
+            return ("off", 0.0)
+        asked = v[trig] - v[minus] > (0.8 if doing == "asked" else 2.0)
+        if doing == "off":
+            return ("waits", 0.0)
+        if doing == "waits":
+            return ("asked", 0.0) if asked else self.state
+        if doing == "asked":
+            if asked:
+                return self.state
+            return ("sends", round(v[clock], 9)) if v[clock] > 8e-6 * self._RATE else ("waits", 0.0)
+        if v[clock] < self._until():
+            return self.state
+        return ("hears", self._until()) if doing == "sends" else ("waits", 0.0)
+
+    def margins(self, v: Volts) -> Sequence[float]:
+        plus, trig, _, minus, clock = self.nodes
+        doing, _ = self.state
+        until = self._until()
+        return (
+            v[plus] - v[minus] - (4.0 if doing == "off" else 3.8),
+            v[trig] - v[minus] - (0.8 if doing == "asked" else 2.0),
+            0.0 if until == math.inf else v[clock] - until,
+        )
+
+    def _links(self) -> list[tuple[int, int, float]]:
+        doing, _ = self.state
+        links = []
+        if doing != "off":
+            # It drives ECHO to one rail or the other, and draws 15 mA.
+            links = [(2, 0 if doing == "hears" else 3, 1 / 200.0), (0, 3, 3e-3)]
+        if doing in ("off", "waits"):
+            links.append((4, 3, 0.1))
+        return links
+
+    def _charge(self) -> float:
+        return 0.0 if self.state[0] in ("off", "waits") else self.FARADS * self._RATE
+
+    def stamp(self, a: list[float], b: list[float], v: list[float]) -> None:
+        for i, j, g in self._links():
+            a[self._s[i * 5 + i]] += g
+            a[self._s[j * 5 + j]] += g
+            a[self._s[i * 5 + j]] -= g
+            a[self._s[j * 5 + i]] -= g
+        b[self.nodes[4]] += self._charge()
+        b[self.nodes[3]] -= self._charge()
+
+    def currents(self, v: Volts) -> tuple[float, ...]:
+        out = [0.0] * 5
+        for i, j, g in self._links():
+            amps = g * (v[self.nodes[i]] - v[self.nodes[j]])
+            out[i] += amps
+            out[j] -= amps
+        out[4] -= self._charge()
+        out[3] += self._charge()
+        return tuple(out)
+
+
+def _distance_sensor(part: PartView) -> PartModel | Unmodelled:
+    plus, trig = _node(part, "VCC", "5V", "+5V"), _node(part, "TRIG", "TRIGGER")
+    echo, minus = _node(part, "ECHO"), _node(part, "GND")
+    if plus is None or trig is None or echo is None or minus is None:
+        return Unmodelled("pins-unnamed")
+    clock = part.inner()
+    ears = _Echo(plus, trig, echo, minus, clock)
+    start = 0.26  # about 30 cm
+
+    def move(value: float) -> None:
+        ears.centimetres = distance_cm(value)
+
+    move(start)
+
+    def read(v: Volts) -> Reading:
+        doing = ears.state[0]
+        state = "unpowered" if doing == "off" else "high" if doing == "hears" else "low"
+        return Reading(v[plus] - v[minus], ears.currents(v)[0], state)
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        yield from _supply_alarms(v[plus] - v[minus], True, 5.5)
+
+    number = next(p for p in part.pins if part.nodes[p] == trig)
+    return PartModel(
+        "distance-sensor", [ears, Capacitor(clock, minus, _Echo.FARADS)], read,
+        [Control(part.ref, "distance", start, move)], notes=["distance-sensor"], alarms=alarms,
+        inputs=[(number, trig)], wants_volts=5.0, power=(plus, minus), drives=(echo,),
+        timed=lambda: ears.state[0] in ("asked", "sends", "hears"),
+    )
+
+
 # ---------------------------------------------------------------------------
 # Relay, buzzer, fuse
 # ---------------------------------------------------------------------------
@@ -2349,6 +2480,7 @@ _BY_VALUE: tuple[tuple[str, _Maker], ...] = (
     (r"(PC|EL|LTV|TLP)?(817|521)(?!\d)|4N(25|26|27|28|35|36|37)", _optocoupler),
     (r"L293|SN754410", _half_bridges),
     (r"LM386", _audio_amplifier),
+    (r"HCSR04", _distance_sensor),
     (r"(CD|HEF|HCF|MC1|(SN)?74HCT?)?40(51|66)(?!\d)", _signal_switches),
 )
 

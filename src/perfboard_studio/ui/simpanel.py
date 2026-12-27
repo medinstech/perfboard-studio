@@ -82,7 +82,7 @@ from perfboard_studio.schematic import build_schematic
 from perfboard_studio.sheetflow import SheetFlow
 from perfboard_studio.simchip import Program
 from perfboard_studio.simflow import CopperFlow, Flow
-from perfboard_studio.simparts import TEMPERATURE_RANGE, Control
+from perfboard_studio.simparts import TEMPERATURE_RANGE, Control, distance_cm
 from perfboard_studio.simulation import (
     DRIVE_KINDS,
     Drive,
@@ -154,6 +154,7 @@ def messages() -> dict[str, str]:
         ),
         "starts-cleared": t("starts from zero; a real one may wake up in any state"),
         "light-sensor": t("its resistance follows the light you set"),
+        "distance-sensor": t("it measures the distance you set"),
         "temperature-sensor": t("it gives the voltage of the temperature you set"),
         "thermistor": t("its resistance follows the temperature you set"),
         "relay-contacts": t("its contact pins have no names, so only the coil is simulated"),
@@ -2325,6 +2326,7 @@ class SimulationWindow(QDialog):
                     "light": t("How bright it is."),
                     "temperature": t("How warm it is."),
                     "load": t("How hard its shaft is held back."),
+                    "distance": t("How far away what is in front of it stands."),
                 }[control.kind]
             )
             self._control_widgets[ref] = slider
@@ -2334,6 +2336,7 @@ class SimulationWindow(QDialog):
                     "light": t("Light on it"),
                     "temperature": t("Its temperature"),
                     "load": t("Load on it"),
+                    "distance": t("Distance"),
                 }[control.kind]
             )
             theme.tone(changes, "secondary")
@@ -2407,6 +2410,8 @@ class SimulationWindow(QDialog):
 
 
 def knob_text(kind: str, value: float) -> str:
+    if kind == "distance":
+        return f"{distance_cm(value):.0f} cm"
     if kind == "temperature":
         low, high = TEMPERATURE_RANGE
         return f"{low + (high - low) * value:.0f} °C"
