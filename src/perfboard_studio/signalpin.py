@@ -137,6 +137,12 @@ _DIVIDES = ("gl5528", "ntc-mf52")
 _PRESSED = ("tact-6x6", "tact-12x12", "reed-switch-glass", "sw-520d")
 
 
+def talked_to(id_: str) -> bool:
+    """A part a program tells something or asks something, by its catalogue id: a sensor's board, a
+    display, a player. It runs on a supply and gives none."""
+    return id_ in _SIGNALS or id_ in _UNASKED or bool(spi_pins(id_)) or on_i2c(id_)
+
+
 @dataclass(frozen=True, slots=True)
 class SignalChoice:
     """A controller a part's signal pins can go to, and which of its pins each goes to."""

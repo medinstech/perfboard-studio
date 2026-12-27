@@ -125,7 +125,8 @@ from .model import (
 )
 from .pinfunctions import FIXED_I2C, I2C_PINS
 from .siglevel import held_off, too_high, too_low_a_part
-from .signalpin import unjoined
+from .signalpin import talked_to, unjoined
+from .simparts import volts_in
 from .system import circuit_parts, connector_of
 
 type ErcSeverity = Literal["error", "warning"]
@@ -377,8 +378,11 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
 
     waiting = unjoined(doc, lookup)
     inlets = {node for idle in waiting for _name, node in idle.pins if node.component_ref != idle.ref}
+    joined_up = any(len(nodes) >= 2 for nodes in circuit.real_nodes.values())
+    unfed = _check_power_entry(circuit, doc.nets) if joined_up else frozenset()
     for net in doc.nets:
-        _check_net(circuit, net, inlets)
+        # A supply nothing brings in is that, and not a label somebody spelled another way.
+        _check_net(circuit, net, circuit.real_nodes[net.id] if net.id in unfed else inlets)
         _check_pull_up(circuit, net)
     _check_cables(circuit, doc)
     _check_i2c_pins(circuit)
@@ -471,8 +475,6 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
         if kind != "connector":
             _check_no_connect(circuit, ref, footprint, pins)
 
-    if anything_joined:
-        _check_power_entry(circuit, doc.nets)
     return tuple(finding for rule in RULES for finding in circuit.findings[rule])
 
 
@@ -492,12 +494,35 @@ _CAPACITORS: frozenset[BodyArchetype] = frozenset({"radial-electrolytic", "disc-
 def _only_takes(part: ComponentInstance | SchematicPart) -> bool:
     """A part whose supply pins, by their roles, are only taken from. A controller's board is not
     one: its USB socket is a way in."""
-    roles = {role for _pin, role in part.pin_roles}
+    return bool(_taken_at(part))
+
+
+def _taken_at(part: ComponentInstance | SchematicPart) -> frozenset[str]:
+    """The pins such a part takes its supply at. One with no roles written on it is a board a
+    controller talks to, and has one pin a supply can be: an L298N's second gives 5 V."""
     known = catalog_part_of(part.footprint_id, part.value)
-    return "power" in roles and (known is None or known.id not in GIVERS)
+    if known is not None and known.id in GIVERS:
+        return frozenset()
+    if part.pin_roles or known is None or not talked_to(known.id):
+        return frozenset(pin for pin, role in part.pin_roles if role == "power")
+    pins = [pin for pin, name in known.pin_names if supply_kind(name) == "positive"]
+    return frozenset(pins if len(pins) == 1 else ())
 
 
-def _check_power_entry(circuit: _Circuit, nets: tuple[Net, ...]) -> None:
+def _waits_for_power(circuit: _Circuit, nets: tuple[Net, ...]) -> set[NetId]:
+    """The supplies with one pin on them that only want feeding: an LED and its resistor between a
+    +5V and a GND, each on one lead. One whose voltage another net has too is a slip of the pen."""
+    grounds = [net for net in nets if net.net_class == "ground"]
+    volts = {net.id: net.voltage_v if net.voltage_v is not None else volts_in(net.name)
+             for net in nets if net.net_class == "power" and not is_negative_rail(net)}
+    known = [one for one in volts.values() if one]
+    if len(grounds) != 1 or not known:
+        return set()
+    return {net.id for net in nets if len(circuit.real_nodes[net.id]) == 1
+            and (net is grounds[0] or ((own := volts.get(net.id)) and known.count(own) == 1))}
+
+
+def _check_power_entry(circuit: _Circuit, nets: tuple[Net, ...]) -> frozenset[NetId]:
     """``no-power-entry``: the circuit needs a supply, and nothing brings one onto the board.
 
     A 555 blinker drawn pin to pin, with VCC and GND joined and no battery clip or terminal
@@ -509,11 +534,15 @@ def _check_power_entry(circuit: _Circuit, nets: tuple[Net, ...]) -> None:
     give none: a sensor's module, a motor driver's. Whether the entry reaches both the rail and
     ground, or comes in through a regulator, is the circuit's topology and is not judged:
     a terminal on a regulator's IN is an entry.
+
+    Returned are the nets it said that of.
     """
+    waits = _waits_for_power(circuit, nets)
     supply: dict[NetId, Net] = {
         net.id: net
         for net in nets
-        if net.net_class in ("power", "ground") and len(circuit.real_nodes[net.id]) >= 2
+        if net.net_class in ("power", "ground") and (
+            len(circuit.real_nodes[net.id]) >= 2 or net.id in waits)
     }
     needing: list[tuple[NetNode, SupplyKind | None]] = []
     for ref, part in circuit.parts.items():
@@ -534,7 +563,7 @@ def _check_power_entry(circuit: _Circuit, nets: tuple[Net, ...]) -> None:
                 supply[net.id] = net
                 needing.append((NetNode(component_ref=ref, pin=pin.number), kind))
     if not supply:
-        return
+        return frozenset()
     for ref in circuit.parts:
         footprint = circuit.footprints[ref]
         if footprint is None or KIND_BY_ARCHETYPE[footprint.body.archetype] not in _ENTRY_KINDS:
@@ -544,8 +573,7 @@ def _check_power_entry(circuit: _Circuit, nets: tuple[Net, ...]) -> None:
         for lead in footprint.pins:
             net = circuit.net_of.get((ref, lead.number))
             if net is not None and net.id in supply:
-                _check_unfed(circuit, supply.values())
-                return
+                return _check_unfed(circuit, supply.values())
 
     ordered = [net for net in nets if net.id in supply]
     names = [net.name for net in ordered[:NAMED_SUPPLY_NETS]]
@@ -569,6 +597,7 @@ def _check_power_entry(circuit: _Circuit, nets: tuple[Net, ...]) -> None:
         pins=(ring,) if ring is not None else (),
         nets=tuple(ordered),
     )
+    return frozenset(supply)
 
 
 def _motor(part: _Part) -> bool:
@@ -576,27 +605,34 @@ def _motor(part: _Part) -> bool:
     return known is not None and known.id == "dc-motor-130"
 
 
+def _only_pulls(circuit: _Circuit, ref: str, supply: Net) -> bool:
+    """A resistor from a supply to a signal: it holds that up, and brings nothing in."""
+    return circuit.footprints[ref] is not None and circuit.parts[ref].footprint_id.startswith("r-") and all(
+        net.net_class == "signal" for (own, _pin), net in circuit.net_of.items() if own == ref and net.id != supply.id)
+
+
 def _diode(footprint: Footprint | None) -> bool:
     return footprint is not None and footprint.id.startswith("d-") and len(footprint.pins) == 2
 
 
-def _check_unfed(circuit: _Circuit, supplies: Iterable[Net]) -> None:
+def _check_unfed(circuit: _Circuit, supplies: Iterable[Net]) -> frozenset[NetId]:
     """The same for one supply of several: a motor's 12 V beside the 5 V of a controller. Said only
-    where everything on the net is known to take: a catalogue part's supply pin, or a capacitor
-    beside one. Anything else on it may be what feeds it."""
+    where everything on the net is known to take: a catalogue part's supply pin, a capacitor
+    beside one or a resistor that holds a signal up. Anything else on it may be what feeds it."""
+    said = set()
     for net in supplies:
         nodes = circuit.real_nodes[net.id]
-        if net.net_class != "power" or is_negative_rail(net) or len(nodes) < 2:
+        if net.net_class != "power" or is_negative_rail(net):
             continue
-        takers = [node for node in nodes if _only_takes(part := circuit.parts[node.component_ref])
-                  and dict(part.pin_roles).get(node.pin) == "power"]
+        takers = [node for node in nodes if node.pin in _taken_at(circuit.parts[node.component_ref])]
         # A motor takes, and the diode across it gives nothing.
         turned = [node for node in nodes if _motor(circuit.parts[node.component_ref])]
         across = {other for node in turned for other in circuit.nets_of(node.component_ref)} - {net.id}
         takers += turned
         rest = {node.component_ref for node in nodes if node not in takers
                 and not (_diode(circuit.footprints[node.component_ref])
-                         and across & circuit.nets_of(node.component_ref))}
+                         and across & circuit.nets_of(node.component_ref))
+                and not _only_pulls(circuit, node.component_ref, net)}
         if not takers or any(
                 (footprint := circuit.footprints[ref]) is None
                 or footprint.body.archetype not in _CAPACITORS for ref in rest):
@@ -609,6 +645,8 @@ def _check_unfed(circuit: _Circuit, supplies: Iterable[Net]) -> None:
             pins=(takers[0],),
             nets=(net,),
         )
+        said.add(net.id)
+    return frozenset(said)
 
 
 def _check_cables(circuit: _Circuit, doc: PerfDocument) -> None:

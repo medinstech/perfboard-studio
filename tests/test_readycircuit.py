@@ -7,7 +7,7 @@ import pytest
 
 from perfboard_studio.boardtester import board_test
 from perfboard_studio.command import CommandBus
-from perfboard_studio.commands import ConnectPinsPayload
+from perfboard_studio.commands import AddNetPayload, AddPartPayload, ConnectPinsPayload
 from perfboard_studio.erc import run_erc
 from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.model import NetNode
@@ -188,3 +188,24 @@ def test_the_board_s_own_test_lights_eight_leds_in_turn_and_reads_eight_inputs()
         lit += [ref for ref in on if ref not in lit]
     said = run.chips["U90"].take_sent().decode()
     assert lit == leds and "MCP3008: 1023 0 " in said and not run.findings, (lit, said)
+
+
+@pytest.mark.parametrize("id_", ["led-indicator", "light-divider", "mp3-player", "temperature-logger", "eight-leds"])
+def test_a_ready_circuit_alone_is_said_to_want_power_and_not_a_better_spelling(id_: str) -> None:
+    bus = bench()
+    put(bus, id_)
+    assert [one.rule for one in run_erc(bus.document, LOOKUP)] == ["no-power-entry"]
+    entry = power_entry(bus.document, LOOKUP)
+    assert entry is not None and bus.dispatch("snippet.insert", entry).ok
+    # A socket has 5 V, and the logger's clock and sensor are on 3.3.
+    assert [one.message[:21] for one in run_erc(bus.document, LOOKUP)] == (
+        ["Nothing brings +3V3 on"[:21]] if id_ == "temperature-logger" else [])
+
+
+def test_a_supply_spelled_two_ways_is_still_called_that() -> None:
+    bus = bench()
+    put(bus, "led-indicator")
+    assert bus.dispatch("part.add", AddPartPayload(ref="R9", footprint_id="r-axial-4", value="1k")).ok
+    assert bus.dispatch("net.add", AddNetPayload(name="5V", net_class="power", nodes=(NetNode("R9", "1"),))).ok
+    said = [one.message.split(" reaches")[0] for one in run_erc(bus.document, LOOKUP) if one.rule == "single-pin-net"]
+    assert "+5V" in said and "5V" in said
