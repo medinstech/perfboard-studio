@@ -76,7 +76,9 @@ def with_controller(doc: PerfDocument, lookup: FootprintLookup, id_: str) -> Ins
             if not copy.dispatch("part.power", powers[0].payload).ok:
                 return None
     _wire(copy, lookup, refs, refs)
-    if unjoined(copy.document, lookup):
+    # A knob for which no analog input was left is on no wire at all.
+    wired = {node.component_ref for net in copy.document.nets if len(net.nodes) > 1 for node in net.nodes}
+    if unjoined(copy.document, lookup) or not wired.issuperset(refs):
         return None
     return _made(doc, copy.document, InsertSnippetPayload(name=part.name, parts=()))
 

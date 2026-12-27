@@ -91,7 +91,7 @@ def test_a_board_fed_from_12_volts_still_gives_its_5_to_what_waits_for_it() -> N
 @pytest.mark.parametrize("id_", ["thermometer", "distance-alarm", "mp3-player", "npn-relay-driver", "stepper-a4988",
                                  "light-divider", "debounced-button", "plant-watering", "temperature-logger",
                                  "eight-leds", "four-digits", "motion-light", "keypad-lock", "card-gate",
-                                 "traffic-light", "parking-sensor", "button-lamp", "knob-servo", "running-lights",
+                                 "traffic-light", "parking-sensor", "button-lamp", "knob-servo", "robot-arm", "running-lights",
                                  "desk-clock", "thermostat", "dark-lamp", "remote-lamp", "reaction-game",
                                  "rainbow-strip", "robot-car", "led-dimmer", "motor-speed",
                                  "power-meter", "oven-thermometer", "door-alarm", "tank-filler", "doorbell", "dice", "pulse-meter", "door-opener", "phone-lamp", "phone-robot"])
@@ -101,6 +101,9 @@ def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip:
     assert waiting(bus.document, LOOKUP)
     before = bus.document
     payload = with_controller(bus.document, LOOKUP, chip)
+    if (id_, chip) == ("robot-arm", "raspberry-pi-pico"):
+        assert payload is None, "a Pico has three analog inputs for its four knobs"
+        return
     assert payload is not None
     assert bus.dispatch("snippet.insert", payload).ok
     left = {one.rule for one in run_erc(bus.document, LOOKUP)}

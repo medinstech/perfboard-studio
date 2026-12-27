@@ -8029,6 +8029,10 @@ TURKISH: Mapping[str, str] = {
         "Düğmeyle Dönen Servo (potansiyometre + servo)",
     "A potentiometer and a hobby servo that turns as far as the knob is turned, with a capacitor for the moment the servo starts.":
         "Bir potansiyometre ve düğme ne kadar çevrilirse o kadar dönen bir hobi servosu; servonun kalkış anı için bir de kondansatör.",
+    "Robot Arm (4 servos + 4 knobs)":
+        "Robot Kol (4 servo + 4 düğme)",
+    "Four hobby servos that each turn as far as their own knob, for the joints of a small arm. The servos take more than a USB socket gives, so everything runs from one 5 V supply of 3 A.":
+        "Küçük bir kolun eklemleri için, her biri kendi düğmesi kadar dönen dört hobi servosu. Servolar bir USB yuvasının verdiğinden fazlasını çeker; bu yüzden her şey tek bir 5 V 3 A beslemeyle çalışır.",
     "Running Lights (six LEDs + button)":
         "Yürüyen Işık (altı LED + düğme)",
     "Six LEDs in a row, each with its own resistor and its own pin of a controller, that light one after another, and a button that has them all on.":
@@ -8459,6 +8463,8 @@ TURKISH: Mapping[str, str] = {
         "Termometreyi Çalıştır",
     "Turn the servo with the knob":
         "Servoyu Düğmeyle Çevir",
+    "Turn each servo with its own knob":
+        "Her Servoyu Kendi Düğmesiyle Çevir",
     "Red, then green, then yellow, over and over.":
         "Kırmızı, yeşil, sarı; baştan sona tekrar eder.",
     "Hold {button} while it is green: it turns red sooner.":
@@ -8475,6 +8481,8 @@ TURKISH: Mapping[str, str] = {
         "{sensor} sensörüne {near} cm'den yakın bir şey getirin: yaklaştıkça daha sık öter.",
     "Change the temperature at {sensor}: {display} follows within two seconds.":
         "{sensor} sıcaklığını değiştirin: {display} iki saniye içinde gösterir.",
+    "Turn {knob}: {servo} turns with it. Every other knob has a servo of its own.":
+        "{knob} düğmesini çevirin: {servo} onunla birlikte döner. Öteki düğmelerin de kendi servosu var.",
     "Turn {knob}: {servo} turns with it.":
         "{knob} düğmesini çevirin: {servo} onunla birlikte döner.",
     "Try Every Part":

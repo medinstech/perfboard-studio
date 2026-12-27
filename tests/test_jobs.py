@@ -42,7 +42,7 @@ CIRCUITS = {
     "traffic-light": "traffic-light", "keypad-lock": "keypad-lock", "card-gate": "card-gate",
     "plant-watering": "plant-watering", "motion-light": "motion-lamp", "distance-alarm": "distance-alarm",
     "thermometer": "thermometer", "parking-sensor": "parking-aid", "button-lamp": "button-switch",
-    "knob-servo": "knob-servo", "running-lights": "running-light",
+    "knob-servo": "knob-servo", "robot-arm": "knob-servos", "running-lights": "running-light",
     "eight-leds": "running-light", "four-digits": "stopwatch", "desk-clock": "clock", "thermostat": "thermostat",
     "dark-lamp": "dark-lamp", "remote-lamp": "remote-lamp", "reaction-game": "reaction-game",
     "rainbow-strip": "rainbow-strip", "two-motors": "robot-drive", "robot-car": "robot-avoid",
@@ -103,11 +103,13 @@ def test_a_ready_circuit_is_known_for_what_it_does(circuit: str, job: str, chip:
         bus = given(circuit, chip)
         assert find_job(bus.document, detect_mcus(bus.document, LOOKUP)[0]) is None
         return
+    if (circuit, chip) == ("robot-arm", "raspberry-pi-pico"):
+        return  # Three analog inputs for four knobs: that one is not offered.
     found, report = job_of(given(circuit, chip))
     assert found.id == job
     text = job_sketch(found, report, "My board")
     assert text.count("void loop() {") == 1 and re.search(
-        rf"\b{WAYS[found.way][1]}\((PIN_|rows_|LEDS|\);)", text[text.index("void loop() {"):])
+        rf"\b{WAYS[found.way][1]}\((PIN_|rows_|LEDS|KNOBS|\);)", text[text.index("void loop() {"):])
     assert "My board" in text and "{" not in found.says()
     # Nothing is in it that nothing calls: the parts' own tests are left out.
     for name in re.findall(r"^(?:void|bool|byte|char|float|int|unsigned long)\*? \*?(\w+)\(", text, re.MULTILINE):
@@ -638,6 +640,26 @@ def test_a_thermostat_whose_sensor_does_not_answer_heats_nothing() -> None:
     bench_.turn("RV1", 1.0)
     assert set(bench_.after(5.0)) == {"the sensor does not answer"}
     assert bench_.run.reading("J2").state == "released"
+
+
+def test_each_knob_of_the_arm_turns_its_own_servo_and_no_other() -> None:
+    bench_ = Bench(given("robot-arm"))
+    for n in range(1, 5):
+        bench_.turn(f"RV{n}", 0.5)
+    bench_.after(1.5)
+    def stand() -> list[float]:
+        return [bench_.run.reading(f"J{n}").turned or 0.0 for n in range(1, 5)]
+
+    at = stand()
+    assert max(at) - min(at) < 2, at
+    for n, where in enumerate((0.0, 1.0, 0.25, 0.75), 1):
+        bench_.turn(f"RV{n}", where)
+        bench_.after(1.0)
+        now = stand()
+        assert abs(now[n - 1] - at[n - 1]) > 30, (n, at, now)
+        assert all(abs(now[k] - at[k]) < 2 for k in range(4) if k != n - 1), (n, at, now)
+        at = now
+    assert at[0] < at[2] < at[3] < at[1]
 
 
 def test_the_same_circuit_drawn_by_hand_is_known_too() -> None:
