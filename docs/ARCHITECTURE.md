@@ -4949,7 +4949,8 @@ own pins and holds SDA down for the other end; those edges are not sent into the
 **A part that answers on SPI is spoken to a byte at a time** (`simcards.py`, the RC522, over
 `simparts` and `simsolver`; `simparts.Talk` next to `Spi`, which only listens). A program asks it
 a dozen things for each card it looks for, so the circuit is not solved for the bits, and it is
-followed only on the chip's own SPI pins.
+followed only on the chip's own SPI pins. A few edges are still put in the circuit,
+so that a picture of the run shows traffic (`ATmega328P._draw_byte`, `caught_up`).
 
 **A DFPlayer is spoken to over its serial wires** (`simplayer.py`, on `simparts` and
 `simsolver`). Pins that nobody hears are `ATmega328P.lonely`, followed only every `lonely_gap`

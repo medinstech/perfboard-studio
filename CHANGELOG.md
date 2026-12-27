@@ -119,8 +119,7 @@ closed without a bump.
 - **Graphic displays are simulated:** a Nokia 5110, ST7735 and ILI9341 colour screens and
   Adafruit's 1.14 inch ST7789. They show a picture only while a program is loaded, red and blue
   are shown as the program means them although some real modules swap them, and of the panel
-  settings only the 5110's contrast is kept. Their wires stay still on the scope when nothing else
-  is on them.
+  settings only the 5110's contrast is kept.
 - **The circuit check warns of a DS18B20 with no pull-up resistor** on its data wire, and *Add a
   Pull-up Resistor* adds a 4.7k in one step. It says nothing about a wire that leaves through a
   connector, or about a DHT11 or DHT22.
@@ -198,9 +197,9 @@ closed without a bump.
   ILI9341 and 1.14" screens, which ran in the simulator; nothing was tried on hardware.
 - **An RC522 card reader is simulated, with two cards to hold to it.** A program can find a card,
   read its number, open a sector with the factory key, read and write a block and put the card to
-  sleep. It works only on the ATmega328P's own SPI pins, the sector access bits are not enforced,
-  and its SPI wires stay still on the scope. It was checked with a program written from NXP's
-  datasheets, not with a library or a real reader.
+  sleep. It works only on the ATmega328P's own SPI pins, the sector access bits are not enforced.
+  It was checked with a program written from NXP's datasheets, not with a library or a real
+  reader.
 - **The circuit check warns of a 5 V controller wired straight to inputs that take 3.3 V**, such
   as an HC-05's RXD, an RC522 or an ESP-01. A single wire gets *Add Two Resistors*.
 - **A DFPlayer Mini and a speaker are simulated:** a program can play, pause, skip, repeat, set
@@ -216,6 +215,13 @@ closed without a bump.
   +5V from It*.
 - **Two more ready circuits, a stepper motor driver (A4988) and an MP3 player (DFPlayer and
   speaker)**, and a 40 mm loudspeaker in the parts catalog.
+- **The nRF24L01 radio is simulated:** two radios in one design hear each other, one alone has an
+  assumed partner that answers (it can be unticked), and it says why a message is not heard. The
+  IRQ pin, distance and loss are not simulated. It was checked with our own program against
+  Nordic's specification, not with the RF24 library or a real module.
+- **The wires of SPI modules and displays move in the scope's plots.** They are thinned out, so a
+  plot shows that there is traffic but not every byte, and MISO stays still on the RC522 and
+  nRF24L01.
 
 ### Changed
 
