@@ -8225,6 +8225,8 @@ TURKISH: Mapping[str, str] = {
         "duraklatıldı",
     "track {number}":
         "{number}. parça",
+    "Wires what the part says and hears to free pins of the controller in one step, with the {n} resistors that bring the controller's 5 V signals down to the 3.3 V the part takes. A program has to name the same pins.":
+        "Parçanın gönderdiği ve aldığı sinyalleri denetleyicinin boş pinlerine tek adımda bağlar; denetleyicinin 5 V'luk sinyallerini parçanın kaldırabileceği 3,3 V'a indiren {n} direnci de ekler. Programda da aynı pinler yazılmalıdır.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
