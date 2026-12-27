@@ -678,6 +678,23 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             ),
         ),
         CircuitSnippet(
+            id="doorbell",
+            name="Doorbell (push button + piezo)",
+            category="house",
+            summary="A push button for the door and a piezo disc that a controller's pin drives by itself: press the "
+                    "one and the other plays two notes. Two parts, and a good first circuit.",
+            tags=("door", "bell", "doorbell", "chime", "button", "piezo", "sound", "tone", "music", "beginner"),
+            parts=(
+                _cat_part("SW1", "push-button-panel"),
+                _cat_part("LS1", "piezo-disc-7bb"),
+            ),
+            nets=(
+                SnippetNet("GND", "ground", (("SW1", "2"), ("LS1", "2")), merge_by_name=True),
+                SnippetNet("BUTTON", "signal", (("SW1", "1"),)),
+                SnippetNet("BELL", "signal", (("LS1", "1"),)),
+            ),
+        ),
+        CircuitSnippet(
             id="door-alarm",
             name="Door Alarm (door contact + buzzer)",
             category="house",

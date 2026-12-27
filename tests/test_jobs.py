@@ -46,7 +46,7 @@ CIRCUITS = {
     "rainbow-strip": "rainbow-strip", "two-motors": "robot-drive", "robot-car": "robot-avoid",
     "stepper-a4988": "stepper-turn", "mp3-player": "music-player",
     "led-dimmer": "knob-dimmer", "motor-speed": "knob-dimmer", "power-meter": "power-meter",
-    "door-alarm": "door-alarm", "tank-filler": "tank-filler",
+    "door-alarm": "door-alarm", "tank-filler": "tank-filler", "doorbell": "doorbell",
 }
 
 
@@ -304,6 +304,28 @@ def test_the_alarm_sounds_while_the_door_is_open() -> None:
     assert bench_.after(1.0) == ["the door is open"] and heard()
     bench_.turn("SW1", 1.0)
     assert bench_.after(1.0) == ["the door is shut"] and not heard()
+
+
+def test_the_bell_plays_two_notes_for_each_press() -> None:
+    bench_ = Bench(given("doorbell"))
+
+    def heard() -> bool:
+        """Whether the pin goes up and down: the disc moves with it."""
+        volts = []
+        for _ in range(20):
+            bench_.after(0.0101)
+            volts.append(bench_.run.reading("LS1").volts)
+        return max(volts) - min(volts) > 3.0
+
+    assert bench_.after(0.5) == [] and not heard()
+    bench_.turn("SW1", 1.0)
+    assert bench_.after(0.1) == ["ding dong"] and heard()
+    # Held down, it does not ring again.
+    assert bench_.after(2.0) == [] and not heard()
+    bench_.turn("SW1", 0.0)
+    bench_.after(0.2)
+    bench_.turn("SW1", 1.0)
+    assert bench_.after(0.1) == ["ding dong"]
 
 
 def test_the_pump_stops_when_the_float_is_lifted() -> None:
@@ -604,3 +626,20 @@ def test_what_does_not_answer_is_said_and_the_rest_goes_on() -> None:
         if name == "VCC"))
     said = Bench(bus, UNPOWERED).after(7.0)
     assert said.count("22.00") >= 2 and said.count("the display does not answer") >= 2
+
+
+def test_a_button_in_the_panel_is_a_button_to_a_program() -> None:
+    """It stands on two pads like anything on wires, and is known by what it is called."""
+    bus = bench(("U1", "arduino-nano"), ("SW1", "push-button-panel"), ("J1", "relay-module-1ch"))
+    for ref in ("SW1", "J1"):
+        for supply in choices(bus, ref):
+            assert bus.dispatch("part.power", supply.payload).ok
+            break
+        (signal,) = signal_choices(bus.document, LOOKUP, ref)
+        assert bus.dispatch("part.power", signal.payload).ok
+    job, _ = job_of(bus)
+    assert (job.id, dict(job.fields)["button"]) == ("button-switch", "SW1")
+    bench_ = Bench(bus)
+    bench_.after(0.5)
+    bench_.turn("SW1", 1.0)
+    assert bench_.after(0.3) == ["switched on"]

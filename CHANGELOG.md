@@ -367,6 +367,10 @@ closed without a bump.
   with its program. Tried in the simulator only.
 - **A two-pin plug called "Load" with one pin on GND draws current in the simulation**, set with a
   slider from 0 to 1 A, so the power meter circuit has something to show.
+- **Four parts on wires: a panel push button, a magnetic door contact, a float switch and a limit
+  switch**, drawn beside the board and working in the simulation.
+- **Two ready circuits with their programs: a door alarm and a tank filler**, whose pump stops after
+  60 seconds if the float never answers. Tried in the simulator only.
 
 ### Changed
 
@@ -553,6 +557,8 @@ closed without a bump.
   bridge or diodes.**
 - **A controller added to a board fed from a 7 to 12 V terminal now gives the 5 V parts their
   supply**, not only taking the terminal at VIN.
+- **The LM317 ready circuit gives more when its knob is turned up**, not less; it has a 2k trimmer
+  instead of 10k and is told 12 V comes in.
 - **A program that reads a logic chip very fast no longer gets each bit one place late.**
 - **A program reads a pin tied to ground as low** in the simulator.
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or
