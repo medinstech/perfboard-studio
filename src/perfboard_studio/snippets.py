@@ -301,6 +301,28 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             ),
         ),
         CircuitSnippet(
+            id="two-motors",
+            name="Two DC Motors (DRV8833)",
+            category="driver",
+            summary="DRV8833 board with two small motors, each turned either way and at its own speed, and the 100uF "
+                    "their supply wants beside it. The motors run from a lithium cell, not from the controller.",
+            tags=("motor", "robot", "car", "drv8833", "h-bridge", "dc", "driver"),
+            parts=(
+                _cat_part("U1", "pololu-drv8833"),
+                _passive("C1", "c-elec-d6.3-p2", "100uF", pin_names=(("1", "+"), ("2", "-"))),
+                _cat_part("M1", "dc-motor-130"),
+                _cat_part("M2", "dc-motor-130"),
+            ),
+            nets=(
+                SnippetNet("+3V7", "power", (("U1", "4"), ("C1", "1")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("U1", "1"), ("U1", "2"), ("C1", "2")), merge_by_name=True),
+                SnippetNet("MOTOR_A1", "signal", (("U1", "12"), ("M1", "1"))),
+                SnippetNet("MOTOR_A2", "signal", (("U1", "10"), ("M1", "2"))),
+                SnippetNet("MOTOR_B1", "signal", (("U1", "6"), ("M2", "1"))),
+                SnippetNet("MOTOR_B2", "signal", (("U1", "8"), ("M2", "2"))),
+            ),
+        ),
+        CircuitSnippet(
             id="mp3-player",
             name="MP3 Player (DFPlayer + speaker)",
             category="driver",

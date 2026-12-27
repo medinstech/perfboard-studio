@@ -26,6 +26,7 @@ type DeviceKind = Literal[
     "dht", "ds18b20", "distance", "buzzer", "motor", "servo", "relay-module", "digital", "contact",
     "analog", "remote", "i2c", "lcd", "oled", "tm1637", "max7219", "keypad", "encoder",
     "tft", "nokia", "rfid", "player", "radio", "bridge", "stepper", "coils",
+    "gps", "air", "scale",
 ]
 
 
@@ -104,6 +105,11 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "uln2003-board": ("coils", ("IN1", "IN2", "IN3", "IN4")),
     "nrf24l01": ("radio", ("SCK", "MOSI", "MISO", "CSN", "CE")),
     "dfplayer-mini": ("player", ("RX", "TX")),
+    "gy-neo6mv2": ("gps", ("TX",)),
+    "hc-05": ("air", ("RXD", "TXD")),
+    "hc-06": ("air", ("RXD", "TXD")),
+    "hc-12": ("air", ("RXD", "TXD")),
+    "sparkfun-hx711": ("scale", ("DAT", "SCK")),
     "rc522-module": ("rfid", ("SCK", "MOSI", "MISO", "SDA", "RST")),
     # The pins a voltage is read on.
     "lm35": ("analog", ("VOUT",)),
@@ -642,6 +648,70 @@ bool tryPlayer(int to, int from) {
   return false;
 }
 """
+_GPS = """\
+// What comes in on a pin at 9600 baud: the next byte, or -1 where none begins in that many milliseconds.
+int hearByte(int from, unsigned int wait) {
+  unsigned long began = millis();
+  while (digitalRead(from) == LOW) {
+    if (millis() - began > wait) return -1;
+  }
+  while (digitalRead(from) == HIGH) {
+    if (millis() - began > wait) return -1;
+  }
+  byte came = 0;
+  delayMicroseconds(50);
+  for (byte bit = 0; bit < 8; bit++) {
+    delayMicroseconds(101);
+    came |= digitalRead(from) << bit;
+  }
+  return came;
+}
+
+// A GPS talks by itself, once a second: 2 where it knows its place, 1 where it does not yet, 0 for silence.
+byte hearGps(int from) {
+  byte heard = 0;
+  for (unsigned long began = millis(); millis() - began < 2500;) {
+    if (hearByte(from, 1200) != '$') continue;
+    heard = 1;
+    char said[5];
+    for (byte i = 0; i < 5; i++) said[i] = hearByte(from, 20);
+    if (said[2] != 'R' || said[3] != 'M' || said[4] != 'C') continue;
+    int one = 0;
+    for (byte commas = 0; commas < 2 && one >= 0; commas += one == ',') one = hearByte(from, 20);
+    return hearByte(from, 20) == 'A' ? 2 : 1;
+  }
+  return heard;
+}
+"""
+_AIR = """\
+// A line through a Bluetooth module or a radio, at the 9600 baud it is sold with.
+void sayThrough(int to, const char *text) {
+  for (; *text; text++) {
+    unsigned int bits = 0x200 | byte(*text) << 1;
+    for (byte bit = 0; bit < 10; bit++, bits >>= 1) {
+      digitalWrite(to, bits & 1);
+      delayMicroseconds(101);
+    }
+  }
+}
+"""
+_SCALE = """\
+// An HX711: DAT goes low when it has weighed, and 24 bits come out with SCK. No weight is not nought yet.
+bool readScale(int dat, int sck, long &weighs) {
+  for (unsigned long began = millis(); digitalRead(dat) == HIGH;) {
+    if (millis() - began > 1000) return false;
+  }
+  weighs = 0;
+  for (byte i = 0; i < 25; i++) {
+    digitalWrite(sck, HIGH);
+    delayMicroseconds(1);
+    if (i < 24) weighs = weighs << 1 | digitalRead(dat);
+    digitalWrite(sck, LOW);
+  }
+  if (weighs & 0x800000) weighs -= 0x1000000;
+  return true;
+}
+"""
 _RADIO = """\
 // An nRF24L01 on the controller's own SPI: what is written to its first register is read back.
 bool findRadio(int csn) {
@@ -704,6 +774,7 @@ _HELPERS: Mapping[DeviceKind, str] = {
     "tm1637": _TM1637, "max7219": _MAX7219, "keypad": _KEYPAD, "encoder": _ENCODER,
     "tft": _TFT, "nokia": _NOKIA, "rfid": _CARDS, "player": _PLAYER,
     "radio": _RADIO, "bridge": _BRIDGE, "stepper": _STEPPER, "coils": _COILS,
+    "gps": _GPS, "air": _AIR, "scale": _SCALE,
 }
 
 
@@ -771,6 +842,11 @@ def setup_lines(found: Sequence[Device]) -> list[str]:
         elif one.kind == "player":
             lines += [f"digitalWrite({one.constants[0]}, HIGH);", f"pinMode({one.constants[0]}, OUTPUT);",
                       f"pinMode({one.constants[1]}, INPUT);"]
+        elif one.kind == "air":
+            lines += [f"digitalWrite({one.constants[0]}, HIGH);", f"pinMode({one.constants[0]}, OUTPUT);",
+                      f"pinMode({one.constants[1]}, INPUT_PULLUP);"]
+        elif one.kind == "scale":
+            lines += [f"pinMode({one.constants[0]}, INPUT_PULLUP);", f"pinMode({one.constants[1]}, OUTPUT);"]
         elif one.kind == "tm1637":
             for pin in one.constants:
                 lines += [f"digitalWrite({pin}, HIGH);", f"pinMode({pin}, OUTPUT);"]
@@ -778,7 +854,7 @@ def setup_lines(found: Sequence[Device]) -> list[str]:
             lines += [f"pinMode({one.constants[0]}, OUTPUT);", f"pinMode({one.constants[1]}, INPUT);"]
         elif one.kind in ("digital", "remote"):
             lines.append(f"pinMode({one.constants[0]}, INPUT);")
-        elif one.kind in ("contact", "dht", "ds18b20", "encoder", "keypad"):
+        elif one.kind in ("contact", "dht", "ds18b20", "encoder", "keypad", "gps"):
             lines += [f"pinMode({pin}, INPUT_PULLUP);" for pin in one.constants]
     if any(one.kind == "dht" for one in found):
         lines.append("delay(2000);  // a DHT answers nothing in its first second or two")
@@ -867,6 +943,14 @@ def _try(one: Device, said: str, *, serial: bool) -> list[str]:
         case "player":
             return [f'Serial.print(F("{said}: "));',
                     f'Serial.println(tryPlayer({pins}) ? F("plays") : F("no answer"));']
+        case "gps":
+            return ["{", f"  byte heard = hearGps({pins});", f'  Serial.print(F("{said}: "));',
+                    '  Serial.println(heard == 2 ? F("knows its place") : heard ? F("looks for satellites") : F("no answer"));', "}"]
+        case "air":
+            return [*_announce(f"{said}: says hello", serial), f'sayThrough({one.constants[0]}, "Hello!\\r\\n");']
+        case "scale":
+            return ["{", "  long weighs;", f"  bool there = readScale({pins}, weighs);", f'  Serial.print(F("{said}: "));',
+                    "  if (there) Serial.println(weighs);", '  else Serial.println(F("no answer"));', "}"]
         case "rfid":
             return [f'Serial.print(F("{said}: "));',
                     f'Serial.println(wakeCardReader({", ".join(one.constants[3:])}) ? F("answers") : F("no answer"));']

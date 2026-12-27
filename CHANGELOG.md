@@ -222,6 +222,28 @@ closed without a bump.
 - **The wires of SPI modules and displays move in the scope's plots.** They are thinned out, so a
   plot shows that there is traffic but not every byte, and MISO stays still on the RC522 and
   nRF24L01.
+- **The circuit check reports a supply that nothing feeds**, such as a "+12V" net, even when
+  another supply is fed; one click adds a barrel jack.
+- **Motor drivers are wired to the controller in one step:** TB6612, DRV8833 and L293D, with the
+  speed inputs on PWM pins. A driver with two supplies (A4988, TB6612, L293D) is offered its logic
+  supply first and the motor's second, never from a controller's own output.
+- **"Try Every Part" and the test sketch turn motors** through TB6612, DRV8833, L293D, L298N and
+  DRV8871, step an A4988 or DRV8825 200 steps and back, turn a ULN2003 board's motor and ask an
+  nRF24L01 whether it answers. Tried in the simulator only, not on hardware.
+- **SCD4x CO2 and CCS811 air quality sensors are simulated**, with sliders. A CCS811 whose !WAKE
+  pin is not on GND is named, since it does not answer; powering it in one step grounds it. Its
+  TVOC value simply follows its CO2 value. Checked with our own program against the datasheets,
+  not with the makers' libraries or real modules.
+- **The circuit check names a part held off by an open pin**, such as a DRV8825's RST and SLP, an
+  A4988's RESET, an ESP-01's EN or a CCS811's !WAKE, and *Switch It On* wires it. Powering such a
+  part from the menu wires the pin too.
+- **A PCA9685's chip and servo supply are two steps, and a TMC2209 gets STEP and DIR in one.** The
+  motor supply of an A4988 or DRV8825 brings the 100 uF capacitor Pololu asks for, and an ESP-01
+  is no longer offered a Nano's 3.3 V, which gives 50 mA.
+- **A 28BYJ-48 turns on its ULN2003 board in the simulator** and says when its coils are driven in
+  the wrong order or too fast; L298N and L293D show which way each motor is told to turn (an
+  L298N's motors are assumed, not simulated). The top speed is an approximate figure, not checked
+  on a real motor.
 
 ### Changed
 
@@ -380,6 +402,8 @@ closed without a bump.
 - **A display a sketch resets a second time is no longer said to stay off** while bytes arrive.
 - **A sensor or driver that only takes a supply no longer counts as what brings power onto the
   board** in the circuit check.
+- **Modules without a model on a cable are listed as not simulated**, such as a micro SD,
+  PCA9685, MAX98357 or HC-05; nine of them were left out of the list.
 - **A program that reads a logic chip very fast no longer gets each bit one place late.**
 - **A program reads a pin tied to ground as low** in the simulator.
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or

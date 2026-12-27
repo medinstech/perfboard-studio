@@ -3635,6 +3635,9 @@ CHINESE: Mapping[str, str] = {
     "One lithium cell with its charger, an on/off switch and a step-up module that makes 5 V. Charge it over the charger's own USB socket.": "一节锂电池配充电模块、电源开关和升压到 5 V 的模块。用充电模块自己的 USB 口充电。",
     "MCP1700 3.3 V Regulator": "MCP1700 3.3 V 稳压器",
     "3.3 V at up to 250 mA from 5 V or one lithium cell, with the 1uF capacitors its datasheet asks for.": "从 5 V 或一节锂电池得到最多 250 mA 的 3.3 V，带数据手册要求的 1uF 电容。",
+    "Two DC Motors (DRV8833)": "两个直流电机（DRV8833）",
+    "DRV8833 board with two small motors, each turned either way and at its own speed, and the 100uF their supply wants beside it. The motors run from a lithium cell, not from the controller.":
+        "DRV8833 模块和两个小电机，各自可正反转并单独调速，电源旁带有所需的 100uF 电容。电机由一节锂电池供电，而不是控制器。",
     "Stepper Motor Driver (A4988)": "步进电机驱动（A4988）",
     "A4988 board with the 100uF its motor supply needs beside it, SLEEP and RESET joined, and a pin header for the motor's four wires. Set its current limit before the motor is connected.":
         "A4988 模块，电机电源旁所需的 100uF 电容，SLEEP 与 RESET 相连，并带有接电机四根线的排针。连接电机前请先设定电流限制。",

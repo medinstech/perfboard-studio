@@ -74,20 +74,19 @@ _SIGNALS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "pololu-drv8833": (("AIN1", "AIN2", "BIN1", "BIN2"), ()),
     "l293d": (("EN12", "1A", "2A", "EN34", "3A", "4A"), ()),
     "dfplayer-mini": (("TX", "RX"), ()),
+    "hc-05": (("TXD", "RXD"), ()),
+    "hc-06": (("TXD", "RXD"), ()),
+    "hc-12": (("TXD", "RXD"), ()),
+    "gy-neo6mv2": (("TX",), ()),
+    "sparkfun-hx711": (("DAT", "SCK"), ()),
     "sparkfun-acs712": ((), ("VOUT",)),
     "adafruit-max4466": ((), ("OUT",)),
     "adafruit-max9814": ((), ("OUT",)),
 }
 
 
-#: The same for parts the board's own test has nothing to ask: what a serial module hears is up to
-#: who is at the other end of it, and most programs only listen to a GPS.
+#: The same for parts the board's own test has nothing to ask.
 _UNASKED: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
-    "hc-05": (("TXD", "RXD"), ()),
-    "hc-06": (("TXD", "RXD"), ()),
-    "hc-12": (("TXD", "RXD"), ()),
-    "gy-neo6mv2": (("TX",), ()),
-    "sparkfun-hx711": (("DAT", "SCK"), ()),
     "sparkfun-ad8232": (("LO+", "LO-"), ("OUTPUT",)),
     "max485-module": (("RO", "DI", "DE"), ()),
     "adafruit-tmc2209": (("STEP", "DIR"), ()),

@@ -483,11 +483,11 @@ _CAPACITORS: frozenset[BodyArchetype] = frozenset({"radial-electrolytic", "disc-
 
 
 def _only_takes(part: ComponentInstance | SchematicPart) -> bool:
-    """A part whose pins' roles say that it is supplied and supplies nothing. A controller's board
-    is not: its USB socket is a way in."""
+    """A part whose supply pins, by their roles, are only taken from. A controller's board is not
+    one: its USB socket is a way in."""
     roles = {role for _pin, role in part.pin_roles}
     known = catalog_part_of(part.footprint_id, part.value)
-    return "power" in roles and "power-out" not in roles and (known is None or known.id not in GIVERS)
+    return "power" in roles and (known is None or known.id not in GIVERS)
 
 
 def _check_power_entry(circuit: _Circuit, nets: tuple[Net, ...]) -> None:
