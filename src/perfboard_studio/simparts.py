@@ -190,6 +190,8 @@ class PartModel:
     screen: Callable[[Volts], LcdScreen | DotScreen | ColourScreen | Lights] | None = None
     #: Where it listens on I2C.
     bus: Bus | None = None
+    #: An I2C multiplexer's channels: SDA, SCL, and whether each is joined to its own two now.
+    lanes: tuple[tuple[int, int, Callable[[], bool]], ...] = ()
     #: Where it listens for pulses too short to solve the circuit for.
     strip: Strip | None = None
     #: Where it listens on SPI.
@@ -234,6 +236,10 @@ class Bus:
     sleeps: bool = False
     #: Another address it answers at besides its own, along with every other of its kind.
     also: int | None = None
+    #: The multiplexers between it and who speaks, and its channel on each; and whether every one
+    #: of them has that channel open.
+    behind: tuple[tuple[str, int], ...] = ()
+    open: Callable[[], bool] = lambda: True
 
 
 @dataclass(frozen=True, slots=True)

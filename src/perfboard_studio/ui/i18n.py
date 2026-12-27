@@ -8605,6 +8605,8 @@ TURKISH: Mapping[str, str] = {
     "Something pushes it": "Bir şey ona basıyor",
     "Let go: joined to {pin}": "Serbest: {pin} pinine bağlı",
     "Pushed: joined to {pin}": "Basılı: {pin} pinine bağlı",
+    "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is there, but on channel {limit} of a multiplexer, which the program has not opened":
+        "{ref} programı 0x{address:02X} I2C adresini çağırıyor ve yanıt veren yok: {pin} o adreste, ama bir çoklayıcının {limit} numaralı kanalında ve program o kanalı açmadı",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
