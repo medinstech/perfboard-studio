@@ -337,6 +337,9 @@ closed without a bump.
   it too. It runs on ATmega328-type boards such as a Nano; an ESP32 or Pico gets the sketch only,
   and those sketches have not been compiled. Nothing was tried on a real board.
 - **An adjustable regulator set above what its supply allows is told to be set lower.**
+- **Four more ready circuits, each with its own program: a parking sensor, a lamp switched by a
+  button, a servo turned by a knob and six running lights with a button.** Placed and wired with a
+  Nano, ESP32 or Pico in the app; not tried on a real board.
 
 ### Changed
 
