@@ -184,6 +184,7 @@ SOLD_AS = {
     "lcd-1602-i2c": "LCD1602 I2C",
     "ds3231-rtc": "DS3231 RTC",
     "max7219-matrix": "MAX7219 8x8",
+    "max7219-matrix-4": "MAX7219 8x32",
     "tm1637-display": "TM1637",
     "ws2812b-strip": "WS2812B",
     "micro-sd-module": "Micro SD",

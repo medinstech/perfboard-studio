@@ -61,6 +61,7 @@ _SIGNALS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "tsop38238": (("OUT",), ()),
     "tm1637-display": (("CLK", "DIO"), ()),
     "max7219-matrix": (("DIN", "CS", "CLK"), ()),
+    "max7219-matrix-4": (("DIN", "CS", "CLK"), ()),
     "max7219": (("DIN", "LOAD", "CLK"), ()),
     "keypad-4x4": (("R1", "R2", "R3", "R4", "C1", "C2", "C3", "C4"), ()),
     "ky-040-encoder": (("CLK", "DT", "SW"), ()),

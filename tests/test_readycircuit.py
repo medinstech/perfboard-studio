@@ -90,7 +90,7 @@ def test_a_board_fed_from_12_volts_still_gives_its_5_to_what_waits_for_it() -> N
 @pytest.mark.parametrize("chip", CHIPS)
 @pytest.mark.parametrize("id_", ["thermometer", "distance-alarm", "mp3-player", "npn-relay-driver", "stepper-a4988",
                                  "light-divider", "debounced-button", "plant-watering", "temperature-logger",
-                                 "eight-leds", "four-digits", "motion-light", "keypad-lock", "card-gate",
+                                 "eight-leds", "four-digits", "scrolling-text", "motion-light", "keypad-lock", "card-gate",
                                  "traffic-light", "parking-sensor", "button-lamp", "knob-servo", "robot-arm", "running-lights",
                                  "desk-clock", "thermostat", "dark-lamp", "remote-lamp", "reaction-game",
                                  "rainbow-strip", "robot-car", "led-dimmer", "motor-speed",
@@ -161,6 +161,7 @@ def test_a_lone_module_is_given_a_controller_that_powers_it(part: str) -> None:
     ("temperature-logger", ("22.00 C", "answers at 0x68", "reads its card")),
     ("eight-leds", ("74HC595: one output after another",)),
     ("four-digits", ("MAX7219: every other dot",)),
+    ("scrolling-text", ("MAX7219 8x32: every other dot",)),
     ("motion-light", ("U1 HC-SR501: ", "J1 SRD-05VDC: clicks")),
     ("keypad-lock", ("answers at 0x27", "J3 SRD-05VDC: clicks")),
     ("card-gate", ("SERVO: turns", "RC522: answers")),

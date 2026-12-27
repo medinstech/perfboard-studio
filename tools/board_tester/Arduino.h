@@ -101,11 +101,25 @@ static void shiftOut(uint8_t data, uint8_t clock, uint8_t, uint8_t value) {
     }
 }
 
+/* What came in and nobody has read yet: the last 64 of it. */
+static volatile uint8_t _heard[64], _came, _read;
+#if JOBS
+ISR(USART_RX_vect) { _heard[_came++ & 63] = UDR0; }
+#endif
+
 struct SerialPort {
     void begin() {
         UCSR0A = _BV(U2X0);
         UBRR0 = 16;
         UCSR0B = _BV(TXEN0);
+#if JOBS
+        UCSR0B = _BV(TXEN0) | _BV(RXEN0) | _BV(RXCIE0);
+        sei();
+#endif
+    }
+    uint8_t available() { return _came - _read; }
+    int read() {
+        return available() ? _heard[_read++ & 63] : -1;
     }
     void put(char one) {
         while (!(UCSR0A & _BV(UDRE0))) {}

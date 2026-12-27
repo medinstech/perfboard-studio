@@ -4165,6 +4165,20 @@ CHINESE: Mapping[str, str] = {
         "彩虹灯带（WS2812B + 旋钮）",
     "A strip of LEDs that each take their own colour, a knob for how bright they are, and a large capacitor for the moment they all light. The program lights sixty of them, dim enough for a USB socket.":
         "每个 LED 都有自己颜色的灯带、调节亮度的旋钮，以及应对全部点亮瞬间的大电容。程序点亮六十个 LED，亮度在 USB 口能供电的范围内。",
+    "MAX7219 8x32 LED matrix, four in one (on a header)":
+        "MAX7219 8x32 LED 点阵，四合一（接排针）",
+    "Four 8x8 LED matrices in a row for words that scroll, each driven by a MAX7219. Its cable plugs into this 5-pin header: VCC GND DIN CS CLK from pin 1":
+        "一排四块 8x8 LED 点阵，用来显示滚动文字，每块由一片 MAX7219 驱动。它的排线插在这个 5 针排针上：从 1 脚起依次为 VCC GND DIN CS CLK",
+    "Scrolling Text (four LED matrices)":
+        "滚动文字（四块 LED 点阵）",
+    "A row of four 8x8 LED matrices for a controller to run words across, and a large capacitor for the moment many of its 256 LEDs come on together.":
+        "一排四块 8x8 LED 点阵，由控制器让文字从上面滚过，另有一个大电容应对 256 个 LED 中许多同时点亮的瞬间。",
+    "The cable goes on the end marked DIN. With every dot lit at full brightness it asks for more than a USB port gives, so keep it dim. Its inputs ask for 3.5 V: most hear a 3.3 V controller, and one that does not needs a level shifter. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.":
+        "排线接在标有 DIN 的一端。所有点以最高亮度点亮时，电流超过 USB 口能提供的，所以请调暗。它的输入要求 3.5 V：大多数能识别 3.3 V 控制器的信号，不能识别的需要电平转换器。请按模块引脚旁印的名称对应每根引线，而不是按位置：卖家的模块并非都按同一顺序接线。",
+    "Scroll the words":
+        "滚动显示文字",
+    "HELLO runs across {display}. Type other words in the serial monitor and send them.":
+        "{display} 上滚过 HELLO。在串口监视器中输入别的文字并发送。",
     "Run the stopwatch":
         "运行秒表",
     "The display shows the minutes and the seconds since it started.":

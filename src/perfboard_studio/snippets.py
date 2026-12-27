@@ -122,6 +122,7 @@ _ALSO_FOUND_BY: Mapping[str, str] = {
     "temperature-logger": "veri kayıt sera hafıza kartı",
     "desk-clock": "takvim masa saati tarih",
     "four-digits": "kronometre sayaç",
+    "scrolling-text": "tabela pano reklam mesaj led ekran",
     "oven-thermometer": "fırın ocak sıcaklık termokupl derece ısı",
     "power-meter": "ampermetre wattmetre voltaj",
     "pulse-meter": "sağlık spor",
@@ -1322,6 +1323,22 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
                 SnippetNet("DIGIT_3", "signal", (("U1", "6"), ("U2", "8"))),
                 SnippetNet("DIGIT_4", "signal", (("U1", "7"), ("U2", "6"))),
                 SnippetNet("GND", "ground", (("U1", "4"), ("U1", "9"), ("C1", "2"), ("C2", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="scrolling-text",
+            name="Scrolling Text (four LED matrices)",
+            category="display",
+            summary="A row of four 8x8 LED matrices for a controller to run words across, and a large capacitor "
+                    "for the moment many of its 256 LEDs come on together.",
+            tags=("display", "matrix", "led", "text", "scroll", "scrolling", "words", "letters", "sign", "max7219"),
+            parts=(
+                _cat_part("J1", "max7219-matrix-4"),
+                _passive("C1", "c-elec-d8-p3", "470uF", pin_names=(("1", "+"), ("2", "-"))),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("J1", "1"), ("C1", "1")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("J1", "2"), ("C1", "2")), merge_by_name=True),
             ),
         ),
         CircuitSnippet(

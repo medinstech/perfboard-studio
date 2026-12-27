@@ -25,6 +25,7 @@ def job_names() -> dict[str, str]:
         "button-switch": t("Switch it with the button"),
         "running-light": t("Run the lights"),
         "stopwatch": t("Run the stopwatch"),
+        "scrolling-text": t("Scroll the words"),
         "rainbow-strip": t("Run the rainbow"),
         "clock": t("Run the clock"),
         "thermostat": t("Run the thermostat"),
@@ -68,6 +69,7 @@ def job_hints() -> dict[str, str]:
         "button-switch": t("Press {button}: {load} goes on, and off at the next press."),
         "running-light": t("The LEDs light one after another."),
         "running-light-button": t("The LEDs light one after another. Hold {button} and all of them are on."),
+        "scrolling-text": t("HELLO runs across {display}. Type other words in the serial monitor and send them."),
         "stopwatch": t("The display shows the minutes and the seconds since it started."),
         "stopwatch-button": t("The display shows the minutes and the seconds. Press {button} and it starts again from zero."),
         "rainbow-strip": t("A rainbow runs along {strip}."),
@@ -113,6 +115,11 @@ def titles(jobs: Sequence[Job], refs: Collection[str]) -> list[str]:
     marks = [next((said for _, said in job.fields if said in refs), "") for job in jobs]
     return [f"{names[job.id]} · {mark}" if mark and kinds.count(job.id) > 1 else names[job.id]
             for job, mark in zip(jobs, marks, strict=True)]
+
+
+def writes(job: Job) -> bool:
+    """Whether it does something with a line typed in the serial monitor."""
+    return job.id == "scrolling-text"
 
 
 def steers(job: Job) -> bool:

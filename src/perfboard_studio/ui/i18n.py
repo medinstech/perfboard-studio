@@ -8470,6 +8470,20 @@ TURKISH: Mapping[str, str] = {
         "Gökkuşağı LED Şerit (WS2812B + ayar düğmesi)",
     "A strip of LEDs that each take their own colour, a knob for how bright they are, and a large capacitor for the moment they all light. The program lights sixty of them, dim enough for a USB socket.":
         "Her LED'i ayrı renk alan bir şerit, parlaklık için bir ayar düğmesi ve hepsinin yandığı an için büyük bir kondansatör. Program altmış LED'i, bir USB girişinin besleyebileceği parlaklıkta yakar.",
+    "MAX7219 8x32 LED matrix, four in one (on a header)":
+        "MAX7219 8x32 LED matris, dördü bir arada (header üzerinde)",
+    "Four 8x8 LED matrices in a row for words that scroll, each driven by a MAX7219. Its cable plugs into this 5-pin header: VCC GND DIN CS CLK from pin 1":
+        "Kayan yazılar için yan yana dört 8x8 LED matris, her birini bir MAX7219 sürer. Kablosu bu 5 pinli header'a takılır: 1. pinden başlayarak VCC GND DIN CS CLK",
+    "Scrolling Text (four LED matrices)":
+        "Kayan Yazı (dört LED matris)",
+    "A row of four 8x8 LED matrices for a controller to run words across, and a large capacitor for the moment many of its 256 LEDs come on together.":
+        "Denetleyicinin üzerinden yazı geçireceği yan yana dört 8x8 LED matris ve 256 LED'in çoğu birden yandığı an için büyük bir kondansatör.",
+    "The cable goes on the end marked DIN. With every dot lit at full brightness it asks for more than a USB port gives, so keep it dim. Its inputs ask for 3.5 V: most hear a 3.3 V controller, and one that does not needs a level shifter. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.":
+        "Kablo DIN yazan uca takılır. Bütün noktaları en parlak hâlde yakınca bir USB girişinin verebileceğinden fazlasını ister, o yüzden kısık tutun. Girişleri 3,5 V ister: çoğu 3,3 V'luk denetleyiciyi duyar, duymayana seviye dönüştürücü gerekir. Her kabloyu yerine göre değil, modülün pinlerinin yanında yazan ada göre bağlayın: satıcıların kartları aynı sırayla bağlanmamıştır.",
+    "Scroll the words":
+        "Yazıyı Kaydır",
+    "HELLO runs across {display}. Type other words in the serial monitor and send them.":
+        "{display} üzerinden HELLO yazısı geçer. Seri ekrana başka kelimeler yazıp gönderin.",
     "Run the stopwatch":
         "Kronometreyi Çalıştır",
     "The display shows the minutes and the seconds since it started.":
