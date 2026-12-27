@@ -144,10 +144,13 @@ closed without a bump.
   pins and asks every part, saved in a folder beside the board, opens it in the Arduino IDE and
   runs it. A loaded sketch or `.hex` runs again each time it is saved; if a save does not
   compile, the program before it runs on and the *Compiler* tab says why. For ATmega328P boards,
-  and compiling needs Arduino IDE 2.
+  and compiling needs Arduino IDE 2. A board opened again with its sketch beside it offers *Open
+  Your Program*, and *Save As* copies the sketch along.
 - **The circuit check finds two I2C mistakes:** SDA or SCL on a pin where the chip has no I2C
   (crossed wires get *Swap SDA and SCL*), and two parts answering at one address (*Change One
   Address* moves one that has a free address pin).
+- **LSM6DS3 and APDS9960 sensors are simulated.** The LSM6DS3 stands still, and the
+  APDS9960's gestures and INT pin are not simulated.
 
 ### Changed
 
