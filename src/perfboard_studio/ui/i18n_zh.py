@@ -4383,6 +4383,11 @@ CHINESE: Mapping[str, str] = {
     "what you set is the hot end of its wires. It measures only between two questions and needs about 0.2 s for it: a program that asks more often is told the old value again":
         "您设置的是它导线热端的温度。它只在两次询问之间测量，大约需要 0.2 秒：询问得更频繁的程序会再次得到旧值",
     "Its thermocouple is connected": "热电偶已连接",
+    "turn it and tip it over under Controls. It counts as calibrated from the start, where a real one has to be moved about for a while first, and swapping its axes in the program does nothing here":
+        "在“控制”下转动和倾斜它。它从一开始就算已校准，而真实的需要先活动一段时间；在程序中调换坐标轴在这里不起作用",
+    "connect its electrodes under Controls, and set how fast the heart beats. The shape of a beat is a usual one, a millivolt high at the skin, with no noise and no muscle in it":
+        "在“控制”下接上电极，并设置心跳的快慢。心跳的波形是常见的一种，在皮肤上高一毫伏，没有噪声，也没有肌肉干扰",
+    "Its electrodes are on the skin": "电极已贴在皮肤上",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

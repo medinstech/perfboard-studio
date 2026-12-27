@@ -14,7 +14,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QImage, QMouseEvent, QPainter, QPicture, QWheelEvent
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 
 from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.model import PerfDocument
@@ -333,3 +333,9 @@ def test_a_button_of_the_phone_that_went_while_it_was_held_sends_no_more(opened)
     assert window._holding is None
     run(window, 1.0)
     assert window.simulation.reading("J2").state == "released"
+
+
+def test_a_control_says_which_of_its_parts_it_is_only_where_its_words_do_not(opened) -> None:
+    window = opened(given("oven-thermometer").document)
+    said = [label.text() for label in window._knobs.findChildren(QLabel)]
+    assert said.count("J1 · MAX6675") == 2 and not any(name.startswith("J1 TC") for name in said)

@@ -353,6 +353,11 @@ def test_a_microphone_swings_about_its_middle_as_loud_as_it_is_set(
     assert max(heard) == pytest.approx(rest + swing, abs=0.06)
     assert min(heard) == pytest.approx(rest - swing, abs=0.06)
     assert 3 <= len(rises(simulation, "OUT", rest)) <= 5  # 200 Hz over what is still kept
+    # Shown over seconds, a step was two whole waves long and its line lay flat.
+    simulation.set_window(5.0)
+    assert simulation.advance(0.3)
+    heard = [v[node.index] for t, v in simulation.trace if t > 0.2]
+    assert max(heard) - min(heard) == pytest.approx(2 * swing, abs=0.12)
 
 
 # -- RS-485 and a quick optocoupler -------------------------------------------

@@ -442,6 +442,15 @@ def messages() -> dict[str, str]:
             "light comes back is usual, not measured: with the 6 mA most programs give its LEDs a "
             "finger is about 100000. Its INT pin is not simulated"
         ),
+        "orientation": t(
+            "turn it and tip it over under Controls. It counts as calibrated from the start, where a "
+            "real one has to be moved about for a while first, and swapping its axes in the program "
+            "does nothing here"
+        ),
+        "heart-monitor": t(
+            "connect its electrodes under Controls, and set how fast the heart beats. The shape of a "
+            "beat is a usual one, a millivolt high at the skin, with no noise and no muscle in it"
+        ),
         "thermocouple-slow": t(
             "what you set is the hot end of its wires. It measures only between two questions and "
             "needs about 0.2 s for it: a program that asks more often is told the old value again"
@@ -3385,8 +3394,12 @@ class SimulationWindow(QDialog):
 
     def _named(self, control: Control) -> QLabel:
         """Which part a control is on, by what is written on it too: "U1 · DHT22"."""
-        # Where the words beside the slider say which of its own it is, a "RH" says no more.
-        name = control.ref if control.kind in ("humidity", "pressure", "co2", "pulse") else control.key
+        # Where the words beside it say which of its own it is, a "RH" says no more. A switch's are
+        # the same for every one, and the name printed at it is what tells it.
+        said = control.kind in slider_words() or control.by in ("thermocouple", "electrodes")
+        alone = self.simulation is not None and sum(
+            c.ref == control.ref and c.kind == control.kind for c in self.simulation.controls) == 1
+        name = control.ref if said and alone else control.key
         value = self._values().get(control.ref, "")
         whole = f"{name} · {value}" if value and value != control.ref else name
         label = QLabel()
@@ -3526,6 +3539,7 @@ def contact_words() -> dict[str, str]:
         "upright": t("It stands upright"),
         "pushed": t("Something pushes it"),
         "thermocouple": t("Its thermocouple is connected"),
+        "electrodes": t("Its electrodes are on the skin"),
     }
 
 

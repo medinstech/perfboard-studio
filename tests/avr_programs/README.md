@@ -4,7 +4,7 @@ What `tests/test_avr.py`, `tests/test_simchip.py`, `tests/test_simpanel.py`,
 `tests/test_simwire.py`, `tests/test_simknob.py`, `tests/test_simserial.py`,
 `tests/test_simpixels.py`, `tests/test_simi2c.py`, `tests/test_simports.py`,
 `tests/test_simremote.py`, `tests/test_simscreens.py`, `tests/test_simboards.py`,
-`tests/test_simfeel.py`, `tests/test_attiny.py`, `tests/test_simcards.py`, `tests/test_simplayer.py`, `tests/test_simradio.py`, `tests/test_simair.py`, `tests/test_simuart.py`, `tests/test_simpulse.py` and `tests/test_simsd.py` run. Each
+`tests/test_simfeel.py`, `tests/test_attiny.py`, `tests/test_simcards.py`, `tests/test_simplayer.py`, `tests/test_simradio.py`, `tests/test_simair.py`, `tests/test_simuart.py`, `tests/test_simpulse.py`, `tests/test_simorient.py` and `tests/test_simsd.py` run. Each
 `.hex` is the `.c` beside it, built with avr-gcc 7.3.0 and avr-libc 2.0.0 as the Arduino AVR
 core 1.8.6 installs them:
 

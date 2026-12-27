@@ -8688,6 +8688,11 @@ TURKISH: Mapping[str, str] = {
     "what you set is the hot end of its wires. It measures only between two questions and needs about 0.2 s for it: a program that asks more often is told the old value again":
         "ayarladığınız, tellerinin sıcak ucudur. Yalnızca iki soru arasında ölçer ve bunun için yaklaşık 0,2 s ister: daha sık soran programa eski değeri yeniden söyler",
     "Its thermocouple is connected": "Termokuplu bağlı",
+    "turn it and tip it over under Controls. It counts as calibrated from the start, where a real one has to be moved about for a while first, and swapping its axes in the program does nothing here":
+        "Kumandalar'dan çevirin ve eğin. Baştan ayarlanmış sayılır; gerçeğini önce bir süre hareket ettirmek gerekir. Programda eksenlerini değiştirmenin burada etkisi yoktur",
+    "connect its electrodes under Controls, and set how fast the heart beats. The shape of a beat is a usual one, a millivolt high at the skin, with no noise and no muscle in it":
+        "elektrotlarını Kumandalar'dan bağlayın ve kalbin ne hızla attığını ayarlayın. Atışın biçimi olağan bir atıştır: deride bir milivolt yüksekliğinde, gürültüsüz ve kas kıpırtısız",
+    "Its electrodes are on the skin": "Elektrotları deride",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

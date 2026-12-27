@@ -80,6 +80,7 @@ from .simfeel import felt_part
 from .simi2c import i2c_part
 from .simknob import turned_or_lit
 from .simlcd import LcdScreen
+from .simorient import orientation_sensor
 from .simparts import (
     LED_FULL_AMPS,
     LED_LIT_AMPS,
@@ -112,7 +113,7 @@ from .simparts import (
 from .simpixels import pixel_strip
 from .simplayer import music_player
 from .simports import more_pins
-from .simpulse import pulse_sensor
+from .simpulse import heart_monitor, pulse_sensor
 from .simradio import radio_module, radios_meet
 from .simremote import remote_receiver
 from .simscreens import spi_display
@@ -224,6 +225,8 @@ MESSAGES: dict[str, str] = {
     "laser-distance": "it sees up to 1.2 m, as it is set to begin with, and says 8190 for anything further",
     "laser-far": "it sees up to 3.6 m, or 1.4 m set to short, and its GPIO pin is not simulated. Adafruit's library says the distance you set, and Pololu's makes 2 % less of it",
     "pulse-sensor": "put a finger on it under Controls, and set how fast the heart beats there. How much light comes back is usual, not measured: with the 6 mA most programs give its LEDs a finger is about 100000. Its INT pin is not simulated",
+    "orientation": "turn it and tip it over under Controls. It counts as calibrated from the start, where a real one has to be moved about for a while first, and swapping its axes in the program does nothing here",
+    "heart-monitor": "connect its electrodes under Controls, and set how fast the heart beats. The shape of a beat is a usual one, a millivolt high at the skin, with no noise and no muscle in it",
     "thermocouple-slow": "what you set is the hot end of its wires. It measures only between two questions and needs about 0.2 s for it: a program that asks more often is told the old value again",
     "thermocouple": "what you set is the hot end of its wires: the chip itself stays at 25 °C",
     "touch-pads": "touch one of its twelve pads under Controls; how far its numbers fall under a finger is usual, not measured",
@@ -1150,7 +1153,7 @@ class Simulation:
         if part.symbol in ("battery", "jack"):
             return None
         if (talker := on_two_wires(view) or i2c_part(view) or air_sensor(view) or more_pins(view)
-                or pulse_sensor(view)
+                or pulse_sensor(view) or heart_monitor(view) or orientation_sensor(view)
                 or felt_part(view)) is not None:
             return talker
         if (sensor := sensor_for(view) or talks_on_one_wire(view) or remote_receiver(view)) is not None:
@@ -2055,6 +2058,8 @@ class Simulation:
                               if address in (bus.device.address, bus.also) and bus.awake()), None)
                 if isinstance(found, Timely):
                     found.at(run.chip.seconds(run.chip.cycle))
+                    if found.deaf:
+                        return None
                 return found
 
             return at
@@ -2397,6 +2402,7 @@ class Simulation:
         ]
         # A capacitor behind a bridge is filled in a fifth of a half wave, so that is to be met.
         sines += [2 * supply.hz for supply in self.supplies if supply.hz]
+        sines += [hz for model in self.models.values() if model.waves and (hz := model.waves())]
         self._solver.max_step = min([self.window / 500, *(1 / (20 * hz) for hz in sines)])
 
     def frequency(self, node: int) -> float | None:
@@ -2565,6 +2571,7 @@ class Simulation:
             if control.key == key:
                 control.value = value
                 control.apply(value)
+                self._pace()
                 self._solver.restart()
 
     def drive(self, pin_id: str) -> Drive:
