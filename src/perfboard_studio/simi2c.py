@@ -597,6 +597,9 @@ def i2c_part(part: PartView) -> PartModel | Unmodelled | None:
         if select is not None and select not in part.open_nodes and select != pins[0]:
             return Unmodelled("wired-for-spi")
         damp = bosch[2] == "E"
+        # The bare modules are the chip and nothing else, 3.6 V at most. The one with four pins
+        # and a VIN has a regulator and takes 5 V; it brings CSB and SDO out to nobody.
+        fed = select is None and "VIN" in part.names.values()
         own = part.text.startswith("ADAFRUIT")
         # Adafruit holds SDO up on its boards, and the bare modules hold it down.
         address = (0x76 if low("SDO") else 0x77) if own else 0x77 if high("SDO") else 0x76
@@ -604,7 +607,7 @@ def i2c_part(part: PartView) -> PartModel | Unmodelled | None:
         if damp:
             controls.append(_damp(part, around))
         return made_on_bus(part, Bosch(address, around, damp), controls, pins=pins,
-                     most=5.5 if own else 3.6, lowest=2.7 if own else 1.8)
+                     most=5.5 if own or fed else 3.6, lowest=2.7 if own or fed else 1.8)
     if re.match(r"(GY521|MPU60[05]0)", text):
         if pins is None:
             return Unmodelled("pins-unnamed")
