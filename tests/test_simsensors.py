@@ -128,6 +128,25 @@ def test_a_relay_board_pulls_in_on_a_low_input() -> None:
         assert not simulation.findings
 
 
+@pytest.mark.parametrize(("board", "count"), [("relay-module-2ch", 2), ("relay-module-4ch", 4)])
+def test_a_board_of_several_relays_says_which_are_pulled_in(board: str, count: int) -> None:
+    pins = pins_of(board)
+    for low in ((), (2,), tuple(range(1, count + 1))):
+        ends = {"P5V": f"U1.{pins['VCC']}", "GND": f"U1.{pins['GND']}"}
+        for n in range(1, count + 1):
+            ends["GND" if n in low else "P5V"] += f" U1.{pins[f'IN{n}']}"
+        simulation = run(circuit([stock("U1", board)], **ends))
+        reading = simulation.reading("U1")
+        assert [n for n, _, _ in reading.channels] == list(low)
+        assert reading.state == ("energised" if low else "released")
+        assert reading.amps == pytest.approx(0.071 * len(low), abs=0.002)
+        assert not simulation.findings
+    # A relay nobody has a use for is a spare, and stays off.
+    spare = run(circuit([stock("U1", board)], P5V=f"U1.{pins['VCC']}",
+                        GND=f"U1.{pins['GND']} U1.{pins['IN1']}"))
+    assert [n for n, _, _ in spare.reading("U1").channels] == [1] and not spare.findings
+
+
 @pytest.mark.parametrize(("stick", "across", "along", "press"), [
     ("ky-023-joystick", "VRx", "VRy", "SW"), ("sparkfun-thumb-joystick", "HORZ", "VERT", "SEL"),
 ])

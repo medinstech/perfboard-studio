@@ -324,7 +324,6 @@ def sd_module(part: PartView) -> PartModel | Unmodelled | None:
         amps = step(at[0] - at[1] - 3.7, 0.05) * (3.3 - (at[2] - at[1])) / 50.0
         return max(amps, 0.0), min(amps, 0.0), -amps
 
-
     def read(v: Volts) -> Reading:
         volts = v[plus] - v[minus]
         return Reading(volts, draws.currents(v)[0], "" if up.state[0] else "unpowered")
