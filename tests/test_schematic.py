@@ -93,6 +93,7 @@ from perfboard_studio.schematic import (
     pin_position,
     rail_glyph_bars,
     rail_glyph_box,
+    sensor_kind,
     snap_to_grid,
     symbol_at,
     symbol_kind_for,
@@ -1242,6 +1243,8 @@ def test_every_symbol_kind_is_reachable_from_the_registry_or_deliberately_is_not
     # -- no package knows which of its legs is the gate -- and every one of them is drawn
     # from a part declaring it in ``test_part_pinout.py``, which is the other way in.
     reachable |= set(get_args(PartSymbol))
+    # ...or its value says so, which is all a light sensor and a thermistor have.
+    reachable |= {sensor_kind(value, "box", 2) for value in ("GL5528", "NTC")}
     unreachable = set(get_args(SymbolKind)) - reachable
     assert unreachable == set(), f"no footprint in the registry ever draws {sorted(unreachable)}"
 

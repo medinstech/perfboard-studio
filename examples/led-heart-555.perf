@@ -46,7 +46,8 @@
       "pinNames": {
         "1": "+",
         "2": "-"
-      }
+      },
+      "symbol": "battery"
     },
     {
       "id": "c-c1",
