@@ -316,7 +316,7 @@ def _board_choices(
             continue
         ground = _ground(doc, lookup, bare, parts.get(source.ref))
         choices.append(PowerChoice(
-            source.name, source.volts, source.ref,
+            wiring.name, source.volts, source.ref,
             PowerPartPayload(ref=part.ref, wirings=(wiring,) if ground is None else (wiring, ground)),
             TURN_IT_FIRST if turned else "" if way.name == "VIN" else ONE_AT_A_TIME))
     return tuple(sorted(choices, key=lambda choice: abs((choice.volts or 0.0) - 5.0)))
@@ -619,6 +619,8 @@ def _sources(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> Iterator[_
             name = lead.name if lead.name != "+" else "V+"
             if (regulator := _REGULATORS.get(_catalog_id(part))) is not None:
                 name = _rail(regulator[0])
+            if name == "V+" and volts == 5.0:
+                name = "+5V"  # What everything after it asks for by that name.
             if name.upper() in taken:
                 name = f"+{volts:g}V" if volts is not None and f"+{volts:g}V" not in taken else next_net_name(doc)
             if lead.name in seen:

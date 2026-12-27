@@ -172,8 +172,9 @@ def lead_wirings(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[
         theirs = _leads(controller, lookup)
         if recipe.driven and giver is not None and giver.volts != "+5V":
             # A coil asks for 5 V whatever the pin gives: the board's own, straight from its USB,
-            # and not where somebody has a battery on that pin.
+            # and where it runs from a supply on another pin, that supply: its USB pin is dead then.
             name = USB_5V.get(_catalog_id(controller), "5V")
+            name = next((way for way in ("VSYS", name) if way in theirs and theirs[way][0] in nets), name)
             on = nets.get(theirs[name][0]) if name in theirs else None
             fed = on is None or (on.voltage_v if on.voltage_v is not None else volts_in(on.name)) == 5.0
             giver = replace(giver, supply=name, volts="5V") if name in theirs and fed else None

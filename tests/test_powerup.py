@@ -15,6 +15,7 @@ from perfboard_studio.commands import (
 )
 from perfboard_studio.erc import run_erc
 from perfboard_studio.footprints import footprint_lookup
+from perfboard_studio.leadwiring import lead_wirings
 from perfboard_studio.model import DocumentMeta, NetNode
 from perfboard_studio.powerup import (
     I2C_PINS,
@@ -308,7 +309,7 @@ def test_a_board_takes_a_supply_at_the_pin_made_for_it(supply: str, board: str, 
     bus = bench(("BT1", supply), ("U1", board))
     choice = _first(bus, "U1")
     names = {number: name for number, name in catalog_part(board).pin_names}
-    on = {names[one.split(".")[1]] for one in nets(bus)["V+"] if one.startswith("U1.")}
+    on = {names[one.split(".")[1]] for one in nets(bus)[choice.name] if one.startswith("U1.")}
     assert on == {pin}
     # A battery at VIN is behind a diode of the board's; anywhere else its USB is on the same wire.
     assert bool(choice.note) is (pin != "VIN")
@@ -375,3 +376,13 @@ def test_a_cell_goes_to_its_charger_and_the_circuit_behind_it() -> None:
     assert "screw" in note
     assert nets(bus)["+5V"] == {"U2.3", "U3.8"}
     assert "U1.6" not in nets(bus)["GND"] and "U1.4" in nets(bus)["GND"]
+
+
+@pytest.mark.parametrize(("supply", "net"), [("usb-c-panel", "+5V"), ("battery-lipo", None), (None, "5V")])
+def test_a_relay_s_coil_is_on_the_five_volts_there_are(supply: str | None, net: str | None) -> None:
+    """A Pico run from its VSYS has nothing on its VBUS, and a cell's 3.7 V pulls no relay in."""
+    bus = bench(("U1", "raspberry-pi-pico"), ("K1", "srd-05vdc-sl-c"), *((("J1", supply),) if supply else ()))
+    if supply:
+        _first(bus, "U1")
+    offered = lead_wirings(bus.document, LOOKUP, "K1")
+    assert [next(w.name for w in one.wirings if w.net_class == "power") for one in offered] == ([net] if net else [])
