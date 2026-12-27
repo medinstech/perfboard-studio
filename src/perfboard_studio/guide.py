@@ -110,6 +110,7 @@ from .model import (
     MountingHole,
     Net,
     NetClass,
+    PartSymbol,
     PerfDocument,
     Rotation,
     SolderTraceConductor,
@@ -1845,7 +1846,7 @@ def _part_step(
         component_id=component.id,
         ref=component.ref,
         value=component.value,
-        footprint_name=say.footprint(footprint.name),
+        footprint_name=_called(component, footprint, say),
         archetype=footprint.body.archetype,
         anchor=component.anchor,
         pin_holes=pin_holes,
@@ -3373,11 +3374,33 @@ def _is_power_pair(doc: PerfDocument, name_a: str, name_b: str) -> bool:
 # -- supporting lists -------------------------------------------------------
 
 
+#: What a part on wires is, by what the design says it is. The rest are only wires to the guide.
+OFF_BOARD_PARTS: dict[PartSymbol, str] = {
+    "battery": "Battery",
+    "jack": "DC jack",
+    "potentiometer": "Potentiometer",
+    "switch": "Switch",
+    "button": "Pushbutton",
+    "buzzer": "Buzzer",
+    "motor": "Motor",
+    "led": "LED",
+}
+
+
+def _called(component: ComponentInstance, footprint: Footprint, say: Phrasebook) -> str:
+    """What the guide's lists call a part: its package. A battery is not in a package, and
+    "Flying leads, 2 wires to a part off the board" beside "9V" sent nobody to buy one."""
+    kind = OFF_BOARD_PARTS.get(component.symbol) if component.symbol is not None else None
+    if kind is None or footprint.body.archetype != "flying-leads":
+        return say.footprint(footprint.name)
+    return say("{part} off the board, on {count} wires", part=say(kind), count=len(footprint.pins))
+
+
 def _bom(doc: PerfDocument, lookup: FootprintLookup, say: Phrasebook) -> tuple[BomLine, ...]:
     grouped: dict[tuple[str, str], list[str]] = {}
     for component in doc.components:
         footprint = lookup(component.footprint_id)
-        name = say.footprint(footprint.name) if footprint is not None else component.footprint_id
+        name = _called(component, footprint, say) if footprint is not None else component.footprint_id
         grouped.setdefault((component.value, name), []).append(component.ref)
 
     lines = [

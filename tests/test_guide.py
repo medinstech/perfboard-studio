@@ -1582,3 +1582,23 @@ def test_a_pin_named_after_its_net_is_named_once() -> None:
     said = [check.instruction for phase in guide.phases for check in phase.checkpoints]
     assert not [text for text in said if "(GND) (GND)" in text or "(+5V) (+5V)" in text]
     assert any("A1 pin 4 (GND)" in text for text in said)
+
+
+def test_a_battery_is_called_one_and_not_a_pair_of_wires() -> None:
+    """In the parts list and at its step, in the guide's language. What the design does not say
+    the kind of keeps its package."""
+    path = Path(__file__).resolve().parents[1] / "examples" / "room-thermometer.perf"
+    doc = persist.parse_document_or_throw(path.read_text(encoding="utf-8"))
+    for language, called in (
+        ("en", "Battery off the board, on 2 wires"),
+        ("tr", "Pil, kart dışında, 2 telli"),
+        ("zh", "电池，在板外，2 根导线"),
+    ):
+        guide = build_guide(doc, REGISTRY, GuideOptions(language=language))
+        assert [line.footprint_name for line in guide.bom if line.refs == "BT1"] == [called]
+        assert [s.footprint_name for s in all_steps(guide) if getattr(s, "ref", "") == "BT1"] == [called]
+    bare = dataclasses.replace(
+        doc, components=tuple(dataclasses.replace(c, symbol=None) for c in doc.components)
+    )
+    line = next(line for line in build_guide(bare, REGISTRY).bom if line.refs == "BT1")
+    assert line.footprint_name.startswith("Flying leads, 2 wires")
