@@ -1,5 +1,6 @@
-"""More of what a program can feel: an ADXL345's tilt, a TCS34725's colour, an AS5600's angle, the
-direction an HMC5883L or a QMC5883P points in, a VL53L0X's distance and a MAX31855's heat.
+"""More of what a program can feel: an ADXL345's or an LSM6DS3's tilt, a TCS34725's colour, an
+APDS9960's colour and nearness, an AS5600's angle, the direction an HMC5883L or a QMC5883P points
+in, a VL53L0X's distance and a MAX31855's heat.
 
 Each answers with the registers its maker's own Arduino library reads and writes, so that the
 library makes of them what somebody has set. All but the MAX31855 are on I2C and hear whole bytes,
@@ -16,7 +17,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from .simbus import Timely
-from .simi2c import Around, Registers, made_on_bus, tilt_controls
+from .simi2c import Around, Registers, made_on_bus, tilt_controls, warmth
 from .simparts import (
     Alarm,
     Control,
@@ -97,6 +98,49 @@ class Adxl345(Registers):
         return raw.to_bytes(2, "little", signed=True)[at & 1]
 
 
+class Lsm6ds3(Registers):
+    """An LSM6DS3 or an LSM6DS3TR-C that stands still: which way is down, no turning, and how
+    warm it is. Each half of it wakes switched off, with its readings nought."""
+
+    _TR_C = False
+
+    def __init__(self, address: int, around: Around, tr_c: bool = False) -> None:
+        self._TR_C = tr_c
+        super().__init__(address, around)
+
+    def start(self) -> dict[int, int]:
+        return {0x0F: 0x6A if self._TR_C else 0x69, 0x12: 0x04}
+
+    def follow(self, at: int) -> int:
+        return at + 1 & 0xFF if self.held.get(0x12, 0) & 4 else at
+
+    def store(self, at: int, value: int) -> None:
+        if at == 0x12 and value & 1:
+            self.held = dict(self.start())
+        elif at != 0x0F and not 0x1B <= at <= 0x2D:
+            self.held[at] = value
+
+    def fetch(self, at: int) -> int:
+        feels, turns = self.held.get(0x10, 0) >> 4, self.held.get(0x11, 0) >> 4
+        if at == 0x1E:
+            return (1 if feels else 0) | (2 if turns else 0) | (4 if feels or turns else 0)
+        if at in (0x20, 0x21) and (feels or turns):
+            # Sixteen steps a degree on the first of them, and 256 on the one after it.
+            step = 256 if self._TR_C else 16
+            raw = min(max(round((self.around.warm - 25.0) * step), -32768), 32767)
+        elif 0x28 <= at <= 0x2D and feels:
+            across, along = math.radians(self.around.across), math.radians(self.around.along)
+            felt = (math.sin(across), math.sin(along) * math.cos(across),
+                    math.cos(across) * math.cos(along))[(at - 0x28) // 2]
+            milli = (0.061, 0.488, 0.122, 0.244)[self.held[0x10] >> 2 & 3]
+            raw = round(felt * 1000 / milli)
+        elif 0x1B <= at <= 0x2D:
+            raw = 0
+        else:
+            return super().fetch(at)
+        return raw.to_bytes(2, "little", signed=True)[at & 1]
+
+
 class Tcs34725(Registers):
     """A TCS34725: every message to it begins with a byte that says it is a command, where to,
     and whether to go on from there. What it counts grows with the light, the time it takes and
@@ -136,6 +180,48 @@ class Tcs34725(Registers):
         red, green, blue = (each * part for part in self.around.colour)
         raw = (red + green + blue, red, green, blue)[(at - 0x14) // 2]
         return min(round(raw), 1024 * rounds, 0xFFFF).to_bytes(2, "little")[at & 1]
+
+
+class Apds9960(Registers):
+    """An APDS9960: a colour sensor, and an infrared lamp whose light it sees come back. What it
+    counts follows its datasheet: 23.6 for each uW/cm2 at a gain of 16 and the 100 ms its other
+    figures are given for, a uW/cm2 taken as 3 lux of white light; and 120 of 255 from a hand's
+    width of grey card 10 cm away, with eight pulses of 8 us at 100 mA and a gain of 4. Nothing
+    ever moves over it, so it has no gesture to tell."""
+
+    around: _Felt
+
+    def start(self) -> dict[int, int]:
+        return {0x81: 0xFF, 0x83: 0xFF, 0x8D: 0x60, 0x8E: 0x40, 0x90: 0x01, 0x92: 0xAB, 0xA6: 0x40}
+
+    def store(self, at: int, value: int) -> None:
+        if at < 0x92 or 0x9D <= at <= 0xAB:
+            self.held[at] = value
+
+    def _near(self) -> int:
+        pulses, how, boost = (self.held.get(at, 0) for at in (0x8E, 0x8F, 0x90))
+        lit = ((pulses & 0x3F) + 1) / 8 * (4 << (pulses >> 6)) / 8
+        lamp = 0.5 ** (how >> 6) * (1.0, 1.5, 2.0, 3.0)[boost >> 4 & 3]
+        gain = (1 << (how >> 2 & 3)) / 4
+        return min(round(120 * lit * lamp * gain * (100 / self.around.millimetres) ** 2), 255)
+
+    def fetch(self, at: int) -> int:
+        on = self.held.get(0x80, 0)
+        sees, nears = on & 3 == 3, on & 5 == 5
+        if at == 0x93:
+            return int(sees) | (2 if nears else 0)
+        if at == 0x9C:
+            return self._near() if nears else 0
+        if not 0x94 <= at <= 0x9B:
+            return super().fetch(at)
+        if not sees:
+            return 0
+        rounds = 256 - self.held.get(0x81, 0xFF)
+        gain = (1, 4, 16, 64)[self.held.get(0x8F, 0) & 3]
+        clear = 23.6 * self.around.light / 3 * gain / 16 * rounds / 37
+        red, green, blue = (clear * part / 3 for part in self.around.colour)
+        raw = (red + green + blue, red, green, blue)[(at - 0x94) // 2]
+        return min(round(raw), 1025 * rounds, 0xFFFF).to_bytes(2, "little")[at & 1]
 
 
 class As5600(Registers):
@@ -457,7 +543,7 @@ def felt_part(part: PartView) -> PartModel | Unmodelled | None:
     text = part.text.removeprefix("ADAFRUIT").removeprefix("GY")
     if re.match(r"MAX31855", text):
         return _thermocouple(part)
-    named = re.match(r"(ADXL345|TCS34725|AS5600|HMC5883|QMC5883P|VL53L0X)", text)
+    named = re.match(r"(ADXL345|LSM6DS3|TCS34725|APDS9960|AS5600|HMC5883|QMC5883P|VL53L0X)", text)
     if named is None:
         return None
     pins = bus_pins(part)
@@ -473,17 +559,32 @@ def felt_part(part: PartView) -> PartModel | Unmodelled | None:
         high = node_of(part, "SDO") == vcc
         return made_on_bus(part, Adxl345(0x1D if high else 0x53, around),
                            tilt_controls(part, around), pins=pins)
-    if kind == "TCS34725":
+    if kind == "LSM6DS3":
+        select = node_of(part, "CS")
+        if select is not None and select not in part.open_nodes and select != vcc:
+            return Unmodelled("wired-for-spi")
+        high = node_of(part, "DO", "SDO", "SA0") == vcc
+        return made_on_bus(part, Lsm6ds3(0x6B if high else 0x6A, around, "TR" in text),
+                           [*tilt_controls(part, around), warmth(part, around)], pins=pins,
+                           idle=1.3e-3, notes=["stands-still"])
+    if kind in ("TCS34725", "APDS9960"):
         def lit(value: float) -> None:
             around.light = light_lux(value)
 
         def shown(value: float) -> None:
             around.colour = COLOURS[round(value * (len(COLOURS) - 1))][1]
 
+        def near(value: float) -> None:
+            around.millimetres = 10 * distance_cm(value)
+
+        seen = [Control(part.ref, "colour", 0.0, shown),
+                Control(part.ref, "light", 0.6, lit, which="L")]
+        if kind == "TCS34725":
+            return made_on_bus(part, Tcs34725(0x29, around), seen, pins=pins)
         return made_on_bus(
-            part, Tcs34725(0x29, around),
-            [Control(part.ref, "colour", 0.0, shown), Control(part.ref, "light", 0.6, lit, which="L")],
-            pins=pins)
+            part, Apds9960(0x39, around),
+            [*seen, Control(part.ref, "distance", 0.1, near, which="N")],
+            pins=pins, notes=["gesture-none"])
     if kind == "AS5600":
         device = As5600(0x36, around)
         out = node_of(part, "OUT")
@@ -509,6 +610,6 @@ def felt_part(part: PartView) -> PartModel | Unmodelled | None:
 
 
 __all__ = [
-    "COLOURS", "HOTTEST", "Adxl345", "As5600", "Hmc5883", "Max31855", "Qmc5883p", "Tcs34725",
+    "COLOURS", "HOTTEST", "Adxl345", "Apds9960", "As5600", "Hmc5883", "Lsm6ds3", "Max31855", "Qmc5883p", "Tcs34725",
     "Vl53l0x", "felt_part", "heat_degrees", "seen_colour", "turned_degrees",
 ]

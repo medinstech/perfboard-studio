@@ -8139,6 +8139,8 @@ TURKISH: Mapping[str, str] = {
         "Programını Aç",
     "The sketch written for this board before: it opens in the Arduino IDE, and runs here again each time you save it.":
         "Bu kart için daha önce yazılan taslak: Arduino IDE'de açılır ve her kaydettiğinizde burada yeniden çalışır.",
+    "its gestures and its INT pin are not simulated: its colour, its light and how near something is are":
+        "el hareketlerini algılaması ve INT bacağı simüle edilmiyor; rengi, ışığı ve yakınlığı simüle ediliyor",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
