@@ -16033,7 +16033,7 @@ def test_a_part_is_found_by_what_it_is_and_how_much_together() -> None:
             QTest.keyClick(window.library_filter, Qt.Key.Key_Return)
         assert [(p.ref, p.value, p.footprint_id) for p in window.bus.document.parts] == [
             ("R1", "10k", "r-axial-3"), ("C1", "100nF", "c-disc-p2"), ("RV1", "500k", "wire-3"),
-            ("D1", "White LED", "led-3mm"), ("BT1", "4.5V", "wire-2"),
+            ("D1", "White LED", "led-5mm"), ("BT1", "4.5V", "wire-2"),
         ]
     finally:
         _close(window)

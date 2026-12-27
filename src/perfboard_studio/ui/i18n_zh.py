@@ -653,6 +653,9 @@ CHINESE: Mapping[str, str] = {
     "Solder trace too long": "焊锡走线太长",
     "Screw terminal's wire entry blocked": "螺钉端子的进线口被挡住",
     "Screw terminal faces inward": "螺钉端子朝向内侧",
+    "USB socket blocked": "USB 插口被挡住",
+    "Turn the module so that its USB socket faces a board edge, or move the part in front of it.":
+        "请转动模块，使其 USB 插口朝向板边，或移动它前面的元件。",
     "Part under a module": "元件位于模块下方",
     "Older package": "较旧的封装",
     "Measure between bodies": "按本体测量间距",
@@ -2972,6 +2975,8 @@ CHINESE: Mapping[str, str] = {
     "Hole {hole} has more than one component pin landing on it: {names}.": "孔 {hole} 上落有不止一个元件引脚：{names}。",
     "{ref} ({archetype}, at {hole}) sits {mm} mm from {ref_b} ({archetype_b}, at {hole_b}), inside the {mm_b} mm heat clearance. An electrolytic loses roughly half its rated life for every 10 °C it runs hotter — move it, turn the tab away, or expect to replace it.": "{ref}（{archetype}，位于 {hole}）距 {ref_b}（{archetype_b}，位于 {hole_b}）{mm} mm，处于 {mm_b} mm 的热间距之内。电解电容温度每升高 10 °C，额定寿命大约减半 —— 请移开它、把引脚转开，或准备更换。",
     "{ref} ({footprint}, at {hole}) stands {mm} mm above the board, over the {mm_b} mm of clear height this build declares. Lay it down, choose a lower-profile part, or raise the limit if the case turned out to be deeper.": "{ref}（{footprint}，位于 {hole}）高出板面 {mm} mm，超过了本次搭建声明的 {mm_b} mm 净空高度。请把它放倒、选用更矮的元件，或者在机壳实际更深时提高该限制。",
+    "{ref} ({mm} mm tall) stands in front of the USB socket of {ref_b}, which faces the {side}: a cable passes only over what is lower than {mm_b} mm there. Turn {ref_c} so that its socket faces a board edge, or move {ref_d}.":
+        "{ref}（高 {mm} mm）挡在 {ref_b} 的 USB 插口前，该插口朝向{side}：那里的线缆只能从低于 {mm_b} mm 的元件上方通过。请转动 {ref_c}，使其插口朝向板边，或移动 {ref_d}。",
     "{ref} ({mm} mm tall) sits under {ref_b}, whose board is {mm_b} mm up: fit it first; it cannot be reached afterwards without lifting the module.": "{ref}（高 {mm} mm）位于 {ref_b} 下方，而它的板面高出 {mm_b} mm：请先装它；之后若不移开该模块就无法触及。",
     "{ref} extends under the {mm} mm screw head of mounting hole {mount} at {hole}. The screw cannot be fitted without pressing on the part.": "{ref} 伸到了 {hole} 处安装孔 {mount} 的 {mm} mm 螺钉头下方。不压住该元件就无法装入螺钉。",
     "Pin {pin_no} of {ref} (net '{net}') is not connected to anything: no conductor touches it and it shares no hole with another pin.": "{ref} 的引脚 {pin_no}（网络“{net}”）没有连接到任何东西：没有导体接触它，它也不与其他引脚共用任何孔。",

@@ -56,6 +56,7 @@ from .footprints import (
     body_is_round,
     edge_box,
     entry_corridor,
+    plug_room,
     raised_board,
     wire_entry,
 )
@@ -1250,6 +1251,67 @@ def _check_wire_entries(doc: PerfDocument, lookup: FootprintLookup) -> list[DrcV
                 component_ids=(component.id, *(other.id for other in in_the_way)),
             )
         )
+    return violations
+
+
+# ---------------------------------------------------------------------------
+# Rule 2f -- a module's USB socket with something tall in front of it (warning) -- Python only
+# ---------------------------------------------------------------------------
+
+
+def _check_usb_sockets(doc: PerfDocument, lookup: FootprintLookup) -> list[DrcViolation]:
+    """A part too tall for a USB cable to pass over, in front of a module's socket.
+
+    A module stands on headers, so its plug goes in well above the board and passes over a
+    resistor; a relay or an electrolytic there means the module comes out of its header every
+    time it is programmed. ``footprints.plug_room`` says how much room that is. As with a
+    screw terminal, a socket facing into the board over low parts is not a finding: a cable
+    can cross a board.
+
+    One finding per part in the way, which is what the placer counts (``plug_pair``).
+    """
+    board = doc.board
+    placed: list[tuple[ComponentInstance, Footprint]] = []
+    for component in doc.components:
+        footprint = lookup(component.footprint_id)
+        if footprint is None:
+            continue
+        if all(is_inside_board(hole, board) for _pin, hole in all_pin_holes(component, footprint)):
+            placed.append((component, footprint))
+    violations: list[DrcViolation] = []
+    for module, footprint in placed:
+        room = plug_room(footprint, board.pitch)
+        if room is None:
+            continue
+        min_x, max_x, min_y, max_y = turned_box(room.box, module.rotation, module.mirrored)
+        anchor = hole_to_mm(module.anchor, board)
+        needed = (anchor.x + min_x, anchor.x + max_x, anchor.y + min_y, anchor.y + max_y)
+        body = placed_body_box(module, footprint, board)
+        side = entry_side(
+            (needed[0] + needed[1] - body[0] - body[1], needed[2] + needed[3] - body[2] - body[3])
+        )
+        for part, other in placed:
+            if (
+                part.id == module.id
+                or part.side != module.side
+                or other.body_height <= room.clear
+                or not entry_blocked_by(needed, placed_body_box(part, other, board))
+            ):
+                continue
+            violations.append(
+                DrcViolation(
+                    rule="usb-socket-blocked",
+                    severity="warning",
+                    message=(
+                        f"{part.ref} ({other.body_height:g} mm tall) stands in front of the USB "
+                        f"socket of {module.ref}, which faces the {side}: a cable passes only over "
+                        f"what is lower than {room.clear:g} mm there. Turn {module.ref} so that its "
+                        f"socket faces a board edge, or move {part.ref}."
+                    ),
+                    holes=(part.anchor, module.anchor),
+                    component_ids=(part.id, module.id),
+                )
+            )
     return violations
 
 
@@ -2980,6 +3042,7 @@ def run_drc(
         *_check_superseded_footprints(doc),
         *_check_body_overhang(doc, lookup),
         *_check_wire_entries(doc, lookup),
+        *_check_usb_sockets(doc, lookup),
         *_check_duplicate_pin_holes(doc, lookup),
         *_check_crossing_conductors(doc, conductor_net_index),
         *_check_conductor_geometry_crossings(doc, conductor_net_index),

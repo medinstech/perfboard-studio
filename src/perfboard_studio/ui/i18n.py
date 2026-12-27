@@ -1050,6 +1050,9 @@ TURKISH: Mapping[str, str] = {
     "Solder trace too long": "Lehim yolu fazla uzun",
     "Screw terminal's wire entry blocked": "Klemensin kablo girişi kapalı",
     "Screw terminal faces inward": "Klemens kartın içine bakıyor",
+    "USB socket blocked": "USB girişinin önü kapalı",
+    "Turn the module so that its USB socket faces a board edge, or move the part in front of it.":
+        "Modülü USB girişi bir kart kenarına bakacak şekilde çevirin ya da önündeki parçayı taşıyın.",
     "Part under a module": "Modülün altında parça",
     "Older package": "Eski kılıf",
     "Measure between bodies": "Gövdeler arasını ölç",
@@ -7036,6 +7039,10 @@ TURKISH: Mapping[str, str] = {
                                                                                                                                                                                                                                 "üstünde. Yatırın, daha alçak bir parça "
                                                                                                                                                                                                                                 "seçin ya da kutu daha derin çıktıysa "
                                                                                                                                                                                                                                 "sınırı yükseltin.",
+    '{ref} ({mm} mm tall) stands in front of the USB socket of {ref_b}, which faces the {side}: a cable passes only over what is lower than {mm_b} mm there. Turn {ref_c} so that its socket faces a board edge, or move {ref_d}.':
+        "{ref} ({mm} mm boyunda), {ref_b} modülünün {side} tarafa bakan USB girişinin önünde duruyor: "
+        "orada kablo yalnızca {mm_b} mm'den alçak parçaların üstünden geçer. {ref_c} modülünü USB girişi bir kart "
+        "kenarına bakacak şekilde çevirin ya da {ref_d} parçasını taşıyın.",
     '{ref} ({mm} mm tall) sits under {ref_b}, whose board is {mm_b} mm up: fit it first; it cannot be reached afterwards without lifting the module.': "{ref} ({mm} mm boyunda) {ref_b} "
                                                                                                                                                        "modülünün altında kalıyor ve modülün "
                                                                                                                                                        "kartı {mm_b} mm yukarıda: önce onu "

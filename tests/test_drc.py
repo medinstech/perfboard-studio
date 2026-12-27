@@ -304,6 +304,9 @@ def _violation_to_jsonable(v: DrcViolation) -> dict[str, Any]:
 #: carries a module, so none can fire it, and rule 1's findings on them are the ones they
 #: were -- see test_under_module.py.
 #:
+#: ``usb-socket-blocked`` is a part too tall for a module's USB cable to pass over. No fixture
+#: carries a module here either -- see test_usb_sockets.py.
+#:
 #: ``copper-under-body`` and ``joint-under-body`` are a part on the solder side, which the
 #: original could not put there: it had ``mirrored`` and no face. No fixture carries a part
 #: on the solder side, so neither can fire on one -- pinned by
@@ -324,6 +327,7 @@ PYTHON_ONLY_RULES = frozenset(
         "not-on-breadboard",
         "wrong-rail",
         "under-module",
+        "usb-socket-blocked",
         "superseded-footprint",
         "copper-under-body",
         "joint-under-body",

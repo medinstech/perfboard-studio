@@ -364,7 +364,8 @@ CATALOGUE: tuple[Example, ...] = (
             "A1": (22, 19, 90),
             "SW1": (25, 20, 0),
             "J1": (3, 18, 90),
-            "C1": (2, 23, 0),
+            # Beside the header, not below it: there it stood in front of the Nano's USB socket.
+            "C1": (2, 15, 0),
             # 12 blue LEDs clockwise from the top centre V-dip (rows 1..15, centred on col 15).
             "LED1": (15, 4, 90),
             "LED2": (19, 1, 90),

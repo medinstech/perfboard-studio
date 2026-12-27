@@ -124,6 +124,7 @@ from .footprints import (
     body_is_round,
     edge_box,
     entry_corridor,
+    plug_room,
     raised_board,
     wire_entry,
 )
@@ -346,6 +347,9 @@ class PlacementWeights:
     #: placer does not hide a part on its own initiative; a builder who wants one there puts
     #: it there and locks the two.
     under_module: float = 100.0
+    #: Per (part, module) pair where the part is too tall for the module's USB cable to pass
+    #: over -- DRC's ``usb-socket-blocked``. A warning's price, like the others.
+    usb_blocked: float = 100.0
     #: Per pair of pins on one strip, in different nets, with no hole between them to
     #: cut. Stripboard only; always zero on a pad-per-hole board.
     #:
@@ -466,6 +470,9 @@ class PlacementCost:
     #: (part, module) pairs where the part stands under the module's raised board, by the
     #: predicate DRC's ``under-module`` uses. Zero on a board with no module.
     under_module: int = 0
+    #: (part, module) pairs where the part is in the way of the module's USB cable, by the
+    #: predicate DRC's ``usb-socket-blocked`` uses.
+    usb_blocked: int = 0
 
     def total(self, weights: PlacementWeights) -> float:
         return (
@@ -491,6 +498,7 @@ class PlacementCost:
             + weights.mount * self.mount_mm
             # And after them, by the same argument, for a board with no module.
             + weights.under_module * self.under_module
+            + weights.usb_blocked * self.usb_blocked
         )
 
     def warning_count(self, rule: str) -> int:
@@ -504,7 +512,7 @@ class PlacementCost:
         """Everything DRC will WARN about in where the parts are, though the document is
         legal: a body past the edge, a part in a terminal's wire entry, a terminal on an
         edge facing away from it, a hot part too close to one that minds, a part under a
-        screw head, and one under a module's board. What ``_pick_best`` ranks ahead of the
+        screw head, one under a module's board and one in the way of its USB cable. What ``_pick_best`` ranks ahead of the
         routed cost -- see there for why -- and the list :data:`PHYSICAL_WARNING_RULES`
         names rule by rule."""
         return sum(self.warning_count(rule) for _, rule in PHYSICAL_WARNING_RULES)
@@ -560,6 +568,7 @@ PHYSICAL_WARNING_RULES: tuple[tuple[str, str], ...] = (
     ("heat_pairs", "heat-proximity"),
     ("mount_covered", "mounting-hole-clearance"),
     ("under_module", "under-module"),
+    ("usb_blocked", "usb-socket-blocked"),
 )
 
 
@@ -721,6 +730,11 @@ def describe(plan: PlacementPlan) -> str:
         parts.append(
             _count(plan.before.under_module, "part", "parts") + " moved out from under a module"
         )
+    if plan.before.usb_blocked > 0 and plan.after.usb_blocked == 0:
+        parts.append(
+            _count(plan.before.usb_blocked, "part", "parts")
+            + " moved out from in front of a USB socket"
+        )
     if plan.route_cost is not None:
         parts.append(f"wiring cost {plan.route_cost:.0f}")
     return ", ".join(parts)
@@ -860,6 +874,10 @@ class _Part:
     #: mm. ``None``, ``None`` at every index and no mouldings for every other part.
     headroom: float | None
     rel_raised: tuple[_Box | None, ...]
+    #: For a module with a USB socket, how high its cable passes and the room it needs per
+    #: rotation index (``footprints.plug_room``).
+    plug_clear: float | None
+    rel_plug: tuple[_Box, ...]
     rel_headers: tuple[tuple[_Box, ...], ...]
     #: Whether the body is round (``footprints.body_is_round``), for a body clearance.
     round_body: bool
@@ -904,6 +922,7 @@ def _build_parts(doc: PerfDocument, lookup: FootprintLookup) -> list[_Part]:
         gates: list[_Box | None] = []
         raised = raised_board(footprint, board.pitch)
         raised_boxes: list[_Box | None] = []
+        plug = plug_room(footprint, board.pitch)
         headers: list[tuple[_Box, ...]] = []
         bounds: list[tuple[int, int, int, int] | None] = []
         pin_min: list[tuple[int, int]] = []
@@ -996,6 +1015,11 @@ def _build_parts(doc: PerfDocument, lookup: FootprintLookup) -> list[_Part]:
                 side=component.side,
                 headroom=None if raised is None else raised.headroom,
                 rel_raised=tuple(raised_boxes),
+                plug_clear=None if plug is None else plug.clear,
+                rel_plug=() if plug is None else tuple(
+                    _Box(*turned_box(plug.box, rotation, component.mirrored))
+                    for rotation in VALID_ROTATIONS
+                ),
                 rel_headers=tuple(headers),
                 round_body=body_is_round(footprint),
                 rel_gate=tuple(gates),
@@ -1835,6 +1859,33 @@ class _Scorer:
             headers,
         )
 
+    def plug_pair(self, state: _State, a: int, b: int) -> int:
+        """How many of the two are in the way of the other's USB cable: 0, 1 or 2.
+
+        DRC's ``usb-socket-blocked`` counted per (part, module) pair, on the same boxes and by
+        the same predicate; a part with a pin off the grid is in nobody's way, as DRC skips it.
+        """
+        count = self._in_the_way(state, a, b) + self._in_the_way(state, b, a)
+        if count and not (self._on_grid(state, a) and self._on_grid(state, b)):
+            return 0
+        return count
+
+    def _in_the_way(self, state: _State, low: int, high: int) -> bool:
+        part, module = state.parts[low], state.parts[high]
+        if module.plug_clear is None or part.height <= module.plug_clear:
+            return False
+        if part.side != module.side:
+            return False
+        pitch = self.board_pitch
+        px, py = state.col[low] * pitch, state.row[low] * pitch
+        mx, my = state.col[high] * pitch, state.row[high] * pitch
+        room = module.rel_plug[state.rot[high]]
+        body = part.rel_body[state.rot[low]]
+        return entry_blocked_by(
+            (mx + room.min_x, mx + room.max_x, my + room.min_y, my + room.max_y),
+            (px + body.min_x, px + body.max_x, py + body.min_y, py + body.max_y),
+        )
+
     def _on_grid(self, state: _State, position: int) -> bool:
         return all(
             0 <= col < self.board_cols and 0 <= row < self.board_rows
@@ -2059,6 +2110,7 @@ class _Scorer:
         blocked = 0
         heat_pairs = 0
         under = 0
+        plugs = 0
         overlap = heat = 0.0
         for a in range(len(state.parts)):
             for b in range(a + 1, len(state.parts)):
@@ -2068,6 +2120,7 @@ class _Scorer:
                 heat += pair_heat
                 blocked += self.entry_pair(state, a, b)
                 under += self.under_pair(state, a, b)
+                plugs += self.plug_pair(state, a, b)
                 if pair_heat:
                     heat_pairs += self.heat_pair(state, a, b)
 
@@ -2092,6 +2145,7 @@ class _Scorer:
             mount_covered=mount_covered,
             mount_mm=mount_reach,
             under_module=under,
+            usb_blocked=plugs,
         )
 
     def local(self, state: _State, positions: tuple[int, ...]) -> float:
@@ -2206,6 +2260,9 @@ class _Scorer:
                     under = self.under_pair(state, a, b)
                     if under:
                         total += weights.under_module * under
+                    plugs = self.plug_pair(state, a, b)
+                    if plugs:
+                        total += weights.usb_blocked * plugs
 
         return total
 

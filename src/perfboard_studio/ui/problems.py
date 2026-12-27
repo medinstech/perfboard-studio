@@ -121,6 +121,9 @@ def advice(group: str, rule: str) -> str:
                 "Turn the terminal so that its wire entries face the edge of the board."),
             "under-module": t(
                 "Fit this part before the module, or move it out from under it."),
+            "usb-socket-blocked": t(
+                "Turn the module so that its USB socket faces a board edge, or move the part "
+                "in front of it."),
             "unknown-footprint": t(
                 "Choose a package for the part under Properties ▸ Change…."),
             "wire-over-joint": t(

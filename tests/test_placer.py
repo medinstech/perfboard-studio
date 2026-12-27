@@ -2418,6 +2418,9 @@ def _every_pair_local(scorer, state, positions) -> float:
             under = scorer.under_pair(state, a, b)
             if under:
                 total += weights.under_module * under
+            plugs = scorer.plug_pair(state, a, b)
+            if plugs:
+                total += weights.usb_blocked * plugs
     return total
 
 
