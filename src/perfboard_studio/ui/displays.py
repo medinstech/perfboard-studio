@@ -65,6 +65,8 @@ class Digits:
 
     count: int
     levels: dict[str, float] = field(default_factory=dict)
+    #: The second one's point is a clock's two dots, between it and the third.
+    colon: bool = False
 
     def take(self, now: Mapping[str, float]) -> None:
         for which, level in now.items():
@@ -73,7 +75,8 @@ class Digits:
 
     @property
     def text(self) -> str:
-        return digits_shown(self.levels, self.count)
+        said = digits_shown(self.levels, self.count)
+        return said.replace(".", ":") if self.colon else said
 
     def paint(self, painter: QPainter, box: QRectF) -> None:
         """Draw them as large as ``box`` holds, upright in the painter's own coordinates."""
@@ -108,9 +111,20 @@ def paint_digits(painter: QPainter, digits: Digits, at: QRectF) -> None:
                 shares.append((_LIT, max(0.3, min(1.0, level) ** 0.3)))
             for ink, opacity in shares:
                 painter.setOpacity(opacity)
-                _stroke(painter, segment, ink)
+                if not (digits.colon and segment == "DP"):
+                    _stroke(painter, segment, ink)
+                elif number == 1:
+                    _colon(painter, ink)
         painter.translate(_WIDE, 0)
     painter.restore()
+
+
+def _colon(painter: QPainter, ink: QColor) -> None:
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(ink)
+    middle = (_RIGHT + _LEFT + _WIDE) / 2
+    for y in (_MIDDLE - 3.2, _MIDDLE + 3.2):
+        painter.drawEllipse(QPointF(middle, y), 0.95, 0.95)
 
 
 def _stroke(painter: QPainter, segment: str, ink: QColor) -> None:
@@ -227,11 +241,34 @@ class Dots:
     def take(self, screen: DotScreen) -> None:
         if screen != self.screen:
             self.screen = screen
-            self._image = _dots(screen)
+            self._image = _leds(screen) if screen.red else _dots(screen)
 
     def paint(self, painter: QPainter, box: QRectF) -> None:
         if not self._image.isNull():
             _lay(painter, self._image, box)
+
+
+def _leds(screen: DotScreen) -> QImage:
+    """A matrix of LEDs, each a round dot whether it is lit or not."""
+    pitch = 20
+    image = QImage(screen.width * pitch, screen.height * pitch, QImage.Format.Format_RGB32)
+    image.fill(_FACE)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    for at, column in enumerate(screen.pages):
+        page, x = divmod(at, screen.width)
+        for bit in range(8):
+            middle = QPointF((x + 0.5) * pitch, (page * 8 + bit + 0.5) * pitch)
+            painter.setOpacity(1.0)
+            painter.setBrush(_UNLIT)
+            painter.drawEllipse(middle, pitch * 0.38, pitch * 0.38)
+            if column >> bit & 1:
+                painter.setOpacity(screen.level)
+                painter.setBrush(_LIT)
+                painter.drawEllipse(middle, pitch * 0.38, pitch * 0.38)
+    painter.end()
+    return image
 
 
 def _dots(screen: DotScreen) -> QImage:
@@ -387,6 +424,8 @@ def shape(display: Display) -> tuple[float, float]:
         rows = len(display.screen.rows) if display.screen is not None else 2
         columns = len(display.screen.rows[0]) if display.screen is not None else 16
         return (columns * 6 + 7) * 3.0, (rows * 9 + 7) * 3.0
+    if display.screen is not None and display.screen.red:
+        return 96.0, 96.0
     return 192.0, 96.0
 
 

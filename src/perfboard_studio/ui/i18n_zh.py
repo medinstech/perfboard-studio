@@ -3691,6 +3691,24 @@ CHINESE: Mapping[str, str] = {
         "湿度（空气）",
     "How damp the air is.":
         "空气有多潮湿。",
+    "its contacts do not bounce here; a real one's do, so a program that counts every edge counts too many":
+        "这里的触点不会抖动；真实的会抖动，因此数每个边沿的程序会多计",
+    "its SW pin has no pull-up here, as on many of these boards: use INPUT_PULLUP":
+        "这里它的 SW 脚没有上拉电阻，许多这类模块也是如此：请使用 INPUT_PULLUP",
+    "taken as LEDs with no resistors: some of these boards have them already, and theirs glow dimmer":
+        "按没有电阻的 LED 处理：有些这类模块自带电阻，亮度会更低",
+    "Its shaft":
+        "转轴",
+    "How many clicks it is turned: the arrow keys turn it one at a time.":
+        "转过多少格：方向键每次转一格。",
+    "its colon is the point of its second digit, as most clock displays have it":
+        "它的冒号就是第二位的小数点，大多数时钟显示屏都是如此",
+    "its first row is drawn on top with the highest bit on the left; some modules are mounted turned":
+        "第一行画在顶部，最高位在左侧；有些模块的点阵是转过来安装的",
+    "{ref}'s wires move and it understands nothing: look whether CLK and DIO are the wrong way round":
+        "{ref} 的信号线在变化，但它什么也没听懂：请检查 CLK 和 DIO 是否接反",
+    "{ref}'s wires move and it understands nothing: look whether DIN, CS and CLK are each on the pin the program uses":
+        "{ref} 的信号线在变化，但它什么也没听懂：请检查 DIN、CS 和 CLK 是否都接在程序使用的引脚上",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

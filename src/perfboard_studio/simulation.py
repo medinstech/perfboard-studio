@@ -69,6 +69,7 @@ from .simchip import (
     crystal_hz,
     pins_of,
 )
+from .simknob import turned_or_lit
 from .simlcd import LcdScreen
 from .simparts import (
     LED_FULL_AMPS,
@@ -96,6 +97,7 @@ from .simparts import (
     volts_in,
 )
 from .simsensors import sensor_for
+from .simserial import clocked_display
 from .simsolver import Element, Resistor, Solver, SolverError, Source
 from .simwire import talks_on_one_wire
 from .system import board_document, board_ids, circuit_parts, every_component
@@ -129,6 +131,13 @@ MESSAGES: dict[str, str] = {
     "wire-thermometer": "it measures the temperature you set, and says 85 degrees until it has been asked to measure, as a real one does",
     "fed-by-its-data-wire": "its supply pin is on ground, so it lives off its data wire, which is not simulated: give it its supply",
     "data-needs-pull-up": "{ref}'s data pin is held up by nothing, so nobody hears it: join it to its supply through about 4.7k",
+    "encoder": "its contacts do not bounce here; a real one's do, so a program that counts every edge counts too many",
+    "encoder-button-floats": "its SW pin has no pull-up here, as on many of these boards: use INPUT_PULLUP",
+    "led-board-bare": "taken as LEDs with no resistors: some of these boards have them already, and theirs glow dimmer",
+    "display-digits": "its colon is the point of its second digit, as most clock displays have it",
+    "display-matrix": "its first row is drawn on top with the highest bit on the left; some modules are mounted turned",
+    "display-hears-nothing-clk-dio": "{ref}'s wires move and it understands nothing: look whether CLK and DIO are the wrong way round",
+    "display-hears-nothing-din-cs-clk": "{ref}'s wires move and it understands nothing: look whether DIN, CS and CLK are each on the pin the program uses",
     "motion-sensor": "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set",
     "touch-sensor": "its output is high while you touch it, as it comes: its solder jumpers can make it stay or turn it round",
     "moisture-sensor": "it gives more the wetter you make it, up to about 0.7 V under its supply in water",
@@ -976,6 +985,8 @@ class Simulation:
             return talker
         if (sensor := sensor_for(view) or talks_on_one_wire(view)) is not None:
             return sensor
+        if (module := turned_or_lit(view) or clocked_display(view)) is not None:
+            return module
         if archetype == "module-board":
             return Unmodelled("module")
         if archetype in _CONNECTORS or part.symbol == "motor":
@@ -1905,6 +1916,10 @@ class Simulation:
                  min(1.0, self._lit.get((ref, which), 0.0) / LED_FULL_AMPS))
             for ref, model in self.models.items()
             for which, colour, _junction in model.lamps
+        ] + [
+            Lamp(ref, which, "red", level)
+            for ref, model in self.models.items() if model.glows is not None
+            for which, level in model.glows(self._solver.v).items()
         ]
 
     def screen(self, ref: str) -> LcdScreen | DotScreen | None:

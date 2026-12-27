@@ -7994,6 +7994,24 @@ TURKISH: Mapping[str, str] = {
         "Nem oranı",
     "How damp the air is.":
         "Havanın ne kadar nemli olduğu.",
+    "its contacts do not bounce here; a real one's do, so a program that counts every edge counts too many":
+        "kontakları burada sıçramaz; gerçeğinde sıçrar, bu yüzden her kenarı sayan bir program fazla sayar",
+    "its SW pin has no pull-up here, as on many of these boards: use INPUT_PULLUP":
+        "SW ucunun burada yukarı çekme direnci yok, bu kartların birçoğunda da yoktur: INPUT_PULLUP kullanın",
+    "taken as LEDs with no resistors: some of these boards have them already, and theirs glow dimmer":
+        "dirençsiz LED'ler olarak alındı: bu kartların bazılarında direnç zaten vardır, onlar daha sönük yanar",
+    "Its shaft":
+        "Mili",
+    "How many clicks it is turned: the arrow keys turn it one at a time.":
+        "Kaç tık çevrildiği: ok tuşları birer tık çevirir.",
+    "its colon is the point of its second digit, as most clock displays have it":
+        "iki noktası, saat ekranlarının çoğunda olduğu gibi ikinci hanesinin noktasıdır",
+    "its first row is drawn on top with the highest bit on the left; some modules are mounted turned":
+        "ilk satırı üstte, en yüksek biti solda çizilir; bazı modüllerde matris dönük takılıdır",
+    "{ref}'s wires move and it understands nothing: look whether CLK and DIO are the wrong way round":
+        "{ref} parçasının telleri hareket ediyor ama hiçbir şey anlamıyor: CLK ile DIO yer değiştirmiş olabilir, bakın",
+    "{ref}'s wires move and it understands nothing: look whether DIN, CS and CLK are each on the pin the program uses":
+        "{ref} parçasının telleri hareket ediyor ama hiçbir şey anlamıyor: DIN, CS ve CLK programın kullandığı uçlarda mı, bakın",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
