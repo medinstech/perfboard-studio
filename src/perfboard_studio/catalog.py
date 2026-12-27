@@ -1219,7 +1219,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "CJMCU-219 usually keep this header order; measure your board's size and header "
                     "position before placing. " + _MODULE_TOP
                 ),
-                aliases=("INA219", "INA219 module", "CJMCU-219", "current sensor", "power monitor")),
+                aliases=("INA219", "INA219 module", "CJMCU-219", "current sensor", "power monitor",
+                         "akım sensörü")),
     CatalogPart("adafruit-ina219-stemma-qt", "Adafruit INA219 (STEMMA QT)", "sensor",
                 "mod-6x1-p1-r1-25.4x20.32x8.5-s8.5-o0x-7.62",
                 "Current, voltage and power on I2C, through a 0.1 ohm shunt: up to 26 V and ±3.2 A",
@@ -1306,7 +1307,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "Its legs are 3 mm apart: bend each a quarter of a millimetre in to the "
                     "holes drawn. Either way round works."
                 ),
-                aliases=("ldr", "photoresistor", "light sensor", "ışık sensörü", "fotodirenç")),
+                aliases=("ldr", "photoresistor", "light sensor", "ışık sensörü", "fotodirenç", "fotosel",
+                         "photocell")),
     # The epoxy-bead thermistor of the kits (MF52, as APR draws it), on its two wires. Its
     # drawing gives the bead's width D and thickness T as maxima and the bead-to-bump length
     # L1 as a maximum, and never says how high a builder leaves it: drawn at those maxima, so
@@ -2127,7 +2129,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                 ),
                 aliases=("motor", "dc motor", "130 motor", "toy motor", "FA-130", "RF-130",
                          "elektrik motoru", "fırçalı motor", "fan", "pump", "pompa", "vantilatör",
-                         "water pump", "su pompası", "robot motor", "robot motoru")),
+                         "water pump", "su pompası", "pervane", "propeller", "robot motor", "robot motoru")),
     CatalogPart("solenoid-lock-12v", "Solenoid door lock, 12 V, on two wires", "connector", "wire-2",
                 "Its bolt goes in while it has 12 V, and is out the rest of the time; made for "
                 "1 to 10 seconds at a time",
@@ -3004,7 +3006,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                          "vibration switch module", "sensör modülü", "vibration sensor",
                          "titreşim sensörü",
                          "water level sensor", "water sensor module", "su seviye sensörü", "su seviyesi sensörü", "su sensörü",
-                         "voltage sensor", "gerilim sensörü", "电压传感器")),
+                         "voltage sensor", "gerilim sensörü", "voltaj sensörü", "电压传感器")),
     CatalogPart("sensor-board-4pin", "4-pin sensor board (D0 + - A0), on a header", "sensor", "hdr-1x4",
                 "The four-pin KY boards with a comparator and a sensitivity trimmer: a "
                 "digital and an analog output. Its cable plugs into this 4-pin header: D0 "
@@ -3337,7 +3339,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                 aliases=(
                          "TP4056", "lithium charger", "LiPo charger", "Li-ion charger",
                          "18650 charger", "battery charger module", "pil şarj modülü",
-                         "lityum şarj",
+                         "lityum şarj", "şarj devresi",
                          )),
     CatalogPart("mt3608-boost", "MT3608 boost module, on four wires", "regulator",
                 "wire-4",
@@ -3830,7 +3832,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     + _MODULE_TOP
                 ),
                 aliases=("HX711", "load cell", "loadcell", "scale", "weight", "ağırlık", "tartı", "yük hücresi",
-                         "terazi")),
+                         "ağırlık sensörü", "terazi")),
     CatalogPart("adafruit-rfm9x-lora", "Adafruit RFM9x LoRa radio breakout (on a header)",
                 "connector", "hdr-1x9",
                 "LoRa packet radio (RFM95W, 868 or 915 MHz) on SPI. Its cable plugs into this "
