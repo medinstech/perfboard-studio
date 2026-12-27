@@ -8039,6 +8039,7 @@ TURKISH: Mapping[str, str] = {
     "Its temperature": "Sıcaklığı",
     "Load on it": "Yükü",
     "{ref} is in backwards: its + is on the ground": "{ref} ters bağlı: + ucu toprakta",
+    "{ref} stays dark: {pin} lets {amps:.2f} mA through, and an LED takes a few. Try a smaller resistor": "{ref} sönük kalıyor: {pin} yalnızca {amps:.2f} mA geçiriyor, LED birkaç mA ister. Daha küçük bir direnç deneyin",
     "{ref} does nothing: its pin {pin} is joined to nothing": "{ref} işe yaramıyor: {pin} pini hiçbir yere bağlı değil",
     "{ref} lets no power through to {pin}: check which way round it is": "{ref} şuraya güç geçirmiyor: {pin}. Diyotun yönünü denetleyin",
     "{ref} cannot light: its pin {pin} is joined to nothing": "{ref} yanamaz: {pin} pini hiçbir yere bağlı değil",

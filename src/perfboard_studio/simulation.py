@@ -126,6 +126,7 @@ MESSAGES: dict[str, str] = {
     "led-backwards": "{ref} has {volts:.1f} V across it backwards and has not lit: check which way round it is",
     "led-reversed": "{ref} has {volts:.1f} V across it backwards; an LED takes about 5 V",
     "led-starved": "{ref} stays dark: it needs about {limit:.1f} V and gets {volts:.1f} V",
+    "led-too-little": "{ref} stays dark: {pin} lets {amps:.2f} mA through, and an LED takes a few. Try a smaller resistor",
     "led-row-starved": "{pin} stay dark: one after the other they need about {limit:.1f} V and get {volts:.1f} V",
     "led-outshone": "{ref} stays dark: {pin} beside it lights at {volts:.1f} V and it needs about {limit:.1f} V. Give each its own resistor",
     "led-open": "{ref} cannot light: its pin {pin} is joined to nothing",
@@ -411,7 +412,7 @@ _TURNED_ON = frozenset({
 
 #: What may only be waiting: a program to start, or a voltage to come up.
 _SLOW_TO_TELL = frozenset({
-    "led-backwards", "led-starved", "led-row-starved", "led-outshone", "coil-undervoltage",
+    "led-backwards", "led-starved", "led-too-little", "led-row-starved", "led-outshone", "coil-undervoltage",
 })
 
 #: The kinds of part that do nothing with one of their two legs in the air.
@@ -419,6 +420,10 @@ _TWO_LEGS = frozenset({
     "led", "resistor", "capacitor", "inductor", "diode", "zener", "buzzer", "light-sensor",
     "thermistor", "motor",
 })
+
+#: What an LED with a supply on it carries at least: less is a switch or a transistor that is
+#: off and leaks.
+_LED_FED_AMPS = 2e-6
 
 #: And those that do nothing with one of three there.
 _THREE_LEGS = frozenset({"transistor", "mosfet"})
@@ -565,6 +570,9 @@ class Simulation:
         self._led_rows: list[tuple[tuple[str, ...], int, int, float, Element]] = []
         self._led_pairs: list[tuple[str, str, float, Element, Element]] = []
         self._have_lit: set[str] = set()
+        #: An LED between a supply and its ground with a resistor: that resistor's reference,
+        #: and the two rails.
+        self._led_resistors: dict[str, tuple[str, int, int]] = {}
         ground = self._find_ground(parts)
         numbers: dict[_PinKey, int] = {}
         if ground is not None:
@@ -658,6 +666,7 @@ class Simulation:
                 self._raise("regulator-backwards", ref)
         self._fed = self._reached_from_supplies()
         self._find_feeding_diodes()
+        self._find_led_resistors()
         self._offer_drives(connectors, parts)
         self._name_nodes(uncertain)
 
@@ -750,6 +759,19 @@ class Simulation:
                     self._led_pairs.append((ref, other, needs, dim, lit))
                     break
 
+    def _find_led_resistors(self) -> None:
+        """What the LEDs that nothing switches have in front of them."""
+        grounds = {0, *(supply.minus for supply in self.supplies)}
+        for (row, top, bottom, _, _) in self._led_rows:
+            plus, minus = self._past_resistor(top), self._past_resistor(bottom)
+            if plus in self._fed and minus in grounds and (plus, minus) != (top, bottom):
+                node = top if plus != top else bottom
+                resistor = next(
+                    ref for ref, _ in self._pins_at[node]
+                    if ref in self.models and self.models[ref].kind == "resistor"
+                )
+                self._led_resistors[row[0]] = (resistor, plus, minus)
+
     def _led_alarms(self, v: Sequence[float]) -> Iterator[tuple[str, str, dict[str, float], str]]:
         """An LED with nearly all there is across it that has never lit, and one held dark by
         the LED beside it. One behind a transistor that is off has next to nothing on it."""
@@ -765,6 +787,11 @@ class Simulation:
                     yield "led-starved", row[0], numbers, ""
                 else:
                     yield "led-row-starved", row[0], numbers, ", ".join(row)
+            elif (found := self._led_resistors.get(row[0])) is not None:
+                resistor, plus, minus = found
+                amps = junction.currents(v)[0]
+                if amps > _LED_FED_AMPS and v[plus] - v[minus] > needs:
+                    yield "led-too-little", row[0], {"amps": amps}, resistor
         for ref, other, needs, junction, brighter in self._led_pairs:
             if junction.currents(v)[0] < LED_LIT_AMPS < brighter.currents(v)[0] / 5:
                 across = v[brighter.nodes[0]] - v[brighter.nodes[1]]

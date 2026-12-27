@@ -3738,6 +3738,7 @@ CHINESE: Mapping[str, str] = {
     "Its temperature": "温度",
     "Load on it": "负载",
     "{ref} is in backwards: its + is on the ground": "{ref} 接反了：它的 + 接在地上",
+    "{ref} stays dark: {pin} lets {amps:.2f} mA through, and an LED takes a few. Try a smaller resistor": "{ref} 不亮：{pin} 只让 {amps:.2f} mA 通过，而 LED 需要几毫安。请换小一些的电阻",
     "{ref} does nothing: its pin {pin} is joined to nothing": "{ref} 不起作用：它的引脚 {pin} 没有接到任何地方",
     "{ref} lets no power through to {pin}: check which way round it is": "{ref} 不让电源通到 {pin}：请检查方向是否接反",
     "{ref} cannot light: its pin {pin} is joined to nothing": "{ref} 无法点亮：它的引脚 {pin} 没有接到任何地方",

@@ -164,6 +164,10 @@ def messages() -> dict[str, str]:
             "{ref} has {volts:.1f} V across it backwards and has not lit: check which way "
             "round it is"
         ),
+        "led-too-little": t(
+            "{ref} stays dark: {pin} lets {amps:.2f} mA through, and an LED takes a few. "
+            "Try a smaller resistor"
+        ),
         "led-starved": t("{ref} stays dark: it needs about {limit:.1f} V and gets {volts:.1f} V"),
         "led-row-starved": t(
             "{pin} stay dark: one after the other they need about {limit:.1f} V and get "

@@ -1236,6 +1236,17 @@ def flasher(ref: str, turn: dict[str, str]) -> Simulation:
     return simulation
 
 
+@pytest.mark.parametrize(("value", "too_big"), [("330", False), ("10k", False), ("100k", True)])
+def test_a_resistor_far_too_big_for_its_led_is_named(value: str, too_big: bool) -> None:
+    parts = [stock("BT1", "battery-9v-clip"), part("R1", value, R), part("D1", "red", LED)]
+    for nets in (
+        {"V": "BT1.1 R1.1", "M": "R1.2 D1.1", "G": "BT1.2 D1.2"},
+        {"V": "BT1.1 D1.1", "M": "D1.2 R1.1", "G": "BT1.2 R1.2"},
+    ):
+        found = said(run(circuit(parts, **nets)))
+        assert found == ([("led-too-little", "D1", "R1")] if too_big else [])
+
+
 def test_an_led_turned_round_behind_its_resistor_is_named() -> None:
     """Its cathode is on the plus through the resistor, and it can only stay dark."""
     assert ("led-backwards", "LED1", "") in said(flasher("LED1", {"1": "2", "2": "1"}))
@@ -1450,8 +1461,8 @@ def test_leds_that_need_more_than_the_supply_has_say_so() -> None:
     assert simulation.findings[0].numbers == pytest.approx({"volts": 5.0, "limit": 9.6}, abs=0.05)
     assert not lights("P12V", "blue", "blue", "blue", ohms="150").findings
     assert said(lights("P1V5", "blue")) == [("led-starved", "D1", "")]
-    # Next to no current is a dim LED and not a short supply.
-    assert not lights("P5V", "red", ohms="100k").findings
+    # Next to no current is a resistor too big and not a short supply.
+    assert said(lights("P5V", "red", ohms="100k")) == [("led-too-little", "D1", "R1")]
 
 
 def test_an_led_behind_a_transistor_that_is_off_is_only_off() -> None:
