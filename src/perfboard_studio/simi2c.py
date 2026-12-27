@@ -542,7 +542,7 @@ def warmth(part: PartView, around: Around) -> Control:
     return Control(part.ref, "temperature", (around.warm - cold) / (hot - cold), apply)
 
 
-def _damp(part: PartView, around: Around) -> Control:
+def damp_control(part: PartView, around: Around) -> Control:
     def apply(value: float) -> None:
         around.damp = 100 * value
 
@@ -605,7 +605,7 @@ def i2c_part(part: PartView) -> PartModel | Unmodelled | None:
         address = (0x76 if low("SDO") else 0x77) if own else 0x77 if high("SDO") else 0x76
         controls = [warmth(part, around), _press(part, around)]
         if damp:
-            controls.append(_damp(part, around))
+            controls.append(damp_control(part, around))
         return made_on_bus(part, Bosch(address, around, damp), controls, pins=pins,
                      most=5.5 if own or fed else 3.6, lowest=2.7 if own or fed else 1.8)
     if re.match(r"(GY521|MPU60[05]0)", text):
@@ -618,12 +618,12 @@ def i2c_part(part: PartView) -> PartModel | Unmodelled | None:
         if pins is None:
             return Unmodelled("pins-unnamed")
         return made_on_bus(part, Sht31(0x45 if high("ADR", "AD", "ADDR") else 0x44, around),
-                     [warmth(part, around), _damp(part, around)], pins=pins)
+                     [warmth(part, around), damp_control(part, around)], pins=pins)
     if re.match(r"AHT[12]\d", text):
         if pins is None:
             return Unmodelled("pins-unnamed")
         return made_on_bus(part, Aht20(0x38, around),
-                     [warmth(part, around), _damp(part, around)], pins=pins)
+                     [warmth(part, around), damp_control(part, around)], pins=pins)
     if re.match(r"(GY302|(GY)?BH1750)", text):
         if pins is None:
             return Unmodelled("pins-unnamed")
@@ -654,6 +654,6 @@ def i2c_part(part: PartView) -> PartModel | Unmodelled | None:
 
 __all__ = [
     "MOST_TILT", "PRESSURE_RANGE", "Aht20", "Around", "Bh1750", "Bosch", "Commands", "Ds1307", "Ds3231",
-    "Eeprom", "Mpu6050", "Registers", "Sht31", "hectopascals", "i2c_part", "made_on_bus",
-    "sensirion_crc", "tilt_controls", "tilt_degrees",
+    "Eeprom", "Mpu6050", "Registers", "Sht31", "damp_control", "hectopascals", "i2c_part", "made_on_bus",
+    "sensirion_crc", "tilt_controls", "tilt_degrees", "warmth",
 ]

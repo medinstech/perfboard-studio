@@ -3957,6 +3957,12 @@ CHINESE: Mapping[str, str] = {
         "另一个无线模块会应答",
     "listening":
         "正在监听",
+    "{ref} does not answer: its !WAKE pin has to be low while it is spoken to. Wire it to GND":
+        "{ref} 没有应答：与它通信时 !WAKE 引脚必须为低电平。请把它接到 GND",
+    "Carbon dioxide":
+        "二氧化碳",
+    "How stale the air is: 400 ppm outdoors, 1500 in a full room with its windows shut.":
+        "空气有多浑浊：室外约 400 ppm，门窗紧闭且人多的房间约 1500 ppm。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

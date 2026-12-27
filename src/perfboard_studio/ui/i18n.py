@@ -8260,6 +8260,12 @@ TURKISH: Mapping[str, str] = {
         "Başka bir telsiz cevap veriyor",
     "listening":
         "dinliyor",
+    "{ref} does not answer: its !WAKE pin has to be low while it is spoken to. Wire it to GND":
+        "{ref} cevap vermiyor: onunla konuşulurken !WAKE bacağı düşük olmalı. Bu bacağı GND'ye bağlayın",
+    "Carbon dioxide":
+        "Karbondioksit",
+    "How stale the air is: 400 ppm outdoors, 1500 in a full room with its windows shut.":
+        "Havanın ne kadar bayat olduğu: dışarıda 400 ppm, pencereleri kapalı kalabalık bir odada 1500.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

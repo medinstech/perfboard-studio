@@ -59,6 +59,7 @@ from .model import (
     pin_name_of,
     supply_kind,
 )
+from .simair import air_sensor
 from .simboards import between
 from .simbus import ColourScreen, DotScreen, Lights, Timely, TwoWire
 from .simcards import card_reader
@@ -189,6 +190,7 @@ MESSAGES: dict[str, str] = {
     "radio-speed": "nobody hears {ref}: the radio that listens is set to another data rate. Give both the same one",
     "radio-address": "nobody hears {ref}: the address it writes to is not one the other radio reads",
     "radio-size": "nobody hears {ref}: the other radio expects messages of another size. Give both the same payload size",
+    "wake-not-low": "{ref} does not answer: its !WAKE pin has to be low while it is spoken to. Wire it to GND",
     "motor-asleep": "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high",
     "motor-supply-low": "{ref} gets {volts:.1f} V for its motor and needs at least {limit:.1f} V",
     "motor-on-its-terminal": "its motor is on its screw terminal, which has no pins here, so its state says which way it would turn",
@@ -1064,7 +1066,7 @@ class Simulation:
         )
         if part.symbol in ("battery", "jack"):
             return None
-        if (talker := on_two_wires(view) or i2c_part(view) or more_pins(view)
+        if (talker := on_two_wires(view) or i2c_part(view) or air_sensor(view) or more_pins(view)
                 or felt_part(view)) is not None:
             return talker
         if (sensor := sensor_for(view) or talks_on_one_wire(view) or remote_receiver(view)) is not None:
