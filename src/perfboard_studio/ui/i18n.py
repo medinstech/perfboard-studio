@@ -8315,7 +8315,7 @@ TURKISH: Mapping[str, str] = {
     "Reaction Game (LED + button + LCD)":
         "Refleks Oyunu (LED + buton + LCD)",
     "An LED that lights when nobody expects it, a button to press as fast as you can, and a two-line display that shows how many thousandths of a second it took, and the best so far.":
-        "Beklenmedik bir anda yanan bir LED, olabildiğince hızlı basılacak bir buton ve geçen süreyi milisaniye olarak, en iyi sonuçla birlikte gösteren iki satırlık ekran.",
+        "Beklenmedik bir anda yanan bir LED, olabildiğince hızlı basılacak bir buton ve tepki sürenizi milisaniye olarak, en iyi sonuçla birlikte gösteren iki satırlık ekran.",
     "Lamp on a Remote Control (IR receiver + relay)":
         "Kumandalı Lamba (IR alıcı + röle)",
     "An infrared receiver and a relay module: any key of a TV's remote control switches the lamp on, and off again. The lamp goes on the relay's own screw terminal, away from the board.":
