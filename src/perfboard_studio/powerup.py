@@ -158,7 +158,9 @@ _CONVERTERS: Mapping[str, Mapping[str, str]] = {
 }
 
 #: A board whose supply's two pins are printed "+" and "-", among others.
-_PLUS_MINUS: Mapping[str, Mapping[str, str]] = {"uln2003-board": {"+": "power", "-": "ground"}}
+_PLUS_MINUS: Mapping[str, Mapping[str, str]] = {
+    id_: {"+": "power", "-": "ground"}
+    for id_ in ("uln2003-board", "servo-header", "sensor-board-3pin", "sensor-board-4pin")}
 
 #: What a regulator in a three-legged package gives, and the capacitor its sheet asks for at its
 #: input and at its output: without them it may sing instead of holding still.

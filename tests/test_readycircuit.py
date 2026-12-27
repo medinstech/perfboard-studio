@@ -10,8 +10,8 @@ from perfboard_studio.command import CommandBus
 from perfboard_studio.erc import run_erc
 from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.powerup import bus_choices, fed
-from perfboard_studio.readycircuit import joined
-from perfboard_studio.signalpin import signal_choices
+from perfboard_studio.readycircuit import joined, with_controller
+from perfboard_studio.signalpin import signal_choices, waiting
 from perfboard_studio.simulation import Simulation
 from perfboard_studio.snippets import BUILTIN_SNIPPETS, plan_insert_snippet
 
@@ -67,3 +67,38 @@ def test_two_ready_circuits_after_each_other_share_nothing_but_the_supply() -> N
     run.advance(6.0)
     said = run.chips["U90"].take_sent().decode()
     assert all(word in said for word in ("22.00 C", "answers at 0x3C", " cm", "beeps")) and not run.findings
+
+
+@pytest.mark.parametrize("chip", CHIPS)
+@pytest.mark.parametrize("id_", ["thermometer", "distance-alarm", "mp3-player", "npn-relay-driver", "stepper-a4988"])
+def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip: str) -> None:
+    bus = bench()
+    put(bus, id_)
+    assert waiting(bus.document, LOOKUP)
+    before = bus.document
+    payload = with_controller(bus.document, LOOKUP, chip)
+    if payload is None:
+        # What runs on 5 V already and pulls its own wire up to it is not for a 3.3 V pin.
+        assert id_ in ("thermometer", "stepper-a4988") and chip != "arduino-nano"
+        return
+    assert bus.dispatch("snippet.insert", payload).ok
+    left = {one.rule for one in run_erc(bus.document, LOOKUP)}
+    assert left <= ({"no-power-entry"} if id_ == "stepper-a4988" else set())
+    assert waiting(bus.document, LOOKUP) == () and with_controller(bus.document, LOOKUP, chip) is None
+    bus.undo()
+    assert bus.document == before
+
+
+def test_a_circuit_that_needs_no_controller_is_offered_none() -> None:
+    for id_ in ("night-light", "ne555-astable", "reg-7805", "led-indicator", "rev-polarity-pfet"):
+        bus = bench()
+        put(bus, id_)
+        assert waiting(bus.document, LOOKUP) == () and with_controller(bus.document, LOOKUP, "arduino-nano") is None
+
+
+@pytest.mark.parametrize("part", ["hc-05", "rc522-module", "lcd-1602-i2c", "servo-header", "hc-sr04", "dht22"])
+def test_a_lone_module_is_given_a_controller_that_powers_it(part: str) -> None:
+    bus = bench(("U1", part))
+    payload = with_controller(bus.document, LOOKUP, "arduino-nano")
+    assert payload is not None and bus.dispatch("snippet.insert", payload).ok
+    assert not run_erc(bus.document, LOOKUP)

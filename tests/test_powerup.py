@@ -803,3 +803,16 @@ def test_a_ready_pair_of_motors_turns_both_ways_from_a_cell_of_its_own() -> None
                 ways.add(reading.volts > 0)
     assert turned == {"M1": {True, False}, "M2": {True, False}}
     assert not simulation.findings
+
+
+@pytest.mark.parametrize("part", ["servo-header", "sensor-board-3pin", "sensor-board-4pin"])
+def test_what_is_printed_minus_is_joined_to_ground_and_missed_when_it_is_not(part: str) -> None:
+    """The one click that fed a servo joined its + and left its - in the air."""
+    bus = bench(("U90", "arduino-nano"), ("U1", part), ("LED1", "led-5mm"))
+    assert bus.dispatch("net.add", AddNetPayload(name="+5V", net_class="power", nodes=(NetNode("U90", "8"), NetNode("U1", "2")))).ok
+    assert bus.dispatch("net.add", AddNetPayload(name="GND", net_class="ground", nodes=(NetNode("U90", "4"), NetNode("LED1", "2")))).ok
+    (found,) = [one for one in run_erc(bus.document, LOOKUP) if one.rule == "supply-unconnected"]
+    assert found.pins == (NetNode("U1", "3"),) and found.refs == ("U1",)
+    bus = bench(("U90", "arduino-nano"), ("U1", part))
+    assert bus.dispatch("part.power", choices(bus, "U1")[0].payload).ok
+    assert {"U90.4"} < nets(bus)["GND"] and "supply-unconnected" not in {one.rule for one in run_erc(bus.document, LOOKUP)}

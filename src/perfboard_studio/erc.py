@@ -455,7 +455,7 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
                 )
             continue
         kind = KIND_BY_ARCHETYPE[footprint.body.archetype]
-        if kind == "module":
+        if kind == "module" or _cabled(pins):
             _check_module_ground(circuit, ref, pins)
         elif kind == "chip":
             _check_chip_supplies(circuit, ref, pins)
@@ -652,9 +652,14 @@ def _check_net(circuit: _Circuit, net: Net, inlets: Container[NetNode]) -> None:
         )
 
 
+def _cabled(pins: tuple[_Pin, ...]) -> bool:
+    """A servo or a sensor board on its cable: a "+", a "-" and what it says or is told."""
+    return len(pins) > 2 and {"+", "-"} <= {pin.name for pin in pins}
+
+
 def _check_module_ground(circuit: _Circuit, ref: str, pins: tuple[_Pin, ...]) -> None:
     """A module with something wired and none of its ground: ``supply-unconnected``."""
-    grounds = [pin for pin in pins if supply_kind(pin.name) == "ground"]
+    grounds = [pin for pin in pins if supply_kind(pin.name) == "ground" or (pin.name == "-" and _cabled(pins))]
     if not grounds or any(circuit.joined(ref, pin.number) for pin in grounds):
         return
     numbers = [pin.number for pin in grounds]
