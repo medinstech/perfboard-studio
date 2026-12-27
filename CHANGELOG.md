@@ -255,6 +255,12 @@ closed without a bump.
   these join the controller in one step. Nothing was tried on real modules.
 - **Each kind of battery sags in its own way in the simulator** (AA, lithium, coin cell, 9 V
   block); all of them behaved like a 9 V block.
+- **Two more ready circuits: a thermometer with a display (DHT22 and OLED) and a distance alarm
+  (HC-SR04 and buzzer).** Beside a 3.3 V controller the thermometer runs on 3.3 V.
+- **A sensor whose pull-up is already on its data pin is offered its wire, and a transistor whose
+  base or gate resistor ends in the air is offered a PWM pin.**
+- **The parts search knows "scale", "weight", "clock" and "stepper driver"**, and the Turkish
+  words for these, for distance and for a remote control.
 
 ### Changed
 
