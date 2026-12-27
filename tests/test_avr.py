@@ -321,3 +321,47 @@ def test_i2c_switched_off_forgets_that_it_had_started() -> None:
     made = ATmega328P(b"\xff\xcf" + bytes(0x7FFE), 16_000_000)
     control = 0xBC
     assert two_wire(made, (control, 0xA4), (control, 0x00), (control, 0xA4)) == [0x08, 0xF8, 0x08]
+
+
+@pytest.mark.parametrize("loop", [
+    (0x9701, 0xF7F1),  # sbiw r24, 1; brne
+    (0x958A, 0xF7F1),  # dec r24; brne
+    (0x5081, 0xF7F1),  # subi r24, 1; brne
+    (0x5081, 0x4090, 0x40A0, 0xF7E1),  # subi r24, 1; sbci r25, 0; sbci r26, 0; brne
+])
+def test_a_countdown_done_at_once_is_the_countdown_done_by_turns(loop: tuple[int, ...]) -> None:
+    for low, high, top, after in (
+        (1, 0, 0, 10**6), (0, 0, 0, 900), (2, 1, 0, 10**6), (200, 3, 0, 1000), (7, 0, 2, 5000),
+        (255, 255, 255, 777), (3, 0, 0, 9),
+    ):
+        # And one instruction more, so that the loop has a way out.
+        fast, slow = machine(*loop, 0x0000, 0xCFFF), machine(*loop, 0x0000, 0xCFFF)
+        for cpu in (fast, slow):
+            cpu.d[24:27] = bytes((low, high, top))
+        out = len(loop)
+        while fast.pc < out and fast.x[CYCLES] < after:
+            # An interrupt or the circuit stops it wherever it likes.
+            fast.x[STOP] = min(fast.x[CYCLES] + 331, after)
+            fast.run()
+        while slow.x[CYCLES] < fast.x[CYCLES]:
+            slow.step()
+        assert (slow.pc, slow.x[CYCLES]) == (fast.pc, fast.x[CYCLES])
+        assert slow.d[24:27] == fast.d[24:27]
+
+
+def test_a_long_delay_takes_no_time_to_run() -> None:
+    cpu = machine(0x9701, 0xF7F1, 0xCFFF)
+    runs = 0
+    path = cpu._translate(0)
+
+    def counted() -> int:
+        nonlocal runs
+        runs += 1
+        return path()
+
+    cpu._paths[0] = counted
+    cpu.d[24:26] = b"\xff\xff"
+    cpu.x[STOP] = 10**6
+    while cpu.pc == 0 and cpu.x[CYCLES] < 65535 * 4 - 1:
+        cpu.run()
+    assert runs == 1 and cpu.x[CYCLES] >= 65535 * 4 - 1

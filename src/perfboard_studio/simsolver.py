@@ -655,6 +655,12 @@ class Discrete(Element):
 # ---------------------------------------------------------------------------
 
 
+#: How many times longer than the last a step may be where nothing moves.
+_LEAP = 8.0
+#: The same for the step after the first one past a jump.
+_FIRST_LEAP = 200.0
+
+
 class Solver:
     """A circuit and where it has got to. ``v`` is every node's voltage at time ``t``."""
 
@@ -905,11 +911,17 @@ class Solver:
                 continue
             error = self._error(new, h)
             if error > 1.0 and h > 1e-10:
-                h *= max(0.1, 0.9 * error ** (-1 / (self._order() + 1)))
+                h *= max(0.1, 0.9 * error ** (-1 / (self._order(h) + 1)))
                 continue
             changes = [
                 (e, state) for e in self._discrete if (state := e.next_state(new)) != e.state
             ]
+            if changes and h > landing and cuts == 0 and not self._steps:
+                # The first step after a jump: where it stood before says nothing about when.
+                # It is the jump itself that did it, or it is not.
+                h = landing
+                cuts = 1
+                continue
             if changes and h > landing and cuts < 12:
                 when = min(self._crossing(e, new) for e, _ in changes)
                 if (1 - when) * h > landing:
@@ -918,6 +930,7 @@ class Solver:
                     cuts += 1
                     continue
             break
+        order = self._order(h)
         self.t += h
         self.v = new
         for storage in self._storage:
@@ -928,7 +941,6 @@ class Solver:
         del self._steps[2:]
         for chip in self._discrete:
             chip.accepted(new)
-        order = self._order()
         jumped = bool(changes) or any(
             (at := source_break(self.t - h)) is not None and at <= self.t + _MIN_STEP
             for source_break in self.breaks
@@ -937,12 +949,34 @@ class Solver:
         if jumped:
             self.restart()
         else:
-            grow = 2.0 if error <= 0 else min(2.0, max(0.3, 0.9 * error ** (-1 / (order + 1))))
+            # Doubling, and faster over a stretch where nothing moves.
+            if len(self._steps) == 1:
+                # The first after a jump, with no past to be judged by: by how far it moved.
+                grow = min(_FIRST_LEAP, max(2.0, 0.01 / max(self._drift(), 1e-9)))
+            elif error <= 0:
+                grow = 2.0
+            else:
+                most = _LEAP if error < 1e-4 else 2.0
+                grow = min(most, max(0.3, 0.9 * error ** (-1 / (order + 1))))
             # With nothing stored there is nothing to creep up on.
             self._next = h * grow if self._storage else self.max_step
 
-    def _order(self) -> int:
-        return 2 if len(self._steps) >= 1 and self._long_enough() else 1
+    def _drift(self) -> float:
+        """How far the stored value that moved most in the last step moved, against what an
+        error in it may be."""
+        worst = 0.0
+        for storage in self._storage:
+            x, x0 = storage.history[:2]
+            floor = 1e-5 if isinstance(storage, Inductor) else _LTE_ABS
+            worst = max(worst, abs(x - x0) / (_LTE_REL * max(abs(x), abs(x0)) + floor))
+        return worst
+
+    def _order(self, h: float) -> int:
+        """Two steps back are looked at, unless this one is so much longer than the last that
+        the formula for it would no longer be a stable one."""
+        if not self._steps or h > 2.4 * self._steps[0] or not self._long_enough():
+            return 1
+        return 2
 
     def _long_enough(self) -> bool:
         return all(len(s.history) >= 2 for s in self._storage)
@@ -951,7 +985,7 @@ class Solver:
         t = self.t + h
         for source in self._sources:
             source.at(t)
-        if self._order() == 2:
+        if self._order(h) == 2:
             r = h / self._steps[0]
             c0 = (1 + 2 * r) / (1 + r) / h
             c1 = -(1 + r) / h

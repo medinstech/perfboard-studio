@@ -157,9 +157,9 @@ class PartModel:
     inputs: list[tuple[str, int]] = field(default_factory=list)
     #: The voltage it needs at its input to do its job, for guessing an unnamed supply.
     wants_volts: float | None = None
-    #: Asked while a program runs: whether this is a moment it times closely, so that what it
-    #: reads must not be old.
-    timed: Callable[[], bool] | None = None
+    #: Asked while a program runs: how many seconds until the part does something a program
+    #: times closely, so that what it then reads is not old. Infinity for nothing in sight.
+    due: Callable[[], float] | None = None
     #: The nodes it cannot work without: its supply and its ground.
     power: tuple[int, ...] = ()
 
@@ -2104,6 +2104,17 @@ class _Echo(Discrete):
         self.nodes = (plus, trig, echo, minus, clock)
         self.state = ("off", 0.0)
         self.centimetres = 30.0
+        self._clock = 0.0
+
+    def accepted(self, v: Volts) -> None:
+        self._clock = v[self.nodes[4]] - v[self.nodes[3]]
+
+    def due(self) -> float:
+        """How long until ECHO moves: at once while TRIG is held up, which a program lets go
+        of when it likes."""
+        if self.state[0] == "asked":
+            return 0.0
+        return max(self._until() - self._clock, 0.0) / self._RATE
 
     def _until(self) -> float:
         """Where the clock stands when what it is doing is done."""
@@ -2203,7 +2214,7 @@ def _distance_sensor(part: PartView) -> PartModel | Unmodelled:
         "distance-sensor", [ears, Capacitor(clock, minus, _Echo.FARADS)], read,
         [Control(part.ref, "distance", start, move)], notes=["distance-sensor"], alarms=alarms,
         inputs=[(number, trig)], wants_volts=5.0, power=(plus, minus), drives=(echo,),
-        timed=lambda: ears.state[0] in ("asked", "sends", "hears"),
+        due=ears.due,
     )
 
 
