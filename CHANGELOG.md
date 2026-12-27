@@ -300,6 +300,11 @@ closed without a bump.
 - **The circuit check says what a net with a single pin waits for** (a supply, a timer output or a
   pull-up) and names the missing supply of a load switched by a transistor. A controller run from
   USB is offered its ground alone beside a motor's own battery.
+- **The circuit check says when a motor driver has no supply for its motor** (L293D, TB6612FNG,
+  DRV8871, DRV8833, A4988, DRV8825 and the PCA9685's servos), and *Bring the Power In* adds one
+  that suits it with its ground: four AA cells for 6 V, a 9 V DC jack for a DRV8871, 12 V with a
+  capacitor for the stepper drivers. A DC motor joins the free outputs of an L293D, TB6612FNG or
+  DRV8833 in one step. Simulated only, not on real hardware.
 
 ### Changed
 
