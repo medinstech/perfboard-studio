@@ -222,7 +222,7 @@ def test_the_gate_opens_for_the_first_card_it_saw() -> None:
 
 def test_the_pump_runs_while_the_soil_is_dry() -> None:
     bench_ = Bench(given("plant-watering"))
-    bench_.turn("J1", 0.1)
+    # As it stands when it is opened, so that the first thing it shows is that it works.
     assert "watering" in " ".join(bench_.after(1.0)) and bench_.run.reading("M1").amps > 0.02
     bench_.turn("J1", 0.9)
     bench_.after(5.0)

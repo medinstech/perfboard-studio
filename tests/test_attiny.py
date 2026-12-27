@@ -221,3 +221,12 @@ def test_only_the_reading_right_after_asking_is_out_of_the_signature_row(
     chip.run(40)
     assert chip.cpu.d[16] == (flash[2] if row is None else row)
     assert chip.cpu.d[17] == flash[2] and set(chip.missing) == missing
+
+
+def test_a_chip_of_its_own_has_no_usb_to_be_fed_from() -> None:
+    pins = pins_of("attiny85")
+    doc = circuit([stock("U1", "attiny85"), part("R1", "330", R), stock("D1", "led-5mm")],
+                  OUT=f"U1.{pins['PB1']} R1.1", LED="R1.2 D1.1", GND=f"D1.2 U1.{pins['GND']}")
+    simulation = Simulation(doc, LOOKUP, programs={"U1": Program.blink("blink", (1,), 8_000_000, tiny=True)})
+    assert not simulation.supplies
+    assert "no-supply" in {finding.code for finding in simulation.findings}

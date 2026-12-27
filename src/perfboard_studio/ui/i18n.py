@@ -8016,11 +8016,12 @@ TURKISH: Mapping[str, str] = {
     "Constant": "Sabit",
     "Connected": "Bağlı Parça",
     "Pin Map": "Pin Haritası",
+    "Circuit's Program (.ino)": "Devrenin Programı (.ino)",
     "Smoke Test (.ino)": "Test Kodu (.ino)",
     "Copy": "Kopyala",
     "Save File…": "Dosyayı Kaydet…",
     "Save and Open in IDE…": "Kaydet ve IDE'de Aç…",
-    "Save the Arduino smoke test inside a matching folder and open it with your system IDE.": "Arduino test taslağını eşleşen klasöre kaydedin ve varsayılan IDE ile açın.",
+    "Save the sketch you are looking at, or the smoke test, inside a matching folder and open it with your system IDE.": "Baktığınız taslağı, yoksa test taslağını eşleşen klasöre kaydedin ve varsayılan IDE ile açın.",
     "USB programming built-in — connect via USB and upload directly.": "Dahili USB programlama var — USB ile bağlayıp doğrudan yükleyebilirsiniz.",
     "Programming header detected ({refs}) — ready for USB-serial / FTDI upload.": "Programlama başlığı algılandı ({refs}) — USB-seri / FTDI ile yüklemeye hazır.",
     "ICSP / SPI programming header detected ({refs}) — ready for ISP programmer.": "ICSP / SPI programlama başlığı algılandı ({refs}) — ISP programlayıcı ile yüklemeye hazır.",
@@ -8449,6 +8450,9 @@ TURKISH: Mapping[str, str] = {
         "{ref} her parçaya {amps:.0f} mA veriyor, en çok 40 verebilir: ISET ile V+ arasındaki direnç 9,53k ya da daha büyük olmalı",
     "{ref} is set for {output:.1f} V and gets only {volts:.1f} V: set it lower, or feed it {limit:.1f} V or more":
         "{ref} {output:.1f} V'a ayarlı ama yalnızca {volts:.1f} V alıyor: çıkışını düşürün ya da en az {limit:.1f} V verin",
+    "Ready program": "Hazır program",
+    "Nothing has power yet: with a program in it, {ref} feeds the circuit from its USB socket.":
+        "Henüz hiçbir şeyde güç yok: içinde program varken {ref} devreyi USB'sinden besler.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

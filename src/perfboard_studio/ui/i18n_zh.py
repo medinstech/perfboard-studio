@@ -3615,11 +3615,12 @@ CHINESE: Mapping[str, str] = {
     "Constant": "宏定义",
     "Connected": "已连接元件",
     "Pin Map": "引脚映射",
+    "Circuit's Program (.ino)": "电路程序 (.ino)",
     "Smoke Test (.ino)": "测试程序 (.ino)",
     "Copy": "复制",
     "Save File…": "保存文件…",
     "Save and Open in IDE…": "保存并在 IDE 中打开…",
-    "Save the Arduino smoke test inside a matching folder and open it with your system IDE.": "将 Arduino 测试草图保存到同名文件夹并用系统默认 IDE 打开。",
+    "Save the sketch you are looking at, or the smoke test, inside a matching folder and open it with your system IDE.": "将当前查看的草图（或测试草图）保存到同名文件夹并用系统默认 IDE 打开。",
     "USB programming built-in — connect via USB and upload directly.": "内置 USB 编程接口 — 通过 USB 连接即可直接上传。",
     "Programming header detected ({refs}) — ready for USB-serial / FTDI upload.": "检测到编程排针 ({refs}) — 可通过 USB 转串口 / FTDI 上传。",
     "ICSP / SPI programming header detected ({refs}) — ready for ISP programmer.": "检测到 ICSP / SPI 编程排针 ({refs}) — 可通过 ISP 编程器上传。",
@@ -4144,6 +4145,9 @@ CHINESE: Mapping[str, str] = {
         "{ref} 给每段 {amps:.0f} mA，最多只能 40：ISET 与 V+ 之间的电阻必须不小于 9.53k",
     "{ref} is set for {output:.1f} V and gets only {volts:.1f} V: set it lower, or feed it {limit:.1f} V or more":
         "{ref} 设为 {output:.1f} V，却只得到 {volts:.1f} V：把输出调低，或至少给它 {limit:.1f} V",
+    "Ready program": "现成程序",
+    "Nothing has power yet: with a program in it, {ref} feeds the circuit from its USB socket.":
+        "目前什么都没有电：装入程序后，{ref} 会用它的 USB 口给电路供电。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

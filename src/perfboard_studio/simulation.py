@@ -1437,7 +1437,7 @@ class Simulation:
                 if gives and net is not None and len(net.nodes) > 1 and node not in held:
                     add(f"net:{net.id}", net.name, node, 0, said, False, net)
         for seat in self._seats:
-            if seat.pins.kind != "chip" and seat.supply not in held:
+            if seat.pins.on_a_board and seat.supply not in held:
                 # Nothing on the board feeds it, so it is plugged into a computer.
                 held.add(seat.supply)
                 self.supplies.append(Supply(
