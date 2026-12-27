@@ -25,7 +25,7 @@ from .model import ComponentInstance, Footprint, SchematicPart, pin_name_of
 type DeviceKind = Literal[
     "dht", "ds18b20", "distance", "buzzer", "motor", "servo", "relay-module", "digital", "contact",
     "analog", "remote", "i2c", "lcd", "oled", "tm1637", "max7219", "keypad", "encoder",
-    "tft", "nokia", "rfid", "player",
+    "tft", "nokia", "rfid", "player", "radio", "bridge", "stepper", "coils",
 ]
 
 
@@ -93,6 +93,16 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "adafruit-ili9341-tft": ("tft", ("CLK", "MOSI", "CS", "D/C", "RST")),
     "adafruit-tft-1-14": ("tft", ("SCK", "MOSI", "TFTCS", "DC", "RST")),
     "nokia-5110": ("nokia", ("CLK", "DIN", "CE", "DC", "RST")),
+    # A driver's two inputs for each motor, and then what has to be high for them to do anything.
+    "sparkfun-tb6612fng": ("bridge", ("AIN1", "AIN2", "BIN1", "BIN2", "PWMA", "PWMB", "STBY")),
+    "pololu-drv8833": ("bridge", ("AIN1", "AIN2", "BIN1", "BIN2")),
+    "l293d": ("bridge", ("1A", "2A", "3A", "4A", "EN12", "EN34")),
+    "l298n-board": ("bridge", ("IN1", "IN2", "IN3", "IN4")),
+    "adafruit-drv8871": ("bridge", ("IN1", "IN2")),
+    "pololu-a4988": ("stepper", ("STEP", "DIR")),
+    "pololu-drv8825": ("stepper", ("STEP", "DIR")),
+    "uln2003-board": ("coils", ("IN1", "IN2", "IN3", "IN4")),
+    "nrf24l01": ("radio", ("SCK", "MOSI", "MISO", "CSN", "CE")),
     "dfplayer-mini": ("player", ("RX", "TX")),
     "rc522-module": ("rfid", ("SCK", "MOSI", "MISO", "SDA", "RST")),
     # The pins a voltage is read on.
@@ -126,7 +136,7 @@ SECOND_DEVICE: Mapping[str, tuple[DeviceKind, str]] = {
 _ANY_PIN = frozenset({"analog", "contact", "buzzer", "motor"})
 #: The kinds an ATtiny can try: it has no serial port to say what it read.
 SILENT_KINDS: frozenset[DeviceKind] = frozenset(
-    {"buzzer", "motor", "servo", "relay-module", "tm1637", "max7219", "tft", "nokia"})
+    {"buzzer", "motor", "servo", "relay-module", "tm1637", "max7219", "tft", "nokia", "bridge", "stepper", "coils"})
 #: Watched all through the pause between two rounds, as a hand is slower than a loop.
 WATCHED_KINDS: frozenset[DeviceKind] = frozenset({"contact", "digital", "remote", "keypad", "encoder"})
 I2C_KINDS: frozenset[DeviceKind] = frozenset({"i2c", "lcd", "oled"})
@@ -630,11 +640,68 @@ bool tryPlayer(int to, int from) {
   return false;
 }
 """
+_RADIO = """\
+// An nRF24L01 on the controller's own SPI: what is written to its first register is read back.
+bool findRadio(int csn) {
+  byte came = 0;
+  delay(100);  // it is that long waking up
+  SPI.begin();
+  for (byte i = 0; i < 2; i++) {
+    SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE0));
+    digitalWrite(csn, LOW);
+    SPI.transfer(i ? 0x00 : 0x20);
+    came = SPI.transfer(i ? 0x00 : 0x0C);
+    digitalWrite(csn, HIGH);
+    SPI.endTransaction();
+  }
+  SPI.end();
+  return came == 0x0C;
+}
+"""
+_BRIDGE = """\
+// A motor on two inputs of its driver: one way, and then the other.
+void turnMotor(int one, int two) {
+  for (byte way = 0; way < 2; way++) {
+    digitalWrite(way ? two : one, HIGH);
+    delay(800);
+    digitalWrite(way ? two : one, LOW);
+    delay(400);
+  }
+}
+"""
+_STEPPER = """\
+// 200 steps one way and 200 back: a whole turn of most motors.
+void stepMotor(int step, int direction) {
+  for (byte way = 0; way < 2; way++) {
+    digitalWrite(direction, way ? LOW : HIGH);
+    for (int i = 0; i < 200; i++) {
+      digitalWrite(step, HIGH);
+      delay(1);
+      digitalWrite(step, LOW);
+      delay(2);
+    }
+    delay(300);
+  }
+}
+"""
+_COILS = """\
+// The four coils of a 28BYJ-48, two at a time: a quarter turn, and back.
+void turnCoils(int a, int b, int c, int d) {
+  const int coils[] = {a, b, c, d};
+  for (int i = 0; i < 1024; i++) {
+    byte at = i < 512 ? i % 4 : 3 - i % 4;
+    for (byte k = 0; k < 4; k++) digitalWrite(coils[k], k == at || k == (at + 1) % 4);
+    delay(3);
+  }
+  for (byte k = 0; k < 4; k++) digitalWrite(coils[k], LOW);
+}
+"""
 _HELPERS: Mapping[DeviceKind, str] = {
     "dht": _DHT, "ds18b20": _ONE_WIRE, "distance": _DISTANCE, "buzzer": _BEEP, "servo": _SERVO,
     "digital": WATCH_HELPER, "contact": WATCH_HELPER, "i2c": _FIND, "lcd": _LCD, "oled": _OLED,
     "tm1637": _TM1637, "max7219": _MAX7219, "keypad": _KEYPAD, "encoder": _ENCODER,
     "tft": _TFT, "nokia": _NOKIA, "rfid": _CARDS, "player": _PLAYER,
+    "radio": _RADIO, "bridge": _BRIDGE, "stepper": _STEPPER, "coils": _COILS,
 }
 
 
@@ -688,6 +755,14 @@ def setup_lines(found: Sequence[Device]) -> list[str]:
             for pin in one.constants:
                 lines += [f"digitalWrite({pin}, HIGH);"] if pin in (select, reset) else []
                 lines.append(f"pinMode({pin}, OUTPUT);")
+        elif one.kind in ("bridge", "stepper", "coils"):
+            awake = one.constants[4:] if one.kind == "bridge" else ()
+            for pin in one.constants:
+                lines += [f"digitalWrite({pin}, {'HIGH' if pin in awake else 'LOW'});", f"pinMode({pin}, OUTPUT);"]
+        elif one.kind == "radio":
+            _clock, _to, _from, select, enable = one.constants
+            lines += [f"digitalWrite({select}, HIGH);", f"pinMode({select}, OUTPUT);",
+                      f"digitalWrite({enable}, LOW);", f"pinMode({enable}, OUTPUT);"]
         elif one.kind == "rfid":
             lines += [line for pin in one.constants[3:]
                       for line in (f"digitalWrite({pin}, HIGH);", f"pinMode({pin}, OUTPUT);")]
@@ -777,6 +852,16 @@ def _try(one: Device, said: str, *, serial: bool) -> list[str]:
             return [*_announce(f"{said}: three stripes of colour", serial), f"tryTft({pins});"]
         case "nokia":
             return [*_announce(f"{said}: squares", serial), f"tryNokia({pins});"]
+        case "bridge":
+            return [*_announce(f"{said}: turns", serial),
+                    *(f"turnMotor({a}, {b});" for a, b in zip(one.constants[:4:2], one.constants[1:4:2], strict=True))]
+        case "stepper":
+            return [*_announce(f"{said}: turns", serial), f"stepMotor({pins});"]
+        case "coils":
+            return [*_announce(f"{said}: turns", serial), f"turnCoils({pins});"]
+        case "radio":
+            return [f'Serial.print(F("{said}: "));',
+                    f'Serial.println(findRadio({one.constants[3]}) ? F("answers") : F("no answer"));']
         case "player":
             return [f'Serial.print(F("{said}: "));',
                     f'Serial.println(tryPlayer({pins}) ? F("plays") : F("no answer"));']

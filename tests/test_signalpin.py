@@ -98,9 +98,14 @@ _QUIET = {"ky-040-encoder", "keypad-4x4", "tsop38238", "a3144", "ds18b20"}
 @pytest.mark.parametrize("id_", sorted(set(signalpin._SIGNALS) - _QUIET))
 def test_a_part_wired_by_the_menu_alone_is_tried(id_: str) -> None:
     """The supply, the signals, the ready program and the simulator's model, in three clicks."""
-    bus = bench(("U1", "arduino-nano"), ("X1", id_))
+    # The battery is for the motor drivers: some do not start at 5 V, and some want it as well.
+    bus = bench(("U1", "arduino-nano"), ("BT1", "battery-9v-clip"), ("X1", id_))
     power = choices(bus, "X1")
-    assert power and bus.dispatch("part.power", power[0].payload).ok
+    # An L298N board's supply is on its own screw terminals.
+    assert power or id_ == "l298n-board"
+    while power:
+        assert bus.dispatch("part.power", power[0].payload).ok
+        power = choices(bus, "X1")
     join(bus, "X1")
     (report,) = detect_mcus(bus.document, LOOKUP)
     program = board_test(report)

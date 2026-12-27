@@ -59,6 +59,18 @@ void setup() {
                 pinMode(one.pins[i], OUTPUT);
             }
             break;
+        case BRIDGE: case STEPPER: case COILS:
+            for (byte i = 0; i < one.count; i++) {
+                digitalWrite(one.pins[i], one.kind == BRIDGE && i > 3); /* what wakes it, after its inputs */
+                pinMode(one.pins[i], OUTPUT);
+            }
+            break;
+        case RADIO:
+            for (byte i = 3; i < 5; i++) {
+                digitalWrite(one.pins[i], i == 3);
+                pinMode(one.pins[i], OUTPUT);
+            }
+            break;
         case PLAYER:
             digitalWrite(one.pins[0], HIGH);
             pinMode(one.pins[0], OUTPUT);
@@ -143,6 +155,13 @@ void tryPart(const Entry &one) {
     case TM1637: say(one, F(": counts")); return showNumber(pins[0], pins[1], millis() / 1000 % 10000);
     case MAX7219: say(one, F(": every other dot")); return tryMatrix(pins[0], pins[1], pins[2]);
     case TFT: say(one, F(": three stripes of colour")); return tryTft(pins[0], pins[1], pins[2], pins[3], pins[4]);
+    case BRIDGE:
+        say(one, F(": turns"));
+        for (byte i = 0; i < one.count && i < 4; i += 2) turnMotor(pins[i], pins[i + 1]);
+        return;
+    case STEPPER: say(one, F(": turns")); return stepMotor(pins[0], pins[1]);
+    case COILS: say(one, F(": turns")); return turnCoils(pins[0], pins[1], pins[2], pins[3]);
+    case RADIO: return say(one, findRadio(pins[3]) ? F(": answers") : F(": no answer"));
     case PLAYER: return say(one, tryPlayer(pins[0], pins[1]) ? F(": plays") : F(": no answer"));
     case RFID: return say(one, wakeCardReader(pins[3], pins[4]) ? F(": answers") : F(": no answer"));
     case NOKIA: say(one, F(": squares")); return tryNokia(pins[0], pins[1], pins[2], pins[3], pins[4]);

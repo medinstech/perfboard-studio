@@ -201,3 +201,18 @@ def test_a_part_of_3v3_joins_wires_another_part_has_already() -> None:
     refs = [part.ref for part in circuit_parts(bus.document)]
     assert len(refs) == len(set(refs)) == 4 + 2 * (4 + 5)
     assert not [one for one in run_erc(bus.document, LOOKUP) if one.rule in ("signal-too-high-for-part", "single-pin-net")]
+
+
+def test_a_radio_answers_the_board_s_own_test() -> None:
+    bus = bench(("U1", "arduino-nano"), ("X1", "nrf24l01"))
+    supplied(bus, "X1")
+    joined(bus, "X1")
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    assert [device.kind for device in report.devices] == ["radio"]
+    assert "findRadio(PIN_X1_CSN)" in generate_arduino_smoke_test(report)
+    program = board_test(report)
+    assert program is not None
+    simulation = Simulation(bus.document, LOOKUP, window=1.0, programs={"U1": program})
+    simulation.advance(1.0)
+    assert "X1 nRF24L01+: answers" in simulation.chips["U1"].take_sent().decode()
+    assert not simulation.findings

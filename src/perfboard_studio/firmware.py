@@ -496,7 +496,8 @@ def _on_own_spi(
     known = catalog_part_of(chip.footprint_id, chip.value)
     if known is None or tuple(names[constant] for constant in device.constants[:3]) != own_spi(known.id):
         return False
-    selects = {constant for one in found if one.kind in PANEL_KINDS | {"rfid", "max7219"} for constant in one.constants}
+    driven = PANEL_KINDS | {"rfid", "radio", "max7219", "bridge", "stepper", "coils"}
+    selects = {constant for one in found if one.kind in driven for constant in one.constants}
     return spec.family != "avr-arduino" or not any(
         name in ("D10", "PB2") and constant not in selects for constant, name in names.items())
 
@@ -994,7 +995,7 @@ def detect_mcus(doc: PerfDocument, lookup: FootprintLookup) -> tuple[McuReport, 
                 devices=tuple(
                     device for device in tried
                     if (device.kind not in I2C_KINDS or _on_two_wire(spec, device, mappings))
-                    and (device.kind != "rfid" or _on_own_spi(spec, part, device, tried, mappings))
+                    and (device.kind not in ("rfid", "radio") or _on_own_spi(spec, part, device, tried, mappings))
                 ),
             )
         )
@@ -1082,7 +1083,7 @@ def generate_arduino_smoke_test(report: McuReport, doc_name: str = "") -> str:
     lines.append("")
     if on_wires:
         lines += ["#include <Wire.h>", ""]
-    if any(device.kind == "rfid" for device in found):
+    if any(device.kind in ("rfid", "radio") for device in found):
         lines += ["#include <SPI.h>", ""]
     for pin in report.pins:
         lines.append(

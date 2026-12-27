@@ -65,6 +65,14 @@ _SIGNALS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "ss49e": ((), ("VOUT",)),
     "sparkfun-temt6000": ((), ("SIG",)),
     "sparkfun-soil-moisture": ((), ("SIG",)),
+    "uln2003-board": (("IN1", "IN2", "IN3", "IN4"), ()),
+    "l298n-board": (("IN1", "IN2", "IN3", "IN4"), ()),
+    "adafruit-drv8871": (("IN1", "IN2"), ()),
+    "pololu-a4988": (("STEP", "DIR"), ()),
+    "pololu-drv8825": (("STEP", "DIR"), ()),
+    "sparkfun-tb6612fng": (("PWMA", "AIN1", "AIN2", "PWMB", "BIN1", "BIN2", "STBY"), ()),
+    "pololu-drv8833": (("AIN1", "AIN2", "BIN1", "BIN2"), ()),
+    "l293d": (("EN12", "1A", "2A", "EN34", "3A", "4A"), ()),
     "dfplayer-mini": (("TX", "RX"), ()),
     "sparkfun-acs712": ((), ("VOUT",)),
     "adafruit-max4466": ((), ("OUT",)),
@@ -73,23 +81,14 @@ _SIGNALS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 
 
 #: The same for parts the board's own test has nothing to ask: what a serial module hears is up to
-#: who is at the other end of it, and a motor driver answers nobody. An L298N's ENA and ENB are on
-#: the jumpers it comes with, and most programs only listen to a GPS.
+#: who is at the other end of it, and most programs only listen to a GPS.
 _UNASKED: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "hc-05": (("TXD", "RXD"), ()),
     "hc-06": (("TXD", "RXD"), ()),
     "hc-12": (("TXD", "RXD"), ()),
     "gy-neo6mv2": (("TX",), ()),
-    "uln2003-board": (("IN1", "IN2", "IN3", "IN4"), ()),
-    "l298n-board": (("IN1", "IN2", "IN3", "IN4"), ()),
-    "adafruit-drv8871": (("IN1", "IN2"), ()),
     "sparkfun-hx711": (("DAT", "SCK"), ()),
     "sparkfun-ad8232": (("LO+", "LO-"), ("OUTPUT",)),
-    "pololu-a4988": (("STEP", "DIR"), ()),
-    "pololu-drv8825": (("STEP", "DIR"), ()),
-    "sparkfun-tb6612fng": (("PWMA", "AIN1", "AIN2", "PWMB", "BIN1", "BIN2", "STBY"), ()),
-    "pololu-drv8833": (("AIN1", "AIN2", "BIN1", "BIN2"), ()),
-    "l293d": (("EN12", "1A", "2A", "EN34", "3A", "4A"), ()),
     "max485-module": (("RO", "DI", "DE"), ()),
     "adafruit-max98357": (("BCLK", "LRC", "DIN"), ()),
 }

@@ -572,3 +572,27 @@ def test_what_sets_a_motor_s_speed_goes_to_pins_that_can(driver: str, speeds: se
     pairs = dict(signals.pairs)
     assert {pairs[name] for name in speeds} <= {"D3", "D5", "D6", "D9", "D10", "D11"}
     assert len(set(pairs.values())) == len(pairs)
+
+
+def test_the_board_s_own_test_turns_a_motor_both_ways_through_its_driver() -> None:
+    outputs = {"sparkfun-tb6612fng": ("A01", "A02"), "pololu-drv8833": ("AOUT1", "AOUT2")}
+    for driver, ends in outputs.items():
+        bus = bench(("U90", "arduino-nano"), ("U1", driver), ("BT1", "battery-9v-clip"), ("M1", "dc-motor-130"))
+        while left := choices(bus, "U1"):
+            assert bus.dispatch("part.power", left[0].payload).ok
+        assert bus.dispatch("part.power", signal_choices(bus.document, LOOKUP, "U1")[0].payload).ok
+        numbers = {name: number for number, name in catalog_part(driver).pin_names}
+        for pin, end in enumerate(ends, 1):
+            assert bus.dispatch("net.add", AddNetPayload(
+                name=f"M{pin}", net_class="signal", nodes=(NetNode("U1", numbers[end]), NetNode("M1", str(pin))))).ok
+        (report,) = detect_mcus(bus.document, LOOKUP)
+        assert [device.kind for device in report.devices] == ["bridge"]
+        simulation = Simulation(bus.document, LOOKUP, window=1.0, programs={"U90": board_test(report)})
+        seen = set()
+        for tenth in range(1, 26):
+            simulation.advance(tenth / 10)
+            reading = simulation.reading("U1")
+            assert reading is not None
+            seen.add(reading.state)
+        assert {"forwards", "backwards"} <= seen, driver
+        assert ": turns" in simulation.chips["U90"].take_sent().decode()
