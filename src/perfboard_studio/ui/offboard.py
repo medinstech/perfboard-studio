@@ -732,6 +732,57 @@ def _draw_toggle(p: QPainter) -> None:
         _box(p, QRectF(x - 0.9, 6.0, 1.8, 3.6), 0.3, QColor("#c9cdd3"), QColor("#7d828b"), 0.2)
 
 
+def _draw_small_button(p: QPainter) -> None:
+    # E-Switch PS1024AL from the front: the nut on its M7 thread, and a red cap.
+    p.setPen(QPen(QColor("#6b6f78"), 0.25))
+    p.setBrush(_across(-6.4, 6.4, _STEEL))
+    p.drawPolygon([QPointF(6.4 * math.cos(math.radians(a)), 6.4 * math.sin(math.radians(a))) for a in range(0, 360, 60)])
+    cap = QRadialGradient(QPointF(-1.6, -1.8), 7.0)
+    cap.setColorAt(0, QColor("#ff8a7c"))
+    cap.setColorAt(0.5, QColor("#d4231b"))
+    cap.setColorAt(1, QColor("#8e120d"))
+    _disc(p, QPointF(0, 0), 5.0, QBrush(cap), QColor("#5e0a08"), 0.2)
+
+
+def _draw_limit_switch(p: QPainter) -> None:
+    # Omron V from its side: the case with its two holes, the lever over it and the three tags.
+    for x in (-9.0, 0.0, 9.0):
+        _box(p, QRectF(x - 1.6, 6.0, 3.2, 7.0), 0.3, _across(x - 1.6, x + 1.6, _STEEL), QColor("#7d828b"), 0.2)
+    p.setPen(QPen(QColor("#b9bec6"), 1.1, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+    p.drawLine(QPointF(-11.0, -8.4), QPointF(14.0, -11.6))
+    _box(p, QRectF(5.4, -9.6, 2.8, 2.6), 0.4, QColor("#c4402f"))
+    _box(p, QRectF(-13.9, -8.0, 27.8, 15.9), 0.8, QColor("#26282d"), QColor("#0f1013"))
+    for x, y in ((-11.1, 5.0), (11.1, -5.2)):
+        _disc(p, QPointF(x, y), 1.55, QColor("#5d6168"))
+    draw_text(p, QPointF(0, 0.6), "COM  NC  NO", 2.3, _INK, bold=True, centre=True)
+
+
+def _draw_door_contact(p: QPainter) -> None:
+    # The magnet, and under it the switch with its wires: 27 x 14 mm each, a gap apart.
+    for y in (-15.5, 0.5):
+        _box(p, QRectF(-13.5, y, 27.0, 14.0), 1.4, QColor("#f0efe9"), QColor("#a9a79d"))
+        for x in (-9.6, 9.6):
+            _disc(p, QPointF(x, y + 7.0), 1.5, QColor("#8d8b82"), QColor("#6b6a63"), 0.2)
+    draw_text(p, QPointF(0, -8.5), "MAGNET", 2.3, _DARK_INK, bold=True, centre=True)
+    draw_text(p, QPointF(0, 7.5), "MC-38", 2.3, _DARK_INK, bold=True, centre=True)
+
+
+def _draw_float_switch(p: QPainter) -> None:
+    # Stood as it hangs in a tank: the thread its wires leave by, the stem, and the float on it.
+    _box(p, QRectF(-2.0, -22.0, 4.0, 34.0), 0.8, _across(-2.0, 2.0, _WHITE_ROUND), QColor("#a9adb4"), 0.2)
+    _box(p, QRectF(-9.0, -17.5, 18.0, 15.0), 2.6, _across(-9.0, 9.0, _WHITE_ROUND), QColor("#a9adb4"), 0.25)
+    _box(p, QRectF(-3.4, -22.6, 6.8, 1.6), 0.5, QColor("#8d929b"))
+    _box(p, QRectF(-7.5, 5.0, 15.0, 3.4), 0.6, _across(-7.5, 7.5, _WHITE_ROUND), QColor("#a9adb4"), 0.2)
+    _box(p, QRectF(-4.7, 8.4, 9.4, 13.6), 0.6, _across(-4.7, 4.7, _WHITE_ROUND), QColor("#a9adb4"), 0.2)
+    p.setPen(QPen(QColor("#b7bbc2"), 0.25))
+    for k in range(8):
+        p.drawLine(QPointF(-4.7, 9.6 + k * 1.5), QPointF(4.7, 10.2 + k * 1.5))
+
+
+#: White plastic, turned.
+_WHITE_ROUND = [(0.0, "#b9bdc4"), (0.3, "#ffffff"), (0.7, "#eceef1"), (1.0, "#a7abb3")]
+
+
 def _draw_panel_led(p: QPainter) -> None:
     _disc(p, QPointF(0, 0), 5.0, _across(-5, 5, _STEEL), QColor("#5d6168"), 0.25)
     lens = QRadialGradient(QPointF(-1, -1.2), 4)
@@ -1173,6 +1224,18 @@ BY_CATALOG_ID: Mapping[str, Art] = {
     "dc-motor-130": Art("motor-130", (20.1, 41.0), _draw_motor_130,
                         lambda n: _cycle([QPointF(-5.0, 18.4), QPointF(5.0, 18.4)], n), lettered=False,
                         source="Mabuchi FA-130: 20.1 x 15.1 x 25.1 mm can, 2 mm shaft"),
+    "push-button-panel": Art("push-button-panel", (12.8, 12.8), _draw_small_button,
+                             lambda n: [QPointF(x, 5.4) for x in _xs(n, 4.0)], upright=True, round_lands=True,
+                             source="E-Switch PS1024AL: a 10 mm cap on an M7 thread"),
+    "limit-switch": Art("limit-switch", (27.8, 26.0), _draw_limit_switch,
+                        lambda n: _cycle([QPointF(-9.0, 12.6), QPointF(0.0, 12.6), QPointF(9.0, 12.6)], n), lettered=False,
+                        source="Omron V: 27.8 x 15.9 x 10.3 mm"),
+    "door-contact": Art("door-contact", (27.0, 31.0), _draw_door_contact,
+                        lambda n: _cycle([QPointF(-2.0, 14.3), QPointF(2.0, 14.3)], n), lettered=False,
+                        source="MC-38: a switch and a magnet of 27 x 14 x 8 mm"),
+    "float-switch": Art("float-switch", (18.0, 45.2), _draw_float_switch,
+                        lambda n: _cycle([QPointF(-1.6, 21.8), QPointF(1.6, 21.8)], n), lettered=False,
+                        source="the common small vertical float switch, about 45 mm: no maker's drawing found"),
     "piezo-disc-7bb": Art("piezo", (27.0, 27.0), _draw_piezo,
                           lambda n: _cycle([QPointF(0.0, 6.0), QPointF(0.0, 11.4)], n), upright=True, round_lands=True,
                           source="Murata 7BB-27-4: 27 mm plate, 19.7 mm element"),

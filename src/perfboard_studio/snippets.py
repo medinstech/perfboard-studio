@@ -677,6 +677,53 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             ),
         ),
         CircuitSnippet(
+            id="door-alarm",
+            name="Door Alarm (door contact + buzzer)",
+            category="house",
+            summary="A magnetic contact for a door or a window and a 5 V buzzer switched by a BC547, so that a "
+                    "controller can sound it for as long as the door is open.",
+            tags=("door", "window", "alarm", "security", "burglar", "magnetic", "reed", "buzzer", "beginner"),
+            parts=(
+                _cat_part("SW1", "door-contact"),
+                _cat_part("BZ1", "buzzer-active-12mm"),
+                _cat_part("Q1", "bc547"),
+                _passive("R1", "r-axial-4", "1k"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("BZ1", "1"),), merge_by_name=True),
+                SnippetNet("GND", "ground", (("SW1", "2"), ("Q1", "3")), merge_by_name=True),
+                SnippetNet("DOOR", "signal", (("SW1", "1"),)),
+                SnippetNet("BUZZER_LOW", "signal", (("BZ1", "2"), ("Q1", "1"))),
+                SnippetNet("BASE", "signal", (("Q1", "2"), ("R1", "2"))),
+                SnippetNet("BUZZER_ON", "signal", (("R1", "1"),)),
+            ),
+        ),
+        CircuitSnippet(
+            id="tank-filler",
+            name="Tank Filler (float switch + pump)",
+            category="house",
+            summary="A float switch in a tank, and a small pump switched by an IRLZ44N, so that a controller can "
+                    "fill the tank and stop when it is full. The pump runs from a lithium cell, not from the "
+                    "controller.",
+            tags=("tank", "water", "level", "float", "fill", "pump", "aquarium", "garden", "rain"),
+            parts=(
+                _cat_part("SW1", "float-switch"),
+                _cat_part("Q1", "irlz44n"),
+                _passive("R1", "r-axial-4", "100"),
+                _passive("R2", "r-axial-4", "10k"),
+                _cat_part("D1", "1n4007"),
+                _cat_part("M1", "dc-motor-130"),
+            ),
+            nets=(
+                SnippetNet("+3V7", "power", (("M1", "1"), ("D1", "1")), merge_by_name=True),
+                SnippetNet("PUMP_LOW", "signal", (("Q1", "2"), ("M1", "2"), ("D1", "2"))),
+                SnippetNet("GATE", "signal", (("Q1", "1"), ("R1", "2"), ("R2", "1"))),
+                SnippetNet("PUMP_ON", "signal", (("R1", "1"),)),
+                SnippetNet("FULL", "signal", (("SW1", "1"),)),
+                SnippetNet("GND", "ground", (("SW1", "2"), ("Q1", "3"), ("R2", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
             id="temperature-logger",
             name="Temperature Logger (DHT22 + clock + SD card)",
             category="measuring",

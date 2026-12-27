@@ -19,7 +19,7 @@ from perfboard_studio.commands import (
     create_standard_registry,
 )
 from perfboard_studio.firmware import McuReport, detect_mcus
-from perfboard_studio.jobs import JOB_HINTS, JOB_NAMES, WAYS, Job, find_job, job_sketch
+from perfboard_studio.jobs import FILL_S, JOB_HINTS, JOB_NAMES, WAYS, Job, find_job, job_sketch
 from perfboard_studio.model import NetNode
 from perfboard_studio.persist import parse_document_or_throw
 from perfboard_studio.powerup import power_entry
@@ -46,6 +46,7 @@ CIRCUITS = {
     "rainbow-strip": "rainbow-strip", "two-motors": "robot-drive", "robot-car": "robot-avoid",
     "stepper-a4988": "stepper-turn", "mp3-player": "music-player",
     "led-dimmer": "knob-dimmer", "motor-speed": "knob-dimmer", "power-meter": "power-meter",
+    "door-alarm": "door-alarm", "tank-filler": "tank-filler",
 }
 
 
@@ -287,6 +288,37 @@ def test_the_pump_runs_while_the_soil_is_dry() -> None:
     bench_.turn("J1", 0.9)
     bench_.after(5.0)
     assert "watering" not in " ".join(bench_.after(4.0)) and abs(bench_.run.reading("M1").amps) < 0.001
+
+
+def test_the_alarm_sounds_while_the_door_is_open() -> None:
+    bench_ = Bench(given("door-alarm"))
+
+    def heard() -> bool:
+        """Whether it beeps at all: it is quiet between two beeps."""
+        states = []
+        for _ in range(40):
+            bench_.after(0.01)
+            states.append(bench_.run.reading("BZ1").state)
+        return "sounding" in states
+
+    assert bench_.after(1.0) == ["the door is open"] and heard()
+    bench_.turn("SW1", 1.0)
+    assert bench_.after(1.0) == ["the door is shut"] and not heard()
+
+
+def test_the_pump_stops_when_the_float_is_lifted() -> None:
+    bench_ = Bench(given("tank-filler"))
+    assert bench_.after(1.0) == ["filling"] and bench_.run.reading("M1").amps > 0.02
+    bench_.turn("SW1", 1.0)
+    assert bench_.after(1.5) == ["the tank is full"] and abs(bench_.run.reading("M1").amps) < 0.001
+
+
+def test_a_pump_does_not_run_for_ever_where_the_float_never_answers() -> None:
+    """A cut wire looks like an empty tank."""
+    bench_ = Bench(given("tank-filler"))
+    bench_.after(FILL_S - 2.0)
+    assert bench_.run.reading("M1").amps > 0.02
+    assert bench_.after(4.0) == ["stopped: the tank never got full"] and abs(bench_.run.reading("M1").amps) < 0.001
 
 
 def test_the_lamp_is_on_while_somebody_moves() -> None:

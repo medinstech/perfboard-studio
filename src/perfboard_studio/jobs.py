@@ -43,6 +43,8 @@ STOP_CM = 30
 AVOID_CM = 25
 #: How wet soil is before the pump rests, in hundredths of what the sensor can say.
 WET_PERCENT = 45
+#: How long a pump fills a tank for before something must be wrong, in seconds.
+FILL_S = 60
 
 #: What each does, by its id, and what to try while it runs. The window says both in its language;
 #: the fields are ``Job.fields``.
@@ -71,6 +73,8 @@ JOB_NAMES: Mapping[str, str] = {
     "music-player": "Play the music",
     "knob-dimmer": "Set it with the knob",
     "power-meter": "Run the power meter",
+    "door-alarm": "Run the door alarm",
+    "tank-filler": "Fill the tank",
 }
 JOB_HINTS: Mapping[str, str] = {
     "traffic-light": "Red, then green, then yellow, over and over.",
@@ -104,6 +108,8 @@ JOB_HINTS: Mapping[str, str] = {
     "knob-dimmer": "Turn {knob}: {load} gets brighter or dimmer with it.",
     "knob-dimmer-motor": "Turn {knob}: {load} turns faster or slower with it.",
     "power-meter": "{display} shows the voltage and the current that {sensor} measures, twice a second.",
+    "door-alarm": "It beeps while the door is open. Close {door} and it is quiet.",
+    "tank-filler": "The pump runs until {float} says that the tank is full. After {seconds} seconds it stops in any case.",
 }
 
 _TRAFFIC = """\
@@ -840,6 +846,47 @@ void playMusic(int to, int from, int button) {
 }
 """
 
+_DOOR = """\
+// The contact is closed while the door is shut, so a cut wire sounds it too.
+void doorAlarm(int door, int buzzer, int on) {
+  static int was = -1;
+  int open = digitalRead(door) == HIGH;
+  if (open != was) {
+    was = open;
+    Serial.println(open ? F("the door is open") : F("the door is shut"));
+  }
+  if (!open) {
+    delay(10);
+    return;
+  }
+  chirp(buzzer, on);
+  delay(250);
+}
+"""
+_FILL = f"""\
+// The float closes its contact when the water lifts it. A pump that runs for {FILL_S} seconds and
+// never sees that has a cut wire or an empty well: it stops, until the controller starts again.
+void fillTank(int lifted, int pump, int on) {{
+  static int was = -1;
+  static unsigned long began;
+  static bool given_up = false;
+  int full = digitalRead(lifted) == LOW;
+  if (given_up) return;
+  if (full != was) {{
+    was = full;
+    began = millis();
+    digitalWrite(pump, full ? !on : on);
+    Serial.println(full ? F("the tank is full") : F("filling"));
+    delay(1000);
+  }} else if (!full && millis() - began > {FILL_S}000UL) {{
+    given_up = true;
+    digitalWrite(pump, !on);
+    Serial.println(F("stopped: the tank never got full"));
+  }}
+  delay(10);
+}}
+"""
+
 #: The functions of each way to do a job, and what the first of them called is called. The ready
 #: program knows a way by its place here, from 1 up.
 WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
@@ -869,6 +916,8 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "music-player": ((_MUSIC,), "playMusic"),
     "knob-dimmer": ((_DIMMER,), "knobDimmer"),
     "power-meter": ((_OLED_LINE, _POWER), "powerMeter"),
+    "door-alarm": ((_CHIRP, _DOOR), "doorAlarm"),
+    "tank-filler": ((_FILL,), "fillTank"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
 _LIGHT = frozenset({"gl5528"})
@@ -1004,6 +1053,29 @@ def _alarm(board: _Board) -> Job | None:
         return None
     return Job("distance-alarm", "distance-alarm", "distance-alarm", (("near", str(NEAR_CM)), ("sensor", sensor.ref)),
                (*sensor.constants, buzzer.constants[0]), (not buzzer.active_low,), (sensor, buzzer))
+
+
+def _contact(board: _Board, ids: frozenset[str]) -> Device | None:
+    """A contact that joins its pin to ground when it closes: the pin holds itself up until then."""
+    found = board.part("contact", ids)
+    return found if found is not None and any(
+        is_ground_net(net) and any(node.component_ref == found.ref for node in net.nodes) for net in board.nets) else None
+
+
+def _door(board: _Board) -> Job | None:
+    door, buzzer = _contact(board, frozenset({"door-contact", "reed-switch-glass"})), board.device("buzzer")
+    if door is None or buzzer is None:
+        return None
+    return Job("door-alarm", "door-alarm", "door-alarm", (("door", door.ref),),
+               (door.constants[0], buzzer.constants[0]), (not buzzer.active_low,), (door, buzzer))
+
+
+def _fill(board: _Board) -> Job | None:
+    level, pump = _contact(board, frozenset({"float-switch"})), board.device("motor")
+    if level is None or pump is None:
+        return None
+    return Job("tank-filler", "tank-filler", "tank-filler", (("float", level.ref), ("seconds", str(FILL_S))),
+               (level.constants[0], pump.constants[0]), (not pump.active_low,), (level, pump))
 
 
 def _thermostat(board: _Board) -> Job | None:
@@ -1197,7 +1269,7 @@ def _power(board: _Board) -> Job | None:
 _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
     _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermostat, _thermometer, _clock, _reaction,
     _remote, _dark, _knob, _switch, _rainbow, _running, _shifted, _stopwatch, _robot, _steps, _music,
-    _dimmer, _power)
+    _dimmer, _power, _door, _fill)
 
 
 def find_job(doc: PerfDocument, report: McuReport) -> Job | None:
@@ -1293,5 +1365,5 @@ def all_functions() -> list[str]:
 
 
 __all__ = [
-    "AVOID_CM", "CODE", "JOB_HINTS", "JOB_NAMES", "NEAR_CM", "STOP_CM", "WAYS", "WET_PERCENT", "Job", "all_functions", "find_job",
+    "AVOID_CM", "CODE", "FILL_S", "JOB_HINTS", "JOB_NAMES", "NEAR_CM", "STOP_CM", "WAYS", "WET_PERCENT", "Job", "all_functions", "find_job",
     "job_sketch"]

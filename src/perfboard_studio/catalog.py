@@ -1875,6 +1875,63 @@ CATALOG: tuple[CatalogPart, ...] = (
                 ),
                 aliases=("toggle", "SPDT", "SPST", "on off switch", "power switch",
                          "aç kapa anahtarı", "mini anahtar", "toggle anahtar", "şalter")),
+    CatalogPart("push-button-panel", "Push button, panel mount", "switch", "wire-2",
+                "A round push button in the panel on its two wires: they are joined while it is held down",
+                _legs("A", "B"), "button", value="Push button", ref_prefix="SW",
+                source=(
+                    "E-Switch PS1024A (mouser.com/ds/2/140/E_Switch_PS1024-194606.pdf): off-(on), "
+                    "1.5 A at 250 V AC, a 10 mm cap over an M7 thread in a 7.2 mm hole"
+                ),
+                check=(
+                    "Some of these are closed until they are pressed, and look the same: measure "
+                    "yours before you wire it. Either wire goes to either side."
+                ),
+                aliases=("push button", "momentary button", "panel button", "arcade button", "start button",
+                         "bas bırak", "zil butonu", "pano butonu", "PBS-11", "PBS-33", "PS1024")),
+    CatalogPart("limit-switch", "Limit switch, lever type, on three wires", "switch", "wire-3",
+                "A microswitch a moving thing runs into: its lever moves COM from NC to NO",
+                _legs("COM", "NC", "NO"), "switch", value="Limit switch", ref_prefix="SW",
+                source=(
+                    "Omron V series miniature basic switch (omronfs.omron.com/en_US/ecb/products/pdf/"
+                    "en-v.pdf): one pole, two throws, the case 27.8 x 15.9 x 10.3 mm, 15 A for the "
+                    "V-15 models. ASSUMPTION: the ones sold in kits are copies of it"
+                ),
+                check=(
+                    "Its three terminals are marked on the case. COM and NC are joined until something "
+                    "pushes the lever, COM and NO while it does; leave the one you do not need."
+                ),
+                aliases=("limit switch", "microswitch", "micro switch", "end stop", "endstop", "V-156", "KW11",
+                         "KW12", "lever switch", "limit anahtarı", "mikro anahtar", "mikro switch",
+                         "sınır anahtarı", "bumper")),
+    CatalogPart("door-contact", "Magnetic door contact, on two wires", "switch", "wire-2",
+                "A reed switch on the frame and a magnet on the door: its two wires are joined while "
+                "the door is shut",
+                _legs("1", "2"), "switch", value="Door contact", ref_prefix="SW",
+                source=(
+                    "MC-38 / MC-38A manual (manuals.plus/yhenss/mc-38mc-38a-magnetic-door-sensor-manual): "
+                    "27 x 14 x 8 mm, 150 mA and 60 V DC at most for the one whose contact closes when "
+                    "the magnet comes near, which is what this part is"
+                ),
+                check=(
+                    "It is sold in two kinds that look the same, one closed and one open while the magnet "
+                    "is near, and sellers mix their names up: hold the magnet to yours and measure it. "
+                    "It carries a signal, not a lamp or a lock."
+                ),
+                aliases=("MC-38", "MC-38A", "door sensor", "window sensor", "door switch", "magnetic contact",
+                         "kapı sensörü", "pencere sensörü", "kapı kontağı", "manyetik kontak", "alarm")),
+    CatalogPart("float-switch", "Float switch for a tank, on two wires", "switch", "wire-2",
+                "A float on a stem in the tank: its two wires are joined once the water lifts it",
+                _legs("1", "2"), "switch", value="Float switch", ref_prefix="SW",
+                source=(
+                    "uxcell's listing of the small vertical float switch (amazon.com/dp/B00TGQ1D5K): a "
+                    "magnet in the float works a reed contact in the stem, 10 W and 0.5 A at most. No "
+                    "maker's drawing was found, so its size is drawn from pictures"
+                ),
+                check=(
+                    "Turn the float over on its stem and it opens where it closed before, so lift it by "
+                    "hand and measure it first. It carries a signal: a pump needs a transistor or a relay."
+                ),
+                aliases=("float switch", "level switch", "tank level", "şamandıra", "su deposu")),
     CatalogPart("ss-12d00", "SS-12D00 slide switch", "switch", "box-3x1-p1-r1-8.5x3.5x3.5",
                 "Small slide switch, one pole two positions: the lever joins the middle pin "
                 "to one end or the other",

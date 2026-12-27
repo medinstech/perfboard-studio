@@ -692,6 +692,11 @@ def _is_transistor(part: ComponentInstance | SchematicPart, fp: Footprint) -> bo
         known is None or known.category in ("transistor", "mosfet"))
 
 
+def _is_panel_button(part: ComponentInstance | SchematicPart) -> bool:
+    known = catalog_part_of(part.footprint_id, part.value)
+    return known is not None and known.id == "push-button-panel"
+
+
 def _is_reed(part: ComponentInstance | SchematicPart) -> bool:
     """A reed switch is a glass tube with a lead at each end, and is not on the way to anything."""
     known = catalog_part_of(part.footprint_id, part.value)
@@ -895,7 +900,7 @@ def _classify_pin(
             return ("led", "OUTPUT", active_low, f"PIN_LED_{_sanitize_ident(t_ref)}", all_connected, desc)
 
     for t_ref, t_pin, t_arch in targets:
-        if t_arch == "tactile-switch":
+        if t_arch == "tactile-switch" or _is_panel_button(parts_by_ref[t_ref][0]):
             to_gnd = _pin_touches_ground(t_ref, t_pin, by_ref, by_pin=by_pin)
             if to_gnd:
                 return ("button", "INPUT_PULLUP", True, f"PIN_BTN_{_sanitize_ident(t_ref)}", all_connected, f"button {t_ref} to GND")

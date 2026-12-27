@@ -103,9 +103,10 @@ RECIPES: Mapping[str, tuple[Recipe, ...]] = {
     # with RW low it never drives them, and at 5 V it hears 2.2 V (Hitachi's HD44780U sheet).
     "lcd-1602": (Recipe("LCD", digital=("RS", "E", "D4", "D5", "D6", "D7"), ground=("VSS", "RW", "K"),
                         supply=("VDD",), set_by="VO", lit="A"),),
-    **dict.fromkeys(("tact-6x6", "tact-12x12"), (_BUTTON,)),
+    **dict.fromkeys(("tact-6x6", "tact-12x12", "push-button-panel"), (_BUTTON,)),
     **dict.fromkeys(("toggle-panel", "ss-12d00"), (_SWITCH,)),
-    **dict.fromkeys(("reed-switch-glass", "sw-520d"), (_ENDS,)),
+    **dict.fromkeys(("reed-switch-glass", "sw-520d", "door-contact", "float-switch"), (_ENDS,)),
+    "limit-switch": (Recipe("SWITCH", digital=("COM",), ground=("NO",)),),
     "buzzer-active-12mm": (Recipe("BUZZER", digital=("+",), ground=("-",)),),
     # Its coil would take 70 mA from a pin that may give 40.
     "buzzer-passive-12mm": (Recipe("BUZZER", digital=("-",), supply=("+",), driven=True),),

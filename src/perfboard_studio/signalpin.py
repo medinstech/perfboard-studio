@@ -145,7 +145,7 @@ HELD_UP: Mapping[str, tuple[str, str]] = {
 #: Sensors that are a resistor, read as the voltage between them and another, and what closes and
 #: opens, on two wires.
 _DIVIDES = ("gl5528", "ntc-mf52")
-_PRESSED = ("tact-6x6", "tact-12x12", "reed-switch-glass", "sw-520d")
+_PRESSED = ("tact-6x6", "tact-12x12", "push-button-panel", "reed-switch-glass", "sw-520d", "door-contact", "float-switch")
 #: What ``leadwiring`` calls the parts that are read and not switched.
 _READ = frozenset({"BUTTON", "SWITCH", "SENSOR"})
 
