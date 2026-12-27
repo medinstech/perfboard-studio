@@ -408,6 +408,29 @@ def test_what_is_typed_goes_to_the_program(opened) -> None:
     assert window.serial_text.toPlainText().startswith("IBM")
 
 
+def test_the_far_end_of_a_bluetooth_module_is_read_and_answered(opened) -> None:
+    """The phone's side of an HC-05 has a page of its own in the Serial tab, which comes to the
+    front when it is the first to have something to show."""
+    nano, legs = pins_of("arduino-nano"), pins_of("hc-05")
+    window = opened(circuit(
+        [stock("A1", "arduino-nano"), stock("J1", "hc-05")],
+        P5V=f"A1.{nano['+5V']} J1.{legs['VCC']}", GND=f"A1.{nano['GND']} J1.{legs['GND']}",
+        OUT=f"A1.{nano['D1/TX']} J1.{legs['RXD']}", IN=f"A1.{nano['D0/RX']} J1.{legs['TXD']}"))
+    window.load_program("A1", PROGRAMS / "echo.hex")
+    box = window.serial_box
+    assert not box.isHidden() and [box.itemData(k) for k in range(box.count())] == ["A1", "J1"]
+    run(window, 0.1)
+    assert window.serial_text.toPlainText() == "hi\n" and box.currentData() == "A1"
+    box.setCurrentIndex(1)
+    assert box.currentText() == "J1, the far end" and window.serial_text.toPlainText() == "hi\n"
+    window.serial_line.setText("on")
+    window._on_serial_sent()
+    run(window, 0.1)
+    assert window.serial_text.toPlainText() == "hi\nON\n" and window.serial_line.text() == ""
+    box.setCurrentIndex(0)
+    assert window.serial_text.toPlainText() == "hi\nON\n"
+
+
 @pytest.mark.parametrize(
     ("text", "said"),
     [("not a program", "line 1 cannot be read"), (":0100000001FF\n", "checksum of line 1"),

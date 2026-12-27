@@ -3976,6 +3976,18 @@ CHINESE: Mapping[str, str] = {
         "{ref} 只会让电机抖动：线圈的通电顺序不对。使用 Arduino Stepper 库时，请按 IN1、IN3、IN2、IN4 的顺序给出引脚",
     "{ref} is stepped faster than its motor can follow, so it stands still. A 28BYJ-48 takes about 15 turns a minute at most: slow it down":
         "{ref} 的步进速度超过电机能跟上的速度，因此电机不转。28BYJ-48 每分钟最多约 15 转：请降低速度",
+    "it stands at one place and tells it every second in two kinds of sentence, GGA and RMC. A real one needs open sky and some minutes first":
+        "它停在一个固定地点，每秒用 GGA 和 RMC 两种语句报告位置。真实模块需要开阔天空并先等待几分钟",
+    "a phone is taken to be connected to it. What the program sends it is in the Serial tab, under its name, and you can write back there. AT commands are not answered":
+        "假定已有手机与它连接。程序发送的内容在“串口”标签页中该元件的名称下，您可以在那里回复。不响应 AT 指令",
+    "another one is taken to be at the far end. What the program sends is in the Serial tab, under its name, and you can write back there. AT commands are not answered":
+        "假定远端还有一个相同的模块。程序发送的内容在“串口”标签页中该元件的名称下，您可以在那里回复。不响应 AT 指令",
+    "{ref} makes nothing of what it is sent: it speaks {limit:.0f} baud. Set the same speed in the program":
+        "{ref} 无法理解收到的内容：它的速率是 {limit:.0f} 波特。请在程序中设置相同的速率",
+    "It sees the sky":
+        "能看到天空",
+    "{ref}, the far end":
+        "{ref}，远端",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
