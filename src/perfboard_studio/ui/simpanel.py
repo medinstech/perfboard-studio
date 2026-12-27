@@ -115,6 +115,8 @@ TICK_MS = 33
 SLICE_S = 0.016
 LONGEST_SLICE_S = 0.025
 SPARE_S = 0.004
+#: The longest a circuit's first instant may take, with the window waiting for it.
+FIRST_INSTANT_S = 0.15
 #: The tables are read by a person: five times a second is as fast as a number can be.
 TABLE_EVERY_S = 0.2
 #: A window shows its whole width in this many real seconds, except that nothing under it runs
@@ -1406,8 +1408,11 @@ class SimulationWindow(QDialog):
         self.picture.live = self.sheet.live = {
             c.ref for c in simulation.controls if c.kind in ("button", "contact", "throw")
         }
-        # The first instant, so that the window opens on a live board rather than on nought.
-        simulation.advance(simulation.window / 1000)
+        # The first instant, so that the window opens on a live board rather than on nought --
+        # as much of it as there is time for. A 555 whose timing capacitor is not joined yet
+        # runs at megahertz, and all of its first instant was 13 seconds of a frozen window.
+        stop = perf_counter() + FIRST_INSTANT_S
+        simulation.advance(simulation.window / 1000, lambda: perf_counter() < stop)
         self._due = simulation.time
         self._update_run_button()
         self._show()
