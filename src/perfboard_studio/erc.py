@@ -56,6 +56,9 @@ and the warnings:
   about which one to fit, and the guide's step read "R1 -- I6 -> L6" with every check green
   (the newcomer walk). A chip, a module, a connector, a switch or an LED is named by its
   package or its pins, so it is never asked for one.
+- ``coil-no-diode`` -- a motor's or a solenoid's coil that a transistor switches, with nothing
+  to take its current when it lets go. It works on the bench, and a week later the transistor
+  is dead. A relay module and a driver chip have theirs inside, and are not asked.
 - ``led-no-resistor`` -- an LED whose two legs are each on something that gives all the
   current asked of it: a supply, ground, or a controller's pin with nothing but LEDs beside
   it. The first circuit most people draw is an LED on pin 13, and every other check called
@@ -151,6 +154,7 @@ RULES: tuple[str, ...] = (
     "i2c-same-address",
     "signal-too-high",
     "signal-too-high-for-part",
+    "coil-no-diode",
     "part-not-joined",
     "pin-holds-it-off",
     "pin-roles-incomplete",
@@ -174,6 +178,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "i2c-same-address": "warning",
     "signal-too-high": "warning",
     "signal-too-high-for-part": "warning",
+    "coil-no-diode": "warning",
     "part-not-joined": "warning",
     "pin-holds-it-off": "warning",
     "pin-roles-incomplete": "warning",
@@ -479,6 +484,8 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
         backwards = _check_polarity(circuit, ref, part, footprint, pins)
         if not backwards and _is_led(part, footprint):
             _check_led(circuit, ref, part, pins)
+        if _coil(part):
+            _check_coil(circuit, ref, pins)
         if kind != "connector":
             _check_no_connect(circuit, ref, footprint, pins)
 
@@ -612,9 +619,43 @@ def _check_power_entry(circuit: _Circuit, nets: tuple[Net, ...]) -> frozenset[Ne
     return frozenset(supply)
 
 
-def _motor(part: _Part) -> bool:
+#: A coil on two wires: it takes power, and kicks when what feeds it lets go.
+_COILS = frozenset({"dc-motor-130", "solenoid-lock-12v", "solenoid-valve-12v"})
+
+
+def _coil(part: _Part) -> bool:
     known = catalog_part_of(part.footprint_id, part.value)
-    return known is not None and known.id == "dc-motor-130"
+    return known is not None and known.id in _COILS
+
+
+def _pulls_down(circuit: _Circuit, net_id: NetId) -> str | None:
+    """The transistor whose drain or collector is on a net."""
+    return next((end.component_ref for end in circuit.real_nodes[net_id]
+                 if (shape := circuit.footprints[end.component_ref]) is not None and len(shape.pins) == 3
+                 and _pin_said(circuit, end) in ("D", "C")), None)
+
+
+def _check_coil(circuit: _Circuit, ref: str, pins: tuple[_Pin, ...]) -> None:
+    """``coil-no-diode``: a transistor lets go of a coil, and nothing is there to take its current."""
+    nets = [circuit.joined(ref, pin.number) for pin in pins]
+    if len(nets) != 2 or nets[0] is None or nets[1] is None or nets[0].id == nets[1].id:
+        return
+    supply, low = nets if nets[0].net_class == "power" else (nets[1], nets[0])
+    if supply is None or low is None or supply.net_class != "power" or low.net_class == "power":
+        return
+    switch = _pulls_down(circuit, low.id)
+    if switch is None or any(
+            _diode(circuit.footprints[node.component_ref])
+            and circuit.nets_of(node.component_ref) == {supply.id, low.id} for node in circuit.real_nodes[low.id]):
+        return
+    circuit.report(
+        "coil-no-diode",
+        f"{switch} switches the coil of {ref} with no diode across it: when it lets go, the voltage jumps "
+        f"and can kill the transistor. Put a diode across the coil, its banded end on {supply.name}.",
+        refs=(ref, switch),
+        pins=tuple(NetNode(ref, pin.number) for pin in pins),
+        nets=(supply, low),
+    )
 
 
 def _only_pulls(circuit: _Circuit, ref: str, supply: Net) -> bool:
@@ -655,8 +696,7 @@ def _behind_a_transistor(circuit: _Circuit, supply: Net) -> dict[str, NetId]:
         if not _diode(diode) or _pin_said(circuit, node) != "K":
             continue
         for pulled in circuit.nets_of(node.component_ref) - {supply.id}:
-            if any(_pin_said(circuit, end) in ("D", "C") and len(shape.pins) == 3
-                   for end in circuit.real_nodes[pulled] if (shape := circuit.footprints[end.component_ref]) is not None):
+            if _pulls_down(circuit, pulled) is not None:
                 found[node.component_ref] = pulled
     return found
 
@@ -677,8 +717,8 @@ def _check_unfed(circuit: _Circuit, supplies: Iterable[Net]) -> frozenset[NetId]
         if net.net_class != "power" or is_negative_rail(net):
             continue
         takers = [node for node in nodes if node.pin in _taken_at(circuit.parts[node.component_ref])]
-        # A motor takes, and the diode across it gives nothing.
-        turned = [node for node in nodes if _motor(circuit.parts[node.component_ref])]
+        # A motor or a lock's coil takes, and the diode across it gives nothing.
+        turned = [node for node in nodes if _coil(circuit.parts[node.component_ref])]
         across = {other for node in turned for other in circuit.nets_of(node.component_ref)} - {net.id}
         takers += turned
         # What a transistor switches, a relay or a load on a connector, and the diode across it: before

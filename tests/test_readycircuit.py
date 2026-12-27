@@ -94,7 +94,7 @@ def test_a_board_fed_from_12_volts_still_gives_its_5_to_what_waits_for_it() -> N
                                  "traffic-light", "parking-sensor", "button-lamp", "knob-servo", "running-lights",
                                  "desk-clock", "thermostat", "dark-lamp", "remote-lamp", "reaction-game",
                                  "rainbow-strip", "robot-car", "led-dimmer", "motor-speed",
-                                 "power-meter", "door-alarm", "tank-filler", "doorbell", "dice", "pulse-meter"])
+                                 "power-meter", "door-alarm", "tank-filler", "doorbell", "dice", "pulse-meter", "door-opener"])
 def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip: str) -> None:
     bus = bench()
     put(bus, id_)

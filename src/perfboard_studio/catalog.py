@@ -773,7 +773,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "Kingbright WP7113ID datasheet: the cathode is the shorter lead, on the "
                     "flat of the rim; leads 2.54 mm apart"
                 ),
-                check=_LED_CHECK, aliases=("indicator", "light", "ışık")),
+                check=_LED_CHECK, aliases=("indicator", "light", "lamp", "ışık", "lamba", "ampul")),
     CatalogPart("led-3mm", "LED 3 mm", "led", "led-3mm",
                 "The small indicator LED, any colour; legs 2.54 mm apart",
                 _legs("A", "K"), "led", value="LED",
@@ -781,7 +781,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "Kingbright WP710A10ID datasheet: the cathode is the shorter lead, on the "
                     "flat of the rim; leads 2.54 mm apart"
                 ),
-                check=_LED_CHECK, aliases=("indicator", "light", "ışık")),
+                check=_LED_CHECK, aliases=("indicator", "light", "lamp", "ışık", "lamba", "ampul")),
     CatalogPart("ir-led-5mm", "LED 5 mm, infrared (940 nm)", "led", "led-5mm",
                 "The LED of a remote control: its light is not seen; legs 2.54 mm apart",
                 _legs("A", "K"), "led", value="IR LED",
@@ -2084,7 +2084,7 @@ CATALOG: tuple[CatalogPart, ...] = (
     CatalogPart("dc-motor-130", "DC motor, 130 size, on two wires", "connector", "wire-2",
                 "Small brushed motor off the board on two wires: swap them and it turns the "
                 "other way",
-                _legs("A", "B"), value="DC motor", ref_prefix="M",
+                _legs("A", "B"), "motor", value="DC motor", ref_prefix="M",
                 source=(
                     "Pololu's page for the Tamiya FA-130 (pololu.com/product/77/specs): at 3 V "
                     "it draws 150 mA unloaded and 2100 mA stalled. A brushed motor has no "
@@ -2101,6 +2101,40 @@ CATALOG: tuple[CatalogPart, ...] = (
                 aliases=("motor", "dc motor", "130 motor", "toy motor", "FA-130", "RF-130",
                          "elektrik motoru", "fırçalı motor", "fan", "pump", "pompa", "vantilatör",
                          "water pump", "su pompası", "robot motor", "robot motoru")),
+    CatalogPart("solenoid-lock-12v", "Solenoid door lock, 12 V, on two wires", "connector", "wire-2",
+                "Its bolt goes in while it has 12 V, and is out the rest of the time; made for "
+                "1 to 10 seconds at a time",
+                _legs("A", "B"), "inductor", value="Solenoid lock 12V", ref_prefix="SOL",
+                source=(
+                    "Adafruit's page for its lock-style solenoid (adafruit.com/product/1512) and "
+                    "the drawing on it: 9 to 12 V, 650 mA at 12 V and 500 mA at 9 V, 1 to 10 "
+                    "seconds at a time, 42 mm wide and 67.5 mm long with its bolt. A coil has no "
+                    "polarity, so its two wires are A and B and either goes to either"
+                ),
+                check=(
+                    "It takes 650 mA at 12 V, so not from a pin and not from a 9 V battery: put a "
+                    "MOSFET between them, and a diode across it with its banded end on the 12 V "
+                    "side. Do not leave it on: it is made for 10 seconds at most."
+                ),
+                aliases=("solenoid", "electric lock", "door lock", "lock", "bolt", "latch",
+                         "kilit", "kapı kilidi", "elektrikli kilit", "selenoid", "elektromıknatıs")),
+    CatalogPart("solenoid-valve-12v", "Solenoid water valve, 12 V, on two wires", "connector", "wire-2",
+                "Shut until it has 12 V; for water only, which goes through it one way and has to "
+                "push at 0.02 MPa",
+                _legs("A", "B"), "inductor", value="Solenoid valve 12V", ref_prefix="SOL",
+                source=(
+                    "Adafruit's page for its plastic water valve (adafruit.com/product/997) and "
+                    "the drawing on it: 320 mA at 12 V, 160 mA at 6 V, open within 0.15 s, 85 mm "
+                    "long and 33.5 mm wide. A coil has no polarity, so its two wires are A and B "
+                    "and either goes to either"
+                ),
+                check=(
+                    "It takes 320 mA at 12 V, so not from a pin: put a MOSFET between them, and a "
+                    "diode across it with its banded end on the 12 V side. It needs some pressure "
+                    "to open: water from a tank a metre up does not have it."
+                ),
+                aliases=("solenoid", "water valve", "valve", "irrigation", "vana", "su vanası",
+                         "elektrikli vana", "sulama", "selenoid", "musluk")),
     CatalogPart("ds3231-rtc", "DS3231 RTC module, ZS-042 (on a header)", "connector",
                 "hdr-1x6",
                 "Real-time clock with a coin cell, on I2C. Its cable plugs into this 6-pin "
@@ -3945,7 +3979,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "with the trimmer before anything is connected to it; its input "
                     "capacitor's rating, often 35 V, is its real limit."
                 ),
-                aliases=("buck", "step-down", "DC-DC", "voltage regulator", "converter", "dönüştürücü")),
+                aliases=("buck", "step-down", "DC-DC", "voltage regulator", "converter", "dönüştürücü",
+                         "gerilim düşürücü")),
     CatalogPart("sparkfun-tb6612fng", "SparkFun TB6612FNG motor driver", "module",
                 "mod-2x8-p6-r1-20.32x20.32x2-s8.5",
                 "Two DC motors, 2.5 to 13.5 V, 1 A each (3.2 A peak), rows 15.24 mm apart",
@@ -4985,7 +5020,7 @@ def plain_letters(text: str) -> str:
 #: Words for a kind of part that its parts' names and summaries do not say: nothing in a
 #: 7805's "Linear regulator, +5 V" says VOLTAGE regulator, which is what is typed.
 _CATEGORY_WORDS: dict[str, tuple[str, ...]] = {
-    "regulator": ("voltage regulator", "voltaj regülatörü"),
+    "regulator": ("voltage regulator", "voltaj regülatörü", "gerilim regülatörü"),
     # A push button is a "Tact buton" in Turkish and an "anahtar" to somebody looking for
     # one, which is also the word in a switching transistor's Turkish summary.
     "switch": ("anahtar", "buton", "düğme", "button"),

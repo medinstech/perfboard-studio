@@ -345,6 +345,55 @@ def _draw_motor_130(p: QPainter) -> None:
     _disc(p, QPointF(-7.4, 12.6), 0.6, QColor("#c03a2a"))
 
 
+def _draw_solenoid_lock(p: QPainter) -> None:
+    """The lock from above: a steel cover over its coil on a plate with four slots, and its bolt."""
+    top, foot = -19.9, 33.7
+    bolt = QPainterPath(QPointF(-5.0, top))
+    for at in (QPointF(-5.0, -33.7), QPointF(5.0, -24.6), QPointF(5.0, top)):
+        bolt.lineTo(at)
+    p.setPen(QPen(QColor("#7d8188"), 0.3))
+    p.setBrush(_across(-5.0, 5.0, [(0, "#f0f1f3"), (1, "#b4b8bf")]))
+    p.drawPath(bolt)
+    _box(p, QRectF(-9.0, top - 1.0, 18.0, 1.6), 0.4, _GOLD)
+    _box(p, QRectF(-21.0, top, 42.0, foot - top), 2.4, QColor("#cfd2d6"), QColor("#8d9198"))
+    for x in (-16.0, 16.0):
+        for y in (-7.6, 22.4):
+            _box(p, QRectF(x - 1.6, y - 3.4, 3.2, 6.8), 1.6, QColor("#4a4d52"))
+    _box(p, QRectF(-12.0, top, 24.0, foot - top), 0.8,
+         _across(-12.0, 12.0, [(0, "#878b92"), (0.1, "#d9dbdf"), (0.5, "#c2c5ca"), (0.9, "#dcdee2"), (1, "#7e8289")]))
+    for at in (QPointF(-7.0, 3.6), QPointF(7.0, 23.4)):
+        _disc(p, at, 2.5, QColor("#e6e8ea"), QColor("#83878e"))
+        p.setPen(QPen(QColor("#6a6e75"), 0.7))
+        p.drawLine(at - QPointF(1.3, 0.0), at + QPointF(1.3, 0.0))
+        p.drawLine(at - QPointF(0.0, 1.3), at + QPointF(0.0, 1.3))
+
+
+def _draw_solenoid_valve(p: QPainter) -> None:
+    """The valve from the coil's side: a white body, a threaded pipe each way, and its two tabs."""
+    y = -2.5
+    white, edge = [(0.0, "#c3c7ca"), (0.3, "#ffffff"), (0.7, "#f1f3f4"), (1.0, "#b9bdc1")], QColor("#a9adb1")
+    shade = QLinearGradient(0.0, y - 10.2, 0.0, y + 10.2)
+    for at, colour in white:
+        shade.setColorAt(at, QColor(colour))
+    _box(p, QRectF(-30.0, y - 7.4, 60.0, 14.8), 0.6, QBrush(shade), edge)
+    for x in (-42.5, 23.0):
+        _box(p, QRectF(x, y - 10.2, 19.5, 20.4), 0.8, QBrush(shade), edge)
+        p.setPen(QPen(QColor(120, 126, 132, 120), 0.35))
+        for ring in range(1, 10):
+            p.drawLine(QPointF(x + ring * 1.95, y - 10.0), QPointF(x + ring * 1.95, y + 10.0))
+    _box(p, QRectF(-16.75, y - 16.75, 33.5, 33.5), 4.0, QColor("#f4f6f7"), edge)
+    for x in (-12.5, 12.5):
+        for dy in (-12.5, 12.5):
+            _disc(p, QPointF(x, y + dy), 2.6, QColor("#c9ccd1"), QColor("#83878e"))
+    for x in (-7.5, 7.5):
+        _box(p, QRectF(x - 2.4, 11.0, 4.8, 9.6), 0.5, QColor("#d5d8dc"), QColor("#8d9198"))
+        _disc(p, QPointF(x, 17.8), 0.7, QColor("#5a5d62"))
+    _box(p, QRectF(-12.5, y - 11.5, 25.0, 27.0), 2.0, QColor("#1d1d20"))
+    _disc(p, QPointF(0.0, y), 10.8, _across(-10.8, 10.8, [(0, "#19191b"), (0.35, "#4b4b50"), (1, "#161618")]))
+    _box(p, QRectF(-5.0, y - 13.5, 10.0, 19.0), 0.8, QColor("#b9a878"), QColor("#857748"))
+    _disc(p, QPointF(0.0, y), 2.6, QColor("#8f9298"))
+
+
 def _draw_piezo(p: QPainter) -> None:
     _disc(p, QPointF(0, 0), 13.5, _across(-13.5, 13.5, [(0, "#8a6a20"), (0.4, "#e8c060"), (1, "#7a5a18")]),
           QColor("#6a4e10"), 0.25)
@@ -1224,6 +1273,12 @@ BY_CATALOG_ID: Mapping[str, Art] = {
     "dc-motor-130": Art("motor-130", (20.1, 41.0), _draw_motor_130,
                         lambda n: _cycle([QPointF(-5.0, 18.4), QPointF(5.0, 18.4)], n), lettered=False,
                         source="Mabuchi FA-130: 20.1 x 15.1 x 25.1 mm can, 2 mm shaft"),
+    "solenoid-lock-12v": Art("solenoid-lock", (42.0, 67.5), _draw_solenoid_lock,
+                             lambda n: _cycle([QPointF(-1.6, 33.4), QPointF(1.6, 33.4)], n), lettered=False,
+                             source="the drawing on Adafruit's page for its 1512"),
+    "solenoid-valve-12v": Art("solenoid-valve", (85.0, 41.0), _draw_solenoid_valve,
+                              lambda n: _cycle([QPointF(-7.5, 20.0), QPointF(7.5, 20.0)], n), lettered=False,
+                              source="the drawing on Adafruit's page for its 997"),
     "push-button-panel": Art("push-button-panel", (12.8, 12.8), _draw_small_button,
                              lambda n: [QPointF(x, 5.4) for x in _xs(n, 4.0)], upright=True, round_lands=True,
                              source="E-Switch PS1024AL: a 10 mm cap on an M7 thread"),

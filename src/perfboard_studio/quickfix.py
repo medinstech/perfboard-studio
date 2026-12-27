@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from .catalog import catalog_part_of, free_reference
+from .catalog import catalog_part, catalog_part_of, free_reference
 from .commands import (
     AddPartPayload,
     ConnectPinsPayload,
@@ -80,6 +80,7 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Connect Its Power",
     "Switch It On",
     "Add a Pull-up Resistor",
+    "Add a Diode",
     "Connect It to a Free Pin",
     "Swap SDA and SCL",
     "Change One Address",
@@ -365,6 +366,33 @@ def _pull_up_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickF
     )
 
 
+def _diode_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
+    """A diode across a coil, its banded end on the supply."""
+    nets = {node.pin: net for net in doc.nets for node in net.nodes if node.component_ref == ref}
+    supply = next((net for net in nets.values() if net.net_class == "power"), None)
+    low = next((net for net in nets.values() if net.net_class != "power"), None)
+    known = catalog_part("1n4007")
+    if len(nets) != 2 or supply is None or low is None or known is None:
+        return None
+    diode = AddPartPayload(ref=free_reference(doc, "D", unwired=True), footprint_id=known.footprint_id,
+                           value=known.placed_value, pin_names=known.pin_names, symbol=known.symbol,
+                           pin_roles=known.pin_roles)
+    return QuickFix(
+        id="add-diode",
+        label_key="Add a Diode",
+        command_type="snippet.insert",
+        payload=InsertSnippetPayload(
+            name=f"{diode.ref} {diode.value}",
+            parts=(diode,),
+            connect_existing=(
+                ConnectPinsPayload(id=supply.id, nodes=(NetNode(diode.ref, "1"),)),
+                ConnectPinsPayload(id=low.id, nodes=(NetNode(diode.ref, "2"),)),
+            ),
+        ),
+        scope="design",
+    )
+
+
 def _swap_i2c_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str, chip: str) -> QuickFix | None:
     """A module's two I2C wires the other way round, where that puts both of them right."""
     parts = {p.ref: p for p in circuit_parts(doc)}
@@ -589,6 +617,10 @@ def suggest_quick_fixes(
                 fixes.append(fix)
         elif rule == "no-pull-up" and refs:
             fix = _pull_up_fix(doc, lookup, refs[0])
+            if fix is not None:
+                fixes.append(fix)
+        elif rule == "coil-no-diode" and refs:
+            fix = _diode_fix(doc, lookup, refs[0])
             if fix is not None:
                 fixes.append(fix)
         elif rule == "i2c-same-address":

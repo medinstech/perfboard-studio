@@ -2832,6 +2832,7 @@ def _erc_title(rule: str) -> str:
         "value-missing": t("Part with no value"),
         "led-no-resistor": t("LED with no resistor"),
         "no-pull-up": t("Data wire with no pull-up"),
+        "coil-no-diode": t("Coil with no diode"),
         "i2c-pins": t("I2C on the wrong pins"),
         "i2c-same-address": t("Same I2C address"),
         "signal-too-high": t("Signal too high for the controller"),

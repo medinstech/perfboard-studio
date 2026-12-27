@@ -12,6 +12,7 @@ from perfboard_studio.boardtester import job_program
 from perfboard_studio.catalog import catalog_part
 from perfboard_studio.command import CommandBus, CommandContext
 from perfboard_studio.commands import (
+    AddNetPayload,
     AddPartPayload,
     ConnectPinsPayload,
     DisconnectPinsPayload,
@@ -47,6 +48,7 @@ CIRCUITS = {
     "stepper-a4988": "stepper-turn", "mp3-player": "music-player",
     "led-dimmer": "knob-dimmer", "motor-speed": "knob-dimmer", "power-meter": "power-meter",
     "door-alarm": "door-alarm", "tank-filler": "tank-filler", "doorbell": "doorbell", "dice": "dice", "pulse-meter": "pulse-meter",
+    "door-opener": "door-opener",
 }
 
 
@@ -348,6 +350,43 @@ def test_the_die_on_the_display_has_the_pips_it_says() -> None:
         assert len(said) == 1 and 1 <= int(said[0]) <= 6 and pips() == int(said[0]), said
         rolled.add(said[0])
     assert len(rolled) > 2
+
+
+def test_the_door_opens_for_three_seconds_and_no_longer_however_long_the_button_is_held() -> None:
+    bench_ = Bench(given("door-opener"))
+    gate = bench_.run.node_of("Q1", "1")
+    assert bench_.after(0.5) == [] and bench_.run.volts[gate] < 0.5
+    bench_.turn("SW1", 1.0)
+    assert bench_.after(0.3) == ["open"] and bench_.run.volts[gate] > 4.0
+    assert bench_.after(2.5) == [] and bench_.run.reading("SOL1").state == "unlocked"
+    assert bench_.after(4.0) == ["locked"] and bench_.run.reading("SOL1").state == "locked"
+    bench_.turn("SW1", 0.0)
+    assert bench_.after(0.3) == []
+    bench_.turn("SW1", 1.0)
+    assert bench_.after(0.3) == ["open"]
+
+
+def test_a_valve_waters_as_a_pump_does_and_a_lock_opens_for_a_code_with_no_relay() -> None:
+    def fed(*parts: tuple[str, str]) -> CommandBus:
+        bus = bench(("A1", "arduino-nano"), ("J1", "dc-jack-panel"), *parts)
+        for name, nodes in (("+12V", ("J1.1", "A1.1")), ("GND", ("J1.2", "A1.4"))):
+            assert bus.dispatch("net.add", AddNetPayload(
+                name=name, net_class="power" if name == "+12V" else "ground", voltage_v=12.0 if name == "+12V" else None,
+                nodes=tuple(NetNode(*one.split(".")) for one in nodes))).ok
+        for ref, _id in parts:
+            for fed_from in choices(bus, ref)[:1]:
+                assert bus.dispatch("part.power", fed_from.payload).ok
+            for joined in signal_choices(bus.document, LOOKUP, ref)[:1]:  # A display's come with its supply.
+                assert bus.dispatch("part.power", joined.payload).ok
+        return bus
+
+    valve = ("SOL1", "solenoid-valve-12v")
+    assert job_of(fed(("SW1", "float-switch"), valve))[0].id == "tank-filler"
+    assert job_of(fed(("U1", "sparkfun-soil-moisture-cable"), valve))[0].id == "plant-watering"
+    lock = job_of(fed(("U2", "keypad-4x4"), ("DS1", "lcd-1602-i2c"), ("SOL1", "solenoid-lock-12v")))[0]
+    assert lock.id == "keypad-lock" and dict(lock.fields)["lock"] == "SOL1"
+    # A valve is no lamp: a button beside it does not switch it for good.
+    assert find_job((bus := fed(("SW1", "tact-6x6"), valve)).document, detect_mcus(bus.document, LOOKUP)[0]) is None
 
 
 def test_the_pulse_meter_counts_the_beats_and_draws_them() -> None:

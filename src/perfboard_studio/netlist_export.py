@@ -440,7 +440,8 @@ def _spice_element_kind(part: _Part) -> str:
     """Classify a part into a SPICE element letter: ``R``, ``C``, ``L``, ``D``, ``Q``, ``M``, or ``X``."""
     sym = part.symbol
     if sym == "inductor":
-        return "L"
+        # A lock's coil is one, and nobody says how many henries.
+        return "L" if not part.value.strip() or part.value.strip()[0].isdigit() else "X"
     if sym in ("led", "zener"):
         return "D"
     if sym in ("npn", "pnp"):

@@ -38,6 +38,9 @@ _IN_LINE = "330"
 #: A BC547's base from a 5 V pin: 4 mA, and 2.5 mA from a 3.3 V one, either of which holds it shut
 #: at the 70 mA of a small relay's coil.
 _BASE = "1k"
+#: A MOSFET's gate, and what shuts it while the controller starts and its pins are nobody's.
+_GATE = "100"
+_SHUT = "10k"
 #: The lower half of a divider, near the middle of what a light sensor and a 10k thermistor go through.
 _TO_GROUND = "10k"
 #: A character display's backlight from 5 V, on a board that may have its own as well: 7 mA alone;
@@ -69,6 +72,8 @@ class Recipe:
     lit: str = ""
     #: What its coil is made for, where that is not 5 V: a net that has it.
     coil_v: float = 0.0
+    #: More than a BC547 carries: an IRLZ44N, and a diode that takes as much.
+    heavy: bool = False
 
     @property
     def wants_5v(self) -> bool:
@@ -112,6 +117,8 @@ RECIPES: Mapping[str, tuple[Recipe, ...]] = {
     "buzzer-passive-12mm": (Recipe("BUZZER", digital=("-",), supply=("+",), driven=True),),
     "srd-05vdc-sl-c": (Recipe("RELAY", digital=("2",), supply=("5",), driven=True),),
     "srd-12vdc-sl-c": (Recipe("RELAY", digital=("2",), supply=("5",), driven=True, coil_v=12.0),),
+    **dict.fromkeys(("solenoid-lock-12v", "solenoid-valve-12v"), (
+        Recipe("COIL", digital=("A",), supply=("B",), driven=True, coil_v=12.0, heavy=True),)),
     "piezo-disc-7bb": (Recipe("BUZZER", digital=("RED",), ground=("BLACK",)),),
     "pot-panel": (Recipe("KNOB", analog=("W",), ground=("CCW",), supply=("CW",)),),
     **dict.fromkeys(("rv09-pot", "bourns-3296w"), (Recipe("KNOB", analog=("W",), ground=("1",), supply=("3",)),)),
@@ -297,6 +304,16 @@ def _wired(
             line = resistor(recipe.in_line)
             signals.append(SupplyWiring(new_name(net), "signal", (at, NetNode(line, "1"))))
             signals.append(SupplyWiring(new_name(f"{ref}_{name}_R"), "signal", (NetNode(line, "2"), lead)))
+        elif recipe.heavy:
+            gate, shut = resistor(_GATE), resistor(_SHUT)
+            switch, diode = known("Q", "irlz44n"), known("D", "1n4007")
+            signals.append(SupplyWiring(new_name(net), "signal", (at, NetNode(gate, "1"))))
+            signals.append(SupplyWiring(
+                new_name(f"{ref}_GATE"), "signal", (NetNode(gate, "2"), NetNode(shut, "1"), NetNode(switch, "1"))))
+            signals.append(SupplyWiring(
+                new_name(f"{ref}_LOW"), "signal", (NetNode(switch, "2"), lead, NetNode(diode, "2"))))
+            ground += (NetNode(switch, "3"), NetNode(shut, "2"))
+            supply.append(NetNode(diode, "1"))
         elif recipe.driven:
             base, switch, diode = resistor(_BASE), known("Q", "bc547"), known("D", "1n4148")
             signals.append(SupplyWiring(new_name(net), "signal", (at, NetNode(base, "1"))))

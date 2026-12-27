@@ -578,6 +578,23 @@ def test_the_power_modules_on_wires_are_not_chips_and_a_wired_supply_chain_is_qu
     assert finding.refs == ("A1",)
 
 
+def test_a_coil_a_transistor_switches_is_asked_for_its_diode() -> None:
+    def asked(low: str = "Q1.2", across: tuple[str, str] | None = None, id_: str = "solenoid-valve-12v") -> list[tuple[str, ...]]:
+        parts = [cat("SOL1", id_), cat("Q1", "irlz44n"), cat("D1", "1n4007"), plain("J1", "hdr-1x4")]
+        nets = {"+12V": ["SOL1.2", "J1.1"], "LOW": ["SOL1.1", low, "J1.4"], "GATE": ["Q1.1", "J1.2"], "GND": ["Q1.3", "J1.3"]}
+        for net, pin in zip(across or (), ("D1.1", "D1.2"), strict=False):
+            nets[net].append(pin)
+        return [f.refs for f in checked(circuit(parts, {name: tuple(pins) for name, pins in nets.items()}))
+                if f.rule == "coil-no-diode"]
+
+    assert asked() == asked(id_="solenoid-lock-12v") == asked(id_="dc-motor-130") == [("SOL1", "Q1")]
+    # A diode from its supply to somewhere else is not across it.
+    assert asked(across=("+12V", "GND")) == [("SOL1", "Q1")]
+    assert asked(across=("+12V", "LOW")) == []
+    # Nothing here says what is past a connector.
+    assert asked(low="J1.4") == []
+
+
 def _leds(doc: PerfDocument) -> list[str]:
     return [f.message.split(" with ")[0] for f in checked(doc) if f.rule == "led-no-resistor"]
 

@@ -39,6 +39,7 @@ def job_names() -> dict[str, str]:
         "doorbell": t("Run the doorbell"),
         "dice": t("Roll the dice"),
         "pulse-meter": t("Measure your pulse"),
+        "door-opener": t("Open the door with the button"),
     }
 
 
@@ -81,6 +82,7 @@ def job_hints() -> dict[str, str]:
         "doorbell": t("Press {button}: {bell} plays two notes, and again at the next press."),
         "dice": t("Press {button}: a die rolls on {display} and stops on one to six."),
         "pulse-meter": t("Lay a finger on {sensor} and keep it still: {display} draws each heartbeat and counts them."),
+        "door-opener": t("Press {button}: {lock} opens for three seconds and locks again."),
     }
 
 

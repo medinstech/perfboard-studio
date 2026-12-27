@@ -144,6 +144,9 @@ def advice(group: str, rule: str) -> str:
             "led-no-resistor": t(
                 "Put a resistor in line with the LED, on either leg: about 330 Ω on 5 V, 1k on "
                 "12 V."),
+            "coil-no-diode": t(
+                "Put a 1N4007 across the coil, its banded end on the supply. Without it the transistor "
+                "takes the kick each time it lets go."),
             "i2c-same-address": t(
                 "Put the address pin of one of them on its supply, or change its address jumper."),
             "signal-too-high": t(

@@ -78,6 +78,7 @@ JOB_NAMES: Mapping[str, str] = {
     "doorbell": "Run the doorbell",
     "dice": "Roll the dice",
     "pulse-meter": "Measure your pulse",
+    "door-opener": "Open the door with the button",
 }
 JOB_HINTS: Mapping[str, str] = {
     "traffic-light": "Red, then green, then yellow, over and over.",
@@ -116,6 +117,7 @@ JOB_HINTS: Mapping[str, str] = {
     "doorbell": "Press {button}: {bell} plays two notes, and again at the next press.",
     "dice": "Press {button}: a die rolls on {display} and stops on one to six.",
     "pulse-meter": "Lay a finger on {sensor} and keep it still: {display} draws each heartbeat and counts them.",
+    "door-opener": "Press {button}: {lock} opens for three seconds and locks again.",
 }
 
 _TRAFFIC = """\
@@ -706,6 +708,22 @@ void buttonSwitch(int button, int load, int lamp, int loadOn, int lampOn) {
   delay(5);
 }
 """
+_OPENER = """\
+// Open for three seconds at each press: a solenoid lock gets too hot left on.
+void doorOpener(int button, int lock, int on) {
+  static bool was = false;
+  bool pressed = digitalRead(button) == LOW;
+  if (pressed && !was) {
+    digitalWrite(lock, on);
+    Serial.println(F("open"));
+    delay(3000);
+    digitalWrite(lock, !on);
+    Serial.println(F("locked"));
+  }
+  was = digitalRead(button) == LOW;
+  delay(10);
+}
+"""
 _LIGHTS = """\
 // One after another, and all of them while the button is held.
 void runningLight(const int *leds, int count, int on, int button) {
@@ -1123,6 +1141,7 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "doorbell": ((_BELL,), "doorbell"),
     "dice": ((_DICE,), "rollDice"),
     "pulse-meter": ((_OLED_LINE, _PULSE), "pulseMeter"),
+    "door-opener": ((_OPENER,), "doorOpener"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
 _LIGHT = frozenset({"gl5528"})
@@ -1195,7 +1214,22 @@ class _Board:
         if (board := self.device("relay-module")) is not None:
             return board.ref, board.constants[0], True, (board,)  # Most of them pull in on a LOW.
         pin = self.pin("relay")
+        if pin is not None and self.solenoid("solenoid-valve-12v") is pin:
+            return None  # What lets water through is no lamp and no lock.
         return None if pin is None else (pin.connected_refs[-1], pin.macro_name, pin.active_low, ())
+
+
+    def solenoid(self, id_: str) -> PinMapping | None:
+        """The pin that a transistor switches this solenoid with."""
+        return next((pin for pin in self.report.pins if pin.role == "relay" and pin.connected_refs[-1] in self.parts
+                     and kind_of(self.parts[pin.connected_refs[-1]]) == id_), None)
+
+    def pump(self) -> tuple[str, bool, tuple[Device, ...]] | None:
+        """What brings water: the pin of a motor or a valve, whether that is low for on, and its device."""
+        if (motor := self.device("motor")) is not None:
+            return motor.constants[0], motor.active_low, (motor,)
+        valve = self.solenoid("solenoid-valve-12v")
+        return None if valve is None else (valve.macro_name, valve.active_low, ())
 
 
 def _traffic(board: _Board) -> Job | None:
@@ -1227,11 +1261,11 @@ def _gate(board: _Board) -> Job | None:
 
 
 def _water(board: _Board) -> Job | None:
-    soil, pump = board.part("analog", _SOIL), board.device("motor")
+    soil, pump = board.part("analog", _SOIL), board.pump()
     if soil is None or pump is None:
         return None
     return Job("plant-watering", "plant-watering", "plant-watering", (("sensor", soil.ref),),
-               (soil.constants[0], pump.constants[0]), (not pump.active_low,), (soil, pump))
+               (soil.constants[0], pump[0]), (not pump[1],), (soil, *pump[2]))
 
 
 def _motion(board: _Board) -> Job | None:
@@ -1302,11 +1336,11 @@ def _dice(board: _Board) -> Job | None:
 
 
 def _fill(board: _Board) -> Job | None:
-    level, pump = _contact(board, frozenset({"float-switch"})), board.device("motor")
+    level, pump = _contact(board, frozenset({"float-switch"})), board.pump()
     if level is None or pump is None:
         return None
     return Job("tank-filler", "tank-filler", "tank-filler", (("float", level.ref), ("seconds", str(FILL_S))),
-               (level.constants[0], pump.constants[0]), (not pump.active_low,), (level, pump))
+               (level.constants[0], pump[0]), (not pump[1],), (level, *pump[2]))
 
 
 def _thermostat(board: _Board) -> Job | None:
@@ -1386,6 +1420,16 @@ def _knob(board: _Board) -> Job | None:
         return None
     return Job("knob-servo", "knob-servo", "knob-servo", (("knob", knob.ref), ("servo", servo.ref)),
                (knob.constants[0], servo.constants[0]), (), (knob, servo))
+
+
+def _opener(board: _Board) -> Job | None:
+    button, lock = board.pin("button"), board.solenoid("solenoid-lock-12v")
+    if button is None or lock is None or not button.active_low or any(
+            one.kind != "contact" for one in board.report.devices):
+        return None  # A keypad or a card reader opens it another way.
+    return Job("door-opener", "door-opener", "door-opener",
+               (("button", button.connected_refs[-1]), ("lock", lock.connected_refs[-1])),
+               (button.macro_name, lock.macro_name), (not lock.active_low,), ())
 
 
 def _switch(board: _Board) -> Job | None:
@@ -1499,7 +1543,7 @@ def _power(board: _Board) -> Job | None:
 #: In the order they are looked for: the ones of more parts first.
 _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
     _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermostat, _thermometer, _clock, _reaction,
-    _remote, _dark, _knob, _switch, _rainbow, _running, _shifted, _stopwatch, _robot, _steps, _music,
+    _remote, _dark, _knob, _opener, _switch, _rainbow, _running, _shifted, _stopwatch, _robot, _steps, _music,
     _dimmer, _power, _door, _fill, _bell, _dice, _pulse)
 
 

@@ -489,7 +489,7 @@ STANDS_OFF_BOARD: frozenset[str] = frozenset({
     "adafruit-max31855", "adafruit-max98357", "adafruit-mcp4725", "adafruit-mpr121", "adafruit-qmc5883p",
     "adafruit-rfm9x-lora", "adafruit-sht31", "adafruit-tcs34725", "adafruit-tmc2209", "adafruit-vl53l0x",
     "adafruit-vl53l1x", "ams1117-33-module", "battery-18650-holder", "battery-9v-clip",
-    "door-contact", "float-switch", "limit-switch", "push-button-panel",
+    "door-contact", "float-switch", "limit-switch", "push-button-panel", "solenoid-lock-12v", "solenoid-valve-12v",
     "battery-aa-holder", "battery-lipo", "dc-jack-panel", "gy-neo6mv2", "usb-c-panel",
     "dc-motor-130", "ds1307-tiny-rtc", "ds3231-rtc", "ftdi-basic", "gy-bme280", "gy-bme280-3v3", "gy-bmp280",
     "hc-05", "hc-06", "hc-12", "keypad-4x4", "ky-009-rgb-led", "ky-011-two-colour-led", "ky-016-rgb-led",

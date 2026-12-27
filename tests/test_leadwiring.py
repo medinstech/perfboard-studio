@@ -17,7 +17,7 @@ from perfboard_studio.commands import (
 from perfboard_studio.erc import run_erc
 from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.leadwiring import GIVERS, RECIPES
-from perfboard_studio.model import HoleCoord, NetNode
+from perfboard_studio.model import HoleCoord, NetNode, pin_name_of
 from perfboard_studio.quickfix import suggest_quick_fixes
 from perfboard_studio.signalpin import SignalChoice, signal_choices
 from perfboard_studio.simulation import Simulation
@@ -291,6 +291,26 @@ def test_a_12_v_relay_s_coil_goes_to_the_net_that_has_12_v_and_nowhere_without_o
     run = Simulation(bus.document, LOOKUP, wiring="circuit", window=1.0, programs={"A1": board_test(report(bus))})
     run.advance(0.4)
     assert run.reading("K1").state == "energised" and not run.findings
+
+
+@pytest.mark.parametrize("coil", ["solenoid-lock-12v", "solenoid-valve-12v"])
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkitc", "raspberry-pi-pico"])
+def test_a_solenoid_is_switched_by_a_mosfet_on_the_12_v_there_is(chip: str, coil: str) -> None:
+    bus = bench(("A1", chip), ("J1", "dc-jack-panel"), ("SOL1", coil))
+    assert signal_choices(bus.document, LOOKUP, "SOL1") == ()
+    controller = bus.document.parts[0]
+    shape = LOOKUP(controller.footprint_id)
+    assert shape is not None
+    ground = "J1.2", next(f"A1.{pin.number}" for pin in shape.pins if pin_name_of(controller, pin) == "GND")
+    for name, volts, nodes in (("+12V", 12.0, ("J1.1",)), ("GND", None, ground)):
+        assert bus.dispatch("net.add", AddNetPayload(
+            name=name, net_class="ground" if volts is None else "power", voltage_v=volts,
+            nodes=tuple(NetNode(*one.split(".")) for one in nodes))).ok
+    assert len(connect(bus, "SOL1").pairs) == 1
+    assert sorted(part.value for part in circuit_parts(bus.document) if part.ref[0] in "RQD") == ["100", "10k", "1N4007", "IRLZ44N"]
+    assert nets(bus)["+12V"] == {"J1.1", "SOL1.2", "D1.1"} and nets(bus)["SOL1_LOW"] == {"SOL1.1", "D1.2", "Q1.2"}
+    assert not [one for one in run_erc(bus.document, LOOKUP) if "SOL1" in one.refs]
+    assert [pin.role for pin in report(bus).pins if pin.connected_refs] == ["relay"], report(bus).pins
 
 
 @pytest.mark.parametrize("part", ["sc56-11", "sa56-11"])

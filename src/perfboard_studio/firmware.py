@@ -697,6 +697,11 @@ def _is_panel_button(part: ComponentInstance | SchematicPart) -> bool:
     return known is not None and known.id == "push-button-panel"
 
 
+def _is_solenoid(part: ComponentInstance | SchematicPart) -> bool:
+    known = catalog_part_of(part.footprint_id, part.value)
+    return known is not None and known.id in ("solenoid-lock-12v", "solenoid-valve-12v")
+
+
 def _is_reed(part: ComponentInstance | SchematicPart) -> bool:
     """A reed switch is a glass tube with a lead at each end, and is not on the way to anything."""
     known = catalog_part_of(part.footprint_id, part.value)
@@ -881,6 +886,10 @@ def _classify_pin(
         if t_arch == "relay-box":
             desc = f"relay {t_ref}" + (f" via {' -> '.join(via_refs)}" if via_refs else "")
             return ("relay", "OUTPUT", inverted, f"PIN_RELAY_{_sanitize_ident(t_ref)}", all_connected, desc)
+        # Switched as a relay's coil is, and it clicks as one.
+        if _is_solenoid(parts_by_ref[t_ref][0]):
+            desc = f"solenoid {t_ref}" + (f" via {' -> '.join(via_refs)}" if via_refs else "")
+            return ("relay", "OUTPUT", inverted, f"PIN_{_sanitize_ident(t_ref)}", all_connected, desc)
 
     for t_ref, t_pin, t_arch in targets:
         _part, fp = parts_by_ref[t_ref]

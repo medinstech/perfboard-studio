@@ -917,6 +917,11 @@ def _circuits() -> list[object]:
             [cat("A1", "arduino-nano"), plain("LED1", "led-5mm")],
             {"D13": ("A1.30", "LED1.1"), "GND": ("A1.7", "LED1.2")},
         ),
+        # coil-no-diode
+        circuit(
+            [cat("SOL1", "solenoid-lock-12v"), cat("Q1", "irlz44n"), plain("J1", "hdr-1x3")],
+            {"+12V": ("SOL1.2", "J1.1"), "LOW": ("SOL1.1", "Q1.2"), "GATE": ("Q1.1", "J1.2"), "GND": ("Q1.3", "J1.3")},
+        ),
         # i2c-pins, both and one
         circuit(
             [cat("A1", "arduino-nano"), cat("U1", "gy-521"), cat("U2", "gy-521")],

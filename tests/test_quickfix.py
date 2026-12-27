@@ -250,3 +250,30 @@ def test_two_displays_with_no_address_pin_are_told_and_left_to_a_soldering_iron(
     bus = wired({"U1": "ssd1306-i2c-gnd-vcc", "U2": "ssd1306-i2c-gnd-vcc"}, ("U1.SDA", "U2.SDA"), ("U1.SCL", "U2.SCL"))
     (one,) = [f for f in run_erc(bus.document, lookup) if f.rule == "i2c-same-address"]
     assert suggest_quick_fixes(bus.document, lookup, group="erc", rule=one.rule, refs=one.refs) == ()
+
+
+def test_a_coil_is_given_its_diode_the_right_way_round() -> None:
+    from perfboard_studio.catalog import catalog_part
+
+    bus = _make_bus()
+    for ref, id_ in (("SOL1", "solenoid-lock-12v"), ("Q1", "irlz44n")):
+        part = catalog_part(id_)
+        assert part is not None
+        assert bus.dispatch("part.add", AddPartPayload(
+            ref=ref, footprint_id=part.footprint_id, value=part.placed_value, pin_names=part.pin_names,
+            symbol=part.symbol, pin_roles=part.pin_roles)).ok
+    for name, net_class, nodes in (
+        ("+12V", "power", (NetNode("SOL1", "2"),)), ("LOW", "signal", (NetNode("SOL1", "1"), NetNode("Q1", "2"))),
+        ("GND", "ground", (NetNode("Q1", "3"),)),
+    ):
+        assert bus.dispatch("net.add", AddNetPayload(name=name, net_class=net_class, nodes=nodes)).ok
+    before = bus.document
+    (fix,) = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="coil-no-diode", refs=("SOL1", "Q1"))
+    assert fix.id == "add-diode" and bus.dispatch(fix.command_type, fix.payload).ok
+    nets = {net.name: set(net.nodes) for net in bus.document.nets}
+    diode = bus.document.parts[-1]
+    assert diode.value == "1N4007" and dict(diode.pin_names) == {"1": "K", "2": "A"}
+    assert NetNode(diode.ref, "1") in nets["+12V"] and NetNode(diode.ref, "2") in nets["LOW"]
+    assert not [one for one in run_erc(bus.document, LOOKUP) if one.rule == "coil-no-diode"]
+    bus.undo()
+    assert bus.document == before
