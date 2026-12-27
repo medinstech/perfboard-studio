@@ -1346,11 +1346,14 @@ class BoardPicture(QGraphicsView):
 
     def set_turned(self, simulation: Simulation) -> None:
         """Turn the arm of each servo beside the board as far as it is, in whole degrees: less
-        than one is nothing anybody would see, and each is painted again."""
+        than one is nothing anybody would see, and each is painted again. A lock's bolt is in or
+        out: 1 or 0."""
         scene = self.board_scene
         for thing in scene.off_board_items.values() if scene is not None else ():
             reading = simulation.reading(thing.comp.ref)
-            turned = reading.turned if reading is not None else None
+            turned = None
+            if reading is not None:
+                turned = {"locked": 0.0, "unlocked": 1.0}.get(reading.state, reading.turned)
             thing.set_degrees(None if turned is None else float(round(turned)))
 
     def _part_at(self, event: QMouseEvent, *, live: bool) -> str:
@@ -1981,7 +1984,7 @@ class SimulationWindow(QDialog):
         }
         self.picture.show_beside(
             {*self._displays, *(lamp.ref for lamp in simulation.lamps()), *self.picture.live,
-             *(ref for ref, model in simulation.models.items() if model.kind == "servo")}
+             *(ref for ref, model in simulation.models.items() if model.kind in ("servo", "solenoid"))}
         )
         # A supply drawn and not wired on the board yet is not missing, and is asked of the
         # drawing itself: a battery, a jack, a terminal and a header all count there.
