@@ -38,8 +38,9 @@ _IN_LINE = "330"
 _BASE = "1k"
 #: The lower half of a divider, near the middle of what a light sensor and a 10k thermistor go through.
 _TO_GROUND = "10k"
-#: A character display's backlight from 5 V, on a board that may have its own as well: 7 mA alone.
-_BACKLIGHT = "220"
+#: A character display's backlight from 5 V, on a board that may have its own as well: 7 mA alone;
+#: and the infrared LED of a sensor that looks for its own light.
+_LIT = "220"
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +56,8 @@ class Recipe:
     #: A resistor in every signal, or from the signal to ground.
     in_line: str = ""
     to_ground: str = ""
+    #: A resistor from the signal up to the supply.
+    to_supply: str = ""
     #: The signal's lead is pulled to ground by a transistor, with a diode over the coil.
     driven: bool = False
     #: Its pins set how bright it is, and so are ones that can.
@@ -62,6 +65,8 @@ class Recipe:
     #: A lead at the wiper of a 10k trimmer across the supply, and one on the supply through a resistor.
     set_by: str = ""
     lit: str = ""
+    #: What its coil is made for, where that is not 5 V: a net that has it.
+    coil_v: float = 0.0
 
     @property
     def wants_5v(self) -> bool:
@@ -98,11 +103,15 @@ RECIPES: Mapping[str, tuple[Recipe, ...]] = {
     # Its coil would take 70 mA from a pin that may give 40.
     "buzzer-passive-12mm": (Recipe("BUZZER", digital=("-",), supply=("+",), driven=True),),
     "srd-05vdc-sl-c": (Recipe("RELAY", digital=("2",), supply=("5",), driven=True),),
+    "srd-12vdc-sl-c": (Recipe("RELAY", digital=("2",), supply=("5",), driven=True, coil_v=12.0),),
     "piezo-disc-7bb": (Recipe("BUZZER", digital=("RED",), ground=("BLACK",)),),
     "pot-panel": (Recipe("KNOB", analog=("W",), ground=("CCW",), supply=("CW",)),),
     **dict.fromkeys(("rv09-pot", "bourns-3296w"), (Recipe("KNOB", analog=("W",), ground=("1",), supply=("3",)),)),
     "gl5528": (Recipe("LIGHT", analog=("2",), supply=("1",), to_ground=_TO_GROUND),),
     "ntc-mf52": (Recipe("HEAT", analog=("2",), supply=("1",), to_ground=_TO_GROUND),),
+    # Its LED at 17 mA from 5 V and 9 mA from 3.3 V, of the 60 it takes (Vishay's sheet), and the
+    # voltage of its transistor: low over white, where its own light comes back.
+    "tcrt5000": (Recipe("LINE", analog=("C",), ground=("E", "K"), to_supply="10k", lit="A"),),
     "ec11-encoder": (Recipe("KNOB", digital=("A", "B"), ground=("C",)),),
 }
 
@@ -199,7 +208,10 @@ def lead_wirings(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[
     for other, controller in parts.items():
         giver = GIVERS.get(_catalog_id(controller))
         theirs = _leads(controller, lookup)
-        if recipe.wants_5v and giver is not None and giver.volts != "+5V":
+        if recipe.coil_v:
+            if not any(_has(net, recipe.coil_v) for net in doc.nets):
+                return ()
+        elif recipe.wants_5v and giver is not None and giver.volts != "+5V":
             # 5 V whatever the pin gives: the board's own, straight from its USB,
             # and where it runs from a supply on another pin, that supply: its USB pin is dead then.
             name = USB_5V.get(_catalog_id(controller), "5V")
@@ -221,6 +233,11 @@ def lead_wirings(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[
         if wiring is not None:
             found.append(wiring)
     return tuple(found)
+
+
+def _has(net: Net, volts: float) -> bool:
+    on = net.voltage_v if net.voltage_v is not None else volts_in(net.name)
+    return net.net_class == "power" and bool(net.nodes) and on is not None and abs(on - volts) <= 0.1 * volts
 
 
 def _asked(recipe: Recipe) -> set[str]:
@@ -284,11 +301,15 @@ def _wired(
             half = resistor(recipe.to_ground)
             signals.append(SupplyWiring(new_name(net), "signal", (at, lead, NetNode(half, "1"))))
             ground.append(NetNode(half, "2"))
+        elif recipe.to_supply:
+            half = resistor(recipe.to_supply)
+            signals.append(SupplyWiring(new_name(net), "signal", (at, lead, NetNode(half, "1"))))
+            supply.append(NetNode(half, "2"))
         else:
             signals.append(SupplyWiring(new_name(net), "signal", (at, lead)))
 
     if recipe.lit:
-        line = resistor(_BACKLIGHT)
+        line = resistor(_LIT)
         supply.append(NetNode(line, "1"))
         signals.append(SupplyWiring(new_name(f"{ref}_{recipe.lit}"), "signal", (NetNode(line, "2"), mine[recipe.lit])))
     if recipe.set_by:
@@ -304,8 +325,11 @@ def _wired(
             return SupplyWiring(on.name, on.net_class, tuple(nodes), on.id)
         return SupplyWiring(new_name(name), net_class, (pins[0], *nodes)) if pins and name else None
 
-    rails = []
-    if recipe.supply:
+    rails: list[SupplyWiring | None] = []
+    if recipe.coil_v:
+        coil = next(one for one in doc.nets if _has(one, recipe.coil_v))
+        rails.append(SupplyWiring(coil.name, coil.net_class, tuple(supply), coil.id))
+    elif supply:
         rails.append(rail(supply, theirs.get(giver.supply, []), "power", giver.volts))
     if ground:
         rails.append(rail(ground, theirs.get("GND", []), "ground", "GND"))

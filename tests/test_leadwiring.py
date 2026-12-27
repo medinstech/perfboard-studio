@@ -22,11 +22,14 @@ from perfboard_studio.quickfix import suggest_quick_fixes
 from perfboard_studio.signalpin import SignalChoice, signal_choices
 from perfboard_studio.simulation import Simulation
 from perfboard_studio.snippets import BUILTIN_SNIPPETS, plan_insert_snippet
+from perfboard_studio.system import circuit_parts
 
 from .test_boardtester import said
 from .test_powerup import LOOKUP, bench, choices
 from .test_testcode import report
 
+#: What a controller alone is enough for: a 12 V coil has a test of its own.
+ON_THE_CONTROLLER = [id_ for id_, recipes in RECIPES.items() if not recipes[0].coil_v]
 ANODE_IN_COMMON = ("rgb-led-5mm-ca", "rgb-led-5mm-ca-kingbright")
 
 
@@ -64,7 +67,7 @@ def test_every_pin_given_out_is_one_a_program_can_use(chip: str) -> None:
 
 
 @pytest.mark.parametrize("chip", GIVERS)
-@pytest.mark.parametrize("part", RECIPES)
+@pytest.mark.parametrize("part", ON_THE_CONTROLLER)
 def test_nothing_is_wrong_with_the_circuit_it_makes(chip: str, part: str) -> None:
     bus = bench(("A1", chip), ("P1", part))
     offered = signal_choices(bus.document, LOOKUP, "P1")
@@ -73,7 +76,7 @@ def test_nothing_is_wrong_with_the_circuit_it_makes(chip: str, part: str) -> Non
             return
         # A bare chip has no voltage of its own to give, and none has been named for it; and a
         # coil of 5 V needs a pin the board's 5 V comes out of.
-        assert GIVERS[chip].volts != "+5V" and any(recipe.supply for recipe in RECIPES[part])
+        assert GIVERS[chip].volts != "+5V" and any(recipe.supply or recipe.to_supply for recipe in RECIPES[part])
         assert not GIVERS[chip].volts or RECIPES[part][0].wants_5v
         return
     connect(bus, "P1")
@@ -93,7 +96,7 @@ def test_an_led_has_a_resistor_and_uses_the_ground_there_is() -> None:
     assert next(p for p in bus.document.parts if p.ref == "R1").value == "330"
 
 
-@pytest.mark.parametrize("part", RECIPES)
+@pytest.mark.parametrize("part", ON_THE_CONTROLLER)
 def test_the_board_s_own_test_finds_it_and_nothing_burns(part: str) -> None:
     bus = powered(("P1", part))
     connect(bus, "P1")
@@ -257,3 +260,34 @@ def test_two_motors_go_to_the_two_halves_of_a_driver_and_turn(driver: str, outpu
 def test_a_motor_is_not_put_on_a_controller() -> None:
     bus = bench(("A1", "arduino-nano"), ("M1", "dc-motor-130"))
     assert signal_choices(bus.document, LOOKUP, "M1") == ()
+
+
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkitc", "raspberry-pi-pico"])
+def test_a_line_sensor_has_its_two_resistors_and_reads_low_over_white(chip: str) -> None:
+    bus = bench(("A1", chip), ("U1", "tcrt5000"))
+    ((lead, pin),) = connect(bus, "U1").pairs
+    assert lead == "C" and pin in GIVERS[chip].analog and not run_erc(bus.document, LOOKUP)
+    assert sorted(part.value for part in circuit_parts(bus.document) if part.ref.startswith("R")) == ["10k", "220"]
+    if chip != "arduino-nano":
+        return
+    run = Simulation(bus.document, LOOKUP, wiring="circuit", window=1.0, programs={"A1": board_test(report(bus))})
+    read = {}
+    for light, until in ((0.0, 3.0), (1.0, 6.0)):
+        run.set_control("U1", light)
+        run.advance(until)
+        read[light] = run.reading("U1").volts
+    assert read[0.0] > 3.0 and read[1.0] < 1.0 and not run.findings, read
+
+
+def test_a_12_v_relay_s_coil_goes_to_the_net_that_has_12_v_and_nowhere_without_one() -> None:
+    bus = bench(("A1", "arduino-nano"), ("J1", "dc-jack-panel"), ("K1", "srd-12vdc-sl-c"))
+    assert signal_choices(bus.document, LOOKUP, "K1") == ()
+    for name, volts, nodes in (("+12V", 12.0, ("J1.1",)), ("GND", None, ("J1.2", "A1.4"))):
+        assert bus.dispatch("net.add", AddNetPayload(
+            name=name, net_class="ground" if volts is None else "power", voltage_v=volts,
+            nodes=tuple(NetNode(*one.split(".")) for one in nodes))).ok
+    assert connect(bus, "K1").pairs == (("2", "D2"),)
+    assert {"K1.5", "D1.2"} & nets(bus)["+12V"] >= {"K1.5"} and not [one for one in run_erc(bus.document, LOOKUP) if "K1" in one.refs]
+    run = Simulation(bus.document, LOOKUP, wiring="circuit", window=1.0, programs={"A1": board_test(report(bus))})
+    run.advance(0.4)
+    assert run.reading("K1").state == "energised" and not run.findings

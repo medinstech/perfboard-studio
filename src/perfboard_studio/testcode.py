@@ -122,6 +122,7 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "ss49e": ("analog", ("VOUT",)),
     "gl5528": ("analog", ("1", "2")),
     "ntc-mf52": ("analog", ("1", "2")),
+    "tcrt5000": ("analog", ("C",)),
     "pot-panel": ("analog", ("W",)),
     "bourns-3296w": ("analog", ("W",)),
     "rv09-pot": ("analog", ("W",)),

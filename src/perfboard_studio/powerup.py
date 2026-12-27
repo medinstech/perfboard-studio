@@ -614,7 +614,7 @@ def _only_signals(part: AddPartPayload | _Part, lookup: FootprintLookup) -> bool
             on_i2c(known.id) or known.id in HELD_UP or known.id in _READ_ON_3V3 or known.id in _HEARS_ITS_OWN):
         # What pulls its own wire up: to the voltage that is on it.
         return SUPPLY_V.get(known.id, USUAL_V)[0] <= 3.3
-    return (known is not None and known.id in ("gl5528", "ntc-mf52")) or (
+    return (known is not None and known.id in ("gl5528", "ntc-mf52", "tcrt5000")) or (
         footprint is not None and footprint.body.archetype not in ("led-round", "relay-box")
         and KIND_BY_ARCHETYPE[footprint.body.archetype] == "passive")
 
