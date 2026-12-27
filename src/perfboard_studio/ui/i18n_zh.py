@@ -4023,6 +4023,10 @@ CHINESE: Mapping[str, str] = {
     "A potentiometer and an LED that gets as bright as the knob is turned: a good first circuit with a controller, and how every dimmed lamp works.": "一个电位器和一个 LED，旋钮转多少，LED 就亮多少：很适合作为用控制器做的第一个电路，所有调光灯都是这样工作的。",
     "Motor on a Knob (potentiometer + IRLZ44N)": "旋钮调速电机（电位器 + IRLZ44N）",
     "A potentiometer that sets how fast a small motor turns, switched by an IRLZ44N many times a second. The motor runs from a lithium cell, not from the controller.": "电位器设定小电机的转速，由 IRLZ44N 每秒开关数百次来驱动。电机由一节锂电池供电，而不是由控制器供电。",
+    "Run the power meter": "运行功率计",
+    "{display} shows the voltage and the current that {sensor} measures, twice a second.": "{display} 每秒两次显示 {sensor} 测得的电压和电流。",
+    "Power Meter (INA219 + OLED)": "功率计（INA219 + OLED）",
+    "An INA219 between a battery or an adapter and what it feeds, and a small display for how many volts there are and how many amperes go through: up to 26 V and 3.2 A.": "INA219 接在电池或适配器与负载之间，小显示屏显示电压和电流：最高 26 V、3.2 A。",
     "Run the lamp for the dark":
         "运行天黑自动灯",
     "Press {button} as soon as {light} is on, and not before. The display shows how fast you were.":

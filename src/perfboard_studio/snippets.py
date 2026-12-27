@@ -493,6 +493,27 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             ),
         ),
         CircuitSnippet(
+            id="power-meter",
+            name="Power Meter (INA219 + OLED)",
+            category="input",
+            summary="An INA219 between a battery or an adapter and what it feeds, and a small display for how many volts "
+                    "there are and how many amperes go through: up to 26 V and 3.2 A.",
+            tags=("power", "current", "voltage", "voltmeter", "ammeter", "battery", "meter", "measure", "ina219", "oled",
+                  "display", "sensor"),
+            parts=(
+                _passive("J1", "screw-terminal-2", "12V in", pin_names=(("1", "+"), ("2", "-"))),
+                _passive("J2", "screw-terminal-2", "Load", pin_names=(("1", "OUT"), ("2", "GND"))),
+                _cat_part("U1", "adafruit-ina219"),
+                _cat_part("U2", "ssd1306-i2c-gnd-vcc"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("U1", "1"), ("U2", "2")), merge_by_name=True),
+                SnippetNet("METER_IN", "signal", (("J1", "1"), ("U1", "6"))),
+                SnippetNet("METER_OUT", "signal", (("U1", "5"), ("J2", "1"))),
+                SnippetNet("GND", "ground", (("J1", "2"), ("J2", "2"), ("U1", "2"), ("U2", "1")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
             id="distance-alarm",
             name="Distance Alarm (HC-SR04 + buzzer)",
             category="input",
