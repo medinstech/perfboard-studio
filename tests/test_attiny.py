@@ -181,3 +181,18 @@ def test_the_far_end_of_two_wires_answers_whom_it_is_called_by() -> None:
     assert not hand.give(0x20 << 1) and not hand.give(0x11)
     hand.stop()
     assert kept.given == [0x00, 0xFF, 0x5A] and not hand.ear.pulls
+
+
+def test_a_nano_does_i2c_by_hand_on_two_ordinary_pins() -> None:
+    nano, clock = pins_of("arduino-nano"), pins_of("ds3231-rtc")
+    doc = circuit(
+        [stock("U1", "arduino-nano"), stock("U2", "ds3231-rtc"), part("R1", "4k7", R),
+         part("R2", "4k7", R)],
+        P5V=f"U1.{nano['+5V']} U2.{clock['VCC']} R1.1 R2.1", GND=f"U1.{nano['GND']} U2.{clock['GND']}",
+        SDA=f"U1.{nano['D2']} U2.{clock['SDA']} R1.2",
+        SCL=f"U1.{nano['D3']} U2.{clock['SCL']} R2.2",
+    )
+    run = _run(doc, program("soft"))
+    run.advance(0.03)
+    assert run.chips["U1"].chip.eeprom[:3].hex(" ") == "42 00 01"
+    assert not run.findings
