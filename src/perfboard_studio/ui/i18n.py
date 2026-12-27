@@ -8047,6 +8047,8 @@ TURKISH: Mapping[str, str] = {
         "tuşlar, Arduino setlerindeki 21 tuşlu küçük kumandanındır; NEC kodu gönderir",
     "its value does not say how many ohms it has: 10 kΩ is assumed":
         "değeri kaç ohm olduğunu söylemiyor: 10 kΩ varsayıldı",
+    "Move a slider under Controls and watch the board answer.": "Kumandalar'daki bir sürgüyü oynatın, kartın karşılığını izleyin.",
+    "Press {ref} on the board, or under Controls, and watch the board answer.": "Kartın üzerinde ya da Kumandalar'da {ref} parçasına basın, kartın karşılığını izleyin.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
