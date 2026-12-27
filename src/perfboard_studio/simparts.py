@@ -896,6 +896,9 @@ def _regulator(part: PartView) -> PartModel | Unmodelled:
                                        "limit": abs(kind.volts * v[out] / across)}
         if vin > kind.max_in:
             yield "over-voltage", {"volts": vin, "limit": kind.max_in}
+        elif vin < -0.7 and not kind.adjustable:
+            # An adjustable one's own common is held up by its output while its input drops.
+            yield "supply-reversed", {"volts": -vin}
 
     package = part.footprint.body.archetype
     return PartModel(

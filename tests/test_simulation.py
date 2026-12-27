@@ -1156,6 +1156,32 @@ def test_a_regulator_running_its_capacitor_empty_is_not_starved(how: str, window
     assert "regulator-dropout" in codes(simulation)
 
 
+@pytest.mark.parametrize("turned", [False, True])
+@pytest.mark.parametrize("between", ["", "switch"])
+def test_a_diode_in_backwards_in_front_of_a_chip_says_why_the_board_is_dead(
+    between: str, turned: bool
+) -> None:
+    parts = [stock("BT1", "battery-9v-clip"), stock("D1", "1n4007"), stock("U1", "7805"),
+             part("SW1", "", "sw-tactile"), part("R1", "1k", R)]
+    anode, cathode = ("1", "2") if turned else ("2", "1")
+    nets = {"V": f"BT1.1 D1.{anode}", "G": "BT1.2 U1.2 R1.2", "O": "U1.3 R1.1"}
+    if between:
+        nets |= {"M": f"D1.{cathode} SW1.1", "I": "SW1.3 U1.1"}
+    else:
+        nets |= {"M": f"D1.{cathode} U1.1"}
+    simulation = Simulation(circuit(parts, **nets), LOOKUP, window=1.0)
+    simulation.set_control("SW1", 1.0)
+    assert simulation.advance(1.0)
+    found = [f for f in simulation.findings if f.code == "diode-backwards"]
+    assert [(f.ref, f.pin) for f in found] == ([("D1", "U1")] if turned else [])
+
+
+def test_a_regulator_with_its_input_and_ground_swapped_is_supplied_backwards() -> None:
+    parts = [stock("BT1", "battery-9v-clip"), stock("U1", "7805"), part("R1", "1k", R)]
+    wrong = run(circuit(parts, V="BT1.1 U1.2", G="BT1.2 U1.1 R1.2", O="U1.3 R1.1"))
+    assert ("supply-reversed", "U1", "") in said(wrong)
+
+
 def test_an_led_with_both_legs_in_one_net_does_nothing_and_says_so() -> None:
     parts = [stock("BT1", "battery-9v-clip"), part("R1", "470", R), part("D1", "red", LED)]
     simulation = run(circuit(parts, V="BT1.1 R1.1", M="R1.2 D1.1 D1.2 BT1.2"))

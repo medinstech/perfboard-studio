@@ -140,6 +140,7 @@ MESSAGES: dict[str, str] = {
     "gate-overvoltage": "{ref} has {volts:.0f} V on its gate; most take {limit:.0f} V",
     "regulator-dropout": "{ref} gets {volts:.1f} V and needs {limit:.1f} V to hold its output",
     "regulator-backwards": "{ref} has the supply on its output and nothing on its input: check which way round it is",
+    "diode-backwards": "{ref} lets no power through to {pin}: check which way round it is",
     "transistor-backwards": "{ref} runs backwards and hardly amplifies: check that its collector and emitter are not swapped",
     "mosfet-backwards": "{ref} conducts while it is off, through the diode inside it: check that its drain and source are not swapped",
     "regulator-pushed": "{ref} makes {limit:.1f} V and has {volts:.1f} V on its output: another supply is joined there",
@@ -511,6 +512,9 @@ class Simulation:
         self._idle_chips: list[tuple[str, int, int, float]] = []
         #: The other parts with no model: ref, ground, and each supply pin's node and its limit.
         self._idle_parts: list[tuple[str, int, list[tuple[int, float]]]] = []
+        #: The diodes a part's supply comes through, where they are the right way round: ref,
+        #: cathode, anode, and the ref, the supply pin's node and the ground of what they feed.
+        self._feeding_diodes: list[tuple[str, int, int, str, int, int]] = []
         #: The nodes a supply reaches with nothing but a switch, a diode or the like between.
         self._fed: set[int] = set()
         self._chip_amps: dict[tuple[str, int], float] = {}
@@ -644,6 +648,7 @@ class Simulation:
             if model.kind == "regulator" and self._fed_backwards(model, plugged | uncertain):
                 self._raise("regulator-backwards", ref)
         self._fed = self._reached_from_supplies()
+        self._find_feeding_diodes()
         self._offer_drives(connectors, parts)
         self._name_nodes(uncertain)
 
@@ -786,6 +791,48 @@ class Simulation:
                     look += nodes - reached
                     reached |= nodes
         return reached
+
+    def _find_feeding_diodes(self) -> None:
+        """Every diode with its anode on what feeds a part, a switch or a fuse between them or
+        not. One across a coil, or round a regulator from its output, feeds nothing."""
+        powered = [
+            (ref, m.power[0], m.power[-1]) for ref, m in self.models.items() if len(m.power) > 1
+        ]
+        powered += [(s.ref, s.supply, s.ground) for s in self._seats]
+        powered += [(ref, plus, minus) for ref, plus, minus, _ in self._idle_chips]
+        powered += [
+            (ref, node, ground) for ref, ground, limits in self._idle_parts for node, _ in limits
+        ]
+        held = {0, *(node for s in self.supplies for node in (s.plus, s.minus))}
+        held |= {node for model in self.models.values() for node in model.drives}
+        passing = [
+            set(element.nodes) for model in self.models.values()
+            if model.kind in ("switch", "fuse") for element in model.elements
+        ]
+        for ref, model in self.models.items():
+            if model.kind != "diode":
+                continue
+            anode, cathode = model.elements[0].nodes
+            reached, look = {anode}, [anode]
+            while look:
+                node = look.pop()
+                for nodes in passing:
+                    if node in nodes:
+                        fresh = nodes - held - reached - {cathode}
+                        reached |= fresh
+                        look += fresh
+            if anode not in held:
+                self._feeding_diodes += [
+                    (ref, cathode, anode, fed, plus, ground)
+                    for fed, plus, ground in powered if plus in reached
+                ]
+
+    def _diode_alarms(self, v: Sequence[float]) -> Iterator[tuple[str, str]]:
+        """A diode in backwards in front of a part: the supply is on its far side, and nothing
+        is on the part."""
+        for ref, cathode, anode, fed, plus, ground in self._feeding_diodes:
+            if v[cathode] - v[ground] > 2.0 and max(v[anode], v[plus]) - v[ground] < 0.7:
+                yield ref, fed
 
     def _idle_alarms(self, v: Sequence[float]) -> Iterator[tuple[str, Alarm]]:
         """What is wrong with the supply of each part that is not simulated, one thing a part."""
@@ -1395,6 +1442,14 @@ class Simulation:
         for ref, (code, numbers) in self._idle_alarms(v):
             if self._lasts(code, ref, h):
                 self._raise(code, ref, numbers)
+        blocked: dict[str, list[str]] = {}
+        for ref, fed in self._diode_alarms(v):
+            blocked.setdefault(ref, []).append(fed)
+        for ref, feeds in blocked.items():
+            # Once a diode, though the parts behind it may run empty one after the other.
+            told = any(code == "diode-backwards" and who == ref for code, who, _ in self._raised)
+            if self._lasts("diode-backwards", ref, h) and not told:
+                self._raise("diode-backwards", ref, pin=", ".join(dict.fromkeys(feeds)))
         for code, ref, numbers, others in self._led_alarms(v):
             if self._lasts(code, ref, h):
                 self._raise(code, ref, numbers, others)
