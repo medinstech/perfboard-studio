@@ -5,7 +5,7 @@
 const uint8_t TABLE[1024] PROGMEM = "PSTESTER";
 
 struct Entry {
-    byte kind, count, pins[12];
+    byte kind, count, pins[16];
     bool low;
     const __FlashStringHelper *name;
 };
@@ -233,7 +233,8 @@ void watchPart(const Entry &one) {
     }
 }
 
-/* Which way of which job, and its pins and levels as its function takes them. */
+/* Which way of which job, and its pins and levels as its function takes them. A row of LEDs has
+ * the level first and then a button, or 255 for none, as it can be of any length. */
 void doJob(const byte *with, byte count) {
     const byte *a = with + 1;
     switch (with[0]) {
@@ -246,10 +247,18 @@ void doJob(const byte *with, byte count) {
     case CARD_GATE: return cardGate(a[0], a[1], a[2]);
     case PLANT_WATERING: return waterPlant(a[0], a[1], a[2], 1023);
     case MOTION_LAMP: return motionLamp(a[0], a[1], a[2]);
-    case DISTANCE_ALARM: return distanceAlarm(a[0], a[1], a[2], a[3]);
+    case DISTANCE_ALARM: distanceAlarm(a[0], a[1], a[2], a[3]); return;
+    case PARKING_AID: return parkingAid(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
     case THERMOMETER_OLED: return showAirOnOled(a[0], a[1]);
     case THERMOMETER_LCD: return showAirOnLcd(a[0], a[1]);
     case KNOB_SERVO: return knobServo(a[0], a[1], 1023);
+    case BUTTON_SWITCH: return buttonSwitch(a[0], a[1], a[2], a[3], a[4]);
+    case RUNNING_LIGHT: {
+        int leds[12];
+        byte lit = count - 3;
+        for (byte i = 0; i < lit; i++) leds[i] = a[i + 2];
+        return runningLight(leds, lit, a[0], a[1] == 255 ? -1 : a[1]);
+    }
     }
 }
 

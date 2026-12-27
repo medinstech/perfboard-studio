@@ -3941,6 +3941,20 @@ CHINESE: Mapping[str, str] = {
         "运行植物浇水",
     "Run the motion lamp":
         "运行人体感应灯",
+    "Run the parking sensor":
+        "运行倒车雷达",
+    "Bring something nearer to {sensor}: yellow from {near} cm and red from {stop} cm, and it beeps faster.":
+        "把物体移近 {sensor}：近于 {near} cm 亮黄灯，近于 {stop} cm 亮红灯，响声也更快。",
+    "Switch it with the button":
+        "用按钮开关",
+    "Press {button}: {load} goes on, and off at the next press.":
+        "按一下 {button}：{load} 接通，再按一下断开。",
+    "Run the lights":
+        "运行流水灯",
+    "The LEDs light one after another.":
+        "LED 依次点亮。",
+    "The LEDs light one after another. Hold {button} and all of them are on.":
+        "LED 依次点亮。按住 {button}，全部同时点亮。",
     "Run the distance alarm":
         "运行距离报警",
     "Run the thermometer":

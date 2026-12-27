@@ -8246,6 +8246,20 @@ TURKISH: Mapping[str, str] = {
         "Bitki Sulamayı Çalıştır",
     "Run the motion lamp":
         "Hareket Lambasını Çalıştır",
+    "Run the parking sensor":
+        "Park Sensörünü Çalıştır",
+    "Bring something nearer to {sensor}: yellow from {near} cm and red from {stop} cm, and it beeps faster.":
+        "{sensor} sensörüne bir şey yaklaştırın: {near} cm'den yakında sarı, {stop} cm'den yakında kırmızı yanar ve daha sık öter.",
+    "Switch it with the button":
+        "Düğmeyle Aç Kapat",
+    "Press {button}: {load} goes on, and off at the next press.":
+        "{button} düğmesine basın: {load} açılır, bir daha basınca kapanır.",
+    "Run the lights":
+        "Işıkları Çalıştır",
+    "The LEDs light one after another.":
+        "LED'ler sırayla yanar.",
+    "The LEDs light one after another. Hold {button} and all of them are on.":
+        "LED'ler sırayla yanar. {button} düğmesini basılı tutun, hepsi birden yanar.",
     "Run the distance alarm":
         "Mesafe Alarmını Çalıştır",
     "Run the thermometer":

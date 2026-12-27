@@ -80,7 +80,12 @@ def job_program(job: Job, report: McuReport) -> Program | None:
     for pin in report.pins:
         if pin.macro_name in job.pins and pin.macro_name not in own and pin.role in _KIND_OF_ROLE:
             parts.append(_entry(_KIND_OF_ROLE[pin.role], [pins[pin.macro_name]], pin.connected_refs[-1], low=pin.active_low))
-    way = [list(WAYS).index(job.way) + 1, *(pins[name] for name in job.pins), *job.levels]
+    given = [*(pins[name] for name in job.pins), *job.levels]
+    if job.way == "running-light":
+        lit = [pins[pin.macro_name] for pin in report.pins if pin.role == "led"]
+        row = [pin for pin in given[:-1] if pin in lit]
+        given = [job.levels[0], next((pin for pin in given[:-1] if pin not in lit), 255), *row]
+    way = [list(WAYS).index(job.way) + 1, *given]
     return _with_table(report, iter([_entry("JOB", way, ""), *parts]), f"job-{job.id}")
 
 

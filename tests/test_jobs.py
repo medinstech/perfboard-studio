@@ -3,15 +3,21 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 
 from perfboard_studio.boardtester import job_program
-from perfboard_studio.command import CommandBus
-from perfboard_studio.commands import DisconnectPinsPayload
+from perfboard_studio.command import CommandBus, CommandContext
+from perfboard_studio.commands import (
+    DisconnectPinsPayload,
+    create_document_id_generator,
+    create_standard_registry,
+)
 from perfboard_studio.firmware import McuReport, detect_mcus
 from perfboard_studio.jobs import JOB_HINTS, JOB_NAMES, WAYS, Job, find_job, job_sketch
 from perfboard_studio.model import NetNode
+from perfboard_studio.persist import parse_document_or_throw
 from perfboard_studio.powerup import power_entry
 from perfboard_studio.readycircuit import with_controller
 from perfboard_studio.signalpin import signal_choices
@@ -121,6 +127,63 @@ def test_the_traffic_light_goes_round_and_the_button_shortens_its_green() -> Non
     assert bench_.after(2.0) == ["red"]
     # Left alone, green is eight seconds.
     assert bench_.after(5.0) == ["green"] and bench_.after(6.5) == [] and bench_.after(1.5) == ["yellow"]
+
+
+def example(name: str) -> CommandBus:
+    text = (Path(__file__).resolve().parents[1] / "examples" / f"{name}.perf").read_text(encoding="utf-8")
+    document = parse_document_or_throw(text)
+    return CommandBus(document, create_standard_registry(), CommandContext(create_document_id_generator(document)))
+
+
+def lit(bench_: Bench) -> set[str]:
+    return {lamp.ref for lamp in bench_.run.lamps() if lamp.level > 0.05}
+
+
+def test_a_press_switches_the_relay_and_the_next_one_switches_it_back() -> None:
+    """The boards somebody has opened as an example, whose LED says what the relay is."""
+    bench_ = Bench(example("nano-relay"))
+    bench_.after(0.3)
+    for said, state in (("switched on", "energised"), ("switched off", "released")):
+        bench_.turn("SW1", 1.0)
+        assert bench_.after(0.3) == [said] and bench_.run.reading("K1").state == state
+        assert ("D2" in lit(bench_)) == (state == "energised")
+        bench_.turn("SW1", 0.0)
+        assert bench_.after(0.3) == [] and bench_.run.reading("K1").state == state
+
+
+def test_the_lights_run_and_the_button_has_them_all_on() -> None:
+    bench_ = Bench(example("led-heart"))
+    seen = []
+    for _moment in range(12):
+        bench_.after(0.12)
+        seen += [ref for ref in lit(bench_) if ref not in seen]
+    assert len(seen) == 12
+    bench_.turn("SW1", 1.0)
+    bench_.after(0.4)
+    assert len(lit(bench_)) == 12
+
+
+def test_the_parking_sensor_is_no_traffic_light() -> None:
+    bench_ = Bench(example("parking-sensor"))
+    control = next(one for one in bench_.run.controls if one.key == "U1")
+    seen = {}
+    for where in (0.03, control.value, 1.0):
+        bench_.turn("U1", where)
+        said = bench_.after(1.5)[-1]
+        colours = {lamp.ref: lamp.colour for lamp in bench_.run.lamps()}
+        seen[tuple(sorted(str(colours[ref]) for ref in lit(bench_)))] = float(said.split()[0])
+    assert seen[("red",)] < 30 and all(value > 100 for key, value in seen.items() if key == ("green",))
+    assert len(seen) >= 2
+
+
+@pytest.mark.parametrize("name", ["nano-relay", "led-heart", "parking-sensor", "room-thermometer", "relay-and-supply"])
+def test_an_examples_sketch_is_whole(name: str) -> None:
+    job, report = job_of(example(name))
+    text = job_sketch(job, report, name)
+    call = text.split("void loop() {\n  ")[1].split("(")[0]
+    given, wanted = (one.split(")")[0].count(",") for one in (
+        text.split(f"  {call}(")[-1], re.split(rf"\n(?:void|float) {call}\(", text)[1]))
+    assert given == wanted
 
 
 def test_the_lock_opens_on_its_code_and_on_no_other() -> None:

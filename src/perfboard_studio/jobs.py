@@ -29,6 +29,8 @@ from .testcode import I2C_KINDS, Device, DeviceKind, helpers, setup_lines, state
 #: The keypad lock's, and how near something is before the alarm sounds.
 CODE = "1234"
 NEAR_CM = 100
+#: And how near is near enough for a car.
+STOP_CM = 30
 #: How wet soil is before the pump rests, in hundredths of what the sensor can say.
 WET_PERCENT = 35
 
@@ -40,9 +42,12 @@ JOB_NAMES: Mapping[str, str] = {
     "card-gate": "Run the gate",
     "plant-watering": "Run the plant watering",
     "motion-lamp": "Run the motion lamp",
+    "parking-aid": "Run the parking sensor",
     "distance-alarm": "Run the distance alarm",
     "thermometer": "Run the thermometer",
     "knob-servo": "Turn the servo with the knob",
+    "button-switch": "Switch it with the button",
+    "running-light": "Run the lights",
 }
 JOB_HINTS: Mapping[str, str] = {
     "traffic-light": "Red, then green, then yellow, over and over.",
@@ -51,9 +56,13 @@ JOB_HINTS: Mapping[str, str] = {
     "card-gate": "Hold a card to {reader}: the first one it sees is the one that opens the gate.",
     "plant-watering": "The pump runs for two seconds at a time while {sensor} finds the soil dry. Make it wet, and it stops.",
     "motion-lamp": "Let {sensor} see somebody: {lamp} is on for as long as it does.",
+    "parking-aid": "Bring something nearer to {sensor}: yellow from {near} cm and red from {stop} cm, and it beeps faster.",
     "distance-alarm": "Bring something nearer than {near} cm to {sensor}: the nearer it is, the faster it beeps.",
     "thermometer": "Change the temperature at {sensor}: {display} follows within two seconds.",
     "knob-servo": "Turn {knob}: {servo} turns with it.",
+    "button-switch": "Press {button}: {load} goes on, and off at the next press.",
+    "running-light": "The LEDs light one after another.",
+    "running-light-button": "The LEDs light one after another. Hold {button} and all of them are on.",
 }
 
 _TRAFFIC = """\
@@ -85,18 +94,30 @@ void trafficLight(int red, int yellow, int green, int button) {
 _LOCK = f"""\
 const char CODE[] = "{CODE}";
 
-// The key that is held, or 0: a row is pulled low, and a key in it pulls its column.
+// With every row low a key anywhere pulls its column, so nothing is stirred while none is held.
+bool anyKey(const int *rows, const int *columns) {{
+  for (int r = 0; r < 4; r++) {{
+    digitalWrite(rows[r], LOW);
+    pinMode(rows[r], OUTPUT);
+  }}
+  bool held = false;
+  for (int c = 0; c < 4; c++) held = held || digitalRead(columns[c]) == LOW;
+  return held;
+}}
+
+// The key that is held, or 0: one row is low at a time, and the column says which key of it.
 char keyDown(const int *rows, const int *columns) {{
   char held = 0;
+  if (!anyKey(rows, columns)) return held;
   for (int r = 0; r < 4; r++) {{
-    pinMode(rows[r], OUTPUT);
+    for (int k = 0; k < 4; k++) pinMode(rows[k], k == r ? OUTPUT : INPUT_PULLUP);
     digitalWrite(rows[r], LOW);
     delayMicroseconds(20);
     for (int c = 0; c < 4; c++) {{
       if (digitalRead(columns[c]) == LOW) held = "123A456B789C*0#D"[r * 4 + c];
     }}
-    pinMode(rows[r], INPUT_PULLUP);
   }}
+  anyKey(rows, columns);
   return held;
 }}
 
@@ -120,7 +141,7 @@ void keypadLock(const int *rows, const int *columns, int lock, int on) {{
   stars[6 + typed] = 0;
   tryLcd(stars);
   delay(20);
-  while (keyDown(rows, columns)) delay(5);
+  while (anyKey(rows, columns)) delay(5);
   delay(20);
   if (typed < 4) return;
   tryLcd(right ? "Open" : "Wrong code");
@@ -191,9 +212,19 @@ void motionLamp(int sensor, int lamp, int on) {
   delay(10);
 }
 """
-_ALARM = f"""\
+_CHIRP = f"""\
+// A twentieth of a second at 2 kHz, for a buzzer that needs a tone and for one that does not.
+void chirp(int buzzer, int on) {{
+  for (int i = 0; i < 100; i++) {{
+    digitalWrite(buzzer, on);
+    delayMicroseconds(250);
+    digitalWrite(buzzer, !on);
+    delayMicroseconds(250);
+  }}
+}}
+
 // The nearer something is the shorter the pause between two beeps, and past {NEAR_CM} cm there are none.
-void distanceAlarm(int trig, int echo, int buzzer, int on) {{
+float distanceAlarm(int trig, int echo, int buzzer, int on) {{
   float cm = distanceCm(trig, echo);
   if (cm > 0) {{
     Serial.print(cm);
@@ -202,12 +233,22 @@ void distanceAlarm(int trig, int echo, int buzzer, int on) {{
     Serial.println(F("no echo"));
   }}
   if (cm > 0 && cm < {NEAR_CM}) {{
-    beep(buzzer, on);
-    digitalWrite(buzzer, !on);
-    delay(cm * 6);
+    chirp(buzzer, on);
+    delay(50 + cm * 5);
   }} else {{
     delay(300);
   }}
+  return cm;
+}}
+"""
+_PARKING = f"""\
+// Green while there is room, yellow from {NEAR_CM} cm and red from {STOP_CM}.
+void parkingAid(int trig, int echo, int red, int yellow, int green, int buzzer, int on) {{
+  float cm = distanceAlarm(trig, echo, buzzer, on);
+  bool near = cm > 0 && cm < {NEAR_CM}, stop = cm > 0 && cm < {STOP_CM};
+  digitalWrite(red, stop);
+  digitalWrite(yellow, near && !stop);
+  digitalWrite(green, !near);
 }}
 """
 _FIGURES = """\
@@ -321,6 +362,34 @@ void knobServo(int knob, int servo, int full) {
   delay(18);
 }
 """
+_SWITCH = """\
+// A press switches it over. The contacts of a button bounce for a few thousandths of a second.
+void buttonSwitch(int button, int load, int lamp, int loadOn, int lampOn) {
+  static bool on = false, was = false;
+  bool pressed = digitalRead(button) == LOW;
+  if (pressed != was) {
+    was = pressed;
+    if (pressed) {
+      on = !on;
+      digitalWrite(load, on ? loadOn : !loadOn);
+      digitalWrite(lamp, on ? lampOn : !lampOn);
+      Serial.println(on ? F("switched on") : F("switched off"));
+    }
+    delay(30);
+  }
+  delay(5);
+}
+"""
+_LIGHTS = """\
+// One after another, and all of them while the button is held.
+void runningLight(const int *leds, int count, int on, int button) {
+  static int at = 0;
+  bool all = button >= 0 && digitalRead(button) == LOW;
+  for (int i = 0; i < count; i++) digitalWrite(leds[i], all || i == at ? on : !on);
+  at = (at + 1) % count;
+  delay(120);
+}
+"""
 
 #: The functions of each way to do a job, and what the first of them called is called. The ready
 #: program knows a way by its place here, from 1 up.
@@ -330,10 +399,13 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "card-gate": ((_GATE,), "cardGate"),
     "plant-watering": ((_WATER,), "waterPlant"),
     "motion-lamp": ((_MOTION,), "motionLamp"),
-    "distance-alarm": ((_ALARM,), "distanceAlarm"),
+    "distance-alarm": ((_CHIRP,), "distanceAlarm"),
+    "parking-aid": ((_CHIRP, _PARKING), "parkingAid"),
     "thermometer-oled": ((_FIGURES, _OLED_FIGURES), "showAir"),
     "thermometer-lcd": ((_FIGURES, _LCD_FIGURES), "showAir"),
     "knob-servo": ((_KNOB,), "knobServo"),
+    "button-switch": ((_SWITCH,), "buttonSwitch"),
+    "running-light": ((_LIGHTS,), "runningLight"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
 _KNOBS = frozenset({"pot-panel", "bourns-3296w", "rv09-pot"})
@@ -389,6 +461,11 @@ class _Board:
         return next((pin for pin in self.report.pins if pin.role == "led" and not pin.active_low and any(
             led_colour(self.parts[ref].value) == colour for ref in pin.connected_refs if ref in self.parts)), None)
 
+    def lights(self) -> tuple[str, ...]:
+        """The pins of a red, a yellow and a green LED, or nothing where one is missing."""
+        found = [pin.macro_name for colour in ("red", "yellow", "green") if (pin := self.led(colour)) is not None]
+        return tuple(found) if len(found) == 3 else ()
+
     def switched(self) -> tuple[str, str, bool, tuple[Device, ...]] | None:
         """What a pin turns on and off: its name, the pin, whether that is low for on, and its device."""
         if (board := self.device("relay-module")) is not None:
@@ -398,13 +475,12 @@ class _Board:
 
 
 def _traffic(board: _Board) -> Job | None:
-    lights = [board.led(colour) for colour in ("red", "yellow", "green")]
-    found = [pin.macro_name for pin in lights if pin is not None]
-    if len(found) < 3:
-        return None
+    found = board.lights()
+    if not found or any(one.kind not in ("contact", "buzzer") for one in board.report.devices):
+        return None  # With a sensor beside them, three lights say something of what it measures.
     button = board.pin("button")
     if button is None or not button.active_low:
-        return Job("traffic-light", "traffic-light", "traffic-light", (), tuple(found), (), ())
+        return Job("traffic-light", "traffic-light", "traffic-light", (), found, (), ())
     return Job("traffic-light", "traffic-light", "traffic-light-button", (("button", button.connected_refs[-1]),),
                (*found, button.macro_name), (), ())
 
@@ -443,6 +519,15 @@ def _motion(board: _Board) -> Job | None:
                (sensor.constants[0], pin), (not low,), (sensor, *more), (pin,) if low else ())
 
 
+def _parking(board: _Board) -> Job | None:
+    sensor, buzzer, lights = board.device("distance"), board.device("buzzer"), board.lights()
+    if sensor is None or buzzer is None or not lights:
+        return None
+    return Job("parking-aid", "parking-aid", "parking-aid",
+               (("sensor", sensor.ref), ("near", str(NEAR_CM)), ("stop", str(STOP_CM))),
+               (*sensor.constants, *lights, buzzer.constants[0]), (not buzzer.active_low,), (sensor, buzzer))
+
+
 def _alarm(board: _Board) -> Job | None:
     sensor, buzzer = board.device("distance"), board.device("buzzer")
     if sensor is None or buzzer is None:
@@ -468,9 +553,37 @@ def _knob(board: _Board) -> Job | None:
                (knob.constants[0], servo.constants[0]), (), (knob, servo))
 
 
+def _switch(board: _Board) -> Job | None:
+    button, load = board.pin("button"), board.switched()
+    if button is None or load is None or not button.active_low:
+        return None
+    ref, pin, low, more = load
+    # Where there is no LED to say so, the pin itself is written twice.
+    lamp = board.pin("led")
+    shown, dark = (pin, low) if lamp is None else (lamp.macro_name, lamp.active_low)
+    return Job("button-switch", "button-switch", "button-switch", (("button", button.connected_refs[-1]), ("load", ref)),
+               (button.macro_name, pin, shown), (not low, not dark), more, (pin,) if low else ())
+
+
+def _running(board: _Board) -> Job | None:
+    lights = sorted((pin for pin in board.report.pins if pin.role == "led"),
+                    key=lambda pin: (len(pin.connected_refs[-1]), pin.connected_refs[-1]))
+    if not 3 <= len(lights) <= 12 or len({pin.active_low for pin in lights}) > 1 or any(
+            one.kind != "contact" for one in board.report.devices):
+        return None
+    button, low = board.pin("button"), lights[0].active_low
+    if button is not None and not button.active_low:
+        button = None
+    pins = tuple(pin.macro_name for pin in lights)
+    if button is None:
+        return Job("running-light", "running-light", "running-light", (), pins, (not low,), ())
+    return Job("running-light", "running-light", "running-light-button", (("button", button.connected_refs[-1]),),
+               (*pins, button.macro_name), (not low,), ())
+
+
 #: In the order they are looked for: the ones of more parts first.
 _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
-    _lock, _gate, _traffic, _water, _motion, _alarm, _thermometer, _knob)
+    _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermometer, _knob, _switch, _running)
 
 
 def find_job(doc: PerfDocument, report: McuReport) -> Job | None:
@@ -498,6 +611,8 @@ def job_sketch(job: Job, report: McuReport, doc_name: str = "") -> str:
               for pin in report.pins]
     if arrays := [line for line in state_lines(job.devices) if line.startswith("const")]:
         lines += ["", *arrays]
+    if job.way == "running-light":
+        lines += ["", f"const int LEDS[] = {{{', '.join(_leds(job, report))}}};"]
     lines += ["", _called("\n".join((*helpers(job.devices), *code)), called).rstrip("\n")]
     lines += ["", "void setup() {", "  Serial.begin(115200);"]
     lines += [f"  {line}" for line in wire_lines(report, list(job.devices))] if on_wires else []
@@ -511,6 +626,11 @@ def job_sketch(job: Job, report: McuReport, doc_name: str = "") -> str:
     lines += [f"  digitalWrite({pin}, HIGH);" for pin in job.rests_high]
     lines += ["}", "", "void loop() {", f"  {called}({', '.join(_given(job, report))});", "}", ""]
     return "\n".join(lines)
+
+
+def _leds(job: Job, report: McuReport) -> list[str]:
+    lit = {pin.macro_name for pin in report.pins if pin.role == "led"}
+    return [name for name in job.pins if name in lit]
 
 
 def _called(code: str, first: str) -> str:
@@ -528,6 +648,9 @@ def _given(job: Job, report: McuReport) -> list[str]:
         keypad = next(one for one in job.devices if one.kind == "keypad")
         rows, columns = (line.split()[2].split("[")[0] for line in state_lines([keypad]))
         pins = [rows, columns, pins[-1]]
+    if job.way == "running-light":
+        lights = _leds(job, report)
+        return ["LEDS", str(len(lights)), "HIGH" if job.levels[0] else "LOW", *(job.pins[len(lights):] or ["-1"])]
     if job.way == "traffic-light" and len(pins) == 3:
         pins.append("-1")  # No button.
     levels = [("true" if level else "false") if job.id == "thermometer" else "HIGH" if level else "LOW" for level in job.levels]
@@ -549,5 +672,5 @@ def all_functions() -> list[str]:
 
 
 __all__ = [
-    "CODE", "JOB_HINTS", "JOB_NAMES", "NEAR_CM", "WAYS", "WET_PERCENT", "Job", "all_functions", "find_job",
+    "CODE", "JOB_HINTS", "JOB_NAMES", "NEAR_CM", "STOP_CM", "WAYS", "WET_PERCENT", "Job", "all_functions", "find_job",
     "job_sketch"]
