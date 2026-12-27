@@ -1556,6 +1556,10 @@ other wire (`signalpin.unjoined`): the board is right, and shows nothing.
 that takes 3.3 V (an HC or GPS module's RX, an RC522, an ST7735, a Nokia 5110, an ESP-01). One
 wire is offered its two resistors; several get advice only.
 
+`pin-holds-it-off` is a warning on a part with its supply that does nothing while a pin of it is
+open (`siglevel.held_off`), a DRV8825's RST and SLP for one; *Switch It On* wires the pin, and
+so does powering the part from the menu.
+
 `value-missing` is a warning on a resistor, a capacitor, an inductor, a diode, a crystal or a
 pot with no value (`erc.VALUE_ARCHETYPES`), because for those the value is what the builder
 fits, and a guide step reading "R1 -- I6 -> L6" says nothing. A chip, a module, a connector,
