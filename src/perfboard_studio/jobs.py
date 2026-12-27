@@ -17,7 +17,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from copy import copy
+from dataclasses import dataclass, replace
 
 from .firmware import (
     ON_SPI,
@@ -1384,10 +1385,35 @@ class Job:
 class _Board:
     """What is on one controller's pins, by what it is."""
 
-    def __init__(self, doc: PerfDocument, report: McuReport) -> None:
+    def __init__(self, doc: PerfDocument, report: McuReport, *, shared: bool = False) -> None:
         self.report = report
         self.nets = doc.nets
         self.parts = {part.ref: part for part in circuit_parts(doc)}
+        #: Whether what else is there may be another circuit's, with a job of its own.
+        self.shared = shared
+
+    def only(self, *kinds: DeviceKind) -> bool:
+        """Whether nothing of another kind is there, whose circuit this then is."""
+        return self.shared or all(one.kind in kinds for one in self.report.devices)
+
+    def two_parts(self) -> bool:
+        """Whether a button and one device are all there is."""
+        return self.shared or (len(self.report.devices) <= 1 and len(
+            [pin for pin in self.report.pins if pin.role != "gpio"]) <= 1)
+
+    def without(self, job: Job) -> _Board:
+        """The same with what ``job`` works taken off the pins."""
+        rest = copy(self)
+        used = {ref for _field, ref in job.fields} | {one.ref for one in job.devices}
+        rest.report = replace(
+            self.report, devices=tuple(one for one in self.report.devices if one.ref not in used),
+            pins=tuple(pin for pin in self.report.pins
+                       if pin.macro_name not in job.pins and used.isdisjoint(pin.connected_refs)))
+        return rest
+
+    def idle(self) -> bool:
+        """Whether nothing is left on the pins for a job to work."""
+        return not self.report.devices and all(pin.role not in ("led", "relay", "button") for pin in self.report.pins)
 
     def device(self, *kinds: DeviceKind) -> Device | None:
         return next((one for one in self.report.devices if one.kind in kinds), None)
@@ -1410,13 +1436,15 @@ class _Board:
 
     def switched(self) -> tuple[str, str, bool, tuple[Device, ...]] | None:
         """What a pin turns on and off: its name, the pin, whether that is low for on, and its device."""
-        if (board := self.device("relay-module")) is not None:
+        # A board of several is what many things are switched with.
+        boards = sorted((one for one in self.report.devices if one.kind == "relay-module"), key=lambda one: len(one.constants))
+        if boards:
+            board = boards[0]
             return board.ref, board.constants[0], True, (board,)  # Most of them pull in on a LOW.
         pin = self.pin("relay")
         if pin is not None and self.solenoid("solenoid-valve-12v") is pin:
             return None  # What lets water through is no lamp and no lock.
         return None if pin is None else (pin.connected_refs[-1], pin.macro_name, pin.active_low, ())
-
 
     def solenoid(self, id_: str) -> PinMapping | None:
         """The pin that a transistor switches this solenoid with."""
@@ -1433,7 +1461,7 @@ class _Board:
 
 def _traffic(board: _Board) -> Job | None:
     found = board.lights()
-    if not found or any(one.kind not in ("contact", "buzzer") for one in board.report.devices):
+    if not found or not board.only("contact", "buzzer"):
         return None  # With a sensor beside them, three lights say something of what it measures.
     button = board.pin("button")
     if button is None or not button.active_low:
@@ -1510,7 +1538,7 @@ def _door(board: _Board) -> Job | None:
 
 def _pulse(board: _Board) -> Job | None:
     sensor, display = board.part("i2c", frozenset({"sparkfun-max30105"})), board.device("oled")
-    if sensor is None or display is None or any(one.kind not in ("i2c", "oled", "contact") for one in board.report.devices):
+    if sensor is None or display is None or not board.only("i2c", "oled", "contact"):
         return None
     return Job("pulse-meter", "pulse-meter", "pulse-meter", (("sensor", sensor.ref), ("display", display.ref)),
                (), (), (sensor, display))
@@ -1518,8 +1546,7 @@ def _pulse(board: _Board) -> Job | None:
 
 def _bell(board: _Board) -> Job | None:
     button, bell = board.pin("button"), board.device("buzzer")
-    if button is None or bell is None or not button.active_low or len(board.report.devices) > 1 or len(
-            [pin for pin in board.report.pins if pin.role != "gpio"]) > 1:
+    if button is None or bell is None or not button.active_low or not board.two_parts():
         return None  # Beside anything else, a button and a buzzer are for that.
     return Job("doorbell", "doorbell", "doorbell", (("button", button.connected_refs[-1]), ("bell", bell.ref)),
                (button.macro_name, bell.constants[0]), (not bell.active_low,), (bell,))
@@ -1527,8 +1554,7 @@ def _bell(board: _Board) -> Job | None:
 
 def _dice(board: _Board) -> Job | None:
     button, display = board.pin("button"), board.device("oled")
-    if button is None or display is None or not button.active_low or len(board.report.devices) > 1 or len(
-            [pin for pin in board.report.pins if pin.role != "gpio"]) > 1:
+    if button is None or display is None or not button.active_low or not board.two_parts():
         return None
     return Job("dice", "dice", "dice", (("button", button.connected_refs[-1]), ("display", display.ref)),
                (button.macro_name,), (), (display,))
@@ -1555,8 +1581,8 @@ def _thermostat(board: _Board) -> Job | None:
 
 def _reaction(board: _Board) -> Job | None:
     light, button, display = board.pin("led"), board.pin("button"), board.device("lcd")
-    if light is None or button is None or display is None or not button.active_low or any(
-            one.kind not in ("lcd", "contact") for one in board.report.devices):
+    if light is None or button is None or display is None or not button.active_low or not board.only(
+            "lcd", "contact"):
         return None
     return Job("reaction-game", "reaction-game", "reaction-game",
                (("button", button.connected_refs[-1]), ("light", light.connected_refs[-1])),
@@ -1582,12 +1608,11 @@ def _phone(board: _Board) -> Job | None:
     if air is None:
         return None
     driver, lamp = board.device("bridge"), board.switched()
-    if driver is not None and len(driver.constants) >= 4 and all(
-            one.kind in ("bridge", "air", "contact") for one in board.report.devices):
+    if driver is not None and len(driver.constants) >= 4 and board.only("bridge", "air", "contact"):
         return Job("phone-robot", "phone-robot", "phone-robot", (("air", air.ref),),
                    (*driver.constants[:4], air.constants[1]), (), (driver, air))
-    relays = board.device("relay-module")
-    if relays is not None and len(relays.constants) > 1:
+    relays = next((one for one in board.report.devices if one.kind == "relay-module" and len(one.constants) > 1), None)
+    if relays is not None:
         return Job("phone-relays", "phone-relays", "phone-relays", (("air", air.ref), ("relays", relays.ref)),
                    (*air.constants, *relays.constants), (), (air, relays), relays.constants)
     if lamp is None:
@@ -1619,8 +1644,7 @@ def _rainbow(board: _Board) -> Job | None:
 
 def _clock(board: _Board) -> Job | None:
     clock, display = board.part("i2c", frozenset({"ds3231-rtc"})), board.device("lcd")
-    if clock is None or display is None or any(
-            one.kind not in ("i2c", "lcd", "contact") for one in board.report.devices):
+    if clock is None or display is None or not board.only("i2c", "lcd", "contact"):
         return None
     button = board.pin("button")
     if button is None or not button.active_low:
@@ -1679,8 +1703,7 @@ def _knob(board: _Board) -> Job | None:
 
 def _opener(board: _Board) -> Job | None:
     button, lock = board.pin("button"), board.solenoid("solenoid-lock-12v")
-    if button is None or lock is None or not button.active_low or any(
-            one.kind != "contact" for one in board.report.devices):
+    if button is None or lock is None or not button.active_low or not board.only("contact"):
         return None  # A keypad or a card reader opens it another way.
     return Job("door-opener", "door-opener", "door-opener",
                (("button", button.connected_refs[-1]), ("lock", lock.connected_refs[-1])),
@@ -1692,6 +1715,8 @@ def _switch(board: _Board) -> Job | None:
     if button is None or load is None or not button.active_low:
         return None
     ref, pin, low, more = load
+    if (lock := board.solenoid("solenoid-lock-12v")) is not None and lock.macro_name == pin:
+        return None  # Left open, a lock's coil burns.
     # Where there is no LED to say so, the pin itself is written twice.
     lamp = board.pin("led")
     shown, dark = (pin, low) if lamp is None else (lamp.macro_name, lamp.active_low)
@@ -1702,8 +1727,7 @@ def _switch(board: _Board) -> Job | None:
 def _running(board: _Board) -> Job | None:
     lights = sorted((pin for pin in board.report.pins if pin.role == "led"),
                     key=lambda pin: (len(pin.connected_refs[-1]), pin.connected_refs[-1]))
-    if not 3 <= len(lights) <= 12 or len({pin.active_low for pin in lights}) > 1 or any(
-            one.kind != "contact" for one in board.report.devices):
+    if not 3 <= len(lights) <= 12 or len({pin.active_low for pin in lights}) > 1 or not board.only("contact"):
         return None
     button, low = board.pin("button"), lights[0].active_low
     if button is not None and not button.active_low:
@@ -1726,7 +1750,7 @@ def _with_button(board: _Board, id_: str, way: str, device: Device) -> Job:
 
 def _shifted(board: _Board) -> Job | None:
     register = board.device("shift")
-    if register is None or any(one.kind not in ("shift", "contact") for one in board.report.devices):
+    if register is None or not board.only("shift", "contact"):
         return None
     lit = [part for part in board.parts.values() if led_colour(part.value) is not None or part.symbol == "led"]
     on_pins = {ref for pin in board.report.pins if pin.role == "led" for ref in pin.connected_refs}
@@ -1737,7 +1761,7 @@ def _shifted(board: _Board) -> Job | None:
 
 def _stopwatch(board: _Board) -> Job | None:
     digits = board.part("max7219", frozenset({"max7219"}))
-    if digits is None or any(one.kind not in ("max7219", "contact") for one in board.report.devices):
+    if digits is None or not board.only("max7219", "contact"):
         return None
     return _with_button(board, "stopwatch", "stopwatch", digits)
 
@@ -1745,8 +1769,7 @@ def _stopwatch(board: _Board) -> Job | None:
 def _robot(board: _Board) -> Job | None:
     """Two motors on one driver are a car's two sides."""
     driver, eye = board.device("bridge"), board.device("distance")
-    if driver is None or len(driver.constants) < 4 or any(
-            one.kind not in ("bridge", "distance", "contact") for one in board.report.devices):
+    if driver is None or len(driver.constants) < 4 or not board.only("bridge", "distance", "contact"):
         return None
     if eye is None:
         return Job("robot-drive", "robot-drive", "robot-drive", (), driver.constants[:4], (), (driver,))
@@ -1756,14 +1779,14 @@ def _robot(board: _Board) -> Job | None:
 
 def _steps(board: _Board) -> Job | None:
     driver = board.device("stepper")
-    if driver is None or any(one.kind not in ("stepper", "contact") for one in board.report.devices):
+    if driver is None or not board.only("stepper", "contact"):
         return None
     return Job("stepper-turn", "stepper-turn", "stepper-turn", (), driver.constants, (), (driver,))
 
 
 def _music(board: _Board) -> Job | None:
     player = board.device("player")
-    if player is None or any(one.kind not in ("player", "contact") for one in board.report.devices):
+    if player is None or not board.only("player", "contact"):
         return None
     button = board.pin("button")
     if button is None or not button.active_low:
@@ -1777,8 +1800,8 @@ def _dimmer(board: _Board) -> Job | None:
     """A knob and the one thing there is to set with it."""
     knob, motor = board.part("analog", _KNOBS), board.device("motor")
     lamps = [pin for pin in board.report.pins if pin.role == "led"]
-    if knob is None or len(lamps) + (motor is not None) != 1 or board.pin("button") is not None or any(
-            one.kind not in ("analog", "motor", "contact") for one in board.report.devices):
+    if knob is None or len(lamps) + (motor is not None) != 1 or (
+            board.pin("button") is not None and not board.shared) or not board.only("analog", "motor", "contact"):
         return None
     if motor is not None:
         return Job("knob-dimmer", "knob-dimmer", "knob-dimmer-motor", (("knob", knob.ref), ("load", motor.ref)),
@@ -1789,7 +1812,7 @@ def _dimmer(board: _Board) -> Job | None:
 
 def _power(board: _Board) -> Job | None:
     meter, display = board.part("i2c", frozenset({"adafruit-ina219", "adafruit-ina219-stemma-qt"})), board.device("oled")
-    if meter is None or display is None or any(one.kind not in ("i2c", "oled", "contact") for one in board.report.devices):
+    if meter is None or display is None or not board.only("i2c", "oled", "contact"):
         return None
     return Job("power-meter", "power-meter", "power-meter", (("display", display.ref), ("sensor", meter.ref)),
                (), (), (meter, display))
@@ -1802,12 +1825,51 @@ _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
     _dimmer, _power, _door, _fill, _bell, _dice, _pulse)
 
 
+#: How many circuits on one controller are told apart.
+_MOST_JOBS = 3
+
+
+def find_jobs(doc: PerfDocument, report: McuReport) -> tuple[Job, ...]:
+    """What the circuits on this controller's pins are for, no part in two of them: the fewest jobs
+    that leave nothing on the pins without one, or where there are none such, one after the other
+    whatever is known for what it is."""
+    if report.family == "attiny":
+        return ()  # No serial port to speak on, and none of these fits on its pins.
+    board = _Board(doc, report)
+    found: list[Job] = []
+    rest = board
+    while (job := next((job for look in _LOOKED_FOR if (job := look(rest)) is not None), None)) is not None:
+        found.append(job)
+        rest = rest.without(job)
+    if rest.idle():
+        return tuple(found)
+    board.shared = True
+    for many in range(2, _MOST_JOBS + 1):
+        if (all_of_it := _covering(board, many)) is not None:
+            return all_of_it
+    return tuple(found)
+
+
+def _covering(board: _Board, many: int) -> tuple[Job, ...] | None:
+    """``many`` jobs that between them work all there is on the pins."""
+    if many == 0:
+        return () if board.idle() else None
+    alone = copy(board)
+    alone.shared = False
+    tried: list[Job] = []
+    for look in _LOOKED_FOR:
+        for job in (look(board), look(alone)):
+            if job is None or job in tried:
+                continue
+            tried.append(job)
+            if (others := _covering(board.without(job), many - 1)) is not None:
+                return (job, *others)
+    return None
+
+
 def find_job(doc: PerfDocument, report: McuReport) -> Job | None:
     """What the circuit on this controller's pins is for, or None where nothing here says."""
-    if report.family == "attiny":
-        return None  # No serial port to speak on, and none of these fits on its pins.
-    board = _Board(doc, report)
-    return next((job for look in _LOOKED_FOR if (job := look(board)) is not None), None)
+    return next(iter(find_jobs(doc, report)), None)
 
 
 def job_sketch(job: Job, report: McuReport, doc_name: str = "") -> str:
@@ -1909,5 +1971,5 @@ def all_functions() -> list[str]:
 
 
 __all__ = [
-    "AVOID_CM", "CODE", "FILL_S", "JOB_HINTS", "JOB_NAMES", "NEAR_CM", "STOP_CM", "WAYS", "WET_PERCENT", "Job", "all_functions", "find_job",
+    "AVOID_CM", "CODE", "FILL_S", "JOB_HINTS", "JOB_NAMES", "NEAR_CM", "STOP_CM", "WAYS", "WET_PERCENT", "Job", "all_functions", "find_job", "find_jobs",
     "job_sketch"]
