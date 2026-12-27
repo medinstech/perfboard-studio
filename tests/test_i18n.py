@@ -105,6 +105,7 @@ def loop_built_labels() -> set[str]:
     pairs |= {text for row in NET_FACES for text in row[1:]}
     # Every sentence the engine's descriptions are recognised by (ui/engine_text.py): data,
     # read through ``t(template)`` when one is shown.
+    from perfboard_studio.powerup import POWER_NOTES
     from perfboard_studio.quickfix import QUICKFIX_LABELS
     from perfboard_studio.ui.engine_text import FINDING_TEMPLATES, TEMPLATES
     from perfboard_studio.ui.firmwaredialog import PULL_UP_TEMPLATE, SUMMARY_TEMPLATES
@@ -118,6 +119,7 @@ def loop_built_labels() -> set[str]:
         | set(SUMMARY_TEMPLATES)
         | {PULL_UP_TEMPLATE}
         | set(QUICKFIX_LABELS)
+        | set(POWER_NOTES)
         | set(TEMPLATES)
         | set(FINDING_TEMPLATES)
     )

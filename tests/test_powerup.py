@@ -285,3 +285,93 @@ def test_an_led_with_no_controller_is_lit_by_the_supply_through_its_resistor(
 
 def test_an_led_beside_a_controller_is_given_a_pin_and_no_supply() -> None:
     assert choices(bench(("BT1", "battery-9v-clip"), ("U1", "arduino-nano"), ("D1", "led-5mm")), "D1") == ()
+
+
+# ---------------------------------------------------------------------------
+# A controller board on a supply of its own, and what stands between
+# ---------------------------------------------------------------------------
+
+
+def _first(bus: CommandBus, ref: str) -> PowerChoice:
+    choice = choices(bus, ref)[0]
+    assert bus.dispatch("part.power", choice.payload).ok
+    return choice
+
+
+@pytest.mark.parametrize(("supply", "board", "pin"), [
+    ("usb-c-panel", "raspberry-pi-pico", "VSYS"), ("battery-lipo", "raspberry-pi-pico", "VSYS"),
+    ("usb-c-panel", "esp32-devkitc", "5V"), ("usb-c-panel", "wemos-d1-mini", "5V"),
+    ("usb-c-panel", "esp32-s3-devkitc-1", "5V"), ("usb-c-panel", "esp32-c3-devkitm-1", "5V"),
+    ("usb-c-panel", "arduino-nano", "+5V"), ("battery-9v-clip", "arduino-nano", "VIN"),
+])
+def test_a_board_takes_a_supply_at_the_pin_made_for_it(supply: str, board: str, pin: str) -> None:
+    bus = bench(("BT1", supply), ("U1", board))
+    choice = _first(bus, "U1")
+    names = {number: name for number, name in catalog_part(board).pin_names}
+    on = {names[one.split(".")[1]] for one in nets(bus)["V+"] if one.startswith("U1.")}
+    assert on == {pin}
+    # A battery at VIN is behind a diode of the board's; anywhere else its USB is on the same wire.
+    assert bool(choice.note) is (pin != "VIN")
+    assert choices(bus, "U1") == ()
+
+
+@pytest.mark.parametrize(("supply", "board"), [
+    ("battery-9v-clip", "raspberry-pi-pico"), ("battery-9v-clip", "esp32-devkitc"),
+    ("battery-9v-clip", "wemos-d1-mini"), ("battery-lipo", "esp32-devkitc"),
+    ("battery-lipo", "arduino-nano"), ("usb-c-panel", "seeed-xiao-esp32c3"),
+])
+def test_a_board_is_offered_no_supply_that_would_harm_it_or_not_start_it(supply: str, board: str) -> None:
+    assert choices(bench(("BT1", supply), ("U1", board)), "U1") == ()
+
+
+def test_two_controllers_are_not_offered_each_other() -> None:
+    bus = bench(("U1", "arduino-nano"), ("U2", "raspberry-pi-pico"), ("U3", "dht22"))
+    assert choices(bus, "U2") == ()
+    power(bus, "U3", "+5V")  # The Nano's, now on a net: still the Nano's.
+    assert choices(bus, "U2") == ()
+
+
+def test_a_supply_joins_the_five_volts_a_board_gives_already() -> None:
+    bus = bench(("U1", "arduino-nano"), ("U2", "dht22"), ("J1", "usb-c-panel"))
+    power(bus, "U2", "+5V")
+    _first(bus, "U1")
+    assert nets(bus)["+5V"] == {"U1.8", "U2.1", "J1.1"}
+    assert "J1.2" in nets(bus)["GND"]
+    assert choices(bus, "U1") == ()
+
+
+def test_a_regulator_comes_with_the_capacitors_its_sheet_asks_for() -> None:
+    bus = bench(("BT1", "battery-9v-clip"), ("U1", "7805"), ("U2", "atmega328p"))
+    _first(bus, "U1")
+    values = {part.ref: part.value for part in circuit_parts(bus.document)}
+    assert (values["C1"], values["C2"]) == ("330nF", "100nF")
+    assert nets(bus) == {"V+": {"BT1.1", "U1.1", "C1.1"}, "+5V": {"U1.3", "C2.1"},
+                         "GND": {"BT1.2", "U1.2", "C1.2", "C2.2"}}
+    assert [(one.name, one.volts) for one in choices(bus, "U2")] == [("+5V", 5.0)]
+    _first(bus, "U2")
+    simulation = Simulation(bus.document, LOOKUP)
+    assert simulation.advance(0.05)
+    assert simulation.reading("U1").volts == pytest.approx(5.0, abs=0.3)
+
+
+def test_a_regulator_brings_no_capacitor_where_one_is() -> None:
+    bus = bench(("BT1", "battery-9v-clip"), ("U1", "7805"))
+    bus.dispatch("part.add", AddPartPayload(ref="C1", footprint_id="c-disc-p2", value="330nF"))
+    bus.dispatch("net.add", AddNetPayload(name="V+", net_class="power", nodes=(NetNode("BT1", "1"), NetNode("C1", "1"))))
+    _first(bus, "U1")
+    assert {part.ref for part in circuit_parts(bus.document)} == {"BT1", "U1", "C1", "C2"}
+
+
+def test_a_cell_goes_to_its_charger_and_the_circuit_behind_it() -> None:
+    bus = bench(("BT1", "battery-18650-holder"), ("U1", "tp4056-module"), ("U2", "mt3608-boost"),
+                ("U3", "arduino-nano"), ("U4", "raspberry-pi-pico"))
+    # Nothing takes the cell straight: round the charger nothing saves it from running flat.
+    assert {one.source for ref in ("U2", "U4") for one in choices(bus, ref)} <= {"U1", "U2"}
+    _first(bus, "U1")
+    assert nets(bus) == {"CELL+": {"BT1.1", "U1.5"}, "CELL-": {"BT1.2", "U1.6"}}
+    assert [(one.name, one.volts) for one in choices(bus, "U2")] == [("OUT+", 3.7)]
+    _first(bus, "U2")
+    note = _first(bus, "U3").note
+    assert "screw" in note
+    assert nets(bus)["+5V"] == {"U2.3", "U3.8"}
+    assert "U1.6" not in nets(bus)["GND"] and "U1.4" in nets(bus)["GND"]

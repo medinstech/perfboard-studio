@@ -14,7 +14,7 @@ the payload of ``part.power``, one step on the undo stack.
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .catalog import catalog_part_of, free_reference
 from .commands import AddPartPayload, PowerPartPayload, SupplyWiring, next_net_name
@@ -79,12 +79,18 @@ SUPPLY_V: Mapping[str, tuple[float, float]] = {
     **dict.fromkeys(("cd4011", "cd4013", "cd4017", "cd4060", "cd4066", "cd4093"), (3.0, 18.0)),
     "uln2003-board": (5.0, 12.0),
     "ams1117-33-module": (4.75, 12.0),
+    # From the least that keeps their output up to what their sheets run them at.
+    "7805": (7.0, 25.0),
+    "78l05": (7.0, 20.0),
+    "7809": (11.5, 25.0),
+    "7812": (14.5, 27.0),
+    "mcp1700-3302": (3.7, 6.0),
+    "ld1117v33": (4.75, 15.0),
     # Converters, from their chips' sheets: what goes in, whatever is trimmed to come out.
     "mt3608-boost": (2.0, 24.0),
     "xl6009-boost": (5.0, 32.0),
     "lm2596-module": (4.5, 40.0),
     # A board with its regulator behind this pin.
-    "arduino-nano": (7.0, 12.0),
     "sparkfun-pro-mini": (6.0, 12.0),
     "sparkfun-pro-micro": (6.0, 12.0),
     "nodemcu-devkit-1.0": (4.5, 10.0),
@@ -108,7 +114,48 @@ _CONVERTERS: Mapping[str, Mapping[str, str]] = {
     "mt3608-boost": {"VIN+": "power", "VIN-": "ground", "VOUT+": "power-out", "VOUT-": "ground"},
     "xl6009-boost": {"IN+": "power", "IN-": "ground", "OUT+": "power-out", "OUT-": "ground"},
     "lm2596-module": {"IN+": "power", "IN-": "ground", "OUT+": "power-out", "OUT-": "ground"},
+    **{id_: {"IN": "power", "GND": "ground", "OUT": "power-out"}
+       for id_ in ("7805", "7809", "7812", "78l05", "mcp1700-3302", "ld1117v33")},
+    # What the load gets, through the charger's own switch.
+    "tp4056-module": {"OUT+": "power-out", "OUT-": "ground"},
 }
+
+#: What a regulator in a three-legged package gives, and the capacitor its sheet asks for at its
+#: input and at its output: without them it may sing instead of holding still.
+_REGULATORS: Mapping[str, tuple[float, str, str]] = {
+    **dict.fromkeys(("7805", "78l05"), (5.0, "330nF", "100nF")),
+    "7809": (9.0, "330nF", "100nF"),
+    "7812": (12.0, "330nF", "100nF"),
+    "mcp1700-3302": (3.3, "1uF", "1uF"),
+    "ld1117v33": (3.3, "100nF", "10uF"),
+}
+
+#: Where a supply goes INTO a controller board that has its own USB: the pin, and the least and the
+#: most it takes there. From the makers' own pages; on most of them it is the pin their 5 V comes
+#: out of as well. A XIAO is not here: its maker asks for a diode in that wire.
+WAYS_IN: Mapping[str, tuple[tuple[str, float, float], ...]] = {
+    "raspberry-pi-pico": (("VSYS", 1.8, 5.5),),
+    **dict.fromkeys(("esp32-devkitc", "esp32-s3-devkitc-1", "esp32-c3-devkitm-1", "wemos-d1-mini"),
+                    (("5V", 4.7, 5.5),)),
+    "arduino-nano": (("+5V", 4.7, 5.5), ("VIN", 7.0, 12.0)),
+}
+#: What to know about a board that has a supply of its own from then on.
+ONE_AT_A_TIME = (
+    "Take this supply off while the board's own USB cable is in: two supplies on one pin can "
+    "harm the board."
+)
+#: The converters whose output a screw sets, and what to do with it before a board is on it.
+_TURNED = frozenset({"mt3608-boost", "lm2596-module"})
+TURN_IT_FIRST = (
+    "Turn the converter's screw until a meter reads 5 V at its output, and only then connect the "
+    "board. Take this supply off while the board's own USB cable is in."
+)
+#: Everything a ``PowerChoice.note`` can say.
+POWER_NOTES = (ONE_AT_A_TIME, TURN_IT_FIRST)
+#: What looks after one lithium cell, and what a cell is said to give.
+_CHARGER = "tp4056-module"
+_CELL = 3.7
+
 
 @dataclass(frozen=True, slots=True)
 class BusChoice:
@@ -130,6 +177,8 @@ class PowerChoice:
     #: The part it comes from: the one whose pin gives it, or the first on the net.
     source: str
     payload: PowerPartPayload
+    #: What somebody has to know who takes it, in English: the interface says it in its language.
+    note: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,6 +216,10 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
     id_ = _catalog_id(part)
     if id_ in _LAMPS:
         return _lamp_choices(doc, lookup, part, leads, parts)
+    if id_ in WAYS_IN:
+        return _board_choices(doc, lookup, part, leads, parts)
+    if id_ == _CHARGER:
+        return _charger_choices(doc, lookup, part, leads, parts)
     if id_ in NOT_POWERED:
         return ()
     least, most = SUPPLY_V.get(id_, USUAL_V)
@@ -188,7 +241,11 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
     if id_ in _PRINTED_ONLY:
         asks = None
     choices = []
-    for source in _sources(doc, lookup, ref):
+    sources = list(_sources(doc, lookup, ref))
+    if id_ in _CONVERTERS:
+        # What is made of a battery is not made of what the controller has left.
+        sources = [one for one in sources if one.net is not None or _catalog_id(parts[one.ref]) not in GIVERS] or sources
+    for source in sources:
         if source.volts is None:
             # Nobody knows what it is, so a part 5 V would end is not put on it.
             if most < 5:
@@ -201,16 +258,161 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
             name=source.name, net_class="power", net_id=source.net.id if source.net is not None else None,
             nodes=nodes if source.node is None else (source.node, *nodes))]
         giver = parts.get(source.ref)
-        ground = _ground(doc, lookup, bare, giver)
+        brought: tuple[AddPartPayload, ...] = ()
+        if id_ in _REGULATORS:
+            brought, wirings = _with_capacitors(doc, parts, _REGULATORS[id_], leads, source, wirings)
+        ground = _ground(doc, lookup, bare + [
+            _Lead(NetNode(one.ref, "2"), "-", "ground", None) for one in brought], giver)
         if ground is not None:
             wirings.append(ground)
-        choices.append(PowerChoice(source.name, source.volts, source.ref,
-                                   PowerPartPayload(ref=ref, wirings=tuple(wirings))))
+        choices.append(PowerChoice(
+            source.name, source.volts, source.ref,
+            PowerPartPayload(ref=ref, wirings=tuple(wirings), parts=brought),
+            ONE_AT_A_TIME if id_ in USB_5V else ""))
     # A regulated supply before a battery's own voltage; one that says nothing is last. Beside a
     # 3.3 V controller its own voltage is first: what a part gives back is as high as its supply.
     low = _only_3v3(parts)
     return tuple(sorted(choices, key=lambda c: (
         c.volts is None, (c.volts or 0.0) > 5.5, low and (c.volts or 0.0) > 3.6, -(c.volts or 0.0))))
+
+
+def _board_choices(
+    doc: PerfDocument, lookup: FootprintLookup, part: _Part, leads: list[_Lead], parts: Mapping[str, _Part],
+) -> tuple[PowerChoice, ...]:
+    """What a controller board can run from, each at the pin that takes it. Its USB runs it as well,
+    so nothing is missing where there is none, and another controller's own supply is not one."""
+    ways = [(lead, least, most) for name, least, most in WAYS_IN[_catalog_id(part)]
+            for lead in [next((one for one in leads if one.name == name), None)] if lead is not None]
+    grounds = [lead for lead in leads if lead.ground]
+    bare = grounds if not any(lead.net for lead in grounds) else []
+
+    def from_outside(net: Net) -> bool:
+        return any(node.component_ref != part.ref and _gives_to(doc, lookup, parts, node) for node in net.nodes)
+
+    if any(lead.net is not None and from_outside(lead.net) for lead, _least, _most in ways):
+        ground = _ground(doc, lookup, bare, None) if bare else None
+        return () if ground is None else (PowerChoice(
+            ground.name, None, _first_ref(ground, part.ref), PowerPartPayload(ref=part.ref, wirings=(ground,))),)
+    choices = []
+    taken = {net.name.strip().upper() for net in doc.nets}
+    for source in _sources(doc, lookup, part.ref):
+        turned = source.volts is None and source.net is None and _catalog_id(parts[source.ref]) in _TURNED
+        if turned:
+            # It gives what its screw is turned to, and the board says what that has to be.
+            source = replace(source, name="+5V" if "+5V" not in taken else next_net_name(doc), volts=5.0)
+        way = next((lead for lead, least, most in ways
+                    if source.volts is not None and least <= source.volts <= most), None)
+        if way is None or _catalog_id(parts[source.ref]) in GIVERS or (
+            source.net is not None and not from_outside(source.net)):
+            continue
+        if way.net is None:
+            wiring = SupplyWiring(
+                name=source.name, net_class="power", net_id=source.net.id if source.net is not None else None,
+                nodes=(way.node,) if source.node is None else (source.node, way.node))
+        elif source.node is not None:
+            # The board gives its 5 V to the rest already: what feeds it goes on the same net.
+            wiring = SupplyWiring(name=way.net.name, net_class="power", net_id=way.net.id, nodes=(source.node,))
+        else:
+            continue
+        ground = _ground(doc, lookup, bare, parts.get(source.ref))
+        choices.append(PowerChoice(
+            source.name, source.volts, source.ref,
+            PowerPartPayload(ref=part.ref, wirings=(wiring,) if ground is None else (wiring, ground)),
+            TURN_IT_FIRST if turned else "" if way.name == "VIN" else ONE_AT_A_TIME))
+    return tuple(sorted(choices, key=lambda choice: abs((choice.volts or 0.0) - 5.0)))
+
+
+def _gives_to(doc: PerfDocument, lookup: FootprintLookup, parts: Mapping[str, _Part], node: NetNode) -> bool:
+    """Whether a supply comes in or out at this pin: a battery's plus, a converter's output."""
+    part = parts.get(node.component_ref)
+    if part is None:
+        return False
+    leads = _leads(doc, lookup, part)
+    lead = next((one for one in leads if one.node == node), None)
+    return lead is not None and (lead.role == "power-out" or (_gives(lead) and _brings_power(part, lookup, leads)))
+
+
+def _charger_choices(
+    doc: PerfDocument, lookup: FootprintLookup, part: _Part, leads: list[_Lead], parts: Mapping[str, _Part],
+) -> tuple[PowerChoice, ...]:
+    """The cell a charger looks after, on two wires of their own: its minus is not the circuit's
+    ground, which is behind the switch that saves the cell. Its 5 V comes in at its own socket."""
+    ends = _pair(leads, ("B+", "B-"))
+    if ends is None or any(lead.net for lead in ends):
+        return ()
+    taken = {net.name.strip().upper() for net in doc.nets}
+    names = ("CELL+", "CELL-")
+    if taken & set(names):
+        names = (f"{part.ref} CELL+", f"{part.ref} CELL-")
+    choices = []
+    for ref, cell in parts.items():
+        theirs = _leads(doc, lookup, cell)
+        poles = _pair(theirs, ("+", "-"))
+        if poles is None or any(lead.net for lead in poles) or not _is_cell(cell):
+            continue
+        choices.append(PowerChoice(ref, _CELL, ref, PowerPartPayload(ref=part.ref, wirings=tuple(
+            SupplyWiring(name=name, net_class="signal", nodes=(pole.node, end.node))
+            for name, pole, end in zip(names, poles, ends, strict=True)))))
+    return tuple(choices)
+
+
+def _makes(part: _Part) -> float | None:
+    """What a part's output is, where its pin's name does not say and the part does."""
+    id_ = _catalog_id(part)
+    return _REGULATORS[id_][0] if id_ in _REGULATORS else _CELL if id_ == _CHARGER else None
+
+
+def _is_cell(part: _Part) -> bool:
+    """Whether it is one lithium cell: 3.6 or 3.7 V."""
+    volts = cell_volts(part.value) if part.symbol == "battery" else None
+    return volts is not None and 3.5 <= volts <= 4.3
+
+
+def _with_capacitors(
+    doc: PerfDocument, parts: Mapping[str, _Part], regulator: tuple[float, str, str], leads: list[_Lead],
+    source: _Source, wirings: list[SupplyWiring],
+) -> tuple[tuple[AddPartPayload, ...], list[SupplyWiring]]:
+    """The two capacitors a regulator wants beside it, and its output on a net of its own; neither
+    where one is there already."""
+    volts, at_input, at_output = regulator
+    brought: list[AddPartPayload] = []
+
+    def one_more(value: str) -> NetNode:
+        ref = free_reference(doc, "C", unwired=True)
+        number = int(ref[1:]) + len(brought)
+        while any(node.component_ref == f"C{number}" for net in doc.nets for node in net.nodes) or f"C{number}" in parts:
+            number += 1
+        can = value == "10uF"
+        brought.append(AddPartPayload(
+            ref=f"C{number}", footprint_id="c-elec-d5-p2" if can else "c-disc-p2", value=value,
+            pin_names=(("1", "+"), ("2", "-")) if can else ()))
+        return NetNode(f"C{number}", "1")
+
+    def has_one(net: Net | None) -> bool:
+        return net is not None and any(
+            node.component_ref.startswith("C") and node.component_ref in parts for node in net.nodes)
+
+    if not has_one(source.net):
+        wirings = [replace(wirings[0], nodes=(*wirings[0].nodes, one_more(at_input)))]
+    out = next(lead for lead in leads if lead.name == "OUT")
+    if not has_one(out.net):
+        pin = one_more(at_output)
+        if out.net is not None:
+            wirings.append(SupplyWiring(
+                name=out.net.name, net_class="power", net_id=out.net.id, nodes=(pin,)))
+        else:
+            taken = {net.name.strip().upper() for net in doc.nets}
+            name = _rail(volts)
+            wirings.append(SupplyWiring(
+                name=name if name not in taken and name != source.name.upper() else next_net_name(doc),
+                net_class="power", nodes=(out.node, pin)))
+    return tuple(brought), wirings
+
+
+def _rail(volts: float) -> str:
+    """What a supply of so much is called: "+5V", "+3V3"."""
+    whole = f"{volts:g}"
+    return f"+{whole.replace('.', 'V')}" if "." in whole else f"+{whole}V"
 
 
 #: LEDs one of a circuit's supplies may light by itself, which is what one is for where no
@@ -393,20 +595,30 @@ def _sources(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> Iterator[_
         volts = net.voltage_v if net.voltage_v is not None else volts_in(net.name)
         if volts is None and net.id in given:
             volts = cell_volts(parts[given[net.id][0]].value)
+        if volts is None:
+            volts = next((made for other in parts for lead in leads[other] if lead.role == "power-out"
+                          and lead.net == net and (made := _makes(parts[other])) is not None), None)
         yield _Source(net.name, volts, net.nodes[0].component_ref, net, None)
     taken = {net.name.strip().upper() for net in doc.nets}
+    minded = any(_catalog_id(part) == _CHARGER for part in parts.values())
     for other, part in parts.items():
         if other == ref:
             continue
         brings = _brings_power(part, lookup, leads[other])
         seen: set[str] = set()
+        if part.symbol == "battery" and minded and _is_cell(part):
+            continue  # Its charger looks after it, and the circuit has it through that.
         for lead in leads[other]:
             if lead.net is not None or not (lead.role == "power-out" or (brings and _gives(lead))):
                 continue
             volts = volts_in(lead.name)
+            if volts is None:
+                volts = _makes(part)
             if volts is None and brings:
                 volts = cell_volts(part.value) if part.symbol == "battery" else volts_in(part.value)
             name = lead.name if lead.name != "+" else "V+"
+            if (regulator := _REGULATORS.get(_catalog_id(part))) is not None:
+                name = _rail(regulator[0])
             if name.upper() in taken:
                 name = f"+{volts:g}V" if volts is not None and f"+{volts:g}V" not in taken else next_net_name(doc)
             if lead.name in seen:

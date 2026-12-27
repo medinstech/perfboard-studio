@@ -3789,6 +3789,8 @@ CHINESE: Mapping[str, str] = {
     "Power It from": "供电来源",
     "Power It from {supply}": "由 {supply} 供电",
     "Connect Its Ground to {net}": "把它的地接到 {net}",
+    "Take this supply off while the board's own USB cable is in: two supplies on one pin can harm the board.": "插着开发板自己的 USB 线时，请断开这路电源：同一个引脚上接两路电源可能损坏开发板。",
+    "Turn the converter's screw until a meter reads 5 V at its output, and only then connect the board. Take this supply off while the board's own USB cable is in.": "先转动转换器的螺丝，直到万用表在输出端读到 5 V，然后再接开发板。插着开发板自己的 USB 线时，请断开这路电源。",
     "Wires its supply and its ground in one step.": "一步接好它的电源和地。",
     "{ref}'s low side gets {volts:.1f} V and its high side only {limit:.1f} V: its two supplies are the wrong way round": "{ref} 的低压侧得到 {volts:.1f} V，高压侧只有 {limit:.1f} V：两路电源接反了",
     "{ref} only raises a voltage: {volts:.1f} V goes in, so {limit:.1f} V cannot come out": "{ref} 只能升压：输入是 {volts:.1f} V，所以输出不了 {limit:.1f} V",

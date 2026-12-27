@@ -371,9 +371,11 @@ BOARD_MAP: dict[str, BoardPins] = {
 #: names. The AVRs' are the chip's own (:data:`MCU_FUNCTIONS`); the others' are what ``Wire.begin()``
 #: takes, read from ``pins_arduino.h`` of the board in its Arduino core: arduino-esp32
 #: (esp32, doitESP32devkitV1, esp32c3, esp32s3, XIAO_ESP32C3), esp8266 (nodemcu, d1_mini),
-#: arduino-pico (rpipico, seeed_xiao_rp2040) and ArduinoCore-avr (leonardo).
+#: arduino-pico (rpipico, seeed_xiao_rp2040) and ArduinoCore-avr (leonardo). An ATtiny85's are its
+#: USI's, which its libraries use; a program that does it by hand may have any two.
 I2C_PINS: Mapping[str, tuple[str, str]] = {
     "atmega328p": ("PC4", "PC5"),
+    "attiny85": ("PB0", "PB2"),
     "arduino-nano": ("A4", "A5"),
     "sparkfun-pro-micro": ("D2/SDA", "D3/SCL"),
     "esp32-devkitc": ("IO21", "IO22"),
