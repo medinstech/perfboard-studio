@@ -900,7 +900,8 @@ void stopwatch(int din, int load, int clk, int button) {
 """
 
 _SCROLLED = """\
-// The letters from the space to the wave, each five columns from the left, the lowest bit on top.
+// The letters from the space to the wave and then the ones of MARKED, each five columns from the left, the
+// lowest bit on top.
 const byte FONT[] PROGMEM = {
   0x00,0x00,0x00,0x00,0x00, 0x00,0x00,0x5f,0x00,0x00, 0x00,0x07,0x00,0x07,0x00,
   0x14,0x7f,0x14,0x7f,0x14, 0x24,0x2a,0x7f,0x2a,0x12, 0x23,0x13,0x08,0x64,0x62,
@@ -934,31 +935,48 @@ const byte FONT[] PROGMEM = {
   0x3c,0x40,0x30,0x40,0x3c, 0x44,0x28,0x10,0x28,0x44, 0x0c,0x50,0x50,0x50,0x3c,
   0x44,0x64,0x54,0x4c,0x44, 0x00,0x08,0x36,0x41,0x00, 0x00,0x00,0x7f,0x00,0x00,
   0x00,0x41,0x36,0x08,0x00, 0x08,0x04,0x08,0x10,0x08,
+  0x38,0x44,0xc4,0x44,0x20, 0x3e,0x41,0xc1,0x41,0x22, 0x18,0xa5,0xa6,0xa5,0x7c,
+  0x38,0x45,0x46,0x55,0x34, 0x00,0x44,0x7c,0x40,0x00, 0x00,0x44,0x7d,0x44,0x00,
+  0x38,0x45,0x44,0x45,0x38, 0x3d,0x42,0x42,0x42,0x3d, 0x48,0x54,0xd4,0x54,0x20,
+  0x46,0x49,0xc9,0x49,0x31, 0x3c,0x41,0x40,0x21,0x7c, 0x3d,0x40,0x40,0x40,0x3d,
 };
+// These come as two bytes each. In a text here they are the numbers 1 to 12.
+const char MARKED[] PROGMEM = "çÇğĞıİöÖşŞüÜ";
+
+byte markedLetter(byte first, byte second) {
+  for (byte i = 0; i < 24; i += 2) {
+    if (byte(pgm_read_byte(MARKED + i)) == first && byte(pgm_read_byte(MARKED + i + 1)) == second) return i / 2 + 1;
+  }
+  return 0;
+}
 
 // Column x of a text, a blank one after each letter and wherever there is none.
 byte columnOf(const char *text, int x) {
   if (x < 0 || x >= int(strlen(text)) * 6 || x % 6 == 5) return 0;
   char letter = text[x / 6];
-  if (letter < ' ' || letter > '~') letter = '?';
-  return pgm_read_byte(FONT + (letter - ' ') * 5 + x % 6);
+  return pgm_read_byte(FONT + (letter < ' ' ? 94 + letter : letter - ' ') * 5 + x % 6);
 }
 
 // Words that run from right to left over four matrices in a row, each on a MAX7219. Its input is at
 // the right, so what is sent first goes on to the left end; the highest bit is a matrix's left column.
 void scrollWords(int din, int cs, int clk) {
   static char text[61] = "HELLO", typed[61];
-  static byte many = 0;
+  static byte many = 0, first = 0;
   static int at = 0;
   // Others, typed in the serial monitor and sent with Enter.
   while (Serial.available()) {
-    char one = Serial.read();
-    if (one >= ' ' && many < 60) typed[many++] = one;
+    byte one = Serial.read(), made = one & 0x80 ? markedLetter(first, one) : one >= ' ' && one <= '~' ? one : 0;
+    first = one;
+    if (made && many < 60) typed[many++] = made;
     if (one != '\\n' || many == 0) continue;
     typed[many] = 0;
     strcpy(text, typed);
     many = at = 0;
-    Serial.println(text);
+    for (char *letter = text; *letter; letter++) {
+      if (*letter >= ' ') Serial.print(*letter);
+      for (byte i = 0; *letter < ' ' && i < 2; i++) Serial.print(char(pgm_read_byte(MARKED + *letter * 2 - 2 + i)));
+    }
+    Serial.println(F(""));
   }
   if (at == 0) {
     // No test, dots instead of figures, dim, eight rows, switched on.

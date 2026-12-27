@@ -305,11 +305,17 @@ def test_words_run_over_four_matrices_and_others_are_typed() -> None:
     looks = seen(4.0)
     assert run.chips[report.ref].take_sent() == b"Hi ~\r\n"
     assert any(look[at:at + 9] == (0x7F, 0x08, 0x08, 0x08, 0x7F, 0, 0, 0x44, 0x7D) for look in looks for at in range(20))
+    # The letters Turkish has besides, each two bytes on the wire, and one that is not in there.
+    run.chips[report.ref].send("ışĞé→\n".encode())
+    looks = seen(6.0)
+    assert run.chips[report.ref].take_sent() == "ışĞ\r\n".encode()
+    assert any(look[at:at + 17] == (0, 0x44, 0x7C, 0x40, 0, 0, 0x48, 0x54, 0xD4, 0x54, 0x20, 0, 0x38, 0x45, 0x46, 0x55, 0x34)
+               for look in looks for at in range(16))
     # A line longer than there is room for ends where the room does.
     run.chips[report.ref].send(b"x" * 50)
-    seen(4.2)
+    seen(6.2)
     run.chips[report.ref].send(b"y" * 30 + b"\n")
-    seen(4.4)
+    seen(6.4)
     assert run.chips[report.ref].take_sent() == b"x" * 50 + b"y" * 10 + b"\r\n"
 
 
