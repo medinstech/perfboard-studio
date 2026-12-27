@@ -4,13 +4,16 @@ from __future__ import annotations
 
 from perfboard_studio.command import CommandBus, CommandContext
 from perfboard_studio.commands import (
+    AddPartPayload,
+    ConnectPinsPayload,
     create_document_id_generator,
     create_empty_document,
     create_standard_registry,
 )
 from perfboard_studio.erc import run_erc
 from perfboard_studio.footprints import footprint_lookup
-from perfboard_studio.model import DocumentMeta
+from perfboard_studio.model import DocumentMeta, NetNode
+from perfboard_studio.simulation import Simulation
 from perfboard_studio.snippets import (
     BUILTIN_SNIPPETS,
     extract_snippet,
@@ -91,3 +94,48 @@ def test_snippet_json_round_trip_and_extract() -> None:
     assert extracted.user is True
     assert extracted.tags == ("indicator", "5v")
     assert snippet_from_json(snippet_to_json(extracted)) == extracted
+
+
+def _fed(block_id: str) -> CommandBus:
+    """A ready circuit by itself, with a header bringing its 5 V where it has no supply."""
+    bus = _make_bus()
+    block = next(s for s in BUILTIN_SNIPPETS if s.id == block_id)
+    assert bus.dispatch("snippet.insert", plan_insert_snippet(bus.document, block)).ok
+    assert bus.dispatch("part.add", AddPartPayload(
+        ref="J9", footprint_id="hdr-1x2", pin_names=(("1", "+5V"), ("2", "GND")))).ok
+    for name, pin in (("+5V", "1"), ("GND", "2")):
+        net = next(n for n in bus.document.nets if n.name == name)
+        assert bus.dispatch("net.connect", ConnectPinsPayload(id=net.id, nodes=(NetNode("J9", pin),))).ok
+    return bus
+
+
+def _state(simulation: Simulation, ref: str) -> str:
+    reading = simulation.reading(ref)
+    assert reading is not None
+    return reading.state
+
+
+def test_the_night_light_is_on_in_the_dark_and_off_in_the_light() -> None:
+    simulation = Simulation(_fed("night-light").document, LOOKUP)
+    (light,) = simulation.controls
+    for value, state in ((0.0, "lit"), (0.8, "dark"), (0.0, "lit")):
+        simulation.set_control(light.key, value)
+        assert simulation.advance(simulation.time + 0.3)
+        assert _state(simulation, "D1") == state
+    assert simulation.findings == []
+
+
+def test_the_lithium_supply_makes_five_volts_and_its_switch_turns_it_off() -> None:
+    bus = _make_bus()
+    block = next(s for s in BUILTIN_SNIPPETS if s.id == "li-ion-5v")
+    assert bus.dispatch("snippet.insert", plan_insert_snippet(bus.document, block)).ok
+    simulation = Simulation(bus.document, LOOKUP)
+    switch = next(control for control in simulation.controls if control.ref == "SW1")
+    simulation.advance(0.3)
+    assert _state(simulation, "U2") == "regulating"
+    simulation.set_control(switch.key, 1.0)
+    simulation.advance(0.6)
+    assert _state(simulation, "U2") == "unpowered"
+    # The cell's own minus is not the circuit's ground: between them is what saves it.
+    by_name = {net.name: {node.component_ref for node in net.nodes} for net in bus.document.nets}
+    assert by_name["CELL-"] == {"BT1", "U1"} and "BT1" not in by_name["GND"]

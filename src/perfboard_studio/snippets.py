@@ -180,6 +180,46 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             ),
         ),
         CircuitSnippet(
+            id="li-ion-5v",
+            name="Rechargeable 5 V Supply (18650 + TP4056 + MT3608)",
+            category="power",
+            summary="One lithium cell with its charger, an on/off switch and a step-up module that makes 5 V. "
+                    "Charge it over the charger's own USB socket.",
+            tags=("battery", "18650", "li-ion", "charger", "portable", "5v", "power"),
+            parts=(
+                _cat_part("BT1", "battery-18650-holder"),
+                _cat_part("U1", "tp4056-module"),
+                _cat_part("SW1", "ss-12d00"),
+                _cat_part("U2", "mt3608-boost"),
+            ),
+            nets=(
+                SnippetNet("CELL+", "power", (("BT1", "1"), ("U1", "5"))),
+                SnippetNet("CELL-", "ground", (("BT1", "2"), ("U1", "6"))),
+                SnippetNet("OUT+", "power", (("U1", "3"), ("SW1", "2")), voltage_v=3.7),
+                SnippetNet("SWITCHED", "power", (("SW1", "1"), ("U2", "1")), voltage_v=3.7),
+                SnippetNet("+5V", "power", (("U2", "3"),), merge_by_name=True),
+                SnippetNet("GND", "ground", (("U1", "4"), ("U2", "2"), ("U2", "4")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="reg-mcp1700",
+            name="MCP1700 3.3 V Regulator",
+            category="power",
+            summary="3.3 V at up to 250 mA from 5 V or one lithium cell, with the 1uF capacitors its "
+                    "datasheet asks for.",
+            tags=("3v3", "3.3v", "regulator", "ldo", "power"),
+            parts=(
+                _cat_part("U1", "mcp1700-3302"),
+                _passive("C1", "c-disc-p2", "1uF"),
+                _passive("C2", "c-disc-p2", "1uF"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("U1", "2"), ("C1", "1")), merge_by_name=True),
+                SnippetNet("+3V3", "power", (("U1", "3"), ("C2", "1")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("U1", "1"), ("C1", "2"), ("C2", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
             id="rev-polarity-pfet",
             name="P-MOSFET Reverse-Polarity Protection",
             category="power",
@@ -292,6 +332,45 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
                 SnippetNet("SW_RAW", "signal", (("SW1", "1"), ("R1", "2"), ("R2", "1"))),
                 SnippetNet("BTN_OUT", "signal", (("R2", "2"), ("C1", "1"))),
                 SnippetNet("GND", "ground", (("SW1", "2"), ("C1", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="light-divider",
+            name="Light Sensor Divider (LDR + 10k)",
+            category="input",
+            summary="A photoresistor and 10kΩ between +5V and GND: the voltage between them rises with the "
+                    "light, for an analog pin.",
+            tags=("ldr", "light", "sensor", "photoresistor", "analog"),
+            parts=(
+                _cat_part("R1", "gl5528"),
+                _passive("R2", "r-axial-4", "10k"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("R1", "1"),), merge_by_name=True),
+                SnippetNet("LIGHT", "signal", (("R1", "2"), ("R2", "1"))),
+                SnippetNet("GND", "ground", (("R2", "2"),), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="night-light",
+            name="Night Light (LDR + BC547)",
+            category="indicator",
+            summary="An LED that comes on by itself in the dark: a light sensor holds the transistor off while "
+                    "there is light. No program needed.",
+            tags=("ldr", "light", "dark", "led", "transistor", "5v"),
+            parts=(
+                _cat_part("Q1", "bc547"),
+                _passive("R1", "r-axial-4", "100k"),
+                _cat_part("R2", "gl5528"),
+                _passive("R3", "r-axial-4", "330"),
+                _cat_part("D1", "led-5mm", value="White LED"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("R1", "1"), ("R3", "1")), merge_by_name=True),
+                SnippetNet("LIGHT", "signal", (("R1", "2"), ("R2", "1"), ("Q1", "2"))),
+                SnippetNet("LED_A", "signal", (("R3", "2"), ("D1", "1"))),
+                SnippetNet("LED_K", "signal", (("D1", "2"), ("Q1", "1"))),
+                SnippetNet("GND", "ground", (("R2", "2"), ("Q1", "3")), merge_by_name=True),
             ),
         ),
         CircuitSnippet(
