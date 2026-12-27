@@ -120,7 +120,7 @@ from .simscreens import spi_display
 from .simsd import sd_module
 from .simsensors import sensor_for
 from .simserial import clocked_display
-from .simsolver import Element, Resistor, Solver, SolverError, Source
+from .simsolver import Capacitor, Element, Resistor, Solver, SolverError, Source
 from .simuart import serial_module
 from .simwire import talks_on_one_wire
 from .system import board_document, board_ids, circuit_parts, every_component
@@ -186,6 +186,7 @@ MESSAGES: dict[str, str] = {
     "stepper": "the degrees are those of a motor with 200 steps to a turn, and its current is taken as set to 1 A on an A4988 and 1.5 A on a DRV8825",
     "steps-lost": "{ref} is sent steps while it is switched off: its RESET and SLEEP have to be high and its ENABLE low",
     "cell-cut-off": "{ref} has cut the cell off: it is below {limit:.1f} V, or more than {amps:.0f} A is taken from it",
+    "spi-held": "{ref} is not heard: {pin} holds the MISO wire even when nobody asks it. Use one of the two, or a card module that lets go of that wire",
     "spi-not-on-port": "{ref} is only followed on the chip's own SPI pins: SCK on D13, MISO on D12, MOSI on D11, and a pin of its own for SDA",
     "card-reader": "the two cards are new MIFARE Classic 1K ones: every key is FF FF FF FF FF FF",
     "speaker-grounded": "SPK1 and SPK2 of {ref} both drive the speaker: neither may go to ground",
@@ -265,6 +266,8 @@ MESSAGES: dict[str, str] = {
     "led-row-starved": "{pin} stay dark: one after the other they need about {limit:.1f} V and get {volts:.1f} V",
     "led-outshone": "{ref} stays dark: {pin} beside it lights at {volts:.1f} V and it needs about {limit:.1f} V. Give each its own resistor",
     "led-open": "{ref} cannot light: its pin {pin} is joined to nothing",
+    "net-in-pieces": "{ref} is not joined to the rest of {pin} on the board: a wire is missing",
+    "nets-not-wired": "Not wired on the board yet: {pin}",
     "leg-open": "{ref} does nothing: its pin {pin} is joined to nothing",
     "part-bypassed": "{ref} does nothing: its pins are all joined to each other",
     "button-one-side": "{ref} is always closed: its pins {pin} are one side of it inside. Use two in opposite corners",
@@ -524,6 +527,8 @@ _DROPS_OUT = ("regulator-set-high", "regulator-dropout")
 _STARTS_IN = 0.3
 #: What a computer's port has to give, USB 2.0, and what the fuse on an Arduino lets by.
 _USB_AMPS = 0.5
+#: What is across the supply of a chip or a module, on its own board or beside it.
+_BYPASS_FARADS = 1e-6
 #: A microcontroller's pin: about 25 ohms, and 40 mA is where most of them are damaged.
 _DRIVE_OHMS = 25.0
 _DRIVE_LIMIT = 0.04
@@ -741,6 +746,7 @@ class Simulation:
         self._chip_gaps: dict[str, int] = {}
         self._elements: list[Element] = []
         self._build(doc, lookup)
+        self._find_pieces()
         self._start()
 
     # -- building ----------------------------------------------------------
@@ -1691,6 +1697,35 @@ class Simulation:
 
     # -- running -----------------------------------------------------------
 
+    def _find_pieces(self) -> None:
+        """A net some of whose copper is not joined to the rest: whatever is on the smaller piece
+        gets nothing from it, and nothing else may say so. Told once a net, by a part on that
+        piece that nothing was said of yet. The nets with no copper on them at all are told of
+        together, once there is copper on any."""
+        if self.wiring != "board":
+            return
+        pieces: dict[NetId, dict[int, list[_PinKey]]] = {}
+        names: dict[NetId, str] = {}
+        for pin, net in self._net_of.items():
+            if (node := self._node_of.get(pin)) is not None:
+                pieces.setdefault(net.id, {}).setdefault(node, []).append(pin)
+                names[net.id] = net.name
+        rails = {0, *(node for supply in self.supplies for node in (supply.plus, supply.minus))}
+        said = {finding.ref for finding in self.findings}
+        begun = any(len({ref for ref, _ in pins}) > 1 for found in pieces.values() for pins in found.values())
+        bare = []
+        for net_id, found in sorted(pieces.items()):
+            most, *others = sorted(found, key=lambda node: (node not in rails, -len(found[node]), node))
+            if len(found[most]) < 2 and all(len(found[node]) < 2 for node in others):
+                if others and not said.intersection(ref for pins in found.values() for ref, _ in pins):
+                    bare.append(names[net_id])
+                continue
+            left = sorted(ref for node in others for ref in {ref for ref, _ in found[node]})
+            if left and not said.intersection(left):
+                self._raise("net-in-pieces", left[0], pin=names[net_id])
+        if bare and begun:
+            self._raise("nets-not-wired", pin=", ".join(sorted(bare)))
+
     def _start(self) -> None:
         elements = list(self._elements)
         for supply in self.supplies:
@@ -1699,6 +1734,13 @@ class Simulation:
             elements.append(source)
             if not self._grounded and supply is self.supplies[0]:
                 elements.append(Resistor(supply.minus, 0, 1.0))
+        # A part whose supply comes to it through something, or not at all, has the capacitor its
+        # board has across it. With none it is on and off again in no time, over and over.
+        firm = {0, *(node for supply in self.supplies for node in (supply.plus, supply.minus)),
+                *(node for model in self.models.values() for node in model.drives)}
+        fed = {model.power[:2] for model in self.models.values() if len(model.power) > 1}
+        elements += [Capacitor(pair[0], pair[1], _BYPASS_FARADS) for pair in sorted(fed)
+                     if pair[0] != pair[1] and not firm.issuperset(pair)]
         for pin in self.drive_pins:
             source = Source(pin.node, 0, 0.0, _DRIVE_OHMS)
             source.on = False
@@ -2183,11 +2225,20 @@ class Simulation:
 
             run.chip.on_byte = byte
         if talkers:
+            loud = [(talk, ref) for ref, model in self.models.items()
+                    if (talk := model.talk) is not None and talk.holds and any(talk is one for one, _ in talkers)]
+            refs = {id(model.talk): ref for ref, model in self.models.items()}
+
             def exchange(value: int) -> int | None:
                 for talk, select in talkers:
                     if not run.chip.puts_out(select) and talk.awake():
                         talk.device.now = run.chip.seconds(run.chip.cycle)
-                        return talk.device.byte(value)
+                        said = talk.device.byte(value)
+                        for other, ref in loud:
+                            if other is not talk and other.awake():
+                                self._raise("spi-held", refs[id(talk)], pin=ref)
+                                return 0xFF
+                        return said
                 return None
 
             run.chip.on_exchange = exchange

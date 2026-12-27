@@ -32,7 +32,7 @@ from .simparts import (
     node_of,
     supply_alarms,
 )
-from .simsolver import Capacitor, Discrete
+from .simsolver import Clock, Discrete
 
 type Event = Literal["down", "up", "time"]
 #: What is remembered, whether the wire is held down, and when to ask again.
@@ -118,7 +118,8 @@ class _OnOneWire(Discrete):
         return max(self.state.until - self._now, 0.0)
 
     def _links(self) -> list[tuple[int, int, float]]:
-        links = [(0, 2, self._idle)] if self.state.alive else []
+        # Drawn below its lowest too, or a weak supply would come back up and have it on and off.
+        links = [(0, 2, self._idle)]
         if self.state.pulls:
             links.append((1, 2, 1 / 40.0))
         if self.state.memory is None:
@@ -414,7 +415,7 @@ def _model(
             yield "data-needs-pull-up", {}
 
     return PartModel(
-        "sensor", [talker, Capacitor(clock, minus, _OnOneWire.FARADS)], read, controls,
+        "sensor", [talker, Clock(clock, minus, _OnOneWire.FARADS)], read, controls,
         notes=[note], alarms=alarms, wants_volts=5.0, power=(plus, minus), due=talker.due,
     )
 

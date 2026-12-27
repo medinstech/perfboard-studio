@@ -31,9 +31,10 @@ from .simparts import (
     Unmodelled,
     Volts,
     node_of,
+    step,
     supply_alarms,
 )
-from .simsolver import Resistor
+from .simsolver import Behaviour, Resistor
 
 BLOCK = 512
 #: How many blocks the card has, where its partition starts and how many of them make a cluster.
@@ -318,6 +319,11 @@ def sd_module(part: PartView) -> PartModel | Unmodelled | None:
     up = Awake(plus, minus, 3.7, card.reset)
     draws = Resistor(plus, minus, 5.0 / 20e-3)
 
+    def held(at: Volts) -> tuple[float, float, float]:
+        # The buffer on it is always on, and passes on what a card that is not asked leaves high.
+        amps = step(at[0] - at[1] - 3.7, 0.05) * (3.3 - (at[2] - at[1])) / 50.0
+        return max(amps, 0.0), min(amps, 0.0), -amps
+
     def read(v: Volts) -> Reading:
         volts = v[plus] - v[minus]
         return Reading(volts, draws.currents(v)[0], "" if up.state[0] else "unpowered")
@@ -330,11 +336,11 @@ def sd_module(part: PartView) -> PartModel | Unmodelled | None:
 
     return PartModel(
         "sensor",
-        [up, draws, Resistor(select, plus, 1e5),
+        [up, draws, Resistor(select, plus, 1e5), Behaviour((plus, minus, back), held),
          *(Resistor(node, minus, 1e7) for node in (clock, data, back))],
         read, [Control(part.ref, "memory", 1.0, card.insert)],
         notes=["sd-card"], alarms=alarms, wants_volts=5.0, power=(plus, minus),
-        talk=Talk(clock, data, back, select, card, lambda: bool(up.state[0])),
+        talk=Talk(clock, data, back, select, card, lambda: bool(up.state[0]), holds=True),
         files=memory.files,
     )
 

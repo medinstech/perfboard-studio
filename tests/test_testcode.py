@@ -80,6 +80,8 @@ def test_every_part_it_knows_is_in_the_catalogue_with_those_pins() -> None:
     ("reed-switch-glass", ("1",), "contact", "watch(PIN_X1_1, "),
     ("tsop38238", ("OUT",), "remote", "hears a remote"),
     ("relay-module-1ch", ("IN",), "relay-module", "digitalWrite(PIN_X1_IN, HIGH)"),
+    ("relay-module-2ch", ("IN1", "IN2"), "relay-module", "digitalWrite(PIN_X1_IN2, LOW);\n  delay(800);"),
+    ("relay-module-4ch", ("IN1", "IN3"), "relay-module", "digitalWrite(PIN_X1_IN3, LOW);\n  delay(800);"),
 ])
 def test_a_part_is_asked_in_its_own_way(id_: str, wires: tuple[str, ...], kind: str, said: str) -> None:
     bus = wired({"A1": "arduino-nano", "X1": id_},

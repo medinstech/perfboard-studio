@@ -51,7 +51,7 @@ CIRCUITS = {
     "door-alarm": "door-alarm", "tank-filler": "tank-filler", "doorbell": "doorbell", "dice": "dice", "pulse-meter": "pulse-meter",
     "door-opener": "door-opener",
     "temperature-logger": "temperature-logger",
-    "phone-lamp": "phone-lamp", "phone-robot": "phone-robot",
+    "phone-lamp": "phone-lamp", "phone-robot": "phone-robot", "phone-relays": "phone-relays",
 }
 
 
@@ -130,14 +130,17 @@ def test_the_window_has_a_word_for_each() -> None:
     assert jobwords.said(job) == ("Run the door lock", job.says()) and jobwords.sends(job) is None
 
 
-@pytest.mark.parametrize(("circuit", "way"), [("phone-lamp", "_PHONE_LAMP"), ("phone-robot", "_PHONE_ROBOT")])
+@pytest.mark.parametrize(("circuit", "way"), [("phone-lamp", "_PHONE_LAMP"), ("phone-robot", "_PHONE_ROBOT"),
+                                                 ("phone-relays", "_PHONE_RELAYS")])
 def test_every_letter_there_is_a_button_for_is_one_its_program_knows(circuit: str, way: str) -> None:
     job, _report = job_of(given(circuit))
     told = jobwords.sends(job)
     assert told is not None and told[0] == "J1"
     letters = "".join(letter for letter, _words in told[1])
-    known = "01" if circuit == "phone-lamp" else "FBLRS"
-    assert sorted(letters) == sorted(known) and all(one in getattr(jobs, way) for one in letters)
+    assert jobwords.steers(job) == (circuit == "phone-robot")
+    known = {"phone-lamp": "01", "phone-robot": "FBLRS", "phone-relays": "01234"}[circuit]
+    assert sorted(letters) == sorted(known)
+    assert circuit == "phone-relays" or all(one in getattr(jobs, way) for one in letters)
 
 
 @pytest.mark.parametrize("id_", ["night-light", "npn-relay-driver", "light-divider"])
@@ -724,6 +727,23 @@ def test_a_lamp_goes_on_and_off_from_a_phone_which_is_told_so() -> None:
         assert bench_.after(0.4) == ([] if said is None else [said])
         assert bench_.run.reading("J2").state == state
     assert far.take_sent() == b"on\r\noff\r\non\r\n"
+
+
+def test_each_relay_goes_over_at_its_own_number_and_all_go_off_at_a_nought() -> None:
+    bench_ = Bench(given("phone-relays"))
+
+    def on() -> str:
+        return "".join(str(number) for number, _turned, _up in bench_.run.reading("J2").channels)
+
+    assert bench_.after(0.5) == [] and on() == ""
+    far = bench_.run.models["J1"].far
+    assert far is not None
+    far.take_sent()
+    for words, said, now in ((b"2", ["relay 2 on"], "2"), (b"4\r\n", ["relay 4 on"], "24"), (b"2", ["relay 2 off"], "4"),
+                             (b"7", [], "4"), (b"1", ["relay 1 on"], "14"), (b"0", ["all relays off"], "")):
+        tell(bench_, "J1", words)
+        assert bench_.after(0.4) == said and on() == now
+    assert far.take_sent().startswith(b"2 on\r\n4 on\r\n2 off\r\n")
 
 
 def test_a_robot_is_driven_from_a_phone_and_stops_when_it_hears_no_more() -> None:

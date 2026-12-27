@@ -170,7 +170,7 @@ def test_a_circuit_called_by_the_word_comes_before_one_with_it_among_its_parts()
     # A short word is not looked for in the middle of another, and water is before a "sürücü".
     assert set(order("su")[:2]) == {"plant-watering", "tank-filler"} and order("zar") == ["dice"]
     assert set(order("oyun")) == {"dice", "reaction-game"} and order("müzik")[0] == "mp3-player"
-    assert set(order("uzaktan")) == {"remote-lamp", "phone-lamp", "phone-robot"} and "doorbell" in order("ses")
+    assert set(order("uzaktan")) == {"remote-lamp", "phone-lamp", "phone-robot", "phone-relays"} and "doorbell" in order("ses")
 
 
 def test_every_other_word_is_for_a_circuit_there_is() -> None:

@@ -28,7 +28,7 @@ from .simparts import (
     node_of,
     supply_alarms,
 )
-from .simsolver import Capacitor, Diode, Discrete, Element, Resistor, Source
+from .simsolver import Clock, Diode, Discrete, Element, Resistor, Source
 
 #: How many times its wires may move before one that has understood nothing says so.
 _ENOUGH = 120
@@ -272,11 +272,9 @@ class _Clocked(Discrete):
         return found
 
     def _links(self) -> list[tuple[int, int, float]]:
-        state = self.state
-        if not state.alive:
-            return []
+        # What it draws it draws below its lowest too, or a weak supply would come back up.
         links = [(0, 1, self._amps(self.chip) / 5.0)]
-        if self.chip.pulls:
+        if self.state.alive and self.chip.pulls:
             links.append((3, 1, 1 / 50.0))
         return links
 
@@ -544,7 +542,7 @@ def _driver(part: PartView) -> PartModel | Unmodelled:
                  (iset, below))
 
     made = _shown_by(part, chip, [
-        scan, Capacitor(clock, minus, _Scan.FARADS), Source(plus, below, _ISET_BELOW, 1.0),
+        scan, Clock(clock, minus, _Scan.FARADS), Source(plus, below, _ISET_BELOW, 1.0),
         Resistor(iset, below, 100.0),
         *(_Segment(node, plus, scan, 7 if k == 7 else 6 - k) for k, node in enumerate(rows)
           if node not in part.open_nodes),

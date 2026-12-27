@@ -269,6 +269,8 @@ class Storage(Element):
 
 
 class Capacitor(Storage):
+    """Two plates."""
+
     def __init__(self, a: int, b: int, farads: float) -> None:
         self.nodes = (a, b)
         self.farads = farads
@@ -296,6 +298,14 @@ class Capacitor(Storage):
     def currents(self, v: Sequence[float]) -> tuple[float, ...]:
         i = self.farads * (self.c0 * self.stored(v) + self.past) if self.c0 else 0.0
         return (i, -i)
+
+
+class Clock(Capacitor):
+    """What a part inside keeps its time with: a steady current charges it, which a step of any
+    length gets right, and how it is emptied afterwards is nobody's business. So no step is ever
+    made shorter for its sake."""
+
+    slack = 1e9
 
 
 class Inductor(Storage):
@@ -979,7 +989,8 @@ class Solver:
         for storage in self._storage:
             x, x0 = storage.history[:2]
             floor = 1e-5 if isinstance(storage, Inductor) else _LTE_ABS
-            worst = max(worst, abs(x - x0) / (_LTE_REL * max(abs(x), abs(x0)) + floor))
+            allowed = (_LTE_REL * max(abs(x), abs(x0)) + floor) * storage.slack
+            worst = max(worst, abs(x - x0) / allowed)
         return worst
 
     def _order(self, h: float) -> int:

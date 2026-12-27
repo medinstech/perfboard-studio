@@ -112,6 +112,7 @@ from perfboard_studio.simparts import (
     TEMPERATURE_RANGE,
     Control,
     Far,
+    Reading,
     distance_cm,
 )
 from perfboard_studio.simpulse import beats_a_minute
@@ -323,6 +324,9 @@ def messages() -> dict[str, str]:
         ),
         "cell-cut-off": t(
             "{ref} has cut the cell off: it is below {limit:.1f} V, or more than {amps:.0f} A is taken from it"
+        ),
+        "spi-held": t(
+            "{ref} is not heard: {pin} holds the MISO wire even when nobody asks it. Use one of the two, or a card module that lets go of that wire"
         ),
         "spi-not-on-port": t(
             "{ref} is only followed on the chip's own SPI pins: SCK on D13, MISO on D12, MOSI on D11, and a pin of its own for SDA"
@@ -568,6 +572,10 @@ def messages() -> dict[str, str]:
         "led-open": t("{ref} cannot light: its pin {pin} is joined to nothing"),
         "diode-backwards": t(
             "{ref} lets no power through to {pin}: check which way round it is"),
+        "net-in-pieces": t(
+            "{ref} is not joined to the rest of {pin} on the board: a wire is missing"
+        ),
+        "nets-not-wired": t("Not wired on the board yet: {pin}"),
         "leg-open": t("{ref} does nothing: its pin {pin} is joined to nothing"),
         "part-bypassed": t("{ref} does nothing: its pins are all joined to each other"),
         "button-one-side": t(
@@ -707,6 +715,12 @@ DOES = frozenset({
 def _rpm(turns: float) -> str:
     """A motor's speed, to the hundred: what is below that is another motor's anyway."""
     return t("{number} rpm").format(number=max(int(round(turns, -2)), 100))
+
+
+def _pulled(kind: str, reading: Reading) -> str:
+    """Which relays of a board with several are pulled in, after the word for it."""
+    numbers = [str(number) for number, _, _ in reading.channels] if kind == "relay" else []
+    return " · " + ", ".join(numbers) if numbers else ""
 
 
 def states() -> dict[str, str]:
@@ -2242,7 +2256,7 @@ class SimulationWindow(QDialog):
         self._stretch = (real, simulated)
         self._hear()
         if self._holding is not None and simulation.time - self._holding[2] >= _AGAIN_S:
-            self._send_letter(*self._holding[:2])
+            self._send_letter(*self._holding[:2], True)
         if self._lanes_untried and simulation.time >= simulation.window / 10:
             self._lanes_untried = False
             better = livelier_lanes(simulation, self._showing)
@@ -2331,7 +2345,7 @@ class SimulationWindow(QDialog):
         frame and not with the tables, or a short beep falls between two of them."""
         doing: dict[str, str] = {}
         now = perf_counter()
-        for ref in simulation.models:
+        for ref, model in simulation.models.items():
             reading = simulation.reading(ref)
             if reading is None:
                 continue
@@ -2345,7 +2359,7 @@ class SimulationWindow(QDialog):
             elif reading.rpm is not None:
                 doing[ref] = _rpm(reading.rpm)
             elif state in DOES:
-                doing[ref] = self._states[state]
+                doing[ref] = self._states[state] + _pulled(model.kind, reading)
         return doing
 
     @staticmethod
@@ -2383,7 +2397,7 @@ class SimulationWindow(QDialog):
             reading = simulation.reading(ref)
             if reading is None:
                 continue
-            state = self._states.get(reading.state, "")
+            state = self._states.get(reading.state, "") + _pulled(model.kind, reading)
             if reading.turned is not None:
                 state += f" · {reading.turned:.0f}°"
             if reading.rpm is not None:
@@ -2392,7 +2406,7 @@ class SimulationWindow(QDialog):
                 state += f" · {reading.hz:.0f} Hz"
             if reading.track is not None:
                 state += " · " + t("track {number}").format(number=reading.track)
-            for number, turned, up in reading.channels:
+            for number, turned, up in reading.channels if model.kind != "relay" else ():
                 state += f" · {number}: {up:.0%}" if turned is None else f" · {number}: {turned:.0f}°"
             if (display := self._displays.get(ref)) is not None and display.text.strip():
                 state = " · ".join(filter(None, (state, display.text)))
@@ -2876,31 +2890,35 @@ class SimulationWindow(QDialog):
         return rows
 
     def _phone(self, ref: str, letters: Sequence[tuple[str, str]]) -> QWidget:
-        """What a phone would send to the module ``ref``, to press: side by side, and five of them
-        as the keys that drive a car, ahead and back above and below the ones between."""
+        """What a phone would send to the module ``ref``, to press: four to a row, or the keys that
+        drive a car, ahead and back above and below the ones between. Only those are sent again for
+        as long as they are held: a letter that turns a relay over would do it over and over."""
         holder = QWidget()
         grid = QGridLayout(holder)
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(theme.SPACE["xs"])
-        places = [(0, 1), (1, 0), (1, 1), (1, 2), (2, 1)] if len(letters) == 5 else [
-            (0, k) for k in range(len(letters))]
+        drives = {letter for letter, _ in letters} == set("FLSRB")
+        places = [(0, 1), (1, 0), (1, 1), (1, 2), (2, 1)] if drives else [
+            divmod(k, 4) for k in range(len(letters))]
         for (letter, does), (row, column) in zip(letters, places, strict=True):
             push = QPushButton(does)
             push.setAutoDefault(False)
-            push.setToolTip(t("Sends {letter} to {ref} from the phone, and again for as long as you hold it.")
-                            .format(letter=letter, ref=ref))
-            push.pressed.connect(lambda letter=letter: self._send_letter(ref, letter))
+            push.setToolTip((
+                t("Sends {letter} to {ref} from the phone, and again for as long as you hold it.") if drives
+                else t("Sends {letter} to {ref} from the phone.")).format(letter=letter, ref=ref))
+            push.pressed.connect(lambda letter=letter: self._send_letter(ref, letter, drives))
             push.released.connect(self._let_go)
-            grid.addWidget(push, row, column)
-        grid.setColumnStretch(3, 1)
+            # What is left over for a second row may be longer than the ones above it.
+            grid.addWidget(push, row, column, 1, 1 if drives or not row else 2)
+        grid.setColumnStretch(4, 1)
         return holder
 
-    def _send_letter(self, ref: str, letter: str) -> None:
+    def _send_letter(self, ref: str, letter: str, again: bool) -> None:
         far = self._speakers.get(ref)
         if self.simulation is None or not isinstance(far, Far):
             return
         far.says(letter.encode())
-        self._holding = (ref, letter, self.simulation.time)
+        self._holding = (ref, letter, self.simulation.time) if again else None
 
     def _let_go(self) -> None:
         self._holding = None

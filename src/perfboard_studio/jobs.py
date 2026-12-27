@@ -84,6 +84,7 @@ JOB_NAMES: Mapping[str, str] = {
     "temperature-logger": "Log the temperature",
     "phone-lamp": "Run the lamp from the phone",
     "phone-robot": "Drive the robot from the phone",
+    "phone-relays": "Switch the relays from the phone",
 }
 JOB_HINTS: Mapping[str, str] = {
     "traffic-light": "Red, then green, then yellow, over and over.",
@@ -128,6 +129,8 @@ JOB_HINTS: Mapping[str, str] = {
     "temperature-logger": "{sensor} is read every ten seconds, and a line for it goes into log.csv on the card in {card}.",
     "phone-lamp": "Send 1 from the phone connected to {air}: {lamp} goes on. A 0 switches it off.",
     "phone-robot": "Send F, B, L or R from the phone connected to {air}: the robot goes that way for a second. S stops it.",
+    "phone-relays": "Send 1 from the phone connected to {air}: the first relay of {relays} goes on, and off at the "
+                    "next 1. Each of the others has its own number, and a 0 switches them all off.",
 }
 
 _TRAFFIC = """\
@@ -955,6 +958,29 @@ void phoneLamp(int to, int from, int lamp, int on) {
   sayThrough(to, lit ? "on\\r\\n" : "off\\r\\n");
 }
 """
+_PHONE_RELAYS = """\
+// A number from the phone switches the relay of that number over, and a 0 switches every one off.
+// A relay on one of these boards is on while its pin is low. The phone is told what has been done.
+void phoneRelays(int to, int from, const int relays[], int count) {
+  int which = hearPhone(from) - '0';
+  if (which < 0 || which > count) return;
+  char said[] = "0 off\\r\\n";
+  said[0] += which;
+  for (int i = 0; i < count; i++) {
+    if (which != 0 && i != which - 1) continue;
+    bool on = which != 0 && digitalRead(relays[i]) == HIGH;
+    digitalWrite(relays[i], on ? LOW : HIGH);
+    if (on) strcpy(said + 2, "on\\r\\n");
+  }
+  sayThrough(to, said);
+  if (which == 0) {
+    Serial.println(F("all relays off"));
+    return;
+  }
+  Serial.print(F("relay "));
+  Serial.print(said);
+}
+"""
 _PHONE_ROBOT = """\
 // F, B, L and R drive it and S stops it: what most apps for driving a car over Bluetooth send. It goes
 // on for a second after each, so that one whose phone is out of reach stops by itself.
@@ -1314,6 +1340,7 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "phone-robot": ((_WHEELS, _HEAR, _PHONE_ROBOT), "phoneRobot"),
     "hot-thermometer": ((_FIGURES, _OLED_LINE, _HOT_FIGURES), "showHot"),
     "knob-servos": ((_KNOBS_SERVOS,), "turnServos"),
+    "phone-relays": ((_HEAR, _PHONE_RELAYS), "phoneRelays"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
 _LIGHT = frozenset({"gl5528"})
@@ -1559,6 +1586,10 @@ def _phone(board: _Board) -> Job | None:
             one.kind in ("bridge", "air", "contact") for one in board.report.devices):
         return Job("phone-robot", "phone-robot", "phone-robot", (("air", air.ref),),
                    (*driver.constants[:4], air.constants[1]), (), (driver, air))
+    relays = board.device("relay-module")
+    if relays is not None and len(relays.constants) > 1:
+        return Job("phone-relays", "phone-relays", "phone-relays", (("air", air.ref), ("relays", relays.ref)),
+                   (*air.constants, *relays.constants), (), (air, relays), relays.constants)
     if lamp is None:
         return None
     ref, pin, low, more = lamp
@@ -1803,6 +1834,8 @@ def job_sketch(job: Job, report: McuReport, doc_name: str = "") -> str:
         half = len(job.pins) // 2
         lines += ["", f"const int KNOBS[] = {{{', '.join(job.pins[:half])}}};",
                   f"const int SERVOS[] = {{{', '.join(job.pins[half:])}}};"]
+    if job.way == "phone-relays":
+        lines += ["", f"const int RELAYS[] = {{{', '.join(job.pins[2:])}}};"]
     lines += ["", _called("\n".join((*helpers(job.devices), *code)), called).rstrip("\n")]
     sets = any("readClock(" in part for part in code)
     lines += ["", _SET_CLOCK.rstrip("\n")] if sets else []
@@ -1844,6 +1877,8 @@ def _given(job: Job, report: McuReport) -> list[str]:
     if job.way == "running-light":
         lights = _leds(job, report)
         return ["LEDS", str(len(lights)), "HIGH" if job.levels[0] else "LOW", *(job.pins[len(lights):] or ["-1"])]
+    if job.way == "phone-relays":
+        return [*pins[:2], "RELAYS", str(len(pins) - 2)]
     if job.way == "knob-servos":
         return ["KNOBS", "SERVOS", str(len(pins) // 2), str(4095 if report.family == "esp32" else 1023)]
     if job.way in ("traffic-light", "shift-lights", "stopwatch") and len(pins) == 3:

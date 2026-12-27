@@ -735,6 +735,9 @@ CHINESE: Mapping[str, str] = {
     "Select All of {net}": "全选 {net}",
     "Part with no value": "元件缺少数值",
     "LED with no resistor": "LED 没有电阻",
+    "A part on SPI that is not heard": "SPI 上听不到的元件",
+    "{ref_b} holds the MISO wire of {chip} even when nobody asks it, so {ref} is not heard beside it. Use only one of the two, or a card module that lets go of that wire.": "{ref_b} 在没有被询问时也占着 {chip} 的 MISO 线，所以旁边的 {ref} 听不到。只使用其中一个，或换用会释放该线的存储卡模块。",
+    "Take one of the two off this controller, or fit a card module whose maker says it can share the SPI wires.": "把其中一个从该控制器上取下，或换用厂家说明可以共用 SPI 线的存储卡模块。",
     "Same I2C address": "I2C 地址相同",
     "{netlist} answer at the same I2C address, {address}, so a program cannot talk to one of them alone.": "{netlist} 使用相同的 I2C 地址（{address}），程序无法单独与其中一个通信。",
     "Put the address pin of one of them on its supply, or change its address jumper.": "把其中一个的地址引脚接到它的电源，或更改它的地址跳线。",
@@ -2054,6 +2057,11 @@ CHINESE: Mapping[str, str] = {
     "GY-BME280-3.3 sensor module, 6-pin (on a header)": "GY-BME280-3.3 传感器模块，6 针（带排针）",
     "BME280 pressure, humidity and temperature sensor, I2C or SPI, 3.3 V only. Its cable plugs into this 6-pin header: VCC GND SCL SDA CSB SDO from pin 1": "BME280 气压、湿度与温度传感器，I2C 或 SPI，仅 3.3 V。它的线束插在这个 6 针排针上：从引脚 1 起依次为 VCC、GND、SCL、SDA、CSB、SDO",
     "It has no regulator: 3.3 V only. For I2C tie CSB to VCC; its address is 0x76 with SDO to GND, 0x77 with SDO to VCC. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.": "板上没有稳压器：仅 3.3 V。走 I2C 时把 CSB 接到 VCC；SDO 接 GND 时地址为 0x76，接 VCC 时为 0x77。请把每根引脚对到模块引脚旁印的名称，而不是对到它所在的位置：各家卖的板子并非都按同一顺序接线。",
+    "2-channel 5 V relay module (on a header)": "2 路 5 V 继电器模块（带排针）",
+    "4-channel 5 V relay module (on a header)": "4 路 5 V 继电器模块（带排针）",
+    "Two Songle SRD-05VDC relays with their drivers on one module. Its cable plugs into this 4-pin header: GND IN1 IN2 VCC from pin 1": "一块模块上的两个 Songle SRD-05VDC 继电器及其驱动电路。它的线束插在这个 4 针排针上：从引脚 1 起依次为 GND、IN1、IN2、VCC",
+    "Four Songle SRD-05VDC relays with their drivers on one module. Its cable plugs into this 6-pin header: GND IN1 IN2 IN3 IN4 VCC from pin 1": "一块模块上的四个 Songle SRD-05VDC 继电器及其驱动电路。它的线束插在这个 6 针排针上：从引脚 1 起依次为 GND、IN1、IN2、IN3、IN4、VCC",
+    "A relay switches on when its IN is pulled LOW. Leave the jumper between VCC and JD-VCC (or RY-VCC) in, or its relays get no power. Each relay that is on takes about 70 mA: more than two are too much for the small regulator on a controller that runs from a battery or an adapter, so give them 5 V of their own there. What the relays switch goes to the module's own screw terminals. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.": "IN 被拉低时对应的继电器吸合。请保留 VCC 与 JD-VCC（或 RY-VCC）之间的跳线帽，否则继电器得不到供电。每个吸合的继电器约需 70 mA：控制器用电池或适配器供电时，它板上的小稳压器带不动两个以上，此时请给继电器单独的 5 V。继电器所切换的负载接在模块自带的螺钉端子上。请把每根引脚对到模块引脚旁印的名称，而不是对到它所在的位置：各家卖的板子并非都按同一顺序接线。",
     "1-channel 5 V relay module (on a header)": "1 路 5 V 继电器模块（带排针）",
     "A Songle SRD-05VDC relay and its driver on a small module. Its cable plugs into this 3-pin header: VCC GND IN from pin 1": "一块小模块上的 Songle SRD-05VDC 继电器及其驱动电路。它的线束插在这个 3 针排针上：从引脚 1 起依次为 VCC、GND、IN",
     "Most of these boards switch on when IN is pulled LOW. What the relay switches goes to the module's own screw terminals, not to the perfboard. Mains there needs proper insulation and spacing and is not a perfboard job. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.": "这类板子大多在 IN 被拉低时吸合。继电器所切换的负载接在模块自带的螺钉端子上，不接洞洞板。那里的市电需要可靠的绝缘和间距，不是洞洞板该做的事。请把每根引脚对到模块引脚旁印的名称，而不是对到它所在的位置：各家卖的板子并非都按同一顺序接线。",
@@ -3749,6 +3757,18 @@ CHINESE: Mapping[str, str] = {
         "旋钮控制的舵机（电位器 + 舵机）",
     "A potentiometer and a hobby servo that turns as far as the knob is turned, with a capacitor for the moment the servo starts.":
         "一个电位器和一个随旋钮转动的舵机，另有一个电容应付舵机启动的瞬间。",
+    "Four Relays Switched from a Phone (HC-05)":
+        "手机控制的四路继电器（HC-05）",
+    "An HC-05 Bluetooth module and a board of four relays: a 1, 2, 3 or 4 sent from an Android phone switches that relay over, and a 0 switches them all off. An iPhone cannot connect to an HC-05. What they switch goes on the relays' own screw terminals, away from the board.":
+        "一个 HC-05 蓝牙模块和一块四路继电器板：安卓手机发来 1、2、3 或 4，就切换对应的继电器，发来 0 则全部关闭。iPhone 无法连接 HC-05。所切换的负载接在继电器自带的螺钉端子上，远离洞洞板。",
+    "Switch the relays from the phone":
+        "用手机切换继电器",
+    "Send 1 from the phone connected to {air}: the first relay of {relays} goes on, and off at the next 1. Each of the others has its own number, and a 0 switches them all off.":
+        "从连接到 {air} 的手机发送 1：{relays} 的第一个继电器吸合，再发一次 1 则释放。其余继电器各有自己的编号，发送 0 会全部关闭。",
+    "Relay {n}":
+        "继电器 {n}",
+    "All Off":
+        "全部关闭",
     "Robot Arm (4 servos + 4 knobs)":
         "机械臂（4 个舵机 + 4 个旋钮）",
     "Four hobby servos that each turn as far as their own knob, for the joints of a small arm. The servos take more than a USB socket gives, so everything runs from one 5 V supply of 3 A.":
@@ -4396,6 +4416,12 @@ CHINESE: Mapping[str, str] = {
     "connect its electrodes under Controls, and set how fast the heart beats. The shape of a beat is a usual one, a millivolt high at the skin, with no noise and no muscle in it":
         "在“控制”下接上电极，并设置心跳的快慢。心跳的波形是常见的一种，在皮肤上高一毫伏，没有噪声，也没有肌肉干扰",
     "Its electrodes are on the skin": "电极已贴在皮肤上",
+    "{ref} is not joined to the rest of {pin} on the board: a wire is missing":
+        "{ref} 在板上没有接到 {pin} 的其余部分：少了一根线",
+    "Not wired on the board yet: {pin}": "板上还没有接线：{pin}",
+    "{ref} is not heard: {pin} holds the MISO wire even when nobody asks it. Use one of the two, or a card module that lets go of that wire":
+        "听不到 {ref}：即使没有人询问，{pin} 也占住 MISO 线。请只用其中一个，或换用会释放该线的卡模块",
+    "Sends {letter} to {ref} from the phone.": "从手机向 {ref} 发送 {letter}。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

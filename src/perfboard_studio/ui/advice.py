@@ -147,6 +147,8 @@ def advice(group: str, rule: str) -> str:
             "coil-no-diode": t(
                 "Put a 1N4007 across the coil, its banded end on the supply. Without it the transistor "
                 "takes the kick each time it lets go."),
+            "spi-held": t(
+                "Take one of the two off this controller, or fit a card module whose maker says it can share the SPI wires."),
             "i2c-same-address": t(
                 "Put the address pin of one of them on its supply, or change its address jumper."),
             "signal-too-high": t(

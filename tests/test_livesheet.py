@@ -24,6 +24,7 @@ from perfboard_studio.ui import livesheet, simpanel, viewsch
 from perfboard_studio.ui.simpanel import SimulationWindow
 
 from .test_jobs import given
+from .test_simulation import circuit, pins_of, stock
 
 EXAMPLES = pathlib.Path(__file__).resolve().parent.parent / "examples"
 
@@ -339,3 +340,30 @@ def test_a_control_says_which_of_its_parts_it_is_only_where_its_words_do_not(ope
     window = opened(given("oven-thermometer").document)
     said = [label.text() for label in window._knobs.findChildren(QLabel)]
     assert said.count("J1 · MAX6675") == 2 and not any(name.startswith("J1 TC") for name in said)
+
+
+def test_a_board_of_relays_says_on_itself_which_are_pulled_in(opened) -> None:
+    pins = pins_of("relay-module-4ch")
+    window = opened(circuit([stock("J1", "relay-module-4ch")], P5V=f"J1.{pins['VCC']}",
+                            GND=f"J1.{pins['GND']} J1.{pins['IN1']} J1.{pins['IN4']}"))
+    run(window, 0.3)
+    assert window.simulation is not None
+    assert window._doing(window.simulation) == {"J1": "pulled in · 1, 4"}
+
+
+def test_a_button_that_turns_a_relay_over_does_it_once_however_long_it_is_held(opened) -> None:
+    window = opened(given("phone-relays").document)
+    window.run_job("U1")
+    window.timer.stop()
+    keys = phone(window)
+    QApplication.processEvents()
+    # A row of relays and no car's remote, with what turns all of them off below.
+    row = [keys[f"Relay {n}"] for n in (1, 2, 3, 4)]
+    assert len({key.y() for key in row}) == 1 and sorted(row, key=lambda key: key.x()) == row
+    assert keys["All Off"].y() > row[0].y()
+    run(window, 0.5)
+    row[1].pressed.emit()
+    run(window, 1.5)
+    row[1].released.emit()
+    assert window._doing(window.simulation) == {"J2": "pulled in · 2"}
+    assert [line for line in window._papers["U1"].split("\n") if line] == ["relay 2 on"]

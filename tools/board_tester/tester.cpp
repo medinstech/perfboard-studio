@@ -152,10 +152,10 @@ void say(const Entry &one, const __FlashStringHelper *what) {
     Serial.println(what);
 }
 
-void hold(const Entry &one, int on, int off) {
-    digitalWrite(one.pins[0], !one.low);
+void hold(const Entry &one, int on, int off, byte which = 0) {
+    digitalWrite(one.pins[which], !one.low);
     delay(on);
-    digitalWrite(one.pins[0], one.low);
+    digitalWrite(one.pins[which], one.low);
     delay(off);
 }
 
@@ -265,7 +265,10 @@ void tryPart(const Entry &one) {
     case LED: say(one, F(": on")); return hold(one, 350, 150);
     case RELAY: say(one, F(": clicks")); return hold(one, 800, 400);
     case MOTOR: say(one, F(": runs")); return hold(one, 1000, 500);
-    case RELAY_MODULE: say(one, F(": clicks")); return hold(one, 800, 800);
+    case RELAY_MODULE:
+        say(one, F(": clicks"));
+        for (byte i = 0; i < one.count; i++) hold(one, 800, 800, i);
+        return;
     case BUZZER: say(one, F(": beeps")); return beep(pins[0], !one.low);
     case SERVO:
         say(one, F(": turns"));
@@ -393,6 +396,12 @@ void doJob(const byte *with, byte count) {
     case HOT_THERMOMETER: return showHot(a[0], a[1], a[2], a[3]);
     case THERMOMETER_LCD: return showAirOnLcd(a[0], a[1]);
     case KNOB_SERVO: return knobServo(a[0], a[1], 1023);
+    case PHONE_RELAYS: {
+        int relays[8];
+        byte many = count - 3;
+        for (byte i = 0; i < many; i++) relays[i] = a[i + 2];
+        return phoneRelays(a[0], a[1], relays, many);
+    }
     case KNOB_SERVOS: {
         int knobs[8], servos[8];
         byte half = (count - 1) / 2;

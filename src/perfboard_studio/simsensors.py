@@ -260,35 +260,43 @@ def _reflective(part: PartView) -> PartModel | Unmodelled:
 
 
 def _relay_board(part: PartView) -> PartModel | Unmodelled:
-    """A relay with its driver, whose input pulls it in when it is LOW."""
-    found = _pins(part, _PLUS, _MINUS, ("IN", "IN1", "SIG", "S"))
-    if found is None:
+    """A relay with its driver, whose input pulls it in when it is LOW, or several of them on one
+    board, each with an input of its own."""
+    supply, gnd = node_of(part, *_PLUS), node_of(part, *_MINUS)
+    several = [(n, node) for n in range(1, 17) if (node := node_of(part, f"IN{n}")) is not None]
+    inlets = several if len(several) > 1 else [(1, node_of(part, "IN", "IN1", "SIG", "S"))]
+    relays = [(n, node) for n, node in inlets if node is not None]
+    if supply is None or gnd is None or not relays:
         return Unmodelled("pins-unnamed")
-    supply, gnd, inlet = found
 
     def law(at: Volts) -> Sequence[float]:
         span = at[0] - at[2]
         alive = step(span - 3.75, 0.05)
         # An optocoupler's LED and a small one beside it, with a kilohm.
-        lit = max(at[0] - at[1] - 2.2, 0.0) / 1e3 if span > 0 else 0.0
+        lit = max(at[0] - at[1] - 2.2, 0.0) / 1e3
         coil = alive * step(at[0] - at[1] - 2.6, 0.1) * max(span, 0.0) / 70
         return (lit + coil, -lit, -coil)
 
-    element = Behaviour((supply, inlet, gnd), law)
+    elements = [(n, Behaviour((supply, inlet, gnd), law)) for n, inlet in relays]
 
     def read(v: Volts) -> Reading:
-        coil = -element.currents(v)[2]
+        coils = [(n, -element.currents(v)[2]) for n, element in elements]
         alive = v[supply] - v[gnd] > 3.75
-        return Reading(v[inlet] - v[gnd], coil,
-                       "unpowered" if not alive else "energised" if coil > 0.03 else "released")
+        pulled = [n for n, amps in coils if amps > 0.03]
+        return Reading(
+            v[relays[0][1]] - v[gnd] if len(relays) == 1 else v[supply] - v[gnd],
+            sum(amps for _, amps in coils),
+            "unpowered" if not alive else "energised" if pulled else "released",
+            channels=tuple((n, None, 1.0) for n in pulled) if len(relays) > 1 else ())
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
         yield from supply_alarms(v[supply] - v[gnd], True, 6.0)
 
-    pin = pin_of(part, "IN", "IN1", "SIG", "S")
-    assert pin is not None
-    return PartModel("relay", [element], read, notes=["relay-board"], alarms=alarms,
-                     wants_volts=5.0, power=(supply, gnd), inputs=[(pin, inlet)])
+    # An input left open leaves its relay off, and on a board with several that is a spare.
+    pin = pin_of(part, "IN", "IN1", "SIG", "S") if len(relays) == 1 else None
+    return PartModel("relay", [element for _, element in elements], read, notes=["relay-board"],
+                     alarms=alarms, wants_volts=5.0, power=(supply, gnd),
+                     inputs=[(pin, relays[0][1])] if pin is not None else [])
 
 
 def _joystick(part: PartView) -> PartModel | Unmodelled:
@@ -338,7 +346,7 @@ _BY_VALUE: tuple[tuple[str, _Maker], ...] = (
     (r"(A|OH|KY00|AH)?3144(?!\d)|A314[123](?!\d)", _hall_switch),
     (r"TEMT6000", _ambient_light),
     (r"TCRT5000|CNY70", _reflective),
-    (r"SRD0?5VDC|RELAYMODULE", _relay_board),
+    (r"SRD0?5VDC|(\d+(CH(ANNEL)?)?)?RELAY(MODULE|BOARD)", _relay_board),
     (r"(SPARKFUN)?(THUMB)?JOYSTICK|KY023", _joystick),
     (r"KY[34]PIN", _unknown_board),
 )

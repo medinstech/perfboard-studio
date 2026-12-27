@@ -938,6 +938,11 @@ def _circuits() -> list[object]:
             [cat("U1", "gy-521"), cat("U2", "ds3231-rtc"), cat("U3", "gy-521")],
             {"SDA": ("U1.4", "U2.3", "U3.4"), "SCL": ("U1.3", "U2.4", "U3.3")},
         ),
+        # spi-held
+        circuit(
+            [cat("U1", "arduino-nano"), cat("J1", "micro-sd-module"), cat("J2", "rc522-module")],
+            {"MISO": ("U1.30", "U1.27", "U1.29", "J1.3", "J2.5")},
+        ),
         # signal-too-high
         circuit(
             [cat("U1", "esp32-devkitc"), cat("J1", "ttp223-touch")],

@@ -24,7 +24,7 @@ from .simparts import (
     node_of,
     supply_alarms,
 )
-from .simsolver import Capacitor, Discrete
+from .simsolver import Clock, Discrete
 
 #: The remote's keys, row by row, and the byte each sends. Its address is nought.
 REMOTE = (
@@ -138,9 +138,8 @@ class Receiver(Discrete):
 
     def _links(self) -> list[tuple[int, int, float]]:
         state = self.state
-        links = [(0, 1, 1 / 3e4)]
-        if state.alive:
-            links.append((0, 2, 0.35e-3 / 5))
+        # What it draws it draws below its lowest too, or a weak supply would come back up.
+        links = [(0, 1, 1 / 3e4), (0, 2, 0.35e-3 / 5)]
         if self.sees:
             links.append((1, 2, 1 / 100.0))
         if not state.times:
@@ -189,7 +188,7 @@ def remote_receiver(part: PartView) -> PartModel | Unmodelled | None:
         yield from supply_alarms(v[plus] - v[minus], True, 6.0)
 
     return PartModel(
-        "sensor", [chip, Capacitor(clock, minus, Receiver.FARADS)],
+        "sensor", [chip, Clock(clock, minus, Receiver.FARADS)],
         lambda v: Reading(v[out] - v[minus], chip.currents(v)[0],
                           "" if chip.state.alive else "unpowered"),
         [presser(key) for row in REMOTE for key in row], notes=["remote"], alarms=alarms,

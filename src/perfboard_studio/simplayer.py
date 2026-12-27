@@ -29,7 +29,7 @@ from .simparts import (
     step,
     supply_alarms,
 )
-from .simsolver import Behaviour, Capacitor, Discrete, Resistor
+from .simsolver import Behaviour, Clock, Discrete, Resistor
 
 _NEVER = math.inf
 _BIT = 1 / 9600
@@ -449,7 +449,7 @@ def music_player(part: PartView) -> PartModel | Unmodelled | None:
 
     return PartModel(
         "sensor",
-        [player, Capacitor(clock, minus, Player.FARADS), Resistor(plus, minus, 330.0),
+        [player, Clock(clock, minus, Player.FARADS), Resistor(plus, minus, 330.0),
          Behaviour((plus, minus, one, two, tone), _amplifier),
          *(Resistor(pin(name), tone, 100.0) for name in ("DAC_R", "DAC_L")),
          *(Resistor(node, minus, 0.01) for node in grounds)],

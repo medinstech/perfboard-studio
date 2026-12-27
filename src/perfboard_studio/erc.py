@@ -75,6 +75,8 @@ and the warnings:
   program chooses the pins, an ESP32 or a Pico, is not reported.
 - ``i2c-same-address`` -- two parts on one pair of I2C wires that answer at one address
   (``i2caddress``). One whose address pin a program drives is not judged.
+- ``spi-held`` -- a part on SPI beside a card module that drives MISO when nobody asks it, so that
+  part is never heard (``spiwiring.talked_over``).
 - ``signal-too-high`` -- a 5 V part's output straight on a pin of a 3.3 V controller, which takes
   0.3 V more than its own supply (``siglevel``): an HC-SR04's ECHO on an ESP32. Only an output that
   drives its wire is reported, never one a few kilohms pull up.
@@ -131,6 +133,7 @@ from .pinfunctions import FIXED_I2C, I2C_PINS
 from .siglevel import MOTOR_SUPPLY, ONE_FOR_ITS_MOTOR, held_off, too_high, too_low_a_part
 from .signalpin import talked_to, unjoined, untold
 from .simparts import volts_in
+from .spiwiring import talked_over
 from .system import circuit_parts, connector_of
 
 type ErcSeverity = Literal["error", "warning"]
@@ -153,6 +156,7 @@ RULES: tuple[str, ...] = (
     "no-pull-up",
     "i2c-pins",
     "i2c-same-address",
+    "spi-held",
     "signal-too-high",
     "signal-too-high-for-part",
     "coil-no-diode",
@@ -177,6 +181,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "no-pull-up": "warning",
     "i2c-pins": "warning",
     "i2c-same-address": "warning",
+    "spi-held": "warning",
     "signal-too-high": "warning",
     "signal-too-high-for-part": "warning",
     "coil-no-diode": "warning",
@@ -399,6 +404,14 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
             f"{', '.join(clash.refs[:-1])} and {clash.refs[-1]} answer at the same I2C address, 0x{clash.address:02X}, so a "
             f"program cannot talk to one of them alone.",
             refs=clash.refs,
+        )
+    for lost in talked_over(doc, lookup):
+        circuit.report(
+            "spi-held",
+            f"{lost.loud} holds the MISO wire of {lost.controller} even when nobody asks it, so {lost.ref} is not heard "
+            f"beside it. Use only one of the two, or a card module that lets go of that wire.",
+            refs=(lost.ref, lost.loud, lost.controller),
+            nets=(lost.net,),
         )
     for high in too_high(doc, lookup):
         chip, pin = high.chip.component_ref, high.pin

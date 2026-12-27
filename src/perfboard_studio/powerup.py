@@ -76,7 +76,7 @@ SUPPLY_V: Mapping[str, tuple[float, float]] = {
     "sparkfun-ad8232": (2.7, 3.5),
     # 5 V parts, which 3.3 V does not start.
     **dict.fromkeys(("hc-sr04", "lcd-1602-i2c", "6n137", "mcp2551", "max485", "max485-module", "ds1307",
-                     "relay-module-1ch", "ds1307-tiny-rtc", "micro-sd-module", "sparkfun-acs712",
+                     "relay-module-1ch", "relay-module-2ch", "relay-module-4ch", "ds1307-tiny-rtc", "micro-sd-module", "sparkfun-acs712",
                      "sparkfun-max30105", "ws2812b-strip"), (4.5, 5.5)),
     "max6675-module": (3.0, 5.5),
     "servo-header": (4.5, 6.0),
