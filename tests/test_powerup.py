@@ -167,3 +167,19 @@ def test_every_part_of_the_catalog_is_powered_without_a_word_from_the_checks(par
         wrong = [f for f in run_erc(bus.document, LOOKUP) if f.rule in SUPPLY_RULES and "X1" in f.refs]
         assert not wrong, (offered[at].name, wrong[0].message)
         assert choices(bus, "X1") == ()
+
+
+def test_a_chip_left_without_its_supply_is_connected_from_the_checks() -> None:
+    from perfboard_studio.commands import ConnectPinsPayload
+    from perfboard_studio.quickfix import suggest_quick_fixes
+
+    bus = bench(("U1", "arduino-nano"), ("U2", "dht22"), ("U3", "74hc595"))
+    power(bus, "U2", "+5V")
+    ground = next(net for net in bus.document.nets if net.name == "GND")
+    assert bus.dispatch("net.connect", ConnectPinsPayload(id=ground.id, nodes=(NetNode("U3", "8"),))).ok
+    found = [f for f in run_erc(bus.document, LOOKUP) if f.rule == "supply-unconnected" and "U3" in f.refs]
+    assert len(found) == 1
+    (fix,) = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="supply-unconnected", refs=found[0].refs)
+    result = bus.dispatch(fix.command_type, fix.payload)
+    assert result.ok and result.description == "Power U3 from +5V"
+    assert not [f for f in run_erc(bus.document, LOOKUP) if f.rule == "supply-unconnected"]

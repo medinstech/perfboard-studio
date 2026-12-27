@@ -7783,6 +7783,7 @@ TURKISH: Mapping[str, str] = {
     "Disconnect NC Pin": "NC Pinini Ayır",
     "Flip Polarity": "Kutubu Çevir",
     "Add a Resistor": "Araya Direnç Koy",
+    "Connect Its Power": "Beslemesini Bağla",
     "Put {part} in line with {pin}": "{pin} ile seri {part} koy",
     "Power {part} from {net}": "{part} parçasını {net} ile besle",
     "Remove Unconnected Part": "Bağsız Parçayı Kaldır",

@@ -45,6 +45,7 @@ from .model import (
     WireConductor,
     pin_name_of,
 )
+from .powerup import power_choices
 from .system import circuit_parts
 from .wiregauge import HEAVIEST_AWG, STOCKED_AWG, fits_hole, minimum_awg_for_current
 
@@ -64,6 +65,7 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Flip Polarity",
     "Remove Unconnected Part",
     "Add a Resistor",
+    "Connect Its Power",
 )
 
 
@@ -421,6 +423,19 @@ def suggest_quick_fixes(
             fix = _led_resistor_fix(doc, lookup, refs)
             if fix is not None:
                 fixes.append(fix)
+        elif rule == "supply-unconnected" and refs:
+            # The likeliest of what suits the part; the undo step says which it was.
+            choice = next(iter(power_choices(doc, lookup, refs[0])), None)
+            if choice is not None:
+                fixes.append(
+                    QuickFix(
+                        id="connect-power",
+                        label_key="Connect Its Power",
+                        command_type="part.power",
+                        payload=choice.payload,
+                        scope="design",
+                    )
+                )
         elif rule == "polarity-reversed" and refs:
             ref = refs[0]
             part = next((p for p in circuit_parts(doc) if p.ref == ref), None)
