@@ -276,6 +276,15 @@ closed without a bump.
 - **"Try Every Part" and the test sketch read a micro SD card's first block**, and never write to it.
 - **The parts search knows "memory card", "card reader", "data logger", "barometer", "pump", "fan",
   "converter" and "headphone"**, and the Turkish words.
+- **Two more ready circuits: plant watering (a soil sensor and a pump) and a temperature logger
+  (DHT22, clock and SD card).**
+- **The light sensor divider and the debounced button are wired to the controller in one step**, and
+  so are ones you draw yourself, if nothing reads them yet and their supply is no higher than the
+  controller's pins take.
+- **A SparkFun soil moisture sensor on a header is in the parts catalog**, with its probe on a cable
+  beside the board; the older one stays, so saved boards keep working.
+- **The circuit check reports a motor whose supply nothing feeds**, such as "Nothing brings +3V7
+  onto the board", and one click adds the battery.
 
 ### Changed
 
