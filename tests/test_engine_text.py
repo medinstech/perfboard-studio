@@ -921,6 +921,11 @@ def _circuits() -> list[object]:
             [cat("U1", "esp32-devkitc"), cat("J1", "ttp223-touch")],
             {"5V": ("U1.37", "J1.2"), "OUT": ("U1.13", "J1.3"), "GND": ("U1.14", "J1.1")},
         ),
+        # signal-too-high-for-part, one pin and several
+        circuit(
+            [cat("U1", "arduino-nano"), cat("J1", "hc-05"), cat("J2", "nokia-5110")],
+            {"RXD": ("U1.9", "J1.2"), "CLK": ("U1.10", "J2.5"), "DIN": ("U1.11", "J2.4"), "CE": ("U1.12", "J2.2")},
+        ),
         # part-not-joined, one pin and two
         circuit(
             [cat("U1", "esp32-devkitc"), cat("J1", "ttp223-touch"), cat("U2", "gy-521")],

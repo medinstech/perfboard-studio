@@ -34,7 +34,7 @@ from .model import (
     SchematicPart,
     pin_name_of,
 )
-from .siglevel import MOST_V, RISES, controller_volts, divided, fits, supply_net
+from .siglevel import MOST_V, RISES, TAKES_3V3, controller_volts, divided, fits, supply_net
 from .spiwiring import spi_pins, spi_wirings
 from .system import circuit_parts
 
@@ -85,8 +85,6 @@ _UNASKED: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "sparkfun-hx711": (("DAT", "SCK"), ()),
     "sparkfun-ad8232": (("LO+", "LO-"), ("OUTPUT",)),
 }
-#: Inputs that 5 V is too much for, by their makers: a 5 V controller's comes down over two resistors.
-_LOWERED = frozenset({("hc-05", "RXD"), ("hc-06", "RXD"), ("hc-12", "RXD")})
 #: Where ``SoftwareSerial`` hears, on a chip where that is not everywhere (its own notes say so).
 _HEARS_SERIAL: Mapping[str, tuple[str, ...]] = {
     "sparkfun-pro-micro": ("D8", "D9", "D10", "D16/MOSI", "D14/MISO", "D15/SCK"),
@@ -124,7 +122,7 @@ def signal_choices(
     if spi_pins(id_):
         return tuple(
             SignalChoice(one.controller, one.pairs, PowerPartPayload(
-                ref=ref, wirings=one.wirings, signals_of=one.controller))
+                ref=ref, wirings=one.wirings, signals_of=one.controller, parts=one.parts))
             for one in spi_wirings(doc, lookup, ref))
     if part is None or signals is None:
         return tuple(
@@ -146,7 +144,7 @@ def signal_choices(
         if how == "no":
             continue
         volts = controller_volts(doc, lookup, controller)
-        lowered = {name for name in digital if (id_, name) in _LOWERED and (volts is None or volts > MOST_V)}
+        lowered = {name for name in digital if name in TAKES_3V3.get(id_, ()) and (volts is None or volts > MOST_V)}
         if lowered and volts is None:
             continue  # Nobody has said whether its pins are 5 V or 3.3 V.
         theirs = _open_pins(controller, lookup, wired)

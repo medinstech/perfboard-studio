@@ -7,7 +7,8 @@ AVR that one has to be an output for SPI to work at all, and a select makes it o
 
 A part is offered where its pins take what the controller gives them. An nRF24L01+ and the boards
 with a level shifter take 5 V; an RC522, a Nokia 5110 and the common ST7735 module are made for
-3.3 V by the sheets the catalogue names, and so are not offered to a 5 V board.
+3.3 V by the sheets the catalogue names (``siglevel.TAKES_3V3``), and so a 5 V board's signals
+come to each of their pins over two resistors.
 
 Pure, like the rest of the engine. ``signalpin`` lists what this finds beside its own.
 """
@@ -18,7 +19,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from .catalog import catalog_part_of
-from .commands import SupplyWiring
+from .commands import AddPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
 from .leadwiring import GIVERS
 from .model import (
@@ -29,7 +30,7 @@ from .model import (
     SchematicPart,
     pin_name_of,
 )
-from .siglevel import MOST_V, controller_volts, supply_net, supply_volts
+from .siglevel import MOST_V, TAKES_3V3, controller_volts, divided, supply_net, supply_volts
 from .system import circuit_parts
 
 type _Part = ComponentInstance | SchematicPart
@@ -80,8 +81,6 @@ class _Talks:
     #: The pins of its own that it listens on, and the ones it speaks on.
     hears: tuple[str, ...] = ()
     says: tuple[str, ...] = ()
-    #: Whether its pins take 5 V. What it gives back is never more than 3.3 V.
-    takes_5v: bool = False
     #: A backlight that its maker says to tie to 3.3 V.
     lamp: str = ""
     #: It drives its answer when nobody asked it, so no other part's answer is heard beside it.
@@ -90,14 +89,14 @@ class _Talks:
 
 _TALKS: Mapping[str, _Talks] = {
     "st7735-tft-18": _Talks("SCK", "SDA", hears=("CS", "A0", "RESET"), lamp="LED"),
-    "adafruit-ili9341-tft": _Talks("CLK", "MOSI", "MISO", ("CS", "D/C", "RST"), takes_5v=True),
-    "adafruit-tft-1-14": _Talks("SCK", "MOSI", "MISO", ("TFTCS", "DC", "RST"), takes_5v=True),
+    "adafruit-ili9341-tft": _Talks("CLK", "MOSI", "MISO", ("CS", "D/C", "RST")),
+    "adafruit-tft-1-14": _Talks("SCK", "MOSI", "MISO", ("TFTCS", "DC", "RST")),
     "nokia-5110": _Talks("CLK", "DIN", hears=("CE", "DC", "RST")),
-    "micro-sd-module": _Talks("SCK", "MOSI", "MISO", ("CS",), takes_5v=True, alone=True),
+    "micro-sd-module": _Talks("SCK", "MOSI", "MISO", ("CS",), alone=True),
     "rc522-module": _Talks("SCK", "MOSI", "MISO", ("SDA", "RST")),
-    "nrf24l01": _Talks("SCK", "MOSI", "MISO", ("CSN", "CE"), takes_5v=True),
-    "adafruit-max31855": _Talks("CLK", "", "DO", ("CS",), takes_5v=True),
-    "adafruit-rfm9x-lora": _Talks("SCK", "MOSI", "MISO", ("CS", "RST"), ("G0",), takes_5v=True),
+    "nrf24l01": _Talks("SCK", "MOSI", "MISO", ("CSN", "CE")),
+    "adafruit-max31855": _Talks("CLK", "", "DO", ("CS",)),
+    "adafruit-rfm9x-lora": _Talks("SCK", "MOSI", "MISO", ("CS", "RST"), ("G0",)),
 }
 
 
@@ -109,6 +108,15 @@ class SpiWiring:
     #: The part's pin and the controller's, by the names printed on them.
     pairs: tuple[tuple[str, str], ...]
     wirings: tuple[SupplyWiring, ...]
+    #: The resistors that bring a 5 V controller's signals down to what a part of 3.3 V takes.
+    parts: tuple[AddPartPayload, ...] = ()
+
+
+def own_spi(controller_id: str) -> tuple[str, str, str] | None:
+    """The pins a controller's own SPI is on, clock, out and in, by their names on the board: the
+    ones its core's ``SPI.begin()`` takes."""
+    port = _PORTS.get(controller_id)
+    return None if port is None else (port.clock, port.out, port.back)
 
 
 def spi_pins(part_id: str) -> tuple[str, ...]:
@@ -133,13 +141,16 @@ def spi_wirings(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[S
     for other, controller in parts.items():
         port, giver = _PORTS.get(_catalog_id(controller)), GIVERS.get(_catalog_id(controller))
         volts = controller_volts(doc, lookup, controller)
-        if port is None or giver is None or not (talks.takes_5v or (volts is not None and volts <= MOST_V)):
-            continue
+        takes_3v3 = TAKES_3V3.get(_catalog_id(part), ())
+        if port is None or giver is None or (takes_3v3 and volts is None):
+            continue  # Nobody has said whether its pins are 5 V or 3.3 V.
+        lowered = takes_3v3 if volts is not None and volts > MOST_V else ()
         theirs = _pins(controller, lookup)
         lines = [(own, its) for own, its in (
             (talks.clock, port.clock), (talks.out, port.out), (talks.back, port.back)) if own]
         taken = {net.name.strip().upper() for net in doc.nets}
         wirings: list[SupplyWiring] = []
+        added: tuple[AddPartPayload, ...] = ()
         for (own, its), line in zip(lines, _lines(talks), strict=True):
             net = nets.get(theirs[its]) if its in theirs else None
             if its not in theirs or (net is not None and not _shared(doc, lookup, net, theirs[its], line, talks, parts)):
@@ -148,31 +159,66 @@ def spi_wirings(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[S
                 (one for one in (line, f"{line} {other}") if one.upper() not in taken), "")
             if not name:
                 break
-            wirings.append(SupplyWiring(name, "signal", (mine[own],), net.id) if net is not None
-                           else SupplyWiring(name, "signal", (theirs[its], mine[own])))
-        if len(wirings) < len(lines):
-            continue
-        bus = {port.clock, port.out, port.back}
-        rest = [pin for pin in giver.digital if pin not in port.first and pin not in bus]
-        free = [pin for pin in (*port.first, *(() if port.only else rest))
-                if pin in theirs and theirs[pin] not in nets]
-        given = dict(zip(talks.hears, free, strict=False))
-        spoken = [pin for pin in rest if pin in theirs and theirs[pin] not in nets and pin not in given.values()]
-        given.update(zip(talks.says, spoken, strict=False))
-        if len(given) < len(talks.hears) + len(talks.says):
-            continue
-        for name, pin in given.items():
-            called, again = f"{ref}_{name}", 1
-            while called.upper() in taken:
-                again += 1
-                called = f"{ref}_{name}_{again}"
-            wirings.append(SupplyWiring(called, "signal", (theirs[pin], mine[name])))
-        supply, given_volts = supply_net(doc, lookup, part), supply_volts(doc, lookup, part)
-        if talks.lamp and mine.get(talks.lamp) not in nets and supply is not None and (
-                given_volts is not None and given_volts <= MOST_V):
-            wirings.append(SupplyWiring(supply.name, "power", (mine[talks.lamp],), supply.id))
-        found.append(SpiWiring(other, (*lines, *given.items()), tuple(wirings)))
+            if own in lowered:
+                halves = divided(doc, lookup, theirs[its], name, other, SupplyWiring(
+                    _free_name(f"{ref}_{own}", taken), "signal", (mine[own],)), on=net, beside=added)
+                if halves is None:
+                    break
+                added += halves[0]
+                wirings += halves[1]
+            else:
+                wirings.append(SupplyWiring(name, "signal", (mine[own],), net.id) if net is not None
+                               else SupplyWiring(name, "signal", (theirs[its], mine[own])))
+        else:
+            bus = {port.clock, port.out, port.back}
+            rest = [pin for pin in giver.digital if pin not in port.first and pin not in bus]
+            free = [pin for pin in (*port.first, *(() if port.only else rest))
+                    if pin in theirs and theirs[pin] not in nets]
+            given = dict(zip(talks.hears, free, strict=False))
+            spoken = [pin for pin in rest if pin in theirs and theirs[pin] not in nets and pin not in given.values()]
+            given.update(zip(talks.says, spoken, strict=False))
+            if len(given) < len(talks.hears) + len(talks.says):
+                continue
+            for name, pin in given.items():
+                called = _free_name(f"{ref}_{name}", taken)
+                if name not in lowered:
+                    wirings.append(SupplyWiring(called, "signal", (theirs[pin], mine[name])))
+                    continue
+                halves = divided(doc, lookup, theirs[pin], _free_name(f"{ref}_{name}_5V", taken), other,
+                                 SupplyWiring(called, "signal", (mine[name],)), beside=added)
+                if halves is None:
+                    break
+                added += halves[0]
+                wirings += halves[1]
+            else:
+                if talks.lamp and mine.get(talks.lamp) not in nets:
+                    wirings += _lit(doc, lookup, part, mine[talks.lamp], theirs, nets, taken)
+                found.append(SpiWiring(other, (*lines, *given.items()), tuple(wirings), added))
     return tuple(found)
+
+
+def _lit(
+    doc: PerfDocument, lookup: FootprintLookup, part: _Part, lamp: NetNode, theirs: Mapping[str, NetNode],
+    nets: Mapping[NetNode, Net], taken: set[str],
+) -> tuple[SupplyWiring, ...]:
+    """A display's backlight on 3.3 V: the supply it runs on, or else the controller's own."""
+    supply, volts = supply_net(doc, lookup, part), supply_volts(doc, lookup, part)
+    if supply is not None and volts is not None and volts <= MOST_V:
+        return (SupplyWiring(supply.name, "power", (lamp,), supply.id),)
+    pin = theirs.get("3V3")
+    if pin is None:
+        return ()
+    net = nets.get(pin)
+    return (SupplyWiring(_free_name("3V3", taken), "power", (pin, lamp)) if net is None
+            else SupplyWiring(net.name, net.net_class, (lamp,), net.id),)
+
+
+def _free_name(name: str, taken: set[str]) -> str:
+    called, again = name, 1
+    while called.upper() in taken:
+        again += 1
+        called = f"{name}_{again}"
+    return called
 
 
 def _lines(talks: _Talks) -> tuple[str, ...]:
@@ -188,13 +234,25 @@ def _shared(
         part = parts.get(node.component_ref)
         if node == its or part is None:
             continue
-        other = _TALKS.get(_catalog_id(part))
-        if other is None or (line == "MISO" and (other.alone or talks.alone)):
-            return False
-        own = {"SCK": other.clock, "MOSI": other.out, "MISO": other.back}[line]
-        if not own or _pins(part, lookup).get(own) != node:
-            return False
+        for end, there in _past(doc, part, node, parts):
+            other = _TALKS.get(_catalog_id(there))
+            if other is None or (line == "MISO" and (other.alone or talks.alone)):
+                return False
+            own = {"SCK": other.clock, "MOSI": other.out, "MISO": other.back}[line]
+            if not own or _pins(there, lookup).get(own) != end:
+                return False
     return True
+
+
+def _past(doc: PerfDocument, part: _Part, node: NetNode, parts: Mapping[str, _Part]) -> list[tuple[NetNode, _Part]]:
+    """Whose a node is: its part, or where that is the upper of two resistors that bring a signal
+    down, the parts on the other side of it."""
+    far = next((net for net in doc.nets for end in net.nodes
+                if end.component_ref == part.ref and end != node), None)
+    if not part.footprint_id.startswith("r-") or far is None or far.net_class != "signal":
+        return [(node, part)]
+    return [(end, parts[end.component_ref]) for end in far.nodes
+            if end.component_ref in parts and not parts[end.component_ref].footprint_id.startswith("r-")]
 
 
 def _pins(part: _Part, lookup: FootprintLookup) -> dict[str, NetNode]:
@@ -208,4 +266,4 @@ def _catalog_id(part: _Part) -> str:
     return known.id if known is not None else ""
 
 
-__all__ = ["SpiWiring", "spi_pins", "spi_wirings"]
+__all__ = ["SpiWiring", "own_spi", "spi_pins", "spi_wirings"]

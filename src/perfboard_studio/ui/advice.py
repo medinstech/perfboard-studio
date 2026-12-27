@@ -149,6 +149,9 @@ def advice(group: str, rule: str) -> str:
             "signal-too-high": t(
                 "Run the part on 3.3 V if it can, or bring the signal down with 1k in its way and 2k "
                 "from the controller's pin to ground."),
+            "signal-too-high-for-part": t(
+                "Bring each of these signals down: 1k in its way and 2k from the part's pin to ground, or a "
+                "level shifter for several. A controller of 3.3 V needs neither."),
             "part-not-joined": t(
                 "Join them to free pins of the controller. A Pro Mini's SDA and SCL are A4 and A5, on "
                 "pads beside its rows of pins."),

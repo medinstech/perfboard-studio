@@ -188,6 +188,13 @@ closed without a bump.
 - **New parts and ready circuits:** a USB-C power socket, an 18650 holder, a LiPo cell and a
   NEO-6M GPS module; and circuit blocks for a rechargeable 5 V supply (18650, TP4056, MT3608), an
   MCP1700 3.3 V regulator, a night light and a light sensor divider.
+- ***Connect Its Signal Pins* covers SPI parts, serial modules and motor drivers:** ST7735,
+  ILI9341 and Adafruit 1.14" screens, Nokia 5110, micro SD, RC522, nRF24L01+, MAX31855 and RFM9x
+  LoRa (clock and data on the board's own SPI pins; the ST7735, 5110 and RC522 only on 3.3 V
+  boards); HC-05, HC-06, HC-12, GPS, ULN2003, L298N, DRV8871, HX711 and AD8232. An HC RXD on a 5 V
+  board gets its divider. Adafruit's BME280 and BMP280 join I2C by the names they print, and an
+  ESP32 DevKit V1 offers its 3.3 V. Only the wiring was tested for the SPI parts, except the
+  ILI9341 and 1.14" screens, which ran in the simulator; nothing was tried on hardware.
 
 ### Changed
 
