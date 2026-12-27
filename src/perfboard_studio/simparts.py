@@ -505,10 +505,35 @@ def _led_junction(anode: int, cathode: int, colour: LedColour | None) -> Diode:
     return Diode(anode, cathode, LED_FULL_AMPS * math.exp(-at_20ma / scale), scale)
 
 
+def _infrared(anode: int, cathode: int) -> PartModel:
+    """An infrared LED: Vishay's TSAL6200 has 1.35 V on it at the 100 mA it may carry and 1.2 V
+    at 12 mA. It has no lamp in it for the picture, since nobody sees one light."""
+    most, scale = 0.1, 0.0707
+    junction = Diode(anode, cathode, most * math.exp(-1.35 / scale), scale)
+
+    def read(v: Volts) -> Reading:
+        amps = junction.currents(v)[0]
+        return Reading(v[anode] - v[cathode], amps, "conducting" if amps > 1e-5 else "off")
+
+    def alarms(v: Volts, watts: float) -> Iterator[Alarm]:
+        if watts > most * 1.35 * 1.08:
+            yield "led-over-current", {"amps": max(junction.currents(v)[0], watts / 1.45),
+                                       "limit": most}
+        back = v[cathode] - v[anode]
+        if back > 5.05:
+            yield "led-reversed", {"volts": back}
+        elif back > LED_IN_BACKWARDS:
+            yield "led-backwards", {"volts": back}
+
+    return PartModel("led", [junction], read, notes=["led-infrared"], alarms=alarms)
+
+
 def _led(part: PartView) -> PartModel | Unmodelled:
     leads = _anode_cathode(part)
     if leads is None:
         return _led_group(part)
+    if re.search(r"^IR|IRLED|INFRA|KIZILÖTES|TSAL\d|TSUS\d", part.text):
+        return _infrared(*leads)
     colour = led_colour(part.value)
     junction = _led_junction(*leads, colour)
     anode, cathode = leads

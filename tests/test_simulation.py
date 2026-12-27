@@ -1247,6 +1247,19 @@ def test_a_resistor_far_too_big_for_its_led_is_named(value: str, too_big: bool) 
         assert found == ([("led-too-little", "D1", "R1")] if too_big else [])
 
 
+def test_an_infrared_led_is_not_a_red_one() -> None:
+    """The TSAL6200's datasheet: 1.2 V at about 12 mA, and 100 mA is what it may carry."""
+    parts = [stock("BT1", "battery-9v-clip"), part("R1", "620", R), stock("D1", "ir-led-5mm")]
+    simulation = run(circuit(parts, V="BT1.1 R1.1", M="R1.2 D1.1", G="BT1.2 D1.2"))
+    assert volts(simulation, "M") == pytest.approx(1.2, abs=0.03)
+    assert simulation.reading("D1").state == "conducting"  # type: ignore[union-attr]
+    assert ("D1", "led-infrared") in simulation.notes and not simulation.lamps()
+    hard = circuit([parts[0], part("R1", "100", R), parts[2]], V="BT1.1 R1.1", M="R1.2 D1.1", G="BT1.2 D1.2")
+    assert ("led-over-current", "D1", "") not in said(run(hard))
+    turned = circuit(parts, V="BT1.1 R1.1", M="R1.2 D1.2", G="BT1.2 D1.1")
+    assert "led-reversed" in codes(run(turned))
+
+
 def test_an_led_turned_round_behind_its_resistor_is_named() -> None:
     """Its cathode is on the plus through the resistor, and it can only stay dark."""
     assert ("led-backwards", "LED1", "") in said(flasher("LED1", {"1": "2", "2": "1"}))

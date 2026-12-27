@@ -144,6 +144,7 @@ def messages() -> dict[str, str]:
         "chip-own-clock": t("no crystal on its clock pins, so it runs on its own 8 MHz"),
         "plugged-in": t("what plugs in here is not simulated, so set its pins by hand"),
         "not-on-board": t("it is not on the board yet"),
+        "led-infrared": t("its light is infrared, which nobody sees"),
         "led-colour": t("no colour in its value, so it is taken as red"),
         "generic-diode": t(
             "not a type the simulation knows, so it is taken as an ordinary silicon diode"

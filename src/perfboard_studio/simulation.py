@@ -109,6 +109,7 @@ MESSAGES: dict[str, str] = {
     "plugged-in": "what plugs in here is not simulated, so set its pins by hand",
     "not-on-board": "it is not on the board yet",
     # What was assumed about one that was not.
+    "led-infrared": "its light is infrared, which nobody sees",
     "led-colour": "no colour in its value, so it is taken as red",
     "generic-diode": "not a type the simulation knows, so it is taken as an ordinary silicon diode",
     "generic-transistor": "not a type the simulation knows, so typical figures stand in for it",
@@ -1653,7 +1654,7 @@ class Simulation:
         """An LED with its anode on a supply's minus or its cathode on a plus, its own resistor
         between them or not. One of a matrix waits for its turn with as much across it, and
         neither end of it is on a rail."""
-        anode, cathode = (self._past_resistor(node) for node in model.lamps[0][2].nodes)
+        anode, cathode = (self._past_resistor(node) for node in model.elements[0].nodes)
         return any(anode == s.minus or cathode == s.plus for s in self.supplies)
 
     def _past_resistor(self, node: int) -> int:

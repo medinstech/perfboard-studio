@@ -3594,6 +3594,7 @@ CHINESE: Mapping[str, str] = {
     "it runs a program or a protocol, so set its pins by hand": "它运行程序或协议，请手动设置其引脚",
     "what plugs in here is not simulated, so set its pins by hand": "插在此处的器件不参与仿真，请手动设置其引脚",
     "it is not on the board yet": "尚未放到电路板上",
+    "its light is infrared, which nobody sees": "它发出红外光，肉眼看不见",
     "no colour in its value, so it is taken as red": "数值中没有颜色，按红色处理",
     "not a type the simulation knows, so it is taken as an ordinary silicon diode": "仿真不认识此型号，按普通硅二极管处理",
     "not a type the simulation knows, so typical figures stand in for it": "仿真不认识此型号，使用典型参数代替",

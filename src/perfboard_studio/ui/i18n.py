@@ -7895,6 +7895,7 @@ TURKISH: Mapping[str, str] = {
     "it runs a program or a protocol, so set its pins by hand": "bir program ya da protokol çalıştırır; pinlerini elle ayarlayın",
     "what plugs in here is not simulated, so set its pins by hand": "buraya takılan şey simüle edilmiyor; pinlerini elle ayarlayın",
     "it is not on the board yet": "henüz kartta değil",
+    "its light is infrared, which nobody sees": "ışığı kızılötesi, gözle görülmez",
     "no colour in its value, so it is taken as red": "değerinde renk yazmıyor, kırmızı sayıldı",
     "not a type the simulation knows, so it is taken as an ordinary silicon diode": "simülasyonun tanıdığı bir tip değil, sıradan bir silisyum diyot sayıldı",
     "not a type the simulation knows, so typical figures stand in for it": "simülasyonun tanıdığı bir tip değil, tipik değerler kullanıldı",
