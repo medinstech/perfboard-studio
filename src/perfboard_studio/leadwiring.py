@@ -3,8 +3,9 @@
 A module says what each of its pins wants; an LED says nothing, and it is the first thing most
 people connect. Each has one way every tutorial shows: the LED through a resistor to a pin and
 back to ground, the button between a pin and ground on the chip's own pull-up, a knob across the
-supply with its wiper on an analog pin, a light sensor over a resistor of its own. This writes
-that down once, with the parts it takes that are not there yet.
+supply with its wiper on an analog pin, a light sensor over a resistor of its own, and what takes
+more than a pin gives through a transistor. This writes that down once, with the parts it takes
+that are not there yet.
 
 ``signalpin`` offers what it finds beside a module's signal pins, and ``part.power`` carries it out
 as one step. Only for a part with no wire at all: one that has some is a circuit somebody is making.
@@ -15,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from .catalog import catalog_part_of
+from .catalog import catalog_part, catalog_part_of
 from .commands import AddPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
 from .model import (
@@ -31,13 +32,15 @@ from .system import circuit_parts
 
 #: What stands between a pin and an LED: 9 mA from a 5 V pin over a red one, 4 mA from a 3.3 V one.
 _IN_LINE = "330"
+#: A BC547's base from a 5 V pin: 4 mA, which holds it shut at the 70 mA of a small relay's coil.
+_BASE = "1k"
 #: The lower half of a divider, near the middle of what a light sensor and a 10k thermistor go through.
 _TO_GROUND = "10k"
 
 
 @dataclass(frozen=True, slots=True)
 class Recipe:
-    """Which of a part's leads goes where. A lead with no name is called by its number."""
+    """Which of a part's leads goes where, by its name or else its number."""
 
     #: What the nets on the pins are called after the part: ``D1_LED`` is ``PIN_D1_LED`` in a sketch.
     word: str
@@ -48,6 +51,8 @@ class Recipe:
     #: A resistor in every signal, or from the signal to ground.
     in_line: str = ""
     to_ground: str = ""
+    #: The signal's lead is pulled to ground by a transistor, with a diode over the coil.
+    driven: bool = False
 
 
 _LED = Recipe("LED", digital=("A",), ground=("K",), in_line=_IN_LINE)
@@ -57,8 +62,8 @@ _ENDS = Recipe("SENSOR", digital=("1",), ground=("2",))
 _RGB_K = Recipe("LED", digital=("RA", "GA", "BA"), ground=("K",), in_line=_IN_LINE)
 _RGB_A = Recipe("LED", digital=("RK", "GK", "BK"), supply=("A",), in_line=_IN_LINE)
 
-#: By catalogue id. Not the passive buzzer, whose coil takes more than a pin gives, nor a motor or a
-#: relay's coil: those want a transistor, which the ready blocks have.
+#: By catalogue id. Not a motor: it stalls at more than the controller's own 5 V can give, and what
+#: it runs from is somebody's choice. The ready blocks have the driver for one.
 #: The two kinds of RGB LED are told apart by the names of their leads, so each has both here.
 RECIPES: Mapping[str, tuple[Recipe, ...]] = {
     **dict.fromkeys(("led-5mm", "led-3mm", "ir-led-5mm"), (_LED,)),
@@ -68,6 +73,9 @@ RECIPES: Mapping[str, tuple[Recipe, ...]] = {
     **dict.fromkeys(("toggle-panel", "ss-12d00"), (_SWITCH,)),
     **dict.fromkeys(("reed-switch-glass", "sw-520d"), (_ENDS,)),
     "buzzer-active-12mm": (Recipe("BUZZER", digital=("+",), ground=("-",)),),
+    # Its coil would take 70 mA from a pin that may give 40.
+    "buzzer-passive-12mm": (Recipe("BUZZER", digital=("-",), supply=("+",), driven=True),),
+    "srd-05vdc-sl-c": (Recipe("RELAY", digital=("2",), supply=("5",), driven=True),),
     "piezo-disc-7bb": (Recipe("BUZZER", digital=("RED",), ground=("BLACK",)),),
     "pot-panel": (Recipe("KNOB", analog=("W",), ground=("CCW",), supply=("CW",)),),
     **dict.fromkeys(("rv09-pot", "bourns-3296w"), (Recipe("KNOB", analog=("W",), ground=("1",), supply=("3",)),)),
@@ -135,21 +143,24 @@ class LeadWiring:
 
 
 def lead_wirings(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[LeadWiring, ...]:
-    """The controllers with pins free for ``ref``, a part with no wire yet."""
+    """The controllers with pins free for ``ref``, a part with none of these leads wired yet. A
+    relay whose contacts are wired is one: its coil is what this is about."""
     parts = {part.ref: part for part in circuit_parts(doc)}
     part = parts.get(ref)
     nets = {node: net for net in doc.nets for node in net.nodes}
-    if part is None or any(node.component_ref == ref for node in nets):
+    if part is None:
         return ()
-    mine = {name: nodes[0] for name, nodes in _leads(part, lookup).items()}
-    recipe = next((one for one in RECIPES.get(_catalog_id(part), ())
-                   if {*one.digital, *one.analog, *one.ground, *one.supply} <= mine.keys()), None)
-    if recipe is None:
+    named = _leads(part, lookup)
+    mine = {node.pin: node for nodes in named.values() for node in nodes}
+    mine |= {name: nodes[0] for name, nodes in named.items()}
+    recipe = next((one for one in RECIPES.get(_catalog_id(part), ()) if _asked(one) <= mine.keys()), None)
+    if recipe is None or any(
+            node in nets for name in _asked(recipe) for node in named.get(name, [mine[name]])):
         return ()
     found = []
     for other, controller in parts.items():
         giver = GIVERS.get(_catalog_id(controller))
-        if giver is None or other == ref:
+        if giver is None or other == ref or (recipe.driven and giver.volts != "+5V"):
             continue
         theirs = _leads(controller, lookup)
         given: dict[str, str] = {}
@@ -165,6 +176,10 @@ def lead_wirings(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[
     return tuple(found)
 
 
+def _asked(recipe: Recipe) -> set[str]:
+    return {*recipe.digital, *recipe.analog, *recipe.ground, *recipe.supply}
+
+
 def _wired(
     doc: PerfDocument, recipe: Recipe, giver: Giver, ref: str, controller: str, given: Mapping[str, str],
     mine: Mapping[str, NetNode], theirs: Mapping[str, list[NetNode]], nets: Mapping[NetNode, Net],
@@ -174,6 +189,7 @@ def _wired(
     added: list[AddPartPayload] = []
     signals: list[SupplyWiring] = []
     ground = [mine[name] for name in recipe.ground]
+    supply = [mine[name] for name in recipe.supply]
 
     def new_name(wanted: str) -> str:
         name, again = wanted, 1
@@ -183,11 +199,22 @@ def _wired(
         names.add(name.upper())
         return name
 
+    def take(prefix: str, footprint_id: str, value: str) -> str:
+        number = next(n for n in range(1, len(refs) + 2) if f"{prefix}{n}" not in refs)
+        refs.add(f"{prefix}{number}")
+        known = catalog_part_of(footprint_id, value)
+        added.append(AddPartPayload(ref=f"{prefix}{number}", footprint_id=footprint_id, value=value) if known is None
+                     else AddPartPayload(ref=f"{prefix}{number}", footprint_id=footprint_id, value=value,
+                                         pin_names=known.pin_names, symbol=known.symbol, pin_roles=known.pin_roles))
+        return f"{prefix}{number}"
+
     def resistor(value: str) -> str:
-        number = next(n for n in range(1, len(refs) + 2) if f"R{n}" not in refs)
-        refs.add(f"R{number}")
-        added.append(AddPartPayload(ref=f"R{number}", footprint_id="r-axial-4", value=value))
-        return f"R{number}"
+        return take("R", "r-axial-4", value)
+
+    def known(prefix: str, id_: str) -> str:
+        part = catalog_part(id_)
+        assert part is not None
+        return take(prefix, part.footprint_id, part.placed_value)
 
     for name, pin in given.items():
         net = f"{ref}_{recipe.word}" if len(given) == 1 else f"{ref}_{name}"
@@ -196,6 +223,14 @@ def _wired(
             line = resistor(recipe.in_line)
             signals.append(SupplyWiring(new_name(net), "signal", (at, NetNode(line, "1"))))
             signals.append(SupplyWiring(new_name(f"{ref}_{name}_R"), "signal", (NetNode(line, "2"), lead)))
+        elif recipe.driven:
+            base, switch, diode = resistor(_BASE), known("Q", "bc547"), known("D", "1n4148")
+            signals.append(SupplyWiring(new_name(net), "signal", (at, NetNode(base, "1"))))
+            signals.append(SupplyWiring(new_name(f"{ref}_BASE"), "signal", (NetNode(base, "2"), NetNode(switch, "2"))))
+            signals.append(SupplyWiring(
+                new_name(f"{ref}_LOW"), "signal", (NetNode(switch, "1"), lead, NetNode(diode, "2"))))
+            ground.append(NetNode(switch, "3"))
+            supply.append(NetNode(diode, "1"))
         elif recipe.to_ground:
             half = resistor(recipe.to_ground)
             signals.append(SupplyWiring(new_name(net), "signal", (at, lead, NetNode(half, "1"))))
@@ -212,7 +247,7 @@ def _wired(
 
     rails = []
     if recipe.supply:
-        rails.append(rail([mine[name] for name in recipe.supply], theirs.get(giver.supply, []), "power", giver.volts))
+        rails.append(rail(supply, theirs.get(giver.supply, []), "power", giver.volts))
     if ground:
         rails.append(rail(ground, theirs.get("GND", []), "ground", "GND"))
     done = [one for one in rails if one is not None]

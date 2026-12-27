@@ -7,7 +7,7 @@ import pytest
 from perfboard_studio.boardtester import board_test
 from perfboard_studio.catalog import CATALOG
 from perfboard_studio.command import CommandBus
-from perfboard_studio.commands import ConnectPinsPayload
+from perfboard_studio.commands import AddNetPayload, ConnectPinsPayload
 from perfboard_studio.erc import run_erc
 from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.leadwiring import GIVERS, RECIPES
@@ -62,8 +62,10 @@ def test_nothing_is_wrong_with_the_circuit_it_makes(chip: str, part: str) -> Non
     bus = bench(("A1", chip), ("P1", part))
     offered = signal_choices(bus.document, LOOKUP, "P1")
     if not offered:
-        # A bare chip has no voltage of its own to give, and none has been named for it.
-        assert not GIVERS[chip].volts and any(recipe.supply for recipe in RECIPES[part])
+        # A bare chip has no voltage of its own to give, and none has been named for it; and a
+        # coil of 5 V is not for a board of 3.3.
+        assert GIVERS[chip].volts != "+5V" and any(recipe.supply for recipe in RECIPES[part])
+        assert not GIVERS[chip].volts or RECIPES[part][0].driven
         return
     connect(bus, "P1")
     assert not [found for found in run_erc(bus.document, LOOKUP) if "P1" in found.refs]
@@ -91,7 +93,9 @@ def test_the_board_s_own_test_finds_it_and_nothing_burns(part: str) -> None:
     run = Simulation(bus.document, LOOKUP, wiring="circuit", window=1.0, programs={"A1": program})
     run.advance(1.4)
     assert run.findings == []
-    if part != "ec11-encoder":  # it says something only when it is turned
+    if part == "srd-05vdc-sl-c":
+        assert "Q1: on" in said(bus, 1.4) or "P1: on" in said(bus, 1.4)
+    elif part != "ec11-encoder":  # it says something only when it is turned
         assert any(line.startswith("P1") for line in said(bus, 1.4))
 
 
@@ -115,3 +119,18 @@ def test_the_checks_offer_it() -> None:
     assert fix.label_key == "Connect It to a Free Pin" and removal.id == "remove-unconnected-part"
     result = bus.dispatch(fix.command_type, fix.payload)
     assert result.ok and not [f for f in run_erc(bus.document, LOOKUP) if "D1" in f.refs]
+
+
+def test_a_coil_is_driven_by_a_transistor_with_a_diode_over_it() -> None:
+    """And one undo takes all of it back; the contacts are nobody's business."""
+    bus = powered(("K1", "srd-05vdc-sl-c"), ("X1", "power-terminal-2"))
+    assert bus.dispatch("net.add", AddNetPayload(
+        name="LAMP", net_class="signal", nodes=(NetNode("K1", "1"), NetNode("X1", "1")))).ok
+    before = bus.document
+    connect(bus, "K1")
+    wired = nets(bus)
+    assert wired["K1_RELAY"] == {"A1.9", "R1.1"} and wired["K1_BASE"] == {"R1.2", "Q1.2"}
+    assert wired["K1_LOW"] == {"Q1.1", "K1.2", "D1.2"} and {"K1.5", "D1.1"} <= wired["+5V"]
+    assert "Q1.3" in wired["GND"]
+    bus.undo()
+    assert bus.document == before
