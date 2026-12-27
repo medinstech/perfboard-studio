@@ -7926,6 +7926,14 @@ TURKISH: Mapping[str, str] = {
         "Kart dışında küçük bir hoparlör; bir yükselteç ya da MP3 çalar içindir, bir pin tek başına süremez",
     "Read the ohms and the watts on its back and write the ohms in the value. Never wire it between a pin and ground: 8 ohms take far more than a pin gives. An amplifier with two speaker outputs drives both, so neither wire goes to ground.":
         "Arkasındaki ohm ve watt değerini okuyun, ohm değerini parçanın değerine yazın. Bir pin ile toprak arasına asla bağlamayın: 8 ohm bir pinin verebileceğinden çok daha fazlasını çeker. İki hoparlör çıkışı olan bir yükselteç ikisini de sürer; bu yüzden kabloların hiçbiri toprağa gitmez.",
+    "Thermometer with a Display (DHT22 + OLED)":
+        "Ekranlı Termometre (DHT22 + OLED)",
+    "DHT22 temperature and humidity sensor with its 4.7k pull-up, and a 128x64 OLED display to show what it reads. A controller asks the sensor and writes to the display over I2C.":
+        "4.7k pull-up direnciyle DHT22 sıcaklık ve nem sensörü ve okuduğunu gösteren 128x64 OLED ekran. Denetleyici sensöre sorar ve ekrana I2C üzerinden yazar.",
+    "Distance Alarm (HC-SR04 + buzzer)":
+        "Mesafe Alarmı (HC-SR04 + buzzer)",
+    "HC-SR04 ultrasonic distance sensor and a 5 V buzzer switched by a BC547, so that a controller can sound it when something comes near. The buzzer's own current never goes through a pin.":
+        "HC-SR04 ultrasonik mesafe sensörü ve BC547 ile açılan 5 V buzzer: bir şey yaklaşınca denetleyici öttürebilir. Buzzer'ın akımı hiçbir pinden geçmez.",
     "MP3 Player (DFPlayer + speaker)":
         "MP3 Çalar (DFPlayer + hoparlör)",
     "DFPlayer Mini with a loudspeaker across its two speaker pins. It plays the MP3 files of a micro SD card when a controller tells it to over its RX and TX.":
