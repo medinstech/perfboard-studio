@@ -1254,6 +1254,9 @@ def test_an_infrared_led_is_not_a_red_one() -> None:
     assert volts(simulation, "M") == pytest.approx(1.2, abs=0.03)
     assert simulation.reading("D1").state == "conducting"  # type: ignore[union-attr]
     assert ("D1", "led-infrared") in simulation.notes and not simulation.lamps()
+    for value in ("5mm IR", "infrared", "kızılötesi LED", "TSAL6200"):
+        named = circuit([*parts[:2], stock("D1", "ir-led-5mm", value)], V="BT1.1 R1.1", G="BT1.2 D1.2", M="R1.2 D1.1")
+        assert ("D1", "led-infrared") in run(named).notes, value
     hard = circuit([parts[0], part("R1", "100", R), parts[2]], V="BT1.1 R1.1", M="R1.2 D1.1", G="BT1.2 D1.2")
     assert ("led-over-current", "D1", "") not in said(run(hard))
     turned = circuit(parts, V="BT1.1 R1.1", M="R1.2 D1.2", G="BT1.2 D1.1")

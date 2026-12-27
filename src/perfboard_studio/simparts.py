@@ -480,7 +480,7 @@ def _diode(part: PartView) -> PartModel | Unmodelled:
 #: An indicator LED's drop at 20 mA, and what its datasheet gives as the most it may carry.
 _LED_VOLTS: dict[LedColour, float] = {
     "red": 2.0, "orange": 2.05, "amber": 2.1, "yellow": 2.1, "green": 2.2, "blue": 3.2,
-    "violet": 3.3, "white": 3.2, "warm-white": 3.2,
+    "violet": 3.3, "white": 3.2, "warm-white": 3.2, "infrared": 1.25,
 }
 LED_FULL_AMPS = 0.02
 #: What an LED carries before anybody would call it lit, and how far under its full voltage
@@ -532,9 +532,9 @@ def _led(part: PartView) -> PartModel | Unmodelled:
     leads = _anode_cathode(part)
     if leads is None:
         return _led_group(part)
-    if re.search(r"^IR|IRLED|INFRA|KIZILÖTES|TSAL\d|TSUS\d", part.text):
-        return _infrared(*leads)
     colour = led_colour(part.value)
+    if colour == "infrared" or re.match(r"TSAL\d|TSUS\d", part.text):
+        return _infrared(*leads)
     junction = _led_junction(*leads, colour)
     anode, cathode = leads
     at_limit = LED_MAX_AMPS * _LED_VOLTS[colour or "red"]
