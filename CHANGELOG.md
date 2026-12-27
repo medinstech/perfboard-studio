@@ -321,6 +321,10 @@ closed without a bump.
 - **ATtiny85 programs built with ATTinyCore, TinyWireM, Tiny4kOLED or Adafruit NeoPixel run in the
   simulator**, tried with one sketch each.
 - **A bare MAX7219 with seven-segment digits wired to it lights them** in the simulator.
+- **A ready circuit for a four-digit display on three pins (MAX7219 and CC56-12)**, with its
+  brightness resistor and two capacitors. It joins a Nano, ESP32 or Pico in one step and "Try Every
+  Part" lights it. The MAX7219's inputs ask for 3.5 V, so a 3.3 V controller may need a level
+  shifter; the part's note says so. Simulated only.
 
 ### Changed
 
