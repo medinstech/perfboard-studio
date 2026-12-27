@@ -268,7 +268,7 @@ is wired** runs the copper you laid, so a missing wire is an open circuit and a 
 short; **The circuit as it is drawn** runs the schematic. LEDs light by their current on the
 picture of the board, buttons and switches can be pressed, and DC motors, small servos, the
 L293D, the LM386, the 4051 and 4066 switches, an HC-SR04 distance sensor, temperature sensors
-such as the LM35, seven-segment displays, the LCD 1602 and the SSD1306 OLED are modelled. Click a hole to read its
+such as the LM35, seven-segment displays, the LCD 1602, the SSD1306 OLED and the DHT11, DHT22 and DS18B20 sensors are modelled. Click a hole to read its
 voltage, set two cursors on the scope and save the traces as CSV. It warns about too much
 current or heat, a reversed capacitor or supply, a relay with no flyback diode and a short,
 among others.

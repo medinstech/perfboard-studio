@@ -1523,6 +1523,12 @@ the first wire of a half-drawn blinker the step was red with a ring on every par
 the chip had ground Next went on to choosing a board with three parts on no net (the newcomer
 walk). Pinned by `test_a_circuit_error_comes_first_in_the_findings_and_is_where_next_goes`.
 
+`led-no-resistor` is a warning on an LED whose two legs are each on something that gives all
+the current asked of it: a supply, ground, or a controller's pin with nothing but LEDs beside
+it. An LED straight on pin 13 passed every circuit and board check; only the simulation caught
+it. It is silent about an LED whose value names volts (its resistor is inside) and one on a
+coin cell, and it does not add up the volts of LEDs in a row.
+
 `value-missing` is a warning on a resistor, a capacitor, an inductor, a diode, a crystal or a
 pot with no value (`erc.VALUE_ARCHETYPES`), because for those the value is what the builder
 fits, and a guide step reading "R1 -- I6 -> L6" says nothing. A chip, a module, a connector,
@@ -4869,6 +4875,12 @@ an empty bus is `chip-i2c`, and `chip-i2c-address` waits for five calls with non
 so that a scanner is not told off for scanning. A display draws on its own glass on the board
 (`ui/displays.display_over`); one at the end of a cable, and every one on the sheet, is in the
 strip under the picture, because inside a schematic symbol the letters were too small to read.
+
+**A one-wire sensor goes by edges, unlike I2C** (`simwire.py`: DHT11, DHT22, DS18B20). The
+wire runs in the circuit itself: without the resistor holding it up nothing is heard, and the
+program's own timing decides whether a bit is read right. A protocol there is a function of what
+it remembers, what happened and when, and it changes nothing, because the solver asks about
+steps it may take back.
 
 **Serial on the wire is read off its edges.** What the window types and what another chip sends
 arrive by one road (`receive`), a frame's time to each byte. `_line_moved` keeps the edges the

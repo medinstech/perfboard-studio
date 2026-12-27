@@ -86,6 +86,13 @@ closed without a bump.
 - **A `.hex` with the board's name beside the `.perf` loads by itself**, also for an example
   opened from Home. *Save As* takes the `.hex` and `.ino` along and never writes over a file
   that is there.
+- **DHT11, DHT22 and DS18B20 are simulated**, read over their one wire by the program's own
+  timing, with temperature and humidity set by hand. A missing pull-up is told, and a DS18B20
+  says 85 degrees until it has been asked to measure. One powered from its data wire is left
+  out, with the reason.
+- **The circuit check warns of an LED with no resistor**: one leg on a supply, ground or a
+  controller's pin and the other on another of these. It is silent about an LED whose value names
+  volts, one on a coin cell, one behind a transistor or driver, and LEDs in a row.
 
 ### Changed
 
