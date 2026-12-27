@@ -1017,6 +1017,9 @@ TURKISH: dict[str, str] = {
     "Plug in {ref}, pin {pin} at hole {hole}": (
         "{ref} modülünü takın, {pin}. pin {hole} deliğine"
     ),
+    "The board's own supply reaches it at {pin}. To load a program over its USB, take that supply off first: two supplies on one pin can harm it.": (
+        "Devrenin kendi beslemesi bu modüle {pin} üzerinden geliyor. USB'sinden program yüklerken önce o beslemeyi ayırın: aynı bacakta iki besleme modüle zarar verebilir."
+    ),
     "The current rises by what {ref} draws and stays there, and nothing on it gets hot. If not, switch off and look at which way round it is.": (
         "Akım {ref} modülünün çektiği kadar artıp orada kalmalı ve üstünde hiçbir şey ısınmamalı. Öyle değilse enerjiyi kesin ve modülün yönüne bakın."
     ),

@@ -139,6 +139,12 @@ WAYS_IN: Mapping[str, tuple[tuple[str, float, float], ...]] = {
                     (("5V", 4.7, 5.5),)),
     "arduino-nano": (("+5V", 4.7, 5.5), ("VIN", 7.0, 12.0)),
 }
+#: A board's pin that is on the same wire as its USB, or a diode away from it.
+_ON_ITS_USB: Mapping[str, str] = {
+    **{id_: ways[0][0] for id_, ways in WAYS_IN.items()},
+    "esp32-devkit-v1": "VIN", "nodemcu-devkit-1.0": "VIN",
+    "seeed-xiao-esp32c3": "5V", "seeed-xiao-rp2040": "5V",
+}
 #: What to know about a board that has a supply of its own from then on.
 ONE_AT_A_TIME = (
     "Take this supply off while the board's own USB cable is in: two supplies on one pin can "
@@ -320,6 +326,17 @@ def _board_choices(
             PowerPartPayload(ref=part.ref, wirings=(wiring,) if ground is None else (wiring, ground)),
             TURN_IT_FIRST if turned else "" if way.name == "VIN" else ONE_AT_A_TIME))
     return tuple(sorted(choices, key=lambda choice: abs((choice.volts or 0.0) - 5.0)))
+
+
+def fed_beside_usb(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> NetNode | None:
+    """The pin of a controller board a supply of the circuit's comes in at, where the board's own
+    USB is on the same wire: the two are never to be there at once."""
+    parts = {part.ref: part for part in circuit_parts(doc)}
+    part = parts.get(ref)
+    if part is None or (pin := _ON_ITS_USB.get(_catalog_id(part))) is None:
+        return None
+    return next((lead.node for lead in _leads(doc, lookup, part) if lead.name == pin and lead.net is not None and any(
+        node.component_ref != ref and _gives_to(doc, lookup, parts, node) for node in lead.net.nodes)), None)
 
 
 def _gives_to(doc: PerfDocument, lookup: FootprintLookup, parts: Mapping[str, _Part], node: NetNode) -> bool:

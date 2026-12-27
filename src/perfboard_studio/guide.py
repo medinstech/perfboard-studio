@@ -121,6 +121,7 @@ from .model import (
 )
 from .occupancy import build_occupancy, stacking_layers
 from .phrasebook import ENGLISH, GuideLanguage, Phrasebook, clause_separator, phrasebook
+from .powerup import fed_beside_usb
 from .stripboard import is_stripboard, strip_axis
 
 # The wire-colour convention lives under LVS now (``wirecolour``), which names a cable's wire
@@ -3288,6 +3289,12 @@ def _module_fittings(
             pin=_pin_phrase(doc, PhysicalPinRef(component.ref, first), say),
             hole=format_hole(holes[first], doc.board),
         ))
+        if (fed := fed_beside_usb(doc, lookup, component.ref)) is not None:
+            said.append(say(
+                "The board's own supply reaches it at {pin}. To load a program over its USB, take "
+                "that supply off first: two supplies on one pin can harm it.",
+                pin=_pin_phrase(doc, PhysicalPinRef(fed.component_ref, fed.pin), say),
+            ))
         fittings.append((component.ref, Checkpoint(
             kind="polarity",
             title=say("Plug in {ref}, pin {pin} at hole {hole}", ref=component.ref, pin=first,

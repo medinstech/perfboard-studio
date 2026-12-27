@@ -225,6 +225,7 @@ CHINESE: dict[str, str] = {
     "With the power still on and {ref} not in yet, measure its supply at the strips, from {plus} in hole {plus_hole} to {minus} in hole {minus_hole}: it has to be a voltage that pin can take, the right way round.": "保持通电、{ref} 尚未插入时，在排母上测量它的供电：从 {plus_hole} 孔的 {plus} 到 {minus_hole} 孔的 {minus}。电压必须是该引脚能承受的，且极性正确。",
     "Switch the power off. Push {part} into its strips with {pin} at hole {hole}: check the names printed on it, and that no pin stands beside its socket. Then switch on again under the same current limit.": "断电。把 {part} 插入排母，使 {pin} 位于 {hole} 孔：核对模块上印的引脚名称，确认没有引脚插到插孔旁边。然后在同样的限流下重新通电。",
     "Plug in {ref}, pin {pin} at hole {hole}": "插入 {ref}，引脚 {pin} 位于 {hole} 孔",
+    "The board's own supply reaches it at {pin}. To load a program over its USB, take that supply off first: two supplies on one pin can harm it.": "电路板自己的电源从 {pin} 接到这个模块。通过它的 USB 下载程序前，请先断开那路电源：同一个引脚上接两路电源可能损坏它。",
     "The current rises by what {ref} draws and stays there, and nothing on it gets hot. If not, switch off and look at which way round it is.": "电流上升 {ref} 所需的量后保持稳定，且没有任何部位发热。否则请断电并检查插入方向。",
     "Fit {ref}, pin 1 in hole {hole}": "装入 {ref}，引脚 1 插在 {hole} 孔",
     "Only now put {part} into its socket, or straight into the board if you did not fit one: pin 1, the leg beside the notch or the dot, goes in hole {hole}. Straighten the legs on a flat surface first, and touch something earthed before you pick it up.": "现在才把 {part} 放进插座；如果没装插座，就直接插到板上：引脚 1，也就是缺口或圆点旁边的那只引脚，插在 {hole} 孔。先在平整的台面上把引脚理直，拿起芯片前先摸一下接地的物体。",

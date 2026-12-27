@@ -1569,6 +1569,27 @@ def test_a_module_that_plugs_in_last_is_told_when_to_plug_in() -> None:
     assert f"A1 pin 4 (GND) in hole {at['4']}" in plug.instruction
 
 
+@pytest.mark.parametrize(("supply", "said"), [("usb-c-panel", True), ("battery-9v-clip", False)])
+def test_a_board_fed_where_its_usb_is_too_says_to_take_one_off(supply: str, said: bool) -> None:
+    """A Nano on 5 V from a socket has it on the wire its own USB feeds; on 9 V at VIN it does not."""
+    from perfboard_studio.catalog import catalog_part
+    from perfboard_studio.commands import PlaceComponentPayload, create_empty_document
+    from perfboard_studio.powerup import power_choices
+
+    doc = create_empty_document(DocumentMeta(name="P", created="2026-01-01", modified="2026-01-01"))
+    bus = CommandBus(doc, create_standard_registry(), CommandContext(create_document_id_generator(doc)))
+    for ref, id_, at in (("U1", "arduino-nano", HoleCoord(3, 3)), ("J1", supply, HoleCoord(1, 22))):
+        part = catalog_part(id_)
+        assert part is not None
+        assert bus.dispatch("component.place", PlaceComponentPayload(
+            ref=ref, value=part.placed_value, footprint_id=part.footprint_id, anchor=at,
+            pin_names=part.pin_names, symbol=part.symbol, pin_roles=part.pin_roles)).ok
+    assert bus.dispatch("part.power", power_choices(bus.document, REGISTRY, "U1")[0].payload).ok
+    for language, words in (("en", "over its USB"), ("tr", "program yüklerken")):
+        checks = build_guide(bus.document, REGISTRY, GuideOptions(language=language)).phases[-1].checkpoints
+        assert any(words in check.instruction for check in checks) is said
+
+
 def test_the_closing_phase_asks_only_for_what_the_board_has() -> None:
     nano = build_guide(_example("nano-relay"), footprint_lookup(), GuideOptions()).phases[-1]
     assert "ICs" not in nano.summary and "A1" in nano.summary
