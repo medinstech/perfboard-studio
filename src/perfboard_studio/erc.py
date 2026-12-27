@@ -85,6 +85,8 @@ and the warnings:
 - ``part-not-joined`` -- a part a controller reads or drives that has its supply and no other wire
   (``signalpin.unjoined``): a display with its SDA and SCL going nowhere. The board is right, and
   shows nothing.
+- ``no-pin-left`` -- the same parts where that is because every pin that would do is taken
+  (``signalpin.crowded_out``): said once for all of them, since "join it to a pin" helps nobody.
 - ``pin-holds-it-off`` -- a part with its supply that does nothing while a pin of it is open
   (``siglevel.held_off``): a DRV8825's RST and SLP, which it pulls down itself.
 - ``pin-roles-incomplete`` -- a part whose pin roles (``model.PinRole``) do not cover its
@@ -131,7 +133,7 @@ from .model import (
 )
 from .pinfunctions import FIXED_I2C, I2C_PINS
 from .siglevel import MOTOR_SUPPLY, ONE_FOR_ITS_MOTOR, held_off, too_high, too_low_a_part
-from .signalpin import talked_to, unjoined, untold
+from .signalpin import crowded_out, talked_to, unjoined, untold
 from .simparts import volts_in
 from .spiwiring import talked_over
 from .system import circuit_parts, connector_of
@@ -161,6 +163,7 @@ RULES: tuple[str, ...] = (
     "signal-too-high-for-part",
     "coil-no-diode",
     "part-not-joined",
+    "no-pin-left",
     "pin-holds-it-off",
     "pin-roles-incomplete",
 )
@@ -186,6 +189,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "signal-too-high-for-part": "warning",
     "coil-no-diode": "warning",
     "part-not-joined": "warning",
+    "no-pin-left": "warning",
     "pin-holds-it-off": "warning",
     "pin-roles-incomplete": "warning",
 }
@@ -433,7 +437,17 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
             pins=tuple(node for _name, pin, its, _net in low.pins for node in (pin, its)),
             nets=tuple(net for _name, _pin, _its, net in low.pins),
         )
+    full, left_out = crowded_out(doc, lookup)
+    if left_out:
+        *most, last = left_out
+        circuit.report(
+            "no-pin-left",
+            f"{full} has no free pin left for {f'{", ".join(most)} and {last}' if most else last}.",
+            refs=(*left_out, full),
+        )
     for idle in waiting:
+        if idle.ref in left_out:
+            continue
         *most, last = (name for name, _node in idle.pins)
         whose, reads = switched.get(idle.pins[0][1], ("", False))
         if whose == idle.ref and idle.pins[0][1].component_ref != whose:
@@ -480,7 +494,7 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
             )
         pins = tuple(_Pin(pin.number, pin_name_of(part, pin)) for pin in footprint.pins)
         if not any(circuit.joined(ref, pin.number) for pin in pins):
-            if anything_joined:
+            if anything_joined and ref not in left_out:
                 circuit.report(
                     "part-unconnected",
                     f"{ref} is connected to nothing: no pin of it is on a net with another "

@@ -326,6 +326,25 @@ def unjoined(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Unjoined, ...]
     return () if chip is None else _idle(doc, lookup, chip)
 
 
+def crowded_out(doc: PerfDocument, lookup: FootprintLookup) -> tuple[str, tuple[str, ...]]:
+    """The controller, and the parts that would be joined to it if what is on its pins were not:
+    none of these is left for them, or none of the few that read a voltage."""
+    parts = circuit_parts(doc)
+    chips = [part.ref for part in parts if kind_of(part) in GIVERS]
+    if not chips:
+        return "", ()
+    on = {node.component_ref for net in doc.nets if len(net.nodes) > 1 for node in net.nodes}
+    bare = [part.ref for part in parts if part.ref not in on and kind_of(part) in _KNOBS | _TOLD_WHOLE]
+    kept_out = [ref for ref in (*(one.ref for one in _idle(doc, lookup, chips[0], every=True)), *bare)
+                if not signal_choices(doc, lookup, ref)]
+    if not kept_out:
+        return chips[0], ()
+    empty = replace(doc, nets=tuple(
+        net if net.net_class in ("power", "ground") else replace(
+            net, nodes=tuple(node for node in net.nodes if node.component_ref not in chips)) for net in doc.nets))
+    return chips[0], tuple(ref for ref in dict.fromkeys(kept_out) if signal_choices(empty, lookup, ref))
+
+
 def waiting(doc: PerfDocument, lookup: FootprintLookup) -> tuple[str, ...]:
     """The same parts in a design with no controller at all, with a supply yet or not, by
     reference: nothing is wrong with it, since theirs may be off the board, and one can be offered."""
@@ -341,7 +360,8 @@ def untold(doc: PerfDocument, lookup: FootprintLookup) -> dict[NetNode, tuple[st
             if (inlet := _inlet(doc, lookup, part)) is not None}
 
 
-def _idle(doc: PerfDocument, lookup: FootprintLookup, chip: str) -> tuple[Unjoined, ...]:
+def _idle(doc: PerfDocument, lookup: FootprintLookup, chip: str, *, every: bool = False) -> tuple[Unjoined, ...]:
+    """Those that wait for ``chip``; and with ``every`` the ones there is nothing to offer, too."""
     parts = circuit_parts(doc)
     known = {**_UNASKED, **_SIGNALS}
     wired = {node for net in doc.nets if len(net.nodes) > 1 for node in net.nodes}
@@ -352,7 +372,7 @@ def _idle(doc: PerfDocument, lookup: FootprintLookup, chip: str) -> tuple[Unjoin
             found.append(Unjoined(part.ref, chip, ((inlet.name, inlet.end),)))
             continue
         if (outlet := _outlet(doc, lookup, part)) is not None:
-            if not chip or signal_choices(doc, lookup, part.ref):
+            if not chip or every or signal_choices(doc, lookup, part.ref):
                 found.append(Unjoined(part.ref, chip, ((outlet.net.name, outlet.node),)))
             continue
         if not chip and id_ in _TOLD_WHOLE and not any(node.component_ref == part.ref for node in wired):
@@ -364,7 +384,7 @@ def _idle(doc: PerfDocument, lookup: FootprintLookup, chip: str) -> tuple[Unjoin
         if not names or any(name.upper() not in mine for name in names):
             continue
         supply = supply_net(doc, lookup, part)
-        if chip and (spi_pins(id_) or id_ in _UNASKED) and not signal_choices(doc, lookup, part.ref):
+        if chip and not every and (spi_pins(id_) or id_ in _UNASKED) and not signal_choices(doc, lookup, part.ref):
             continue  # Made for less than this controller gives, or no pin is left for it.
         if not chip or (supply is not None and len(supply.nodes) > 1):
             found.append(Unjoined(part.ref, chip, tuple((name, mine[name.upper()]) for name in names)))
