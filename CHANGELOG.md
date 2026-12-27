@@ -361,6 +361,10 @@ closed without a bump.
   turn and back, the same with a distance sensor as a robot that turns away (a new ready circuit), a
   stepper that turns each way, and a DFPlayer that plays track after track with a button for the
   next. Tried in the simulator only.
+- **Two ready circuits for a knob: it sets how bright an LED is or how fast a motor turns.** Each
+  comes with its program; tried in the simulator only.
+- **A power meter ready circuit (INA219 and OLED)** shows volts and amperes, up to 26 V and 3.2 A,
+  with its program. Tried in the simulator only.
 
 ### Changed
 
@@ -543,6 +547,8 @@ closed without a bump.
 - **The board test's OLED picture is the right way up** as most modules stand.
 - **"Nothing brings power onto the board" no longer comes up when power comes in through a diode
   bridge or diodes.**
+- **A controller added to a board fed from a 7 to 12 V terminal now gives the 5 V parts their
+  supply**, not only taking the terminal at VIN.
 - **A program that reads a logic chip very fast no longer gets each bit one place late.**
 - **A program reads a pin tied to ground as low** in the simulator.
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or

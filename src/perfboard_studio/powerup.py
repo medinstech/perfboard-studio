@@ -378,7 +378,30 @@ def _board_choices(
     def from_outside(net: Net) -> bool:
         return any(node.component_ref != part.ref and _gives_to(doc, lookup, parts, node) for node in net.nodes)
 
+    def given() -> list[PowerChoice]:
+        """The supply nets nobody feeds, at the pin that gives what they ask for."""
+        found = []
+        fed_by = {net.id for net in doc.nets if any(
+            _gives_to(doc, lookup, parts, node) or (
+                node.component_ref in parts and _catalog_id(parts[node.component_ref]) in GIVERS) for node in net.nodes)}
+        gives = [one for one in _sources(replace(doc, nets=()), lookup, "") if one.ref == part.ref and one.node is not None]
+        for net in doc.nets:
+            volts = net.voltage_v if net.voltage_v is not None else volts_in(net.name)
+            pin = next((one.node for one in gives if volts is not None and one.volts is not None
+                        and abs(one.volts - volts) <= _SAME_V), None)
+            if net.net_class != "power" or not net.nodes or net.id in fed_by or pin is None or any(
+                    lead.node == pin and lead.net is not None for lead in leads):
+                continue
+            ground = _ground(doc, lookup, bare, None)
+            wiring = SupplyWiring(name=net.name, net_class="power", net_id=net.id, nodes=(pin,))
+            found.append(PowerChoice(net.name, volts, part.ref, PowerPartPayload(
+                ref=part.ref, wirings=(wiring,) if ground is None else (wiring, ground), gives=True)))
+        return found
+
     if any(lead.net is not None and from_outside(lead.net) for lead, _least, _most in ways):
+        # It has its supply, and may still have to give the rest theirs: 12 V at VIN and 5 V to a sensor.
+        if more := given():
+            return tuple(more)
         ground = _ground(doc, lookup, bare, None) if bare else None
         return () if ground is None else (PowerChoice(
             ground.name, None, _first_ref(ground, part.ref), PowerPartPayload(ref=part.ref, wirings=(ground,))),)
@@ -409,21 +432,7 @@ def _board_choices(
             PowerPartPayload(ref=part.ref, wirings=(wiring,) if ground is None else (wiring, ground)),
             TURN_IT_FIRST if turned else "" if way.name == "VIN" else ONE_AT_A_TIME))
     choices.sort(key=lambda choice: abs((choice.volts or 0.0) - 5.0))
-    fed_by = {net.id for net in doc.nets if any(
-        _gives_to(doc, lookup, parts, node) or (
-            node.component_ref in parts and _catalog_id(parts[node.component_ref]) in GIVERS) for node in net.nodes)}
-    gives = [one for one in _sources(replace(doc, nets=()), lookup, "") if one.ref == part.ref and one.node is not None]
-    for net in doc.nets:
-        volts = net.voltage_v if net.voltage_v is not None else volts_in(net.name)
-        pin = next((one.node for one in gives if volts is not None and one.volts is not None
-                    and abs(one.volts - volts) <= _SAME_V), None)
-        if net.net_class != "power" or not net.nodes or net.id in fed_by or pin is None or any(
-                lead.node == pin and lead.net is not None for lead in leads):
-            continue
-        ground = _ground(doc, lookup, bare, None)
-        wiring = SupplyWiring(name=net.name, net_class="power", net_id=net.id, nodes=(pin,))
-        choices.append(PowerChoice(net.name, volts, part.ref, PowerPartPayload(
-            ref=part.ref, wirings=(wiring,) if ground is None else (wiring, ground), gives=True)))
+    choices += given()
     if not choices and bare and any(net.net_class == "ground" and net.nodes for net in doc.nets):
         # Nothing here is a supply for it, a motor's battery say, and its USB runs it: what it tells
         # the rest is told against their ground all the same.

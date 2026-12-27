@@ -459,6 +459,8 @@ CHINESE: dict[str, str] = {
     "Character display, 2 lines of 16": "字符显示屏，2 行 16 字符",
     "7-segment display, 1 digit": "七段数码管，1 位",
     "7-segment display, 4 digits": "七段数码管，4 位",
+    "Bridge rectifier, flat": "整流桥，扁平封装",
+    "Bridge rectifier, round": "整流桥，圆形封装",
     "Tilt switch": "倾斜开关",
     "Rotary encoder": "旋转编码器",
     "Slide switch": "拨动开关",

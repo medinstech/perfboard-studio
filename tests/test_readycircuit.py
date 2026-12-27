@@ -16,6 +16,7 @@ from perfboard_studio.readycircuit import joined, with_controller
 from perfboard_studio.signalpin import signal_choices, waiting
 from perfboard_studio.simulation import Simulation
 from perfboard_studio.snippets import BUILTIN_SNIPPETS, plan_insert_snippet
+from perfboard_studio.system import circuit_parts
 
 from .test_powerup import LOOKUP, bench, nets
 
@@ -71,13 +72,29 @@ def test_two_ready_circuits_after_each_other_share_nothing_but_the_supply() -> N
     assert all(word in said for word in ("22.00 C", "answers at 0x3C", " cm", "beeps")) and not run.findings
 
 
+def test_a_board_fed_from_12_volts_still_gives_its_5_to_what_waits_for_it() -> None:
+    bus = bench(("J9", "power-terminal-2"))
+    put(bus, "thermometer")
+    ground = next(net for net in bus.document.nets if net.name == "GND")
+    assert bus.dispatch("net.add", AddNetPayload(name="+12V", net_class="power", nodes=(NetNode("J9", "1"),))).ok
+    assert bus.dispatch("net.connect", ConnectPinsPayload(id=ground.id, nodes=(NetNode("J9", "2"),))).ok
+    payload = with_controller(bus.document, LOOKUP, "arduino-nano")
+    assert payload is not None and bus.dispatch("snippet.insert", payload).ok
+    wired = nets(bus)
+    (nano,) = (part for part in circuit_parts(bus.document) if "NANO" in part.value.upper())
+    vin, five = (next(pin for pin, name in nano.pin_names if name == said) for said in ("VIN", "+5V"))
+    assert f"{nano.ref}.{vin}" in wired["+12V"] and f"{nano.ref}.{five}" in wired["+5V"]
+    assert not run_erc(bus.document, LOOKUP)
+
+
 @pytest.mark.parametrize("chip", CHIPS)
 @pytest.mark.parametrize("id_", ["thermometer", "distance-alarm", "mp3-player", "npn-relay-driver", "stepper-a4988",
                                  "light-divider", "debounced-button", "plant-watering", "temperature-logger",
                                  "eight-leds", "four-digits", "motion-light", "keypad-lock", "card-gate",
                                  "traffic-light", "parking-sensor", "button-lamp", "knob-servo", "running-lights",
                                  "desk-clock", "thermostat", "dark-lamp", "remote-lamp", "reaction-game",
-                                 "rainbow-strip", "robot-car", "led-dimmer", "motor-speed"])
+                                 "rainbow-strip", "robot-car", "led-dimmer", "motor-speed",
+                                 "power-meter"])
 def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip: str) -> None:
     bus = bench()
     put(bus, id_)

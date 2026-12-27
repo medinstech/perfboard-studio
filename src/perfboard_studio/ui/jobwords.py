@@ -33,6 +33,7 @@ def job_names() -> dict[str, str]:
         "stepper-turn": t("Turn the stepper motor"),
         "music-player": t("Play the music"),
         "knob-dimmer": t("Set it with the knob"),
+        "power-meter": t("Run the power meter"),
     }
 
 
@@ -69,6 +70,7 @@ def job_hints() -> dict[str, str]:
         "music-player-button": t("{player} plays one track after another. Press {button} for the next one."),
         "knob-dimmer": t("Turn {knob}: {load} gets brighter or dimmer with it."),
         "knob-dimmer-motor": t("Turn {knob}: {load} turns faster or slower with it."),
+        "power-meter": t("{display} shows the voltage and the current that {sensor} measures, twice a second."),
     }
 
 

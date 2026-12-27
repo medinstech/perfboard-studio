@@ -271,6 +271,7 @@ void doJob(const byte *with, byte count) {
     case STEPPER_TURN: return turnStepper(a[0], a[1]);
     case MUSIC_PLAYER: return playMusic(a[0], a[1], count > 3 ? a[2] : -1);
     case KNOB_DIMMER: return knobDimmer(a[0], a[1], a[2], 1023);
+    case POWER_METER: return powerMeter();
     case STOPWATCH: return stopwatch(a[0], a[1], a[2], count > 4 ? a[3] : -1);
     }
 }

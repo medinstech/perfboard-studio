@@ -45,7 +45,7 @@ CIRCUITS = {
     "dark-lamp": "dark-lamp", "remote-lamp": "remote-lamp", "reaction-game": "reaction-game",
     "rainbow-strip": "rainbow-strip", "two-motors": "robot-drive", "robot-car": "robot-avoid",
     "stepper-a4988": "stepper-turn", "mp3-player": "music-player",
-    "led-dimmer": "knob-dimmer", "motor-speed": "knob-dimmer",
+    "led-dimmer": "knob-dimmer", "motor-speed": "knob-dimmer", "power-meter": "power-meter",
 }
 
 
@@ -100,7 +100,8 @@ def test_a_ready_circuit_is_known_for_what_it_does(circuit: str, job: str, chip:
     found, report = job_of(given(circuit, chip))
     assert found.id == job
     text = job_sketch(found, report, "My board")
-    assert text.count("void loop() {") == 1 and WAYS[found.way][1] + "(PIN_" in text.replace("rows_", "PIN_").replace("(LEDS", "(PIN_")
+    assert text.count("void loop() {") == 1 and re.search(
+        rf"\b{WAYS[found.way][1]}\((PIN_|rows_|LEDS|\);)", text[text.index("void loop() {"):])
     assert "My board" in text and "{" not in found.says()
     # Nothing is in it that nothing calls: the parts' own tests are left out.
     for name in re.findall(r"^(?:void|bool|byte|char|float|int|unsigned long)\*? \*?(\w+)\(", text, re.MULTILINE):
@@ -521,6 +522,26 @@ def test_the_knob_sets_how_bright_a_light_is_and_how_fast_a_motor() -> None:
         bench_.after(1.0)
         amps.append(bench_.run.supply_amps(bench_.run.supplies[0].id))
     assert amps[0] < 0.001 < amps[1] < amps[2], amps
+
+
+def test_the_power_meter_says_and_shows_what_goes_through_it() -> None:
+    bus = given("power-meter")
+    names = {net.name: net.id for net in bus.document.nets}
+    assert bus.dispatch("part.add", AddPartPayload(ref="R9", footprint_id="r-axial-4", value="1k")).ok
+    for net, pin in (("METER_OUT", "1"), ("GND", "2")):
+        assert bus.dispatch("net.connect", ConnectPinsPayload(id=names[net], nodes=(NetNode("R9", pin),))).ok
+    bench_ = Bench(bus)
+    said = bench_.after(2.2)
+    assert said[0] == "12.00 V 0.012 A" and len(said) >= 3
+    display = next(one.ref for one in job_of(bus)[0].devices if one.kind == "oled")
+    screen = bench_.run.screen(display)
+    assert isinstance(screen, DotScreen)
+    # The V at the end of the first line and the A under it, in letters three times their size.
+    for at, letter in ((0, ["#   #"] * 5 + [" # #", "  #"]), (4, [" ###", *["#   #"] * 3, "#####", "#   #", "#   #"])):
+        for y, row in enumerate(letter):
+            dots = "".join("#" if screen.pages[(at + y * 3 // 8) * 128 + 108 + x * 3] >> (y * 3 % 8) & 1 else " "
+                           for x in range(5))
+            assert dots.rstrip() == row, (at, y, dots)
 
 
 def test_the_stepper_turns_one_way_and_back() -> None:

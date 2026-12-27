@@ -8328,6 +8328,10 @@ TURKISH: Mapping[str, str] = {
     "A potentiometer and an LED that gets as bright as the knob is turned: a good first circuit with a controller, and how every dimmed lamp works.": "Bir potansiyometre ve düğme ne kadar çevrilirse o kadar parlayan bir LED: denetleyiciyle kurulacak güzel bir ilk devre; kısılan her lamba böyle çalışır.",
     "Motor on a Knob (potentiometer + IRLZ44N)": "Düğmeyle Hızlanan Motor (potansiyometre + IRLZ44N)",
     "A potentiometer that sets how fast a small motor turns, switched by an IRLZ44N many times a second. The motor runs from a lithium cell, not from the controller.": "Küçük bir motorun ne kadar hızlı döneceğini ayarlayan bir potansiyometre; motoru IRLZ44N saniyede yüzlerce kez açıp kapatır. Motor denetleyiciden değil, tek lityum pilden beslenir.",
+    "Run the power meter": "Güç Ölçeri Çalıştır",
+    "{display} shows the voltage and the current that {sensor} measures, twice a second.": "{display}, {sensor} modülünün ölçtüğü gerilimi ve akımı saniyede iki kez gösterir.",
+    "Power Meter (INA219 + OLED)": "Güç Ölçer (INA219 + OLED)",
+    "An INA219 between a battery or an adapter and what it feeds, and a small display for how many volts there are and how many amperes go through: up to 26 V and 3.2 A.": "Voltmetre ve ampermetre bir arada: bir pil ya da adaptör ile beslediği şeyin arasına giren INA219 ve kaç volt olduğunu, kaç amper geçtiğini gösteren küçük bir ekran: 26 V ve 3,2 A'e kadar.",
     "Run the lamp for the dark":
         "Karanlıkta Yanan Lambayı Çalıştır",
     "Press {button} as soon as {light} is on, and not before. The display shows how fast you were.":

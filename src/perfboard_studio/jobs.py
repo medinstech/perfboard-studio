@@ -70,6 +70,7 @@ JOB_NAMES: Mapping[str, str] = {
     "stepper-turn": "Turn the stepper motor",
     "music-player": "Play the music",
     "knob-dimmer": "Set it with the knob",
+    "power-meter": "Run the power meter",
 }
 JOB_HINTS: Mapping[str, str] = {
     "traffic-light": "Red, then green, then yellow, over and over.",
@@ -102,6 +103,7 @@ JOB_HINTS: Mapping[str, str] = {
     "music-player-button": "{player} plays one track after another. Press {button} for the next one.",
     "knob-dimmer": "Turn {knob}: {load} gets brighter or dimmer with it.",
     "knob-dimmer-motor": "Turn {knob}: {load} turns faster or slower with it.",
+    "power-meter": "{display} shows the voltage and the current that {sensor} measures, twice a second.",
 }
 
 _TRAFFIC = """\
@@ -323,16 +325,17 @@ bool readAir(int pin, bool eleven, int &warmth, int &damp) {
   return true;
 }
 """
-_OLED_FIGURES = """\
+_OLED_LINE = """\
 // A line on an SSD1306 in letters three times their size, over three of its eight rows.
 void oledLine(byte at, byte row, const char *words) {
-  static const char LETTERS[] = "0123456789-.C% ";
+  static const char LETTERS[] = "0123456789-.C%VA ";
   static const byte SHAPES[][5] = {
     {0x3E, 0x51, 0x49, 0x45, 0x3E}, {0x00, 0x42, 0x7F, 0x40, 0x00}, {0x42, 0x61, 0x51, 0x49, 0x46},
     {0x21, 0x41, 0x45, 0x4B, 0x31}, {0x18, 0x14, 0x12, 0x7F, 0x10}, {0x27, 0x45, 0x45, 0x45, 0x39},
     {0x3C, 0x4A, 0x49, 0x49, 0x30}, {0x01, 0x71, 0x09, 0x05, 0x03}, {0x36, 0x49, 0x49, 0x49, 0x36},
     {0x06, 0x49, 0x49, 0x29, 0x1E}, {0x08, 0x08, 0x08, 0x08, 0x08}, {0x00, 0x60, 0x60, 0x00, 0x00},
-    {0x3E, 0x41, 0x41, 0x41, 0x22}, {0x23, 0x13, 0x08, 0x64, 0x62}, {0x00, 0x00, 0x00, 0x00, 0x00}};
+    {0x3E, 0x41, 0x41, 0x41, 0x22}, {0x23, 0x13, 0x08, 0x64, 0x62}, {0x1F, 0x20, 0x40, 0x20, 0x1F},
+    {0x7E, 0x11, 0x11, 0x11, 0x7E}, {0x00, 0x00, 0x00, 0x00, 0x00}};
   const byte where[] = {0x00, 0x21, 0, 127, 0x22, row, byte(row + 2)};
   Wire.beginTransmission(at);
   Wire.write(where, sizeof where);
@@ -355,7 +358,8 @@ void oledLine(byte at, byte row, const char *words) {
     }
   }
 }
-
+"""
+_OLED_FIGURES = """\
 // Two lines on a small display, every two seconds.
 void showAir(int pin, bool eleven) {
   static byte at = 0;
@@ -389,6 +393,63 @@ void showAir(int pin, bool eleven) {
   Serial.println(warmth / 10.0);
   if (tryLcd(words) == 0) Serial.println(F("the display does not answer"));
   delay(2000);
+}
+"""
+_POWER = """\
+// One of an INA219's figures: 1 is the voltage over its shunt, 2 the one behind it.
+bool readPower(byte from, int16_t &figure) {
+  Wire.beginTransmission(0x40);
+  Wire.write(from);
+  Wire.endTransmission();
+  if (Wire.requestFrom(byte(0x40), byte(2)) < 2) return false;
+  figure = Wire.read() << 8;
+  figure |= Wire.read();
+  return true;
+}
+
+// So many hundredths or thousandths and what they are of, as "12.34 V".
+void decimals(char *to, long parts, byte places, char unit) {
+  char back[12];
+  byte count = 0;
+  if (parts < 0) *to++ = '-';
+  parts = parts < 0 ? -parts : parts;
+  do {
+    back[count++] = '0' + parts % 10;
+    parts /= 10;
+  } while (parts || count <= places);
+  while (count) {
+    if (count == places) *to++ = '.';
+    *to++ = back[--count];
+  }
+  *to++ = ' ';
+  *to++ = unit;
+  *to = 0;
+}
+
+// Its shunt is 0.1 ohm, so ten thousandths of a volt over it are a tenth of an ampere through it.
+void powerMeter() {
+  static byte at = 0;
+  int16_t volts, amps;
+  if (!readPower(2, volts) || !readPower(1, amps)) {
+    Serial.println(F("the current sensor does not answer"));
+    delay(2000);
+    return;
+  }
+  if (at == 0) {
+    at = wakeOled();
+    if (at == 0) Serial.println(F("the display does not answer"));
+    if (at) oledLine(at, 3, "");
+    if (at) oledLine(at, 5, "");
+  }
+  char words[14];
+  decimals(words, ((uint16_t(volts) >> 3) * 4L + 5) / 10, 2, 'V');
+  Serial.print(words);
+  Serial.print(' ');
+  if (at) oledLine(at, 0, words);
+  decimals(words, (amps + (amps < 0 ? -5 : 5)) / 10, 3, 'A');
+  Serial.println(words);
+  if (at) oledLine(at, 4, words);
+  delay(500);
 }
 """
 _LCD_LINE = """\
@@ -789,7 +850,7 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "motion-lamp": ((_MOTION,), "motionLamp"),
     "distance-alarm": ((_CHIRP,), "distanceAlarm"),
     "parking-aid": ((_CHIRP, _PARKING), "parkingAid"),
-    "thermometer-oled": ((_FIGURES, _OLED_FIGURES), "showAir"),
+    "thermometer-oled": ((_FIGURES, _OLED_LINE, _OLED_FIGURES), "showAir"),
     "thermometer-lcd": ((_FIGURES, _LCD_FIGURES), "showAir"),
     "knob-servo": ((_KNOB,), "knobServo"),
     "button-switch": ((_SWITCH,), "buttonSwitch"),
@@ -807,6 +868,7 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "stepper-turn": ((_STEPS,), "turnStepper"),
     "music-player": ((_MUSIC,), "playMusic"),
     "knob-dimmer": ((_DIMMER,), "knobDimmer"),
+    "power-meter": ((_OLED_LINE, _POWER), "powerMeter"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
 _LIGHT = frozenset({"gl5528"})
@@ -1123,11 +1185,19 @@ def _dimmer(board: _Board) -> Job | None:
                (knob.constants[0], lamps[0].macro_name), (not lamps[0].active_low,), (knob,))
 
 
+def _power(board: _Board) -> Job | None:
+    meter, display = board.part("i2c", frozenset({"adafruit-ina219", "adafruit-ina219-stemma-qt"})), board.device("oled")
+    if meter is None or display is None or any(one.kind not in ("i2c", "oled", "contact") for one in board.report.devices):
+        return None
+    return Job("power-meter", "power-meter", "power-meter", (("display", display.ref), ("sensor", meter.ref)),
+               (), (), (meter, display))
+
+
 #: In the order they are looked for: the ones of more parts first.
 _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
     _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermostat, _thermometer, _clock, _reaction,
     _remote, _dark, _knob, _switch, _rainbow, _running, _shifted, _stopwatch, _robot, _steps, _music,
-    _dimmer)
+    _dimmer, _power)
 
 
 def find_job(doc: PerfDocument, report: McuReport) -> Job | None:
