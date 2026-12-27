@@ -33,11 +33,11 @@ import io
 import math
 import re
 from collections import deque
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from functools import partial
-from itertools import pairwise
+from itertools import combinations, pairwise
 from typing import Literal
 
 from .attiny import ATtiny85
@@ -495,6 +495,10 @@ _SUPPLY_OHMS = 0.1
 #: What a connector on the AC legs of a bridge is taken as, where nothing says: a small 12 V
 #: transformer on a 50 Hz mains, with about an ohm in its windings.
 _AC_VOLTS, _AC_HZ, _AC_OHMS = 12.0, 50.0, 1.0
+#: What the value of a transformer's plug says. Above ``_AC_MOST`` it is the mains, which no board
+#: here is tried on.
+_SAYS_AC = re.compile(r"(?<![A-Z])V?AC(?![A-Z])|TRANSFORMER|TRAFO")
+_AC_MOST = 60.0
 #: A supply giving more than this is feeding a short, a battery apart (``cell_ohms``).
 _SHORT_AMPS = 3.0
 #: What was wrong only until somebody turned a knob or a supply, and is taken back then: nothing
@@ -1381,11 +1385,21 @@ class Simulation:
 
         def add_ac(ref: str, value: str, nodes: Mapping[str, int], nets: Mapping[str, Net | None]) -> bool:
             """A connector on the two legs a bridge takes AC at is a transformer's plug, unless it
-            or its net says it is DC. Whether it was one."""
-            for model in self.models.values():
-                if model.takes_ac is None:
-                    continue
-                first, second = model.takes_ac
+            or its net says it is DC; and so is one that says AC and has a diode on it. Whether it
+            was one."""
+            value = re.sub(r"VAC\b", "V AC", value.upper())
+            legs = [model.takes_ac for model in self.models.values() if model.takes_ac is not None]
+            legs += self._bridges_of_diodes({part.ref for part, _, _ in connectors})
+            spoken = says_ac(value)
+            if spoken and len(nodes) == 2 and len(set(nodes.values())) == 2:
+                here = same_rail(set(nodes.values()) - {0})
+                if any(
+                    model.kind == "diode" and here & set(model.elements[0].nodes)
+                    for model in self.models.values()
+                ):
+                    first, second = nodes.values()
+                    legs.append((first, second) if first else (second, first))
+            for first, second in legs:
                 ends = {
                     leg: number for number, node in nodes.items() for leg in (first, second)
                     if leg in same_rail([node])
@@ -1395,14 +1409,17 @@ class Simulation:
                 on = [nets[ends[leg]] for leg in (first, second)]
                 said = [value, *(net.name for net in on if net is not None)]
                 volts = next((v for net in on if net is not None and (v := net.voltage_v)), None)
-                direct = volts is not None or any(re.search(r"DC|BAT", one.upper()) for one in said)
+                direct = not spoken and (
+                    volts is not None or any(re.search(r"DC|BAT", one.upper()) for one in said))
                 volts = volts or next((v for one in said if (v := volts_in(one))), None)
+                if volts is not None and volts > _AC_MOST:
+                    return False
                 assumed = volts is None
                 if volts is None:
                     # Two diodes are in the way, and the dips between two peaks.
                     volts = wants + 3.0 if direct else max(_AC_VOLTS, math.ceil((wants + 3) / 1.4))
                 plus, minus = (nodes[ends[leg]] for leg in (first, second))
-                held.update((plus, minus))
+                held.update({plus, minus} - {0})
                 self.supplies.append(Supply(
                     ref, ref, volts, assumed, plus, minus, _SUPPLY_OHMS if direct else _AC_OHMS,
                     hz=0.0 if direct else _AC_HZ))
@@ -1417,6 +1434,8 @@ class Simulation:
         for part, footprint, names in connectors:
             nodes = {number: self._node_of[(part.ref, number)] for number in names}
             nets = {number: self._net_of.get((part.ref, number)) for number in names}
+            if says_ac(part.value) and add_ac(part.ref, part.value, nodes, nets):
+                continue
             cell = _is_cell(part, names)
             minus_pin = next((n for n, name in names.items() if name in _MINUS), None)
             if cell and minus_pin is None and len(names) == 2:
@@ -1469,6 +1488,14 @@ class Simulation:
         if not self.supplies and ways_out:
             # The one way in there is, so the regulator is the part that is wrong.
             ways_out[0]()
+        if not self.supplies:
+            # A terminal whose value is a voltage and nothing more, behind the diode that is there
+            # for whoever connects it the wrong way round.
+            for part, names, nodes, nets in plain:
+                if len(names) == 2 and _ONLY_VOLTS.fullmatch(part.value.strip()):
+                    live = next((n for n, node in nodes.items() if node), None)
+                    if live is not None and nodes[live] not in made_here and len(self._members_at(nodes[live])) > 1:
+                        add(part.ref, part.ref, nodes[live], 0, [part.value], False, nets[live])
         self._seat_chips(held)
         if not self._grounded:
             return
@@ -1545,6 +1572,26 @@ class Simulation:
                     DrivePin(f"{part.ref}.{number}", part.ref, number, name, node,
                              3.3 if three else 5.0)
                 )
+
+    def _bridges_of_diodes(self, plugs: Set[str]) -> list[tuple[int, int]]:
+        """The two legs four diodes take AC at: each has one diode's anode and another's cathode,
+        and nothing that could drive it, since the diodes around a motor's driver look the same."""
+        ends = [model.elements[0].nodes for model in self.models.values() if model.kind == "diode"]
+        legs: dict[int, tuple[set[int], set[int]]] = {}
+        for anode, cathode in ends:
+            legs.setdefault(anode, (set(), set()))[0].add(cathode)
+            legs.setdefault(cathode, (set(), set()))[1].add(anode)
+
+        def quiet(node: int) -> bool:
+            kinds = [self.models[ref].kind if ref in self.models else ""
+                     for ref, _ in self._members_at(node) if ref not in plugs]
+            return set(kinds) <= {"diode", "fuse", "switch", "capacitor", "resistor"}
+
+        return [
+            (first, second) for first, second in combinations(sorted(legs), 2)
+            if first and legs[first][0] & legs[second][0] and legs[first][1] & legs[second][1]
+            and quiet(first) and quiet(second)
+        ]
 
     def _members_at(self, node: int) -> list[_PinKey]:
         return [pin for pin, at in self._node_of.items() if at == node]
@@ -2551,6 +2598,16 @@ def _chip_model(
             yield from regulator.alarms(v, watts)
 
     return PartModel("microcontroller", elements, read, alarms=alarms, drives=drives)
+
+
+def says_ac(value: str) -> bool:
+    """Whether a plug's value says it is where AC comes in."""
+    text = value.upper()
+    return _SAYS_AC.search(text) is not None and re.search(r"DC|OUT|LOAD", text) is None
+
+
+#: "12V", "12V DC", "9 V IN": nothing but what a supply gives.
+_ONLY_VOLTS = re.compile(r"\+?\d+(?:[.,]\d+)?\s*V(?:\s*DC)?(?:\s*IN(?:PUT)?)?|DC\s*\d+(?:[.,]\d+)?\s*V", re.IGNORECASE)
 
 
 def _is_cell(part: _Part, names: dict[str, str]) -> bool:
