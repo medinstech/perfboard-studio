@@ -142,6 +142,8 @@ _ADDRESSES: Mapping[str, tuple[tuple[int, int], ...]] = {
     "adafruit-hmc5883l": ((0x1E, 0x1E),),
     "adafruit-qmc5883p": ((0x2C, 0x2C),),
     "adafruit-as5600": ((0x36, 0x36),),
+    "adafruit-lsm6ds3": ((0x6A, 0x6B),),
+    "adafruit-apds9960": ((0x39, 0x39),),
     "ds1307": ((0x68, 0x68),),
     "ds3231-rtc": ((0x68, 0x68),),
     "ds1307-tiny-rtc": ((0x68, 0x68),),
