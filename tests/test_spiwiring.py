@@ -289,3 +289,24 @@ def test_a_max6675_is_joined_by_its_three_wires(chip: str) -> None:
     assert {device.kind for device in report.devices} == {"max6675"}
     sketch = generate_arduino_smoke_test(report)
     assert "readHot(PIN_SCK, PIN_MISO, PIN_X1_CS, false, celsius)" in sketch and "SPI.h" not in sketch
+
+
+@pytest.mark.parametrize(("part", "hottest"), [("max6675-module", 1000.0), ("adafruit-max31855", None)])
+def test_the_board_s_test_reads_the_heat_and_tells_a_thermocouple_that_is_off(part: str, hottest: float | None) -> None:
+    bus = bench(("U1", "arduino-nano"), ("X1", part))
+    supplied(bus, "X1")
+    joined(bus, "X1")
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    program = board_test(report)
+    assert program is not None
+    simulation = Simulation(bus.document, LOOKUP, window=1.0, programs={"U1": program})
+    chip = simulation.chips["U1"]
+    if hottest is not None:
+        simulation.set_control("X1", 230.0 / hottest)
+    simulation.advance(3.5)
+    said = chip.take_sent().decode().split("\r\n")[:-1]
+    assert said[-1].endswith(": 230.00 C" if hottest is not None else ": 25.00 C")
+    simulation.set_control("X1 TC", 0.0)
+    simulation.advance(7.0)
+    assert chip.take_sent().decode().split("\r\n")[-2].endswith(": no thermocouple")
+    assert not simulation.findings
