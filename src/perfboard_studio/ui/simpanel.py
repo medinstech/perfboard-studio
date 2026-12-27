@@ -287,6 +287,9 @@ def messages() -> dict[str, str]:
         "steps-lost": t(
             "{ref} is sent steps while it is switched off: its RESET and SLEEP have to be high and its ENABLE low"
         ),
+        "cell-cut-off": t(
+            "{ref} has cut the cell off: it is below {limit:.1f} V, or more than {amps:.0f} A is taken from it"
+        ),
         "motor-asleep": t(
             "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high"
         ),
@@ -559,6 +562,7 @@ def states() -> dict[str, str]:
         "backwards": t("backwards"),
         "braking": t("braking"),
         "still": t("standing still"),
+        "charging": t("charging the cell"),
     }
 
 

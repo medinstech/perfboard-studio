@@ -171,6 +171,7 @@ MESSAGES: dict[str, str] = {
     "trimmed-output": "the slider sets its output here. A real one gives whatever its trimmer was left at, so set it with a meter before you join anything to it",
     "stepper": "the degrees are those of a motor with 200 steps to a turn, and its current is taken as set to 1 A on an A4988 and 1.5 A on a DRV8825",
     "steps-lost": "{ref} is sent steps while it is switched off: its RESET and SLEEP have to be high and its ENABLE low",
+    "cell-cut-off": "{ref} has cut the cell off: it is below {limit:.1f} V, or more than {amps:.0f} A is taken from it",
     "motor-asleep": "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high",
     "motor-supply-low": "{ref} gets {volts:.1f} V for its motor and needs at least {limit:.1f} V",
     "motor-on-its-terminal": "its motor is on its screw terminal, which has no pins here, so its state says which way it would turn",
@@ -1009,8 +1010,8 @@ class Simulation:
         connector (in ``perhaps``) or a part with no model may feed it, so that is not said."""
         source, common, out = regulator.elements[0].nodes
         plus = {supply.plus for supply in self.supplies}
-        if out not in plus:
-            return False
+        if out not in plus or out not in regulator.drives:
+            return False  # A charger's cell is a supply on what it puts out, and belongs there.
         stops = {0, common, out, *(supply.minus for supply in self.supplies)}
         reached, look = {source}, [source]
         while look:

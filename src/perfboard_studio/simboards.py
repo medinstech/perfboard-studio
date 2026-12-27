@@ -1,5 +1,6 @@
 """The boards that stand between a chip and something bigger, louder or fainter: level shifters,
-voltage converters, motor drivers, a load cell's amplifier, microphones and an RS-485 driver.
+voltage converters, motor drivers, a load cell's amplifier, microphones, an RS-485 driver and a
+lithium cell's charger.
 
 The supply ranges of the converters and the motor drivers, the pull-downs that leave a DRV8825
 asleep, how a DRV8871 is told which way, what turns a 6N137 on and where a MAX9814 rests were
@@ -15,7 +16,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Hashable, Iterator, Sequence
 from dataclasses import dataclass, replace
 
 from .simparts import (
@@ -45,6 +46,15 @@ from .simsolver import (
 )
 
 _NEVER = math.inf
+
+#: What a TP4056 module's protection cuts a cell off at: too empty, or too much taken from it.
+_CELL_EMPTY = 2.4
+_CELL_AMPS = 3.0
+#: What the charger holds a cell at, and the most it puts into one: the module's 1.2k sets 1 A.
+_CELL_FULL = 4.2
+_CHARGE_AMPS = 1.0
+#: Below this on its input there is no charger.
+_CHARGE_FROM = 4.0
 
 
 def _above(x: float, width: float) -> float:
@@ -926,6 +936,99 @@ def _quick_optocoupler(part: PartView) -> PartModel | Unmodelled:
                      power=(vcc, gnd), wants_volts=5.0)
 
 
+# ---------------------------------------------------------------------------
+# A lithium cell's charger
+# ---------------------------------------------------------------------------
+
+
+class _Guard(Discrete):
+    """The protection's switch, in the wire from the cell's minus to OUT-. ``judged`` goes from 0
+    to 1 while something is wrong, slowly enough that a capacitor may fill. Open, it waits for
+    the load to be gone, which is when its two sides are at one voltage, or for the charger."""
+
+    state: bool
+
+    def __init__(self, cell: int, out: int, judged: int, charger: int) -> None:
+        self.nodes = (cell, out, judged, charger)
+        self.state = True
+
+    def next_state(self, v: Volts) -> Hashable:
+        cell, out, judged, charger = (v[n] for n in self.nodes)
+        if self.state:
+            return judged - cell < 0.6
+        # A switch that has just opened has yet to forget why.
+        return judged - cell < 0.4 and (out - cell < 0.15 or charger - out > _CHARGE_FROM)
+
+    def margins(self, v: Volts) -> Sequence[float]:
+        cell, out, judged, charger = (v[n] for n in self.nodes)
+        return [judged - cell - (0.6 if self.state else 0.4), out - cell - 0.15,
+                charger - out - _CHARGE_FROM]
+
+    def _g(self) -> float:
+        return 1 / 0.05 if self.state else 1e-5
+
+    def stamp(self, a: list[float], b: list[float], v: list[float]) -> None:
+        g, s = self._g(), self._s
+        a[s[0]] += g
+        a[s[5]] += g
+        a[s[1]] -= g
+        a[s[4]] -= g
+
+    def currents(self, v: Volts) -> tuple[float, ...]:
+        amps = self._g() * (v[self.nodes[0]] - v[self.nodes[1]])
+        return (amps, -amps, 0.0, 0.0)
+
+
+def _cell_charger(part: PartView) -> PartModel | Unmodelled:
+    """A TP4056 with its protection: the cell on B comes out on OUT, by way of a switch in its
+    minus, and with 5 V on IN it is charged. IN- is taken for the same wire as OUT-, as it has to
+    be for the switch to stop a charge; no maker's drawing of the module was read for it."""
+    ends = [node_of(part, name) for name in ("IN+", "IN-", "OUT+", "OUT-", "B+", "B-")]
+    if None in ends:
+        return Unmodelled("pins-unnamed")
+    into, into_minus, out, minus, cell, cell_minus = (n for n in ends if n is not None)
+    judged = part.inner()
+    guard = _Guard(cell_minus, minus, judged, into)
+
+    def charge(at: Volts) -> Sequence[float]:
+        given = at[0] - at[1]
+        wanted = _CELL_FULL - _above(_CELL_FULL - (given - 0.1), 0.01)
+        amps = 10.0 * _above(wanted - (at[2] - at[1]), 2e-3) * step(given - _CHARGE_FROM, 0.02)
+        amps = _CHARGE_AMPS * math.tanh(amps / _CHARGE_AMPS)
+        return (amps, 0.0, -amps)
+
+    def judge(at: Volts) -> Sequence[float]:
+        # At rest its capacitor is empty, and a cell nobody has put in is nothing wrong.
+        held, drawn = at[0] - at[1], (at[1] - at[3]) / 0.05 if guard.state else 0.0
+        wrong = max(step(_CELL_EMPTY - held, 0.01), step(drawn - _CELL_AMPS, 0.01))
+        amps = 1e-4 * (at[2] - at[1] - wrong)
+        return (0.0, -amps, amps, 0.0)
+
+    charger = Behaviour((into, minus, cell), charge)
+
+    def taken(v: Volts) -> float:
+        return guard.currents(v)[1] if guard.state else 0.0
+
+    def read(v: Volts) -> Reading:
+        charging = charger.currents(v)[0] > 0.01
+        state = "charging" if charging else "" if guard.state else "off"
+        return Reading(v[out] - v[minus], abs(taken(v)), state)
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        if not guard.state and v[cell] - v[cell_minus] > 0.5:
+            yield "cell-cut-off", {"limit": _CELL_EMPTY, "amps": _CELL_AMPS}
+        if v[into] - v[into_minus] > 8.0:
+            yield "over-voltage", {"volts": v[into] - v[into_minus], "limit": 8.0}
+
+    return PartModel(
+        "regulator",
+        [charger, guard, Resistor(cell, out, 0.01), Resistor(into_minus, minus, 0.01),
+         Resistor(into, minus, 5e3), Behaviour((cell, cell_minus, judged, minus), judge),
+         Capacitor(judged, cell_minus, 1e-6)],
+        read, alarms=alarms, drives=(out,), wants_volts=5.0,
+    )
+
+
 _BY_VALUE: tuple[tuple[str, Callable[[PartView], PartModel | Unmodelled]], ...] = (
     (r"LOGICLEVEL(CONVERTER|SHIFTER)|LEVELSHIFTER|KY051|TXS010[48]", _level_shifter),
     (r"MT3608|XL6009|LM2596MODULE", _converter),
@@ -937,6 +1040,7 @@ _BY_VALUE: tuple[tuple[str, Callable[[PartView], PartModel | Unmodelled]], ...] 
     (r"(ADAFRUIT)?MAX(4466|9814)", _microphone),
     (r"(MAX|SP|ADM)485", _rs485),
     (r"6N137", _quick_optocoupler),
+    (r"TP4056", _cell_charger),
 )
 
 

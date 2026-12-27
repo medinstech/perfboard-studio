@@ -337,6 +337,62 @@ def test_a_microphone_swings_about_its_middle_as_loud_as_it_is_set(
 # -- RS-485 and a quick optocoupler -------------------------------------------
 
 
+CELL_AND_CHARGER = [
+    stock("BT1", "battery-18650-holder"), stock("U1", "tp4056-module"),
+]
+
+
+def fed_by_a_cell(ohms: str, *, usb: bool = False, short: bool = False) -> Simulation:
+    legs, cell = pins_of("tp4056-module"), pins_of("battery-18650-holder")
+    ends = list(cell.values())
+    plus = cell.get("+", ends[0])
+    minus = cell.get("-", ends[1])
+    parts = [*CELL_AND_CHARGER, part("R1", ohms, R)]
+    nets = {
+        "CELLP": f"BT1.{plus} U1.{legs['B+']}", "CELLN": f"BT1.{minus} U1.{legs['B-']}",
+        "OUT": f"U1.{legs['OUT+']} R1.1{' SW1.1' if short else ''}",
+        "GND": f"U1.{legs['OUT-']} U1.{legs['IN-']} R1.2{' J1.2' if usb else ''}{' SW1.2' if short else ''}",
+    }
+    if short:
+        parts.append(stock("SW1", "tact-6x6"))
+    if usb:
+        parts.append(stock("J1", "power-header-2", "5V"))
+        nets["VIN"] = f"J1.1 U1.{legs['IN+']}"
+    return Simulation(circuit(parts, **nets), LOOKUP, window=0.2)
+
+
+def test_a_cell_feeds_its_circuit_through_its_charger() -> None:
+    simulation = fed_by_a_cell("100")
+    assert simulation.advance(0.3)
+    assert volts(simulation, "OUT") - volts(simulation, "GND") == pytest.approx(3.7, abs=0.1)
+    assert simulation.reading("U1").amps == pytest.approx(0.037, abs=0.003)
+    assert not simulation.findings
+
+
+def test_an_empty_cell_is_cut_off_and_a_charger_brings_it_back() -> None:
+    flat = fed_by_a_cell("100")
+    flat.set_supply("BT1", volts=2.2)
+    assert flat.advance(0.3)
+    assert volts(flat, "OUT") - volts(flat, "GND") < 0.1
+    assert "cell-cut-off" in codes(flat) and flat.reading("U1").state == "off"
+    charged = fed_by_a_cell("100", usb=True)
+    assert charged.advance(0.3)
+    assert charged.reading("U1").state == "charging"
+    assert volts(charged, "OUT") - volts(charged, "GND") == pytest.approx(4.2, abs=0.1)
+    assert not charged.findings
+
+
+def test_a_short_behind_the_charger_is_cut_off_until_it_is_gone() -> None:
+    simulation = fed_by_a_cell("100", short=True)
+    assert simulation.advance(0.1)
+    simulation.set_control("SW1", 1.0)
+    assert simulation.advance(0.3)
+    assert simulation.reading("U1").state == "off" and "cell-cut-off" in codes(simulation)
+    simulation.set_control("SW1", 0.0)
+    assert simulation.advance(0.5)
+    assert simulation.reading("U1").state == "off", "the load itself still holds it"
+
+
 @pytest.mark.parametrize("says", [True, False])
 def test_what_one_rs485_driver_says_the_other_hears(says: bool) -> None:
     one, two = pins_of("max485"), pins_of("max485-module")

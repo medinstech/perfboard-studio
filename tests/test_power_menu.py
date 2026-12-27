@@ -162,6 +162,22 @@ def test_a_part_with_its_supply_and_no_signal_is_work_left_and_not_a_fault_yet()
         _close(window)
 
 
+def test_what_has_to_be_known_of_a_supply_is_in_the_menu_and_said_once_it_is_wired() -> None:
+    window = _blank_window()
+    try:
+        add(window, "U1", "raspberry-pi-pico")
+        add(window, "BT1", "battery-18650-holder")
+        choice = next(c for c in power_choices(window.bus.document, window.lookup, "U1") if c.note)
+        window.power_part(choice)
+        assert choice.note in window.statusBar().currentMessage()
+        window.bus.undo()
+        [action] = [a for a in symbol_menu(window, "U1").actions() if "Power It" in a.text()]
+        offered = action.menu().actions() if action.menu() is not None else [action]
+        assert any(choice.note in one.toolTip() for one in offered)
+    finally:
+        _close(window)
+
+
 def test_one_supply_is_offered_by_name_and_a_battery_with_its_voltage() -> None:
     window = _blank_window()
     try:
