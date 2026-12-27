@@ -2450,6 +2450,22 @@ CATALOG: tuple[CatalogPart, ...] = (
                 ),
                 aliases=("TCS34725", "TCS3472", "colour sensor", "color sensor", "RGB sensor",
                          "renk sensörü")),
+    CatalogPart("max6675-module", "MAX6675 thermocouple module (on a header)", "sensor", "hdr-1x5",
+                "K-type thermocouple amplifier, 0 to 1023 C, on SPI: an oven, a kiln or a hot plate. Its cable "
+                "plugs into this 5-pin header: GND VCC SCK CS SO from pin 1",
+                _legs("GND", "VCC", "SCK", "CS", "SO"), value="MAX6675",
+                ref_prefix="J",
+                source=(
+                    "The common MAX6675 module as its sellers and guides give it: GND, VCC, SCK, CS, SO, "
+                    "15 x 25 mm (Orwin Tech, BlueGrays, ShillehTek); the chip is Analog Devices' MAX6675"
+                ),
+                check=(
+                    "The thermocouple goes to the module's own screw terminal, its + and - as they are "
+                    "marked there: the wrong way round it reads colder as it gets hotter. It measures five "
+                    "times a second at most and nothing below 0 C. " + _CABLED_CHECK
+                ),
+                aliases=("MAX6675", "thermocouple", "K-type", "termokupl", "ısıl çift", "oven thermometer", "kiln",
+                         "fırın", "yüksek sıcaklık", "heat", "热电偶")),
     CatalogPart("adafruit-max31855", "Adafruit MAX31855 thermocouple amplifier (on a header)",
                 "sensor", "hdr-1x6",
                 "K-type thermocouple amplifier, -200 to 1350 C, on SPI. Its cable plugs into "

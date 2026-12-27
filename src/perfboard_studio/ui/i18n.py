@@ -3897,6 +3897,9 @@ TURKISH: Mapping[str, str] = {
         "pinlerinin yanında yazan ada göre bağlayın: satıcıların kartları aynı sırayla "
         "bağlanmamıştır."
     ),
+    "MAX6675 thermocouple module (on a header)": "MAX6675 termokupl modülü (header üzerinde)",
+    "K-type thermocouple amplifier, 0 to 1023 C, on SPI: an oven, a kiln or a hot plate. Its cable plugs into this 5-pin header: GND VCC SCK CS SO from pin 1": "SPI üzerinden K tipi termokupl yükselticisi, 0 ile 1023 C arası: fırın, seramik fırını ya da ısıtıcı tabla. Kablosu bu 5 pinli header'a takılır: 1. pinden GND VCC SCK CS SO",
+    "The thermocouple goes to the module's own screw terminal, its + and - as they are marked there: the wrong way round it reads colder as it gets hotter. It measures five times a second at most and nothing below 0 C. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.": "Termokupl, modülün kendi vidalı klemensine bağlanır; uçlarını oradaki + ve - işaretine göre takın: ters takılırsa ısındıkça daha soğuk gösterir. Saniyede en çok beş kez ölçer ve 0 C altını ölçmez. Her kabloyu yerine göre değil, modülün pinlerinin yanında yazan ada göre bağlayın: satıcıların kartları aynı sırayla bağlanmamıştır.",
     "Adafruit MAX31855 thermocouple amplifier (on a header)": (
         "Adafruit MAX31855 termokupl yükselticisi (header üzerinde)"
     ),

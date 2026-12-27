@@ -263,3 +263,29 @@ def test_one_already_on_5_v_is_not_joined_to_a_3_3_v_pin(id_: str) -> None:
         name="+5V", net_class="power", voltage_v=5.0,
         nodes=(NetNode("U2", names.get("VDD") or names["VCC"]),))).ok
     assert signal_choices(bus.document, LOOKUP, "U2") == ()
+
+
+def test_a_thermocouple_board_is_joined_and_tells_the_heat() -> None:
+    bus = bench(("U1", "arduino-nano"), ("X1", "adafruit-max31855"))
+    supplied(bus, "X1")
+    assert joined(bus, "X1") == {"CLK": "D13", "DO": "D12", "CS": "D10"}
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    assert {device.kind for device in report.devices} == {"max31855"}
+    assert "readHot(PIN_SCK, PIN_MISO, PIN_X1_CS, true, celsius)" in generate_arduino_smoke_test(report)
+    program = board_test(report)
+    assert program is not None
+    simulation = Simulation(bus.document, LOOKUP, window=1.0, programs={"U1": program})
+    simulation.advance(1.0)
+    assert "X1 MAX31855: 25.00 C" in simulation.chips["U1"].take_sent().decode()
+    assert not simulation.findings
+
+
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkitc", "raspberry-pi-pico"])
+def test_a_max6675_is_joined_by_its_three_wires(chip: str) -> None:
+    bus = bench(("U1", chip), ("X1", "max6675-module"))
+    supplied(bus, "X1")
+    assert set(joined(bus, "X1")) == {"SCK", "SO", "CS"}
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    assert {device.kind for device in report.devices} == {"max6675"}
+    sketch = generate_arduino_smoke_test(report)
+    assert "readHot(PIN_SCK, PIN_MISO, PIN_X1_CS, false, celsius)" in sketch and "SPI.h" not in sketch

@@ -1116,6 +1116,14 @@ def _micro_sd(p: QPainter) -> None:
     _crumbs(p, (-4.0, -2.6), (5.0, -2.6), (-4.0, 8.0), (5.0, 8.0))
 
 
+def _hot(p: QPainter) -> None:
+    _screws(p, QRectF(-5.1, -13.4, 10.2, 7.6), 2)
+    draw_text(p, QPointF(-5.9, -4.4), "+", 2.0, _INK, bold=True, centre=True)
+    draw_text(p, QPointF(5.9, -4.4), "-", 2.0, _INK, bold=True, centre=True)
+    _chip(p, QPointF(0.0, 0.2), 3.9, 4.9, "6675", legs=4)
+    _crumbs(p, (-5.4, 1.2), (5.4, 1.2))
+
+
 def _ftdi(p: QPainter) -> None:
     _metal(p, QRectF(-3.9, -19.5, 7.8, 9.0))
     _chip(p, QPointF(0.0, -1.4), 5.3, 10.2, "FT232RL", legs=14)
@@ -1203,6 +1211,7 @@ _DRAWN: Mapping[str, _Drawn] = {
     "nokia-5110": _Drawn((43.6, 45.0), "#b3242a", _nokia, "the common 5110 module: 45 x 43 mm",
                           window=_NOKIA_GLASS),
     "micro-sd-module": _Drawn((24.0, 42.0), "#1c3f8f", _micro_sd, "the common micro SD module: 42 x 24 mm"),
+    "max6675-module": _Drawn((15.0, 25.0), "#1c3f8f", _hot, "the common MAX6675 module: 25 x 15 mm"),
     "ftdi-basic": _Drawn((17.8, 37.0), "#b8262b", _ftdi, "an FT232RL board with its 6-pin header: about 37 x 18 mm"),
     "ttp223-touch": _Drawn((24.0, 24.0), "#1c3f8f", _touch, "the common TTP223B module: 24 x 24 mm"),
     "sparkfun-soil-moisture-cable": _Drawn(

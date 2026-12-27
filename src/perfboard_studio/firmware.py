@@ -502,7 +502,8 @@ def _on_own_spi(
     known = catalog_part_of(chip.footprint_id, chip.value)
     if known is None or tuple(names[constant] for constant in device.constants[:3]) != own_spi(known.id):
         return False
-    driven = PANEL_KINDS | ON_SPI | {"max7219", "bridge", "stepper", "coils", "shift", "strip", "letters"}
+    driven = PANEL_KINDS | ON_SPI | {
+        "max7219", "bridge", "stepper", "coils", "shift", "strip", "letters", "max6675", "max31855"}
     selects = {constant for one in found if one.kind in driven for constant in one.constants}
     return spec.family != "avr-arduino" or not any(
         name in ("D10", "PB2") and constant not in selects for constant, name in names.items())

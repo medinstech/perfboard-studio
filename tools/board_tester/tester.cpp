@@ -213,6 +213,12 @@ void setup() {
             pinMode(one.pins[0], INPUT_PULLUP);
             pinMode(one.pins[1], OUTPUT);
             break;
+        case MAX6675: case MAX31855:
+            digitalWrite(one.pins[2], HIGH);
+            pinMode(one.pins[2], OUTPUT);
+            pinMode(one.pins[0], OUTPUT);
+            pinMode(one.pins[1], INPUT_PULLUP);
+            break;
         case RFID:
             for (byte i = 3; i < 5; i++) {
                 digitalWrite(one.pins[i], HIGH);
@@ -331,6 +337,15 @@ void tryPart(const Entry &one) {
         Serial.print(one.name);
         Serial.print(F(": "));
         return Serial.println(weighs);
+    }
+    case MAX6675: case MAX31855: {
+        float celsius;
+        byte there = readHot(pins[0], pins[1], pins[2], one.kind == MAX31855, celsius);
+        if (there < 2) return say(one, there ? F(": no thermocouple") : F(": no answer"));
+        Serial.print(one.name);
+        Serial.print(F(": "));
+        Serial.print(celsius);
+        return Serial.println(F(" C"));
     }
     case RFID: return say(one, wakeCardReader(pins[3], pins[4]) ? F(": answers") : F(": no answer"));
     case NOKIA: say(one, F(": squares")); return tryNokia(pins[0], pins[1], pins[2], pins[3], pins[4]);

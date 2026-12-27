@@ -104,6 +104,7 @@ _TALKS: Mapping[str, _Talks] = {
     "micro-sd-module": _Talks("SCK", "MOSI", "MISO", ("CS",), alone=True),
     "rc522-module": _Talks("SCK", "MOSI", "MISO", ("SDA", "RST")),
     "nrf24l01": _Talks("SCK", "MOSI", "MISO", ("CSN", "CE")),
+    "max6675-module": _Talks("SCK", "", "SO", ("CS",)),
     "adafruit-max31855": _Talks("CLK", "", "DO", ("CS",)),
     "mcp3008": _Talks("CLK", "DIN", "DOUT", ("CS/SHDN",)),
     "adafruit-rfm9x-lora": _Talks("SCK", "MOSI", "MISO", ("CS", "RST"), ("G0",)),
