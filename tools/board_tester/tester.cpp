@@ -42,6 +42,7 @@ void setup() {
     for (const uint8_t *at = TABLE + 8; at = readEntry(at, one), one.kind;) {
         switch (one.kind) {
         case LED: case RELAY: case BUZZER: case MOTOR: case SERVO: case RELAY_MODULE: case MAX7219: case SHIFT:
+        case STRIP: case LETTERS:
             for (byte i = 0; i < one.count; i++) {
                 digitalWrite(one.pins[i], one.low);
                 pinMode(one.pins[i], OUTPUT);
@@ -177,6 +178,13 @@ void tryPart(const Entry &one) {
     case RADIO: return say(one, findRadio(pins[3]) ? F(": answers") : F(": no answer"));
     case SD: return say(one, readSd(pins[3]) ? F(": reads its card") : F(": no card answers"));
     case SHIFT: say(one, F(": one output after another")); return tryOutputs(pins[0], pins[1], pins[2]);
+    case STRIP: say(one, F(": runs through its colours")); return tryStrip(pins[0]);
+    case LETTERS: {
+        int wires[6];
+        for (byte i = 0; i < 6; i++) wires[i] = pins[i];
+        say(one, F(": writes Hello!"));
+        return tryLetters(wires, "Hello!");
+    }
     case CHANNELS:
         Serial.print(one.name);
         Serial.print(':');

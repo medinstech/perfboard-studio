@@ -26,7 +26,7 @@ from .catalog import catalog_part_of, free_reference
 from .commands import AddPartPayload, PowerPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
 from .i2caddress import lines_of, on_i2c
-from .leadwiring import GIVERS, lead_wirings
+from .leadwiring import GIVERS, PWM, lead_wirings
 from .model import (
     ComponentInstance,
     Net,
@@ -86,6 +86,7 @@ _SIGNALS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "sparkfun-acs712": ((), ("VOUT",)),
     "adafruit-max4466": ((), ("OUT",)),
     "adafruit-max9814": ((), ("OUT",)),
+    "ws2812b-strip": (("DIN",), ()),
 }
 
 
@@ -98,19 +99,15 @@ _UNASKED: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "74hc165": (("SH/LD", "CLK", "QH"), ()),
     "max7219": (("DIN", "LOAD", "CLK"), ()),
 }
+#: What goes in a line on the way to an input: Adafruit's 300 to 500 ohm before the first NeoPixel.
+_ON_THE_WAY: Mapping[str, tuple[str, str]] = {"ws2812b-strip": ("DIN", "330")}
 #: A pin that shares another's wire: a MAX485 listens with RE low and speaks with DE high, and its
 #: maker joins the two.
 _TOGETHER: Mapping[str, tuple[str, str]] = {"max485-module": ("DE", "RE")}
-#: Inputs a motor's speed is set at, and the pins that do that where not every pin does: these six
-#: of an ATmega328P, and of a Pro Micro's 32U4 the ones on its header.
+#: Inputs a motor's speed is set at.
 _SETS_SPEED: Mapping[str, tuple[str, ...]] = {
     "sparkfun-tb6612fng": ("PWMA", "PWMB"), "l293d": ("EN12", "EN34"), "pololu-drv8833": ("AIN1", "AIN2", "BIN1", "BIN2"),
     "adafruit-drv8871": ("IN1", "IN2"),
-}
-_PWM: Mapping[str, tuple[str, ...]] = {
-    **dict.fromkeys(("arduino-nano", "sparkfun-pro-mini"), ("D3", "D5", "D6", "D9", "D10", "D11")),
-    "sparkfun-pro-micro": ("D5", "D6", "D9", "D10"),
-    "atmega328p": ("PD3", "PD5", "PD6", "PB1", "PB2", "MOSI"),
 }
 #: Controllers whose I2S goes to any pins, for an amplifier that takes that. An RP2040's needs the
 #: word select on the pin after the bit clock's.
@@ -203,7 +200,7 @@ def signal_choices(
         heard = [name for name in digital if name in ("TX", "TXD", "RO")]
         ears = _HEARS_SERIAL.get(_catalog_id(controller), order.digital)
         fast = [name for name in digital if name in _SETS_SPEED.get(id_, ())]
-        steady = _PWM.get(_catalog_id(controller), ())
+        steady = PWM.get(_catalog_id(controller), ())
         for names, pins in ((analog, order.analog), (heard, ears), (fast, (*steady, *order.digital)),
                             ([name for name in digital if name not in heard and name not in fast], order.digital)):
             free = [pin for pin in pins if pin in theirs and pin not in given.values()]
@@ -243,6 +240,13 @@ def signal_choices(
                 wirings += [
                     SupplyWiring(net, "signal", (theirs[pin], mine[name.upper()], NetNode(resistor.ref, "2"))),
                     SupplyWiring(supply.name, "power", (NetNode(resistor.ref, "1"),), supply.id)]
+            elif _ON_THE_WAY.get(id_, ("", ""))[0] == name:
+                resistor = AddPartPayload(
+                    ref=free_reference(doc, "R", unwired=True), footprint_id="r-axial-4", value=_ON_THE_WAY[id_][1])
+                added = (resistor,)
+                wirings += [
+                    SupplyWiring(net, "signal", (theirs[pin], NetNode(resistor.ref, "1"))),
+                    SupplyWiring(_net_name(ref, f"{name}_R", taken), "signal", (NetNode(resistor.ref, "2"), mine[name.upper()]))]
             else:
                 wirings.append(SupplyWiring(net, "signal", (theirs[pin], mine[name.upper()])))
         else:
@@ -354,7 +358,7 @@ def _switched(
         if (order := GIVERS.get(id_)) is None:
             continue
         theirs = _open_pins(controller, lookup, wired)
-        pin = next((one for one in (*_PWM.get(id_, ()), *order.digital) if one in theirs), None)
+        pin = next((one for one in (*PWM.get(id_, ()), *order.digital) if one in theirs), None)
         if pin is None:
             continue
         wiring = (SupplyWiring(_net_name(part.ref, inlet.name, taken), "signal", (theirs[pin], inlet.end))

@@ -38,6 +38,8 @@ _IN_LINE = "330"
 _BASE = "1k"
 #: The lower half of a divider, near the middle of what a light sensor and a 10k thermistor go through.
 _TO_GROUND = "10k"
+#: A character display's backlight from 5 V, on a board that may have its own as well: 7 mA alone.
+_BACKLIGHT = "220"
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,14 +57,24 @@ class Recipe:
     to_ground: str = ""
     #: The signal's lead is pulled to ground by a transistor, with a diode over the coil.
     driven: bool = False
+    #: Its pins set how bright it is, and so are ones that can.
+    dims: bool = False
+    #: A lead at the wiper of a 10k trimmer across the supply, and one on the supply through a resistor.
+    set_by: str = ""
+    lit: str = ""
+
+    @property
+    def wants_5v(self) -> bool:
+        """Whatever the pins give: a coil, and a display whose contrast is made for that."""
+        return self.driven or bool(self.set_by)
 
 
 _LED = Recipe("LED", digital=("A",), ground=("K",), in_line=_IN_LINE)
 _BUTTON = Recipe("BUTTON", digital=("A",), ground=("B",))
 _SWITCH = Recipe("SWITCH", digital=("COM",), ground=("A",))
 _ENDS = Recipe("SENSOR", digital=("1",), ground=("2",))
-_RGB_K = Recipe("LED", digital=("RA", "GA", "BA"), ground=("K",), in_line=_IN_LINE)
-_RGB_A = Recipe("LED", digital=("RK", "GK", "BK"), supply=("A",), in_line=_IN_LINE)
+_RGB_K = Recipe("LED", digital=("RA", "GA", "BA"), ground=("K",), in_line=_IN_LINE, dims=True)
+_RGB_A = Recipe("LED", digital=("RK", "GK", "BK"), supply=("A",), in_line=_IN_LINE, dims=True)
 
 #: By catalogue id. Not a motor: it stalls at more than the controller's own 5 V can give, and what
 #: it runs from is somebody's choice. The ready blocks have the driver for one.
@@ -71,6 +83,14 @@ RECIPES: Mapping[str, tuple[Recipe, ...]] = {
     **dict.fromkeys(("led-5mm", "led-3mm", "ir-led-5mm"), (_LED,)),
     **dict.fromkeys(("rgb-led-5mm-cc", "rgb-led-5mm-cc-kingbright", "rgb-led-5mm-ca",
                      "rgb-led-5mm-ca-kingbright"), (_RGB_K, _RGB_A)),
+    # The same on a small board, which has no resistors of its own more often than not.
+    **dict.fromkeys(("ky-009-rgb-led", "ky-016-rgb-led"), (
+        Recipe("LED", digital=("R", "G", "B"), ground=("GND",), in_line=_IN_LINE, dims=True),)),
+    "ky-011-two-colour-led": (Recipe("LED", digital=("R", "G"), ground=("GND",), in_line=_IN_LINE, dims=True),),
+    # Four of its eight data lines, as the Arduino library's first example has it, and told only:
+    # with RW low it never drives them, and at 5 V it hears 2.2 V (Hitachi's HD44780U sheet).
+    "lcd-1602": (Recipe("LCD", digital=("RS", "E", "D4", "D5", "D6", "D7"), ground=("VSS", "RW", "K"),
+                        supply=("VDD",), set_by="VO", lit="A"),),
     **dict.fromkeys(("tact-6x6", "tact-12x12"), (_BUTTON,)),
     **dict.fromkeys(("toggle-panel", "ss-12d00"), (_SWITCH,)),
     **dict.fromkeys(("reed-switch-glass", "sw-520d"), (_ENDS,)),
@@ -132,6 +152,15 @@ GIVERS: Mapping[str, Giver] = {
 }
 
 
+#: The pins that dim a light or set a motor's speed where not every pin does: these six of an
+#: ATmega328P, and of a Pro Micro's 32U4 the ones on its header.
+PWM: Mapping[str, tuple[str, ...]] = {
+    **dict.fromkeys(("arduino-nano", "sparkfun-pro-mini"), ("D3", "D5", "D6", "D9", "D10", "D11")),
+    "sparkfun-pro-micro": ("D5", "D6", "D9", "D10"),
+    "atmega328p": ("PD3", "PD5", "PD6", "PB1", "PB2", "MOSI"),
+}
+
+
 #: The pin a board's 5 V comes out of while its USB is in, where the pin is also a way in and so is
 #: not marked as one that gives.
 USB_5V: Mapping[str, str] = {
@@ -170,8 +199,8 @@ def lead_wirings(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[
     for other, controller in parts.items():
         giver = GIVERS.get(_catalog_id(controller))
         theirs = _leads(controller, lookup)
-        if recipe.driven and giver is not None and giver.volts != "+5V":
-            # A coil asks for 5 V whatever the pin gives: the board's own, straight from its USB,
+        if recipe.wants_5v and giver is not None and giver.volts != "+5V":
+            # 5 V whatever the pin gives: the board's own, straight from its USB,
             # and where it runs from a supply on another pin, that supply: its USB pin is dead then.
             name = USB_5V.get(_catalog_id(controller), "5V")
             name = next((way for way in ("VSYS", name) if way in theirs and theirs[way][0] in nets), name)
@@ -181,7 +210,8 @@ def lead_wirings(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[
         if giver is None or other == ref:
             continue
         given: dict[str, str] = {}
-        for names, pins in ((recipe.analog, giver.analog), (recipe.digital, giver.digital)):
+        for names, pins in ((recipe.analog, giver.analog), (
+                recipe.digital, (*(PWM.get(_catalog_id(controller), ()) if recipe.dims else ()), *giver.digital))):
             free = (pin for pin in pins if pin in theirs and theirs[pin][0] not in nets
                     and pin not in given.values())
             given.update(zip(names, free, strict=False))
@@ -194,7 +224,7 @@ def lead_wirings(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[
 
 
 def _asked(recipe: Recipe) -> set[str]:
-    return {*recipe.digital, *recipe.analog, *recipe.ground, *recipe.supply}
+    return {*recipe.digital, *recipe.analog, *recipe.ground, *recipe.supply, *filter(None, (recipe.set_by, recipe.lit))}
 
 
 def _wired(
@@ -256,6 +286,16 @@ def _wired(
             ground.append(NetNode(half, "2"))
         else:
             signals.append(SupplyWiring(new_name(net), "signal", (at, lead)))
+
+    if recipe.lit:
+        line = resistor(_BACKLIGHT)
+        supply.append(NetNode(line, "1"))
+        signals.append(SupplyWiring(new_name(f"{ref}_{recipe.lit}"), "signal", (NetNode(line, "2"), mine[recipe.lit])))
+    if recipe.set_by:
+        knob = known("RV", "bourns-3296w")
+        ground.append(NetNode(knob, "1"))
+        supply.append(NetNode(knob, "3"))
+        signals.append(SupplyWiring(new_name(f"{ref}_{recipe.set_by}"), "signal", (NetNode(knob, "2"), mine[recipe.set_by])))
 
     def rail(nodes: list[NetNode], pins: list[NetNode], net_class: NetClass, name: str) -> SupplyWiring | None:
         """``nodes`` on the net one of the controller's ``pins`` is on, or on a new one with it."""

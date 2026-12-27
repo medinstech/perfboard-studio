@@ -69,10 +69,12 @@ def test_nothing_is_wrong_with_the_circuit_it_makes(chip: str, part: str) -> Non
     bus = bench(("A1", chip), ("P1", part))
     offered = signal_choices(bus.document, LOOKUP, "P1")
     if not offered:
+        if part == "lcd-1602" and len(GIVERS[chip].digital) < 6:
+            return
         # A bare chip has no voltage of its own to give, and none has been named for it; and a
         # coil of 5 V needs a pin the board's 5 V comes out of.
         assert GIVERS[chip].volts != "+5V" and any(recipe.supply for recipe in RECIPES[part])
-        assert not GIVERS[chip].volts or RECIPES[part][0].driven
+        assert not GIVERS[chip].volts or RECIPES[part][0].wants_5v
         return
     connect(bus, "P1")
     assert not [found for found in run_erc(bus.document, LOOKUP) if "P1" in found.refs]
@@ -99,7 +101,8 @@ def test_the_board_s_own_test_finds_it_and_nothing_burns(part: str) -> None:
     assert program is not None
     run = Simulation(bus.document, LOOKUP, wiring="circuit", window=1.0, programs={"A1": program})
     run.advance(1.4)
-    assert run.findings == []
+    # Its trimmer stands in the middle, where nothing can be read: it is turned by hand.
+    assert [one.code for one in run.findings] == (["lcd-faint"] if part == "lcd-1602" else [])
     if part == "srd-05vdc-sl-c":
         assert "P1: clicks" in said(bus, 1.4)
     elif part != "ec11-encoder":  # it says something only when it is turned
@@ -168,3 +171,60 @@ def test_a_part_can_be_deleted_from_the_design_too() -> None:
     assert not any(node.startswith("D1.") for nodes in nets(bus).values() for node in nodes)
     bus.undo()
     assert "D1.2" in nets(bus)["GND"]
+
+
+def test_a_character_display_is_told_over_six_wires_and_says_hello_once_its_trimmer_is_turned() -> None:
+    bus = bench(("A1", "arduino-nano"), ("U1", "lcd-1602"))
+    assert connect(bus, "U1").pairs == (("RS", "D2"), ("E", "D3"), ("D4", "D4"), ("D5", "D5"), ("D6", "D6"), ("D7", "D7"))
+    wired = nets(bus)
+    assert {"U1.2", "RV1.3", "R1.1"} <= wired["+5V"] and {"U1.1", "U1.5", "U1.16", "RV1.1"} <= wired["GND"]
+    assert wired["U1_VO"] == {"U1.3", "RV1.2"} and not run_erc(bus.document, LOOKUP)
+    run = Simulation(bus.document, LOOKUP, window=1.0, programs={"A1": board_test(report(bus))})
+    run.advance(0.5)
+    assert [one.code for one in run.findings] == ["lcd-faint"]
+    run.set_control("RV1", 0.1)
+    run.advance(1.0)
+    assert run.screen("U1").text == ("Hello!", "")
+
+
+@pytest.mark.parametrize("chip", ["esp32-devkitc", "raspberry-pi-pico"])
+def test_the_same_display_runs_on_the_board_s_own_5_v_beside_a_3_3_v_controller(chip: str) -> None:
+    bus = bench(("A1", chip), ("U1", "lcd-1602"))
+    connect(bus, "U1")
+    assert {"U1.2", "RV1.3"} <= nets(bus)["5V"] and not run_erc(bus.document, LOOKUP)
+
+
+@pytest.mark.parametrize("part", ["rgb-led-5mm-cc", "ky-009-rgb-led", "ky-016-rgb-led", "ky-011-two-colour-led"])
+def test_a_colour_goes_to_a_pin_that_can_dim_it_and_each_is_lit_in_turn(part: str) -> None:
+    bus = bench(("A1", "arduino-nano"), ("J1", part))
+    pairs = connect(bus, "J1").pairs
+    assert [pin for _lead, pin in pairs] == ["D3", "D5", "D6"][:len(pairs)]
+    assert [one.role for one in report(bus).pins] == ["led"] * len(pairs) and not run_erc(bus.document, LOOKUP)
+    run = Simulation(bus.document, LOOKUP, window=1.0, programs={"A1": board_test(report(bus))})
+    run.advance(1.9)
+    assert run.chips["A1"].take_sent().decode().count("J1: on") == len(pairs)
+
+
+def test_a_strip_gets_its_data_through_a_resistor_and_runs_through_its_colours() -> None:
+    bus = bench(("A1", "arduino-nano"), ("J1", "ws2812b-strip"))
+    assert bus.dispatch("part.power", choices(bus, "J1")[0].payload).ok
+    (choice,) = signal_choices(bus.document, LOOKUP, "J1")
+    assert choice.pairs == (("DIN", "D2"),) and bus.dispatch("part.power", choice.payload).ok
+    assert nets(bus)["J1_DIN"] == {"A1.9", "R1.1"} and nets(bus)["J1_DIN_R"] == {"R1.2", "J1.2"}
+    assert not run_erc(bus.document, LOOKUP)
+    run = Simulation(bus.document, LOOKUP, window=1.0, programs={"A1": board_test(report(bus))})
+    seen = []
+    for at in (0.2, 0.5, 0.8, 1.2):
+        run.advance(at)
+        seen.append(run.screen("J1").colours[:3])
+    green, red, blue, off = (0, 40, 0), (40, 0, 0), (0, 0, 40), (0, 0, 0)
+    assert seen == [(green, red, blue), (red, blue, green), (blue, green, red), (off, off, off)]
+    assert not run.findings and "runs through its colours" in run.chips["A1"].take_sent().decode()
+
+
+@pytest.mark.parametrize(("chip", "tried"), [("arduino-nano", True), ("esp32-devkitc", True), ("raspberry-pi-pico", False)])
+def test_a_strip_is_offered_to_every_controller_and_tried_where_the_sketch_can(chip: str, tried: bool) -> None:
+    bus = bench(("A1", chip), ("J1", "ws2812b-strip"))
+    assert bus.dispatch("part.power", choices(bus, "J1")[0].payload).ok
+    assert bus.dispatch("part.power", signal_choices(bus.document, LOOKUP, "J1")[0].payload).ok
+    assert bool(report(bus).devices) == tried

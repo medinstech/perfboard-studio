@@ -501,10 +501,16 @@ def _on_own_spi(
     known = catalog_part_of(chip.footprint_id, chip.value)
     if known is None or tuple(names[constant] for constant in device.constants[:3]) != own_spi(known.id):
         return False
-    driven = PANEL_KINDS | _ON_SPI | {"max7219", "bridge", "stepper", "coils", "shift"}
+    driven = PANEL_KINDS | _ON_SPI | {"max7219", "bridge", "stepper", "coils", "shift", "strip", "letters"}
     selects = {constant for one in found if one.kind in driven for constant in one.constants}
     return spec.family != "avr-arduino" or not any(
         name in ("D10", "PB2") and constant not in selects for constant, name in names.items())
+
+
+def _is_led_board(part: ComponentInstance | SchematicPart) -> bool:
+    """An LED of several colours on a small board, which is a pin header to the perfboard."""
+    known = catalog_part_of(part.footprint_id, part.value)
+    return known is not None and known.id in ("ky-009-rgb-led", "ky-016-rgb-led", "ky-011-two-colour-led")
 
 
 def _is_skip_pin(pin_name: str) -> bool:
@@ -864,8 +870,8 @@ def _classify_pin(
             return ("relay", "OUTPUT", inverted, f"PIN_RELAY_{_sanitize_ident(t_ref)}", all_connected, desc)
 
     for t_ref, t_pin, t_arch in targets:
-        if t_arch == "led-round":
-            _part, fp = parts_by_ref[t_ref]
+        _part, fp = parts_by_ref[t_ref]
+        if t_arch == "led-round" or _is_led_board(_part):
             led_pin_name = _pin_label(_part, fp, t_pin).upper()
             # An unnamed LED is anode-first, as the catalog's is; RK, GK and BK are the
             # three cathodes of a common-anode RGB one.
@@ -1000,6 +1006,8 @@ def detect_mcus(doc: PerfDocument, lookup: FootprintLookup) -> tuple[McuReport, 
                 devices=tuple(
                     device for device in tried
                     if (device.kind not in I2C_KINDS or _on_two_wire(spec, device, mappings))
+                    # A strip is timed by the clock's cycles, and the rest have a library for it.
+                    and (device.kind != "strip" or spec.family in ("avr-arduino", "attiny", "esp32"))
                     and (device.kind not in _ON_SPI or _on_own_spi(spec, part, device, tried, mappings))
                 ),
             )

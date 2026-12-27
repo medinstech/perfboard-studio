@@ -27,6 +27,10 @@ class __FlashStringHelper;
 static volatile uint8_t *_port(uint8_t pin) { return pin < 8 ? &PORTD : pin < 14 ? &PORTB : &PORTC; }
 static uint8_t _bit(uint8_t pin) { return 1 << (pin < 8 ? pin : pin < 14 ? pin - 8 : pin - 14); }
 
+#define digitalPinToPort(pin) (pin)
+#define portOutputRegister(pin) _port(pin)
+#define digitalPinToBitMask(pin) _bit(pin)
+
 static void digitalWrite(uint8_t pin, uint8_t level) {
     uint8_t held = SREG;
     cli();

@@ -612,8 +612,9 @@ def test_a_serial_module_or_a_scale_joined_by_the_menu_answers_the_board_s_own_t
     said = [line.rsplit(": ", 1)[-1] for line in simulation.chips["U90"].take_sent().decode().split("\r\n") if line]
     assert set(said) == set(answers) and not simulation.findings
     if far is not None:
-        # The divider holds its RXD low until the program begins, which is a byte of nothing first.
-        assert far.take_sent().lstrip(b"\xff").startswith(b"Hello!\r\n")
+        # The divider holds its RXD low until the program begins, which is one byte of nothing first,
+        # and how long that is decides which.
+        assert far.take_sent().find(b"Hello!\r\n") in (0, 1)
 
 
 def test_a_motor_s_supply_that_nothing_brings_is_said_and_given_a_way_in() -> None:

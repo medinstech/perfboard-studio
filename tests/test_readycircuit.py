@@ -81,10 +81,7 @@ def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip:
     assert waiting(bus.document, LOOKUP)
     before = bus.document
     payload = with_controller(bus.document, LOOKUP, chip)
-    if payload is None:
-        # What runs on 5 V already and pulls its own wire up to it is not for a 3.3 V pin.
-        assert id_ == "stepper-a4988" and chip != "arduino-nano"
-        return
+    assert payload is not None
     assert bus.dispatch("snippet.insert", payload).ok
     left = {one.rule for one in run_erc(bus.document, LOOKUP)}
     assert left <= ({"no-power-entry"} if id_ in ("stepper-a4988", "plant-watering") else set())

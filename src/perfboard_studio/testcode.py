@@ -26,7 +26,7 @@ type DeviceKind = Literal[
     "dht", "ds18b20", "distance", "buzzer", "motor", "servo", "relay-module", "digital", "contact",
     "analog", "remote", "i2c", "lcd", "oled", "tm1637", "max7219", "keypad", "encoder",
     "tft", "nokia", "rfid", "player", "radio", "bridge", "stepper", "coils",
-    "gps", "air", "scale", "sd", "shift", "channels",
+    "gps", "air", "scale", "sd", "shift", "channels", "strip", "letters",
 ]
 
 
@@ -113,6 +113,8 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "micro-sd-module": ("sd", ("SCK", "MOSI", "MISO", "CS")),
     "mcp3008": ("channels", ("CLK", "DIN", "DOUT", "CS/SHDN")),
     "74hc595": ("shift", ("SER", "SRCLK", "RCLK")),
+    "ws2812b-strip": ("strip", ("DIN",)),
+    "lcd-1602": ("letters", ("RS", "E", "D4", "D5", "D6", "D7")),
     "rc522-module": ("rfid", ("SCK", "MOSI", "MISO", "SDA", "RST")),
     # The pins a voltage is read on.
     "lm35": ("analog", ("VOUT",)),
@@ -147,7 +149,7 @@ _ANY_PIN = frozenset({"analog", "contact", "buzzer", "motor"})
 #: The kinds an ATtiny can try: it has no serial port to say what it read.
 SILENT_KINDS: frozenset[DeviceKind] = frozenset(
     {"buzzer", "motor", "servo", "relay-module", "tm1637", "max7219", "tft", "nokia", "bridge", "stepper", "coils",
-     "shift"})
+     "shift", "strip", "letters"})
 #: Watched all through the pause between two rounds, as a hand is slower than a loop.
 WATCHED_KINDS: frozenset[DeviceKind] = frozenset({"contact", "digital", "remote", "keypad", "encoder"})
 I2C_KINDS: frozenset[DeviceKind] = frozenset({"i2c", "lcd", "oled"})
@@ -845,6 +847,73 @@ int readChannel(int cs, byte channel) {
   return reads;
 }
 """
+_STRIP = """\
+// A strip of WS2812B: each LED takes 24 bits, a long HIGH for a one and a short one for a zero, and
+// passes the rest on. Timed by the clock's own cycles, with nothing to interrupt it.
+#if defined(__AVR__)
+#if F_CPU >= 16000000L
+#define SHORT_WAIT "nop\\n nop\\n nop\\n"
+#define LONG_WAIT "nop\\n nop\\n nop\\n nop\\n nop\\n"
+#else
+#define SHORT_WAIT
+#define LONG_WAIT "nop\\n"
+#endif
+void lightStrip(int pin, byte leds, byte first, byte bright) {
+  volatile uint8_t *port = portOutputRegister(digitalPinToPort(pin));
+  noInterrupts();
+  byte high = *port | digitalPinToBitMask(pin), low = *port & ~digitalPinToBitMask(pin);
+  for (byte at = 0; at < leds; at++) {
+    for (byte colour = 0; colour < 3; colour++) {
+      byte value = (at + first) % 3 == colour ? bright : 0, bits = 8;
+      asm volatile(
+        "1: st %a2, %3\\n" SHORT_WAIT
+        "sbrs %0, 7\\n st %a2, %4\\n lsl %0\\n" LONG_WAIT
+        "st %a2, %4\\n" SHORT_WAIT
+        "dec %1\\n brne 1b\\n"
+        : "+r"(value), "+r"(bits) : "e"(port), "r"(high), "r"(low));
+    }
+  }
+  interrupts();
+}
+#else
+void lightStrip(int pin, byte leds, byte first, byte bright) {
+  // The ESP32 core's own, which lights the first LED.
+  neopixelWrite(pin, first == 1 ? bright : 0, first == 0 ? bright : 0, first == 2 ? bright : 0);
+}
+#endif
+
+void tryStrip(int pin) {
+  for (byte first = 0; first < 4; first++) {
+    lightStrip(pin, 60, first % 3, first < 3 ? 40 : 0);
+    delay(300);
+  }
+}
+"""
+_LETTERS = """\
+// An LCD told over four of its data wires: half a byte at a time, the upper one first.
+void lcdHalf(const int pins[], byte half) {
+  for (byte i = 0; i < 4; i++) digitalWrite(pins[2 + i], half >> i & 1);
+  digitalWrite(pins[1], HIGH);
+  delayMicroseconds(2);
+  digitalWrite(pins[1], LOW);
+  delayMicroseconds(50);
+}
+
+void lcdSend(const int pins[], byte value, bool letter) {
+  digitalWrite(pins[0], letter);
+  lcdHalf(pins, value >> 4);
+  lcdHalf(pins, value & 15);
+}
+
+void tryLetters(const int pins[], const char *words) {
+  const byte wake[] = {0x33, 0x32, 0x28, 0x0C, 0x06, 0x01};
+  for (byte one : wake) {
+    lcdSend(pins, one, false);
+    delay(5);
+  }
+  while (*words) lcdSend(pins, *words++, true);
+}
+"""
 _HELPERS: Mapping[DeviceKind, str] = {
     "dht": _DHT, "ds18b20": _ONE_WIRE, "distance": _DISTANCE, "buzzer": _BEEP, "servo": _SERVO,
     "digital": WATCH_HELPER, "contact": WATCH_HELPER, "i2c": _FIND, "lcd": _LCD, "oled": _OLED,
@@ -852,6 +921,7 @@ _HELPERS: Mapping[DeviceKind, str] = {
     "tft": _TFT, "nokia": _NOKIA, "rfid": _CARDS, "player": _PLAYER,
     "radio": _RADIO, "bridge": _BRIDGE, "stepper": _STEPPER, "coils": _COILS,
     "gps": _GPS, "air": _AIR, "scale": _SCALE, "sd": _SD, "shift": _SHIFT, "channels": _CHANNELS,
+    "strip": _STRIP, "letters": _LETTERS,
 }
 
 
@@ -898,7 +968,7 @@ def setup_lines(found: Sequence[Device]) -> list[str]:
             if one.active_low:
                 lines.append(f"digitalWrite({one.constants[0]}, HIGH);")
             lines.append(f"pinMode({one.constants[0]}, OUTPUT);")
-        elif one.kind in ("servo", "relay-module", "max7219", "shift"):
+        elif one.kind in ("servo", "relay-module", "max7219", "shift", "strip", "letters"):
             lines += [f"pinMode({pin}, OUTPUT);" for pin in one.constants]
         elif one.kind in PANEL_KINDS:
             _clock, _data, select, _which, reset = one.constants
@@ -1024,6 +1094,11 @@ def _try(one: Device, said: str, *, serial: bool) -> list[str]:
                     f'Serial.println(readSd({one.constants[3]}) ? F("reads its card") : F("no card answers"));']
         case "shift":
             return [*_announce(f"{said}: one output after another", serial), f"tryOutputs({pins});"]
+        case "strip":
+            return [*_announce(f"{said}: runs through its colours", serial), f"tryStrip({pins});"]
+        case "letters":
+            return ["{", *(f"  {line}" for line in _announce(f"{said}: writes Hello!", serial)),
+                    f"  const int pins[] = {{{pins}}};", '  tryLetters(pins, "Hello!");', "}"]
         case "channels":
             return [f'Serial.print(F("{said}:"));', "for (byte channel = 0; channel < 8; channel++) {",
                     "  Serial.print(' ');", f"  Serial.print(readChannel({one.constants[3]}, channel));", "}", "Serial.println();"]
