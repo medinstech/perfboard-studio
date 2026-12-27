@@ -529,6 +529,31 @@ def test_a_ready_mp3_player_joined_to_a_nano_plays_in_the_board_s_own_test() -> 
     assert not simulation.findings and not run_erc(bus.document, LOOKUP)
 
 
+@pytest.mark.parametrize(("part", "kind", "answers"), [
+    ("gy-neo6mv2", "gps", ("looks for satellites", "knows its place")),
+    ("hc-05", "air", ("says hello",)), ("hc-06", "air", ("says hello",)), ("hc-12", "air", ("says hello",)),
+    ("sparkfun-hx711", "scale", ("0",))])
+def test_a_serial_module_or_a_scale_joined_by_the_menu_answers_the_board_s_own_test(
+        part: str, kind: str, answers: tuple[str, ...]) -> None:
+    bus = bench(("U90", "arduino-nano"), ("U1", part))
+    while left := choices(bus, "U1"):
+        assert bus.dispatch("part.power", left[0].payload).ok
+    assert bus.dispatch("part.power", signal_choices(bus.document, LOOKUP, "U1")[0].payload).ok
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    assert [device.kind for device in report.devices] == [kind]
+    program = board_test(report)
+    assert program is not None
+    simulation = Simulation(bus.document, LOOKUP, window=1.0, programs={"U90": program})
+    far = simulation.models["U1"].far
+    assert (far is not None) == (kind == "air")
+    simulation.advance(4.5)
+    said = [line.rsplit(": ", 1)[-1] for line in simulation.chips["U90"].take_sent().decode().split("\r\n") if line]
+    assert set(said) == set(answers) and not simulation.findings
+    if far is not None:
+        # The divider holds its RXD low until the program begins, which is a byte of nothing first.
+        assert far.take_sent().lstrip(b"\xff").startswith(b"Hello!\r\n")
+
+
 def test_a_motor_s_supply_that_nothing_brings_is_said_and_given_a_way_in() -> None:
     """The Nano is a way in for 5 V, and nobody said that the driver's 12 V came from nowhere."""
     bus = bench(("U90", "arduino-nano"))
