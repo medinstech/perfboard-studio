@@ -8728,6 +8728,7 @@ TURKISH: Mapping[str, str] = {
         "{ref} duyulmuyor: {pin}, kimse sormasa da MISO hattını tutuyor. İkisinden yalnız birini ya da hattı bırakan bir kart modülü kullanın",
     "Sends {letter} to {ref} from the phone.": "Telefondan {ref} modülüne {letter} gönderir.",
     "Joined on the board, but not in the circuit: {pin}": "Devrede ayrı, ama kartta birleşmiş: {pin}",
+    "its first chip is the one on the right, where DIN is; in each the first row is on top and the highest bit on the left": "ilk çipi, DIN'in olduğu sağ uçtaki matristir; her birinde ilk satır en üstte, en yüksek bit soldadır",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

@@ -3,6 +3,8 @@ in the window's language: the engine has ids, and a word the interface says is w
 
 from __future__ import annotations
 
+from collections.abc import Collection, Sequence
+
 from ..jobs import Job
 from .i18n import t
 
@@ -101,6 +103,16 @@ def job_hints() -> dict[str, str]:
 def said(job: Job) -> tuple[str, str]:
     """A job's name and its hint, as the window says them."""
     return job_names()[job.id], job.says(job_hints()[job.hint])
+
+
+def titles(jobs: Sequence[Job], refs: Collection[str]) -> list[str]:
+    """What each of a controller's jobs is called, and beside another of its kind the first part
+    its hint speaks of: ``refs`` are the references of the board's parts."""
+    names = job_names()
+    kinds = [job.id for job in jobs]
+    marks = [next((said for _, said in job.fields if said in refs), "") for job in jobs]
+    return [f"{names[job.id]} · {mark}" if mark and kinds.count(job.id) > 1 else names[job.id]
+            for job, mark in zip(jobs, marks, strict=True)]
 
 
 def steers(job: Job) -> bool:

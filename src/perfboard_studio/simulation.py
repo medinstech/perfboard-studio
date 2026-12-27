@@ -160,6 +160,7 @@ MESSAGES: dict[str, str] = {
     "encoder-button-floats": "its SW pin has no pull-up here, as on many of these boards: use INPUT_PULLUP",
     "led-board-bare": "taken as LEDs with no resistors: some of these boards have them already, and theirs glow dimmer",
     "display-digits": "its colon is the point of its second digit, as most clock displays have it",
+    "display-matrices": "its first chip is the one on the right, where DIN is; in each the first row is on top and the highest bit on the left",
     "display-matrix": "its first row is drawn on top with the highest bit on the left; some modules are mounted turned",
     "display-hears-nothing-clk-dio": "{ref}'s wires move and it understands nothing: look whether CLK and DIO are the wrong way round",
     "display-hears-nothing-din-cs-clk": "{ref}'s wires move and it understands nothing: look whether DIN, CS and CLK are each on the pin the program uses",

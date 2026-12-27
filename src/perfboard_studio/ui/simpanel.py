@@ -246,6 +246,10 @@ def messages() -> dict[str, str]:
         "display-digits": t(
             "its colon is the point of its second digit, as most clock displays have it"
         ),
+        "display-matrices": t(
+            "its first chip is the one on the right, where DIN is; "
+            "in each the first row is on top and the highest bit on the left"
+        ),
         "display-matrix": t(
             "its first row is drawn on top with the highest bit on the left; some modules are mounted turned"
         ),
@@ -2876,10 +2880,13 @@ class SimulationWindow(QDialog):
                 above.append([self._phone(*sent, jobwords.steers(at_work))])
         # The first thing to press on a board nobody has written a program for; and with several
         # circuits on it, how to go from one to the next.
-        for job, _ in ready_jobs:
+        doc = self._system
+        refs = {one.ref for one in doc.components} | {one.ref for one in doc.parts} if doc is not None else set()
+        kinds = [job for job, _ in ready_jobs]
+        for job, title in zip(kinds, jobwords.titles(kinds, refs), strict=True):
             if job == at_work:
                 continue
-            does = QPushButton(self._job_name(job, ready_jobs))
+            does = QPushButton(title)
             does.setAutoDefault(False)
             does.setEnabled(not busy)
             does.setToolTip(jobwords.said(job)[1])
@@ -2895,16 +2902,6 @@ class SimulationWindow(QDialog):
             theme.tone(again, "secondary")
             rows.append([again])
         return rows
-
-    def _job_name(self, job: Job, among: Sequence[tuple[Job, Program]]) -> str:
-        """What a job is called, and beside another of its kind on the same board the first part
-        its hint speaks of."""
-        name = jobwords.said(job)[0]
-        if sum(other.id == job.id for other, _ in among) < 2 or self._system is None:
-            return name
-        parts = {part.ref for part in self._system.components} | {part.ref for part in self._system.parts}
-        ref = next((said for _, said in job.fields if said in parts), None)
-        return f"{name} · {ref}" if ref is not None else name
 
     def _phone(self, ref: str, letters: Sequence[tuple[str, str]], drives: bool) -> QWidget:
         """What a phone would send to the module ``ref``, to press: four to a row, or the keys that
