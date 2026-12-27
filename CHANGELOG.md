@@ -371,6 +371,12 @@ closed without a bump.
   switch**, drawn beside the board and working in the simulation.
 - **Two ready circuits with their programs: a door alarm and a tank filler**, whose pump stops after
   60 seconds if the float never answers. Tried in the simulator only.
+- **Two ready circuits with their programs: a doorbell and electronic dice** with the die drawn on
+  an OLED. Tried in the simulator only.
+- **In the simulation, a passive buzzer, piezo disc or loudspeaker says when it sounds and at what
+  pitch**, and a door contact, float or limit switch says what works it, such as "The door is
+  shut", instead of "Closed".
+- **The parts search finds a stepper driver by "adım motoru" and a buzzer by "zil".**
 
 ### Changed
 
