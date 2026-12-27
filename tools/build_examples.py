@@ -340,6 +340,15 @@ CATALOGUE: tuple[Example, ...] = (
         values={"A1": "Arduino Nano", "SW1": "BUTTON"},
     ),
     Example(
+        stem="parking-sensor",
+        title="Parking Sensor",
+        # The one that is worth running before it is built: it has a program beside it, and
+        # the distance its sensor sees is a slider. Imported as it stands, like nano-relay.
+        footprints={},
+        labels=(("9V", "BT1"),),
+        values={"A1": "Arduino Nano"},
+    ),
+    Example(
         stem="led-heart",
         title="Arduino Nano LED Heart",
         # Twelve 5 mm blue LEDs shaped into a symmetric heart above a horizontal Arduino Nano,

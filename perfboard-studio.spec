@@ -108,7 +108,7 @@ if _examples.is_dir():
         for p in sorted(_examples.rglob("*"))
         if p.is_file()
         and "outputs" not in p.relative_to(_examples).parts
-        and (p.suffix in {".perf", ".net"} or p.name == "README.md")
+        and (p.suffix in {".perf", ".net", ".ino", ".hex"} or p.name == "README.md")
     ]
 
 # Stamp the version into the executable, read from the one place it is written (see

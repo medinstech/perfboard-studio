@@ -29,6 +29,7 @@ from perfboard_studio.guide import build_guide
 from perfboard_studio.lvs import run_lvs
 from perfboard_studio.model import PerfDocument, pin_name_of
 from perfboard_studio.parsers.kicad import parse_kicad_netlist
+from perfboard_studio.simchip import Program
 from perfboard_studio.simulation import Simulation
 from perfboard_studio.system import board_document, board_ids, circuit_parts
 
@@ -475,4 +476,31 @@ def test_the_night_light_comes_on_in_the_dark_and_not_in_a_lit_room() -> None:
         simulation.set_control("R2", light)
         simulation.advance(simulation.time + 0.05)
         assert _lit(simulation, "LED1") is lit
+    assert simulation.findings == []
+
+
+def test_the_parking_sensor_runs_the_program_beside_it() -> None:
+    """The .hex is the .ino beside it, built: nearer, more lights, and a beep that quickens
+    until it does not stop."""
+    document = persist.parse_document_or_throw(
+        (EXAMPLES / "parking-sensor.perf").read_text(encoding="utf-8")
+    )
+    program = Program.from_hex(
+        "parking-sensor.hex", (EXAMPLES / "parking-sensor.hex").read_text(encoding="ascii")
+    )
+    simulation = Simulation(document, footprint_lookup(), wiring="board", programs={"A1": program})
+    simulation.advance(0.1)
+    beeps = []
+    # The slider's square, over its 2 to 400 cm: 3.6 m, 1 m, 29 cm and 6 cm.
+    for place, lights in ((0.95, 0), (0.5, 1), (0.26, 3), (0.1, 3)):
+        simulation.set_control("U1", place)
+        simulation.advance(simulation.time + 0.6)
+        heard = 0
+        for _ in range(60):
+            simulation.advance(simulation.time + 0.01)
+            assert sum(_lit(simulation, ref) for ref in ("LED1", "LED2", "LED3")) == lights
+            heard += _lit(simulation, "BZ1")
+        beeps.append(heard)
+    assert beeps[0] == 0 and beeps[3] == 60
+    assert 0 < beeps[1] < beeps[2] < 60
     assert simulation.findings == []

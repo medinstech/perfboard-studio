@@ -23,7 +23,7 @@ def example_files() -> list[Path]:
         for path in sorted(EXAMPLES.rglob("*"))
         if path.is_file()
         and "outputs" not in path.relative_to(EXAMPLES).parts
-        and (path.suffix in {".perf", ".net"} or path.name == "README.md")
+        and (path.suffix in {".perf", ".net", ".ino", ".hex"} or path.name == "README.md")
     ]
 
 

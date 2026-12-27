@@ -2498,6 +2498,7 @@ CHINESE: Mapping[str, str] = {
     "555 LED flasher": "555 LED 闪烁器",
     "Two LEDs taking turns (no chip)": "两个轮流亮的 LED（不用芯片）",
     "Night light": "小夜灯",
+    "Parking sensor (Arduino Nano)": "倒车雷达（Arduino Nano）",
     "Adjustable supply (LM317)": "可调电源（LM317）",
     "Arduino I/O shield": "Arduino I/O 扩展板",
     "Guitar booster pedal": "吉他提升效果器",

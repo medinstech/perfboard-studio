@@ -6403,6 +6403,7 @@ TURKISH: Mapping[str, str] = {
     "555 LED flasher": "555 LED flaşör",
     "Two LEDs taking turns (no chip)": "Sırayla yanan iki LED (entegresiz)",
     "Night light": "Gece lambası",
+    "Parking sensor (Arduino Nano)": "Park sensörü (Arduino Nano)",
     "Adjustable supply (LM317)": "Ayarlı güç kaynağı (LM317)",
     "Arduino I/O shield": "Arduino giriş/çıkış kartı",
     "Guitar booster pedal": "Gitar booster pedalı",
