@@ -8681,6 +8681,9 @@ TURKISH: Mapping[str, str] = {
         "şu anki saatten başlar, ayarlamanıza gerek kalmaz: yenisi 1 Ocak 2000'den başlar. Bir program ayarlayana kadar gücünün kesildiğini bildirir",
     "Sends {letter} to {ref} from the phone, and again for as long as you hold it.":
         "Telefondan {ref} modülüne {letter} gönderir, basılı tuttuğunuz sürece yineler.",
+    "what you set is the hot end of its wires. It measures only between two questions and needs about 0.2 s for it: a program that asks more often is told the old value again":
+        "ayarladığınız, tellerinin sıcak ucudur. Yalnızca iki soru arasında ölçer ve bunun için yaklaşık 0,2 s ister: daha sık soran programa eski değeri yeniden söyler",
+    "Its thermocouple is connected": "Termokuplu bağlı",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
