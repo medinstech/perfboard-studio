@@ -7962,6 +7962,28 @@ TURKISH: Mapping[str, str] = {
         "Sıcaklık Kaydedici (DHT22 + saat + SD kart)",
     "DHT22 temperature and humidity sensor, a DS3231 clock that keeps the time without power, and a micro SD card for a controller to write each reading to, with the time it was taken.":
         "DHT22 sıcaklık ve nem sensörü, enerjisi kesilse de saati tutan DS3231 ve denetleyicinin her ölçümü saatiyle birlikte yazacağı micro SD kart.",
+    "Motion-Switched Lamp (PIR + relay)":
+        "Harekete Duyarlı Lamba (PIR + röle)",
+    "An HC-SR501 motion sensor and a relay module, so that a controller can switch a lamp on when somebody comes in. The lamp goes on the relay's own screw terminal, away from the board.":
+        "HC-SR501 hareket sensörü ve bir röle modülü: denetleyici, biri içeri girince lambayı yakabilir. Lamba kartın dışında, rölenin kendi klemensine bağlanır.",
+    "Door Lock with a Keypad (keypad + LCD + relay)":
+        "Tuş Takımlı Kapı Kilidi (tuş takımı + LCD + röle)",
+    "A 4x4 keypad to type a code on, a two-line display that says what to do, and a relay module that a controller opens an electric door lock with.":
+        "Şifre girmek için 4x4 tuş takımı, ne yapılacağını yazan iki satırlık ekran ve denetleyicinin elektrikli kapı kilidini açtığı bir röle modülü.",
+    "Gate Opened by a Card (RFID + servo)":
+        "Kartla Açılan Kapı (RFID + servo)",
+    "An RC522 reader for cards and key fobs, a hobby servo that lifts a gate or slides a bolt, and a capacitor for the moment the servo starts.":
+        "Kartlar ve anahtarlıklar için RC522 okuyucu, bariyeri kaldıran ya da sürgüyü çeken bir servo ve servonun kalkış anı için bir kondansatör.",
+    "Traffic Light (three LEDs + button)":
+        "Trafik Işığı (üç LED + düğme)",
+    "A red, a yellow and a green LED, each with its own resistor and its own pin of a controller, and a button for whoever wants to cross.":
+        "Kırmızı, sarı ve yeşil LED, her birinin kendi direnci ve denetleyicide kendi pini var; bir de karşıya geçmek isteyen için düğme.",
+    "{ref} is wired but for what switches it: join {lead} to a pin of {chip}.":
+        "{ref} parçasını açıp kapatacak bağlantı eksik: {lead}, {chip} üzerindeki bir pine bağlanmalı.",
+    "{ref} is wired but for what reads it: join {lead} to a pin of {chip}.":
+        "{ref} parçasını okuyacak bağlantı eksik: {lead}, {chip} üzerindeki bir pine bağlanmalı.",
+    "{net} reaches only {ref} pin {pin_no}, so nothing reads {part} yet. Wire a controller's pin or a connector to it.":
+        "{net} neti yalnızca {ref} parçasının {pin_no}. pinine ulaşıyor, yani {part} parçasını henüz okuyan bir şey yok. Bir denetleyicinin pinini ya da bir konnektörü bağlayın.",
     "Distance Alarm (HC-SR04 + buzzer)":
         "Mesafe Alarmı (HC-SR04 + buzzer)",
     "HC-SR04 ultrasonic distance sensor and a 5 V buzzer switched by a BC547, so that a controller can sound it when something comes near. The buzzer's own current never goes through a pin.":

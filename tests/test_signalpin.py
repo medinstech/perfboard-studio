@@ -8,11 +8,11 @@ from perfboard_studio import signalpin
 from perfboard_studio.boardtester import board_test
 from perfboard_studio.catalog import catalog_part
 from perfboard_studio.command import CommandBus
-from perfboard_studio.commands import AddNetPayload
+from perfboard_studio.commands import AddNetPayload, AddPartPayload
 from perfboard_studio.erc import run_erc
 from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.leadwiring import GIVERS
-from perfboard_studio.model import NetNode
+from perfboard_studio.model import NetClass, NetNode
 from perfboard_studio.signalpin import _TOGETHER, SignalChoice, signal_choices
 from perfboard_studio.simulation import Simulation
 from perfboard_studio.system import circuit_parts
@@ -156,6 +156,60 @@ def test_a_part_with_its_supply_and_no_other_wire_is_told_of_until_one_is_joined
     assert told(bus) == [said.format("U2", "SDA and SCL")]
     # With no controller in the design there is nobody to join them to.
     assert told(bench(("U2", "ssd1306-i2c-gnd-vcc"), ("U3", "hc-sr04"))) == []
+
+
+def joined(bus: CommandBus, name: str, *nodes: str, net_class: NetClass = "signal") -> None:
+    assert bus.dispatch("net.add", AddNetPayload(name=name, net_class=net_class, nodes=tuple(
+        NetNode(*node.split(".")) for node in nodes))).ok
+
+
+def lit(value: str = "LED", *, resistor_first: bool = False, chip: str = "arduino-nano") -> CommandBus:
+    """An LED on ground through its resistor, or with that on the other side, beside a controller."""
+    bus = bench(("U1", chip))
+    assert bus.dispatch("part.add", AddPartPayload(ref="D1", footprint_id="led-5mm", value=value)).ok
+    assert bus.dispatch("part.add", AddPartPayload(ref="R1", footprint_id="r-axial-4", value="330")).ok
+    joined(bus, "LED", "R1.2", "D1.1" if resistor_first else "D1.2")
+    joined(bus, "GND", "U1.4", "D1.2" if resistor_first else "R1.1", net_class="ground")
+    return bus
+
+
+@pytest.mark.parametrize("value", ["LED", "Green", "kırmızı LED", ""])
+@pytest.mark.parametrize("resistor_first", [False, True])
+def test_an_led_on_ground_with_its_resistor_waits_for_a_pin(value: str, resistor_first: bool) -> None:
+    bus = lit(value, resistor_first=resistor_first)
+    (found,) = [one for one in run_erc(bus.document, LOOKUP) if one.rule == "part-not-joined"]
+    assert found.message == (
+        f"D1 is wired but for what switches it: join {'R1' if resistor_first else 'A'} to a pin of U1.")
+    assert join(bus, "D1") == {"A": "D3"}  # One that can dim it.
+    nets = {net.name: {f"{node.component_ref}.{node.pin}" for node in net.nodes} for net in bus.document.nets}
+    assert nets["D1_LED"] == {"U1.11", "R1.1" if resistor_first else "D1.1"}
+    assert not offered(bus, "D1") and not [one for one in run_erc(bus.document, LOOKUP) if one.rule == "part-not-joined"]
+
+
+def test_an_led_nothing_limits_and_one_something_lights_are_offered_no_pin() -> None:
+    bus = bench(("U1", "arduino-nano"), ("D1", "led-5mm"))
+    joined(bus, "GND", "U1.4", "D1.2", net_class="ground")
+    assert not offered(bus, "D1"), "it would burn"
+    bus = lit()
+    joined(bus, "IN", "D1.1", "U1.9")
+    assert not offered(bus, "D1")
+    bus = bench(("U1", "arduino-nano"))
+    assert bus.dispatch("part.add", AddPartPayload(ref="D1", footprint_id="led-5mm", value="BPW34")).ok
+    assert not offered(bus, "D1"), "a photodiode in an LED's case"
+
+
+@pytest.mark.parametrize("low", ["1", "2"])
+def test_a_button_on_ground_is_read_whichever_side_that_is(low: str) -> None:
+    bus = bench(("U1", "arduino-nano"))
+    assert bus.dispatch("part.add", AddPartPayload(ref="SW1", footprint_id="sw-tactile-6x6", value="START")).ok
+    joined(bus, "GND", "U1.4", f"SW1.{low}", net_class="ground")
+    other = {"1": "2", "2": "1"}[low]
+    joined(bus, "GO", f"SW1.{other}")
+    (found,) = [one for one in run_erc(bus.document, LOOKUP) if one.rule == "part-not-joined"]
+    assert found.message.startswith("SW1 is wired but for what reads it: join ")
+    assert list(join(bus, "SW1").values()) == ["D2"]
+    assert next({f"{node.component_ref}.{node.pin}" for node in net.nodes} for net in bus.document.nets
+                if net.name == "GO") == {"U1.9", f"SW1.{other}"}
 
 
 def test_a_part_that_only_powers_is_not_told_of() -> None:

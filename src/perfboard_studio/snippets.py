@@ -481,6 +481,57 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             ),
         ),
         CircuitSnippet(
+            id="motion-light",
+            name="Motion-Switched Lamp (PIR + relay)",
+            category="input",
+            summary="An HC-SR501 motion sensor and a relay module, so that a controller can switch a lamp on when "
+                    "somebody comes in. The lamp goes on the relay's own screw terminal, away from the board.",
+            tags=("motion", "pir", "movement", "presence", "lamp", "light", "relay", "alarm", "hc-sr501", "sensor"),
+            parts=(
+                _cat_part("U1", "hc-sr501"),
+                _cat_part("J1", "relay-module-1ch"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("U1", "1"), ("J1", "1")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("U1", "3"), ("J1", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="keypad-lock",
+            name="Door Lock with a Keypad (keypad + LCD + relay)",
+            category="input",
+            summary="A 4x4 keypad to type a code on, a two-line display that says what to do, and a relay module "
+                    "that a controller opens an electric door lock with.",
+            tags=("keypad", "lock", "door", "code", "password", "lcd", "display", "relay", "access"),
+            parts=(
+                _cat_part("J1", "keypad-4x4"),
+                _cat_part("J2", "lcd-1602-i2c"),
+                _cat_part("J3", "relay-module-1ch"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("J2", "2"), ("J3", "1")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("J2", "1"), ("J3", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="card-gate",
+            name="Gate Opened by a Card (RFID + servo)",
+            category="input",
+            summary="An RC522 reader for cards and key fobs, a hobby servo that lifts a gate or slides a bolt, and a "
+                    "capacitor for the moment the servo starts.",
+            tags=("rfid", "card", "nfc", "gate", "door", "lock", "servo", "rc522", "access", "barrier"),
+            parts=(
+                _cat_part("J1", "rc522-module"),
+                _cat_part("J2", "servo-header"),
+                _passive("C1", "c-elec-d6.3-p2", "470uF", pin_names=(("1", "+"), ("2", "-"))),
+            ),
+            nets=(
+                SnippetNet("+3V3", "power", (("J1", "1"),), merge_by_name=True),
+                SnippetNet("+5V", "power", (("J2", "2"), ("C1", "1")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("J1", "3"), ("J2", "3"), ("C1", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
             id="light-divider",
             name="Light Sensor Divider (LDR + 10k)",
             category="input",
@@ -495,6 +546,33 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
                 SnippetNet("+5V", "power", (("R1", "1"),), merge_by_name=True),
                 SnippetNet("LIGHT", "signal", (("R1", "2"), ("R2", "1"))),
                 SnippetNet("GND", "ground", (("R2", "2"),), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="traffic-light",
+            name="Traffic Light (three LEDs + button)",
+            category="indicator",
+            summary="A red, a yellow and a green LED, each with its own resistor and its own pin of a controller, and a "
+                    "button for whoever wants to cross.",
+            tags=("led", "traffic", "light", "button", "crossing", "beginner", "first", "arduino"),
+            parts=(
+                _cat_part("D1", "led-5mm", value="Red LED"),
+                _passive("R1", "r-axial-4", "330"),
+                _cat_part("D2", "led-5mm", value="Yellow LED"),
+                _passive("R2", "r-axial-4", "330"),
+                _cat_part("D3", "led-5mm", value="Green LED"),
+                _passive("R3", "r-axial-4", "330"),
+                _cat_part("SW1", "tact-6x6"),
+            ),
+            nets=(
+                SnippetNet("RED", "signal", (("R1", "1"),)),
+                SnippetNet("RED_LED", "signal", (("R1", "2"), ("D1", "1"))),
+                SnippetNet("YELLOW", "signal", (("R2", "1"),)),
+                SnippetNet("YELLOW_LED", "signal", (("R2", "2"), ("D2", "1"))),
+                SnippetNet("GREEN", "signal", (("R3", "1"),)),
+                SnippetNet("GREEN_LED", "signal", (("R3", "2"), ("D3", "1"))),
+                SnippetNet("BUTTON", "signal", (("SW1", "1"),)),
+                SnippetNet("GND", "ground", (("D1", "2"), ("D2", "2"), ("D3", "2"), ("SW1", "2")), merge_by_name=True),
             ),
         ),
         CircuitSnippet(

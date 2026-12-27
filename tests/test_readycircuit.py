@@ -74,7 +74,8 @@ def test_two_ready_circuits_after_each_other_share_nothing_but_the_supply() -> N
 @pytest.mark.parametrize("chip", CHIPS)
 @pytest.mark.parametrize("id_", ["thermometer", "distance-alarm", "mp3-player", "npn-relay-driver", "stepper-a4988",
                                  "light-divider", "debounced-button", "plant-watering", "temperature-logger",
-                                 "eight-leds", "four-digits"])
+                                 "eight-leds", "four-digits", "motion-light", "keypad-lock", "card-gate",
+                                 "traffic-light"])
 def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip: str) -> None:
     bus = bench()
     put(bus, id_)
@@ -113,7 +114,11 @@ def test_a_lone_module_is_given_a_controller_that_powers_it(part: str) -> None:
     ("plant-watering", ("DC motor: runs", "Soil Moisture: ")),
     ("temperature-logger", ("22.00 C", "answers at 0x68", "reads its card")),
     ("eight-leds", ("74HC595: one output after another",)),
-    ("four-digits", ("MAX7219: every other dot",))])
+    ("four-digits", ("MAX7219: every other dot",)),
+    ("motion-light", ("U1 HC-SR501: ", "J1 SRD-05VDC: clicks")),
+    ("keypad-lock", ("answers at 0x27", "J3 SRD-05VDC: clicks")),
+    ("card-gate", ("SERVO: turns", "RC522: answers")),
+    ("traffic-light", ("D1: on", "D2: on", "D3: on", "SW1: HIGH"))])
 def test_every_part_of_it_answers_the_board_s_own_test(id_: str, answers: tuple[str, ...]) -> None:
     bus = bench(("U90", "arduino-nano"))
     put(bus, id_)

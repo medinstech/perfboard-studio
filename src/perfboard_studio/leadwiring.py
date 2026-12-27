@@ -13,12 +13,14 @@ as one step. Only for a part with no wire at all: one that has some is a circuit
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
 from .catalog import catalog_part, catalog_part_of
 from .commands import AddPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
+from .ledcolour import led_colour
 from .model import (
     ComponentInstance,
     Net,
@@ -205,13 +207,13 @@ def lead_wirings(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[
     named = _leads(part, lookup)
     mine = {node.pin: node for nodes in named.values() for node in nodes}
     mine |= {name: nodes[0] for name, nodes in named.items()}
-    recipe = next((one for one in RECIPES.get(_catalog_id(part), ()) if _asked(one) <= mine.keys()), None)
+    recipe = next((one for one in RECIPES.get(kind_of(part), ()) if _asked(one) <= mine.keys()), None)
     if recipe is None or any(
             node in nets for name in _asked(recipe) for node in named.get(name, [mine[name]])):
         return ()
     found = []
     for other, controller in parts.items():
-        giver = GIVERS.get(_catalog_id(controller))
+        giver = GIVERS.get(kind_of(controller))
         theirs = _leads(controller, lookup)
         if recipe.coil_v:
             if not any(_has(net, recipe.coil_v) for net in doc.nets):
@@ -219,7 +221,7 @@ def lead_wirings(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[
         elif recipe.wants_5v and giver is not None and giver.volts != "+5V":
             # 5 V whatever the pin gives: the board's own, straight from its USB,
             # and where it runs from a supply on another pin, that supply: its USB pin is dead then.
-            name = USB_5V.get(_catalog_id(controller), "5V")
+            name = USB_5V.get(kind_of(controller), "5V")
             name = next((way for way in ("VSYS", name) if way in theirs and theirs[way][0] in nets), name)
             on = nets.get(theirs[name][0]) if name in theirs else None
             fed = on is None or (on.voltage_v if on.voltage_v is not None else volts_in(on.name)) == 5.0
@@ -228,7 +230,7 @@ def lead_wirings(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[
             continue
         given: dict[str, str] = {}
         for names, pins in ((recipe.analog, giver.analog), (
-                recipe.digital, (*(PWM.get(_catalog_id(controller), ()) if recipe.dims else ()), *giver.digital))):
+                recipe.digital, (*(PWM.get(kind_of(controller), ()) if recipe.dims else ()), *giver.digital))):
             free = (pin for pin in pins if pin in theirs and theirs[pin][0] not in nets
                     and pin not in given.values())
             given.update(zip(names, free, strict=False))
@@ -354,9 +356,16 @@ def _leads(part: ComponentInstance | SchematicPart, lookup: FootprintLookup) -> 
     return found
 
 
-def _catalog_id(part: ComponentInstance | SchematicPart) -> str:
+def kind_of(part: ComponentInstance | SchematicPart) -> str:
+    """A part's catalogue id. An LED or a push button has its own whatever it is called: its value is
+    the builder's to say, "green" or "START", and it is wired the same."""
     known = catalog_part_of(part.footprint_id, part.value)
-    return known.id if known is not None else ""
+    if known is not None:
+        return known.id
+    if part.footprint_id in ("led-5mm", "led-3mm"):
+        lit = not part.value.strip() or led_colour(part.value) or re.search(r"\bled\b", part.value, re.IGNORECASE)
+        return part.footprint_id if lit else ""
+    return {"sw-tactile-6x6": "tact-6x6", "sw-tactile-12x12": "tact-12x12"}.get(part.footprint_id, "")
 
 
-__all__ = ["GIVERS", "RECIPES", "Giver", "LeadWiring", "Recipe", "lead_wirings"]
+__all__ = ["GIVERS", "RECIPES", "Giver", "LeadWiring", "Recipe", "kind_of", "lead_wirings"]

@@ -3681,6 +3681,28 @@ CHINESE: Mapping[str, str] = {
         "温度记录仪（DHT22 + 时钟 + SD 卡）",
     "DHT22 temperature and humidity sensor, a DS3231 clock that keeps the time without power, and a micro SD card for a controller to write each reading to, with the time it was taken.":
         "DHT22 温湿度传感器、断电也能走时的 DS3231 时钟，以及 micro SD 卡，控制器可以把每次读数连同时间写入卡中。",
+    "Motion-Switched Lamp (PIR + relay)":
+        "人体感应灯（PIR + 继电器）",
+    "An HC-SR501 motion sensor and a relay module, so that a controller can switch a lamp on when somebody comes in. The lamp goes on the relay's own screw terminal, away from the board.":
+        "HC-SR501 人体红外传感器和一个继电器模块，控制器可以在有人进来时点亮灯。灯接在继电器自己的接线端子上，不经过电路板。",
+    "Door Lock with a Keypad (keypad + LCD + relay)":
+        "密码门锁（键盘 + LCD + 继电器）",
+    "A 4x4 keypad to type a code on, a two-line display that says what to do, and a relay module that a controller opens an electric door lock with.":
+        "用来输入密码的 4x4 键盘、提示操作的两行显示屏，以及供控制器打开电控门锁的继电器模块。",
+    "Gate Opened by a Card (RFID + servo)":
+        "刷卡开门（RFID + 舵机）",
+    "An RC522 reader for cards and key fobs, a hobby servo that lifts a gate or slides a bolt, and a capacitor for the moment the servo starts.":
+        "用于卡片和钥匙扣的 RC522 读卡器、抬起闸杆或拉动门闩的舵机，以及应对舵机启动瞬间的电容。",
+    "Traffic Light (three LEDs + button)":
+        "交通灯（三个 LED + 按钮）",
+    "A red, a yellow and a green LED, each with its own resistor and its own pin of a controller, and a button for whoever wants to cross.":
+        "红、黄、绿三个 LED，各有自己的电阻和控制器引脚，还有一个供行人使用的按钮。",
+    "{ref} is wired but for what switches it: join {lead} to a pin of {chip}.":
+        "{ref} 只差控制它的那根线：请把 {lead} 接到 {chip} 的一个引脚。",
+    "{ref} is wired but for what reads it: join {lead} to a pin of {chip}.":
+        "{ref} 只差读取它的那根线：请把 {lead} 接到 {chip} 的一个引脚。",
+    "{net} reaches only {ref} pin {pin_no}, so nothing reads {part} yet. Wire a controller's pin or a connector to it.":
+        "{net} 只连到 {ref} 的引脚 {pin_no}，因此还没有任何东西读取 {part}。请把控制器的引脚或连接器接上去。",
     "Distance Alarm (HC-SR04 + buzzer)":
         "距离报警器（HC-SR04 + 蜂鸣器）",
     "HC-SR04 ultrasonic distance sensor and a 5 V buzzer switched by a BC547, so that a controller can sound it when something comes near. The buzzer's own current never goes through a pin.":

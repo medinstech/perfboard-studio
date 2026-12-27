@@ -942,6 +942,16 @@ def _circuits() -> list[object]:
             [cat("U1", "esp32-devkitc"), cat("J1", "ttp223-touch"), cat("U2", "gy-521")],
             {"3V3": ("U1.1", "J1.2", "U2.1"), "GND": ("U1.14", "J1.1", "U2.2")},
         ),
+        # the same of an LED and of a button, on ground already
+        circuit(
+            [cat("U1", "arduino-nano"), cat("D1", "led-5mm"), cat("SW1", "tact-6x6"), plain("R1", "r-axial-4")],
+            {"GND": ("U1.4", "R1.1", "SW1.2"), "LOW": ("R1.2", "D1.2")},
+        ),
+        # single-pin-net, where a button is to be read
+        circuit(
+            [cat("SW1", "tact-6x6"), plain("R1", "r-axial-4")],
+            {"GND": ("R1.1", "SW1.2"), "GO": ("SW1.1",)},
+        ),
         # pin-holds-it-off, high and low
         circuit(
             [cat("U1", "pololu-drv8825"), cat("U2", "adafruit-ccs811"), cat("BT1", "battery-9v-clip")],

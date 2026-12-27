@@ -378,7 +378,7 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
 
     waiting = unjoined(doc, lookup)
     switched = untold(doc, lookup)
-    inlets = {node for idle in waiting for _name, node in idle.pins if node.component_ref != idle.ref}
+    inlets = {node for idle in waiting for _name, node in idle.pins if node.component_ref != idle.ref or node in switched}
     joined_up = any(len(nodes) >= 2 for nodes in circuit.real_nodes.values())
     unfed = _check_power_entry(circuit, doc.nets) if joined_up else frozenset()
     for net in doc.nets:
@@ -416,8 +416,13 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
         )
     for idle in waiting:
         *most, last = (name for name, _node in idle.pins)
+        whose, reads = switched.get(idle.pins[0][1], ("", False))
+        if whose == idle.ref and idle.pins[0][1].component_ref != whose:
+            last = idle.pins[0][1].component_ref  # The resistor in its way: its other end is open.
         circuit.report(
             "part-not-joined",
+            f"{whose} is wired but for {'what reads' if reads else 'what switches'} it: join {last} to a pin of "
+            f"{idle.controller}." if whose == idle.ref else
             f"{idle.ref} has its supply, but {idle.controller} cannot use it yet: "
             f"{f'{", ".join(most)} and {last}' if most else last} still to be joined.",
             refs=(idle.ref, idle.controller),
@@ -699,7 +704,7 @@ def _check_cables(circuit: _Circuit, doc: PerfDocument) -> None:
 
 
 def _check_net(
-    circuit: _Circuit, net: Net, inlets: Container[NetNode], switched: Mapping[NetNode, str],
+    circuit: _Circuit, net: Net, inlets: Container[NetNode], switched: Mapping[NetNode, tuple[str, bool]],
 ) -> None:
     """``part-not-defined``, ``pin-not-on-part`` and ``single-pin-net``: that one not of where a
     transistor waits to be told, which is ``part-not-joined`` and one click to put right."""
@@ -730,7 +735,9 @@ def _check_net(
     elif len(real) == 1 and real[0] not in inlets:
         only = real[0]
         if only in switched:
-            why = (f"{net.name} reaches only {only.component_ref} pin {only.pin}, so nothing switches {switched[only]} "
+            whose, reads = switched[only]
+            why = (f"{net.name} reaches only {only.component_ref} pin {only.pin}, so nothing "
+                   f"{'reads' if reads else 'switches'} {whose} "
                    f"yet. Wire a controller's pin or a connector to it.")
         elif net.net_class == "power" and _given_at(circuit, only):
             why = f"{net.name} comes from {only.component_ref} pin {only.pin} and nothing runs on it yet."

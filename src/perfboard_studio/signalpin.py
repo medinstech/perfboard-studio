@@ -12,7 +12,8 @@ A 3.3 V controller is offered to what gives its pins no more than that (``siglev
 A colour display, a card socket or a radio has its clock and its data on pins that are the board's to
 say, and ``spiwiring`` joins those with the rest.
 
-An LED or a button has no signal pin to name, and ``leadwiring`` says how one is wired whole.
+An LED or a button has no signal pin to name, and ``leadwiring`` says how one is wired whole. One that
+is on ground already, its resistor in place, waits for a pin as a transistor does for what switches it.
 
 Pure, like the rest of the engine. ``part.power`` carries out what it finds.
 """
@@ -22,11 +23,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
-from .catalog import catalog_part_of, free_reference
+from .catalog import free_reference
 from .commands import AddPartPayload, PowerPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
 from .i2caddress import lines_of, on_i2c
-from .leadwiring import GIVERS, PWM, lead_wirings
+from .leadwiring import GIVERS, PWM, RECIPES, kind_of, lead_wirings
 from .model import (
     ComponentInstance,
     Net,
@@ -143,6 +144,8 @@ HELD_UP: Mapping[str, tuple[str, str]] = {
 #: opens, on two wires.
 _DIVIDES = ("gl5528", "ntc-mf52")
 _PRESSED = ("tact-6x6", "tact-12x12", "reed-switch-glass", "sw-520d")
+#: What ``leadwiring`` calls the parts that are read and not switched.
+_READ = frozenset({"BUTTON", "SWITCH", "SENSOR"})
 
 
 def _driven(
@@ -159,7 +162,7 @@ def _driven(
     found = []
     for ref, driver in parts.items():
         theirs = _open_pins(driver, lookup, wired)
-        pair = next((pair for pair in _DRIVES.get(_catalog_id(driver), ()) if all(pin in theirs for pin in pair)), None)
+        pair = next((pair for pair in _DRIVES.get(kind_of(driver), ()) if all(pin in theirs for pin in pair)), None)
         if pair is None:
             continue
         wirings = []
@@ -199,7 +202,7 @@ def signal_choices(
     the whole of a plain part."""
     parts = {part.ref: part for part in circuit_parts(doc)}
     part = parts.get(ref)
-    id_ = _catalog_id(part) if part is not None else ""
+    id_ = kind_of(part) if part is not None else ""
     signals = _SIGNALS.get(id_) or _UNASKED.get(id_)
     if spi_pins(id_):
         return tuple(
@@ -226,7 +229,7 @@ def signal_choices(
     taken = {net.name.strip().upper() for net in doc.nets}
     choices = []
     for other, controller in parts.items():
-        order = GIVERS.get(_catalog_id(controller))
+        order = GIVERS.get(kind_of(controller))
         if order is None or other == ref:
             continue
         how = fits(doc, lookup, part, controller)
@@ -240,9 +243,9 @@ def signal_choices(
         # The voltages first: there are fewer pins that read one, and the rest take what is left.
         given: dict[str, str] = {}
         heard = [name for name in digital if name in ("TX", "TXD", "RO")]
-        ears = _HEARS_SERIAL.get(_catalog_id(controller), order.digital)
+        ears = _HEARS_SERIAL.get(kind_of(controller), order.digital)
         fast = [name for name in digital if name in _SETS_SPEED.get(id_, ())]
-        steady = PWM.get(_catalog_id(controller), ())
+        steady = PWM.get(kind_of(controller), ())
         for names, pins in ((analog, order.analog), (heard, ears), (fast, (*steady, *order.digital)),
                             ([name for name in digital if name not in heard and name not in fast], order.digital)):
             free = [pin for pin in pins if pin in theirs and pin not in given.values()]
@@ -250,7 +253,7 @@ def signal_choices(
         if len(given) < len(digital) + len(analog):
             continue
         if id_ == "adafruit-max98357":
-            follows = _I2S.get(_catalog_id(controller))
+            follows = _I2S.get(kind_of(controller))
             if follows is None or (follows and not _next_to(given["BCLK"], given["LRC"])):
                 continue
         wirings: list[SupplyWiring] = []
@@ -314,21 +317,22 @@ class Unjoined:
 def unjoined(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Unjoined, ...]:
     """The powered parts nothing asks and nothing hears. One with a single wire is left alone: a
     stick whose switch nobody wants is wired as its builder means it."""
-    chip = next((part.ref for part in circuit_parts(doc) if _catalog_id(part) in GIVERS), None)
+    chip = next((part.ref for part in circuit_parts(doc) if kind_of(part) in GIVERS), None)
     return () if chip is None else _idle(doc, lookup, chip)
 
 
 def waiting(doc: PerfDocument, lookup: FootprintLookup) -> tuple[str, ...]:
     """The same parts in a design with no controller at all, with a supply yet or not, by
     reference: nothing is wrong with it, since theirs may be off the board, and one can be offered."""
-    if any(_catalog_id(part) in GIVERS for part in circuit_parts(doc)):
+    if any(kind_of(part) in GIVERS for part in circuit_parts(doc)):
         return ()
     return tuple(one.ref for one in _idle(doc, lookup, ""))
 
 
-def untold(doc: PerfDocument, lookup: FootprintLookup) -> dict[NetNode, str]:
-    """Where each transistor nothing switches yet is to be told from, and which one that is."""
-    return {inlet.end: part.ref for part in circuit_parts(doc)
+def untold(doc: PerfDocument, lookup: FootprintLookup) -> dict[NetNode, tuple[str, bool]]:
+    """Where each transistor or LED nothing switches yet is to be told from, and each button nothing
+    reads: which one that is, and whether it is one to be read."""
+    return {inlet.end: (part.ref, inlet.reads) for part in circuit_parts(doc)
             if (inlet := _inlet(doc, lookup, part)) is not None}
 
 
@@ -338,7 +342,7 @@ def _idle(doc: PerfDocument, lookup: FootprintLookup, chip: str) -> tuple[Unjoin
     wired = {node for net in doc.nets if len(net.nodes) > 1 for node in net.nodes}
     found = []
     for part in parts:
-        id_ = _catalog_id(part)
+        id_ = kind_of(part)
         if (inlet := _inlet(doc, lookup, part)) is not None:
             found.append(Unjoined(part.ref, chip, ((inlet.name, inlet.end),)))
             continue
@@ -364,15 +368,65 @@ def _idle(doc: PerfDocument, lookup: FootprintLookup, chip: str) -> tuple[Unjoin
 
 @dataclass(frozen=True, slots=True)
 class _Inlet:
-    """Where a transistor that switches something is told to: the free end of the resistor on its
-    base or its gate, and the net somebody gave that end already."""
+    """Where a part that has all its other wires is told from: the free end of the resistor on a
+    transistor's base or gate, an LED's or a button's own lead or its resistor's end, and the net
+    somebody gave that end already."""
 
     name: str
     end: NetNode
     net: Net | None
+    #: A button, which tells and is not told.
+    reads: bool = False
+    #: What a new net there is called after the part, where not by ``name``.
+    word: str = ""
 
 
 def _inlet(doc: PerfDocument, lookup: FootprintLookup, part: ComponentInstance | SchematicPart) -> _Inlet | None:
+    """A transistor, an LED, a buzzer or a button with everything on it but a pin, or None."""
+    return _half_wired(doc, lookup, part) if kind_of(part) in RECIPES else _base_or_gate(doc, lookup, part)
+
+
+def _half_wired(doc: PerfDocument, lookup: FootprintLookup, part: ComponentInstance | SchematicPart) -> _Inlet | None:
+    """One of the two-wire parts a controller switches or reads, on ground at one end."""
+    recipe = next((one for one in RECIPES[kind_of(part)] if len(one.digital) == len(one.ground) == 1
+                   and not one.supply and not one.driven), None)
+    footprint = lookup(part.footprint_id)
+    if recipe is None or footprint is None:
+        return None
+    nets = {node: net for net in doc.nets for node in net.nodes}
+    leads: dict[str, list[NetNode]] = {}
+    for pin in footprint.pins:
+        leads.setdefault((pin_name_of(part, pin) or pin.number).strip().upper(), []).append(NetNode(part.ref, pin.number))
+    reads = recipe.word in _READ
+    ways = [(recipe.digital[0], recipe.ground[0])]
+    if reads:
+        ways.append((recipe.ground[0], recipe.digital[0]))
+    for name, low in ways:
+        down = [nets[node] for node in leads.get(low, ()) if node in nets]
+        mine = [node for node in leads.get(name, ()) if node in nets] or leads.get(name, [])[:1]
+        if not down or not mine or len({nets[node].id for node in mine if node in nets}) > 1:
+            continue
+        direct = any(net.net_class == "ground" for net in down)
+        over = any((end := _over_resistor(doc, lookup, node)) is not None and end in nets
+                   and nets[end].net_class == "ground" for net in down for node in net.nodes)
+        end, net = mine[0], nets.get(mine[0])
+        others = [node for node in net.nodes if node.component_ref != part.ref] if net is not None else []
+        if len(others) == 1 and net is not None and net.net_class == "signal":
+            far = _over_resistor(doc, lookup, others[0])
+            if far is None:
+                continue
+            end, net, over = far, nets.get(far), direct
+            others = [node for node in net.nodes if node != far] if net is not None else []
+        if others or (net is not None and net.net_class != "signal"):
+            continue
+        if over or (direct and not recipe.in_line):
+            return _Inlet(name, end, net, reads, recipe.word)
+    return None
+
+
+def _base_or_gate(
+    doc: PerfDocument, lookup: FootprintLookup, part: ComponentInstance | SchematicPart,
+) -> _Inlet | None:
     """A transistor with everything on it but what switches it, or None."""
     footprint = lookup(part.footprint_id)
     if footprint is None or len(footprint.pins) != 3:
@@ -394,19 +448,19 @@ def _inlet(doc: PerfDocument, lookup: FootprintLookup, part: ComponentInstance |
 def _switched(
     doc: PerfDocument, lookup: FootprintLookup, part: ComponentInstance | SchematicPart, inlet: _Inlet,
 ) -> tuple[SignalChoice, ...]:
-    """The controllers with a pin free to switch a transistor, one that can dim or slow first."""
+    """The controllers with a pin free to switch it, one that can dim or slow first, or to read it."""
     wired = {node for net in doc.nets for node in net.nodes}
     taken = {net.name.strip().upper() for net in doc.nets}
     choices = []
     for controller in circuit_parts(doc):
-        id_ = _catalog_id(controller)
+        id_ = kind_of(controller)
         if (order := GIVERS.get(id_)) is None:
             continue
         theirs = _open_pins(controller, lookup, wired)
-        pin = next((one for one in (*PWM.get(id_, ()), *order.digital) if one in theirs), None)
+        pin = next((one for one in (*(() if inlet.reads else PWM.get(id_, ())), *order.digital) if one in theirs), None)
         if pin is None:
             continue
-        wiring = (SupplyWiring(_net_name(part.ref, inlet.name, taken), "signal", (theirs[pin], inlet.end))
+        wiring = (SupplyWiring(_net_name(part.ref, inlet.word or inlet.name, taken), "signal", (theirs[pin], inlet.end))
                   if inlet.net is None else SupplyWiring(inlet.net.name, "signal", (theirs[pin],), inlet.net.id))
         choices.append(SignalChoice(controller.ref, ((inlet.name, pin),), PowerPartPayload(
             ref=part.ref, wirings=(wiring,), signals_of=controller.ref)))
@@ -429,7 +483,7 @@ def _outlet(doc: PerfDocument, lookup: FootprintLookup, part: ComponentInstance 
     """A light sensor, a thermistor or a button between a supply and ground with a resistor on its
     other side, and nothing on the wire between the two but a capacitor, or a second resistor on
     the way to one."""
-    id_ = _catalog_id(part)
+    id_ = kind_of(part)
     if id_ not in _DIVIDES and id_ not in _PRESSED:
         return None
     nets = {node: net for net in doc.nets for node in net.nodes}
@@ -469,7 +523,7 @@ def _read(doc: PerfDocument, lookup: FootprintLookup, ref: str, outlet: _Outlet)
     wired = {node for net in doc.nets for node in net.nodes}
     choices = []
     for controller in circuit_parts(doc):
-        if (order := GIVERS.get(_catalog_id(controller))) is None:
+        if (order := GIVERS.get(kind_of(controller))) is None:
             continue
         volts = controller_volts(doc, lookup, controller)
         if volts is None or outlet.volts is None or outlet.volts > max(volts, MOST_V):
@@ -502,7 +556,7 @@ def _pulled_up(
 ) -> dict[NetNode, Net]:
     """The pin that wants a pull-up and has it, and nothing else, with the net the two are on:
     whoever put the resistor there still wants the wire."""
-    name, _ohms = HELD_UP.get(_catalog_id(part), ("", ""))
+    name, _ohms = HELD_UP.get(kind_of(part), ("", ""))
     node = _open_pins(part, lookup, set()).get(name) if name else None
     net = next((net for net in doc.nets if node in net.nodes), None)
     if node is None or net is None:
@@ -542,8 +596,3 @@ def _open_pins(
         )
         if name and node not in wired
     }
-
-
-def _catalog_id(part: ComponentInstance | SchematicPart) -> str:
-    known = catalog_part_of(part.footprint_id, part.value)
-    return known.id if known is not None else ""
