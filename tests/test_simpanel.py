@@ -30,6 +30,8 @@ from perfboard_studio.simulation import DRIVE_KINDS, MESSAGES, Simulation, messa
 from perfboard_studio.ui import i18n, simlive, simpanel
 from perfboard_studio.ui.simpanel import SimulationWindow, amount, scale_of
 
+from .test_simulation import R, circuit, part, pins_of, stock
+
 EXAMPLES = pathlib.Path(__file__).resolve().parent.parent / "examples"
 
 
@@ -51,8 +53,8 @@ def opened(monkeypatch):
     monkeypatch.setattr(simpanel, "FIRST_INSTANT_S", 60.0)
     made = []
 
-    def make(name: str, **changes) -> SimulationWindow:
-        doc = replace(example(name), **changes)
+    def make(board: str | PerfDocument, **changes) -> SimulationWindow:
+        doc = replace(example(board) if isinstance(board, str) else board, **changes)
         window = SimulationWindow(
             None, footprint_lookup(),
             on_select_refs=lambda refs: window.picked.append(refs),
@@ -948,3 +950,20 @@ def test_another_board_does_not_run_the_last_ones_program(opened, tmp_path) -> N
     window.start_over(tmp_path / "other.perf")
     window.refresh(doc, doc, tmp_path / "other.perf")
     assert not window._programs and "No program loaded" in knob_texts(window)
+
+
+def test_a_keypad_is_sixteen_keys_to_press(opened) -> None:
+    pins = pins_of("keypad-4x4")
+    doc = circuit(
+        [stock("J1", "keypad-4x4"), part("R1", "1k", R)],
+        P5V=f"J1.{pins['R2']}", GND="R1.2", OUT=f"R1.1 J1.{pins['C3']}",
+    )
+    window = opened(doc)
+    push = window._control_widgets["J1 6"]
+    assert isinstance(push, QPushButton) and push.text() == "6"
+    push.pressed.emit()
+    run(window, 0.05)
+    assert voltage(window, "OUT") > 4.5
+    push.released.emit()
+    run(window, 0.05)
+    assert voltage(window, "OUT") < 0.1

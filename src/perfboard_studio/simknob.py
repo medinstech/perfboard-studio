@@ -1,5 +1,5 @@
-"""What a person turns or looks at on a module of its own: a rotary encoder, with or without
-lights in its shaft, and the small boards that hold one LED of several colours.
+"""What a person turns, presses or looks at on a module of its own: a rotary encoder, with or
+without lights in its shaft, a keypad, and the small boards that hold one LED of several colours.
 
 Hangs off ``simparts`` and ``simsolver``.
 """
@@ -188,15 +188,47 @@ def _coloured(part: PartView) -> PartModel | Unmodelled:
     return made
 
 
+#: A keypad's keys, row by row.
+KEYS = ("123A", "456B", "789C", "*0#D")
+
+
+def _keypad(part: PartView) -> PartModel | Unmodelled:
+    """A sheet of switches, each between its row's wire and its column's."""
+    rows = [node_of(part, f"R{k}") for k in (1, 2, 3, 4)]
+    columns = [node_of(part, f"C{k}") for k in (1, 2, 3, 4)]
+    elements: list[Element] = []
+    controls: list[Control] = []
+    down: set[str] = set()
+    for row, names in zip(rows, KEYS, strict=True):
+        for column, name in zip(columns, names, strict=True):
+            if row is None or column is None:
+                continue
+            contact = Resistor(row, column, 1e10)
+
+            def press(value: float, contact: Resistor = contact, name: str = name) -> None:
+                contact.set_ohms(50.0 if value > 0.5 else 1e10)
+                (down.add if value > 0.5 else down.discard)(name)
+
+            elements.append(contact)
+            controls.append(Control(part.ref, "key", 0.0, press, which=name))
+    if not controls:
+        return Unmodelled("pins-unnamed")
+    return PartModel(
+        "switch", elements, lambda _v: Reading(None, None, "closed" if down else "open"), controls
+    )
+
+
 def turned_or_lit(part: PartView) -> PartModel | Unmodelled | None:
-    """The model of an encoder or of a board with an LED on it, or None for anything else."""
+    """The model of an encoder, a keypad or a board with an LED on it, or None for anything else."""
     if re.match(r"KY0?40", part.text):
         return _ky040(part)
     if re.match(r"KY0?(09|11|16|29)(?!\d)", part.text):
         return _coloured(part)
+    if re.match(r"(4X[34]|3X4)?(MATRIX|MEMBRANE)?KEYPAD", part.text):
+        return _keypad(part)
     if re.match(r"EC1[12]|(SPARKFUN)?BOB11722", part.text):
         return _bare_encoder(part)
     return None
 
 
-__all__ = ["MOST_CLICKS", "clicks", "turned_or_lit"]
+__all__ = ["KEYS", "MOST_CLICKS", "clicks", "turned_or_lit"]

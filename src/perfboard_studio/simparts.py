@@ -81,10 +81,10 @@ class PartView:
 type ControlKind = Literal[
     "button", "contact", "throw", "pot", "light", "temperature", "load", "distance", "touch",
     "motion", "magnet", "field", "moisture", "current", "reflection", "signal", "lean", "humidity",
-    "turn",
+    "turn", "key",
 ]
 #: The ones that are let go of, and the ones that stay where they are put.
-SPRING_BACK: frozenset[ControlKind] = frozenset({"button", "touch"})
+SPRING_BACK: frozenset[ControlKind] = frozenset({"button", "touch", "key"})
 STAY: frozenset[ControlKind] = frozenset({"contact", "motion", "magnet"})
 
 
@@ -1055,7 +1055,6 @@ def _regulator(part: PartView) -> PartModel | Unmodelled:
 SUPPLY_LIMITS: dict[str, float] = {
     "nrf24l01": 3.6, "esp-01": 3.6, "rc522-module": 3.6, "gy-bmp280": 3.6,
     "gy-bme280-3v3": 3.6, "sparkfun-ad8232": 3.5,
-    "max7219-matrix": 5.5,
 }
 
 _THREE_VOLTS = re.compile(r"\+?3(V3|[.,]3V)")
@@ -1551,6 +1550,7 @@ _OPAMPS: tuple[tuple[str, tuple[float, float, float, float, float, float]], ...]
     (r"MCP60(01|02|04)", (1e6, 6e5, 0.03, 0.03, 0.02, 6)),
     (r"MCP62(01|02|04)", (2e6, 1.1e6, 0.03, 0.03, 0.02, 6)),
     (r"LM(393|339|2903|2901|193|293|139|239)", (0, 0, 0, 0, 0.016, 36)),
+    (r"LM[123]11(?!\d)", (0, 0, 0, 0, 0.05, 36)),
 )
 
 
@@ -1564,7 +1564,7 @@ def _amplifier(part: PartView) -> PartModel | Unmodelled:
     channels: list[tuple[str, int, int, int]] = []
     inputs: list[tuple[str, int]] = []
     for k in ("", "1", "2", "3", "4"):
-        out = pin_of(part, f"OUT{k}")
+        out = pin_of(part, f"OUT{k}") or (pin_of(part, "COL") if not k else None)
         plus = pin_of(part, f"IN{k}+", f"+IN{k}")
         minus = pin_of(part, f"IN{k}-", f"-IN{k}")
         if out is not None and plus is not None and minus is not None:
@@ -1578,7 +1578,11 @@ def _amplifier(part: PartView) -> PartModel | Unmodelled:
     elements: list[Element] = []
     for _k, plus_node, minus_node, out_node in channels:
         if comparator:
-            elements.append(_Comparator(plus_node, minus_node, out_node, vcc, vee))
+            # An LM311 has the far end of its output transistor on a pin of its own.
+            low = node_of(part, "EMIT")
+            elements.append(_Comparator(
+                plus_node, minus_node, out_node, vcc, vee, vee if low is None else low
+            ))
         else:
             elements += _op_amp(plus_node, minus_node, out_node, vcc, vee, part.inner(),
                                 bandwidth, slew, top, bottom, limit)
@@ -1638,8 +1642,8 @@ class _Comparator(Discrete):
 
     state: bool
 
-    def __init__(self, plus: int, minus: int, out: int, vcc: int, vee: int) -> None:
-        self.nodes = (plus, minus, out, vcc, vee)
+    def __init__(self, plus: int, minus: int, out: int, vcc: int, vee: int, low: int) -> None:
+        self.nodes = (plus, minus, out, vcc, vee, low)
         self.state = False
 
     def _pull(self, v: Volts) -> tuple[float, float]:
@@ -1658,14 +1662,14 @@ class _Comparator(Discrete):
         if self.state:
             g = 1 / 40.0
             s = self._s
-            a[s[2 * 5 + 2]] += g
-            a[s[4 * 5 + 4]] += g
-            a[s[2 * 5 + 4]] -= g
-            a[s[4 * 5 + 2]] -= g
+            a[s[2 * 6 + 2]] += g
+            a[s[5 * 6 + 5]] += g
+            a[s[2 * 6 + 5]] -= g
+            a[s[5 * 6 + 2]] -= g
 
     def currents(self, v: Volts) -> tuple[float, ...]:
-        amps = (v[self.nodes[2]] - v[self.nodes[4]]) / 40.0 if self.state else 0.0
-        return (0.0, 0.0, amps, 0.0, -amps)
+        amps = (v[self.nodes[2]] - v[self.nodes[5]]) / 40.0 if self.state else 0.0
+        return (0.0, 0.0, amps, 0.0, 0.0, -amps)
 
 
 # ---------------------------------------------------------------------------

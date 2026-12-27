@@ -83,7 +83,7 @@ from perfboard_studio.sheetflow import SheetFlow
 from perfboard_studio.simbus import DotScreen
 from perfboard_studio.simchip import Program
 from perfboard_studio.simflow import CopperFlow, Flow
-from perfboard_studio.simknob import clicks
+from perfboard_studio.simknob import KEYS, clicks
 from perfboard_studio.simlcd import LcdScreen
 from perfboard_studio.simparts import SPRING_BACK, STAY, TEMPERATURE_RANGE, Control, distance_cm
 from perfboard_studio.simsensors import gauss, sensed_amps
@@ -2421,7 +2421,11 @@ class SimulationWindow(QDialog):
         if simulation.controls:
             self._knob_rows.addWidget(_heading(t("Controls")))
             self._knob_rows.addWidget(self._grid(
-                [self._control_row(control) for control in simulation.controls]
+                [self._control_row(control) for control in simulation.controls
+                 if control.kind != "key"]
+                + [self._keypad_row(ref) for ref in dict.fromkeys(
+                    control.ref for control in simulation.controls if control.kind == "key"
+                )]
             ))
         if simulation.drive_pins:
             self._knob_rows.addWidget(_heading(t("Pins you set")))
@@ -2525,6 +2529,26 @@ class SimulationWindow(QDialog):
             return [named, slider, said]
         self._control_widgets[key] = widget
         return [name, widget]
+
+    def _keypad_row(self, ref: str) -> list[QWidget]:
+        """A keypad as it is held in the hand: four keys to a row."""
+        assert self.simulation is not None
+        keys = {c.which: c.key for c in self.simulation.controls if c.ref == ref}
+        holder = QWidget()
+        grid = QGridLayout(holder)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(theme.SPACE["xs"])
+        for y, names in enumerate(KEYS):
+            for x, name in enumerate(names):
+                if (key := keys.get(name)) is None:
+                    continue
+                push = QPushButton(name)
+                push.setAutoDefault(False)
+                push.pressed.connect(lambda key=key: self._turn(key, 1.0))
+                push.released.connect(lambda key=key: self._turn(key, 0.0))
+                self._control_widgets[key] = push
+                grid.addWidget(push, y, x)
+        return [QLabel(ref), holder]
 
     def _drive_row(self, pin: DrivePin) -> list[QWidget]:
         assert self.simulation is not None
