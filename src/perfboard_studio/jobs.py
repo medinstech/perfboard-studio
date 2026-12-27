@@ -57,6 +57,7 @@ JOB_NAMES: Mapping[str, str] = {
     "button-switch": "Switch it with the button",
     "running-light": "Run the lights",
     "stopwatch": "Run the stopwatch",
+    "rainbow-strip": "Run the rainbow",
     "clock": "Run the clock",
     "thermostat": "Run the thermostat",
     "reaction-game": "Play the reaction game",
@@ -79,6 +80,8 @@ JOB_HINTS: Mapping[str, str] = {
     "running-light-button": "The LEDs light one after another. Hold {button} and all of them are on.",
     "stopwatch": "The display shows the minutes and the seconds since it started.",
     "stopwatch-button": "The display shows the minutes and the seconds. Press {button} and it starts again from zero.",
+    "rainbow-strip": "A rainbow runs along {strip}.",
+    "rainbow-strip-knob": "A rainbow runs along {strip}. {knob} sets how bright it is.",
     "clock": "The display shows the time {clock} keeps and how warm it is.",
     "clock-button": "The display shows the time {clock} keeps and how warm it is. Hold {button} to set it: slowly at first, then ten minutes at a time.",
     "thermostat": "Turn {knob} above the temperature at {sensor}: {heater} goes on, and off when it is warm enough.",
@@ -553,6 +556,27 @@ void darkLamp(int sensor, int knob, int lamp, int on, int full) {
   delay(200);
 }
 """
+_RAINBOW = """\
+// Red into green into blue and round again, along sixty LEDs. A third of what they can do at the most,
+// which a USB socket can still feed: all of them at their whitest take more than three amperes.
+void rainbow(int strip, int knob) {
+  static int start = 0;
+  byte colours[180];
+  int bright = knob < 0 ? 40 : analogRead(knob) / 12;
+  for (byte at = 0; at < 60; at++) {
+    int place = (start + at * 32) % 768;
+    byte more = (place % 256) * bright >> 8, less = bright - more, third = place / 256;
+    byte red = third == 0 ? less : third == 2 ? more : 0;
+    byte green = third == 0 ? more : third == 1 ? less : 0;
+    colours[at * 3] = green;
+    colours[at * 3 + 1] = red;
+    colours[at * 3 + 2] = bright - red - green;
+  }
+  sendStrip(strip, colours, 180);
+  start = (start + 12) % 768;
+  delay(25);
+}
+"""
 _KNOB = """\
 // One pulse for every look at the knob, which is how a servo is told where to turn.
 void knobServo(int knob, int servo, int full) {
@@ -649,6 +673,7 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "reaction-game": ((_LCD_LINE, _REACTION), "reactionGame"),
     "remote-lamp": ((_REMOTE,), "remoteLamp"),
     "dark-lamp": ((_DARK,), "darkLamp"),
+    "rainbow-strip": ((_RAINBOW,), "rainbow"),
     "clock": ((_FIGURES, _LCD_LINE, _CLOCK), "showClock"),
     "thermostat": ((_FIGURES, _LCD_LINE, _THERMOSTAT), "thermostat"),
 }
@@ -828,6 +853,16 @@ def _dark(board: _Board) -> Job | None:
                (sensor.constants[0], knob.constants[0], pin), (not low,), (sensor, knob, *more), (pin,) if low else ())
 
 
+def _rainbow(board: _Board) -> Job | None:
+    strip, knob = board.device("strip"), board.part("analog", _KNOBS)
+    if strip is None or board.report.family != "avr-arduino":
+        return None  # An ESP32's core lights the first LED of it, and the Pico's none.
+    if knob is None:
+        return Job("rainbow-strip", "rainbow-strip", "rainbow-strip", (("strip", strip.ref),), strip.constants, (), (strip,))
+    return Job("rainbow-strip", "rainbow-strip", "rainbow-strip-knob", (("strip", strip.ref), ("knob", knob.ref)),
+               (strip.constants[0], knob.constants[0]), (), (strip, knob))
+
+
 def _clock(board: _Board) -> Job | None:
     clock, display = board.part("i2c", frozenset({"ds3231-rtc"})), board.device("lcd")
     if clock is None or display is None or any(
@@ -915,7 +950,7 @@ def _stopwatch(board: _Board) -> Job | None:
 #: In the order they are looked for: the ones of more parts first.
 _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
     _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermostat, _thermometer, _clock, _reaction,
-    _remote, _dark, _knob, _switch, _running, _shifted, _stopwatch)
+    _remote, _dark, _knob, _switch, _rainbow, _running, _shifted, _stopwatch)
 
 
 def find_job(doc: PerfDocument, report: McuReport) -> Job | None:
@@ -985,7 +1020,7 @@ def _given(job: Job, report: McuReport) -> list[str]:
         return ["LEDS", str(len(lights)), "HIGH" if job.levels[0] else "LOW", *(job.pins[len(lights):] or ["-1"])]
     if job.way in ("traffic-light", "shift-lights", "stopwatch") and len(pins) == 3:
         pins.append("-1")  # No button.
-    if job.way == "clock" and not pins:
+    if (job.way == "clock" and not pins) or (job.way == "rainbow-strip" and len(pins) == 1):
         pins.append("-1")
     if job.way == "thermostat":
         on, eleven = job.levels

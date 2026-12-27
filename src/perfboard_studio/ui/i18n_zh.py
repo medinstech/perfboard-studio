@@ -4019,6 +4019,16 @@ CHINESE: Mapping[str, str] = {
         "天黑自动灯（LDR + 旋钮 + 继电器）",
     "A photoresistor that sees when it gets dark, a knob for how dark is dark enough, and a relay module for the lamp. Keep the lamp's own light off the photoresistor, or it switches itself off again.":
         "感知天黑的光敏电阻、设定多暗才开灯的旋钮，以及控制灯的继电器模块。不要让灯自己的光照到光敏电阻，否则灯会把自己关掉。",
+    "Run the rainbow":
+        "运行彩虹灯",
+    "A rainbow runs along {strip}.":
+        "彩虹沿着 {strip} 流动。",
+    "A rainbow runs along {strip}. {knob} sets how bright it is.":
+        "彩虹沿着 {strip} 流动。亮度由 {knob} 设定。",
+    "Rainbow Strip (WS2812B + knob)":
+        "彩虹灯带（WS2812B + 旋钮）",
+    "A strip of LEDs that each take their own colour, a knob for how bright they are, and a large capacitor for the moment they all light. The program lights sixty of them, dim enough for a USB socket.":
+        "每个 LED 都有自己颜色的灯带、调节亮度的旋钮，以及应对全部点亮瞬间的大电容。程序点亮六十个 LED，亮度在 USB 口能供电的范围内。",
     "Run the stopwatch":
         "运行秒表",
     "The display shows the minutes and the seconds since it started.":

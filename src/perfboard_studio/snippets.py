@@ -810,6 +810,25 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             ),
         ),
         CircuitSnippet(
+            id="rainbow-strip",
+            name="Rainbow Strip (WS2812B + knob)",
+            category="indicator",
+            summary="A strip of LEDs that each take their own colour, a knob for how bright they are, and a "
+                    "large capacitor for the moment they all light. The program lights sixty of them, "
+                    "dim enough for a USB socket.",
+            tags=("strip", "rgb", "rainbow", "colour", "color", "neopixel", "ws2812b", "led", "mood", "light", "knob"),
+            parts=(
+                _cat_part("J1", "ws2812b-strip"),
+                # Its resistor comes with the wire to the controller (signalpin).
+                _passive("C1", "c-elec-d10-p3", "1000uF", pin_names=(("1", "+"), ("2", "-"))),
+                _cat_part("RV1", "rv09-pot"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("J1", "1"), ("C1", "1")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("J1", "3"), ("C1", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
             id="eight-leds",
             name="Eight LEDs on Three Pins (74HC595)",
             category="indicator",

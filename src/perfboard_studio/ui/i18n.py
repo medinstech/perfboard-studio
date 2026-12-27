@@ -8324,6 +8324,16 @@ TURKISH: Mapping[str, str] = {
         "Karanlıkta Yanan Lamba (LDR + ayar düğmesi + röle)",
     "A photoresistor that sees when it gets dark, a knob for how dark is dark enough, and a relay module for the lamp. Keep the lamp's own light off the photoresistor, or it switches itself off again.":
         "Havanın karardığını gören bir fotodirenç, ne kadar karanlıkta yanacağı için bir ayar düğmesi ve lamba için bir röle modülü. Lambanın kendi ışığı fotodirence gelmesin, yoksa lamba kendini kapatır.",
+    "Run the rainbow":
+        "Gökkuşağını Çalıştır",
+    "A rainbow runs along {strip}.":
+        "{strip} boyunca bir gökkuşağı akar.",
+    "A rainbow runs along {strip}. {knob} sets how bright it is.":
+        "{strip} boyunca bir gökkuşağı akar. Parlaklığını {knob} ayarlar.",
+    "Rainbow Strip (WS2812B + knob)":
+        "Gökkuşağı LED Şerit (WS2812B + ayar düğmesi)",
+    "A strip of LEDs that each take their own colour, a knob for how bright they are, and a large capacitor for the moment they all light. The program lights sixty of them, dim enough for a USB socket.":
+        "Her LED'i ayrı renk alan bir şerit, parlaklık için bir ayar düğmesi ve hepsinin yandığı an için büyük bir kondansatör. Program altmış LED'i, bir USB girişinin besleyebileceği parlaklıkta yakar.",
     "Run the stopwatch":
         "Kronometreyi Çalıştır",
     "The display shows the minutes and the seconds since it started.":

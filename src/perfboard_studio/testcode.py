@@ -872,33 +872,33 @@ _STRIP = """\
 #define SHORT_WAIT
 #define LONG_WAIT "nop\\n"
 #endif
-void lightStrip(int pin, byte leds, byte first, byte bright) {
+void sendStrip(int pin, const byte *colours, int count) {
   volatile uint8_t *port = portOutputRegister(digitalPinToPort(pin));
   noInterrupts();
   byte high = *port | digitalPinToBitMask(pin), low = *port & ~digitalPinToBitMask(pin);
-  for (byte at = 0; at < leds; at++) {
-    for (byte colour = 0; colour < 3; colour++) {
-      byte value = (at + first) % 3 == colour ? bright : 0, bits = 8;
-      asm volatile(
-        "1: st %a2, %3\\n" SHORT_WAIT
-        "sbrs %0, 7\\n st %a2, %4\\n lsl %0\\n" LONG_WAIT
-        "st %a2, %4\\n" SHORT_WAIT
-        "dec %1\\n brne 1b\\n"
-        : "+r"(value), "+r"(bits) : "e"(port), "r"(high), "r"(low));
-    }
+  while (count--) {
+    byte value = *colours++, bits = 8;
+    asm volatile(
+      "1: st %a2, %3\\n" SHORT_WAIT
+      "sbrs %0, 7\\n st %a2, %4\\n lsl %0\\n" LONG_WAIT
+      "st %a2, %4\\n" SHORT_WAIT
+      "dec %1\\n brne 1b\\n"
+      : "+r"(value), "+r"(bits) : "e"(port), "r"(high), "r"(low));
   }
   interrupts();
 }
 #else
-void lightStrip(int pin, byte leds, byte first, byte bright) {
+void sendStrip(int pin, const byte *colours, int) {
   // The ESP32 core's own, which lights the first LED.
-  neopixelWrite(pin, first == 1 ? bright : 0, first == 0 ? bright : 0, first == 2 ? bright : 0);
+  neopixelWrite(pin, colours[1], colours[0], colours[2]);
 }
 #endif
 
 void tryStrip(int pin) {
+  byte colours[180];  // Green, red and blue for each of sixty.
   for (byte first = 0; first < 4; first++) {
-    lightStrip(pin, 60, first % 3, first < 3 ? 40 : 0);
+    for (byte at = 0; at < 180; at++) colours[at] = first < 3 && (at / 3 + first) % 3 == at % 3 ? 40 : 0;
+    sendStrip(pin, colours, 180);
     delay(300);
   }
 }

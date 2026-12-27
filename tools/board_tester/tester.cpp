@@ -265,6 +265,7 @@ void doJob(const byte *with, byte count) {
     case REACTION_GAME: return reactionGame(a[0], a[1], a[2]);
     case REMOTE_LAMP: return remoteLamp(a[0], a[1], a[2]);
     case DARK_LAMP: return darkLamp(a[0], a[1], a[2], a[3], 1023);
+    case RAINBOW_STRIP: return rainbow(a[0], count > 2 ? a[1] : -1);
     case STOPWATCH: return stopwatch(a[0], a[1], a[2], count > 4 ? a[3] : -1);
     }
 }

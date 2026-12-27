@@ -25,7 +25,7 @@ from perfboard_studio.persist import parse_document_or_throw
 from perfboard_studio.powerup import power_entry
 from perfboard_studio.readycircuit import with_controller
 from perfboard_studio.signalpin import signal_choices
-from perfboard_studio.simbus import DotScreen
+from perfboard_studio.simbus import DotScreen, Lights
 from perfboard_studio.simi2c import Ds3231
 from perfboard_studio.simlcd import LcdScreen, character
 from perfboard_studio.simparts import digits_shown
@@ -43,6 +43,7 @@ CIRCUITS = {
     "knob-servo": "knob-servo", "running-lights": "running-light",
     "eight-leds": "running-light", "four-digits": "stopwatch", "desk-clock": "clock", "thermostat": "thermostat",
     "dark-lamp": "dark-lamp", "remote-lamp": "remote-lamp", "reaction-game": "reaction-game",
+    "rainbow-strip": "rainbow-strip",
 }
 
 
@@ -89,6 +90,11 @@ class Bench:
 @pytest.mark.parametrize(("circuit", "job"), CIRCUITS.items())
 @pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkitc", "raspberry-pi-pico"])
 def test_a_ready_circuit_is_known_for_what_it_does(circuit: str, job: str, chip: str) -> None:
+    if circuit == "rainbow-strip" and chip != "arduino-nano":
+        # Its bits are timed by an AVR's cycles.
+        bus = given(circuit, chip)
+        assert find_job(bus.document, detect_mcus(bus.document, LOOKUP)[0]) is None
+        return
     found, report = job_of(given(circuit, chip))
     assert found.id == job
     text = job_sketch(found, report, "My board")
@@ -104,7 +110,7 @@ def test_a_ready_circuit_is_known_for_what_it_does(circuit: str, job: str, chip:
 
 def test_every_name_and_hint_is_somebody_s() -> None:
     assert {way.removesuffix("-oled").removesuffix("-lcd").replace("shift-lights", "running-light") for way in WAYS} == set(JOB_NAMES)
-    assert {hint.removesuffix("-button") for hint in JOB_HINTS} == set(JOB_NAMES)
+    assert {hint.removesuffix("-button").removesuffix("-knob") for hint in JOB_HINTS} == set(JOB_NAMES)
 
 
 def test_the_window_has_a_word_for_each() -> None:
@@ -354,6 +360,27 @@ def test_the_thermostat_heats_up_to_what_the_knob_asks_for() -> None:
     warm = next(one for one in bench_.run.controls if one.ref == "U1" and one.kind == "temperature")
     bench_.turn(warm.key, 1.0)
     assert "warm enough" in bench_.after(4.0) and bench_.run.reading("J2").state == "released"
+
+
+def test_the_rainbow_runs_along_the_strip_as_bright_as_the_knob_says() -> None:
+    bench_ = Bench(given("rainbow-strip"))
+    bench_.after(1.0)
+
+    def colours() -> tuple[tuple[int, int, int], ...]:
+        shown = bench_.run.screen("J1")
+        assert isinstance(shown, Lights)
+        return shown.colours
+
+    before = colours()
+    assert len(before) == 60 and len(set(before)) > 20 and {sum(one) for one in before} == {42}
+    bench_.after(0.2)
+    assert colours() != before
+    bench_.turn("RV1", 1.0)
+    bench_.after(0.2)
+    assert {sum(one) for one in colours()} == {85} and bench_.run.supply_amps(bench_.run.supplies[0].id) < 0.5
+    bench_.turn("RV1", 0.0)
+    bench_.after(0.2)
+    assert not any(map(sum, colours()))
 
 
 def test_any_key_of_a_remote_switches_the_lamp() -> None:
