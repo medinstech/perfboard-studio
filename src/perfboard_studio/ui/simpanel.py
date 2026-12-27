@@ -722,6 +722,10 @@ DOES = frozenset({
 })
 
 
+#: How far a fan's blades are drawn on in a second of the run: at their own speed they are a blur.
+SPINS_DEGREES = 720
+
+
 def _rpm(turns: float) -> str:
     """A motor's speed, to the hundred: what is below that is another motor's anyway."""
     return t("{number} rpm").format(number=max(int(round(turns, -2)), 100))
@@ -1179,7 +1183,7 @@ class BoardPicture(QGraphicsView):
         return self._drawn[1], self._drawn[2]
 
     def _turning(self) -> list[OffBoardItem]:
-        """What moves beside the board, and so is drawn anew each time: a servo with its arm."""
+        """What moves beside the board, and so is drawn anew each time: a servo with its arm, a fan."""
         scene = self.board_scene
         return [] if scene is None else [
             thing for thing in scene.off_board_items.values() if thing.art.arm is not None]
@@ -1391,10 +1395,15 @@ class BoardPicture(QGraphicsView):
     def set_turned(self, simulation: Simulation) -> None:
         """Turn the arm of each servo beside the board as far as it is, in whole degrees: less
         than one is nothing anybody would see, and each is painted again. A lock's bolt is in or
-        out: 1 or 0."""
+        out: 1 or 0. A fan's blades go round while it runs, slowly enough to be seen, and stay
+        where they were when it stops."""
         scene = self.board_scene
         for thing in scene.off_board_items.values() if scene is not None else ():
             reading = simulation.reading(thing.comp.ref)
+            if (arm := thing.art.arm) is not None and arm.spins:
+                if reading is not None and reading.state == "turning" and motion.enabled():
+                    thing.set_degrees(float(round(simulation.time * SPINS_DEGREES) % 360))
+                continue
             turned = None
             if reading is not None:
                 turned = {"locked": 0.0, "unlocked": 1.0}.get(reading.state, reading.turned)
@@ -2032,7 +2041,8 @@ class SimulationWindow(QDialog):
         }
         self.picture.show_beside(
             {*self._displays, *(lamp.ref for lamp in simulation.lamps()), *self.picture.live,
-             *(ref for ref, model in simulation.models.items() if model.kind in ("servo", "solenoid"))}
+             *(ref for ref, model in simulation.models.items()
+               if model.kind in ("servo", "solenoid") or not {"fan-5v", "fan-12v"}.isdisjoint(model.notes))}
         )
         # A supply drawn and not wired on the board yet is not missing, and is asked of the
         # drawing itself: a battery, a jack, a terminal and a header all count there.

@@ -20,6 +20,7 @@ from perfboard_studio.geometry import all_pin_holes
 from perfboard_studio.model import ComponentInstance, HoleCoord, PerfDocument, WireConductor
 from perfboard_studio.simbus import ColourScreen, DotScreen, Lights
 from perfboard_studio.simlcd import LcdScreen
+from perfboard_studio.ui import simpanel
 from perfboard_studio.ui.displays import (
     Colours,
     Digits,
@@ -546,3 +547,31 @@ def test_a_row_of_matrices_is_drawn_as_large_as_one(width: int, size: tuple[int,
     row = Dots()
     row.take(DotScreen(width, 8, bytes(width), 0.0, red=True))
     assert shape(row) == size
+
+
+def test_a_fans_blades_go_round_beside_the_board_while_it_runs(monkeypatch) -> None:
+    doc = circuit([stock("J1", "power-header-2", "5V"), stock("M1", "fan-5v")], P5V="J1.1 M1.1", GND="J1.2 M1.2")
+    window = beside(doc)
+    try:
+        [fan] = [thing for thing in things(window).values() if thing.comp.ref == "M1"]
+        simulation = window.simulation
+        assert simulation is not None
+        simulation.advance(1.0)
+        window._show()
+        assert fan._degrees is None, "somebody who wants no motion sees it as it is drawn"
+        monkeypatch.setattr(simpanel.motion, "enabled", lambda: True)
+        window._show()
+        was = fan._degrees
+        simulation.advance(1.1)
+        window._show()
+        assert was is not None and fan._degrees is not None
+        assert (fan._degrees - was) % 360 == pytest.approx(72, abs=2)
+        simulation.set_supply(simulation.supplies[0].id, 0.0, True)
+        simulation.advance(6.0)
+        window._show()
+        stood = fan._degrees
+        simulation.advance(6.3)
+        window._show()
+        assert simulation.reading("M1").state == "still" and fan._degrees == stood is not None
+    finally:
+        window.close()

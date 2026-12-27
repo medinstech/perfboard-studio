@@ -2809,7 +2809,7 @@ def _fan(part: PartView, sheet: _FanSheet) -> PartModel | Unmodelled:
         amps = runs * (0.98 * sheet.amps * share
                        + (sheet.starts - sheet.amps) * 0.5 * (lacks + math.hypot(lacks, 0.02)))
         # Its electronics, on too little to run: what leaks through a transistor that is off is less.
-        amps += 0.02 * sheet.amps * _ramp(share, 0.01)
+        amps += 0.02 * sheet.amps * _ramp(share - 0.05, 0.005)
         return (amps, -amps, -lacks * hurry * farads)
 
     rotor = Behaviour((plus, minus, speed), law)
