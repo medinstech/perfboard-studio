@@ -54,6 +54,7 @@ RISES: Mapping[str, tuple[str, ...]] = {
     "ss49e": ("VOUT",),
     "sparkfun-acs712": ("VOUT",),
     "sparkfun-soil-moisture": ("SIG",),
+    "sparkfun-soil-moisture-cable": ("SIG",),
     "adafruit-max4466": ("OUT",),
     "max485-module": ("RO",),
 }

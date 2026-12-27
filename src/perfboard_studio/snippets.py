@@ -444,7 +444,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
                     "plant when its soil is dry. The pump runs from a lithium cell, not from the controller.",
             tags=("plant", "soil", "moisture", "water", "watering", "irrigation", "pump", "garden", "sensor"),
             parts=(
-                _cat_part("U1", "sparkfun-soil-moisture"),
+                _cat_part("J1", "sparkfun-soil-moisture-cable"),
                 _cat_part("Q1", "irlz44n"),
                 _passive("R1", "r-axial-4", "100"),
                 _passive("R2", "r-axial-4", "10k"),
@@ -452,12 +452,12 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
                 _cat_part("M1", "dc-motor-130"),
             ),
             nets=(
-                SnippetNet("+5V", "power", (("U1", "3"),), merge_by_name=True),
+                SnippetNet("+5V", "power", (("J1", "3"),), merge_by_name=True),
                 SnippetNet("+3V7", "power", (("M1", "1"), ("D1", "1")), merge_by_name=True),
                 SnippetNet("PUMP_LOW", "signal", (("Q1", "2"), ("M1", "2"), ("D1", "2"))),
                 SnippetNet("GATE", "signal", (("Q1", "1"), ("R1", "2"), ("R2", "1"))),
                 SnippetNet("PUMP_ON", "signal", (("R1", "1"),)),
-                SnippetNet("GND", "ground", (("U1", "2"), ("Q1", "3"), ("R2", "2")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("J1", "2"), ("Q1", "3"), ("R2", "2")), merge_by_name=True),
             ),
         ),
         CircuitSnippet(

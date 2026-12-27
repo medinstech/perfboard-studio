@@ -4071,6 +4071,12 @@ TURKISH: Mapping[str, str] = {
         "değildir. Kartın üstündekilerin yüksekliği tahmindir, rengi de öyle; pinler, "
         "sıralar ve kart çevresi ölçülmüştür."
     ),
+    "SparkFun soil moisture sensor (on a header)":
+        "SparkFun toprak nem sensörü (header üzerinde)",
+    "A soil moisture probe with an analog output, whose gold fingers go in the soil. Its cable plugs into this 3-pin header: SIG GND VCC from pin 1":
+        "Altın parmakları toprağa giren, analog çıkışlı toprak nemi probu. Kablosu bu 3 pinli header'a takılır: 1. pinden itibaren SIG GND VCC",
+    "The two gold fingers are a variable resistor: the wetter the soil, the lower its resistance and the higher the analog level on SIG. Keep its pads and its electronics out of the soil, and power it only while you read it, or its fingers corrode. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.":
+        "İki altın parmak değişken bir dirençtir: toprak ne kadar ıslaksa direnci o kadar düşer, SIG'deki analog seviye o kadar yükselir. Pedlerini ve elektroniğini topraktan uzak tutun; yalnızca okurken besleyin, yoksa parmakları paslanır. Her ucu, modülün pinlerinin yanında yazan ada göre eşleyin, yerine göre değil: satıcıların kartlarının hepsi aynı sırada bağlı değildir.",
     "SparkFun soil moisture sensor (SEN-13322)": (
         "SparkFun toprak nem sensörü (SEN-13322)"
     ),

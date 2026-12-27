@@ -84,7 +84,7 @@ def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip:
         return
     assert bus.dispatch("snippet.insert", payload).ok
     left = {one.rule for one in run_erc(bus.document, LOOKUP)}
-    assert left <= ({"no-power-entry"} if id_ == "stepper-a4988" else set())
+    assert left <= ({"no-power-entry"} if id_ in ("stepper-a4988", "plant-watering") else set())
     assert waiting(bus.document, LOOKUP) == () and with_controller(bus.document, LOOKUP, chip) is None
     if id_ == "thermometer":
         # All of it runs on 3.3 V too, and nothing gave it 5 yet.
@@ -150,3 +150,13 @@ def test_a_sensor_something_else_reads_or_on_more_than_the_pins_take_is_left_alo
     bus = bench(("U90", "arduino-nano"))
     put(bus, "night-light")
     assert "part-not-joined" not in {one.rule for one in run_erc(bus.document, LOOKUP)}
+
+
+def test_a_pump_with_nothing_to_run_it_is_said_and_a_cell_puts_it_right() -> None:
+    bus = bench(("U90", "arduino-nano"))
+    put(bus, "plant-watering")
+    (found,) = run_erc(bus.document, LOOKUP)
+    assert found.rule == "no-power-entry" and "+3V7" in found.message and found.refs == ("M1",)
+    entry = power_entry(bus.document, LOOKUP)
+    assert entry is not None and bus.dispatch("snippet.insert", entry).ok
+    assert not run_erc(bus.document, LOOKUP)

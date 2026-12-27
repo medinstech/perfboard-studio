@@ -123,6 +123,7 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "rv09-pot": ("analog", ("W",)),
     "sparkfun-temt6000": ("analog", ("SIG",)),
     "sparkfun-soil-moisture": ("analog", ("SIG",)),
+    "sparkfun-soil-moisture-cable": ("analog", ("SIG",)),
     "sparkfun-acs712": ("analog", ("VOUT",)),
     "sparkfun-ad8232": ("analog", ("OUTPUT",)),
     "adafruit-max4466": ("analog", ("OUT",)),

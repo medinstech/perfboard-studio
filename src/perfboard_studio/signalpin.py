@@ -67,6 +67,7 @@ _SIGNALS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "ss49e": ((), ("VOUT",)),
     "sparkfun-temt6000": ((), ("SIG",)),
     "sparkfun-soil-moisture": ((), ("SIG",)),
+    "sparkfun-soil-moisture-cable": ((), ("SIG",)),
     "uln2003-board": (("IN1", "IN2", "IN3", "IN4"), ()),
     "l298n-board": (("IN1", "IN2", "IN3", "IN4"), ()),
     "adafruit-drv8871": (("IN1", "IN2"), ()),

@@ -545,6 +545,10 @@ def fed(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPayload)
     return replace(block, new_nets=tuple(new), connect_existing=tuple(existing))
 
 
+#: Sensors read as a voltage that run on 3.3 V as well as on 5.
+_READ_ON_3V3 = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable", "sparkfun-temt6000"})
+
+
 def could_be_3v3(doc: PerfDocument, lookup: FootprintLookup, net: Net) -> bool:
     """Whether a net named for 5 V has nothing to give it that yet, and only what 3.3 V is as good
     for: beside a 3.3 V controller it is better off on that."""
@@ -559,7 +563,7 @@ def _only_signals(part: AddPartPayload | _Part, lookup: FootprintLookup) -> bool
     """A resistor, a capacitor, a button, a sensor that is a resistor or one that runs on 3.3 V as
     well: what is between a supply and a pin that reads it."""
     known, footprint = catalog_part_of(part.footprint_id, part.value), lookup(part.footprint_id)
-    if known is not None and (on_i2c(known.id) or known.id in HELD_UP or known.id in ("sparkfun-soil-moisture", "sparkfun-temt6000")):
+    if known is not None and (on_i2c(known.id) or known.id in HELD_UP or known.id in _READ_ON_3V3):
         # What pulls its own wire up: to the voltage that is on it.
         return SUPPLY_V.get(known.id, USUAL_V)[0] <= 3.3
     return (known is not None and known.id in ("gl5528", "ntc-mf52")) or (

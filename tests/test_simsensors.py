@@ -40,6 +40,7 @@ def set_to(simulation: Simulation, key: str, value: float) -> float:
     ("ttp223-touch", "P5V", {0.0: 0.0, 1.0: 5.0}),
     ("ttp223-touch", "P3V3", {0.0: 0.0, 1.0: 3.3}),
     ("sparkfun-soil-moisture", "P5V", {0.0: 0.0, 0.5: 2.15, 1.0: 4.3}),
+    ("sparkfun-soil-moisture-cable", "P3V3", {0.0: 0.0, 0.5: 1.3, 1.0: 2.6}),
     ("ss49e", "P5V", {0.5: 2.5, 0.6: 2.86, 0.4: 2.14, 1.0: 4.05, 0.0: 0.95}),
     ("sparkfun-acs712", "P5V", {0.5: 2.5, 1.0: 3.425, 0.0: 1.575}),
     ("sparkfun-temt6000", "P5V", {0.5: 0.45, 0.0: 0.005, 1.0: 5.0}),

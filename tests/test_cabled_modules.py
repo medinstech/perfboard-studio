@@ -221,6 +221,7 @@ SOLD_AS = {
     "adafruit-max31855": "MAX31855",
     "adafruit-hmc5883l": "HMC5883L",
     "sparkfun-temt6000": "TEMT6000",
+    "sparkfun-soil-moisture-cable": "SparkFun Soil Moisture",
     "adafruit-max98357": "MAX98357",
     "adafruit-tmc2209": "TMC2209",
     "sparkfun-ad8232": "AD8232",

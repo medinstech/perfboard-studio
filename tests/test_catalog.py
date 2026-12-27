@@ -1103,7 +1103,8 @@ def test_a_part_named_for_what_was_typed_comes_before_the_generic_board_that_lis
     own name: the part that is called that comes first, the generic board stays found."""
     for words in ("soil moisture", "soil moisture sensor", "soil"):
         found = [part.id for part in search_catalog(words)]
-        assert found[0] == "sparkfun-soil-moisture", words
+        # On its cable first: its fingers stand in the soil, not over the board.
+        assert found[:2] == ["sparkfun-soil-moisture-cable", "sparkfun-soil-moisture"], words
         assert "sensor-board-4pin" in found, words
     # A word the exact part's name does not hold still finds the generic board first.
     assert next(found.id for found in search_catalog("YL-69")) == "sensor-board-4pin"

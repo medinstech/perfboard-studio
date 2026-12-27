@@ -323,6 +323,10 @@ class _Circuit:
         # the unknown footprint, and this takes the netlist's word for the pin.
         return footprint is None or any(pin.number == node.pin for pin in footprint.pins)
 
+    def nets_of(self, ref: str) -> set[NetId]:
+        """Every net a part has a pin on."""
+        return {net.id for (own, _pin), net in self.net_of.items() if own == ref}
+
     def joined(self, ref: str, number: str) -> Net | None:
         """The net this pin is on, if that net reaches another pin that exists."""
         net = self.net_of.get((ref, number))
@@ -566,6 +570,15 @@ def _check_power_entry(circuit: _Circuit, nets: tuple[Net, ...]) -> None:
     )
 
 
+def _motor(part: _Part) -> bool:
+    known = catalog_part_of(part.footprint_id, part.value)
+    return known is not None and known.id == "dc-motor-130"
+
+
+def _diode(footprint: Footprint | None) -> bool:
+    return footprint is not None and footprint.id.startswith("d-") and len(footprint.pins) == 2
+
+
 def _check_unfed(circuit: _Circuit, supplies: Iterable[Net]) -> None:
     """The same for one supply of several: a motor's 12 V beside the 5 V of a controller. Said only
     where everything on the net is known to take: a catalogue part's supply pin, or a capacitor
@@ -576,7 +589,13 @@ def _check_unfed(circuit: _Circuit, supplies: Iterable[Net]) -> None:
             continue
         takers = [node for node in nodes if _only_takes(part := circuit.parts[node.component_ref])
                   and dict(part.pin_roles).get(node.pin) == "power"]
-        rest = {node.component_ref for node in nodes if node not in takers}
+        # A motor takes, and the diode across it gives nothing.
+        turned = [node for node in nodes if _motor(circuit.parts[node.component_ref])]
+        across = {other for node in turned for other in circuit.nets_of(node.component_ref)} - {net.id}
+        takers += turned
+        rest = {node.component_ref for node in nodes if node not in takers
+                and not (_diode(circuit.footprints[node.component_ref])
+                         and across & circuit.nets_of(node.component_ref))}
         if not takers or any(
                 (footprint := circuit.footprints[ref]) is None
                 or footprint.body.archetype not in _CAPACITORS for ref in rest):

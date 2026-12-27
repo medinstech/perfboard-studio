@@ -993,6 +993,16 @@ def _tiny_sensor(name: str) -> Callable[[QPainter], None]:
     return draw
 
 
+def _soil(p: QPainter) -> None:
+    """A probe of two gold fingers, pointing away from its header."""
+    for x in (-7.62, 7.62):
+        _box(p, QRectF(x - 3.81, -26.7, 7.62, 40.6), 0.3, QColor("#d9b04a"))
+        _box(p, QRectF(x - 1.27, -30.4, 2.54, 4.0), 0.3, QColor("#d9b04a"))
+        _hole(p, QPointF(x * 8.89 / 7.62, 27.0), 1.7)
+    _chip(p, QPointF(0.0, 20.0), 1.4, 2.9)
+    _crumbs(p, (-2.6, 20.0), (2.6, 20.0))
+
+
 def _servo_driver(p: QPainter) -> None:
     _corners(p, 25.5, 62.5, 2.8, 1.3)
     for i in range(16):
@@ -1046,6 +1056,8 @@ _DRAWN: Mapping[str, _Drawn] = {
     "micro-sd-module": _Drawn((24.0, 42.0), "#1c3f8f", _micro_sd, "the common micro SD module: 42 x 24 mm"),
     "ftdi-basic": _Drawn((17.8, 37.0), "#b8262b", _ftdi, "an FT232RL board with its 6-pin header: about 37 x 18 mm"),
     "ttp223-touch": _Drawn((24.0, 24.0), "#1c3f8f", _touch, "the common TTP223B module: 24 x 24 mm"),
+    "sparkfun-soil-moisture-cable": _Drawn(
+        (22.86, 60.96), "#c8262c", _soil, "SparkFun's Eagle board for SEN-13322: 22.86 x 60.96 mm"),
     "gy-bmp280": _Drawn((15.6, 11.8), "#3b2c7e", _tiny_sensor("BMP280"), "the common GY-BMP280: 15 x 12 mm"),
     "gy-bme280": _Drawn((13.0, 11.8), "#3b2c7e", _tiny_sensor("BME280"), "the common GY-BME280: 13 x 10 mm"),
     "gy-bme280-3v3": _Drawn((15.6, 11.8), "#3b2c7e", _tiny_sensor("BME280"), "the common GY-BME280-3.3: 15 x 12 mm"),

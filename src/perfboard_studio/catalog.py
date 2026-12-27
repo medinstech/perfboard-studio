@@ -3979,6 +3979,23 @@ CATALOG: tuple[CatalogPart, ...] = (
                     + _MODULE_TOP
                 ),
                 aliases=("ACS712", "current sensor", "hall effect", "akım sensörü", "amper")),
+    CatalogPart("sparkfun-soil-moisture-cable", "SparkFun soil moisture sensor (on a header)",
+                "sensor", "hdr-1x3",
+                "A soil moisture probe with an analog output, whose gold fingers go in the soil. "
+                "Its cable plugs into this 3-pin header: SIG GND VCC from pin 1",
+                _legs("SIG", "GND", "VCC"), value="SparkFun Soil Moisture", ref_prefix="J",
+                source=(
+                    "SparkFun's own Eagle board (github.com/sparkfun/Soil_Moisture_Sensor): its "
+                    "1 x 3 header footprint JP1 and its net names; SparkFun's hookup guide for "
+                    "powering it only while it is read"
+                ),
+                check=(
+                    "The two gold fingers are a variable resistor: the wetter the soil, the lower "
+                    "its resistance and the higher the analog level on SIG. Keep its pads and its "
+                    "electronics out of the soil, and power it only while you read it, or its "
+                    "fingers corrode. " + _CABLED_CHECK
+                ),
+                aliases=("soil", "moisture", "SEN-13637", "SEN-13322", "toprak", "nem", "yağmur")),
     CatalogPart("sparkfun-soil-moisture", "SparkFun soil moisture sensor (SEN-13322)", "sensor",
                 "mod-3x1-p1-r1-22.86x60.96x1.5-s8.5-o-2.54x-24.13",
                 "A soil moisture probe with an analog output: three header pads at the top "
@@ -4300,6 +4317,7 @@ PIN_ROLES: dict[str, str] = {
     # SparkFun's SEN-13322 product page: the board's pins are VCC, GND and SIG, "a simple analog signal
     # (SIG) out based on moisture levels".
     "sparkfun-soil-moisture": "out gnd pwr",
+    "sparkfun-soil-moisture-cable": "out gnd pwr",
     # SparkFun's TEMT6000 product page: "SIG: output voltage from the divider circuit", "GND", "VCC:
     # collector voltage". The pins are the module's; Vishay's TEMT6000 sheet gives only the bare chip.
     "sparkfun-temt6000": "pwr gnd out",
