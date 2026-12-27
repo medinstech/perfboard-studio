@@ -1808,6 +1808,8 @@ class Simulation:
             average = self._watts[ref]
             if model.max_watts is not None and average > model.max_watts * 1.05:
                 self._raise("over-power", ref, {"watts": average, "limit": model.max_watts})
+            if model.hears is not None:
+                model.hears(v, h)
             if model.alarms is not None:
                 still = ""
                 for code, numbers in model.alarms(v, average):

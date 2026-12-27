@@ -1705,6 +1705,7 @@ def test_a_buzzer_from_the_library_sounds_and_says_when_it_cannot() -> None:
     active = buzzer("buzzer-active-12mm")
     assert not active.findings
     assert active.reading("BZ1").state == "sounding"  # type: ignore[union-attr]
+    assert active.reading("BZ1").hz == 2300.0  # type: ignore[union-attr]
     assert codes(buzzer("buzzer-active-12mm", plus="2")) == {"supply-reversed"}
     assert codes(buzzer("buzzer-passive-12mm")) == {"buzzer-steady"}
     assert codes(buzzer("piezo-disc-7bb")) == {"buzzer-steady"}
@@ -1717,6 +1718,31 @@ def test_a_passive_buzzer_on_a_tone_is_not_called_silent() -> None:
         parts, P5V="U1.8 U1.4 R1.1", GND="U1.1 C1.2 BZ1.2", D="R1.2 U1.7 R2.1",
         T="R2.2 U1.6 U1.2 C1.1", O="U1.3 R3.1", B="R3.2 BZ1.1"), 0.3)
     assert not simulation.findings
+
+
+@pytest.mark.parametrize("catalog_id", ["buzzer-passive-12mm", "piezo-disc-7bb"])
+@pytest.mark.parametrize("window", [0.5, 5.0])
+def test_what_has_no_tone_of_its_own_says_when_it_is_given_one(catalog_id: str, window: float) -> None:
+    simulation = Simulation(circuit(
+        [stock("J1", "power-header-2", "5V"), part("J2", "SIG", "hdr-1x2"), part("R1", "100", R), stock("BZ1", catalog_id)],
+        P5V="J1.1", S="J2.1 R1.1", B="R1.2 BZ1.1", GND="J1.2 J2.2 BZ1.2"), LOOKUP, window=window)
+
+    def state(drive: Drive, for_s: float) -> str:
+        """Its state, and it says a pitch when it sounds and only then: the one it is given."""
+        simulation.set_drive("J2.1", drive)
+        assert simulation.advance(simulation.time + for_s)
+        reading = simulation.reading("BZ1")
+        assert reading is not None
+        assert reading.hz == (pytest.approx(drive.hz, rel=0.01) if reading.state == "sounding" else None)
+        return reading.state
+
+    assert state(Drive("low"), 0.1) == "silent"
+    assert state(Drive("square", 5.0, 660.0), 0.1) == "sounding"
+    # Quiet again soon after it, high or low, and once more for the edge that starts it.
+    assert state(Drive("high", 5.0), 0.12) == "silent"
+    assert state(Drive("low"), 0.02) == "silent"
+    assert state(Drive("square", 5.0, 65.0), 0.1) == "sounding"
+    assert state(Drive("square", 5.0, 4.0), 0.4) == "silent"
 
 
 def test_a_module_on_two_rails_alone_is_still_held_to_its_supply() -> None:

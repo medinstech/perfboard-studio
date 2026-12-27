@@ -261,6 +261,8 @@ class Storage(Element):
     history: list[float]
     c0: float
     past: float
+    #: How many times further off than another one it may be in a step.
+    slack: float = 1.0
 
     def stored(self, v: Sequence[float]) -> float:
         raise NotImplementedError
@@ -1037,7 +1039,7 @@ class Solver:
             allowed = _LTE_REL * max(abs(x), abs(x0)) + _LTE_ABS
             if isinstance(storage, Inductor):
                 allowed = _LTE_REL * 5 * max(abs(x), abs(x0), storage.carried) + 1e-5
-            miss = share * abs(x - guess) / allowed
+            miss = share * abs(x - guess) / (allowed * storage.slack)
             if miss > worst:
                 worst = miss
         return worst

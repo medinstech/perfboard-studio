@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections import deque
 from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal, Protocol
@@ -123,6 +124,8 @@ class Reading:
     turned: float | None = None
     #: How fast a motor turns, in turns a minute.
     rpm: float | None = None
+    #: The pitch of what a buzzer or a loudspeaker plays, and None while it is quiet.
+    hz: float | None = None
     #: Which track a music player is at.
     track: int | None = None
     #: What each output that is on has: its number, how far a servo there is turned, in degrees,
@@ -172,6 +175,8 @@ class PartModel:
     max_watts: float | None = None
     #: Asked with the voltages now and every element's current averaged over a moment.
     alarms: Callable[[Volts, float], Iterator[Alarm]] | None = None
+    #: Told of every step: the voltages after it, and how long it was.
+    hears: Callable[[Volts, float], None] | None = None
     #: The lamps in it: (which one, its colour, its junction). One for an LED, more in an RGB.
     lamps: list[tuple[str, LedColour | None, Diode]] = field(default_factory=list)
     #: How many seven-segment digits its lamps make up. They are called "A" to "G" and "DP",
@@ -2578,6 +2583,11 @@ def _relay(part: PartView) -> PartModel | Unmodelled:
     return PartModel("relay", [winding, blade], read, notes=notes, alarms=alarms)
 
 
+#: What a 12 mm active buzzer beeps at: 2300 Hz, give or take 500 (the TMB-12A05's datasheet,
+#: quick-teck.co.uk/Management/EEUploadFile/1420788438.pdf).
+_BEEP_HZ = 2300.0
+
+
 def _buzzer(part: PartView) -> PartModel | Unmodelled:
     plus = pin_of(part, "+", "RED")
     minus = pin_of(part, "-", "BLACK")
@@ -2585,7 +2595,14 @@ def _buzzer(part: PartView) -> PartModel | Unmodelled:
         return Unmodelled("pins-unnamed")
     a = part.nodes[plus or part.pins[0]]
     b = part.nodes[minus or part.pins[1]]
-    level = _Steady()
+    level, swing = _Steady(), _Swing()
+
+    def hears(v: Volts, h: float) -> None:
+        swing.follow(v[a] - v[b], h)
+
+    def sounds(element: Element) -> Callable[[Volts], Reading]:
+        return lambda v: Reading(
+            v[a] - v[b], element.currents(v)[0], "sounding" if swing.heard else "silent", hz=swing.hz)
 
     def silent(v: Volts, _watts: float) -> Iterator[Alarm]:
         across = abs(v[a] - v[b])
@@ -2594,9 +2611,14 @@ def _buzzer(part: PartView) -> PartModel | Unmodelled:
 
     if "PIEZO" in part.text:
         disc = Capacitor(a, b, 20e-9)
-        return PartModel("buzzer", [disc], _across(a, b, disc), alarms=silent)
+        # A pin fills it within a microsecond, at every edge of a tone. How exactly is nobody's
+        # business, and it took forty steps.
+        disc.slack = 100.0
+        return PartModel("buzzer", [disc], sounds(disc), alarms=silent, hears=hears)
     passive = "PASSIVE" in part.text or "CEM1203" in part.text
     element = Resistor(a, b, 42.0 if passive else 170.0)
+    if passive:
+        return PartModel("buzzer", [element], sounds(element), notes=["buzzer"], alarms=silent, hears=hears)
 
     def backwards(v: Volts, _watts: float) -> Iterator[Alarm]:
         if v[b] - v[a] > 1.0:
@@ -2604,13 +2626,12 @@ def _buzzer(part: PartView) -> PartModel | Unmodelled:
 
     def read(v: Volts) -> Reading:
         across = v[a] - v[b]
-        # An active one has its own oscillator and wants about 3 V; a passive one is a coil,
-        # and says nothing about itself here but its voltage.
-        state = "" if passive else "sounding" if across > 3.0 else "silent"
-        return Reading(across, element.currents(v)[0], state)
+        # It has its own oscillator, which wants about 3 V.
+        beeps = across > 3.0
+        return Reading(across, element.currents(v)[0], "sounding" if beeps else "silent",
+                       hz=_BEEP_HZ if beeps else None)
 
-    return PartModel("buzzer", [element], read, notes=["buzzer"],
-                     alarms=silent if passive else backwards)
+    return PartModel("buzzer", [element], read, notes=["buzzer"], alarms=backwards)
 
 
 def _fuse(part: PartView) -> PartModel:
@@ -2775,22 +2796,47 @@ _SPEAKER_NAMES = re.compile(
 
 
 class _Swing:
-    """How far a voltage moves about its own middle, over the last fifty steps or so: a tone has
-    several to each half of it, so no part of the circuit has to be worked out for this."""
+    """Whether a voltage goes up and down as a tone does: it has turned round twice within the
+    last twentieth of a second, which is as low as anybody hears. A button makes it turn once."""
+
+    _LEAST, _LONGEST = 0.04, 0.05
 
     def __init__(self) -> None:
-        self._mean = self._square = 0.0
-        self._begun = False
+        self._now = 0.0
+        self._least = self._LEAST
+        self._up = True
+        self._from = 0.0
+        self._far: float | None = None
+        #: When it turned round, for the last four times up and down.
+        self._turned: deque[float] = deque(maxlen=9)
 
-    def follow(self, volts: float) -> None:
-        if not self._begun:
-            self._begun, self._mean, self._square = True, volts, volts * volts
-        self._mean += (volts - self._mean) / 50
-        self._square += (volts * volts - self._square) / 50
+    def follow(self, volts: float, h: float) -> None:
+        self._now += h
+        far = volts if self._far is None else self._far
+        beyond = volts - far if self._up else far - volts
+        if self._turned and self._now - self._turned[-1] >= self._LONGEST:
+            self._turned.clear()  # a tone before this one
+            self._least = self._LEAST
+        if turns := beyond < -self._least:
+            self._up = not self._up
+            self._from = far
+            self._turned.append(self._now)
+        if beyond > 0 or turns or self._far is None:
+            self._far = volts
+            # Where a step overshoots a little it has not turned.
+            self._least = max(self._LEAST, abs(volts - self._from) / 10)
 
     @property
     def heard(self) -> bool:
-        return self._square - self._mean**2 > 0.02**2
+        return len(self._turned) > 1 and self._now - self._turned[-2] < self._LONGEST
+
+    @property
+    def hz(self) -> float | None:
+        """Counted here and not in the trace, which keeps too few points for a tone."""
+        times = (len(self._turned) - 1) // 2
+        if not self.heard or times < 1:
+            return None
+        return times / (self._turned[-1] - self._turned[-1 - 2 * times])
 
 
 def _speaker(part: PartView, ohms: str | None) -> PartModel:
@@ -2799,15 +2845,15 @@ def _speaker(part: PartView, ohms: str | None) -> PartModel:
     coil, swing = Resistor(a, b, max(float(ohms or 8), 1.0)), _Swing()
 
     def read(v: Volts) -> Reading:
-        return Reading(v[a] - v[b], coil.currents(v)[0], "sounding" if swing.heard else "silent")
+        return Reading(v[a] - v[b], coil.currents(v)[0], "sounding" if swing.heard else "silent", hz=swing.hz)
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
         across = v[a] - v[b]
-        swing.follow(across)
         if abs(across) > 0.3 and not swing.heard:
             yield "speaker-steady", {"volts": abs(across)}
 
-    return PartModel("buzzer", [coil], read, notes=[] if ohms else ["speaker"], alarms=alarms)
+    return PartModel("buzzer", [coil], read, notes=[] if ohms else ["speaker"], alarms=alarms,
+                     hears=lambda v, h: swing.follow(v[a] - v[b], h))
 
 
 def _load(part: PartView) -> PartModel:

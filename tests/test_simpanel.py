@@ -22,8 +22,11 @@ from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import QImage, QMouseEvent, QPainter
 from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLabel, QPushButton
 
+from perfboard_studio.boardtester import job_program
 from perfboard_studio.commands import DeleteConductorPayload
+from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.footprints import footprint_lookup
+from perfboard_studio.jobs import find_job
 from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.persist import parse_document_or_throw, serialize_document
 from perfboard_studio.simcards import CARDS
@@ -1103,6 +1106,27 @@ def test_a_limit_switch_says_when_it_is_pushed(opened) -> None:
     choice.setCurrentIndex(1)
     run(window, 0.1)
     assert window.simulation.volts[node.index] > 4.9
+
+
+def test_a_doorbell_says_its_two_notes() -> None:
+    """Over five seconds, where the trace keeps too few points to count either."""
+    document = given("doorbell").document
+    [report] = detect_mcus(document, footprint_lookup())
+    job = find_job(document, report)
+    assert job is not None
+    program = job_program(job, report)
+    assert program is not None
+    simulation = Simulation(document, footprint_lookup(), window=5.0, programs={report.ref: program})
+    bell, button = dict(job.fields)["bell"], dict(job.fields)["button"]
+    simulation.advance(0.3)
+    assert simulation.reading(bell).hz is None
+    simulation.set_control(button, 1.0)
+    heard = []
+    for at in range(1, 60):
+        simulation.advance(0.3 + at * 0.02)
+        if (hz := simulation.reading(bell).hz) is not None:
+            heard.append(round(hz))
+    assert heard[0] == pytest.approx(660, rel=0.03) and heard[-1] == pytest.approx(523, rel=0.03), heard
 
 
 def test_a_beep_is_said_for_long_enough_to_read(opened, monkeypatch) -> None:

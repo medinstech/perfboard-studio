@@ -2335,6 +2335,8 @@ class SimulationWindow(QDialog):
                 state += f" · {reading.turned:.0f}°"
             if reading.rpm is not None:
                 state += " · " + _rpm(reading.rpm)
+            if reading.hz is not None:
+                state += f" · {reading.hz:.0f} Hz"
             if reading.track is not None:
                 state += " · " + t("track {number}").format(number=reading.track)
             for number, turned, up in reading.channels:
