@@ -33,8 +33,16 @@ from PySide6.QtWidgets import (
 )
 
 from perfboard_studio.catalog import catalog_part
-from perfboard_studio.commands import InsertSnippetPayload, create_empty_document
+from perfboard_studio.command import CommandBus, CommandContext
+from perfboard_studio.commands import (
+    InsertSnippetPayload,
+    create_document_id_generator,
+    create_empty_document,
+    create_standard_registry,
+)
+from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.footprints import footprint_lookup
+from perfboard_studio.jobs import find_job
 from perfboard_studio.model import DocumentMeta, Net, NetNode, Point2, SchematicPart
 from perfboard_studio.schematic import SchematicDrawing, Symbol, Wire, build_schematic
 from perfboard_studio.snippets import (
@@ -95,6 +103,17 @@ def block_name(snippet: CircuitSnippet) -> str:
 
 def block_summary(snippet: CircuitSnippet) -> str:
     return snippet.summary if snippet.user or not snippet.summary else t(snippet.summary)
+
+
+def _runs_at_once(steps: Sequence[tuple[str, InsertSnippetPayload]]) -> bool:
+    """Whether a circuit has a program of its own once a controller is in it (``jobs``)."""
+    if not steps:
+        return False
+    empty = create_empty_document(DocumentMeta(name="", created="", modified=""))
+    bus = CommandBus(empty, create_standard_registry(), CommandContext(create_document_id_generator(empty)))
+    if not bus.dispatch("snippet.insert", steps[0][1]).ok:
+        return False
+    return any(find_job(bus.document, report) for report in detect_mcus(bus.document, footprint_lookup()))
 
 
 def category_label(category: str) -> str:
@@ -305,12 +324,13 @@ class SnippetsDialog(QDialog):
     ) -> None:
         """``controllers`` answers which controllers a block can come with, each with the step
         that adds both (``readycircuit.with_each_controller``). ``starting`` a circuit from one,
-        the blocks that are a whole circuit with a controller come first, and bring it."""
+        the ones that then do something by themselves come first, and bring a controller."""
         super().__init__(parent)
         self._controllers = controllers
         self._starting = starting
         #: What each block was answered with, which the document behind the window does not change.
         self._offers: dict[CircuitSnippet, tuple[tuple[str, InsertSnippetPayload], ...]] = {}
+        self._ranks: dict[CircuitSnippet, int] = {}
         self._user_snippets = list(user_snippets)
         self._chosen: CircuitSnippet | None = None
         self._deleted_ids: list[str] = []
@@ -480,6 +500,13 @@ class SnippetsDialog(QDialog):
         step = self.controller_combo.currentData()
         self._controller_wanted = step[0] if isinstance(step, tuple) else ""
 
+    def _start_rank(self, snippet: CircuitSnippet) -> int:
+        """Whoever starts from a circuit wants to see it do something."""
+        if snippet not in self._ranks:
+            offered = self._offered(snippet)
+            self._ranks[snippet] = 0 if _runs_at_once(offered) else 1 if offered else 2
+        return self._ranks[snippet]
+
     def _offered(self, snippet: CircuitSnippet) -> tuple[tuple[str, InsertSnippetPayload], ...]:
         if self._controllers is None:
             return ()
@@ -515,7 +542,7 @@ class SnippetsDialog(QDialog):
     def _all_snippets(self) -> list[CircuitSnippet]:
         every = [*self._user_snippets, *BUILTIN_SNIPPETS]
         if self._starting:
-            every.sort(key=lambda snippet: not self._offered(snippet))
+            every.sort(key=self._start_rank)
         return every
 
     def _populate_list(self, select_id: str | None = None) -> None:

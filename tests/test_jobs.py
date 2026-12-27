@@ -8,8 +8,10 @@ from pathlib import Path
 import pytest
 
 from perfboard_studio.boardtester import job_program
+from perfboard_studio.catalog import catalog_part
 from perfboard_studio.command import CommandBus, CommandContext
 from perfboard_studio.commands import (
+    AddPartPayload,
     DisconnectPinsPayload,
     create_document_id_generator,
     create_standard_registry,
@@ -22,6 +24,7 @@ from perfboard_studio.powerup import power_entry
 from perfboard_studio.readycircuit import with_controller
 from perfboard_studio.signalpin import signal_choices
 from perfboard_studio.simbus import DotScreen
+from perfboard_studio.simparts import digits_shown
 from perfboard_studio.simulation import Simulation
 from perfboard_studio.system import circuit_parts
 from perfboard_studio.ui import jobwords
@@ -34,6 +37,7 @@ CIRCUITS = {
     "plant-watering": "plant-watering", "motion-light": "motion-lamp", "distance-alarm": "distance-alarm",
     "thermometer": "thermometer", "parking-sensor": "parking-aid", "button-lamp": "button-switch",
     "knob-servo": "knob-servo", "running-lights": "running-light",
+    "eight-leds": "running-light", "four-digits": "stopwatch",
 }
 
 
@@ -88,13 +92,13 @@ def test_a_ready_circuit_is_known_for_what_it_does(circuit: str, job: str, chip:
     # Nothing is in it that nothing calls: the parts' own tests are left out.
     for name in re.findall(r"^(?:void|bool|byte|char|float|int|unsigned long)\*? \*?(\w+)\(", text, re.MULTILINE):
         assert name in ("setup", "loop") or len(re.findall(rf"\b{name}\(", text)) > 1, name
-    assert "watch" not in text
+    assert "watch(" not in text.replace("stopwatch(", "")
     # The ready program is for an Arduino's chip only; the sketch is for all of them.
     assert (job_program(found, report) is not None) == (chip == "arduino-nano")
 
 
 def test_every_name_and_hint_is_somebody_s() -> None:
-    assert {way.removesuffix("-oled").removesuffix("-lcd") for way in WAYS} == set(JOB_NAMES)
+    assert {way.removesuffix("-oled").removesuffix("-lcd").replace("shift-lights", "running-light") for way in WAYS} == set(JOB_NAMES)
     assert {hint.removesuffix("-button") for hint in JOB_HINTS} == set(JOB_NAMES)
 
 
@@ -104,7 +108,7 @@ def test_the_window_has_a_word_for_each() -> None:
     assert jobwords.said(job) == ("Run the door lock", job.says())
 
 
-@pytest.mark.parametrize("id_", ["night-light", "npn-relay-driver", "temperature-logger", "eight-leds", "four-digits"])
+@pytest.mark.parametrize("id_", ["night-light", "npn-relay-driver", "temperature-logger"])
 def test_a_circuit_that_says_nothing_of_a_purpose_has_no_job(id_: str) -> None:
     bus = bench(("U90", "arduino-nano"))
     put(bus, id_)
@@ -162,6 +166,47 @@ def test_the_lights_run_and_the_button_has_them_all_on() -> None:
     bench_.turn("SW1", 1.0)
     bench_.after(0.4)
     assert len(lit(bench_)) == 12
+
+
+def with_a_button(bus: CommandBus) -> CommandBus:
+    button = catalog_part("tact-6x6")
+    assert button is not None
+    assert bus.dispatch("part.add", AddPartPayload(
+        ref="SW1", footprint_id=button.footprint_id, value=button.placed_value, pin_names=button.pin_names,
+        symbol=button.symbol)).ok
+    assert bus.dispatch("part.power", signal_choices(bus.document, LOOKUP, "SW1")[0].payload).ok
+    return bus
+
+
+def figures_of(bench_: Bench) -> str:
+    bench_.after(0.1)  # What was shown before it is averaged out.
+    return digits_shown({lamp.which: lamp.level for lamp in bench_.run.lamps() if lamp.ref == "U2"}, 4)
+
+
+def test_eight_lights_on_a_shift_register_go_up_and_down() -> None:
+    bench_ = Bench(with_a_button(given("eight-leds")))
+    seen: list[str] = []
+    for _moment in range(76):
+        bench_.after(0.025)
+        now = "".join(sorted(ref[1:] for ref in lit(bench_)))
+        if len(now) == 1 and now not in seen[-1:]:
+            seen.append(now)
+    assert "".join(seen).startswith("12345678765432123")
+    bench_.turn("SW1", 1.0)
+    bench_.after(0.4)
+    assert len(lit(bench_)) == 8
+
+
+def test_the_stopwatch_counts_and_the_button_starts_it_again() -> None:
+    bench_ = Bench(with_a_button(given("four-digits")))
+    assert bench_.after(2.4) == ["0:00", "0:01", "0:02"]
+    assert figures_of(bench_) == "00.02"
+    bench_.after(58.8)
+    assert figures_of(bench_) == "01.01"
+    bench_.turn("SW1", 1.0)
+    bench_.after(0.2)
+    bench_.turn("SW1", 0.0)
+    assert bench_.after(1.3)[-1] == "0:01" and figures_of(bench_) == "00.01"
 
 
 def test_the_parking_sensor_is_no_traffic_light() -> None:

@@ -3977,6 +3977,12 @@ CHINESE: Mapping[str, str] = {
         "按一下 {button}：{load} 接通，再按一下断开。",
     "Run the lights":
         "运行流水灯",
+    "Run the stopwatch":
+        "运行秒表",
+    "The display shows the minutes and the seconds since it started.":
+        "显示屏显示启动以来经过的分和秒。",
+    "The display shows the minutes and the seconds. Press {button} and it starts again from zero.":
+        "显示屏显示分和秒。按下 {button}，从零重新开始。",
     "The LEDs light one after another.":
         "LED 依次点亮。",
     "The LEDs light one after another. Hold {button} and all of them are on.":

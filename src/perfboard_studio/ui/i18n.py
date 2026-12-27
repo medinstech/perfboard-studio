@@ -8282,6 +8282,12 @@ TURKISH: Mapping[str, str] = {
         "{button} düğmesine basın: {load} açılır, bir daha basınca kapanır.",
     "Run the lights":
         "Işıkları Çalıştır",
+    "Run the stopwatch":
+        "Kronometreyi Çalıştır",
+    "The display shows the minutes and the seconds since it started.":
+        "Ekran, çalıştığından beri geçen dakikayı ve saniyeyi gösterir.",
+    "The display shows the minutes and the seconds. Press {button} and it starts again from zero.":
+        "Ekran dakikayı ve saniyeyi gösterir. {button} düğmesine basın, sıfırdan başlar.",
     "The LEDs light one after another.":
         "LED'ler sırayla yanar.",
     "The LEDs light one after another. Hold {button} and all of them are on.":

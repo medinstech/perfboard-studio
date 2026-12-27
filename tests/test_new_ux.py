@@ -125,6 +125,8 @@ def test_starting_from_a_block_the_whole_circuits_come_first_with_a_controller()
     dlg = SnippetsDialog(None, [], controllers=_with_controllers, starting=True)
     assert dlg.btn_insert.text() == "Start with This Circuit"
     first = dlg.list_widget.item(0).data(0x0100)
+    names = [dlg.list_widget.item(row).data(0x0100).id for row in range(dlg.list_widget.count())]
+    assert names.index("traffic-light") < names.index("npn-relay-driver") < names.index("reg-7805")
     last = dlg.list_widget.item(dlg.list_widget.count() - 1).data(0x0100)
     assert _with_controllers(first) and not _with_controllers(last)
     dlg._accept_current()

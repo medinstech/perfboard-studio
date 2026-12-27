@@ -259,6 +259,8 @@ void doJob(const byte *with, byte count) {
         for (byte i = 0; i < lit; i++) leds[i] = a[i + 2];
         return runningLight(leds, lit, a[0], a[1] == 255 ? -1 : a[1]);
     }
+    case SHIFT_LIGHTS: return shiftLights(a[0], a[1], a[2], count > 4 ? a[3] : -1);
+    case STOPWATCH: return stopwatch(a[0], a[1], a[2], count > 4 ? a[3] : -1);
     }
 }
 
