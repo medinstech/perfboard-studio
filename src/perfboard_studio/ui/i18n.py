@@ -8282,6 +8282,18 @@ TURKISH: Mapping[str, str] = {
         "{ref} motorunu döndürmüyor, yalnızca titretiyor: bobinler yanlış sırayla sürülüyor. Arduino'nun Stepper kütüphanesine pinleri IN1, IN3, IN2, IN4 sırasıyla verin",
     "{ref} is stepped faster than its motor can follow, so it stands still. A 28BYJ-48 takes about 15 turns a minute at most: slow it down":
         "{ref} motorunun yetişemeyeceği kadar hızlı adımlanıyor, bu yüzden motor duruyor. 28BYJ-48 dakikada en çok 15 tur kadar döner: hızı düşürün",
+    "it stands at one place and tells it every second in two kinds of sentence, GGA and RMC. A real one needs open sky and some minutes first":
+        "tek bir yerde durur ve yerini her saniye iki tür cümleyle bildirir: GGA ve RMC. Gerçeği önce açık gökyüzü ve birkaç dakika ister",
+    "a phone is taken to be connected to it. What the program sends it is in the Serial tab, under its name, and you can write back there. AT commands are not answered":
+        "ona bağlı bir telefon var sayılır. Programın gönderdikleri Seri sekmesinde bu parçanın adı altındadır, oradan cevap yazabilirsiniz. AT komutlarına cevap verilmez",
+    "another one is taken to be at the far end. What the program sends is in the Serial tab, under its name, and you can write back there. AT commands are not answered":
+        "karşıda aynı modülden bir tane daha var sayılır. Programın gönderdikleri Seri sekmesinde bu parçanın adı altındadır, oradan cevap yazabilirsiniz. AT komutlarına cevap verilmez",
+    "{ref} makes nothing of what it is sent: it speaks {limit:.0f} baud. Set the same speed in the program":
+        "{ref} kendisine gönderilenlerden bir şey anlamıyor: {limit:.0f} baud hızında konuşur. Programda da aynı hızı ayarlayın",
+    "It sees the sky":
+        "Gökyüzünü görüyor",
+    "{ref}, the far end":
+        "{ref}, karşı taraf",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

@@ -76,18 +76,18 @@ class PartView:
 
 
 #: What a person can do to a part while it runs. ``button`` and ``touch`` spring back,
-#: ``contact``, ``motion``, ``magnet`` and ``partner`` stay, ``throw`` picks one of ``choices``, and the rest
+#: ``contact``, ``motion``, ``magnet``, ``partner`` and ``sky`` stay, ``throw`` picks one of ``choices``, and the rest
 #: are a position from 0 to 1.
 type ControlKind = Literal[
     "button", "contact", "throw", "pot", "light", "temperature", "load", "distance", "touch",
     "motion", "magnet", "field", "moisture", "current", "reflection", "signal", "lean", "humidity",
     "turn", "key", "pressure", "tilt", "weight", "loudness", "output",
     "colour", "angle", "heat", "card",
-    "partner", "co2",
+    "partner", "co2", "sky",
 ]
 #: The ones that are let go of, and the ones that stay where they are put.
 SPRING_BACK: frozenset[ControlKind] = frozenset({"button", "touch", "key"})
-STAY: frozenset[ControlKind] = frozenset({"contact", "motion", "magnet", "partner"})
+STAY: frozenset[ControlKind] = frozenset({"contact", "motion", "magnet", "partner", "sky"})
 
 
 @dataclass(slots=True)
@@ -136,6 +136,21 @@ type Volts = Sequence[float]
 
 
 @dataclass(slots=True)
+class Far:
+    """The far end of a module that carries bytes through the air: what has come out there, and
+    how to say something back."""
+
+    came: bytearray = field(default_factory=bytearray)
+    says: Callable[[bytes], None] = lambda _said: None
+
+    def take_sent(self) -> bytes:
+        """What has come out since this was last asked."""
+        came = bytes(self.came)
+        self.came.clear()
+        return came
+
+
+@dataclass(slots=True)
 class PartModel:
     #: The family, for the window's list: one of ``KINDS``.
     kind: str
@@ -180,6 +195,8 @@ class PartModel:
     #: so that what the program then reads is not from before it. Infinity for nothing in sight,
     #: and nought when it has just done so and the voltages at hand do not show it yet.
     due: Callable[[], float] | None = None
+    #: The far end of what it sends through the air, where somebody may read and answer.
+    far: Far | None = None
     #: The nodes it cannot work without: its supply and its ground.
     power: tuple[int, ...] = ()
 

@@ -28,7 +28,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import (
+    QEvent,
+    QObject,
+    QPointF,
+    QRectF,
+    QSignalBlocker,
+    QSize,
+    Qt,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import (
     QCloseEvent,
     QColor,
@@ -87,13 +97,20 @@ from perfboard_studio.sheetflow import SheetFlow
 from perfboard_studio.simair import co2_ppm
 from perfboard_studio.simboards import trimmed_volts, weighed_kg
 from perfboard_studio.simbus import ColourScreen, DotScreen, Lights
-from perfboard_studio.simchip import Program
+from perfboard_studio.simchip import ChipRun, Program
 from perfboard_studio.simfeel import TOUCHES, heat_degrees, seen_colour, turned_degrees
 from perfboard_studio.simflow import CopperFlow, Flow
 from perfboard_studio.simi2c import hectopascals, tilt_degrees
 from perfboard_studio.simknob import KEYS, clicks
 from perfboard_studio.simlcd import LcdScreen
-from perfboard_studio.simparts import SPRING_BACK, STAY, TEMPERATURE_RANGE, Control, distance_cm
+from perfboard_studio.simparts import (
+    SPRING_BACK,
+    STAY,
+    TEMPERATURE_RANGE,
+    Control,
+    Far,
+    distance_cm,
+)
 from perfboard_studio.simremote import REMOTE
 from perfboard_studio.simsensors import gauss, sensed_amps
 from perfboard_studio.simulation import (
@@ -344,6 +361,18 @@ def messages() -> dict[str, str]:
         ),
         "steps-too-fast": t(
             "{ref} is stepped faster than its motor can follow, so it stands still. A 28BYJ-48 takes about 15 turns a minute at most: slow it down"
+        ),
+        "gps": t(
+            "it stands at one place and tells it every second in two kinds of sentence, GGA and RMC. A real one needs open sky and some minutes first"
+        ),
+        "bluetooth": t(
+            "a phone is taken to be connected to it. What the program sends it is in the Serial tab, under its name, and you can write back there. AT commands are not answered"
+        ),
+        "far-radio": t(
+            "another one is taken to be at the far end. What the program sends is in the Serial tab, under its name, and you can write back there. AT commands are not answered"
+        ),
+        "serial-speed": t(
+            "{ref} makes nothing of what it is sent: it speaks {limit:.0f} baud. Set the same speed in the program"
         ),
         "motor-asleep": t(
             "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high"
@@ -1489,6 +1518,9 @@ class SimulationWindow(QDialog):
         self._path: Path | None = None
         self._beside_tried = False
         self._heard: dict[str, codecs.IncrementalDecoder] = {}
+        self._speakers: dict[str, ChipRun | Far] = {}
+        #: What each of them has said, the end of it.
+        self._papers: dict[str, str] = {}
         #: The hole the pointer is on, and every hole's node on the board shown.
         self._pointed: HoleCoord | None = None
         self._pointed_part = ""
@@ -1734,8 +1766,9 @@ class SimulationWindow(QDialog):
         self.serial_text.setPlaceholderText(t("What the program sends on its serial port"))
         rows.addWidget(self.serial_text, 1)
         below = QHBoxLayout()
-        #: Which chip is spoken to, where there is more than one.
+        #: Who is heard and spoken to, where there is more than one.
         self.serial_box = QComboBox()
+        self.serial_box.currentIndexChanged.connect(self._on_speaker_chosen)
         below.addWidget(self.serial_box)
         self.serial_line = QLineEdit()
         self.serial_line.setPlaceholderText(t("Text to send to the program"))
@@ -2652,7 +2685,7 @@ class SimulationWindow(QDialog):
         self._programs[ref] = LoadedProgram(None, ready)
         self.restart()
         if ready.name != "blink":
-            self.serial_box.setCurrentText(ref)
+            self.serial_box.setCurrentIndex(self.serial_box.findData(ref))
             self.tabs.setCurrentWidget(self.serial_tab)
 
     def _on_load_program(self, ref: str) -> None:
@@ -2790,22 +2823,41 @@ class SimulationWindow(QDialog):
 
     def _fill_serial(self) -> None:
         assert self.simulation is not None
-        chips = list(self.simulation.chips)
-        self.serial_text.clear()
-        self._heard = {
-            ref: codecs.getincrementaldecoder("utf-8")("replace") for ref in chips
+        #: Everybody who says something to a person: the chips, and what a Bluetooth module or a
+        #: radio has at its far end.
+        self._speakers = {
+            **self.simulation.chips,
+            **{ref: model.far for ref, model in self.simulation.models.items()
+               if model.far is not None},
         }
-        if [self.serial_box.itemText(k) for k in range(self.serial_box.count())] != chips:
-            self.serial_box.clear()
-            self.serial_box.addItems(chips)
-        self.serial_box.setVisible(len(chips) > 1)
-        self.tabs.setTabVisible(self.tabs.indexOf(self.serial_tab), bool(chips))
+        self._heard = {
+            ref: codecs.getincrementaldecoder("utf-8")("replace") for ref in self._speakers
+        }
+        self._papers = dict.fromkeys(self._speakers, "")
+        self.serial_text.clear()
+        names = [
+            ref if ref in self.simulation.chips else t("{ref}, the far end").format(ref=ref)
+            for ref in self._speakers
+        ]
+        if [self.serial_box.itemText(k) for k in range(self.serial_box.count())] != names:
+            with QSignalBlocker(self.serial_box):
+                self.serial_box.clear()
+                for name, ref in zip(names, self._speakers, strict=True):
+                    self.serial_box.addItem(name, ref)
+        self.serial_box.setVisible(len(names) > 1)
+        self.tabs.setTabVisible(self.tabs.indexOf(self.serial_tab), bool(names))
 
     def _hear(self) -> None:
-        assert self.simulation is not None
-        for ref, run in self.simulation.chips.items():
-            said = self._heard[ref].decode(run.take_sent()).replace("\r", "")
+        for ref, speaker in self._speakers.items():
+            said = self._heard[ref].decode(speaker.take_sent()).replace("\r", "")
             if not said:
+                continue
+            here = self.serial_box.currentData()
+            self._papers[ref] = (self._papers[ref] + said)[-_PAPER:]
+            if ref != here:
+                # Whoever speaks first is shown, where nobody has yet.
+                if not self._papers.get(here) and not self.serial_line.text():
+                    self.serial_box.setCurrentIndex(self.serial_box.findData(ref))
                 continue
             bar = self.serial_text.verticalScrollBar()
             follow = bar.value() >= bar.maximum() - 2
@@ -2815,11 +2867,21 @@ class SimulationWindow(QDialog):
             if follow:
                 bar.setValue(bar.maximum())
 
+    def _on_speaker_chosen(self) -> None:
+        self.serial_text.setPlainText(self._papers.get(self.serial_box.currentData(), ""))
+        bar = self.serial_text.verticalScrollBar()
+        bar.setValue(bar.maximum())
+
     def _on_serial_sent(self) -> None:
-        run = self.simulation.chips.get(self.serial_box.currentText()) if self.simulation else None
-        if run is not None:
-            run.send((self.serial_line.text() + "\n").encode())
-            self.serial_line.clear()
+        run = self._speakers.get(self.serial_box.currentData())
+        said = (self.serial_line.text() + "\n").encode()
+        if isinstance(run, Far):
+            run.says(said)
+        elif run is not None:
+            run.send(said)
+        else:
+            return
+        self.serial_line.clear()
 
     # -- the knobs ---------------------------------------------------------
 
@@ -2923,7 +2985,8 @@ class SimulationWindow(QDialog):
             tick = QCheckBox(
                 t("Something moves") if control.kind == "motion"
                 else t("Magnet beside it") if control.kind == "magnet"
-                else t("Another radio answers") if control.kind == "partner" else t("Closed")
+                else t("Another radio answers") if control.kind == "partner"
+                else t("It sees the sky") if control.kind == "sky" else t("Closed")
             )
             tick.setChecked(control.value > 0.5)
             tick.toggled.connect(lambda closed: self._turn(key, float(closed)))
@@ -3067,6 +3130,10 @@ def _display_for(screen: LcdScreen | DotScreen | ColourScreen | Lights | None) -
     if isinstance(screen, Lights):
         return Lamps()
     return Dots() if isinstance(screen, DotScreen) else Glass()
+
+
+#: How many letters of what somebody said are kept to be shown again.
+_PAPER = 200_000
 
 
 def slider_words() -> dict[str, tuple[str, str]]:
