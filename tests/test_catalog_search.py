@@ -253,6 +253,7 @@ def test_the_first_letters_of_a_name_still_find_it_while_it_is_typed(typed: str,
 
 @pytest.mark.parametrize(("typed", "first"), [
     ("adım motoru", "pololu-a4988"), ("zil", "buzzer-active-12mm"), ("kapı sensörü", "door-contact"),
-    ("şamandıra", "float-switch"), ("microswitch", "limit-switch"), ("panel button", "push-button-panel")])
+    ("şamandıra", "float-switch"), ("su seviyesi", "sensor-board-3pin"), ("duman", "sensor-board-4pin"),
+    ("kalp atışı", "sparkfun-max30105"), ("mg996", "servo-header"), ("microswitch", "limit-switch"), ("panel button", "push-button-panel")])
 def test_a_word_for_a_part_on_wires_finds_it(typed: str, first: str) -> None:
     assert search_catalog(typed)[0].id == first
