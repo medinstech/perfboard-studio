@@ -763,6 +763,55 @@ def _servo_driver(part: PartView) -> PartModel | Unmodelled:
     return replace(made, read=read, alarms=alarms, bus=replace(made.bus, also=0x70))
 
 
+class Tca9548:
+    """Eight channels of I2C, joined to its own wires by the bits of its one register: the last byte
+    it was told. By TI's datasheet none of them is after a reset."""
+
+    def __init__(self, address: int) -> None:
+        self.address = address
+        self.forget()
+
+    def forget(self) -> None:
+        self.chosen = 0
+
+    def begin(self) -> None:
+        pass
+
+    def write(self, value: int) -> None:
+        self.chosen = value
+
+    def read(self) -> int:
+        return self.chosen
+
+
+def _multiplexer(part: PartView, address: int) -> PartModel | Unmodelled:
+    pins = bus_pins(part)
+    pairs = [(node_of(part, f"SD{k}"), node_of(part, f"SC{k}")) for k in range(8)]
+    if pins is None:
+        return Unmodelled("pins-unnamed")
+    vdd, vss, data, clock = pins
+    device = Tca9548(address)
+    reset = node_of(part, "RST", "RESET")
+    port = Port(vdd, vss, (), reset, levels=(0.3, 0.7), lowest=1.65, forget=device.forget)
+
+    def read(v: Volts) -> Reading:
+        state = "" if port.awake else "in-reset" if port.state[0] else "unpowered"
+        return Reading(v[vdd] - v[vss], None, state)
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        yield from supply_alarms(v[vdd] - v[vss], port.state[0], 5.5)
+
+    held_up = [Resistor(vdd, reset, 1e4)] if reset is not None else []
+    return PartModel(
+        "logic", [port, Resistor(vdd, vss, 1e5), *held_up, *pulled_up(vdd, data, clock, 1e4)], read,
+        notes=["i2c-bytes"], alarms=alarms, power=(vdd, vss), bus=Bus(data, clock, device, lambda: port.awake),
+        lanes=tuple(
+            (sda, scl, lambda k=k: port.awake and bool(device.chosen >> k & 1))  # type: ignore[misc]
+            for k, (sda, scl) in enumerate(pairs) if sda is not None and scl is not None
+        ),
+    )
+
+
 def more_pins(part: PartView) -> PartModel | Unmodelled | None:
     """The model of an expander, an ADC, a DAC or a current meter, or None for anything else."""
     text = part.text.removeprefix("ADAFRUIT")
@@ -791,6 +840,8 @@ def more_pins(part: PartView) -> PartModel | Unmodelled | None:
         )
     if re.match(r"(ADS1[01]15|KY0?53)", text):
         return _ads1115(part)
+    if re.match(r"(TCA|PCA)9548", text):
+        return _multiplexer(part, 0x70 | picked("A0", "A1", "A2"))
     if re.match(r"INA219", text):
         return _ina219(part)
     if re.match(r"PCA9685", text):

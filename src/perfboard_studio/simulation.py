@@ -289,6 +289,7 @@ MESSAGES: dict[str, str] = {
     # What a program asked of its chip that the simulated one has not got.
     "chip-i2c": "{ref}'s program uses I2C: the bus works, but nothing on it answers",
     "chip-i2c-address": "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is at 0x{limit:02X}",
+    "chip-i2c-channel": "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is there, but on channel {limit} of a multiplexer, which the program has not opened",
     "i2c-crossed": "{ref}'s SDA and SCL are the wrong way round: swap the two wires",
     "chip-spi-slave": "{ref}'s program waits to be spoken to over SPI: only the other end of SPI is simulated",
     "chip-timer-clock-pin": "{ref}'s program counts pulses on a timer's clock pin, which is not simulated",
@@ -327,7 +328,7 @@ def message_fields(finding: SimFinding) -> dict[str, object]:
     for name, number in finding.numbers.items():
         milli = name in _MILLI or (name == "limit" and finding.code in _MILLI_LIMITS)
         fields[name] = number * 1000 if milli else number
-        if finding.code in ("chip-i2c-address", "i2c-same-address"):
+        if finding.code in ("chip-i2c-address", "chip-i2c-channel", "i2c-same-address"):
             fields[name] = int(number)
     return fields
 
@@ -1993,11 +1994,35 @@ class Simulation:
         reached = {run.node_at(pin) for pin in range(24)} - {None}
         # The port an ATmega328P has for it cannot be told that its two pins are swapped.
         swapped = None if run.kind == "tiny" else (run.node_at(13), run.node_at(12))
-        return [
+        found = [
             (ref, model.bus) for ref, model in self.models.items()
             if model.bus is not None and {model.bus.data, model.bus.clock} <= reached
             and (model.bus.data, model.bus.clock) != swapped
         ]
+        for ref, bus in found:  # which grows as it goes: a multiplexer may be behind another
+            found += self._behind(ref, bus, {other for other, _ in found})
+        return found
+
+    def _behind(self, through: str, bus: Bus, known: Set[str]) -> list[tuple[str, Bus]]:
+        """Who is on the channels of a multiplexer, as if on the wires of the multiplexer itself
+        whenever it has theirs open."""
+        found = []
+        for k, (data, clock, picked) in enumerate(self.models[through].lanes):
+            for ref, model in self.models.items():
+                own = model.bus
+                if own is None or ref in known or (own.data, own.clock) != (data, clock):
+                    continue
+
+                def is_open(picked: Callable[[], bool] = picked) -> bool:
+                    return bus.open() and picked()
+
+                def awake(own: Bus = own, is_open: Callable[[], bool] = is_open) -> bool:
+                    return is_open() and own.awake()
+
+                found.append((ref, replace(
+                    own, data=bus.data, clock=bus.clock, awake=awake, open=is_open,
+                    behind=(*bus.behind, (through, k)))))
+        return found
 
     def _join_two_wire(self, run: ChipRun) -> None:
         pin_on = {run.node_at(pin): pin for pin in range(23, -1, -1)}
@@ -2023,6 +2048,9 @@ class Simulation:
             elif sda != scl:
                 run.chip.follow(sda, scl, among(there))
             self._ask_addresses(there)
+        for ref, _bus in self._on_two_wire(run):
+            for data, clock, _ in self.models[ref].lanes:
+                self._ask_crossed(data, clock)
         if not tiny:  # That one's program may have SDA and SCL on any two pins.
             self._ask_crossed(run.node_at(12), run.node_at(13))
 
@@ -2035,13 +2063,18 @@ class Simulation:
                 self._raise("i2c-crossed", ref)
 
     def _ask_addresses(self, there: Sequence[tuple[str, Bus]]) -> None:
-        """Whether two on the same wires go by the same address."""
-        taken: dict[int, str] = {}
+        """Whether two on the same wires go by the same address. On two channels of a multiplexer
+        they may, and one on a channel is on the wires before it too while that is open."""
+        taken: dict[int, list[tuple[str, Bus]]] = {}
         for ref, bus in there:
             if bus.sleeps:
                 continue
-            if (first := taken.setdefault(bus.device.address, ref)) != ref:
+            others = taken.setdefault(bus.device.address, [])
+            first = next((other for other, one in others if all(
+                a == b for a, b in zip(one.behind, bus.behind, strict=False))), None)
+            if first is not None:
                 self._raise("i2c-same-address", first, {"address": bus.device.address}, pin=ref)
+            others.append((ref, bus))
 
     def _pins_near(self, run: ChipRun, node: int, ohms: float) -> list[int]:
         """The chip's pins that are on a node, or behind a resistor of no more than ``ohms`` or a
@@ -2206,12 +2239,17 @@ class Simulation:
     def _ask_two_wire(self, ref: str, run: ChipRun) -> None:
         """A program whose calls nobody has answered yet: is anybody there at all? One call or
         two at the wrong address is a program looking for who there is."""
-        there = [(other, bus) for other, bus in self._on_two_wire(run) if bus.awake()]
+        everyone = self._on_two_wire(run)
+        there = [(other, bus) for other, bus in everyone if bus.awake()]
         if not there:
             self._raise("chip-i2c", ref)
             return
         address, times = max(run.chip.unanswered.items(), key=lambda called: called[1])
         if times >= 5:
+            for other, bus in everyone:
+                if bus.device.address == address and not bus.open():
+                    self._raise("chip-i2c-channel", ref, {"address": address, "limit": bus.behind[-1][1]}, pin=other)
+                    return
             other, bus = there[0]
             self._raise("chip-i2c-address", ref,
                         {"address": address, "limit": bus.device.address}, pin=other)

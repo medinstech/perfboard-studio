@@ -305,3 +305,75 @@ def test_a_load_that_nothing_feeds_draws_nothing_and_one_off_the_ground_is_a_plu
         P5V="J1.1 R1.1", GND="J1.2 R1.2", A="J2.1", B="J2.2"), LOOKUP)
     simulation.advance(0.05)
     assert "J2" not in simulation.models and not simulation.controls
+
+
+def _two_dacs(channels: tuple[int, int] = (0, 1), *, turned: bool = False, d2: str = "", rst: str = "") -> Simulation:
+    """Two MCP4725 with one address between them behind a TCA9548A, and a program for both."""
+    m, d = pins_of("adafruit-tca9548a"), pins_of("adafruit-mcp4725")
+    nets = {"V": f"{on('+5V')} U1.{m['VIN']} U2.{d['VDD']} U3.{d['VDD']}",
+            "GND": f"{on('GND')} U1.{m['GND']} U2.{d['GND']} U3.{d['GND']}{d2}{rst}",
+            "SDA": f"{on('A4')} U1.{m['SDA']}", "SCL": f"{on('A5')} U1.{m['SCL']}",
+            "ONE": f"U2.{d['VOUT']} R1.1", "TWO": f"U3.{d['VOUT']} R2.1"}
+    nets["GND"] += " R1.2 R2.2"
+    for ref, channel in zip(("U2", "U3"), channels, strict=True):
+        ends = ("SCL", "SDA") if turned else ("SDA", "SCL")
+        for name, end in zip(("SD", "SC"), ends, strict=True):
+            nets[f"{name}{channel}"] = f"{nets.get(f'{name}{channel}', f'U1.{m[f'{name}{channel}']}')} {ref}.{d[end]}"
+    return Simulation(circuit(
+        [stock("A1", "arduino-nano"), stock("U1", "adafruit-tca9548a"), stock("U2", "adafruit-mcp4725"),
+         stock("U3", "adafruit-mcp4725"), part("R1", "10k", R), part("R2", "10k", R)], **nets),
+        LOOKUP, programs={"A1": program("lanes")})
+
+
+def _volts(simulation: Simulation, name: str) -> float:
+    node = simulation.node_named(name)
+    assert node is not None
+    return simulation.volts[node.index]
+
+
+def test_two_of_one_address_are_told_apart_behind_a_multiplexer() -> None:
+    simulation = _two_dacs()
+    simulation.advance(0.05)
+    assert _volts(simulation, "ONE") == pytest.approx(1.0, abs=0.02)
+    assert _volts(simulation, "TWO") == pytest.approx(3.0, abs=0.02)
+    assert bytes(simulation.chips["A1"].chip.sent).startswith(b"1212")
+    assert not simulation.findings and not simulation.skipped
+
+
+def test_a_program_that_forgets_the_channel_is_told_so() -> None:
+    simulation = _two_dacs(d2=f" {on('D2')}")
+    simulation.advance(0.1)
+    assert codes(simulation) == {"chip-i2c-channel"}
+    [finding] = simulation.findings
+    assert (finding.ref, finding.pin, finding.numbers) == ("A1", "U2", {"address": 0x62, "limit": 0})
+
+
+def test_a_multiplexers_channels_are_buses_of_their_own() -> None:
+    assert codes(_two_dacs((0, 0))) == {"i2c-same-address"}
+    assert codes(_two_dacs(turned=True)) == {"i2c-crossed"}
+    # Held in reset it answers to nothing, and neither does what is behind it.
+    simulation = _two_dacs(rst=f" U1.{pins_of('adafruit-tca9548a')['RST']}")
+    simulation.advance(0.1)
+    assert _volts(simulation, "ONE") == pytest.approx(2.5, abs=0.1)
+    assert "chip-i2c" in codes(simulation)
+
+
+def test_a_multiplexer_may_be_behind_another() -> None:
+    m, d = pins_of("adafruit-tca9548a"), pins_of("adafruit-mcp4725")
+    simulation = Simulation(circuit(
+        [stock("A1", "arduino-nano"), stock("U1", "adafruit-tca9548a"), stock("U2", "adafruit-tca9548a"),
+         stock("U3", "adafruit-mcp4725")],
+        V=f"{on('+5V')} U1.{m['VIN']} U2.{m['VIN']} U2.{m['A0']} U3.{d['VDD']}",
+        GND=f"{on('GND')} U1.{m['GND']} U2.{m['GND']} U3.{d['GND']}",
+        SDA=f"{on('A4')} U1.{m['SDA']}", SCL=f"{on('A5')} U1.{m['SCL']}",
+        SD=f"U1.{m['SD7']} U2.{m['SDA']}", SC=f"U1.{m['SC7']} U2.{m['SCL']}",
+        D=f"U2.{m['SD3']} U3.{d['SDA']}", C=f"U2.{m['SC3']} U3.{d['SCL']}",
+    ), LOOKUP, programs={"A1": program("blink")})
+    simulation.advance(0.01)
+    there = dict(simulation._on_two_wire(simulation.chips["A1"]))
+    assert there["U3"].behind == (("U1", 7), ("U2", 3)) and there["U2"].device.address == 0x71
+    assert there["U1"].awake() and not there["U2"].awake() and not there["U3"].awake()
+    tell(there["U2"].device, 1 << 3)
+    assert not there["U3"].awake()
+    tell(there["U1"].device, 1 << 7)
+    assert there["U2"].awake() and there["U3"].awake()

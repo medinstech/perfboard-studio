@@ -4300,6 +4300,8 @@ CHINESE: Mapping[str, str] = {
     "Something pushes it": "有东西压着它",
     "Let go: joined to {pin}": "松开：接到 {pin}",
     "Pushed: joined to {pin}": "压下：接到 {pin}",
+    "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is there, but on channel {limit} of a multiplexer, which the program has not opened":
+        "{ref} 的程序呼叫 I2C 地址 0x{address:02X}，无人应答：{pin} 就在该地址，但接在多路复用器的通道 {limit} 上，而程序没有打开这个通道",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

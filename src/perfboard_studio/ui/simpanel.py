@@ -598,6 +598,10 @@ def messages() -> dict[str, str]:
             "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is at "
             "0x{limit:02X}"
         ),
+        "chip-i2c-channel": t(
+            "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is there, but "
+            "on channel {limit} of a multiplexer, which the program has not opened"
+        ),
         "i2c-crossed": t("{ref}'s SDA and SCL are the wrong way round: swap the two wires"),
         "chip-spi-slave": t(
             "{ref}'s program waits to be spoken to over SPI: only the other end of SPI is simulated"
