@@ -2871,7 +2871,7 @@ class SimulationWindow(QDialog):
                 told.setWordWrap(True)
                 rows.insert(1, [told])
                 if (sent := jobwords.sends(ready_job[0])) is not None:
-                    rows.insert(2, [self._phone(*sent)])
+                    rows.insert(2, [self._phone(*sent, jobwords.steers(ready_job[0]))])
             else:
                 # The first thing to press on a board nobody has written a program for.
                 does = QPushButton(called)
@@ -2889,7 +2889,7 @@ class SimulationWindow(QDialog):
             rows.append([again])
         return rows
 
-    def _phone(self, ref: str, letters: Sequence[tuple[str, str]]) -> QWidget:
+    def _phone(self, ref: str, letters: Sequence[tuple[str, str]], drives: bool) -> QWidget:
         """What a phone would send to the module ``ref``, to press: four to a row, or the keys that
         drive a car, ahead and back above and below the ones between. Only those are sent again for
         as long as they are held: a letter that turns a relay over would do it over and over."""
@@ -2897,7 +2897,6 @@ class SimulationWindow(QDialog):
         grid = QGridLayout(holder)
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setSpacing(theme.SPACE["xs"])
-        drives = {letter for letter, _ in letters} == set("FLSRB")
         places = [(0, 1), (1, 0), (1, 1), (1, 2), (2, 1)] if drives else [
             divmod(k, 4) for k in range(len(letters))]
         for (letter, does), (row, column) in zip(letters, places, strict=True):
