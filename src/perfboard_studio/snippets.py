@@ -278,6 +278,29 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             ),
         ),
         CircuitSnippet(
+            id="stepper-a4988",
+            name="Stepper Motor Driver (A4988)",
+            category="driver",
+            summary="A4988 board with the 100uF its motor supply needs beside it, SLEEP and RESET joined, and a "
+                    "pin header for the motor's four wires. Set its current limit before the motor is connected.",
+            tags=("stepper", "motor", "nema17", "a4988", "step", "dir", "driver"),
+            parts=(
+                _cat_part("U1", "pololu-a4988"),
+                _passive("C1", "c-elec-d6.3-p2", "100uF", pin_names=(("1", "+"), ("2", "-"))),
+                _passive("J1", "hdr-1x4", "MOTOR", pin_names=(("1", "2B"), ("2", "2A"), ("3", "1A"), ("4", "1B"))),
+            ),
+            nets=(
+                SnippetNet("+12V", "power", (("U1", "2"), ("C1", "1")), merge_by_name=True),
+                SnippetNet("+5V", "power", (("U1", "14"),), merge_by_name=True),
+                SnippetNet("GND", "ground", (("U1", "4"), ("U1", "16"), ("C1", "2")), merge_by_name=True),
+                SnippetNet("AWAKE", "signal", (("U1", "9"), ("U1", "11"))),
+                SnippetNet("MOTOR_2B", "signal", (("U1", "6"), ("J1", "1"))),
+                SnippetNet("MOTOR_2A", "signal", (("U1", "8"), ("J1", "2"))),
+                SnippetNet("MOTOR_1A", "signal", (("U1", "10"), ("J1", "3"))),
+                SnippetNet("MOTOR_1B", "signal", (("U1", "12"), ("J1", "4"))),
+            ),
+        ),
+        CircuitSnippet(
             id="ne555-astable",
             name="NE555 Astable Oscillator",
             category="timing",

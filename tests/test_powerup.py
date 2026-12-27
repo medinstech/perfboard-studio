@@ -24,10 +24,13 @@ from perfboard_studio.powerup import (
     USUAL_V,
     PowerChoice,
     bus_choices,
+    fed,
     power_choices,
 )
 from perfboard_studio.quickfix import suggest_quick_fixes
+from perfboard_studio.signalpin import signal_choices
 from perfboard_studio.simulation import Simulation
+from perfboard_studio.snippets import BUILTIN_SNIPPETS, CircuitSnippet, plan_insert_snippet
 from perfboard_studio.system import circuit_parts
 
 LOOKUP = footprint_lookup()
@@ -425,3 +428,73 @@ def test_a_supply_a_regulator_makes_is_not_brought_in_again() -> None:
     (fix,) = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="no-power-entry")
     assert bus.dispatch(fix.command_type, fix.payload).ok
     assert nets(bus)["VIN"] == {"U1.1", "BT1.1"}
+
+
+# ---------------------------------------------------------------------------
+# A ready circuit beside a controller
+# ---------------------------------------------------------------------------
+
+
+def with_block(bus: CommandBus, id_: str) -> dict[str, set[str]]:
+    block = next(one for one in BUILTIN_SNIPPETS if one.id == id_)
+    assert bus.dispatch("snippet.insert", fed(bus.document, LOOKUP, plan_insert_snippet(bus.document, block))).ok
+    return nets(bus)
+
+
+def at(chip: str, *names: str) -> set[str]:
+    return {f"U90.{number}" for number, said in catalog_part(chip).pin_names if said in names}
+
+
+def on(wired: dict[str, set[str]], name: str) -> set[str]:
+    return {node for node in wired[name] if node.startswith("U90.")}
+
+
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkitc", "raspberry-pi-pico"])
+@pytest.mark.parametrize("block", BUILTIN_SNIPPETS, ids=lambda one: one.id)
+def test_a_ready_circuit_is_joined_to_the_controller_that_is_there(chip: str, block: CircuitSnippet) -> None:
+    wired = with_block(bench(("U90", chip)), block.id)
+    if block.id == "i2c-pullups":
+        assert on(wired, "+3V3") == on(wired, "+3V3") & at(chip, "3V3") != set()
+        return
+    assert on(wired, "GND") and on(wired, "GND") <= at(chip, "GND")
+    # What it makes itself is not put on what the controller makes.
+    made = {"reg-7805": "+5V", "li-ion-5v": "+5V", "reg-mcp1700": "+3V3"}.get(block.id)
+    assert made is None or not on(wired, made)
+    assert not any(on(wired, name) for name in wired if name in ("CELL-", "CELL+", "VIN", "+12V"))
+
+
+def test_a_button_beside_a_controller_of_3v3_is_pulled_up_to_3v3() -> None:
+    wired = with_block(bench(("U90", "esp32-devkitc")), "debounced-button")
+    assert "+5V" not in wired and on(wired, "3V3") == at("esp32-devkitc", "3V3")
+    assert on(with_block(bench(("U90", "arduino-nano")), "debounced-button"), "+5V") == at("arduino-nano", "+5V")
+    # A relay's coil is 5 V's work whoever switches it.
+    assert "+5V" in with_block(bench(("U90", "esp32-devkitc")), "npn-relay-driver")
+
+
+def test_a_second_ready_circuit_goes_where_the_first_is() -> None:
+    bus = bench(("U90", "raspberry-pi-pico"))
+    with_block(bus, "led-indicator")
+    wired = with_block(bus, "night-light")
+    assert len(on(wired, "+5V")) == len(on(wired, "GND")) == 1 and len(wired["+5V"]) > 3
+
+
+def test_a_controller_that_comes_after_a_ready_circuit_is_offered_to_feed_it() -> None:
+    bus = bench()
+    with_block(bus, "night-light")
+    nano = catalog_part("arduino-nano")
+    assert bus.dispatch("part.add", AddPartPayload(
+        ref="U90", footprint_id=nano.footprint_id, value=nano.placed_value, pin_names=nano.pin_names,
+        pin_roles=nano.pin_roles)).ok
+    (choice,) = choices(bus, "U90")
+    assert (choice.name, choice.source) == ("+5V", "U90")
+    assert bus.dispatch("part.power", choice.payload).ok
+    assert on(nets(bus), "+5V") == at("arduino-nano", "+5V") and on(nets(bus), "GND")
+    assert choices(bus, "U90") == ()
+
+
+def test_a_stepper_s_driver_is_on_3v3_beside_an_esp32_and_its_two_wires_are_offered() -> None:
+    for chip, supply in (("esp32-devkitc", "3V3"), ("arduino-nano", "+5V")):
+        bus = bench(("U90", chip))
+        assert on(with_block(bus, "stepper-a4988"), supply)
+        (signals,) = signal_choices(bus.document, LOOKUP, "U1")
+        assert [mine for mine, _its in signals.pairs] == ["STEP", "DIR"]

@@ -101,6 +101,7 @@ from typing import Literal
 from .catalog import catalog_part_of
 from .connectivity import FootprintLookup
 from .i2caddress import same_addresses
+from .leadwiring import GIVERS
 from .model import (
     BodyArchetype,
     ComponentInstance,
@@ -462,6 +463,14 @@ NAMED_SUPPLY_NETS = 3
 _ENTRY_KINDS: frozenset[PartKind] = frozenset({"connector", "module"})
 
 
+def _only_takes(part: ComponentInstance | SchematicPart) -> bool:
+    """A part whose pins' roles say that it is supplied and supplies nothing. A controller's board
+    is not: its USB socket is a way in."""
+    roles = {role for _pin, role in part.pin_roles}
+    known = catalog_part_of(part.footprint_id, part.value)
+    return "power" in roles and "power-out" not in roles and (known is None or known.id not in GIVERS)
+
+
 def _check_power_entry(circuit: _Circuit, nets: tuple[Net, ...]) -> None:
     """``no-power-entry``: the circuit needs a supply, and nothing brings one onto the board.
 
@@ -470,7 +479,8 @@ def _check_power_entry(circuit: _Circuit, nets: tuple[Net, ...]) -> None:
     power it. The rule is that and no more. It NEEDS a supply when a chip or a module has a
     supply pin (``supply_kind``, or a regulator's IN) on a net that joins it to something,
     or when a net is of the power or ground class; and power ENTERS when any connector or
-    module has a pin on one of those nets. Whether the entry reaches both the rail and
+    module has a pin on one of those nets, but for one that is known to take its supply and
+    give none: a sensor's module, a motor driver's. Whether the entry reaches both the rail and
     ground, or comes in through a regulator, is the circuit's topology and is not judged:
     a terminal on a regulator's IN is an entry.
     """
@@ -502,6 +512,8 @@ def _check_power_entry(circuit: _Circuit, nets: tuple[Net, ...]) -> None:
     for ref in circuit.parts:
         footprint = circuit.footprints[ref]
         if footprint is None or KIND_BY_ARCHETYPE[footprint.body.archetype] not in _ENTRY_KINDS:
+            continue
+        if _only_takes(circuit.parts[ref]):
             continue
         for lead in footprint.pins:
             net = circuit.net_of.get((ref, lead.number))

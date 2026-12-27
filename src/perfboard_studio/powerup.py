@@ -53,6 +53,9 @@ _CELL_PINS = frozenset({"VBAT", "BAT"})
 _ONE_SUPPLY = frozenset({"VCC", "AVCC", "DVCC", "VDD", "AVDD", "DVDD", "VDDA", "VCCA"})
 #: The most two voltages may differ by and still be called the same: 3 V for 3.3 V.
 _SAME_V = 0.4
+#: What hears a signal by its own supply: an A4988 wants seven tenths of its VDD, which on 5 V is
+#: more than a 3.3 V controller gives.
+_HEARS_ITS_OWN = frozenset({"pololu-a4988"})
 
 #: What a part is taken to run on where nothing below says: any supply a small board has, and
 #: never a battery's or an adapter's own voltage.
@@ -298,7 +301,8 @@ def _board_choices(
     doc: PerfDocument, lookup: FootprintLookup, part: _Part, leads: list[_Lead], parts: Mapping[str, _Part],
 ) -> tuple[PowerChoice, ...]:
     """What a controller board can run from, each at the pin that takes it. Its USB runs it as well,
-    so nothing is missing where there is none, and another controller's own supply is not one."""
+    so nothing is missing where there is none, and another controller's own supply is not one. A
+    supply net nobody feeds is last, where its voltage is what the board gives: it is joined to that."""
     ways = [(lead, least, most) for name, least, most in WAYS_IN[_catalog_id(part)]
             for lead in [next((one for one in leads if one.name == name), None)] if lead is not None]
     grounds = [lead for lead in leads if lead.ground]
@@ -337,7 +341,23 @@ def _board_choices(
             wiring.name, source.volts, source.ref,
             PowerPartPayload(ref=part.ref, wirings=(wiring,) if ground is None else (wiring, ground)),
             TURN_IT_FIRST if turned else "" if way.name == "VIN" else ONE_AT_A_TIME))
-    return tuple(sorted(choices, key=lambda choice: abs((choice.volts or 0.0) - 5.0)))
+    choices.sort(key=lambda choice: abs((choice.volts or 0.0) - 5.0))
+    fed_by = {net.id for net in doc.nets if any(
+        _gives_to(doc, lookup, parts, node) or (
+            node.component_ref in parts and _catalog_id(parts[node.component_ref]) in GIVERS) for node in net.nodes)}
+    gives = [one for one in _sources(replace(doc, nets=()), lookup, "") if one.ref == part.ref and one.node is not None]
+    for net in doc.nets:
+        volts = net.voltage_v if net.voltage_v is not None else volts_in(net.name)
+        pin = next((one.node for one in gives if volts is not None and one.volts is not None
+                    and abs(one.volts - volts) <= _SAME_V), None)
+        if net.net_class != "power" or not net.nodes or net.id in fed_by or pin is None or any(
+                lead.node == pin and lead.net is not None for lead in leads):
+            continue
+        ground = _ground(doc, lookup, bare, None)
+        wiring = SupplyWiring(name=net.name, net_class="power", net_id=net.id, nodes=(pin,))
+        choices.append(PowerChoice(net.name, volts, part.ref, PowerPartPayload(
+            ref=part.ref, wirings=(wiring,) if ground is None else (wiring, ground))))
+    return tuple(choices)
 
 
 def fed_beside_usb(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> NetNode | None:
@@ -385,6 +405,66 @@ def power_entry(doc: PerfDocument, lookup: FootprintLookup) -> InsertSnippetPayl
             connect_existing=(ConnectPinsPayload(id=net.id, nodes=(NetNode(ref, "1"),)),
                               ConnectPinsPayload(id=ground.id, nodes=(NetNode(ref, "2"),))))
     return None
+
+
+def fed(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPayload) -> InsertSnippetPayload:
+    """A ready circuit on what there is already: its +5V on the controller's 5 V or on the net that
+    has it under another name, and its ground with theirs. A supply it makes itself is left alone,
+    and beside a 3.3 V controller what only gives that a signal runs on 3.3 V."""
+    parts = {part.ref: part for part in circuit_parts(doc)}
+    brought = {known.id for part in block.parts
+               if (known := catalog_part_of(part.footprint_id, part.value)) is not None}
+    if any(part.symbol == "battery" for part in block.parts) or brought & ({*_CONVERTERS, _CHARGER} - _REGULATORS.keys()):
+        made: set[float] | None = None
+    else:
+        made = {_REGULATORS[id_][0] for id_ in brought if id_ in _REGULATORS}
+    lower = _only_3v3(parts) and (bool(brought & _HEARS_ITS_OWN) or all(_only_signals(part, lookup) for part in block.parts))
+    new, existing = list(block.new_nets), list(block.connect_existing)
+    giver = next((part for part in parts.values() if _catalog_id(part) in GIVERS), None)
+    for net in block.new_nets:
+        volts = net.voltage_v if net.voltage_v is not None else volts_in(net.name)
+        if net.net_class != "power" or volts is None or volts <= 0 or made is None or volts in made:
+            continue
+        wanted = 3.3 if lower and volts == 5.0 else volts
+        source = next((one for one in _sources(doc, lookup, "") if one.volts is not None
+                       and abs(one.volts - wanted) <= _SAME_V), None)
+        if source is None:
+            continue
+        giver = parts[source.ref]
+        new.remove(net)
+        if source.net is not None:
+            existing.append(ConnectPinsPayload(id=source.net.id, nodes=net.nodes))
+        elif source.node is not None:
+            new.append(replace(net, name=net.name if wanted == volts else source.name, nodes=(source.node, *net.nodes)))
+    if giver is None:
+        return block
+    grounds = [net for net in new if net.net_class == "ground"]
+    ground = next((net for net in grounds if net.name.strip().upper() == "GND"), next(iter(grounds), None))
+    joined = {net.id for net in doc.nets if net.net_class == "ground"}
+    wiring = _ground(doc, lookup, [
+        _Lead(node, "GND", "ground", None) for node in (ground.nodes if ground is not None else ())], giver)
+    if wiring is None:
+        pass
+    elif ground is None:
+        # Its own ground joins one that is there: the controller's with it, where that was on nothing.
+        if any(one.id == wiring.net_id for one in existing) and wiring.net_id in joined:
+            existing.append(ConnectPinsPayload(id=wiring.net_id, nodes=wiring.nodes))
+    else:
+        new.remove(ground)
+        if wiring.net_id is not None:
+            existing.append(ConnectPinsPayload(id=wiring.net_id, nodes=wiring.nodes))
+        else:
+            new.append(replace(ground, nodes=wiring.nodes))
+    return replace(block, new_nets=tuple(new), connect_existing=tuple(existing))
+
+
+def _only_signals(part: AddPartPayload, lookup: FootprintLookup) -> bool:
+    """A resistor, a capacitor, a button or a sensor that is a resistor: what is between a supply
+    and a pin that reads it."""
+    known, footprint = catalog_part_of(part.footprint_id, part.value), lookup(part.footprint_id)
+    return (known is not None and known.id in ("gl5528", "ntc-mf52")) or (
+        footprint is not None and footprint.body.archetype not in ("led-round", "relay-box")
+        and KIND_BY_ARCHETYPE[footprint.body.archetype] == "passive")
 
 
 def _gives_to(doc: PerfDocument, lookup: FootprintLookup, parts: Mapping[str, _Part], node: NetNode) -> bool:
@@ -658,7 +738,7 @@ def _supply_pins(part: _Part, lookup: FootprintLookup, leads: list[_Lead]) -> li
 def _sources(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> Iterator[_Source]:
     parts = {part.ref: part for part in circuit_parts(doc)}
     leads = {other: _leads(doc, lookup, part) for other, part in parts.items()}
-    own = {lead.net.id for lead in leads[ref] if lead.net is not None} | _behind_a_charger(doc, lookup)
+    own = {lead.net.id for lead in leads.get(ref, ()) if lead.net is not None} | _behind_a_charger(doc, lookup)
     given = {lead.net.id: (other, lead) for other in parts for lead in leads[other]
              if lead.net is not None and lead.name == "+" and _brings_power(parts[other], lookup, leads[other])}
     for net in doc.nets:
