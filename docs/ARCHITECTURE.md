@@ -1506,7 +1506,9 @@ Six things are load-bearing, each with a test in `tests/test_erc.py`:
   deliberately not judged: a wrong error there would hold the step bar back on a circuit
   that works. So it is a warning and never an error. No shipped example fires it and none
   is exempted by name; it fires on `dense`, `sparse` and nine `random-*` fixtures, which are
-  random parts with no connector, and nothing reads ERC on them.
+  random parts with no connector, and nothing reads ERC on them. A part that only takes its
+  supply, a sensor's or a driver's module, is no way in; and a supply net that takes power and is
+  fed by nothing is reported even when another is fed, with a barrel jack as the one-click fix.
 
 **While the circuit is still being drawn, what is left to draw is not a fault.** Nobody has
 gone on from its step and no part is on a board: then a pin connected to nothing and a value
@@ -1554,6 +1556,10 @@ other wire (`signalpin.unjoined`): the board is right, and shows nothing.
 that takes 3.3 V (an HC or GPS module's RX, an RC522, an ST7735, a Nokia 5110, an ESP-01). One
 wire is offered its two resistors; several get advice only.
 
+`pin-holds-it-off` is a warning on a part with its supply that does nothing while a pin of it is
+open (`siglevel.held_off`), a DRV8825's RST and SLP for one; *Switch It On* wires the pin, and
+so does powering the part from the menu.
+
 `value-missing` is a warning on a resistor, a capacitor, an inductor, a diode, a crystal or a
 pot with no value (`erc.VALUE_ARCHETYPES`), because for those the value is what the builder
 fits, and a guide step reading "R1 -- I6 -> L6" says nothing. A chip, a module, a connector,
@@ -1570,7 +1576,8 @@ gets wrong. What gives a supply is listed with its voltage and a person chooses;
 one `part.power` command, one undo step. `SUPPLY_V` holds what each part runs on by catalog id,
 from its maker's data, and anything else is taken as `USUAL_V`; a part is offered nothing
 outside these, because wrong on the high side is a dead module. `tests/test_powerup.py` holds
-the simulator's over-voltage limits against the table.
+the simulator's over-voltage limits against the table. A driver with two supplies is offered its
+logic supply first and the motor's second, and the motor's never comes from a controller's output.
 
 **A plain part is wired the way every tutorial shows** (`leadwiring.py`). A module says what each
 of its pins wants; an LED says nothing. So the LED goes through a resistor to a pin, the button
