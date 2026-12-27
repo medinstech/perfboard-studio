@@ -8568,6 +8568,9 @@ TURKISH: Mapping[str, str] = {
     "taken as a transformer's 50 Hz AC: the voltage is the effective one, and its peak is "
     "1.41 times that": "trafonun 50 Hz AC'si sayıldı: yazan gerilim etkin değerdir, tepesi bunun 1,41 katıdır",
     "{number} rpm": "{number} dev/dk",
+    "taken as something that draws the current you set, whatever the voltage is": "hangi gerilimde olursa olsun ayarladığınız akımı çeken bir şey sayıldı",
+    "What it draws": "Çektiği akım",
+    "How much current what is plugged in here takes.": "Buraya takılanın ne kadar akım çektiği.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

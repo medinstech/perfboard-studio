@@ -3,6 +3,8 @@ board."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from perfboard_studio.simbus import TwoWire
@@ -275,3 +277,31 @@ def test_a_servo_board_is_held_off_by_its_oe_and_wants_power_for_its_servos() ->
     simulation = servo_board(GND="V+")
     simulation.advance(0.1)
     assert codes(simulation) == {"servos-unpowered"}
+
+
+@pytest.mark.parametrize(("value", "names"), [("Load", ("OUT", "GND")), ("Load", ("+", "-")), ("OUT", ("+", "-"))])
+def test_a_terminal_behind_a_meter_is_where_power_goes_out(value: str, names: tuple[str, str]) -> None:
+    """One with + and - on it was a second supply of 5 V, and the 12 V ran into that."""
+    p = pins_of("adafruit-ina219")
+    out = replace(part("J2", value, "screw-terminal-2"), pin_names=(("1", names[0]), ("2", names[1])))
+    simulation = Simulation(circuit(
+        [replace(part("J1", "12V in", "screw-terminal-2"), pin_names=(("1", "+"), ("2", "-"))), out,
+         stock("J3", "power-header-2", "5V"), stock("U1", "adafruit-ina219")],
+        P5V=f"J3.1 U1.{p['VCC']}", GND=f"J1.2 J2.2 J3.2 U1.{p['GND']}",
+        IN=f"J1.1 U1.{p['VIN+']}", LOAD=f"U1.{p['VIN-']} J2.1",
+    ), LOOKUP)
+    simulation.advance(0.05)
+    assert {supply.id for supply in simulation.supplies} == {"J1", "J3"} and not simulation.findings
+    if value == "Load":
+        simulation.set_control("J2", 0.5)
+        simulation.advance(0.1)
+        assert simulation.reading("J2").amps == pytest.approx(0.5, rel=0.02)
+        assert simulation.reading("J2").volts == pytest.approx(12.0 - 0.5 * 0.2, abs=0.02)
+
+
+def test_a_load_that_nothing_feeds_draws_nothing_and_one_off_the_ground_is_a_plug() -> None:
+    simulation = Simulation(circuit(
+        [stock("J1", "power-header-2", "5V"), part("R1", "1k", R), part("J2", "LOAD", "screw-terminal-2")],
+        P5V="J1.1 R1.1", GND="J1.2 R1.2", A="J2.1", B="J2.2"), LOOKUP)
+    simulation.advance(0.05)
+    assert "J2" not in simulation.models and not simulation.controls

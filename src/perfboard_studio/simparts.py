@@ -82,7 +82,7 @@ type ControlKind = Literal[
     "button", "contact", "throw", "pot", "light", "temperature", "load", "distance", "touch",
     "motion", "magnet", "field", "moisture", "current", "reflection", "signal", "lean", "humidity",
     "turn", "key", "pressure", "tilt", "weight", "loudness", "output",
-    "colour", "angle", "heat", "card",
+    "colour", "angle", "heat", "card", "draw",
     "partner", "co2", "sky", "memory",
 ]
 #: The ones that are let go of, and the ones that stay where they are put.
@@ -195,6 +195,8 @@ class PartModel:
     drives: tuple[int, ...] = ()
     #: The two nodes it takes AC at, where it makes DC of it.
     takes_ac: tuple[int, int] | None = None
+    #: The two ends of what it measures a current through: one rail, for who asks what feeds what.
+    shunt: tuple[int, int] | None = None
     #: Pins that do nothing useful left open: a CMOS input, a gate. (pin number, node)
     inputs: list[tuple[str, int]] = field(default_factory=list)
     #: The voltage it needs at its input to do its job, for guessing an unnamed supply.
@@ -298,7 +300,7 @@ KINDS: tuple[str, ...] = (
     "transistor", "mosfet", "regulator", "reference", "timer", "opamp", "comparator", "logic",
     "driver", "optocoupler", "switch", "relay", "buzzer", "fuse", "light-sensor", "thermistor",
     "supply", "connector", "microcontroller",
-    "motor", "servo", "amplifier", "analog-switch", "temperature-sensor", "distance-sensor",
+    "motor", "load", "servo", "amplifier", "analog-switch", "temperature-sensor", "distance-sensor",
     "display", "sensor",
 )
 
@@ -2794,6 +2796,31 @@ def _speaker(part: PartView, ohms: str | None) -> PartModel:
     return PartModel("buzzer", [coil], read, notes=[] if ohms else ["speaker"], alarms=alarms)
 
 
+def _load(part: PartView) -> PartModel:
+    """What somebody plugs in at a terminal called "Load": it takes the current that is set, for as
+    long as there are a few tenths of a volt to push it."""
+    minus = 0
+    plus = next(node for node in part.nodes.values() if node != minus)
+    asked = [LOAD_AMPS_FIRST]
+
+    def draw(value: float) -> None:
+        asked[0] = value * LOAD_AMPS_MOST
+
+    def law(at: Volts) -> Sequence[float]:
+        amps = asked[0] * math.tanh(_ramp(at[0] - at[1], 0.03) / 0.3)
+        return amps, -amps
+
+    taken = Behaviour((plus, minus), law)
+    return PartModel(
+        "load", [taken], lambda v: Reading(v[plus] - v[minus], taken.currents(v)[0]),
+        notes=["load"], controls=[Control(part.ref, "draw", LOAD_AMPS_FIRST / LOAD_AMPS_MOST, draw)],
+    )
+
+
+#: What a load can be set to take, and what it takes until then, in amperes.
+LOAD_AMPS_MOST, LOAD_AMPS_FIRST = 1.0, 0.1
+
+
 def plugged_in(part: PartView) -> PartModel | Unmodelled | None:
     """What is on the end of a plug or of loose wires, where the part's value names it and
     nothing else; None for any other. "MOTOR 12V" on a terminal is a motor's supply and stays
@@ -2811,6 +2838,10 @@ def plugged_in(part: PartView) -> PartModel | Unmodelled | None:
         named := _SPEAKER_NAMES.fullmatch(part.text)
     ):
         return _speaker(part, named[1] or named[2])
+    if part.symbol is None and len(part.pins) == 2 and re.fullmatch(r"(OUTPUT)?LOAD\d*|Y[UÜ]K\d*", part.text) and (
+        sorted(node == 0 for node in part.nodes.values()) == [False, True]
+    ):
+        return _load(part)
     return None
 
 

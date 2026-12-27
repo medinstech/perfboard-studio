@@ -4263,6 +4263,9 @@ CHINESE: Mapping[str, str] = {
     "taken as a transformer's 50 Hz AC: the voltage is the effective one, and its peak is "
     "1.41 times that": "按变压器的 50 Hz 交流电处理：所写电压为有效值，峰值是它的 1.41 倍",
     "{number} rpm": "{number} 转/分",
+    "taken as something that draws the current you set, whatever the voltage is": "按无论电压多少都消耗你所设电流的负载处理",
+    "What it draws": "消耗的电流",
+    "How much current what is plugged in here takes.": "插在这里的东西消耗多少电流。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

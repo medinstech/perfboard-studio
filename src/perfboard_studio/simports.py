@@ -424,8 +424,10 @@ def _ina219(part: PartView) -> PartModel | Unmodelled:
         return Unmodelled("pins-unnamed")
     device = Ina219(0x40)
     eyes = Eyes(pins[0], pins[1], (plus, minus), 3.0, device.forget)
-    return _measures(part, device, eyes, [Resistor(plus, minus, 0.1)], most=5.5,
+    made = _measures(part, device, eyes, [Resistor(plus, minus, 0.1)], most=5.5,
                      limit=(plus, 26.0))
+    made.shunt = (plus, minus)
+    return made
 
 
 # ---------------------------------------------------------------------------
