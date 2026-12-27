@@ -112,10 +112,12 @@ closed without a bump.
   MAX7219 matrix, keypad, KY-040, HC-05, RC522, L298N, DS3231, ST7735, Nokia 5110 and a
   WS2812B strip as long as its value says. They were plain boxes with a name.
 - **A part's supply and ground can be connected in one step.** In the list of checks, a part
-  whose supply is not connected has a *Connect Its Power* button. It offers only a supply the
-  part can take, so a DHT22 is never put on a 9 V battery or an nRF24L01 on 5 V.
+  whose supply is not connected has a *Connect Its Power* button. A right-click on the part lists the same supplies as *Power It from*. It offers only a supply
+  the part can take, so a DHT22 is never put on a 9 V battery or an nRF24L01 on 5 V.
 - **Graphic displays are simulated:** a Nokia 5110, ST7735 and ILI9341 colour screens and
-  Adafruit's 1.14 inch ST7789. They show a picture only while a program is loaded.
+  Adafruit's 1.14 inch ST7789. They show a picture only while a program is loaded, red and blue are shown as the
+  program means them although some real modules swap them, and of the panel settings only the
+  5110's contrast is kept. Their wires stay still on the scope when nothing else is on them.
 - **The circuit check warns of a DS18B20 with no pull-up resistor** on its data wire, and *Add a
   Pull-up Resistor* adds a 4.7k in one step. It says nothing about a wire that leaves through a
   connector, or about a DHT11 or DHT22.
