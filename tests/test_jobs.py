@@ -276,7 +276,7 @@ def test_the_same_circuit_drawn_by_hand_is_known_too() -> None:
         bench_.turn("RV1", value)
         bench_.after(1.5)
         turned.append(bench_.run.reading("J1").turned)
-    assert abs(turned[1] - turned[0]) > 60
+    assert abs(turned[1] - turned[0]) > 160
 
 
 UNPOWERED = frozenset({"power-pin-open", "chip-i2c"})

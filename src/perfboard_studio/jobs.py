@@ -355,7 +355,7 @@ void showAir(int pin, bool eleven) {
 _KNOB = """\
 // One pulse for every look at the knob, which is how a servo is told where to turn.
 void knobServo(int knob, int servo, int full) {
-  int us = 1000 + analogRead(knob) * 1000L / full;
+  int us = 600 + analogRead(knob) * 1800L / full;  // nearly all it can turn
   digitalWrite(servo, HIGH);
   delayMicroseconds(us);
   digitalWrite(servo, LOW);
