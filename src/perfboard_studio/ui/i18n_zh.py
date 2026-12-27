@@ -4051,6 +4051,10 @@ CHINESE: Mapping[str, str] = {
         "添加控制器",
     "Adds it and wires its supply, its ground and every part that waits for a controller to its pins, in one step.":
         "添加控制器，并一步完成其电源、接地以及所有等待控制器的元件与其引脚的连接。",
+    "its motor and that motor's supply are on its own screw terminal and are taken to be there. The degrees are those of a motor with 200 steps to a turn":
+        "电机及其电源接在模块自带的螺丝端子上，假定已接好。角度按每圈 200 步的电机计算",
+    "{ref} is sent steps while it is switched off: its EN has to be low":
+        "{ref} 关闭时收到了步进脉冲：EN 要为低",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

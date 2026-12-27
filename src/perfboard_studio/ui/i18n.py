@@ -8354,6 +8354,10 @@ TURKISH: Mapping[str, str] = {
         "Denetleyici Ekle",
     "Adds it and wires its supply, its ground and every part that waits for a controller to its pins, in one step.":
         "Denetleyiciyi ekler; beslemesini, toprağını ve denetleyici bekleyen her parçayı onun pinlerine tek adımda bağlar.",
+    "its motor and that motor's supply are on its own screw terminal and are taken to be there. The degrees are those of a motor with 200 steps to a turn":
+        "motoru ve o motorun beslemesi kendi vidalı klemensindedir ve takılı sayılır. Dereceler, bir turu 200 adım olan bir motora göredir",
+    "{ref} is sent steps while it is switched off: its EN has to be low":
+        "{ref} parçasına kapalıyken adım gönderiliyor: EN alçak olmalı",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

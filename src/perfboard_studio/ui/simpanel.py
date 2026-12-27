@@ -356,6 +356,10 @@ def messages() -> dict[str, str]:
         "motors-elsewhere": t(
             "its motors and their supply are on its own screw terminals and are taken to be there: what is shown is which way it is told to turn them"
         ),
+        "stepper-elsewhere": t(
+            "its motor and that motor's supply are on its own screw terminal and are taken to be there. The degrees are those of a motor with 200 steps to a turn"
+        ),
+        "steps-while-off": t("{ref} is sent steps while it is switched off: its EN has to be low"),
         "coils-out-of-order": t(
             "{ref} only shakes its motor: its coils are switched in the wrong order. With the Arduino Stepper library give the pins in the order IN1, IN3, IN2, IN4"
         ),

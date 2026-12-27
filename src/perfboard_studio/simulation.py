@@ -196,6 +196,8 @@ MESSAGES: dict[str, str] = {
     "wake-not-low": "{ref} does not answer: its !WAKE pin has to be low while it is spoken to. Wire it to GND",
     "geared-stepper": "a 28BYJ-48 is taken to be in its socket, 4096 half steps to a turn of its shaft",
     "motors-elsewhere": "its motors and their supply are on its own screw terminals and are taken to be there: what is shown is which way it is told to turn them",
+    "stepper-elsewhere": "its motor and that motor's supply are on its own screw terminal and are taken to be there. The degrees are those of a motor with 200 steps to a turn",
+    "steps-while-off": "{ref} is sent steps while it is switched off: its EN has to be low",
     "coils-out-of-order": "{ref} only shakes its motor: its coils are switched in the wrong order. With the Arduino Stepper library give the pins in the order IN1, IN3, IN2, IN4",
     "steps-too-fast": "{ref} is stepped faster than its motor can follow, so it stands still. A 28BYJ-48 takes about 15 turns a minute at most: slow it down",
     "gps": "it stands at one place and tells it every second in two kinds of sentence, GGA and RMC. A real one needs open sky and some minutes first",
@@ -453,8 +455,7 @@ type _PinKey = tuple[str, str]
 #: Modules the Library keeps among its connectors, since a cable goes to them, and which have no
 #: model. An FTDI adapter is not here: it feeds the board.
 _MODULES_ON_A_CABLE = frozenset({
-    "adafruit-max98357", "adafruit-tmc2209",
-    "adafruit-rfm9x-lora",
+    "adafruit-max98357", "adafruit-rfm9x-lora",
 })
 
 #: Packages that only pass wires through. Whether one is also where power comes in is asked of
