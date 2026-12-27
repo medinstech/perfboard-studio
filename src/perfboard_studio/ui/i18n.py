@@ -8676,6 +8676,8 @@ TURKISH: Mapping[str, str] = {
         "kapalı, su akmıyor",
     "it goes from the time it is now, which spares you setting it: a new one starts at 1 January 2000. It says that it has lost its power until a program sets it":
         "şu anki saatten başlar, ayarlamanıza gerek kalmaz: yenisi 1 Ocak 2000'den başlar. Bir program ayarlayana kadar gücünün kesildiğini bildirir",
+    "Sends {letter} to {ref} from the phone, and again for as long as you hold it.":
+        "Telefondan {ref} modülüne {letter} gönderir, basılı tuttuğunuz sürece yineler.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
