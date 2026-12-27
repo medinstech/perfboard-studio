@@ -458,3 +458,36 @@ def test_a_colour_display_stands_on_its_module_the_right_way_up() -> None:
         assert not window.picture.grab().isNull()
     finally:
         window.close()
+
+
+@pytest.mark.parametrize("module", ["nokia-5110", "st7735-tft-18", "adafruit-ili9341-tft"])
+def test_a_graphic_display_on_a_cable_lights_up_on_its_own_glass(module: str) -> None:
+    names = pins_of(module)
+    plus = names.get("VCC") or names["Vin"]
+    window = beside(circuit(
+        [stock("J2", "power-header-2", "3.3V"), stock("J1", module)],
+        V=f"J2.1 J1.{plus}", GND=f"J2.2 J1.{names['GND']}",
+    ))
+    try:
+        over = window.picture.displays["J1"].sceneBoundingRect()
+        thing = things(window)["J1"]
+        assert thing.mapToScene(thing.shape().boundingRect()).boundingRect().contains(over)
+        assert window.display_strip.isHidden() and not window.picture.grab().isNull()
+    finally:
+        window.close()
+
+
+def test_a_picture_drawn_small_loses_no_row_of_dots() -> None:
+    display = Dots()
+    # Every row of its dots is dark, one after the other, in a column of its own.
+    pages = bytearray(504)
+    for row in range(48):
+        for x in range(row, row + 30):
+            pages[row // 8 * 84 + x] |= 1 << row % 8
+    display.take(DotScreen(84, 48, bytes(pages), 1.0, glass=1.0))
+    image = QImage(84, 48, QImage.Format.Format_RGB32)
+    image.fill(Qt.GlobalColor.white)
+    painter = QPainter(image)
+    display.paint(painter, QRectF(0, 0, 84, 48))
+    painter.end()
+    assert all(image.pixelColor(row + 15, row).green() < 130 for row in range(48))
