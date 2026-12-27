@@ -36,6 +36,7 @@ from .model import (
     pin_name_of,
 )
 from .siglevel import MOST_V, RISES, TAKES_3V3, controller_volts, divided, fits, supply_net
+from .simparts import volts_in
 from .spiwiring import spi_pins, spi_wirings
 from .system import circuit_parts
 
@@ -126,6 +127,12 @@ HELD_UP: Mapping[str, tuple[str, str]] = {
 }
 
 
+#: Sensors that are a resistor, read as the voltage between them and another, and what closes and
+#: opens, on two wires.
+_DIVIDES = ("gl5528", "ntc-mf52")
+_PRESSED = ("tact-6x6", "tact-12x12", "reed-switch-glass", "sw-520d")
+
+
 @dataclass(frozen=True, slots=True)
 class SignalChoice:
     """A controller a part's signal pins can go to, and which of its pins each goes to."""
@@ -154,6 +161,8 @@ def signal_choices(
             for one in spi_wirings(doc, lookup, ref))
     if part is not None and (inlet := _inlet(doc, lookup, part)) is not None:
         return _switched(doc, lookup, part, inlet)
+    if part is not None and (outlet := _outlet(doc, lookup, part)) is not None:
+        return _read(doc, lookup, ref, outlet)
     if part is None or signals is None:
         return tuple(
             SignalChoice(one.controller, one.pairs, PowerPartPayload(
@@ -271,6 +280,10 @@ def _idle(doc: PerfDocument, lookup: FootprintLookup, chip: str) -> tuple[Unjoin
         if (inlet := _inlet(doc, lookup, part)) is not None:
             found.append(Unjoined(part.ref, chip, ((inlet.name, inlet.end),)))
             continue
+        if (outlet := _outlet(doc, lookup, part)) is not None:
+            if not chip or signal_choices(doc, lookup, part.ref):
+                found.append(Unjoined(part.ref, chip, ((outlet.net.name, outlet.node),)))
+            continue
         digital, analog = known.get(id_, (lines_of(id_) if on_i2c(id_) else spi_pins(id_), ()))
         names = (*digital, *analog)
         mine = _open_pins(part, lookup, wired - set(_pulled_up(doc, lookup, part)))
@@ -335,12 +348,86 @@ def _switched(
     return tuple(choices)
 
 
+@dataclass(frozen=True, slots=True)
+class _Outlet:
+    """The wire that says how light it is, or whether a button is down, and that nothing reads."""
+
+    net: Net
+    #: The sensor's or the button's own pin that says so, there or through a resistor.
+    node: NetNode
+    #: What it rises to.
+    volts: float | None
+    analog: bool
+
+
+def _outlet(doc: PerfDocument, lookup: FootprintLookup, part: ComponentInstance | SchematicPart) -> _Outlet | None:
+    """A light sensor, a thermistor or a button between a supply and ground with a resistor on its
+    other side, and nothing on the wire between the two but a capacitor, or a second resistor on
+    the way to one."""
+    id_ = _catalog_id(part)
+    if id_ not in _DIVIDES and id_ not in _PRESSED:
+        return None
+    nets = {node: net for net in doc.nets for node in net.nodes}
+    own = {net.id: (net, node) for node, net in nets.items() if node.component_ref == part.ref}
+    if len(own) != 2:
+        return None
+    (one, first), (other, second) = own.values()
+    middle, node, far = (one, first, other) if one.net_class == "signal" else (other, second, one)
+    rails, out = [far], middle
+    for there in middle.nodes:
+        if there.component_ref == part.ref or _to_ground(doc, lookup, nets, there):
+            continue
+        end = _over_resistor(doc, lookup, there)
+        net = nets.get(end) if end is not None else None
+        if net is None:
+            return None
+        if net.net_class != "signal":
+            rails.append(net)
+        elif out is middle and all(more == end or _to_ground(doc, lookup, nets, more) for more in net.nodes):
+            out = net
+        else:
+            return None
+    if middle.net_class != "signal" or {net.net_class for net in rails} != {"power", "ground"} or len(rails) != 2:
+        return None
+    supply = next(net for net in rails if net.net_class == "power")
+    return _Outlet(out, node, supply.voltage_v if supply.voltage_v is not None else volts_in(supply.name), id_ in _DIVIDES)
+
+
+def _to_ground(doc: PerfDocument, lookup: FootprintLookup, nets: Mapping[NetNode, Net], node: NetNode) -> bool:
+    """Whether ``node`` is a capacitor's whose other end is on ground."""
+    end = _other_end(doc, lookup, node, "c-")
+    return end is not None and end in nets and nets[end].net_class == "ground"
+
+
+def _read(doc: PerfDocument, lookup: FootprintLookup, ref: str, outlet: _Outlet) -> tuple[SignalChoice, ...]:
+    """The controllers with a pin free to read it that takes as much as it rises to."""
+    wired = {node for net in doc.nets for node in net.nodes}
+    choices = []
+    for controller in circuit_parts(doc):
+        if (order := GIVERS.get(_catalog_id(controller))) is None:
+            continue
+        volts = controller_volts(doc, lookup, controller)
+        if volts is None or outlet.volts is None or outlet.volts > max(volts, MOST_V):
+            continue
+        theirs = _open_pins(controller, lookup, wired)
+        pin = next((one for one in (order.analog if outlet.analog else order.digital) if one in theirs), None)
+        if pin is not None:
+            choices.append(SignalChoice(controller.ref, ((outlet.net.name, pin),), PowerPartPayload(
+                ref=ref, wirings=(SupplyWiring(outlet.net.name, "signal", (theirs[pin],), outlet.net.id),),
+                signals_of=controller.ref)))
+    return tuple(choices)
+
+
 def _over_resistor(doc: PerfDocument, lookup: FootprintLookup, node: NetNode) -> NetNode | None:
     """The other end of the resistor ``node`` is one end of, or None for any other part."""
+    return _other_end(doc, lookup, node, "r-")
+
+
+def _other_end(doc: PerfDocument, lookup: FootprintLookup, node: NetNode, kind: str) -> NetNode | None:
     part = next((one for one in circuit_parts(doc) if one.ref == node.component_ref), None)
     footprint = lookup(part.footprint_id) if part is not None else None
-    if footprint is None or footprint.body.archetype not in ("axial-cylinder", "axial-upright") \
-            or not footprint.id.startswith("r-") or len(footprint.pins) != 2:
+    if footprint is None or not footprint.id.startswith(kind) or len(footprint.pins) != 2 or (
+            kind == "r-" and footprint.body.archetype not in ("axial-cylinder", "axial-upright")):
         return None
     return next(NetNode(node.component_ref, pin.number) for pin in footprint.pins if pin.number != node.pin)
 

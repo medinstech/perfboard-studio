@@ -70,7 +70,8 @@ def test_two_ready_circuits_after_each_other_share_nothing_but_the_supply() -> N
 
 
 @pytest.mark.parametrize("chip", CHIPS)
-@pytest.mark.parametrize("id_", ["thermometer", "distance-alarm", "mp3-player", "npn-relay-driver", "stepper-a4988"])
+@pytest.mark.parametrize("id_", ["thermometer", "distance-alarm", "mp3-player", "npn-relay-driver", "stepper-a4988",
+                                 "light-divider", "debounced-button"])
 def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip: str) -> None:
     bus = bench()
     put(bus, id_)
@@ -105,3 +106,31 @@ def test_a_lone_module_is_given_a_controller_that_powers_it(part: str) -> None:
     payload = with_controller(bus.document, LOOKUP, "arduino-nano")
     assert payload is not None and bus.dispatch("snippet.insert", payload).ok
     assert not run_erc(bus.document, LOOKUP)
+
+
+def test_the_light_and_the_button_are_read_as_they_come() -> None:
+    bus = bench(("U90", "arduino-nano"))
+    put(bus, "light-divider")
+    put(bus, "debounced-button")
+    wired = nets(bus)
+    assert "U90.24" in wired["LIGHT"] and "U90.9" in wired["BTN_OUT"], "A0 reads one and D2 the other"
+    assert not run_erc(bus.document, LOOKUP)
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    run = Simulation(bus.document, LOOKUP, window=1.0, programs={"U90": board_test(report)})
+    run.advance(3.0)
+    assert not run.findings
+    said = run.chips["U90"].take_sent().decode()
+    assert "R1" in said or "LIGHT" in said, said
+
+
+def test_a_sensor_something_else_reads_or_on_more_than_the_pins_take_is_left_alone() -> None:
+    block = next(one for one in BUILTIN_SNIPPETS if one.id == "light-divider")
+    bus = bench(("U90", "esp32-devkitc"))
+    assert bus.dispatch("snippet.insert", plan_insert_snippet(bus.document, block)).ok
+    # As it is drawn it is on 5 V, and the ESP32's pins take 3.3.
+    ref = next(part.ref for part in bus.document.parts if part.value.upper().startswith("GL"))
+    assert signal_choices(bus.document, LOOKUP, ref) == ()
+    assert "part-not-joined" not in {one.rule for one in run_erc(bus.document, LOOKUP)}
+    bus = bench(("U90", "arduino-nano"))
+    put(bus, "night-light")
+    assert "part-not-joined" not in {one.rule for one in run_erc(bus.document, LOOKUP)}
