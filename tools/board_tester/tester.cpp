@@ -53,6 +53,12 @@ void setup() {
                 pinMode(one.pins[i], OUTPUT);
             }
             break;
+        case TFT: case NOKIA:
+            for (byte i = 0; i < 5; i++) {
+                digitalWrite(one.pins[i], i == 2 || i == 4); /* its select and its reset */
+                pinMode(one.pins[i], OUTPUT);
+            }
+            break;
         case DISTANCE:
             pinMode(one.pins[0], OUTPUT);
             break;
@@ -126,6 +132,8 @@ void tryPart(const Entry &one) {
     case OLED: return sayI2c(one.name, tryOled());
     case TM1637: say(one, F(": counts")); return showNumber(pins[0], pins[1], millis() / 1000 % 10000);
     case MAX7219: say(one, F(": every other dot")); return tryMatrix(pins[0], pins[1], pins[2]);
+    case TFT: say(one, F(": three stripes of colour")); return tryTft(pins[0], pins[1], pins[2], pins[3], pins[4]);
+    case NOKIA: say(one, F(": squares")); return tryNokia(pins[0], pins[1], pins[2], pins[3], pins[4]);
     }
 }
 

@@ -2,17 +2,23 @@
 
 from __future__ import annotations
 
+from collections import Counter
+
 import pytest
 
 from perfboard_studio import spiwiring
+from perfboard_studio.boardtester import board_test
 from perfboard_studio.catalog import catalog_part
 from perfboard_studio.commands import AddNetPayload, ConnectPinsPayload
 from perfboard_studio.erc import run_erc
+from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.leadwiring import GIVERS
 from perfboard_studio.model import NetNode
 from perfboard_studio.powerup import bus_choices, power_choices
 from perfboard_studio.quickfix import suggest_quick_fixes
 from perfboard_studio.signalpin import signal_choices, unjoined
+from perfboard_studio.simbus import ColourScreen, DotScreen
+from perfboard_studio.simulation import Simulation
 
 from .test_powerup import LOOKUP, CommandBus, bench, nets
 
@@ -107,3 +113,36 @@ def test_adafruit_s_sensors_are_joined_by_the_names_they_print(id_: str) -> None
     sdo = {number for number, name in catalog_part(id_).pin_names if name == "SDO"}.pop()
     assert f"U3.{sdo}" in nets(bus)["GND"]
     assert not [one for one in run_erc(bus.document, LOOKUP) if one.rule == "i2c-same-address"]
+
+
+@pytest.mark.parametrize("id_", ["adafruit-ili9341-tft", "adafruit-tft-1-14", "st7735-tft-18", "nokia-5110"])
+def test_a_display_wired_by_the_menu_is_tried(id_: str) -> None:
+    """The supply, the bus, the ready program and the simulator's own screen."""
+    bus = bench(("U1", "arduino-nano"), ("X1", id_))
+    supplied(bus, "X1")
+    if spiwiring._TALKS[id_].takes_5v:
+        joined(bus, "X1")
+    else:  # Nothing offers these to a 5 V board; somebody has wired one by hand.
+        talks = spiwiring._TALKS[id_]
+        for name, pin in zip((talks.clock, talks.out, *talks.hears), ("D7", "D6", "D5", "D4", "D3"), strict=True):
+            its, own = (next(number for number, said in catalog_part(part).pin_names if said == wanted)
+                        for part, wanted in (("arduino-nano", pin), (id_, name)))
+            assert bus.dispatch("net.add", AddNetPayload(
+                name=f"X_{pin}", net_class="signal", nodes=(NetNode("U1", its), NetNode("X1", own)))).ok
+        if talks.lamp:
+            supply = next(net for net in bus.document.nets if net.net_class == "power")
+            lamp = next(number for number, said in catalog_part(id_).pin_names if said == talks.lamp)
+            assert bus.dispatch("net.connect", ConnectPinsPayload(id=supply.id, nodes=(NetNode("X1", lamp),))).ok
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    program = board_test(report)
+    assert program is not None
+    simulation = Simulation(bus.document, LOOKUP, window=1.0, programs={"U1": program})
+    simulation.advance(1.5)
+    said = simulation.chips["U1"].take_sent().decode()
+    screen = simulation.screen("X1")
+    if isinstance(screen, DotScreen):
+        assert "squares" in said and screen.pages.count(255) == screen.pages.count(0) == 252
+        return
+    assert "three stripes of colour" in said and isinstance(screen, ColourScreen)
+    dots = Counter(screen.pixels[at:at + 2] for at in range(0, len(screen.pixels), 2))
+    assert [count for _dot, count in dots.most_common(4)][1:] == [768, 768, 768]
