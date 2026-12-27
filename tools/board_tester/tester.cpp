@@ -75,6 +75,15 @@ void setup() {
             digitalWrite(one.pins[0], HIGH);
             pinMode(one.pins[0], OUTPUT);
             break;
+        case AIR:
+            digitalWrite(one.pins[0], HIGH);
+            pinMode(one.pins[0], OUTPUT);
+            pinMode(one.pins[1], INPUT_PULLUP);
+            break;
+        case SCALE:
+            pinMode(one.pins[0], INPUT_PULLUP);
+            pinMode(one.pins[1], OUTPUT);
+            break;
         case RFID:
             for (byte i = 3; i < 5; i++) {
                 digitalWrite(one.pins[i], HIGH);
@@ -86,7 +95,7 @@ void setup() {
             break;
         case DHT11: case DHT22:
             slow = true; /* and pulled up, like these */
-        case BUTTON: case CONTACT: case ENCODER: case KEYPAD: case DS18B20:
+        case BUTTON: case CONTACT: case ENCODER: case KEYPAD: case DS18B20: case GPS:
             for (byte i = 0; i < one.count; i++) pinMode(one.pins[i], INPUT_PULLUP);
             break;
         case I2C: case LCD: case OLED:
@@ -163,6 +172,18 @@ void tryPart(const Entry &one) {
     case COILS: say(one, F(": turns")); return turnCoils(pins[0], pins[1], pins[2], pins[3]);
     case RADIO: return say(one, findRadio(pins[3]) ? F(": answers") : F(": no answer"));
     case PLAYER: return say(one, tryPlayer(pins[0], pins[1]) ? F(": plays") : F(": no answer"));
+    case GPS: {
+        byte heard = hearGps(pins[0]);
+        return say(one, heard == 2 ? F(": knows its place") : heard ? F(": looks for satellites") : F(": no answer"));
+    }
+    case AIR: say(one, F(": says hello")); return sayThrough(pins[0], "Hello!\r\n");
+    case SCALE: {
+        long weighs;
+        if (!readScale(pins[0], pins[1], weighs)) return say(one, F(": no answer"));
+        Serial.print(one.name);
+        Serial.print(F(": "));
+        return Serial.println(weighs);
+    }
     case RFID: return say(one, wakeCardReader(pins[3], pins[4]) ? F(": answers") : F(": no answer"));
     case NOKIA: say(one, F(": squares")); return tryNokia(pins[0], pins[1], pins[2], pins[3], pins[4]);
     }

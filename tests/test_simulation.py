@@ -34,6 +34,7 @@ from perfboard_studio.simparts import (
     KINDS,
     STATES,
     SUPPLY_LIMITS,
+    cell_ohms,
     digits_shown,
     quantity,
     supply_limits,
@@ -1853,3 +1854,24 @@ def test_a_number_on_a_jack_is_its_size() -> None:
     jack = replace(part("J1", "2.1", "hdr-1x2"), symbol="jack")
     simulation = run(circuit([jack, part("R1", "1k", R)], V="J1.1 R1.1", GND="J1.2 R1.2"))
     assert [supply.volts for supply in simulation.supplies] == [5.0]
+
+
+@pytest.mark.parametrize(("value", "volts", "ohms", "most"), [
+    ("9V", 9.0, 1.5, 0.8), ("", 9.0, 1.5, 0.8), ("4xAA", 6.0, 0.8, 3.0), ("6xAA", 9.0, 1.2, 3.0),
+    ("AA holder", 4.5, 0.6, 3.0), ("18650 3.7V", 3.7, 0.1, 3.0), ("2S LiPo", 7.4, 0.2, 3.0),
+    ("3.7V", 3.7, 0.1, 3.0), ("CR2032", 3.0, 15.0, 0.1), ("3V", 3.0, 0.4, 3.0),
+    ("1.5V", 1.5, 0.2, 3.0),
+])
+def test_a_battery_has_the_resistance_of_its_kind(
+    value: str, volts: float, ohms: float, most: float
+) -> None:
+    assert cell_ohms(value, volts) == (pytest.approx(ohms), most)
+
+
+def test_a_shorted_battery_of_any_kind_is_told() -> None:
+    for id_, value in (("battery-9v-clip", "9V"), ("battery-lipo", "LiPo 3.7V"),
+                       ("battery-aa-holder", "4xAA"), ("coin-holder-keystone-1067", "CR2032")):
+        simulation = run(circuit(
+            [stock("BT1", id_, value), part("R1", "0.01", R)], VCC="BT1.1 R1.1", GND="BT1.2 R1.2",
+        ), 0.5)
+        assert "supply-overload" in codes(simulation), id_

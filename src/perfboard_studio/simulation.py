@@ -95,6 +95,7 @@ from .simparts import (
     Strip,
     Talk,
     Unmodelled,
+    cell_ohms,
     cell_volts,
     is_supply_name,
     led_volts,
@@ -116,6 +117,7 @@ from .simscreens import spi_display
 from .simsensors import sensor_for
 from .simserial import clocked_display
 from .simsolver import Element, Resistor, Solver, SolverError, Source
+from .simuart import serial_module
 from .simwire import talks_on_one_wire
 from .system import board_document, board_ids, circuit_parts, every_component
 
@@ -195,6 +197,10 @@ MESSAGES: dict[str, str] = {
     "motors-elsewhere": "its motors and their supply are on its own screw terminals and are taken to be there: what is shown is which way it is told to turn them",
     "coils-out-of-order": "{ref} only shakes its motor: its coils are switched in the wrong order. With the Arduino Stepper library give the pins in the order IN1, IN3, IN2, IN4",
     "steps-too-fast": "{ref} is stepped faster than its motor can follow, so it stands still. A 28BYJ-48 takes about 15 turns a minute at most: slow it down",
+    "gps": "it stands at one place and tells it every second in two kinds of sentence, GGA and RMC. A real one needs open sky and some minutes first",
+    "bluetooth": "a phone is taken to be connected to it. What the program sends it is in the Serial tab, under its name, and you can write back there. AT commands are not answered",
+    "far-radio": "another one is taken to be at the far end. What the program sends is in the Serial tab, under its name, and you can write back there. AT commands are not answered",
+    "serial-speed": "{ref} makes nothing of what it is sent: it speaks {limit:.0f} baud. Set the same speed in the program",
     "motor-asleep": "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high",
     "motor-supply-low": "{ref} gets {volts:.1f} V for its motor and needs at least {limit:.1f} V",
     "motor-on-its-terminal": "its motor is on its screw terminal, which has no pins here, so its state says which way it would turn",
@@ -344,6 +350,8 @@ class Supply:
     minus: int
     ohms: float = 0.1
     on: bool = True
+    #: Giving more than this it is feeding a short.
+    most: float = 3.0
 
 
 #: ``pullup`` is an input with its weak pull-up on, which is how a button is usually read.
@@ -437,15 +445,15 @@ UNO = "Arduino Uno"
 type _Part = ComponentInstance | SchematicPart
 type _PinKey = tuple[str, str]
 
-#: Packages that only pass wires through. Whether one is also where power comes in is asked of
-#: its pins.
 #: Modules the Library keeps among its connectors, since a cable goes to them, and which have no
 #: model. An FTDI adapter is not here: it feeds the board.
 _MODULES_ON_A_CABLE = frozenset({
-    "micro-sd-module", "pca9685-servo-driver", "adafruit-max98357", "adafruit-tmc2209", "hc-12",
-    "hc-05", "hc-06", "gy-neo6mv2", "adafruit-rfm9x-lora",
+    "micro-sd-module", "pca9685-servo-driver", "adafruit-max98357", "adafruit-tmc2209",
+    "adafruit-rfm9x-lora",
 })
 
+#: Packages that only pass wires through. Whether one is also where power comes in is asked of
+#: its pins.
 _CONNECTORS: frozenset[BodyArchetype] = frozenset(
     {
         "pin-header", "pin-socket", "pin-header-ra", "pin-socket-ra", "screw-terminal",
@@ -457,9 +465,8 @@ _WAYS_IN = frozenset({"VIN", "VBUS", "VSYS"})
 _MINUS = frozenset({"-", "NEG", "MINUS", "IN-", "VIN-", "V-", "SLEEVE"})
 #: A supply is this stiff unless it is a battery, which is not.
 _SUPPLY_OHMS = 0.1
-#: A supply giving more than this is feeding a short.
+#: A supply giving more than this is feeding a short, a battery apart (``cell_ohms``).
 _SHORT_AMPS = 3.0
-_BATTERY_SHORT_AMPS = 0.8
 #: What a computer's port has to give, USB 2.0, and what the fuse on an Arduino lets by.
 _USB_AMPS = 0.5
 #: A microcontroller's pin: about 25 ohms, and 40 mA is where most of them are damaged.
@@ -1088,7 +1095,7 @@ class Simulation:
             return display
         if (reader := card_reader(view) or radio_module(view)) is not None:
             return reader
-        if (player := music_player(view)) is not None:
+        if (player := music_player(view) or serial_module(view)) is not None:
             return player
         if (board := between(view)) is not None:
             return board
@@ -1308,8 +1315,9 @@ class Simulation:
                 usual = 4.5 if re.search(r"\bAAA?\b", itself.upper()) else 9.0
                 volts = -12.0 if negative else wants or (usual if cell else 5.0)
             held.add(plus)
-            ohms = 1.5 if cell else _SUPPLY_OHMS
-            self.supplies.append(Supply(key, label, volts, assumed, plus, minus, ohms))
+            ohms, most = cell_ohms(itself, volts) if cell else (_SUPPLY_OHMS, _SHORT_AMPS)
+            self.supplies.append(
+                Supply(key, label, volts, assumed, plus, minus, ohms, most=most))
 
         def same_rail(start: Iterable[int]) -> set[int]:
             """A rail is the same rail behind its fuse or its switch."""
@@ -1698,8 +1706,7 @@ class Simulation:
             now = -self._supply_sources[supply.id].currents(v)[0]
             now = now if supply.volts >= 0 else -now
             self._supply_amps[supply.id] += (now - self._supply_amps[supply.id]) * share
-            most = _BATTERY_SHORT_AMPS if supply.ohms > 1 else _SHORT_AMPS
-            if self._supply_amps[supply.id] > most:
+            if self._supply_amps[supply.id] > supply.most:
                 self._raise("supply-overload", supply.label,
                             {"amps": self._supply_amps[supply.id]})
             elif supply.id in self._from_usb and self._supply_amps[supply.id] > _USB_AMPS:

@@ -269,7 +269,8 @@ def test_a_tb6612_follows_its_datasheets_table(
 
 
 def test_a_tb6612_wants_enough_for_its_motor() -> None:
-    assert "motor-supply-low" in codes(two_supplies("STBY", "AIN1", "PWMA", motor="3V"))
+    assert "motor-supply-low" in codes(two_supplies("STBY", "AIN1", "PWMA", motor="2V"))
+    assert "motor-supply-low" not in codes(two_supplies("STBY", "AIN1", "PWMA", motor="3.7V"))
 
 
 def test_a_driver_whose_motor_has_no_pins_says_which_way() -> None:
@@ -396,7 +397,11 @@ def test_an_empty_cell_is_cut_off_and_a_charger_brings_it_back() -> None:
     charged = fed_by_a_cell("100", usb=True)
     assert charged.advance(0.3)
     assert charged.reading("U1").state == "charging"
-    assert volts(charged, "OUT") - volts(charged, "GND") == pytest.approx(4.2, abs=0.1)
+    # A cell that is not full takes all the charger gives, and is lifted by its own resistance.
+    assert 3.75 < volts(charged, "OUT") - volts(charged, "GND") < 3.95
+    charged.set_supply("BT1", volts=4.15)
+    assert charged.advance(0.6)
+    assert volts(charged, "OUT") - volts(charged, "GND") == pytest.approx(4.2, abs=0.05)
     assert not charged.findings
 
 
@@ -531,7 +536,7 @@ def test_an_l293d_says_which_way_the_motor_between_its_outputs_turns(
     assert simulation.reading("U1").state == state
 
 
-@pytest.mark.parametrize("id_", ["micro-sd-module", "hc-05", "gy-neo6mv2", "pca9685-servo-driver"])
+@pytest.mark.parametrize("id_", ["micro-sd-module", "pca9685-servo-driver"])
 def test_a_module_on_a_cable_with_no_model_is_listed_as_left_out(id_: str) -> None:
     names = pins_of(id_)
     simulation = Simulation(circuit(
