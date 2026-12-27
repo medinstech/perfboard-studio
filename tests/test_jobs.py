@@ -280,7 +280,7 @@ def test_the_fan_runs_from_28_degrees_until_it_is_26() -> None:
     bench_ = Bench(given("warm-fan"))
     warm = next(one for one in bench_.run.controls if one.ref == "U1" and one.kind == "temperature")
     for degrees, runs in ((24.0, False), (27.5, False), (28.5, True), (27.0, True), (25.5, False)):
-        bench_.turn(warm.key, (degrees + 40.0) / 120.0)
+        bench_.turn(warm.key, (degrees + 20.0) / 120.0)
         said = bench_.after(4.5)
         gate = bench_.run.volts[bench_.run.node_of("Q1", "1")]
         assert (gate > 4.0) is runs, (degrees, gate, said)
