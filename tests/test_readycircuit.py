@@ -100,7 +100,8 @@ def test_a_circuit_that_needs_no_controller_is_offered_none() -> None:
         assert waiting(bus.document, LOOKUP) == () and with_controller(bus.document, LOOKUP, "arduino-nano") is None
 
 
-@pytest.mark.parametrize("part", ["hc-05", "rc522-module", "lcd-1602-i2c", "servo-header", "hc-sr04", "dht22"])
+@pytest.mark.parametrize("part", ["hc-05", "rc522-module", "lcd-1602-i2c", "servo-header", "hc-sr04", "dht22", "lcd-1602",
+                                  "ws2812b-strip"])
 def test_a_lone_module_is_given_a_controller_that_powers_it(part: str) -> None:
     bus = bench(("U1", part))
     payload = with_controller(bus.document, LOOKUP, "arduino-nano")

@@ -10,7 +10,7 @@ Sits on ``powerup`` and ``signalpin``, and on ``command`` for the copy."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Container, Iterable
 from dataclasses import replace
 
 from .catalog import catalog_part, catalog_part_of, free_reference
@@ -68,16 +68,17 @@ def with_controller(doc: PerfDocument, lookup: FootprintLookup, id_: str) -> Ins
         while powers := power_choices(copy.document, lookup, one):
             if not copy.dispatch("part.power", powers[0].payload).ok:
                 return None
-    _wire(copy, lookup, refs)
+    _wire(copy, lookup, refs, refs)
     if unjoined(copy.document, lookup):
         return None
     return _made(doc, copy.document, InsertSnippetPayload(name=part.name, parts=()))
 
 
-def _wire(copy: CommandBus, lookup: FootprintLookup, refs: Iterable[str]) -> None:
+def _wire(copy: CommandBus, lookup: FootprintLookup, refs: Iterable[str], whole: Container[str] = ()) -> None:
+    """``refs`` on the pins that serve them. A plain part is somebody's to wire, but for those in ``whole``."""
     for ref in refs:
         for one in signal_choices(copy.document, lookup, ref)[:1]:
-            if not one.whole:
+            if not one.whole or ref in whole:
                 copy.dispatch("part.power", one.payload)
         for bus in bus_choices(copy.document, lookup, ref)[:1]:
             copy.dispatch("part.power", bus.payload)

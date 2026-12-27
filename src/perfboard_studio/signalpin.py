@@ -101,6 +101,8 @@ _UNASKED: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
 }
 #: What goes in a line on the way to an input: Adafruit's 300 to 500 ohm before the first NeoPixel.
 _ON_THE_WAY: Mapping[str, tuple[str, str]] = {"ws2812b-strip": ("DIN", "330")}
+#: Plain by its wiring, every wire at once, and of no use with nothing to tell it what to show.
+_TOLD_WHOLE = frozenset({"lcd-1602"})
 #: A pin that shares another's wire: a MAX485 listens with RE low and speaks with DE high, and its
 #: maker joins the two.
 _TOGETHER: Mapping[str, tuple[str, str]] = {"max485-module": ("DE", "RE")}
@@ -303,6 +305,9 @@ def _idle(doc: PerfDocument, lookup: FootprintLookup, chip: str) -> tuple[Unjoin
         if (outlet := _outlet(doc, lookup, part)) is not None:
             if not chip or signal_choices(doc, lookup, part.ref):
                 found.append(Unjoined(part.ref, chip, ((outlet.net.name, outlet.node),)))
+            continue
+        if not chip and id_ in _TOLD_WHOLE and not any(node.component_ref == part.ref for node in wired):
+            found.append(Unjoined(part.ref, chip, ()))
             continue
         digital, analog = known.get(id_, (lines_of(id_) if on_i2c(id_) else spi_pins(id_), ()))
         names = (*digital, *analog)
