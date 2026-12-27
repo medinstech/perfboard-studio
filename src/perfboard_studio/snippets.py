@@ -614,11 +614,11 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             tags=("motor", "speed", "fan", "knob", "potentiometer", "pwm", "mosfet", "irlz44n", "beginner"),
             parts=(
                 _cat_part("RV1", "rv09-pot"),
+                _cat_part("M1", "dc-motor-130"),
                 _cat_part("Q1", "irlz44n"),
                 _passive("R1", "r-axial-4", "100"),
                 _passive("R2", "r-axial-4", "10k"),
                 _cat_part("D1", "1n4007"),
-                _cat_part("M1", "dc-motor-130"),
             ),
             nets=(
                 SnippetNet("+3V7", "power", (("M1", "1"), ("D1", "1")), merge_by_name=True),
