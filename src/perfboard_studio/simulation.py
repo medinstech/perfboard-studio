@@ -497,6 +497,8 @@ class Simulation:
         self._leads: dict[tuple[str, int], str] = {}
         #: What went into each part at each of its elements' nodes, in ampere-seconds.
         self._drawn: dict[str, list[float]] = {}
+        #: The same of each supply and each pin set by hand, by its id.
+        self._given: dict[str, list[float]] = {}
         self._drawn_for = 0.0
 
         self._drives: dict[str, Drive] = {}
@@ -1361,6 +1363,7 @@ class Simulation:
         gap = self.window / 4000
         done = 0
         self._drawn = {}
+        self._given = {}
         self._drawn_for = 0.0
         # A chip's own running is most of a step's work, so there the clock is looked at more.
         often = 1 if self.chips else 8
@@ -1496,6 +1499,11 @@ class Simulation:
                 for amps in element.currents(v):
                     drawn[k] += amps * h
                     k += 1
+        for sources in (self._supply_sources, self._drive_sources):
+            for given_id, source in sources.items():
+                given = self._given.setdefault(given_id, [0.0, 0.0])
+                for k, amps in enumerate(source.currents(v)):
+                    given[k] += amps * h
 
     def pin_amps(self) -> dict[tuple[str, str], float]:
         """What each part draws out of the copper at each pin, averaged over the last stretch
@@ -1516,11 +1524,11 @@ class Simulation:
                 add(ref, node, charge / self._drawn_for)
         for supply in self.supplies:
             ref = supply.id.removeprefix("usb:") if supply.id.startswith("usb:") else supply.label
-            plus, minus = self._supply_sources[supply.id].currents(self.volts)
-            add(ref, supply.plus, plus)
-            add(ref, supply.minus, minus)
+            plus, minus = self._given.get(supply.id, (0.0, 0.0))
+            add(ref, supply.plus, plus / self._drawn_for)
+            add(ref, supply.minus, minus / self._drawn_for)
         for pin in self.drive_pins:
-            amps = self._drive_sources[pin.id].currents(self.volts)[0]
+            amps = self._given.get(pin.id, (0.0, 0.0))[0] / self._drawn_for
             if amps:
                 key = (pin.ref, pin.pin)
                 found[key] = found.get(key, 0.0) + amps
