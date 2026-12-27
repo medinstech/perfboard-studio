@@ -1949,6 +1949,58 @@ def test_a_bridge_turns_dc_the_right_way_round(volts: float) -> None:
     assert _swing(simulation, "VRAW") == pytest.approx((10.5, 10.5), abs=0.3)
 
 
+def _rectified(plug: str, diodes: int, names: tuple[str, str] = ("1", "2"), driver: bool = False) -> PerfDocument:
+    """A terminal behind one diode, or behind a bridge made of four."""
+    ends = {name: number for number, name in BY_ID["1n4007"].pin_names}
+    a, k = ends["A"], ends["K"]
+    parts = [replace(part("J1", plug, "screw-terminal-2"), pin_names=(("1", names[0]), ("2", names[1]))),
+             *(stock(f"D{at}", "1n4007") for at in range(1, diodes + 1)), part("R1", "1k", R), part("C1", "470uF", CAN)]
+    if diodes == 1:
+        return circuit(parts, A=f"J1.1 D1.{a}", VRAW=f"D1.{k} R1.1 C1.1", GND="J1.2 R1.2 C1.2")
+    nets = {"A": f"J1.1 D1.{a} D2.{k}", "B": f"J1.2 D3.{a} D4.{k}",
+            "VRAW": f"D1.{k} D3.{k} R1.1 C1.1", "GND": f"D2.{a} D4.{a} R1.2 C1.2"}
+    if driver:
+        parts.append(stock("Q1", "irlz44n"))
+        nets["A"] += " Q1.2"
+        nets["GND"] += " Q1.3 Q1.1"
+    return circuit(parts, **nets)
+
+
+@pytest.mark.parametrize("diodes", [1, 4])
+@pytest.mark.parametrize(
+    ("plug", "names", "volts", "assumed"),
+    [("9V AC", ("1", "2"), 9.0, False), ("9V AC", ("+", "-"), 9.0, False), ("12VAC", ("1", "2"), 12.0, False),
+     ("AC IN", ("1", "2"), 12.0, True), ("Trafo 9V", ("1", "2"), 9.0, False)],
+)
+def test_a_transformer_is_known_by_its_name_and_its_diodes(
+    diodes: int, plug: str, names: tuple[str, str], volts: float, assumed: bool
+) -> None:
+    """It was no supply at all, or 9 V of DC where the terminal's own pins are + and -."""
+    simulation = run(_rectified(plug, diodes, names), 0.5, window=0.1)
+    [supply] = simulation.supplies
+    assert (supply.id, supply.volts, supply.hz, supply.assumed) == ("J1", volts, 50.0, assumed)
+    low, high = _swing(simulation, "VRAW")
+    dropped = 0.8 if diodes == 1 else 1.5
+    assert high == pytest.approx(volts * math.sqrt(2) - dropped, abs=0.3)
+    # One diode fills the capacitor half as often, so it sags about twice as far.
+    assert (0.3 < high - low < 0.7) if diodes == 1 else (0.1 < high - low < 0.35)
+    assert not simulation.findings
+
+
+def test_the_mains_is_not_run_and_a_drivers_diodes_are_no_bridge() -> None:
+    assert not Simulation(_rectified("230V AC", 4), LOOKUP).supplies
+    assert not Simulation(_rectified("230V AC", 1), LOOKUP).supplies
+    assert Simulation(_rectified("OUT", 4), LOOKUP).supplies[0].hz == 50.0
+    assert not Simulation(_rectified("OUT", 4, driver=True), LOOKUP).supplies
+
+
+@pytest.mark.parametrize("plug", ["12V DC", "12V", "12 V in"])
+def test_a_terminal_behind_a_protecting_diode_is_a_supply(plug: str) -> None:
+    simulation = run(_rectified(plug, 1), 0.5)
+    assert [(s.id, s.volts, s.hz, s.assumed) for s in simulation.supplies] == [("J1", 12.0, 0.0, False)]
+    assert volts(simulation, "VRAW") == pytest.approx(11.3, abs=0.2)
+
+
 def test_an_ac_supply_can_be_turned_and_stays_ac() -> None:
     simulation = run(_bridged("9V AC", "1k"), 0.3, window=0.1)
     simulation.set_supply("J1", 6.0)
