@@ -161,7 +161,7 @@ def test_a_max7219_hands_on_what_it_heard_sixteen_clocks_ago() -> None:
     assert heard[15:31] == said and not any(heard[:15])
 
 
-def driven(iset: str = "R1.1", ohms: str = "10k") -> PerfDocument:
+def driven(iset: str = "R1.1", ohms: str = "10k", behind: str = "") -> PerfDocument:
     """Four digits on a MAX7219 of their own, their cathodes on its DIG pins."""
     chip, shows = pins_of("max7219"), pins_of("cc56-12")
     segments = {f"S{name}": f"U1.{chip[f'SEG{name.upper()}']} U2.{shows[name]}"
@@ -169,16 +169,33 @@ def driven(iset: str = "R1.1", ohms: str = "10k") -> PerfDocument:
     digits = {f"K{k}": f"U1.{chip[f'DIG{k}']} U2.{shows[f'DIG{k + 1}']}" for k in range(4)}
     return circuit(
         [stock("A1", "arduino-nano"), stock("U1", "max7219"), stock("U2", "cc56-12"),
-         part("R1", ohms, R)],
-        P5V=f"{on('+5V')} U1.{chip['V+']} R1.2", GND=f"{on('GND')} U1.4 U1.9",
+         part("R1", ohms, R), *([part("R2", "10k", R)] if behind else [])],
+        OUT=f"U1.{chip['DOUT']} {behind}",
+        P5V=f"{on('+5V')} U1.{chip['V+']} R1.2 {behind and 'R2.2'}", GND=f"{on('GND')} U1.4 U1.9",
         SET=f"U1.{chip['ISET']} {iset}", DIN=f"{on('D12')} U1.{chip['DIN']}",
         CLK=f"{on('D11')} U1.{chip['CLK']}", LOAD=f"{on('D10')} U1.{chip['LOAD']}",
         **segments, **digits,
     )
 
 
-def test_a_max7219_lights_the_digits_wired_to_it() -> None:
-    simulation = Simulation(driven(), LOOKUP, window=0.1, programs={"A1": program("digits")})
+@pytest.mark.parametrize("behind", ["", "R2.1"])
+def test_a_max7219_lights_the_digits_wired_to_it(behind: str) -> None:
+    """With something on its DOUT it hears the circuit's own edges, and alone the program's."""
+    simulation = Simulation(driven(behind=behind), LOOKUP, window=0.1,
+                            programs={"A1": program("digits")})
+    assert simulation.models["U1"].spi is None if behind else simulation.models["U1"].spi
+    steps = 0
+    solve = simulation._solver.step
+
+    def step() -> None:
+        nonlocal steps
+        steps += 1
+        solve()
+
+    simulation._solver.step = step  # type: ignore[method-assign]
+    simulation.advance(0.004)
+    # Ten messages of sixteen bits: some 480 edges, solved for only where a part needs them.
+    assert steps > 900 if behind else steps < 150
     simulation.advance(0.12)
     levels = {lamp.which: lamp.level for lamp in simulation.lamps() if lamp.ref == "U2"}
     assert digits_shown(levels, 4) == "12.34"

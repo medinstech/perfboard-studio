@@ -22,12 +22,13 @@ from .simparts import (
     PartModel,
     PartView,
     Reading,
+    Spi,
     Unmodelled,
     Volts,
     node_of,
     supply_alarms,
 )
-from .simsolver import Behaviour, Capacitor, Discrete, Element, Resistor, Source
+from .simsolver import Capacitor, Diode, Discrete, Element, Resistor, Source
 
 #: How many times its wires may move before one that has understood nothing says so.
 _ENOUGH = 120
@@ -178,6 +179,29 @@ class _Heard:
     moves: int = 0
 
 
+class _Straight:
+    """A MAX7219's ears where a program's pins lead straight to it: each edge is told as it is
+    made, and the circuit need not be solved for one."""
+
+    WIRES = ("data", "load", "clock")
+
+    def __init__(self) -> None:
+        self.direct = False
+        self.level: Callable[[str], bool] = lambda _which: False
+        self.chip = Max7219()
+        self.moves = 0
+
+    def edge(self, which: str, high: bool) -> None:
+        self.moves = min(self.moves + 1, _ENOUGH)
+        self.chip = self.chip.hear(
+            self.WIRES.index(which), high, (which == "clock" and self.level("data"), False, False))
+
+    def byte(self, value: int) -> None:
+        self.moves = _ENOUGH
+        self.chip = replace(self.chip, shifted=(self.chip.shifted << 8 | value) & 0xFFFF,
+                            count=min(self.chip.count + 8, 16))
+
+
 class _Clocked(Discrete):
     """A chip that hears its inputs move. It draws ``amps`` of what it has been told."""
 
@@ -192,6 +216,24 @@ class _Clocked(Discrete):
         self._amps = amps
         self._lowest = lowest
         self.state = _Heard(chip=fresh)
+        #: Set where a program's own pins tell it what it hears, and the circuit's edges do not.
+        self.straight: _Straight | None = None
+
+    @property
+    def chip(self) -> _Chip:
+        """What it has been told."""
+        if self.straight is not None and self.straight.direct:
+            return self.straight.chip
+        return self.state.chip
+
+    @property
+    def moves(self) -> int:
+        direct = self.straight is not None and self.straight.direct
+        return self.straight.moves if direct and self.straight is not None else self.state.moves
+
+    def accepted(self, v: Volts) -> None:
+        if self.straight is not None and not self.state.alive:
+            self.straight.chip = Max7219()
 
     def _span(self, v: Volts) -> float:
         return v[self.nodes[0]] - v[self.nodes[1]]
@@ -210,7 +252,7 @@ class _Clocked(Discrete):
         levels = tuple(
             x > span * (0.3 if high else 0.7) for x, high in zip(volts, was.levels, strict=True)
         )
-        if levels == was.levels:
+        if levels == was.levels or (self.straight is not None and self.straight.direct):
             return was
         chip, moves = was.chip, was.moves
         # Data first where it moves together with its clock, as a shift register's is set up.
@@ -233,8 +275,8 @@ class _Clocked(Discrete):
         state = self.state
         if not state.alive:
             return []
-        links = [(0, 1, self._amps(state.chip) / 5.0)]
-        if state.chip.pulls:
+        links = [(0, 1, self._amps(self.chip) / 5.0)]
+        if self.chip.pulls:
             links.append((3, 1, 1 / 50.0))
         return links
 
@@ -289,7 +331,7 @@ class _Scan(Discrete):
     @property
     def told(self) -> Max7219 | None:
         """What it has been told, while it shows anything."""
-        chip = self._heard.state.chip
+        chip = self._heard.chip
         assert isinstance(chip, Max7219)
         return chip if self._heard.state.alive and (chip.awake or chip.test) else None
 
@@ -320,8 +362,9 @@ class _Scan(Discrete):
         state = self._heard.state
         if not state.alive:
             return []
-        assert isinstance(state.chip, Max7219)
-        links = [(3, 0 if state.chip.out else 1, 0.02)]
+        chip = self._heard.chip
+        assert isinstance(chip, Max7219)
+        links = [(3, 0 if chip.out else 1, 0.02)]
         shows = self.told is not None
         links += [(4 + k, 1, 0.5) if shows and k == self.state.digit else (4 + k, 0, 5e-3)
                   for k in range(8)]
@@ -360,6 +403,28 @@ class _Scan(Discrete):
         return tuple(out)
 
 
+class _Segment(Diode):
+    """What a MAX7219 lights one segment with: a current, for as long as V+ is above what the LED
+    takes. A diode the wrong way round gives just that, and has no corner for a solve to hang on
+    where nothing is wired to the pin and it stands at V+."""
+
+    #: How far below V+ the current starts to give way.
+    KNEE = 0.25
+
+    def __init__(self, pin: int, plus: int, scan: _Scan, bit: int) -> None:
+        super().__init__(pin, plus, 0.01, self.KNEE)
+        self._scan = scan
+        self._bit = bit
+
+    def _law(self, vd: float) -> tuple[float, float]:
+        told = self._scan.told
+        if told is None or not self._scan.row >> self._bit & 1:
+            return 0.0, 0.0
+        most = self._scan.amps * told.duty
+        e = math.exp(min(vd / self.KNEE, 200.0))
+        return most * (e - 1.0), most * e / self.KNEE
+
+
 def _shown_by(
     part: PartView, chip: _Clocked, extra: list[Element], *, most: float, notes: list[str],
     wires: str,
@@ -373,11 +438,18 @@ def _shown_by(
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
         yield from supply_alarms(v[plus] - v[minus], True, most)
-        if chip.state.moves >= _ENOUGH and not chip.state.chip.understood and any(joined):
+        if chip.moves >= _ENOUGH and not chip.chip.understood and any(joined):
             yield f"display-hears-nothing-{wires}", {}
 
     return PartModel("display", [chip, *extra], read, notes=notes, alarms=alarms,
                      wants_volts=5.0, power=(plus, minus))
+
+
+def _told_by_a_program(made: PartModel, chip: _Clocked, wires: Sequence[int]) -> None:
+    """Let a program's pins tell a MAX7219 what it hears."""
+    chip.straight = _Straight()
+    made.spi = Spi(dict(zip(_Straight.WIRES, wires, strict=True)), chip.straight,
+                   lambda: chip.state.alive)
 
 
 def _four_digits(part: PartView) -> PartModel | Unmodelled:
@@ -401,7 +473,7 @@ def _four_digits(part: PartView) -> PartModel | Unmodelled:
     )
 
     def glows(_v: Volts) -> dict[str, float]:
-        told = chip.state.chip
+        told = chip.chip
         assert isinstance(told, Tm1637)
         level = 0.0
         if chip.state.alive and told.bright is not None:
@@ -431,9 +503,10 @@ def _matrix(part: PartView) -> PartModel | Unmodelled:
 
     chip = _Clocked(plus, minus, (data, load, clock), Max7219(), amps, lowest=4.0)
     made = _shown_by(part, chip, [], most=5.5, notes=["display-matrix"], wires="din-cs-clk")
+    _told_by_a_program(made, chip, (data, load, clock))
 
     def screen(_v: Volts) -> DotScreen:
-        told = chip.state.chip
+        told = chip.chip
         assert isinstance(told, Max7219)
         lit = told.lit if chip.state.alive else (0,) * 8
         columns = bytes(
@@ -470,24 +543,15 @@ def _driver(part: PartView) -> PartModel | Unmodelled:
     scan = _Scan(chip, [node for node in digits if node is not None], rows, out, clock,
                  (iset, below))
 
-    def segment(which: int) -> Callable[[Sequence[float]], Sequence[float]]:
-        bit = 7 if which == 7 else 6 - which
-
-        def law(at: Volts) -> Sequence[float]:
-            told = scan.told
-            if told is None or not scan.row >> bit & 1:
-                return (0.0, 0.0)
-            amps = scan.amps * told.duty * math.tanh(max(at[0] - at[1], 0.0) / 0.5)
-            return (amps, -amps)
-
-        return law
-
     made = _shown_by(part, chip, [
         scan, Capacitor(clock, minus, _Scan.FARADS), Source(plus, below, _ISET_BELOW, 1.0),
         Resistor(iset, below, 100.0),
-        *(Behaviour((plus, node), segment(k)) for k, node in enumerate(rows)
+        *(_Segment(node, plus, scan, 7 if k == 7 else 6 - k) for k, node in enumerate(rows)
           if node not in part.open_nodes),
     ], most=5.5, notes=["display-driver"], wires="din-cs-clk")
+    if out in part.open_nodes:
+        # With another one behind it, that one has to hear its bits as they come out.
+        _told_by_a_program(made, chip, chip.nodes[2:])
     heard = made.alarms
     assert heard is not None
 

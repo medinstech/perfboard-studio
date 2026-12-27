@@ -1993,7 +1993,8 @@ class Simulation:
                 spi = model.spi
                 pins = {which: found[0] for which, node in spi.wires.items()
                         if (found := self._pins_near(run, node, 22_000))}
-                if not {"clock", "data", "dc"} <= set(pins) or len(set(pins.values())) < len(pins):
+                needs = {"clock", "data", "dc", "load"} & set(spi.wires)
+                if not needs <= set(pins) or len(set(pins.values())) < len(pins):
                     continue
                 spi.ear.level = level_of(spi, pins)
                 spi.ear.direct = True
