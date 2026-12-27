@@ -215,6 +215,8 @@ closed without a bump.
   +5V from It*.
 - **Two more ready circuits, a stepper motor driver (A4988) and an MP3 player (DFPlayer and
   speaker)**, and a 40 mm loudspeaker in the parts catalog.
+- **A ready circuit for two small DC motors (DRV8833)**, both ways and at their own speed, with a
+  100 uF capacitor; a lithium cell for the motors is offered in one click.
 - **The nRF24L01 radio is simulated:** two radios in one design hear each other, one alone has an
   assumed partner that answers (it can be unticked), and it says why a message is not heard. The
   IRQ pin, distance and loss are not simulated. It was checked with our own program against
