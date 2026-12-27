@@ -1009,12 +1009,11 @@ void trace(byte at, byte x, byte from, byte to) {
   Wire.endTransmission();
 }
 
-// A finger gives back a little less light at each beat. A hundred looks a second, and 50 000 is a finger.
+// A finger gives back a little less light at each beat. Fifty looks a second, and 50 000 is a finger.
 void pulseMeter() {
   static byte at = 0, x = 0, was = 16, looks = 0, beats = 0;
   static bool ready = false, finger = true, low = false;
-  static long middle = 0;
-  static float deep = 200;
+  static long middle = 0, deep = 3200;  // How far down a beat goes, in sixteenths.
   static int since = 0, between[4];
   if (!ready) {
     if (pulseAsk(0xFF) != 0x15) {
@@ -1024,7 +1023,7 @@ void pulseMeter() {
     }
     pulseSet(0x09, 0x40);
     delay(20);
-    static const byte HOW[] = {0x08, 0x50, 0x09, 0x03, 0x0A, 0x2F, 0x0C, 0x1F, 0x0D, 0x1F, 0x04, 0, 0x05, 0, 0x06, 0};
+    static const byte HOW[] = {0x08, 0x70, 0x09, 0x03, 0x0A, 0x2F, 0x0C, 0x1F, 0x0D, 0x1F, 0x04, 0, 0x05, 0, 0x06, 0};
     for (byte i = 0; i < sizeof HOW; i += 2) pulseSet(HOW[i], HOW[i + 1]);
     at = wakeOled();
     if (at == 0) Serial.println(F("the display does not answer"));
@@ -1051,15 +1050,16 @@ void pulseMeter() {
     if (!finger || off > 5000 || off < -5000) {
       finger = true;
       middle = light;
-      deep = 200;
+      deep = 3200;
       since = off = beats = 0;
       low = false;
     }
-    middle += off / 32;
-    deep = -off > deep ? -off : deep > 60 ? deep * 0.995 : deep;
+    middle += off / 16;
+    if (deep > 1000) deep -= deep / 100;
+    if (-off * 16 > deep) deep = -off * 16;
     if (since < 1000) since++;
     if (low && off > 0) low = false;
-    if (!low && off < -deep / 2 && since > 30) {
+    if (!low && off * 32 < -deep && since > 15) {
       low = true;
       // The first beat has none before it to count from.
       if (beats) between[(beats - 1) % 4] = since;
@@ -1068,7 +1068,7 @@ void pulseMeter() {
         int sum = 0;
         for (byte i = 0; i < count; i++) sum += between[i];
         char words[12];
-        itoa((6000L * count + sum / 2) / sum, words, 10);
+        itoa((3000L * count + sum / 2) / sum, words, 10);
         strcat(words, " BPM");
         Serial.println(words);
         if (at) oledLine(at, 0, words);
@@ -1076,8 +1076,8 @@ void pulseMeter() {
       beats = beats < 200 ? beats + 1 : 197;
       since = 0;
     }
-    if (looks++ % 4 == 0 && at) {
-      int y = 16 + off * 14 / deep;
+    if (looks++ % 2 == 0 && at) {
+      int y = 16 + off * 224 / deep;
       byte now = y < 0 ? 0 : y > 30 ? 30 : y;
       trace(at, x, was, now);
       trace(at, (x + 6) % 128, 255, 0);
@@ -1085,7 +1085,7 @@ void pulseMeter() {
       x = (x + 1) % 128;
     }
   }
-  delay(4);
+  delay(15);
 }
 """
 
