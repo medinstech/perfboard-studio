@@ -771,7 +771,7 @@ def test_the_power_meter_says_and_shows_what_goes_through_it() -> None:
 
 def test_the_oven_thermometer_follows_the_heat_and_says_when_its_thermocouple_is_off() -> None:
     bench_ = Bench(given("oven-thermometer"))
-    assert bench_.after(1.2)[-1] == "25.00"
+    assert set(bench_.after(1.2)) == {"25.00"}, "from the first line on"
     bench_.turn("J1", 0.9995)
     assert bench_.after(1.2)[-1] == "999.50"
     screen = bench_.run.screen(next(one.ref for one in job_of(given("oven-thermometer"))[0].devices if one.kind == "oled"))

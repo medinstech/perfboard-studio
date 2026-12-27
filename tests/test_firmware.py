@@ -494,3 +494,12 @@ def test_firmware_dialog_offers_python_only_where_it_runs(monkeypatch, tmp_path)
     assert len(said) == 1 and "pins.h" in said[0]
     nano.close()
     pico.close()
+
+
+def test_the_pin_map_names_the_part_at_the_end_of_a_line() -> None:
+    """ "SDA" or "header J1" beside a pin says nothing of what to look for on the bench."""
+    from .test_jobs import given, job_of
+    said = {pin.macro_name: pin.summary for pin in job_of(given("oven-thermometer"))[1].pins}
+    assert said["PIN_J1_CS"] == "J1 CS (MAX6675)" and said["PIN_SDA"] == "U1 SDA (SSD1306 OLED)"
+    assert {pin.summary for pin in job_of(given("desk-clock"))[1].pins} >= {"J1 SDA, J2 SDA", "J1 SCL, J2 SCL"}
+    assert "SW1 (Float switch)" in {pin.summary for pin in job_of(given("tank-filler"))[1].pins}

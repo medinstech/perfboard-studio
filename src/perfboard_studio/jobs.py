@@ -427,6 +427,7 @@ void showHot(int clock, int out, int select, bool below) {
     if (at) oledLine(at, 0, "");
     if (at) oledLine(at, 5, "");
     if (at == 0) Serial.println(F("the display does not answer"));
+    delay(250);  // The chip measures once before it has anything to say.
   }
   float celsius;
   byte there = readHot(clock, out, select, below, celsius);

@@ -938,6 +938,27 @@ def _classify_pin(
     return ("gpio", "INPUT", False, macro, all_connected, net.name or pin_name)
 
 
+def _who_is_there(
+    targets: list[tuple[str, str, str]],
+    parts_by_ref: dict[str, tuple[ComponentInstance | SchematicPart, Footprint]],
+) -> str:
+    """The parts a line goes to by the names on their pins: "U1 SDA (SSD1306 OLED)", or "U1 SDA, U3 SDA"
+    where several share it. A part with no names on its pins is its reference, and a plain header
+    is left to be called one: nothing, where there is only that."""
+    told: dict[str, str] = {}
+    for other, number, arch in targets:
+        name = _pin_label(*parts_by_ref[other], number)
+        if name and not name.isdigit():
+            told.setdefault(f"{other} {name}", other)
+        elif arch not in _CONNECTOR_ARCHETYPES:
+            told.setdefault(other, other)
+    if len(told) != 1:
+        return ", ".join(told)
+    ((said, other),) = told.items()
+    value = parts_by_ref[other][0].value.strip()
+    return f"{said} ({value})" if value else said
+
+
 def detect_mcus(doc: PerfDocument, lookup: FootprintLookup) -> tuple[McuReport, ...]:
     """Detect all microcontrollers in ``doc`` and build their pin-map reports."""
     parts_by_ref: dict[str, tuple[ComponentInstance | SchematicPart, Footprint]] = {}
@@ -988,6 +1009,8 @@ def detect_mcus(doc: PerfDocument, lookup: FootprintLookup) -> tuple[McuReport, 
                 other, number, _arch = targets[0]
                 summary = f"{other} {pin_label(other, number, parts_by_ref)}"
                 base_macro = f"PIN_{_sanitize_ident(summary)}"
+            if role in ("gpio", "header") and (said := _who_is_there(targets, parts_by_ref)):
+                summary = said
             if _CORE_MACRO_RE.match(base_macro):
                 base_macro = base_macro.replace("PIN_", "PIN_NET_", 1)
             macro, count = base_macro, 1

@@ -1067,6 +1067,8 @@ def setup_lines(found: Sequence[Device]) -> list[str]:
             lines += [f"pinMode({pin}, INPUT_PULLUP);" for pin in one.constants]
     if any(one.kind == "dht" for one in found):
         lines.append("delay(2000);  // a DHT answers nothing in its first second or two")
+    elif any(one.kind in ("max6675", "max31855") for one in found):
+        lines.append("delay(250);  // a thermocouple's amplifier measures once before it has anything to say")
     return list(dict.fromkeys(lines))
 
 

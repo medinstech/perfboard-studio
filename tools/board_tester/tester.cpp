@@ -161,7 +161,8 @@ void hold(const Entry &one, int on, int off) {
 
 void setup() {
     Serial.begin();
-    bool wires = false, slow = false;
+    bool wires = false;
+    int wait = 0;
     Entry one;
     for (const uint8_t *at = TABLE + 8; at = readEntry(at, one), one.kind;) {
         switch (one.kind) {
@@ -214,6 +215,7 @@ void setup() {
             pinMode(one.pins[1], OUTPUT);
             break;
         case MAX6675: case MAX31855:
+            if (wait == 0) wait = 250;
             digitalWrite(one.pins[2], HIGH);
             pinMode(one.pins[2], OUTPUT);
             pinMode(one.pins[0], OUTPUT);
@@ -229,7 +231,7 @@ void setup() {
             pinMode(one.pins[0], OUTPUT);
             break;
         case DHT11: case DHT22:
-            slow = true; /* and pulled up, like these */
+            wait = 2000; /* and pulled up, like these */
         case BUTTON: case CONTACT: case ENCODER: case KEYPAD: case DS18B20: case GPS:
             for (byte i = 0; i < one.count; i++) pinMode(one.pins[i], INPUT_PULLUP);
             break;
@@ -241,7 +243,7 @@ void setup() {
     }
     for (byte i = 0; i < 24; i++) was[i] = -1;
     if (wires) Wire.begin();
-    if (slow) delay(2000);
+    delay(wait);
 }
 
 void sayDht(const Entry &one) {

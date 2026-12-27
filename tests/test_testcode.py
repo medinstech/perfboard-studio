@@ -94,7 +94,7 @@ def test_a_thermometer_in_a_transistor_s_case_is_read_and_drives_nothing() -> No
     assert "analogRead(PIN_U2_VOUT)" in sketch(bus)
     # On a pin that reads no voltage it is named, and not asked.
     bus = wired({"A1": "arduino-nano", "U2": "lm35"}, ("A1.D5", "U2.VOUT"))
-    assert report(bus).devices == () and "//   PIN_U2_VOUT (U2 VOUT)" in sketch(bus)
+    assert report(bus).devices == () and "//   PIN_U2_VOUT (U2 VOUT " in sketch(bus)
 
 
 def test_a_buzzer_is_left_quiet_whichever_side_of_it_the_pin_is_on() -> None:
