@@ -318,6 +318,9 @@ closed without a bump.
   motor is on its own terminal), and "Try Every Part" turns it. Simulated only.
 - **A controller whose program does not run here, such as an ESP32 or a Pico, has *Blink Test* in
   the simulation window**, and a faint display's warning goes away once its trimmer is turned.
+- **ATtiny85 programs built with ATTinyCore, TinyWireM, Tiny4kOLED or Adafruit NeoPixel run in the
+  simulator**, tried with one sketch each.
+- **A bare MAX7219 with seven-segment digits wired to it lights them** in the simulator.
 
 ### Changed
 
