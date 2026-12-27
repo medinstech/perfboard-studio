@@ -49,7 +49,7 @@ closed without a bump.
 - **A file double-clicked in the file manager says which parts of it were not understood**, as
   *File > Open* does.
 
-## [0.33.1] - 2026-12-26
+## [0.33.1] - 2026-12-27
 
 A small fix release for what a first try of 0.33.0 turned up: KiCad files read
 wrongly, a push button drawn wrongly on the sheet, finding a part, opening a KiCad netlist from
