@@ -29,6 +29,7 @@ from .i2caddress import lines_of, on_i2c
 from .leadwiring import GIVERS, lead_wirings
 from .model import (
     ComponentInstance,
+    Net,
     NetNode,
     PerfDocument,
     SchematicPart,
@@ -120,7 +121,7 @@ _HEARS_SERIAL: Mapping[str, tuple[str, ...]] = {
 
 #: Pins that only ever pull their wire down, and what their datasheets hold it up with. An Arduino's
 #: own pull-up is about ten times weaker, and not every library asks for it.
-_HELD_UP: Mapping[str, tuple[str, str]] = {
+HELD_UP: Mapping[str, tuple[str, str]] = {
     "dht11": ("DATA", "4.7k"), "dht22": ("DATA", "4.7k"), "ds18b20": ("DQ", "4.7k"),
 }
 
@@ -151,13 +152,16 @@ def signal_choices(
             SignalChoice(one.controller, one.pairs, PowerPartPayload(
                 ref=ref, wirings=one.wirings, signals_of=one.controller, parts=one.parts))
             for one in spi_wirings(doc, lookup, ref))
+    if part is not None and (inlet := _inlet(doc, lookup, part)) is not None:
+        return _switched(doc, lookup, part, inlet)
     if part is None or signals is None:
         return tuple(
             SignalChoice(one.controller, one.pairs, PowerPartPayload(
                 ref=ref, wirings=one.wirings, signals_of=one.controller, parts=one.parts), whole=True)
             for one in lead_wirings(doc, lookup, ref))
     wired = {node for net in doc.nets for node in net.nodes}
-    mine = _open_pins(part, lookup, wired)
+    pulled = _pulled_up(doc, lookup, part)
+    mine = _open_pins(part, lookup, wired - set(pulled))
     digital, analog = ([name for name in names if name.upper() in mine] for names in signals)
     if not digital and not analog:
         return ()
@@ -193,7 +197,7 @@ def signal_choices(
                 continue
         wirings: list[SupplyWiring] = []
         added: tuple[AddPartPayload, ...] = ()
-        held, ohms = _HELD_UP.get(id_, ("", ""))
+        held, ohms = HELD_UP.get(id_, ("", ""))
         supply = supply_net(doc, lookup, part) if held else None
         for name, pin in given.items():
             net = _net_name(ref, name, taken)
@@ -211,6 +215,8 @@ def signal_choices(
                     break
                 added = halves[0]
                 wirings += halves[1]
+            elif (there := pulled.get(mine[name.upper()])) is not None:
+                wirings.append(SupplyWiring(there.name, "signal", (theirs[pin],), there.id))
             elif supply is not None and name == held:
                 resistor = AddPartPayload(
                     ref=free_reference(doc, "R", unwired=True), footprint_id="r-axial-4", value=ohms)
@@ -252,9 +258,12 @@ def unjoined(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Unjoined, ...]
     found = []
     for part in parts:
         id_ = _catalog_id(part)
+        if (inlet := _inlet(doc, lookup, part)) is not None:
+            found.append(Unjoined(part.ref, chip, ((inlet.name, inlet.end),)))
+            continue
         digital, analog = known.get(id_, (lines_of(id_) if on_i2c(id_) else spi_pins(id_), ()))
         names = (*digital, *analog)
-        mine = _open_pins(part, lookup, wired)
+        mine = _open_pins(part, lookup, wired - set(_pulled_up(doc, lookup, part)))
         if not names or any(name.upper() not in mine for name in names):
             continue
         supply = supply_net(doc, lookup, part)
@@ -263,6 +272,84 @@ def unjoined(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Unjoined, ...]
         if supply is not None and len(supply.nodes) > 1:
             found.append(Unjoined(part.ref, chip, tuple((name, mine[name.upper()]) for name in names)))
     return tuple(found)
+
+
+@dataclass(frozen=True, slots=True)
+class _Inlet:
+    """Where a transistor that switches something is told to: the free end of the resistor on its
+    base or its gate, and the net somebody gave that end already."""
+
+    name: str
+    end: NetNode
+    net: Net | None
+
+
+def _inlet(doc: PerfDocument, lookup: FootprintLookup, part: ComponentInstance | SchematicPart) -> _Inlet | None:
+    """A transistor with everything on it but what switches it, or None."""
+    footprint = lookup(part.footprint_id)
+    if footprint is None or len(footprint.pins) != 3:
+        return None
+    nets = {node: net for net in doc.nets for node in net.nodes}
+    names = {(pin_name_of(part, pin) or "").strip().upper(): NetNode(part.ref, pin.number) for pin in footprint.pins}
+    if set(names) not in ({"B", "C", "E"}, {"G", "D", "S"}) or any(node not in nets for node in names.values()):
+        return None
+    name = "B" if "B" in names else "G"
+    ends = []
+    for node in nets[names[name]].nodes:
+        if (other := _over_resistor(doc, lookup, node)) is not None:
+            net = nets.get(other)
+            if net is None or net.nodes == (other,):
+                ends.append(_Inlet(name, other, net))
+    return ends[0] if len(ends) == 1 else None
+
+
+def _switched(
+    doc: PerfDocument, lookup: FootprintLookup, part: ComponentInstance | SchematicPart, inlet: _Inlet,
+) -> tuple[SignalChoice, ...]:
+    """The controllers with a pin free to switch a transistor, one that can dim or slow first."""
+    wired = {node for net in doc.nets for node in net.nodes}
+    taken = {net.name.strip().upper() for net in doc.nets}
+    choices = []
+    for controller in circuit_parts(doc):
+        id_ = _catalog_id(controller)
+        if (order := GIVERS.get(id_)) is None:
+            continue
+        theirs = _open_pins(controller, lookup, wired)
+        pin = next((one for one in (*_PWM.get(id_, ()), *order.digital) if one in theirs), None)
+        if pin is None:
+            continue
+        wiring = (SupplyWiring(_net_name(part.ref, inlet.name, taken), "signal", (theirs[pin], inlet.end))
+                  if inlet.net is None else SupplyWiring(inlet.net.name, "signal", (theirs[pin],), inlet.net.id))
+        choices.append(SignalChoice(controller.ref, ((inlet.name, pin),), PowerPartPayload(
+            ref=part.ref, wirings=(wiring,), signals_of=controller.ref)))
+    return tuple(choices)
+
+
+def _over_resistor(doc: PerfDocument, lookup: FootprintLookup, node: NetNode) -> NetNode | None:
+    """The other end of the resistor ``node`` is one end of, or None for any other part."""
+    part = next((one for one in circuit_parts(doc) if one.ref == node.component_ref), None)
+    footprint = lookup(part.footprint_id) if part is not None else None
+    if footprint is None or footprint.body.archetype not in ("axial-cylinder", "axial-upright") \
+            or not footprint.id.startswith("r-") or len(footprint.pins) != 2:
+        return None
+    return next(NetNode(node.component_ref, pin.number) for pin in footprint.pins if pin.number != node.pin)
+
+
+def _pulled_up(
+    doc: PerfDocument, lookup: FootprintLookup, part: ComponentInstance | SchematicPart,
+) -> dict[NetNode, Net]:
+    """The pin that wants a pull-up and has it, and nothing else, with the net the two are on:
+    whoever put the resistor there still wants the wire."""
+    name, _ohms = HELD_UP.get(_catalog_id(part), ("", ""))
+    node = _open_pins(part, lookup, set()).get(name) if name else None
+    net = next((net for net in doc.nets if node in net.nodes), None)
+    if node is None or net is None:
+        return {}
+    supply = supply_net(doc, lookup, part)
+    others = [_over_resistor(doc, lookup, other) for other in net.nodes if other != node]
+    if others and supply is not None and all(end is not None and end in supply.nodes for end in others):
+        return {node: net}
+    return {}
 
 
 def _next_to(pin: str, after: str) -> bool:

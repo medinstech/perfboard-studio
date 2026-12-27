@@ -27,7 +27,7 @@ from .commands import (
 )
 from .connectivity import FootprintLookup
 from .erc import KIND_BY_ARCHETYPE
-from .i2caddress import lines_of
+from .i2caddress import lines_of, on_i2c
 from .leadwiring import GIVERS, USB_5V
 from .model import (
     ComponentInstance,
@@ -43,6 +43,7 @@ from .model import (
 )
 from .pinfunctions import I2C_PINS
 from .siglevel import HELD_DOWN, HELD_HIGH
+from .signalpin import HELD_UP
 from .simparts import cell_volts, volts_in
 from .system import circuit_parts
 
@@ -539,9 +540,12 @@ def fed(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPayload)
 
 
 def _only_signals(part: AddPartPayload, lookup: FootprintLookup) -> bool:
-    """A resistor, a capacitor, a button or a sensor that is a resistor: what is between a supply
-    and a pin that reads it."""
+    """A resistor, a capacitor, a button, a sensor that is a resistor or one that runs on 3.3 V as
+    well: what is between a supply and a pin that reads it."""
     known, footprint = catalog_part_of(part.footprint_id, part.value), lookup(part.footprint_id)
+    if known is not None and (on_i2c(known.id) or known.id in HELD_UP):
+        # What pulls its own wire up: to the voltage that is on it.
+        return SUPPLY_V.get(known.id, USUAL_V)[0] <= 3.3
     return (known is not None and known.id in ("gl5528", "ntc-mf52")) or (
         footprint is not None and footprint.body.archetype not in ("led-round", "relay-box")
         and KIND_BY_ARCHETYPE[footprint.body.archetype] == "passive")

@@ -1130,7 +1130,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "it, as photographs of one show; how high the board stands on its pins is "
                     "an estimate."
                 ),
-                aliases=("ultrasonic", "sonar", "distance")),
+                aliases=("ultrasonic", "sonar", "distance", "mesafe")),
     # The MPU-6050 board everybody sells: its eight names are printed on it and the same on
     # every one; nobody publishes a drawing of the board, so its size is the sellers'. VCC is
     # pin 1 at the anchor and the board stands ABOVE the row (``o0x-6.7``): seen from above,
@@ -1248,7 +1248,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "The VS1838B in kits is usually pinned the same, OUT, GND, VCC from the "
                     "left with the dome towards you, but not always: check yours."
                 ),
-                aliases=("infrared", "IR receiver", "remote", "VS1838B", "kızılötesi")),
+                aliases=("infrared", "IR receiver", "remote", "VS1838B", "kızılötesi", "kumanda")),
     # A light-dependent resistor standing on its legs, as KiCad's model of the 5 x 4.1 mm
     # cell has it; its legs are 3 mm apart and bend in to holes one apart.
     CatalogPart("gl5528", "GL5528 photoresistor (LDR)", "sensor", "box-2x1-p1-r1-5x4.1x4",
@@ -2019,7 +2019,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "Many ZS-042 boards charge their coin cell: fit an LIR2032, or take off the "
                     "charging diode before fitting a CR2032. " + _CABLED_CHECK
                 ),
-                aliases=("RTC", "real time clock", "DS3231", "ZS-042", "gerçek zamanlı saat")),
+                aliases=("RTC", "real time clock", "DS3231", "ZS-042", "clock", "saat",
+                         "gerçek zamanlı saat")),
     CatalogPart("micro-sd-module", "Micro SD card module (on a header)", "connector", "hdr-1x6",
                 "Micro SD card socket on SPI, with a 3.3 V regulator. Its cable plugs into "
                 "this 6-pin header: GND VCC MISO MOSI SCK CS from pin 1",
@@ -3131,7 +3132,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                 ),
                 aliases=(
                          "DS1307", "Tiny RTC", "real time clock", "RTC module",
-                         "saat modülü", "gerçek zamanlı saat",
+                         "clock", "saat", "saat modülü", "gerçek zamanlı saat",
                          )),
     CatalogPart("tp4056-module", "TP4056 charger module with protection, on six wires", "connector",
                 "wire-6",
@@ -3654,7 +3655,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "compare the names printed on the board with these before using it. "
                     + _MODULE_TOP
                 ),
-                aliases=("HX711", "load cell", "loadcell", "scale", "weight", "yük hücresi",
+                aliases=("HX711", "load cell", "loadcell", "scale", "weight", "ağırlık", "tartı", "yük hücresi",
                          "terazi")),
     CatalogPart("adafruit-rfm9x-lora", "Adafruit RFM9x LoRa radio breakout (on a header)",
                 "connector", "hdr-1x9",
@@ -3699,7 +3700,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "Set the current limit with the trimmer before a motor is connected. The "
                     "red and green StepStick boards sold as A4988 have these pins and not "
                     "this layout. " + _MODULE_TOP
-                )),
+                ),
+                aliases=("stepper driver", "stepper motor driver", "step motor sürücüsü")),
     CatalogPart("pololu-drv8825", "Pololu DRV8825 carrier", "module",
                 "mod-2x8-p5-r1-15.24x20.32x2-s8.5",
                 "Stepper motor driver, 8.2-45 V, 1.5 A per coil (2.2 A with cooling), rows "
@@ -3712,7 +3714,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "KiCad Module:Pololu_Breakout-16_15.2x20.3mm"
                 ),
                 check="Set the current limit with the trimmer before a motor is connected. "
-                + _MODULE_TOP),
+                + _MODULE_TOP,
+                aliases=("stepper driver", "stepper motor driver", "step motor sürücüsü")),
     CatalogPart("dfplayer-mini", "DFPlayer Mini MP3 player", "module",
                 "mod-2x8-p7-r1-20.32x20.32x2-s8.5",
                 "MP3 and WAV player from a micro SD card, 16 pins, rows 17.78 mm apart: serial "

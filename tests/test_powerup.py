@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from perfboard_studio.boardtester import board_test
@@ -527,6 +529,64 @@ def test_a_ready_mp3_player_joined_to_a_nano_plays_in_the_board_s_own_test() -> 
     assert player is not None and (player.state, player.track) == ("playing", 1)
     assert speaker is not None and speaker.state == "sounding"
     assert not simulation.findings and not run_erc(bus.document, LOOKUP)
+
+
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkitc", "raspberry-pi-pico"])
+def test_a_sensor_whose_pull_up_is_there_already_still_gets_its_wire(chip: str) -> None:
+    """Its data pin was on a net, with the resistor, so nobody offered to take it anywhere."""
+    bus = bench(("U90", chip))
+    wired = with_block(bus, "thermometer")
+    # Beside a 3.3 V controller both run on 3.3 V, and so does what pulls the wire up.
+    assert ("+5V" in wired) == (chip == "arduino-nano")
+    assert [one.message for one in run_erc(bus.document, LOOKUP) if one.refs[0] == "U1"] == [
+        "U1 has its supply, but U90 cannot use it yet: DATA still to be joined."]
+    (choice,) = signal_choices(bus.document, LOOKUP, "U1")
+    assert choice.payload.parts == () and [name for name, _pin in choice.pairs] == ["DATA"]
+    assert bus.dispatch("part.power", choice.payload).ok
+    assert len(nets(bus)["DHT_DATA"]) == 3
+    assert signal_choices(bus.document, LOOKUP, "U1") == ()
+    assert bus.dispatch("part.power", bus_choices(bus.document, LOOKUP, "U2")[0].payload).ok
+    assert not run_erc(bus.document, LOOKUP)
+
+
+@pytest.mark.parametrize(("block", "name"), [
+    ("npn-relay-driver", "B"), ("mosfet-lowside", "G"), ("distance-alarm", "B")])
+def test_a_transistor_that_waits_to_be_told_is_joined_in_one_step(block: str, name: str) -> None:
+    bus = bench(("U90", "arduino-nano"))
+    with_block(bus, block)
+    (idle,) = [one for one in run_erc(bus.document, LOOKUP)
+               if one.rule == "part-not-joined" and one.refs[0].startswith("Q")]
+    assert not [one for one in run_erc(bus.document, LOOKUP) if one.rule == "single-pin-net" and one.pins == idle.pins]
+    (choice,) = signal_choices(bus.document, LOOKUP, idle.refs[0])
+    # A pin that can dim or slow what it switches.
+    assert choice.pairs == ((name, "D3"),)
+    assert bus.dispatch("part.power", choice.payload).ok
+    assert signal_choices(bus.document, LOOKUP, idle.refs[0]) == ()
+    assert "part-not-joined" not in {one.rule for one in run_erc(bus.document, LOOKUP) if one.refs[0] == idle.refs[0]}
+    # Nobody waits where nothing could tell it.
+    alone = bench()
+    with_block(alone, block)
+    assert "part-not-joined" not in {one.rule for one in run_erc(alone.document, LOOKUP)}
+
+
+def test_a_night_light_s_transistor_waits_for_nobody() -> None:
+    bus = bench(("U90", "arduino-nano"))
+    with_block(bus, "night-light")
+    assert "part-not-joined" not in {one.rule for one in run_erc(bus.document, LOOKUP)}
+
+
+def test_the_distance_alarm_measures_and_sounds() -> None:
+    bus = bench(("U90", "arduino-nano"))
+    with_block(bus, "distance-alarm")
+    for ref in ("U1", "Q1"):
+        assert bus.dispatch("part.power", signal_choices(bus.document, LOOKUP, ref)[0].payload).ok
+    assert not run_erc(bus.document, LOOKUP)
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    simulation = Simulation(bus.document, LOOKUP, window=1.0, programs={"U90": board_test(report)})
+    simulation.advance(3.0)
+    said = simulation.chips["U90"].take_sent().decode()
+    assert re.search(r"U1 HC-SR04: \d+\.\d+ cm", said) and "BZ1 Buzzer: beeps" in said
+    assert not simulation.findings
 
 
 @pytest.mark.parametrize(("part", "kind", "answers"), [

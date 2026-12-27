@@ -398,6 +398,45 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             ),
         ),
         CircuitSnippet(
+            id="thermometer",
+            name="Thermometer with a Display (DHT22 + OLED)",
+            category="input",
+            summary="DHT22 temperature and humidity sensor with its 4.7k pull-up, and a 128x64 OLED display to show "
+                    "what it reads. A controller asks the sensor and writes to the display over I2C.",
+            tags=("temperature", "humidity", "weather", "thermometer", "dht22", "oled", "display", "sensor"),
+            parts=(
+                _cat_part("U1", "dht22"),
+                _cat_part("U2", "ssd1306-i2c-gnd-vcc"),
+                _passive("R1", "r-axial-4", "4.7k"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("U1", "1"), ("U2", "2"), ("R1", "1")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("U1", "4"), ("U2", "1")), merge_by_name=True),
+                SnippetNet("DHT_DATA", "signal", (("U1", "2"), ("R1", "2"))),
+            ),
+        ),
+        CircuitSnippet(
+            id="distance-alarm",
+            name="Distance Alarm (HC-SR04 + buzzer)",
+            category="input",
+            summary="HC-SR04 ultrasonic distance sensor and a 5 V buzzer switched by a BC547, so that a controller "
+                    "can sound it when something comes near. The buzzer's own current never goes through a pin.",
+            tags=("distance", "ultrasonic", "parking", "alarm", "hc-sr04", "buzzer", "robot", "sensor"),
+            parts=(
+                _cat_part("U1", "hc-sr04"),
+                _cat_part("BZ1", "buzzer-active-12mm"),
+                _cat_part("Q1", "bc547"),
+                _passive("R1", "r-axial-4", "1k"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("U1", "1"), ("BZ1", "1")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("U1", "4"), ("Q1", "3")), merge_by_name=True),
+                SnippetNet("BUZZER_LOW", "signal", (("BZ1", "2"), ("Q1", "1"))),
+                SnippetNet("BASE", "signal", (("Q1", "2"), ("R1", "2"))),
+                SnippetNet("BUZZER_ON", "signal", (("R1", "1"),)),
+            ),
+        ),
+        CircuitSnippet(
             id="light-divider",
             name="Light Sensor Divider (LDR + 10k)",
             category="input",

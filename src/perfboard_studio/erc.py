@@ -97,7 +97,7 @@ read, so a design with nothing placed is checked exactly as a finished board is.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Container, Iterable
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -371,8 +371,10 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
         for node in unique:
             circuit.net_of.setdefault((node.component_ref, node.pin), net)
 
+    waiting = unjoined(doc, lookup)
+    inlets = {node for idle in waiting for _name, node in idle.pins if node.component_ref != idle.ref}
     for net in doc.nets:
-        _check_net(circuit, net)
+        _check_net(circuit, net, inlets)
         _check_pull_up(circuit, net)
     _check_cables(circuit, doc)
     _check_i2c_pins(circuit)
@@ -403,7 +405,7 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
             pins=tuple(node for _name, pin, its, _net in low.pins for node in (pin, its)),
             nets=tuple(net for _name, _pin, _its, net in low.pins),
         )
-    for idle in unjoined(doc, lookup):
+    for idle in waiting:
         *most, last = (name for name, _node in idle.pins)
         circuit.report(
             "part-not-joined",
@@ -610,8 +612,9 @@ def _check_cables(circuit: _Circuit, doc: PerfDocument) -> None:
                 )
 
 
-def _check_net(circuit: _Circuit, net: Net) -> None:
-    """``part-not-defined``, ``pin-not-on-part`` and ``single-pin-net``."""
+def _check_net(circuit: _Circuit, net: Net, inlets: Container[NetNode]) -> None:
+    """``part-not-defined``, ``pin-not-on-part`` and ``single-pin-net``: that one not of where a
+    transistor waits to be told, which is ``part-not-joined`` and one click to put right."""
     for node in dict.fromkeys(net.nodes):
         if node.component_ref not in circuit.parts:
             circuit.report(
@@ -636,7 +639,7 @@ def _check_net(circuit: _Circuit, net: Net) -> None:
     real = circuit.real_nodes[net.id]
     if not net.nodes:
         circuit.report("single-pin-net", f"{net.name} reaches no pin at all.", nets=(net,))
-    elif len(real) == 1:
+    elif len(real) == 1 and real[0] not in inlets:
         only = real[0]
         circuit.report(
             "single-pin-net",

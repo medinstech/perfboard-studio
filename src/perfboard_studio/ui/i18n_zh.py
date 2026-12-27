@@ -3647,6 +3647,14 @@ CHINESE: Mapping[str, str] = {
         "板外的小扬声器，配合功放或 MP3 播放器使用：单靠一个引脚无法驱动",
     "Read the ohms and the watts on its back and write the ohms in the value. Never wire it between a pin and ground: 8 ohms take far more than a pin gives. An amplifier with two speaker outputs drives both, so neither wire goes to ground.":
         "查看背面的欧姆数和瓦数，并把欧姆数写进数值里。切勿接在引脚与地之间：8 欧姆需要的电流远超引脚所能提供。带两个扬声器输出的功放会同时驱动两端，因此两根线都不接地。",
+    "Thermometer with a Display (DHT22 + OLED)":
+        "带显示屏的温度计（DHT22 + OLED）",
+    "DHT22 temperature and humidity sensor with its 4.7k pull-up, and a 128x64 OLED display to show what it reads. A controller asks the sensor and writes to the display over I2C.":
+        "带 4.7k 上拉电阻的 DHT22 温湿度传感器，以及显示读数的 128x64 OLED 显示屏。控制器读取传感器，并通过 I2C 写入显示屏。",
+    "Distance Alarm (HC-SR04 + buzzer)":
+        "距离报警器（HC-SR04 + 蜂鸣器）",
+    "HC-SR04 ultrasonic distance sensor and a 5 V buzzer switched by a BC547, so that a controller can sound it when something comes near. The buzzer's own current never goes through a pin.":
+        "HC-SR04 超声波测距传感器和由 BC547 开关的 5 V 蜂鸣器，有物体靠近时控制器可以让它鸣响。蜂鸣器的电流不经过任何引脚。",
     "MP3 Player (DFPlayer + speaker)":
         "MP3 播放器（DFPlayer + 扬声器）",
     "DFPlayer Mini with a loudspeaker across its two speaker pins. It plays the MP3 files of a micro SD card when a controller tells it to over its RX and TX.":
