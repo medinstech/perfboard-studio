@@ -5,6 +5,7 @@ programming header (UART/FTDI or ICSP), shows a clickable pin-map table synced w
 canvas, and previews / copies / exports:
 
 - ``pins.h`` (C/C++ pin header),
+- ``<stem>_<job>.ino`` (what the circuit is for, where ``jobs`` can tell),
 - ``<stem>_test.ino`` (Arduino hardware smoke test),
 - ``pins.py`` (MicroPython pin module + smoke test).
 
@@ -51,9 +52,10 @@ from perfboard_studio.firmware import (
     pin_map_to_tsv,
     sketch_stem,
 )
+from perfboard_studio.jobs import Job, find_job, job_sketch
 from perfboard_studio.model import PerfDocument
 
-from . import theme
+from . import jobwords, theme
 from .i18n import t
 
 #: What ``firmware`` says a pin is wired to, longest first: "relay K1" would read "relay K1
@@ -111,6 +113,7 @@ class FirmwareDialog(QDialog):
         self._on_status = on_status
         self._reports: tuple[McuReport, ...] = detect_mcus(doc, lookup)
         self._current_report: McuReport | None = None
+        self._job: Job | None = None
 
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 14, 16, 14)
@@ -162,7 +165,7 @@ class FirmwareDialog(QDialog):
         self.empty_label.setVisible(not self._reports)
         root.addWidget(self.empty_label)
 
-        # Tabs: Pin Map, pins.h, Smoke Test (.ino), MicroPython (pins.py).
+        # Tabs: Pin Map, pins.h, Circuit's Program (.ino), Smoke Test (.ino), MicroPython (pins.py).
         self.tabs = QTabWidget()
         self.pin_table = QTableWidget(0, 6)
         self.pin_table.setHorizontalHeaderLabels(
@@ -193,6 +196,9 @@ class FirmwareDialog(QDialog):
         self.pins_h_edit = self._code_edit()
         self.tabs.addTab(self.pins_h_edit, "pins.h")
 
+        self.job_edit = self._code_edit()
+        self._job_tab = self.tabs.addTab(self.job_edit, t("Circuit's Program (.ino)"))
+
         self.ino_edit = self._code_edit()
         self.tabs.addTab(self.ino_edit, t("Smoke Test (.ino)"))
 
@@ -216,7 +222,7 @@ class FirmwareDialog(QDialog):
         theme.variant(self.open_ide_btn, "primary")
         self.open_ide_btn.setAutoDefault(False)
         self.open_ide_btn.setToolTip(
-            t("Save the Arduino smoke test inside a matching folder and open it with your system IDE.")
+            t("Save the sketch you are looking at, or the smoke test, inside a matching folder and open it with your system IDE.")
         )
         self.open_ide_btn.clicked.connect(self._on_save_and_open_ide)
         for btn in (self.copy_btn, self.save_btn, self.open_ide_btn):
@@ -300,6 +306,10 @@ class FirmwareDialog(QDialog):
 
         self.pins_h_edit.setPlainText(generate_pins_header(report, self._doc_name))
         self.ino_edit.setPlainText(generate_arduino_smoke_test(report, self._doc_name))
+        self._job = find_job(self._doc, report)
+        self.job_edit.setPlainText("" if self._job is None else job_sketch(self._job, report, self._doc_name))
+        self.tabs.setTabVisible(self._job_tab, self._job is not None)
+        self.tabs.setTabToolTip(self._job_tab, "" if self._job is None else "\n".join(jobwords.said(self._job)))
         self.py_edit.setPlainText(generate_micropython_pins(report, self._doc_name))
         # An ATmega runs no MicroPython, and its A0 is not a name Python knows.
         self.tabs.setTabVisible(self._python_tab, report.supports_micropython)
@@ -318,18 +328,24 @@ class FirmwareDialog(QDialog):
         if report is None:
             return "", "pins.h", "C Header (*.h)"
         stem = sketch_stem(self._doc_name, report.ref)
-        idx = self.tabs.currentIndex()
-        if idx == 0:
+        shown = self.tabs.currentWidget()
+        if shown is self.pin_table:
             return pin_map_to_tsv(report), f"{stem}_pins.tsv", "TSV (*.tsv);;All files (*)"
-        if idx == 1:
+        if shown is self.pins_h_edit:
             return self.pins_h_edit.toPlainText(), "pins.h", "C/C++ Header (*.h);;All files (*)"
-        if idx == 2:
+        if (sketch := self._sketch())[0] is shown:
             return (
-                self.ino_edit.toPlainText(),
-                f"{stem}_test.ino",
+                sketch[0].toPlainText(),
+                f"{stem}_{sketch[1]}.ino",
                 "Arduino Sketch (*.ino);;All files (*)",
             )
         return self.py_edit.toPlainText(), "pins.py", "Python (*.py);;All files (*)"
+
+    def _sketch(self) -> tuple[QPlainTextEdit, str]:
+        """The Arduino sketch in front, or else the smoke test, and the end of its name."""
+        if self._job is not None and self.tabs.currentWidget() is self.job_edit:
+            return self.job_edit, self._job.tail
+        return self.ino_edit, "test"
 
     def _report_status(self, message: str) -> None:
         if self._on_status is not None:
@@ -373,12 +389,13 @@ class FirmwareDialog(QDialog):
         parent_dir = QFileDialog.getExistingDirectory(self, t("Choose Folder for Arduino Sketch"))
         if not parent_dir:
             return
-        stem = f"{sketch_stem(self._doc_name, report.ref)}_test"
+        sketch, tail = self._sketch()
+        stem = f"{sketch_stem(self._doc_name, report.ref)}_{tail}"
         sketch_dir = Path(parent_dir) / stem
         ino_path = sketch_dir / f"{stem}.ino"
         try:
             sketch_dir.mkdir(parents=True, exist_ok=True)
-            ino_path.write_text(self.ino_edit.toPlainText(), encoding="utf-8")
+            ino_path.write_text(sketch.toPlainText(), encoding="utf-8")
             (sketch_dir / "pins.h").write_text(self.pins_h_edit.toPlainText(), encoding="utf-8")
         except OSError as err:
             self._cannot_write(sketch_dir, err)

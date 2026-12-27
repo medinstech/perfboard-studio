@@ -32,7 +32,7 @@ NEAR_CM = 100
 #: And how near is near enough for a car.
 STOP_CM = 30
 #: How wet soil is before the pump rests, in hundredths of what the sensor can say.
-WET_PERCENT = 35
+WET_PERCENT = 45
 
 #: What each does, by its id, and what to try while it runs. The window says both in its language;
 #: the fields are ``Job.fields``.
@@ -434,6 +434,11 @@ class Job:
     @property
     def name(self) -> str:
         return JOB_NAMES[self.id]
+
+    @property
+    def tail(self) -> str:
+        """What the name of its sketch ends in."""
+        return self.id.replace("-", "_")
 
     def says(self, template: str | None = None) -> str:
         """What to try, in English or in ``template``, which is that sentence translated."""

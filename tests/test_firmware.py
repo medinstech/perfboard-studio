@@ -450,6 +450,30 @@ def test_what_a_pin_is_wired_to_is_said_in_the_windows_language() -> None:
     assert "relay K1 via R1 -> Q1" in generate_pins_header(report)
 
 
+def test_firmware_dialog_has_the_sketch_that_does_what_the_circuit_is_for(monkeypatch, tmp_path) -> None:
+    """For an ESP32 or a Pico, which the simulator has no ready program for, it is here only."""
+    app = QApplication.instance() or QApplication([])
+    assert isinstance(app, QApplication)
+    dialog = FirmwareDialog(None, _example("parking-sensor"), LOOKUP)
+    assert dialog.tabs.isTabVisible(dialog._job_tab)
+    assert dialog.tabs.tabToolTip(dialog._job_tab).startswith("Run the parking sensor\n")
+    opened: list[str] = []
+    monkeypatch.setattr(firmwaredialog.QFileDialog, "getExistingDirectory", lambda *a: str(tmp_path))
+    monkeypatch.setattr(firmwaredialog.QDesktopServices, "openUrl", lambda url: opened.append(url.fileName()))
+    dialog.open_ide_btn.click()
+    dialog.tabs.setCurrentIndex(dialog._job_tab)
+    assert dialog._active_text()[1] == "Parking_Sensor_parking_aid.ino"
+    dialog.open_ide_btn.click()
+    assert opened == ["Parking_Sensor_test.ino", "Parking_Sensor_parking_aid.ino"]
+    written = (tmp_path / "Parking_Sensor_parking_aid" / opened[1]).read_text(encoding="utf-8")
+    assert "parkingAid(PIN_" in written
+    dialog.close()
+    # A board that says nothing of a purpose has no such page.
+    bare = FirmwareDialog(None, _wired({"U1": "raspberry-pi-pico"}, {}), LOOKUP)
+    assert not bare.tabs.isTabVisible(bare._job_tab)
+    bare.close()
+
+
 def test_firmware_dialog_offers_python_only_where_it_runs(monkeypatch, tmp_path) -> None:
     app = QApplication.instance() or QApplication([])
     assert isinstance(app, QApplication)
