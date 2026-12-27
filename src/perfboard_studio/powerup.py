@@ -129,6 +129,9 @@ _TURNS = frozenset({"pololu-drv8833", "pololu-drv8825", "adafruit-drv8871"})
 #: Two knobs and a button, with "+5V" printed beside the pin: what they are given is what comes out,
 #: and a 3.3 V controller has to give them its own.
 _PRINTED_ONLY = frozenset({"ky-023-joystick"})
+#: Pins that have to be low for the part to answer at all, and that its board holds high: they go
+#: to ground with its own, where a program has no use for them.
+_HELD_DOWN: Mapping[str, tuple[str, ...]] = {"adafruit-ccs811": ("!WAKE",)}
 #: Parts a supply pin of which is not to be put on a supply: a buzzer is switched, and a serial
 #: adapter's VCC gives.
 NOT_POWERED: frozenset[str] = frozenset({"buzzer-active-12mm", "buzzer-passive-12mm", "ftdi-basic"})
@@ -275,6 +278,7 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
         return ()
     grounds = [lead for lead in leads if lead.ground]
     bare = grounds if not any(lead.net for lead in grounds) else []
+    bare += [lead for lead in leads if lead.net is None and lead.name in _HELD_DOWN.get(id_, ())]
     if not wanted:
         # Only a part that is powered already: on its own, a ground is half an answer.
         ground = _ground(doc, lookup, bare, None) if bare and any(

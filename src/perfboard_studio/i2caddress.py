@@ -47,6 +47,8 @@ _ANSWERS: Mapping[str, tuple[int, Mapping[str, Mapping[Place, int]]]] = {
     "adafruit-ina219": (0x40, {}),
     "adafruit-ina219-stemma-qt": (0x40, {}),
     "adafruit-mcp4725": (0x62, {"A0": _ONE}),
+    "adafruit-scd4x": (0x62, {}),
+    "adafruit-ccs811": (0x5A, {}),
     "adafruit-vl53l0x": (0x29, {}),
     "adafruit-tcs34725": (0x29, {}),
     "adafruit-adxl345": (0x53, {"SDO": {"up": 0x1D - 0x53}}),

@@ -10,6 +10,7 @@ from perfboard_studio.command import CommandBus, CommandContext
 from perfboard_studio.commands import (
     AddNetPayload,
     AddPartPayload,
+    DisconnectPinsPayload,
     create_document_id_generator,
     create_empty_document,
     create_standard_registry,
@@ -596,3 +597,15 @@ def test_the_board_s_own_test_turns_a_motor_both_ways_through_its_driver() -> No
             seen.add(reading.state)
         assert {"forwards", "backwards"} <= seen, driver
         assert ": turns" in simulation.chips["U90"].take_sent().decode()
+
+
+def test_a_ccs811_wired_by_hand_is_offered_the_ground_its_wake_pin_wants() -> None:
+    bus = bench(("U1", "arduino-nano"), ("X1", "adafruit-ccs811"))
+    power(bus, "X1", "+5V")
+    # Its board holds !WAKE high, and it hears nobody until that pin is low.
+    assert {"X1.3", "X1.6"} <= set(nets(bus)["GND"])
+    ground = next(net for net in bus.document.nets if net.name == "GND")
+    assert bus.dispatch("net.disconnect", DisconnectPinsPayload(id=ground.id, nodes=(NetNode("X1", "6"),))).ok
+    (choice,) = choices(bus, "X1")
+    assert choice.name == "GND" and bus.dispatch("part.power", choice.payload).ok
+    assert {"X1.3", "X1.6"} <= set(nets(bus)["GND"])
