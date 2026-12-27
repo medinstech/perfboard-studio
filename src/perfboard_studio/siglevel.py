@@ -57,9 +57,9 @@ RISES: Mapping[str, tuple[str, ...]] = {
 #: hears 3.3 V (a servo; the relay module, whose maker drives its IN from an ESP32), what gives no
 #: more than 3.3 V from any supply (the PIR sensor, by its sheet; the thermometers at 10 mV a
 #: degree; the MAX9814, which is held to about 2.5 V; the serial modules, which are 3.3 V inside),
-#: and a keypad, which has no supply at all.
+#: the A3144, whose output only ever pulls down, and a keypad, which has no supply at all.
 SAFE: frozenset[str] = frozenset({
-    "servo-header", "relay-module-1ch", "hc-sr501", "lm35", "tmp36", "adafruit-max9814", "keypad-4x4",
+    "servo-header", "relay-module-1ch", "hc-sr501", "lm35", "tmp36", "adafruit-max9814", "keypad-4x4", "a3144",
     "hc-05", "hc-06", "hc-12", "gy-neo6mv2", "uln2003-board", "l298n-board", "adafruit-drv8871",
 })
 
