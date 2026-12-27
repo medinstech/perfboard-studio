@@ -1069,6 +1069,26 @@ def test_an_led_with_a_leg_in_the_air_says_why_it_is_dark() -> None:
     assert "led-open" not in codes(run(circuit(parts, V="BT1.1 R1.1")))
 
 
+def test_a_555_whose_capacitor_hangs_by_one_leg_says_so() -> None:
+    """It ran at megahertz, its LED looked half lit, and nothing said why."""
+    doc = parse_document_or_throw((EXAMPLES / "ne555-astable.perf").read_text(encoding="utf-8"))
+    loose = replace(doc, nets=tuple(
+        replace(net, nodes=tuple(n for n in net.nodes if (n.component_ref, n.pin) != ("C1", "2")))
+        for net in doc.nets
+    ))
+    assert said(Simulation(loose, LOOKUP, wiring="circuit")) == [("leg-open", "C1", "2")]
+    assert said(Simulation(doc, LOOKUP, wiring="circuit")) == []
+
+
+def test_a_resistor_drawn_to_a_rail_or_to_nothing_yet_is_no_loose_leg() -> None:
+    parts = [stock("BT1", "battery-9v-clip"), part("R1", "470", R), part("R2", "1k", R)]
+    on_a_rail = circuit([stock("J1", "power-header-2", "5V"), *parts[1:]],
+                        P5V="J1.1 R1.1", M="R1.2 R2.1", GND="R2.2 J1.2")
+    assert "leg-open" not in codes(run(on_a_rail))
+    not_yet = circuit(parts, V="BT1.1 R1.1", G="BT1.2 R1.2")
+    assert "leg-open" not in codes(run(not_yet))
+
+
 @pytest.mark.parametrize(("source", "out", "wrong"), [("1", "3", False), ("3", "1", True)])
 def test_a_regulator_fed_from_its_output_is_said_to_be_backwards(source, out, wrong) -> None:
     parts = [stock("BT1", "battery-9v-clip"), stock("U1", "7805"), part("R1", "1k", R)]
@@ -1271,7 +1291,8 @@ def switched(rail: str, extra: str = "") -> Simulation:
     ("rail", "code"), [("supply", "input-needs-pull-down"), ("ground", "input-needs-pull-up")]
 )
 def test_an_input_only_a_button_holds_is_told_which_resistor_it_wants(rail: str, code: str) -> None:
-    assert said(switched(rail)) == [(code, "U1", "1")]
+    # The resistor meant for it hangs by one leg, and that is said as well.
+    assert sorted(said(switched(rail))) == [(code, "U1", "1"), ("leg-open", "R1", "2")]
     assert not switched(rail, "ground" if rail == "supply" else "supply").findings
 
 

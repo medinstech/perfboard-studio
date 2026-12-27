@@ -129,6 +129,7 @@ MESSAGES: dict[str, str] = {
     "led-row-starved": "{pin} stay dark: one after the other they need about {limit:.1f} V and get {volts:.1f} V",
     "led-outshone": "{ref} stays dark: {pin} beside it lights at {volts:.1f} V and it needs about {limit:.1f} V. Give each its own resistor",
     "led-open": "{ref} cannot light: its pin {pin} is joined to nothing",
+    "leg-open": "{ref} does nothing: its pin {pin} is joined to nothing",
     "part-bypassed": "{ref} does nothing: its pins are all joined to each other",
     "button-one-side": "{ref} is always closed: its pins {pin} are one side of it inside. Use two in opposite corners",
     "over-current": "{ref} carries {amps:.0f} mA; it is rated for {limit:.0f} mA",
@@ -411,6 +412,12 @@ _SLOW_TO_TELL = frozenset({
     "led-backwards", "led-starved", "led-row-starved", "led-outshone", "coil-undervoltage",
 })
 
+#: The kinds of part that do nothing with one of their two legs in the air.
+_TWO_LEGS = frozenset({
+    "led", "resistor", "capacitor", "inductor", "diode", "zener", "buzzer", "light-sensor",
+    "thermistor", "motor",
+})
+
 #: The kinds of part a supply is brought through on its way to what it feeds.
 _PASSES_SUPPLY = frozenset({"switch", "diode", "fuse", "regulator", "transistor", "mosfet"})
 
@@ -570,7 +577,7 @@ class Simulation:
 
         connectors: list[tuple[_Part, Footprint, dict[str, str]]] = []
         uncertain: set[int] = set()
-        loose_leds: list[tuple[str, list[tuple[str, int]]]] = []
+        loose_legs: list[tuple[str, str, list[tuple[str, int]]]] = []
         self._find_chips(parts)
         seated = {seat.ref for seat in self._seats}
         can = {entry.ref for entry in self.programmable}
@@ -589,8 +596,10 @@ class Simulation:
                 # One leg in the circuit and one in the air. Both in the air is a part not
                 # drawn in yet, and a display with a segment left out has more than two.
                 loose = [number for number, node in nodes.items() if node in lone]
-                if made.kind == "led" and len(nodes) == 2 and len(loose) in (1, 2):
-                    loose_leds.append((part.ref, [(number, nodes[number]) for number in loose]))
+                code = "led-open" if made.kind == "led" else "leg-open"
+                if made.kind in _TWO_LEGS and len(nodes) == 2 and len(loose) in (1, 2):
+                    ends = [(number, nodes[number]) for number in loose]
+                    loose_legs.append((code, part.ref, ends))
                 # A resistor of 0 ohms is a jumper, and joins what is joined already.
                 jumper = made.kind == "resistor" and quantity(part.value, "ohms") == 0
                 if len(nodes) > 1 and len(set(nodes.values())) == 1 and not jumper:
@@ -626,10 +635,10 @@ class Simulation:
         self._find_open_inputs(known)
         self._find_open_supplies(connectors, known)
         self._find_led_rows(known)
-        for ref, ends in loose_leds:
+        for code, ref, ends in loose_legs:
             open_ends = [number for number, node in ends if node not in known]
             if len(open_ends) == 1:
-                self._raise("led-open", ref, pin=open_ends[0])
+                self._raise(code, ref, pin=open_ends[0])
         plugged = {self._node_of[(part.ref, n)] for part, _, names in connectors for n in names}
         for ref, model in self.models.items():
             if model.kind == "regulator" and self._fed_backwards(model, plugged | uncertain):

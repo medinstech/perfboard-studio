@@ -3731,6 +3731,7 @@ CHINESE: Mapping[str, str] = {
     "{ref} gives nothing: its lead {pin} is joined to nothing": "{ref} 没有供电：它的 {pin} 端没有接到任何地方",
     "{ref} pin {pin} is held by nothing while the button is open, and a real one drifts: join it to ground through about 10k": "按钮断开时 {ref} 引脚 {pin} 是悬空的，实物的电平会漂移：请用约 10k 电阻接到地",
     "{ref} pin {pin} is held by nothing while the button is open, and a real one drifts: join it to the supply through about 10k": "按钮断开时 {ref} 引脚 {pin} 是悬空的，实物的电平会漂移：请用约 10k 电阻接到电源",
+    "{ref} does nothing: its pin {pin} is joined to nothing": "{ref} 不起作用：它的引脚 {pin} 没有接到任何地方",
     "{ref} cannot light: its pin {pin} is joined to nothing": "{ref} 无法点亮：它的引脚 {pin} 没有接到任何地方",
     "{ref} has the supply on its output and nothing on its input: check which way round it is": "{ref} 的输出端接了电源，而输入端没有供电：请检查方向是否接反",
     "Nothing to run yet": "还没有可运行的电路",

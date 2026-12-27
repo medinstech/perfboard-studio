@@ -192,6 +192,7 @@ def messages() -> dict[str, str]:
             "drifts: join it to the supply through about 10k"
         ),
         "led-open": t("{ref} cannot light: its pin {pin} is joined to nothing"),
+        "leg-open": t("{ref} does nothing: its pin {pin} is joined to nothing"),
         "part-bypassed": t("{ref} does nothing: its pins are all joined to each other"),
         "button-one-side": t(
             "{ref} is always closed: its pins {pin} are one side of it inside. Use two in "
