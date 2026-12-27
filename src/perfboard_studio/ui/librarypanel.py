@@ -21,11 +21,13 @@ from PySide6.QtWidgets import (
 from perfboard_studio.catalog import (
     CATALOG,
     CATEGORY_ORDER,
+    RANK_NAMED,
     CatalogPart,
     catalog_part,
     not_offered,
     package_search_rank,
     part_rank,
+    search_rank,
     searched_value,
     value_to_place,
 )
@@ -182,8 +184,17 @@ def populate_part_tree(
     # above every search, whatever was typed -- and the group's own name finds them all.
     heading = t("This board")
     asked_for = bool(needle) and _m()._folded(heading).startswith(needle)
+    # By its name and not by its kind: the glass of a reed switch on this board is an axial body
+    # like a resistor's, and "1k" placed one.
+    def own_rank(footprint: Footprint, rank: int) -> int:
+        named = search_rank(
+            text, names=(footprint_label(footprint.name), footprint.name, footprint.id),
+            fold=_m()._folded,
+        ) if searched_value(text) is None else None
+        return max(rank, RANK_NAMED) if named is None else rank
+
     mine = [
-        (-1 if asked_for else rank, index, package_leaf(footprint))
+        (-1 if asked_for else own_rank(footprint, rank), index, package_leaf(footprint))
         for index, footprint in enumerate(sorted(custom.values(), key=lambda f: _m()._natural_key(f.name)))
         if (rank := package_rank(footprint, heading)) is not None
     ]

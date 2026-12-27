@@ -702,6 +702,20 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "flat of the rim; leads 2.54 mm apart"
                 ),
                 check=_LED_CHECK, aliases=("indicator", "light", "ışık")),
+    CatalogPart("ir-led-5mm", "LED 5 mm, infrared (940 nm)", "led", "led-5mm",
+                "The LED of a remote control: its light is not seen; legs 2.54 mm apart",
+                _legs("A", "K"), "led", value="IR LED",
+                source=(
+                    "Vishay TSAL6200 datasheet (vishay.com/docs/81010/tsal6200.pdf): T-1 3/4, "
+                    "5 mm, leads 2.54 mm apart, 1.35 V at 100 mA, 100 mA and 5 V in reverse at "
+                    "most. ASSUMPTION: the longer leg is the anode, as on the visible ones"
+                ),
+                check=(
+                    "The longer leg is the anode. It drops about 1.3 V, so from 5 V a 220 ohm "
+                    "resistor gives it 17 mA. A phone's camera shows it lit; an eye does not."
+                ),
+                aliases=("IR LED", "infrared LED", "infrared", "IR transmitter", "TSAL6200",
+                         "kızılötesi LED", "kızılötesi verici")),
     # Two makers, two orders for green and blue, so the order is in the name, as the two
     # OLEDs' supply pins are. The common leg's names are KiCad's (LED_RKGB and its kin).
     CatalogPart("rgb-led-5mm-cc", "RGB LED 5 mm, common cathode (R K G B)", "led",
@@ -1399,7 +1413,9 @@ CATALOG: tuple[CatalogPart, ...] = (
                 check=(
                     "Pins 1 and 8 are both GAIN: left open the gain is 20, and 10 uF between "
                     "them makes it 200."
-                )),
+                ),
+                aliases=("audio amplifier", "power amplifier", "speaker amplifier",
+                         "ses amplifikatörü", "ses yükselteci", "amfi")),
     CatalogPart("attiny85", "ATtiny85", "ic", "dip-8", "8-bit AVR, 8 kB flash, five I/O pins",
                 _legs("RESET", "PB3", "PB4", "GND", "PB0", "PB1", "PB2", "VCC"),
                 ref_prefix="U", source="Microchip ATtiny25/45/85 datasheet, PDIP",
@@ -1695,7 +1711,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "makers' keypads are usually wired the same: test one key with a meter "
                     "before trusting a clone."
                 ),
-                aliases=("keypad", "tuş takımı", "membrane", "matrix keypad")),
+                aliases=("keypad", "tuş takımı", "klavye", "membrane", "matrix keypad")),
     # A module on a cable plugs into a header on the board, named as the module names its
     # leads (``guide.plugs_in_on_a_cable``); each is held to one sentence by
     # tests/test_cabled_modules.py. Its value is what it is sold as, a number and not a word,
@@ -1760,6 +1776,21 @@ CATALOG: tuple[CatalogPart, ...] = (
                 aliases=("rotary encoder", "encoder", "EC11", "enkoder", "döner kodlayıcı")),
     # The little slide switch of every kit and power board. Drawn at its FRAME (3.5 mm): the
     # lever's height above it is not on the Vimex drawing, so the 3D body stops at the frame.
+    CatalogPart("toggle-panel", "Toggle switch, panel mount", "switch", "wire-3",
+                "A miniature toggle in the panel, one pole two positions, on its three wires: "
+                "the lever joins the middle one to one end or the other",
+                _legs("A", "COM", "B"), "switch", value="Toggle switch", ref_prefix="SW",
+                source=(
+                    "NKK series M miniature toggles, M2012 (mouser.com/datasheet/2/295/"
+                    "MtogglesAnglePC-1663562.pdf, p. A72): one pole, on-none-on, terminal 2 joins "
+                    "3 with the lever one way and 1 with it the other"
+                ),
+                check=(
+                    "To switch a supply on and off, wire the middle terminal and one end, and "
+                    "leave the third. Which way is on depends on how it stands in the panel: measure it."
+                ),
+                aliases=("toggle", "SPDT", "SPST", "on off switch", "power switch",
+                         "aç kapa anahtarı", "mini anahtar", "toggle anahtar", "şalter")),
     CatalogPart("ss-12d00", "SS-12D00 slide switch", "switch", "box-3x1-p1-r1-8.5x3.5x3.5",
                 "Small slide switch, one pole two positions: the lever joins the middle pin "
                 "to one end or the other",
@@ -2733,7 +2764,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                          "reed module", "buzzer module", "IR receiver module",
                          "knock sensor module", "heartbeat sensor module",
                          "line tracking module", "light barrier module",
-                         "vibration switch module", "sensör modülü",
+                         "vibration switch module", "sensör modülü", "vibration sensor",
+                         "titreşim sensörü",
                          "water level sensor", "water sensor module", "su seviye sensörü",)),
     CatalogPart("sensor-board-4pin", "4-pin sensor board (D0 + - A0), on a header", "sensor", "hdr-1x4",
                 "The four-pin KY boards with a comparator and a sensitivity trimmer: a "
@@ -2997,7 +3029,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "lead at each end."
                 ),
                 aliases=("reed", "reed switch", "magnetic switch", "door sensor",
-                         "manyetik anahtar", "KSK-1A66")),
+                         "manyetik anahtar", "kapı sensörü", "reed röle", "KSK-1A66")),
     CatalogPart("ds1307-tiny-rtc", "DS1307 Tiny RTC module (on a header)", "connector",
                 "hdr-1x7",
                 "Real-time clock on I2C. Its cable plugs into this 7-pin header: SQ DS SCL "
@@ -4493,10 +4525,10 @@ _PACKAGE_WORDS: dict[str, tuple[str, ...]] = {
     "crystal-hc49": ("crystal", "kristal", "xtal", "quartz"),
     "to92": ("transistor", "transistör"),
     "to220": ("transistor", "transistör", "regulator", "regülatör"),
-    "dip": ("ic", "chip", "entegre"),
-    "pin-header": ("header", "konnektör", "connector"),
+    "dip": ("ic", "chip", "entegre", "ic socket", "dip socket", "entegre soketi"),
+    "pin-header": ("header", "male", "konnektör", "connector", "erkek"),
     "pin-socket": ("header", "socket", "female", "konnektör", "connector", "dişi"),
-    "pin-header-ra": ("header", "right angle", "konnektör", "connector"),
+    "pin-header-ra": ("header", "male", "right angle", "konnektör", "connector", "erkek"),
     "pin-socket-ra": ("header", "socket", "female", "right angle", "konnektör", "connector", "dişi"),
     "box-header": ("header", "connector", "konnektör"),
     "wire-to-board": ("connector", "konnektör"),
@@ -4618,6 +4650,16 @@ _COUNTED = re.compile(
 )
 
 
+#: "1/4W", "0.25 W": what every resistor on a perfboard is, and in the name of none.
+_WATTS = re.compile(r"(?<!\S)(?:\d/\d|0?[.,]\d+|\d+)\s*W(?:att)?(?!\w)", re.IGNORECASE)
+
+
+def _said_simply(text: str) -> str:
+    """A search without what a name has another way or not at all: "2 pin" is a 2, and a quarter
+    of a watt is not said."""
+    return _COUNTED.sub(r"\1", _WATTS.sub(" ", text)).strip()
+
+
 def searched_value(text: str) -> SearchedValue | None:
     """The value in a search, wherever in it it stands: "10k resistor", "kondansatör 100 nF",
     "white LED", "4.5V battery", "3 AA battery". None where there is none."""
@@ -4652,7 +4694,7 @@ def searched_value(text: str) -> SearchedValue | None:
 
 
 def _one_colour(part: CatalogPart) -> bool:
-    return part.category == "led" and part.footprint_id in ("led-3mm", "led-5mm")
+    return part.category == "led" and part.placed_value == "LED"
 
 
 def _sold_in(part: CatalogPart, kind: str) -> bool:
@@ -4739,7 +4781,7 @@ _CATEGORY_WORDS: dict[str, tuple[str, ...]] = {
     "connector": ("konnektör", "header"),
     "ic": ("entegre", "chip"),
     "passive": ("pasif",),
-    "sound": ("ses", "hoparlör", "buzzer"),
+    "sound": ("ses", "buzzer"),
     "led": ("led", "diyot"),
     "power": ("güç", "besleme", "güç kaynağı"),
 }
@@ -4948,8 +4990,8 @@ def package_search_rank(
                 fits = package_fits_value(archetype, asked.value)
                 return RANK_NAME_STARTS if fits else max(left, RANK_NAMED)
         if rank is None:
-            plain = _COUNTED.sub(r"\1", text)
-            return None if plain == text else package_search_rank(
+            plain = _said_simply(text)
+            return None if plain in ("", text.strip()) else package_search_rank(
                 plain, archetype, names=names, said=said, fold=fold
             )
     if typed_value(text) is None:
@@ -5008,7 +5050,7 @@ def part_rank(
         if left is not None:
             sharp = wanted.kind == "colour" or _takes_value(part.placed_value, wanted.value)
             return min(left, RANK_NAME_HOLDS) if sharp else left
-    if rank is None and (plain := _COUNTED.sub(r"\1", text)) != text:
+    if rank is None and (plain := _said_simply(text)) not in ("", text.strip()):
         return part_rank(part, plain, names=names, said=said, fold=fold)
     if rank == RANK_NAMED and not part.footprint_id.startswith("hdr-") and _plain(
         fold(text)

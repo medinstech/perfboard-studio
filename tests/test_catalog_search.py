@@ -149,6 +149,12 @@ def test_a_name_is_not_a_value(typed: str) -> None:
         ("500mA fuse", "ptc-radial", "PTC"),
         ("2 pin screw terminal", "power-terminal-2", "DC IN"),
         ("light sensor", "gl5528", "GL5528"),
+        ("toggle switch", "toggle-panel", "Toggle switch"),
+        ("infrared led", "ir-led-5mm", "IR LED"),
+        ("ir led", "ir-led-5mm", "IR LED"),
+        ("audio amplifier", "lm386", "LM386"),
+        ("speaker", "buzzer-passive-12mm", "Passive buzzer"),
+        ("switch", "tact-6x6", "6x6 tactile"),
     ],
 )
 def test_a_part_asked_for_with_its_value_is_found_and_takes_it(typed: str, first: str, value: str) -> None:
@@ -178,3 +184,24 @@ def test_a_package_is_found_by_kind_and_value_together(typed: str, first: str) -
     }
     assert ranked[first] == RANK_NAME_STARTS == min(ranked.values())
     assert "d-do35" not in ranked, "a diode is not a resistor, though the group says both"
+
+
+def _best_packages(typed: str) -> set[str]:
+    """The names of those found best."""
+    ranked = [
+        (rank, footprint.name) for footprint in standard_footprints().values()
+        if (rank := package_search_rank(
+            typed, footprint.body.archetype, names=(footprint.name, footprint.id))) is not None
+    ]
+    return {name for rank, name in ranked if rank == min(ranked)[0]}
+
+
+def test_the_word_male_is_not_found_in_female() -> None:
+    assert all("emale" not in name for name in _best_packages("male header"))
+    assert all("emale" in name for name in _best_packages("female header"))
+
+
+def test_a_quarter_watt_is_what_every_resistor_is() -> None:
+    assert "Resistor (axial, 3-hole span)" in _best_packages("1/4W resistor")
+    assert all("Resistor" in name for name in _best_packages("10k 0.25 W resistor"))
+    assert all("DIP" in name for name in _best_packages("ic socket"))
