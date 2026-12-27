@@ -79,12 +79,15 @@ def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip:
     payload = with_controller(bus.document, LOOKUP, chip)
     if payload is None:
         # What runs on 5 V already and pulls its own wire up to it is not for a 3.3 V pin.
-        assert id_ in ("thermometer", "stepper-a4988") and chip != "arduino-nano"
+        assert id_ == "stepper-a4988" and chip != "arduino-nano"
         return
     assert bus.dispatch("snippet.insert", payload).ok
     left = {one.rule for one in run_erc(bus.document, LOOKUP)}
     assert left <= ({"no-power-entry"} if id_ == "stepper-a4988" else set())
     assert waiting(bus.document, LOOKUP) == () and with_controller(bus.document, LOOKUP, chip) is None
+    if id_ == "thermometer":
+        # All of it runs on 3.3 V too, and nothing gave it 5 yet.
+        assert ("+5V" in nets(bus)) == (chip == "arduino-nano") and ("3V3" in nets(bus)) == (chip != "arduino-nano")
     bus.undo()
     assert bus.document == before
 

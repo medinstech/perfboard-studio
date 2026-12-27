@@ -20,13 +20,14 @@ from .commands import (
     AddPartPayload,
     ConnectPinsPayload,
     InsertSnippetPayload,
+    UpdateNetPayload,
     create_document_id_generator,
     create_standard_registry,
 )
 from .connectivity import FootprintLookup
 from .leadwiring import GIVERS
 from .model import PerfDocument
-from .powerup import bus_choices, fed, power_choices
+from .powerup import bus_choices, could_be_3v3, fed, power_choices
 from .signalpin import signal_choices, unjoined, waiting
 from .system import circuit_parts
 
@@ -58,6 +59,11 @@ def with_controller(doc: PerfDocument, lookup: FootprintLookup, id_: str) -> Ins
     copy = CommandBus(doc, create_standard_registry(), CommandContext(create_document_id_generator(doc)))
     if not copy.dispatch("part.add", added).ok:
         return None
+    if GIVERS[part.id].volts != "+5V":
+        for net in doc.nets:
+            if could_be_3v3(doc, lookup, net):
+                # Refused where there is a net of that name already, and then it stays as it is.
+                copy.dispatch("net.update", UpdateNetPayload(id=net.id, name="3V3"))
     for one in (ref, *refs):
         while powers := power_choices(copy.document, lookup, one):
             if not copy.dispatch("part.power", powers[0].payload).ok:
@@ -88,7 +94,7 @@ def _made(before: PerfDocument, after: PerfDocument, block: InsertSnippetPayload
             new.append(AddNetPayload(
                 name=net.name, net_class=net.net_class, nodes=net.nodes, current_a=net.current_a, voltage_v=net.voltage_v))
         elif added := tuple(node for node in net.nodes if node not in was.nodes):
-            more.append(ConnectPinsPayload(id=net.id, nodes=added))
+            more.append(ConnectPinsPayload(id=net.id, nodes=added, rename=None if net.name == was.name else net.name))
     return replace(
         block, new_nets=tuple(new), connect_existing=tuple(more),
         parts=tuple(AddPartPayload(
