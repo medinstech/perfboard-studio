@@ -33,7 +33,7 @@ from perfboard_studio.ui.displays import (
 from perfboard_studio.ui.offboard import OffBoardItem
 from perfboard_studio.ui.simpanel import LoadedProgram, SimulationWindow
 
-from . import test_simpixels, test_simserial
+from . import test_simpixels, test_simserial, test_simsolenoid
 from .test_simchip import on, program
 from .test_simulation import LOOKUP, R, circuit, display, part, pins_of, stock
 
@@ -393,6 +393,26 @@ def test_a_servo_turns_its_arm_beside_the_board() -> None:
             assert things(window)["J1"]._degrees == round(window.simulation.reading("J1").turned)
         box = window.picture.mapFromScene(things(window)["J1"].sceneBoundingRect()).boundingRect()
         assert seen[0].copy(box) != seen[1].copy(box), "drawn once and kept, its arm stands still"
+    finally:
+        window.close()
+
+
+def test_a_locks_bolt_goes_in_beside_the_board() -> None:
+    window = beside(test_simsolenoid.switched("Solenoid lock 12V"))
+    try:
+        assert set(things(window)) == {"SOL1"}
+        window.picture.resize(700, 500)
+        window.picture._fit()
+        seen = []
+        for pressed in (0, 1):
+            assert window.simulation is not None
+            window.simulation.set_control("SW1", pressed)
+            window.simulation.advance(window.simulation.time + 0.2)
+            window._show()
+            assert things(window)["SOL1"]._degrees == pressed
+            seen.append(window.picture.grab().toImage())
+        box = window.picture.mapFromScene(things(window)["SOL1"].sceneBoundingRect()).boundingRect()
+        assert seen[0].copy(box) != seen[1].copy(box)
     finally:
         window.close()
 

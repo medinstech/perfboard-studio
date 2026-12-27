@@ -24,6 +24,7 @@ from PySide6.QtGui import (
     QPainterPath,
     QPaintEvent,
     QPen,
+    QPicture,
     QPixmap,
     QResizeEvent,
     QTransform,
@@ -99,6 +100,8 @@ class SheetPicture(QWidget):
         #: What draws the sheet, and what it was made for. Kept while the sheet is moved:
         #: it knows where its names go at this zoom, which takes longer than drawing them.
         self._item: tuple[tuple[object, ...], viewsch.SheetItem] | None = None
+        #: What is kept free around the sheet for its names, and what that was measured for.
+        self._margins: tuple[tuple[object, ...], tuple[float, float, float, float]] | None = None
         #: The view ``_drawn`` was made under, and whether the sheet is on the move: until it
         #: rests, that picture is shown shifted or stretched.
         self._drawn_at = QTransform()
@@ -182,17 +185,46 @@ class SheetPicture(QWidget):
         return QRectF(symbol.at.x, symbol.at.y, symbol.width, symbol.height)
 
     def _transform(self) -> QTransform:
-        # Names keep their size on a sheet drawn small, so the room for them is in pixels.
-        room = QRectF(0, 0, self.width(), self.height() - BAND_PX).adjusted(20, 14, -20, 0)
         if self._area.isEmpty():
             return QTransform()
+        key = (id(self.drawing), viewsch.SHEET, self.size().toTuple(), self.font().key())
+        if self._margins is None or self._margins[0] != key:
+            self._margins = (key, self._room_for_names())
+        return self._fitted(self._margins[1], self._closer, self._middle)
+
+    def _room_for_names(self) -> tuple[float, float, float, float]:
+        """How far the sheet stays off each side, in pixels, for its names keep their size on a
+        sheet drawn small: a value beside the last part of a wide one ran off the widget. Once
+        is enough, for the names hardly move as it is drawn a little smaller."""
+        least = (20.0, 14.0, 20.0, 0.0)
+        made = QPicture()
+        painter = QPainter(made)
+        painter.setFont(self.font())
+        painter.setTransform(self._fitted(least, 1.0, self._area.center()))
+        self._sheet_item()._labels(painter)
+        painter.end()
+        names = QRectF(made.boundingRect())
+        if names.isEmpty():
+            return least
+        over = (-names.left(), -names.top(), names.right() - self.width(),
+                names.bottom() - (self.height() - BAND_PX))
+        most = (self.width() / 5, self.height() / 5) * 2
+        return tuple(  # type: ignore[return-value]
+            min(kept + max(past + 4.0, 0.0), max(limit, kept))
+            for kept, past, limit in zip(least, over, most, strict=True))
+
+    def _fitted(
+        self, margins: tuple[float, float, float, float], closer: float, middle: QPointF
+    ) -> QTransform:
+        left, top, right, bottom = margins
+        room = QRectF(0, 0, self.width(), self.height() - BAND_PX).adjusted(left, top, -right, -bottom)
         fitted = min(room.width() / self._area.width(), room.height() / self._area.height())
         # A circuit of three parts is not blown up to fill the window.
-        scale = min(fitted, 5.0) * self._closer
+        scale = min(fitted, 5.0) * closer
         made = QTransform()
         made.translate(room.center().x(), room.center().y())
         made.scale(scale, scale)
-        made.translate(-self._middle.x(), -self._middle.y())
+        made.translate(-middle.x(), -middle.y())
         return made
 
     def _on_sheet(self, at: QPointF) -> QPointF:
@@ -317,6 +349,12 @@ class SheetPicture(QWidget):
 
     # -- drawing it --------------------------------------------------------
 
+    def _sheet_item(self) -> viewsch.SheetItem:
+        shows = (id(self.drawing), viewsch.SHEET)
+        if self._item is None or self._item[0] != shows:
+            self._item = (shows, viewsch.SheetItem(self.drawing))
+        return self._item[1]
+
     def _still(self, transform: QTransform) -> tuple[QPixmap, QPixmap]:
         """What does not change while it runs: the sheet as it is drawn, and its names by
         themselves, to lay over a live wire that is wider than the drawn one."""
@@ -324,9 +362,7 @@ class SheetPicture(QWidget):
         shows = (id(self.drawing), viewsch.SHEET)
         key = (*shows, self.size().toTuple(), ratio, transform)
         if self._drawn is None or self._drawn[0] != key:
-            if self._item is None or self._item[0] != shows:
-                self._item = (shows, viewsch.SheetItem(self.drawing))
-            item = self._item[1]
+            item = self._sheet_item()
 
             def picture(ground: QColor, draw: Callable[[QPainter], None]) -> QPixmap:
                 made = QPixmap((self.size() + QSize(2 * SPARE_PX, 2 * SPARE_PX)) * ratio)

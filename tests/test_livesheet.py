@@ -12,14 +12,17 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
-from PySide6.QtGui import QImage, QMouseEvent, QWheelEvent
+from PySide6.QtGui import QImage, QMouseEvent, QPainter, QPicture, QWheelEvent
 from PySide6.QtWidgets import QApplication
 
 from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.model import PerfDocument
 from perfboard_studio.persist import parse_document_or_throw
+from perfboard_studio.schematic import build_schematic
 from perfboard_studio.ui import livesheet, simpanel, viewsch
 from perfboard_studio.ui.simpanel import SimulationWindow
+
+from .test_jobs import given
 
 EXAMPLES = pathlib.Path(__file__).resolve().parent.parent / "examples"
 
@@ -248,3 +251,23 @@ def test_lanes_somebody_chose_are_left_as_they_are(opened) -> None:
 def test_numbered_lines_open_in_the_order_they_count_in(opened) -> None:
     window = opened(example("led-heart"), "circuit")
     assert window._showing == ["DRV1", "DRV2", "DRV3"]
+
+
+@pytest.mark.parametrize("circuit", ["door-opener", "motor-speed", "eight-leds"])
+@pytest.mark.parametrize("size", [(431, 434), (700, 500)])
+def test_no_name_runs_off_the_sheet(opened, circuit: str, size: tuple[int, int]) -> None:
+    """Names keep their size on a sheet drawn small, and the value of the last part went past the
+    side of the window."""
+    sheet = opened(example("led-heart")).sheet
+    sheet.resize(*size)
+    sheet.show_sheet(build_schematic(given(circuit).document, footprint_lookup()))
+    names = QPicture()
+    painter = QPainter(names)
+    painter.setFont(sheet.font())
+    painter.setTransform(sheet._transform())
+    sheet._sheet_item()._labels(painter)
+    painter.end()
+    said = names.boundingRect()
+    assert not said.isEmpty()
+    assert said.left() >= 0 and said.right() <= sheet.width()
+    assert said.top() >= 0 and said.bottom() <= sheet.height() - livesheet.BAND_PX
