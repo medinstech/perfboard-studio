@@ -430,11 +430,19 @@ class Ds1307(Registers, Timely):
 
 class Ds3231(Ds1307):
     """A DS3231: the same clock with its crystal inside, going from the moment it has power, and
-    a thermometer beside it. A bit says that it has been without power and has yet to be set."""
+    a thermometer beside it. A bit says that it has been without power and has yet to be set.
+    Its own beginning is the first of January 2000 too; with ``starts`` it is that instead."""
+
+    def __init__(self, around: Around, goes: bool, starts: datetime | None = None) -> None:
+        self._starts = starts
+        super().__init__(around, goes)
 
     def start(self) -> dict[int, int]:
         super().start()
         self._stopped = False
+        if self._starts is not None:
+            self._from = self._starts.replace(microsecond=0)
+            self._weekday = self._starts.isoweekday()  # as RTClib counts them
         return {0x0E: 0x1C, 0x0F: 0x88}
 
     def follow(self, at: int) -> int:
@@ -632,8 +640,9 @@ def i2c_part(part: PartView) -> PartModel | Unmodelled | None:
     if re.match(r"DS3231", text):
         if pins is None:
             return Unmodelled("pins-unnamed")
-        return made_on_bus(part, Ds3231(around, goes=True), [warmth(part, around)], pins=pins,
-                     kind="logic", lowest=2.3, notes=["clock-goes"])
+        return made_on_bus(part, Ds3231(around, goes=True, starts=part.starts), [warmth(part, around)],
+                     pins=pins, kind="logic", lowest=2.3,
+                     notes=["clock-goes" if part.starts is None else "clock-now"])
     if re.match(r"(DS1307|TINYRTC)", text):
         if pins is None:
             return Unmodelled("pins-unnamed")

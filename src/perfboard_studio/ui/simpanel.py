@@ -25,6 +25,7 @@ import math
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from time import perf_counter
 
@@ -288,6 +289,10 @@ def messages() -> dict[str, str]:
         ),
         "i2c-same-address": t(
             "{ref} and {pin} both answer at I2C address 0x{address:02X}, so a program hears neither right: change the address of one, or leave one out"
+        ),
+        "clock-now": t(
+            "it goes from the time it is now, which spares you setting it: a new one starts at "
+            "1 January 2000. It says that it has lost its power until a program sets it"
         ),
         "clock-goes": t(
             "it goes from the first moment, from 1 January 2000, and says that it has lost its power until a program sets it"
@@ -2023,6 +2028,7 @@ class SimulationWindow(QDialog):
         return Simulation(
             system, self._lookup, wiring=wiring, window=self.window_box.currentData(),
             programs={ref: loaded.program for ref, loaded in self._programs.items()},
+            starts=datetime.now(),
         )
 
     def _report(self, ref: str) -> McuReport | None:

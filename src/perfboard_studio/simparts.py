@@ -26,6 +26,7 @@ import re
 from collections import deque
 from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from typing import Any, Literal, Protocol
 
 from .ledcolour import LedColour, led_colour
@@ -69,6 +70,8 @@ class PartView:
     open_nodes: frozenset[int]
     #: A node inside the part, that no pin is on.
     inner: Callable[[], int]
+    #: What time it is as the run begins, where whoever runs it says.
+    starts: datetime | None = None
 
     @property
     def text(self) -> str:

@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import pathlib
 from dataclasses import replace
+from datetime import datetime
 
 import pytest
 
@@ -271,3 +272,10 @@ def test_no_name_runs_off_the_sheet(opened, circuit: str, size: tuple[int, int])
     assert not said.isEmpty()
     assert said.left() >= 0 and said.right() <= sheet.width()
     assert said.top() >= 0 and said.bottom() <= sheet.height() - livesheet.BAND_PX
+
+
+def test_the_window_starts_a_clock_at_the_time_it_is(opened) -> None:
+    before = datetime.now().replace(microsecond=0)
+    simulation = opened(given("desk-clock").document).simulation
+    clocks = [m.bus.device for m in simulation.models.values() if m.bus and m.bus.device.address == 0x68]
+    assert len(clocks) == 1 and before <= clocks[0]._from <= datetime.now()
