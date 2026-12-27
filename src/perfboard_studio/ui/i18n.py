@@ -7901,6 +7901,16 @@ TURKISH: Mapping[str, str] = {
     "not a type the simulation knows, so typical figures stand in for it": "simülasyonun tanıdığı bir tip değil, tipik değerler kullanıldı",
     "starts from zero; a real one may wake up in any state": "sıfırdan başlar; gerçeği herhangi bir durumda açılabilir",
     "its resistance follows the light you set": "direnci ayarladığınız ışığa göre değişir",
+    "{ref} is too faint to read: its contrast pin has {volts:.1f} V on it, and wants less than {limit:.1f} V":
+        "{ref} okunamayacak kadar soluk: kontrast pininde {volts:.1f} V var, {limit:.1f} V'tan az olmalı",
+    "{ref} gets {volts:.1f} V and is too faint to read under about {limit:.1f} V":
+        "{ref} {volts:.1f} V alıyor; yaklaşık {limit:.1f} V'un altında okunamayacak kadar soluk kalır",
+    "the program's bytes reach it whole, so its SDA and SCL do not move on the scope":
+        "programın baytları ona bütün olarak ulaşır, bu yüzden SDA ve SCL osiloskopta kıpırdamaz",
+    "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is at 0x{limit:02X}":
+        "{ref} programı 0x{address:02X} I2C adresini çağırıyor ve yanıt veren yok: {pin} 0x{limit:02X} adresinde",
+    "{ref}'s SDA and SCL are the wrong way round: swap the two wires":
+        "{ref} parçasının SDA ve SCL uçları ters: iki teli yer değiştirin",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

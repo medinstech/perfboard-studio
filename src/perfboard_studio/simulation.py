@@ -57,6 +57,7 @@ from .model import (
     pin_name_of,
     supply_kind,
 )
+from .simbus import DotScreen, TwoWire
 from .simchip import (
     PIN_LIMIT,
     PULLUP_OHMS,
@@ -68,12 +69,14 @@ from .simchip import (
     crystal_hz,
     pins_of,
 )
+from .simlcd import LcdScreen
 from .simparts import (
     LED_FULL_AMPS,
     LED_LIT_AMPS,
     LED_LIT_SHORT,
     LED_MAX_AMPS,
     Alarm,
+    Bus,
     Control,
     PartModel,
     PartView,
@@ -84,6 +87,7 @@ from .simparts import (
     led_volts,
     model_for,
     names_a_load,
+    on_two_wires,
     onboard_regulator,
     plugged_in,
     quantity,
@@ -116,6 +120,7 @@ MESSAGES: dict[str, str] = {
     "generic-transistor": "not a type the simulation knows, so typical figures stand in for it",
     "starts-cleared": "starts from zero; a real one may wake up in any state",
     "light-sensor": "its resistance follows the light you set",
+    "i2c-bytes": "the program's bytes reach it whole, so its SDA and SCL do not move on the scope",
     "distance-sensor": "it measures the distance you set",
     "temperature-sensor": "it gives the voltage of the temperature you set",
     "thermistor": "its resistance follows the temperature you set",
@@ -128,6 +133,8 @@ MESSAGES: dict[str, str] = {
     # What goes wrong while it runs.
     "led-over-current": "{ref} carries {amps:.0f} mA; an LED is made for {limit:.0f} mA at most",
     "led-backwards": "{ref} has {volts:.1f} V across it backwards and has not lit: check which way round it is",
+    "lcd-faint": "{ref} is too faint to read: its contrast pin has {volts:.1f} V on it, and wants less than {limit:.1f} V",
+    "display-starved": "{ref} gets {volts:.1f} V and is too faint to read under about {limit:.1f} V",
     "led-reversed": "{ref} has {volts:.1f} V across it backwards; an LED takes about 5 V",
     "led-starved": "{ref} stays dark: it needs about {limit:.1f} V and gets {volts:.1f} V",
     "led-too-little": "{ref} stays dark: {pin} lets {amps:.2f} mA through, and an LED takes a few. Try a smaller resistor",
@@ -166,6 +173,8 @@ MESSAGES: dict[str, str] = {
     "pin-overvoltage": "{ref} pin {pin} has {volts:.1f} V on it; it takes {limit:.1f} V at most",
     # What a program asked of its chip that the simulated one has not got.
     "chip-i2c": "{ref}'s program uses I2C: the bus works, but nothing on it answers",
+    "chip-i2c-address": "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is at 0x{limit:02X}",
+    "i2c-crossed": "{ref}'s SDA and SCL are the wrong way round: swap the two wires",
     "chip-spi-slave": "{ref}'s program waits to be spoken to over SPI: only the other end of SPI is simulated",
     "chip-timer-clock-pin": "{ref}'s program counts pulses on a timer's clock pin, which is not simulated",
     "chip-timer-sync": "{ref}'s program holds its timers' prescaler, which is not simulated",
@@ -198,6 +207,8 @@ def message_fields(finding: SimFinding) -> dict[str, object]:
     for name, number in finding.numbers.items():
         milli = name in _MILLI or (name == "limit" and finding.code in _MILLI_LIMITS)
         fields[name] = number * 1000 if milli else number
+        if finding.code == "chip-i2c-address":
+            fields[name] = int(number)
     return fields
 
 
@@ -945,6 +956,8 @@ class Simulation:
         )
         if part.symbol in ("battery", "jack"):
             return None
+        if (talker := on_two_wires(view)) is not None:
+            return talker
         if archetype == "module-board":
             return Unmodelled("module")
         if archetype in _CONNECTORS or part.symbol == "motor":
@@ -1377,6 +1390,8 @@ class Simulation:
             self._solver.holds.append(self._hold)
         #: What a program may be timing, until when, and whether it is just now.
         self._timed_until = -1.0
+        for run in self.chips.values():
+            self._join_two_wire(run)
         self._timed = [model.timed for model in self.models.values() if model.timed is not None]
         self._timing = False
         self._watts = {ref: 0.0 for ref in self.models}
@@ -1639,12 +1654,50 @@ class Simulation:
                 soonest = upto if soonest is None else min(soonest, upto)
         return soonest
 
+    def _on_two_wire(self, run: ChipRun) -> list[tuple[str, Bus]]:
+        """Who is on a chip's SDA and SCL, with power or without."""
+        data, clock = run.node_at(12), run.node_at(13)
+        return [
+            (ref, model.bus) for ref, model in self.models.items()
+            if model.bus is not None and (model.bus.data, model.bus.clock) == (data, clock)
+        ]
+
+    def _join_two_wire(self, run: ChipRun) -> None:
+        there = self._on_two_wire(run)
+
+        def at(address: int) -> TwoWire | None:
+            return next((bus.device for _, bus in there
+                         if bus.device.address == address and bus.awake()), None)
+
+        run.chip.on_two_wire = at
+        data, clock = run.node_at(12), run.node_at(13)
+        for ref, model in self.models.items():
+            if model.bus is not None and data is not None and data != clock and (
+                (model.bus.clock, model.bus.data) == (data, clock)
+            ):
+                self._raise("i2c-crossed", ref)
+
+    def _ask_two_wire(self, ref: str, run: ChipRun) -> None:
+        """A program whose calls nobody has answered yet: is anybody there at all? One call or
+        two at the wrong address is a program looking for who there is."""
+        there = [(other, bus) for other, bus in self._on_two_wire(run) if bus.awake()]
+        if not there:
+            self._raise("chip-i2c", ref)
+            return
+        address, times = max(run.chip.unanswered.items(), key=lambda called: called[1])
+        if times >= 5:
+            other, bus = there[0]
+            self._raise("chip-i2c-address", ref,
+                        {"address": address, "limit": bus.device.address}, pin=other)
+
     def _ask_chips(self, v: Sequence[float], h: float) -> None:
         """What the chips' pins carry, and what their programs asked for in vain."""
         share = 1.0 - math.exp(-h / (self.window / 10))
         for ref, run in self.chips.items():
             if run.fault is not None:
                 self._raise(run.fault.code, ref)
+            if run.chip.unanswered and not run.chip.answered:
+                self._ask_two_wire(ref, run)
             missing = run.chip.missing
             for name in missing[self._chip_gaps.get(ref, 0):]:
                 self._raise(f"chip-{name}", ref)
@@ -1828,6 +1881,11 @@ class Simulation:
             for ref, model in self.models.items()
             for which, colour, _junction in model.lamps
         ]
+
+    def screen(self, ref: str) -> LcdScreen | DotScreen | None:
+        """What a character display or a graphic one shows."""
+        model = self.models.get(ref)
+        return None if model is None or model.screen is None else model.screen(self._solver.v)
 
     def node_of(self, ref: str, pin: str) -> int | None:
         return self._node_of.get((ref, pin))

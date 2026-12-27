@@ -706,7 +706,7 @@ def test_every_part_the_library_sells_is_run_or_left_out_with_a_reason() -> None
 def test_every_message_takes_the_numbers_its_finding_carries() -> None:
     for code, template in MESSAGES.items():
         fields = {name for _, name, _, _ in string.Formatter().parse(template) if name}
-        assert fields <= {"ref", "pin", "volts", "amps", "watts", "limit"}, code
+        assert fields <= {"ref", "pin", "volts", "amps", "watts", "limit", "address"}, code
         numbers = dict.fromkeys(fields - {"ref", "pin"}, 1.0)
         finding = SimFinding(code, "R1", "3", numbers)
         assert "{" not in finding.message
@@ -1127,6 +1127,26 @@ def test_one_lamp_of_several_without_a_resistor_is_told(lamps: str, common: str,
     assert not behind.findings
 
 
+def display(contrast: str = "1k", **extra: str) -> PerfDocument:
+    """An LCD 1602 off five volts with ``contrast`` between VO and ground, and nothing else."""
+    pins = pins_of("lcd-1602")
+    parts = [stock("J1", "power-header-2", "5V"), stock("U1", "lcd-1602"),
+             part("R1", contrast, R)]
+    return circuit(parts, V=f"J1.1 U1.{pins['VDD']} U1.{pins['A']}", VO=f"R1.1 U1.{pins['VO']}",
+                   GND=f"J1.2 R1.2 U1.{pins['VSS']} U1.{pins['K']} U1.{pins['RW']}", **extra)
+
+
+def test_a_character_display_nothing_was_written_to_shows_a_row_of_blocks() -> None:
+    screen = run(display()).screen("U1")
+    assert screen is not None and screen.blocks and screen.contrast > 0.9
+    assert screen.text == ("", "")
+
+
+def test_only_a_character_display_has_a_screen() -> None:
+    simulation = run(display())
+    assert simulation.screen("R1") is None and simulation.screen("X9") is None
+
+
 def test_a_tilt_switch_starts_closed_and_a_reed_open() -> None:
     for switch, level in (("sw-520d", 9.0), ("reed-switch-glass", 0.0)):
         parts = [stock("BT1", "battery-9v-clip"), stock("SW1", switch), part("R1", "1k", R)]
@@ -1483,6 +1503,13 @@ def test_a_part_that_is_not_simulated_still_says_it_is_fed_too_much(catalog_id: 
     assert finding.numbers == pytest.approx({"volts": 9.0, "limit": most}, abs=0.1)
     assert not fed(catalog_id, "3.3V" if most < 4 else "5V").findings
     assert [f.code for f in fed(catalog_id, "3.3V", backwards=True).findings] == ["supply-reversed"]
+
+
+def test_a_display_on_i2c_says_what_is_wrong_with_its_supply() -> None:
+    assert codes(fed("lcd-1602-i2c", "9V")) == {"over-voltage"}
+    assert codes(fed("lcd-1602-i2c", "3.3V")) == {"display-starved"}
+    assert not fed("lcd-1602-i2c", "5V").findings
+    assert codes(fed("ssd1306-i2c-vcc-gnd", "5V", backwards=True)) == {"supply-reversed"}
 
 
 def test_a_distance_sensor_says_what_is_wrong_with_its_supply() -> None:

@@ -43,7 +43,6 @@ from PySide6.QtGui import (
     QResizeEvent,
     QShowEvent,
     QTextCursor,
-    QTransform,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -77,12 +76,14 @@ from PySide6.QtWidgets import (
 
 from perfboard_studio.avr import HexError
 from perfboard_studio.connectivity import FootprintLookup
-from perfboard_studio.geometry import all_pin_holes, format_hole
+from perfboard_studio.geometry import format_hole
 from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.schematic import build_schematic
 from perfboard_studio.sheetflow import SheetFlow
+from perfboard_studio.simbus import DotScreen
 from perfboard_studio.simchip import Program
 from perfboard_studio.simflow import CopperFlow, Flow
+from perfboard_studio.simlcd import LcdScreen
 from perfboard_studio.simparts import TEMPERATURE_RANGE, Control, distance_cm
 from perfboard_studio.simulation import (
     DRIVE_KINDS,
@@ -101,7 +102,15 @@ from perfboard_studio.system import circuit_parts
 
 from . import motion, theme
 from .bodies import LED_BODY_STYLES
-from .digits import Digits, DigitsItem
+from .displays import (
+    Digits,
+    Display,
+    DisplayItem,
+    DisplayStrip,
+    Dots,
+    Glass,
+    display_over,
+)
 from .i18n import counted, t
 from .livesheet import SheetPicture, lines_of
 from .numberbox import NumberBox
@@ -109,7 +118,7 @@ from .simlive import LiveCopper, glow_brush, glow_opacity, paint_mark, paint_sca
 from .sketch import SketchBuild, find_compiler
 from .spreadsheet import write_csv
 from .updater import ElidingLabel
-from .view2d import BoardScene, ComponentItem, hole_to_screen, screen_to_hole
+from .view2d import BoardScene, hole_to_screen, screen_to_hole
 
 #: How often the picture moves on, and what the engine may take of that: what drawing leaves
 #: it, less a little for the window to answer in, and never under the first or over the second.
@@ -156,6 +165,9 @@ def messages() -> dict[str, str]:
         ),
         "starts-cleared": t("starts from zero; a real one may wake up in any state"),
         "light-sensor": t("its resistance follows the light you set"),
+        "i2c-bytes": t(
+            "the program's bytes reach it whole, so its SDA and SCL do not move on the scope"
+        ),
         "distance-sensor": t("it measures the distance you set"),
         "temperature-sensor": t("it gives the voltage of the temperature you set"),
         "thermistor": t("its resistance follows the temperature you set"),
@@ -214,6 +226,13 @@ def messages() -> dict[str, str]:
             "{ref} has the supply on its output and not on its input: check which way "
             "round it is"
         ),
+        "lcd-faint": t(
+            "{ref} is too faint to read: its contrast pin has {volts:.1f} V on it, and wants "
+            "less than {limit:.1f} V"
+        ),
+        "display-starved": t(
+            "{ref} gets {volts:.1f} V and is too faint to read under about {limit:.1f} V"
+        ),
         "led-reversed": t("{ref} has {volts:.1f} V across it backwards; an LED takes about 5 V"),
         "over-current": t("{ref} carries {amps:.0f} mA; it is rated for {limit:.0f} mA"),
         "over-power": t("{ref} turns {watts:.2f} W into heat; it is made for {limit:.2f} W"),
@@ -252,6 +271,11 @@ def messages() -> dict[str, str]:
             "{ref} pin {pin} has {volts:.1f} V on it; it takes {limit:.1f} V at most"
         ),
         "chip-i2c": t("{ref}'s program uses I2C: the bus works, but nothing on it answers"),
+        "chip-i2c-address": t(
+            "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is at "
+            "0x{limit:02X}"
+        ),
+        "i2c-crossed": t("{ref}'s SDA and SCL are the wrong way round: swap the two wires"),
         "chip-spi-slave": t(
             "{ref}'s program waits to be spoken to over SPI: only the other end of SPI is simulated"
         ),
@@ -425,7 +449,7 @@ class Scope(QWidget):
         self.setMinimumHeight(150)
         self.setMouseTracking(True)
         #: Each display in it, as it is seen.
-        self._digits: dict[str, Digits] = {}
+        self._displays: dict[str, Display] = {}
         self.simulation: Simulation | None = None
         self.lanes: list[Lane] = []
         self._pointer: float | None = None
@@ -637,34 +661,6 @@ def scale_of(values: Sequence[float]) -> tuple[float, float]:
 BAND_PX = 34
 
 
-def _digits_over(item: ComponentItem, digits: Digits) -> DigitsItem | None:
-    """The digits laid over a display as it stands on the board. Its pins are two rows, along
-    the bottom from the left and back along the top, and that is what says which way is up."""
-    holes = {pin.number: hole for pin, hole in all_pin_holes(item.comp, item.fp)}
-    row = len(holes) // 2
-    ends = [holes.get(str(number)) for number in (1, row, 2 * row)]
-    first, along, over = (
-        None if hole is None else hole_to_screen(hole, item.board, item.side) for hole in ends
-    )
-    if first is None or along is None or over is None:
-        return None
-    right, down = along - first, first - over
-    wide, tall = math.hypot(right.x(), right.y()), math.hypot(down.x(), down.y())
-    if not wide or not tall:
-        return None
-    outline = item.mapToScene(item._local_outline()).boundingRect()
-    middle = outline.center()
-    level = abs(right.x()) > abs(right.y())
-    across = outline.width() if level else outline.height()
-    high = outline.height() if level else outline.width()
-    box = QRectF(-across * 0.49, -high * 0.49, across * 0.98, high * 0.98)
-    frame = QTransform(
-        right.x() / wide, right.y() / wide, down.x() / tall, down.y() / tall,
-        middle.x(), middle.y(),
-    )
-    return DigitsItem(digits, box, frame)
-
-
 class BoardPicture(QGraphicsView):
     """The board as the editor draws it, with its LEDs glowing, its buttons to press and its
     copper live.
@@ -704,7 +700,7 @@ class BoardPicture(QGraphicsView):
         self.marks: dict[str, str] = {}
         self._part = ""
         self.glows: dict[str, QGraphicsEllipseItem] = {}
-        self.digits: dict[str, DigitsItem] = {}
+        self.displays: dict[str, DisplayItem] = {}
         self._held = ""
         self._ring: QGraphicsEllipseItem | None = None
         self._at: HoleCoord | None = None
@@ -745,7 +741,7 @@ class BoardPicture(QGraphicsView):
         key = (id(scene), port.size().toTuple(), port.devicePixelRatioF(), self.transform())
         if self._drawn is None or self._drawn[0] != key:
             moving: set[QGraphicsItem | None] = {
-                self._ring, *self.glows.values(), *self.digits.values()
+                self._ring, *self.glows.values(), *self.displays.values()
             }
             still = [
                 item for item in scene.items(Qt.SortOrder.AscendingOrder)
@@ -818,7 +814,7 @@ class BoardPicture(QGraphicsView):
             painter.setOpacity(0.28)
             painter.drawPixmap(0, 0, copper)
             painter.setOpacity(1.0)
-        for item in (*self.digits.values(), *self.glows.values(), self._ring):
+        for item in (*self.displays.values(), *self.glows.values(), self._ring):
             if item is not None and item.isVisible():
                 self._paint_item(painter, item)
         self._paint_marks(painter)
@@ -862,7 +858,7 @@ class BoardPicture(QGraphicsView):
         self.live_copper = None
         self._drawn = None
         self.glows = {}
-        self.digits = {}
+        self.displays = {}
         self._ring = None
         self._at = None
         if self._part:
@@ -902,24 +898,24 @@ class BoardPicture(QGraphicsView):
                 rect = glow.rect()
                 glow.setBrush(glow_brush(rect.center(), rect.width() / 2, colour))
 
-    def set_digits(self, digits: dict[str, Digits]) -> None:
-        """Reference -> what its display says."""
+    def set_displays(self, displays: dict[str, Display]) -> None:
+        """Reference -> what it shows."""
         scene = self.board_scene
         if scene is None:
             return
         for item in scene.component_items.values():
-            shown = digits.get(item.comp.ref)
-            if shown is None:
+            display = displays.get(item.comp.ref)
+            if display is None:
                 continue
-            made = self.digits.get(item.comp.ref)
-            if made is None or made.digits is not shown:
+            made = self.displays.get(item.comp.ref)
+            if made is None or made.display is not display:
                 if made is not None:
                     scene.removeItem(made)
-                made = _digits_over(item, shown)
+                made = display_over(item, display)
                 if made is None:
                     continue
                 scene.addItem(made)
-                self.digits[item.comp.ref] = made
+                self.displays[item.comp.ref] = made
             made.update()
 
     def _part_at(self, event: QMouseEvent, *, live: bool) -> str:
@@ -1311,6 +1307,9 @@ class SimulationWindow(QDialog):
         self.shown_in.addWidget(self.sheet)
         self.shown_in.addWidget(self._build_nothing())
         rows.addWidget(self.shown_in, 1)
+        self.display_strip = DisplayStrip()
+        self.display_strip.picked.connect(self._on_part_picked)
+        rows.addWidget(self.display_strip)
         self.probe_label = ElidingLabel()
         theme.tone(self.probe_label, "secondary")
         self.flow_tick = QCheckBox(t("Show current"))
@@ -1451,8 +1450,11 @@ class SimulationWindow(QDialog):
         if kept is not None:
             simulation.restore(kept)
         self.simulation = simulation
-        self._digits = {
-            ref: Digits(model.digits) for ref, model in simulation.models.items() if model.digits
+        self._displays = {
+            ref: Digits(model.digits) if model.digits
+            else Dots() if isinstance(simulation.screen(ref), DotScreen) else Glass()
+            for ref, model in simulation.models.items()
+            if model.digits or model.screen is not None
         }
         # A supply drawn and not wired on the board yet is not missing, and is asked of the
         # drawing itself: a battery, a jack, a terminal and a header all count there.
@@ -1693,13 +1695,23 @@ class SimulationWindow(QDialog):
         self.scope.simulation = simulation
         self.scope.update()
         lamps = self._glow(simulation)
-        for ref, digits in self._digits.items():
-            digits.take(
-                {lamp.which: lamp.level for lamp in simulation.lamps() if lamp.ref == ref}
-            )
-            del lamps[ref]
-        self.picture.set_digits(self._digits)
-        self.sheet.set_digits(self._digits)
+        for ref, display in self._displays.items():
+            levels = {lamp.which: lamp.level for lamp in simulation.lamps() if lamp.ref == ref}
+            lamps.pop(ref, None)
+            if isinstance(display, Digits):
+                display.take(levels)
+                continue
+            screen = simulation.screen(ref)
+            if isinstance(display, Dots) and isinstance(screen, DotScreen):
+                display.take(screen)
+            elif isinstance(display, Glass) and isinstance(screen, LcdScreen):
+                display.take(screen, max(levels.values(), default=0.0))
+        self.picture.set_displays(self._displays)
+        on_board = self.shown_in.currentWidget() is self.picture
+        self.display_strip.show_displays({
+            ref: display for ref, display in self._displays.items()
+            if not (on_board and ref in self.picture.displays)
+        })
         self.picture.set_lamps(lamps)
         self.sheet.set_lamps(lamps)
         said = amount_of_time(simulation.time) if simulation.time else "0 s"
@@ -1749,8 +1761,8 @@ class SimulationWindow(QDialog):
             state = self._states.get(reading.state, "")
             if reading.turned is not None:
                 state += f" · {reading.turned:.0f}°"
-            if (digits := self._digits.get(ref)) is not None and digits.text.strip():
-                state += f" · {digits.text}"
+            if (display := self._displays.get(ref)) is not None and display.text.strip():
+                state = " · ".join(filter(None, (state, display.text)))
             _put(self.part_table, row, 2, state)
             _put(self.part_table, row, 3,
                  "" if reading.volts is None else amount(reading.volts, "V"))
