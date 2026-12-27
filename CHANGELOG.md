@@ -340,9 +340,17 @@ closed without a bump.
 - **Four more ready circuits, each with its own program: a parking sensor, a lamp switched by a
   button, a servo turned by a knob and six running lights with a button.** Placed and wired with a
   Nano, ESP32 or Pico in the app; not tried on a real board.
+- **Home has a *Ready Circuit…* button**: the circuits that do something by themselves come first,
+  and the one you pick starts the design.
+- **Circuit Blocks offers a controller with a block that needs one** (Arduino Nano,
+  ESP32-DevKitC V4 or Raspberry Pi Pico) and adds both, wired together, in one undo step.
+- **Eight LEDs on a 74HC595 and a four-digit stopwatch on a MAX7219 have their own programs**, and a
+  servo's arm in the simulation turns as far as the servo does.
 
 ### Changed
 
+- **A search in the ready circuits shows the circuit a word names first**: "park" gives the parking
+  sensor before the circuits that only mention it.
 - **Searching the ready circuits goes word by word**, with or without Turkish letters, and finds a
   softened Turkish ending: "kilit" finds "Kapı Kilidi".
 - **LEDs that belong together are placed in a row**, in order, each with its resistor behind it:
