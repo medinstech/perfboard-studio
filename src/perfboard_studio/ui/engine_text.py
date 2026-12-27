@@ -593,6 +593,7 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     # and ``consequence`` is only ever one of the chip's.
     "{ref} has no value, so nothing says which one to fit.",
     "{ref} is between {net} and {net_b} with no resistor: nothing limits its current, so it or the pin that feeds it can burn out.",
+    "{ref} pin {pin_no} (DQ) has no resistor up to its supply, so nothing on {net} is heard. It takes one of about 4.7k, whatever the number of sensors on it.",
     "{ref} has roles for {covered} of {count} pins, so it is drawn as a numbered box.",
     "{ref} has a role for pin {pin_no}, which the package does not have, so it is drawn as a numbered box.",
     "{ref} has a role for pins {pinlist}, which the package does not have, so it is drawn as a numbered box.",

@@ -2826,6 +2826,7 @@ def _erc_title(rule: str) -> str:
         "part-not-defined": t("Net names a part that isn't there"),
         "value-missing": t("Part with no value"),
         "led-no-resistor": t("LED with no resistor"),
+        "no-pull-up": t("Data wire with no pull-up"),
         "pin-roles-incomplete": t("Pin roles don't fit the package"),
     }
     return titles.get(rule, rule)

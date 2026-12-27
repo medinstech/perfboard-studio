@@ -62,6 +62,10 @@ and the warnings:
   it perfect. A warning, because there are LEDs this is right for: one whose value names its
   own volts has its resistor inside, and a coin cell gives too little to need one, so
   neither is reported.
+- ``no-pull-up`` -- a one-wire sensor's bare DQ (a DS18B20) that reaches a chip or a module
+  with no resistor up to a supply. The part only ever pulls that wire down, so without one it
+  is never heard, whatever the program does. A module on a cable has its own, and what is
+  past a connector is not known, so neither is reported.
 - ``pin-roles-incomplete`` -- a part whose pin roles (``model.PinRole``) do not cover its
   package's pins exactly: a pin with none, or a role on a pin the package lacks. The
   functional symbol needs every pin, so the part is drawn as a numbered box. Reported, not
@@ -119,6 +123,7 @@ RULES: tuple[str, ...] = (
     "part-not-defined",
     "value-missing",
     "led-no-resistor",
+    "no-pull-up",
     "pin-roles-incomplete",
 )
 
@@ -135,6 +140,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "part-not-defined": "warning",
     "value-missing": "warning",
     "led-no-resistor": "warning",
+    "no-pull-up": "warning",
     "pin-roles-incomplete": "warning",
 }
 
@@ -333,6 +339,7 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
 
     for net in doc.nets:
         _check_net(circuit, net)
+        _check_pull_up(circuit, net)
     _check_cables(circuit, doc)
 
     anything_joined = any(len(nodes) >= 2 for nodes in circuit.real_nodes.values())
@@ -683,6 +690,40 @@ def _check_led(circuit: _Circuit, ref: str, part: _Part, pins: tuple[_Pin, ...])
         refs=(ref,),
         pins=tuple(NetNode(ref, pin.number) for pin in pins),
         nets=(a, b),
+    )
+
+
+def _check_pull_up(circuit: _Circuit, net: Net) -> None:
+    """``no-pull-up``: a one-wire sensor nothing holds up. One finding for a wire, however many
+    are on it: one resistor serves them all."""
+    sensors: list[NetNode] = []
+    heard = False
+    for node in circuit.real_nodes[net.id]:
+        part, footprint = circuit.parts[node.component_ref], circuit.footprints[node.component_ref]
+        if footprint is None:
+            return
+        archetype = footprint.body.archetype
+        name = next(pin_name_of(part, pin) for pin in footprint.pins if pin.number == node.pin)
+        if archetype == "to92" and _upper(name) == "DQ":
+            sensors.append(node)
+        elif archetype in ("axial-cylinder", "axial-upright"):
+            ends = [circuit.net_of.get((node.component_ref, pin.number)) for pin in footprint.pins]
+            if any(end is not None and end.net_class == "power" for end in ends):
+                return
+        elif KIND_BY_ARCHETYPE[archetype] == "connector":
+            return
+        else:
+            heard = heard or KIND_BY_ARCHETYPE[archetype] in ("chip", "module")
+    if not sensors or not heard:
+        return
+    first = sensors[0]
+    circuit.report(
+        "no-pull-up",
+        f"{first.component_ref} pin {first.pin} (DQ) has no resistor up to its supply, so nothing on "
+        f"{net.name} is heard. It takes one of about 4.7k, whatever the number of sensors on it.",
+        refs=tuple(node.component_ref for node in sensors),
+        pins=tuple(sensors),
+        nets=(net,),
     )
 
 

@@ -1173,6 +1173,9 @@ TURKISH: Mapping[str, str] = {
     "Select All of {net}": "{net} Netinin Tümünü Seç",
     "Part with no value": "Değeri olmayan parça",
     "LED with no resistor": "Dirençsiz LED",
+    "Data wire with no pull-up": "Yukarı çekme direnci olmayan veri hattı",
+    "{ref} pin {pin_no} (DQ) has no resistor up to its supply, so nothing on {net} is heard. It takes one of about 4.7k, whatever the number of sensors on it.": "{ref} parçasının {pin_no}. pininden (DQ) beslemesine giden bir direnç yok, bu yüzden {net} üzerindeki hiçbir şey duyulmaz. Üzerinde kaç sensör olursa olsun yaklaşık 4,7k'lık tek bir direnç ister.",
+    "Put about 4.7k between the data wire and the sensor's supply.": "Veri hattı ile sensörün beslemesi arasına yaklaşık 4,7k koyun.",
     "Pin roles don't fit the package": "Pin görevleri kılıfa uymuyor",
     # -- the circuit's findings, said where they are shown (ui/engine_text.FINDING_TEMPLATES)
     "{ref} has no value, so nothing says which one to fit.": "{ref} parçasının değeri yok; hangisinin takılacağı hiçbir yerde yazmıyor.",
@@ -7784,6 +7787,7 @@ TURKISH: Mapping[str, str] = {
     "Flip Polarity": "Kutubu Çevir",
     "Add a Resistor": "Araya Direnç Koy",
     "Connect Its Power": "Beslemesini Bağla",
+    "Add a Pull-up Resistor": "Yukarı Çekme Direnci Koy",
     "Put {part} in line with {pin}": "{pin} ile seri {part} koy",
     "Power {part} from {net}": "{part} parçasını {net} ile besle",
     "Remove Unconnected Part": "Bağsız Parçayı Kaldır",

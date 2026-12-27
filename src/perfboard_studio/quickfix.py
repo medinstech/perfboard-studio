@@ -13,12 +13,14 @@ from typing import Any, Literal
 from .catalog import free_reference
 from .commands import (
     AddPartPayload,
+    ConnectPinsPayload,
     DeleteComponentPayload,
     DeleteConductorsPayload,
     DeleteNetPayload,
     DeletePartPayload,
     DisconnectPinsPayload,
     InsertInLinePayload,
+    InsertSnippetPayload,
     NewConductor,
     NewSolderTraceConductor,
     NewWireConductor,
@@ -44,6 +46,7 @@ from .model import (
     SpineSpec,
     WireConductor,
     pin_name_of,
+    supply_kind,
 )
 from .powerup import power_choices
 from .system import circuit_parts
@@ -66,6 +69,7 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Remove Unconnected Part",
     "Add a Resistor",
     "Connect Its Power",
+    "Add a Pull-up Resistor",
 )
 
 
@@ -316,6 +320,35 @@ def _led_resistor_fix(doc: PerfDocument, lookup: FootprintLookup, refs: Sequence
     )
 
 
+def _pull_up_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
+    """4.7k from a one-wire sensor's data to the supply it runs on."""
+    part = next((p for p in circuit_parts(doc) if p.ref == ref), None)
+    footprint = lookup(part.footprint_id) if part is not None else None
+    if part is None or footprint is None:
+        return None
+    nets = {node.pin: net for net in doc.nets for node in net.nodes if node.component_ref == ref}
+    data = next((nets.get(p.number) for p in footprint.pins if (pin_name_of(part, p) or "").upper() == "DQ"), None)
+    supply = next((nets[p.number] for p in footprint.pins if supply_kind(pin_name_of(part, p)) == "positive"
+                   and p.number in nets and nets[p.number].net_class == "power"), None)
+    if data is None or supply is None:
+        return None
+    resistor = AddPartPayload(ref=free_reference(doc, "R"), footprint_id="r-axial-4", value="4.7k")
+    return QuickFix(
+        id="add-pull-up",
+        label_key="Add a Pull-up Resistor",
+        command_type="snippet.insert",
+        payload=InsertSnippetPayload(
+            name=f"{resistor.ref} {resistor.value}",
+            parts=(resistor,),
+            connect_existing=(
+                ConnectPinsPayload(id=supply.id, nodes=(NetNode(resistor.ref, "1"),)),
+                ConnectPinsPayload(id=data.id, nodes=(NetNode(resistor.ref, "2"),)),
+            ),
+        ),
+        scope="design",
+    )
+
+
 def suggest_quick_fixes(
     doc: PerfDocument,
     lookup: FootprintLookup,
@@ -421,6 +454,10 @@ def suggest_quick_fixes(
                     )
         elif rule == "led-no-resistor":
             fix = _led_resistor_fix(doc, lookup, refs)
+            if fix is not None:
+                fixes.append(fix)
+        elif rule == "no-pull-up" and refs:
+            fix = _pull_up_fix(doc, lookup, refs[0])
             if fix is not None:
                 fixes.append(fix)
         elif rule == "supply-unconnected" and refs:

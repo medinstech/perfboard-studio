@@ -599,3 +599,31 @@ def test_an_led_that_is_held_down_or_needs_nothing_is_not_reported() -> None:
     for cell, value in (("12V", "Red 12 V"), ("CR2032", "Red")):
         parts = [dataclasses.replace(plain("BT1", "wire-2"), value=cell), dataclasses.replace(led, value=value)]
         assert _leds(circuit(parts, across)) == []
+
+
+def _unheard(parts: list[SchematicPart], nets: dict[str, tuple[str, ...]]) -> list[tuple[str, ...]]:
+    return [f.refs for f in checked(circuit(parts, nets)) if f.rule == "no-pull-up"]
+
+
+def test_a_one_wire_sensor_nothing_holds_up_is_reported_once_for_the_wire() -> None:
+    nano, sensor, r1 = cat("A1", "arduino-nano"), cat("U1", "ds18b20"), plain("R1", "r-axial-4")
+    rails = {"+5V": ("A1.8", "U1.3"), "GND": ("A1.7", "U1.1")}
+    assert _unheard([nano, sensor], {**rails, "DATA": ("A1.9", "U1.2")}) == [("U1",)]
+    two = {"+5V": ("A1.8", "U1.3", "U2.3"), "GND": ("A1.7", "U1.1", "U2.1"), "DATA": ("A1.9", "U1.2", "U2.2")}
+    assert _unheard([nano, sensor, cat("U2", "ds18b20")], two) == [("U1", "U2")]
+    # A resistor to ground, or on to an LED, holds nothing up.
+    down = {**rails, "GND": ("A1.7", "U1.1", "R1.1"), "DATA": ("A1.9", "U1.2", "R1.2")}
+    assert _unheard([nano, sensor, r1], down) == [("U1",)]
+
+
+def test_a_one_wire_sensor_held_up_or_not_joined_yet_is_not_reported() -> None:
+    nano, sensor, r1 = cat("A1", "arduino-nano"), cat("U1", "ds18b20"), plain("R1", "r-axial-4")
+    rails = {"+5V": ("A1.8", "U1.3", "R1.1"), "GND": ("A1.7", "U1.1")}
+    assert _unheard([nano, sensor, r1], {**rails, "DATA": ("A1.9", "U1.2", "R1.2")}) == []
+    # Nobody listens yet, or what does is past a connector with what else is there.
+    assert _unheard([nano, sensor, r1], rails) == []
+    out = {**rails, "DATA": ("J1.1", "U1.2"), "X": ("J1.2", "A1.9")}
+    assert _unheard([nano, sensor, r1, plain("J1", "hdr-1x2")], out) == []
+    # The other sensors have their own, or a library that holds the wire up by itself.
+    humid = {"+5V": ("A1.8", "U2.1"), "GND": ("A1.7", "U2.4"), "DATA": ("A1.9", "U2.2")}
+    assert _unheard([nano, cat("U2", "dht22")], humid) == []

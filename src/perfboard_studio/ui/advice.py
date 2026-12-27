@@ -144,6 +144,8 @@ def advice(group: str, rule: str) -> str:
             "led-no-resistor": t(
                 "Put a resistor in line with the LED, on either leg: about 330 Ω on 5 V, 1k on "
                 "12 V."),
+            "no-pull-up": t(
+                "Put about 4.7k between the data wire and the sensor's supply."),
             "pin-roles-incomplete": t(
                 "These pin roles don't match this package. Give every pin of this package "
                 "a role, and only those pins, or put the part back on the package they were "

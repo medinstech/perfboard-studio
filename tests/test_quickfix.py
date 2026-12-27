@@ -166,3 +166,32 @@ def test_an_led_with_no_resistor_is_given_one() -> None:
         assert not [one for one in run_erc(bus.document, LOOKUP) if one.rule == "led-no-resistor"]
         bus.undo()
         assert bus.document == before
+
+
+def test_a_one_wire_sensor_is_given_its_pull_up() -> None:
+    from perfboard_studio.catalog import catalog_part
+    from perfboard_studio.erc import run_erc
+
+    bus = _make_bus()
+    for ref, id_ in (("A1", "arduino-nano"), ("U1", "ds18b20")):
+        part = catalog_part(id_)
+        assert part is not None
+        assert bus.dispatch("part.add", AddPartPayload(
+            ref=ref, footprint_id=part.footprint_id, value=part.placed_value, pin_names=part.pin_names,
+            symbol=part.symbol, pin_roles=part.pin_roles)).ok
+    for name, net_class, nodes in (
+        ("DATA", "signal", (NetNode("A1", "9"), NetNode("U1", "2"))),
+        ("+5V", "power", (NetNode("A1", "8"), NetNode("U1", "3"))),
+        ("GND", "ground", (NetNode("A1", "7"), NetNode("U1", "1"))),
+    ):
+        assert bus.dispatch("net.add", AddNetPayload(name=name, net_class=net_class, nodes=nodes)).ok
+    before = bus.document
+    fixes = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="no-pull-up", refs=("U1",))
+    assert [fix.id for fix in fixes] == ["add-pull-up"]
+    assert bus.dispatch(fixes[0].command_type, fixes[0].payload).ok
+    nets = {net.name: set(net.nodes) for net in bus.document.nets}
+    assert NetNode("R1", "1") in nets["+5V"] and NetNode("R1", "2") in nets["DATA"]
+    assert bus.document.parts[-1].value == "4.7k"
+    assert not [one for one in run_erc(bus.document, LOOKUP) if one.rule == "no-pull-up"]
+    bus.undo()
+    assert bus.document == before
