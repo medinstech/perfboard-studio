@@ -764,6 +764,7 @@ CHINESE: Mapping[str, str] = {
     "{ref} has a role for pin {pin_no}, which the package does not have, so it is drawn as a numbered box.": "{ref} 为引脚 {pin_no} 设了角色，但封装没有这个引脚，因此画成一个带编号的方框。",
     "{ref} has a role for pins {pinlist}, which the package does not have, so it is drawn as a numbered box.": "{ref} 为引脚 {pinlist} 设了角色，但封装没有这些引脚，因此画成一个带编号的方框。",
     "{ref} is connected to nothing: no pin of it is on a net with another pin.": "{ref} 未连接任何东西：它的任何引脚都没有与另一个引脚处于同一网络。",
+    "Nothing brings {net} onto the board: all that is on it takes power. Wire a connector, a battery or a regulator to it and to ground.": "没有任何部件把 {net} 接入电路板：它上面的部件都只消耗电源。请将连接器、电池或稳压器接到它和地。",
     "Nothing brings power onto the board: no connector, terminal, battery clip or module is wired to {netlist}. Wire one to the supply and to ground.": "没有任何部件为电路板供电：没有连接器、接线端子、电池扣或模块接到 {netlist}。请将其中一个接到电源和地。",
     "{cable} lands on {ref} pin {pin_no}, which {footprint_id} does not have.": "{cable} 接到 {ref} 的引脚 {pin_no}，但 {footprint_id} 没有这个引脚。",
     "{net} names {ref}, which is neither on the board nor in the design.": "{net} 引用了 {ref}，但它既不在电路板上，也不在设计中。",

@@ -519,3 +519,16 @@ def test_a_ready_mp3_player_joined_to_a_nano_plays_in_the_board_s_own_test() -> 
     assert player is not None and (player.state, player.track) == ("playing", 1)
     assert speaker is not None and speaker.state == "sounding"
     assert not simulation.findings and not run_erc(bus.document, LOOKUP)
+
+
+def test_a_motor_s_supply_that_nothing_brings_is_said_and_given_a_way_in() -> None:
+    """The Nano is a way in for 5 V, and nobody said that the driver's 12 V came from nowhere."""
+    bus = bench(("U90", "arduino-nano"))
+    with_block(bus, "stepper-a4988")
+    (found,) = [one for one in run_erc(bus.document, LOOKUP) if one.rule == "no-power-entry"]
+    assert found.message.startswith("Nothing brings +12V onto the board")
+    (fix,) = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="no-power-entry", refs=("U1",))
+    assert bus.dispatch(fix.command_type, fix.payload).ok
+    wired = nets(bus)
+    assert {"J2.1"} <= wired["+12V"] and "J2.2" in wired["GND"] and not wired["+5V"] & {"J2.1", "J2.2"}
+    assert "no-power-entry" not in {one.rule for one in run_erc(bus.document, LOOKUP)}

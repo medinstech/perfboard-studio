@@ -95,6 +95,7 @@ read, so a design with nothing placed is checked exactly as a finished board is.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -463,6 +464,9 @@ NAMED_SUPPLY_NETS = 3
 _ENTRY_KINDS: frozenset[PartKind] = frozenset({"connector", "module"})
 
 
+_CAPACITORS: frozenset[BodyArchetype] = frozenset({"radial-electrolytic", "disc-ceramic", "box-film"})
+
+
 def _only_takes(part: ComponentInstance | SchematicPart) -> bool:
     """A part whose pins' roles say that it is supplied and supplies nothing. A controller's board
     is not: its USB socket is a way in."""
@@ -518,6 +522,7 @@ def _check_power_entry(circuit: _Circuit, nets: tuple[Net, ...]) -> None:
         for lead in footprint.pins:
             net = circuit.net_of.get((ref, lead.number))
             if net is not None and net.id in supply:
+                _check_unfed(circuit, supply.values())
                 return
 
     ordered = [net for net in nets if net.id in supply]
@@ -542,6 +547,31 @@ def _check_power_entry(circuit: _Circuit, nets: tuple[Net, ...]) -> None:
         pins=(ring,) if ring is not None else (),
         nets=tuple(ordered),
     )
+
+
+def _check_unfed(circuit: _Circuit, supplies: Iterable[Net]) -> None:
+    """The same for one supply of several: a motor's 12 V beside the 5 V of a controller. Said only
+    where everything on the net is known to take: a catalogue part's supply pin, or a capacitor
+    beside one. Anything else on it may be what feeds it."""
+    for net in supplies:
+        nodes = circuit.real_nodes[net.id]
+        if net.net_class != "power" or is_negative_rail(net) or len(nodes) < 2:
+            continue
+        takers = [node for node in nodes if _only_takes(part := circuit.parts[node.component_ref])
+                  and dict(part.pin_roles).get(node.pin) == "power"]
+        rest = {node.component_ref for node in nodes if node not in takers}
+        if not takers or any(
+                (footprint := circuit.footprints[ref]) is None
+                or footprint.body.archetype not in _CAPACITORS for ref in rest):
+            continue
+        circuit.report(
+            "no-power-entry",
+            f"Nothing brings {net.name} onto the board: all that is on it takes power. Wire a "
+            f"connector, a battery or a regulator to it and to ground.",
+            refs=tuple(dict.fromkeys(node.component_ref for node in takers)),
+            pins=(takers[0],),
+            nets=(net,),
+        )
 
 
 def _check_cables(circuit: _Circuit, doc: PerfDocument) -> None:
