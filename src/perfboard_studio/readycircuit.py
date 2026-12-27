@@ -10,23 +10,25 @@ Sits on ``powerup`` and ``signalpin``, and on ``command`` for the copy."""
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import replace
 
-from .catalog import catalog_part_of
+from .catalog import catalog_part, catalog_part_of, free_reference
 from .command import CommandBus, CommandContext
 from .commands import (
     AddNetPayload,
     AddPartPayload,
     ConnectPinsPayload,
     InsertSnippetPayload,
+    UpdateNetPayload,
     create_document_id_generator,
     create_standard_registry,
 )
 from .connectivity import FootprintLookup
 from .leadwiring import GIVERS
 from .model import PerfDocument
-from .powerup import bus_choices, fed
-from .signalpin import signal_choices
+from .powerup import bus_choices, could_be_3v3, fed, power_choices
+from .signalpin import signal_choices, unjoined, waiting
 from .system import circuit_parts
 
 
@@ -40,13 +42,45 @@ def joined(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPaylo
     copy = CommandBus(doc, create_standard_registry(), CommandContext(create_document_id_generator(doc)))
     if not copy.dispatch("snippet.insert", block).ok:
         return block
-    for part in block.parts:
-        for one in signal_choices(copy.document, lookup, part.ref)[:1]:
+    _wire(copy, lookup, [part.ref for part in block.parts])
+    return _made(doc, copy.document, block)
+
+
+def with_controller(doc: PerfDocument, lookup: FootprintLookup, id_: str) -> InsertSnippetPayload | None:
+    """The controller called ``id_`` in the catalogue put in a design that has none, on its supply
+    and its ground and with every part that waits for one on its pins. None where nothing waits, or
+    where one of them could not be joined to this one."""
+    part, refs = catalog_part(id_), waiting(doc, lookup)
+    if part is None or not refs:
+        return None
+    ref = free_reference(doc, part.ref_prefix, unwired=True)
+    added = AddPartPayload(ref=ref, footprint_id=part.footprint_id, value=part.placed_value, pin_names=part.pin_names,
+                           symbol=part.symbol, pin_roles=part.pin_roles)
+    copy = CommandBus(doc, create_standard_registry(), CommandContext(create_document_id_generator(doc)))
+    if not copy.dispatch("part.add", added).ok:
+        return None
+    if GIVERS[part.id].volts != "+5V":
+        for net in doc.nets:
+            if could_be_3v3(doc, lookup, net):
+                # Refused where there is a net of that name already, and then it stays as it is.
+                copy.dispatch("net.update", UpdateNetPayload(id=net.id, name="3V3"))
+    for one in (ref, *refs):
+        while powers := power_choices(copy.document, lookup, one):
+            if not copy.dispatch("part.power", powers[0].payload).ok:
+                return None
+    _wire(copy, lookup, refs)
+    if unjoined(copy.document, lookup):
+        return None
+    return _made(doc, copy.document, InsertSnippetPayload(name=part.name, parts=()))
+
+
+def _wire(copy: CommandBus, lookup: FootprintLookup, refs: Iterable[str]) -> None:
+    for ref in refs:
+        for one in signal_choices(copy.document, lookup, ref)[:1]:
             if not one.whole:
                 copy.dispatch("part.power", one.payload)
-        for bus in bus_choices(copy.document, lookup, part.ref)[:1]:
+        for bus in bus_choices(copy.document, lookup, ref)[:1]:
             copy.dispatch("part.power", bus.payload)
-    return _made(doc, copy.document, block)
 
 
 def _made(before: PerfDocument, after: PerfDocument, block: InsertSnippetPayload) -> InsertSnippetPayload:
@@ -60,7 +94,7 @@ def _made(before: PerfDocument, after: PerfDocument, block: InsertSnippetPayload
             new.append(AddNetPayload(
                 name=net.name, net_class=net.net_class, nodes=net.nodes, current_a=net.current_a, voltage_v=net.voltage_v))
         elif added := tuple(node for node in net.nodes if node not in was.nodes):
-            more.append(ConnectPinsPayload(id=net.id, nodes=added))
+            more.append(ConnectPinsPayload(id=net.id, nodes=added, rename=None if net.name == was.name else net.name))
     return replace(
         block, new_nets=tuple(new), connect_existing=tuple(more),
         parts=tuple(AddPartPayload(
@@ -69,4 +103,4 @@ def _made(before: PerfDocument, after: PerfDocument, block: InsertSnippetPayload
             for part in after.parts if part.id not in there))
 
 
-__all__ = ["joined"]
+__all__ = ["joined", "with_controller"]

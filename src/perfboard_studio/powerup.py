@@ -158,7 +158,9 @@ _CONVERTERS: Mapping[str, Mapping[str, str]] = {
 }
 
 #: A board whose supply's two pins are printed "+" and "-", among others.
-_PLUS_MINUS: Mapping[str, Mapping[str, str]] = {"uln2003-board": {"+": "power", "-": "ground"}}
+_PLUS_MINUS: Mapping[str, Mapping[str, str]] = {
+    id_: {"+": "power", "-": "ground"}
+    for id_ in ("uln2003-board", "servo-header", "sensor-board-3pin", "sensor-board-4pin")}
 
 #: What a regulator in a three-legged package gives, and the capacitor its sheet asks for at its
 #: input and at its output: without them it may sing instead of holding still.
@@ -539,7 +541,17 @@ def fed(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPayload)
     return replace(block, new_nets=tuple(new), connect_existing=tuple(existing))
 
 
-def _only_signals(part: AddPartPayload, lookup: FootprintLookup) -> bool:
+def could_be_3v3(doc: PerfDocument, lookup: FootprintLookup, net: Net) -> bool:
+    """Whether a net named for 5 V has nothing to give it that yet, and only what 3.3 V is as good
+    for: beside a 3.3 V controller it is better off on that."""
+    parts = {part.ref: part for part in circuit_parts(doc)}
+    volts = net.voltage_v if net.voltage_v is not None else volts_in(net.name)
+    return net.net_class == "power" and volts == 5.0 and bool(net.nodes) and all(
+        node.component_ref in parts and _only_signals(parts[node.component_ref], lookup)
+        and not _gives_to(doc, lookup, parts, node) for node in net.nodes)
+
+
+def _only_signals(part: AddPartPayload | _Part, lookup: FootprintLookup) -> bool:
     """A resistor, a capacitor, a button, a sensor that is a resistor or one that runs on 3.3 V as
     well: what is between a supply and a pin that reads it."""
     known, footprint = catalog_part_of(part.footprint_id, part.value), lookup(part.footprint_id)

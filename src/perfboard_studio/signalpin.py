@@ -249,11 +249,21 @@ class Unjoined:
 def unjoined(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Unjoined, ...]:
     """The powered parts nothing asks and nothing hears. One with a single wire is left alone: a
     stick whose switch nobody wants is wired as its builder means it."""
+    chip = next((part.ref for part in circuit_parts(doc) if _catalog_id(part) in GIVERS), None)
+    return () if chip is None else _idle(doc, lookup, chip)
+
+
+def waiting(doc: PerfDocument, lookup: FootprintLookup) -> tuple[str, ...]:
+    """The same parts in a design with no controller at all, with a supply yet or not, by
+    reference: nothing is wrong with it, since theirs may be off the board, and one can be offered."""
+    if any(_catalog_id(part) in GIVERS for part in circuit_parts(doc)):
+        return ()
+    return tuple(one.ref for one in _idle(doc, lookup, ""))
+
+
+def _idle(doc: PerfDocument, lookup: FootprintLookup, chip: str) -> tuple[Unjoined, ...]:
     parts = circuit_parts(doc)
     known = {**_UNASKED, **_SIGNALS}
-    chip = next((part.ref for part in parts if _catalog_id(part) in GIVERS), None)
-    if chip is None:
-        return ()
     wired = {node for net in doc.nets if len(net.nodes) > 1 for node in net.nodes}
     found = []
     for part in parts:
@@ -267,9 +277,9 @@ def unjoined(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Unjoined, ...]
         if not names or any(name.upper() not in mine for name in names):
             continue
         supply = supply_net(doc, lookup, part)
-        if (spi_pins(id_) or id_ in _UNASKED) and not signal_choices(doc, lookup, part.ref):
+        if chip and (spi_pins(id_) or id_ in _UNASKED) and not signal_choices(doc, lookup, part.ref):
             continue  # Made for less than this controller gives, or no pin is left for it.
-        if supply is not None and len(supply.nodes) > 1:
+        if not chip or (supply is not None and len(supply.nodes) > 1):
             found.append(Unjoined(part.ref, chip, tuple((name, mine[name.upper()]) for name in names)))
     return tuple(found)
 
@@ -298,7 +308,7 @@ def _inlet(doc: PerfDocument, lookup: FootprintLookup, part: ComponentInstance |
     for node in nets[names[name]].nodes:
         if (other := _over_resistor(doc, lookup, node)) is not None:
             net = nets.get(other)
-            if net is None or net.nodes == (other,):
+            if net is None or (net.net_class == "signal" and net.nodes == (other,)):
                 ends.append(_Inlet(name, other, net))
     return ends[0] if len(ends) == 1 else None
 
