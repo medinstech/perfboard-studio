@@ -2321,7 +2321,22 @@ class SimulationWindow(QDialog):
                 }[control.kind]
             )
             self._control_widgets[ref] = slider
-            return [name, slider, said]
+            changes = QLabel(
+                {
+                    "pot": t("Its knob"),
+                    "light": t("Light on it"),
+                    "temperature": t("Its temperature"),
+                    "load": t("Load on it"),
+                }[control.kind]
+            )
+            theme.tone(changes, "secondary")
+            named = QWidget()
+            lines = QVBoxLayout(named)
+            lines.setContentsMargins(0, 0, 0, 0)
+            lines.setSpacing(0)
+            lines.addWidget(name)
+            lines.addWidget(changes)
+            return [named, slider, said]
         self._control_widgets[ref] = widget
         return [name, widget]
 

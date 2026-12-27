@@ -170,7 +170,7 @@ from perfboard_studio.catalog import (
     catalog_part,
     free_reference,
     names_part,
-    typed_value,
+    searched_value,
 )
 from perfboard_studio.command import CommandContext, CommandError, DispatchResult, HistoryEntry
 from perfboard_studio.commands import (
@@ -9868,7 +9868,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         tree.setCurrentItem(item)
         item.setSelected(True)
         tree.scrollToItem(item)
-        if typed_value(self.library_filter.text()) is not None:
+        if searched_value(self.library_filter.text()) is not None:
             # The part may have been chosen already, so no selection changed: the value
             # typed is given to it all the same.
             self._on_library_selection_changed()
