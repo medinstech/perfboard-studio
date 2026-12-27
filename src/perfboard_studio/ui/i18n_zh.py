@@ -747,6 +747,9 @@ CHINESE: Mapping[str, str] = {
     "{ref} does nothing with {netlist} left open: join that to its logic supply, or to a pin a program holds high.": "{ref} 的 {netlist} 悬空时什么都不做：把它接到逻辑电源，或接到程序保持高电平的引脚。",
     "{ref} does nothing with {netlist} left open: join that to ground, or to a pin a program holds low.": "{ref} 的 {netlist} 悬空时什么都不做：把它接到地，或接到程序保持低电平的引脚。",
     "Its board leaves that pin to you. On the supply or on ground it is always on; on a controller's pin a program can put it to sleep.": "它的板子把这个引脚留给你。接电源或接地就一直开着；接控制器的引脚，程序可以让它休眠。",
+    "No pin left on the controller": "控制器已没有空闲引脚",
+    "{chip} has no free pin left for {netlist}.": "{chip} 上已没有可供 {netlist} 使用的空闲引脚。",
+    "Take something off it, or give some of them to a chip that adds pins: a PCF8574 or an MCP23017 for buttons and relays, a 74HC595 for LEDs, a PCA9685 for servos, an ADS1115 for voltages.": "从它上面去掉一些元件，或把其中一部分交给扩展引脚的芯片：按钮和继电器用 PCF8574 或 MCP23017，LED 用 74HC595，舵机用 PCA9685，电压用 ADS1115。",
     "Part the controller cannot use yet": "控制器还用不了的元件",
     "{ref} has its supply, but {chip} cannot use it yet: {netlist} still to be joined.": "{ref} 已供电，但 {chip} 还用不了它：{netlist} 尚未连接。",
     "Join them to free pins of the controller. A Pro Mini's SDA and SCL are A4 and A5, on pads beside its rows of pins.": "把它们接到控制器的空闲引脚。Pro Mini 的 SDA 和 SCL 是 A4 和 A5，位于两排引脚旁边的焊盘上。",
@@ -4162,6 +4165,20 @@ CHINESE: Mapping[str, str] = {
         "彩虹灯带（WS2812B + 旋钮）",
     "A strip of LEDs that each take their own colour, a knob for how bright they are, and a large capacitor for the moment they all light. The program lights sixty of them, dim enough for a USB socket.":
         "每个 LED 都有自己颜色的灯带、调节亮度的旋钮，以及应对全部点亮瞬间的大电容。程序点亮六十个 LED，亮度在 USB 口能供电的范围内。",
+    "MAX7219 8x32 LED matrix, four in one (on a header)":
+        "MAX7219 8x32 LED 点阵，四合一（接排针）",
+    "Four 8x8 LED matrices in a row for words that scroll, each driven by a MAX7219. Its cable plugs into this 5-pin header: VCC GND DIN CS CLK from pin 1":
+        "一排四块 8x8 LED 点阵，用来显示滚动文字，每块由一片 MAX7219 驱动。它的排线插在这个 5 针排针上：从 1 脚起依次为 VCC GND DIN CS CLK",
+    "Scrolling Text (four LED matrices)":
+        "滚动文字（四块 LED 点阵）",
+    "A row of four 8x8 LED matrices for a controller to run words across, and a large capacitor for the moment many of its 256 LEDs come on together.":
+        "一排四块 8x8 LED 点阵，由控制器让文字从上面滚过，另有一个大电容应对 256 个 LED 中许多同时点亮的瞬间。",
+    "The cable goes on the end marked DIN. With every dot lit at full brightness it asks for more than a USB port gives, so keep it dim. Its inputs ask for 3.5 V: most hear a 3.3 V controller, and one that does not needs a level shifter. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.":
+        "排线接在标有 DIN 的一端。所有点以最高亮度点亮时，电流超过 USB 口能提供的，所以请调暗。它的输入要求 3.5 V：大多数能识别 3.3 V 控制器的信号，不能识别的需要电平转换器。请按模块引脚旁印的名称对应每根引线，而不是按位置：卖家的模块并非都按同一顺序接线。",
+    "Scroll the words":
+        "滚动显示文字",
+    "HELLO runs across {display}. Type other words in the serial monitor and send them.":
+        "{display} 上滚过 HELLO。在串口监视器中输入别的文字并发送。",
     "Run the stopwatch":
         "运行秒表",
     "The display shows the minutes and the seconds since it started.":
@@ -4423,6 +4440,7 @@ CHINESE: Mapping[str, str] = {
         "听不到 {ref}：即使没有人询问，{pin} 也占住 MISO 线。请只用其中一个，或换用会释放该线的卡模块",
     "Sends {letter} to {ref} from the phone.": "从手机向 {ref} 发送 {letter}。",
     "Joined on the board, but not in the circuit: {pin}": "电路中是分开的，板上却连在了一起：{pin}",
+    "its first chip is the one on the right, where DIN is; in each the first row is on top and the highest bit on the left": "第一个芯片是右端（DIN 一侧）的点阵；每个点阵的第一行在最上面，最高位在左边",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

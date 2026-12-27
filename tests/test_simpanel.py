@@ -36,7 +36,7 @@ from perfboard_studio.ui import i18n, simlive, simpanel
 from perfboard_studio.ui.simpanel import SimulationWindow, amount, scale_of
 
 from .test_attiny import tiny_lamp
-from .test_jobs import given
+from .test_jobs import given, put
 from .test_simulation import R, _bridged, circuit, part, pins_of, stock
 
 EXAMPLES = pathlib.Path(__file__).resolve().parent.parent / "examples"
@@ -1310,6 +1310,30 @@ def test_ones_own_program_starts_as_what_the_circuit_is_for(opened, monkeypatch,
     text = sketch.read_text(encoding="utf-8")
     assert "it starts as a program that does what the circuit is for" in text
     assert "trafficLight(" in text.split("void loop()")[1]
+
+
+def test_ones_own_program_starts_as_the_one_that_was_picked(opened, monkeypatch, tmp_path) -> None:
+    """With two circuits and neither picked it asks every part, and leaves neither out."""
+    monkeypatch.setattr(simpanel, "find_compiler", lambda: None)
+    monkeypatch.setattr(simpanel, "open_in_editor", lambda path: None)
+    monkeypatch.setattr(simpanel.QFileDialog, "getExistingDirectory", lambda *asked: str(tmp_path))
+    bus = given("doorbell")
+    put(bus, "power-meter")
+    window = opened(bus.document)
+    chip = window.simulation.programmable[0].ref
+
+    def written() -> str:
+        window.write_program(chip)
+        [sketch] = tmp_path.rglob("*.ino")
+        text = sketch.read_text(encoding="utf-8")
+        sketch.unlink()
+        return text
+
+    assert "it starts as the test that tries every part" in written()
+    doorbell = next(job for job, _ in window._ready_jobs(window.simulation.programmable[0]) if job.id == "doorbell")
+    window.run_job(chip, doorbell)
+    window.timer.stop()
+    assert "doorbell(" in written().split("void loop()")[1]
 
 
 def test_the_ready_test_follows_the_circuit(opened) -> None:

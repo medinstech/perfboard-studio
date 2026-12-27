@@ -84,6 +84,7 @@ SUPPLY_V: Mapping[str, tuple[float, float]] = {
     "hc-06": (3.6, 6.0),
     "max7219": (4.0, 5.5),
     "max7219-matrix": (4.0, 5.5),
+    "max7219-matrix-4": (4.0, 5.5),
     # What a battery may be put on.
     "lm35": (4.0, 30.0),
     "a3144": (4.5, 24.0),

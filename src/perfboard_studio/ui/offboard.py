@@ -584,6 +584,23 @@ def _draw_matrix(p: QPainter) -> None:
                   1.5, QColor("#4a3135"))
 
 
+#: Four of the same with no gap between them, lettered so that its input is at the right.
+_LONG_FACE = QRectF(-64.0, -16.0, 128.0, 32.0)
+
+
+def _draw_long_matrix(p: QPainter) -> None:
+    _module_board(p, 129.0, 32.4, "#1c3f8f", holes=False)
+    for i in range(5):
+        _box(p, QRectF(64.0, -5.08 + i * 2.54 - 0.32, 4.4, 0.64), 0.05, _GOLD)
+    _box(p, QRectF(64.3, -6.35, 1.6, 12.7), 0.2, QColor("#141416"))
+    for one in range(4):
+        face = QRectF(_LONG_FACE.left() + one * 32.0, -16.0, 32.0, 32.0)
+        _box(p, face, 0.5, QColor("#161518"), QColor("#2c2a2e"), 0.25)
+        for row in range(8):
+            for col in range(8):
+                _disc(p, QPointF(face.left() + 2.0 + col * 4.0, face.top() + 2.0 + row * 4.0), 1.5, QColor("#4a3135"))
+
+
 #: The keys of a 4 x 4 keypad, as they are printed on it.
 _KEYPAD = ("123A", "456B", "789C", "*0#D")
 
@@ -1384,6 +1401,11 @@ BY_CATALOG_ID: Mapping[str, Art] = {
                           facing=(-1.0, 0.0), upright=True,
                           source="the common MAX7219 module: 50 x 32 mm, its 1088AS matrix 32 x 32 mm",
                           window=_MATRIX_FACE),
+    "max7219-matrix-4": Art("max7219-4", (137.0, 32.4), _draw_long_matrix,
+                            lambda n: _cycle([QPointF(68.4, -5.08 + i * 2.54) for i in range(5)], n),
+                            facing=(1.0, 0.0), upright=True,
+                            source="FC-16 module, four 1088AS matrices of 32 x 32 mm: 128 x 32 mm",
+                            window=_LONG_FACE),
     "keypad-4x4": Art("keypad", (69.0, 94.0), _draw_keypad,
                       lambda n: _cycle([QPointF(8.89 - i * 2.54, 47.0) for i in range(8)], n),
                       upright=True, source="the common 4 x 4 membrane keypad: 69 x 77 mm and its tail"),

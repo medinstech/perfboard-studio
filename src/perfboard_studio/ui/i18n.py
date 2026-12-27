@@ -1185,6 +1185,9 @@ TURKISH: Mapping[str, str] = {
     "{ref} does nothing with {netlist} left open: join that to its logic supply, or to a pin a program holds high.": "{ref}, {netlist} açıkta kaldığı için hiçbir şey yapmaz: orayı lojik beslemesine ya da programın yüksekte tuttuğu bir pine bağlayın.",
     "{ref} does nothing with {netlist} left open: join that to ground, or to a pin a program holds low.": "{ref}, {netlist} açıkta kaldığı için hiçbir şey yapmaz: orayı toprağa ya da programın alçakta tuttuğu bir pine bağlayın.",
     "Its board leaves that pin to you. On the supply or on ground it is always on; on a controller's pin a program can put it to sleep.": "Kartı bu pini size bırakır. Beslemede ya da toprakta hep açık kalır; denetleyicinin bir pininde program onu uyutabilir.",
+    "No pin left on the controller": "Denetleyicide boş pin kalmadı",
+    "{chip} has no free pin left for {netlist}.": "{chip} üzerinde {netlist} için boş pin kalmadı.",
+    "Take something off it, or give some of them to a chip that adds pins: a PCF8574 or an MCP23017 for buttons and relays, a 74HC595 for LEDs, a PCA9685 for servos, an ADS1115 for voltages.": "Üzerinden bir şey çıkarın ya da bir kısmını pin çoğaltan bir entegreye verin: düğme ve röleler için PCF8574 ya da MCP23017, LED'ler için 74HC595, servolar için PCA9685, gerilimler için ADS1115.",
     "Part the controller cannot use yet": "Denetleyicinin henüz kullanamadığı parça",
     "{ref} has its supply, but {chip} cannot use it yet: {netlist} still to be joined.": "{ref} besleniyor, ama {chip} onu henüz kullanamaz: {netlist} bağlanmadı.",
     "Join them to free pins of the controller. A Pro Mini's SDA and SCL are A4 and A5, on pads beside its rows of pins.": "Denetleyicinin boş pinlerine bağlayın. Pro Mini'nin SDA ve SCL uçları A4 ve A5'tir, pin sıralarının yanındaki deliklerdedir.",
@@ -8467,6 +8470,20 @@ TURKISH: Mapping[str, str] = {
         "Gökkuşağı LED Şerit (WS2812B + ayar düğmesi)",
     "A strip of LEDs that each take their own colour, a knob for how bright they are, and a large capacitor for the moment they all light. The program lights sixty of them, dim enough for a USB socket.":
         "Her LED'i ayrı renk alan bir şerit, parlaklık için bir ayar düğmesi ve hepsinin yandığı an için büyük bir kondansatör. Program altmış LED'i, bir USB girişinin besleyebileceği parlaklıkta yakar.",
+    "MAX7219 8x32 LED matrix, four in one (on a header)":
+        "MAX7219 8x32 LED matris, dördü bir arada (header üzerinde)",
+    "Four 8x8 LED matrices in a row for words that scroll, each driven by a MAX7219. Its cable plugs into this 5-pin header: VCC GND DIN CS CLK from pin 1":
+        "Kayan yazılar için yan yana dört 8x8 LED matris, her birini bir MAX7219 sürer. Kablosu bu 5 pinli header'a takılır: 1. pinden başlayarak VCC GND DIN CS CLK",
+    "Scrolling Text (four LED matrices)":
+        "Kayan Yazı (dört LED matris)",
+    "A row of four 8x8 LED matrices for a controller to run words across, and a large capacitor for the moment many of its 256 LEDs come on together.":
+        "Denetleyicinin üzerinden yazı geçireceği yan yana dört 8x8 LED matris ve 256 LED'in çoğu birden yandığı an için büyük bir kondansatör.",
+    "The cable goes on the end marked DIN. With every dot lit at full brightness it asks for more than a USB port gives, so keep it dim. Its inputs ask for 3.5 V: most hear a 3.3 V controller, and one that does not needs a level shifter. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.":
+        "Kablo DIN yazan uca takılır. Bütün noktaları en parlak hâlde yakınca bir USB girişinin verebileceğinden fazlasını ister, o yüzden kısık tutun. Girişleri 3,5 V ister: çoğu 3,3 V'luk denetleyiciyi duyar, duymayana seviye dönüştürücü gerekir. Her kabloyu yerine göre değil, modülün pinlerinin yanında yazan ada göre bağlayın: satıcıların kartları aynı sırayla bağlanmamıştır.",
+    "Scroll the words":
+        "Yazıyı Kaydır",
+    "HELLO runs across {display}. Type other words in the serial monitor and send them.":
+        "{display} üzerinden HELLO yazısı geçer. Seri ekrana başka kelimeler yazıp gönderin.",
     "Run the stopwatch":
         "Kronometreyi Çalıştır",
     "The display shows the minutes and the seconds since it started.":
@@ -8728,6 +8745,7 @@ TURKISH: Mapping[str, str] = {
         "{ref} duyulmuyor: {pin}, kimse sormasa da MISO hattını tutuyor. İkisinden yalnız birini ya da hattı bırakan bir kart modülü kullanın",
     "Sends {letter} to {ref} from the phone.": "Telefondan {ref} modülüne {letter} gönderir.",
     "Joined on the board, but not in the circuit: {pin}": "Devrede ayrı, ama kartta birleşmiş: {pin}",
+    "its first chip is the one on the right, where DIN is; in each the first row is on top and the highest bit on the left": "ilk çipi, DIN'in olduğu sağ uçtaki matristir; her birinde ilk satır en üstte, en yüksek bit soldadır",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

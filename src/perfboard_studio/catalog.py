@@ -1439,6 +1439,21 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "controller, and one that does not needs a level shifter. " + _CABLED_CHECK
                 ),
                 aliases=("LED matrix", "dot matrix", "8x8 matrix", "FC-16", "LED matris")),
+    CatalogPart("max7219-matrix-4", "MAX7219 8x32 LED matrix, four in one (on a header)", "display",
+                "hdr-1x5",
+                "Four 8x8 LED matrices in a row for words that scroll, each driven by a MAX7219. Its "
+                "cable plugs into this 5-pin header: VCC GND DIN CS CLK from pin 1",
+                _legs("VCC", "GND", "DIN", "CS", "CLK"), value="MAX7219 8x32", ref_prefix="J",
+                source=(
+                    "MD_MAX72XX library, FC-16 modules (DIN at the right end seen upright, the "
+                    "first chip there); sellers' listings, 128 x 32 mm; Maxim MAX7219 datasheet"
+                ),
+                check=(
+                    "The cable goes on the end marked DIN. With every dot lit at full brightness it "
+                    "asks for more than a USB port gives, so keep it dim. Its inputs ask for 3.5 V: most "
+                    "hear a 3.3 V controller, and one that does not needs a level shifter. " + _CABLED_CHECK
+                ),
+                aliases=("LED matrix", "dot matrix", "8x32 matrix", "FC-16", "scrolling text", "LED matris", "kayan yazı")),
     CatalogPart("tm1637-display", "TM1637 4-digit display module (on a header)", "display",
                 "hdr-1x4",
                 "Four-digit 7-segment display driven by a TM1637. Its cable plugs into this "
@@ -4608,6 +4623,7 @@ _ROLES_WAITING: dict[str, str] = {
     # The module's header is the MAX7219's DIN, LOAD (CS) and CLK, all inputs in Maxim's table;
     # that table is on analog.com, which did not load from here.
     "max7219-matrix": "pwr gnd in in in",
+    "max7219-matrix-4": "pwr gnd in in in",
 }
 
 

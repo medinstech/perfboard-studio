@@ -147,6 +147,10 @@ class Max7219:
             return replace(told, test=bool(value & 1))
         return told
 
+    def take(self, bits: int, value: int) -> Max7219:
+        """``bits`` clocks at once, the highest of ``value`` first."""
+        return replace(self, shifted=(self.shifted << bits | value) & 0xFFFF, count=min(self.count + bits, 16))
+
     pulls = False
 
     @property
@@ -167,7 +171,36 @@ class Max7219:
         return 31 / 32 if self.test else (2 * self.bright + 1) / 32
 
 
-type _Chip = Tm1637 | Max7219
+@dataclass(frozen=True, slots=True)
+class Max7219Row:
+    """Several of them on the same CS and CLK, each with its DIN on the DOUT of the one before:
+    one long register, of which each takes its own sixteen bits when CS goes up."""
+
+    chips: tuple[Max7219, ...]
+    shifted: int = 0
+    count: int = 0
+
+    pulls = False
+
+    def hear(self, which: int, high: bool, levels: Sequence[bool]) -> Max7219Row:
+        if not high or which == 0:
+            return self
+        if which == 2:
+            return self.take(1, int(levels[0]))
+        return replace(self, count=0, chips=tuple(
+            replace(chip, shifted=self.shifted >> 16 * k & 0xFFFF, count=self.count).hear(1, True, ())
+            for k, chip in enumerate(self.chips)))
+
+    def take(self, bits: int, value: int) -> Max7219Row:
+        return replace(self, shifted=(self.shifted << bits | value) & (1 << 16 * len(self.chips)) - 1,
+                       count=min(self.count + bits, 16))
+
+    @property
+    def understood(self) -> bool:
+        return self.chips[0].understood
+
+
+type _Chip = Tm1637 | Max7219 | Max7219Row
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,10 +218,10 @@ class _Straight:
 
     WIRES = ("data", "load", "clock")
 
-    def __init__(self) -> None:
+    def __init__(self, fresh: Max7219 | Max7219Row) -> None:
         self.direct = False
         self.level: Callable[[str], bool] = lambda _which: False
-        self.chip = Max7219()
+        self._fresh = self.chip = fresh
         self.moves = 0
 
     def edge(self, which: str, high: bool) -> None:
@@ -198,8 +231,10 @@ class _Straight:
 
     def byte(self, value: int) -> None:
         self.moves = _ENOUGH
-        self.chip = replace(self.chip, shifted=(self.chip.shifted << 8 | value) & 0xFFFF,
-                            count=min(self.chip.count + 8, 16))
+        self.chip = self.chip.take(8, value)
+
+    def forget(self) -> None:
+        self.chip = self._fresh
 
 
 class _Clocked(Discrete):
@@ -233,7 +268,7 @@ class _Clocked(Discrete):
 
     def accepted(self, v: Volts) -> None:
         if self.straight is not None and not self.state.alive:
-            self.straight.chip = Max7219()
+            self.straight.forget()
 
     def _span(self, v: Volts) -> float:
         return v[self.nodes[0]] - v[self.nodes[1]]
@@ -445,7 +480,9 @@ def _shown_by(
 
 def _told_by_a_program(made: PartModel, chip: _Clocked, wires: Sequence[int]) -> None:
     """Let a program's pins tell a MAX7219 what it hears."""
-    chip.straight = _Straight()
+    fresh = chip.chip
+    assert not isinstance(fresh, Tm1637)
+    chip.straight = _Straight(fresh)
     made.spi = Spi(dict(zip(_Straight.WIRES, wires, strict=True)), chip.straight,
                    lambda: chip.state.alive)
 
@@ -487,6 +524,13 @@ def _four_digits(part: PartView) -> PartModel | Unmodelled:
     return made
 
 
+def _matrices(value: str) -> int:
+    """How many matrices a module has side by side, by its size: "8x32" has four."""
+    size = re.search(r"\b(?:8\s*[xX×]\s*(\d+)|(\d+)\s*[xX×]\s*8)\b", value)
+    dots = int(size[1] or size[2]) if size is not None else 8
+    return min(dots // 8, 16) if dots % 8 == 0 and dots else 1
+
+
 def _matrix(part: PartView) -> PartModel | Unmodelled:
     plus, minus = node_of(part, "VCC", "V+", "5V", "+"), node_of(part, "GND", "-")
     data, load = node_of(part, "DIN"), node_of(part, "CS", "LOAD")
@@ -496,21 +540,27 @@ def _matrix(part: PartView) -> PartModel | Unmodelled:
 
     def amps(chip: _Chip) -> float:
         # 40 mA to a segment, one row in eight at a time, with the 10k most modules have.
-        assert isinstance(chip, Max7219)
-        return 1e-3 + 0.04 / 8 * chip.duty * sum(row.bit_count() for row in chip.lit)
+        return sum(1e-3 + 0.04 / 8 * one.duty * sum(row.bit_count() for row in one.lit) for one in row(chip))
 
-    chip = _Clocked(plus, minus, (data, load, clock), Max7219(), amps, lowest=4.0)
-    made = _shown_by(part, chip, [], most=5.5, notes=["display-matrix"], wires="din-cs-clk")
+    def row(chip: _Chip) -> tuple[Max7219, ...]:
+        assert not isinstance(chip, Tm1637)
+        return chip.chips if isinstance(chip, Max7219Row) else (chip,)
+
+    many = _matrices(part.value)
+    chip = _Clocked(plus, minus, (data, load, clock), Max7219Row((Max7219(),) * many) if many > 1 else Max7219(),
+                    amps, lowest=4.0)
+    made = _shown_by(part, chip, [], most=5.5, notes=["display-matrices" if many > 1 else "display-matrix"],
+                     wires="din-cs-clk")
     _told_by_a_program(made, chip, (data, load, clock))
 
     def screen(_v: Volts) -> DotScreen:
-        told = chip.chip
-        assert isinstance(told, Max7219)
-        lit = told.lit if chip.state.alive else (0,) * 8
+        # The wires come in on the right, and the matrix beside them is the first chip's.
+        told = [(one.lit if chip.state.alive else (0,) * 8, one.duty) for one in reversed(row(chip.chip))]
         columns = bytes(
-            sum((row >> 7 - x & 1) << y for y, row in enumerate(lit)) for x in range(8)
+            sum((line >> 7 - x & 1) << y for y, line in enumerate(lit)) for lit, _ in told for x in range(8)
         )
-        return DotScreen(8, 8, columns, 0.3 + 0.7 * told.duty if any(columns) else 0.0, red=True)
+        level = max((0.3 + 0.7 * duty for lit, duty in told if any(lit)), default=0.0)
+        return DotScreen(8 * many, 8, columns, level, red=True)
 
     made.screen = screen
     return made
@@ -580,4 +630,4 @@ def clocked_display(part: PartView) -> PartModel | Unmodelled | None:
     return None
 
 
-__all__ = ["Max7219", "Tm1637", "clocked_display"]
+__all__ = ["Max7219", "Max7219Row", "Tm1637", "clocked_display"]

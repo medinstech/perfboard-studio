@@ -5,8 +5,8 @@ beginner may not have yet. This is the same test built once, with the board in a
 start of it instead of in its code. :func:`board_test` writes that table over the empty one, so
 every board gets its own program and nothing is compiled.
 
-The same program does what a circuit is for (``jobs``), where its table begins with that:
-:func:`job_program`.
+A second one, built from the same source, does what a circuit is for (``jobs``), which its table begins
+with: :func:`job_program`.
 
 The program itself is built from ``testcode``'s and ``jobs``'s functions by ``tools/build_board_tester.py``.
 Pure, like the rest of the engine.
@@ -20,7 +20,7 @@ import zlib
 from collections.abc import Iterator
 
 from .avr import FLASH_BYTES
-from .data_board_tester import FLASH
+from .data_board_tester import FLASH, JOBS_FLASH
 from .firmware import McuReport
 from .jobs import WAYS, Job, all_functions
 from .simchip import Program
@@ -65,7 +65,7 @@ def digest(text: str, header: str) -> str:
 def board_test(report: McuReport, name: str = "test") -> Program | None:
     """The tester for this board, or None where the chip is not one it was built for, or nothing
     on the board is anything it can try."""
-    return _with_table(report, _entries(report), name)
+    return _with_table(report, _entries(report), name, FLASH)
 
 
 def job_program(job: Job, report: McuReport) -> Program | None:
@@ -86,14 +86,14 @@ def job_program(job: Job, report: McuReport) -> Program | None:
         row = [pin for pin in given[:-1] if pin in lit]
         given = [job.levels[0], next((pin for pin in given[:-1] if pin not in lit), 255), *row]
     way = [list(WAYS).index(job.way) + 1, *given]
-    return _with_table(report, iter([_entry("JOB", way, ""), *parts]), f"job-{job.id}")
+    return _with_table(report, iter([_entry("JOB", way, ""), *parts]), f"job-{job.id}", JOBS_FLASH)
 
 
 def _built_for(report: McuReport) -> bool:
     return report.family == "avr-arduino" and "32U4" not in report.board_hint
 
 
-def _with_table(report: McuReport, entries: Iterator[bytes], name: str) -> Program | None:
+def _with_table(report: McuReport, entries: Iterator[bytes], name: str, built: str) -> Program | None:
     if not _built_for(report):
         return None
     table = b""
@@ -103,7 +103,7 @@ def _with_table(report: McuReport, entries: Iterator[bytes], name: str) -> Progr
         table += entry
     if not table:
         return None
-    flash = bytearray(zlib.decompress(base64.b85decode(FLASH)))
+    flash = bytearray(zlib.decompress(base64.b85decode(built)))
     at = flash.index(_MARK) + len(_MARK)
     flash[at:at + len(table)] = table
     return Program(name, bytes(flash).ljust(FLASH_BYTES, b"\xff"))

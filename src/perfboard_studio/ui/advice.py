@@ -160,6 +160,10 @@ def advice(group: str, rule: str) -> str:
             "part-not-joined": t(
                 "Join them to free pins of the controller. A Pro Mini's SDA and SCL are A4 and A5, on "
                 "pads beside its rows of pins."),
+            "no-pin-left": t(
+                "Take something off it, or give some of them to a chip that adds pins: a PCF8574 or an "
+                "MCP23017 for buttons and relays, a 74HC595 for LEDs, a PCA9685 for servos, an ADS1115 "
+                "for voltages."),
             "pin-holds-it-off": t(
                 "Its board leaves that pin to you. On the supply or on ground it is always on; on a "
                 "controller's pin a program can put it to sleep."),

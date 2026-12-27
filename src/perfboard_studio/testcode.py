@@ -90,6 +90,7 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "tsop38238": ("remote", ("OUT",)),
     "tm1637-display": ("tm1637", ("CLK", "DIO")),
     "max7219-matrix": ("max7219", ("DIN", "CS", "CLK")),
+    "max7219-matrix-4": ("max7219", ("DIN", "CS", "CLK")),
     "max7219": ("max7219", ("DIN", "LOAD", "CLK")),
     "keypad-4x4": ("keypad", ("R1", "R2", "R3", "R4", "C1", "C2", "C3", "C4")),
     "ky-040-encoder": ("encoder", ("CLK", "DT")),
@@ -488,11 +489,14 @@ void showNumber(int clk, int dio, int number) {
 }
 """
 _MAX7219 = """\
-// A MAX7219: which row, and its eight dots.
-void max7219Send(int din, int cs, int clk, byte where, byte what) {
+// A MAX7219: which row, and its eight dots. In a chain of them each passes on what it is sent
+// after its own, so the same said four times reaches every one of up to four.
+void max7219Send(int din, int cs, int clk, byte where, byte what, byte chips) {
   digitalWrite(cs, LOW);
-  shiftOut(din, clk, MSBFIRST, where);
-  shiftOut(din, clk, MSBFIRST, what);
+  while (chips--) {
+    shiftOut(din, clk, MSBFIRST, where);
+    shiftOut(din, clk, MSBFIRST, what);
+  }
   digitalWrite(cs, HIGH);
 }
 
@@ -500,8 +504,8 @@ void tryMatrix(int din, int cs, int clk) {
   static bool other = false;
   other = !other;
   const byte wake[] = {0x0F, 0, 0x09, 0, 0x0A, 3, 0x0B, 7, 0x0C, 1};
-  for (int i = 0; i < 10; i += 2) max7219Send(din, cs, clk, wake[i], wake[i + 1]);
-  for (byte row = 1; row <= 8; row++) max7219Send(din, cs, clk, row, (row + other) % 2 ? 0xAA : 0x55);
+  for (int i = 0; i < 10; i += 2) max7219Send(din, cs, clk, wake[i], wake[i + 1], 4);
+  for (byte row = 1; row <= 8; row++) max7219Send(din, cs, clk, row, (row + other) % 2 ? 0xAA : 0x55, 4);
 }
 """
 _PANEL = """\

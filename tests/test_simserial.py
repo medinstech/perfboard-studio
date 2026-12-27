@@ -4,13 +4,14 @@ chip makes of its edges, and both on a board with a program."""
 from __future__ import annotations
 
 from collections.abc import Sequence
+from itertools import pairwise
 
 import pytest
 
 from perfboard_studio.model import PerfDocument
 from perfboard_studio.simbus import DotScreen
 from perfboard_studio.simparts import digits_shown
-from perfboard_studio.simserial import Max7219, Tm1637
+from perfboard_studio.simserial import Max7219, Max7219Row, Tm1637
 from perfboard_studio.simulation import Simulation
 
 from .test_simchip import on, program
@@ -20,7 +21,7 @@ from .test_simulation import LOOKUP, R, circuit, codes, part, pins_of, stock
 class Lines:
     """The wires of a chip, moved one at a time."""
 
-    def __init__(self, chip: Tm1637 | Max7219, levels: Sequence[int]) -> None:
+    def __init__(self, chip: Tm1637 | Max7219 | Max7219Row, levels: Sequence[int]) -> None:
         self.chip = chip
         self.levels = [bool(level) for level in levels]
 
@@ -98,6 +99,31 @@ def test_a_max7219_takes_the_last_sixteen_bits_and_nothing_shorter() -> None:
     assert (lines.chip.awake, lines.chip.rows[0]) == (False, 0xAA)
     put(lines, 0x0C)
     assert not lines.chip.awake
+
+
+def test_a_row_of_max7219s_hears_what_as_many_behind_one_another_would() -> None:
+    """The long register is a shortcut: the same edges to three chips, each on the one before."""
+    row, one = Lines(Max7219Row((Max7219(),) * 3), (0, 1, 0)), [Lines(Max7219(), (0, 1, 0)) for _ in range(3)]
+
+    def every(which: int, high: int) -> None:
+        row.set(which, high)
+        for lines in one[::-1]:  # The last first: it hears what the one before it held until now.
+            lines.set(which, high)
+        if which != 1:
+            for before, after in pairwise(one):
+                after.set(0, before.chip.out)
+
+    for message in ((0x0C, 1), (3, 0x81, 2, 0x42, 1, 0x24), (7,), (5, 0xFF, 0x0B, 7), (0x0B, 7, 0x0C, 1, 0x0A, 9)):
+        every(1, 0)
+        for byte in message:
+            for k in reversed(range(8)):
+                every(0, byte >> k & 1)
+                every(2, 1)
+                every(2, 0)
+        every(1, 1)
+        assert [(chip.rows, chip.awake, chip.last, chip.bright) for chip in row.chip.chips] == [
+            (lines.chip.rows, lines.chip.awake, lines.chip.last, lines.chip.bright) for lines in one]
+    assert any(any(chip.rows) for chip in row.chip.chips[1:])
 
 
 def board(clock: str = "D2", data: str = "D3", load: str = "D10"):
@@ -210,3 +236,58 @@ def test_a_max7219_says_what_its_iset_wants(iset: str, ohms: str, code: str) -> 
     simulation = Simulation(driven(iset, ohms), LOOKUP, window=0.1, programs={"A1": program("digits")})
     simulation.advance(0.12)
     assert code in {finding.code for finding in simulation.findings}
+
+
+def scroller(size: str, *, straight: bool = True) -> PerfDocument:
+    m = pins_of("max7219-matrix")
+    through = [] if straight else [part("R1", "1k", "r-axial-4")]
+    return circuit(
+        [stock("A1", "arduino-nano"), stock("J1", "max7219-matrix", size), *through],
+        P5V=f"{on('+5V')} J1.{m['VCC']}", GND=f"{on('GND')} J1.{m['GND']}",
+        N1=f"{on('D11')} J1.{m['DIN']}", N3=f"{on('D10')} J1.{m['CS']}",
+        **({"N2": f"{on('D13')} J1.{m['CLK']}"} if straight else
+           {"N2": f"{on('D13')} R1.1", "N4": f"R1.2 J1.{m['CLK']}"}),
+    )
+
+
+WORD = [
+    "######..#######.######..#######.",
+    "##...##.##......##...##.##......",
+    "##...##.##......##...##.##......",
+    "######..#####...######..#####...",
+    "##......##......##.##...##......",
+    "##......##......##..##..##......",
+    "##......#######.##...##.##......",
+    "................................",
+]
+
+
+def dots(simulation: Simulation) -> list[str]:
+    screen = simulation.screen("J1")
+    assert isinstance(screen, DotScreen) and (screen.height, len(screen.pages)) == (8, screen.width)
+    return ["".join("#" if column >> y & 1 else "." for column in screen.pages) for y in range(8)]
+
+
+@pytest.mark.parametrize("straight", [True, False])
+def test_a_word_runs_over_a_board_of_four_matrices(straight: bool) -> None:
+    simulation = Simulation(scroller("MAX7219 8x32", straight=straight), LOOKUP, window=0.5,
+                            programs={"A1": program("word")})
+    assert ("J1", "display-matrices") in simulation.notes
+    simulation.advance(0.1)
+    assert dots(simulation) == WORD
+    lit = sum(row.count("#") for row in WORD)
+    assert simulation.models["J1"].read(simulation._solver.v).amps == pytest.approx(
+        0.004 + 0.005 * lit * 7 / 32, rel=0.03)
+    simulation.advance(0.35)
+    moved = dots(simulation)
+    steps = next(k for k in range(1, 8) if moved == [row[k:] + row[:k] for row in WORD])
+    assert 2 <= steps <= 5
+    assert not simulation.findings
+
+
+@pytest.mark.parametrize(("size", "width"), [
+    ("MAX7219 8x8", 8), ("MAX7219", 8), ("MAX7219 32x8", 32), ("MAX7219 8 x 64", 64), ("MAX7219 8x12", 8)])
+def test_a_matrix_is_as_wide_as_its_value_says(size: str, width: int) -> None:
+    simulation = Simulation(scroller(size), LOOKUP)
+    screen = simulation.screen("J1")
+    assert isinstance(screen, DotScreen) and screen.width == width

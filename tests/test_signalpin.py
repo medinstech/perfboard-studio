@@ -55,6 +55,33 @@ def test_only_what_has_no_wire_yet_is_wired() -> None:
     assert "U3_ECHO_2" in {net.name for net in bus.document.nets}
 
 
+def test_what_no_pin_is_left_for_is_said_once_and_only_while_that_is_why() -> None:
+    def told(bus: CommandBus) -> dict[str, tuple[str, ...]]:
+        return {one.rule: one.refs for one in run_erc(bus.document, LOOKUP) if one.rule in (
+            "no-pin-left", "part-not-joined", "part-unconnected")}
+
+    # A keypad and four relays take twelve pins, which is one too few for a card reader.
+    bus = bench(("U1", "arduino-nano"), ("J1", "keypad-4x4"), ("J2", "relay-module-4ch"), ("J3", "rc522-module"), ("J4", "servo-header"))
+    for ref in ("J2", "J3", "J4"):
+        assert bus.dispatch("part.power", choices(bus, ref)[0].payload).ok
+    assert "no-pin-left" not in told(bus)
+    join(bus, "J1")
+    join(bus, "J2")
+    assert not offered(bus, "J3")
+    assert told(bus)["no-pin-left"] == ("J3", "U1") and "part-not-joined" in told(bus), "the servo still has a pin to go on"
+    join(bus, "J4")
+    assert told(bus) == {"no-pin-left": ("J3", "U1")}
+    # Three inputs of a Pico read a voltage.
+    knobs = bench(("U1", "raspberry-pi-pico"), *((f"RV{n}", "rv09-pot") for n in range(1, 6)))
+    for n in range(1, 4):
+        join(knobs, f"RV{n}")
+    assert told(knobs) == {"no-pin-left": ("RV4", "RV5", "U1")}
+    (said,) = [one.message for one in run_erc(knobs.document, LOOKUP) if one.rule == "no-pin-left"]
+    assert said == "U1 has no free pin left for RV4 and RV5."
+    knobs.undo()
+    assert "no-pin-left" not in told(knobs)
+
+
 @pytest.mark.parametrize("chip", sorted(GIVERS))
 def test_the_serial_port_and_the_i2c_are_left_alone_and_d13_goes_last(chip: str) -> None:
     digital, analog = GIVERS[chip].digital, GIVERS[chip].analog

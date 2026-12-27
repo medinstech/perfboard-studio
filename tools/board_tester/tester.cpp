@@ -1,6 +1,7 @@
 /* Every part a board has, tried in turn: the smoke test with the board in a table instead of in
  * its code, so that it is built once. perfboard_studio.boardtester writes the table over this one.
- * A table that begins with a JOB does what its circuit is for instead (perfboard_studio.jobs). */
+ * With JOBS it is the other program: one that does what the circuit is for (perfboard_studio.jobs),
+ * which its table begins with. The two together are more than one chip holds. */
 
 const uint8_t TABLE[1024] PROGMEM = "PSTESTER";
 
@@ -437,15 +438,18 @@ void doJob(const byte *with, byte count) {
     case TEMPERATURE_LOGGER: return logAir(a[0], a[1], a[2]);
     case PHONE_LAMP: return phoneLamp(a[0], a[1], a[2], a[3]);
     case PHONE_ROBOT: return phoneRobot(a[0], a[1], a[2], a[3], a[4]);
+    case SCROLLING_TEXT: return scrollWords(a[0], a[1], a[2]);
     case STOPWATCH: return stopwatch(a[0], a[1], a[2], count > 4 ? a[3] : -1);
     }
 }
 
 void loop() {
     Entry one;
-    bool watched = false;
+#if JOBS
     readEntry(TABLE + 8, one);
-    if (one.kind == JOB) return doJob(one.pins, one.count);
+    doJob(one.pins, one.count);
+#else
+    bool watched = false;
     for (const uint8_t *at = TABLE + 8; at = readEntry(at, one), one.kind;) {
         tryPart(one);
         watched |= one.kind >= FIRST_WATCHED;
@@ -454,4 +458,5 @@ void loop() {
     /* A millisecond between two looks: no hand is faster, and a simulated wait costs nothing. */
     for (unsigned long began = millis(); millis() - began < 3000; delay(1))
         for (const uint8_t *at = TABLE + 8; at = readEntry(at, one), one.kind;) watchPart(one);
+#endif
 }

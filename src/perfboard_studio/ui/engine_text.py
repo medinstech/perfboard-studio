@@ -602,6 +602,7 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     "{ref_b} holds the MISO wire of {chip} even when nobody asks it, so {ref} is not heard beside it. Use only one of the two, or a card module that lets go of that wire.",
     "{netlist} answer at the same I2C address, {address}, so a program cannot talk to one of them alone.",
     "{ref} has its supply, but {chip} cannot use it yet: {netlist} still to be joined.",
+    "{chip} has no free pin left for {netlist}.",
     "{ref} is wired but for what switches it: join {lead} to a pin of {chip}.",
     "{ref} is wired but for what reads it: join {lead} to a pin of {chip}.",
     "{ref} does nothing with {netlist} left open: join that to its logic supply, or to a pin a program holds high.",

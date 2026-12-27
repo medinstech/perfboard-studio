@@ -494,7 +494,7 @@ STANDS_OFF_BOARD: frozenset[str] = frozenset({
     "dc-motor-130", "ds1307-tiny-rtc", "ds3231-rtc", "ftdi-basic", "gy-bme280", "gy-bme280-3v3", "gy-bmp280",
     "hc-05", "hc-06", "hc-12", "keypad-4x4", "ky-009-rgb-led", "ky-011-two-colour-led", "ky-016-rgb-led",
     "ky-023-joystick", "ky-040-encoder", "ky-051-level-shifter", "ky-053-ads1115", "l298n-board",
-    "lcd-1602-i2c", "max485-module", "max6675-module", "max7219-matrix", "micro-sd-module", "mt3608-boost", "nokia-5110",
+    "lcd-1602-i2c", "max485-module", "max6675-module", "max7219-matrix", "max7219-matrix-4", "micro-sd-module", "mt3608-boost", "nokia-5110",
     "pca9685-servo-driver", "piezo-disc-7bb", "pot-panel", "rc522-module", "speaker-40mm", "relay-module-1ch",
     "relay-module-2ch", "relay-module-4ch",
     "sensor-board-3pin", "sensor-board-4pin", "servo-header", "sparkfun-ad8232", "sparkfun-max30105",

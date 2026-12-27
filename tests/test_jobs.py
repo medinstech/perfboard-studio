@@ -52,7 +52,7 @@ CIRCUITS = {
     "plant-watering": "plant-watering", "motion-light": "motion-lamp", "distance-alarm": "distance-alarm",
     "thermometer": "thermometer", "parking-sensor": "parking-aid", "button-lamp": "button-switch",
     "knob-servo": "knob-servo", "robot-arm": "knob-servos", "running-lights": "running-light",
-    "eight-leds": "running-light", "four-digits": "stopwatch", "desk-clock": "clock", "thermostat": "thermostat",
+    "eight-leds": "running-light", "four-digits": "stopwatch", "scrolling-text": "scrolling-text", "desk-clock": "clock", "thermostat": "thermostat",
     "dark-lamp": "dark-lamp", "remote-lamp": "remote-lamp", "reaction-game": "reaction-game",
     "rainbow-strip": "rainbow-strip", "two-motors": "robot-drive", "robot-car": "robot-avoid",
     "stepper-a4988": "stepper-turn", "mp3-player": "music-player",
@@ -274,6 +274,43 @@ def test_eight_lights_on_a_shift_register_go_up_and_down() -> None:
     bench_.turn("SW1", 1.0)
     bench_.after(0.4)
     assert len(lit(bench_)) == 8
+
+
+def test_words_run_over_four_matrices_and_others_are_typed() -> None:
+    bus = given("scrolling-text")
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    (job,) = find_jobs(bus.document, report)
+    assert jobwords.writes(job) and jobwords.sends(job) is None
+    program = job_program(job, report)
+    assert program is not None
+    run = Simulation(bus.document, LOOKUP, window=0.3, programs={report.ref: program})
+
+    def seen(until: float) -> list[tuple[int, ...]]:
+        """What the display showed, one look for each step of it."""
+        looks: list[tuple[int, ...]] = []
+        while run.time < until:
+            run.advance(run.time + 0.02)
+            screen = run.screen("J1")
+            assert isinstance(screen, DotScreen) and screen.width == 32
+            if not looks or tuple(screen.pages) != looks[-1]:
+                looks.append(tuple(screen.pages))
+        return looks
+
+    hello = (0x7F, 0x08, 0x08, 0x08, 0x7F, 0, 0x7F, 0x49, 0x49, 0x49, 0x41, 0)
+    looks = seen(2.0)
+    assert any(look[at:at + 12] == hello for look in looks for at in range(20)), "HE, the first of it on the left"
+    first = [next(at for at in range(32) if look[at]) for look in looks if any(look) and not look[0]]
+    assert first == sorted(first, reverse=True) and len(set(first)) > 20, "from right to left, a dot at a time"
+    run.chips[report.ref].send(b"Hi ~\r\n")
+    looks = seen(4.0)
+    assert run.chips[report.ref].take_sent() == b"Hi ~\r\n"
+    assert any(look[at:at + 9] == (0x7F, 0x08, 0x08, 0x08, 0x7F, 0, 0, 0x44, 0x7D) for look in looks for at in range(20))
+    # A line longer than there is room for ends where the room does.
+    run.chips[report.ref].send(b"x" * 50)
+    seen(4.2)
+    run.chips[report.ref].send(b"y" * 30 + b"\n")
+    seen(4.4)
+    assert run.chips[report.ref].take_sent() == b"x" * 50 + b"y" * 10 + b"\r\n"
 
 
 def test_the_stopwatch_counts_and_the_button_starts_it_again() -> None:
