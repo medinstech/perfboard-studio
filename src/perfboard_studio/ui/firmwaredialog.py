@@ -54,6 +54,7 @@ from perfboard_studio.firmware import (
 )
 from perfboard_studio.jobs import Job, find_jobs, job_sketch
 from perfboard_studio.model import PerfDocument
+from perfboard_studio.system import circuit_parts
 
 from . import jobwords, theme
 from .i18n import t
@@ -317,7 +318,7 @@ class FirmwareDialog(QDialog):
         self.ino_edit.setPlainText(generate_arduino_smoke_test(report, self._doc_name))
         self._jobs = find_jobs(self._doc, report)
         self.job_combo.clear()
-        self.job_combo.addItems([jobwords.said(job)[0] for job in self._jobs])
+        self.job_combo.addItems(jobwords.titles(self._jobs, {part.ref for part in circuit_parts(self._doc)}))
         self.job_combo.setVisible(len(self._jobs) > 1)
         self._job_column.setContentsMargins(0, theme.SPACE["sm"] if len(self._jobs) > 1 else 0, 0, 0)
         self.tabs.setTabVisible(self._job_tab, bool(self._jobs))
