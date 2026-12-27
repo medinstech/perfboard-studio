@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -24,6 +25,8 @@ from perfboard_studio.powerup import power_entry
 from perfboard_studio.readycircuit import with_controller
 from perfboard_studio.signalpin import signal_choices
 from perfboard_studio.simbus import DotScreen
+from perfboard_studio.simi2c import Ds3231
+from perfboard_studio.simlcd import LcdScreen, character
 from perfboard_studio.simparts import digits_shown
 from perfboard_studio.simulation import Simulation
 from perfboard_studio.system import circuit_parts
@@ -37,7 +40,7 @@ CIRCUITS = {
     "plant-watering": "plant-watering", "motion-light": "motion-lamp", "distance-alarm": "distance-alarm",
     "thermometer": "thermometer", "parking-sensor": "parking-aid", "button-lamp": "button-switch",
     "knob-servo": "knob-servo", "running-lights": "running-light",
-    "eight-leds": "running-light", "four-digits": "stopwatch",
+    "eight-leds": "running-light", "four-digits": "stopwatch", "desk-clock": "clock", "thermostat": "thermostat",
 }
 
 
@@ -304,6 +307,61 @@ def test_the_thermometer_says_and_shows_what_it_measures() -> None:
     for y, row in enumerate(two):
         dots = "".join("#" if screen.pages[(y * 3 // 8) * 128 + x * 3] >> (y * 3 % 8) & 1 else " " for x in range(5))
         assert dots.strip() == row.strip(), (y, dots)
+
+
+def lines_of(bench_: Bench, ref: str) -> list[str]:
+    screen = bench_.run.screen(ref)
+    assert isinstance(screen, LcdScreen)
+    return ["".join(map(character, row)).rstrip() for row in screen.rows]
+
+
+def test_the_clock_goes_and_is_set_by_its_button() -> None:
+    bench_ = Bench(given("desk-clock"))
+    assert bench_.after(3.0)[:2] == ["00:00:00", "00:00:01"]
+    assert lines_of(bench_, "J2") == ["00:00:02", "22.0 C"]
+    bench_.turn("SW1", 1.0)
+    told = [line[:5] for line in bench_.after(4.5)]
+    bench_.turn("SW1", 0.0)
+    # A minute at a time, then ten, and sixty of them are an hour.
+    assert told[:3] == ["00:01", "00:02", "00:03"] and told[19:25] == ["00:29", "00:39", "00:49", "00:59", "01:09", "01:19"]
+    first, *_, last = bench_.after(2.5)
+    assert first[:5] == last[:5] and first[6:] != last[6:] and last[:5] in told
+
+
+def test_a_clock_that_counted_twelve_hours_is_read_right_and_goes_past_midnight(monkeypatch: pytest.MonkeyPatch) -> None:
+    start = Ds3231.start
+
+    def late(clock: Ds3231) -> dict[int, int]:
+        held = start(clock)
+        clock._from, clock._twelve = datetime(2000, 1, 1, 23, 59, 58), True
+        return held
+
+    monkeypatch.setattr(Ds3231, "start", late)
+    bench_ = Bench(given("desk-clock"))
+    assert bench_.after(4.0)[:4] == ["23:59:58", "23:59:59", "00:00:00", "00:00:01"]
+
+
+def test_the_thermostat_heats_up_to_what_the_knob_asks_for() -> None:
+    bench_ = Bench(given("thermostat"))
+    bench_.turn("RV1", 0.0)
+    bench_.after(4.0)
+    assert lines_of(bench_, "J1") == ["Now 22.0 C", "Set 5.0 C"] and bench_.run.reading("J2").state == "released"
+    bench_.turn("RV1", 1.0)
+    assert "heating" in bench_.after(4.0) and bench_.run.reading("J2").state == "energised"
+    assert lines_of(bench_, "J1")[1] == "Set 30.0 C"
+    warm = next(one for one in bench_.run.controls if one.ref == "U1" and one.kind == "temperature")
+    bench_.turn(warm.key, 1.0)
+    assert "warm enough" in bench_.after(4.0) and bench_.run.reading("J2").state == "released"
+
+
+def test_a_thermostat_whose_sensor_does_not_answer_heats_nothing() -> None:
+    bus = given("thermostat")
+    power = next(net for net in bus.document.nets if NetNode("U1", "1") in net.nodes)
+    assert bus.dispatch("net.disconnect", DisconnectPinsPayload(id=power.id, nodes=(NetNode("U1", "1"),))).ok
+    bench_ = Bench(bus, frozenset({"power-pin-open"}))
+    bench_.turn("RV1", 1.0)
+    assert set(bench_.after(5.0)) == {"the sensor does not answer"}
+    assert bench_.run.reading("J2").state == "released"
 
 
 def test_the_same_circuit_drawn_by_hand_is_known_too() -> None:

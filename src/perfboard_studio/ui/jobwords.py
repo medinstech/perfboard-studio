@@ -22,6 +22,8 @@ def job_names() -> dict[str, str]:
         "button-switch": t("Switch it with the button"),
         "running-light": t("Run the lights"),
         "stopwatch": t("Run the stopwatch"),
+        "clock": t("Run the clock"),
+        "thermostat": t("Run the thermostat"),
     }
 
 
@@ -43,6 +45,9 @@ def job_hints() -> dict[str, str]:
         "running-light-button": t("The LEDs light one after another. Hold {button} and all of them are on."),
         "stopwatch": t("The display shows the minutes and the seconds since it started."),
         "stopwatch-button": t("The display shows the minutes and the seconds. Press {button} and it starts again from zero."),
+        "clock": t("The display shows the time {clock} keeps and how warm it is."),
+        "clock-button": t("The display shows the time {clock} keeps and how warm it is. Hold {button} to set it: slowly at first, then ten minutes at a time."),
+        "thermostat": t("Turn {knob} above the temperature at {sensor}: {heater} goes on, and off when it is warm enough."),
     }
 
 

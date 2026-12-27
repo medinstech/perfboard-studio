@@ -565,6 +565,47 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             ),
         ),
         CircuitSnippet(
+            id="desk-clock",
+            name="Clock with a Display (DS3231 + LCD)",
+            category="input",
+            summary="A DS3231 clock that keeps the time on its own cell while the power is off, a two-line display to "
+                    "show it, and a button that sets it.",
+            tags=("clock", "time", "watch", "hour", "rtc", "ds3231", "lcd", "display", "alarm", "beginner"),
+            parts=(
+                _cat_part("J1", "ds3231-rtc"),
+                _cat_part("J2", "lcd-1602-i2c"),
+                _cat_part("SW1", "tact-6x6"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("J1", "2"), ("J2", "2")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("J1", "1"), ("J2", "1"), ("SW1", "2")), merge_by_name=True),
+                SnippetNet("BUTTON", "signal", (("SW1", "1"),)),
+            ),
+        ),
+        CircuitSnippet(
+            id="thermostat",
+            name="Thermostat (DHT22 + knob + LCD + relay)",
+            category="input",
+            summary="A DHT22 that measures how warm it is, a knob for how warm it should be, a two-line display with "
+                    "both, and a relay module for a heater. The heater goes on the relay's own screw terminal, away "
+                    "from the board.",
+            tags=("thermostat", "temperature", "heater", "heating", "knob", "relay", "lcd", "dht22", "control", "incubator"),
+            parts=(
+                _cat_part("U1", "dht22"),
+                _passive("R1", "r-axial-4", "4.7k"),
+                _cat_part("RV1", "rv09-pot"),
+                _cat_part("J1", "lcd-1602-i2c"),
+                _cat_part("J2", "relay-module-1ch"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("J1", "2"), ("J2", "1")), merge_by_name=True),
+                # On 3.3 V what it says is no more than any controller takes.
+                SnippetNet("+3V3", "power", (("U1", "1"), ("R1", "1")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("U1", "4"), ("J1", "1"), ("J2", "2")), merge_by_name=True),
+                SnippetNet("DHT_DATA", "signal", (("U1", "2"), ("R1", "2"))),
+            ),
+        ),
+        CircuitSnippet(
             id="motion-light",
             name="Motion-Switched Lamp (PIR + relay)",
             category="input",

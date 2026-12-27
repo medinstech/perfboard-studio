@@ -49,6 +49,8 @@ JOB_NAMES: Mapping[str, str] = {
     "button-switch": "Switch it with the button",
     "running-light": "Run the lights",
     "stopwatch": "Run the stopwatch",
+    "clock": "Run the clock",
+    "thermostat": "Run the thermostat",
 }
 JOB_HINTS: Mapping[str, str] = {
     "traffic-light": "Red, then green, then yellow, over and over.",
@@ -66,6 +68,9 @@ JOB_HINTS: Mapping[str, str] = {
     "running-light-button": "The LEDs light one after another. Hold {button} and all of them are on.",
     "stopwatch": "The display shows the minutes and the seconds since it started.",
     "stopwatch-button": "The display shows the minutes and the seconds. Press {button} and it starts again from zero.",
+    "clock": "The display shows the time {clock} keeps and how warm it is.",
+    "clock-button": "The display shows the time {clock} keeps and how warm it is. Hold {button} to set it: slowly at first, then ten minutes at a time.",
+    "thermostat": "Turn {knob} above the temperature at {sensor}: {heater} goes on, and off when it is warm enough.",
 }
 
 _TRAFFIC = """\
@@ -355,6 +360,114 @@ void showAir(int pin, bool eleven) {
   delay(2000);
 }
 """
+_LCD_LINE = """\
+// One of the two lines of a display that is awake, over what stands there.
+void lcdLine(byte at, byte row, const char *words) {
+  lcdByte(at, row ? 0xC0 : 0x80, false);
+  for (byte i = 0; i < 16; i++) lcdByte(at, *words ? *words++ : ' ', true);
+}
+"""
+_CLOCK = """\
+// So many bytes out of a DS3231, which keeps its time where it is told to begin.
+bool readClock(byte from, byte *to, byte count) {
+  Wire.beginTransmission(0x68);
+  Wire.write(from);
+  Wire.endTransmission();
+  if (Wire.requestFrom(byte(0x68), count) < count) return false;
+  while (count--) *to++ = Wire.read();
+  return true;
+}
+
+// One more, as a clock counts: two figures, each in half of a byte.
+byte oneMore(byte figures) {
+  return (figures & 15) == 9 ? figures + 7 : figures + 1;
+}
+
+// The time on one line and how warm the clock is on the other. While the button is held the
+// minutes go on, and after twenty of them ten at a time.
+void showClock(int button) {
+  static byte at = 0, was = 0xFF, held = 0;
+  byte now[3], warm[2];
+  if (at == 0) {
+    at = tryLcd("");
+    if (at == 0) Serial.println(F("the display does not answer"));
+  }
+  if (!readClock(0, now, 3) || !readClock(0x11, warm, 2)) {
+    Serial.println(F("the clock does not answer"));
+    delay(2000);
+    return;
+  }
+  if (now[2] & 0x40) {  // Set before to count twelve hours, with a bit for the afternoon.
+    bool late = now[2] & 0x20;
+    now[2] &= 0x1F;
+    if (now[2] == 0x12) now[2] = 0;
+    for (byte i = 0; late && i < 12; i++) now[2] = oneMore(now[2]);
+  }
+  if (button < 0 || digitalRead(button) != LOW) {
+    held = 0;
+  } else {
+    now[0] = 0;
+    if (held < 20) held++;
+    for (byte i = held < 20 ? 1 : 10; i; i--) {
+      now[1] = oneMore(now[1]);
+      if (now[1] < 0x60) continue;
+      now[1] = 0;
+      now[2] = oneMore(now[2]);
+      if (now[2] == 0x24) now[2] = 0;
+    }
+    Wire.beginTransmission(0x68);
+    Wire.write(byte(0));
+    Wire.write(now, 3);
+    Wire.endTransmission();
+    was = 0xFF;
+  }
+  if (now[0] != was) {
+    was = now[0];
+    char words[12] = "00:00:00";
+    for (byte i = 0; i < 3; i++) {
+      words[6 - i * 3] += now[i] >> 4;
+      words[7 - i * 3] += now[i] & 15;
+    }
+    Serial.println(words);
+    if (at) lcdLine(at, 0, words);
+    figures(words, (signed char)warm[0] * 10 + (warm[1] >> 6) * 5 / 2, 'C');
+    if (at) lcdLine(at, 1, words);
+  }
+  delay(100);
+}
+"""
+_THERMOSTAT = """\
+// The heater goes on below what the knob asks for, 5 to 30 C by halves, and off above it, a third of a degree
+// either way so that its relay is left in peace. With no answer from the sensor it is off.
+void thermostat(int pin, int knob, int heater, int on, bool eleven, int full) {
+  static byte at = 0;
+  static bool heats = false;
+  int warmth, damp, wanted = 50 + (analogRead(knob) * 50L + full / 2) / full * 5;
+  if (!readAir(pin, eleven, warmth, damp)) {
+    heats = false;
+    digitalWrite(heater, !on);
+    return;
+  }
+  if (heats ? warmth > wanted + 3 : warmth < wanted - 3) {
+    heats = !heats;
+    digitalWrite(heater, heats ? on : !on);
+    Serial.println(heats ? F("heating") : F("warm enough"));
+  }
+  if (at == 0) {
+    at = tryLcd("");
+    if (at == 0) Serial.println(F("the display does not answer"));
+  }
+  char words[16] = "Now ";
+  figures(words + 4, warmth, 'C');
+  if (at) lcdLine(at, 0, words);
+  words[0] = 'S';
+  words[1] = 'e';
+  words[2] = 't';
+  figures(words + 4, wanted, 'C');
+  if (at) lcdLine(at, 1, words);
+  delay(2000);
+}
+"""
 _KNOB = """\
 // One pulse for every look at the knob, which is how a servo is told where to turn.
 void knobServo(int knob, int servo, int full) {
@@ -448,6 +561,8 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "running-light": ((_LIGHTS,), "runningLight"),
     "shift-lights": ((_SHIFTED,), "shiftLights"),
     "stopwatch": ((_STOPWATCH,), "stopwatch"),
+    "clock": ((_FIGURES, _LCD_LINE, _CLOCK), "showClock"),
+    "thermostat": ((_FIGURES, _LCD_LINE, _THERMOSTAT), "thermostat"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
 _KNOBS = frozenset({"pot-panel", "bourns-3296w", "rv09-pot"})
@@ -583,6 +698,29 @@ def _alarm(board: _Board) -> Job | None:
                (*sensor.constants, buzzer.constants[0]), (not buzzer.active_low,), (sensor, buzzer))
 
 
+def _thermostat(board: _Board) -> Job | None:
+    sensor, knob, heater, display = (
+        board.device("dht"), board.part("analog", _KNOBS), board.switched(), board.device("lcd"))
+    if sensor is None or knob is None or heater is None or display is None:
+        return None
+    ref, pin, low, more = heater
+    return Job("thermostat", "thermostat", "thermostat", (("knob", knob.ref), ("sensor", sensor.ref), ("heater", ref)),
+               (sensor.constants[0], knob.constants[0], pin), (not low, "11" in sensor.name),
+               (sensor, knob, display, *more), (pin,) if low else ())
+
+
+def _clock(board: _Board) -> Job | None:
+    clock, display = board.part("i2c", frozenset({"ds3231-rtc"})), board.device("lcd")
+    if clock is None or display is None or any(
+            one.kind not in ("i2c", "lcd", "contact") for one in board.report.devices):
+        return None
+    button = board.pin("button")
+    if button is None or not button.active_low:
+        return Job("clock", "clock", "clock", (("clock", clock.ref),), (), (), (clock, display))
+    return Job("clock", "clock", "clock-button", (("clock", clock.ref), ("button", button.connected_refs[-1])),
+               (button.macro_name,), (), (clock, display))
+
+
 def _thermometer(board: _Board) -> Job | None:
     sensor, display = board.device("dht"), board.device("oled", "lcd")
     if sensor is None or display is None:
@@ -657,7 +795,7 @@ def _stopwatch(board: _Board) -> Job | None:
 
 #: In the order they are looked for: the ones of more parts first.
 _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
-    _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermometer, _knob, _switch, _running, _shifted, _stopwatch)
+    _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermostat, _thermometer, _clock, _knob, _switch, _running, _shifted, _stopwatch)
 
 
 def find_job(doc: PerfDocument, report: McuReport) -> Job | None:
@@ -727,6 +865,12 @@ def _given(job: Job, report: McuReport) -> list[str]:
         return ["LEDS", str(len(lights)), "HIGH" if job.levels[0] else "LOW", *(job.pins[len(lights):] or ["-1"])]
     if job.way in ("traffic-light", "shift-lights", "stopwatch") and len(pins) == 3:
         pins.append("-1")  # No button.
+    if job.way == "clock" and not pins:
+        pins.append("-1")
+    if job.way == "thermostat":
+        on, eleven = job.levels
+        pins += ["HIGH" if on else "LOW", "true" if eleven else "false"]
+        return [*pins, str(4095 if report.family == "esp32" else 1023)]
     levels = [("true" if level else "false") if job.id == "thermometer" else "HIGH" if level else "LOW" for level in job.levels]
     full = [str(4095 if report.family == "esp32" else 1023)] if job.way in ("plant-watering", "knob-servo") else []
     return [*pins, *levels, *full]

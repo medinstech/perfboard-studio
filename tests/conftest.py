@@ -76,6 +76,18 @@ def _settings_in_a_temp_file(tmp_path, tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _the_language_a_test_picks_is_its_own():
+    """Give the interface back the language it had. A test that leaves it in Turkish fails others
+    in English long after, and which ones is a matter of which worker they were given to."""
+    from perfboard_studio.ui import i18n
+
+    before = i18n.language()
+    yield
+    if i18n.language() != before:
+        i18n.set_language(before)
+
+
+@pytest.fixture(autouse=True)
 def _windows_are_freed_after_each_test():
     """Delete every main window a test leaves behind, closed or not.
 

@@ -113,6 +113,7 @@ struct SerialPort {
         for (const char *at = reinterpret_cast<const char *>(words); char one = pgm_read_byte(at); at++) put(one);
     }
     void print(char one) { put(one); }
+    void print(const char *words) { while (*words) put(*words++); }
     void print(long number, uint8_t base = 10) {
         char digits[12];
         uint8_t n = 0;
@@ -164,6 +165,22 @@ struct TwoWire {
         for (uint16_t n = 0; (TWCR & _BV(TWSTO)) && n < 20000; n++) {}
         return well ? 0 : 2;
     }
+    uint8_t got[8], count, next;
+    /* As many as asked for, up to the eight there is room for, and none where nobody answers. */
+    uint8_t requestFrom(uint8_t address, uint8_t many) {
+        uint8_t said = go(_BV(TWSTA));
+        count = next = 0;
+        TWDR = address << 1 | 1;
+        if ((said == TW_START || said == TW_REP_START) && go(0) == TW_MR_SLA_ACK)
+            while (count < many && count < 8) {
+                go(count + 1 < many ? _BV(TWEA) : 0);
+                got[count++] = TWDR;
+            }
+        well = count;
+        endTransmission();
+        return count;
+    }
+    int read() { return next < count ? got[next++] : -1; }
 };
 static TwoWire Wire;
 

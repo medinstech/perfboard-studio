@@ -3977,6 +3977,24 @@ CHINESE: Mapping[str, str] = {
         "按一下 {button}：{load} 接通，再按一下断开。",
     "Run the lights":
         "运行流水灯",
+    "Run the clock":
+        "运行时钟",
+    "Run the thermostat":
+        "运行恒温器",
+    "The display shows the time {clock} keeps and how warm it is.":
+        "显示屏显示 {clock} 保持的时间和当前温度。",
+    "The display shows the time {clock} keeps and how warm it is. Hold {button} to set it: slowly at first, then ten minutes at a time.":
+        "显示屏显示 {clock} 保持的时间和当前温度。按住 {button} 可校时：先慢，之后每次走十分钟。",
+    "Turn {knob} above the temperature at {sensor}: {heater} goes on, and off when it is warm enough.":
+        "把 {knob} 调到高于 {sensor} 处的温度：{heater} 接通，够暖后断开。",
+    "Clock with a Display (DS3231 + LCD)":
+        "带显示屏的时钟（DS3231 + LCD）",
+    "A DS3231 clock that keeps the time on its own cell while the power is off, a two-line display to show it, and a button that sets it.":
+        "断电时靠自带电池走时的 DS3231 时钟、显示时间的两行显示屏，以及一个校时按钮。",
+    "Thermostat (DHT22 + knob + LCD + relay)":
+        "恒温器（DHT22 + 旋钮 + LCD + 继电器）",
+    "A DHT22 that measures how warm it is, a knob for how warm it should be, a two-line display with both, and a relay module for a heater. The heater goes on the relay's own screw terminal, away from the board.":
+        "DHT22 测量当前温度，旋钮设定所需温度，两行显示屏同时显示两者，继电器模块控制加热器。加热器接在继电器自己的螺钉端子上，不经过电路板。",
     "Run the stopwatch":
         "运行秒表",
     "The display shows the minutes and the seconds since it started.":

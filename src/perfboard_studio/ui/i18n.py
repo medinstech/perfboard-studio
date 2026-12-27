@@ -8282,6 +8282,24 @@ TURKISH: Mapping[str, str] = {
         "{button} düğmesine basın: {load} açılır, bir daha basınca kapanır.",
     "Run the lights":
         "Işıkları Çalıştır",
+    "Run the clock":
+        "Saati Çalıştır",
+    "Run the thermostat":
+        "Termostatı Çalıştır",
+    "The display shows the time {clock} keeps and how warm it is.":
+        "Ekran, {clock} saatinin tuttuğu zamanı ve ortamın sıcaklığını gösterir.",
+    "The display shows the time {clock} keeps and how warm it is. Hold {button} to set it: slowly at first, then ten minutes at a time.":
+        "Ekran, {clock} saatinin tuttuğu zamanı ve ortamın sıcaklığını gösterir. Ayarlamak için {button} düğmesini basılı tutun: önce yavaş, sonra onar dakika ilerler.",
+    "Turn {knob} above the temperature at {sensor}: {heater} goes on, and off when it is warm enough.":
+        "{knob} düğmesini {sensor} sensöründeki sıcaklığın üstüne çevirin: {heater} açılır, yeterince ısınınca kapanır.",
+    "Clock with a Display (DS3231 + LCD)":
+        "Ekranlı Saat (DS3231 + LCD)",
+    "A DS3231 clock that keeps the time on its own cell while the power is off, a two-line display to show it, and a button that sets it.":
+        "Enerji kesilince de kendi piliyle zamanı tutan DS3231 saat, onu gösteren iki satırlık ekran ve saati ayarlayan bir buton.",
+    "Thermostat (DHT22 + knob + LCD + relay)":
+        "Termostat (DHT22 + ayar düğmesi + LCD + röle)",
+    "A DHT22 that measures how warm it is, a knob for how warm it should be, a two-line display with both, and a relay module for a heater. The heater goes on the relay's own screw terminal, away from the board.":
+        "Ortamın sıcaklığını ölçen DHT22, istenen sıcaklık için bir ayar düğmesi, ikisini de gösteren iki satırlık ekran ve ısıtıcı için bir röle modülü. Isıtıcı kartın dışında, rölenin kendi klemensine bağlanır.",
     "Run the stopwatch":
         "Kronometreyi Çalıştır",
     "The display shows the minutes and the seconds since it started.":
