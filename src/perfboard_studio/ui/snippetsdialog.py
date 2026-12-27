@@ -119,12 +119,13 @@ def _runs_at_once(steps: Sequence[tuple[str, InsertSnippetPayload]]) -> bool:
 
 def category_label(category: str) -> str:
     return {
+        "light": t("Light"),
+        "motor": t("Motors"),
+        "measuring": t("Measurement"),
+        "house": t("Around the House"),
+        "display": t("Display and Sound"),
         "power": t("Power"),
-        "driver": t("Drivers"),
-        "timing": t("Timing"),
-        "interface": t("Interface"),
-        "input": t("Input"),
-        "indicator": t("Indicators"),
+        "piece": t("Building Blocks"),
         "custom": t("Saved Blocks"),
     }.get(category, category)
 

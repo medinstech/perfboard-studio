@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal, cast
 
@@ -32,17 +32,24 @@ from .model import (
 )
 from .system import circuit_parts, references_in_use
 
-SnippetCategory = Literal["power", "driver", "timing", "interface", "input", "indicator", "custom"]
+#: What somebody looks for a circuit under, in the order the lists show it. "piece" is what goes
+#: into a bigger circuit and does nothing alone.
+SnippetCategory = Literal["light", "motor", "measuring", "house", "display", "power", "piece", "custom"]
 
 SNIPPET_CATEGORY_ORDER: tuple[SnippetCategory, ...] = (
+    "light",
+    "motor",
+    "measuring",
+    "house",
+    "display",
     "power",
-    "driver",
-    "timing",
-    "interface",
-    "input",
-    "indicator",
+    "piece",
     "custom",
 )
+
+#: What a block saved before 0.34 can still be under.
+_CATEGORY_BEFORE: Mapping[str, SnippetCategory] = {
+    "driver": "piece", "timing": "piece", "interface": "piece", "input": "piece", "indicator": "light"}
 
 
 _ORIGIN = Point2(0.0, 0.0)
@@ -292,7 +299,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="npn-relay-driver",
             name="NPN Relay Driver (BC547 + 1N4148)",
-            category="driver",
+            category="piece",
             summary="Low-side NPN transistor driving an SPDT relay coil with base resistor and flyback diode.",
             tags=("npn", "relay", "flyback", "driver"),
             parts=(
@@ -313,7 +320,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="mosfet-lowside",
             name="Logic N-MOSFET Low-Side Load Driver",
-            category="driver",
+            category="piece",
             summary="Logic-level IRLZ44N load switch with 100Ω gate resistor, 10kΩ pulldown, and 1N4007 flyback.",
             tags=("mosfet", "low-side", "load", "driver", "motor", "fan", "pump", "solenoid", "valve", "lock"),
             parts=(
@@ -333,7 +340,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="stepper-a4988",
             name="Stepper Motor Driver (A4988)",
-            category="driver",
+            category="motor",
             summary="A4988 board with the 100uF its motor supply needs beside it, SLEEP and RESET joined, and a "
                     "pin header for the motor's four wires. Set its current limit before the motor is connected.",
             tags=("stepper", "motor", "nema17", "a4988", "step", "dir", "driver"),
@@ -356,7 +363,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="two-motors",
             name="Two DC Motors (DRV8833)",
-            category="driver",
+            category="motor",
             summary="DRV8833 board with two small motors, each turned either way and at its own speed, and the 100uF "
                     "their supply wants beside it. The motors run from a lithium cell, not from the controller.",
             tags=("motor", "robot", "car", "drv8833", "h-bridge", "dc", "driver"),
@@ -378,7 +385,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="robot-car",
             name="Robot that Turns Away (HC-SR04 + DRV8833)",
-            category="driver",
+            category="motor",
             summary="A two-wheeled robot that drives on until its distance sensor sees something in the way, then backs "
                     "off and turns. Its two motors run from a lithium cell, not from the controller.",
             tags=("robot", "car", "motor", "obstacle", "ultrasonic", "distance", "hc-sr04", "drv8833", "h-bridge"),
@@ -404,7 +411,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="mp3-player",
             name="MP3 Player (DFPlayer + speaker)",
-            category="driver",
+            category="display",
             summary="DFPlayer Mini with a loudspeaker across its two speaker pins. It plays the MP3 files of a "
                     "micro SD card when a controller tells it to over its RX and TX.",
             tags=("mp3", "music", "sound", "speaker", "dfplayer", "audio"),
@@ -422,7 +429,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="ne555-astable",
             name="NE555 Astable Oscillator",
-            category="timing",
+            category="piece",
             summary="Classic 555 square-wave timer with timing resistors, 10uF timing cap, and 10nF control bypass.",
             tags=("555", "timer", "oscillator", "pwm"),
             parts=(
@@ -444,7 +451,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="i2c-pullups",
             name="I2C Bus Pull-Up Resistors (4.7k)",
-            category="interface",
+            category="piece",
             summary="Dual 4.7kΩ pull-up resistors for SDA and SCL to +3V3.",
             tags=("i2c", "sda", "scl", "pull-up"),
             parts=(
@@ -460,7 +467,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="debounced-button",
             name="RC Debounced Push Button",
-            category="input",
+            category="piece",
             summary="6×6mm tactile button with 10kΩ pull-up, 1kΩ series resistor, and 100nF debounce capacitor.",
             tags=("button", "debounce", "rc", "input"),
             parts=(
@@ -479,7 +486,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="thermometer",
             name="Thermometer with a Display (DHT22 + OLED)",
-            category="input",
+            category="measuring",
             summary="DHT22 temperature and humidity sensor with its 4.7k pull-up, and a 128x64 OLED display to show "
                     "what it reads. A controller asks the sensor and writes to the display over I2C.",
             tags=("temperature", "humidity", "weather", "thermometer", "dht22", "oled", "display", "sensor"),
@@ -497,7 +504,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="power-meter",
             name="Power Meter (INA219 + OLED)",
-            category="input",
+            category="measuring",
             summary="An INA219 between a battery or an adapter and what it feeds, and a small display for how many volts "
                     "there are and how many amperes go through: up to 26 V and 3.2 A.",
             tags=("power", "current", "voltage", "voltmeter", "ammeter", "battery", "meter", "measure", "ina219", "oled",
@@ -518,7 +525,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="distance-alarm",
             name="Distance Alarm (HC-SR04 + buzzer)",
-            category="input",
+            category="measuring",
             summary="HC-SR04 ultrasonic distance sensor and a 5 V buzzer switched by a BC547, so that a controller "
                     "can sound it when something comes near. The buzzer's own current never goes through a pin.",
             tags=("distance", "ultrasonic", "parking", "alarm", "hc-sr04", "buzzer", "robot", "sensor"),
@@ -539,7 +546,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="parking-sensor",
             name="Parking Sensor (HC-SR04 + buzzer + three LEDs)",
-            category="input",
+            category="measuring",
             summary="An HC-SR04 that measures how near something is, a green, a yellow and a red LED for how much room "
                     "is left, and a 5 V buzzer switched by a BC547.",
             tags=("parking", "distance", "ultrasonic", "car", "garage", "reverse", "hc-sr04", "buzzer", "led", "sensor"),
@@ -573,7 +580,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="button-lamp",
             name="Lamp on a Button (button + relay)",
-            category="input",
+            category="light",
             summary="A push button and a relay module: a controller switches the lamp on at one press and off at the "
                     "next. The lamp goes on the relay's own screw terminal, away from the board.",
             tags=("button", "lamp", "light", "relay", "switch", "toggle", "push", "beginner", "first"),
@@ -590,7 +597,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="led-dimmer",
             name="LED on a Knob (potentiometer + LED)",
-            category="input",
+            category="light",
             summary="A potentiometer and an LED that gets as bright as the knob is turned: a good first circuit with a "
                     "controller, and how every dimmed lamp works.",
             tags=("led", "dimmer", "dim", "brightness", "light", "lamp", "knob", "potentiometer", "pwm", "beginner", "first"),
@@ -608,7 +615,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="motor-speed",
             name="Motor on a Knob (potentiometer + IRLZ44N)",
-            category="input",
+            category="motor",
             summary="A potentiometer that sets how fast a small motor turns, switched by an IRLZ44N many times a second. "
                     "The motor runs from a lithium cell, not from the controller.",
             tags=("motor", "speed", "fan", "knob", "potentiometer", "pwm", "mosfet", "irlz44n", "beginner"),
@@ -631,7 +638,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="knob-servo",
             name="Servo on a Knob (potentiometer + servo)",
-            category="input",
+            category="motor",
             summary="A potentiometer and a hobby servo that turns as far as the knob is turned, with a capacitor for the "
                     "moment the servo starts.",
             tags=("servo", "knob", "potentiometer", "motor", "robot", "arm", "analog", "beginner", "first"),
@@ -648,7 +655,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="plant-watering",
             name="Plant Watering (soil sensor + pump)",
-            category="input",
+            category="house",
             summary="A soil moisture sensor, and a small pump switched by an IRLZ44N, so that a controller can water a "
                     "plant when its soil is dry. The pump runs from a lithium cell, not from the controller.",
             tags=("plant", "soil", "moisture", "water", "watering", "irrigation", "pump", "garden", "sensor"),
@@ -672,7 +679,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="temperature-logger",
             name="Temperature Logger (DHT22 + clock + SD card)",
-            category="input",
+            category="measuring",
             summary="DHT22 temperature and humidity sensor, a DS3231 clock that keeps the time without power, and a "
                     "micro SD card for a controller to write each reading to, with the time it was taken.",
             tags=("temperature", "humidity", "logger", "data", "record", "log", "clock", "rtc", "sd", "card", "csv", "sensor"),
@@ -692,7 +699,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="desk-clock",
             name="Clock with a Display (DS3231 + LCD)",
-            category="input",
+            category="display",
             summary="A DS3231 clock that keeps the time on its own cell while the power is off, a two-line display to "
                     "show it, and a button that sets it.",
             tags=("clock", "time", "watch", "hour", "rtc", "ds3231", "lcd", "display", "alarm", "beginner"),
@@ -710,7 +717,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="thermostat",
             name="Thermostat (DHT22 + knob + LCD + relay)",
-            category="input",
+            category="house",
             summary="A DHT22 that measures how warm it is, a knob for how warm it should be, a two-line display with "
                     "both, and a relay module for a heater. The heater goes on the relay's own screw terminal, away "
                     "from the board.",
@@ -733,7 +740,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="dark-lamp",
             name="Lamp for the Dark (LDR + knob + relay)",
-            category="input",
+            category="light",
             summary="A photoresistor that sees when it gets dark, a knob for how dark is dark enough, and a "
                     "relay module for the lamp. Keep the lamp's own light off the photoresistor, or it "
                     "switches itself off again.",
@@ -755,7 +762,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="remote-lamp",
             name="Lamp on a Remote Control (IR receiver + relay)",
-            category="input",
+            category="light",
             summary="An infrared receiver and a relay module: any key of a TV's remote control switches the "
                     "lamp on, and off again. The lamp goes on the relay's own screw terminal, away from the "
                     "board.",
@@ -775,7 +782,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="reaction-game",
             name="Reaction Game (LED + button + LCD)",
-            category="input",
+            category="display",
             summary="An LED that lights when nobody expects it, a button to press as fast as you can, and a "
                     "two-line display that shows how many thousandths of a second it took, and the best so "
                     "far.",
@@ -797,7 +804,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="motion-light",
             name="Motion-Switched Lamp (PIR + relay)",
-            category="input",
+            category="light",
             summary="An HC-SR501 motion sensor and a relay module, so that a controller can switch a lamp on when "
                     "somebody comes in. The lamp goes on the relay's own screw terminal, away from the board.",
             tags=("motion", "pir", "movement", "presence", "lamp", "light", "relay", "alarm", "hc-sr501", "sensor"),
@@ -813,7 +820,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="keypad-lock",
             name="Door Lock with a Keypad (keypad + LCD + relay)",
-            category="input",
+            category="house",
             summary="A 4x4 keypad to type a code on, a two-line display that says what to do, and a relay module "
                     "that a controller opens an electric door lock with.",
             tags=("keypad", "lock", "door", "code", "password", "lcd", "display", "relay", "access"),
@@ -830,7 +837,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="card-gate",
             name="Gate Opened by a Card (RFID + servo)",
-            category="input",
+            category="house",
             summary="An RC522 reader for cards and key fobs, a hobby servo that lifts a gate or slides a bolt, and a "
                     "capacitor for the moment the servo starts.",
             tags=("rfid", "card", "nfc", "gate", "door", "lock", "servo", "rc522", "access", "barrier"),
@@ -848,7 +855,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="light-divider",
             name="Light Sensor Divider (LDR + 10k)",
-            category="input",
+            category="measuring",
             summary="A photoresistor and 10kΩ between +5V and GND: the voltage between them rises with the "
                     "light, for an analog pin.",
             tags=("ldr", "light", "sensor", "photoresistor", "analog"),
@@ -865,7 +872,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="traffic-light",
             name="Traffic Light (three LEDs + button)",
-            category="indicator",
+            category="light",
             summary="A red, a yellow and a green LED, each with its own resistor and its own pin of a controller, and a "
                     "button for whoever wants to cross.",
             tags=("led", "traffic", "light", "button", "crossing", "beginner", "first", "arduino"),
@@ -892,7 +899,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="running-lights",
             name="Running Lights (six LEDs + button)",
-            category="indicator",
+            category="light",
             summary="Six LEDs in a row, each with its own resistor and its own pin of a controller, that light one after "
                     "another, and a button that has them all on.",
             tags=("led", "running", "chaser", "knight", "rider", "row", "lights", "button", "beginner", "first"),
@@ -933,7 +940,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="rainbow-strip",
             name="Rainbow Strip (WS2812B + knob)",
-            category="indicator",
+            category="light",
             summary="A strip of LEDs that each take their own colour, a knob for how bright they are, and a "
                     "large capacitor for the moment they all light. The program lights sixty of them, "
                     "dim enough for a USB socket.",
@@ -952,7 +959,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="eight-leds",
             name="Eight LEDs on Three Pins (74HC595)",
-            category="indicator",
+            category="light",
             summary="A 74HC595 shift register with an LED on each of its eight outputs: a controller switches all "
                     "eight with three of its pins.",
             tags=("led", "shift", "register", "running", "chaser", "outputs", "expander", "74hc595", "shiftout"),
@@ -1001,7 +1008,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="four-digits",
             name="Four-Digit Display on Three Pins (MAX7219)",
-            category="indicator",
+            category="display",
             summary="A MAX7219 lights a four-digit 7-segment display by itself: a controller tells it the digits "
                     "over three of its pins, and one resistor sets how bright they are.",
             tags=("display", "digits", "7-segment", "seven", "segment", "clock", "counter", "max7219", "cc56-12", "number"),
@@ -1034,7 +1041,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="night-light",
             name="Night Light (LDR + BC547)",
-            category="indicator",
+            category="light",
             summary="An LED that comes on by itself in the dark: a light sensor holds the transistor off while "
                     "there is light. No program needed.",
             tags=("ldr", "light", "dark", "led", "transistor", "5v"),
@@ -1056,7 +1063,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
         CircuitSnippet(
             id="led-indicator",
             name="LED Power Indicator (5mm + 330Ω)",
-            category="indicator",
+            category="light",
             summary="5mm LED with 330Ω current-limiting resistor between +5V and GND.",
             tags=("led", "indicator", "5v"),
             parts=(
@@ -1155,10 +1162,11 @@ def snippet_from_json(text: str) -> CircuitSnippet:
                 merge_by_name=bool(n.get("merge_by_name", False)),
             )
         )
+    category = str(raw.get("category", "custom"))
     return CircuitSnippet(
         id=str(raw["id"]),
         name=str(raw["name"]),
-        category=str(raw.get("category", "custom")),
+        category=_CATEGORY_BEFORE.get(category, category),
         summary=str(raw.get("summary", "")),
         parts=tuple(parts),
         nets=tuple(nets),
