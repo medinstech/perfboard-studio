@@ -1113,6 +1113,7 @@ def generate_arduino_smoke_test(report: McuReport, doc_name: str = "") -> str:
             "  // Three seconds to press, turn and wave at things.",
             "  for (unsigned long began = millis(); millis() - began < 3000;) {",
             *(f"    {line}" for line in watched),
+            "    delay(1);",
             "  }",
         ]
     elif not (leds or relays) or analogs or found:

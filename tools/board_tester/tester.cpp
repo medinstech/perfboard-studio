@@ -154,6 +154,8 @@ void loop() {
         tryPart(one);
         watched |= one.kind >= FIRST_WATCHED;
     }
-    for (unsigned long began = millis(); millis() - began < (watched ? 3000 : 2000);)
+    if (!watched) return delay(2000);
+    /* A millisecond between two looks: no hand is faster, and a simulated wait costs nothing. */
+    for (unsigned long began = millis(); millis() - began < 3000; delay(1))
         for (const uint8_t *at = TABLE + 8; at = readEntry(at, one), one.kind;) watchPart(one);
 }
