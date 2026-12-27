@@ -293,6 +293,13 @@ closed without a bump.
   outputs in turn and prints an MCP3008's eight inputs.
 - **A ready circuit for eight LEDs on three pins (74HC595)**, and searching "thermometer" finds the
   DHT11, DHT22 and DS18B20. Tried in the simulator, not on real chips.
+- **A WS2812B strip, the KY-009, KY-016 and KY-011 LED boards and a parallel 16x2 LCD are wired to
+  the controller in one step**, with their resistors and the LCD's contrast trimmer. "Try Every
+  Part" runs the strip through its colours and writes "Hello!" on the LCD. Nothing was tried on
+  real hardware.
+- **The circuit check says what a net with a single pin waits for** (a supply, a timer output or a
+  pull-up) and names the missing supply of a load switched by a transistor. A controller run from
+  USB is offered its ground alone beside a motor's own battery.
 
 ### Changed
 
