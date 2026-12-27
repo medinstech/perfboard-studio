@@ -57,6 +57,12 @@ BAND_COLOUR_NAMES: dict[str, str] = {
 #: letter outside this set -- `100nF`, `10uH`, `2A` -- fails to match and gets no bands.
 _RESISTANCE_RE = re.compile(r"^(\d+)(?:[.,](\d+))?\s*([RKMG])?\s*(\d*)$", re.IGNORECASE)
 
+#: `10,000`, `10 000` and `10.000`: a number in threes, which is how nobody writes ten ohms.
+#: The simulation reads them so too (``simparts.quantity``).
+_IN_THREES_RE = re.compile(r"^[1-9]\d{0,2}([ ,.\u00a0\u202f'])\d{3}(?:\1\d{3})*$")
+#: What stands after the value on many a parts list: `1%`, `±5 %`, `1/4W`, `0.25 W`.
+_RATING_RE = re.compile(r"\s+(?:±\s*)?(?:\d+(?:[.,]\d+)?\s*%|(?:\d+/\d+|\d+(?:[.,]\d+)?)\s*W)$", re.IGNORECASE)
+
 _DECADE: dict[str, float] = {"R": 1.0, "K": 1e3, "M": 1e6, "G": 1e9}
 
 
@@ -68,10 +74,16 @@ def parse_resistance(value: str) -> float | None:
     a thing anyone fits to perfboard -- but it is the one deliberate ambiguity here, so it
     is written down rather than left to be discovered.
     """
-    text = value.strip().rstrip("ΩΩ")  # Greek capital omega, and the ohm sign.
+    text = value.strip()
+    while (without := _RATING_RE.sub("", text)) != text:
+        text = without
+    text = text.rstrip("ΩΩ")  # Greek capital omega, and the ohm sign.
     for suffix in ("ohms", "ohm"):
         if text.lower().endswith(suffix):
             text = text[: -len(suffix)].strip()
+    text = text.strip()
+    if _IN_THREES_RE.match(text):
+        text = re.sub(r"\D", "", text)
     match = _RESISTANCE_RE.match(text)
     if match is None:
         return None

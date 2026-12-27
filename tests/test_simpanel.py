@@ -48,6 +48,7 @@ def opened(monkeypatch):
     gets all the time it asks for, so that a busy machine cannot change an answer."""
     _app()
     monkeypatch.setattr(simpanel, "SLICE_S", 60.0)
+    monkeypatch.setattr(simpanel, "FIRST_INSTANT_S", 60.0)
     made = []
 
     def make(name: str, **changes) -> SimulationWindow:
@@ -295,6 +296,29 @@ def test_the_scope_shows_what_is_ticked_and_no_more_than_fits(opened) -> None:
               if window.net_table.item(row, 0).checkState() == Qt.CheckState.Checked]
     assert len(ticked) == simpanel.MOST_LANES
     assert {lane.name for lane in window.scope.lanes} == set(ticked)
+
+
+def test_a_555_whose_capacitor_is_not_joined_does_not_hold_the_window(opened, monkeypatch) -> None:
+    """It runs at megahertz, and all of its first instant took 13 seconds of a window that did
+    not answer: on opening one, and on turning C1 round while the board ran."""
+    window = opened("ne555-astable.perf")
+    monkeypatch.setattr(simpanel, "FIRST_INSTANT_S", 0.05)
+    doc = window._system
+    away = tuple(
+        replace(c, anchor=HoleCoord(c.anchor.col, c.anchor.row + 1)) if c.ref == "C1" else c
+        for c in doc.components
+    )
+    began = time.perf_counter()
+    loose = replace(doc, components=away)
+    window.refresh(loose, loose)
+    assert time.perf_counter() - began < 5.0
+    assert not window.simulation.lost
+    assert 0.0 < window.simulation.time < window.simulation.window / 1000
+    # And it goes on from there, a slice at a time.
+    was = window.simulation.time
+    monkeypatch.setattr(simpanel, "SLICE_S", 0.02)
+    window.tick(0.05)
+    assert window.simulation.time > was
 
 
 def test_an_edited_board_is_run_anew_with_everything_set_kept(opened) -> None:
