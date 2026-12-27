@@ -13,7 +13,8 @@ import shutil
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QProcess, QTemporaryDir, QTimer, Signal
+from PySide6.QtCore import QObject, QProcess, QTemporaryDir, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 
 from perfboard_studio.simulation import Programmable
 
@@ -58,6 +59,24 @@ def arguments(sketch: Path, target: Programmable, output: Path) -> list[str]:
     if settings.is_file():
         said += ["--config-file", str(settings)]
     return [*said, "--", str(sketch)]
+
+
+def saved_at(path: Path) -> int | None:
+    """When a program was last saved, or None while there is no file: an editor may take it away
+    for a moment. A sketch in a folder of its own is all the source there."""
+    try:
+        files = [path]
+        if path.suffix.lower() == ".ino" and path.parent.name == path.stem:
+            files += [f for f in path.parent.iterdir() if f.suffix in (".ino", ".h", ".cpp", ".c")]
+        return max(file.stat().st_mtime_ns for file in files)
+    except OSError:
+        return None
+
+
+def open_in_editor(path: Path) -> None:
+    """Open a sketch with what the computer opens sketches with, which is the Arduino IDE where
+    it is installed."""
+    QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
 
 class SketchBuild(QObject):
@@ -111,4 +130,4 @@ class SketchBuild(QObject):
             self.done.emit(program, said)
 
 
-__all__ = ["LIMIT_S", "SketchBuild", "arguments", "find_compiler"]
+__all__ = ["LIMIT_S", "SketchBuild", "arguments", "find_compiler", "open_in_editor", "saved_at"]

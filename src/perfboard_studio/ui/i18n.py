@@ -8124,6 +8124,16 @@ TURKISH: Mapping[str, str] = {
         "Sinyal Bacaklarını {chip} Parçasına Bağla ({pins})",
     "Wires what the part says and hears to free pins of the controller in one step. A program has to name the same pins.":
         "Parçanın sinyal bacaklarını denetleyicinin boş pinlerine tek adımda bağlar. Programda da aynı pinler yazılmalıdır.",
+    "Write Your Own…":
+        "Kendi Programını Yaz…",
+    "Makes an Arduino sketch that already knows this board: every pin by name, every part asked. It opens in the Arduino IDE to be changed, and runs here again each time you save it.":
+        "Bu kartı bilen bir Arduino taslağı hazırlar: her pin adıyla yazılıdır, her parça sorulur. Değiştirmeniz için Arduino IDE'de açılır ve her kaydettiğinizde burada yeniden çalışır.",
+    "Runs again each time the file is saved.":
+        "Dosya her kaydedildiğinde yeniden çalışır.",
+    "Saved as {path}.":
+        "{path} olarak kaydedildi.",
+    "{name} does not compile as it is saved now: the Compiler tab says why. The one before it runs on.":
+        "{name} şu anki haliyle derlenmiyor, nedeni Derleyici sekmesinde. Önceki hali çalışmaya devam ediyor.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
