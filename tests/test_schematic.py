@@ -603,9 +603,9 @@ def test_nothing_is_drawn_through_a_rail_glyph(path: Path) -> None:
 
     Unlike an ordinary crossing -- which every schematic has, and which the absence of a
     junction dot already settles -- there is no convention that rescues a line drawn
-    THROUGH the glyph. A rail is drawn at its pin, out into the room its channel keeps for
-    it (``_rail_reach``), so nothing else is laid there. This measures the box that leaves
-    clear; the renderer draws inside it.
+    THROUGH the glyph. A rail is drawn at its pin and every wire is laid round it
+    (``schlayout``'s ``rails_at``). This measures the box that leaves clear; the renderer
+    draws inside it.
     """
     drawing = drawing_for(path)
     anchors = {(round(rail.at.x, 6), round(rail.at.y, 6)) for rail in drawing.rails}

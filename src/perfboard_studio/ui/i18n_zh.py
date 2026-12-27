@@ -2505,6 +2505,7 @@ CHINESE: Mapping[str, str] = {
     "Two LEDs taking turns (no chip)": "两个轮流亮的 LED（不用芯片）",
     "Night light": "小夜灯",
     "Parking sensor (Arduino Nano)": "倒车雷达（Arduino Nano）",
+    "Room thermometer with a display (Arduino Nano)": "带显示屏的室内温度计（Arduino Nano）",
     "Adjustable supply (LM317)": "可调电源（LM317）",
     "Arduino I/O shield": "Arduino I/O 扩展板",
     "Guitar booster pedal": "吉他提升效果器",

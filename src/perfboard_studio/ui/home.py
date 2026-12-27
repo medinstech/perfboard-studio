@@ -304,6 +304,7 @@ def example_title(stem: str) -> str:
         "lpb1-booster": t("Guitar booster pedal"),
         "nano-relay": t("Arduino Nano relay switch"),
         "parking-sensor": t("Parking sensor (Arduino Nano)"),
+        "room-thermometer": t("Room thermometer with a display (Arduino Nano)"),
         "led-heart": t("LED heart (Arduino Nano)"),
         "led-heart-555": t("Battery LED heart (555 + 4017)"),
         "atmega328-relay": t("ATmega328 relay controller"),

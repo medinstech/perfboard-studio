@@ -442,3 +442,14 @@ def test_a_deleted_part_a_net_still_names_is_kept_no_place(ref: str) -> None:
     ends |= {link.pin.component_ref for port in arranged_doc.sheet_ports for link in port.links}
     assert ref not in ends
     assert all(port.links for port in arranged_doc.sheet_ports)
+
+
+def test_the_wires_are_laid_round_the_glyphs_where_they_are_drawn() -> None:
+    """A supply under a ground on a connector goes out past it. The layout had it at the
+    ground's own place: wires were laid through where it is really drawn, and Arrange, which
+    keeps the layout's glyphs, put the two on top of each other."""
+    doc = _load(EXAMPLES_DIR / "room-thermometer.perf")
+    arrangement = arrange_sheet(doc, REGISTRY)
+    drawn = {rail.at: rail.net_name for rail in build_schematic(doc, REGISTRY).rails}
+    assert {port.at: port.name for port in arrangement.ports} == drawn
+    assert len(drawn) == len(arrangement.ports)

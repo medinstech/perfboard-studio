@@ -401,12 +401,14 @@ RAIL_JUMPER_COLUMNS_AT_MOST: dict[tuple[str, str], int] = {
     ("830", "ne555-astable"): 6,
     ("830", "night-light"): 2,
     ("830", "parking-sensor"): 19,
+    ("830", "room-thermometer"): 13,
     ("830", "two-led-flasher"): 1,
     ("400", "arduino-io-shield"): 1,
     ("400", "lm317-supply"): 2,
     ("400", "lpb1-booster"): 7,
     ("400", "ne555-astable"): 6,
     ("400", "night-light"): 3,
+    ("400", "room-thermometer"): 3,
     ("400", "two-led-flasher"): 6,
 }
 
@@ -426,19 +428,21 @@ SEATED_JUMPERS_AT_MOST: dict[tuple[str, str], int] = {
     ("830", "ne555-astable"): 2,
     ("830", "night-light"): 2,
     ("830", "parking-sensor"): 5,
+    ("830", "room-thermometer"): 0,
     ("830", "two-led-flasher"): 0,
     ("400", "arduino-io-shield"): 0,
     ("400", "lm317-supply"): 1,
     ("400", "lpb1-booster"): 0,
     ("400", "ne555-astable"): 0,
     ("400", "night-light"): 2,
+    ("400", "room-thermometer"): 0,
     ("400", "two-led-flasher"): 1,
 }
 
 #: The examples that fit on a half-size breadboard; the others are too big for one.
 FITS_ON_A_HALF = (
     'arduino-io-shield', 'lm317-supply', 'lpb1-booster', 'ne555-astable', 'night-light',
-    'two-led-flasher',
+    'room-thermometer', 'two-led-flasher',
 )
 
 

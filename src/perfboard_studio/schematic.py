@@ -1715,7 +1715,7 @@ def _rail_names(rails: Sequence[Rail]) -> list[Label]:
     Clear of the bar by ``NET_LABEL_CLEARANCE_MM``. A stub that turned on its way out of
     the pin puts the name past the end of the bar, the way the stub went, centred on the bar:
     the glyph stands in the gap between two of a chip's rows, and a name over it would reach
-    the row above (``_rail_reach`` makes the room beside it). A straight one puts it over a
+    the row above (a wire is routed round it, ``_text_cells``). A straight one puts it over a
     bar pointing up and under one pointing down. A ground glyph is left as it is: it already
     says GND.
     """
@@ -2126,20 +2126,6 @@ def _rail_outs(
         outs[(ref, pin.number)] = out
     return outs
 
-
-def _rail_reach(net: Net, out: Mm) -> Mm:
-    """How far past its pin a rail on a symbol's side reaches along the pin's row: to the
-    edge of the box kept for its glyph, or for a supply to the end of its name beside it."""
-    reach = out + RAIL_GLYPH_MM
-    if net.net_class == "power":
-        reach = max(
-            reach,
-            out
-            + RAIL_GLYPH_MM * RAIL_BAR_REACH
-            + NET_LABEL_CLEARANCE_MM
-            + _text_width(net.name, NET_LABEL_MM),
-        )
-    return reach
 
 #: The gap between symbols parked at the edge of a hand-drawn sheet, and between that
 #: column and the drawing.

@@ -47,13 +47,13 @@ from .model import (
     PortLink,
     Rotation,
     SheetPort,
-    SheetPortKind,
     SheetWire,
     SymbolPlacement,
 )
 from .schematic import (
     DEFAULT_SCHEMATIC_OPTIONS,
     GRID_MM,
+    RAIL_STUB_MM,
     Rail,
     SchematicDrawing,
     SchematicOptions,
@@ -64,11 +64,12 @@ from .schematic import (
     _part_labels,
     _part_text_width,
     _Placed,
+    _rail_at_pin,
     _rail_names,
+    _rail_outs,
     _ref_sort_key,
     _resolve_nets,
     _ResolvedNet,
-    port_stub,
     route_sheet_wire,
 )
 from .schsymbols import PinSide, SymbolBody, SymbolKind, SymbolPin
@@ -1142,44 +1143,14 @@ class _Layout:
             ),
             labels=tuple(_part_labels(ordered, self.options)),
         )
-        # Every supply and ground pin gets its glyph as a port of its own, on the stub the
-        # sheet draws a rail pin with: a port is what a person puts down, and it can be
-        # dragged off the pin and joined to its neighbours'.
-        ports: list[SheetPort] = []
-        rails: list[Rail] = []
-        for item in self.resolved:
-            # A netlist may carry a net with a blank name. A port says a name, so one that
-            # has none to say is a file that will not open again (``sheet-port-unnamed``).
-            if not item.rail or not item.net.name.strip():
-                continue
-            kind: SheetPortKind = "ground" if item.net.net_class == "ground" else "supply"
-            for ref, pin in item.pins:
-                path = port_stub(drawing, kind, item.net.name, ref, pin.number)
-                if path is None:
-                    continue
-                ports.append(
-                    SheetPort(
-                        id=f"arranged-{ref}-{pin.number}",
-                        kind=kind,
-                        name=item.net.name,
-                        at=path[-1],
-                        links=(PortLink(pin=NetNode(ref, pin.number), path=path),),
-                    )
-                )
-                rails.append(
-                    Rail(
-                        net_id=item.net.id,
-                        net_name=item.net.name,
-                        net_class=item.net.net_class,
-                        path=path,
-                        at=path[-1],
-                        direction="down" if kind == "ground" else "up",
-                    )
-                )
+        # The wires keep off the glyphs and the names where the sheet will draw them: J1's
+        # "+5V", which goes out past the GND of the row above, used to be routed round where
+        # it stood without one, and VIN was drawn through it.
+        rails = self.rails_at({})
         drawing = dataclasses.replace(
             drawing,
-            rails=tuple(rails),
-            labels=(*drawing.labels, *_rail_names(rails)),
+            rails=tuple(rail for _ref, _number, rail in rails),
+            labels=(*drawing.labels, *_rail_names([rail for _ref, _number, rail in rails])),
         )
 
         # Which block each part is in: its cluster, with every hub a block of its own
@@ -1257,7 +1228,55 @@ class _Layout:
                 )
             )
             out.append(SheetWire(a=a, b=b, path=path))
-        return tuple(out), tuple(ports)
+        joined = {(node.component_ref, node.pin) for wire in out for node in (wire.a, wire.b)}
+        said = {
+            (ref, pin.number): item.net.name
+            for item in self.resolved
+            if not item.rail and len(item.pins) > 1
+            for ref, pin in item.pins
+            if (ref, pin.number) not in joined
+        }
+        # Every supply and ground pin gets its glyph as a port of its own, on the stub the
+        # sheet draws a rail pin with: a port is what a person puts down, and it can be
+        # dragged off the pin and joined to its neighbours'.
+        ports = tuple(
+            SheetPort(
+                id=f"arranged-{ref}-{number}",
+                kind="ground" if rail.net_class == "ground" else "supply",
+                name=rail.net_name,
+                at=rail.at,
+                links=(PortLink(pin=NetNode(ref, number), path=rail.path),),
+            )
+            for ref, number, rail in self.rails_at(said)
+        )
+        return tuple(out), ports
+
+    def rails_at(self, said: dict[tuple[str, str], str]) -> list[tuple[str, str, Rail]]:
+        """The glyph at every supply and ground pin, by part and pin, where ``build_schematic``
+        draws it: ``said`` is the name printed at each pin that has one."""
+        # A netlist may carry a net with a blank name. A port says a name, so one that
+        # has none to say is a file that will not open again (``sheet-port-unnamed``).
+        # The pins as the parts stand now: the netlist was resolved before any was turned.
+        at = [
+            (ref, self.parts[ref].pin(pin.number), item.net)
+            for item in self.resolved
+            if item.rail and item.net.name.strip()
+            for ref, pin in item.pins
+        ]
+        outs = _rail_outs(self.symbols, [(ref, pin, net.net_class) for ref, pin, net in at], said)
+        return [
+            (
+                ref,
+                pin.number,
+                _rail_at_pin(
+                    net,
+                    self.symbols[ref].anchor_of(pin),
+                    pin.side,
+                    outs.get((ref, pin.number), RAIL_STUB_MM),
+                ),
+            )
+            for ref, pin, net in at
+        ]
 
 
 def _length(path: Sequence[Point2]) -> float:
