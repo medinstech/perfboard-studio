@@ -1,5 +1,6 @@
 """What gives a program more pins, or volts for numbers: the PCF8574 and MCP23017 expanders, the
-MCP3008, ADS1115 and INA219 that measure the circuit, and the MCP4725 that sets a voltage.
+MCP3008, ADS1115 and INA219 that measure the circuit, the MCP4725 that sets a voltage, and the
+PCA9685 that keeps sixteen servos or lamps going.
 
 All but the MCP3008 are on I2C and hear whole bytes, as in ``simbus``; what they do to the
 circuit, and what they read off it, happens once the circuit has got to the end of the byte.
@@ -15,8 +16,9 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 
 from .simbus import OnPins
-from .simi2c import Around, Registers
+from .simi2c import Around, Registers, made_on_bus
 from .simparts import (
+    SERVO_MS,
     Alarm,
     Awake,
     Bus,
@@ -677,6 +679,88 @@ def _mcp3008(part: PartView) -> PartModel | Unmodelled:
     )
 
 
+class Pca9685(Registers):
+    """Sixteen outputs, each up from one count of 4096 to another, over and over. By NXP's
+    datasheet: it wakes asleep with every output off, and its speed can be set only asleep."""
+
+    def start(self) -> dict[int, int]:
+        return {0: 0x11, 1: 0x04, 0xFE: 0x1E, **{at: 0x10 for at in range(9, 0x46, 4)}}
+
+    def follow(self, at: int) -> int:
+        if not self.held[0] & 0x20:
+            return at
+        return 0 if at in (0x45, 0xFE) else at + 1 & 0xFF
+
+    def store(self, at: int, value: int) -> None:
+        if at == 0xFE and not self.held[0] & 0x10:
+            return
+        if 0xFA <= at <= 0xFD:
+            for channel in range(16):
+                self.held[at - 0xFA + 6 + 4 * channel] = value
+            return
+        # The first bit of the first is a button: it starts the outputs again.
+        self.held[at] = value & 0x7F if at == 0 else value
+
+    @property
+    def hertz(self) -> float:
+        return 25e6 / 4096 / (max(self.held[0xFE], 3) + 1)
+
+    def channels(self) -> tuple[tuple[int, float | None, float], ...]:
+        """The outputs that are on: which, how far a servo there is turned, how much it is up."""
+        if self.held[0] & 0x10:
+            return ()
+        out: list[tuple[int, float | None, float]] = []
+        for channel in range(16):
+            on, off = (self.fetch(at) | self.fetch(at + 1) << 8
+                       for at in (6 + 4 * channel, 8 + 4 * channel))
+            up = 0 if off & 0x1000 else 4096 if on & 0x1000 else (off - on) % 4096
+            if up:
+                ms = 1e3 * up / 4096 / self.hertz
+                low, high = SERVO_MS
+                servo = 35 <= self.hertz <= 70 and 0.3 <= ms <= 3.0
+                turned = 180 * min(max((ms - low) / (high - low), 0.0), 1.0)
+                out.append((channel, turned if servo else None, up / 4096))
+        return tuple(out)
+
+
+def _servo_driver(part: PartView) -> PartModel | Unmodelled:
+    """A PCA9685 on its board, by the header at its end. What it drives is on headers of the
+    board's own, and so is a screw terminal for their power, which V+ is joined to."""
+    pins, servos, off = bus_pins(part), node_of(part, "V+"), node_of(part, "OE")
+    if pins is None or servos is None:
+        return Unmodelled("pins-unnamed")
+    vcc, gnd = pins[:2]
+    device = Pca9685(0x40, Around())
+    more = [] if off is None else [Resistor(off, gnd, 1e4)]
+    made = made_on_bus(part, device, [], pins=pins, kind="driver", idle=6e-3, lowest=2.3,
+                       notes=["servo-channels"], more=more)
+    usual, said = made.read, made.alarms
+
+    def channels(v: Volts) -> tuple[tuple[int, float | None, float], ...]:
+        if off is not None and v[off] - v[gnd] > (v[vcc] - v[gnd]) / 2:
+            return ()
+        return device.channels()
+
+    def read(v: Volts) -> Reading:
+        now = usual(v)
+        if now.state:
+            return now
+        there = channels(v)
+        return replace(now, state="running" if there else "off", channels=there)
+
+    def alarms(v: Volts, watts: float) -> Iterator[Alarm]:
+        if said is not None:
+            yield from said(v, watts)
+        volts = v[servos] - v[gnd]
+        yield from supply_alarms(volts, True, 6.0)
+        if servos not in part.open_nodes and volts < 4.0 and any(
+                turned is not None for _, turned, _ in read(v).channels):
+            yield "servos-unpowered", {"volts": max(volts, 0.0)}
+
+    assert made.bus is not None
+    return replace(made, read=read, alarms=alarms, bus=replace(made.bus, also=0x70))
+
+
 def more_pins(part: PartView) -> PartModel | Unmodelled | None:
     """The model of an expander, an ADC, a DAC or a current meter, or None for anything else."""
     text = part.text.removeprefix("ADAFRUIT")
@@ -707,6 +791,8 @@ def more_pins(part: PartView) -> PartModel | Unmodelled | None:
         return _ads1115(part)
     if re.match(r"INA219", text):
         return _ina219(part)
+    if re.match(r"PCA9685", text):
+        return _servo_driver(part)
     if re.match(r"MCP4725", text):
         return _mcp4725(part)
     if re.match(r"MCP300[48]", text):
@@ -722,6 +808,7 @@ __all__ = [
     "Mcp3008",
     "Mcp4725",
     "Mcp23017",
+    "Pca9685",
     "Pcf8574",
     "Port",
     "Words",

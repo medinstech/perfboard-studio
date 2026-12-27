@@ -8294,6 +8294,10 @@ TURKISH: Mapping[str, str] = {
         "Gökyüzünü görüyor",
     "{ref}, the far end":
         "{ref}, karşı taraf",
+    "what its outputs do is told by its number for each: how far a servo there would be turned, or how much of the time it is on. The servos are plugged into its own headers and their current is not counted":
+        "çıkışlarının ne yaptığı numaralarıyla yazılır: oradaki bir servonun kaç derece döneceği ya da çıkışın ne kadar süre açık olduğu. Servolar kendi başlıklarına takılır ve akımları hesaba katılmaz",
+    "{ref} has {volts:.1f} V on V+, which is what its servos run on: give it about 5 V":
+        "{ref} parçasının V+ bacağında {volts:.1f} V var; servolar buradan beslenir. Yaklaşık 5 V verin",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

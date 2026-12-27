@@ -3991,6 +3991,10 @@ CHINESE: Mapping[str, str] = {
         "能看到天空",
     "{ref}, the far end":
         "{ref}，远端",
+    "what its outputs do is told by its number for each: how far a servo there would be turned, or how much of the time it is on. The servos are plugged into its own headers and their current is not counted":
+        "各输出按编号显示：该处舵机会转到的角度，或输出导通时间所占的比例。舵机插在模块自己的排针上，其电流不计入",
+    "{ref} has {volts:.1f} V on V+, which is what its servos run on: give it about 5 V":
+        "{ref} 的 V+ 上只有 {volts:.1f} V，而舵机由它供电：请提供约 5 V",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

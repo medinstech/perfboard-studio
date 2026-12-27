@@ -469,7 +469,8 @@ def _two_motors(part: PartView) -> PartModel | Unmodelled:
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
         yield from supply_alarms(v[motor] - v[gnd], True, 10.8)
         if (amps := most(v)) > 1.2:
-            yield "over-current", {"amps": amps, "limit": 1.2}
+            # By 3.3 A at the latest it cuts itself off, for a millisecond at a time.
+            yield "over-current", {"amps": amps, "limit": 1.2, "peak": 3.3}
 
     return PartModel(
         "driver", elements, read, alarms=alarms, power=(motor, gnd), wants_volts=6.0,
@@ -554,7 +555,7 @@ def _tb6612(part: PartView) -> PartModel | Unmodelled:
                 v[pin] - v[gnd] > half for pair in ins for pin in pair[:2]):
             yield "motor-asleep", {}
         if (amps := most(v)) > 1.2:
-            yield "over-current", {"amps": amps, "limit": 1.2}
+            yield "over-current", {"amps": amps, "limit": 1.2, "peak": 3.2}
 
     return PartModel(
         "driver", elements, read, alarms=alarms, power=(motor, gnd), wants_volts=6.0,

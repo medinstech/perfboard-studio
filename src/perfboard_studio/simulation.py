@@ -201,6 +201,8 @@ MESSAGES: dict[str, str] = {
     "bluetooth": "a phone is taken to be connected to it. What the program sends it is in the Serial tab, under its name, and you can write back there. AT commands are not answered",
     "far-radio": "another one is taken to be at the far end. What the program sends is in the Serial tab, under its name, and you can write back there. AT commands are not answered",
     "serial-speed": "{ref} makes nothing of what it is sent: it speaks {limit:.0f} baud. Set the same speed in the program",
+    "servo-channels": "what its outputs do is told by its number for each: how far a servo there would be turned, or how much of the time it is on. The servos are plugged into its own headers and their current is not counted",
+    "servos-unpowered": "{ref} has {volts:.1f} V on V+, which is what its servos run on: give it about 5 V",
     "motor-asleep": "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high",
     "motor-supply-low": "{ref} gets {volts:.1f} V for its motor and needs at least {limit:.1f} V",
     "motor-on-its-terminal": "its motor is on its screw terminal, which has no pins here, so its state says which way it would turn",
@@ -448,7 +450,7 @@ type _PinKey = tuple[str, str]
 #: Modules the Library keeps among its connectors, since a cable goes to them, and which have no
 #: model. An FTDI adapter is not here: it feeds the board.
 _MODULES_ON_A_CABLE = frozenset({
-    "micro-sd-module", "pca9685-servo-driver", "adafruit-max98357", "adafruit-tmc2209",
+    "micro-sd-module", "adafruit-max98357", "adafruit-tmc2209",
     "adafruit-rfm9x-lora",
 })
 
@@ -467,6 +469,8 @@ _MINUS = frozenset({"-", "NEG", "MINUS", "IN-", "VIN-", "V-", "SLEEVE"})
 _SUPPLY_OHMS = 0.1
 #: A supply giving more than this is feeding a short, a battery apart (``cell_ohms``).
 _SHORT_AMPS = 3.0
+#: How long a motor may take to get going, in seconds, before what it takes is too much.
+_STARTS_IN = 0.3
 #: What a computer's port has to give, USB 2.0, and what the fuse on an Arduino lets by.
 _USB_AMPS = 0.5
 #: A microcontroller's pin: about 25 ohms, and 40 mA is where most of them are damaged.
@@ -1676,7 +1680,11 @@ class Simulation:
                         continue
                     if code == "regulator-dropout" and not self._is_fed(model, v):
                         continue
-                    if self._lasts(code, ref, h):
+                    # A motor starting from rest takes a driver over what it can give for long,
+                    # and every one is made for that, up to its peak.
+                    peak = numbers.pop("peak", 0.0)
+                    at_least = _STARTS_IN if numbers.get("amps", 0.0) < peak else 0.0
+                    if self._lasts(code, ref, h, at_least):
                         self._raise(code, ref, numbers)
                     break
         for ref, burning in self._lamp_amps.items():
@@ -1857,7 +1865,7 @@ class Simulation:
         def among(there: list[tuple[str, Bus]]) -> Callable[[int], TwoWire | None]:
             def at(address: int) -> TwoWire | None:
                 found = next((bus.device for _, bus in there
-                              if bus.device.address == address and bus.awake()), None)
+                              if address in (bus.device.address, bus.also) and bus.awake()), None)
                 if isinstance(found, Timely):
                     found.at(run.chip.seconds(run.chip.cycle))
                 return found
@@ -2123,8 +2131,8 @@ class Simulation:
                     return ends[1] if ends[0] == node else ends[0]
         return node
 
-    def _lasts(self, code: str, ref: str, h: float) -> bool:
-        """Whether an alarm has gone on for a hundredth of the window, power-on's first rush
+    def _lasts(self, code: str, ref: str, h: float, at_least: float = 0.0) -> bool:
+        """Whether an alarm has gone on for ``at_least`` and a hundredth of the window, power-on's first rush
         aside. A coil's kick is over in microseconds and is the exception: once is enough. An
         LED that has yet to light is given a tenth, so that a program has time to start."""
         if code == "breakdown":
@@ -2147,7 +2155,7 @@ class Simulation:
         if code == "regulator-dropout":
             # However short a time is looked at, a capacitor takes its milliseconds to fill.
             return total > max(0.01, self.window / 100)
-        return total > self.window / (10 if code in _SLOW_TO_TELL else 100)
+        return total > max(at_least, self.window / (10 if code in _SLOW_TO_TELL else 100))
 
     def _raise(
         self, code: str, ref: str = "", numbers: dict[str, float] | None = None, pin: str = ""

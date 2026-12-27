@@ -8,7 +8,7 @@ import pytest
 from perfboard_studio.simbus import TwoWire
 from perfboard_studio.simi2c import Around, Ds3231
 from perfboard_studio.simparts import pot_ohms
-from perfboard_studio.simports import Ads1115, Eyes, Ina219, Mcp4725, Mcp23017, Pcf8574
+from perfboard_studio.simports import Ads1115, Eyes, Ina219, Mcp4725, Mcp23017, Pca9685, Pcf8574
 from perfboard_studio.simulation import Simulation
 
 from .test_simchip import on, program
@@ -215,3 +215,63 @@ def test_a_trimmer_as_the_library_places_it_is_ten_kilohms() -> None:
     ), LOOKUP)
     simulation.advance(0.05)
     assert "trimmer-assumed" in simulation.models["RV1"].notes and not simulation.skipped
+
+
+def test_a_pca9685_starts_asleep_and_changes_its_speed_only_there() -> None:
+    chip = Pca9685(0x40, Around())
+    assert ask(chip, 1, 0) == b"\x11" and chip.hertz == pytest.approx(197, abs=1)
+    tell(chip, 0, 0x20)
+    tell(chip, 0xFE, 121)
+    assert chip.hertz > 190 and not chip.channels()
+    tell(chip, 0, 0x30)
+    tell(chip, 0xFE, 121)
+    tell(chip, 6 + 4 * 3, 0, 0, 0x33, 0x01)
+    assert chip.hertz == pytest.approx(50, abs=0.1) and not chip.channels()
+    tell(chip, 0, 0xA0)
+    [(number, turned, up)] = chip.channels()
+    assert number == 3 and turned == pytest.approx(92.6, abs=0.5) and up == pytest.approx(307 / 4096)
+    # All of them at once, full on; and full off beats it.
+    tell(chip, 0xFA, 0, 0x10, 0, 0)
+    assert chip.channels() == tuple((k, None, 1.0) for k in range(16))
+    tell(chip, 0xFD, 0x10)
+    assert not chip.channels()
+
+
+def test_without_being_told_to_go_on_a_pca9685_keeps_writing_one_place() -> None:
+    chip = Pca9685(0x40, Around())
+    tell(chip, 0, 0)
+    tell(chip, 6, 1, 2, 3, 4)
+    assert ask(chip, 2, 6) == b"\x04\x04"
+
+
+def servo_board(**more: str) -> Simulation:
+    legs = pins_of("pca9685-servo-driver")
+    nets = {"P5V": f"{on('+5V')} J1.{legs['VCC']}", "GND": f"{on('GND')} J1.{legs['GND']}",
+            "SDA": f"{on('A4')} J1.{legs['SDA']}", "SCL": f"{on('A5')} J1.{legs['SCL']}"}
+    for net, pin in more.items():
+        nets[net] = f"{nets.get(net, '')} J1.{legs[pin]}"
+    return Simulation(circuit([stock("A1", "arduino-nano"), stock("J1", "pca9685-servo-driver"),
+                               part("R1", "10k", R)], **nets),
+                      LOOKUP, window=0.1, programs={"A1": program("servos")})
+
+
+@pytest.mark.parametrize("more", [{}, {"P5V": "V+"}])
+def test_a_servo_boards_outputs_are_told_by_number(more: dict[str, str]) -> None:
+    simulation = servo_board(**more)
+    assert not simulation.skipped and simulation.advance(0.1)
+    assert bytes(simulation.chips["A1"].chip.sent) == b"@40 @70 "
+    reading = simulation.reading("J1")
+    assert reading is not None and reading.state == "running"
+    assert [(n, None if a is None else round(a)) for n, a, _ in reading.channels] == [
+        (0, 93), (1, 180), (15, None)]
+    assert reading.channels[2][2] == 0.5 and not simulation.findings
+
+
+def test_a_servo_board_is_held_off_by_its_oe_and_wants_power_for_its_servos() -> None:
+    simulation = servo_board(P5V="OE")
+    simulation.advance(0.1)
+    reading = simulation.reading("J1")
+    assert reading is not None and reading.state == "off" and not reading.channels
+    simulation = servo_board(GND="V+")
+    simulation.advance(0.1)
+    assert codes(simulation) == {"servos-unpowered"}

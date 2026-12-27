@@ -120,6 +120,9 @@ class Reading:
     turned: float | None = None
     #: Which track a music player is at.
     track: int | None = None
+    #: What each output that is on has: its number, how far a servo there is turned, in degrees,
+    #: or None where it is too quick for one, and how much of the time it is up.
+    channels: tuple[tuple[int, float | None, float], ...] = ()
 
 
 #: Every word ``Reading.state`` can hold: the window says each in its own language.
@@ -130,7 +133,8 @@ STATES: tuple[str, ...] = (
     "charging", "playing", "paused", "listening",
 )
 
-#: One limit passed: which message, and its numbers. See ``simulation.MESSAGES``.
+#: One limit passed: which message, and its numbers. See ``simulation.MESSAGES``. A "peak" among
+#: them is what is allowed for a moment.
 type Alarm = tuple[str, dict[str, float]]
 type Volts = Sequence[float]
 
@@ -212,6 +216,8 @@ class Bus:
     #: Whether a pin of the circuit puts it to sleep, so that a program can give each of two the
     #: same to begin with an address of its own.
     sleeps: bool = False
+    #: Another address it answers at besides its own, along with every other of its kind.
+    also: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -2630,7 +2636,7 @@ class _PulseWidth(Discrete):
 
 
 #: Where a servo stands for a pulse, as Arduino's Servo library sends them.
-_SERVO_MS = (0.544, 2.4)
+SERVO_MS = (0.544, 2.4)
 
 
 def _servo(part: PartView) -> PartModel | Unmodelled:
@@ -2642,7 +2648,7 @@ def _servo(part: PartView) -> PartModel | Unmodelled:
         return Unmodelled("pins-unnamed")
     ramp, place = part.inner(), part.inner()
     pulse = _PulseWidth(signal, plus, minus, ramp)
-    low, high = _SERVO_MS
+    low, high = SERVO_MS
 
     def pull(at: Volts) -> float:
         """Which way it is being driven and how hard, -1 to 1: ``at`` is +, - and its place,
@@ -2835,7 +2841,7 @@ def _half_bridges(part: PartView) -> PartModel | Unmodelled:
         yield from supply_alarms(v[logic] - v[gnd], True, 7.0)
         yield from supply_alarms(v[power] - v[gnd], True, 36.0)
         if (amps := most(v)) > limit:
-            yield "over-current", {"amps": amps, "limit": limit}
+            yield "over-current", {"amps": amps, "limit": limit, "peak": 2 * limit}
 
     outs = {out for _, _, out in channels}
     used = [(p, part.nodes[p]) for p in part.pins

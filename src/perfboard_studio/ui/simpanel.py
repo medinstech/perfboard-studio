@@ -374,6 +374,12 @@ def messages() -> dict[str, str]:
         "serial-speed": t(
             "{ref} makes nothing of what it is sent: it speaks {limit:.0f} baud. Set the same speed in the program"
         ),
+        "servo-channels": t(
+            "what its outputs do is told by its number for each: how far a servo there would be turned, or how much of the time it is on. The servos are plugged into its own headers and their current is not counted"
+        ),
+        "servos-unpowered": t(
+            "{ref} has {volts:.1f} V on V+, which is what its servos run on: give it about 5 V"
+        ),
         "motor-asleep": t(
             "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high"
         ),
@@ -2183,6 +2189,8 @@ class SimulationWindow(QDialog):
                 state += f" · {reading.turned:.0f}°"
             if reading.track is not None:
                 state += " · " + t("track {number}").format(number=reading.track)
+            for number, turned, up in reading.channels:
+                state += f" · {number}: {up:.0%}" if turned is None else f" · {number}: {turned:.0f}°"
             if (display := self._displays.get(ref)) is not None and display.text.strip():
                 state = " · ".join(filter(None, (state, display.text)))
             _put(self.part_table, row, 2, state)

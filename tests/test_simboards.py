@@ -536,10 +536,31 @@ def test_an_l293d_says_which_way_the_motor_between_its_outputs_turns(
     assert simulation.reading("U1").state == state
 
 
-@pytest.mark.parametrize("id_", ["micro-sd-module", "pca9685-servo-driver"])
+@pytest.mark.parametrize("id_", ["micro-sd-module", "adafruit-tmc2209"])
 def test_a_module_on_a_cable_with_no_model_is_listed_as_left_out(id_: str) -> None:
     names = pins_of(id_)
     simulation = Simulation(circuit(
         [stock("J2", "power-header-2", "5V"), stock("J1", id_)],
-        P5V=f"J2.1 J1.{names['VCC']}", GND=f"J2.2 J1.{names['GND']}"), LOOKUP, window=0.1)
+        P5V=f"J2.1 J1.{names.get('VCC') or names['VDD']}", GND=f"J2.2 J1.{names['GND']}"), LOOKUP, window=0.1)
     assert [(s.ref, s.reason) for s in simulation.skipped] == [("J1", "plugged-in")]
+
+
+@pytest.mark.parametrize("driver", ["pololu-drv8833", "sparkfun-tb6612fng"])
+def test_a_motor_may_start_from_a_driver_but_not_be_held_still(driver: str) -> None:
+    """A start is over what the driver gives for long, and lasts a tenth of a second."""
+    if driver == "pololu-drv8833":
+        levels = {"V": "BT1.1 VIN AIN1", "GND": "BT1.2 GND AIN2", "O1": "AOUT1 M1.1", "O2": "AOUT2 M1.2"}
+    else:
+        levels = {"V": "BT1.1 VM VCC STBY PWMA AIN1", "GND": "BT1.2 GND AIN2", "O1": "A01 M1.1",
+                  "O2": "A02 M1.2"}
+    simulation = Simulation(circuit(
+        [stock("BT1", "battery-lipo"), stock("U1", driver), part("M1", "DC motor", "wire-2")],
+        **joined("U1", driver, **levels)), LOOKUP, window=0.5)
+    simulation.advance(1.0)
+    assert simulation.reading("M1").state == "turning" and not simulation.findings
+    simulation.set_control("M1", 1.0)
+    simulation.advance(1.2)
+    assert not simulation.findings
+    simulation.advance(2.0)
+    [held] = simulation.findings
+    assert (held.code, held.ref) == ("over-current", "U1") and set(held.numbers) == {"amps", "limit"}
