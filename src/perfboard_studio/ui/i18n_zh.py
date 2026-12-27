@@ -3694,6 +3694,22 @@ CHINESE: Mapping[str, str] = {
         "刷卡开门（RFID + 舵机）",
     "An RC522 reader for cards and key fobs, a hobby servo that lifts a gate or slides a bolt, and a capacitor for the moment the servo starts.":
         "用于卡片和钥匙扣的 RC522 读卡器、抬起闸杆或拉动门闩的舵机，以及应对舵机启动瞬间的电容。",
+    "Parking Sensor (HC-SR04 + buzzer + three LEDs)":
+        "倒车雷达（HC-SR04 + 蜂鸣器 + 三个 LED）",
+    "An HC-SR04 that measures how near something is, a green, a yellow and a red LED for how much room is left, and a 5 V buzzer switched by a BC547.":
+        "测量物体远近的 HC-SR04，显示剩余距离的绿、黄、红三个 LED，以及由 BC547 驱动的 5 V 蜂鸣器。",
+    "Lamp on a Button (button + relay)":
+        "按钮控制的灯（按钮 + 继电器）",
+    "A push button and a relay module: a controller switches the lamp on at one press and off at the next. The lamp goes on the relay's own screw terminal, away from the board.":
+        "一个按钮和一个继电器模块：控制器在按一下时开灯，再按一下时关灯。灯接在继电器自己的螺钉端子上，远离电路板。",
+    "Servo on a Knob (potentiometer + servo)":
+        "旋钮控制的舵机（电位器 + 舵机）",
+    "A potentiometer and a hobby servo that turns as far as the knob is turned, with a capacitor for the moment the servo starts.":
+        "一个电位器和一个随旋钮转动的舵机，另有一个电容应付舵机启动的瞬间。",
+    "Running Lights (six LEDs + button)":
+        "流水灯（六个 LED + 按钮）",
+    "Six LEDs in a row, each with its own resistor and its own pin of a controller, that light one after another, and a button that has them all on.":
+        "一排六个 LED，各有自己的电阻和控制器引脚，依次点亮；还有一个让它们全亮的按钮。",
     "Traffic Light (three LEDs + button)":
         "交通灯（三个 LED + 按钮）",
     "A red, a yellow and a green LED, each with its own resistor and its own pin of a controller, and a button for whoever wants to cross.":

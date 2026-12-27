@@ -42,7 +42,11 @@ def joined(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPaylo
     copy = CommandBus(doc, create_standard_registry(), CommandContext(create_document_id_generator(doc)))
     if not copy.dispatch("snippet.insert", block).ok:
         return block
-    _wire(copy, lookup, [part.ref for part in block.parts])
+    # A knob the block leaves bare goes across whatever this controller's pins read up to.
+    wired = {node.component_ref for net in block.new_nets for node in net.nodes} | {
+        node.component_ref for net in block.connect_existing for node in net.nodes}
+    refs = [part.ref for part in block.parts]
+    _wire(copy, lookup, refs, set(refs) - wired)
     return _made(doc, copy.document, block)
 
 

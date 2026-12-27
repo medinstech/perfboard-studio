@@ -7974,6 +7974,22 @@ TURKISH: Mapping[str, str] = {
         "Kartla Açılan Kapı (RFID + servo)",
     "An RC522 reader for cards and key fobs, a hobby servo that lifts a gate or slides a bolt, and a capacitor for the moment the servo starts.":
         "Kartlar ve anahtarlıklar için RC522 okuyucu, bariyeri kaldıran ya da sürgüyü çeken bir servo ve servonun kalkış anı için bir kondansatör.",
+    "Parking Sensor (HC-SR04 + buzzer + three LEDs)":
+        "Park Sensörü (HC-SR04 + buzzer + üç LED)",
+    "An HC-SR04 that measures how near something is, a green, a yellow and a red LED for how much room is left, and a 5 V buzzer switched by a BC547.":
+        "Bir şeyin ne kadar yakın olduğunu ölçen HC-SR04, ne kadar yer kaldığını gösteren yeşil, sarı ve kırmızı LED, bir de BC547 ile sürülen 5 V buzzer.",
+    "Lamp on a Button (button + relay)":
+        "Düğmeli Lamba (düğme + röle)",
+    "A push button and a relay module: a controller switches the lamp on at one press and off at the next. The lamp goes on the relay's own screw terminal, away from the board.":
+        "Bir düğme ve bir röle modülü: denetleyici bir basışta lambayı açar, sonrakinde kapatır. Lamba, karttan uzakta, rölenin kendi vidalı klemensine bağlanır.",
+    "Servo on a Knob (potentiometer + servo)":
+        "Düğmeyle Dönen Servo (potansiyometre + servo)",
+    "A potentiometer and a hobby servo that turns as far as the knob is turned, with a capacitor for the moment the servo starts.":
+        "Bir potansiyometre ve düğme ne kadar çevrilirse o kadar dönen bir hobi servosu; servonun kalkış anı için bir de kondansatör.",
+    "Running Lights (six LEDs + button)":
+        "Yürüyen Işık (altı LED + düğme)",
+    "Six LEDs in a row, each with its own resistor and its own pin of a controller, that light one after another, and a button that has them all on.":
+        "Sırayla yanan altı LED, her birinin kendi direnci ve denetleyicide kendi pini var; bir de hepsini birden yakan düğme.",
     "Traffic Light (three LEDs + button)":
         "Trafik Işığı (üç LED + düğme)",
     "A red, a yellow and a green LED, each with its own resistor and its own pin of a controller, and a button for whoever wants to cross.":

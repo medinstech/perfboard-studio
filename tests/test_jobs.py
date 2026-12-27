@@ -32,7 +32,8 @@ from .test_readycircuit import put
 CIRCUITS = {
     "traffic-light": "traffic-light", "keypad-lock": "keypad-lock", "card-gate": "card-gate",
     "plant-watering": "plant-watering", "motion-light": "motion-lamp", "distance-alarm": "distance-alarm",
-    "thermometer": "thermometer",
+    "thermometer": "thermometer", "parking-sensor": "parking-aid", "button-lamp": "button-switch",
+    "knob-servo": "knob-servo", "running-lights": "running-light",
 }
 
 
@@ -82,7 +83,7 @@ def test_a_ready_circuit_is_known_for_what_it_does(circuit: str, job: str, chip:
     found, report = job_of(given(circuit, chip))
     assert found.id == job
     text = job_sketch(found, report, "My board")
-    assert text.count("void loop() {") == 1 and WAYS[found.way][1] + "(PIN_" in text.replace("rows_", "PIN_")
+    assert text.count("void loop() {") == 1 and WAYS[found.way][1] + "(PIN_" in text.replace("rows_", "PIN_").replace("(LEDS", "(PIN_")
     assert "My board" in text and "{" not in found.says()
     # Nothing is in it that nothing calls: the parts' own tests are left out.
     for name in re.findall(r"^(?:void|bool|byte|char|float|int|unsigned long)\*? \*?(\w+)\(", text, re.MULTILINE):
