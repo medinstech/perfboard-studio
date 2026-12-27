@@ -442,6 +442,10 @@ def messages() -> dict[str, str]:
             "light comes back is usual, not measured: with the 6 mA most programs give its LEDs a "
             "finger is about 100000. Its INT pin is not simulated"
         ),
+        "thermocouple-slow": t(
+            "what you set is the hot end of its wires. It measures only between two questions and "
+            "needs about 0.2 s for it: a program that asks more often is told the old value again"
+        ),
         "thermocouple": t(
             "what you set is the hot end of its wires: the chip itself stays at 25 °C"
         ),
@@ -3521,6 +3525,7 @@ def contact_words() -> dict[str, str]:
         "magnet": t("Magnet beside it"),
         "upright": t("It stands upright"),
         "pushed": t("Something pushes it"),
+        "thermocouple": t("Its thermocouple is connected"),
     }
 
 

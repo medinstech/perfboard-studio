@@ -105,8 +105,8 @@ class Control:
     choices: tuple[str, ...] = ()
     #: Which of the part's own it is, where there are several: a joystick's "VRX".
     which: str = ""
-    #: What works a contact, where its part says so: "door", "float", "magnet", "upright" or
-    #: "pushed".
+    #: What works a contact, where its part says so: "door", "float", "magnet", "upright",
+    #: "pushed" or "thermocouple".
     by: str = ""
 
     @property

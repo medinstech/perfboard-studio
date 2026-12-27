@@ -4373,6 +4373,9 @@ CHINESE: Mapping[str, str] = {
         "它从现在的时间开始走时，免得您去设置：全新的会从 2000 年 1 月 1 日开始。在程序设置之前，它会报告曾经断电",
     "Sends {letter} to {ref} from the phone, and again for as long as you hold it.":
         "从手机向 {ref} 发送 {letter}，按住时会不断重复发送。",
+    "what you set is the hot end of its wires. It measures only between two questions and needs about 0.2 s for it: a program that asks more often is told the old value again":
+        "您设置的是它导线热端的温度。它只在两次询问之间测量，大约需要 0.2 秒：询问得更频繁的程序会再次得到旧值",
+    "Its thermocouple is connected": "热电偶已连接",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
