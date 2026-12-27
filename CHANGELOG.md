@@ -80,9 +80,18 @@ closed without a bump.
   scope, and the OLED's own scrolling is ignored.
 - **The simulator warns of SDA and SCL swapped, and of a program calling the wrong I2C
   address.**
+- **Sensors you set by hand are simulated**, among them the HC-SR501 motion sensor, the TTP223
+  touch button, soil moisture, the A3144 and SS49E hall sensors, the ACS712, the TEMT6000, the
+  TCRT5000, the relay board, joysticks and several KY modules.
+- **A `.hex` with the board's name beside the `.perf` loads by itself**, also for an example
+  opened from Home. *Save As* takes the `.hex` and `.ino` along and never writes over a file
+  that is there.
 
 ### Changed
 
+- **Programs run faster in the simulator.** On one machine, a second of the parking sensor
+  example took 0.19 s of work instead of 1.31 s with something near, and 0.43 s instead of
+  2.97 s with it far.
 - **The Parts list shows a battery, motor, switch, display or module that stands beside the
   board as itself.** They all had the same picture of wires or pins.
 - **A battery of 1.5 to 6 V is drawn beside the board as its AA holder**, one cell for each
