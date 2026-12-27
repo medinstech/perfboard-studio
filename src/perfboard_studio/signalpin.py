@@ -111,6 +111,12 @@ _SETS_SPEED: Mapping[str, tuple[str, ...]] = {
     "sparkfun-tb6612fng": ("PWMA", "PWMB"), "l293d": ("EN12", "EN34"), "pololu-drv8833": ("AIN1", "AIN2", "BIN1", "BIN2"),
     "adafruit-drv8871": ("IN1", "IN2"),
 }
+#: The outputs of a motor driver, a motor to a pair.
+_DRIVES: Mapping[str, tuple[tuple[str, str], ...]] = {
+    "l293d": (("1Y", "2Y"), ("3Y", "4Y")),
+    "sparkfun-tb6612fng": (("A01", "A02"), ("B01", "B02")),
+    "pololu-drv8833": (("AOUT1", "AOUT2"), ("BOUT1", "BOUT2")),
+}
 #: Controllers whose I2S goes to any pins, for an amplifier that takes that. An RP2040's needs the
 #: word select on the pin after the bit clock's.
 _I2S: Mapping[str, bool] = {
@@ -134,6 +140,35 @@ HELD_UP: Mapping[str, tuple[str, str]] = {
 #: opens, on two wires.
 _DIVIDES = ("gl5528", "ntc-mf52")
 _PRESSED = ("tact-6x6", "tact-12x12", "reed-switch-glass", "sw-520d")
+
+
+def _driven(
+    doc: PerfDocument, lookup: FootprintLookup, motor: ComponentInstance | SchematicPart,
+    parts: Mapping[str, ComponentInstance | SchematicPart],
+) -> tuple[SignalChoice, ...]:
+    """A motor with neither wire joined, on the first two outputs of each driver that are free.
+    Never on a controller: it stalls at more than one can give."""
+    wired = {node for net in doc.nets for node in net.nodes}
+    mine = _open_pins(motor, lookup, wired)
+    if not {"A", "B"} <= mine.keys():
+        return ()
+    taken = {net.name.strip().upper() for net in doc.nets}
+    found = []
+    for ref, driver in parts.items():
+        theirs = _open_pins(driver, lookup, wired)
+        pair = next((pair for pair in _DRIVES.get(_catalog_id(driver), ()) if all(pin in theirs for pin in pair)), None)
+        if pair is None:
+            continue
+        wirings = []
+        for lead, pin in zip(("A", "B"), pair, strict=True):
+            name, again = f"{motor.ref}_{lead}", 1
+            while name.upper() in taken:
+                again += 1
+                name = f"{motor.ref}_{lead}_{again}"
+            wirings.append(SupplyWiring(name, "signal", (theirs[pin], mine[lead])))
+        found.append(SignalChoice(ref, (("A", pair[0]), ("B", pair[1])), PowerPartPayload(
+            ref=motor.ref, wirings=tuple(wirings), signals_of=ref), whole=True))
+    return tuple(found)
 
 
 def talked_to(id_: str) -> bool:
@@ -172,6 +207,8 @@ def signal_choices(
         return _switched(doc, lookup, part, inlet)
     if part is not None and (outlet := _outlet(doc, lookup, part)) is not None:
         return _read(doc, lookup, ref, outlet)
+    if part is not None and id_ == "dc-motor-130":
+        return _driven(doc, lookup, part, parts)
     if part is None or signals is None:
         return tuple(
             SignalChoice(one.controller, one.pairs, PowerPartPayload(

@@ -228,3 +228,32 @@ def test_a_strip_is_offered_to_every_controller_and_tried_where_the_sketch_can(c
     assert bus.dispatch("part.power", choices(bus, "J1")[0].payload).ok
     assert bus.dispatch("part.power", signal_choices(bus.document, LOOKUP, "J1")[0].payload).ok
     assert bool(report(bus).devices) == tried
+
+
+@pytest.mark.parametrize(("driver", "outputs"), [
+    ("l293d", (("1Y", "2Y"), ("3Y", "4Y"))), ("sparkfun-tb6612fng", (("A01", "A02"), ("B01", "B02"))),
+    ("pololu-drv8833", (("AOUT1", "AOUT2"), ("BOUT1", "BOUT2")))])
+def test_two_motors_go_to_the_two_halves_of_a_driver_and_turn(driver: str, outputs: tuple[tuple[str, str], ...]) -> None:
+    bus = bench(("A1", "arduino-nano"), ("U1", driver), ("M1", "dc-motor-130"), ("M2", "dc-motor-130"), ("M3", "dc-motor-130"))
+    for ref, pair in zip(("M1", "M2"), outputs, strict=True):
+        assert connect(bus, ref).pairs == (("A", pair[0]), ("B", pair[1]))
+    assert signal_choices(bus.document, LOOKUP, "M3") == ()
+    while left := choices(bus, "U1"):
+        assert bus.dispatch("part.power", left[0].payload).ok
+    assert bus.dispatch("part.power", signal_choices(bus.document, LOOKUP, "U1")[0].payload).ok
+    if driver != "pololu-drv8833":  # which runs its motors from the Nano's 5 V
+        (fix, *_) = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="supply-unconnected", refs=("U1",))
+        assert bus.dispatch(fix.command_type, fix.payload).ok
+    assert {one.rule for one in run_erc(bus.document, LOOKUP)} <= {"part-unconnected"}
+    run = Simulation(bus.document, LOOKUP, wiring="circuit", window=1.0, programs={"A1": board_test(report(bus))})
+    most = {"M1": 0.0, "M2": 0.0}
+    for k in range(1, 40):
+        run.advance(k * 0.1)
+        for ref in most:
+            most[ref] = max(most[ref], abs(run.reading(ref).amps))
+    assert all(amps > 0.05 for amps in most.values()), (most, run.findings)
+
+
+def test_a_motor_is_not_put_on_a_controller() -> None:
+    bus = bench(("A1", "arduino-nano"), ("M1", "dc-motor-130"))
+    assert signal_choices(bus.document, LOOKUP, "M1") == ()

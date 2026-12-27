@@ -77,7 +77,7 @@ _RGB_K = Recipe("LED", digital=("RA", "GA", "BA"), ground=("K",), in_line=_IN_LI
 _RGB_A = Recipe("LED", digital=("RK", "GK", "BK"), supply=("A",), in_line=_IN_LINE, dims=True)
 
 #: By catalogue id. Not a motor: it stalls at more than the controller's own 5 V can give, and what
-#: it runs from is somebody's choice. The ready blocks have the driver for one.
+#: it runs from is somebody's choice. A driver takes one (``signalpin``), and the ready blocks have it.
 #: The two kinds of RGB LED are told apart by the names of their leads, so each has both here.
 RECIPES: Mapping[str, tuple[Recipe, ...]] = {
     **dict.fromkeys(("led-5mm", "led-3mm", "ir-led-5mm"), (_LED,)),
