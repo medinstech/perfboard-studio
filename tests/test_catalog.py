@@ -1822,6 +1822,9 @@ def test_a_terminal_or_a_header_is_found_by_how_many_pins_it_has() -> None:
 
 @pytest.mark.parametrize(("typed", "found"), [
     ("tartı", "sparkfun-hx711"), ("ağırlık", "sparkfun-hx711"), ("mesafe", "hc-sr04"), ("kumanda", "tsop38238"),
-    ("clock", "ds3231-rtc"), ("saat", "ds3231-rtc"), ("stepper driver", "pololu-a4988"), ("step", "pololu-drv8825")])
+    ("clock", "ds3231-rtc"), ("saat", "ds3231-rtc"), ("stepper driver", "pololu-a4988"), ("step", "pololu-drv8825"),
+    ("hafıza kartı", "micro-sd-module"), ("kart okuyucu", "micro-sd-module"), ("data logger", "micro-sd-module"),
+    ("barometre", "gy-bmp280"), ("pompa", "dc-motor-130"), ("fan", "dc-motor-130"), ("dönüştürücü", "lm2596-module"),
+    ("yedi segment", "sa56-11"), ("ses amfisi", "lm386")])
 def test_a_part_is_found_by_what_it_is_for(typed: str, found: str) -> None:
     assert found in [part.id for part in search_catalog(typed)[:6]]

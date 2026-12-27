@@ -443,7 +443,7 @@ _FOUR_DIGITS_PINS = (
     "segments a 11, b 7, c 4, d 2, e 1, f 10, g 5, DP 3; digits 12, 9, 8, 6 from the left; "
     "50.3 x 19 x 8.1 mm, the rows 15.24 mm apart"
 )
-_DIGIT_ALIASES = ("7-segment", "seven segment", "digit", "gösterge")
+_DIGIT_ALIASES = ("7-segment", "seven segment", "yedi segment", "digit", "gösterge")
 _DIGIT_CHECK = (
     "Pin 1 is at the bottom left with the digit upright and its decimal point at the bottom "
     "right. Each segment needs its own resistor. Unbranded 0.56 inch digits are usually "
@@ -1460,7 +1460,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "them makes it 200."
                 ),
                 aliases=("audio amplifier", "power amplifier", "speaker amplifier",
-                         "ses amplifikatörü", "ses yükselteci", "amfi")),
+                         "ses amplifikatörü", "ses yükselteci", "amfi", "ses amfisi", "kulaklık", "headphone")),
     CatalogPart("attiny85", "ATtiny85", "ic", "dip-8", "8-bit AVR, 8 kB flash, five I/O pins",
                 _legs("RESET", "PB3", "PB4", "GND", "PB0", "PB1", "PB2", "VCC"),
                 ref_prefix="U", source="Microchip ATtiny25/45/85 datasheet, PDIP",
@@ -2003,7 +2003,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "choose the transistor: kit motors differ."
                 ),
                 aliases=("motor", "dc motor", "130 motor", "toy motor", "FA-130", "RF-130",
-                         "elektrik motoru", "fırçalı motor")),
+                         "elektrik motoru", "fırçalı motor", "fan", "pump", "pompa", "vantilatör")),
     CatalogPart("ds3231-rtc", "DS3231 RTC module, ZS-042 (on a header)", "connector",
                 "hdr-1x6",
                 "Real-time clock with a coin cell, on I2C. Its cable plugs into this 6-pin "
@@ -2035,7 +2035,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "Its MISO is driven even when CS is high, so it shares the SPI bus badly "
                     "with other parts. " + _CABLED_CHECK
                 ),
-                aliases=("SD card", "micro SD", "TF card", "Catalex", "SD kart")),
+                aliases=("SD card", "micro SD", "TF card", "Catalex", "SD kart", "memory card", "card reader", "data logger", "hafıza kartı", "kart okuyucu", "veri kaydedici")),
     # Bluetooth serial modules on their carrier boards. The HC-05 is the one on the ZS-040
     # board with an EN pin where older boards had KEY; the HC-06 is the four-pin slave-only
     # one. Both run at 3.3 V inside, and their RXD is not 5 V tolerant.
@@ -2541,7 +2541,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "to GND. Other MAX98357 boards carry a different header, so compare the "
                     "names printed on yours with these. " + _CABLED_CHECK
                 ),
-                aliases=("MAX98357", "MAX98357A", "I2S amp", "I2S amplifier", "I2S ses yükseltici")),
+                aliases=("MAX98357", "MAX98357A", "I2S amp", "I2S amplifier", "I2S ses yükseltici", "ses amfisi")),
     CatalogPart("adafruit-tmc2209", "Adafruit TMC2209 stepper driver (on a header)", "connector",
                 "hdr-1x10",
                 "Stepper motor driver with step and direction pins and a serial UART. Its cable "
@@ -2924,7 +2924,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "0x76 with SDO unwired, 0x77 with SDO to VCC. " + _CABLED_CHECK
                 ),
                 aliases=("BMP280", "GY-BMP280-3.3", "barometer", "pressure sensor",
-                         "basınç sensörü")),
+                         "basınç sensörü", "barometre")),
     CatalogPart("gy-bme280", "GY-BME280 sensor module, 4-pin (on a header)", "sensor",
                 "hdr-1x4",
                 "BME280 pressure, humidity and temperature sensor on I2C, with a 3.3 V regulator "
@@ -2940,7 +2940,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "one you have before giving it 5 V. " + _CABLED_CHECK
                 ),
                 aliases=("BME280", "humidity sensor", "pressure sensor", "nem sensörü",
-                         "basınç sensörü")),
+                         "basınç sensörü", "barometre")),
     CatalogPart("gy-bme280-3v3", "GY-BME280-3.3 sensor module, 6-pin (on a header)", "sensor",
                 "hdr-1x6",
                 "BME280 pressure, humidity and temperature sensor, I2C or SPI, 3.3 V only. Its "
@@ -2956,7 +2956,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "with SDO to GND, 0x77 with SDO to VCC. " + _CABLED_CHECK
                 ),
                 aliases=("BME280", "humidity sensor", "pressure sensor", "nem sensörü",
-                         "basınç sensörü")),
+                         "basınç sensörü", "barometre")),
     # Adafruit's Bosch breakouts, read off Adafruit's own Eagle boards: the same seven pins
     # in the same order on all three, the names as the silkscreen prints them.
     CatalogPart("adafruit-bme280", "Adafruit BME280 (original)", "sensor",
@@ -2974,7 +2974,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "and SDI is SDA, with CS left alone: the address is 0x77, or 0x76 with SDO to "
                     "GND. For SPI, SDO is the data out. " + _MODULE_TOP
                 ),
-                aliases=("BME280", "humidity sensor", "pressure sensor", "barometer", "weather")),
+                aliases=("BME280", "humidity sensor", "pressure sensor", "barometer", "weather", "barometre")),
     CatalogPart("adafruit-bmp280", "Adafruit BMP280 (original)", "sensor",
                 "mod-7x1-p1-r1-17.78x19.05x1.6-s8.5-o0x-6.99",
                 "Temperature and pressure on I2C or SPI, 3 to 5 V",
@@ -2990,7 +2990,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "and SDI is SDA, with CS left alone: the address is 0x77, or 0x76 with SDO to "
                     "GND. For SPI, SDO is the data out. " + _MODULE_TOP
                 ),
-                aliases=("BMP280", "pressure sensor", "barometer")),
+                aliases=("BMP280", "pressure sensor", "barometer", "barometre")),
     CatalogPart("adafruit-bmp280-stemma-qt", "Adafruit BMP280 (STEMMA QT)", "sensor",
                 "mod-7x1-p1-r1-25.4x17.78x2.9-s8.5-o0x-6.35",
                 "Temperature and pressure on I2C or SPI, 3 to 5 V",
@@ -3007,7 +3007,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "GND. For SPI, SDO is the data out. The two STEMMA QT sockets carry the same "
                     "I2C. " + _MODULE_TOP
                 ),
-                aliases=("BMP280", "pressure sensor", "barometer", "STEMMA QT", "Qwiic")),
+                aliases=("BMP280", "pressure sensor", "barometer", "STEMMA QT", "Qwiic", "barometre")),
     # -- sound ------------------------------------------------------------------------
     CatalogPart("buzzer-active-12mm", "Active buzzer 12 mm", "sound",
                 "box-2x1-p3-r1-12x12x9.5",
@@ -3186,8 +3186,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                 ),
                 aliases=(
                          "MT3608", "boost converter", "step up converter",
-                         "voltage booster", "yükseltici", "gerilim yükseltici",
-                         )),
+                         "voltage booster", "yükseltici", "gerilim yükseltici", "converter", "dönüştürücü")),
     CatalogPart("xl6009-boost", "XL6009 boost module, on four wires", "regulator",
                 "wire-4",
                 "Steps a voltage up, with a 4 A limit: 3 to 32 V in, 5 to 35 V out, set with "
@@ -3215,8 +3214,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                 ),
                 aliases=(
                          "XL6009", "XL6009 boost", "4A boost", "boost 4A", "yükseltici 4A",
-                         "XL6009 yükseltici",
-                         )),
+                         "XL6009 yükseltici", "converter", "dönüştürücü")),
     CatalogPart("ams1117-33-module","AMS1117-3.3 regulator module, on three wires", "regulator",
                 "wire-3",
                 "Fixed 3.3 V linear regulator on a small board: 4.75 to 12 V in, 800 mA at "
@@ -3846,7 +3844,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "with the trimmer before anything is connected to it; its input "
                     "capacitor's rating, often 35 V, is its real limit."
                 ),
-                aliases=("buck", "step-down", "DC-DC", "voltage regulator")),
+                aliases=("buck", "step-down", "DC-DC", "voltage regulator", "converter", "dönüştürücü")),
     CatalogPart("sparkfun-tb6612fng", "SparkFun TB6612FNG motor driver", "module",
                 "mod-2x8-p6-r1-20.32x20.32x2-s8.5",
                 "Two DC motors, 2.5 to 13.5 V, 1 A each (3.2 A peak), rows 15.24 mm apart",
