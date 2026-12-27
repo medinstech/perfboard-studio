@@ -38,6 +38,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from .ledcolour import LED_COLOUR_WORDS, led_colour
 from .model import (
     ComponentInstance,
     Footprint,
@@ -4596,6 +4597,95 @@ def typed_value(text: str) -> tuple[str, str, float] | None:
     return kind, shown, number
 
 
+@dataclass(frozen=True, slots=True)
+class SearchedValue:
+    """How much of what a search asks for: "10k resistor" is a resistor, of 10k."""
+
+    #: "resistor", "capacitor" or "inductor" (``typed_value``), "colour", "volts" or "amps".
+    kind: str
+    #: As it goes on the part.
+    value: str
+    #: The search without it, or "" when it was all of it.
+    rest: str
+
+
+#: "3 AA", "4xAAA": cells of 1.5 V in a row.
+_CELLS = re.compile(r"(?<!\S)(?P<count>[1-9])\s*[x×]?\s*(?P<size>AAA?)(?!\w)", re.IGNORECASE)
+_AMPS = re.compile(r"(?<!\S)\d+(?:[.,]\d+)?\s*(?:mA|A)(?!\w)", re.IGNORECASE)
+#: "2 pin", "3-way", "2'li": how many, which a name says with the number alone.
+_COUNTED = re.compile(
+    r"(?<!\S)(\d+)\s*[-'’]?\s*(?:pins?|ways?|poles?|pinli|yollu|l[iıuü])(?!\w)", re.IGNORECASE
+)
+
+
+def searched_value(text: str) -> SearchedValue | None:
+    """The value in a search, wherever in it it stands: "10k resistor", "kondansatör 100 nF",
+    "white LED", "4.5V battery", "3 AA battery". None where there is none."""
+    whole = typed_value(text)
+    if whole is not None:
+        return SearchedValue(whole[0], whole[1], "")
+    words = text.split()
+    colour = led_colour(text)
+    if colour is not None and any(_plain(word).lower() == "led" for word in words):
+        told = {part for phrase in LED_COLOUR_WORDS[colour] for part in phrase.split()}
+        named = [word for word in words if _plain(word).lower() in told]
+        rest = " ".join(word for word in words if word not in named)
+        return SearchedValue("colour", " ".join((named[0].capitalize(), *named[1:], "LED")), rest)
+    for length in (2, 1):
+        for at in range(len(words) - length + 1):
+            found = typed_value(" ".join(words[at : at + length]))
+            if found is not None:
+                rest = " ".join(words[:at] + words[at + length :])
+                return SearchedValue(found[0], found[1], rest)
+    cells = _CELLS.search(text)
+    if cells is not None:
+        rest = f"{text[: cells.start()]} {cells['size']} {text[cells.end() :]}"
+        return SearchedValue("volts", f"{1.5 * int(cells['count']):g}V", " ".join(rest.split()))
+    for kind, pattern in (("volts", _VOLTS), ("amps", _AMPS)):
+        match = pattern.search(text)
+        if match is not None:
+            rest = " ".join((text[: match.start()] + " " + text[match.end() :]).split())
+            digits = re.sub(r"\s|volt|v|\+", "", match[0], flags=re.IGNORECASE).replace(",", ".")
+            value = f"{digits}V" if kind == "volts" else re.sub(r"\s", "", match[0])
+            return SearchedValue(kind, value, rest)
+    return None
+
+
+def _one_colour(part: CatalogPart) -> bool:
+    return part.category == "led" and part.footprint_id in ("led-3mm", "led-5mm")
+
+
+def _sold_in(part: CatalogPart, kind: str) -> bool:
+    """Whether a part is one of those a value of this kind is asked for with."""
+    if kind == "volts":
+        return part.category in ("power", "sound")
+    if kind == "amps":
+        return part.symbol == "fuse"
+    if kind == "colour":
+        return _one_colour(part)
+    if kind == "resistor" and part.symbol == "potentiometer":
+        return True
+    called = _plain(" ".join((part.name, *part.aliases))).lower()
+    words = (*_KIND_WORDS[kind], "thermistor") if kind == "resistor" else _KIND_WORDS[kind]
+    return any(word in called for word in words)
+
+
+def value_to_place(part: CatalogPart, text: str) -> str:
+    """The value a catalog part found by ``text`` is placed with: its own, or the one asked for
+    where the part is sold in many -- a pot, a coil, an LED's colour -- or says nothing of what
+    it gives, as a battery holder does."""
+    asked = searched_value(text)
+    own = part.placed_value
+    if asked is None or not _sold_in(part, asked.kind) or _takes_value(own, asked.value):
+        return own
+    if asked.kind == "volts":
+        silent = part.category == "power" and _VOLTS.search(own) is None and own != "CR2032"
+        return asked.value if silent else own
+    if asked.kind == "colour" or asked.kind == "inductor" or part.symbol == "potentiometer":
+        return asked.value
+    return own
+
+
 def _takes_value(placed: str, text: str) -> bool:
     """Whether a part's own value IS the value typed, whatever its spelling: a pot placed as
     "B10K" is a 10k, "10k", "10K" and "10 kΩ" all say so, a taper letter ahead of it aside."""
@@ -4837,7 +4927,32 @@ def package_search_rank(
         whole = re.compile(rf"(?<!\w){re.escape(phrase)}(?!\d)")
         if phrase and typed_value(text) is None and any(whole.search(name) for name in called):
             return RANK_NAME_HOLDS
-    if rank is None or typed_value(text) is None:
+    if rank is None or searched_value(text) is not None:
+        asked = searched_value(text)
+        if asked is not None and asked.rest:
+            made_for = (
+                archetype in _FAMILY_RANGE if asked.kind == "capacitor"
+                else archetype == "led-round" and "rgb" not in " ".join(names).lower()
+                if asked.kind == "colour"
+                else archetype in ("axial-cylinder", "axial-upright", "potentiometer")
+                and asked.kind in ("resistor", "inductor")
+            )
+            left = (
+                package_search_rank(asked.rest, archetype, names=names, said=said, fold=fold)
+                if made_for else None
+            )
+            # Only what it is CALLED: a diode is in the group headed "resistors and diodes".
+            if left is not None and left < RANK_SAID:
+                if asked.kind == "colour":
+                    return min(left, RANK_NAME_HOLDS)
+                fits = package_fits_value(archetype, asked.value)
+                return RANK_NAME_STARTS if fits else max(left, RANK_NAMED)
+        if rank is None:
+            plain = _COUNTED.sub(r"\1", text)
+            return None if plain == text else package_search_rank(
+                plain, archetype, names=names, said=said, fold=fold
+            )
+    if typed_value(text) is None:
         return rank
     return RANK_NAME_STARTS if package_fits_value(archetype, text) else max(rank, RANK_NAMED)
 
@@ -4885,6 +5000,21 @@ def part_rank(
         if asked.strip() and asked != text and not _VOLTS.search(part.placed_value):
             left = part_rank(part, asked, names=names, said=said, fold=fold)
             return None if left is None else RANK_SAID
+    wanted = searched_value(text)
+    if wanted is not None and wanted.rest and _sold_in(part, wanted.kind) and (
+        rank is None or wanted.kind == "colour"
+    ) and not (wanted.kind == "volts" and _VOLTS.search(part.placed_value)):
+        left = part_rank(part, wanted.rest, names=names, said=said, fold=fold)
+        if left is not None:
+            sharp = wanted.kind == "colour" or _takes_value(part.placed_value, wanted.value)
+            return min(left, RANK_NAME_HOLDS) if sharp else left
+    if rank is None and (plain := _COUNTED.sub(r"\1", text)) != text:
+        return part_rank(part, plain, names=names, said=said, fold=fold)
+    if rank == RANK_NAMED and not part.footprint_id.startswith("hdr-") and _plain(
+        fold(text)
+    ).strip() in {_plain(fold(alias)) for alias in part.aliases}:
+        # "light sensor" is another name of the photoresistor: as good as having it in its own.
+        return RANK_NAME_HOLDS
     if (rank is None or rank > RANK_NAMED) and _takes_value(part.placed_value, text):
         return RANK_NAMED
     # A part whose own name holds what was typed, whole and in a row ("soil moisture" in
