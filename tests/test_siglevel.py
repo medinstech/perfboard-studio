@@ -12,7 +12,7 @@ from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.leadwiring import GIVERS
 from perfboard_studio.model import NetNode
 from perfboard_studio.quickfix import QuickFix, suggest_quick_fixes
-from perfboard_studio.siglevel import RISES, SAFE, TAKES_3V3, fits, too_high
+from perfboard_studio.siglevel import RISES, SAFE, TAKES_3V3, fits, supply_volts, too_high
 from perfboard_studio.signalpin import _SIGNALS, signal_choices
 from perfboard_studio.system import circuit_parts
 from perfboard_studio.ui.engine_text import say_finding
@@ -245,3 +245,17 @@ def test_nothing_is_said_of_a_part_of_3v3_on_a_controller_of_3v3() -> None:
     assert bus.dispatch("net.add", AddNetPayload(
         name="+3V3", net_class="power", nodes=(pin("U1", "arduino-nano", "3V3"), pin("J1", "esp-01", "EN")))).ok
     assert low(bus) == []
+
+
+def test_a_driver_s_signals_go_by_its_logic_supply_and_not_by_its_motor_s() -> None:
+    """The A4988's VMOT is its second pin and its VDD the fourteenth: read by the first supply there
+    was, a driver on 3.3 V beside an ESP32 was a 12 V part and was offered nothing."""
+    bus = bench(("U1", "pololu-a4988"))
+    (driver,) = circuit_parts(bus.document)
+    assert bus.dispatch("net.add", AddNetPayload(
+        name="+12V", net_class="power", nodes=(pin("U1", "pololu-a4988", "VMOT"),))).ok
+    # With its logic on nothing, nobody knows what its signals are.
+    assert supply_volts(bus.document, LOOKUP, driver) is None
+    assert bus.dispatch("net.add", AddNetPayload(
+        name="3V3", net_class="power", nodes=(pin("U1", "pololu-a4988", "VDD"),))).ok
+    assert supply_volts(bus.document, LOOKUP, driver) == 3.3

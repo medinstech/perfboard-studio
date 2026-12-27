@@ -13,7 +13,7 @@ from perfboard_studio.erc import run_erc
 from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.leadwiring import GIVERS
 from perfboard_studio.model import NetNode
-from perfboard_studio.signalpin import SignalChoice, signal_choices
+from perfboard_studio.signalpin import _TOGETHER, SignalChoice, signal_choices
 from perfboard_studio.simulation import Simulation
 from perfboard_studio.system import circuit_parts
 from perfboard_studio.testcode import DEVICE_PINS, SECOND_DEVICE
@@ -188,14 +188,15 @@ def test_the_rest_name_pins_the_part_has_and_are_joined_whole(id_: str) -> None:
     names = {name for _number, name in catalog_part(id_).pin_names}
     assert {*digital, *analog} <= names
     assert id_ not in DEVICE_PINS or id_ == "sparkfun-ad8232"
-    bus = bench(("U1", "arduino-nano"), ("X1", id_))
+    # An AVR has no I2S for the amplifier.
+    bus = bench(("U1", "esp32-devkitc" if id_ == "adafruit-max98357" else "arduino-nano"), ("X1", id_))
     if power := choices(bus, "X1"):
         assert bus.dispatch("part.power", power[0].payload).ok
         # Its ground is in the same step.
         assert any(net.net_class == "ground" and any(node.component_ref == "X1" for node in net.nodes)
                    for net in bus.document.nets)
         assert "part-not-joined" in {one.rule for one in run_erc(bus.document, LOOKUP)}
-    assert set(join(bus, "X1")) == {*digital, *analog}
+    assert set(join(bus, "X1")) == {*digital, *analog, *_TOGETHER.get(id_, ())}
     assert "part-not-joined" not in {one.rule for one in run_erc(bus.document, LOOKUP)}
 
 
@@ -206,3 +207,40 @@ def test_a_motor_driver_takes_the_motor_s_supply_and_the_board_the_other() -> No
     (motor,) = choices(bus, "U2")
     assert motor.source == "J1" and bus.dispatch("part.power", motor.payload).ok
     assert join(bus, "U2") == {"IN1": "D2", "IN2": "D3"}
+
+
+def test_an_mp3_player_hears_a_nano_over_resistors_and_an_rs_485_module_turns_round_on_one_pin() -> None:
+    bus = bench(("U1", "arduino-nano"), ("U2", "dfplayer-mini"), ("U3", "max485-module"))
+    for ref in ("U2", "U3"):
+        assert bus.dispatch("part.power", choices(bus, ref)[0].payload).ok
+    assert join(bus, "U2") == {"TX": "D2", "RX": "D3"}
+    assert [part.value for part in circuit_parts(bus.document) if part.ref[0] == "R"] == ["1k", "2k"]
+    turned = join(bus, "U3")
+    assert turned["DE"] == turned["RE"] and len(set(turned.values())) == 3
+    assert not {one.rule for one in run_erc(bus.document, LOOKUP)} & {
+        "part-not-joined", "signal-too-high", "signal-too-high-for-part"}
+
+
+def test_an_rs_485_module_s_5_v_come_down_on_the_way_to_an_esp32() -> None:
+    bus = bench(("U1", "esp32-devkitc"), ("U2", "max485-module"))
+    assert choices(bus, "U2")[0].volts == 5.0
+    assert bus.dispatch("part.power", choices(bus, "U2")[0].payload).ok
+    join(bus, "U2")
+    assert [part.value for part in circuit_parts(bus.document) if part.ref[0] == "R"] == ["1k", "2k"]
+    assert "signal-too-high" not in {one.rule for one in run_erc(bus.document, LOOKUP)}
+
+
+def test_an_i2s_amplifier_is_offered_where_there_is_i2s() -> None:
+    def pins(chip: str) -> dict[str, str] | None:
+        bus = bench(("U1", chip), ("U2", "adafruit-max98357"))
+        assert bus.dispatch("part.power", choices(bus, "U2")[0].payload).ok
+        # Nobody is told to join what this controller cannot play to.
+        assert ("part-not-joined" in {one.rule for one in run_erc(bus.document, LOOKUP)}) == bool(
+            signal_choices(bus.document, LOOKUP, "U2"))
+        return join(bus, "U2") if signal_choices(bus.document, LOOKUP, "U2") else None
+
+    assert pins("arduino-nano") is None and pins("nodemcu-devkit-1.0") is None
+    assert pins("esp32-devkitc")
+    pico = pins("raspberry-pi-pico")
+    # The RP2040 has its word select on the pin after the bit clock's, and nowhere else.
+    assert pico is not None and int(pico["LRC"][2:]) == int(pico["BCLK"][2:]) + 1

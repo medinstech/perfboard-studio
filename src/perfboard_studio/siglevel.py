@@ -55,6 +55,7 @@ RISES: Mapping[str, tuple[str, ...]] = {
     "sparkfun-acs712": ("VOUT",),
     "sparkfun-soil-moisture": ("SIG",),
     "adafruit-max4466": ("OUT",),
+    "max485-module": ("RO",),
 }
 
 #: Parts nothing of which is too high for a 3.3 V pin, whatever they run on: what only listens and
@@ -64,7 +65,8 @@ RISES: Mapping[str, tuple[str, ...]] = {
 #: the A3144, whose output only ever pulls down, and a keypad, which has no supply at all.
 SAFE: frozenset[str] = frozenset({
     "servo-header", "relay-module-1ch", "hc-sr501", "lm35", "tmp36", "adafruit-max9814", "keypad-4x4", "a3144",
-    "hc-05", "hc-06", "hc-12", "gy-neo6mv2", "uln2003-board", "l298n-board", "adafruit-drv8871",
+    "dfplayer-mini", "adafruit-max98357", "hc-05", "hc-06", "hc-12", "gy-neo6mv2", "uln2003-board", "l298n-board", "adafruit-drv8871",
+    "pololu-drv8825",
 })
 
 #: Inputs that take 3.3 V, whatever their part runs on, by the maker's page or the manual named in
@@ -75,11 +77,15 @@ TAKES_3V3: Mapping[str, tuple[str, ...]] = {
     "hc-06": ("RXD",),
     "hc-12": ("RXD",),
     "gy-neo6mv2": ("RX",),
+    "dfplayer-mini": ("RX",),
     "rc522-module": ("SCK", "MOSI", "SDA", "RST"),
     "st7735-tft-18": ("SCK", "SDA", "CS", "A0", "RESET"),
     "nokia-5110": ("CLK", "DIN", "CE", "DC", "RST"),
     "esp-01": ("RXD", "IO0", "IO2", "EN", "RST"),
 }
+
+#: Supply pins that say nothing of a part's signals where it has another.
+_NOT_THE_SIGNALS = frozenset({"VMOT", "VM", "VCC2", "VBAT", "A"})
 
 #: What takes 5 V to two thirds of it. ECHO gives under 2 mA into the two of them.
 _UPPER, _LOWER = "1k", "2k"
@@ -125,15 +131,16 @@ def supply_volts(doc: PerfDocument, lookup: FootprintLookup, part: _Part) -> flo
 
 
 def supply_net(doc: PerfDocument, lookup: FootprintLookup, part: _Part) -> Net | None:
-    """The net a part's supply pin is on."""
+    """The net a part's supply pin is on: the one its signals go by, where a motor, a backlight or
+    a clock's coin cell has a second."""
     nets = {node: net for net in doc.nets for node in net.nodes if node.component_ref == part.ref}
     roles = dict(part.pin_roles)
-    for name, node in _pins(part, lookup):
+    pins = [(name.upper(), node) for name, node in _pins(part, lookup) if (
+        roles.get(node.pin) == "power" if roles else (
+            supply_kind(name) == "positive" or name.upper() in ("+", "VIN") or bool(volts_in(name))))]
+    for _name, node in [pin for pin in pins if pin[0] not in _NOT_THE_SIGNALS] or pins:
         net = nets.get(node)
-        if net is None or net.net_class != "power":
-            continue
-        if roles.get(node.pin) == "power" if roles else (
-                supply_kind(name) == "positive" or name.upper() in ("+", "VIN") or bool(volts_in(name))):
+        if net is not None and net.net_class == "power":
             return net
     return None
 
@@ -151,7 +158,8 @@ def fits(
     if own is not None and own <= MOST_V:
         return "straight"
     # Only what 3.3 V does not start: anything else is better run on that.
-    return "divided" if own is not None and own <= 5.5 and id_ in ("hc-sr04", "sparkfun-acs712") else "no"
+    return "divided" if own is not None and own <= 5.5 and id_ in (
+        "hc-sr04", "sparkfun-acs712", "max485-module") else "no"
 
 
 def too_high(doc: PerfDocument, lookup: FootprintLookup) -> tuple[TooHigh, ...]:

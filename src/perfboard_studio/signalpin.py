@@ -20,7 +20,7 @@ Pure, like the rest of the engine. ``part.power`` carries out what it finds.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .catalog import catalog_part_of, free_reference
 from .commands import AddPartPayload, PowerPartPayload, SupplyWiring
@@ -84,6 +84,20 @@ _UNASKED: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "adafruit-drv8871": (("IN1", "IN2"), ()),
     "sparkfun-hx711": (("DAT", "SCK"), ()),
     "sparkfun-ad8232": (("LO+", "LO-"), ("OUTPUT",)),
+    "pololu-a4988": (("STEP", "DIR"), ()),
+    "pololu-drv8825": (("STEP", "DIR"), ()),
+    "dfplayer-mini": (("TX", "RX"), ()),
+    "max485-module": (("RO", "DI", "DE"), ()),
+    "adafruit-max98357": (("BCLK", "LRC", "DIN"), ()),
+}
+#: A pin that shares another's wire: a MAX485 listens with RE low and speaks with DE high, and its
+#: maker joins the two.
+_TOGETHER: Mapping[str, tuple[str, str]] = {"max485-module": ("DE", "RE")}
+#: Controllers whose I2S goes to any pins, for an amplifier that takes that. An RP2040's needs the
+#: word select on the pin after the bit clock's.
+_I2S: Mapping[str, bool] = {
+    "esp32-devkitc": False, "esp32-devkit-v1": False, "esp32-s3-devkitc-1": False, "esp32-c3-devkitm-1": False,
+    "seeed-xiao-esp32c3": False, "raspberry-pi-pico": True,
 }
 #: Where ``SoftwareSerial`` hears, on a chip where that is not everywhere (its own notes say so).
 _HEARS_SERIAL: Mapping[str, tuple[str, ...]] = {
@@ -150,7 +164,7 @@ def signal_choices(
         theirs = _open_pins(controller, lookup, wired)
         # The voltages first: there are fewer pins that read one, and the rest take what is left.
         given: dict[str, str] = {}
-        heard = [name for name in digital if name in ("TX", "TXD")]
+        heard = [name for name in digital if name in ("TX", "TXD", "RO")]
         ears = _HEARS_SERIAL.get(_catalog_id(controller), order.digital)
         for names, pins in ((analog, order.analog), (heard, ears),
                             ([name for name in digital if name not in heard], order.digital)):
@@ -158,6 +172,10 @@ def signal_choices(
             given.update(zip(names, free, strict=False))
         if len(given) < len(digital) + len(analog):
             continue
+        if id_ == "adafruit-max98357":
+            follows = _I2S.get(_catalog_id(controller))
+            if follows is None or (follows and not _next_to(given["BCLK"], given["LRC"])):
+                continue
         wirings: list[SupplyWiring] = []
         added: tuple[AddPartPayload, ...] = ()
         held, ohms = _HELD_UP.get(id_, ("", ""))
@@ -188,6 +206,11 @@ def signal_choices(
             else:
                 wirings.append(SupplyWiring(net, "signal", (theirs[pin], mine[name.upper()])))
         else:
+            lead, rider = _TOGETHER.get(id_, ("", ""))
+            if lead in given and rider in mine:
+                wirings = [replace(one, nodes=(*one.nodes, mine[rider])) if mine[lead] in one.nodes else one
+                           for one in wirings]
+                given[rider] = given[lead]
             choices.append(SignalChoice(other, tuple(given.items()), PowerPartPayload(
                 ref=ref, wirings=tuple(wirings), signals_of=other, parts=added)))
     return tuple(choices)
@@ -225,6 +248,10 @@ def unjoined(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Unjoined, ...]
         if supply is not None and len(supply.nodes) > 1:
             found.append(Unjoined(part.ref, chip, tuple((name, mine[name.upper()]) for name in names)))
     return tuple(found)
+
+
+def _next_to(pin: str, after: str) -> bool:
+    return pin[:2] == after[:2] and pin[2:].isdigit() and after[2:].isdigit() and int(after[2:]) == int(pin[2:]) + 1
 
 
 def _net_name(ref: str, pin: str, taken: set[str]) -> str:
