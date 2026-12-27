@@ -1222,6 +1222,43 @@ def test_a_flasher_with_a_transistor_in_backwards_is_followed(which: tuple[str, 
     }
 
 
+def flasher(ref: str, turn: dict[str, str]) -> Simulation:
+    """The two-transistor flasher with ``ref``'s pins moved as ``turn`` says; "" is off."""
+    doc = parse_document_or_throw((EXAMPLES / "two-led-flasher.perf").read_text(encoding="utf-8"))
+    simulation = Simulation(replace(doc, nets=tuple(
+        replace(net, nodes=tuple(
+            replace(n, pin=turn.get(n.pin, n.pin)) if n.component_ref == ref else n
+            for n in net.nodes if n.component_ref != ref or turn.get(n.pin, n.pin)
+        ))
+        for net in doc.nets
+    )), LOOKUP, wiring="circuit", window=2.0)
+    assert simulation.advance(2.0)
+    return simulation
+
+
+def test_an_led_turned_round_behind_its_resistor_is_named() -> None:
+    """Its cathode is on the plus through the resistor, and it can only stay dark."""
+    assert ("led-backwards", "LED1", "") in said(flasher("LED1", {"1": "2", "2": "1"}))
+    assert "led-backwards" not in codes(flasher("LED1", {}))
+
+
+@pytest.mark.parametrize("leg", ["1", "2", "3"])
+def test_a_transistor_with_a_leg_in_the_air_is_named(leg: str) -> None:
+    assert ("leg-open", "Q1", leg) in said(flasher("Q1", {leg: ""}))
+
+
+def test_a_battery_with_its_plus_on_the_ground_is_in_backwards() -> None:
+    assert ("battery-backwards", "BT1", "") in said(flasher("BT1", {"1": "2", "2": "1"}))
+    # The lower battery of a split supply is meant to be that way round.
+    parts = [stock("BT1", "battery-9v-clip"), stock("BT2", "battery-9v-clip"),
+             part("R1", "1k", R), part("R2", "1k", R)]
+    doc = circuit(parts, P9V="BT1.1 R1.1", GND="BT1.2 BT2.1 R1.2 R2.1", M="BT2.2 R2.2")
+    split = replace(doc, nets=tuple(
+        replace(net, name="-9V", net_class="power") if net.name == "M" else net for net in doc.nets
+    ))
+    assert not run(split).findings
+
+
 def test_an_led_with_both_legs_in_one_net_does_nothing_and_says_so() -> None:
     parts = [stock("BT1", "battery-9v-clip"), part("R1", "470", R), part("D1", "red", LED)]
     simulation = run(circuit(parts, V="BT1.1 R1.1", M="R1.2 D1.1 D1.2 BT1.2"))

@@ -150,6 +150,7 @@ MESSAGES: dict[str, str] = {
     "coil-undervoltage": "{ref}'s coil has {volts:.1f} V on it and does not pull in; it needs about {limit:.1f} V",
     "buzzer-steady": "{ref} is silent: a passive buzzer needs a tone, and it has a steady {volts:.1f} V on it",
     "power-pin-open": "{ref} cannot work: its pin {pin} is joined to nothing",
+    "battery-backwards": "{ref} is in backwards: its + is on the ground",
     "battery-open": "{ref} gives nothing: its lead {pin} is joined to nothing",
     "coil-overvoltage": "{ref}'s coil has {volts:.1f} V on it; it is made for {limit:.1f} V at most",
     "supply-overload": "The supply {ref} gives {amps:.0f} mA: look for a short circuit",
@@ -419,6 +420,9 @@ _TWO_LEGS = frozenset({
     "thermistor", "motor",
 })
 
+#: And those that do nothing with one of three there.
+_THREE_LEGS = frozenset({"transistor", "mosfet"})
+
 #: The kinds of part a supply is brought through on its way to what it feeds.
 _PASSES_SUPPLY = frozenset({"switch", "diode", "fuse", "regulator", "transistor", "mosfet"})
 
@@ -603,7 +607,10 @@ class Simulation:
                 # drawn in yet, and a display with a segment left out has more than two.
                 loose = [number for number, node in nodes.items() if node in lone]
                 code = "led-open" if made.kind == "led" else "leg-open"
-                if made.kind in _TWO_LEGS and len(nodes) == 2 and len(loose) in (1, 2):
+                legs = 2 if made.kind in _TWO_LEGS else 3 if made.kind in _THREE_LEGS else 0
+                own = {number for number, _ in made.inputs}
+                loose = [number for number in loose if number not in own]
+                if len(nodes) == legs and len(loose) in (1, 2):
                     ends = [(number, nodes[number]) for number in loose]
                     loose_legs.append((code, part.ref, ends))
                 # A resistor of 0 ohms is a jumper, and joins what is joined already.
@@ -1140,6 +1147,13 @@ class Simulation:
             if cell and minus_pin is not None:
                 plus_pin = next(n for n in names if n != minus_pin)
                 net = nets[plus_pin]
+                other = nets[minus_pin]
+                if (
+                    net is not None and net.net_class == "ground"
+                    and other is not None and is_supply_name(other.name)
+                    and not names_a_negative_rail(other.name)
+                ):
+                    self._raise("battery-backwards", part.ref)
                 # "2.1" on a jack is the size of its pin.
                 itself = part.value if part.symbol != "jack" else ""
                 source = partial(
@@ -1609,10 +1623,23 @@ class Simulation:
         return f"D{pin + 8}" if pin < 8 else f"A{pin - 8}" if pin < 16 else f"D{pin - 16}"
 
     def _can_only_be_dark(self, model: PartModel) -> bool:
-        """An LED with its anode on a supply's minus or its cathode on a plus. One of a matrix
-        waits for its turn with as much across it, and neither end of it is on a rail."""
-        anode, cathode = model.lamps[0][2].nodes
+        """An LED with its anode on a supply's minus or its cathode on a plus, its own resistor
+        between them or not. One of a matrix waits for its turn with as much across it, and
+        neither end of it is on a rail."""
+        anode, cathode = (self._past_resistor(node) for node in model.lamps[0][2].nodes)
         return any(anode == s.minus or cathode == s.plus for s in self.supplies)
+
+    def _past_resistor(self, node: int) -> int:
+        """The far end of the resistor on ``node``, where that and one more pin are all there
+        is on it, and ``node`` itself where there is more."""
+        pins = self._pins_at[node]
+        if len(pins) == 2:
+            for ref, _ in pins:
+                model = self.models.get(ref)
+                if model is not None and model.kind == "resistor":
+                    ends = model.elements[0].nodes
+                    return ends[1] if ends[0] == node else ends[0]
+        return node
 
     def _lasts(self, code: str, ref: str, h: float) -> bool:
         """Whether an alarm has gone on for a hundredth of the window, power-on's first rush

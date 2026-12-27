@@ -182,6 +182,7 @@ def messages() -> dict[str, str]:
             "{volts:.1f} V on it"
         ),
         "power-pin-open": t("{ref} cannot work: its pin {pin} is joined to nothing"),
+        "battery-backwards": t("{ref} is in backwards: its + is on the ground"),
         "battery-open": t("{ref} gives nothing: its lead {pin} is joined to nothing"),
         "input-needs-pull-down": t(
             "{ref} pin {pin} is held by nothing while the button is open, and a real one "
