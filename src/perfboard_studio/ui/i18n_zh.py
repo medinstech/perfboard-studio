@@ -4038,7 +4038,7 @@ CHINESE: Mapping[str, str] = {
     "A potentiometer that sets how fast a small motor turns, switched by an IRLZ44N many times a second. The motor runs from a lithium cell, not from the controller.": "电位器设定小电机的转速，由 IRLZ44N 每秒开关数百次来驱动。电机由一节锂电池供电，而不是由控制器供电。",
     "Run the door alarm": "运行门磁报警器",
     "Fill the tank": "给水箱加水",
-    "It beeps while the door is open. Close {door} and it is quiet.": "门开着时蜂鸣。把 {door} 合上，它就安静了。",
+    "It beeps while the door at {door} is open. Shut it, and it is quiet.": "{door} 处的门开着时蜂鸣。关上门，它就安静了。",
     "The pump runs until {float} says that the tank is full. After {seconds} seconds it stops in any case.": "水泵一直运行到 {float} 表示水箱已满。{seconds} 秒后无论如何都会停止。",
     "Door Alarm (door contact + buzzer)": "门磁报警器（门磁开关 + 蜂鸣器）",
     "A magnetic contact for a door or a window and a 5 V buzzer switched by a BC547, so that a controller can sound it for as long as the door is open.": "门或窗用的磁性开关，加上由 BC547 驱动的 5 V 蜂鸣器：门开着时控制器可以让它一直响。",

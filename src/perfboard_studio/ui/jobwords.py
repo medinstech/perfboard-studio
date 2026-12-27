@@ -73,7 +73,7 @@ def job_hints() -> dict[str, str]:
         "knob-dimmer": t("Turn {knob}: {load} gets brighter or dimmer with it."),
         "knob-dimmer-motor": t("Turn {knob}: {load} turns faster or slower with it."),
         "power-meter": t("{display} shows the voltage and the current that {sensor} measures, twice a second."),
-        "door-alarm": t("It beeps while the door is open. Close {door} and it is quiet."),
+        "door-alarm": t("It beeps while the door at {door} is open. Shut it, and it is quiet."),
         "tank-filler": t("The pump runs until {float} says that the tank is full. After {seconds} seconds it stops in any case."),
     }
 

@@ -8343,7 +8343,7 @@ TURKISH: Mapping[str, str] = {
     "A potentiometer that sets how fast a small motor turns, switched by an IRLZ44N many times a second. The motor runs from a lithium cell, not from the controller.": "Küçük bir motorun ne kadar hızlı döneceğini ayarlayan bir potansiyometre; motoru IRLZ44N saniyede yüzlerce kez açıp kapatır. Motor denetleyiciden değil, tek lityum pilden beslenir.",
     "Run the door alarm": "Kapı Alarmını Çalıştır",
     "Fill the tank": "Depoyu Doldur",
-    "It beeps while the door is open. Close {door} and it is quiet.": "Kapı açıkken öter. {door} kontağını kapatın, susar.",
+    "It beeps while the door at {door} is open. Shut it, and it is quiet.": "{door} kapısı açıkken öter. Kapatın, susar.",
     "The pump runs until {float} says that the tank is full. After {seconds} seconds it stops in any case.": "Pompa, {float} şamandırası depo doldu diyene kadar çalışır. {seconds} saniye sonra her durumda durur.",
     "Door Alarm (door contact + buzzer)": "Kapı Alarmı (kapı kontağı + buzzer)",
     "A magnetic contact for a door or a window and a 5 V buzzer switched by a BC547, so that a controller can sound it for as long as the door is open.": "Kapı ya da pencere için manyetik kontak ve BC547 ile açılan 5 V buzzer: kapı açık kaldıkça denetleyici öttürebilir.",

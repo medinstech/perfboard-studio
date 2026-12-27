@@ -604,3 +604,20 @@ def test_what_does_not_answer_is_said_and_the_rest_goes_on() -> None:
         if name == "VCC"))
     said = Bench(bus, UNPOWERED).after(7.0)
     assert said.count("22.00") >= 2 and said.count("the display does not answer") >= 2
+
+
+def test_a_button_in_the_panel_is_a_button_to_a_program() -> None:
+    """It stands on two pads like anything on wires, and is known by what it is called."""
+    bus = bench(("U1", "arduino-nano"), ("SW1", "push-button-panel"), ("J1", "relay-module-1ch"))
+    for ref in ("SW1", "J1"):
+        for supply in choices(bus, ref):
+            assert bus.dispatch("part.power", supply.payload).ok
+            break
+        (signal,) = signal_choices(bus.document, LOOKUP, ref)
+        assert bus.dispatch("part.power", signal.payload).ok
+    job, _ = job_of(bus)
+    assert (job.id, dict(job.fields)["button"]) == ("button-switch", "SW1")
+    bench_ = Bench(bus)
+    bench_.after(0.5)
+    bench_.turn("SW1", 1.0)
+    assert bench_.after(0.3) == ["switched on"]

@@ -1887,7 +1887,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "yours before you wire it. Either wire goes to either side."
                 ),
                 aliases=("push button", "momentary button", "panel button", "arcade button", "start button",
-                         "bas bırak", "zil butonu", "pano butonu", "PBS-11", "PBS-33", "PS1024")),
+                         "bas bırak", "pano butonu", "PBS-11", "PBS-33", "PS1024")),
     CatalogPart("limit-switch", "Limit switch, lever type, on three wires", "switch", "wire-3",
                 "A microswitch a moving thing runs into: its lever moves COM from NC to NO",
                 _legs("COM", "NC", "NO"), "switch", value="Limit switch", ref_prefix="SW",
@@ -2832,7 +2832,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "into the board's own white socket, not into this header. " + _CABLED_CHECK
                 ),
                 aliases=("stepper driver", "28BYJ-48", "ULN2003", "stepper motor board",
-                         "step motoru sürücü", "step motor sürücüsü")),
+                         "step motoru sürücü", "step motor sürücüsü",
+                         "adım motoru", "adım motoru sürücüsü")),
     # The red dual H-bridge board of every robot kit. Its signal header is read off a seller's
     # labelled photograph (the arrows from ENA to ENB along the board's edge); no drawing of
     # the board exists, so nothing but the header is drawn.
@@ -3119,7 +3120,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "An ACTIVE buzzer is sealed underneath; a PASSIVE one shows its board "
                     "there and needs a tone, not DC. The longer leg, under the + on top, is +."
                 ),
-                aliases=("beeper", "piezo", "alarm")),
+                aliases=("zil", "bell", "beeper", "piezo", "alarm")),
     CatalogPart("buzzer-passive-12mm", "Passive buzzer 12 mm", "sound",
                 "box-2x1-p3-r1-12x12x8.5",
                 "Sounds only when driven with a tone, 12 mm across, legs 7.6 mm apart",
@@ -3797,7 +3798,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "red and green StepStick boards sold as A4988 have these pins and not "
                     "this layout. " + _MODULE_TOP
                 ),
-                aliases=("stepper driver", "stepper motor driver", "step motor sürücüsü")),
+                aliases=("stepper driver", "stepper motor driver", "step motor sürücüsü",
+                         "adım motoru", "adım motoru sürücüsü")),
     CatalogPart("pololu-drv8825", "Pololu DRV8825 carrier", "module",
                 "mod-2x8-p5-r1-15.24x20.32x2-s8.5",
                 "Stepper motor driver, 8.2-45 V, 1.5 A per coil (2.2 A with cooling), rows "
@@ -3811,7 +3813,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                 ),
                 check="Set the current limit with the trimmer before a motor is connected. "
                 + _MODULE_TOP,
-                aliases=("stepper driver", "stepper motor driver", "step motor sürücüsü")),
+                aliases=("stepper driver", "stepper motor driver", "step motor sürücüsü",
+                         "adım motoru", "adım motoru sürücüsü")),
     CatalogPart("dfplayer-mini", "DFPlayer Mini MP3 player", "module",
                 "mod-2x8-p7-r1-20.32x20.32x2-s8.5",
                 "MP3 and WAV player from a micro SD card, 16 pins, rows 17.78 mm apart: serial "

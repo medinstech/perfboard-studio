@@ -249,3 +249,10 @@ def test_a_robot_is_a_motor_what_drives_it_and_what_sees_the_line() -> None:
     ("pot", "pot-panel"), ("usb", "usb-c-panel")])
 def test_the_first_letters_of_a_name_still_find_it_while_it_is_typed(typed: str, first: str) -> None:
     assert search_catalog(typed)[0].id == first
+
+
+@pytest.mark.parametrize(("typed", "first"), [
+    ("adım motoru", "pololu-a4988"), ("zil", "buzzer-active-12mm"), ("kapı sensörü", "door-contact"),
+    ("şamandıra", "float-switch"), ("microswitch", "limit-switch"), ("panel button", "push-button-panel")])
+def test_a_word_for_a_part_on_wires_finds_it(typed: str, first: str) -> None:
+    assert search_catalog(typed)[0].id == first
