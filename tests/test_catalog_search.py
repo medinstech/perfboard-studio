@@ -18,12 +18,16 @@ from perfboard_studio.catalog import (
     RANK_NAME_STARTS,
     RANK_NAMED,
     RANK_SAID,
+    SearchedValue,
     catalog_part,
+    package_search_rank,
     part_rank,
     search_catalog,
     search_rank,
+    searched_value,
+    value_to_place,
 )
-from perfboard_studio.footprints import get_footprint
+from perfboard_studio.footprints import get_footprint, standard_footprints
 from perfboard_studio.phrasebook import phrasebook
 from perfboard_studio.ui.i18n import TURKISH
 
@@ -99,3 +103,78 @@ def test_search_catalog_puts_the_best_first() -> None:
     found = [part.id for part in search_catalog("power")]
     assert found.index("power-header-2") < found.index("tip31c")
     assert search_catalog("resistor")[0].id == "gl5528"  # no catalog resistor: the LDR, then
+
+
+@pytest.mark.parametrize(
+    ("typed", "kind", "value", "rest"),
+    [
+        ("10k resistor", "resistor", "10k", "resistor"),
+        ("direnç 330 ohm", "resistor", "330R", "direnç"),
+        ("direnç 470", "resistor", "470R", "direnç"),
+        ("100 nF kondansatör", "capacitor", "100nF", "kondansatör"),
+        ("22uF electrolytic capacitor", "capacitor", "22uF", "electrolytic capacitor"),
+        ("beyaz led", "colour", "Beyaz LED", "led"),
+        ("5mm warm white LED", "colour", "Warm white LED", "5mm LED"),
+        ("4.5V battery", "volts", "4.5V", "battery"),
+        ("4,5 volt pil", "volts", "4.5V", "pil"),
+        ("3 AA pil", "volts", "4.5V", "AA pil"),
+        ("4xAAA holder", "volts", "6V", "AAA holder"),
+        ("500 mA fuse", "amps", "500mA", "fuse"),
+        ("10k", "resistor", "10k", ""),
+    ],
+)
+def test_a_search_says_how_much_as_well_as_what(typed: str, kind: str, value: str, rest: str) -> None:
+    assert searched_value(typed) == SearchedValue(kind, value, rest)
+
+
+@pytest.mark.parametrize("typed", ["ne555", "bc547 transistor", "rgb led", "red green led", "red wire", "1n4148 diode"])
+def test_a_name_is_not_a_value(typed: str) -> None:
+    assert searched_value(typed) is None
+
+
+@pytest.mark.parametrize(
+    ("typed", "first", "value"),
+    [
+        ("500k pot", "pot-panel", "500k"),
+        ("10k pot", "pot-panel", "B10K"),
+        ("trimpot 100k", "bourns-3296w", "100k"),
+        ("white led", "led-3mm", "White LED"),
+        ("5mm red led", "led-5mm", "Red LED"),
+        ("9v battery", "battery-9v-clip", "9V"),
+        ("4.5v battery", "battery-aa-holder", "4.5V"),
+        ("3 AA battery", "battery-aa-holder", "4.5V"),
+        ("12v jack", "dc-jack-panel", "12V"),
+        ("ntc 10k", "ntc-mf52", "NTC"),
+        ("5v buzzer", "buzzer-active-12mm", "Buzzer"),
+        ("500mA fuse", "ptc-radial", "PTC"),
+        ("2 pin screw terminal", "power-terminal-2", "DC IN"),
+        ("light sensor", "gl5528", "GL5528"),
+    ],
+)
+def test_a_part_asked_for_with_its_value_is_found_and_takes_it(typed: str, first: str, value: str) -> None:
+    """All of these found nothing, or an RGB LED for a red one: the value was one more word
+    the part's name had to have."""
+    found = search_catalog(typed)[0]
+    assert (found.id, value_to_place(found, typed)) == (first, value)
+
+
+def test_a_value_finds_only_what_is_sold_in_it() -> None:
+    assert search_catalog("ne555 10k") == []
+    assert all(part.id != "battery-9v-clip" for part in search_catalog("4.5v battery"))
+
+
+@pytest.mark.parametrize(
+    ("typed", "first"),
+    [("10k resistor", "r-axial-3"), ("direnç 10k", "r-axial-3"), ("100nF capacitor", "c-disc-p2"),
+     ("kondansatör 10uF", "c-elec-d5-p2"), ("electrolytic 100uF", "c-elec-d5-p2")],
+)
+def test_a_package_is_found_by_kind_and_value_together(typed: str, first: str) -> None:
+    ranked = {
+        footprint.id: rank for footprint in standard_footprints().values()
+        if (rank := package_search_rank(
+            typed, footprint.body.archetype, names=(footprint.name, footprint.id),
+            said=("Axial resistors and diodes",) if "axial" in footprint.body.archetype else (),
+        )) is not None
+    }
+    assert ranked[first] == RANK_NAME_STARTS == min(ranked.values())
+    assert "d-do35" not in ranked, "a diode is not a resistor, though the group says both"

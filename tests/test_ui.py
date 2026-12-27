@@ -15995,6 +15995,25 @@ def test_a_value_typed_in_the_library_is_the_value_of_the_part_it_places() -> No
         _close(window)
 
 
+def test_a_part_is_found_by_what_it_is_and_how_much_together() -> None:
+    """"10k resistor" and "white led", which is how a person says them, found nothing."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    window = _blank_window()
+    try:
+        window.show_schematic()
+        for typed in ("10k resistor", "100nF capacitor", "500k pot", "white led", "3 AA battery"):
+            window.library_filter.setText(typed)
+            QTest.keyClick(window.library_filter, Qt.Key.Key_Return)
+        assert [(p.ref, p.value, p.footprint_id) for p in window.bus.document.parts] == [
+            ("R1", "10k", "r-axial-3"), ("C1", "100nF", "c-disc-p2"), ("RV1", "500k", "wire-3"),
+            ("D1", "White LED", "led-3mm"), ("BT1", "4.5V", "wire-2"),
+        ]
+    finally:
+        _close(window)
+
+
 def test_the_parts_panel_lists_real_parts_and_places_them_described() -> None:
     """Picking BC547 places a BC547: value, pin names, symbol, and a Q reference -- the
     whole of what the catalog says, through the same arming a package uses."""

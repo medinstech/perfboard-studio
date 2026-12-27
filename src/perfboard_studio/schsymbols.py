@@ -23,7 +23,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal, TypeAlias
 
 from .model import (
@@ -113,6 +113,10 @@ SymbolKind: TypeAlias = Literal[  # noqa: UP040
     "inductor",
     "motor",
     "optocoupler",
+    # Told by the part's VALUE (``sensor_kind``), as the simulation tells them: a box and an
+    # axial body are all their packages say, and nothing has to be declared for either.
+    "photoresistor",
+    "thermistor",
 ]
 
 
@@ -1666,6 +1670,24 @@ def _inductor_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> Sy
     )
 
 
+def _photoresistor_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> SymbolBody:
+    """A resistor with two arrows falling on it: an LED's, the other way."""
+    resistor = _resistor_body(pins, footprint)
+    arrows: list[SymbolShape] = []
+    for x in (2.4, 3.6):
+        arrows += [_line(x, 0.0, x + 0.75, 0.75), _arrowhead_at((x + 1.0, 1.0), (1.0, 1.0))]
+    return replace(resistor, shapes=(*resistor.shapes, *arrows))
+
+
+def _thermistor_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> SymbolBody:
+    """A resistor with the bent stroke across it that says its value follows something, which
+    IEC gives a thermistor."""
+    resistor = _resistor_body(pins, footprint)
+    return replace(
+        resistor, shapes=(*resistor.shapes, _line(1.6, 3.5, 2.6, 3.5, 5.4, 0.5))
+    )
+
+
 def _motor_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> SymbolBody:
     """A circle with an M in it, the letter drawn as strokes so no text is needed."""
     shapes = (
@@ -1975,6 +1997,8 @@ BUILDERS: dict[
     "inductor": _inductor_body,
     "motor": _motor_body,
     "optocoupler": _optocoupler_body,
+    "photoresistor": _photoresistor_body,
+    "thermistor": _thermistor_body,
 }
 
 #: Which symbol an archetype asks for. ``test_schematic`` asserts this covers every member
@@ -2013,6 +2037,23 @@ _KIND_BY_ARCHETYPE: dict[BodyArchetype, SymbolKind] = {
     # The same resistor -- or diode -- stood on end: how it is fitted is not the circuit.
     "axial-upright": "resistor",
 }
+
+#: The values the simulation takes for a light sensor and a thermistor
+#: (``simparts``; ``test_schsymbols`` holds the two to each other).
+_SENSORS: tuple[tuple[re.Pattern[str], SymbolKind], ...] = (
+    (re.compile(r"GL55\d\d|LDR"), "photoresistor"),
+    (re.compile(r"NTC"), "thermistor"),
+)
+
+
+def sensor_kind(value: str, kind: SymbolKind, pin_count: int) -> SymbolKind:
+    """``kind``, or what the value says a two-legged box or resistor is: a light sensor drawn
+    as a box with a 1 and a 2 in it says nothing of what the circuit does."""
+    if pin_count != 2 or kind not in ("box", "resistor"):
+        return kind
+    said = re.sub(r"[\s\-_]+", "", value.upper())
+    return next((sensor for pattern, sensor in _SENSORS if pattern.match(said)), kind)
+
 
 _TWO_TERMINAL_KINDS: frozenset[SymbolKind] = frozenset(
     {"resistor", "capacitor", "polarised-capacitor", "diode", "led", "crystal"}

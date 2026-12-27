@@ -1118,3 +1118,16 @@ def test_a_guess_does_not_put_on_the_board_what_does_not_fit_there(
     assert (guessed.footprint_id, guessed.source, guessed.symbol) == (footprint, "guess", symbol)
     built = LOOKUP(footprint)
     assert built is not None and len(built.pins) >= pins
+
+
+def test_a_battery_on_solder_wire_pads_keeps_its_poles() -> None:
+    """Its footprint only says where it is wired. Read from that alone it had no plus and no
+    minus, on the sheet, in the guide and for the checks."""
+    root = Path(__file__).resolve().parent.parent
+    imported = parse_kicad_netlist((root / "examples" / "night-light.net").read_text(encoding="utf-8"))
+    plan = plan_import(
+        imported, create_empty_document(DocumentMeta(name="t", created="", modified="")), LOOKUP)
+    battery = plan.suggestions["BT1"]
+    assert battery.footprint_id.startswith("wire-2") and battery.source == "kicad"
+    assert battery.symbol == "battery" and battery.value == "9V"
+    assert dict(battery.pin_names) == {"1": "+", "2": "-"}

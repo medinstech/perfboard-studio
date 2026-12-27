@@ -69,6 +69,7 @@ from perfboard_studio.model import (  # noqa: E402
     DocumentMeta,
     HoleCoord,
     Net,
+    PartSymbol,
     PerfDocument,
 )
 from perfboard_studio.parsers.kicad import KicadNetlistImport, parse_kicad_netlist  # noqa: E402
@@ -135,6 +136,7 @@ class Example:
         seed: int = 0,
         board_size: str | None = None,
         placements: dict[str, tuple[int, int, int]] | None = None,
+        symbols: dict[str, PartSymbol] | None = None,
     ) -> None:
         self.stem = stem
         self.title = title
@@ -144,6 +146,9 @@ class Example:
         self.family = family
         #: Names for pins the schematic leaves unnamed -- a terminal's "Pin_1" -- by ref.
         self.pin_names = pin_names or {}
+        #: What a part whose footprint is named here is drawn as, where neither its package nor
+        #: the catalog says: two flying leads are a battery's only to the person who knows it.
+        self.symbols = symbols or {}
         #: Words written on the board: (text, the ref it goes beside).
         self.labels = labels
         #: What the parts list says where the netlist has a LIBRARY's name for a part --
@@ -185,6 +190,7 @@ CATALOGUE: tuple[Example, ...] = (
             "LED2": "led-5mm",
         },
         pin_names={"BT1": {"1": "+", "2": "-"}},
+        symbols={"BT1": "battery"},
         labels=(("4.5V", "BT1"),),
     ),
     Example(
@@ -202,6 +208,7 @@ CATALOGUE: tuple[Example, ...] = (
             "LED1": "led-5mm",
         },
         pin_names={"BT1": {"1": "+", "2": "-"}},
+        symbols={"BT1": "battery"},
         labels=(("9V", "BT1"),),
     ),
     Example(
@@ -409,6 +416,7 @@ CATALOGUE: tuple[Example, ...] = (
             "LED10": "led-5mm",
         },
         pin_names={"BT1": {"1": "+", "2": "-"}},
+        symbols={"BT1": "battery"},
         labels=(("9V", "BT1"), ("SPEED", "RV1")),
         values={"SW1": "POWER"},
         board_size="6 x 8 cm",
@@ -607,7 +615,7 @@ def _the_design(
         parts = tuple(
             _told(
                 example.footprints, example.pin_names, parsed, ref, f"c-{ref.lower()}",
-                example.values,
+                example.values, example.symbols.get(ref),
             )
             for ref in refs
         )
@@ -653,6 +661,7 @@ def _told(
     ref: str,
     id: str,
     values: dict[str, str] | None = None,
+    symbol: PartSymbol | None = None,
 ) -> AddPartPayload:
     """A part an example names the footprint of -- and, where its value or its symbol's
     name is a part the catalog knows IN THAT PACKAGE, the pin names, symbol and pin roles
@@ -674,7 +683,7 @@ def _told(
         # The catalog was asked about the value the netlist has, and the board shows this.
         value=(values or {}).get(ref, value),
         pin_names=names,
-        symbol=part.symbol if part is not None else None,
+        symbol=part.symbol if part is not None else symbol,
         pin_roles=part.pin_roles if part is not None else (),
         id=id,
     )

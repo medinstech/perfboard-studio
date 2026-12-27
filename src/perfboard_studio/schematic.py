@@ -120,6 +120,7 @@ from .schsymbols import SymbolPin as SymbolPin
 from .schsymbols import SymbolShape as SymbolShape
 from .schsymbols import declared_symbol_kind as declared_symbol_kind
 from .schsymbols import pin_label_width as pin_label_width
+from .schsymbols import sensor_kind as sensor_kind
 from .schsymbols import symbol_kind_for as symbol_kind_for
 from .system import circuit_parts, every_component
 
@@ -1372,7 +1373,7 @@ def _collect_symbols(
             )
         if not specs:
             specs = (PinSpec(number="1", name=None),)
-        kind = symbol_kind_for(footprint, len(specs))
+        kind = sensor_kind(value, symbol_kind_for(footprint, len(specs)), len(specs))
         if owner is not None and owner.symbol is not None:
             declared, why_not = declared_symbol_kind(owner.symbol, specs, footprint)
             if declared is not None:

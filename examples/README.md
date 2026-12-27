@@ -1,6 +1,6 @@
 # Examples
 
-Eight finished circuits, each shipped twice: as the `.net` a schematic tool exports, and as
+Ten finished circuits, each shipped twice: as the `.net` a schematic tool exports, and as
 the `.perf` that importing, placing and routing it produces. One **system** —
 `relay-and-supply` — which is two of them on two boards with a cable between, as one
 schematic and one file. And one **project** —
@@ -29,6 +29,8 @@ cleanly on 7 × 9.
 
 | | parts | board | what it is there to show |
 |---|---|---|---|
+| **two-led-flasher** | 11 | **2 × 8 cm**, 6 × 28, FR-4 | A first project: two BC547s take turns switching each other off, with an LED on each, on 4.5 V. No chip, so what it does can be followed with a finger. |
+| **night-light** | 7 | **2 × 8 cm**, 6 × 28, FR-4 | A first project: a white LED that comes on in the dark. A GL5528 light sensor, one BC547 and 9 V; RV1 sets how dark it has to be. |
 | **ne555-astable** | 8 | **2 × 8 cm**, 6 × 28, FR-4 | The starting point. A 555 flashing an LED — the circuit everybody has built. |
 | **lm317-supply** | 11 | **3 × 7 cm**, 10 × 24, FR-4 | A hot part. The regulator is a TO-220, so the heat-proximity rule has something to measure. |
 | **lpb1-booster** | 12 | **5 × 7 cm**, 18 × 24, **FR-2** | The material mattering. Phenolic is what a pedal actually gets built on and it is the board whose pads lift, so the guide drops the iron 30 °C (350 → 320) and cuts the dwell from 3 s to 2 s. |
@@ -40,7 +42,7 @@ cleanly on 7 × 9.
 | **relay-and-supply** | 25 | **6 × 8 cm** twice, 22 × 27, FR-4 | Several boards. nano-relay's driver and lm317-supply's regulator drawn as one schematic, the supply's parts numbered in the hundreds and its output called +12V like the relay's input, so KiCad exports one netlist. Each board is sized, placed and routed on its own, as it is with that board in front in the window; cable W1 carries +12V and GND from the supply's J102 to the relay's J1, LVS proves the whole system through it, and each board's guide measures only its own pins and ends with the harness. |
 | **ne555-blinker/** | 10 | *none yet* | The workflow, rather than its result. Ten parts in the design and nothing on the board, so **Choose a Board** has a board to find and **Place on the Board** an arrangement to make. Its own [README](./ne555-blinker/README.md) walks through it. |
 
-All nine route to completion, match their schematics under LVS — the system's as one
+All eleven route to completion, match their schematics under LVS — the system's as one
 circuit across both boards and the cable — and carry no DRC error on any board.
 `tests/test_examples.py` asserts exactly that on every commit, so an example cannot rot
 quietly — and for the project it asserts the walkthrough its README promises instead:
@@ -74,8 +76,8 @@ what every golden route records. They were once routed with the engine's default
 first boards a stranger opened were a cat's cradle of diagonal wire the application itself
 no longer produced.
 
-The footprints are named in that script for five of them rather than read from the netlist
--- they were built before the importer could read one, and they are what they are. A netlist
+The footprints are named in that script for most of them rather than read from the netlist
+-- the oldest were built before the importer could read one. A netlist
 knows a part is called `U1` and that three of its pins appear in nets, which is all
 `guess_footprint_id` has to go on — enough for the app to land parts somewhere obvious
 for you to correct, not enough for an example. An LM317 guesses to a DIP-8, and a TO-220
@@ -91,7 +93,8 @@ also the end-to-end check of that reading. Its
 terminals' pin names and its two labels are the only things the script adds, because a
 KiCad screw terminal calls its pins `Pin_1` and `Pin_2`.
 
-Every one but one is placed exactly as the window places it after the Board step: the
+Apart from the two hearts, whose parts are placed by hand to keep the shape, every one but
+one is placed exactly as the window places it after the Board step: the
 placement the board was judged by, at seed 0. They used to name seeds picked from a sweep as
 the cheapest of several anneals, which made them a little better than what a user pressing
 the same buttons would get. The one is `ne555-astable`, placed by the same placer from

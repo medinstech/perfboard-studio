@@ -26,7 +26,8 @@ from perfboard_studio.catalog import (
     not_offered,
     package_search_rank,
     part_rank,
-    typed_value,
+    searched_value,
+    value_to_place,
 )
 from perfboard_studio.erc import VALUE_ARCHETYPES
 from perfboard_studio.footprints import get_footprint, standard_footprints
@@ -481,7 +482,7 @@ class LibraryPanelMixin:
             scene.placement_prefix = part.reference_prefix
             # A part with a value of its own (a 1N4007, a 3V3 zener) keeps it; one without
             # takes the value typed to find it.
-            value = part.placed_value or typed
+            value = value_to_place(part, self.library_filter.text()) or typed
             self._catalog_value = value
             self.placing_value.setText(value)
             return
@@ -505,16 +506,21 @@ class LibraryPanelMixin:
             self.placing_value.setText(typed)
 
     def _typed_value_for(self, footprint_id: object) -> str:
-        """The value typed in the Library's search ("10uF", "4k7"), as ``catalog.typed_value``
-        spells it, when this package is one that value is fitted on; "" otherwise."""
-        found = typed_value(self.library_filter.text()) if hasattr(self, "library_filter") else None
+        """The value typed in the Library's search ("10uF", "4k7 resistor", "white LED"), as
+        ``catalog.searched_value`` spells it, when this package is one that value is fitted
+        on; "" otherwise."""
+        found = searched_value(self.library_filter.text()) if hasattr(self, "library_filter") else None
         footprint = self.lookup(footprint_id) if isinstance(footprint_id, str) else None
         if found is None or footprint is None:
             return ""
         archetype = footprint.body.archetype
-        if archetype not in VALUE_ARCHETYPES or archetype not in _m().TYPED_VALUE_PACKAGES[found[0]]:
+        if found.kind == "colour":
+            return found.value if archetype == "led-round" and len(footprint.pins) == 2 else ""
+        if archetype not in VALUE_ARCHETYPES or archetype not in _m().TYPED_VALUE_PACKAGES.get(
+            found.kind, ()
+        ):
             return ""
-        return found[1]
+        return found.value
 
     def _on_library_context_menu(self, pos: QPoint) -> None:
         item = self.library_tree.itemAt(pos)

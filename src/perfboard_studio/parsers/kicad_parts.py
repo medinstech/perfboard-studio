@@ -970,6 +970,13 @@ def _suggest(
         symbol: PartSymbol | None = None
         if from_kicad.startswith("wire-") and _POT_SYMBOL.search(component.lib_part or ""):
             symbol = "potentiometer"
+        built = lookup(from_kicad)
+        if built is not None and len(built.pins) == 2 and not built.polarized:
+            # What it is does not end where its footprint begins: a battery drawn on two
+            # solder-wire pads came in with no plus, no minus and nothing it powered.
+            two_lead = _guessed_two_lead(component)
+            if two_lead is not None and two_lead.symbol is not None:
+                return replace(two_lead, footprint_id=from_kicad, source="kicad"), notes
         return (
             PartSuggestion(component.ref, from_kicad, component.value, "kicad", symbol=symbol),
             notes,

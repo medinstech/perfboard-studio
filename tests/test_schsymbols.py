@@ -12,7 +12,7 @@ import math
 import pytest
 
 from perfboard_studio.catalog import CATALOG, catalog_part
-from perfboard_studio.footprints import get_footprint
+from perfboard_studio.footprints import footprint_lookup, get_footprint
 from perfboard_studio.model import PinRole
 from perfboard_studio.schsymbols import (
     BUILDERS,
@@ -23,8 +23,10 @@ from perfboard_studio.schsymbols import (
     SymbolKind,
     declared_symbol_kind,
     functional_ic_body,
+    sensor_kind,
     symbol_kind_for,
 )
+from perfboard_studio.simparts import PartView, Unmodelled, model_for
 
 
 def specs(*names: str | None) -> tuple[PinSpec, ...]:
@@ -393,3 +395,31 @@ def test_every_catalog_part_with_pin_roles_draws_a_valid_functional_body(part) -
             assert drawn.side == "bottom", f"{part.id} pin {drawn.number} ({role})"
         else:
             assert drawn.side in ("left", "right"), f"{part.id} pin {drawn.number} ({role})"
+
+
+def test_a_sensor_the_simulation_knows_is_drawn_as_one() -> None:
+    """The sheet and the simulation read the same values: a part that answers to light in one
+    and is a box with two numbers in the other is one part told two ways."""
+    lookup = footprint_lookup()
+    for value, footprint_id, simulated, drawn in (
+        ("GL5528", "box-2x1-p1-r1-5x4.1x4", "light-sensor", "photoresistor"),
+        ("LDR", "r-axial-3", "light-sensor", "photoresistor"),
+        ("NTC 10k", "box-2x1-p1-r1-3.8x2.5x9.5", "thermistor", "thermistor"),
+        ("10k", "r-axial-3", "resistor", "resistor"),
+    ):
+        footprint = lookup(footprint_id)
+        assert footprint is not None
+        model = model_for(PartView("R1", value, None, footprint, ("1", "2"), {"1": "", "2": ""},
+                                   {"1": 1, "2": 0}, frozenset(), lambda: 2))
+        assert not isinstance(model, Unmodelled) and model.kind == simulated, value
+        assert sensor_kind(value, symbol_kind_for(footprint, 2), 2) == drawn
+    # A module of six pins called "LDR module" is no resistor.
+    assert sensor_kind("LDR module", "box", 6) == "box"
+
+
+@pytest.mark.parametrize("kind", ["photoresistor", "thermistor"])
+def test_a_sensors_symbol_stays_in_its_box(kind: SymbolKind) -> None:
+    body = BUILDERS[kind]((PinSpec("1", None), PinSpec("2", None)), None)
+    for shape in body.shapes:
+        for at in shape.points:
+            assert -1e-9 <= at.x <= body.width + 1e-9 and -1e-9 <= at.y <= body.height + 1e-9
