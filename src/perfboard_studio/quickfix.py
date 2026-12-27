@@ -30,7 +30,6 @@ from .commands import (
 )
 from .connectivity import FootprintLookup
 from .drc import placed_body_box, placed_entry
-from .erc import same_addresses
 from .footprints import wire_entry
 from .geometry import (
     all_pin_holes,
@@ -39,7 +38,7 @@ from .geometry import (
     on_edge_reach_mm,
     substrate_edges_mm,
 )
-from .i2caddress import address_pins, i2c_address
+from .i2caddress import address_pins, i2c_address, same_addresses
 from .model import (
     NetNode,
     PerfDocument,

@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .catalog import catalog_part_of
+from .i2caddress import Answering
 from .model import ComponentInstance, Footprint, SchematicPart, pin_name_of
 
 type DeviceKind = Literal[
@@ -160,7 +161,8 @@ def pin_label(
 
 
 def devices(
-    wired: Sequence[Wired], parts: Mapping[str, tuple[ComponentInstance | SchematicPart, Footprint]]
+    wired: Sequence[Wired], parts: Mapping[str, tuple[ComponentInstance | SchematicPart, Footprint]],
+    on_wires: Sequence[Answering] = (),
 ) -> tuple[Device, ...]:
     """The parts the controller can try, in the order its pins reach them."""
     reached: dict[str, dict[str, Wired]] = {}
@@ -191,9 +193,30 @@ def devices(
         active_low = kind in ("buzzer", "motor") and (
             first.driver_inverts if first.driver_inverts is not None else own[0][0] in ("-", "Black"))
         if len(own) == len(wanted) or kind in _ANY_PIN:
-            at = _PCF8574A if id_ == "pcf8574" and "8574A" in part.value.upper() else _ADDRESSES.get(id_, ())
-            found.append(Device(kind, ref, name, own, at, active_low))
+            runs = _PCF8574A if id_ == "pcf8574" and "8574A" in part.value.upper() else _ADDRESSES.get(id_, ())
+            found.append(Device(kind, ref, name, own, _told_apart(ref, runs, on_wires), active_low))
     return tuple(found)
+
+
+def _told_apart(
+    ref: str, runs: tuple[tuple[int, int], ...], on_wires: Sequence[Answering]
+) -> tuple[tuple[int, int], ...]:
+    """The addresses to ask for a part, less those another part on its wires answers at: a clock
+    at 0x68 is not the gyroscope that was moved to 0x69."""
+    mine = next((one for one in on_wires if one.ref == ref), None)
+    others = {one.address for one in on_wires if mine is not None and one.bus == mine.bus and one.ref != ref}
+    asked = [at for first, last in runs for at in range(first, last + 1)]
+    if mine is None or not others.intersection(asked):
+        return runs
+    left: list[tuple[int, int]] = []
+    for at in asked:
+        if at in others and at != mine.address:
+            continue
+        if left and left[-1][1] == at - 1:
+            left[-1] = (left[-1][0], at)
+        else:
+            left.append((at, at))
+    return tuple(left)
 
 
 # ---------------------------------------------------------------------------
