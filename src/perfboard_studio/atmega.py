@@ -440,6 +440,10 @@ class ATmega328P:
         self.on_two_wire: Callable[[int], TwoWire | None] = lambda _address: None
         #: Who hears a pin's pulses as they are, by the pin: their edges are no moves.
         self.on_pulse: dict[int, Callable[[float, bool], None]] = {}
+        #: Those of them that something else in the circuit is on too: they are moves as well.
+        self.shared: frozenset[int] = frozenset()
+        #: Who hears the bytes of the SPI port whole, where only such parts are on its wires.
+        self.on_byte: Callable[[int], None] | None = None
         #: The addresses nobody answered at, each with how often, and whether anybody ever did.
         self.unanswered: dict[int, int] = {}
         self.answered = False
@@ -697,6 +701,10 @@ class ATmega328P:
         pulled = d[_PORT[port]] >> bit & 1 and not d[_MCUCR] & 0x10
         return "pullup" if pulled else "in"
 
+    def puts_out(self, pin: int) -> bool:
+        """Whether a pin is up as far as the chip has a say in it."""
+        return self._state[pin] in ("high", "pullup")
+
     def pin_moved(self, pin: int, cycle: int) -> None:
         """Look again at what a pin does, and pass it on if that changed."""
         now = self.pin_state(pin)
@@ -705,7 +713,9 @@ class ATmega328P:
             self._levels[pin >> 3] = None
             if pin in self.on_pulse and {was, now} == {"high", "low"}:
                 self.on_pulse[pin](self.seconds(cycle), now == "high")
-            elif pin in self._watched:
+                if pin not in self.shared:
+                    return
+            if pin in self._watched:
                 self.moves.append((cycle, pin, now))
                 self.soon()
 
@@ -1139,6 +1149,12 @@ class ATmega328P:
         bit = (4, 16, 64, 128)[d[_SPCR] & 3] >> (d[_SPSR] & 1)
         rest, late = bool(d[_SPCR] & 8), bool(d[_SPCR] & 4)
         order = range(8) if d[_SPCR] & 0x20 else range(7, -1, -1)
+        if self.on_byte is not None:
+            self.on_byte(sum((value >> which & 1) << 7 - k for k, which in enumerate(order))
+                         if d[_SPCR] & 0x20 else value)
+            self._spi_in = 255 if self._high[4] else 0
+            self.at(cycle + 8 * bit + 1, lambda c: self.raise_flag(_SPSR, 7))
+            return
         self._spi_in = 0
         for k, which in enumerate(order):
             start = cycle + k * bit

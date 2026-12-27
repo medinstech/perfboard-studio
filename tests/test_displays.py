@@ -18,14 +18,23 @@ from PySide6.QtWidgets import QApplication, QStyleOptionGraphicsItem
 
 from perfboard_studio.geometry import all_pin_holes
 from perfboard_studio.model import ComponentInstance, HoleCoord, PerfDocument, WireConductor
-from perfboard_studio.simbus import DotScreen, Lights
+from perfboard_studio.simbus import ColourScreen, DotScreen, Lights
 from perfboard_studio.simlcd import LcdScreen
-from perfboard_studio.ui.displays import Digits, Dots, Glass, Lamps, face, paint_digits, shape
+from perfboard_studio.ui.displays import (
+    Colours,
+    Digits,
+    Dots,
+    Glass,
+    Lamps,
+    face,
+    paint_digits,
+    shape,
+)
 from perfboard_studio.ui.offboard import OffBoardItem
 from perfboard_studio.ui.simpanel import LoadedProgram, SimulationWindow
 
 from . import test_simpixels, test_simserial
-from .test_simchip import program
+from .test_simchip import on, program
 from .test_simulation import LOOKUP, R, circuit, display, part, pins_of, stock
 
 
@@ -380,5 +389,72 @@ def test_only_what_does_something_stands_beside_the_board() -> None:
         QTest.mousePress(picture.viewport(), Qt.MouseButton.LeftButton,
                          pos=picture.mapFromScene(found["SW1"].scenePos()))
         assert pressed == ["SW1"]
+    finally:
+        window.close()
+
+
+def in_colour(turned: int, wide: int = 4, high: int = 8, level: float = 1.0) -> ColourScreen:
+    """A black display with its first dot red."""
+    return ColourScreen(wide, high, b"\x00\xf8" + bytes(2 * wide * high - 2), level, turned)
+
+
+@pytest.mark.parametrize(("turned", "corner"), [(0, (0, 0)), (1, (0, 1)), (2, (1, 1)), (3, (1, 0))])
+def test_a_colour_display_is_shown_the_way_up_the_program_draws(
+    turned: int, corner: tuple[int, int]
+) -> None:
+    display = Colours()
+    display.take(in_colour(turned))
+    wide, high = shape(display)
+    assert (wide > high) == bool(turned % 2)
+    image = QImage(int(wide * 10), int(high * 10), QImage.Format.Format_RGB32)
+    image.fill(Qt.GlobalColor.white)
+    painter = QPainter(image)
+    display.paint(painter, QRectF(0, 0, wide * 10, high * 10))
+    painter.end()
+    reds = {
+        (x, y) for x in (0, 1) for y in (0, 1)
+        if image.pixelColor(5 + x * (image.width() - 10), 5 + y * (image.height() - 10)).red() > 200
+    }
+    assert reds == {corner}
+
+
+def test_a_colour_display_gets_darker_with_its_light() -> None:
+    reds = []
+    for level in (1.0, 0.5, 0.0):
+        display = Colours()
+        display.take(in_colour(0, level=level))
+        reds.append(display._image.pixelColor(0, 0).red())
+    assert reds[0] > 240 and reds[0] > reds[1] > reds[2] and reds[2] < 20
+
+
+def test_a_5110_is_dark_dots_on_a_lit_glass() -> None:
+    shades = []
+    for shade, glass in ((0.0, 1.0), (1.0, 1.0), (0.0, 0.0)):
+        display = Dots()
+        display.take(DotScreen(84, 48, b"\x01" + bytes(503), 1.0, glass=glass, shade=shade))
+        shades.append((display._image.pixelColor(1, 1).green(), display._image.pixelColor(1, 6).green()))
+    assert all(dark < 60 for dark, _ in shades)
+    assert shades[0][1] > shades[2][1] > 100 and shades[1][1] < 60
+
+
+def test_a_colour_display_stands_on_its_module_the_right_way_up() -> None:
+    names = pins_of("adafruit-tft-1-14")
+    wires = {"D13": "SCK", "D11": "MOSI", "D10": "TFTCS", "D8": "DC", "D9": "RST"}
+    window = beside(circuit(
+        [stock("A1", "arduino-nano"), stock("J1", "adafruit-tft-1-14")],
+        P5V=f"{on('+5V')} J1.{names['VIN']}", GND=f"{on('GND')} J1.{names['GND']}",
+        **{pin: f"{on(pin)} J1.{names[name]}" for pin, name in wires.items()},
+    ), "draw")
+    try:
+        item = window.picture.displays["J1"]
+        assert isinstance(item.display, Colours) and item.sceneTransform().determinant() > 0
+        # Its pins are along the bottom, the first of them on the left.
+        scene = window.picture.board_scene
+        assert scene is not None
+        [part_item] = [i for i in scene.component_items.values() if i.comp.ref == "J1"]
+        holes = {p.number: h for p, h in all_pin_holes(part_item.comp, part_item.fp)}
+        first, last = (item.mapFromScene(holes[n].col * 2.54, holes[n].row * 2.54) for n in ("1", "11"))
+        assert first.x() < last.x() and first.y() > item.boundingRect().bottom()
+        assert not window.picture.grab().isNull()
     finally:
         window.close()

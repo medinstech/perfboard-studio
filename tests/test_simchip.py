@@ -57,6 +57,14 @@ def switched_on(
     return simulation
 
 
+def test_a_pin_wired_straight_to_ground_is_low_and_one_driven_high_into_it_is_overloaded() -> None:
+    names = dict(P5V=on("+5V"), GND=on("GND", "D2", "D13"))
+    simulation = switched_on(circuit([stock("A1", "arduino-nano")], **names), "blink", 0.3, window=0.1)
+    chip = simulation.chips["A1"].chip
+    assert not chip._high[18]
+    assert "pin-overload" in {finding.code for finding in simulation.findings}
+
+
 def test_a_program_blinks_its_led_when_it_says_so() -> None:
     doc = circuit([stock("A1", "arduino-nano"), part("R1", "220", R), part("D1", "Red LED", LED)],
                   L=f"{on('D13')} R1.1", M="R1.2 D1.1", GND=f"{on('GND')} D1.2")

@@ -25,11 +25,11 @@ import math
 import re
 from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 from .ledcolour import LedColour, led_colour
 from .model import Footprint, PartSymbol, supply_kind
-from .simbus import Backpack, DotScreen, Lights, Oled, TwoWire
+from .simbus import Backpack, ColourScreen, DotScreen, Lights, Oled, TwoWire
 from .simlcd import LCD_PINS, READABLE, LcdMemory, LcdScreen, clock, read_out, screen
 from .simsolver import (
     VT,
@@ -152,11 +152,13 @@ class PartModel:
     #: How brightly each lamp glows that a chip inside it lights, 0 to 1, by the names above.
     glows: Callable[[Volts], Mapping[str, float]] | None = None
     #: What a character display shows, with these voltages on it.
-    screen: Callable[[Volts], LcdScreen | DotScreen | Lights] | None = None
+    screen: Callable[[Volts], LcdScreen | DotScreen | ColourScreen | Lights] | None = None
     #: Where it listens on I2C.
     bus: Bus | None = None
     #: Where it listens for pulses too short to solve the circuit for.
     strip: Strip | None = None
+    #: Where it listens on SPI.
+    spi: Spi | None = None
     #: The nodes this part holds at a voltage: a regulator's output. No supply is guessed onto
     #: one of these.
     drives: tuple[int, ...] = ()
@@ -189,6 +191,28 @@ class Strip:
 
     data: int
     pulse: Callable[[float, bool], None]
+    awake: Callable[[], bool]
+
+
+class Listener(Protocol):
+    """What hears the wires of a :class:`Spi`: "clock", "data", "dc", "cs" and "reset"."""
+
+    #: Says where a wire stands at the moment something is heard.
+    level: Callable[[str], bool]
+    #: Whether a chip tells it straight away and the circuit's edges are not for it.
+    direct: bool
+
+    def edge(self, which: str, high: bool) -> None: ...
+    def byte(self, value: int) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class Spi:
+    """A part that only listens, on a clock, a data wire and what goes with them: each one's
+    node by its name, what hears them, and whether it has power."""
+
+    wires: Mapping[str, int]
+    ear: Listener
     awake: Callable[[], bool]
 
 
