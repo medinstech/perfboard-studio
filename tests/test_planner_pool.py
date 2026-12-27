@@ -31,11 +31,14 @@ from perfboard_studio.commands import (
     unplace_component,
 )
 from perfboard_studio.footprints import footprint_lookup
+from perfboard_studio.lightrow import place_design_in_rows
 from perfboard_studio.model import PerfDocument
 from perfboard_studio.placer import PlacementOptions, plan_placement, suggest_boards
+from perfboard_studio.snippets import BUILTIN_SNIPPETS, plan_insert_snippet
 from perfboard_studio.ui import planner_pool
 
 from . import planner_probe
+from .test_powerup import bench
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "ne555-astable.perf"
 LOOKUP = footprint_lookup()
@@ -128,6 +131,18 @@ def test_a_pooled_board_trial_is_the_serial_one() -> None:
     serial = try_board(design, suggestion, LOOKUP, options)
     pooled = try_board(design, suggestion, LOOKUP, options, mapper=planner_pool.mapper_for(_never))
     assert serial is not None and pooled == serial
+
+
+def test_a_row_of_leds_is_placed_by_the_workers_too() -> None:
+    """The lookup that knows a row as one part once could not be sent to a worker, and placing
+    any circuit with a row of LEDs failed in the window."""
+    bus = bench()
+    block = next(one for one in BUILTIN_SNIPPETS if one.id == "eight-leds")
+    assert bus.dispatch("snippet.insert", plan_insert_snippet(bus.document, block)).ok
+    serial = place_design_in_rows(bus.document, LOOKUP, QUICK)
+    pooled = place_design_in_rows(bus.document, LOOKUP, QUICK, mapper=planner_pool.mapper_for(_never))
+    assert planner_pool.describe() == "2 worker processes"
+    assert pooled == serial and not pooled.unplaced
 
 
 # -- what a worker is ----------------------------------------------------------------
