@@ -900,3 +900,11 @@ def test_the_blink_test_follows_the_circuit(opened) -> None:
     window.wiring_box.setCurrentIndex(window.wiring_box.findData("circuit"))
     window.refresh(fewer, fewer)
     assert window._programs["A1"].path is None and window._programs["A1"].program != was
+
+
+def test_a_slider_says_what_it_changes(opened) -> None:
+    """R2 and RV1 both said 50 % and nothing else: which of them is the light?"""
+    window = opened("night-light.perf")
+    said = [label.text() for label in window.findChildren(QLabel)]
+    assert said[said.index("R2") + 1] == "Light on it"
+    assert said[said.index("RV1") + 1] == "Its knob"
