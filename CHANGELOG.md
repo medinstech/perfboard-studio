@@ -352,7 +352,7 @@ closed without a bump.
   compiled.
 - **A design started from Home's *Ready Circuit…* is named after the circuit.**
 - **Two diode bridges (DB107 and 2W10) are in the parts catalog, with a ready circuit for a 5 V
-  supply from a transformer (low voltage side only).** A ready circuit for a rainbow on a WS2812B
+  supply from a transformer (low voltage side only).** The simulation has no model for the bridge yet and lists it as left out. A ready circuit for a rainbow on a WS2812B
   strip, with its program on a Nano, is there too.
 - **While the simulation runs, a relay, motor, buzzer or player says on the part itself what it is
   doing.**
