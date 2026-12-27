@@ -25,7 +25,6 @@ closed without a bump.
 - **Two first projects among the examples**, neither with a chip: two LEDs taking turns on two
   transistors, and a night light that comes on when its light sensor is covered. Both can be
   simulated as they are.
-
 - **The simulator shows the schematic when a circuit is simulated as drawn**, so it runs before
   there is a board: wires coloured by their voltage, the current moving along them, LEDs lit,
   buttons to press, and the mouse wheel to go closer. That half of the window was empty.
