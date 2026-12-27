@@ -575,6 +575,7 @@ def messages() -> dict[str, str]:
         "net-in-pieces": t(
             "{ref} is not joined to the rest of {pin} on the board: a wire is missing"
         ),
+        "nets-joined": t("Joined on the board, but not in the circuit: {pin}"),
         "nets-not-wired": t("Not wired on the board yet: {pin}"),
         "leg-open": t("{ref} does nothing: its pin {pin} is joined to nothing"),
         "part-bypassed": t("{ref} does nothing: its pins are all joined to each other"),
