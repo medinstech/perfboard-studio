@@ -17,6 +17,7 @@ it, each seen alone as the window sees the one in front, and LVS is the system's
 
 from __future__ import annotations
 
+import itertools
 import pathlib
 
 import pytest
@@ -28,6 +29,7 @@ from perfboard_studio.guide import build_guide
 from perfboard_studio.lvs import run_lvs
 from perfboard_studio.model import PerfDocument, pin_name_of
 from perfboard_studio.parsers.kicad import parse_kicad_netlist
+from perfboard_studio.simulation import Simulation
 from perfboard_studio.system import board_document, board_ids, circuit_parts
 
 EXAMPLES = pathlib.Path(__file__).resolve().parent.parent / "examples"
@@ -432,3 +434,45 @@ def test_the_project_example_walks_from_a_design_to_a_checked_board() -> None:
     assert errors == [], [v.message for v in errors]
     assert run_lvs(built, lookup).ok
     assert build_guide(built, lookup).total_steps > 0
+
+
+# --- The two first projects do what their names say, on the copper as it was routed ---------
+
+
+def _running(stem: str) -> Simulation:
+    document = persist.parse_document_or_throw((EXAMPLES / f"{stem}.perf").read_text(encoding="utf-8"))
+    return Simulation(document, footprint_lookup(), wiring="board")
+
+
+def _lit(simulation: Simulation, ref: str) -> bool:
+    reading = simulation.reading(ref)
+    assert reading is not None and reading.amps is not None
+    return reading.amps > 1e-3
+
+
+def test_the_flasher_lights_its_leds_in_turn() -> None:
+    simulation = _running("two-led-flasher")
+    simulation.advance(1.5)
+    seen = []
+    for _ in range(80):
+        simulation.advance(simulation.time + 0.05)
+        now = (_lit(simulation, "LED1"), _lit(simulation, "LED2"))
+        if not seen or seen[-1] != now:
+            seen.append(now)
+    alone = [now for now in seen if sum(now) == 1]
+    # Four seconds: each on by itself about once a second, never one of them twice running.
+    assert len(alone) >= 6
+    assert all(a != b for a, b in itertools.pairwise(alone))
+    assert (False, False) not in seen
+    assert simulation.findings == []
+
+
+def test_the_night_light_comes_on_in_the_dark_and_not_in_a_lit_room() -> None:
+    simulation = _running("night-light")
+    simulation.advance(0.05)
+    assert not _lit(simulation, "LED1")
+    for light, lit in ((0.0, True), (1.0, False), (0.2, True)):
+        simulation.set_control("R2", light)
+        simulation.advance(simulation.time + 0.05)
+        assert _lit(simulation, "LED1") is lit
+    assert simulation.findings == []

@@ -166,6 +166,45 @@ class Example:
 
 CATALOGUE: tuple[Example, ...] = (
     Example(
+        stem="two-led-flasher",
+        title="Two-Transistor Flasher",
+        # The first circuit in most books: two transistors that keep switching each other
+        # off, and an LED on each. Nothing in it is a chip, so what it does is there to be
+        # followed with a finger.
+        footprints={
+            "BT1": "wire-2",
+            "Q1": "to92",
+            "Q2": "to92",
+            "R1": "r-axial-3",
+            "R2": "r-axial-3",
+            "R3": "r-axial-3",
+            "R4": "r-axial-3",
+            "C1": "c-elec-d5-p2",
+            "C2": "c-elec-d5-p2",
+            "LED1": "led-5mm",
+            "LED2": "led-5mm",
+        },
+        pin_names={"BT1": {"1": "+", "2": "-"}},
+        labels=(("4.5V", "BT1"),),
+    ),
+    Example(
+        stem="night-light",
+        title="Night Light",
+        # An LED that comes on when the room goes dark: the light sensor holds the
+        # transistor off for as long as it is lit, and RV1 sets how dark is dark.
+        footprints={
+            "BT1": "wire-2",
+            "Q1": "to92",
+            "R1": "r-axial-3",
+            "R2": "box-2x1-p1-r1-5x4.1x4",
+            "R3": "r-axial-3",
+            "RV1": "pot-3",
+            "LED1": "led-5mm",
+        },
+        pin_names={"BT1": {"1": "+", "2": "-"}},
+        labels=(("9V", "BT1"),),
+    ),
+    Example(
         stem="ne555-astable",
         title="NE555 Astable",
         footprints={

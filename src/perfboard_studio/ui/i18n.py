@@ -6395,6 +6395,8 @@ TURKISH: Mapping[str, str] = {
     # What each example is, in words.
     "A 555 blinker, drawn and not built": "Çizilmiş, kurulmamış 555 flaşör",
     "555 LED flasher": "555 LED flaşör",
+    "Two LEDs taking turns (no chip)": "Sırayla yanan iki LED (entegresiz)",
+    "Night light": "Gece lambası",
     "Adjustable supply (LM317)": "Ayarlı güç kaynağı (LM317)",
     "Arduino I/O shield": "Arduino giriş/çıkış kartı",
     "Guitar booster pedal": "Gitar booster pedalı",
