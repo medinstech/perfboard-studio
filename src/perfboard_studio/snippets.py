@@ -117,6 +117,8 @@ _ALSO_FOUND_BY: Mapping[str, str] = {
     "night-light": "çocuk odası",
     "tank-filler": "su seviyesi hidrofor kuyu",
     "plant-watering": "saksı çiçek bahçe toprak su",
+    "warm-fan": "soğutma vantilatör sera dolap havalandırma serinletme",
+    "feel-ahead": "baston görme engelli titreşim uzaklık",
     "thermostat": "kombi ısıtıcı klima oda",
     "thermometer": "hava durumu oda sensör",
     "temperature-logger": "veri kayıt sera hafıza kartı",
@@ -668,6 +670,32 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             ),
         ),
         CircuitSnippet(
+            id="feel-ahead",
+            name="Cane that Feels Ahead (HC-SR04 + vibration motor)",
+            category="measuring",
+            summary="An HC-SR04 that measures what is ahead and a coin motor that shakes faster the nearer it is, "
+                    "switched by an IRLZ44N: a distance alarm for the hand instead of the ear.",
+            tags=("distance", "ultrasonic", "cane", "blind", "vibration", "haptic", "alarm", "hc-sr04", "sensor", "wearable"),
+            parts=(
+                _cat_part("U1", "hc-sr04"),
+                _cat_part("M1", "vibration-motor"),
+                # The motor is made for 3 V.
+                _passive("R1", "r-axial-4", "22"),
+                _cat_part("D1", "1n4007"),
+                _cat_part("Q1", "irlz44n"),
+                _passive("R2", "r-axial-4", "100"),
+                _passive("R3", "r-axial-4", "10k"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("U1", "1"), ("R1", "1"), ("D1", "1")), merge_by_name=True),
+                SnippetNet("MOTOR_3V", "signal", (("R1", "2"), ("M1", "1"))),
+                SnippetNet("MOTOR_LOW", "signal", (("M1", "2"), ("D1", "2"), ("Q1", "2"))),
+                SnippetNet("GATE", "signal", (("Q1", "1"), ("R2", "2"), ("R3", "1"))),
+                SnippetNet("SHAKE", "signal", (("R2", "1"),)),
+                SnippetNet("GND", "ground", (("U1", "4"), ("Q1", "3"), ("R3", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
             id="parking-sensor",
             name="Parking Sensor (HC-SR04 + buzzer + three LEDs)",
             category="measuring",
@@ -809,7 +837,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
                 _passive("R1", "r-axial-4", "100"),
                 _passive("R2", "r-axial-4", "10k"),
                 _cat_part("D1", "1n4007"),
-                _cat_part("M1", "dc-motor-130"),
+                _cat_part("M1", "water-pump-3v"),
             ),
             nets=(
                 SnippetNet("+5V", "power", (("J1", "3"),), merge_by_name=True),
@@ -968,6 +996,33 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
                 SnippetNet("+3V3", "power", (("U1", "1"), ("R1", "1")), merge_by_name=True),
                 SnippetNet("GND", "ground", (("U1", "4"), ("J1", "1"), ("J2", "2")), merge_by_name=True),
                 SnippetNet("DHT_DATA", "signal", (("U1", "2"), ("R1", "2"))),
+            ),
+        ),
+        CircuitSnippet(
+            id="warm-fan",
+            name="Fan for when it is Warm (DHT22 + 5 V fan)",
+            category="house",
+            summary="A DHT22 that measures how warm it is and a small 5 V fan switched by an IRLZ44N, so that a "
+                    "controller can cool a cupboard, a greenhouse or a case when it needs it.",
+            tags=("fan", "cooling", "cool", "temperature", "ventilation", "greenhouse", "dht22", "mosfet", "sensor"),
+            parts=(
+                _cat_part("U1", "dht22"),
+                _passive("R1", "r-axial-4", "4.7k"),
+                _cat_part("M1", "fan-5v"),
+                _cat_part("D1", "1n4007"),
+                _cat_part("Q1", "irlz44n"),
+                _passive("R2", "r-axial-4", "100"),
+                _passive("R3", "r-axial-4", "10k"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("M1", "1"), ("D1", "1")), merge_by_name=True),
+                # On 3.3 V what it says is no more than any controller takes.
+                SnippetNet("+3V3", "power", (("U1", "1"), ("R1", "1")), merge_by_name=True),
+                SnippetNet("DHT_DATA", "signal", (("U1", "2"), ("R1", "2"))),
+                SnippetNet("FAN_LOW", "signal", (("M1", "2"), ("D1", "2"), ("Q1", "2"))),
+                SnippetNet("GATE", "signal", (("Q1", "1"), ("R2", "2"), ("R3", "1"))),
+                SnippetNet("FAN_ON", "signal", (("R2", "1"),)),
+                SnippetNet("GND", "ground", (("U1", "4"), ("Q1", "3"), ("R3", "2")), merge_by_name=True),
             ),
         ),
         CircuitSnippet(

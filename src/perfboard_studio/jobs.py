@@ -38,6 +38,8 @@ from .testcode import I2C_KINDS, Device, DeviceKind, helpers, setup_lines, state
 #: The keypad lock's, and how near something is before the alarm sounds.
 CODE = "1234"
 NEAR_CM = 100
+#: From where a fan runs, and two degrees below that it stops.
+WARM_C = 28
 #: And how near is near enough for a car.
 STOP_CM = 30
 #: And how near a robot lets something come before it turns away.
@@ -57,6 +59,8 @@ JOB_NAMES: Mapping[str, str] = {
     "motion-lamp": "Run the motion lamp",
     "parking-aid": "Run the parking sensor",
     "distance-alarm": "Run the distance alarm",
+    "distance-shake": "Feel how near it is",
+    "warm-fan": "Run the fan when it is warm",
     "thermometer": "Run the thermometer",
     "knob-servo": "Turn the servo with the knob",
     "knob-servos": "Turn each servo with its own knob",
@@ -110,6 +114,8 @@ JOB_HINTS: Mapping[str, str] = {
     "rainbow-strip-knob": "A rainbow runs along {strip}. {knob} sets how bright it is.",
     "clock": "The display shows the time {clock} keeps and how warm it is.",
     "clock-button": "The display shows the time {clock} keeps and how warm it is. Hold {button} to set it: slowly at first, then ten minutes at a time.",
+    "distance-shake": "Bring something nearer than {near} cm to {sensor}: the nearer it is, the faster {motor} shakes.",
+    "warm-fan": "Warm {sensor} above {warm} °C: {fan} runs until it is two degrees cooler.",
     "thermostat": "Turn {knob} above the temperature at {sensor}: {heater} goes on, and off when it is warm enough.",
     "reaction-game": "Press {button} as soon as {light} is on, and not before. The display shows how fast you were.",
     "remote-lamp": "Press a key of a remote control in front of {eye}: {lamp} goes on, and off at the next key.",
@@ -656,6 +662,46 @@ void logAir(int pin, int cs, bool eleven) {
   Serial.println(F("no card to write to"));
   delay(2000);
 }
+"""
+_SHAKE = f"""\
+// A motor that shakes, for hands and not for ears: the nearer something is the shorter the pause between
+// two shakes, and past {NEAR_CM} cm there are none.
+void shakeNear(int trig, int echo, int motor, int on) {{
+  float cm = distanceCm(trig, echo);
+  if (cm > 0) {{
+    Serial.print(cm);
+    Serial.println(F(" cm"));
+  }} else {{
+    Serial.println(F("no echo"));
+  }}
+  if (cm > 0 && cm < {NEAR_CM}) {{
+    // Shorter than this it only begins to turn.
+    digitalWrite(motor, on);
+    delay(150);
+    digitalWrite(motor, !on);
+    delay(50 + cm * 5);
+  }} else {{
+    delay(200);
+  }}
+}}
+"""
+_WARM_FAN = f"""\
+// The fan runs from {WARM_C} C and stops two degrees below that, so that it does not start and stop all the time.
+// With no answer from the sensor it runs: too cool does less harm than too hot.
+void fanWhenWarm(int pin, int fan, int on, bool eleven) {{
+  static bool runs = false;
+  int warmth, damp;
+  bool heard = readAir(pin, eleven, warmth, damp);
+  if (heard ? warmth >= {WARM_C} * 10 || (runs && warmth > {WARM_C - 2} * 10) : true) {{
+    if (!runs) Serial.println(F("the fan is on"));
+    runs = true;
+  }} else {{
+    if (runs) Serial.println(F("the fan is off"));
+    runs = false;
+  }}
+  digitalWrite(fan, runs ? on : !on);
+  delay(2000);
+}}
 """
 _THERMOSTAT = """\
 // The heater goes on below what the knob asks for, 5 to 30 C by halves, and off above it, a third of a degree
@@ -1446,6 +1492,8 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "knob-servos": ((_KNOBS_SERVOS,), "turnServos"),
     "phone-relays": ((_HEAR, _PHONE_RELAYS), "phoneRelays"),
     "scrolling-text": ((_SCROLLED,), "scrollWords"),
+    "distance-shake": ((_SHAKE,), "shakeNear"),
+    "warm-fan": ((_WARM_FAN,), "fanWhenWarm"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
 _LIGHT = frozenset({"gl5528"})
@@ -1557,7 +1605,7 @@ class _Board:
 
     def pump(self) -> tuple[str, bool, tuple[Device, ...]] | None:
         """What brings water: the pin of a motor or a valve, whether that is low for on, and its device."""
-        if (motor := self.device("motor")) is not None:
+        if (motor := self.part("motor", _PUMPS)) is not None:
             return motor.constants[0], motor.active_low, (motor,)
         valve = self.solenoid("solenoid-valve-12v")
         return None if valve is None else (valve.macro_name, valve.active_low, ())
@@ -1623,6 +1671,23 @@ def _alarm(board: _Board) -> Job | None:
         return None
     return Job("distance-alarm", "distance-alarm", "distance-alarm", (("near", str(NEAR_CM)), ("sensor", sensor.ref)),
                (*sensor.constants, buzzer.constants[0]), (not buzzer.active_low,), (sensor, buzzer))
+
+
+def _shake(board: _Board) -> Job | None:
+    sensor, motor = board.device("distance"), board.part("motor", frozenset({"vibration-motor"}))
+    if sensor is None or motor is None:
+        return None
+    return Job("distance-shake", "distance-shake", "distance-shake",
+               (("near", str(NEAR_CM)), ("sensor", sensor.ref), ("motor", motor.ref)),
+               (*sensor.constants, motor.constants[0]), (not motor.active_low,), (sensor, motor))
+
+
+def _warm(board: _Board) -> Job | None:
+    sensor, fan = board.device("dht"), board.part("motor", _FANS)
+    if sensor is None or fan is None:
+        return None
+    return Job("warm-fan", "warm-fan", "warm-fan", (("warm", str(WARM_C)), ("sensor", sensor.ref), ("fan", fan.ref)),
+               (sensor.constants[0], fan.constants[0]), (not fan.active_low, "11" in sensor.name), (sensor, fan))
 
 
 def _contact(board: _Board, ids: frozenset[str]) -> Device | None:
@@ -1702,6 +1767,9 @@ def _remote(board: _Board) -> Job | None:
                (eye.constants[0], pin), (not low,), (eye, *more), (pin,) if low else ())
 
 
+#: Motors that move water or could, and the ones that move air.
+_PUMPS = frozenset({"water-pump-3v", "dc-motor-130"})
+_FANS = frozenset({"fan-5v", "fan-12v"})
 #: What a phone connects to.
 _BLUETOOTH = frozenset({"hc-05", "hc-06"})
 
@@ -1911,6 +1979,8 @@ def _music(board: _Board) -> Job | None:
 def _dimmer(board: _Board) -> Job | None:
     """A knob and the one thing there is to set with it."""
     knob, motor = board.part("analog", _KNOBS), board.device("motor")
+    if motor is not None and board.part("motor", _FANS) is motor:
+        return None  # What is inside a fan of two wires is for a steady supply.
     lamps = [pin for pin in board.report.pins if pin.role == "led"]
     if knob is None or len(lamps) + (motor is not None) != 1 or (
             board.pin("button") is not None and not board.shared) or not board.only("analog", "motor", "contact"):
@@ -1932,7 +2002,7 @@ def _power(board: _Board) -> Job | None:
 
 #: In the order they are looked for: the ones of more parts first.
 _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
-    _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermostat, _logger, _thermometer, _hot, _clock, _reaction,
+    _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _shake, _thermostat, _warm, _logger, _thermometer, _hot, _clock, _reaction,
     _phone, _remote, _dark, _knobs, _knob, _opener, _switch, _rainbow, _running, _shifted, _stopwatch, _scrolled, _robot, _steps, _music,
     _dimmer, _power, _door, _fill, _bell, _dice, _pulse)
 
@@ -2064,6 +2134,8 @@ def _given(job: Job, report: McuReport) -> list[str]:
         on, eleven = job.levels
         pins += ["HIGH" if on else "LOW", "true" if eleven else "false"]
         return [*pins, str(4095 if report.family == "esp32" else 1023)]
+    if job.way == "warm-fan":
+        return [*pins, "HIGH" if job.levels[0] else "LOW", "true" if job.levels[1] else "false"]
     levels = [("true" if level else "false") if job.id in ("thermometer", "temperature-logger", "hot-thermometer") else "HIGH" if level else "LOW" for level in job.levels]
     full = [str(4095 if report.family == "esp32" else 1023)] if job.way in ("plant-watering", "knob-servo", "dark-lamp", "knob-dimmer") else []
     return [*pins, *levels, *full]
@@ -2083,5 +2155,5 @@ def all_functions() -> list[str]:
 
 
 __all__ = [
-    "AVOID_CM", "CODE", "FILL_S", "JOB_HINTS", "JOB_NAMES", "NEAR_CM", "STOP_CM", "WAYS", "WET_PERCENT", "Job", "all_functions", "find_job", "find_jobs",
+    "AVOID_CM", "CODE", "FILL_S", "JOB_HINTS", "JOB_NAMES", "NEAR_CM", "STOP_CM", "WARM_C", "WAYS", "WET_PERCENT", "Job", "all_functions", "find_job", "find_jobs",
     "job_sketch"]

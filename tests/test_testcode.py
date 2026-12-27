@@ -112,6 +112,9 @@ def test_a_motor_runs_only_behind_a_transistor() -> None:
     behind = wired(parts, ("A1.D9", "Q1.G"), ("Q1.D", "M1.B"), ("A1.GND", "Q1.S"), ("A1.+5V", "M1.A"))
     assert "M1 DC motor: runs" in sketch(behind)
     assert "Not tried" in sketch(wired(parts, ("A1.D9", "M1.B"), ("A1.+5V", "M1.A")))
+    fan = {"A1": "arduino-nano", "M1": "fan-5v", "Q1": "irlz44n"}
+    ends = ("A1.D9", "Q1.G"), ("A1.GND", "Q1.S")
+    assert "M1 Fan 5V: runs" in sketch(wired(fan, *ends, ("Q1.D", "M1.Black"), ("A1.+5V", "M1.Red")))
 
 
 def test_what_is_on_the_i2c_wires_is_looked_for_where_it_answers() -> None:
