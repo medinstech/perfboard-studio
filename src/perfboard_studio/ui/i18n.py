@@ -8084,6 +8084,26 @@ TURKISH: Mapping[str, str] = {
         "I2C Hattını {chip} Parçasına Bağla (SDA {sda}, SCL {scl})",
     "Wires SDA and SCL to the controller's own two pins in one step.":
         "SDA ve SCL'yi denetleyicinin kendi iki bacağına tek adımda bağlar.",
+    "it sees up to 1.2 m, as it is set to begin with, and says 8190 for anything further":
+        "başlangıç ayarıyla 1,2 m'ye kadar görür, daha uzağı için 8190 der",
+    "what you set is the hot end of its wires: the chip itself stays at 25 °C":
+        "ayarladığınız, tellerinin sıcak ucudur: çipin kendisi 25 °C'de kalır",
+    "it lies flat with no magnet and no iron near it, and at 0° its X points north":
+        "düz durur, yakınında mıknatıs veya demir yoktur ve 0°'de X'i kuzeyi gösterir",
+    "Colour before it":
+        "Önündeki renk",
+    "The colour of what it looks at.":
+        "Baktığı şeyin rengi.",
+    "Turned to":
+        "Dönüş açısı",
+    "How far round it is turned.":
+        "Ne kadar döndürüldüğü.",
+    "Heat":
+        "Isı",
+    "How hot the end of its wires is.":
+        "Tellerinin ucunun ne kadar sıcak olduğu.",
+    "Cyan":
+        "Camgöbeği",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

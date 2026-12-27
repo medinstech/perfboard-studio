@@ -3781,6 +3781,26 @@ CHINESE: Mapping[str, str] = {
         "将其 I2C 连接到 {chip}（SDA {sda}，SCL {scl}）",
     "Wires SDA and SCL to the controller's own two pins in one step.":
         "一步将 SDA 和 SCL 接到控制器自己的两个引脚。",
+    "it sees up to 1.2 m, as it is set to begin with, and says 8190 for anything further":
+        "按初始设置最远可测 1.2 m，更远时返回 8190",
+    "what you set is the hot end of its wires: the chip itself stays at 25 °C":
+        "您设置的是导线热端的温度：芯片本身保持在 25 °C",
+    "it lies flat with no magnet and no iron near it, and at 0° its X points north":
+        "它平放着，附近没有磁铁或铁器，0° 时其 X 轴指向北方",
+    "Colour before it":
+        "前方的颜色",
+    "The colour of what it looks at.":
+        "它所看物体的颜色。",
+    "Turned to":
+        "转到",
+    "How far round it is turned.":
+        "它转了多少角度。",
+    "Heat":
+        "热端温度",
+    "How hot the end of its wires is.":
+        "导线末端有多热。",
+    "Cyan":
+        "青色",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

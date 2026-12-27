@@ -58,7 +58,7 @@ from .model import (
     supply_kind,
 )
 from .simboards import between
-from .simbus import ColourScreen, DotScreen, Lights, TwoWire
+from .simbus import ColourScreen, DotScreen, Lights, Timely, TwoWire
 from .simchip import (
     PIN_LIMIT,
     PULLUP_OHMS,
@@ -70,7 +70,8 @@ from .simchip import (
     crystal_hz,
     pins_of,
 )
-from .simi2c import Ds1307, i2c_part
+from .simfeel import felt_part
+from .simi2c import i2c_part
 from .simknob import turned_or_lit
 from .simlcd import LcdScreen
 from .simparts import (
@@ -171,6 +172,9 @@ MESSAGES: dict[str, str] = {
     "motor-on-its-terminal": "its motor is on its screw terminal, which has no pins here, so its state says which way it would turn",
     "load-cell": "it weighs what you set, on a 5 kg load cell that gives 1 mV for each volt of its supply. A program has to scale the number it reads, as with a real one",
     "microphone": "it hears a steady hum, as loud as you set",
+    "laser-distance": "it sees up to 1.2 m, as it is set to begin with, and says 8190 for anything further",
+    "thermocouple": "what you set is the hot end of its wires: the chip itself stays at 25 °C",
+    "compass-flat": "it lies flat with no magnet and no iron near it, and at 0° its X points north",
     "motion-sensor": "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set",
     "touch-sensor": "its output is high while you touch it, as it comes: its solder jumpers can make it stay or turn it round",
     "moisture-sensor": "it gives more the wetter you make it, up to about 0.7 V under its supply in water",
@@ -1029,7 +1033,8 @@ class Simulation:
         )
         if part.symbol in ("battery", "jack"):
             return None
-        if (talker := on_two_wires(view) or i2c_part(view) or more_pins(view)) is not None:
+        if (talker := on_two_wires(view) or i2c_part(view) or more_pins(view)
+                or felt_part(view)) is not None:
             return talker
         if (sensor := sensor_for(view) or talks_on_one_wire(view) or remote_receiver(view)) is not None:
             return sensor
@@ -1738,6 +1743,10 @@ class Simulation:
         """Take every chip on beside the circuit, and answer how far that lets it go."""
         soonest: float | None = None
         due = min((ask() for ask in self._timed), default=math.inf)
+        if self._solver.changed:
+            # A gate has just switched, and what follows from it is not in the voltages yet: a
+            # program that reads them now would have the bit before.
+            due = 0.0
         if 0 < due < math.inf:
             # A hair past it, or it would take another step to be there.
             soonest = t + due + 1e-7
@@ -1766,13 +1775,15 @@ class Simulation:
         def at(address: int) -> TwoWire | None:
             found = next((bus.device for _, bus in there
                           if bus.device.address == address and bus.awake()), None)
-            if isinstance(found, Ds1307):
+            if isinstance(found, Timely):
                 found.at(run.chip.seconds(run.chip.cycle))
             return found
 
         run.chip.on_two_wire = at
         taken: dict[int, str] = {}
         for ref, bus in there:
+            if bus.sleeps:
+                continue
             if (first := taken.setdefault(bus.device.address, ref)) != ref:
                 self._raise("i2c-same-address", first, {"address": bus.device.address}, pin=ref)
         data, clock = run.node_at(12), run.node_at(13)

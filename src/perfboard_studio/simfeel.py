@@ -1,0 +1,514 @@
+"""More of what a program can feel: an ADXL345's tilt, a TCS34725's colour, an AS5600's angle, the
+direction an HMC5883L or a QMC5883P points in, a VL53L0X's distance and a MAX31855's heat.
+
+Each answers with the registers its maker's own Arduino library reads and writes, so that the
+library makes of them what somebody has set. All but the MAX31855 are on I2C and hear whole bytes,
+as in ``simbus``; the MAX31855 gives thirty-two bits to the edges of its clock.
+
+Hangs off ``simi2c``, ``simbus``, ``simparts`` and ``simsolver``.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, replace
+
+from .simbus import Timely
+from .simi2c import Around, Registers, made_on_bus, tilt_controls
+from .simparts import (
+    Alarm,
+    Control,
+    PartModel,
+    PartView,
+    Reading,
+    Unmodelled,
+    Volts,
+    bus_pins,
+    distance_cm,
+    light_lux,
+    node_of,
+    supply_alarms,
+)
+from .simsolver import Behaviour, Discrete, Element, Resistor
+
+#: What a ``colour`` control goes through: each one's name, and how much red, green and blue
+#: light comes off it.
+COLOURS: tuple[tuple[str, tuple[float, float, float]], ...] = (
+    ("white", (1.0, 1.0, 1.0)), ("red", (1.0, 0.12, 0.1)), ("orange", (1.0, 0.4, 0.1)),
+    ("yellow", (1.0, 0.85, 0.15)), ("green", (0.15, 1.0, 0.2)), ("cyan", (0.12, 0.8, 0.9)),
+    ("blue", (0.08, 0.2, 1.0)), ("purple", (0.55, 0.15, 0.9)), ("black", (0.03, 0.03, 0.03)),
+)
+#: What a ``heat`` control goes up to, in degrees: a kiln.
+HOTTEST = 1000.0
+#: The earth's magnetism along the ground and down into it, in gauss, about where Europe is.
+_ALONG_GAUSS, _DOWN_GAUSS = 0.25, 0.4
+
+
+def seen_colour(value: float) -> str:
+    """The colour in front of a sensor, for a ``colour`` control at ``value``."""
+    return COLOURS[round(value * (len(COLOURS) - 1))][0]
+
+
+def turned_degrees(value: float) -> float:
+    """What an ``angle`` control stands for, 0 to 360."""
+    return 360.0 * value
+
+
+def heat_degrees(value: float) -> float:
+    return HOTTEST * value
+
+
+@dataclass
+class _Felt(Around):
+    #: Degrees clockwise: of a magnet over the sensor, or of the way the sensor points from north.
+    angle: float = 0.0
+    colour: tuple[float, float, float] = (1.0, 1.0, 1.0)
+    millimetres: float = 300.0
+
+
+class Adxl345(Registers):
+    """An ADXL345 that stands still. It wakes on standby, with every reading nought."""
+
+    around: _Felt
+
+    def start(self) -> dict[int, int]:
+        return {0x00: 0xE5, 0x2C: 0x0A}
+
+    def store(self, at: int, value: int) -> None:
+        if at >= 0x1D and not 0x32 <= at <= 0x37 and at != 0x30:
+            self.held[at] = value
+
+    def fetch(self, at: int) -> int:
+        going = bool(self.held.get(0x2D, 0) & 8)
+        if at == 0x30:
+            return 0x83 if going else 0x02
+        if not 0x32 <= at <= 0x37:
+            return super().fetch(at)
+        if not going:
+            return 0
+        how = self.held.get(0x31, 0)
+        across, along = math.radians(self.around.across), math.radians(self.around.along)
+        felt = (math.sin(across), math.sin(along) * math.cos(across),
+                math.cos(across) * math.cos(along))[(at - 0x32) // 2]
+        # Always 256 to one g in full resolution; or else ten bits, however far they reach.
+        raw = round(felt * (256 if how & 8 else 256 >> (how & 3)))
+        return raw.to_bytes(2, "little", signed=True)[at & 1]
+
+
+class Tcs34725(Registers):
+    """A TCS34725: every message to it begins with a byte that says it is a command, where to,
+    and whether to go on from there. What it counts grows with the light, the time it takes and
+    its gain, by the sum its maker works lux out with."""
+
+    around: _Felt
+
+    def start(self) -> dict[int, int]:
+        self._goes_on = False
+        return {0x01: 0xFF, 0x03: 0xFF, 0x12: 0x44}
+
+    def write(self, value: int) -> None:
+        if not self._placed:
+            self._goes_on = value >> 5 & 3 == 1
+            value &= 0x1F
+        super().write(value)
+
+    def follow(self, at: int) -> int:
+        # A number of two bytes comes whole, whichever way it was asked for.
+        return at + 1 & 0x1F if self._goes_on else at ^ 1
+
+    def store(self, at: int, value: int) -> None:
+        if at < 0x10:
+            self.held[at] = value
+
+    def fetch(self, at: int) -> int:
+        going = self.held.get(0x00, 0) & 3 == 3
+        if at == 0x13:
+            return int(going)
+        if not 0x14 <= at <= 0x1B:
+            return super().fetch(at)
+        if not going:
+            return 0
+        rounds = 256 - self.held.get(0x01, 0xFF)
+        gain = (1, 4, 16, 60)[self.held.get(0x0F, 0) & 3]
+        each = self.around.light * rounds * 2.4 * gain / (310 * 0.692)
+        red, green, blue = (each * part for part in self.around.colour)
+        raw = (red + green + blue, red, green, blue)[(at - 0x14) // 2]
+        return min(round(raw), 1024 * rounds, 0xFFFF).to_bytes(2, "little")[at & 1]
+
+
+class As5600(Registers):
+    """An AS5600 with a magnet over it: twelve bits of a turn, and the same again between the
+    two ends a program may have given it."""
+
+    around: _Felt
+
+    def raw(self) -> int:
+        return round(self.around.angle / 360 * 4096) & 0xFFF
+
+    def angle(self) -> int:
+        begin, end, wide = (
+            (self.held.get(at, 0) << 8 | self.held.get(at + 1, 0)) & 0xFFF for at in (1, 3, 5))
+        span = wide or (end - begin & 0xFFF if end else 0) or 4096
+        turned = self.raw() - begin & 0xFFF
+        if turned > span:
+            # Past its end it stays there, until the start is nearer.
+            return 0xFFF if turned - span < (4096 - span) / 2 else 0
+        return min(round(turned * 4096 / span), 0xFFF) if span < 4096 else turned
+
+    def store(self, at: int, value: int) -> None:
+        if 1 <= at <= 8:
+            self.held[at] = value
+
+    def follow(self, at: int) -> int:
+        # From the lower byte of what it measures it goes back to the higher.
+        return at - 1 if at in (0x0D, 0x0F, 0x1C) else at + 1 & 0xFF
+
+    def fetch(self, at: int) -> int:
+        if at in (0x0C, 0x0D):
+            return self.raw().to_bytes(2)[at - 0x0C]
+        if at in (0x0E, 0x0F):
+            return self.angle().to_bytes(2)[at - 0x0E]
+        # A magnet is there, neither too strong nor too weak.
+        return {0x0B: 0x20, 0x1A: 0x40, 0x1B: 0x07}.get(at, super().fetch(at))
+
+
+class _Compass(Registers):
+    around: _Felt
+
+    def _gauss(self) -> tuple[float, float, float]:
+        """Lying flat, its x along ``angle`` from north and its z up."""
+        way = math.radians(self.around.angle)
+        return _ALONG_GAUSS * math.cos(way), _ALONG_GAUSS * math.sin(way), -_DOWN_GAUSS
+
+
+class Hmc5883(_Compass):
+    """An HMC5883L. It measures once, or on and on where it is told to, and gives x, z and y."""
+
+    _TO_ONE = (1370, 1090, 820, 660, 440, 390, 330, 230)
+
+    def start(self) -> dict[int, int]:
+        self._once = bytes(6)
+        return {0x00: 0x10, 0x01: 0x20, 0x02: 0x01, 0x09: 0x01, 0x0A: 0x48, 0x0B: 0x34, 0x0C: 0x33}
+
+    def _measured(self) -> bytes:
+        x, y, z = self._gauss()
+        to_one = self._TO_ONE[self.held[0x01] >> 5]
+        return b"".join(round(g * to_one).to_bytes(2, signed=True) for g in (x, z, y))
+
+    def store(self, at: int, value: int) -> None:
+        if at < 3:
+            self.held[at] = value
+            if at == 2 and value & 3 == 1:
+                self._once = self._measured()
+
+    def follow(self, at: int) -> int:
+        return 3 if at == 8 else 0 if at >= 0x0C else at + 1
+
+    def fetch(self, at: int) -> int:
+        if not 3 <= at <= 8:
+            return super().fetch(at)
+        return (self._once if self.held[2] & 3 else self._measured())[at - 3]
+
+
+class Qmc5883p(_Compass):
+    """A QMC5883P. It wakes stopped, and gives x, y and z, the lower byte first."""
+
+    def start(self) -> dict[int, int]:
+        return {0x00: 0x80}
+
+    def store(self, at: int, value: int) -> None:
+        if at >= 0x0A:
+            self.held[at] = value
+
+    def fetch(self, at: int) -> int:
+        going = bool(self.held.get(0x0A, 0) & 3)
+        if at == 9:
+            return int(going)
+        if not 1 <= at <= 6:
+            return super().fetch(at)
+        if not going:
+            return 0
+        to_one = (1000, 2500, 3750, 15000)[self.held.get(0x0B, 0) >> 2 & 3]
+        raw = round(self._gauss()[(at - 1) // 2] * to_one)
+        return raw.to_bytes(2, "little", signed=True)[(at - 1) & 1]
+
+
+class Vl53l0x(Registers, Timely):
+    """A VL53L0X. Its maker says what its registers are only by the program it gives out, so this
+    holds what it is told, page by page, and answers what that program waits for: the number of
+    its reference pixels, that it has measured, and how far away what it saw is."""
+
+    around: _Felt
+    #: How long one look takes as it is set to begin with, and the furthest it sees so.
+    SECONDS, FARTHEST = 0.033, 1200.0
+    #: What was written into it where it was made, four bytes each: five reference pixels, of the
+    #: kind that is behind a hole, and which of them all are good.
+    _BURNT_IN: Mapping[int, int] = {0x6B: 0x8500, 0x24: 0xFFFFFFFF, 0x25: 0xFFFF0000}
+
+    def __init__(self, around: _Felt) -> None:
+        self._now = 0.0
+        super().__init__(0x29, around)
+
+    def start(self) -> dict[int, int]:
+        self.address = 0x29
+        self._page = 0
+        self._ready: float | None = None
+        self._each: float | None = None
+        self._seen = 8190
+        held = {0xC0: 0xEE, 0xC1: 0xAA, 0xC2: 0x10, 0x01: 0xFF, 0x50: 0x06, 0x70: 0x04, 0x84: 0x10}
+        held |= {0xB0 + k: 0xFF for k in range(6)}
+        return held
+
+    def at(self, seconds: float) -> None:
+        self._now = seconds
+
+    def _look(self) -> None:
+        """Take what it has seen once the time for it has gone by."""
+        if self._ready is not None and self._now >= self._ready and not self.held.get(0x13):
+            far = self.around.millimetres
+            self._seen = round(far) if far <= self.FARTHEST else 8190
+            self.held[0x13] = 4
+            self._ready = None if self._each is None else self._now + self._each
+
+    def store(self, at: int, value: int) -> None:
+        if at == 0xFF:
+            self._page = value
+            return
+        if self._page:
+            self.held[self._page << 8 | at] = value
+            return
+        if at == 0x00:
+            self._each = None
+            if value & 1:
+                quick = self.held.get(0x01, 0xFF) in (0x01, 0x02)
+                self._ready = self._now + (0.005 if quick else self.SECONDS)
+            elif value & 6:
+                between = int.from_bytes(bytes(self.held.get(k, 0) for k in range(4, 8)))
+                self._each = max(self.SECONDS, between / 1000 if value & 4 else 0.0)
+                self._ready = self._now + self.SECONDS
+            else:
+                self._ready = None
+            self.held[0x13] = 0
+            return
+        if at == 0x0B:
+            self._look()
+            self.held[0x13] = 0
+            return
+        if at == 0x8A:
+            self.address = value & 0x7F
+        if at < 0xC0 and at not in (0x13, 0x14):
+            self.held[at] = value
+
+    def fetch(self, at: int) -> int:
+        if at == 0xFF:
+            return self._page
+        if self._page:
+            if self._page == 7 and at == 0x83:
+                # What it was made with is ready as soon as it is asked for.
+                return 1
+            if self._page == 7 and 0x90 <= at <= 0x93:
+                return self._BURNT_IN.get(self.held.get(0x794, 0), 0).to_bytes(4)[at - 0x90]
+            if self._page == 1 and at in (0xB6, 0xB7):
+                # Its own light on the reference pixels, more with each one that is let see it.
+                pixels = sum(self.held.get(0xB0 + k, 0).bit_count() for k in range(6))
+                return min(768 * pixels, 0xFFFF).to_bytes(2)[at - 0xB6]
+            return self.held.get(self._page << 8 | at, 0)
+        self._look()
+        far = self._seen
+        if at in (0x1E, 0x1F):
+            return far.to_bytes(2)[at - 0x1E]
+        if at == 0x14:
+            # Eleven is a good look, and nine one it can make nothing of.
+            return (11 if far < 8190 else 9) << 3
+        if at == 0x16:
+            # It sees with more pixels the further away, so that about as much light comes back.
+            return 1 + round(9 * min(far, self.FARTHEST) / self.FARTHEST)
+        if at in (0x1A, 0x1B):
+            # In 1/128 of a million counts a second.
+            return (2624 if far < 8190 else 0).to_bytes(2)[at - 0x1A]
+        return self.held.get(at, 0)
+
+
+# ---------------------------------------------------------------------------
+# The MAX31855
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class _Told:
+    alive: bool = False
+    #: CS and CLK, high or low.
+    levels: tuple[bool, bool] = (True, False)
+    #: The thirty-two bits, what of them is still to come, and what DO is held at, in volts.
+    bits: int = 0
+    left: int = 0
+    out: float | None = None
+
+
+class Max31855(Discrete):
+    """Thirty-two bits, the highest as CS falls and the next at each fall of the clock: fourteen
+    of the hot end in quarters of a degree, and twelve of the chip itself in sixteenths."""
+
+    state: _Told
+
+    def __init__(self, nodes: Sequence[int], says: Callable[[], int]) -> None:
+        """``nodes`` are the supply, ground, CS, CLK and DO."""
+        self.nodes = tuple(nodes)
+        self._says = says
+        self.state = _Told()
+
+    def _levels(self, v: Volts) -> list[float]:
+        return [v[node] - v[self.nodes[1]] - (1.2 if high else 1.8)
+                for node, high in zip(self.nodes[2:4], self.state.levels, strict=True)]
+
+    def _span(self, v: Volts) -> float:
+        return v[self.nodes[0]] - v[self.nodes[1]] - (2.8 if self.state.alive else 3.0)
+
+    def next_state(self, v: Volts) -> _Told:
+        was = self.state
+        if self._span(v) <= 0:
+            return _Told()
+        select, clock = (over > 0 for over in self._levels(v))
+        if not was.alive:
+            return _Told(True, (select, clock))
+        if (select, clock) == was.levels:
+            return was
+        now = replace(was, levels=(select, clock))
+        high = min(v[self.nodes[0]] - v[self.nodes[1]], 3.3)
+        if select:
+            return replace(now, left=0, out=None)
+        if was.levels[0]:
+            bits = self._says()
+            return replace(now, bits=bits, left=31, out=high if bits >> 31 else 0.0)
+        if was.levels[1] and not clock:
+            left = max(was.left - 1, -1)
+            return replace(now, left=left,
+                           out=high if left >= 0 and was.bits >> left & 1 else 0.0)
+        return now
+
+    def margins(self, v: Volts) -> Sequence[float]:
+        return (self._span(v), *self._levels(v))
+
+    def stamp(self, a: list[float], b: list[float], v: list[float]) -> None:
+        if (out := self.state.out) is None:
+            return
+        s, count, g = self._s, len(self.nodes), 1 / 150.0
+        a[s[4 * count + 4]] += g
+        a[s[1 * count + 1]] += g
+        a[s[4 * count + 1]] -= g
+        a[s[1 * count + 4]] -= g
+        b[self.nodes[4]] += g * out
+        b[self.nodes[1]] -= g * out
+
+    def currents(self, v: Volts) -> tuple[float, ...]:
+        if (out := self.state.out) is None:
+            return (0.0,) * 5
+        amps = (v[self.nodes[4]] - v[self.nodes[1]] - out) / 150.0
+        return (0.0, -amps, 0.0, 0.0, amps)
+
+
+def _thermocouple(part: PartView) -> PartModel | Unmodelled:
+    wanted = (("VIN", "VCC", "VDD"), ("GND",), ("CS",), ("CLK", "SCK"), ("DO", "SO", "MISO"))
+    nodes = [node for names in wanted if (node := node_of(part, *names)) is not None]
+    if len(nodes) < len(wanted):
+        return Unmodelled("pins-unnamed")
+    hot = [25.0]
+
+    def says() -> int:
+        return (round(hot[0] * 4) & 0x3FFF) << 18 | (round(25.0 * 16) & 0xFFF) << 4
+
+    def heat(value: float) -> None:
+        hot[0] = heat_degrees(value)
+
+    vcc, gnd = nodes[:2]
+    chip = Max31855(nodes, says)
+
+    def read(v: Volts) -> Reading:
+        return Reading(v[vcc] - v[gnd], (v[vcc] - v[gnd]) / 5e3, "" if chip.state.alive else "unpowered")
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        yield from supply_alarms(v[vcc] - v[gnd], True, 5.5)
+
+    return PartModel(
+        "sensor", [chip, Resistor(vcc, gnd, 5e3)], read,
+        [Control(part.ref, "heat", 25.0 / HOTTEST, heat)], notes=["thermocouple"], alarms=alarms,
+        wants_volts=5.0, power=(vcc, gnd),
+        inputs=[(pin, part.nodes[pin]) for pin, name in part.names.items()
+                if name.upper() in ("CS", "CLK", "SCK")],
+    )
+
+
+# ---------------------------------------------------------------------------
+# The parts
+# ---------------------------------------------------------------------------
+
+
+def _turns(part: PartView, around: _Felt) -> Control:
+    def apply(value: float) -> None:
+        around.angle = turned_degrees(value) % 360.0
+
+    return Control(part.ref, "angle", 0.0, apply)
+
+
+def felt_part(part: PartView) -> PartModel | Unmodelled | None:
+    """The model of one of these sensors, or None for anything else."""
+    text = part.text.removeprefix("ADAFRUIT").removeprefix("GY")
+    if re.match(r"MAX31855", text):
+        return _thermocouple(part)
+    named = re.match(r"(ADXL345|TCS34725|AS5600|HMC5883|QMC5883P|VL53L0X)", text)
+    if named is None:
+        return None
+    pins = bus_pins(part)
+    if pins is None:
+        return Unmodelled("pins-unnamed")
+    vcc, gnd = pins[:2]
+    around = _Felt()
+    kind = named[1]
+    if kind == "ADXL345":
+        select = node_of(part, "CS")
+        if select is not None and select not in part.open_nodes and select != vcc:
+            return Unmodelled("wired-for-spi")
+        high = node_of(part, "SDO") == vcc
+        return made_on_bus(part, Adxl345(0x1D if high else 0x53, around),
+                           tilt_controls(part, around), pins=pins)
+    if kind == "TCS34725":
+        def lit(value: float) -> None:
+            around.light = light_lux(value)
+
+        def shown(value: float) -> None:
+            around.colour = COLOURS[round(value * (len(COLOURS) - 1))][1]
+
+        return made_on_bus(
+            part, Tcs34725(0x29, around),
+            [Control(part.ref, "colour", 0.0, shown), Control(part.ref, "light", 0.6, lit, which="L")],
+            pins=pins)
+    if kind == "AS5600":
+        device = As5600(0x36, around)
+        out = node_of(part, "OUT")
+        more: list[Element] = []
+        if out is not None:
+            def follows(at: Volts) -> Sequence[float]:
+                span = min(max(at[0] - at[1], 0.0), 3.3)
+                amps = (span * device.angle() / 4096 - at[2] + at[1]) / 100.0
+                return (max(amps, 0.0), min(amps, 0.0), -amps)
+
+            more.append(Behaviour((vcc, gnd, out), follows))
+        return made_on_bus(part, device, [_turns(part, around)], pins=pins, more=more,
+                           idle=6.5e-3)
+    if kind == "VL53L0X":
+        def away(value: float) -> None:
+            around.millimetres = 10 * distance_cm(value)
+
+        shut = node_of(part, "SHDN", "XSHUT")
+        return made_on_bus(part, Vl53l0x(around), [Control(part.ref, "distance", 0.26, away)],
+                           pins=pins, idle=1.9e-2, asleep=shut, notes=["laser-distance"])
+    compass: _Compass = Qmc5883p(0x2C, around) if kind == "QMC5883P" else Hmc5883(0x1E, around)
+    return made_on_bus(part, compass, [_turns(part, around)], pins=pins, notes=["compass-flat"])
+
+
+__all__ = [
+    "COLOURS", "HOTTEST", "Adxl345", "As5600", "Hmc5883", "Max31855", "Qmc5883p", "Tcs34725",
+    "Vl53l0x", "felt_part", "heat_degrees", "seen_colour", "turned_degrees",
+]

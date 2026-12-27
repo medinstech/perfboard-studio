@@ -82,6 +82,7 @@ type ControlKind = Literal[
     "button", "contact", "throw", "pot", "light", "temperature", "load", "distance", "touch",
     "motion", "magnet", "field", "moisture", "current", "reflection", "signal", "lean", "humidity",
     "turn", "key", "pressure", "tilt", "weight", "loudness", "output",
+    "colour", "angle", "heat",
 ]
 #: The ones that are let go of, and the ones that stay where they are put.
 SPRING_BACK: frozenset[ControlKind] = frozenset({"button", "touch", "key"})
@@ -184,6 +185,9 @@ class Bus:
     clock: int
     device: TwoWire
     awake: Callable[[], bool]
+    #: Whether a pin of the circuit puts it to sleep, so that a program can give each of two the
+    #: same to begin with an address of its own.
+    sleeps: bool = False
 
 
 @dataclass(frozen=True, slots=True)

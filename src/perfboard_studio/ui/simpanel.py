@@ -84,6 +84,7 @@ from perfboard_studio.sheetflow import SheetFlow
 from perfboard_studio.simboards import trimmed_volts, weighed_kg
 from perfboard_studio.simbus import ColourScreen, DotScreen, Lights
 from perfboard_studio.simchip import Program
+from perfboard_studio.simfeel import heat_degrees, seen_colour, turned_degrees
 from perfboard_studio.simflow import CopperFlow, Flow
 from perfboard_studio.simi2c import hectopascals, tilt_degrees
 from perfboard_studio.simknob import KEYS, clicks
@@ -284,6 +285,15 @@ def messages() -> dict[str, str]:
         ),
         "microphone": t(
             "it hears a steady hum, as loud as you set"
+        ),
+        "laser-distance": t(
+            "it sees up to 1.2 m, as it is set to begin with, and says 8190 for anything further"
+        ),
+        "thermocouple": t(
+            "what you set is the hot end of its wires: the chip itself stays at 25 °C"
+        ),
+        "compass-flat": t(
+            "it lies flat with no magnet and no iron near it, and at 0° its X points north"
         ),
         "motion-sensor": t(
             "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set"
@@ -2804,8 +2814,19 @@ def slider_words() -> dict[str, tuple[str, str]]:
         "signal": (t("What it gives"), t("Its output, as a share of its supply.")),
         "weight": (t("Weight on it"), t("What lies on its load cell.")),
         "loudness": (t("Loudness"), t("How loud it is around it.")),
+        "colour": (t("Colour before it"), t("The colour of what it looks at.")),
+        "angle": (t("Turned to"), t("How far round it is turned.")),
+        "heat": (t("Heat"), t("How hot the end of its wires is.")),
         "output": (t("Its output"), t("What its trimmer is set to.")),
         "lean": (t("Its stick"), t("How far the stick is pushed: in the middle it is let go.")),
+    }
+
+
+def colour_names() -> dict[str, str]:
+    return {
+        "white": t("White"), "red": t("Red"), "orange": t("Orange"), "yellow": t("Yellow"),
+        "green": t("Green"), "cyan": t("Cyan"), "blue": t("Blue"), "purple": t("Purple"),
+        "black": t("Black"),
     }
 
 
@@ -2816,6 +2837,12 @@ def knob_text(kind: str, value: float) -> str:
         return f"{sensed_amps(value):+.1f} A" if abs(value - 0.5) > 1e-6 else "0 A"
     if kind == "weight":
         return f"{weighed_kg(value):.2f} kg"
+    if kind == "colour":
+        return colour_names()[seen_colour(value)]
+    if kind == "angle":
+        return f"{turned_degrees(value):.0f}°"
+    if kind == "heat":
+        return f"{heat_degrees(value):.0f} °C"
     if kind == "output":
         return f"{trimmed_volts(value):.1f} V"
     if kind == "pressure":
