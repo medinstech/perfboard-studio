@@ -318,6 +318,7 @@ BOARD_READERS: dict[str, str] = {
     "schlayout.py::_arrange_subset": "filters doc.components, doc.boards and doc.parts into the sub-document",
     "placer.py::_taken_cells": "the design arranged onto this board",
     "placer.py::design_entries": "the design arranged onto this board",
+    "lightrow.py::_the_right_way_up": "the design arranged onto this board, turned only while it is bare",
     "guide.py::_measured_here": "the pins a probe can reach on the board being built",
     "analytics.py::analyze_board": "computes utilization, height, and electrical metrics for the single board passed in",
     "quickfix.py::suggest_quick_fixes": "builds single-board DRC/LVS/ERC remediation commands for the board document shown",
