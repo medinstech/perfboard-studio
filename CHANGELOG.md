@@ -346,9 +346,16 @@ closed without a bump.
   ESP32-DevKitC V4 or Raspberry Pi Pico) and adds both, wired together, in one undo step.
 - **Eight LEDs on a 74HC595 and a four-digit stopwatch on a MAX7219 have their own programs**, and a
   servo's arm in the simulation turns as far as the servo does.
+- **Five more ready circuits with their programs: a clock with a display, a thermostat, a reaction
+  game, a lamp on a remote control and a lamp for the dark.** The Nano sketches compile against the
+  Arduino core; nothing was tried on a real board, and the ESP32 and Pico sketches were not
+  compiled.
+- **A design started from Home's *Ready Circuit…* is named after the circuit.**
 
 ### Changed
 
+- **A search in Circuit Blocks shows a circuit called by the word before one that only has it among
+  its parts**, and *Parts* finds a power terminal for "car battery" or "akü".
 - **A search in the ready circuits shows the circuit a word names first**: "park" gives the parking
   sensor before the circuits that only mention it.
 - **Searching the ready circuits goes word by word**, with or without Turkish letters, and finds a
