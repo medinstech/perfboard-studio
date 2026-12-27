@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import re
 from collections import deque
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
@@ -507,10 +508,17 @@ def _on_own_spi(
         name in ("D10", "PB2") and constant not in selects for constant, name in names.items())
 
 
-def _is_led_board(part: ComponentInstance | SchematicPart) -> bool:
-    """An LED of several colours on a small board, which is a pin header to the perfboard."""
+#: LEDs in another body, a pin to each: one of several colours on a small board, and the segments of
+#: a digit. True where a pin lights one by being low.
+_LEDS_TOGETHER: Mapping[str, bool] = {
+    "ky-009-rgb-led": False, "ky-016-rgb-led": False, "ky-011-two-colour-led": False, "sc56-11": False, "sa56-11": True,
+}
+
+
+def _lit_low(part: ComponentInstance | SchematicPart) -> bool | None:
+    """How one of ``_LEDS_TOGETHER`` is lit; None for any other part."""
     known = catalog_part_of(part.footprint_id, part.value)
-    return known is not None and known.id in ("ky-009-rgb-led", "ky-016-rgb-led", "ky-011-two-colour-led")
+    return _LEDS_TOGETHER.get(known.id) if known is not None else None
 
 
 def _is_skip_pin(pin_name: str) -> bool:
@@ -871,13 +879,15 @@ def _classify_pin(
 
     for t_ref, t_pin, t_arch in targets:
         _part, fp = parts_by_ref[t_ref]
-        if t_arch == "led-round" or _is_led_board(_part):
+        if t_arch == "led-round" or (lit_low := _lit_low(_part)) is not None:
             led_pin_name = _pin_label(_part, fp, t_pin).upper()
             # An unnamed LED is anode-first, as the catalog's is; RK, GK and BK are the
             # three cathodes of a common-anode RGB one.
             at_cathode = led_pin_name in ("C", "CATHODE") or led_pin_name.endswith("K")
             if not led_pin_name:
                 at_cathode = t_pin == "2"
+            if t_arch != "led-round":
+                at_cathode = bool(lit_low)
             # A pin on the cathode lights the LED by sinking its current, wherever the
             # resistor stands. Behind a transistor it is the transistor that sinks it.
             active_low = inverted if transistor_driven else at_cathode

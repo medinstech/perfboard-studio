@@ -81,6 +81,8 @@ _ENDS = Recipe("SENSOR", digital=("1",), ground=("2",))
 _RGB_K = Recipe("LED", digital=("RA", "GA", "BA"), ground=("K",), in_line=_IN_LINE, dims=True)
 _RGB_A = Recipe("LED", digital=("RK", "GK", "BK"), supply=("A",), in_line=_IN_LINE, dims=True)
 
+_SEGMENTS = ("A", "B", "C", "D", "E", "F", "G", "DP")
+
 #: By catalogue id. Not a motor: it stalls at more than the controller's own 5 V can give, and what
 #: it runs from is somebody's choice. A driver takes one (``signalpin``), and the ready blocks have it.
 #: The two kinds of RGB LED are told apart by the names of their leads, so each has both here.
@@ -92,6 +94,9 @@ RECIPES: Mapping[str, tuple[Recipe, ...]] = {
     **dict.fromkeys(("ky-009-rgb-led", "ky-016-rgb-led"), (
         Recipe("LED", digital=("R", "G", "B"), ground=("GND",), in_line=_IN_LINE, dims=True),)),
     "ky-011-two-colour-led": (Recipe("LED", digital=("R", "G"), ground=("GND",), in_line=_IN_LINE, dims=True),),
+    # One digit, a resistor to each segment: one on the common pin would dim an 8 beside a 1.
+    "sc56-11": (Recipe("DIGIT", digital=_SEGMENTS, ground=("CC",), in_line=_IN_LINE),),
+    "sa56-11": (Recipe("DIGIT", digital=_SEGMENTS, supply=("CA",), in_line=_IN_LINE),),
     # Four of its eight data lines, as the Arduino library's first example has it, and told only:
     # with RW low it never drives them, and at 5 V it hears 2.2 V (Hitachi's HD44780U sheet).
     "lcd-1602": (Recipe("LCD", digital=("RS", "E", "D4", "D5", "D6", "D7"), ground=("VSS", "RW", "K"),

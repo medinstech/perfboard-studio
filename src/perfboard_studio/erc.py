@@ -772,10 +772,34 @@ def _cabled(pins: tuple[_Pin, ...]) -> bool:
     return len(pins) > 2 and {"+", "-"} <= {pin.name for pin in pins}
 
 
+def _needs_no_ground(circuit: _Circuit, ref: str) -> bool:
+    """A controller that gives its own voltage to what only its pins let through -- a digit's common
+    anode on its 5 V and the segments on pins -- so that every current comes back through a pin.
+    Not where a lead is open or anything has a ground: that lead, or that ground, is what is missing."""
+    known = catalog_part_of(circuit.parts[ref].footprint_id, circuit.parts[ref].value)
+    giver = GIVERS.get(known.id) if known is not None else None
+    footprint = circuit.footprints[ref]
+    if giver is None or footprint is None or not any(
+            circuit.joined(ref, pin.number) for pin in footprint.pins
+            if pin_name_of(circuit.parts[ref], pin) == giver.supply):
+        return False
+    for other, part in circuit.parts.items():
+        its = circuit.footprints[other]
+        if other == ref or its is None or not circuit.nets_of(other):
+            continue
+        names = {pin.number: pin_name_of(part, pin) or pin.number for pin in its.pins}
+        joined = {name for number, name in names.items() if circuit.joined(other, number)}
+        if joined != set(names.values()) or any(supply_kind(name) == "ground" or name == "-" for name in joined):
+            return False
+    return True
+
+
 def _check_module_ground(circuit: _Circuit, ref: str, pins: tuple[_Pin, ...]) -> None:
     """A module with something wired and none of its ground: ``supply-unconnected``."""
     grounds = [pin for pin in pins if supply_kind(pin.name) == "ground" or (pin.name == "-" and _cabled(pins))]
     if not grounds or any(circuit.joined(ref, pin.number) for pin in grounds):
+        return
+    if _needs_no_ground(circuit, ref):
         return
     numbers = [pin.number for pin in grounds]
     names = "/".join(sorted({pin.name or "" for pin in grounds}))

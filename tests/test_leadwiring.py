@@ -72,7 +72,7 @@ def test_nothing_is_wrong_with_the_circuit_it_makes(chip: str, part: str) -> Non
     bus = bench(("A1", chip), ("P1", part))
     offered = signal_choices(bus.document, LOOKUP, "P1")
     if not offered:
-        if part == "lcd-1602" and len(GIVERS[chip].digital) < 6:
+        if len(GIVERS[chip].digital) < len(RECIPES[part][0].digital):
             return
         # A bare chip has no voltage of its own to give, and none has been named for it; and a
         # coil of 5 V needs a pin the board's 5 V comes out of.
@@ -291,3 +291,34 @@ def test_a_12_v_relay_s_coil_goes_to_the_net_that_has_12_v_and_nowhere_without_o
     run = Simulation(bus.document, LOOKUP, wiring="circuit", window=1.0, programs={"A1": board_test(report(bus))})
     run.advance(0.4)
     assert run.reading("K1").state == "energised" and not run.findings
+
+
+@pytest.mark.parametrize("part", ["sc56-11", "sa56-11"])
+def test_a_digit_has_a_resistor_to_each_segment_and_lights_them_one_after_another(part: str) -> None:
+    bus = bench(("A1", "arduino-nano"), ("U1", part))
+    assert connect(bus, "U1").pairs == tuple(
+        zip((*"ABCDEFG", "DP"), (f"D{n}" for n in range(2, 10)), strict=True))
+    assert [one.value for one in circuit_parts(bus.document) if one.ref.startswith("R")] == ["330"] * 8
+    assert not run_erc(bus.document, LOOKUP)
+    pins = [one for one in report(bus).pins if one.role == "led"]
+    assert len(pins) == 8 and {one.active_low for one in pins} == {part == "sa56-11"}
+    run = Simulation(bus.document, LOOKUP, wiring="circuit", window=1.0, programs={"A1": board_test(report(bus))})
+    seen = []
+    for tick in range(1, 100):
+        run.advance(tick * 0.05)
+        lit = {lamp.which for lamp in run.lamps() if lamp.ref == "U1" and lamp.level > 0.3}
+        assert len(lit) < 2
+        seen += [one for one in lit if one not in seen]
+    assert sorted(seen) == ["A", "B", "C", "D", "DP", "E", "F", "G"] and not run.findings
+
+
+def test_a_controller_whose_ground_is_open_is_told_so_but_where_every_current_comes_back_through_a_pin() -> None:
+    bus = bench(("A1", "arduino-nano"), ("D1", "led-5mm"))
+    assert bus.dispatch("net.add", AddNetPayload(name="X", nodes=(NetNode("A1", "5"), NetNode("D1", "1")))).ok
+    # The LED's other lead goes nowhere, and this is the one thing that says so.
+    assert [one.refs for one in run_erc(bus.document, LOOKUP) if one.rule == "supply-unconnected"] == [("A1",)]
+    bus = bench(("A1", "arduino-nano"), ("U1", "sa56-11"), ("U2", "dht22"))
+    connect(bus, "U1")
+    assert not [one for one in run_erc(bus.document, LOOKUP) if "A1" in one.refs]
+    assert bus.dispatch("net.add", AddNetPayload(name="DATA", nodes=(NetNode("A1", "23"), NetNode("U2", "2")))).ok
+    assert ("A1",) in [one.refs for one in run_erc(bus.document, LOOKUP) if one.rule == "supply-unconnected"]
