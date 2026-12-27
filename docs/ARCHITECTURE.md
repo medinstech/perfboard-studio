@@ -1639,10 +1639,12 @@ built first and rejected on the rendered sheet: a ground bar pointing left at a 
 side does not read as ground. Where the pin below has a name said at it, a ground runs out
 past that name before it turns, and a supply over a ground runs out a pin further than the
 ground (`_rail_outs`), so a glyph lands on neither; both kinds of sheet work it out from
-the same pins, so a freeze moves no rail. The price is room: a rail takes no track, but
-the channel beside its pin keeps space for the stub, the glyph and a supply's name
-(`_rail_reach`), as it does for a name said at a pin, so the examples' derived sheets came
-out a fifth to a third wider and 5 mm shorter. A pin on two nets
+the same pins, so a freeze moves no rail. The price is room: a rail takes no track, but it
+needs space beside its pin for the stub, the glyph and a supply's name, so the examples'
+derived sheets came out a fifth to a third wider and 5 mm shorter. The router keeps wires off
+a supply's name (`_text_cells`), and the layout asks `rails_at` (`schlayout.py`) where each
+glyph is really drawn: it used to assume the usual distance, and laid a wire through the name
+of a supply that had gone out past a ground. A pin on two nets
 (only the old fixtures have one; the commands refuse it, `duplicate-pin`) gets one rail at most --
 a wire or a name wins, else the first rail -- and a note says what was left out, because
 two glyphs on one point read as one. `test_a_rail_stands_at_its_pin_upright` holds the
@@ -1985,9 +1987,9 @@ Four decisions carry it, and each has a test that would notice it going:
   `CELL_ASPECT`, which is not taste: a symbol is wide and short and the horizontal channels
   sit between the ROWS, so a row costs far more height than a column costs width, and a
   square grid of cells draws a sheet taller than it is wide. A rail takes no track at
-  all: it stands at its pin, and the channel beside the pin keeps the room its stub, glyph
-  and name reach into (`_rail_reach`) clear of every track, because a crossing carries no
-  dot and reads correctly while a line lying along a ground symbol's bars does not.
+  all: it stands at its pin, and the wires keep off its glyph and name where the sheet will
+  draw them (`rails_at`), because a crossing carries no dot and reads correctly while a line
+  lying along a ground symbol's bars does not.
   `RAIL_GLYPH_MM`/`RAIL_GLYPH_DEPTH_MM` are the layout's contract with the renderer — one
   fact, two consumers, and both must stay under `TRACK_PITCH_MM`, so that two supplies on
   neighbouring pins, a pin pitch apart, still read as two glyphs
