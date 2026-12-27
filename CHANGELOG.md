@@ -61,9 +61,21 @@ closed without a bump.
   own resistor; and a battery with its + on the ground.
 - **Each slider in the simulator says what it changes**: light, knob, temperature or load.
 - **A panel-mount toggle switch and a 5 mm infrared LED are in the parts catalog.**
+- **More parts are simulated:** an HC-SR04 distance sensor with a slider from 2 cm to 4 m, which
+  a program can time with `pulseIn`; the LM35, TMP35, TMP36 and TMP37 temperature sensors; an
+  SW-520D tilt switch and a reed switch; the 74HC165 and 74HC245; and an AMS1117-3.3 module.
+  An infrared LED has its own model, with its lower voltage and no visible glow.
+- **A seven-segment display shows what it says in the simulator**, one digit or four.
+- **The simulator warns of an LED kept dark by a resistor too big for it**, naming the resistor,
+  and of an RGB LED or a display digit wired without a resistor.
 
 ### Changed
 
+- **The Parts list shows a battery, motor, switch, display or module that stands beside the
+  board as itself.** They all had the same picture of wires or pins.
+- **A battery of 1.5 to 6 V is drawn beside the board as its AA holder**, one cell for each
+  1.5 V; an AA holder with no value has three. An infrared LED is drawn blue-grey and is not lit
+  red.
 - **The simulator's scope opens on lines that move.** When nobody has picked the traces, a line
   that stands still gives its place to one that moves, so the 555 examples open on the
   capacitor's rise and fall. Numbered nets are listed 2 before 10.
