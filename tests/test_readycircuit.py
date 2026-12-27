@@ -224,9 +224,23 @@ def test_what_a_ready_circuit_alone_still_wants_is_said_as_it_is(id_: str, said:
     assert found.message.startswith(said)
 
 
+def test_a_controller_beside_a_motor_s_own_battery_shares_its_ground() -> None:
+    bus = bench()
+    put(bus, "two-motors")
+    entry = power_entry(bus.document, LOOKUP)
+    assert entry is not None and bus.dispatch("snippet.insert", entry).ok
+    made = with_controller(bus.document, LOOKUP, "arduino-nano")
+    assert made is not None and bus.dispatch("snippet.insert", made).ok
+    nets = {net.name: {node.component_ref for node in net.nodes} for net in bus.document.nets}
+    assert "U2" in nets["GND"] and "U2" not in nets["+3V7"]
+    assert not run_erc(bus.document, LOOKUP)
+
+
 def test_a_circuit_made_to_stand_between_two_others_is_not_told_of_a_wrong_label() -> None:
     bus = bench()
     put(bus, "rev-polarity-pfet")
+    alone = [one.message.split(",")[0] for one in run_erc(bus.document, LOOKUP) if one.rule == "single-pin-net"]
+    assert alone == ["VIN reaches only Q1 pin 2", "VPROT reaches only Q1 pin 3", "GND reaches only R1 pin 2"]
     put(bus, "i2c-pullups")
     said = [one.message for one in run_erc(bus.document, LOOKUP) if one.rule == "single-pin-net"]
     assert [one.split(",")[0] for one in said if "a supply with nothing else on it yet" in one] == [

@@ -434,6 +434,13 @@ def _board_choices(
         wiring = SupplyWiring(name=net.name, net_class="power", net_id=net.id, nodes=(pin,))
         choices.append(PowerChoice(net.name, volts, part.ref, PowerPartPayload(
             ref=part.ref, wirings=(wiring,) if ground is None else (wiring, ground), gives=True)))
+    if not choices and bare and any(net.net_class == "ground" and net.nodes for net in doc.nets):
+        # Nothing here is a supply for it, a motor's battery say, and its USB runs it: what it tells
+        # the rest is told against their ground all the same.
+        ground = _ground(doc, lookup, bare, None)
+        if ground is not None:
+            choices.append(PowerChoice(
+                ground.name, None, _first_ref(ground, part.ref), PowerPartPayload(ref=part.ref, wirings=(ground,))))
     return tuple(choices)
 
 

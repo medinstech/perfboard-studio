@@ -345,7 +345,9 @@ def test_two_controllers_are_not_offered_each_other() -> None:
     bus = bench(("U1", "arduino-nano"), ("U2", "raspberry-pi-pico"), ("U3", "dht22"))
     assert choices(bus, "U2") == ()
     power(bus, "U3", "+5V")  # The Nano's, now on a net: still the Nano's.
-    assert choices(bus, "U2") == ()
+    # The ground alone: each runs from its own USB, and what one tells the other is told against it.
+    (only,) = choices(bus, "U2")
+    assert (only.name, only.volts) == ("GND", None) and [one.net_class for one in only.payload.wirings] == ["ground"]
 
 
 def test_a_supply_joins_the_five_volts_a_board_gives_already() -> None:

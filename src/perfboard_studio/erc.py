@@ -707,7 +707,7 @@ def _check_net(
                    f"yet. Wire a controller's pin or a connector to it.")
         elif net.net_class == "power" and _given_at(circuit, only):
             why = f"{net.name} comes from {only.component_ref} pin {only.pin} and nothing runs on it yet."
-        elif net.net_class == "power":
+        elif net.net_class != "signal":
             why = (f"{net.name} reaches only {only.component_ref} pin {only.pin}, a supply with nothing else on it yet. "
                    f"Wire what gives it or what takes it; where that is there already, its label is spelled differently.")
         elif net.net_class == "signal" and _given_at(circuit, only):
