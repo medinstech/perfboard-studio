@@ -149,6 +149,11 @@ class ChipPins:
     #: The part's own pin numbers -> what is printed beside them.
     said: dict[str, str] = field(default_factory=dict)
 
+    @property
+    def on_a_board(self) -> bool:
+        """Whether the chip came on a board a computer can feed, and not as itself."""
+        return self.kind not in ("chip", "tiny")
+
 
 def clock_pins(pins: ChipPins) -> tuple[int, ...]:
     """The chip's pins a crystal takes, which are then no pins of the program's."""

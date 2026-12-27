@@ -32,6 +32,7 @@ from perfboard_studio.ui import i18n, simlive, simpanel
 from perfboard_studio.ui.simpanel import SimulationWindow, amount, scale_of
 
 from .test_attiny import tiny_lamp
+from .test_jobs import given
 from .test_simulation import R, circuit, part, pins_of, stock
 
 EXAMPLES = pathlib.Path(__file__).resolve().parent.parent / "examples"
@@ -1126,6 +1127,46 @@ def test_the_blink_test_runs_a_board_the_ready_program_is_not_for(opened, monkey
     assert "Take Out" in said and not {"Blink Test", "Load Again"} & said
     window._take_out("A1")
     assert window.simulation.chips == {}
+
+
+def test_what_a_circuit_is_for_runs_at_one_press(opened) -> None:
+    window = opened(given("traffic-light").document)
+    chip = window.simulation.programmable[0].ref
+    # Its USB socket will feed it, so a battery is not what is missing.
+    assert f"{chip} feeds the circuit from its USB socket" in window.note.text()
+    assert window.battery_button.isHidden()
+    buttons = {b.text(): b for b in window._knobs.findChildren(QPushButton)}
+    assert "Try Every Part" in buttons
+    buttons["Run the traffic light"].click()
+    run(window, 0.5)
+    said = knob_texts(window)
+    assert "Ready program" in said and "Hold SW1 while it is green: it turns red sooner." in said
+    levels = {lamp.ref: lamp.level for lamp in window.simulation.lamps()}
+    assert levels["D1"] > 0.1 and max(levels["D2"], levels["D3"]) < 0.01
+    # Without its button it is still a traffic light, and without two of its lamps none at all.
+    doc = window._system
+    window.wiring_box.setCurrentIndex(window.wiring_box.findData("circuit"))
+    was = window._programs[chip].program
+    fewer = replace(doc, nets=tuple(n for n in doc.nets if n.name != "BUTTON"), conductors=())
+    window.refresh(fewer, fewer)
+    assert window._programs[chip].program.name == was.name == "job-traffic-light"
+    assert window._programs[chip].program != was
+    bare = replace(doc, conductors=(), nets=tuple(
+        n for n in doc.nets if n.name not in ("BUTTON", "YELLOW", "GREEN")))
+    window.refresh(bare, bare)
+    assert window._programs[chip].program.name == "test"
+
+
+def test_ones_own_program_starts_as_what_the_circuit_is_for(opened, monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(simpanel, "find_compiler", lambda: None)
+    monkeypatch.setattr(simpanel, "open_in_editor", lambda path: None)
+    monkeypatch.setattr(simpanel.QFileDialog, "getExistingDirectory", lambda *asked: str(tmp_path))
+    window = opened(given("traffic-light").document)
+    window.write_program(window.simulation.programmable[0].ref)
+    [sketch] = tmp_path.rglob("*.ino")
+    text = sketch.read_text(encoding="utf-8")
+    assert "it starts as a program that does what the circuit is for" in text
+    assert "trafficLight(" in text.split("void loop()")[1]
 
 
 def test_the_ready_test_follows_the_circuit(opened) -> None:
