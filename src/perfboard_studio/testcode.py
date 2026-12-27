@@ -745,7 +745,7 @@ byte askSd(int cs, byte command, unsigned long with, byte check) {
   digitalWrite(cs, LOW);
   SPI.transfer(0xFF);
   SPI.transfer(0x40 | command);
-  for (char shift = 24; shift >= 0; shift -= 8) SPI.transfer(with >> shift);
+  for (int shift = 24; shift >= 0; shift -= 8) SPI.transfer(with >> shift);
   SPI.transfer(check);
   byte said = 0xFF;
   for (byte i = 0; i < 10 && (said & 0x80); i++) said = SPI.transfer(0xFF);

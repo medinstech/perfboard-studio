@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 
@@ -137,3 +138,13 @@ def test_an_attiny_tries_what_needs_no_words() -> None:
     text = sketch(bus)
     assert "beep(" in text and "readDht" not in text and "Serial" not in text
     assert "Not tried" in text
+
+
+def test_no_plain_char_counts_below_zero() -> None:
+    """A char has no sign on an ESP32 or a Pico: a loop that waits for one to go below zero never
+    ends there, and only there."""
+    from perfboard_studio import jobs
+
+    for module in (jobs, testcode):
+        source = Path(module.__file__).read_text(encoding="utf-8")
+        assert not re.findall(r"(?<!signed )\bchar (\w+) = [^;]*; \1 (?:>=|>|<) 0|(?<!signed )\bchar \w+ = -", source)
