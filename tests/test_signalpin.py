@@ -1,0 +1,104 @@
+"""A part's signal pins on free pins of a controller in one step, and what is never picked."""
+
+from __future__ import annotations
+
+import pytest
+
+from perfboard_studio import signalpin
+from perfboard_studio.boardtester import board_test
+from perfboard_studio.catalog import catalog_part
+from perfboard_studio.command import CommandBus
+from perfboard_studio.commands import AddNetPayload
+from perfboard_studio.firmware import detect_mcus
+from perfboard_studio.model import NetNode
+from perfboard_studio.signalpin import SignalChoice, signal_choices
+from perfboard_studio.simulation import Simulation
+from perfboard_studio.testcode import DEVICE_PINS, SECOND_DEVICE
+
+from .test_powerup import LOOKUP, bench, choices
+
+
+def offered(bus: CommandBus, ref: str) -> tuple[SignalChoice, ...]:
+    return signal_choices(bus.document, LOOKUP, ref)
+
+
+def join(bus: CommandBus, ref: str) -> dict[str, str]:
+    (choice,) = offered(bus, ref)
+    result = bus.dispatch("part.power", choice.payload)
+    assert result.ok, result
+    return dict(choice.pairs)
+
+
+def test_parts_are_given_free_pins_one_after_another() -> None:
+    bus = bench(("U1", "arduino-nano"), ("U2", "dht22"), ("U3", "hc-sr04"), ("U4", "lm35"),
+                ("J1", "ky-023-joystick"))
+    assert join(bus, "U2") == {"DATA": "D2"}
+    assert join(bus, "U3") == {"TRIG": "D3", "ECHO": "D4"}
+    assert join(bus, "U4") == {"VOUT": "A0"}
+    assert join(bus, "J1") == {"VRx": "A1", "VRy": "A2", "SW": "D5"}
+    assert {net.name for net in bus.document.nets} == {
+        "U2_DATA", "U3_TRIG", "U3_ECHO", "U4_VOUT", "J1_VRx", "J1_VRy", "J1_SW"}
+    assert not offered(bus, "U2")
+    bus.undo()
+    assert not any(net.name.startswith("J1") for net in bus.document.nets) and offered(bus, "J1")
+
+
+def test_only_what_has_no_wire_yet_is_wired() -> None:
+    bus = bench(("U1", "arduino-nano"), ("U3", "hc-sr04"))
+    trig = next(p.number for p in LOOKUP(catalog_part("hc-sr04").footprint_id).pins[1:2])
+    assert bus.dispatch("net.add", AddNetPayload(
+        name="U3_ECHO", net_class="signal", nodes=(NetNode("U3", trig), NetNode("U1", "9")))).ok
+    assert join(bus, "U3") == {"ECHO": "D3"}
+    assert "U3_ECHO_2" in {net.name for net in bus.document.nets}
+
+
+@pytest.mark.parametrize("chip", sorted(signalpin._PINS))
+def test_the_serial_port_and_the_i2c_are_left_alone_and_d13_goes_last(chip: str) -> None:
+    digital, analog = signalpin._PINS[chip]
+    names = {name.upper() for _number, name in catalog_part(chip).pin_names}
+    assert {*digital, *analog} <= names and len(set(digital)) == len(digital)
+    assert not {"D0/RX", "D1/TX", "RXD", "TXD", "RXI", "TXO", "A4", "A5", "PC4", "PC5",
+                "D2/SDA", "D3/SCL"} & {*digital, *analog}
+    assert not {"A6", "A7"} & set(digital)
+    if chip != "sparkfun-pro-micro":
+        assert digital[-1] in ("D13", "SCK")
+
+
+def test_nothing_is_offered_without_room_or_to_a_part_that_is_half_a_circuit() -> None:
+    bus = bench(("U1", "arduino-nano"), ("K1", "keypad-4x4"), ("K2", "keypad-4x4"),
+                ("K3", "keypad-4x4"), ("M1", "dc-motor-130"), ("R1", "gl5528"), ("RV1", "rv09-pot"))
+    assert len(join(bus, "K1")) == len(join(bus, "K2")) == 8
+    for ref in ("K3", "M1", "R1", "RV1", "U1"):
+        assert not offered(bus, ref), ref
+    three_volts = bench(("U1", "esp32-devkit-v1"), ("U2", "hc-sr04"))
+    assert not offered(three_volts, "U2")
+
+
+def test_the_parts_named_are_the_ones_the_board_s_own_test_asks() -> None:
+    for id_, (digital, analog) in signalpin._SIGNALS.items():
+        names = {name for _number, name in catalog_part(id_).pin_names}
+        assert {*digital, *analog} <= names, id_
+        kind, asked = DEVICE_PINS[id_]
+        also = {SECOND_DEVICE[id_][1]} if id_ in SECOND_DEVICE else set()
+        assert set(asked) | also == {*digital, *analog}, id_
+        assert set(asked) <= set(analog if kind == "analog" else digital), id_
+
+
+#: What only a hand turning it, or a pull-up, makes it say.
+_QUIET = {"ky-040-encoder", "keypad-4x4", "tsop38238", "a3144", "ds18b20"}
+
+
+@pytest.mark.parametrize("id_", sorted(set(signalpin._SIGNALS) - _QUIET))
+def test_a_part_wired_by_the_menu_alone_is_tried(id_: str) -> None:
+    """The supply, the signals, the ready program and the simulator's model, in three clicks."""
+    bus = bench(("U1", "arduino-nano"), ("X1", id_))
+    power = choices(bus, "X1")
+    assert power and bus.dispatch("part.power", power[0].payload).ok
+    join(bus, "X1")
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    program = board_test(report)
+    assert program is not None
+    simulation = Simulation(bus.document, LOOKUP, window=1.0, programs={"U1": program})
+    simulation.advance(4.0)
+    said = simulation.chips["U1"].take_sent().decode()
+    assert "X1" in said and "no answer" not in said, said

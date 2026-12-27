@@ -7800,6 +7800,7 @@ TURKISH: Mapping[str, str] = {
     "Put {part} in line with {pin}": "{pin} ile seri {part} koy",
     "Power {part} from {net}": "{part} parçasını {net} ile besle",
     "Connect {part} to the I2C of {controller}": "{part} parçasını {controller} I2C hattına bağla",
+    "Connect {part} to {target}": "{part} ile {target} bağlantısını kur",
     "Remove Unconnected Part": "Bağsız Parçayı Kaldır",
     # -- engine_text templates ----------------------------------------------------------
     "Disconnect NC pin": "NC pinini ayır",
@@ -8119,6 +8120,10 @@ TURKISH: Mapping[str, str] = {
         "Tüm parçalar deneniyor",
     "See the board work before it has a program: a ready one lights each LED, clicks each relay, reads each sensor and writes on each display, and says on the Serial tab what each part answers.":
         "Programı olmadan kartın çalıştığını görün: hazır bir program her LED'i yakar, her röleyi çektirir, her sensörü okur, her ekrana yazar ve her parçanın ne yanıt verdiğini Seri Port sekmesinde söyler.",
+    "Connect Its Signal Pins to {chip} ({pins})":
+        "Sinyal Bacaklarını {chip} Parçasına Bağla ({pins})",
+    "Wires what the part says and hears to free pins of the controller in one step. A program has to name the same pins.":
+        "Parçanın sinyal bacaklarını denetleyicinin boş pinlerine tek adımda bağlar. Programda da aynı pinler yazılmalıdır.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
