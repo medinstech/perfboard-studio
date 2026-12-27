@@ -4851,6 +4851,11 @@ and three quarters of real time on the one machine it was measured on, by the bo
 machine's load. `test_avr.py` holds the flags to hand-worked ones and whole paths
 to single steps.
 
+**A program that waits is not run round and round** (`avr.py`). Where the machine comes back to
+exactly the state it was in, having neither looked at a clock nor changed anything on the way, it
+would do the same until something outside happens, so all those rounds are added to the clock at
+once. Arduino's `delay` does look at a clock, and is known by its instructions (`_waits`).
+
 **The chip goes first, and waits.** `ChipRun.hold` is asked as each solver step begins. It runs the
 chip ahead to its next pin move and the solver lands on that moment (`Solver.holds`), or, where the
 program reads a pin, no further than the circuit has got to, give or take `slack`: a five-thousandth

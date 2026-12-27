@@ -106,14 +106,16 @@ closed without a bump.
   forgets when a run is restarted.
 - **The simulator warns of two parts on one I2C address, and of more than 500 mA through a
   board's USB socket.**
-- **Displays light up on their own drawing beside the board** while the board is simulated.
+- **Displays, lights and buttons at the end of a cable work on their own drawing beside the
+  board** while it is simulated: they light up and can be pressed.
 - **Modules on a cable are drawn as themselves beside the board**, among them the TM1637 clock,
   MAX7219 matrix, keypad, KY-040, HC-05, RC522, L298N, DS3231, ST7735, Nokia 5110 and a
   WS2812B strip as long as its value says. They were plain boxes with a name.
 
 ### Changed
 
-- **A simulated program that waits runs much faster.**
+- **A simulated program that waits runs about 3 to 7 times faster**, in `delay()`, `millis()` and
+  `digitalRead()` loops, with the same result.
 - **Several displays along one edge stand together** beside the board, not the last far off.
 - **Programs run faster in the simulator.** On one machine, a second of the parking sensor
   example took 0.19 s of work instead of 1.31 s with something near, and 0.43 s instead of
