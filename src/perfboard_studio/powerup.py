@@ -53,9 +53,11 @@ _CELL_PINS = frozenset({"VBAT", "BAT"})
 _ONE_SUPPLY = frozenset({"VCC", "AVCC", "DVCC", "VDD", "AVDD", "DVDD", "VDDA", "VCCA"})
 #: The most two voltages may differ by and still be called the same: 3 V for 3.3 V.
 _SAME_V = 0.4
+#: The most that is still a 3.3 V supply.
+_LOW_V = 3.6
 #: What hears a signal by its own supply: an A4988 wants seven tenths of its VDD, which on 5 V is
 #: more than a 3.3 V controller gives.
-_HEARS_ITS_OWN = frozenset({"pololu-a4988"})
+_HEARS_ITS_OWN = frozenset({"pololu-a4988", "sparkfun-tb6612fng"})
 
 #: What a part is taken to run on where nothing below says: any supply a small board has, and
 #: never a battery's or an adapter's own voltage.
@@ -107,11 +109,23 @@ SUPPLY_V: Mapping[str, tuple[float, float]] = {
     "sparkfun-pro-micro": (6.0, 12.0),
     "nodemcu-devkit-1.0": (4.5, 10.0),
     "esp32-devkit-v1": (4.5, 10.0),
+    # The logic's; the motor's is in ``_MOTOR_SUPPLY``.
+    "pololu-a4988": (3.0, 5.5),
+    "l293d": (4.5, 7.0),
     # A motor driver's one supply is the motor's.
     "pololu-drv8825": (8.2, 45.0),
     "pololu-drv8833": (2.7, 10.8),
     "adafruit-drv8871": (6.5, 45.0),
 }
+#: The second supply of a driver that has one, and the least and the most of it: a step of its own,
+#: and never from what a controller has left.
+_MOTOR_SUPPLY: Mapping[str, tuple[str, float, float]] = {
+    "pololu-a4988": ("VMOT", 8.0, 35.0),
+    "sparkfun-tb6612fng": ("VM", 2.5, 13.5),
+    "l293d": ("VCC2", 4.5, 36.0),
+}
+#: Drivers whose one supply is the motor's.
+_TURNS = frozenset({"pololu-drv8833", "pololu-drv8825", "adafruit-drv8871"})
 #: Two knobs and a button, with "+5V" printed beside the pin: what they are given is what comes out,
 #: and a 3.3 V controller has to give them its own.
 _PRINTED_ONLY = frozenset({"ky-023-joystick"})
@@ -244,7 +258,19 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
     if id_ in NOT_POWERED:
         return ()
     least, most = SUPPLY_V.get(id_, USUAL_V)
-    wanted = _supply_pins(part, lookup, leads)
+    if id_ in _HEARS_ITS_OWN and _only_3v3(parts):
+        most = _LOW_V
+    turning = False
+    if (motor := _MOTOR_SUPPLY.get(id_)) is not None:
+        its = [lead for lead in leads if lead.name == motor[0]]
+        rest = [lead for lead in leads if lead.name != motor[0]]
+        if not _supply_pins(part, lookup, rest) and not any(lead.net for lead in its):
+            turning, (least, most) = True, motor[1:]
+            wanted: list[_Lead] | None = its
+        else:
+            wanted = _supply_pins(part, lookup, rest)
+    else:
+        wanted = _supply_pins(part, lookup, leads)
     if wanted is None:
         return ()
     grounds = [lead for lead in leads if lead.ground]
@@ -263,6 +289,17 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
         asks = None
     choices = []
     sources = list(_sources(doc, lookup, ref))
+    if turning or id_ in _TURNS:
+        def apart(one: _Source) -> bool:
+            """Whether it is a supply of its own, and not what a controller has left."""
+            if one.net is None:
+                return _catalog_id(parts[one.ref]) not in GIVERS
+            return any(_gives_to(doc, lookup, parts, node) and _catalog_id(
+                parts[node.component_ref]) not in GIVERS for node in one.net.nodes)
+
+        own = [one for one in sources if apart(one)]
+        # A small motor turns on a controller's 5 V, which is its USB's; its 3.3 V is for sensors.
+        sources = own if own or turning else [one for one in sources if one.volts is None or one.volts > _LOW_V]
     if id_ in _CONVERTERS:
         # What is made of a battery is not made of what the controller has left.
         sources = [one for one in sources if one.net is not None or _catalog_id(parts[one.ref]) not in GIVERS] or sources

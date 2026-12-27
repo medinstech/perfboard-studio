@@ -66,7 +66,7 @@ RISES: Mapping[str, tuple[str, ...]] = {
 SAFE: frozenset[str] = frozenset({
     "servo-header", "relay-module-1ch", "hc-sr501", "lm35", "tmp36", "adafruit-max9814", "keypad-4x4", "a3144",
     "dfplayer-mini", "adafruit-max98357", "hc-05", "hc-06", "hc-12", "gy-neo6mv2", "uln2003-board", "l298n-board", "adafruit-drv8871",
-    "pololu-drv8825",
+    "pololu-drv8825", "pololu-drv8833", "l293d",
 })
 
 #: Inputs that take 3.3 V, whatever their part runs on, by the maker's page or the manual named in

@@ -314,7 +314,7 @@ def test_search_matches_the_name_the_summary_and_the_kind() -> None:
         ("trimpot", "bourns-3296w"),
         ("ldr", "gl5528"),
         ("ışık sensörü", "gl5528"),
-        ("speaker", "buzzer-passive-12mm"),
+        ("speaker", "speaker-40mm"),
         ("inductor", "bourns-78f101j"),
         ("bobin", "bourns-78f101j"),
         ("keypad", "keypad-4x4"),

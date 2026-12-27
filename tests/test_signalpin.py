@@ -206,7 +206,7 @@ def test_a_motor_driver_takes_the_motor_s_supply_and_the_board_the_other() -> No
     # 5 V does not start it: the jack is what it is offered, and its ground is everybody's.
     (motor,) = choices(bus, "U2")
     assert motor.source == "J1" and bus.dispatch("part.power", motor.payload).ok
-    assert join(bus, "U2") == {"IN1": "D2", "IN2": "D3"}
+    assert join(bus, "U2") == {"IN1": "D3", "IN2": "D5"}
 
 
 def test_an_mp3_player_hears_a_nano_over_resistors_and_an_rs_485_module_turns_round_on_one_pin() -> None:

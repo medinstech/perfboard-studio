@@ -608,6 +608,7 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     "{ref} has a role for pin {pin_no}, which the package does not have, so it is drawn as a numbered box.",
     "{ref} has a role for pins {pinlist}, which the package does not have, so it is drawn as a numbered box.",
     "{ref} is connected to nothing: no pin of it is on a net with another pin.",
+    "Nothing brings {net} onto the board: all that is on it takes power. Wire a connector, a battery or a regulator to it and to ground.",
     "Nothing brings power onto the board: no connector, terminal, battery clip or module is wired to {netlist}. Wire one to the supply and to ground.",
     "{cable} lands on {ref} pin {pin_no}, which {footprint_id} does not have.",
     "{net} names {ref}, which is neither on the board nor in the design.",

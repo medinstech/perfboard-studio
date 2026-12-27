@@ -1586,6 +1586,11 @@ core puts `SPI`; a select, a D/C and a reset go to any free pin, the board's own
 an AVR needs it an output for SPI to work. On a 5 V board an RC522, a Nokia 5110 or the common
 ST7735, whose pins take 3.3 V, gets a 1k and a 2k resistor on each input.
 
+**A ready circuit is planned alone and then put on what is there** (`powerup.fed`): its +5V
+goes on the controller's 5 V, or the net that has it under another name, and its ground with
+theirs. A supply it makes itself is left alone, and beside a 3.3 V controller what only gives it a
+signal runs on 3.3 V.
+
 ## The design comes before the board, and the sheet is drawn from it
 
 Two halves that must not be confused.
@@ -4945,6 +4950,11 @@ own pins and holds SDA down for the other end; those edges are not sent into the
 `simparts` and `simsolver`; `simparts.Talk` next to `Spi`, which only listens). A program asks it
 a dozen things for each card it looks for, so the circuit is not solved for the bits, and it is
 followed only on the chip's own SPI pins.
+
+**A DFPlayer is spoken to over its serial wires** (`simplayer.py`, on `simparts` and
+`simsolver`). Pins that nobody hears are `ATmega328P.lonely`, followed only every `lonely_gap`
+(1/500 of the shown time), which is what keeps a fast program talking to a part with no model
+from being solved edge by edge.
 
 **Serial on the wire is read off its edges.** What the window types and what another chip sends
 arrive by one road (`receive`), a frame's time to each byte. `_line_moved` keeps the edges the
