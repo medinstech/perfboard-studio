@@ -385,6 +385,11 @@ def test_home_starts_from_a_ready_circuit(monkeypatch) -> None:
         _pick(monkeypatch, "night-light", None)
         window._home.ready_button.click()
         assert window.bus is not first
+        # A new design is called what it started from, and Undo takes the parts before the name.
+        assert window.bus.document.meta.name == "Night Light"
+        window.bus.undo()
+        assert not window.bus.document.parts and window.bus.document.meta.name == "Night Light"
+        window.bus.redo()
         # A circuit no controller waits for comes as it is, into a sheet with nothing else on it.
         assert "Red LED" not in [part.value for part in window.bus.document.parts]
         assert window.bus.document.parts
