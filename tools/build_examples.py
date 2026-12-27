@@ -1207,6 +1207,10 @@ def build_system(system: SystemExample, lookup, *, write: bool) -> bool:
 
 
 def main(argv: list[str]) -> int:
+    if any(word != "--check" for word in argv):
+        # Asked for help, it used to write every file over instead.
+        print("usage: python tools/build_examples.py [--check]")
+        return 2
     write = "--check" not in argv
     lookup = footprint_lookup()
     count = len(CATALOGUE) + len(SYSTEMS) + 1
