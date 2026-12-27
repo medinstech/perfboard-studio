@@ -1227,6 +1227,8 @@ class Simulation:
                     score += 100
                     if len(net.nodes) == 1 and single is None:
                         single = root
+                    # A cell's own minus, in front of what protects it, is a ground too.
+                    score += 1 if supply_kind(net.name) == "ground" else 0
                 score += 10 if pin in named else 0
                 if pin == minus:
                     minus_root = root
