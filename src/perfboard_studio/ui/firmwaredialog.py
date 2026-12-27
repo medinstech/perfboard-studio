@@ -52,7 +52,7 @@ from perfboard_studio.firmware import (
     pin_map_to_tsv,
     sketch_stem,
 )
-from perfboard_studio.jobs import Job, find_job, job_sketch
+from perfboard_studio.jobs import Job, find_jobs, job_sketch
 from perfboard_studio.model import PerfDocument
 
 from . import jobwords, theme
@@ -113,6 +113,7 @@ class FirmwareDialog(QDialog):
         self._on_status = on_status
         self._reports: tuple[McuReport, ...] = detect_mcus(doc, lookup)
         self._current_report: McuReport | None = None
+        self._jobs: tuple[Job, ...] = ()
         self._job: Job | None = None
 
         root = QVBoxLayout(self)
@@ -197,7 +198,16 @@ class FirmwareDialog(QDialog):
         self.tabs.addTab(self.pins_h_edit, "pins.h")
 
         self.job_edit = self._code_edit()
-        self._job_tab = self.tabs.addTab(self.job_edit, t("Circuit's Program (.ino)"))
+        self.job_combo = QComboBox()
+        self.job_combo.setAccessibleName(t("Circuit's Program (.ino)"))
+        self.job_combo.activated.connect(self._show_job)
+        self._job_page = QWidget()
+        job_column = QVBoxLayout(self._job_page)
+        job_column.setContentsMargins(0, 0, 0, 0)
+        job_column.setSpacing(theme.SPACE["sm"])
+        job_column.addWidget(self.job_combo)
+        job_column.addWidget(self.job_edit, 1)
+        self._job_tab = self.tabs.addTab(self._job_page, t("Circuit's Program (.ino)"))
 
         self.ino_edit = self._code_edit()
         self.tabs.addTab(self.ino_edit, t("Smoke Test (.ino)"))
@@ -306,13 +316,22 @@ class FirmwareDialog(QDialog):
 
         self.pins_h_edit.setPlainText(generate_pins_header(report, self._doc_name))
         self.ino_edit.setPlainText(generate_arduino_smoke_test(report, self._doc_name))
-        self._job = find_job(self._doc, report)
-        self.job_edit.setPlainText("" if self._job is None else job_sketch(self._job, report, self._doc_name))
-        self.tabs.setTabVisible(self._job_tab, self._job is not None)
-        self.tabs.setTabToolTip(self._job_tab, "" if self._job is None else "\n".join(jobwords.said(self._job)))
+        self._jobs = find_jobs(self._doc, report)
+        self.job_combo.clear()
+        self.job_combo.addItems([jobwords.said(job)[0] for job in self._jobs])
+        self.job_combo.setVisible(len(self._jobs) > 1)
+        self.tabs.setTabVisible(self._job_tab, bool(self._jobs))
+        self._show_job(0)
         self.py_edit.setPlainText(generate_micropython_pins(report, self._doc_name))
         # An ATmega runs no MicroPython, and its A0 is not a name Python knows.
         self.tabs.setTabVisible(self._python_tab, report.supports_micropython)
+
+    def _show_job(self, index: int) -> None:
+        """The program of one of the circuits on the controller in front."""
+        report = self._current_report
+        job = self._job = self._jobs[index] if index < len(self._jobs) else None
+        self.job_edit.setPlainText("" if job is None or report is None else job_sketch(job, report, self._doc_name))
+        self.tabs.setTabToolTip(self._job_tab, "" if job is None else "\n".join(jobwords.said(job)))
 
     def _on_pin_row_clicked(self, item: QTableWidgetItem) -> None:
         net_name = item.data(Qt.ItemDataRole.UserRole)
@@ -333,7 +352,8 @@ class FirmwareDialog(QDialog):
             return pin_map_to_tsv(report), f"{stem}_pins.tsv", "TSV (*.tsv);;All files (*)"
         if shown is self.pins_h_edit:
             return self.pins_h_edit.toPlainText(), "pins.h", "C/C++ Header (*.h);;All files (*)"
-        if (sketch := self._sketch())[0] is shown:
+        if shown in (self._job_page, self.ino_edit):
+            sketch = self._sketch()
             return (
                 sketch[0].toPlainText(),
                 f"{stem}_{sketch[1]}.ino",
@@ -343,7 +363,7 @@ class FirmwareDialog(QDialog):
 
     def _sketch(self) -> tuple[QPlainTextEdit, str]:
         """The Arduino sketch in front, or else the smoke test, and the end of its name."""
-        if self._job is not None and self.tabs.currentWidget() is self.job_edit:
+        if self._job is not None and self.tabs.currentWidget() is self._job_page:
             return self.job_edit, self._job.tail
         return self.ino_edit, "test"
 

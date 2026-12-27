@@ -21,7 +21,16 @@ from perfboard_studio.commands import (
     create_standard_registry,
 )
 from perfboard_studio.firmware import McuReport, detect_mcus
-from perfboard_studio.jobs import FILL_S, JOB_HINTS, JOB_NAMES, WAYS, Job, find_job, job_sketch
+from perfboard_studio.jobs import (
+    FILL_S,
+    JOB_HINTS,
+    JOB_NAMES,
+    WAYS,
+    Job,
+    find_job,
+    find_jobs,
+    job_sketch,
+)
 from perfboard_studio.model import NetNode
 from perfboard_studio.persist import parse_document_or_throw
 from perfboard_studio.powerup import bus_choices, power_entry
@@ -149,6 +158,41 @@ def test_a_circuit_that_says_nothing_of_a_purpose_has_no_job(id_: str) -> None:
     put(bus, id_)
     (report,) = detect_mcus(bus.document, LOOKUP)
     assert find_job(bus.document, report) is None
+
+
+@pytest.mark.parametrize(("first", "second"), [
+    ("traffic-light", "led-dimmer"), ("doorbell", "power-meter"), ("robot-car", "phone-lamp"), ("phone-robot", "phone-lamp"),
+    ("door-opener", "dice"), ("desk-clock", "pulse-meter"), ("button-lamp", "phone-relays"), ("mp3-player", "motor-speed"),
+    ("parking-sensor", "robot-car"), ("eight-leds", "reaction-game"), ("stepper-a4988", "doorbell"),
+    ("keypad-lock", "phone-relays")])
+def test_two_circuits_on_one_controller_have_a_job_each(first: str, second: str) -> None:
+    """Each says it is nothing beside parts it does not know, but those are the other's."""
+    for one, other in ((first, second), (second, first)):
+        bus = given(one)
+        put(bus, other)
+        (report,) = detect_mcus(bus.document, LOOKUP)
+        found = find_jobs(bus.document, report)
+        assert sorted(job.id for job in found) == sorted((CIRCUITS[first], CIRCUITS[second]))
+        assert find_job(bus.document, report) == found[0]
+        worked = [ref for job in found for ref in {one.ref for one in job.devices} | set(job.pins)]
+        assert len(worked) == len(set(worked)), "no part and no pin is in both"
+        for job in found:
+            program = job_program(job, report)
+            assert program is not None
+            run = Simulation(bus.document, LOOKUP, window=0.2, programs={report.ref: program})
+            run.advance(0.4)
+            assert not run.lost and not run.findings
+
+
+def test_a_circuit_by_itself_has_one_job_and_a_part_nothing_knows_leaves_it_that() -> None:
+    bus = given("doorbell")
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    assert [job.id for job in find_jobs(bus.document, report)] == ["doorbell"]
+    bus = given("robot-car")
+    put(bus, "button-lamp")
+    put(bus, "traffic-light")
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    assert {job.id for job in find_jobs(bus.document, report)} == {"robot-avoid", "button-switch", "traffic-light"}
 
 
 def test_a_relay_that_pulls_in_on_low_is_let_go_before_and_after_its_pin_is_an_output() -> None:

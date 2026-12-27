@@ -37,6 +37,8 @@ from perfboard_studio.model import (
 from perfboard_studio.ui import firmwaredialog, i18n
 from perfboard_studio.ui.firmwaredialog import FirmwareDialog
 
+from .test_jobs import given, put
+
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 LOOKUP = footprint_lookup()
 
@@ -450,6 +452,12 @@ def test_what_a_pin_is_wired_to_is_said_in_the_windows_language() -> None:
     assert "relay K1 via R1 -> Q1" in generate_pins_header(report)
 
 
+def _two_circuits() -> PerfDocument:
+    bus = given("doorbell")
+    put(bus, "power-meter")
+    return bus.document
+
+
 def test_firmware_dialog_has_the_sketch_that_does_what_the_circuit_is_for(monkeypatch, tmp_path) -> None:
     """For an ESP32 or a Pico, which the simulator has no ready program for, it is here only."""
     app = QApplication.instance() or QApplication([])
@@ -468,6 +476,20 @@ def test_firmware_dialog_has_the_sketch_that_does_what_the_circuit_is_for(monkey
     written = (tmp_path / "Parking_Sensor_parking_aid" / opened[1]).read_text(encoding="utf-8")
     assert "parkingAid(PIN_" in written
     dialog.close()
+    # Two circuits on one controller have a program each.
+    both = FirmwareDialog(None, _two_circuits(), LOOKUP)
+    assert not dialog.job_combo.isVisibleTo(dialog._job_page) and both.job_combo.isVisibleTo(both._job_page)
+    assert both.job_combo.count() == 2
+    both.tabs.setCurrentIndex(both._job_tab)
+    names = []
+    for row in range(2):
+        both.job_combo.setCurrentIndex(row)
+        both.job_combo.activated.emit(row)
+        names.append(both._active_text()[1])
+        assert both.job_combo.currentText() in both.tabs.tabToolTip(both._job_tab)
+    assert {name.split("_", 1)[1] for name in names} == {"doorbell.ino", "power_meter.ino"}
+    assert both._active_text()[0] == both.job_edit.toPlainText() != ""
+    both.close()
     # A board that says nothing of a purpose has no such page.
     bare = FirmwareDialog(None, _wired({"U1": "raspberry-pi-pico"}, {}), LOOKUP)
     assert not bare.tabs.isTabVisible(bare._job_tab)

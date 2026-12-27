@@ -15,9 +15,10 @@ from perfboard_studio.autoroute import plan_best_autoroute
 from perfboard_studio.boardtester import job_program
 from perfboard_studio.commands import document_on_preset
 from perfboard_studio.firmware import detect_mcus
+from perfboard_studio.geometry import pin_hole
 from perfboard_studio.jobs import find_job
 from perfboard_studio.lightrow import place_design_in_rows
-from perfboard_studio.model import PerfDocument
+from perfboard_studio.model import PerfDocument, WireConductor
 from perfboard_studio.placer import design_entries, recommended_board, suggest_boards
 from perfboard_studio.simulation import Simulation
 
@@ -151,3 +152,20 @@ def test_a_servo_costs_a_few_steps_a_pulse_and_a_line_left_high_is_no_pulse() ->
     held = Simulation(circuit([stock("J1", "power-header-2", "5V"), stock("M1", "servo-header")],
                               P5V="J1.1 M1.1 M1.2", GND="J1.2 M1.3"), LOOKUP, window=1.0)
     assert goes(held, 1.0) and max(map(abs, held._solver.v)) < 20
+
+
+def test_two_nets_that_touch_on_the_board_are_told_of() -> None:
+    """The button's pin and the lock's beside it on the controller: solder between them did
+    something odd, and nothing said why."""
+    _, board = built("door-opener")
+    assert "nets-joined" not in codes(Simulation(board, LOOKUP, wiring="board"))
+    chip = next(c for c in board.components if c.ref == "U1")
+    footprint = LOOKUP(chip.footprint_id)
+    assert footprint is not None
+    ends = [pin_hole(chip, footprint, next(
+        node.pin for net in board.nets if net.name == name for node in net.nodes if node.component_ref == "U1"
+    )) for name in ("BUTTON", "LOCK")]
+    assert ends[0] is not None and ends[1] is not None
+    bridge = WireConductor(id="w-bridge", kind="insulated-wire", side="bottom", path=(ends[0], ends[1]))
+    joined = Simulation(replace(board, conductors=(*board.conductors, bridge)), LOOKUP, wiring="board")
+    assert [f.pin for f in joined.findings if f.code == "nets-joined"] == ["BUTTON + LOCK"]

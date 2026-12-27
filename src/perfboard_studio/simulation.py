@@ -267,6 +267,7 @@ MESSAGES: dict[str, str] = {
     "led-outshone": "{ref} stays dark: {pin} beside it lights at {volts:.1f} V and it needs about {limit:.1f} V. Give each its own resistor",
     "led-open": "{ref} cannot light: its pin {pin} is joined to nothing",
     "net-in-pieces": "{ref} is not joined to the rest of {pin} on the board: a wire is missing",
+    "nets-joined": "Joined on the board, but not in the circuit: {pin}",
     "nets-not-wired": "Not wired on the board yet: {pin}",
     "leg-open": "{ref} does nothing: its pin {pin} is joined to nothing",
     "part-bypassed": "{ref} does nothing: its pins are all joined to each other",
@@ -1701,7 +1702,7 @@ class Simulation:
         """A net some of whose copper is not joined to the rest: whatever is on the smaller piece
         gets nothing from it, and nothing else may say so. Told once a net, by a part on that
         piece that nothing was said of yet. The nets with no copper on them at all are told of
-        together, once there is copper on any."""
+        together, once there is copper on any. Nets that a bridge joins are told of as well."""
         if self.wiring != "board":
             return
         pieces: dict[NetId, dict[int, list[_PinKey]]] = {}
@@ -1725,6 +1726,24 @@ class Simulation:
                 self._raise("net-in-pieces", left[0], pin=names[net_id])
         if bare and begun:
             self._raise("nets-not-wired", pin=", ".join(sorted(bare)))
+        # And the other way round: two nets on one node that no part joins inside itself.
+        same = {net_id: net_id for net_id in names}
+
+        def first(net_id: NetId) -> NetId:
+            while same[net_id] != net_id:
+                net_id = same[net_id]
+            return net_id
+
+        for one, other in self.bonds:
+            if one in self._net_of and other in self._net_of:
+                same[first(self._net_of[one].id)] = first(self._net_of[other].id)
+        there: dict[int, dict[NetId, str]] = {}
+        for net_id, found in pieces.items():
+            for node in found:
+                there.setdefault(node, {}).setdefault(first(net_id), names[net_id])
+        for _, joined in sorted(there.items()):
+            if len(joined) > 1:
+                self._raise("nets-joined", pin=" + ".join(sorted(joined.values())))
 
     def _start(self) -> None:
         elements = list(self._elements)
