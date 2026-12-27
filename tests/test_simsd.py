@@ -71,6 +71,20 @@ def test_blocks_are_written_one_or_many_and_read_back() -> None:
     assert card.writes == 3
 
 
+@pytest.mark.parametrize("command", [24, 25])
+@pytest.mark.parametrize("sent", [0, 1, 100])
+def test_a_program_that_starts_again_in_the_middle_of_a_block_wakes_it(command: int, sent: int) -> None:
+    card = awake()
+    order(card, command, 900)
+    for value in (0xFE if command == 24 else 0xFC, *b"@" * BLOCK)[:sent]:
+        card.byte(value)
+    if not sent:
+        assert order(card, 13, 0) == b"\0", "even while it is still selected"
+        order(card, command, 900)
+    card.release()
+    assert order(card, 0, 0, 0x95) == b"\x01" and not card.writes
+
+
 def test_what_is_on_it_outlives_its_power_and_nobody_answers_without_it() -> None:
     card = awake()
     card.blocks[900] = b"x" * BLOCK
