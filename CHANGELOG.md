@@ -135,6 +135,10 @@ closed without a bump.
   still, with no noise.
 - **A part's right-click menu connects its I2C** to the controller in one step, such as *Connect
   Its I2C to U1 (SDA A4, SCL A5)*. Boost and buck modules can be powered the same way.
+- **A module's signal pins are wired to the controller in one step** from its right-click menu,
+  such as *Connect Its Signal Pins to U1 (TRIG → D2, ECHO → D3)*, for 26 sensors, displays and
+  relay modules on an Arduino Nano, a bare ATmega328P or a Pro Micro. It leaves the serial and
+  I2C pins free and takes D13 last; your program has to name the same pins.
 
 ### Changed
 
@@ -281,6 +285,7 @@ closed without a bump.
 - **On the sheet drawn for you, a wire no longer runs through a supply's name** on a connector
   with a supply right under a ground (GND, VCC, SDA, SCL), and *Arrange* no longer draws that
   ground and supply on top of each other.
+- **A four-pin GY-BME280 is no longer reported as over its voltage on 5 V.**
 - **A program that reads a logic chip very fast no longer gets each bit one place late.**
 - **A program reads a pin tied to ground as low** in the simulator.
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or
