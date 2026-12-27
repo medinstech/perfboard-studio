@@ -60,6 +60,7 @@ closed without a bump.
   its input and ground swapped, or in backwards behind a diode; an LED turned round behind its
   own resistor; and a battery with its + on the ground.
 - **Each slider in the simulator says what it changes**: light, knob, temperature or load.
+- **A panel-mount toggle switch and a 5 mm infrared LED are in the parts catalog.**
 
 ### Changed
 
@@ -185,6 +186,9 @@ closed without a bump.
   as *Delete* or *L* no longer reaches a part you were not looking at.
 - **A regulator is no longer reported as starved while its capacitor runs empty** after the
   power is switched off in a simulation.
+- **The parts search finds what was typed**: "male header" no longer finds female ones, "1/4W
+  resistor" and "ic socket" find something, and "1k" places a resistor even with a reed switch
+  already on the board, where it placed the switch's body.
 - **A flasher with a transistor in backwards no longer stops the simulation** with "could not
   follow the circuit".
 - **The current shown on the copper adds up on a board that has just switched.**
