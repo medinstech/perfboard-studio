@@ -333,6 +333,18 @@ def messages() -> dict[str, str]:
         "wake-not-low": t(
             "{ref} does not answer: its !WAKE pin has to be low while it is spoken to. Wire it to GND"
         ),
+        "geared-stepper": t(
+            "a 28BYJ-48 is taken to be in its socket, 4096 half steps to a turn of its shaft"
+        ),
+        "motors-elsewhere": t(
+            "its motors and their supply are on its own screw terminals and are taken to be there: what is shown is which way it is told to turn them"
+        ),
+        "coils-out-of-order": t(
+            "{ref} only shakes its motor: its coils are switched in the wrong order. With the Arduino Stepper library give the pins in the order IN1, IN3, IN2, IN4"
+        ),
+        "steps-too-fast": t(
+            "{ref} is stepped faster than its motor can follow, so it stands still. A 28BYJ-48 takes about 15 turns a minute at most: slow it down"
+        ),
         "motor-asleep": t(
             "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high"
         ),

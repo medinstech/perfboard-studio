@@ -29,9 +29,11 @@ from .simparts import (
     Volts,
     node_of,
     pin_of,
+    said_together,
     step,
     supply_alarms,
     volts_in,
+    way,
 )
 from .simsolver import (
     VT,
@@ -412,10 +414,6 @@ def _bridge(at: Volts, lowest: float) -> tuple[float, float, float, float]:
     return on * first * (1 - second), on * second, on * second * (1 - first), on * first
 
 
-def _way(first: bool, second: bool) -> str:
-    return ("braking" if second else "forwards") if first else "backwards" if second else "off"
-
-
 def _two_motors(part: PartView) -> PartModel | Unmodelled:
     """A DRV8833: two H-bridges of 0.36 ohms a side, 1.2 A each (TI's datasheet and Pololu's
     page). The board holds its SLP up."""
@@ -465,8 +463,8 @@ def _two_motors(part: PartView) -> PartModel | Unmodelled:
     def read(v: Volts) -> Reading:
         if v[motor] - v[gnd] < 2.6:
             return Reading(v[motor] - v[gnd], None, "unpowered")
-        turns = [_way(v[a] - v[gnd] > 1.4, v[b] - v[gnd] > 1.4) for a, b in ins]
-        return Reading(v[motor] - v[gnd], most(v), turns[0] if len(set(turns)) == 1 else "")
+        turns = [way(v[a] - v[gnd] > 1.4, v[b] - v[gnd] > 1.4) for a, b in ins]
+        return Reading(v[motor] - v[gnd], most(v), said_together(turns))
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
         yield from supply_alarms(v[motor] - v[gnd], True, 10.8)
@@ -541,8 +539,8 @@ def _tb6612(part: PartView) -> PartModel | Unmodelled:
         for one, two, speed in ins:
             first, second = v[one] - ground > half, v[two] - ground > half
             still = first is not second and v[speed] - ground < half
-            turns.append("braking" if still else _way(first, second))
-        return Reading(v[motor] - ground, most(v), turns[0] if len(set(turns)) == 1 else "")
+            turns.append("braking" if still else way(first, second))
+        return Reading(v[motor] - ground, most(v), said_together(turns))
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
         volts = v[motor] - v[gnd]
@@ -572,7 +570,7 @@ def _one_motor(part: PartView) -> PartModel | Unmodelled:
 
     def read(v: Volts) -> Reading:
         volts = v[motor] - v[gnd]
-        state = _way(v[one] - v[gnd] > 1.5, v[two] - v[gnd] > 1.5)
+        state = way(v[one] - v[gnd] > 1.5, v[two] - v[gnd] > 1.5)
         return Reading(volts, None, state if volts > 6.4 else "unpowered")
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
@@ -1029,11 +1027,153 @@ def _cell_charger(part: PartView) -> PartModel | Unmodelled:
     )
 
 
+#: How long a 28BYJ-48's rotor takes to follow its coils: it stands still from about 600 full
+#: steps a second on, which is the most its maker's sheet has it start at.
+_FOLLOWS = 2e-3
+#: How strong a pull of the coils has to be, against one coil's, to hold the rotor.
+_HOLDS = 0.6
+_COIL_OHMS = 50.0
+_SECTORS = tuple((math.cos(a), math.sin(a)) for a in (math.radians(22.5 + 45 * k) for k in range(4)))
+
+
+@dataclass(frozen=True, slots=True)
+class _Turned:
+    """Which of its eight half steps the rotor stands at, and how many it has gone."""
+
+    sector: int | None = None
+    at: int = 0
+    #: How often the coils pulled it straight away from where it stood, and whether they do now.
+    against: int = 0
+    away: bool = False
+    #: What its inputs say, and how often they changed since it last moved.
+    levels: tuple[bool, ...] = (False,) * 4
+    idle: int = 0
+
+
+class _Rotor(Discrete):
+    """The rotor of a 28BYJ-48, drawn after the pull of its four coils, which ``across`` and
+    ``along`` have as voltages."""
+
+    state: _Turned
+
+    def __init__(self, across: int, along: int, inputs: Sequence[int], ground: int) -> None:
+        self.nodes = (across, along, ground, *inputs)
+        self.state = _Turned()
+
+    def _inputs(self, v: Volts) -> list[float]:
+        ground = v[self.nodes[2]]
+        return [v[n] - ground - (1.4 if was else 2.0)
+                for n, was in zip(self.nodes[3:], self.state.levels, strict=True)]
+
+    def margins(self, v: Volts) -> Sequence[float]:
+        x, y = v[self.nodes[0]], v[self.nodes[1]]
+        return (math.hypot(x, y) - _HOLDS, *(x * s - y * c for c, s in _SECTORS), *self._inputs(v))
+
+    def next_state(self, v: Volts) -> _Turned:
+        was = self.state
+        levels = tuple(over > 0 for over in self._inputs(v))
+        now = replace(was, levels=levels, idle=was.idle + (levels != was.levels))
+        x, y = v[self.nodes[0]], v[self.nodes[1]]
+        if math.hypot(x, y) < _HOLDS:
+            return now
+        sector = round(math.atan2(y, x) / (math.pi / 4)) % 8
+        if was.sector is None:
+            return replace(now, sector=sector, idle=0)
+        gone = (sector - was.sector + 4) % 8 - 4
+        if gone == -4:
+            return replace(now, away=True, against=was.against + (not was.away))
+        if gone:
+            return replace(now, sector=sector, at=was.at + gone, idle=0, away=False)
+        return replace(now, away=False)
+
+    def stamp(self, a: list[float], b: list[float], v: list[float]) -> None:
+        """It turns no current back."""
+
+    def currents(self, v: Volts) -> tuple[float, ...]:
+        return (0.0,) * len(self.nodes)
+
+
+def _geared_stepper(part: PartView) -> PartModel | Unmodelled:
+    """The ULN2003 board of a 28BYJ-48, with that motor in its socket: four coils of 50 ohms to
+    its +, and 4096 half steps to a turn of the shaft."""
+    inputs = [node_of(part, f"IN{k}") for k in (1, 2, 3, 4)]
+    plus, minus = node_of(part, "+", "VCC", "5V"), node_of(part, "-", "GND")
+    if plus is None or minus is None or None in inputs:
+        return Unmodelled("pins-unnamed")
+    ins = [node for node in inputs if node is not None]
+    across, along = part.inner(), part.inner()
+
+    def pulls(at: Volts) -> list[float]:
+        supply, ground, *levels = at
+        on = step(supply - ground - 3.0, 0.2)
+        return [on * step(volts - ground - 1.7, 0.1) for volts in levels[:4]]
+
+    def coils(at: Volts) -> Sequence[float]:
+        taken = sum(pulls(at)) * _above(at[0] - at[1] - 0.9, 0.05) / _COIL_OHMS
+        return (taken, -taken, 0.0, 0.0, 0.0, 0.0)
+
+    def drawn(at: Volts) -> Sequence[float]:
+        one, two, three, four = pulls(at)
+        return (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, three - one, four - two)
+
+    load, rotor = Behaviour((plus, minus, *ins), coils), _Rotor(across, along, ins, minus)
+    elements: list[Element] = [
+        load, Behaviour((plus, minus, *ins, across, along), drawn), rotor,
+        *(Resistor(node, minus, 5e3) for node in ins)]
+    for node in (across, along):
+        elements += [Resistor(node, 0, 1.0), Capacitor(node, 0, _FOLLOWS)]
+
+    def read(v: Volts) -> Reading:
+        volts, amps = v[plus] - v[minus], load.currents(v)[0]
+        state = "unpowered" if volts < 3.0 else "" if amps > 1e-3 else "off"
+        return Reading(volts, amps, state, rotor.state.at * 360 / 4096)
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        yield from supply_alarms(v[plus] - v[minus], True, 12.6)
+        if rotor.state.against > 3:
+            yield "coils-out-of-order", {}
+        elif rotor.state.idle > 40:
+            yield "steps-too-fast", {}
+
+    return PartModel(
+        "driver", elements, read, notes=["geared-stepper"], alarms=alarms, power=(plus, minus),
+        wants_volts=5.0, inputs=_joined(part, "IN1", "IN2", "IN3", "IN4"),
+    )
+
+
+def _two_motors_of_its_own(part: PartView) -> PartModel | Unmodelled:
+    """The signal header of an L298N board, whose motors and their supply are on its own screw
+    terminals: which way each is told to turn. An ENA or ENB left alone is on its jumper, which
+    holds it up."""
+    motors: list[tuple[int, int, int | None]] = []
+    used: list[str] = []
+    elements: list[Element] = []
+    for enable, first, second in (("ENA", "IN1", "IN2"), ("ENB", "IN3", "IN4")):
+        one, two, on = node_of(part, first), node_of(part, second), node_of(part, enable)
+        if one is None or two is None:
+            return Unmodelled("pins-unnamed")
+        elements += [Resistor(node, 0, 1e6) for node in (one, two, on) if node is not None]
+        if one in part.open_nodes and two in part.open_nodes:
+            continue
+        motors.append((one, two, None if on in part.open_nodes else on))
+        used += [first, second]
+
+    def read(v: Volts) -> Reading:
+        return Reading(None, None, said_together([
+            way(v[one] > 1.5, v[two] > 1.5) if on is None or v[on] > 1.5 else "off"
+            for one, two, on in motors]))
+
+    return PartModel("driver", elements, read, notes=["motors-elsewhere"],
+                     inputs=_joined(part, *used))
+
+
 _BY_VALUE: tuple[tuple[str, Callable[[PartView], PartModel | Unmodelled]], ...] = (
     (r"LOGICLEVEL(CONVERTER|SHIFTER)|LEVELSHIFTER|KY051|TXS010[48]", _level_shifter),
     (r"MT3608|XL6009|LM2596MODULE", _converter),
     (r"(POLOLU)?(A4988|DRV8825)", _stepper),
     (r"(POLOLU)?DRV8833", _two_motors),
+    (r"ULN2003(DRIVER)?(BOARD|MODULE)", _geared_stepper),
+    (r"L298N?(DRIVER)?(BOARD|MODULE)", _two_motors_of_its_own),
     (r"(ADAFRUIT)?DRV8871", _one_motor),
     (r"(SPARKFUN)?TB6612", _tb6612),
     (r"(SPARKFUN)?HX711", _load_cell),
