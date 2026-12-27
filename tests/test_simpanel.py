@@ -33,7 +33,7 @@ from perfboard_studio.ui.simpanel import SimulationWindow, amount, scale_of
 
 from .test_attiny import tiny_lamp
 from .test_jobs import given
-from .test_simulation import R, circuit, part, pins_of, stock
+from .test_simulation import R, _bridged, circuit, part, pins_of, stock
 
 EXAMPLES = pathlib.Path(__file__).resolve().parent.parent / "examples"
 
@@ -1066,6 +1066,16 @@ def test_a_beep_is_said_for_long_enough_to_read(opened, monkeypatch) -> None:
     clock[0] += 1.0
     window._show()
     assert window.sheet.doing == {}
+
+
+def test_an_ac_supply_says_that_it_is_one(opened) -> None:
+    from perfboard_studio.ui.numberbox import NumberBox
+
+    window = opened(_bridged("9V AC", "1k"))
+    [box] = window._knobs.findChildren(NumberBox)
+    assert box.suffix() == " V AC" and box.minimum() == 0.0
+    box.setValue(12.0)
+    assert window.simulation.supplies[0].hz == 50.0
 
 
 def test_every_state_said_on_a_part_has_words() -> None:
