@@ -25,6 +25,7 @@ from perfboard_studio.commands import DeleteConductorPayload
 from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.persist import parse_document_or_throw, serialize_document
+from perfboard_studio.simcards import CARDS
 from perfboard_studio.simparts import STATES
 from perfboard_studio.simulation import DRIVE_KINDS, MESSAGES, Simulation, message_fields
 from perfboard_studio.ui import i18n, simlive, simpanel
@@ -505,6 +506,17 @@ def test_with_no_arduino_ide_the_way_round_is_said(opened, monkeypatch, tmp_path
     window = opened("nano-relay.perf")
     window.load_program("A1", tmp_path / "x.ino")
     assert any("Export Compiled Binary" in shown for shown in knob_texts(window))
+
+
+def test_a_card_is_picked_by_its_number_and_held_to_the_reader(opened) -> None:
+    from tests.test_simcards import reading
+
+    window = opened(reading()._doc)
+    choice = window._control_widgets["J1"]
+    assert [choice.itemText(k) for k in range(3)] == [
+        i18n.t("No card"), *(i18n.t("Card {number}").format(number=n) for n in CARDS)]
+    choice.setCurrentIndex(2)
+    assert window.simulation.controls[0].value == 2.0
 
 
 def test_an_attiny85_with_no_core_to_compile_for_it_is_told_where_it_is(

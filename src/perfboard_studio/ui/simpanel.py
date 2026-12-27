@@ -290,6 +290,12 @@ def messages() -> dict[str, str]:
         "cell-cut-off": t(
             "{ref} has cut the cell off: it is below {limit:.1f} V, or more than {amps:.0f} A is taken from it"
         ),
+        "spi-not-on-port": t(
+            "{ref} is only followed on the chip's own SPI pins: SCK on D13, MISO on D12, MOSI on D11, and a pin of its own for SDA"
+        ),
+        "card-reader": t(
+            "the two cards are new MIFARE Classic 1K ones: every key is FF FF FF FF FF FF"
+        ),
         "motor-asleep": t(
             "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high"
         ),
@@ -1757,7 +1763,7 @@ class SimulationWindow(QDialog):
             if model.digits or model.screen is not None
         }
         self.picture.live = self.sheet.live = {
-            c.key for c in simulation.controls if c.kind in SPRING_BACK | STAY | {"throw"}
+            c.key for c in simulation.controls if c.kind in SPRING_BACK | STAY | {"throw", "card"}
         }
         self.picture.show_beside(
             {*self._displays, *(lamp.ref for lamp in simulation.lamps()), *self.picture.live}
@@ -2867,9 +2873,13 @@ class SimulationWindow(QDialog):
             tick.setChecked(control.value > 0.5)
             tick.toggled.connect(lambda closed: self._turn(key, float(closed)))
             widget = tick
-        elif control.kind == "throw":
+        elif control.kind in ("throw", "card"):
             choice = QComboBox()
-            choice.addItems([t("Joined to {pin}").format(pin=side) for side in control.choices])
+            choice.addItems([
+                t("Joined to {pin}").format(pin=side) if control.kind == "throw"
+                else t("Card {number}").format(number=side) if side else t("No card")
+                for side in control.choices
+            ])
             choice.setCurrentIndex(round(control.value))
             choice.currentIndexChanged.connect(lambda k: self._turn(key, float(k)))
             widget = choice

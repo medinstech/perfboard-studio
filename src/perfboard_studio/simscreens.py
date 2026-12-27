@@ -85,8 +85,8 @@ class Ear:
         elif which == "cs":
             self._bits = self._count = 0
         elif which == "reset" and not high:
-            self._bits = self._count = 0
-            self.panel.reset()
+            # What it was sent before says nothing of whether it will be started again.
+            self.forget()
 
     def byte(self, value: int) -> None:
         """Eight bits at once."""

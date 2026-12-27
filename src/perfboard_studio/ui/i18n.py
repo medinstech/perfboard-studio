@@ -8201,6 +8201,14 @@ TURKISH: Mapping[str, str] = {
     "{ref} has cut the cell off: it is below {limit:.1f} V, or more than {amps:.0f} A is taken from it":
         "{ref} pili devreden ayırdı: pil {limit:.1f} V'un altında ya da pilden {amps:.0f} A'den fazla akım çekiliyor",
     "charging the cell": "pili şarj ediyor",
+    "{ref} is only followed on the chip's own SPI pins: SCK on D13, MISO on D12, MOSI on D11, and a pin of its own for SDA":
+        "{ref} yalnızca çipin kendi SPI pinlerinde izlenir: SCK D13'te, MISO D12'de, MOSI D11'de, SDA için de ayrı bir pin",
+    "the two cards are new MIFARE Classic 1K ones: every key is FF FF FF FF FF FF":
+        "iki kart da yeni MIFARE Classic 1K: bütün anahtarlar FF FF FF FF FF FF",
+    "Card {number}":
+        "Kart {number}",
+    "No card":
+        "Kart yok",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
