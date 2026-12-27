@@ -8373,6 +8373,9 @@ TURKISH: Mapping[str, str] = {
     "A pulse sensor to lay a finger on and a small display: it draws each heartbeat as it comes and says how many there are in a minute. To play and learn with, not for medical use.": "Üzerine parmak konan bir nabız sensörü ve küçük bir ekran: her kalp atışını geldiği anda çizer, dakikada kaç atış olduğunu yazar. Eğlenmek ve öğrenmek içindir, tıbbi amaçla kullanılmaz.",
     "Open the door with the button": "Kapıyı Düğmeyle Aç",
     "Press {button}: {lock} opens for three seconds and locks again.": "{button} düğmesine basın: {lock} üç saniye açılır, sonra yeniden kilitlenir.",
+    "Log the temperature": "Sıcaklığı Kaydet",
+    "{sensor} is read every ten seconds, and a line for it goes into log.csv on the card in {card}.":
+        "{sensor} on saniyede bir okunur, her okumada {card} kartındaki log.csv dosyasına bir satır eklenir.",
     "Door Opener (push button + solenoid lock)": "Düğmeyle Açılan Kapı (buton + solenoid kilit)",
     "A push button and a 12 V solenoid lock switched by an IRLZ44N, with the diode its coil needs: a controller opens the door for three seconds at each press. Everything runs from one 12 V supply.": "Bir buton ve IRLZ44N ile açılıp kapanan 12 V'luk solenoid kilit, bobininin istediği diyotla birlikte: denetleyici her basışta kapıyı üç saniye açar. Hepsi tek bir 12 V beslemeden çalışır.",
     "Run the power meter": "Güç Ölçeri Çalıştır",

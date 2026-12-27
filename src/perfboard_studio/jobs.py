@@ -79,6 +79,7 @@ JOB_NAMES: Mapping[str, str] = {
     "dice": "Roll the dice",
     "pulse-meter": "Measure your pulse",
     "door-opener": "Open the door with the button",
+    "temperature-logger": "Log the temperature",
 }
 JOB_HINTS: Mapping[str, str] = {
     "traffic-light": "Red, then green, then yellow, over and over.",
@@ -118,6 +119,7 @@ JOB_HINTS: Mapping[str, str] = {
     "dice": "Press {button}: a die rolls on {display} and stops on one to six.",
     "pulse-meter": "Lay a finger on {sensor} and keep it still: {display} draws each heartbeat and counts them.",
     "door-opener": "Press {button}: {lock} opens for three seconds and locks again.",
+    "temperature-logger": "{sensor} is read every ten seconds, and a line for it goes into log.csv on the card in {card}.",
 }
 
 _TRAFFIC = """\
@@ -474,7 +476,7 @@ void lcdLine(byte at, byte row, const char *words) {
   for (byte i = 0; i < 16; i++) lcdByte(at, *words ? *words++ : ' ', true);
 }
 """
-_CLOCK = """\
+_READ_CLOCK = """\
 // So many bytes out of a DS3231, which keeps its time where it is told to begin.
 bool readClock(byte from, byte *to, byte count) {
   Wire.beginTransmission(0x68);
@@ -484,7 +486,8 @@ bool readClock(byte from, byte *to, byte count) {
   while (count--) *to++ = Wire.read();
   return true;
 }
-
+"""
+_CLOCK = """\
 // One more, as a clock counts: two figures, each in half of a byte.
 byte oneMore(byte figures) {
   return (figures & 15) == 9 ? figures + 7 : figures + 1;
@@ -541,6 +544,78 @@ void showClock(int button) {
     if (at) lcdLine(at, 1, words);
   }
   delay(100);
+}
+"""
+#: In a sketch alone: the ready program was compiled long before anybody runs it.
+_SET_CLOCK = """\
+// A DS3231 that has been without power and its cell is set to when this sketch was compiled,
+// which it is given as "Dec 27 2026" and "21:05:00".
+void setClock(const char *day, const char *hour) {
+  byte lost;
+  if (!readClock(0x0F, &lost, 1) || !(lost & 0x80)) return;
+  byte month = 1;
+  for (const char *at = "JanFebMarAprMayJunJulAugSepOctNovDec"; month < 12 && strncmp(at, day, 3); at += 3) month++;
+  Wire.beginTransmission(0x68);
+  Wire.write(byte(0));
+  for (int i = 6; i >= 0; i -= 3) Wire.write(byte((hour[i] - '0') << 4 | (hour[i + 1] - '0')));
+  Wire.write(byte(1));
+  Wire.write(byte((day[4] & 15) << 4 | (day[5] - '0')));
+  Wire.write(byte(month + month / 10 * 6));
+  Wire.write(byte((day[9] - '0') << 4 | (day[10] - '0')));
+  Wire.endTransmission();
+  Wire.beginTransmission(0x68);
+  Wire.write(byte(0x0F));
+  Wire.write(byte(0));
+  Wire.endTransmission();
+}
+"""
+_LOGGER = """\
+// A line on the card every ten seconds, in log.csv: when, how warm and how damp it was. The card is
+// begun anew for each: that is how one that was taken out is missed, and another can take its place.
+void logAir(int pin, int cs, bool eleven) {
+  static byte was = 0xFF;
+  byte now[7];
+  if (!readClock(0, now, 7)) {
+    Serial.println(F("the clock does not answer"));
+    delay(2000);
+    return;
+  }
+  if (now[0] == was || (was != 0xFF && (now[0] & 15))) {
+    delay(100);
+    return;
+  }
+  int warmth, damp;
+  if (!readAir(pin, eleven, warmth, damp)) return;
+  if (SD.begin(cs)) {
+    bool fresh = !SD.exists("/log.csv");
+#ifdef FILE_APPEND
+    File file = SD.open("/log.csv", FILE_APPEND);  // An ESP32 begins a file anew with the other one.
+#else
+    File file = SD.open("/log.csv", FILE_WRITE);
+#endif
+    if (file) {
+      char line[40] = "2000-00-00 00:00:00,";
+      const byte from[] = {6, 5, 4, 2, 1, 0};
+      for (byte i = 0; i < 6; i++) {
+        byte figures = now[from[i]] & (from[i] == 5 ? 0x1F : 0x7F);
+        line[2 + i * 3] = '0' + (figures >> 4);
+        line[3 + i * 3] = '0' + (figures & 15);
+      }
+      char *end = figures(line + 20, warmth, 'C') - 2;  // Their units are in the first line.
+      *end++ = ',';
+      *(figures(end, damp, '%') - 2) = 0;
+      if (fresh) file.println("time,temperature C,humidity %");
+      file.println(line);
+      file.close();
+      SD.end();
+      Serial.println(line);
+      was = now[0];
+      return;
+    }
+  }
+  SD.end();
+  Serial.println(F("no card to write to"));
+  delay(2000);
 }
 """
 _THERMOSTAT = """\
@@ -1128,7 +1203,7 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "remote-lamp": ((_REMOTE,), "remoteLamp"),
     "dark-lamp": ((_DARK,), "darkLamp"),
     "rainbow-strip": ((_RAINBOW,), "rainbow"),
-    "clock": ((_FIGURES, _LCD_LINE, _CLOCK), "showClock"),
+    "clock": ((_FIGURES, _LCD_LINE, _READ_CLOCK, _CLOCK), "showClock"),
     "thermostat": ((_FIGURES, _LCD_LINE, _THERMOSTAT), "thermostat"),
     "robot-drive": ((_WHEELS, _DRIVE), "driveRobot"),
     "robot-avoid": ((_WHEELS, _AVOID), "avoidingRobot"),
@@ -1142,6 +1217,7 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "dice": ((_DICE,), "rollDice"),
     "pulse-meter": ((_OLED_LINE, _PULSE), "pulseMeter"),
     "door-opener": ((_OPENER,), "doorOpener"),
+    "temperature-logger": ((_FIGURES, _READ_CLOCK, _LOGGER), "logAir"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
 _LIGHT = frozenset({"gl5528"})
@@ -1414,6 +1490,15 @@ def _thermometer(board: _Board) -> Job | None:
                (sensor.constants[0],), ("11" in sensor.name,), (sensor, display))
 
 
+def _logger(board: _Board) -> Job | None:
+    sensor, card = board.device("dht"), board.device("sd")
+    clock = board.part("i2c", frozenset({"ds3231-rtc"}))
+    if sensor is None or card is None or clock is None:
+        return None
+    return Job("temperature-logger", "temperature-logger", "temperature-logger", (("sensor", sensor.ref), ("card", card.ref)),
+               (sensor.constants[0], card.constants[3]), ("11" in sensor.name,), (sensor, clock, card))
+
+
 def _knob(board: _Board) -> Job | None:
     knob, servo = board.part("analog", _KNOBS), board.device("servo")
     if knob is None or servo is None:
@@ -1542,7 +1627,7 @@ def _power(board: _Board) -> Job | None:
 
 #: In the order they are looked for: the ones of more parts first.
 _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
-    _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermostat, _thermometer, _clock, _reaction,
+    _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermostat, _logger, _thermometer, _clock, _reaction,
     _remote, _dark, _knob, _opener, _switch, _rainbow, _running, _shifted, _stopwatch, _robot, _steps, _music,
     _dimmer, _power, _door, _fill, _bell, _dice, _pulse)
 
@@ -1556,7 +1641,7 @@ def find_job(doc: PerfDocument, report: McuReport) -> Job | None:
 
 
 def job_sketch(job: Job, report: McuReport, doc_name: str = "") -> str:
-    """The job as an Arduino sketch: whole, with no library but the core's own."""
+    """The job as an Arduino sketch: whole, with no library but what comes with the Arduino IDE."""
     code, called = WAYS[job.way]
     lines = [
         f"// {job.name}: generated by Perfboard Studio",
@@ -1568,6 +1653,7 @@ def job_sketch(job: Job, report: McuReport, doc_name: str = "") -> str:
     on_wires = any(one.kind in I2C_KINDS for one in job.devices)
     lines += ["#include <Wire.h>", ""] if on_wires else []
     lines += ["#include <SPI.h>", ""] if any(one.kind in ON_SPI for one in job.devices) else []
+    lines += ["#include <SD.h>", ""] if job.way == "temperature-logger" else []
     lines += [f"const int {pin.macro_name:<20} = {pin.code_pin:<4}; // {sketch_comment(pin.summary)}"
               for pin in report.pins]
     if arrays := [line for line in state_lines(job.devices) if line.startswith("const")]:
@@ -1575,8 +1661,11 @@ def job_sketch(job: Job, report: McuReport, doc_name: str = "") -> str:
     if job.way == "running-light":
         lines += ["", f"const int LEDS[] = {{{', '.join(_leds(job, report))}}};"]
     lines += ["", _called("\n".join((*helpers(job.devices), *code)), called).rstrip("\n")]
+    sets = any("readClock(" in part for part in code)
+    lines += ["", _SET_CLOCK.rstrip("\n")] if sets else []
     lines += ["", "void setup() {", "  Serial.begin(115200);"]
     lines += [f"  {line}" for line in wire_lines(report, list(job.devices))] if on_wires else []
+    lines += ["  setClock(__DATE__, __TIME__);"] if sets else []
     lines += [f"  digitalWrite({pin}, HIGH);" for pin in job.rests_high]
     devices = {name for one in job.devices for name in one.constants}
     for pin in report.pins:
@@ -1621,7 +1710,7 @@ def _given(job: Job, report: McuReport) -> list[str]:
         on, eleven = job.levels
         pins += ["HIGH" if on else "LOW", "true" if eleven else "false"]
         return [*pins, str(4095 if report.family == "esp32" else 1023)]
-    levels = [("true" if level else "false") if job.id == "thermometer" else "HIGH" if level else "LOW" for level in job.levels]
+    levels = [("true" if level else "false") if job.id in ("thermometer", "temperature-logger") else "HIGH" if level else "LOW" for level in job.levels]
     full = [str(4095 if report.family == "esp32" else 1023)] if job.way in ("plant-watering", "knob-servo", "dark-lamp", "knob-dimmer") else []
     return [*pins, *levels, *full]
 

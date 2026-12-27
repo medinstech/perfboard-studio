@@ -4,6 +4,129 @@
 
 const uint8_t TABLE[1024] PROGMEM = "PSTESTER";
 
+/* The one file a program here writes, LOG.CSV at the top of a FAT32 card, and only at its end. It
+ * stands in for the Arduino's own SD library in the simulator and never sees a real card. */
+static uint8_t held[512];
+static uint32_t heldAt, tables, tableLong, files, entryAt;
+static uint8_t inCluster, entryIn;
+static bool changed;
+
+static bool moveBlock(bool out) {
+    bool done = !askSd(SD.cs, out ? 24 : 17, heldAt, 0xFF);
+    uint8_t said = 0xFF;
+    if (done && out) SPI.transfer(0xFE);
+    for (uint16_t i = 0; done && !out && said != 0xFE; i++) said = SPI.transfer(0xFF), done = i < 5000;
+    for (uint16_t i = 0; done && i < 512; i++) {
+        uint8_t back = SPI.transfer(out ? held[i] : 0xFF);
+        if (!out) held[i] = back;
+    }
+    SPI.transfer(0xFF);
+    SPI.transfer(0xFF);
+    if (done && out) {
+        done = (SPI.transfer(0xFF) & 0x1F) == 5;
+        for (uint16_t i = 0; done && SPI.transfer(0xFF) != 0xFF; i++) done = i < 60000;
+    }
+    digitalWrite(SD.cs, HIGH);
+    return done;
+}
+
+/* A block of the card, after the one before has been put back. */
+static uint8_t *block(uint32_t at) {
+    if (at == heldAt) return held;
+    if (changed && !moveBlock(true)) SD.lost = true;
+    changed = false;
+    heldAt = at;
+    if (!moveBlock(false)) SD.lost = true;
+    return held;
+}
+
+static uint32_t &longAt(uint32_t at, uint16_t in) { return *reinterpret_cast<uint32_t *>(block(at) + in); }
+
+/* The next free cluster, taken as the last of its file and hung on the one before it. */
+static uint32_t takeCluster(uint32_t before) {
+    uint32_t free = 3;
+    while (!SD.lost && longAt(tables + free / 128, free % 128 * 4)) free++;
+    for (uint8_t copy = 0; copy < 2; copy++) {
+        longAt(tables + copy * tableLong + free / 128, free % 128 * 4) = 0x0FFFFFFF;
+        changed = true;
+        if (before) longAt(tables + copy * tableLong + before / 128, before % 128 * 4) = free, changed = true;
+    }
+    return free;
+}
+
+bool SdPort::begin(uint8_t pin) {
+    cs = pin;
+    lost = changed = false;
+    heldAt = 0xFFFFFFFF;
+    if (!readSd(cs)) return false;
+    SPI.begin();
+    uint32_t start = longAt(0, 454);
+    const uint8_t *boot = block(start);
+    inCluster = boot[13];
+    tables = start + (boot[14] | boot[15] << 8);
+    tableLong = longAt(start, 36);
+    files = tables + 2 * tableLong;
+    return !lost;
+}
+
+bool SdPort::exists(const char *) {
+    for (entryAt = files; entryAt < files + inCluster && !lost; entryAt++)
+        for (entryIn = 0; entryIn < 16; entryIn++) {
+            const uint8_t *one = block(entryAt) + entryIn * 32;
+            if (lost || !*one) return false;
+            if (!memcmp_P(one, PSTR("LOG     CSV"), 11)) return true;
+        }
+    return false;
+}
+
+File SdPort::open(const char *name, uint8_t) {
+    File file;
+    if (!exists(name) && !lost) {
+        uint8_t *one = block(entryAt) + entryIn * 32;
+        memset(one, 0, 32);
+        memcpy_P(one, PSTR("LOG     CSV"), 11);
+        one[11] = 0x20;
+        changed = true;
+    }
+    file.size = longAt(entryAt, entryIn * 32 + 28);
+    const uint16_t *one = reinterpret_cast<uint16_t *>(block(entryAt) + entryIn * 32);
+    file.last = one[13] | uint32_t(one[10]) << 16;
+    for (uint32_t next; !lost && file.last && (next = longAt(tables + file.last / 128, file.last % 128 * 4)) < 0x0FFFFFF8;)
+        file.last = next;
+    return file;
+}
+
+File::operator bool() const { return !SD.lost; }
+
+void File::print(const char *words) {
+    for (; *words && !SD.lost; words++, size++) {
+        uint32_t in = size / 512 % inCluster;
+        if (size % (512UL * inCluster) == 0) {
+            bool first = !last;
+            last = takeCluster(last);
+            if (first) {
+                uint16_t *one = reinterpret_cast<uint16_t *>(block(entryAt) + entryIn * 32);
+                one[13] = last;
+                one[10] = last >> 16;
+                changed = true;
+            }
+        }
+        block(files + (last - 2) * inCluster + in)[size % 512] = *words;
+        changed = true;
+    }
+}
+
+void File::println(const char *words) {
+    print(words);
+    print("\r\n");
+}
+
+void File::close() {
+    longAt(entryAt, entryIn * 32 + 28) = size;
+    changed = true;
+    block(0);
+}
+
 struct Entry {
     byte kind, count, pins[16];
     bool low;
@@ -73,7 +196,7 @@ void setup() {
                 pinMode(one.pins[i], OUTPUT);
             }
             break;
-        case SD: case CHANNELS:
+        case MEMORY: case CHANNELS:
             digitalWrite(one.pins[3], HIGH);
             pinMode(one.pins[3], OUTPUT);
             break;
@@ -179,7 +302,7 @@ void tryPart(const Entry &one) {
     case STEPPER: say(one, F(": turns")); return stepMotor(pins[0], pins[1]);
     case COILS: say(one, F(": turns")); return turnCoils(pins[0], pins[1], pins[2], pins[3]);
     case RADIO: return say(one, findRadio(pins[3]) ? F(": answers") : F(": no answer"));
-    case SD: return say(one, readSd(pins[3]) ? F(": reads its card") : F(": no card answers"));
+    case MEMORY: return say(one, readSd(pins[3]) ? F(": reads its card") : F(": no card answers"));
     case SHIFT: say(one, F(": one output after another")); return tryOutputs(pins[0], pins[1], pins[2]);
     case STRIP: say(one, F(": runs through its colours")); return tryStrip(pins[0]);
     case LETTERS: {
@@ -278,6 +401,7 @@ void doJob(const byte *with, byte count) {
     case DICE: return rollDice(a[0]);
     case PULSE_METER: return pulseMeter();
     case DOOR_OPENER: return doorOpener(a[0], a[1], a[2]);
+    case TEMPERATURE_LOGGER: return logAir(a[0], a[1], a[2]);
     case STOPWATCH: return stopwatch(a[0], a[1], a[2], count > 4 ? a[3] : -1);
     }
 }

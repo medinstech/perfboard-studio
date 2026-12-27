@@ -210,6 +210,25 @@ struct SpiPort {
 };
 static SpiPort SPI;
 
+/* As much of the SD library as a program here asks for: see tester.cpp. */
+#define FILE_WRITE 1
+struct File {
+    uint32_t size, last;
+    operator bool() const;
+    void print(const char *words);
+    void println(const char *words);
+    void close();
+};
+struct SdPort {
+    uint8_t cs;
+    bool lost;
+    bool begin(uint8_t pin);
+    void end() {}
+    bool exists(const char *name);
+    File open(const char *name, uint8_t how);
+};
+static SdPort SD;
+
 void setup();
 void loop();
 

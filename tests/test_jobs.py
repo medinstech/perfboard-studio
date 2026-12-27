@@ -49,6 +49,7 @@ CIRCUITS = {
     "led-dimmer": "knob-dimmer", "motor-speed": "knob-dimmer", "power-meter": "power-meter",
     "door-alarm": "door-alarm", "tank-filler": "tank-filler", "doorbell": "doorbell", "dice": "dice", "pulse-meter": "pulse-meter",
     "door-opener": "door-opener",
+    "temperature-logger": "temperature-logger",
 }
 
 
@@ -125,7 +126,7 @@ def test_the_window_has_a_word_for_each() -> None:
     assert jobwords.said(job) == ("Run the door lock", job.says())
 
 
-@pytest.mark.parametrize("id_", ["night-light", "npn-relay-driver", "temperature-logger"])
+@pytest.mark.parametrize("id_", ["night-light", "npn-relay-driver", "light-divider"])
 def test_a_circuit_that_says_nothing_of_a_purpose_has_no_job(id_: str) -> None:
     bus = bench(("U90", "arduino-nano"))
     put(bus, id_)
@@ -407,6 +408,42 @@ def test_the_pulse_meter_counts_the_beats_and_draws_them() -> None:
     assert len(drawn) > 115 and min(map(min, drawn)) < 40 and max(map(max, drawn)) > 48
     bench_.turn("J1", 0.0)
     assert bench_.after(0.5) == ["lay a finger on the sensor"]
+
+
+def test_the_logger_adds_a_line_to_the_file_on_its_card_and_says_when_there_is_none() -> None:
+    bench_ = Bench(given("temperature-logger"))
+
+    def file() -> list[str]:
+        ((name, held),) = bench_.run.models["J2"].files().items()
+        assert name == "LOG.CSV" and held.endswith(b"\r\n")
+        return held.decode("ascii").split("\r\n")[:-1]
+
+    first = bench_.after(12.0)
+    assert file() == ["time,temperature C,humidity %", *first] and len(first) == 2
+    assert first[0].split(",")[1:] == ["22.0", "45.0"] and first[1].split(",")[0].endswith(":10")
+    bench_.turn("J2", 0.0)
+    assert bench_.after(10.0) == ["no card to write to"]
+    bench_.turn("J2", 1.0)
+    bench_.turn("U1", 0.0)
+    (cold,) = bench_.after(10.0)
+    assert file() == ["time,temperature C,humidity %", *first, cold]
+    assert cold.split(",")[1].startswith("-"), "colder than nought has its sign"
+
+
+def test_a_log_goes_on_past_the_end_of_a_block_of_its_card() -> None:
+    bench_ = Bench(given("temperature-logger"))
+    lines = bench_.after(170.0)
+    (held,) = bench_.run.models["J2"].files().values()
+    assert len(held) > 512 and held.decode("ascii").split("\r\n")[1:-1] == lines
+
+
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkitc", "raspberry-pi-pico"])
+def test_a_clock_s_sketch_sets_it_to_when_it_was_compiled(chip: str) -> None:
+    for circuit, there in (("temperature-logger", True), ("desk-clock", True), ("thermostat", False)):
+        job, report = job_of(given(circuit, chip))
+        sketch = job_sketch(job, report)
+        assert ("  setClock(__DATE__, __TIME__);" in sketch) is there is ("void setClock(" in sketch)
+        assert ("#include <SD.h>" in sketch) is (circuit == "temperature-logger")
 
 
 def test_the_pump_stops_when_the_float_is_lifted() -> None:

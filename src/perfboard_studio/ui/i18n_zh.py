@@ -4068,6 +4068,9 @@ CHINESE: Mapping[str, str] = {
     "A pulse sensor to lay a finger on and a small display: it draws each heartbeat as it comes and says how many there are in a minute. To play and learn with, not for medical use.": "一个放手指的脉搏传感器和一块小屏幕：实时画出每次心跳，并显示每分钟心跳次数。仅供学习和娱乐，不作医疗用途。",
     "Open the door with the button": "用按钮开门",
     "Press {button}: {lock} opens for three seconds and locks again.": "按下 {button}：{lock} 打开三秒，然后重新锁上。",
+    "Log the temperature": "记录温度",
+    "{sensor} is read every ten seconds, and a line for it goes into log.csv on the card in {card}.":
+        "每十秒读取一次 {sensor}，并在 {card} 的卡上的 log.csv 中加一行。",
     "Door Opener (push button + solenoid lock)": "按钮开门（按钮 + 电磁锁）",
     "A push button and a 12 V solenoid lock switched by an IRLZ44N, with the diode its coil needs: a controller opens the door for three seconds at each press. Everything runs from one 12 V supply.": "一个按钮和一把由 IRLZ44N 开关的 12 V 电磁锁，并带有线圈所需的二极管：每按一次，控制器开门三秒。全部由一个 12 V 电源供电。",
     "Run the power meter": "运行功率计",
