@@ -501,10 +501,10 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             tags=("power", "current", "voltage", "voltmeter", "ammeter", "battery", "meter", "measure", "ina219", "oled",
                   "display", "sensor"),
             parts=(
-                _passive("J1", "screw-terminal-2", "12V in", pin_names=(("1", "+"), ("2", "-"))),
-                _passive("J2", "screw-terminal-2", "Load", pin_names=(("1", "OUT"), ("2", "GND"))),
                 _cat_part("U1", "adafruit-ina219"),
                 _cat_part("U2", "ssd1306-i2c-gnd-vcc"),
+                _passive("J1", "screw-terminal-2", "12V in", pin_names=(("1", "+"), ("2", "-"))),
+                _passive("J2", "screw-terminal-2", "Load", pin_names=(("1", "OUT"), ("2", "GND"))),
             ),
             nets=(
                 SnippetNet("+5V", "power", (("U1", "1"), ("U2", "2")), merge_by_name=True),
