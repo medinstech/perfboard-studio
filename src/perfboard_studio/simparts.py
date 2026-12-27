@@ -29,7 +29,7 @@ from typing import Any, Literal
 
 from .ledcolour import LedColour, led_colour
 from .model import Footprint, PartSymbol, supply_kind
-from .simbus import Backpack, DotScreen, Oled, TwoWire
+from .simbus import Backpack, DotScreen, Lights, Oled, TwoWire
 from .simlcd import LCD_PINS, READABLE, LcdMemory, LcdScreen, clock, read_out, screen
 from .simsolver import (
     VT,
@@ -152,9 +152,11 @@ class PartModel:
     #: How brightly each lamp glows that a chip inside it lights, 0 to 1, by the names above.
     glows: Callable[[Volts], Mapping[str, float]] | None = None
     #: What a character display shows, with these voltages on it.
-    screen: Callable[[Volts], LcdScreen | DotScreen] | None = None
+    screen: Callable[[Volts], LcdScreen | DotScreen | Lights] | None = None
     #: Where it listens on I2C.
     bus: Bus | None = None
+    #: Where it listens for pulses too short to solve the circuit for.
+    strip: Strip | None = None
     #: The nodes this part holds at a voltage: a regulator's output. No supply is guessed onto
     #: one of these.
     drives: tuple[int, ...] = ()
@@ -177,6 +179,16 @@ class Bus:
     data: int
     clock: int
     device: TwoWire
+    awake: Callable[[], bool]
+
+
+@dataclass(frozen=True, slots=True)
+class Strip:
+    """A part told by the pulses of one pin: its node, what hears each edge as (when, whether it
+    went up), and whether it has power."""
+
+    data: int
+    pulse: Callable[[float, bool], None]
     awake: Callable[[], bool]
 
 

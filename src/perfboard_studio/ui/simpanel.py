@@ -80,7 +80,7 @@ from perfboard_studio.geometry import format_hole
 from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.schematic import build_schematic
 from perfboard_studio.sheetflow import SheetFlow
-from perfboard_studio.simbus import DotScreen
+from perfboard_studio.simbus import DotScreen, Lights
 from perfboard_studio.simchip import Program
 from perfboard_studio.simflow import CopperFlow, Flow
 from perfboard_studio.simknob import KEYS, clicks
@@ -111,6 +111,7 @@ from .displays import (
     DisplayStrip,
     Dots,
     Glass,
+    Lamps,
     display_over,
 )
 from .i18n import counted, t
@@ -203,6 +204,12 @@ def messages() -> dict[str, str]:
         ),
         "display-hears-nothing-din-cs-clk": t(
             "{ref}'s wires move and it understands nothing: look whether DIN, CS and CLK are each on the pin the program uses"
+        ),
+        "pixels": t(
+            "its colours reach it whole, so its DIN does not move on the scope"
+        ),
+        "usb-overload": t(
+            "{ref}'s USB socket gives {amps:.0f} mA, and a computer's port is only sure of {limit:.0f} mA: feed what takes the most from a supply of its own"
         ),
         "motion-sensor": t(
             "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set"
@@ -1556,7 +1563,7 @@ class SimulationWindow(QDialog):
         self.simulation = simulation
         self._displays = {
             ref: Digits(model.digits, colon=model.colon) if model.digits
-            else Dots() if isinstance(simulation.screen(ref), DotScreen) else Glass()
+            else _display_for(simulation.screen(ref))
             for ref, model in simulation.models.items()
             if model.digits or model.screen is not None
         }
@@ -1806,10 +1813,12 @@ class SimulationWindow(QDialog):
                 display.take(levels)
                 continue
             screen = simulation.screen(ref)
-            if isinstance(display, Dots) and isinstance(screen, DotScreen):
-                display.take(screen)
-            elif isinstance(display, Glass) and isinstance(screen, LcdScreen):
+            if isinstance(display, Glass) and isinstance(screen, LcdScreen):
                 display.take(screen, max(levels.values(), default=0.0))
+            elif isinstance(display, Dots) and isinstance(screen, DotScreen):
+                display.take(screen)
+            if isinstance(display, Lamps) and isinstance(screen, Lights):
+                display.take(screen)
         self.picture.set_displays(self._displays)
         on_board = self.shown_in.currentWidget() is self.picture
         self.display_strip.show_displays({
@@ -2607,6 +2616,12 @@ class SimulationWindow(QDialog):
             self._fill_limits()
             self._show_tables()
             self._show()
+
+
+def _display_for(screen: LcdScreen | DotScreen | Lights | None) -> Display:
+    if isinstance(screen, Lights):
+        return Lamps()
+    return Dots() if isinstance(screen, DotScreen) else Glass()
 
 
 def slider_words() -> dict[str, tuple[str, str]]:

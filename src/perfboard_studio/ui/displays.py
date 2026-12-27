@@ -9,7 +9,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, QSizeF, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -24,7 +24,7 @@ from PySide6.QtWidgets import QGraphicsItem, QStyleOptionGraphicsItem, QWidget
 
 from perfboard_studio.catalog import stands_off_board
 from perfboard_studio.geometry import all_pin_holes
-from perfboard_studio.simbus import DotScreen
+from perfboard_studio.simbus import DotScreen, Lights
 from perfboard_studio.simlcd import LcdScreen, character
 from perfboard_studio.simparts import SEGMENTS, digits_shown
 
@@ -290,6 +290,53 @@ def _dots(screen: DotScreen) -> QImage:
     return image
 
 
+class Lamps:
+    """A strip of coloured LEDs, each a round light, in rows as text runs."""
+
+    SHARE = (0.9, 0.9)
+    RISE = 0.0
+    ground = _PANEL
+    text = ""
+    #: How many to a row, and how far apart they are drawn.
+    ACROSS, PITCH = 16, 16.0
+
+    def __init__(self) -> None:
+        self.colours: tuple[tuple[int, int, int], ...] = ()
+
+    def take(self, lights: Lights) -> None:
+        self.colours = lights.colours
+
+    @property
+    def rows(self) -> int:
+        return max(1, math.ceil(len(self.colours) / self.ACROSS))
+
+    def paint(self, painter: QPainter, box: QRectF) -> None:
+        across = min(max(len(self.colours), 1), self.ACROSS)
+        pitch = min(box.width() / across, box.height() / self.rows)
+        painter.save()
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(_PANEL)
+        painter.drawRoundedRect(QRectF(box.topLeft(), QSizeF(pitch * across, pitch * self.rows)),
+                                pitch / 5, pitch / 5)
+        for at, colour in enumerate(self.colours):
+            row, column = divmod(at, self.ACROSS)
+            middle = box.topLeft() + QPointF((column + 0.5) * pitch, (row + 0.5) * pitch)
+            painter.setBrush(_seen(colour))
+            painter.drawEllipse(middle, pitch * 0.36, pitch * 0.36)
+        painter.restore()
+
+
+def _seen(colour: tuple[int, int, int]) -> QColor:
+    """An LED as the eye has it: a tenth of its light is far more than a tenth as bright, and
+    one that is dark is still there to see."""
+    most = max(colour)
+    if not most:
+        return QColor(38, 42, 50)
+    level = (most / 255) ** 0.4
+    return QColor(*(round(38 + (part / most * 255 - 38) * level) if part else round(38 * (1 - level))
+                    for part in colour))
+
+
 def _lay(painter: QPainter, image: QImage, box: QRectF) -> None:
     """Draw ``image`` as large as ``box`` holds, in its middle."""
     scale = min(box.width() / image.width(), box.height() / image.height())
@@ -302,7 +349,7 @@ def _lay(painter: QPainter, image: QImage, box: QRectF) -> None:
     painter.restore()
 
 
-type Display = Digits | Glass | Dots
+type Display = Digits | Glass | Dots | Lamps
 
 
 class DisplayItem(QGraphicsItem):
@@ -424,6 +471,9 @@ def shape(display: Display) -> tuple[float, float]:
         rows = len(display.screen.rows) if display.screen is not None else 2
         columns = len(display.screen.rows[0]) if display.screen is not None else 16
         return (columns * 6 + 7) * 3.0, (rows * 9 + 7) * 3.0
+    if isinstance(display, Lamps):
+        across = min(max(len(display.colours), 1), display.ACROSS)
+        return across * display.PITCH, display.rows * display.PITCH
     if display.screen is not None and display.screen.red:
         return 96.0, 96.0
     return 192.0, 96.0
@@ -436,6 +486,7 @@ __all__ = [
     "DisplayStrip",
     "Dots",
     "Glass",
+    "Lamps",
     "display_over",
     "face",
     "paint_digits",

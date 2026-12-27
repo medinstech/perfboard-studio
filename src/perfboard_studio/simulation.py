@@ -57,7 +57,7 @@ from .model import (
     pin_name_of,
     supply_kind,
 )
-from .simbus import DotScreen, TwoWire
+from .simbus import DotScreen, Lights, TwoWire
 from .simchip import (
     PIN_LIMIT,
     PULLUP_OHMS,
@@ -83,6 +83,7 @@ from .simparts import (
     PartModel,
     PartView,
     Reading,
+    Strip,
     Unmodelled,
     cell_volts,
     is_supply_name,
@@ -96,6 +97,7 @@ from .simparts import (
     supply_limits,
     volts_in,
 )
+from .simpixels import pixel_strip
 from .simsensors import sensor_for
 from .simserial import clocked_display
 from .simsolver import Element, Resistor, Solver, SolverError, Source
@@ -138,6 +140,8 @@ MESSAGES: dict[str, str] = {
     "display-matrix": "its first row is drawn on top with the highest bit on the left; some modules are mounted turned",
     "display-hears-nothing-clk-dio": "{ref}'s wires move and it understands nothing: look whether CLK and DIO are the wrong way round",
     "display-hears-nothing-din-cs-clk": "{ref}'s wires move and it understands nothing: look whether DIN, CS and CLK are each on the pin the program uses",
+    "pixels": "its colours reach it whole, so its DIN does not move on the scope",
+    "usb-overload": "{ref}'s USB socket gives {amps:.0f} mA, and a computer's port is only sure of {limit:.0f} mA: feed what takes the most from a supply of its own",
     "motion-sensor": "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set",
     "touch-sensor": "its output is high while you touch it, as it comes: its solder jumpers can make it stay or turn it round",
     "moisture-sensor": "it gives more the wetter you make it, up to about 0.7 V under its supply in water",
@@ -226,7 +230,9 @@ MESSAGES: dict[str, str] = {
 
 #: Which of a warning's numbers are amps, and so are said in milliamps.
 _MILLI = ("amps",)
-_MILLI_LIMITS = frozenset({"led-over-current", "over-current", "regulator-limit", "pin-overload"})
+_MILLI_LIMITS = frozenset({
+    "led-over-current", "over-current", "regulator-limit", "pin-overload", "usb-overload",
+})
 
 
 def message_fields(finding: SimFinding) -> dict[str, object]:
@@ -378,6 +384,8 @@ _SUPPLY_OHMS = 0.1
 #: A supply giving more than this is feeding a short.
 _SHORT_AMPS = 3.0
 _BATTERY_SHORT_AMPS = 0.8
+#: What a computer's port has to give, USB 2.0, and what the fuse on an Arduino lets by.
+_USB_AMPS = 0.5
 #: A microcontroller's pin: about 25 ohms, and 40 mA is where most of them are damaged.
 _DRIVE_OHMS = 25.0
 _DRIVE_LIMIT = 0.04
@@ -985,7 +993,7 @@ class Simulation:
             return talker
         if (sensor := sensor_for(view) or talks_on_one_wire(view)) is not None:
             return sensor
-        if (module := turned_or_lit(view) or clocked_display(view)) is not None:
+        if (module := turned_or_lit(view) or clocked_display(view) or pixel_strip(view)) is not None:
             return module
         if archetype == "module-board":
             return Unmodelled("module")
@@ -1419,10 +1427,18 @@ class Simulation:
             self._solver.holds.append(self._hold)
         for run in self.chips.values():
             self._join_two_wire(run)
+            self._join_strips(run)
         #: Asked when the next thing a program may be timing happens.
         self._timed = [model.due for model in self.models.values() if model.due is not None]
         self._watts = {ref: 0.0 for ref in self.models}
         self._supply_amps = {supply.id: 0.0 for supply in self.supplies}
+        #: The supplies that are a board's own 5 V with nothing but its USB socket behind it.
+        self._from_usb = {
+            supply.id: seat.ref
+            for supply in self.supplies if supply.id.startswith(("usb:", "net:"))
+            for seat in self._seats
+            if seat.pins.kind != "chip" and seat.supply == supply.plus
+        }
         #: How much of an average's whole weight has gone by: it starts from nothing.
         self._weight = 0.0
         self._drive_amps: dict[str, float] = {}
@@ -1568,6 +1584,9 @@ class Simulation:
             if self._supply_amps[supply.id] > most:
                 self._raise("supply-overload", supply.label,
                             {"amps": self._supply_amps[supply.id]})
+            elif supply.id in self._from_usb and self._supply_amps[supply.id] > _USB_AMPS:
+                self._raise("usb-overload", self._from_usb[supply.id],
+                            {"amps": self._supply_amps[supply.id], "limit": _USB_AMPS})
         for pin in self.drive_pins:
             source = self._drive_sources[pin.id]
             if source.on:
@@ -1710,6 +1729,30 @@ class Simulation:
                 (model.bus.clock, model.bus.data) == (data, clock)
             ):
                 self._raise("i2c-crossed", ref)
+
+    def _join_strips(self, run: ChipRun) -> None:
+        """Have every strip hear the pin it is on, by itself or behind the resistor that is
+        usual there."""
+        for model in self.models.values():
+            strip = model.strip
+            if strip is None:
+                continue
+            near = {strip.data}
+            for other in self.models.values():
+                if other.kind == "resistor" and len(other.elements) == 1:
+                    one = other.elements[0]
+                    if isinstance(one, Resistor) and one.g >= 1 / 2200 and strip.data in one.nodes:
+                        near |= set(one.nodes)
+            near -= {supply.plus for supply in self.supplies}
+            near -= {supply.minus for supply in self.supplies}
+
+            def pulse(seconds: float, high: bool, strip: Strip = strip) -> None:
+                if strip.awake():
+                    strip.pulse(seconds, high)
+
+            for pin in range(24):
+                if run.node_at(pin) in near:
+                    run.chip.on_pulse[pin] = pulse
 
     def _ask_two_wire(self, ref: str, run: ChipRun) -> None:
         """A program whose calls nobody has answered yet: is anybody there at all? One call or
@@ -1922,7 +1965,7 @@ class Simulation:
             for which, level in model.glows(self._solver.v).items()
         ]
 
-    def screen(self, ref: str) -> LcdScreen | DotScreen | None:
+    def screen(self, ref: str) -> LcdScreen | DotScreen | Lights | None:
         """What a character display or a graphic one shows."""
         model = self.models.get(ref)
         return None if model is None or model.screen is None else model.screen(self._solver.v)

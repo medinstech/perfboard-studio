@@ -3707,6 +3707,10 @@ CHINESE: Mapping[str, str] = {
         "{ref} 的信号线在变化，但它什么也没听懂：请检查 CLK 和 DIO 是否接反",
     "{ref}'s wires move and it understands nothing: look whether DIN, CS and CLK are each on the pin the program uses":
         "{ref} 的信号线在变化，但它什么也没听懂：请检查 DIN、CS 和 CLK 是否都接在程序使用的引脚上",
+    "its colours reach it whole, so its DIN does not move on the scope":
+        "颜色数据整体送达，因此 DIN 在示波器上不会变化",
+    "{ref}'s USB socket gives {amps:.0f} mA, and a computer's port is only sure of {limit:.0f} mA: feed what takes the most from a supply of its own":
+        "{ref} 的 USB 口输出 {amps:.0f} mA，而电脑的 USB 口只保证 {limit:.0f} mA：请给耗电最大的部分单独供电",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
