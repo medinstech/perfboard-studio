@@ -4426,6 +4426,7 @@ CHINESE: Mapping[str, str] = {
         "听不到 {ref}：即使没有人询问，{pin} 也占住 MISO 线。请只用其中一个，或换用会释放该线的卡模块",
     "Sends {letter} to {ref} from the phone.": "从手机向 {ref} 发送 {letter}。",
     "Joined on the board, but not in the circuit: {pin}": "电路中是分开的，板上却连在了一起：{pin}",
+    "its first chip is the one on the right, where DIN is; in each the first row is on top and the highest bit on the left": "第一个芯片是右端（DIN 一侧）的点阵；每个点阵的第一行在最上面，最高位在左边",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
