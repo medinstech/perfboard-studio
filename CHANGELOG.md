@@ -111,9 +111,14 @@ closed without a bump.
 - **Modules on a cable are drawn as themselves beside the board**, among them the TM1637 clock,
   MAX7219 matrix, keypad, KY-040, HC-05, RC522, L298N, DS3231, ST7735, Nokia 5110 and a
   WS2812B strip as long as its value says. They were plain boxes with a name.
+- **A part's supply and ground can be connected in one step.** In the list of checks, a part
+  whose supply is not connected has a *Connect Its Power* button. It offers only a supply the
+  part can take, so a DHT22 is never put on a 9 V battery or an nRF24L01 on 5 V.
 
 ### Changed
 
+- **The build guide names a part that is off the board by what it is**, such as "Battery off the
+  board, on 2 wires" where it said "Flying leads".
 - **A simulated program that waits runs about 3 to 7 times faster**, in `delay()`, `millis()` and
   `digitalRead()` loops, with the same result.
 - **Several displays along one edge stand together** beside the board, not the last far off.
