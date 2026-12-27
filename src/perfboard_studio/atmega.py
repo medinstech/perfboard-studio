@@ -658,10 +658,12 @@ class ATmega328P:
     def _weigh(self) -> None:
         """Whether any interrupt is waiting."""
         d = self.d
-        waiting = any(d[f] >> fb & 1 and d[e] >> eb & 1 for _, f, fb, e, eb, _ in self.interrupts)
-        self.cpu.x[PENDING] = int(waiting)
-        if waiting:
-            self.soon()
+        for _, f, fb, e, eb, _ in self.interrupts:
+            if d[f] >> fb & 1 and d[e] >> eb & 1:
+                self.cpu.x[PENDING] = 1
+                self.soon()
+                return
+        self.cpu.x[PENDING] = 0
 
     def _serve(self) -> None:
         d = self.d
