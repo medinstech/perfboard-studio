@@ -8,7 +8,7 @@ which is to say on itself -- and it was a board and a half too big. The 24-part
 on 7 x 9 cm, less than half the board: most of the substrate somebody paid for was bare.
 
 So the recommendation is now answered by BUILDING the design on the boards, the way the
-window would: put the whole design on a board (``placer.place_design``), route it, run DRC,
+window would: put the whole design on a board (``lightrow.place_design_in_rows``), route it, run DRC,
 and compare the result with the same design on the roomy board. The cheap answer survives as
 the REFERENCE -- the board the circuit certainly has room on -- and the search walks down
 from it, one stock size at a time, for as long as the smaller board builds as well:
@@ -39,6 +39,7 @@ from .command import CommandError
 from .commands import document_on_preset
 from .connectivity import FootprintLookup
 from .drc import run_drc
+from .lightrow import place_design_in_rows
 from .model import PerfDocument
 from .placer import (
     PHYSICAL_WARNING_RULES,
@@ -47,7 +48,6 @@ from .placer import (
     Mapper,
     PlacementOptions,
     design_entries,
-    place_design,
     recommended_board,
     suggest_boards,
 )
@@ -212,7 +212,7 @@ def try_board(
     """Put ``document``'s design on ``suggestion``'s board, route it and check it.
 
     Exactly what the window does with that board -- ``board.applyPreset``
-    (``commands.document_on_preset``), ``placer.place_design``, the autorouter -- on a copy,
+    (``commands.document_on_preset``), ``lightrow.place_design_in_rows``, the autorouter -- on a copy,
     with the copper stripped first, because the question is what it costs to BUILD the
     design on this board and copper laid for another board answers nothing.
 
@@ -244,7 +244,7 @@ def try_board(
         stranded = tuple(sorted(c.ref for c in document.components))
         return BoardTrial(suggestion, None, None, stranded, 0, 0.0, 0, _no_warnings())
 
-    placed = place_design(on, lookup, options.placement, should_stop=latch, mapper=mapper)
+    placed = place_design_in_rows(on, lookup, options.placement, should_stop=latch, mapper=mapper)
     if latch():
         return None
     known = {part.ref for part in on.parts if lookup(part.footprint_id) is not None}
