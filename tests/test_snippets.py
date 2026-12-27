@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from perfboard_studio.command import CommandBus, CommandContext
 from perfboard_studio.commands import (
     AddPartPayload,
@@ -16,11 +18,13 @@ from perfboard_studio.model import DocumentMeta, NetNode
 from perfboard_studio.simulation import Simulation
 from perfboard_studio.snippets import (
     BUILTIN_SNIPPETS,
+    block_found,
     extract_snippet,
     plan_insert_snippet,
     snippet_from_json,
     snippet_to_json,
 )
+from perfboard_studio.ui.i18n import TURKISH
 
 LOOKUP = footprint_lookup()
 
@@ -139,3 +143,11 @@ def test_the_lithium_supply_makes_five_volts_and_its_switch_turns_it_off() -> No
     # The cell's own minus is not the circuit's ground: between them is what saves it.
     by_name = {net.name: {node.component_ref for node in net.nodes} for net in bus.document.nets}
     assert by_name["CELL-"] == {"BT1", "U1"} and "BT1" not in by_name["GND"]
+
+
+@pytest.mark.parametrize(("typed", "id_"), [
+    ("kilit", "keypad-lock"), ("KİLİT", "keypad-lock"), ("trafik isik", "traffic-light"), ("relay lamp", "motion-light"),
+    ("rfid", "card-gate")])
+def test_a_ready_circuit_is_found_by_any_of_its_words(typed: str, id_: str) -> None:
+    found = [one.id for one in BUILTIN_SNIPPETS if block_found(one, typed, (TURKISH[one.name], TURKISH[one.summary]))]
+    assert id_ in found and len(found) <= 4

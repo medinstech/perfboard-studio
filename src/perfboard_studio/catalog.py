@@ -4788,9 +4788,9 @@ def searched_value(text: str) -> SearchedValue | None:
     words = text.split()
     colour = led_colour(text)
     # An infrared one is a part of its own and not a colour the others are sold in.
-    if colour not in (None, "infrared") and any(_plain(word).lower() == "led" for word in words):
+    if colour not in (None, "infrared") and any(plain_letters(word).lower() == "led" for word in words):
         told = {part for phrase in LED_COLOUR_WORDS[colour] for part in phrase.split()}
-        named = [word for word in words if _plain(word).lower() in told]
+        named = [word for word in words if plain_letters(word).lower() in told]
         rest = " ".join(word for word in words if word not in named)
         return SearchedValue("colour", " ".join((named[0].capitalize(), *named[1:], "LED")), rest)
     for length in (2, 1):
@@ -4827,7 +4827,7 @@ def _sold_in(part: CatalogPart, kind: str) -> bool:
         return _one_colour(part)
     if kind == "resistor" and part.symbol == "potentiometer":
         return True
-    called = _plain(" ".join((part.name, *part.aliases))).lower()
+    called = plain_letters(" ".join((part.name, *part.aliases))).lower()
     words = (*_KIND_WORDS[kind], "thermistor") if kind == "resistor" else _KIND_WORDS[kind]
     return any(word in called for word in words)
 
@@ -4877,7 +4877,7 @@ def package_fits_value(archetype: str, text: str) -> bool:
 _ASCII = str.maketrans("öüçşğıÖÜÇŞĞİ", "oucsgiOUCSGI")
 
 
-def _plain(text: str) -> str:
+def plain_letters(text: str) -> str:
     """Turkish letters as the ASCII a keyboard without them types, and µ as u: "kapasitor"
     finds "kapasitör", "10µF" finds "10uF"."""
     return text.translate(_ASCII).replace("µ", "u").replace("μ", "u")
@@ -5025,7 +5025,7 @@ def search_rank(
     first for the same words. An empty search finds everything, equally.
     """
     def folded(value: str) -> str:
-        return _plain(fold(value))
+        return plain_letters(fold(value))
 
     words = folded(text).split()
     if not words:
@@ -5084,8 +5084,8 @@ def package_search_rank(
     if rank is not None and rank > RANK_NAME_STARTS:
         # The same rule as a catalog part's (``part_rank``), ahead of a part that has the
         # words apart: "klemens 2" is the 2-way terminal before a power input on one.
-        phrase = _unspaced(_plain(fold(text)))
-        called = [_unspaced(_plain(fold(name))) for name in (*names, *counted)]
+        phrase = _unspaced(plain_letters(fold(text)))
+        called = [_unspaced(plain_letters(fold(name))) for name in (*names, *counted)]
         if phrase and any(name.startswith(phrase) for name in called[len(names) :]):
             return RANK_NAME_STARTS
         whole = re.compile(rf"(?<!\w){re.escape(phrase)}(?!\d)")
@@ -5121,6 +5121,13 @@ def package_search_rank(
     return RANK_NAME_STARTS if package_fits_value(archetype, text) else max(rank, RANK_NAMED)
 
 
+def word_forms(word: str) -> tuple[str, ...]:
+    """A typed word, and how a Turkish one ends before a suffix: "kilit" is "kapı kilidi" in a name,
+    "dolap" a "dolabı", "ışık" an "ışığı"."""
+    softer = {"k": "g", "t": "d", "p": "b"}.get(word[-1:])
+    return (word, word[:-1] + softer) if softer and len(word) > _KIND_LETTERS else (word,)
+
+
 def _all_found(words: Sequence[str], haystack: str, numbers: set[str], *, starts: bool) -> bool:
     squeezed = _squeezed(haystack)
     begins: set[int] = set()
@@ -5129,7 +5136,8 @@ def _all_found(words: Sequence[str], haystack: str, numbers: set[str], *, starts
         begins.add(at)
         at += len(_squeezed(token))
     return all(
-        _word_finds(word, haystack, squeezed, numbers, begins if starts else None) for word in words
+        any(_word_finds(form, haystack, squeezed, numbers, begins if starts else None) for form in word_forms(word))
+        for word in words
     )
 
 
@@ -5179,9 +5187,9 @@ def part_rank(
             return min(left, RANK_NAME_HOLDS) if sharp else left
     if rank is None and (plain := _said_simply(text)) not in ("", text.strip()):
         return part_rank(part, plain, names=names, said=said, fold=fold)
-    if rank in (RANK_NAME_HOLDS, RANK_NAMED) and not part.footprint_id.startswith("hdr-") and _plain(
+    if rank in (RANK_NAME_HOLDS, RANK_NAMED) and not part.footprint_id.startswith("hdr-") and plain_letters(
         fold(text)
-    ).strip() in {_plain(fold(alias)) for alias in part.aliases}:
+    ).strip() in {plain_letters(fold(alias)) for alias in part.aliases}:
         # "light sensor" is another name of the photoresistor: as good as having it in its own. A
         # whole word this short -- "mic", "ldr" -- is that and not the beginning of another.
         return RANK_NAME_STARTS if len(text.strip()) == _KIND_LETTERS else RANK_NAME_HOLDS
@@ -5191,8 +5199,8 @@ def part_rank(
     # "SparkFun soil moisture sensor"), is found before a generic board that merely lists the
     # words among its aliases: the exact name is the part a builder means.
     if rank == RANK_NAMED:
-        phrase = _plain(fold(text)).split()
-        called = _plain(fold(" ".join((*names[:1], part.name))))
+        phrase = plain_letters(fold(text)).split()
+        called = plain_letters(fold(" ".join((*names[:1], part.name))))
         if phrase and re.search(rf"(?<!\w){r'\s+'.join(map(re.escape, phrase))}", called):
             return RANK_NAME_HOLDS
     return rank

@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, cast
 
-from .catalog import catalog_part, free_reference
+from .catalog import catalog_part, free_reference, plain_letters, word_forms
 from .commands import (
     AddNetPayload,
     AddPartPayload,
@@ -89,6 +89,16 @@ class CircuitSnippet:
     nets: tuple[SnippetNet, ...]
     user: bool = False
     tags: tuple[str, ...] = ()
+
+
+def block_found(block: CircuitSnippet, text: str, said: Sequence[str] = ()) -> bool:
+    """Whether every word of ``text`` is in what the block is called, does or is tagged with, or in
+    ``said``, the same in the reader's language; with or without the Turkish letters."""
+    def folded(value: str) -> str:
+        return plain_letters(value.replace("İ", "i").lower())
+
+    words = folded(" ".join((block.name, block.summary, block.category, *block.tags, *said)))
+    return all(any(form in words for form in word_forms(word)) for word in folded(text).split())
 
 
 _REF_PREFIX = re.compile(r"^([A-Za-z]+)")

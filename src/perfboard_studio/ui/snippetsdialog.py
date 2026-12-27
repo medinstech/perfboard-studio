@@ -39,6 +39,7 @@ from perfboard_studio.snippets import (
     BUILTIN_SNIPPETS,
     SNIPPET_CATEGORY_ORDER,
     CircuitSnippet,
+    block_found,
     snippet_from_json,
     snippet_to_json,
 )
@@ -451,27 +452,16 @@ class SnippetsDialog(QDialog):
         return [*self._user_snippets, *BUILTIN_SNIPPETS]
 
     def _populate_list(self, select_id: str | None = None) -> None:
-        needle = self.search.text().strip().casefold()
+        needle = self.search.text().strip()
         cat = str(self.category_combo.currentData() or "")
         self.list_widget.clear()
         select_row = 0
         for snippet in self._all_snippets():
             if cat and snippet.category != cat:
                 continue
-            if needle:
-                haystack = " ".join(
-                    (
-                        snippet.name,
-                        snippet.summary,
-                        block_name(snippet),
-                        block_summary(snippet),
-                        snippet.category,
-                        category_label(snippet.category),
-                        " ".join(snippet.tags),
-                    )
-                ).casefold()
-                if needle not in haystack:
-                    continue
+            if not block_found(snippet, needle, (
+                    block_name(snippet), block_summary(snippet), category_label(snippet.category))):
+                continue
             name, summary = block_name(snippet), block_summary(snippet)
             item = QListWidgetItem(name)
             item.setToolTip(f"{name}\n{summary}" if summary else name)

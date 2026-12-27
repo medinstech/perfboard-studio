@@ -26,6 +26,7 @@ from perfboard_studio.catalog import (
     search_rank,
     searched_value,
     value_to_place,
+    word_forms,
 )
 from perfboard_studio.footprints import get_footprint, standard_footprints
 from perfboard_studio.phrasebook import phrasebook
@@ -229,6 +230,13 @@ def test_an_led_is_the_five_millimetre_one_and_a_red_one_is_not_infrared() -> No
 def test_a_beginner_s_word_finds_what_it_means_first(typed: str, first: str) -> None:
     """"mic" was a micro SD card and a Pro Micro before any microphone, and "su pompası" nothing."""
     assert search_catalog(typed)[0].id == first
+
+
+def test_a_turkish_word_is_found_with_its_ending_softened() -> None:
+    assert word_forms("kilit") == ("kilit", "kilid") and word_forms("ışık")[1] == "ışıg"
+    assert word_forms("led") == ("led",) and word_forms("pot") == ("pot",)
+    assert search_rank("kilit", names=("Tuş Takımlı Kapı Kilidi",)) is not None
+    assert search_rank("kilit", names=("Trafik Işığı",)) is None
 
 
 def test_a_robot_is_a_motor_what_drives_it_and_what_sees_the_line() -> None:
