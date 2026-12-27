@@ -648,7 +648,7 @@ def _check_power_entry(circuit: _Circuit, nets: tuple[Net, ...]) -> frozenset[Ne
 
 
 #: A coil on two wires: it takes power, and kicks when what feeds it lets go.
-_COILS = frozenset({"dc-motor-130", "solenoid-lock-12v", "solenoid-valve-12v"})
+_COILS = frozenset({"dc-motor-130", "vibration-motor", "water-pump-3v", "solenoid-lock-12v", "solenoid-valve-12v"})
 
 
 def _coil(part: _Part) -> bool:

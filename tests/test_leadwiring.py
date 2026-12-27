@@ -293,6 +293,24 @@ def test_a_12_v_relay_s_coil_goes_to_the_net_that_has_12_v_and_nowhere_without_o
     assert run.reading("K1").state == "energised" and not run.findings
 
 
+@pytest.mark.parametrize(("load", "high", "low"), [("vibration-motor", "2", "1"), ("fan-5v", "1", "2")])
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkitc", "raspberry-pi-pico"])
+def test_a_small_motor_and_a_fan_are_switched_by_a_mosfet_on_5_v(chip: str, load: str, high: str, low: str) -> None:
+    bus = bench(("A1", chip), ("M1", load))
+    assert len(connect(bus, "M1").pairs) == 1
+    assert sorted(part.value for part in circuit_parts(bus.document) if part.ref[0] in "RQD") == ["100", "10k", "1N4007", "IRLZ44N"]
+    joined = [nodes for nodes in nets(bus).values() if f"M1.{high}" in nodes or f"M1.{low}" in nodes]
+    assert {f"M1.{high}", "D1.1"} in [nodes - {one for one in nodes if one.startswith("A1")} for nodes in joined]
+    assert {f"M1.{low}", "D1.2", "Q1.2"} in joined
+    assert not [one for one in run_erc(bus.document, LOOKUP) if "M1" in one.refs]
+    assert [one.kind for one in report(bus).devices] == ["motor"]
+
+
+def test_a_pump_waits_for_a_supply_of_its_own() -> None:
+    bus = bench(("A1", "arduino-nano"), ("M1", "water-pump-3v"))
+    assert signal_choices(bus.document, LOOKUP, "M1") == ()
+
+
 @pytest.mark.parametrize("coil", ["solenoid-lock-12v", "solenoid-valve-12v"])
 @pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkitc", "raspberry-pi-pico"])
 def test_a_solenoid_is_switched_by_a_mosfet_on_the_12_v_there_is(chip: str, coil: str) -> None:

@@ -8484,6 +8484,42 @@ TURKISH: Mapping[str, str] = {
         "Yazıyı Kaydır",
     "HELLO runs across {display}. Type other words in the serial monitor and send them.":
         "{display} üzerinden HELLO yazısı geçer. Seri ekrana başka kelimeler yazıp gönderin.",
+    "Submersible water pump, 3 V, on two wires":
+        "Dalgıç su pompası, 3 V, iki telli",
+    "Small brushed pump that lies in the water and pushes it up a 6 mm hose, about a litre a minute; for watering plants, not for drinking water":
+        "Suyun içinde duran ve suyu 6 mm'lik hortumla yukarı basan küçük fırçalı pompa, dakikada yaklaşık bir litre; bitki sulamak içindir, içme suyu için değildir",
+    "Do not drive it from a pin: it takes 120 mA and more as it starts, so put a transistor between them, and a diode across it with its banded end on the supply side. Keep it under water while it runs: dry, it wears out.":
+        "Bir pinden sürmeyin: 120 mA, çalışmaya başlarken daha da fazlasını çeker; bu yüzden araya bir transistör, pompanın uçlarına da çizgili ucu besleme tarafında olacak şekilde bir diyot koyun. Çalışırken suyun altında tutun: kuru çalışınca aşınır.",
+    "Vibration motor, 10 mm coin, on two wires":
+        "Titreşim motoru, 10 mm disk, iki telli",
+    "The motor that shakes a phone: a weight turns inside a sealed disc":
+        "Telefonu titreten motor: kapalı bir diskin içinde bir ağırlık döner",
+    "Do not drive it from a pin: it takes up to 120 mA as it starts, so put a transistor between them, and a diode across it with its banded end on the supply side. It is made for 3 V: on 5 V, 22 ohm in series gives it that. Glue it down before you pull on its thin wires.":
+        "Bir pinden sürmeyin: çalışmaya başlarken 120 mA'e kadar çeker; bu yüzden araya bir transistör, motorun uçlarına da çizgili ucu besleme tarafında olacak şekilde bir diyot koyun. 3 V için yapılmıştır: 5 V'ta seri bağlı 22 ohm ona bunu verir. İnce tellerini çekmeden önce motoru yapıştırın.",
+    "Cooling fan, 5 V, 40 mm, on two wires":
+        "Soğutma fanı, 5 V, 40 mm, iki telli",
+    "Cooling fan, 12 V, 40 mm, on two wires":
+        "Soğutma fanı, 12 V, 40 mm, iki telli",
+    "Brushless fan with its electronics inside: red to the supply, black to ground, or it stands still":
+        "Elektroniği içinde olan fırçasız fan: kırmızı tel beslemeye, siyah tel toprağa bağlanır, yoksa dönmez",
+    "Do not drive it from a pin: put a transistor between them, in its black wire. A fan of two wires is for on and off; one whose speed is set has four.":
+        "Bir pinden sürmeyin: siyah teline bir transistör koyun. İki telli fan açıp kapatmak içindir; hızı ayarlanan fanın dört teli vardır.",
+    "Cane that Feels Ahead (HC-SR04 + vibration motor)":
+        "Önünü Hisseden Baston (HC-SR04 + titreşim motoru)",
+    "An HC-SR04 that measures what is ahead and a coin motor that shakes faster the nearer it is, switched by an IRLZ44N: a distance alarm for the hand instead of the ear.":
+        "Önde ne olduğunu ölçen bir HC-SR04 ve yaklaştıkça daha sık titreyen, IRLZ44N ile açılan bir titreşim motoru: kulak yerine el için bir mesafe alarmı.",
+    "Fan for when it is Warm (DHT22 + 5 V fan)":
+        "Isınınca Çalışan Fan (DHT22 + 5 V fan)",
+    "A DHT22 that measures how warm it is and a small 5 V fan switched by an IRLZ44N, so that a controller can cool a cupboard, a greenhouse or a case when it needs it.":
+        "Ne kadar sıcak olduğunu ölçen bir DHT22 ve IRLZ44N ile açılan küçük bir 5 V fan: denetleyici bir dolabı, serayı ya da kutuyu gerektiğinde serinletebilir.",
+    "Feel how near it is":
+        "Yakınlığı Hisset",
+    "Run the fan when it is warm":
+        "Isınınca Fanı Çalıştır",
+    "Bring something nearer than {near} cm to {sensor}: the nearer it is, the faster {motor} shakes.":
+        "{sensor} sensörüne {near} cm'den yakın bir şey getirin: yaklaştıkça {motor} daha sık titrer.",
+    "Warm {sensor} above {warm} °C: {fan} runs until it is two degrees cooler.":
+        "{sensor} sensörünü {warm} °C'nin üstüne ısıtın: {fan} iki derece soğuyana kadar çalışır.",
     "Run the stopwatch":
         "Kronometreyi Çalıştır",
     "The display shows the minutes and the seconds since it started.":

@@ -2143,8 +2143,60 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "choose the transistor: kit motors differ."
                 ),
                 aliases=("motor", "dc motor", "130 motor", "toy motor", "FA-130", "RF-130",
-                         "elektrik motoru", "fırçalı motor", "fan", "pump", "pompa", "vantilatör",
-                         "water pump", "su pompası", "pervane", "propeller", "robot motor", "robot motoru")),
+                         "elektrik motoru", "fırçalı motor", "pervane", "propeller", "robot motor", "robot motoru")),
+    CatalogPart("water-pump-3v", "Submersible water pump, 3 V, on two wires", "connector", "wire-2",
+                "Small brushed pump that lies in the water and pushes it up a 6 mm hose, about a "
+                "litre a minute; for watering plants, not for drinking water",
+                _legs("A", "B"), "motor", value="Water pump 3V", ref_prefix="M",
+                source=(
+                    "The maker's sheet on Adafruit's page for its horizontal pump "
+                    "(adafruit.com/product/4546), models JT-DC3W-3 and JT-DC3W-4.5: 120 mA at 3 V, "
+                    "180 mA at 4.5 V, starts at 1 V, 80 litres an hour, 42.6 mm long and 23.9 mm "
+                    "across. It pumps either way round, so its two wires are A and B"
+                ),
+                check=(
+                    "Do not drive it from a pin: it takes 120 mA and more as it starts, so put a "
+                    "transistor between them, and a diode across it with its banded end on the "
+                    "supply side. Keep it under water while it runs: dry, it wears out."
+                ),
+                aliases=("pump", "water pump", "submersible pump", "aquarium pump", "fountain", "irrigation",
+                         "pompa", "su pompası", "dalgıç pompa", "akvaryum pompası", "sulama")),
+    CatalogPart("vibration-motor", "Vibration motor, 10 mm coin, on two wires", "connector", "wire-2",
+                "The motor that shakes a phone: a weight turns inside a sealed disc",
+                _legs("A", "B"), "motor", value="Vibration motor", ref_prefix="M",
+                source=(
+                    "The data sheet on Adafruit's page for its 1201 (adafruit.com/product/1201), "
+                    "model 10B27.3018: 3 V, 2.5 to 3.8 V, 75 mA at most, starts by 2.3 V and with "
+                    "120 mA at most, 28 ohm, 11000 rpm, 10 mm across and 2.7 mm thick; the page has "
+                    "it running at up to 5 V with 100 mA. It shakes either way round, so its two "
+                    "wires are A and B"
+                ),
+                check=(
+                    "Do not drive it from a pin: it takes up to 120 mA as it starts, so put a "
+                    "transistor between them, and a diode across it with its banded end on the "
+                    "supply side. It is made for 3 V: on 5 V, 22 ohm in series gives it that. "
+                    "Glue it down before you pull on its thin wires."
+                ),
+                aliases=("vibrating motor", "vibrator", "haptic", "coin motor", "pager motor", "buzz",
+                         "titreşim motoru", "titreşim", "titreşimli motor")),
+    *(CatalogPart(f"fan-{volts}v", f"Cooling fan, {volts} V, 40 mm, on two wires", "connector", "wire-2",
+                  "Brushless fan with its electronics inside: red to the supply, black to ground, or "
+                  "it stands still",
+                  _legs("Red", "Black"), "motor", value=f"Fan {volts}V", ref_prefix="M",
+                  source=(
+                      f"Orion Fans OD4010 series data sheet, model {model}: {range_} V, {amps}, 8000 "
+                      "rpm, 40 x 40 x 10.5 mm, red is + and black is -, protected against reversed "
+                      "polarity"
+                  ),
+                  check=(
+                      "Do not drive it from a pin: put a transistor between them, in its black wire. "
+                      "A fan of two wires is for on and off; one whose speed is set has four."
+                  ),
+                  aliases=("fan", "cooling fan", "brushless fan", "ventilator", "4010", "soğutma fanı",
+                           "vantilatör", "havalandırma", "soğutucu"))
+      for volts, model, range_, amps in (
+          (5, "OD4010-05HB", "4.5 to 5.5", "100 mA and 300 mA at most"),
+          (12, "OD4010-12HB", "10.8 to 13.2", "70 mA and 90 mA at most"))),
     CatalogPart("solenoid-lock-12v", "Solenoid door lock, 12 V, on two wires", "connector", "wire-2",
                 "Its bolt goes in while it has 12 V, and is out the rest of the time; made for "
                 "1 to 10 seconds at a time",

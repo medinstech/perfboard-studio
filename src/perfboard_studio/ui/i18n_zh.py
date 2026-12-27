@@ -4179,6 +4179,42 @@ CHINESE: Mapping[str, str] = {
         "滚动显示文字",
     "HELLO runs across {display}. Type other words in the serial monitor and send them.":
         "{display} 上滚过 HELLO。在串口监视器中输入别的文字并发送。",
+    "Submersible water pump, 3 V, on two wires":
+        "潜水泵，3 V，两根导线",
+    "Small brushed pump that lies in the water and pushes it up a 6 mm hose, about a litre a minute; for watering plants, not for drinking water":
+        "放在水里、通过 6 mm 软管把水往上送的小型有刷水泵，每分钟约一升；用于浇花，不用于饮用水",
+    "Do not drive it from a pin: it takes 120 mA and more as it starts, so put a transistor between them, and a diode across it with its banded end on the supply side. Keep it under water while it runs: dry, it wears out.":
+        "不要直接用引脚驱动：它的电流为 120 mA，启动时更大，所以中间要加一只晶体管，并在两端并联一只二极管，有色环的一端接电源侧。运行时要浸在水里：干转会磨损。",
+    "Vibration motor, 10 mm coin, on two wires":
+        "振动电机，10 mm 扁平，两根导线",
+    "The motor that shakes a phone: a weight turns inside a sealed disc":
+        "让手机振动的那种电机：密封圆片里有一个配重在转",
+    "Do not drive it from a pin: it takes up to 120 mA as it starts, so put a transistor between them, and a diode across it with its banded end on the supply side. It is made for 3 V: on 5 V, 22 ohm in series gives it that. Glue it down before you pull on its thin wires.":
+        "不要直接用引脚驱动：启动时电流可达 120 mA，所以中间要加一只晶体管，并在两端并联一只二极管，有色环的一端接电源侧。它是为 3 V 设计的：用 5 V 时串联 22 欧姆电阻即可。拉动它的细导线之前先把它粘牢。",
+    "Cooling fan, 5 V, 40 mm, on two wires":
+        "散热风扇，5 V，40 mm，两根导线",
+    "Cooling fan, 12 V, 40 mm, on two wires":
+        "散热风扇，12 V，40 mm，两根导线",
+    "Brushless fan with its electronics inside: red to the supply, black to ground, or it stands still":
+        "内置电路的无刷风扇：红线接电源，黑线接地，接反则不转",
+    "Do not drive it from a pin: put a transistor between them, in its black wire. A fan of two wires is for on and off; one whose speed is set has four.":
+        "不要直接用引脚驱动：在它的黑线上加一只晶体管。两线风扇只用于开和关；能调速的风扇有四根线。",
+    "Cane that Feels Ahead (HC-SR04 + vibration motor)":
+        "感知前方的手杖（HC-SR04 + 振动电机）",
+    "An HC-SR04 that measures what is ahead and a coin motor that shakes faster the nearer it is, switched by an IRLZ44N: a distance alarm for the hand instead of the ear.":
+        "HC-SR04 测量前方有什么，扁平振动电机由 IRLZ44N 开关，越近振得越频繁：给手而不是给耳朵的距离报警。",
+    "Fan for when it is Warm (DHT22 + 5 V fan)":
+        "变热就转的风扇（DHT22 + 5 V 风扇）",
+    "A DHT22 that measures how warm it is and a small 5 V fan switched by an IRLZ44N, so that a controller can cool a cupboard, a greenhouse or a case when it needs it.":
+        "DHT22 测量温度，小型 5 V 风扇由 IRLZ44N 开关：控制器可以在需要时给柜子、温室或机箱降温。",
+    "Feel how near it is":
+        "用手感觉有多近",
+    "Run the fan when it is warm":
+        "变热时开风扇",
+    "Bring something nearer than {near} cm to {sensor}: the nearer it is, the faster {motor} shakes.":
+        "把东西移到距 {sensor} 不到 {near} cm 处：越近，{motor} 振得越频繁。",
+    "Warm {sensor} above {warm} °C: {fan} runs until it is two degrees cooler.":
+        "把 {sensor} 加热到 {warm} °C 以上：{fan} 一直转到降低两度为止。",
     "Run the stopwatch":
         "运行秒表",
     "The display shows the minutes and the seconds since it started.":

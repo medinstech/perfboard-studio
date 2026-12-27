@@ -439,6 +439,8 @@ void doJob(const byte *with, byte count) {
     case PHONE_LAMP: return phoneLamp(a[0], a[1], a[2], a[3]);
     case PHONE_ROBOT: return phoneRobot(a[0], a[1], a[2], a[3], a[4]);
     case SCROLLING_TEXT: return scrollWords(a[0], a[1], a[2]);
+    case DISTANCE_SHAKE: return shakeNear(a[0], a[1], a[2], a[3]);
+    case WARM_FAN: return fanWhenWarm(a[0], a[1], a[2], a[3]);
     case STOPWATCH: return stopwatch(a[0], a[1], a[2], count > 4 ? a[3] : -1);
     }
 }

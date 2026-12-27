@@ -90,7 +90,7 @@ _RGB_A = Recipe("LED", digital=("RK", "GK", "BK"), supply=("A",), in_line=_IN_LI
 
 _SEGMENTS = ("A", "B", "C", "D", "E", "F", "G", "DP")
 
-#: By catalogue id. Not a motor: it stalls at more than the controller's own 5 V can give, and what
+#: By catalogue id. Not a motor or a pump: it stalls at more than the controller's own 5 V can give, and what
 #: it runs from is somebody's choice. A driver takes one (``signalpin``), and the ready blocks have it.
 #: The two kinds of RGB LED are told apart by the names of their leads, so each has both here.
 RECIPES: Mapping[str, tuple[Recipe, ...]] = {
@@ -119,6 +119,10 @@ RECIPES: Mapping[str, tuple[Recipe, ...]] = {
     "srd-12vdc-sl-c": (Recipe("RELAY", digital=("2",), supply=("5",), driven=True, coil_v=12.0),),
     **dict.fromkeys(("solenoid-lock-12v", "solenoid-valve-12v"), (
         Recipe("COIL", digital=("A",), supply=("B",), driven=True, coil_v=12.0, heavy=True),)),
+    # These two take less than a buzzer of the loud kind, and the 5 V of a USB is enough for them.
+    "vibration-motor": (Recipe("SHAKE", digital=("A",), supply=("B",), driven=True, heavy=True),),
+    "fan-5v": (Recipe("FAN", digital=("BLACK",), supply=("RED",), driven=True, heavy=True),),
+    "fan-12v": (Recipe("FAN", digital=("BLACK",), supply=("RED",), driven=True, coil_v=12.0, heavy=True),),
     "piezo-disc-7bb": (Recipe("BUZZER", digital=("RED",), ground=("BLACK",)),),
     "pot-panel": (Recipe("KNOB", analog=("W",), ground=("CCW",), supply=("CW",)),),
     **dict.fromkeys(("rv09-pot", "bourns-3296w"), (Recipe("KNOB", analog=("W",), ground=("1",), supply=("3",)),)),

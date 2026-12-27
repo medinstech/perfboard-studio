@@ -52,7 +52,7 @@ CIRCUITS = {
     "plant-watering": "plant-watering", "motion-light": "motion-lamp", "distance-alarm": "distance-alarm",
     "thermometer": "thermometer", "parking-sensor": "parking-aid", "button-lamp": "button-switch",
     "knob-servo": "knob-servo", "robot-arm": "knob-servos", "running-lights": "running-light",
-    "eight-leds": "running-light", "four-digits": "stopwatch", "scrolling-text": "scrolling-text", "desk-clock": "clock", "thermostat": "thermostat",
+    "eight-leds": "running-light", "four-digits": "stopwatch", "scrolling-text": "scrolling-text", "warm-fan": "warm-fan", "feel-ahead": "distance-shake", "desk-clock": "clock", "thermostat": "thermostat",
     "dark-lamp": "dark-lamp", "remote-lamp": "remote-lamp", "reaction-game": "reaction-game",
     "rainbow-strip": "rainbow-strip", "two-motors": "robot-drive", "robot-car": "robot-avoid",
     "stepper-a4988": "stepper-turn", "mp3-player": "music-player",
@@ -274,6 +274,34 @@ def test_eight_lights_on_a_shift_register_go_up_and_down() -> None:
     bench_.turn("SW1", 1.0)
     bench_.after(0.4)
     assert len(lit(bench_)) == 8
+
+
+def test_the_fan_runs_from_28_degrees_until_it_is_26() -> None:
+    bench_ = Bench(given("warm-fan"))
+    warm = next(one for one in bench_.run.controls if one.ref == "U1" and one.kind == "temperature")
+    for degrees, runs in ((24.0, False), (27.5, False), (28.5, True), (27.0, True), (25.5, False)):
+        bench_.turn(warm.key, (degrees + 40.0) / 120.0)
+        said = bench_.after(4.5)
+        gate = bench_.run.volts[bench_.run.node_of("Q1", "1")]
+        assert (gate > 4.0) is runs, (degrees, gate, said)
+
+
+def test_the_motor_shakes_faster_the_nearer_it_is() -> None:
+    bench_ = Bench(given("feel-ahead"))
+    gate = bench_.run.node_of("Q1", "1")
+
+    def shakes(value: float) -> int:
+        bench_.turn("U1", value)
+        bench_.after(0.7)
+        many, was = 0, False
+        for _ in range(100):
+            bench_.after(0.02)
+            on = bench_.run.volts[gate] > 2.5
+            many, was = many + (on and not was), on
+        return many
+
+    far, some, near = shakes(1.0), shakes(0.4), shakes(0.1)
+    assert far == 0 < some < near, (far, some, near)
 
 
 def test_words_run_over_four_matrices_and_others_are_typed() -> None:
