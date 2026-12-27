@@ -3895,6 +3895,14 @@ CHINESE: Mapping[str, str] = {
     "{ref} has cut the cell off: it is below {limit:.1f} V, or more than {amps:.0f} A is taken from it":
         "{ref} 已切断电池：电池低于 {limit:.1f} V，或从中取用的电流超过 {amps:.0f} A",
     "charging the cell": "正在给电池充电",
+    "{ref} is only followed on the chip's own SPI pins: SCK on D13, MISO on D12, MOSI on D11, and a pin of its own for SDA":
+        "{ref} 只在芯片自带的 SPI 引脚上仿真：SCK 接 D13，MISO 接 D12，MOSI 接 D11，SDA 另用一个引脚",
+    "the two cards are new MIFARE Classic 1K ones: every key is FF FF FF FF FF FF":
+        "两张卡都是全新的 MIFARE Classic 1K：所有密钥均为 FF FF FF FF FF FF",
+    "Card {number}":
+        "卡 {number}",
+    "No card":
+        "无卡",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

@@ -82,7 +82,7 @@ type ControlKind = Literal[
     "button", "contact", "throw", "pot", "light", "temperature", "load", "distance", "touch",
     "motion", "magnet", "field", "moisture", "current", "reflection", "signal", "lean", "humidity",
     "turn", "key", "pressure", "tilt", "weight", "loudness", "output",
-    "colour", "angle", "heat",
+    "colour", "angle", "heat", "card",
 ]
 #: The ones that are let go of, and the ones that stay where they are put.
 SPRING_BACK: frozenset[ControlKind] = frozenset({"button", "touch", "key"})
@@ -95,7 +95,8 @@ class Control:
     kind: ControlKind
     value: float
     apply: Callable[[float], None]
-    #: For a ``throw``, what each position is called; the value is an index into it.
+    #: For a ``throw``, what each position is called, and for a ``card`` the numbers of the cards
+    #: after an empty one for none; the value is an index into it.
     choices: tuple[str, ...] = ()
     #: Which of the part's own it is, where there are several: a joystick's "VRX".
     which: str = ""
@@ -161,6 +162,8 @@ class PartModel:
     strip: Strip | None = None
     #: Where it listens on SPI.
     spi: Spi | None = None
+    #: Where it is spoken to on SPI, and speaks itself.
+    talk: Talk | None = None
     #: The pairs of nodes that say the same, each at its own side's voltage: a level shifter's.
     passes: tuple[tuple[int, int], ...] = ()
     #: The nodes this part holds at a voltage: a regulator's output. No supply is guessed onto
@@ -220,6 +223,33 @@ class Spi:
 
     wires: Mapping[str, int]
     ear: Listener
+    awake: Callable[[], bool]
+
+
+class Talker(Protocol):
+    """Who is at the other end of a :class:`Talk`."""
+
+    now: float
+
+    def select(self) -> None:
+        """Its select pin has gone down, and what follows is a new message."""
+        ...
+
+    def byte(self, value: int) -> int:
+        """A byte for it, and the one it gives back meanwhile."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class Talk:
+    """A part that answers on SPI: the nodes of its clock, of what it is told, of what it says and
+    of its select pin, who it is, and whether it has power."""
+
+    clock: int
+    data: int
+    back: int
+    select: int
+    device: Talker
     awake: Callable[[], bool]
 
 

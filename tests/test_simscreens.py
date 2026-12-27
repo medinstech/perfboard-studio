@@ -9,7 +9,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from perfboard_studio.simbus import ColourScreen, DotScreen
-from perfboard_studio.simscreens import _ILI9341, _ST7735, _ST7789_SMALL, ColourPanel, Pcd8544
+from perfboard_studio.simscreens import _ILI9341, _ST7735, _ST7789_SMALL, ColourPanel, Ear, Pcd8544
 from perfboard_studio.simulation import Simulation
 from tests.test_simchip import on, program
 from tests.test_simulation import LOOKUP, R, circuit, part, pins_of, stock
@@ -232,3 +232,14 @@ def test_wires_the_wrong_way_round_are_said(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(simscreens, "_ENOUGH", 50)
     assert "display-hears-nothing-spi" in codes(drawn("st7735-tft-18", low=("D4",), swap=True))
     assert "display-hears-nothing-spi" not in codes(drawn("st7735-tft-18", low=("D4",)))
+
+
+def test_a_display_reset_again_has_yet_to_hear_its_start() -> None:
+    """A sketch that starts it anew every round was told that it hears nothing."""
+    ear = Ear(Pcd8544())
+    ear.level = lambda which: which == "reset"
+    for _ in range(600):
+        ear.byte(0)
+    assert ear.heard == 4800
+    ear.edge("reset", False)
+    assert ear.heard == 0

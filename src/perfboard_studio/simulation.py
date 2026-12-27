@@ -61,6 +61,7 @@ from .model import (
 )
 from .simboards import between
 from .simbus import ColourScreen, DotScreen, Lights, Timely, TwoWire
+from .simcards import card_reader
 from .simchip import (
     PIN_LIMIT,
     PULLUP_OHMS,
@@ -91,6 +92,7 @@ from .simparts import (
     Reading,
     Spi,
     Strip,
+    Talk,
     Unmodelled,
     cell_volts,
     is_supply_name,
@@ -172,6 +174,8 @@ MESSAGES: dict[str, str] = {
     "stepper": "the degrees are those of a motor with 200 steps to a turn, and its current is taken as set to 1 A on an A4988 and 1.5 A on a DRV8825",
     "steps-lost": "{ref} is sent steps while it is switched off: its RESET and SLEEP have to be high and its ENABLE low",
     "cell-cut-off": "{ref} has cut the cell off: it is below {limit:.1f} V, or more than {amps:.0f} A is taken from it",
+    "spi-not-on-port": "{ref} is only followed on the chip's own SPI pins: SCK on D13, MISO on D12, MOSI on D11, and a pin of its own for SDA",
+    "card-reader": "the two cards are new MIFARE Classic 1K ones: every key is FF FF FF FF FF FF",
     "motor-asleep": "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high",
     "motor-supply-low": "{ref} gets {volts:.1f} V for its motor and needs at least {limit:.1f} V",
     "motor-on-its-terminal": "its motor is on its screw terminal, which has no pins here, so its state says which way it would turn",
@@ -1055,6 +1059,8 @@ class Simulation:
             return module
         if (display := spi_display(view)) is not None:
             return display
+        if (reader := card_reader(view)) is not None:
+            return reader
         if (board := between(view)) is not None:
             return board
         if archetype == "module-board":
@@ -1910,6 +1916,7 @@ class Simulation:
                     told.setdefault(pin, set()).add(ref)
                 if (pins["clock"], pins["data"]) == (5, 3):
                     on_port.append(spi)
+        talkers = self._join_talkers(run, heard, told)
         run.chip.shared = frozenset(
             pin for pin, refs in told.items() if self._others_on(run.node_at(pin), refs, run.ref)
         )
@@ -1921,6 +1928,45 @@ class Simulation:
                         spi.ear.byte(value)
 
             run.chip.on_byte = byte
+        if talkers:
+            def exchange(value: int) -> int | None:
+                for talk, select in talkers:
+                    if not run.chip.puts_out(select) and talk.awake():
+                        talk.device.now = run.chip.seconds(run.chip.cycle)
+                        return talk.device.byte(value)
+                return None
+
+            run.chip.on_exchange = exchange
+
+    def _join_talkers(
+        self, run: ChipRun, heard: dict[int, list[Callable[[float, bool], None]]],
+        told: dict[int, set[str]],
+    ) -> list[tuple[Talk, int]]:
+        """Everybody who speaks on SPI and is on the chip's own port for it, each with the pin that
+        selects it."""
+        joined = []
+
+        def selected(talk: Talk) -> Callable[[float, bool], None]:
+            def pulse(_seconds: float, high: bool) -> None:
+                if not high:
+                    talk.device.select()
+
+            return pulse
+
+        for ref, model in self.models.items():
+            if (talk := model.talk) is None:
+                continue
+            on = [self._pins_near(run, node, 22_000)
+                  for node in (talk.clock, talk.data, talk.back, talk.select)]
+            port = run.kind != "tiny" and 5 in on[0] and 3 in on[1] and 4 in on[2]
+            pin = next((pin for pin in on[3] if pin not in (3, 4, 5)), None)
+            if not port or pin is None:
+                self._raise("spi-not-on-port", ref)
+                continue
+            joined.append((talk, pin))
+            heard.setdefault(pin, []).append(selected(talk))
+            told.setdefault(pin, set()).add(ref)
+        return joined
 
     def _others_on(self, node: int | None, refs: set[str], chip: str) -> bool:
         """Whether a node of ``chip`` reaches anything but the parts called ``refs``, a resistor

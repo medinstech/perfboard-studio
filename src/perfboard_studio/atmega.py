@@ -455,6 +455,9 @@ class ATmega328P:
         self.shared: frozenset[int] = frozenset()
         #: Who hears the bytes of the SPI port whole, where only such parts are on its wires.
         self.on_byte: Callable[[int], None] | None = None
+        #: Asked first with a byte of the SPI port: whoever is selected and speaks itself answers
+        #: with one, and the circuit has no part in it.
+        self.on_exchange: Callable[[int], int | None] | None = None
         #: Two pins on which a program does I2C by itself, each with who follows them and which of
         #: the two it is: (SDA, SCL).
         self.ears: dict[int, tuple[WireEar, tuple[int, int]]] = {}
@@ -1198,9 +1201,17 @@ class ATmega328P:
         bit = (4, 16, 64, 128)[d[_SPCR] & 3] >> (d[_SPSR] & 1)
         rest, late = bool(d[_SPCR] & 8), bool(d[_SPCR] & 4)
         order = range(8) if d[_SPCR] & 0x20 else range(7, -1, -1)
+
+        def turned(byte: int) -> int:
+            return sum((byte >> which & 1) << 7 - k for k, which in enumerate(order)) if (
+                d[_SPCR] & 0x20) else byte
+
+        if self.on_exchange is not None and (came := self.on_exchange(turned(value))) is not None:
+            self._spi_in = turned(came)
+            self.at(cycle + 8 * bit + 1, lambda c: self.raise_flag(_SPSR, 7))
+            return
         if self.on_byte is not None:
-            self.on_byte(sum((value >> which & 1) << 7 - k for k, which in enumerate(order))
-                         if d[_SPCR] & 0x20 else value)
+            self.on_byte(turned(value))
             self._spi_in = 255 if self._high[4] else 0
             self.at(cycle + 8 * bit + 1, lambda c: self.raise_flag(_SPSR, 7))
             return
