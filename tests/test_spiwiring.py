@@ -88,6 +88,43 @@ def test_two_parts_share_the_bus_and_nothing_else() -> None:
     # The card socket answers even when nobody asked it, so it is not put beside the reader.
     assert signal_choices(bus.document, LOOKUP, "U4") == ()
     assert "U4" not in {one.ref for one in unjoined(bus.document, LOOKUP)}
+    (said,) = [one for one in run_erc(bus.document, LOOKUP) if one.rule == "spi-held"]
+    assert said.refs == ("U3", "U4", "U1") and said.message.startswith(
+        "U4 holds the MISO wire of U1 even when nobody asks it, so U3 is not heard beside it.")
+
+
+@pytest.mark.parametrize(("first", "then"), [("micro-sd-module", "rc522-module"), ("rc522-module", "micro-sd-module")])
+def test_a_card_module_that_talks_over_the_reader_is_said_wired_or_not(first: str, then: str) -> None:
+    def held(bus: CommandBus) -> list[tuple[str, ...]]:
+        return [one.refs for one in run_erc(bus.document, LOOKUP) if one.rule == "spi-held"]
+
+    card, reader = ("U2", "U3") if first == "micro-sd-module" else ("U3", "U2")
+    bus = bench(("U1", "raspberry-pi-pico"), ("U2", first), ("U3", then))
+    supplied(bus, "U2", "U3")
+    assert held(bus) == [], "nobody is on the bus yet"
+    joined(bus, "U2")
+    assert held(bus) == [(reader, card, "U1")]
+    # Drawn onto the same wire by hand it is no better.
+    part = catalog_part(then)
+    pin = next(number for number, name in part.pin_names if name == "MISO")
+    wire = next(net for net in bus.document.nets if net.name == "MISO")
+    assert bus.dispatch("net.connect", ConnectPinsPayload(id=wire.id, nodes=(NetNode("U3", pin),))).ok
+    assert held(bus) == [(reader, card, "U1")]
+
+
+@pytest.mark.parametrize("id_", ["max6675-module", "adafruit-max31855"])
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkitc", "raspberry-pi-pico"])
+def test_a_thermocouple_beside_a_card_module_gets_pins_of_its_own(chip: str, id_: str) -> None:
+    """Its program moves the wires itself, so it does not need the bus."""
+    bus = bench(("U1", chip), ("U2", "micro-sd-module"), ("U3", id_))
+    supplied(bus, "U2", "U3")
+    bused = joined(bus, "U2")
+    if not signal_choices(bus.document, LOOKUP, "U3"):
+        assert chip != "arduino-nano", "what it answers is as high as its supply, too high for 3.3 V"
+        return
+    own = joined(bus, "U3")
+    assert len(set(own.values())) == 3 and not set(own.values()) & set(bused.values())
+    assert not {one.rule for one in run_erc(bus.document, LOOKUP)} & {"spi-held", "part-not-joined"}
 
 
 def test_a_pin_of_the_bus_that_does_something_else_is_left_alone() -> None:

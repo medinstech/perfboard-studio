@@ -94,6 +94,8 @@ class _Talks:
     lamp: str = ""
     #: It drives its answer when nobody asked it, so no other part's answer is heard beside it.
     alone: bool = False
+    #: Read by moving its wires one at a time, so where the bus is not free any three pins will do.
+    by_hand: bool = False
 
 
 _TALKS: Mapping[str, _Talks] = {
@@ -104,8 +106,8 @@ _TALKS: Mapping[str, _Talks] = {
     "micro-sd-module": _Talks("SCK", "MOSI", "MISO", ("CS",), alone=True),
     "rc522-module": _Talks("SCK", "MOSI", "MISO", ("SDA", "RST")),
     "nrf24l01": _Talks("SCK", "MOSI", "MISO", ("CSN", "CE")),
-    "max6675-module": _Talks("SCK", "", "SO", ("CS",)),
-    "adafruit-max31855": _Talks("CLK", "", "DO", ("CS",)),
+    "max6675-module": _Talks("SCK", "", "SO", ("CS",), by_hand=True),
+    "adafruit-max31855": _Talks("CLK", "", "DO", ("CS",), by_hand=True),
     "mcp3008": _Talks("CLK", "DIN", "DOUT", ("CS/SHDN",)),
     "adafruit-rfm9x-lora": _Talks("SCK", "MOSI", "MISO", ("CS", "RST"), ("G0",)),
 }
@@ -207,6 +209,58 @@ def spi_wirings(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[S
                 if talks.lamp and mine.get(talks.lamp) not in nets:
                     wirings += _lit(doc, lookup, part, mine[talks.lamp], theirs, nets, taken)
                 found.append(SpiWiring(other, (*lines, *given.items()), tuple(wirings), added))
+            continue
+        if talks.by_hand and not lowered and not port.only:
+            bus = {port.clock, port.out, port.back}
+            names = [own for own, _its in lines] + list(talks.hears)
+            free = [pin for pin in (*port.first, *(one for one in giver.digital if one not in port.first))
+                    if pin in theirs and theirs[pin] not in nets and pin not in bus]
+            if len(free) >= len(names):
+                pairs = tuple(zip(names, free, strict=False))
+                found.append(SpiWiring(other, pairs, tuple(
+                    SupplyWiring(_free_name(f"{ref}_{name}", taken), "signal", (theirs[pin], mine[name]))
+                    for name, pin in pairs)))
+    return tuple(found)
+
+
+@dataclass(frozen=True, slots=True)
+class TalkedOver:
+    """A part whose answer is not heard, for the one that drives the same wire all the time."""
+
+    ref: str
+    loud: str
+    controller: str
+    net: Net
+
+
+def talked_over(doc: PerfDocument, lookup: FootprintLookup) -> tuple[TalkedOver, ...]:
+    """The parts on a controller's MISO beside one that never lets go of it (``_Talks.alone``), and
+    those that have their supply and are on no wire of the bus, since nothing here joins them to it."""
+    parts = {part.ref: part for part in circuit_parts(doc)}
+    nets = {node: net for net in doc.nets if len(net.nodes) > 1 for node in net.nodes}
+    answering = {ref: talks for ref, part in parts.items()
+                 if (talks := _TALKS.get(_catalog_id(part))) is not None and talks.back}
+    found = []
+    for chip, controller in parts.items():
+        port = _PORTS.get(_catalog_id(controller))
+        net = nets.get(_pins(controller, lookup).get(port.back, NetNode("", ""))) if port is not None else None
+        if net is None:
+            continue
+        on = [there.ref for node in net.nodes if node.component_ref in parts and node.component_ref != chip
+              for end, there in _past(doc, parts[node.component_ref], node, parts)
+              if there.ref in answering and _pins(there, lookup).get(answering[there.ref].back) == end]
+        for ref, talks in answering.items():
+            if ref not in on:
+                pins = _pins(parts[ref], lookup)
+                supply = supply_net(doc, lookup, parts[ref])
+                if supply is None or len(supply.nodes) < 2 or any(
+                        pins.get(name) in nets for name in spi_pins(_catalog_id(parts[ref]))) or spi_wirings(doc, lookup, ref):
+                    continue
+            loud = next((one for one in on if one != ref and answering[one].alone), None)
+            if loud is not None and not (talks.alone and ref in on and on.index(ref) < on.index(loud)):
+                found.append(TalkedOver(ref, loud, chip, net))
+            elif talks.alone and ref not in on and on:
+                found.append(TalkedOver(on[0], ref, chip, net))
     return tuple(found)
 
 
@@ -279,4 +333,4 @@ def _catalog_id(part: _Part) -> str:
     return known.id if known is not None else ""
 
 
-__all__ = ["SpiWiring", "own_spi", "spi_pins", "spi_wirings"]
+__all__ = ["SpiWiring", "TalkedOver", "own_spi", "spi_pins", "spi_wirings", "talked_over"]

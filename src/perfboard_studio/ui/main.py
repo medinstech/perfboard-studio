@@ -2835,6 +2835,7 @@ def _erc_title(rule: str) -> str:
         "coil-no-diode": t("Coil with no diode"),
         "i2c-pins": t("I2C on the wrong pins"),
         "i2c-same-address": t("Same I2C address"),
+        "spi-held": t("A part on SPI that is not heard"),
         "signal-too-high": t("Signal too high for the controller"),
         "signal-too-high-for-part": t("Signal too high for the part"),
         "part-not-joined": t("Part the controller cannot use yet"),
