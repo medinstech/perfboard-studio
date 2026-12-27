@@ -392,6 +392,15 @@ closed without a bump.
 - **A solenoid is wired to the controller in one step on a board with 12 V**, with its MOSFET,
   two resistors and diode.
 - **A DC motor has its own symbol on the schematic** instead of a plain connector.
+- **The temperature logger circuit has its program:** every ten seconds it adds a line to
+  `log.csv` on the memory card with the time, temperature and humidity, and says when there is no
+  card. It includes the Arduino IDE's SD library. The Nano sketch was built and run in the
+  simulator; the ESP32 one was only checked by the compiler and the Pico one not compiled. Not
+  tried on a real board.
+- **The clock and logger sketches set a DS3231 that has lost its time** to the time the sketch was
+  compiled.
+- **The circuit check reports a coil's diode fitted backwards**, a short through the transistor,
+  and *Flip Polarity* puts it right.
 
 ### Changed
 
@@ -582,6 +591,8 @@ closed without a bump.
   supply**, not only taking the terminal at VIN.
 - **The LM317 ready circuit gives more when its knob is turned up**, not less; it has a 2k trimmer
   instead of 10k and is told 12 V comes in.
+- **A motor's M and the minus of a battery or jack stay upright on the schematic** when the
+  symbol is turned.
 - **A program that reads a logic chip very fast no longer gets each bit one place late.**
 - **A program reads a pin tied to ground as low** in the simulator.
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or
