@@ -80,6 +80,10 @@ class Arm:
     rest: Callable[[QPainter], None]
     #: It goes in rather than turning, a lock's bolt: out at 0, and past a half not to be seen.
     goes_in: bool = False
+    #: It turns round and round for as long as it runs, a fan's blades, and has no place to stand at.
+    spins: bool = False
+    #: How far from the shaft any of it is.
+    reach: float = 12.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -376,11 +380,19 @@ def _draw_vibration_motor(p: QPainter) -> None:
 
 def _draw_fan(p: QPainter) -> None:
     """A fan from the side it blows to: the frame with its four holes, seven blades and the hub."""
+    _fan_frame(p)
+    _fan_blades(p)
+
+
+def _fan_frame(p: QPainter) -> None:
     _box(p, QRectF(-20.0, -20.0, 40.0, 40.0), 2.6, QColor("#26272a"), QColor("#101113"))
     _disc(p, QPointF(0.0, 0.0), 19.0, QColor("#0c0d0f"), QColor("#3c3e43"), 0.4)
     for x in (-16.0, 16.0):
         for y in (-16.0, 16.0):
             _disc(p, QPointF(x, y), 2.15, QColor("#85888f"), QColor("#4a4d53"), 0.4)
+
+
+def _fan_blades(p: QPainter) -> None:
     p.setPen(QPen(QColor("#1a1b1e"), 0.25))
     p.setBrush(QColor("#3a3c41"))
     for blade in range(7):
@@ -1411,6 +1423,7 @@ BY_CATALOG_ID: Mapping[str, Art] = {
                            source="the data sheet of Adafruit's 1201: 10 mm across"),
     **dict.fromkeys(("fan-5v", "fan-12v"), Art(
         "fan-40", (40.0, 40.0), _draw_fan, lambda n: _cycle([QPointF(-13.0, 19.6), QPointF(-11.2, 19.6)], n), lettered=False,
+        arm=Arm((0.0, 0.0), _fan_blades, _fan_frame, spins=True, reach=19.5),
         source="Orion Fans OD4010: 40 x 40 mm, its holes 32 mm apart")),
     "solenoid-lock-12v": Art("solenoid-lock", (42.0, 67.5), _draw_solenoid_lock,
                              lambda n: _cycle([QPointF(-1.6, 33.4), QPointF(1.6, 33.4)], n), lettered=False,
@@ -2010,7 +2023,8 @@ class OffBoardItem(QGraphicsItem):
 
     def set_degrees(self, degrees: float | None) -> None:
         """How far its arm is turned while the circuit runs, 0 to 180 and the other way round from a
-        clock's hand, or for a bolt 0 out and 1 in; None as it is drawn, at 90 and out."""
+        clock's hand, or for a bolt 0 out and 1 in, and what goes round at any number of them; None
+        as it is drawn, at 90 and out."""
         if self.art.arm is not None and degrees != self._degrees:
             self._degrees = degrees
             self.update()
