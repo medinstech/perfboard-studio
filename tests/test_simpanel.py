@@ -17,7 +17,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtCore import QEvent, QPointF, QRect, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLabel, QPushButton
 
@@ -908,8 +908,9 @@ def test_a_slider_says_what_it_changes(opened) -> None:
     """R2 and RV1 both said 50 % and nothing else: which of them is the light?"""
     window = opened("night-light.perf")
     said = [label.text() for label in window.findChildren(QLabel)]
-    assert said[said.index("R2") + 1] == "Light on it"
-    assert said[said.index("RV1") + 1] == "Its knob"
+    # How much of the name there is room for depends on the font.
+    after = {name.split(" ")[0]: said[k + 1] for k, name in enumerate(said) if " · " in name}
+    assert after["R2"] == "Light on it" and after["RV1"] == "Its knob"
 
 
 def a_board_with(tmp_path, program: str | None) -> tuple[PerfDocument, pathlib.Path]:
@@ -967,3 +968,34 @@ def test_a_keypad_is_sixteen_keys_to_press(opened) -> None:
     push.released.emit()
     run(window, 0.05)
     assert voltage(window, "OUT") < 0.1
+
+
+def test_what_there_is_to_touch_is_said_until_something_has_been(opened) -> None:
+    window = opened("night-light.perf")
+    window._show_probe()
+    assert "Move a slider" in window.probe_label.text()
+    window._control_widgets["R2"].setValue(10)
+    window._show_probe()
+    assert window.probe_label.text().startswith("Point at a hole")
+    switched = opened("led-heart.perf")
+    switched._show_probe()
+    assert "SW1" in switched.probe_label.text()
+    # Nothing to touch, nothing said of it.
+    still = opened("ne555-astable.perf")
+    still._show_probe()
+    assert still.probe_label.text().startswith("Point at a hole")
+
+
+def test_a_control_is_named_by_what_is_written_on_its_part(opened) -> None:
+    said = knob_texts(opened("room-thermometer.perf"))
+    assert len([name for name in said if name.startswith("U1 · ")]) == 2 and "U1 RH" not in said
+
+
+def test_the_window_opens_inside_a_small_screen(opened, monkeypatch) -> None:
+    class Laptop:
+        def availableGeometry(self) -> QRect:
+            return QRect(0, 0, 1366, 728)
+
+    monkeypatch.setattr(SimulationWindow, "screen", lambda self: Laptop())
+    window = opened("led-heart.perf")
+    assert (window.width(), window.height()) == (1160, 668)

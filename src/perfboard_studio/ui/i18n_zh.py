@@ -3742,6 +3742,8 @@ CHINESE: Mapping[str, str] = {
         "这些按键是 Arduino 套件里那个 21 键小遥控器的，它使用 NEC 编码",
     "its value does not say how many ohms it has: 10 kΩ is assumed":
         "它的数值没有说明阻值：假定为 10 kΩ",
+    "Move a slider under Controls and watch the board answer.": "拖动“控制”下的滑块，看看电路板的反应。",
+    "Press {ref} on the board, or under Controls, and watch the board answer.": "在电路板上或“控制”下按 {ref}，看看电路板的反应。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

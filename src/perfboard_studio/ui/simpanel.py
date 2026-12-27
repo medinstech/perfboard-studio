@@ -1202,6 +1202,8 @@ class _Across(QSplitter):
 
 #: As wide as the knobs may ask to be: past this a long net name scrolls.
 KNOBS_MOST_PX = 480
+#: As wide as the name of the part a control is on gets, its value with it.
+CONTROL_NAME_PX = 150
 
 
 class _KnobPane(QScrollArea):
@@ -1288,7 +1290,9 @@ class SimulationWindow(QDialog):
         super().__init__(parent)
         self.setWindowTitle(t("Simulation"))
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
-        self.resize(1160, 740)
+        # The whole window on a 1366 x 768 laptop, under its title and over the taskbar.
+        room = self.screen().availableGeometry()
+        self.resize(min(1160, room.width() - 40), min(740, room.height() - 60))
         self._lookup = lookup
         self._on_select_refs = on_select_refs
         self._on_select_net = on_select_net
@@ -1297,6 +1301,8 @@ class SimulationWindow(QDialog):
         self._states = states()
         self._system: PerfDocument | None = None
         self._shown: PerfDocument | None = None
+        #: Whether anything under Controls has been moved since the window was made.
+        self._has_turned = False
         self.simulation: Simulation | None = None
         self.running = True
         #: The nets on the scope, by name so that they outlive a rebuild; None until somebody
@@ -2164,7 +2170,8 @@ class SimulationWindow(QDialog):
             return
         if hole is None or simulation is None or self._shown is None:
             self.probe_label.setText(
-                t("Point at a hole or a part to read it; click a hole to see its trace.")
+                self._what_to_try()
+                or t("Point at a hole or a part to read it; click a hole to see its trace.")
             )
             return
         where = format_hole(hole, self._shown.board)
@@ -2177,6 +2184,17 @@ class SimulationWindow(QDialog):
         doubt = " ?" if node is not None and node.uncertain else ""
         self.probe_label.setText(f"{named}: {amount(simulation.volts[index], 'V')}{doubt}")
 
+    def _what_to_try(self) -> str:
+        """Until something has been touched, what there is to touch: a night light on a bright
+        day, or a thermometer nobody warms, looks like a board that does nothing."""
+        controls = self.simulation.controls if self.simulation is not None else []
+        if self._has_turned or not controls:
+            return ""
+        if any(control.kind in slider_words() for control in controls):
+            return t("Move a slider under Controls and watch the board answer.")
+        return t("Press {ref} on the board, or under Controls, and watch the board answer.").format(
+            ref=controls[0].ref)
+
     def _show_wire_probe(self) -> None:
         simulation = self.simulation
         if self._empty:
@@ -2185,7 +2203,8 @@ class SimulationWindow(QDialog):
         index = self._node_of_net(self._pointed_net) if self._pointed_net else None
         if index is None or simulation is None:
             self.probe_label.setText(
-                t("Point at a wire or a part to read it; click a wire to see its trace.")
+                self._what_to_try()
+                or t("Point at a wire or a part to read it; click a wire to see its trace.")
             )
             return
         node = next((node for node in self._rows if node.index == index), None)
@@ -2568,7 +2587,7 @@ class SimulationWindow(QDialog):
 
     def _control_row(self, control: Control) -> list[QWidget]:
         key = control.key
-        name = QLabel(key)
+        name = self._named(control)
         widget: QWidget
         if control.kind in SPRING_BACK:
             push = QPushButton(t("Touch") if control.kind == "touch" else t("Hold down"))
@@ -2617,6 +2636,19 @@ class SimulationWindow(QDialog):
             return [named, slider, said]
         self._control_widgets[key] = widget
         return [name, widget]
+
+    def _named(self, control: Control) -> QLabel:
+        """Which part a control is on, by what is written on it too: "U1 · DHT22"."""
+        # Where the words beside the slider say which of its own it is, a "RH" says no more.
+        name = control.ref if control.kind in ("humidity", "pressure") else control.key
+        value = self._values().get(control.ref, "")
+        whole = f"{name} · {value}" if value and value != control.ref else name
+        label = QLabel()
+        label.setText(label.fontMetrics().elidedText(
+            whole, Qt.TextElideMode.ElideRight, CONTROL_NAME_PX))
+        if label.text() != whole:
+            label.setToolTip(whole)
+        return label
 
     def _keypad_row(self, ref: str) -> list[QWidget]:
         """A keypad or a remote control as it is held in the hand."""
@@ -2667,6 +2699,7 @@ class SimulationWindow(QDialog):
         return [name, kind, rate]
 
     def _turn(self, key: str, value: float) -> None:
+        self._has_turned = True
         if self.simulation is not None:
             self.simulation.set_control(key, value)
 
