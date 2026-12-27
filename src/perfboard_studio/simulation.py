@@ -1975,7 +1975,9 @@ class Simulation:
             pin for pin, refs in told.items() if self._others_on(run.node_at(pin), refs, run.ref)
         )
         run.chip.on_pulse = {pin: _all_of(each) for pin, each in heard.items()}
-        if on_port and not run.chip.shared & {3, 5}:
+        # A byte that everybody there hears whole, or nobody does, as from a part with no power, is
+        # one the circuit need not be solved for.
+        if (on_port or talkers) and not run.chip.shared & {3, 5}:
             def byte(value: int) -> None:
                 for spi in on_port:
                     if spi.awake():

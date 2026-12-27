@@ -3,6 +3,8 @@ under a licence of its own, so what runs here is ours."""
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from perfboard_studio.simsd import BLOCK, Files, SdCard
@@ -151,6 +153,9 @@ def test_without_a_card_or_enough_volts_nobody_answers(gone: str) -> None:
     simulation = wired("+5V" if gone == "card" else "3V3")
     if gone == "card":
         simulation.set_control("J1", 0.0)
+    began = time.perf_counter()
     simulation.advance(0.05)
+    # The program asks again without a break, and the circuit was once solved for every bit of it.
+    assert time.perf_counter() - began < 8
     assert bytes(simulation.chips["A1"].chip.sent)[:2] != b"01"
     assert codes(simulation) == (set() if gone == "card" else {"sd-needs-5v"})
