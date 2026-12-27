@@ -19,6 +19,7 @@ Hangs off ``atmega`` and ``simsolver``.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -47,6 +48,7 @@ _BROWN_OUT = 2.7
 _AHEAD = 2e-3
 
 _NOTHING = -(1 << 60)
+_FOREVER = 1 << 62
 
 
 @dataclass(frozen=True, slots=True)
@@ -269,6 +271,7 @@ class ChipRun:
         self._node = {**dict(zip(port.order, port.nodes[2:], strict=True)), **alone}
         self._looked = -1.0
         self._offset = 0.0
+        self._due = math.inf
 
     def node_at(self, pin: int) -> int | None:
         """The node a pin of the chip is on."""
@@ -279,6 +282,11 @@ class ChipRun:
     def set_slack(self, seconds: float) -> None:
         """How old a voltage may be when the program reads it."""
         self.chip.slack = max(1, int(seconds * self.chip.hz))
+
+    def expect(self, t: float, due: float) -> None:
+        """Something on the circuit moves ``due`` seconds after its time ``t``, or never."""
+        self._due = due
+        self.chip.known_until = self.chip.cycle_at(t + due) if due < math.inf else _FOREVER
 
     def hold(self, t: float, v: Sequence[float], reach: float) -> tuple[float | None, bool]:
         """Take the chip on from the circuit's time ``t``, with ``v`` on its pins. Answers how
@@ -295,7 +303,7 @@ class ChipRun:
         if t > self._looked and not moved:
             self._look(t, v, supply)
         if not chip.moves:
-            ahead = chip.slack / chip.hz if chip.listens else _AHEAD
+            ahead = min(chip.slack / chip.hz, max(self._due, 1e-6)) if chip.listens else _AHEAD
             goal = chip.cycle_at(t + min(reach, ahead))
             try:
                 if chip.cycle < goal:
