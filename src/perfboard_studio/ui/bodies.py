@@ -262,6 +262,8 @@ LED_BODY_STYLES: dict[LedColour, BodyStyle] = {
     "violet": BodyStyle(fill="#8a44d6", edge="#4c2080", accent="#ebd9ff", lens=True),
     "white": BodyStyle(fill="#e8edf5", edge="#8d96a6", accent="#ffffff", lens=True),
     "warm-white": BodyStyle(fill="#f3e6c8", edge="#998b6c", accent="#fffaf0", lens=True),
+    # The blue-grey plastic most of them are moulded in: a filter for the light nobody sees.
+    "infrared": BodyStyle(fill="#5b6678", edge="#2c3340", accent="#c3ccda", lens=True),
 }
 
 

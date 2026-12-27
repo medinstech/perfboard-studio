@@ -559,7 +559,7 @@ def test_led_colour_from_value_applies_to_round_leds_and_keeps_explicit_body_col
     assert set(LED_BODY_STYLES) == set(LED_COLOURS)
     assert all(s.lens for s in LED_BODY_STYLES.values())
     assert style_for(led, None) == BODY_STYLES["led-round"]
-    assert style_for(led, "infrared") == BODY_STYLES["led-round"]
+    assert style_for(led, "IR LED") == LED_BODY_STYLES["infrared"]
     assert style_for(led, "red green") == BODY_STYLES["led-round"]
 
     assert style_for(led, "5mm green") == LED_BODY_STYLES["green"]

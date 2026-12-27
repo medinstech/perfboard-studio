@@ -4668,7 +4668,8 @@ def searched_value(text: str) -> SearchedValue | None:
         return SearchedValue(whole[0], whole[1], "")
     words = text.split()
     colour = led_colour(text)
-    if colour is not None and any(_plain(word).lower() == "led" for word in words):
+    # An infrared one is a part of its own and not a colour the others are sold in.
+    if colour not in (None, "infrared") and any(_plain(word).lower() == "led" for word in words):
         told = {part for phrase in LED_COLOUR_WORDS[colour] for part in phrase.split()}
         named = [word for word in words if _plain(word).lower() in told]
         rest = " ".join(word for word in words if word not in named)
