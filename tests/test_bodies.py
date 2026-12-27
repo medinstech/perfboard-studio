@@ -360,6 +360,16 @@ def test_a_material_is_shaded_from_its_own_flags() -> None:
         ("100k", 100_000.0),
         ("330 ohm", 330.0),
         ("1kΩ", 1_000.0),
+        # In threes: read to the comma, 10k had the bands of a ten ohm part.
+        ("10,000", 10_000.0),
+        ("10 000", 10_000.0),
+        ("1.000.000", 1_000_000.0),
+        ("4.700k", 4_700.0),
+        ("0.470", 0.47),
+        # What it can stand is no part of what it is.
+        ("10k 1%", 10_000.0),
+        ("470R ±5 % 0,25 W", 470.0),
+        ("10k 1/4W", 10_000.0),
     ],
 )
 def test_a_resistance_is_read_the_way_a_schematic_writes_it(value: str, ohms: float) -> None:
@@ -369,7 +379,8 @@ def test_a_resistance_is_read_the_way_a_schematic_writes_it(value: str, ohms: fl
 
 
 @pytest.mark.parametrize(
-    "value", ["100nF", "10uF", "0.01uF", "10uH", "2A", "NE555", "LED", "Conn_01x02", "", "  ", "v12"]
+    "value", ["100nF", "10uF", "0.01uF", "10uH", "2A", "NE555", "LED", "Conn_01x02", "", "  ", "v12",
+              "1/4W", "5%", "12 000 V", "1.234,5", "4 7", "3296 10k"]
 )
 def test_anything_that_is_not_a_resistance_gets_no_bands(value: str) -> None:
     """THE load-bearing test here. A wrong band is worse than no band: somebody would read it
