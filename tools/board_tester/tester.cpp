@@ -1,0 +1,159 @@
+/* Every part a board has, tried in turn: the smoke test with the board in a table instead of in
+ * its code, so that it is built once. perfboard_studio.boardtester writes the table over this one. */
+
+const uint8_t TABLE[1024] PROGMEM = "PSTESTER";
+
+struct Entry {
+    byte kind, count, pins[8];
+    bool low;
+    const __FlashStringHelper *name;
+};
+
+/* A kind, how many pins and which, whether it is on while its pin is low, and its name. */
+const uint8_t *readEntry(const uint8_t *at, Entry &one) {
+    one.kind = pgm_read_byte(at++);
+    if (one.kind == 0) return at;
+    one.count = pgm_read_byte(at++);
+    for (byte i = 0; i < one.count; i++) one.pins[i] = pgm_read_byte(at++);
+    one.low = pgm_read_byte(at++);
+    one.name = reinterpret_cast<const __FlashStringHelper *>(at);
+    while (pgm_read_byte(at++)) {}
+    return at;
+}
+
+int was[24], turned[24];
+
+void say(const Entry &one, const __FlashStringHelper *what) {
+    Serial.print(one.name);
+    Serial.println(what);
+}
+
+void hold(const Entry &one, int on, int off) {
+    digitalWrite(one.pins[0], !one.low);
+    delay(on);
+    digitalWrite(one.pins[0], one.low);
+    delay(off);
+}
+
+void setup() {
+    Serial.begin();
+    bool wires = false, slow = false;
+    Entry one;
+    for (const uint8_t *at = TABLE + 8; at = readEntry(at, one), one.kind;) {
+        switch (one.kind) {
+        case LED: case RELAY: case BUZZER: case MOTOR: case SERVO: case RELAY_MODULE: case MAX7219:
+            for (byte i = 0; i < one.count; i++) {
+                digitalWrite(one.pins[i], one.low);
+                pinMode(one.pins[i], OUTPUT);
+            }
+            break;
+        case TM1637:
+            for (byte i = 0; i < 2; i++) {
+                digitalWrite(one.pins[i], HIGH);
+                pinMode(one.pins[i], OUTPUT);
+            }
+            break;
+        case DISTANCE:
+            pinMode(one.pins[0], OUTPUT);
+            break;
+        case DHT11: case DHT22:
+            slow = true; /* and pulled up, like these */
+        case BUTTON: case CONTACT: case ENCODER: case KEYPAD: case DS18B20:
+            for (byte i = 0; i < one.count; i++) pinMode(one.pins[i], INPUT_PULLUP);
+            break;
+        case I2C: case LCD: case OLED:
+            wires = true;
+        }
+    }
+    for (byte i = 0; i < 24; i++) was[i] = -1;
+    if (wires) Wire.begin();
+    if (slow) delay(2000);
+}
+
+void sayDht(const Entry &one) {
+    byte data[5];
+    if (!readDht(one.pins[0], data)) return say(one, F(": no answer"));
+    Serial.print(one.name);
+    Serial.print(F(": "));
+    if (one.kind == DHT11) Serial.print(int(data[2]));
+    else Serial.print(((data[2] & 127) << 8 | data[3]) / (data[2] & 128 ? -10.0 : 10.0));
+    Serial.print(F(" C, "));
+    if (one.kind == DHT11) Serial.print(int(data[0]));
+    else Serial.print((data[0] << 8 | data[1]) / 10.0);
+    Serial.println(F(" %"));
+}
+
+void tryPart(const Entry &one) {
+    const byte *pins = one.pins;
+    switch (one.kind) {
+    case LED: say(one, F(": on")); return hold(one, 350, 150);
+    case RELAY: say(one, F(": on")); return hold(one, 800, 400);
+    case MOTOR: say(one, F(": runs")); return hold(one, 1000, 500);
+    case RELAY_MODULE: say(one, F(": clicks")); return hold(one, 800, 800);
+    case BUZZER: say(one, F(": beeps")); return beep(pins[0], !one.low);
+    case SERVO:
+        say(one, F(": turns"));
+        turnServo(pins[0], 1000);
+        turnServo(pins[0], 2000);
+        return turnServo(pins[0], 1500);
+    case DHT11: case DHT22: return sayDht(one);
+    case DS18B20: {
+        float celsius;
+        if (!readDs18b20(pins[0], celsius)) return say(one, F(": no answer"));
+        Serial.print(one.name);
+        Serial.print(F(": "));
+        Serial.print(celsius);
+        return Serial.println(F(" C"));
+    }
+    case DISTANCE: {
+        float cm = distanceCm(pins[0], pins[1]);
+        if (!(cm > 0)) return say(one, F(": no echo"));
+        Serial.print(one.name);
+        Serial.print(F(": "));
+        Serial.print(cm);
+        return Serial.println(F(" cm"));
+    }
+    case ANALOG:
+        Serial.print(one.name);
+        Serial.print(F(": "));
+        return Serial.println(analogRead(pins[0]));
+    case I2C: {
+        byte at = 0;
+        for (byte i = 0; i < one.count && !at; i += 2) at = findI2c(pins[i], pins[i + 1]);
+        return sayI2c(one.name, at);
+    }
+    case LCD: return sayI2c(one.name, tryLcd("Hello!"));
+    case OLED: return sayI2c(one.name, tryOled());
+    case TM1637: say(one, F(": counts")); return showNumber(pins[0], pins[1], millis() / 1000 % 10000);
+    case MAX7219: say(one, F(": every other dot")); return tryMatrix(pins[0], pins[1], pins[2]);
+    }
+}
+
+void watchPart(const Entry &one) {
+    const byte *pins = one.pins;
+    switch (one.kind) {
+    case BUTTON: case CONTACT: case DIGITAL: return watch(pins[0], was[pins[0]], one.name);
+    case ENCODER: return watchTurns(pins[0], pins[1], was[pins[0]], turned[pins[0]], one.name);
+    case KEYPAD: {
+        int rows[4], columns[4];
+        for (byte i = 0; i < 4; i++) rows[i] = pins[i], columns[i] = pins[i + 4];
+        return watchKeys(rows, columns);
+    }
+    case REMOTE:
+        if (digitalRead(pins[0]) == LOW) {
+            say(one, F(": hears a remote"));
+            delay(200);
+        }
+    }
+}
+
+void loop() {
+    Entry one;
+    bool watched = false;
+    for (const uint8_t *at = TABLE + 8; at = readEntry(at, one), one.kind;) {
+        tryPart(one);
+        watched |= one.kind >= FIRST_WATCHED;
+    }
+    for (unsigned long began = millis(); millis() - began < (watched ? 3000 : 2000);)
+        for (const uint8_t *at = TABLE + 8; at = readEntry(at, one), one.kind;) watchPart(one);
+}

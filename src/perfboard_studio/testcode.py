@@ -93,6 +93,8 @@ _KINDS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "gl5528": ("analog", ("1", "2")),
     "ntc-mf52": ("analog", ("1", "2")),
     "pot-panel": ("analog", ("W",)),
+    "bourns-3296w": ("analog", ("W",)),
+    "rv09-pot": ("analog", ("W",)),
     "sparkfun-temt6000": ("analog", ("SIG",)),
     "sparkfun-soil-moisture": ("analog", ("SIG",)),
     "sparkfun-acs712": ("analog", ("VOUT",)),
@@ -447,6 +449,11 @@ def helpers(found: Sequence[Device]) -> list[str]:
     used = [_FIND] if any(one.kind in I2C_KINDS for one in found) else []
     used += [_HELPERS[one.kind] for one in found if one.kind in _HELPERS]
     return list(dict.fromkeys(used))
+
+
+def all_helpers() -> list[str]:
+    """Every one of them, for the board tester, which is built before there is a board."""
+    return [_FIND, *dict.fromkeys(helper for helper in _HELPERS.values() if helper != _FIND)]
 
 
 def _said(one: Device) -> str:

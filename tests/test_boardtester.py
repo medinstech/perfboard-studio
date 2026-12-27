@@ -1,0 +1,85 @@
+"""The ready program that tries every part, run in the simulator on boards it has never seen."""
+
+from __future__ import annotations
+
+import re
+import time
+from pathlib import Path
+
+from perfboard_studio import boardtester, data_board_tester, testcode
+from perfboard_studio.boardtester import board_test
+from perfboard_studio.command import CommandBus
+from perfboard_studio.simulation import Simulation
+
+from .test_testcode import LOOKUP, report, wired
+
+ROOT = Path(__file__).resolve().parents[1]
+HERE = ROOT / "tools" / "board_tester"
+
+
+def said(bus: CommandBus, seconds: float) -> list[str]:
+    """What the program sends on its serial port in the board's first moments."""
+    program = board_test(report(bus))
+    assert program is not None
+    run = Simulation(bus.document, LOOKUP, wiring="circuit", window=0.05, programs={"A1": program})
+    stop = time.monotonic() + 60
+    run.advance(seconds, lambda: time.monotonic() < stop)
+    return bytes(run.chips["A1"].take_sent()).decode().split("\r\n")[:-1]
+
+
+def test_it_is_built_from_the_code_the_sketch_has() -> None:
+    text = boardtester.source((HERE / "tester.cpp").read_text(encoding="utf-8"))
+    header = (HERE / "Arduino.h").read_text(encoding="utf-8")
+    assert boardtester.digest(text, header) == data_board_tester.DIGEST, (
+        "run python tools/build_board_tester.py")
+
+
+def test_every_way_of_asking_is_in_its_table() -> None:
+    kinds = set(testcode.DeviceKind.__value__.__args__)
+    assert set(boardtester._KIND_OF) == kinds - {"dht"}
+    code = (HERE / "tester.cpp").read_text(encoding="utf-8")
+    for kind in boardtester.KINDS:
+        assert re.search(rf"case {kind}:", code), kind
+
+
+def test_sensors_and_displays_answer() -> None:
+    bus = wired(
+        {"A1": "arduino-nano", "U1": "dht22", "U2": "hc-sr04", "U3": "adafruit-sht31", "J1": "lcd-1602-i2c",
+         "BZ1": "buzzer-active-12mm", "DS1": "tm1637-display", "SW1": "tact-6x6", "RV1": "bourns-3296w"},
+        ("A1.+5V", "U1.VDD", "U2.VCC", "U3.VIN", "J1.VCC", "DS1.VCC", "RV1.1"),
+        ("A1.GND", "U1.GND", "U2.GND", "U3.GND", "J1.GND", "BZ1.-", "DS1.GND", "RV1.3", "SW1.2"),
+        ("A1.D2", "U1.DATA"), ("A1.D3", "U2.TRIG"), ("A1.D4", "U2.ECHO"), ("A1.D5", "BZ1.+"),
+        ("A1.D6", "DS1.CLK"), ("A1.D7", "DS1.DIO"), ("A1.D8", "SW1.1"), ("A1.A0", "RV1.W"),
+        ("A1.A4", "U3.SDA", "J1.SDA"), ("A1.A5", "U3.SCL", "J1.SCL"))
+    lines = said(bus, 3.4)
+    assert re.fullmatch(r"RV1 3296W: 5\d\d", next(line for line in lines if "RV1" in line))
+    assert "U1 DHT22: 22.00 C, 45.00 %" in lines
+    assert any(re.fullmatch(r"U2 HC-SR04: \d+\.\d\d cm", line) for line in lines)
+    assert "U3 SHT31: answers at 0x44" in lines and "J1 LCD1602 I2C: answers at 0x27" in lines
+    assert "BZ1 Buzzer: beeps" in lines and "DS1 TM1637: counts" in lines
+    assert "SW1: HIGH" in lines
+
+
+def test_a_part_that_is_not_there_is_said_to_give_no_answer() -> None:
+    bus = wired({"A1": "arduino-nano", "U1": "ds18b20", "U3": "adafruit-sht31"},
+                ("A1.D2", "U1.DQ"), ("A1.A4", "U3.SDA"), ("A1.A5", "U3.SCL"))
+    lines = said(bus, 0.3)
+    assert "U1 DS18B20: no answer" in lines and "U3 SHT31: no answer" in lines
+
+
+def test_a_chip_it_was_not_built_for_and_a_board_with_nothing_on_it_have_none() -> None:
+    assert board_test(report(wired({"A1": "arduino-nano", "U2": "nrf24l01"}, ("A1.D9", "U2.CE")))) is None
+    for chip, pin in (("esp32-devkit-v1", "D4"), ("sparkfun-pro-micro", "D4")):
+        assert board_test(report(wired({"A1": chip, "U1": "dht22"}, (f"A1.{pin}", "U1.DATA")))) is None
+
+
+def test_more_parts_than_the_table_holds_leave_the_program_whole() -> None:
+    parts = {"A1": "arduino-nano", **{f"U{n}": "adafruit-sht31" for n in range(80)}}
+    bus = wired(parts, ("A1.A4", *(f"U{n}.SDA" for n in range(80))), ("A1.A5", *(f"U{n}.SCL" for n in range(80))))
+    program, short = board_test(report(bus)), board_test(report(wired(
+        {"A1": "arduino-nano", "U1": "dht22"}, ("A1.D2", "U1.DATA"))))
+    assert program is not None and short is not None
+    at = program.flash.index(b"PSTESTER") + 1024
+    assert program.flash[at:] == short.flash[at:] and program.flash[at - 1] == 0
+
+
