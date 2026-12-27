@@ -388,7 +388,7 @@ from perfboard_studio.placer import (
 from perfboard_studio.powerup import BusChoice, PowerChoice, bus_choices, power_choices
 from perfboard_studio.project import DOCUMENT_SUFFIX, document_in, project_name
 from perfboard_studio.ratsnest import NetRatsnest, ratsnest, summarize
-from perfboard_studio.readycircuit import joined, with_controller
+from perfboard_studio.readycircuit import CONTROLLERS, joined, with_controller, with_each_controller
 from perfboard_studio.recovery import RecoveryRecord, is_worth_offering
 from perfboard_studio.router import (
     CrossingPolicy,
@@ -5180,6 +5180,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             return go
 
         home.newCircuit.connect(through(self._start_a_circuit))
+        home.readyCircuit.connect(self._start_from_a_ready_circuit)
         home.openFile.connect(through(self.on_open))
         home.importNetlist.connect(through(self.on_import_netlist))
         home.startTour.connect(through(self.start_tour))
@@ -12169,7 +12170,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         document = self.bus.system_document
         if ref not in waiting(document, self.lookup):
             return False
-        found = [(id_, payload) for id_ in ("arduino-nano", "esp32-devkitc", "raspberry-pi-pico")
+        found = [(id_, payload) for id_ in CONTROLLERS
                  if (payload := with_controller(document, self.lookup, id_)) is not None]
         if not found:
             return False
@@ -14702,22 +14703,57 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if self._history_dialog is not None and self._history_dialog.isVisible():
             self._history_dialog.refresh(self.bus.history(), self.bus.redo_history())
 
-    def on_insert_snippet(self) -> None:
-        dialog = SnippetsDialog(self, self._user_snippets)
-        if _answer(dialog) != QDialog.DialogCode.Accepted:
-            if dialog.user_snippets_modified():
-                self._user_snippets = dialog.user_snippets()
-                store_user_snippets(app_settings(), self._user_snippets)
-            return
+    def _pick_a_block(self, document: PerfDocument, *, starting: bool = False) -> InsertSnippetPayload | None:
+        """The circuit block picked to go into ``document``, as the one step that adds it."""
+        dialog = SnippetsDialog(
+            self, self._user_snippets, starting=starting,
+            controllers=lambda snippet: with_each_controller(
+                document, self.lookup, plan_insert_snippet(document, snippet)),
+        )
+        accepted = _answer(dialog) == QDialog.DialogCode.Accepted
         if dialog.user_snippets_modified():
             self._user_snippets = dialog.user_snippets()
             store_user_snippets(app_settings(), self._user_snippets)
         snippet = dialog.chosen()
-        if snippet is None:
-            return
+        if not accepted or snippet is None:
+            return None
+        if (step := dialog.chosen_step()) is not None:
+            return step
         # On the supply and the pins of the controller that is there, where there is one.
-        document = self.bus.system_document
-        payload = joined(document, self.lookup, plan_insert_snippet(document, snippet))
+        return joined(document, self.lookup, plan_insert_snippet(document, snippet))
+
+    def _start_from_a_ready_circuit(self) -> None:
+        """Home's door to a circuit that is drawn already. Home stays until one is picked, so a
+        Cancel is back where it was; over a board, picking one is New Board first, which asks
+        about unsaved work."""
+        blank = self._is_blank()
+        document = self.bus.system_document if blank else create_starter_document(
+            DocumentMeta(name=UNTITLED_NAME, created=_now_iso(), modified=_now_iso()))
+        payload = self._pick_a_block(document, starting=True)
+        if payload is None:
+            return
+        self.leave_home()
+        if not blank:
+            before = self.bus
+            self.on_new()
+            if self.bus is before:
+                return
+        self.show_schematic()
+        self._insert_block(payload)
+        # The whole circuit in sight with none of it picked, so that beside it stands what comes
+        # next rather than one of its transistors.
+        self.schematic_view.set_selection([])
+        self._schematic_ref = None
+        self._sync_schematic_highlight()
+        self._refresh_properties()
+        self.schematic_view.fit()
+
+    def on_insert_snippet(self) -> None:
+        payload = self._pick_a_block(self.bus.system_document)
+        if payload is not None:
+            self._insert_block(payload)
+
+    def _insert_block(self, payload: InsertSnippetPayload) -> None:
         result = self.bus.dispatch("snippet.insert", payload)
         if not result.ok:
             self.statusBar().showMessage(refused(result), 8000)
