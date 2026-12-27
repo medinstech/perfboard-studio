@@ -297,6 +297,8 @@ def example_title(stem: str) -> str:
     titles = {
         "ne555-blinker": t("A 555 blinker, drawn and not built"),
         "ne555-astable": t("555 LED flasher"),
+        "two-led-flasher": t("Two LEDs taking turns (no chip)"),
+        "night-light": t("Night light"),
         "lm317-supply": t("Adjustable supply (LM317)"),
         "arduino-io-shield": t("Arduino I/O shield"),
         "lpb1-booster": t("Guitar booster pedal"),
