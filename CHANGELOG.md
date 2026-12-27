@@ -285,6 +285,14 @@ closed without a bump.
   beside the board; the older one stays, so saved boards keep working.
 - **The circuit check reports a motor whose supply nothing feeds**, such as "Nothing brings +3V7
   onto the board", and one click adds the battery.
+- **Powering a logic chip also ties the pins that switch it on** (74HC595, 165, 245, 138, 4051,
+  CD4017, CD4060 and the MCP3008's VREF), the circuit check names one left open and one click ties
+  it. The 74HC4051 can now be powered in one step.
+- **MCP3008, 74HC595, 74HC165 and the MAX7219 chip's data pins are wired to the controller in one
+  step**, the first three on 3.3 V beside a 3.3 V controller. "Try Every Part" lights a 74HC595's
+  outputs in turn and prints an MCP3008's eight inputs.
+- **A ready circuit for eight LEDs on three pins (74HC595)**, and searching "thermometer" finds the
+  DHT11, DHT22 and DS18B20. Tried in the simulator, not on real chips.
 
 ### Changed
 
