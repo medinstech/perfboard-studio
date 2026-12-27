@@ -716,18 +716,295 @@ def _generic_module(name: str, pins: Sequence[str], catalog_id: str) -> Art:
 
     def draw(p: QPainter) -> None:
         _module_board(p, w, h, colour)
-        _pins(p, first, h / 2 - 1.6, count, female=False)
-        for i, pin in enumerate(pins):
-            p.save()
-            p.translate(first + i * 2.54, h / 2 - 3.4)
-            p.rotate(-90)
-            draw_text(p, QPointF(0, 0), pin, 1.15, _INK, bold=True)
-            p.restore()
-        draw_text(p, QPointF(0, -h / 2 + 5.0), name, 2.4, _INK, bold=True, centre=True)
+        _pin_row(p, pins, first, h)
+        _chip(p, QPointF(0.0, -0.6), 3.4, 3.4)
+        _crumbs(p, (-4.2, -1.6), (-4.2, 0.4), (4.2, -1.6), (4.2, 0.4))
+        if catalog_id.startswith("adafruit-") and {"SDA", "SCL"} <= set(pins):
+            # The plug a cable with nothing to solder goes into, one at either end.
+            for x in (-w / 2, w / 2 - 4.2):
+                _box(p, QRectF(x, -3.4, 4.2, 6.0), 0.3, QColor("#e6e2d6"), QColor("#a8a498"), 0.2)
+                for k in range(4):
+                    _box(p, QRectF(x + 0.9, -1.95 + k, 2.4, 0.3), 0.0, _GOLD)
+        draw_text(p, QPointF(0, -h / 2 + 4.4), name, 2.4, _INK, bold=True, centre=True)
 
     return Art(f"module:{catalog_id}", (w, h), draw,
                lambda n: _cycle([QPointF(first + i * 2.54, h / 2 - 1.6) for i in range(count)], n),
                source="no drawing of this module yet: its header, its pin names and its name")
+
+
+# Modules with their header along the bottom edge, which is where their cable plugs in.
+
+def _chip(p: QPainter, at: QPointF, w: float, h: float, said: str = "", legs: int = 0) -> None:
+    """A black package, its legs out of its left and right sides."""
+    for i in range(legs):
+        y = at.y() - h / 2 + (i + 0.5) * h / legs
+        _box(p, QRectF(at.x() - w / 2 - 0.7, y - 0.2, w + 1.4, 0.4), 0.0, QColor("#c4c8d0"))
+    _box(p, QRectF(at.x() - w / 2, at.y() - h / 2, w, h), 0.25, QColor("#1b1b1e"), QColor("#4a4d55"), 0.15)
+    if not said:
+        return
+    size = min(1.5, 0.8 * (w if h <= w else h) / max(text_width_mm(said, 1.0, bold=True), 0.1))
+    p.save()
+    p.translate(at)
+    if h > w:
+        p.rotate(-90)
+    draw_text(p, QPointF(0, 0), said, size, QColor("#9ea2aa"), bold=True, centre=True)
+    p.restore()
+
+
+def _crumbs(p: QPainter, *at: tuple[float, float]) -> None:
+    """The resistors and capacitors nobody looks at: two bright ends and a body."""
+    for i, (x, y) in enumerate(at):
+        _box(p, QRectF(x - 0.8, y - 0.4, 1.6, 0.8), 0.05, QColor("#c9ccd2"))
+        _box(p, QRectF(x - 0.45, y - 0.4, 0.9, 0.8), 0.0, QColor("#a98a62" if i % 2 else "#222226"))
+
+
+def _screws(p: QPainter, rect: QRectF, ways: int, colour: str = "#2f6fd0") -> None:
+    """A screw terminal from above, its ways along the longer side."""
+    _box(p, rect, 0.4, QColor(colour), QColor("#1a3f7a"), 0.15)
+    level = rect.width() >= rect.height()
+    step = (rect.width() if level else rect.height()) / ways
+    for i in range(ways):
+        c = QPointF(rect.left() + (i + 0.5) * step, rect.center().y()) if level else QPointF(rect.center().x(), rect.top() + (i + 0.5) * step)
+        _disc(p, c, 1.5, QColor("#c9cdd3"), QColor("#6b6f78"), 0.2)
+        p.setPen(QPen(QColor("#4a4e56"), 0.35))
+        p.drawLine(QPointF(c.x() - 1.0, c.y()), QPointF(c.x() + 1.0, c.y()))
+
+
+def _metal(p: QPainter, rect: QRectF) -> None:
+    gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
+    for at, colour in ((0.0, "#e4e7eb"), (0.5, "#b4b9c1"), (1.0, "#8a9099")):
+        gradient.setColorAt(at, QColor(colour))
+    _box(p, rect, 0.4, QBrush(gradient), QColor("#6b6f78"), 0.2)
+
+
+def _corners(p: QPainter, w: float, h: float, inset: float, radius: float, lower: bool = True) -> None:
+    for x in (-w / 2 + inset, w / 2 - inset):
+        for y in (-h / 2 + inset, h / 2 - inset) if lower else (-h / 2 + inset,):
+            _hole(p, QPointF(x, y), radius)
+
+
+def _l298n(p: QPainter) -> None:
+    _corners(p, 43.0, 43.0, 3.0, 1.5, lower=False)
+    sink = QRectF(-12.0, -20.5, 24.0, 15.5)
+    _box(p, sink, 0.3, QColor("#1a1b1e"), QColor("#303238"), 0.2)
+    for i in range(8):
+        _box(p, QRectF(-11.0 + i * 2.9, -20.0, 1.5, 12.5), 0.1, QColor("#3b3e45"))
+    _chip(p, QPointF(0.0, -4.2), 19.6, 4.4, "L298N")
+    for side in (-1, 1):
+        _screws(p, QRectF(side * 17.2 - 3.8, -7.5, 7.6, 10.2), 2)
+        _disc(p, QPointF(side * 8.0, 5.6), 3.3, QColor("#2a2b2f"), QColor("#c9cdd3"), 0.4)
+    _screws(p, QRectF(-20.0, 13.5, 15.2, 7.6), 3)
+    _disc(p, QPointF(0.0, 9.0), 0.7, QColor("#ff3b30"))
+
+
+def _uln2003(p: QPainter) -> None:
+    _corners(p, 32.0, 35.0, 2.5, 1.4)
+    _box(p, QRectF(-6.7, -16.5, 13.4, 5.8), 0.3, QColor("#f0f0ea"), QColor("#c4c4ba"), 0.2)
+    for i in range(5):
+        _box(p, QRectF(-5.4 + i * 2.5, -14.6, 0.8, 2.6), 0.0, _GOLD)
+    _chip(p, QPointF(0.0, -1.2), 19.3, 6.4, "ULN2003APG")
+    for i, x in enumerate((-9.0, -3.0, 3.0, 9.0)):
+        _disc(p, QPointF(x, 6.2), 1.3, QColor("#e0564c"), QColor("#8c2a24"), 0.15)
+        draw_text(p, QPointF(x, -7.0), "ABCD"[i], 1.5, _INK, bold=True, centre=True)
+
+
+def _rc522(p: QPainter) -> None:
+    _corners(p, 40.0, 60.0, 3.2, 1.5)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    for i in range(4):
+        p.setPen(QPen(QColor("#7fa0e8"), 0.55))
+        p.drawRoundedRect(QRectF(-17.5 + i * 1.1, -23.5 + i * 1.1, 35.0 - i * 2.2, 33.0 - i * 2.2), 2.4, 2.4)
+    draw_text(p, QPointF(0.0, -7.0), "RFID-RC522", 3.4, _INK, bold=True, centre=True)
+    _chip(p, QPointF(-3.0, 17.0), 5.0, 5.0, "MFRC522")
+    _metal(p, QRectF(5.0, 14.8, 10.5, 4.3))
+    _crumbs(p, (-10.0, 14.0), (-10.0, 17.0), (-10.0, 20.0), (3.0, 12.6), (8.0, 12.6))
+
+
+def _bluetooth(name: str) -> Callable[[QPainter], None]:
+    def draw(p: QPainter) -> None:
+        _box(p, QRectF(-6.5, -17.8, 13.0, 27.0), 0.2, QColor("#1f7a3e"), QColor("#125228"), 0.2)
+        p.setPen(QPen(_GOLD, 0.6))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        # The aerial: a track folded back and forth at the far end.
+        p.drawPolyline([QPointF(-5.2 + (i // 2) * 1.7, -16.8 if (i // 2 + i) % 2 else -13.2) for i in range(14)])
+        _chip(p, QPointF(0.0, -6.4), 6.0, 6.0, "BC417")
+        _chip(p, QPointF(0.0, 3.0), 5.6, 7.4, "", legs=6)
+        for i in range(12):
+            for x in (-6.5, 6.5):
+                _box(p, QRectF(x - 0.55, -10.6 + i * 1.5, 1.1, 0.8), 0.1, _GOLD)
+        draw_text(p, QPointF(0.0, 10.9), name, 1.8, _INK, bold=True, centre=True)
+    return draw
+
+
+def _hc12(p: QPainter) -> None:
+    _metal(p, QRectF(-6.0, -9.5, 12.0, 11.5))
+    draw_text(p, QPointF(0.0, -5.2), "HC-12", 2.4, _DARK_INK, bold=True, centre=True)
+    draw_text(p, QPointF(0.0, -2.2), "433 MHz", 1.4, _DARK_INK, centre=True)
+    _disc(p, QPointF(5.0, -11.8), 1.0, _GOLD)
+    _disc(p, QPointF(-4.4, -11.8), 1.1, _GOLD)
+
+
+def _coin(p: QPainter, at: QPointF, radius: float) -> None:
+    _box(p, QRectF(at.x() - radius - 1.0, at.y() - 3.0, 2 * radius + 2.0, 6.0), 0.3, QColor("#c9a94a"))
+    gradient = QRadialGradient(QPointF(at.x() - radius / 3, at.y() - radius / 3), radius * 1.4)
+    for where, colour in ((0.0, "#f2f4f6"), (0.6, "#bcc1c8"), (1.0, "#8a9099")):
+        gradient.setColorAt(where, QColor(colour))
+    _disc(p, at, radius, QBrush(gradient), QColor("#6b6f78"), 0.3)
+    draw_text(p, QPointF(at.x(), at.y() - 1.5), "+", 3.6, QColor("#5a5e66"), bold=True, centre=True)
+    draw_text(p, QPointF(at.x(), at.y() + 2.2), "3V", 2.4, QColor("#5a5e66"), bold=True, centre=True)
+
+
+def _ds3231(p: QPainter) -> None:
+    _corners(p, 22.0, 38.0, 2.4, 1.2, lower=False)
+    _chip(p, QPointF(0.0, -6.0), 7.5, 10.3, "DS3231", legs=8)
+    _chip(p, QPointF(-3.0, 5.6), 3.9, 4.9, "24C32", legs=4)
+    _disc(p, QPointF(6.0, 3.6), 0.6, QColor("#ff3b30"))
+    _crumbs(p, (6.0, 5.6), (6.0, 7.2), (3.2, 3.2), (8.2, -4.0), (-8.2, -4.0))
+    draw_text(p, QPointF(0.0, -14.8), "RTC", 2.6, _INK, bold=True, centre=True)
+
+
+def _tiny_rtc(p: QPainter) -> None:
+    _coin(p, QPointF(-2.5, -3.6), 8.4)
+    _chip(p, QPointF(10.0, -7.0), 3.9, 4.9, "DS1307", legs=4)
+    _metal(p, QRectF(8.8, -1.8, 2.4, 6.2))
+
+
+def _tft(p: QPainter) -> None:
+    _corners(p, 34.0, 56.0, 2.4, 1.4)
+    _box(p, QRectF(-16.6, -24.0, 33.2, 40.5), 0.4, QColor("#e9ebee"), QColor("#b8bcc4"), 0.2)
+    _box(p, QRectF(-14.8, -22.6, 29.6, 36.8), 0.2, QColor("#101216"))
+    draw_text(p, QPointF(0.0, -5.5), "128 × 160", 2.6, QColor("#4b515b"), bold=True, centre=True)
+
+
+def _tft_large(p: QPainter) -> None:
+    _corners(p, 52.0, 84.0, 2.6, 1.4, lower=False)
+    _box(p, QRectF(-25.2, -36.8, 50.4, 69.0), 0.4, QColor("#e9ebee"), QColor("#b8bcc4"), 0.2)
+    _box(p, QRectF(-22.0, -34.0, 44.0, 58.5), 0.2, QColor("#101216"))
+    draw_text(p, QPointF(0.0, -5.0), "240 × 320", 3.6, QColor("#4b515b"), bold=True, centre=True)
+
+
+def _nokia(p: QPainter) -> None:
+    _corners(p, 43.6, 45.0, 2.4, 1.3)
+    _metal(p, QRectF(-20.0, -17.4, 40.0, 33.0))
+    _box(p, QRectF(-18.0, -14.6, 36.0, 26.0), 0.6, QColor("#8fa38a"), QColor("#56624f"), 0.3)
+    draw_text(p, QPointF(0.0, -1.6), "84 × 48", 3.0, QColor("#5d6d59"), bold=True, centre=True)
+
+
+def _micro_sd(p: QPainter) -> None:
+    _corners(p, 24.0, 42.0, 2.4, 1.2, lower=False)
+    _metal(p, QRectF(-7.2, -20.6, 14.4, 15.4))
+    _box(p, QRectF(-5.5, -21.6, 11.0, 3.0), 0.3, QColor("#1b1b1e"))
+    draw_text(p, QPointF(0.0, -11.0), "microSD", 2.0, _DARK_INK, bold=True, centre=True)
+    _chip(p, QPointF(-4.0, 2.4), 3.9, 6.2, "", legs=7)
+    _chip(p, QPointF(5.0, 2.4), 3.5, 6.5, "1117")
+    _crumbs(p, (-4.0, -2.6), (5.0, -2.6), (-4.0, 8.0), (5.0, 8.0))
+
+
+def _ftdi(p: QPainter) -> None:
+    _metal(p, QRectF(-3.9, -19.5, 7.8, 9.0))
+    _chip(p, QPointF(0.0, -1.4), 5.3, 10.2, "FT232RL", legs=14)
+    for x, colour in ((-6.4, "#57d06a"), (6.4, "#ff3b30")):
+        _disc(p, QPointF(x, -8.0), 0.7, QColor(colour))
+    _crumbs(p, (-6.6, -3.0), (-6.6, 1.0), (6.6, -3.0), (6.6, 1.0))
+
+
+def _touch(p: QPainter) -> None:
+    _corners(p, 24.0, 24.0, 2.2, 1.0)
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.setPen(QPen(_INK, 0.35))
+    for radius in (6.6, 5.6):
+        p.drawEllipse(QPointF(0.0, -2.6), radius, radius)
+    draw_text(p, QPointF(0.0, -2.6), "TOUCH", 1.9, _INK, bold=True, centre=True)
+
+
+def _tiny_sensor(name: str) -> Callable[[QPainter], None]:
+    def draw(p: QPainter) -> None:
+        _metal(p, QRectF(-1.25, -3.7, 2.5, 2.5))
+        _disc(p, QPointF(-0.6, -3.0), 0.22, QColor("#26282c"))
+        _crumbs(p, (-3.4, -3.2), (3.4, -3.2), (3.4, -1.8))
+        draw_text(p, QPointF(-4.6, -4.8), name, 1.0, _INK, bold=True)
+    return draw
+
+
+def _servo_driver(p: QPainter) -> None:
+    _corners(p, 25.5, 62.5, 2.8, 1.3)
+    for i in range(16):
+        y = -24.4 + i * 2.54 + (i // 4) * 1.4
+        for k, colour in enumerate(("#e0b83a", "#c8322a", "#1b1b1e")):
+            c = QPointF(4.4 + k * 2.54, y)
+            _box(p, QRectF(c.x() - 1.2, c.y() - 1.2, 2.4, 2.4), 0.15, QColor(colour))
+            _box(p, QRectF(c.x() - 0.32, c.y() - 0.32, 0.64, 0.64), 0.05, QColor("#e8dcae"))
+    _chip(p, QPointF(-6.4, 4.0), 4.4, 9.7, "PCA9685", legs=14)
+    _screws(p, QRectF(-11.6, -14.0, 7.6, 10.2), 2)
+    _crumbs(p, (-6.4, 12.0), (-6.4, 14.0))
+
+
+def _lora(p: QPainter) -> None:
+    _corners(p, 29.0, 25.4, 2.4, 1.2, lower=False)
+    _box(p, QRectF(-8.0, -11.0, 16.0, 16.0), 0.2, QColor("#1f7a3e"), QColor("#125228"), 0.2)
+    _metal(p, QRectF(-6.8, -9.6, 13.6, 11.6))
+    draw_text(p, QPointF(0.0, -4.0), "RFM9x", 2.6, _DARK_INK, bold=True, centre=True)
+
+
+@dataclass(frozen=True, slots=True)
+class _Drawn:
+    """A module somebody has drawn: its board, and what stands on it over its header."""
+
+    size: tuple[float, float]
+    colour: str
+    parts: Callable[[QPainter], None]
+    source: str
+    #: The middle of its header, along its bottom edge.
+    header: float = 0.0
+
+
+_DRAWN: Mapping[str, _Drawn] = {
+    "l298n-board": _Drawn((43.0, 43.0), "#b3242a", _l298n, "the common L298N board: 43 x 43 mm", 11.5),
+    "uln2003-board": _Drawn((32.0, 35.0), "#1f6b3a", _uln2003, "the common ULN2003 board: 35 x 32 mm"),
+    "rc522-module": _Drawn((40.0, 60.0), "#1c3f8f", _rc522, "the common RC522 module: 60 x 40 mm"),
+    "hc-05": _Drawn((15.6, 37.5), "#1c3f8f", _bluetooth("HC-05"), "the ZS-040 board: 37 x 15 mm"),
+    "hc-06": _Drawn((15.6, 37.5), "#1c3f8f", _bluetooth("HC-06"), "the ZS-040 board: 37 x 15 mm"),
+    "hc-12": _Drawn((14.4, 27.8), "#1c3f8f", _hc12, "HC-12 manual: 27.8 x 14.4 mm"),
+    "ds3231-rtc": _Drawn((22.0, 38.0), "#1c3f8f", _ds3231, "the ZS-042 board: 38 x 22 mm"),
+    "ds1307-tiny-rtc": _Drawn((28.0, 27.0), "#1c3f8f", _tiny_rtc, "the common Tiny RTC board: 28 x 27 mm"),
+    "st7735-tft-18": _Drawn((34.0, 56.0), "#b3242a", _tft, "the common 1.8 inch module: 56 x 34 mm"),
+    "adafruit-ili9341-tft": _Drawn((52.0, 84.0), "#1c1d20", _tft_large, "Adafruit 1770: about 84 x 52 mm"),
+    "nokia-5110": _Drawn((43.6, 45.0), "#b3242a", _nokia, "the common 5110 module: 45 x 43 mm"),
+    "micro-sd-module": _Drawn((24.0, 42.0), "#1c3f8f", _micro_sd, "the common micro SD module: 42 x 24 mm"),
+    "ftdi-basic": _Drawn((17.8, 37.0), "#b8262b", _ftdi, "an FT232RL board with its 6-pin header: about 37 x 18 mm"),
+    "ttp223-touch": _Drawn((24.0, 24.0), "#1c3f8f", _touch, "the common TTP223B module: 24 x 24 mm"),
+    "gy-bmp280": _Drawn((15.6, 11.8), "#3b2c7e", _tiny_sensor("BMP280"), "the common GY-BMP280: 15 x 12 mm"),
+    "gy-bme280": _Drawn((13.0, 11.8), "#3b2c7e", _tiny_sensor("BME280"), "the common GY-BME280: 13 x 10 mm"),
+    "gy-bme280-3v3": _Drawn((15.6, 11.8), "#3b2c7e", _tiny_sensor("BME280"), "the common GY-BME280-3.3: 15 x 12 mm"),
+    "pca9685-servo-driver": _Drawn((25.5, 62.5), "#1c3f8f", _servo_driver, "Adafruit 815: 62.5 x 25.4 mm"),
+    "adafruit-rfm9x-lora": _Drawn((29.0, 25.4), "#1c1d20", _lora, "Adafruit 3072: 29 x 25 mm"),
+}
+
+
+def _drawn_module(drawn: _Drawn, pins: Sequence[str], catalog_id: str) -> Art:
+    w, h = drawn.size
+    count = max(1, len(pins))
+    first = drawn.header - (count - 1) / 2 * 2.54
+
+    def draw(p: QPainter) -> None:
+        _module_board(p, w, h, drawn.colour, holes=False)
+        drawn.parts(p)
+        _pin_row(p, pins, first, h)
+
+    return Art(f"module:{catalog_id}", (w, h), draw,
+               lambda n: _cycle([QPointF(first + i * 2.54, h / 2 - 1.6) for i in range(count)], n),
+               source=drawn.source)
+
+
+def _pin_row(p: QPainter, pins: Sequence[str], first: float, h: float) -> None:
+    """The header along a module's bottom edge, each pin's name printed over it."""
+    _pins(p, first, h / 2 - 1.6, max(1, len(pins)), female=False)
+    for i, pin in enumerate(pins):
+        p.save()
+        p.translate(first + i * 2.54, h / 2 - 3.4)
+        p.rotate(-90)
+        draw_text(p, QPointF(0, 0), pin, 1.15, _INK, bold=True)
+        p.restore()
 
 
 def _generic_thing(name: str) -> Art:
@@ -872,6 +1149,8 @@ def art_for(comp: ComponentInstance, footprint: Footprint) -> Art | None:
         return BY_CATALOG_ID[part.id]
     if cabled and part is not None:
         names = [pin_name_of(comp, pin) or pin.number for pin in footprint.pins]
+        if part.id in _DRAWN:
+            return _drawn_module(_DRAWN[part.id], names, part.id)
         return _generic_module(comp.value or part.name, names, part.id)
     value = comp.value.lower()
     for words, art in BY_WORD:

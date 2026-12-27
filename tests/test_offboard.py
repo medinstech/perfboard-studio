@@ -38,6 +38,7 @@ from perfboard_studio.commands import (
 )
 from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.model import ComponentInstance, HoleCoord, PerfDocument, Point2
+from perfboard_studio.ui import offboard
 from perfboard_studio.ui.offboard import BY_CATALOG_ID, STRIP_MOST, Wanted, art_for, lay_out, strip
 from perfboard_studio.ui.view2d import BoardScene, print_scene
 
@@ -543,3 +544,23 @@ def test_what_lights_up_lies_inside_the_thing_and_every_pin_has_its_own_lug() ->
         lands = art.lands(len(footprint.pins))
         assert len({(p.x(), p.y()) for p in lands}) == len(footprint.pins), part_id
         assert all(whole.contains(p) for p in lands), part_id
+
+
+def test_a_module_on_a_cable_has_every_pin_on_its_board() -> None:
+    """Drawn or not, a module's header is on the module: a row of twenty is wider than most."""
+    drawn = 0
+    for part in CATALOG:
+        footprint = LOOKUP(part.footprint_id)
+        if footprint is None:
+            continue
+        comp = ComponentInstance(id="c", ref="J1", value=part.placed_value, footprint_id=part.footprint_id,
+                                 anchor=HoleCoord(2, 2), pin_names=part.pin_names or (), symbol=part.symbol)
+        art = art_for(comp, footprint)
+        if art is None or not art.key.startswith("module:"):
+            continue
+        drawn += "no drawing" not in art.source
+        w, h = art.size
+        lands = art.lands(len(footprint.pins))
+        assert len({(p.x(), p.y()) for p in lands}) == len(footprint.pins), part.id
+        assert all(abs(p.x()) + 1.27 <= w / 2 + 1e-6 and abs(p.y()) <= h / 2 for p in lands), part.id
+    assert drawn == len(offboard._DRAWN)
