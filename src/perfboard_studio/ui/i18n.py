@@ -3547,10 +3547,12 @@ TURKISH: Mapping[str, str] = {
         "VCC GND DIN CS CLK"
     ),
     "It has a header at each end: the cable goes on the one marked DIN, the other is its output "
-    "to the next matrix. Match each lead to the name printed beside the module's pins, not to "
+    "to the next matrix. Its inputs ask for 3.5 V: most hear a 3.3 V controller, and one that does not needs a level shifter. "
+    "Match each lead to the name printed beside the module's pins, not to "
     "its place: sellers' boards are not all wired in the same order.": (
         "İki ucunda da bir header vardır: kablo DIN yazan uca takılır, diğeri sonraki matrise "
-        "giden çıkışıdır. Her kabloyu yerine göre değil, modülün pinlerinin yanında yazan ada "
+        "giden çıkışıdır. Girişleri 3,5 V ister: çoğu 3,3 V'luk bir denetleyiciyi de duyar, duymayanına seviye dönüştürücü gerekir. "
+        "Her kabloyu yerine göre değil, modülün pinlerinin yanında yazan ada "
         "göre bağlayın: satıcıların kartları aynı sırayla bağlanmamıştır."
     ),
     "TM1637 4-digit display module (on a header)": "TM1637 4 haneli gösterge modülü (header üzerinde)",
@@ -5495,9 +5497,9 @@ TURKISH: Mapping[str, str] = {
         "LED gösterge sürücüsü: sekiz 7 segmentli hane ya da 8 × 8 matris, seri girişli"
     ),
     "Both GND pins have to be wired. A resistor from ISET to V+, 9.53k or more, sets the "
-    "segment current.": (
+    "segment current. Its inputs ask for 3.5 V: most hear a 3.3 V controller, and one that does not needs a level shifter.": (
         "İki GND pini de bağlanmalıdır. ISET ile V+ arasındaki direnç (9,53k ya da daha "
-        "büyük) segment akımını belirler."
+        "büyük) segment akımını belirler. Girişleri 3,5 V ister: çoğu 3,3 V'luk bir denetleyiciyi de duyar, duymayanına seviye dönüştürücü gerekir."
     ),
     "NPN, 45 V, 800 mA, switching": "NPN, 45 V, 800 mA, anahtarlama",
     "PNP, 45 V, 800 mA, switching": "PNP, 45 V, 800 mA, anahtarlama",
@@ -7952,6 +7954,10 @@ TURKISH: Mapping[str, str] = {
         "Üç Pinle Sekiz LED (74HC595)",
     "A 74HC595 shift register with an LED on each of its eight outputs: a controller switches all eight with three of its pins.":
         "Sekiz çıkışının her birinde bir LED olan bir 74HC595 kaydırmalı yazmaç: denetleyici sekizini de üç piniyle açıp kapatır.",
+    "Four-Digit Display on Three Pins (MAX7219)":
+        "Üç Pinle Dört Haneli Gösterge (MAX7219)",
+    "A MAX7219 lights a four-digit 7-segment display by itself: a controller tells it the digits over three of its pins, and one resistor sets how bright they are.":
+        "MAX7219 dört haneli 7 segmentli göstergeyi kendi başına yakar: denetleyici rakamları ona üç piniyle söyler, tek bir direnç de parlaklığı belirler.",
     "Temperature Logger (DHT22 + clock + SD card)":
         "Sıcaklık Kaydedici (DHT22 + saat + SD kart)",
     "DHT22 temperature and humidity sensor, a DS3231 clock that keeps the time without power, and a micro SD card for a controller to write each reading to, with the time it was taken.":

@@ -58,6 +58,7 @@ _SIGNALS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "tsop38238": (("OUT",), ()),
     "tm1637-display": (("CLK", "DIO"), ()),
     "max7219-matrix": (("DIN", "CS", "CLK"), ()),
+    "max7219": (("DIN", "LOAD", "CLK"), ()),
     "keypad-4x4": (("R1", "R2", "R3", "R4", "C1", "C2", "C3", "C4"), ()),
     "ky-040-encoder": (("CLK", "DT", "SW"), ()),
     "ky-023-joystick": (("SW",), ("VRx", "VRy")),
@@ -97,7 +98,6 @@ _UNASKED: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "max485-module": (("RO", "DI", "DE"), ()),
     "adafruit-max98357": (("BCLK", "LRC", "DIN"), ()),
     "74hc165": (("SH/LD", "CLK", "QH"), ()),
-    "max7219": (("DIN", "LOAD", "CLK"), ()),
 }
 #: What goes in a line on the way to an input: Adafruit's 300 to 500 ohm before the first NeoPixel.
 _ON_THE_WAY: Mapping[str, tuple[str, str]] = {"ws2812b-strip": ("DIN", "330")}

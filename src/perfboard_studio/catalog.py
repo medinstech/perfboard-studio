@@ -1391,7 +1391,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                 ),
                 check=(
                     "It has a header at each end: the cable goes on the one marked DIN, the "
-                    "other is its output to the next matrix. " + _CABLED_CHECK
+                    "other is its output to the next matrix. Its inputs ask for 3.5 V: most hear a 3.3 V "
+                    "controller, and one that does not needs a level shifter. " + _CABLED_CHECK
                 ),
                 aliases=("LED matrix", "dot matrix", "8x8 matrix", "FC-16", "LED matris")),
     CatalogPart("tm1637-display", "TM1637 4-digit display module (on a header)", "display",
@@ -1554,7 +1555,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                 source="Analog Devices MAX7219/MAX7221 datasheet, 24-pin narrow PDIP (0.3 inch)",
                 check=(
                     "Both GND pins have to be wired. A resistor from ISET to V+, 9.53k or more, "
-                    "sets the segment current."
+                    "sets the segment current. Its inputs ask for 3.5 V: most hear a 3.3 V "
+                    "controller, and one that does not needs a level shifter."
                 ),
                 aliases=("LED matrix", "seven segment")),
     CatalogPart("atmega328p", "ATmega328P", "ic", "dip-28", "8-bit AVR, the Arduino Uno's",
