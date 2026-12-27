@@ -101,6 +101,9 @@ class Control:
     choices: tuple[str, ...] = ()
     #: Which of the part's own it is, where there are several: a joystick's "VRX".
     which: str = ""
+    #: What works a contact, where its part says so: "door", "float", "magnet", "upright" or
+    #: "pushed".
+    by: str = ""
 
     @property
     def key(self) -> str:
@@ -2012,6 +2015,15 @@ def _potentiometer(part: PartView) -> PartModel | Unmodelled:
     )
 
 
+#: What works a contact, by what its part's value starts with.
+_WORKED_BY = (("DOOR", "door"), ("FLOAT", "float"), ("REED", "magnet"), ("SW520", "upright"), ("TILT", "upright"),
+              ("LIMIT", "pushed"), ("ENDSTOP", "pushed"), ("MICROSWITCH", "pushed"))
+
+
+def _worked_by(part: PartView) -> str:
+    return next((by for name, by in _WORKED_BY if part.text.startswith(name)), "")
+
+
 def _button(part: PartView, *, latches: bool, closed_at_first: bool = False) -> PartModel | Unmodelled:
     """A push button or an on-off contact: whatever is called A against whatever is called B,
     or the two leads of a part with two."""
@@ -2034,7 +2046,8 @@ def _button(part: PartView, *, latches: bool, closed_at_first: bool = False) -> 
     return PartModel(
         "switch", [blade],
         lambda v: Reading(v[a] - v[b], blade.currents(v)[0], "closed" if closed[0] else "open"),
-        [Control(part.ref, "contact" if latches else "button", float(closed_at_first), press)],
+        [Control(part.ref, "contact" if latches else "button", float(closed_at_first), press,
+                 by=_worked_by(part))],
     )
 
 
@@ -2054,7 +2067,8 @@ def _changeover(part: PartView) -> PartModel | Unmodelled:
     return PartModel(
         "switch", list(blades),
         lambda v: Reading(v[node], sum(b.currents(v)[0] for b in blades), ""),
-        [Control(part.ref, "throw", 0.0, throw, tuple(part.names[p] or p for p in sides))],
+        [Control(part.ref, "throw", 0.0, throw, tuple(part.names[p] or p for p in sides),
+                 by=_worked_by(part))],
     )
 
 

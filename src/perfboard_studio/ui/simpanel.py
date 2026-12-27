@@ -3259,7 +3259,8 @@ class SimulationWindow(QDialog):
                 else t("Magnet beside it") if control.kind == "magnet"
                 else t("Another radio answers") if control.kind == "partner"
                 else t("It sees the sky") if control.kind == "sky"
-                else t("A card is in it") if control.kind == "memory" else t("Closed")
+                else t("A card is in it") if control.kind == "memory"
+                else contact_words().get(control.by, t("Closed"))
             )
             tick.setChecked(control.value > 0.5)
             tick.toggled.connect(lambda closed: self._turn(key, float(closed)))
@@ -3267,7 +3268,7 @@ class SimulationWindow(QDialog):
         elif control.kind in ("throw", "card"):
             choice = QComboBox()
             choice.addItems([
-                t("Joined to {pin}").format(pin=side) if control.kind == "throw"
+                _thrown(control, side) if control.kind == "throw"
                 else t("Card {number}").format(number=side) if side else t("No card")
                 for side in control.choices
             ])
@@ -3431,6 +3432,24 @@ def _display_for(screen: LcdScreen | DotScreen | ColourScreen | Lights | None) -
 
 #: How many letters of what somebody said are kept to be shown again.
 _PAPER = 200_000
+
+
+def contact_words() -> dict[str, str]:
+    """What closes a contact, said of the thing that works it: a shut door and a closed contact
+    are one word in Turkish, and a float's contact closes on a full tank."""
+    return {
+        "door": t("The door is shut"),
+        "float": t("The water lifts it"),
+        "magnet": t("Magnet beside it"),
+        "upright": t("It stands upright"),
+        "pushed": t("Something pushes it"),
+    }
+
+
+def _thrown(control: Control, side: str) -> str:
+    if control.by == "pushed" and side in ("NC", "NO"):
+        return (t("Let go: joined to {pin}") if side == "NC" else t("Pushed: joined to {pin}")).format(pin=side)
+    return t("Joined to {pin}").format(pin=side)
 
 
 def slider_words() -> dict[str, tuple[str, str]]:

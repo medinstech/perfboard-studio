@@ -1076,6 +1076,35 @@ def test_a_motor_says_how_fast_it_turns(opened) -> None:
     assert window.sheet.doing == {}
 
 
+@pytest.mark.parametrize(("catalog_id", "says", "closed"), [
+    ("door-contact", "The door is shut", False), ("float-switch", "The water lifts it", False),
+    ("reed-switch-glass", "Magnet beside it", False), ("sw-520d", "It stands upright", True),
+])
+def test_a_contact_is_said_by_what_works_it(opened, catalog_id: str, says: str, closed: bool) -> None:
+    window = opened(circuit(
+        [stock("J1", "power-header-2", "5V"), stock("SW1", catalog_id), part("R1", "1k", R)],
+        P5V="J1.1 SW1.1", OUT="SW1.2 R1.1", GND="J1.2 R1.2"))
+    [tick] = [box for box in window._knobs.findChildren(QCheckBox) if box.text() == says]
+    assert tick.isChecked() is closed
+    tick.setChecked(not closed)
+    run(window, 0.1)
+    node = window.simulation.node_named("OUT")
+    assert (window.simulation.volts[node.index] > 4.9) is not closed
+
+
+def test_a_limit_switch_says_when_it_is_pushed(opened) -> None:
+    pins = pins_of("limit-switch")
+    window = opened(circuit(
+        [stock("J1", "power-header-2", "5V"), stock("SW1", "limit-switch"), part("R1", "1k", R)],
+        P5V=f"J1.1 SW1.{pins['COM']}", OUT=f"SW1.{pins['NO']} R1.1", GND="J1.2 R1.2"))
+    [choice] = [box for box in window._knobs.findChildren(QComboBox)]
+    assert [choice.itemText(k) for k in range(2)] == ["Let go: joined to NC", "Pushed: joined to NO"]
+    node = window.simulation.node_named("OUT")
+    choice.setCurrentIndex(1)
+    run(window, 0.1)
+    assert window.simulation.volts[node.index] > 4.9
+
+
 def test_a_beep_is_said_for_long_enough_to_read(opened, monkeypatch) -> None:
     window = opened(given("distance-alarm").document)
     [chip] = window.simulation.programmable
