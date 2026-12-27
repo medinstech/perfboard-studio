@@ -209,6 +209,7 @@ class LiveCopper(LiveLines):
 
 #: A part's mark, on the board's own colours and so the same over either theme.
 TROUBLE, LEFT_OUT = QColor(217, 45, 32), QColor(91, 98, 112)
+DOING = QColor(21, 128, 61)
 
 
 def paint_mark(painter: QPainter, mark: str, box: QRectF, port: QRectF, font: QFont) -> None:
@@ -227,6 +228,26 @@ def paint_mark(painter: QPainter, mark: str, box: QRectF, port: QRectF, font: QF
     font.setBold(True)
     painter.setFont(font)
     painter.drawText(QRectF(at.x() - 9, at.y() - 9, 18, 18), Qt.AlignmentFlag.AlignCenter, mark)
+
+
+def paint_doing(painter: QPainter, word: str, box: QRectF, port: QRectF, font: QFont) -> None:
+    """What a part is doing just now, on the lower edge of its ``box`` and never out of ``port``."""
+    font = QFont(font)
+    font.setPixelSize(11)
+    font.setBold(True)
+    painter.setFont(font)
+    metrics = painter.fontMetrics()
+    wide, tall = metrics.horizontalAdvance(word) + 14.0, metrics.height() + 4.0
+    port = port.adjusted(2, 2, -2, -2)
+    pill = QRectF(
+        max(port.left(), min(port.right() - wide, box.center().x() - wide / 2)),
+        max(port.top(), min(port.bottom() - tall, box.bottom() - tall / 2)),
+        wide, tall,
+    )
+    painter.setPen(QPen(QColor(255, 255, 255), 1.0))
+    painter.setBrush(DOING)
+    painter.drawRoundedRect(pill, tall / 2, tall / 2)
+    painter.drawText(pill, Qt.AlignmentFlag.AlignCenter, word)
 
 
 def glow_brush(centre: QPointF, reach: float, colour: str) -> QBrush:
@@ -287,6 +308,7 @@ __all__ = [
     "colour_of",
     "glow_brush",
     "glow_opacity",
+    "paint_doing",
     "paint_mark",
     "paint_scale",
     "speed_of",

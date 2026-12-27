@@ -146,7 +146,7 @@ from .i18n import counted, t
 from .livesheet import SheetPicture, lines_of
 from .numberbox import NumberBox
 from .offboard import OffBoardItem
-from .simlive import LiveCopper, glow_brush, glow_opacity, paint_mark, paint_scale
+from .simlive import LiveCopper, glow_brush, glow_opacity, paint_doing, paint_mark, paint_scale
 from .sketch import (
     TINY_CORE,
     TINY_CORE_URL,
@@ -172,6 +172,8 @@ SPARE_S = 0.004
 FIRST_INSTANT_S = 0.15
 #: The tables are read by a person: five times a second is as fast as a number can be.
 TABLE_EVERY_S = 0.2
+#: How long a part is still said to sound after a beep, which itself is over in a frame or two.
+SOUNDS_FOR_S = 0.4
 #: A window shows its whole width in this many real seconds, except that nothing under it runs
 #: faster than the clock on the wall.
 SWEEP_S = 5.0
@@ -648,6 +650,13 @@ def messages() -> dict[str, str]:
     }
 
 
+#: The states somebody beside the board would see or hear, which are said on the part itself. A
+#: lit LED is not one, for it glows, and neither is a transistor that conducts.
+DOES = frozenset({
+    "energised", "sounding", "turning", "forwards", "backwards", "playing", "charging",
+})
+
+
 def states() -> dict[str, str]:
     """``simparts.STATES`` in the window's language."""
     return {
@@ -1020,6 +1029,8 @@ class BoardPicture(QGraphicsView):
         self.wired: set[tuple[int, int]] = set()
         #: Reference -> what to put on it: "!" on one in trouble, "?" on one left out.
         self.marks: dict[str, str] = {}
+        #: Reference -> what it is doing, in a word.
+        self.doing: dict[str, str] = {}
         #: The parts drawn beside the board where they are not on it.
         self._beside: set[str] = set()
         self._drawn_from: tuple[PerfDocument, FootprintLookup] | None = None
@@ -1198,22 +1209,28 @@ class BoardPicture(QGraphicsView):
         assert scene is not None
         for item in scene.component_items.values():
             ref = item.comp.ref
-            mark = self.marks.get(ref, "")
-            if not mark and ref != self._part:
+            mark, word = self.marks.get(ref, ""), self.doing.get(ref, "")
+            if not mark and not word and ref != self._part:
                 continue
             outline = self.mapFromScene(self._outline(item))
             if ref == self._part:
                 painter.setPen(QPen(QColor(theme.ACTIVE.accent), 2))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawPolygon(outline)
-            if not mark:
-                continue
             box, port = QRectF(outline.boundingRect()), QRectF(self.viewport().rect())
-            paint_mark(painter, mark, box, port, self.font())
+            if word:
+                paint_doing(painter, word, box, port, self.font())
+            if mark:
+                paint_mark(painter, mark, box, port, self.font())
 
     def set_marks(self, marks: dict[str, str]) -> None:
         if marks != self.marks:
             self.marks = marks
+            self.viewport().update()
+
+    def set_doing(self, doing: dict[str, str]) -> None:
+        if doing != self.doing:
+            self.doing = doing
             self.viewport().update()
 
     def show_board(self, doc: PerfDocument, lookup: FootprintLookup) -> None:
@@ -1591,6 +1608,8 @@ class SimulationWindow(QDialog):
         self._speed: float | None = None
         self._last_tick = 0.0
         self._since_tables = 0.0
+        #: When each part was last heard.
+        self._heard_at: dict[str, float] = {}
         self._behind = 0.0
         #: Where the clock on the wall says the run should be, in simulated seconds.
         self._due = 0.0
@@ -1911,6 +1930,7 @@ class SimulationWindow(QDialog):
         if kept is not None:
             simulation.restore(kept)
         self.simulation = simulation
+        self._heard_at.clear()
         self._displays = {
             ref: Digits(model.digits, colon=model.colon) if model.digits
             else _display_for(simulation.screen(ref))
@@ -2228,6 +2248,9 @@ class SimulationWindow(QDialog):
         self.picture.set_lamps(lamps)
         self.picture.set_turned(simulation)
         self.sheet.set_lamps(lamps)
+        doing = self._doing(simulation)
+        self.picture.set_doing(doing)
+        self.sheet.set_doing(doing)
         said = amount_of_time(simulation.time) if simulation.time else "0 s"
         if simulation.chips and self._speed is not None:
             said = t("{time} · {n} % of real time").format(
@@ -2237,6 +2260,26 @@ class SimulationWindow(QDialog):
             said = t("{time} · too fast for this time: choose a shorter one").format(time=said)
         self.time_label.setText(said)
         self._show_probe()
+
+    def _doing(self, simulation: Simulation) -> dict[str, str]:
+        """What each part does that somebody beside the board would see or hear. Asked for every
+        frame and not with the tables, or a short beep falls between two of them."""
+        doing: dict[str, str] = {}
+        now = perf_counter()
+        for ref in simulation.models:
+            reading = simulation.reading(ref)
+            if reading is None:
+                continue
+            state = reading.state
+            if state == "sounding":
+                self._heard_at[ref] = now
+            elif state == "silent" and now - self._heard_at.get(ref, -math.inf) < SOUNDS_FOR_S:
+                state = "sounding"
+            if reading.turned is not None:
+                doing[ref] = f"{reading.turned:.0f}°"
+            elif state in DOES:
+                doing[ref] = self._states[state]
+        return doing
 
     @staticmethod
     def _glow(simulation: Simulation) -> dict[str, tuple[float, str]]:

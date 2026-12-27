@@ -36,7 +36,7 @@ from perfboard_studio.schematic import GRID_MM, SchematicDrawing, Symbol
 from perfboard_studio.sheetflow import SheetRun
 
 from . import motion, theme, viewsch
-from .simlive import LiveLines, glow_brush, glow_opacity, paint_mark, paint_scale
+from .simlive import LiveLines, glow_brush, glow_opacity, paint_doing, paint_mark, paint_scale
 
 #: Under the sheet in its picture: the colours' scale and the switch for them, as on a board.
 BAND_PX = 34
@@ -84,6 +84,8 @@ class SheetPicture(QWidget):
         #: The parts a press does something to.
         self.live: set[str] = set()
         self.marks: dict[str, str] = {}
+        #: Reference -> what it is doing, in a word.
+        self.doing: dict[str, str] = {}
         self.live_lines: LiveLines | None = None
         self.scale_ends = ("", "")
         #: How long the last frame took to draw.
@@ -165,6 +167,12 @@ class SheetPicture(QWidget):
     def set_marks(self, marks: dict[str, str]) -> None:
         if marks != self.marks:
             self.marks = marks
+            self.update()
+
+    def set_doing(self, doing: dict[str, str]) -> None:
+        """Reference -> what it is doing, in a word."""
+        if doing != self.doing:
+            self.doing = doing
             self.update()
 
     # -- where things are --------------------------------------------------
@@ -400,6 +408,8 @@ class SheetPicture(QWidget):
                 painter.setPen(QPen(QColor(theme.ACTIVE.accent), 2))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawRoundedRect(box.adjusted(-3, -3, 3, 3), 5, 5)
+            if word := self.doing.get(symbol.ref, ""):
+                paint_doing(painter, word, box, port, self.font())
             if mark := self.marks.get(symbol.ref, ""):
                 paint_mark(painter, mark, box, port, self.font())
         if live is not None and live.highest > 0:

@@ -26,7 +26,7 @@ from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.persist import parse_document_or_throw, serialize_document
 from perfboard_studio.simcards import CARDS
-from perfboard_studio.simparts import STATES
+from perfboard_studio.simparts import STATES, Reading
 from perfboard_studio.simulation import DRIVE_KINDS, MESSAGES, Simulation, message_fields
 from perfboard_studio.ui import i18n, simlive, simpanel
 from perfboard_studio.ui.simpanel import SimulationWindow, amount, scale_of
@@ -1021,6 +1021,55 @@ def test_a_part_left_out_is_marked_and_says_so(opened) -> None:
     assert window.picture.marks["U1"] == "?"
     window._on_part_picked("U1")
     assert window.tabs.currentWidget() is window.limits_table
+
+
+def test_a_part_that_does_something_says_so_on_itself(opened) -> None:
+    window = opened("relay-and-supply.perf")
+    window.run_job("A1")
+    window.timer.stop()
+    for wiring, view in (("board", window.picture), ("circuit", window.sheet)):
+        window.wiring_box.setCurrentIndex(window.wiring_box.findData(wiring))
+        window._on_wiring_chosen()
+        run(window, 0.3)
+        assert window.shown_in.currentWidget() is view
+        assert view.doing == {}, "a lit LED and a transistor say it themselves"
+        window._turn("SW1", 1.0)
+        run(window, 0.5)
+        assert view.doing == {"K1": "pulled in"}
+        said = view.grab().toImage()
+        view.set_doing({})
+        assert view.grab().toImage() != said
+        for down in (0.0, 1.0, 0.0):  # the program switches it over with every press
+            window._turn("SW1", down)
+            run(window, 0.3)
+        assert view.doing == {}
+
+
+def test_a_beep_is_said_for_long_enough_to_read(opened, monkeypatch) -> None:
+    window = opened(given("distance-alarm").document)
+    [chip] = window.simulation.programmable
+    window.run_job(chip.ref)
+    window.timer.stop()
+    clock = [0.0]
+    monkeypatch.setattr(simpanel, "perf_counter", lambda: clock[0])
+    window._turn("U1", 0.03)
+    now, said = window.simulation, []
+    for _ in range(60):
+        clock[0] += 0.033
+        now.advance(now.time + 0.033, lambda: True)
+        window._show()
+        said.append((now.reading("BZ1").state == "sounding", bool(window.sheet.doing)))
+    beeps = [k for k, (sounds, _) in enumerate(said) if sounds]
+    assert 3 < len(beeps) < 30, "a beep, and then nothing for longer than it was"
+    assert all(shown for _, shown in said[beeps[0]:])
+    monkeypatch.setattr(now, "reading", lambda _ref: Reading(0.0, 0.0, "silent"))
+    clock[0] += 1.0
+    window._show()
+    assert window.sheet.doing == {}
+
+
+def test_every_state_said_on_a_part_has_words() -> None:
+    assert set(simpanel.states()) >= simpanel.DOES
 
 
 def test_the_colours_come_down_with_the_supply(opened) -> None:
