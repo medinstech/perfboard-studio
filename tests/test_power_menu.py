@@ -1,0 +1,82 @@
+"""A right-click on a part with no power offers what it can be powered from."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QPoint
+from PySide6.QtWidgets import QMenu
+
+from perfboard_studio.catalog import catalog_part
+from perfboard_studio.commands import AddPartPayload, PlaceComponentPayload
+from perfboard_studio.model import HoleCoord
+from perfboard_studio.ui.main import MainWindow
+
+from .test_header_home import _qapp  # noqa: F401
+from .test_ui import _blank_window, _close
+
+
+def add(window: MainWindow, ref: str, id_: str, at: tuple[int, int] | None = None) -> None:
+    part = catalog_part(id_)
+    assert part is not None
+    said = dict(ref=ref, footprint_id=part.footprint_id, value=part.placed_value,
+                pin_names=part.pin_names, symbol=part.symbol, pin_roles=part.pin_roles)
+    if at is None:
+        result = window.bus.dispatch("part.add", AddPartPayload(**said))
+    else:
+        result = window.bus.dispatch(
+            "component.place", PlaceComponentPayload(anchor=HoleCoord(*at), **said))
+    assert result.ok, result
+
+
+def symbol_menu(window: MainWindow, ref: str) -> QMenu:
+    menu = QMenu(window)
+    window._add_symbol_entries(menu, ref)
+    return menu
+
+
+def test_a_sensor_is_powered_from_the_sheet_in_one_step() -> None:
+    window = _blank_window()
+    try:
+        add(window, "U1", "arduino-nano")
+        add(window, "U2", "dht22")
+        menu = symbol_menu(window, "U2")
+        first = menu.actions()[0]
+        assert first.text() == "Power It from" and first.menu() is not None
+        offered = first.menu().actions()
+        assert [action.text() for action in offered] == ["+5V (U1)", "3V3 (U1)"]
+        before = window.bus.document
+        offered[0].trigger()
+        nets = {net.name: {n.component_ref for n in net.nodes} for net in window.bus.document.nets}
+        assert nets == {"+5V": {"U1", "U2"}, "GND": {"U1", "U2"}}
+        assert "U2" in window.statusBar().currentMessage()
+        assert symbol_menu(window, "U2").actions()[0].text() != "Power It from"
+        window.bus.undo()
+        assert window.bus.document == before
+    finally:
+        _close(window)
+
+
+def test_one_supply_is_offered_by_name_and_a_battery_with_its_voltage() -> None:
+    window = _blank_window()
+    try:
+        add(window, "BT1", "battery-9v-clip")
+        add(window, "U1", "arduino-nano")
+        assert symbol_menu(window, "U1").actions()[0].text() == "Power It from V+ · 9 V (BT1)"
+        assert not symbol_menu(window, "BT1").actions()[0].text().startswith("Power")
+    finally:
+        _close(window)
+
+
+def test_the_board_offers_the_same_for_one_part_and_not_for_two() -> None:
+    window = _blank_window()
+    try:
+        add(window, "U1", "arduino-nano", (3, 3))
+        add(window, "U2", "dht22", (14, 6))
+        ids = {c.ref: c.id for c in window.bus.document.components}
+        away = QPoint(-5000, -5000)
+        window.scene.select_components([ids["U2"]])
+        first = window.board_menu(away).actions()[0]
+        assert first.text() == "Power It from"
+        window.scene.select_components(list(ids.values()))
+        assert window.board_menu(away).actions()[0].text() != "Power It from"
+    finally:
+        _close(window)

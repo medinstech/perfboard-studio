@@ -384,6 +384,7 @@ from perfboard_studio.placer import (
 from perfboard_studio.placer import (
     summarize_changes as summarize_placement,
 )
+from perfboard_studio.powerup import PowerChoice, power_choices
 from perfboard_studio.project import DOCUMENT_SUFFIX, document_in, project_name
 from perfboard_studio.ratsnest import NetRatsnest, ratsnest, summarize
 from perfboard_studio.recovery import RecoveryRecord, is_worth_offering
@@ -408,6 +409,7 @@ from perfboard_studio.schematic import (
     wires_as_drawn,
 )
 from perfboard_studio.schematic_export import PAPER, SheetPageSize, TitleBlock, drawing_to_svg
+from perfboard_studio.simparts import volts_in
 from perfboard_studio.snippets import (
     CircuitSnippet,
     extract_snippet,
@@ -11805,6 +11807,12 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         menu = QMenu(self)
         menu.setToolTipsVisible(True)
         if self.scene.selected_component_ids():
+            chosen = [
+                c.ref for c in self.bus.document.components
+                if c.id in self.scene.selected_component_ids()
+            ]
+            if len(chosen) == 1:
+                self._add_power_entries(menu, chosen[0])
             menu.addAction(self.act_properties)
             menu.addAction(self.act_change_part)
             menu.addSeparator()
@@ -12074,6 +12082,46 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         other.triggered.connect(lambda _checked=False: self.on_sheet_label(ref, number))
         menu.addSeparator()
 
+    def _add_power_entries(self, menu: QMenu, ref: str) -> None:
+        """What a part with no power yet can have it from, at the top: supply and ground in one
+        step (``powerup``). Nothing on a part that has it, or that nothing here suits."""
+        choices = power_choices(self.bus.system_document, self.lookup, ref)
+        if not choices:
+            return
+
+        def said(choice: PowerChoice) -> str:
+            volts = choice.volts
+            known = "" if volts is None or volts_in(choice.name) is not None else f" · {volts:g} V"
+            return f"{choice.name}{known} ({choice.source})" if choice.source else choice.name
+
+        def offer(where: QMenu, words: str, choice: PowerChoice) -> None:
+            action = where.addAction(words)
+            action.setToolTip(t("Wires its supply and its ground in one step."))
+            action.triggered.connect(lambda _checked=False: self.power_part(choice))
+
+        first = choices[0]
+        if all(wiring.net_class == "ground" for wiring in first.payload.wirings):
+            action = menu.addAction(t("Connect Its Ground to {net}").format(net=first.name))
+            action.triggered.connect(lambda _checked=False: self.power_part(first))
+        elif len(choices) == 1:
+            offer(menu, t("Power It from {supply}").format(supply=said(first)), first)
+        else:
+            submenu = QMenu(t("Power It from"), menu)
+            submenu.setToolTipsVisible(True)
+            menu.addMenu(submenu)
+            for choice in choices:
+                offer(submenu, said(choice), choice)
+        menu.addSeparator()
+
+    def power_part(self, choice: PowerChoice) -> bool:
+        """Wire a part's supply and ground as ``choice`` has them, in one undo step."""
+        result = self.bus.dispatch("part.power", choice.payload)
+        if not result.ok:
+            self.statusBar().showMessage(refused(result), 8000)
+            return False
+        self.statusBar().showMessage(did(result.description), 6000)
+        return True
+
     def _add_symbol_entries(self, menu: QMenu, ref: str) -> None:
         """What can be done to the part a symbol draws.
 
@@ -12108,6 +12156,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             note.setEnabled(False)
             return
 
+        self._add_power_entries(menu, ref)
         properties = menu.addAction(t("&Properties…"))
         properties.setToolTip(
             t(
