@@ -266,7 +266,8 @@ zaten ray simgeleri söylüyor, fotokopi ise rengi değil biçimi taşıyor.
 devreye ayrı bir pencerede güç verir. **Kart, kablolandığı gibi**
 döşediğiniz bakırı çalıştırır; eksik tel açık devre, köprü kısa devre olur. **Devre, çizildiği
 gibi** şemayı çalıştırır. Kart resminde LED'ler akımlarına göre parlar, düğme ve anahtarlara
-basılır; DC motor, küçük servo, L293D, LM386, 4051 ve 4066 modellidir. Bir deliğe tıklayıp
+basılır; DC motor, küçük servo, L293D, LM386, 4051, 4066, HC-SR04 mesafe sensörü, LM35 gibi sıcaklık sensörleri ve yedi parçalı
+göstergeler modellidir. Bir deliğe tıklayıp
 gerilimini okursunuz, osiloskopa iki imleç koyar ve izleri CSV olarak kaydedersiniz. Fazla akım
 ya da ısı, ters bağlı kondansatör ya da besleme, koruma diyodu olmayan röle ve kısa devre gibi
 durumlarda uyarır.
@@ -285,7 +286,7 @@ Yapmadıkları:
 
 - ESP32, ESP8266, RP2040, Nano Every ve diğer çipler program **çalıştırmaz**; pinlerini elle
   ayarlarsınız.
-- I2C'de cevap veren yoktur, bu yüzden ekran ve sensör modülleri simüle edilmez; SPI yalnızca
+- I2C'de cevap veren yoktur, bu yüzden ona bağlı ekran ve sensörler simüle edilmez; SPI yalnızca
   master'dır. Analog karşılaştırıcı, pinden saatlenen zamanlayıcı, zamanlayıcıyla başlatılan ADC
   ve flash'a yazma yoktur. Program bunlardan birini kullanınca pencere uyarır.
 - Ölçüldüğü tek bilgisayarda bir Arduino örneği, karta ve bilgisayarda o sırada çalışan diğer
