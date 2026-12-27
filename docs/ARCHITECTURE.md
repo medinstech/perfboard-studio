@@ -1577,6 +1577,12 @@ through a BC547 with a 1N4148 over the coil, and only on a controller whose own 
 Only a part with no wire at all is offered it: one that has some is a circuit
 somebody is making.
 
+**SPI parts share the clock and data pins** (`spiwiring.py`). Those go where the board's Arduino
+core puts `SPI`; a select, a D/C and a reset go to any free pin, the board's own SS first, since
+an AVR needs it an output for SPI to work. A part is offered only where its pins take what the
+controller gives them, so an RC522, a Nokia 5110 and the common ST7735 are not offered to a 5 V
+board.
+
 ## The design comes before the board, and the sheet is drawn from it
 
 Two halves that must not be confused.
