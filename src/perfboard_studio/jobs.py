@@ -73,6 +73,7 @@ JOB_NAMES: Mapping[str, str] = {
     "music-player": "Play the music",
     "knob-dimmer": "Set it with the knob",
     "power-meter": "Run the power meter",
+    "hot-thermometer": "Run the oven thermometer",
     "door-alarm": "Run the door alarm",
     "tank-filler": "Fill the tank",
     "doorbell": "Run the doorbell",
@@ -114,6 +115,7 @@ JOB_HINTS: Mapping[str, str] = {
     "music-player-button": "{player} plays one track after another. Press {button} for the next one.",
     "knob-dimmer": "Turn {knob}: {load} gets brighter or dimmer with it.",
     "knob-dimmer-motor": "Turn {knob}: {load} turns faster or slower with it.",
+    "hot-thermometer": "Turn up the heat at {sensor}: {display} follows. It says when no thermocouple is on it.",
     "power-meter": "{display} shows the voltage and the current that {sensor} measures, twice a second.",
     "door-alarm": "It beeps while the door at {door} is open. Shut it, and it is quiet.",
     "tank-filler": "The pump runs until {float} says that the tank is full. After {seconds} seconds it stops in any case.",
@@ -414,6 +416,30 @@ void showAir(int pin, bool eleven) {
   Serial.println(warmth / 10.0);
   if (tryLcd(words) == 0) Serial.println(F("the display does not answer"));
   delay(2000);
+}
+"""
+_HOT_FIGURES = """\
+// One line on a small display, twice a second: a MAX6675 needs a quarter of that to measure.
+void showHot(int clock, int out, int select, bool below) {
+  static byte at = 0;
+  if (at == 0) {
+    at = wakeOled();
+    if (at) oledLine(at, 0, "");
+    if (at) oledLine(at, 5, "");
+    if (at == 0) Serial.println(F("the display does not answer"));
+  }
+  float celsius;
+  byte there = readHot(clock, out, select, below, celsius);
+  char words[12] = "---";
+  if (there == 2) {
+    char *end = figures(words, celsius * 10, 'C');
+    if (end > words + 7) end[-2] = 'C', end[-1] = 0;  // Seven letters are all the line has.
+    Serial.println(celsius);
+  } else {
+    Serial.println(there ? F("no thermocouple") : F("the sensor does not answer"));
+  }
+  if (at) oledLine(at, 3, words);
+  delay(500);
 }
 """
 _POWER = """\
@@ -1270,6 +1296,7 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "temperature-logger": ((_FIGURES, _READ_CLOCK, _LOGGER), "logAir"),
     "phone-lamp": ((_HEAR, _PHONE_LAMP), "phoneLamp"),
     "phone-robot": ((_WHEELS, _HEAR, _PHONE_ROBOT), "phoneRobot"),
+    "hot-thermometer": ((_FIGURES, _OLED_LINE, _HOT_FIGURES), "showHot"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
 _LIGHT = frozenset({"gl5528"})
@@ -1563,6 +1590,14 @@ def _thermometer(board: _Board) -> Job | None:
                (sensor.constants[0],), ("11" in sensor.name,), (sensor, display))
 
 
+def _hot(board: _Board) -> Job | None:
+    sensor, display = board.device("max6675", "max31855"), board.device("oled")
+    if sensor is None or display is None:
+        return None
+    return Job("hot-thermometer", "hot-thermometer", "hot-thermometer", (("sensor", sensor.ref), ("display", display.ref)),
+               sensor.constants, (sensor.kind == "max31855",), (sensor, display))
+
+
 def _logger(board: _Board) -> Job | None:
     sensor, card = board.device("dht"), board.device("sd")
     clock = board.part("i2c", frozenset({"ds3231-rtc"}))
@@ -1700,7 +1735,7 @@ def _power(board: _Board) -> Job | None:
 
 #: In the order they are looked for: the ones of more parts first.
 _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
-    _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermostat, _logger, _thermometer, _clock, _reaction,
+    _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermostat, _logger, _thermometer, _hot, _clock, _reaction,
     _phone, _remote, _dark, _knob, _opener, _switch, _rainbow, _running, _shifted, _stopwatch, _robot, _steps, _music,
     _dimmer, _power, _door, _fill, _bell, _dice, _pulse)
 
@@ -1783,7 +1818,7 @@ def _given(job: Job, report: McuReport) -> list[str]:
         on, eleven = job.levels
         pins += ["HIGH" if on else "LOW", "true" if eleven else "false"]
         return [*pins, str(4095 if report.family == "esp32" else 1023)]
-    levels = [("true" if level else "false") if job.id in ("thermometer", "temperature-logger") else "HIGH" if level else "LOW" for level in job.levels]
+    levels = [("true" if level else "false") if job.id in ("thermometer", "temperature-logger", "hot-thermometer") else "HIGH" if level else "LOW" for level in job.levels]
     full = [str(4095 if report.family == "esp32" else 1023)] if job.way in ("plant-watering", "knob-servo", "dark-lamp", "knob-dimmer") else []
     return [*pins, *levels, *full]
 

@@ -8407,6 +8407,10 @@ TURKISH: Mapping[str, str] = {
     "A push button and a 12 V solenoid lock switched by an IRLZ44N, with the diode its coil needs: a controller opens the door for three seconds at each press. Everything runs from one 12 V supply.": "Bir buton ve IRLZ44N ile açılıp kapanan 12 V'luk solenoid kilit, bobininin istediği diyotla birlikte: denetleyici her basışta kapıyı üç saniye açar. Hepsi tek bir 12 V beslemeden çalışır.",
     "Run the power meter": "Güç Ölçeri Çalıştır",
     "{display} shows the voltage and the current that {sensor} measures, twice a second.": "{display}, {sensor} modülünün ölçtüğü gerilimi ve akımı saniyede iki kez gösterir.",
+    "Oven Thermometer (MAX6675 + OLED)": "Fırın Termometresi (MAX6675 + OLED)",
+    "A K-type thermocouple on its MAX6675 module and a small display: the heat of an oven, a kiln or a hot plate, up to 1023 °C.": "MAX6675 modülüne bağlı K tipi termokupl ve küçük bir ekran: fırının, seramik fırınının ya da ısıtıcı tablanın sıcaklığı, 1023 °C'ye kadar.",
+    "Run the oven thermometer": "Fırın Termometresini Çalıştır",
+    "Turn up the heat at {sensor}: {display} follows. It says when no thermocouple is on it.": "{sensor} parçasının sıcaklığını artırın: {display} onu izler. Termokupl takılı değilse onu da söyler.",
     "Power Meter (INA219 + OLED)": "Güç Ölçer (INA219 + OLED)",
     "An INA219 between a battery or an adapter and what it feeds, and a small display for how many volts there are and how many amperes go through: up to 26 V and 3.2 A.": "Voltmetre ve ampermetre bir arada: bir pil ya da adaptör ile beslediği şeyin arasına giren INA219 ve kaç volt olduğunu, kaç amper geçtiğini gösteren küçük bir ekran: 26 V ve 3,2 A'e kadar.",
     "Run the lamp for the dark":

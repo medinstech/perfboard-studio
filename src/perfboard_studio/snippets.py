@@ -122,6 +122,7 @@ _ALSO_FOUND_BY: Mapping[str, str] = {
     "temperature-logger": "veri kayıt sera hafıza kartı",
     "desk-clock": "takvim masa saati tarih",
     "four-digits": "kronometre sayaç",
+    "oven-thermometer": "fırın ocak sıcaklık termokupl derece ısı",
     "power-meter": "ampermetre wattmetre voltaj",
     "pulse-meter": "sağlık spor",
     "led-dimmer": "kısma parlaklık",
@@ -585,6 +586,23 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
                 SnippetNet("+5V", "power", (("U1", "1"), ("U2", "2"), ("R1", "1")), merge_by_name=True),
                 SnippetNet("GND", "ground", (("U1", "4"), ("U2", "1")), merge_by_name=True),
                 SnippetNet("DHT_DATA", "signal", (("U1", "2"), ("R1", "2"))),
+            ),
+        ),
+        CircuitSnippet(
+            id="oven-thermometer",
+            name="Oven Thermometer (MAX6675 + OLED)",
+            category="measuring",
+            summary="A K-type thermocouple on its MAX6675 module and a small display: the heat of an oven, a kiln or a "
+                    "hot plate, up to 1023 °C.",
+            tags=("temperature", "thermometer", "thermocouple", "oven", "kiln", "heat", "hot", "max6675", "k-type", "oled",
+                  "display", "sensor"),
+            parts=(
+                _cat_part("J1", "max6675-module"),
+                _cat_part("U1", "ssd1306-i2c-gnd-vcc"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("J1", "2"), ("U1", "2")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("J1", "1"), ("U1", "1")), merge_by_name=True),
             ),
         ),
         CircuitSnippet(

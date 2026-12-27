@@ -388,6 +388,7 @@ void doJob(const byte *with, byte count) {
     case DISTANCE_ALARM: distanceAlarm(a[0], a[1], a[2], a[3]); return;
     case PARKING_AID: return parkingAid(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
     case THERMOMETER_OLED: return showAirOnOled(a[0], a[1]);
+    case HOT_THERMOMETER: return showHot(a[0], a[1], a[2], a[3]);
     case THERMOMETER_LCD: return showAirOnLcd(a[0], a[1]);
     case KNOB_SERVO: return knobServo(a[0], a[1], 1023);
     case BUTTON_SWITCH: return buttonSwitch(a[0], a[1], a[2], a[3], a[4]);

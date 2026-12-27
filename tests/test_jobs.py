@@ -47,7 +47,7 @@ CIRCUITS = {
     "dark-lamp": "dark-lamp", "remote-lamp": "remote-lamp", "reaction-game": "reaction-game",
     "rainbow-strip": "rainbow-strip", "two-motors": "robot-drive", "robot-car": "robot-avoid",
     "stepper-a4988": "stepper-turn", "mp3-player": "music-player",
-    "led-dimmer": "knob-dimmer", "motor-speed": "knob-dimmer", "power-meter": "power-meter",
+    "led-dimmer": "knob-dimmer", "motor-speed": "knob-dimmer", "power-meter": "power-meter", "oven-thermometer": "hot-thermometer",
     "door-alarm": "door-alarm", "tank-filler": "tank-filler", "doorbell": "doorbell", "dice": "dice", "pulse-meter": "pulse-meter",
     "door-opener": "door-opener",
     "temperature-logger": "temperature-logger",
@@ -767,6 +767,19 @@ def test_the_power_meter_says_and_shows_what_goes_through_it() -> None:
             dots = "".join("#" if screen.pages[(at + y * 3 // 8) * 128 + 108 + x * 3] >> (y * 3 % 8) & 1 else " "
                            for x in range(5))
             assert dots.rstrip() == row, (at, y, dots)
+
+
+def test_the_oven_thermometer_follows_the_heat_and_says_when_its_thermocouple_is_off() -> None:
+    bench_ = Bench(given("oven-thermometer"))
+    assert bench_.after(1.2)[-1] == "25.00"
+    bench_.turn("J1", 0.9995)
+    assert bench_.after(1.2)[-1] == "999.50"
+    screen = bench_.run.screen(next(one.ref for one in job_of(given("oven-thermometer"))[0].devices if one.kind == "oled"))
+    assert isinstance(screen, DotScreen)
+    column = [screen.pages[page * 128 + 6 * 18 + 3] for page in range(3, 6)]
+    assert any(column), "the C is the seventh letter of its line"
+    bench_.turn("J1 TC", 0.0)
+    assert bench_.after(1.2)[-1] == "no thermocouple"
 
 
 def test_the_stepper_turns_one_way_and_back() -> None:

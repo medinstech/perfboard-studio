@@ -4102,6 +4102,10 @@ CHINESE: Mapping[str, str] = {
     "A push button and a 12 V solenoid lock switched by an IRLZ44N, with the diode its coil needs: a controller opens the door for three seconds at each press. Everything runs from one 12 V supply.": "一个按钮和一把由 IRLZ44N 开关的 12 V 电磁锁，并带有线圈所需的二极管：每按一次，控制器开门三秒。全部由一个 12 V 电源供电。",
     "Run the power meter": "运行功率计",
     "{display} shows the voltage and the current that {sensor} measures, twice a second.": "{display} 每秒两次显示 {sensor} 测得的电压和电流。",
+    "Oven Thermometer (MAX6675 + OLED)": "烤箱温度计（MAX6675 + OLED）",
+    "A K-type thermocouple on its MAX6675 module and a small display: the heat of an oven, a kiln or a hot plate, up to 1023 °C.": "接在 MAX6675 模块上的 K 型热电偶和一块小显示屏：测烤箱、窑炉或加热板的温度，最高 1023 °C。",
+    "Run the oven thermometer": "运行烤箱温度计",
+    "Turn up the heat at {sensor}: {display} follows. It says when no thermocouple is on it.": "调高 {sensor} 的温度：{display} 会跟着变。没接热电偶时也会说明。",
     "Power Meter (INA219 + OLED)": "功率计（INA219 + OLED）",
     "An INA219 between a battery or an adapter and what it feeds, and a small display for how many volts there are and how many amperes go through: up to 26 V and 3.2 A.": "电压表与电流表合一：INA219 接在电池或适配器与负载之间，小显示屏显示电压和电流：最高 26 V、3.2 A。",
     "Run the lamp for the dark":
