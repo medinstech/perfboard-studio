@@ -1563,7 +1563,9 @@ the simulator's over-voltage limits against the table.
 of its pins wants; an LED says nothing. So the LED goes through a resistor to a pin, the button
 between a pin and ground on the chip's own pull-up, a light sensor over a resistor of its own.
 `signalpin` offers it beside a module's signal pins and `part.power` carries it out, adding the
-parts as one step. Only a part with no wire at all is offered it: one that has some is a circuit
+parts as one step. A relay's coil and a passive buzzer take more than a pin gives, so each goes
+through a BC547 with a 1N4148 over the coil, and only on a controller whose own 5 V can feed it.
+Only a part with no wire at all is offered it: one that has some is a circuit
 somebody is making.
 
 ## The design comes before the board, and the sheet is drawn from it
