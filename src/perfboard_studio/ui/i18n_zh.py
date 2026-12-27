@@ -4085,6 +4085,13 @@ CHINESE: Mapping[str, str] = {
         "HC-05 蓝牙模块和继电器模块：从安卓手机发送 1 打开灯，发送 0 关闭。iPhone 无法连接 HC-05。灯接在继电器自己的螺丝端子上，远离电路板。",
     "A two-wheeled robot driven from an Android phone over an HC-05 Bluetooth module, and it stops by itself where the phone is out of reach. An iPhone cannot connect to an HC-05. Its two motors run from a lithium cell, not from the controller.":
         "通过 HC-05 蓝牙模块用安卓手机驾驶的两轮机器人，手机超出范围时会自动停下。iPhone 无法连接 HC-05。两个电机由锂电池供电，而不是由控制器供电。",
+    "Switch On": "打开",
+    "Switch Off": "关闭",
+    "Forwards": "前进",
+    "Turn Left": "左转",
+    "Turn Right": "右转",
+    "Stop": "停止",
+    "Backwards": "后退",
     "Log the temperature": "记录温度",
     "{sensor} is read every ten seconds, and a line for it goes into log.csv on the card in {card}.":
         "每十秒读取一次 {sensor}，并在 {card} 的卡上的 log.csv 中加一行。",

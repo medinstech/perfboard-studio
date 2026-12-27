@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from perfboard_studio import jobs
 from perfboard_studio.boardtester import job_program
 from perfboard_studio.catalog import catalog_part
 from perfboard_studio.command import CommandBus, CommandContext
@@ -124,7 +125,17 @@ def test_every_name_and_hint_is_somebody_s() -> None:
 def test_the_window_has_a_word_for_each() -> None:
     assert jobwords.job_names() == JOB_NAMES and jobwords.job_hints() == JOB_HINTS
     job, _report = job_of(given("keypad-lock"))
-    assert jobwords.said(job) == ("Run the door lock", job.says())
+    assert jobwords.said(job) == ("Run the door lock", job.says()) and jobwords.sends(job) is None
+
+
+@pytest.mark.parametrize(("circuit", "way"), [("phone-lamp", "_PHONE_LAMP"), ("phone-robot", "_PHONE_ROBOT")])
+def test_every_letter_there_is_a_button_for_is_one_its_program_knows(circuit: str, way: str) -> None:
+    job, _report = job_of(given(circuit))
+    told = jobwords.sends(job)
+    assert told is not None and told[0] == "J1"
+    letters = "".join(letter for letter, _words in told[1])
+    known = "01" if circuit == "phone-lamp" else "FBLRS"
+    assert sorted(letters) == sorted(known) and all(one in getattr(jobs, way) for one in letters)
 
 
 @pytest.mark.parametrize("id_", ["night-light", "npn-relay-driver", "light-divider"])

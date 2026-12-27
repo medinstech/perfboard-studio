@@ -8390,6 +8390,13 @@ TURKISH: Mapping[str, str] = {
         "HC-05 Bluetooth modülü ve röle modülü: Android telefondan gönderilen 1 lambayı açar, 0 kapatır. iPhone, HC-05'e bağlanamaz. Lamba, rölenin kendi vidalı klemensine, karttan uzağa bağlanır.",
     "A two-wheeled robot driven from an Android phone over an HC-05 Bluetooth module, and it stops by itself where the phone is out of reach. An iPhone cannot connect to an HC-05. Its two motors run from a lithium cell, not from the controller.":
         "HC-05 Bluetooth modülü üzerinden Android telefonla sürülen iki tekerlekli robot; telefon uzakta kalırsa kendiliğinden durur. iPhone, HC-05'e bağlanamaz. İki motoru denetleyiciden değil, lityum pilden beslenir.",
+    "Switch On": "Aç",
+    "Switch Off": "Kapat",
+    "Forwards": "İleri",
+    "Turn Left": "Sola",
+    "Turn Right": "Sağa",
+    "Stop": "Dur",
+    "Backwards": "Geri",
     "Log the temperature": "Sıcaklığı Kaydet",
     "{sensor} is read every ten seconds, and a line for it goes into log.csv on the card in {card}.":
         "{sensor} on saniyede bir okunur, her okumada {card} kartındaki log.csv dosyasına bir satır eklenir.",

@@ -95,3 +95,13 @@ def job_hints() -> dict[str, str]:
 def said(job: Job) -> tuple[str, str]:
     """A job's name and its hint, as the window says them."""
     return job_names()[job.id], job.says(job_hints()[job.hint])
+
+
+def sends(job: Job) -> tuple[str, tuple[tuple[str, str], ...]] | None:
+    """The part a phone is connected to, where the job is worked from one: each letter there is to
+    send it, and what that does."""
+    letters = {
+        "phone-lamp": (("1", t("Switch On")), ("0", t("Switch Off"))),
+        "phone-robot": (("F", t("Forwards")), ("L", t("Turn Left")), ("S", t("Stop")), ("R", t("Turn Right")), ("B", t("Backwards"))),
+    }.get(job.id)
+    return None if letters is None else (dict(job.fields)["air"], letters)
