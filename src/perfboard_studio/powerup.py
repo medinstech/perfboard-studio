@@ -551,8 +551,9 @@ def fed(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPayload)
     return replace(block, new_nets=tuple(new), connect_existing=tuple(existing))
 
 
-#: Sensors read as a voltage that run on 3.3 V as well as on 5.
-_READ_ON_3V3 = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable", "sparkfun-temt6000"})
+#: What runs on 3.3 V as well as on 5, and answers at the height of its supply or hears by it.
+_READ_ON_3V3 = frozenset({
+    "sparkfun-soil-moisture", "sparkfun-soil-moisture-cable", "sparkfun-temt6000", "mcp3008", "74hc595", "74hc165"})
 
 
 def could_be_3v3(doc: PerfDocument, lookup: FootprintLookup, net: Net) -> bool:

@@ -26,7 +26,7 @@ type DeviceKind = Literal[
     "dht", "ds18b20", "distance", "buzzer", "motor", "servo", "relay-module", "digital", "contact",
     "analog", "remote", "i2c", "lcd", "oled", "tm1637", "max7219", "keypad", "encoder",
     "tft", "nokia", "rfid", "player", "radio", "bridge", "stepper", "coils",
-    "gps", "air", "scale", "sd",
+    "gps", "air", "scale", "sd", "shift", "channels",
 ]
 
 
@@ -111,6 +111,8 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "hc-12": ("air", ("RXD", "TXD")),
     "sparkfun-hx711": ("scale", ("DAT", "SCK")),
     "micro-sd-module": ("sd", ("SCK", "MOSI", "MISO", "CS")),
+    "mcp3008": ("channels", ("CLK", "DIN", "DOUT", "CS/SHDN")),
+    "74hc595": ("shift", ("SER", "SRCLK", "RCLK")),
     "rc522-module": ("rfid", ("SCK", "MOSI", "MISO", "SDA", "RST")),
     # The pins a voltage is read on.
     "lm35": ("analog", ("VOUT",)),
@@ -144,7 +146,8 @@ SECOND_DEVICE: Mapping[str, tuple[DeviceKind, str]] = {
 _ANY_PIN = frozenset({"analog", "contact", "buzzer", "motor"})
 #: The kinds an ATtiny can try: it has no serial port to say what it read.
 SILENT_KINDS: frozenset[DeviceKind] = frozenset(
-    {"buzzer", "motor", "servo", "relay-module", "tm1637", "max7219", "tft", "nokia", "bridge", "stepper", "coils"})
+    {"buzzer", "motor", "servo", "relay-module", "tm1637", "max7219", "tft", "nokia", "bridge", "stepper", "coils",
+     "shift"})
 #: Watched all through the pause between two rounds, as a hand is slower than a loop.
 WATCHED_KINDS: frozenset[DeviceKind] = frozenset({"contact", "digital", "remote", "keypad", "encoder"})
 I2C_KINDS: frozenset[DeviceKind] = frozenset({"i2c", "lcd", "oled"})
@@ -816,13 +819,39 @@ void turnCoils(int a, int b, int c, int d) {
   for (byte k = 0; k < 4; k++) digitalWrite(coils[k], LOW);
 }
 """
+_SHIFT = """\
+// A shift register's eight outputs, one after another.
+void tryOutputs(int data, int clock, int latch) {
+  for (int at = 0; at <= 8; at++) {
+    digitalWrite(latch, LOW);
+    shiftOut(data, clock, MSBFIRST, at < 8 ? 1 << at : 0);
+    digitalWrite(latch, HIGH);
+    delay(150);
+  }
+}
+"""
+_CHANNELS = """\
+// One of an MCP3008's eight inputs, from 0 to 1023, on the controller's own SPI.
+int readChannel(int cs, byte channel) {
+  SPI.begin();
+  SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE0));
+  digitalWrite(cs, LOW);
+  SPI.transfer(1);
+  int reads = (SPI.transfer(0x80 | channel << 4) & 3) << 8;
+  reads |= SPI.transfer(0);
+  digitalWrite(cs, HIGH);
+  SPI.endTransaction();
+  SPI.end();
+  return reads;
+}
+"""
 _HELPERS: Mapping[DeviceKind, str] = {
     "dht": _DHT, "ds18b20": _ONE_WIRE, "distance": _DISTANCE, "buzzer": _BEEP, "servo": _SERVO,
     "digital": WATCH_HELPER, "contact": WATCH_HELPER, "i2c": _FIND, "lcd": _LCD, "oled": _OLED,
     "tm1637": _TM1637, "max7219": _MAX7219, "keypad": _KEYPAD, "encoder": _ENCODER,
     "tft": _TFT, "nokia": _NOKIA, "rfid": _CARDS, "player": _PLAYER,
     "radio": _RADIO, "bridge": _BRIDGE, "stepper": _STEPPER, "coils": _COILS,
-    "gps": _GPS, "air": _AIR, "scale": _SCALE, "sd": _SD,
+    "gps": _GPS, "air": _AIR, "scale": _SCALE, "sd": _SD, "shift": _SHIFT, "channels": _CHANNELS,
 }
 
 
@@ -869,7 +898,7 @@ def setup_lines(found: Sequence[Device]) -> list[str]:
             if one.active_low:
                 lines.append(f"digitalWrite({one.constants[0]}, HIGH);")
             lines.append(f"pinMode({one.constants[0]}, OUTPUT);")
-        elif one.kind in ("servo", "relay-module", "max7219"):
+        elif one.kind in ("servo", "relay-module", "max7219", "shift"):
             lines += [f"pinMode({pin}, OUTPUT);" for pin in one.constants]
         elif one.kind in PANEL_KINDS:
             _clock, _data, select, _which, reset = one.constants
@@ -887,7 +916,7 @@ def setup_lines(found: Sequence[Device]) -> list[str]:
         elif one.kind == "rfid":
             lines += [line for pin in one.constants[3:]
                       for line in (f"digitalWrite({pin}, HIGH);", f"pinMode({pin}, OUTPUT);")]
-        elif one.kind == "sd":
+        elif one.kind in ("sd", "channels"):
             lines += [f"digitalWrite({one.constants[3]}, HIGH);", f"pinMode({one.constants[3]}, OUTPUT);"]
         elif one.kind == "player":
             lines += [f"digitalWrite({one.constants[0]}, HIGH);", f"pinMode({one.constants[0]}, OUTPUT);",
@@ -993,6 +1022,11 @@ def _try(one: Device, said: str, *, serial: bool) -> list[str]:
         case "sd":
             return [f'Serial.print(F("{said}: "));',
                     f'Serial.println(readSd({one.constants[3]}) ? F("reads its card") : F("no card answers"));']
+        case "shift":
+            return [*_announce(f"{said}: one output after another", serial), f"tryOutputs({pins});"]
+        case "channels":
+            return [f'Serial.print(F("{said}:"));', "for (byte channel = 0; channel < 8; channel++) {",
+                    "  Serial.print(' ');", f"  Serial.print(readChannel({one.constants[3]}, channel));", "}", "Serial.println();"]
         case "player":
             return [f'Serial.print(F("{said}: "));',
                     f'Serial.println(tryPlayer({pins}) ? F("plays") : F("no answer"));']

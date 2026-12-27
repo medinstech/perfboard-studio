@@ -81,6 +81,7 @@ _SIGNALS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "hc-06": (("TXD", "RXD"), ()),
     "hc-12": (("TXD", "RXD"), ()),
     "gy-neo6mv2": (("TX",), ()),
+    "74hc595": (("SER", "SRCLK", "RCLK"), ()),
     "sparkfun-hx711": (("DAT", "SCK"), ()),
     "sparkfun-acs712": ((), ("VOUT",)),
     "adafruit-max4466": ((), ("OUT",)),
@@ -94,7 +95,6 @@ _UNASKED: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "max485-module": (("RO", "DI", "DE"), ()),
     "adafruit-tmc2209": (("STEP", "DIR"), ()),
     "adafruit-max98357": (("BCLK", "LRC", "DIN"), ()),
-    "74hc595": (("SER", "SRCLK", "RCLK"), ()),
     "74hc165": (("SH/LD", "CLK", "QH"), ()),
     "max7219": (("DIN", "LOAD", "CLK"), ()),
 }

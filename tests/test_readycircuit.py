@@ -7,9 +7,11 @@ import pytest
 
 from perfboard_studio.boardtester import board_test
 from perfboard_studio.command import CommandBus
+from perfboard_studio.commands import ConnectPinsPayload
 from perfboard_studio.erc import run_erc
 from perfboard_studio.firmware import detect_mcus
-from perfboard_studio.powerup import bus_choices, fed, power_entry
+from perfboard_studio.model import NetNode
+from perfboard_studio.powerup import bus_choices, fed, power_choices, power_entry
 from perfboard_studio.readycircuit import joined, with_controller
 from perfboard_studio.signalpin import signal_choices, waiting
 from perfboard_studio.simulation import Simulation
@@ -71,7 +73,8 @@ def test_two_ready_circuits_after_each_other_share_nothing_but_the_supply() -> N
 
 @pytest.mark.parametrize("chip", CHIPS)
 @pytest.mark.parametrize("id_", ["thermometer", "distance-alarm", "mp3-player", "npn-relay-driver", "stepper-a4988",
-                                 "light-divider", "debounced-button", "plant-watering", "temperature-logger"])
+                                 "light-divider", "debounced-button", "plant-watering", "temperature-logger",
+                                 "eight-leds"])
 def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip: str) -> None:
     bus = bench()
     put(bus, id_)
@@ -110,7 +113,8 @@ def test_a_lone_module_is_given_a_controller_that_powers_it(part: str) -> None:
 
 @pytest.mark.parametrize(("id_", "answers"), [
     ("plant-watering", ("DC motor: runs", "Soil Moisture: ")),
-    ("temperature-logger", ("22.00 C", "answers at 0x68", "reads its card"))])
+    ("temperature-logger", ("22.00 C", "answers at 0x68", "reads its card")),
+    ("eight-leds", ("74HC595: one output after another",))])
 def test_every_part_of_it_answers_the_board_s_own_test(id_: str, answers: tuple[str, ...]) -> None:
     bus = bench(("U90", "arduino-nano"))
     put(bus, id_)
@@ -160,3 +164,27 @@ def test_a_pump_with_nothing_to_run_it_is_said_and_a_cell_puts_it_right() -> Non
     entry = power_entry(bus.document, LOOKUP)
     assert entry is not None and bus.dispatch("snippet.insert", entry).ok
     assert not run_erc(bus.document, LOOKUP)
+
+
+def test_the_board_s_own_test_lights_eight_leds_in_turn_and_reads_eight_inputs() -> None:
+    bus = bench(("U90", "arduino-nano"), ("U91", "mcp3008"))
+    assert bus.dispatch("part.power", power_choices(bus.document, LOOKUP, "U91")[0].payload).ok
+    (choice,) = signal_choices(bus.document, LOOKUP, "U91")
+    assert bus.dispatch("part.power", choice.payload).ok
+    # Its first input on its own supply and the second on ground.
+    ids = {net.name: net.id for net in bus.document.nets}
+    for name, pin in (("+5V", "1"), ("GND", "2")):
+        assert bus.dispatch("net.connect", ConnectPinsPayload(id=ids[name], nodes=(NetNode("U91", pin),))).ok
+    put(bus, "eight-leds")
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    assert {one.kind for one in report.devices} == {"channels", "shift"}
+    run = Simulation(bus.document, LOOKUP, window=0.05, programs={"U90": board_test(report)})
+    leds = [part.ref for part in bus.document.parts if part.value == "Red LED"]
+    lit: list[str] = []
+    while run.time < 3.0:
+        run.advance(run.time + 0.05)
+        on = [ref for ref in leds if (run.reading(ref).amps or 0) > 1e-3]
+        assert len(on) <= 2
+        lit += [ref for ref in on if ref not in lit]
+    said = run.chips["U90"].take_sent().decode()
+    assert lit == leds and "MCP3008: 1023 0 " in said and not run.findings, (lit, said)

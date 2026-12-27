@@ -70,6 +70,7 @@ def test_every_part_it_knows_is_in_the_catalogue_with_those_pins() -> None:
     ("servo-header", ("PWM",), "servo", "turnServo(PIN_X1_PWM, 1000)"),
     ("tm1637-display", ("CLK", "DIO"), "tm1637", "showNumber(PIN_X1_CLK, PIN_X1_DIO, "),
     ("max7219-matrix", ("DIN", "CS", "CLK"), "max7219", "tryMatrix(PIN_X1_DIN, PIN_X1_CS, PIN_X1_CLK)"),
+    ("74hc595", ("SER", "SRCLK", "RCLK"), "shift", "tryOutputs(PIN_X1_SER, PIN_X1_SRCLK, PIN_X1_RCLK)"),
     ("ky-040-encoder", ("CLK", "DT"), "encoder", "watchTurns(PIN_X1_CLK, PIN_X1_DT, "),
     ("hc-sr501", ("OUT",), "digital", "watch(PIN_X1_OUT, "),
     ("reed-switch-glass", ("1",), "contact", "watch(PIN_X1_1, "),

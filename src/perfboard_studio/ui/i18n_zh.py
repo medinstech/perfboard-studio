@@ -3663,6 +3663,10 @@ CHINESE: Mapping[str, str] = {
         "植物浇水（土壤传感器 + 水泵）",
     "A soil moisture sensor, and a small pump switched by an IRLZ44N, so that a controller can water a plant when its soil is dry. The pump runs from a lithium cell, not from the controller.":
         "土壤湿度传感器和由 IRLZ44N 开关的小水泵，土壤变干时控制器可以给植物浇水。水泵由锂电池供电，不由控制器供电。",
+    "Eight LEDs on Three Pins (74HC595)":
+        "三个引脚控制八个 LED（74HC595）",
+    "A 74HC595 shift register with an LED on each of its eight outputs: a controller switches all eight with three of its pins.":
+        "一片 74HC595 移位寄存器，八个输出各接一个 LED：控制器只用三个引脚就能控制全部八个。",
     "Temperature Logger (DHT22 + clock + SD card)":
         "温度记录仪（DHT22 + 时钟 + SD 卡）",
     "DHT22 temperature and humidity sensor, a DS3231 clock that keeps the time without power, and a micro SD card for a controller to write each reading to, with the time it was taken.":

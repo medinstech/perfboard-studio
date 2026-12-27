@@ -41,7 +41,7 @@ void setup() {
     Entry one;
     for (const uint8_t *at = TABLE + 8; at = readEntry(at, one), one.kind;) {
         switch (one.kind) {
-        case LED: case RELAY: case BUZZER: case MOTOR: case SERVO: case RELAY_MODULE: case MAX7219:
+        case LED: case RELAY: case BUZZER: case MOTOR: case SERVO: case RELAY_MODULE: case MAX7219: case SHIFT:
             for (byte i = 0; i < one.count; i++) {
                 digitalWrite(one.pins[i], one.low);
                 pinMode(one.pins[i], OUTPUT);
@@ -71,7 +71,7 @@ void setup() {
                 pinMode(one.pins[i], OUTPUT);
             }
             break;
-        case SD:
+        case SD: case CHANNELS:
             digitalWrite(one.pins[3], HIGH);
             pinMode(one.pins[3], OUTPUT);
             break;
@@ -176,6 +176,15 @@ void tryPart(const Entry &one) {
     case COILS: say(one, F(": turns")); return turnCoils(pins[0], pins[1], pins[2], pins[3]);
     case RADIO: return say(one, findRadio(pins[3]) ? F(": answers") : F(": no answer"));
     case SD: return say(one, readSd(pins[3]) ? F(": reads its card") : F(": no card answers"));
+    case SHIFT: say(one, F(": one output after another")); return tryOutputs(pins[0], pins[1], pins[2]);
+    case CHANNELS:
+        Serial.print(one.name);
+        Serial.print(':');
+        for (byte channel = 0; channel < 8; channel++) {
+            Serial.print(' ');
+            Serial.print(readChannel(pins[3], channel));
+        }
+        return Serial.println(F(""));
     case PLAYER: return say(one, tryPlayer(pins[0], pins[1]) ? F(": plays") : F(": no answer"));
     case GPS: {
         byte heard = hearGps(pins[0]);

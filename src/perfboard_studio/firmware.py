@@ -41,6 +41,7 @@ from .testcode import (
     SILENT_KINDS,
     WATCH_HELPER,
     Device,
+    DeviceKind,
     Wired,
     devices,
     helpers,
@@ -486,6 +487,10 @@ def _on_two_wire(spec: _McuSpec, device: Device, pins: list[PinMapping]) -> bool
     return tuple(codes[constant] for constant in device.constants) == own
 
 
+#: What is asked over the controller's own SPI, its pins in the order clock, out, in and select.
+_ON_SPI: frozenset[DeviceKind] = frozenset({"rfid", "radio", "sd", "channels"})
+
+
 def _on_own_spi(
     spec: _McuSpec, chip: ComponentInstance | SchematicPart, device: Device,
     found: tuple[Device, ...], pins: list[PinMapping],
@@ -496,7 +501,7 @@ def _on_own_spi(
     known = catalog_part_of(chip.footprint_id, chip.value)
     if known is None or tuple(names[constant] for constant in device.constants[:3]) != own_spi(known.id):
         return False
-    driven = PANEL_KINDS | {"rfid", "radio", "sd", "max7219", "bridge", "stepper", "coils"}
+    driven = PANEL_KINDS | _ON_SPI | {"max7219", "bridge", "stepper", "coils", "shift"}
     selects = {constant for one in found if one.kind in driven for constant in one.constants}
     return spec.family != "avr-arduino" or not any(
         name in ("D10", "PB2") and constant not in selects for constant, name in names.items())
@@ -995,7 +1000,7 @@ def detect_mcus(doc: PerfDocument, lookup: FootprintLookup) -> tuple[McuReport, 
                 devices=tuple(
                     device for device in tried
                     if (device.kind not in I2C_KINDS or _on_two_wire(spec, device, mappings))
-                    and (device.kind not in ("rfid", "radio", "sd") or _on_own_spi(spec, part, device, tried, mappings))
+                    and (device.kind not in _ON_SPI or _on_own_spi(spec, part, device, tried, mappings))
                 ),
             )
         )
@@ -1083,7 +1088,7 @@ def generate_arduino_smoke_test(report: McuReport, doc_name: str = "") -> str:
     lines.append("")
     if on_wires:
         lines += ["#include <Wire.h>", ""]
-    if any(device.kind in ("rfid", "radio", "sd") for device in found):
+    if any(device.kind in _ON_SPI for device in found):
         lines += ["#include <SPI.h>", ""]
     for pin in report.pins:
         lines.append(

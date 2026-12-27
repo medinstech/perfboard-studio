@@ -7942,6 +7942,10 @@ TURKISH: Mapping[str, str] = {
         "Bitki Sulama (toprak nem sensörü + pompa)",
     "A soil moisture sensor, and a small pump switched by an IRLZ44N, so that a controller can water a plant when its soil is dry. The pump runs from a lithium cell, not from the controller.":
         "Toprak nem sensörü ve IRLZ44N ile açılan küçük bir pompa: toprak kuruyunca denetleyici bitkiyi sulayabilir. Pompa denetleyiciden değil, lityum pilden beslenir.",
+    "Eight LEDs on Three Pins (74HC595)":
+        "Üç Pinle Sekiz LED (74HC595)",
+    "A 74HC595 shift register with an LED on each of its eight outputs: a controller switches all eight with three of its pins.":
+        "Sekiz çıkışının her birinde bir LED olan bir 74HC595 kaydırmalı yazmaç: denetleyici sekizini de üç piniyle açıp kapatır.",
     "Temperature Logger (DHT22 + clock + SD card)":
         "Sıcaklık Kaydedici (DHT22 + saat + SD kart)",
     "DHT22 temperature and humidity sensor, a DS3231 clock that keeps the time without power, and a micro SD card for a controller to write each reading to, with the time it was taken.":
