@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal, cast
 
 from .catalog import catalog_part, free_reference, plain_letters, word_forms
@@ -99,6 +99,12 @@ def block_found(block: CircuitSnippet, text: str, said: Sequence[str] = ()) -> b
 
     words = folded(" ".join((block.name, block.summary, block.category, *block.tags, *said)))
     return all(any(form in words for form in word_forms(word)) for word in folded(text).split())
+
+
+def block_named(block: CircuitSnippet, text: str, said: str = "") -> bool:
+    """Whether every word of ``text`` is in the block's name itself, or in ``said``, its name in the
+    reader's language: those are what a search shows first."""
+    return block_found(replace(block, summary="", category="", tags=()), text, (said,))
 
 
 _REF_PREFIX = re.compile(r"^([A-Za-z]+)")

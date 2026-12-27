@@ -21,6 +21,7 @@ def job_names() -> dict[str, str]:
         "knob-servo": t("Turn the servo with the knob"),
         "button-switch": t("Switch it with the button"),
         "running-light": t("Run the lights"),
+        "stopwatch": t("Run the stopwatch"),
     }
 
 
@@ -40,6 +41,8 @@ def job_hints() -> dict[str, str]:
         "button-switch": t("Press {button}: {load} goes on, and off at the next press."),
         "running-light": t("The LEDs light one after another."),
         "running-light-button": t("The LEDs light one after another. Hold {button} and all of them are on."),
+        "stopwatch": t("The display shows the minutes and the seconds since it started."),
+        "stopwatch-button": t("The display shows the minutes and the seconds. Press {button} and it starts again from zero."),
     }
 
 

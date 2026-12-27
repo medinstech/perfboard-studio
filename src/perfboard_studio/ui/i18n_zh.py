@@ -3452,6 +3452,15 @@ CHINESE: Mapping[str, str] = {
     "Saved Blocks": "已保存模块",
     "Delete Block": "删除模块",
     "Insert Block": "插入模块",
+    "Ready Circuits": "现成电路",
+    "Start with This Circuit": "从这个电路开始",
+    "Ready Circuit…": "现成电路…",
+    "Start from a circuit that is drawn already, such as a parking sensor or a door lock, with the controller you have.":
+        "从已经画好的电路开始，例如倒车雷达或门锁，并配上您手头的控制器。",
+    "Controller": "控制器",
+    "None, I will add it later": "不加，稍后再添加",
+    "Adds the controller with the circuit and wires the two to each other, in one step.":
+        "把控制器和电路一起加入，并一步接好两者之间的连线。",
     "No circuit block matches this filter.": "没有匹配筛选条件的电路模块。",
     "Block name": "模块名称",
     "Description": "说明",
@@ -3968,6 +3977,12 @@ CHINESE: Mapping[str, str] = {
         "按一下 {button}：{load} 接通，再按一下断开。",
     "Run the lights":
         "运行流水灯",
+    "Run the stopwatch":
+        "运行秒表",
+    "The display shows the minutes and the seconds since it started.":
+        "显示屏显示启动以来经过的分和秒。",
+    "The display shows the minutes and the seconds. Press {button} and it starts again from zero.":
+        "显示屏显示分和秒。按下 {button}，从零重新开始。",
     "The LEDs light one after another.":
         "LED 依次点亮。",
     "The LEDs light one after another. Hold {button} and all of them are on.":

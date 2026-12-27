@@ -320,3 +320,73 @@ def test_a_window_that_is_destroyed_calls_nothing_of_its_own(monkeypatch: pytest
     shiboken6.delete(window)
     QApplication.processEvents()
     assert not raised
+
+
+def _pick(monkeypatch, name: str, controller: str | None, *, accept: bool = True) -> list[str]:
+    """Have the window of circuit blocks answered: ``name`` in it, with ``controller`` in its row,
+    or what stands there for None. What it was called is in the list this gives back."""
+    titles: list[str] = []
+
+    def answer(dialog: main_module.SnippetsDialog) -> QDialog.DialogCode:
+        titles.append(dialog.windowTitle())
+        dialog._populate_list(name)
+        combo = dialog.controller_combo
+        if controller is not None:
+            combo.setCurrentIndex(combo.findText(controller))
+        if accept:
+            dialog._accept_current()
+        return QDialog.DialogCode(dialog.result())
+
+    monkeypatch.setattr(main_module, "_answer", answer)
+    return titles
+
+
+def test_a_block_comes_with_its_controller_in_one_step(monkeypatch) -> None:
+    window = _blank_window()
+    try:
+        titles = _pick(monkeypatch, "traffic-light", "Raspberry Pi Pico")
+        window.on_insert_snippet()
+        values = [part.value for part in window.bus.document.parts]
+        assert titles == ["Circuit Blocks"] and "Raspberry Pi Pico" in values and len(values) > 5
+        window.bus.undo()
+        assert not window.bus.document.parts
+        # None is what stands there until one is picked.
+        _pick(monkeypatch, "traffic-light", None)
+        window.on_insert_snippet()
+        assert len(window.bus.document.parts) == len(values) - 1
+    finally:
+        _close(window)
+
+
+def test_home_starts_from_a_ready_circuit(monkeypatch) -> None:
+    window = _blank_window()
+    try:
+        window.on_home()
+        home = window._home
+        titles = _pick(monkeypatch, "traffic-light", None, accept=False)
+        home.ready_button.click()
+        assert titles == ["Ready Circuits"] and window.home_is_showing()
+        _pick(monkeypatch, "traffic-light", None)
+        home.ready_button.click()
+        assert not window.home_is_showing() and window.schematic_is_showing()
+        assert "Arduino Nano" in [part.value for part in window.bus.document.parts]
+        assert not window.schematic_view.selected_refs and window._schematic_ref is None
+        first = window.bus
+        window.bus.undo()
+        assert not window.bus.document.parts
+        window.bus.redo()
+        # Over that circuit it is a new design, once the question about it is answered.
+        window.on_home()
+        monkeypatch.setattr(type(window), "_offer_to_save", lambda _self: False)
+        window._home.ready_button.click()
+        assert window.bus is first and window.bus.document.parts
+        window.on_home()
+        monkeypatch.setattr(type(window), "_offer_to_save", lambda _self: True)
+        _pick(monkeypatch, "night-light", None)
+        window._home.ready_button.click()
+        assert window.bus is not first
+        # A circuit no controller waits for comes as it is, into a sheet with nothing else on it.
+        assert "Red LED" not in [part.value for part in window.bus.document.parts]
+        assert window.bus.document.parts
+    finally:
+        _close(window)

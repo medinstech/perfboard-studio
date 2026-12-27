@@ -145,6 +145,7 @@ from .displays import (
 from .i18n import counted, t
 from .livesheet import SheetPicture, lines_of
 from .numberbox import NumberBox
+from .offboard import OffBoardItem
 from .simlive import LiveCopper, glow_brush, glow_opacity, paint_mark, paint_scale
 from .sketch import (
     TINY_CORE,
@@ -1065,7 +1066,7 @@ class BoardPicture(QGraphicsView):
         key = (id(scene), port.size().toTuple(), port.devicePixelRatioF(), self.transform())
         if self._drawn is None or self._drawn[0] != key:
             moving: set[QGraphicsItem | None] = {
-                self._ring, *self.glows.values(), *self.displays.values()
+                self._ring, *self.glows.values(), *self.displays.values(), *self._turning()
             }
             still = [
                 item for item in scene.items(Qt.SortOrder.AscendingOrder)
@@ -1083,6 +1084,12 @@ class BoardPicture(QGraphicsView):
             under_ink.end()
             self._drawn = (key, under, self._picture([i for i in still if over(i)]))
         return self._drawn[1], self._drawn[2]
+
+    def _turning(self) -> list[OffBoardItem]:
+        """What moves beside the board, and so is drawn anew each time: a servo with its arm."""
+        scene = self.board_scene
+        return [] if scene is None else [
+            thing for thing in scene.off_board_items.values() if thing.art.arm is not None]
 
     def _picture(self, items: Sequence[QGraphicsItem]) -> QPixmap:
         port = self.viewport()
@@ -1138,7 +1145,7 @@ class BoardPicture(QGraphicsView):
             painter.setOpacity(0.28)
             painter.drawPixmap(0, 0, copper)
             painter.setOpacity(1.0)
-        for item in (*self.displays.values(), *self.glows.values(), self._ring):
+        for item in (*self._turning(), *self.displays.values(), *self.glows.values(), self._ring):
             if item is not None and item.isVisible():
                 self._paint_item(painter, item)
         self._paint_marks(painter)
@@ -1280,6 +1287,15 @@ class BoardPicture(QGraphicsView):
                 scene.addItem(made)
                 self.displays[item.comp.ref] = made
             made.update()
+
+    def set_turned(self, simulation: Simulation) -> None:
+        """Turn the arm of each servo beside the board as far as it is, in whole degrees: less
+        than one is nothing anybody would see, and each is painted again."""
+        scene = self.board_scene
+        for thing in scene.off_board_items.values() if scene is not None else ():
+            reading = simulation.reading(thing.comp.ref)
+            turned = reading.turned if reading is not None else None
+            thing.set_degrees(None if turned is None else float(round(turned)))
 
     def _part_at(self, event: QMouseEvent, *, live: bool) -> str:
         """The part there, the smallest of several; with ``live``, one to press."""
@@ -1905,7 +1921,8 @@ class SimulationWindow(QDialog):
             c.key for c in simulation.controls if c.kind in SPRING_BACK | STAY | {"throw", "card"}
         }
         self.picture.show_beside(
-            {*self._displays, *(lamp.ref for lamp in simulation.lamps()), *self.picture.live}
+            {*self._displays, *(lamp.ref for lamp in simulation.lamps()), *self.picture.live,
+             *(ref for ref, model in simulation.models.items() if model.kind == "servo")}
         )
         # A supply drawn and not wired on the board yet is not missing, and is asked of the
         # drawing itself: a battery, a jack, a terminal and a header all count there.
@@ -2209,6 +2226,7 @@ class SimulationWindow(QDialog):
             if not (on_board and ref in self.picture.displays and self.picture.displays[ref].whole)
         })
         self.picture.set_lamps(lamps)
+        self.picture.set_turned(simulation)
         self.sheet.set_lamps(lamps)
         said = amount_of_time(simulation.time) if simulation.time else "0 s"
         if simulation.chips and self._speed is not None:

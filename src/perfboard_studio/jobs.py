@@ -48,6 +48,7 @@ JOB_NAMES: Mapping[str, str] = {
     "knob-servo": "Turn the servo with the knob",
     "button-switch": "Switch it with the button",
     "running-light": "Run the lights",
+    "stopwatch": "Run the stopwatch",
 }
 JOB_HINTS: Mapping[str, str] = {
     "traffic-light": "Red, then green, then yellow, over and over.",
@@ -63,6 +64,8 @@ JOB_HINTS: Mapping[str, str] = {
     "button-switch": "Press {button}: {load} goes on, and off at the next press.",
     "running-light": "The LEDs light one after another.",
     "running-light-button": "The LEDs light one after another. Hold {button} and all of them are on.",
+    "stopwatch": "The display shows the minutes and the seconds since it started.",
+    "stopwatch-button": "The display shows the minutes and the seconds. Press {button} and it starts again from zero.",
 }
 
 _TRAFFIC = """\
@@ -355,7 +358,7 @@ void showAir(int pin, bool eleven) {
 _KNOB = """\
 // One pulse for every look at the knob, which is how a servo is told where to turn.
 void knobServo(int knob, int servo, int full) {
-  int us = 1000 + analogRead(knob) * 1000L / full;
+  int us = 600 + analogRead(knob) * 1800L / full;  // nearly all it can turn
   digitalWrite(servo, HIGH);
   delayMicroseconds(us);
   digitalWrite(servo, LOW);
@@ -391,6 +394,43 @@ void runningLight(const int *leds, int count, int on, int button) {
 }
 """
 
+_SHIFTED = """\
+// One light up the eight outputs of a shift register and down again, and all of them while the button is held.
+void shiftLights(int data, int clock, int latch, int button) {
+  static int at = 0;
+  bool all = button >= 0 && digitalRead(button) == LOW;
+  digitalWrite(latch, LOW);
+  shiftOut(data, clock, MSBFIRST, all ? 0xFF : 1 << (at < 8 ? at : 14 - at));
+  digitalWrite(latch, HIGH);
+  at = (at + 1) % 14;
+  delay(100);
+}
+"""
+_STOPWATCH = """\
+// Minutes and seconds on a MAX7219 with four digits, the first of them on its DIG0.
+void stopwatch(int din, int load, int clk, int button) {
+  static unsigned long from = 0;
+  static long shown = -1;
+  if (button >= 0 && digitalRead(button) == LOW) from = millis();
+  long seconds = (millis() - from) / 1000;
+  if (seconds != shown) {
+    shown = seconds;
+    Serial.print(seconds / 60);
+    Serial.print(seconds % 60 < 10 ? F(":0") : F(":"));
+    Serial.println(seconds % 60);
+    // No test, figures instead of dots, not at its brightest, four digits, switched on.
+    const byte wake[] = {0x0F, 0, 0x09, 0x0F, 0x0A, 3, 0x0B, 3, 0x0C, 1};
+    for (int i = 0; i < 10; i += 2) max7219Send(din, load, clk, wake[i], wake[i + 1]);
+    int left = seconds / 60 % 100 * 100 + seconds % 60;
+    for (byte digit = 4; digit > 0; digit--) {
+      max7219Send(din, load, clk, digit, left % 10 | (digit == 2 ? 0x80 : 0));
+      left /= 10;
+    }
+  }
+  delay(10);
+}
+"""
+
 #: The functions of each way to do a job, and what the first of them called is called. The ready
 #: program knows a way by its place here, from 1 up.
 WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
@@ -406,6 +446,8 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "knob-servo": ((_KNOB,), "knobServo"),
     "button-switch": ((_SWITCH,), "buttonSwitch"),
     "running-light": ((_LIGHTS,), "runningLight"),
+    "shift-lights": ((_SHIFTED,), "shiftLights"),
+    "stopwatch": ((_STOPWATCH,), "stopwatch"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
 _KNOBS = frozenset({"pot-panel", "bourns-3296w", "rv09-pot"})
@@ -586,9 +628,36 @@ def _running(board: _Board) -> Job | None:
                (*pins, button.macro_name), (not low,), ())
 
 
+def _with_button(board: _Board, id_: str, way: str, device: Device) -> Job:
+    """A job on one device that a button has a say in, where there is one."""
+    button = board.pin("button")
+    if button is None or not button.active_low:
+        return Job(id_, way, id_, (), device.constants, (), (device,))
+    return Job(id_, way, f"{id_}-button", (("button", button.connected_refs[-1]),),
+               (*device.constants, button.macro_name), (), (device,))
+
+
+def _shifted(board: _Board) -> Job | None:
+    register = board.device("shift")
+    if register is None or any(one.kind not in ("shift", "contact") for one in board.report.devices):
+        return None
+    lit = [part for part in board.parts.values() if led_colour(part.value) is not None or part.symbol == "led"]
+    on_pins = {ref for pin in board.report.pins if pin.role == "led" for ref in pin.connected_refs}
+    if len([part for part in lit if part.ref not in on_pins]) < 3:
+        return None
+    return _with_button(board, "running-light", "shift-lights", register)
+
+
+def _stopwatch(board: _Board) -> Job | None:
+    digits = board.part("max7219", frozenset({"max7219"}))
+    if digits is None or any(one.kind not in ("max7219", "contact") for one in board.report.devices):
+        return None
+    return _with_button(board, "stopwatch", "stopwatch", digits)
+
+
 #: In the order they are looked for: the ones of more parts first.
 _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
-    _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermometer, _knob, _switch, _running)
+    _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermometer, _knob, _switch, _running, _shifted, _stopwatch)
 
 
 def find_job(doc: PerfDocument, report: McuReport) -> Job | None:
@@ -656,7 +725,7 @@ def _given(job: Job, report: McuReport) -> list[str]:
     if job.way == "running-light":
         lights = _leds(job, report)
         return ["LEDS", str(len(lights)), "HIGH" if job.levels[0] else "LOW", *(job.pins[len(lights):] or ["-1"])]
-    if job.way == "traffic-light" and len(pins) == 3:
+    if job.way in ("traffic-light", "shift-lights", "stopwatch") and len(pins) == 3:
         pins.append("-1")  # No button.
     levels = [("true" if level else "false") if job.id == "thermometer" else "HIGH" if level else "LOW" for level in job.levels]
     full = [str(4095 if report.family == "esp32" else 1023)] if job.way in ("plant-watering", "knob-servo") else []

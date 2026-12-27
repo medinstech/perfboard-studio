@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 
 from PySide6.QtCore import QPointF, QRectF, QSettings, QSize, Qt
@@ -31,8 +32,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from perfboard_studio.commands import create_empty_document
+from perfboard_studio.catalog import catalog_part
+from perfboard_studio.command import CommandBus, CommandContext
+from perfboard_studio.commands import (
+    InsertSnippetPayload,
+    create_document_id_generator,
+    create_empty_document,
+    create_standard_registry,
+)
+from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.footprints import footprint_lookup
+from perfboard_studio.jobs import find_job
 from perfboard_studio.model import DocumentMeta, Net, NetNode, Point2, SchematicPart
 from perfboard_studio.schematic import SchematicDrawing, Symbol, Wire, build_schematic
 from perfboard_studio.snippets import (
@@ -40,6 +50,7 @@ from perfboard_studio.snippets import (
     SNIPPET_CATEGORY_ORDER,
     CircuitSnippet,
     block_found,
+    block_named,
     snippet_from_json,
     snippet_to_json,
 )
@@ -92,6 +103,17 @@ def block_name(snippet: CircuitSnippet) -> str:
 
 def block_summary(snippet: CircuitSnippet) -> str:
     return snippet.summary if snippet.user or not snippet.summary else t(snippet.summary)
+
+
+def _runs_at_once(steps: Sequence[tuple[str, InsertSnippetPayload]]) -> bool:
+    """Whether a circuit has a program of its own once a controller is in it (``jobs``)."""
+    if not steps:
+        return False
+    empty = create_empty_document(DocumentMeta(name="", created="", modified=""))
+    bus = CommandBus(empty, create_standard_registry(), CommandContext(create_document_id_generator(empty)))
+    if not bus.dispatch("snippet.insert", steps[0][1]).ok:
+        return False
+    return any(find_job(bus.document, report) for report in detect_mcus(bus.document, footprint_lookup()))
 
 
 def category_label(category: str) -> str:
@@ -297,15 +319,25 @@ class SnippetsDialog(QDialog):
         user_snippets: list[CircuitSnippet],
         *,
         on_delete_user: None | object = None,
+        controllers: Callable[[CircuitSnippet], Sequence[tuple[str, InsertSnippetPayload]]] | None = None,
+        starting: bool = False,
     ) -> None:
+        """``controllers`` answers which controllers a block can come with, each with the step
+        that adds both (``readycircuit.with_each_controller``). ``starting`` a circuit from one,
+        the ones that then do something by themselves come first, and bring a controller."""
         super().__init__(parent)
+        self._controllers = controllers
+        self._starting = starting
+        #: What each block was answered with, which the document behind the window does not change.
+        self._offers: dict[CircuitSnippet, tuple[tuple[str, InsertSnippetPayload], ...]] = {}
+        self._ranks: dict[CircuitSnippet, int] = {}
         self._user_snippets = list(user_snippets)
         self._chosen: CircuitSnippet | None = None
         self._deleted_ids: list[str] = []
         self._modified_user = False
         del on_delete_user
 
-        self.setWindowTitle(t("Circuit Blocks"))
+        self.setWindowTitle(t("Ready Circuits") if starting else t("Circuit Blocks"))
         self.resize(900, 700)
 
         body = QHBoxLayout(self)
@@ -321,7 +353,7 @@ class SnippetsDialog(QDialog):
         side_lay.setContentsMargins(12, 16, 12, 12)
         side_lay.setSpacing(8)
 
-        side_title = QLabel(t("Circuit Blocks"))
+        side_title = QLabel(t("Ready Circuits") if starting else t("Circuit Blocks"))
         side_title.setObjectName("sectionHeading")
         side_lay.addWidget(side_title)
 
@@ -406,6 +438,26 @@ class SnippetsDialog(QDialog):
         preview_layout.addWidget(self.nets_label)
         preview_layout.addStretch(1)
 
+        self.controller_row = QWidget()
+        with_row = QHBoxLayout(self.controller_row)
+        with_row.setContentsMargins(0, 0, 0, 0)
+        with_row.setSpacing(10)
+        label = QLabel(t("Controller"))
+        self.controller_combo = QComboBox()
+        self.controller_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.controller_combo.setToolTip(t(
+            "Adds the controller with the circuit and wires the two to each other, in one step."
+        ))
+        self.controller_combo.activated.connect(self._controller_picked)
+        label.setBuddy(self.controller_combo)
+        with_row.addWidget(label)
+        with_row.addWidget(self.controller_combo)
+        with_row.addStretch(1)
+        self.controller_row.hide()
+        #: The last one picked, or "" for none: kept from one block to the next.
+        self._controller_wanted: str | None = None
+        preview_layout.addWidget(self.controller_row)
+
         footer = QHBoxLayout()
         footer.setSpacing(8)
         self.btn_edit = QPushButton(t("Edit Block…"))
@@ -426,7 +478,7 @@ class SnippetsDialog(QDialog):
         self.btn_cancel.clicked.connect(self.reject)
         footer.addWidget(self.btn_cancel)
 
-        self.btn_insert = QPushButton(t("Insert Block"))
+        self.btn_insert = QPushButton(t("Start with This Circuit") if starting else t("Insert Block"))
         theme.variant(self.btn_insert, "primary")
         self.btn_insert.setDefault(True)
         self.btn_insert.clicked.connect(self._accept_current)
@@ -439,6 +491,45 @@ class SnippetsDialog(QDialog):
     def chosen(self) -> CircuitSnippet | None:
         return self._chosen
 
+    def chosen_step(self) -> InsertSnippetPayload | None:
+        """The step that adds the chosen block and the controller picked with it; None without one."""
+        step = self.controller_combo.currentData() if self._chosen is not None else None
+        return step[1] if isinstance(step, tuple) else None
+
+    def _controller_picked(self, _index: int) -> None:
+        step = self.controller_combo.currentData()
+        self._controller_wanted = step[0] if isinstance(step, tuple) else ""
+
+    def _start_rank(self, snippet: CircuitSnippet) -> int:
+        """Whoever starts from a circuit wants to see it do something."""
+        if snippet not in self._ranks:
+            offered = self._offered(snippet)
+            self._ranks[snippet] = 0 if _runs_at_once(offered) else 1 if offered else 2
+        return self._ranks[snippet]
+
+    def _offered(self, snippet: CircuitSnippet) -> tuple[tuple[str, InsertSnippetPayload], ...]:
+        if self._controllers is None:
+            return ()
+        if snippet not in self._offers:
+            self._offers[snippet] = tuple(self._controllers(snippet))
+        return self._offers[snippet]
+
+    def _offer_controllers(self, snippet: CircuitSnippet | None) -> None:
+        offered = self._offered(snippet) if snippet is not None else ()
+        self.controller_combo.clear()
+        self.controller_row.setVisible(bool(offered))
+        if not offered:
+            return
+        self.controller_combo.addItem(t("None, I will add it later"), None)
+        for step in offered:
+            part = catalog_part(step[0])
+            self.controller_combo.addItem(part.placed_value if part is not None else step[0], step)
+        wanted = self._controller_wanted
+        if wanted is None:
+            wanted = offered[0][0] if self._starting else ""
+        self.controller_combo.setCurrentIndex(
+            next((row for row, (id_, _step) in enumerate(offered, 1) if id_ == wanted), 0))
+
     def user_snippets(self) -> list[CircuitSnippet]:
         return list(self._user_snippets)
 
@@ -449,14 +540,20 @@ class SnippetsDialog(QDialog):
         return self._modified_user or bool(self._deleted_ids)
 
     def _all_snippets(self) -> list[CircuitSnippet]:
-        return [*self._user_snippets, *BUILTIN_SNIPPETS]
+        every = [*self._user_snippets, *BUILTIN_SNIPPETS]
+        if self._starting:
+            every.sort(key=self._start_rank)
+        return every
 
     def _populate_list(self, select_id: str | None = None) -> None:
         needle = self.search.text().strip()
         cat = str(self.category_combo.currentData() or "")
         self.list_widget.clear()
         select_row = 0
-        for snippet in self._all_snippets():
+        found = self._all_snippets()
+        if needle:
+            found.sort(key=lambda snippet: not block_named(snippet, needle, block_name(snippet)))
+        for snippet in found:
             if cat and snippet.category != cat:
                 continue
             if not block_found(snippet, needle, (
@@ -495,6 +592,7 @@ class SnippetsDialog(QDialog):
             self.parts_table.setRowCount(0)
             self.parts_table.setFixedHeight(40)
             self.nets_label.setText("")
+            self._offer_controllers(None)
             self.btn_insert.setEnabled(False)
             self.btn_edit.setEnabled(False)
             self.btn_delete.setEnabled(False)
@@ -531,6 +629,7 @@ class SnippetsDialog(QDialog):
             for net in snippet.nets
         )
         self.nets_label.setText(f"{t('Nets')}: {nets_text}" if nets_text else "")
+        self._offer_controllers(snippet)
         self.btn_insert.setEnabled(True)
         self.btn_edit.setEnabled(snippet.user)
         self.btn_delete.setEnabled(snippet.user)

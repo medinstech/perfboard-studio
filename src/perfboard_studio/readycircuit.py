@@ -31,6 +31,9 @@ from .powerup import bus_choices, could_be_3v3, fed, power_choices
 from .signalpin import signal_choices, unjoined, waiting
 from .system import circuit_parts
 
+#: The controllers offered to what waits for one, the usual one first.
+CONTROLLERS = ("arduino-nano", "esp32-devkitc", "raspberry-pi-pico")
+
 
 def joined(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPayload) -> InsertSnippetPayload:
     """``block`` with the wires to the one controller there is, and what those take."""
@@ -78,6 +81,26 @@ def with_controller(doc: PerfDocument, lookup: FootprintLookup, id_: str) -> Ins
     return _made(doc, copy.document, InsertSnippetPayload(name=part.name, parts=()))
 
 
+def with_block(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPayload, id_: str) -> InsertSnippetPayload | None:
+    """``block`` and the controller called ``id_`` in one step, wired to each other. None where the
+    two could not be joined, or where the design has a controller for the block already."""
+    block = joined(doc, lookup, block)
+    copy = CommandBus(doc, create_standard_registry(), CommandContext(create_document_id_generator(doc)))
+    if not copy.dispatch("snippet.insert", block).ok or not set(waiting(copy.document, lookup)) & {p.ref for p in block.parts}:
+        return None
+    controller = with_controller(copy.document, lookup, id_)
+    if controller is None or not copy.dispatch("snippet.insert", controller).ok:
+        return None
+    return _made(doc, copy.document, block)
+
+
+def with_each_controller(
+    doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPayload
+) -> tuple[tuple[str, InsertSnippetPayload], ...]:
+    """The controllers ``block`` can come with, each with the one step that adds both."""
+    return tuple((id_, both) for id_ in CONTROLLERS if (both := with_block(doc, lookup, block, id_)) is not None)
+
+
 def _wire(copy: CommandBus, lookup: FootprintLookup, refs: Iterable[str], whole: Container[str] = ()) -> None:
     """``refs`` on the pins that serve them. A plain part is somebody's to wire, but for those in ``whole``."""
     for ref in refs:
@@ -108,4 +131,4 @@ def _made(before: PerfDocument, after: PerfDocument, block: InsertSnippetPayload
             for part in after.parts if part.id not in there))
 
 
-__all__ = ["joined", "with_controller"]
+__all__ = ["CONTROLLERS", "joined", "with_block", "with_controller", "with_each_controller"]

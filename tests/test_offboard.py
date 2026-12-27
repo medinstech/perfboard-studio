@@ -22,6 +22,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QPointF, QRectF
+from PySide6.QtGui import QImage, QPainter
 from PySide6.QtWidgets import QApplication
 
 from perfboard_studio import persist
@@ -352,6 +353,38 @@ def test_the_window_draws_every_thing_and_frames_it() -> None:
         assert scene.sceneRect().contains(thing.sceneBoundingRect())
         assert scene.component_items[comp_id].leads_carry_on
         assert thing.owner is scene.component_items[comp_id]
+
+
+def test_a_servo_s_arm_stands_where_it_has_been_turned() -> None:
+    _app()
+    art = BY_CATALOG_ID["servo-header"]
+    part = ComponentInstance(id="j", ref="J1", value="SERVO", footprint_id="pin-header-1x3", anchor=HoleCoord(0, 0))
+    item = offboard.OffBoardItem(part, art, 0.0, QPointF(), (), (0.0, -1.0), None)
+
+    def picture() -> QImage:
+        image = QImage(400, 400, QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(0)
+        painter = QPainter(image)
+        painter.translate(200, 200)
+        painter.scale(10, 10)
+        item.paint(painter, None)
+        painter.end()
+        return image
+
+    def white(image: QImage, x: float, y: float) -> bool:
+        return image.pixelColor(round(200 + x * 10), round(200 + y * 10)).lightness() > 200
+
+    drawn = picture()
+    assert white(drawn, -5.5, -9.7) and not white(drawn, 4.2, 1.3)
+    # The middle is how it is drawn, and it turns the other way round from a clock's hand.
+    item.set_degrees(90.0)
+    assert picture() == drawn
+    item.set_degrees(0.0)
+    assert white(picture(), 3.8, 1.2) and not white(picture(), -5.5, -9.7)
+    item.set_degrees(180.0)
+    assert white(picture(), -14.8, 1.2) and not white(picture(), 3.8, 1.2)
+    item.set_degrees(None)
+    assert picture() == drawn
 
 
 def test_the_toggle_takes_them_away_and_brings_them_back() -> None:
