@@ -87,12 +87,26 @@ _UNASKED: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "sparkfun-ad8232": (("LO+", "LO-"), ("OUTPUT",)),
     "pololu-a4988": (("STEP", "DIR"), ()),
     "pololu-drv8825": (("STEP", "DIR"), ()),
+    "sparkfun-tb6612fng": (("PWMA", "AIN1", "AIN2", "PWMB", "BIN1", "BIN2", "STBY"), ()),
+    "pololu-drv8833": (("AIN1", "AIN2", "BIN1", "BIN2"), ()),
+    "l293d": (("EN12", "1A", "2A", "EN34", "3A", "4A"), ()),
     "max485-module": (("RO", "DI", "DE"), ()),
     "adafruit-max98357": (("BCLK", "LRC", "DIN"), ()),
 }
 #: A pin that shares another's wire: a MAX485 listens with RE low and speaks with DE high, and its
 #: maker joins the two.
 _TOGETHER: Mapping[str, tuple[str, str]] = {"max485-module": ("DE", "RE")}
+#: Inputs a motor's speed is set at, and the pins that do that where not every pin does: these six
+#: of an ATmega328P, and of a Pro Micro's 32U4 the ones on its header.
+_SETS_SPEED: Mapping[str, tuple[str, ...]] = {
+    "sparkfun-tb6612fng": ("PWMA", "PWMB"), "l293d": ("EN12", "EN34"), "pololu-drv8833": ("AIN1", "AIN2", "BIN1", "BIN2"),
+    "adafruit-drv8871": ("IN1", "IN2"),
+}
+_PWM: Mapping[str, tuple[str, ...]] = {
+    **dict.fromkeys(("arduino-nano", "sparkfun-pro-mini"), ("D3", "D5", "D6", "D9", "D10", "D11")),
+    "sparkfun-pro-micro": ("D5", "D6", "D9", "D10"),
+    "atmega328p": ("PD3", "PD5", "PD6", "PB1", "PB2", "MOSI"),
+}
 #: Controllers whose I2S goes to any pins, for an amplifier that takes that. An RP2040's needs the
 #: word select on the pin after the bit clock's.
 _I2S: Mapping[str, bool] = {
@@ -166,8 +180,10 @@ def signal_choices(
         given: dict[str, str] = {}
         heard = [name for name in digital if name in ("TX", "TXD", "RO")]
         ears = _HEARS_SERIAL.get(_catalog_id(controller), order.digital)
-        for names, pins in ((analog, order.analog), (heard, ears),
-                            ([name for name in digital if name not in heard], order.digital)):
+        fast = [name for name in digital if name in _SETS_SPEED.get(id_, ())]
+        steady = _PWM.get(_catalog_id(controller), ())
+        for names, pins in ((analog, order.analog), (heard, ears), (fast, (*steady, *order.digital)),
+                            ([name for name in digital if name not in heard and name not in fast], order.digital)):
             free = [pin for pin in pins if pin in theirs and pin not in given.values()]
             given.update(zip(names, free, strict=False))
         if len(given) < len(digital) + len(analog):

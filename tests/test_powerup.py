@@ -20,6 +20,7 @@ from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.leadwiring import lead_wirings
 from perfboard_studio.model import DocumentMeta, NetNode
 from perfboard_studio.powerup import (
+    _MOTOR_SUPPLY,
     I2C_PINS,
     NOT_POWERED,
     SUPPLY_V,
@@ -112,9 +113,8 @@ def test_a_part_with_its_supply_and_no_ground_is_given_the_ground() -> None:
     assert "U3.1" in nets(bus)["GND"] and choices(bus, "U3") == ()
 
 
-@pytest.mark.parametrize("id_", ["pololu-a4988", "l293d", "raspberry-pi-pico"])
-def test_a_part_with_two_different_supplies_is_left_to_whoever_knows_it(id_: str) -> None:
-    assert choices(bench(("U1", "arduino-nano"), ("BT1", "battery-9v-clip"), ("U2", id_)), "U2") == ()
+def test_a_part_with_two_different_supplies_is_left_to_whoever_knows_it() -> None:
+    assert choices(bench(("U1", "arduino-nano"), ("BT1", "battery-9v-clip"), ("U2", "raspberry-pi-pico")), "U2") == ()
 
 
 @pytest.mark.parametrize(("id_", "wired"), [
@@ -194,6 +194,10 @@ def test_every_part_of_the_catalog_is_powered_without_a_word_from_the_checks(par
         if at >= len(offered):
             break
         assert bus.dispatch("part.power", offered[at].payload).ok
+        if part.id in _MOTOR_SUPPLY:
+            # The motor's own is a second step, and a chip without it says so until then.
+            (motor,) = choices(bus, "X1")
+            assert motor.source == "BT9" and bus.dispatch("part.power", motor.payload).ok
         wrong = [f for f in run_erc(bus.document, LOOKUP) if f.rule in SUPPLY_RULES and "X1" in f.refs]
         assert not wrong, (offered[at].name, wrong[0].message)
         assert choices(bus, "X1") == ()
@@ -532,3 +536,39 @@ def test_a_motor_s_supply_that_nothing_brings_is_said_and_given_a_way_in() -> No
     wired = nets(bus)
     assert {"J2.1"} <= wired["+12V"] and "J2.2" in wired["GND"] and not wired["+5V"] & {"J2.1", "J2.2"}
     assert "no-power-entry" not in {one.rule for one in run_erc(bus.document, LOOKUP)}
+
+
+@pytest.mark.parametrize(("chip", "logic"), [("arduino-nano", "+5V"), ("esp32-devkitc", "3V3")])
+@pytest.mark.parametrize("driver", ["sparkfun-tb6612fng", "pololu-a4988"])
+def test_a_driver_is_given_its_logic_s_supply_and_then_its_motor_s(driver: str, chip: str, logic: str) -> None:
+    """Two supply pins and nobody to say which was which: it was offered nothing at all."""
+    bus = bench(("U90", chip), ("U1", driver), ("BT1", "battery-9v-clip"))
+    first = choices(bus, "U1")
+    assert first[0].name == logic and all(one.volts is not None and one.volts <= 5.5 for one in first)
+    # Beside a 3.3 V controller only that: on 5 V it wants more of a signal than there is.
+    assert chip == "arduino-nano" or len(first) == 1
+    power(bus, "U1", logic)
+    # The motor's is the battery, and never what the controller has left.
+    assert [(one.name, one.source) for one in choices(bus, "U1")] == [("V+", "BT1")]
+    power(bus, "U1", "V+")
+    assert choices(bus, "U1") == () and signal_choices(bus.document, LOOKUP, "U1")
+
+
+def test_a_motor_driver_of_one_supply_is_not_put_on_a_controller_s_3v3() -> None:
+    bus = bench(("U90", "esp32-devkitc"), ("U1", "pololu-drv8833"))
+    assert [one.volts for one in choices(bus, "U1")] == [5.0]
+    bus = bench(("U90", "esp32-devkitc"), ("U1", "pololu-drv8833"), ("BT1", "battery-9v-clip"))
+    assert [one.source for one in choices(bus, "U1")] == ["BT1"]
+
+
+@pytest.mark.parametrize(("driver", "speeds"), [
+    ("sparkfun-tb6612fng", {"PWMA", "PWMB"}), ("pololu-drv8833", {"AIN1", "AIN2", "BIN1", "BIN2"}),
+    ("l293d", {"EN12", "EN34"}), ("adafruit-drv8871", {"IN1", "IN2"})])
+def test_what_sets_a_motor_s_speed_goes_to_pins_that_can(driver: str, speeds: set[str]) -> None:
+    bus = bench(("U90", "arduino-nano"), ("U1", driver), ("BT1", "battery-9v-clip"))
+    while left := choices(bus, "U1"):
+        assert bus.dispatch("part.power", left[0].payload).ok
+    (signals,) = signal_choices(bus.document, LOOKUP, "U1")
+    pairs = dict(signals.pairs)
+    assert {pairs[name] for name in speeds} <= {"D3", "D5", "D6", "D9", "D10", "D11"}
+    assert len(set(pairs.values())) == len(pairs)
