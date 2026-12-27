@@ -84,6 +84,7 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "tsop38238": ("remote", ("OUT",)),
     "tm1637-display": ("tm1637", ("CLK", "DIO")),
     "max7219-matrix": ("max7219", ("DIN", "CS", "CLK")),
+    "max7219": ("max7219", ("DIN", "LOAD", "CLK")),
     "keypad-4x4": ("keypad", ("R1", "R2", "R3", "R4", "C1", "C2", "C3", "C4")),
     "ky-040-encoder": ("encoder", ("CLK", "DT")),
     "ec11-encoder": ("encoder", ("A", "B")),

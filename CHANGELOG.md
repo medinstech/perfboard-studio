@@ -312,9 +312,18 @@ closed without a bump.
 - **The parts search knows more everyday words**, such as "robot", "water pump", "alev" and "çizgi
   izleyen"; "mic" lists the microphones before the micro SD board, and the MOSFET load driver among
   the ready circuits is found by "pump", "solenoid", "valve" and "lock".
+- **A part that needs a controller has *Add a Controller* in its right-click menu** when the design
+  has none, offering a Nano, an ESP32-DevKitC V4 or a Pico, wired in one step.
+- **An Adafruit TMC2209 stepper driver is simulated**, counting steps and showing degrees (its
+  motor is on its own terminal), and "Try Every Part" turns it. Simulated only.
+- **A controller whose program does not run here, such as an ESP32 or a Pico, has *Blink Test* in
+  the simulation window**, and a faint display's warning goes away once its trimmer is turned.
 
 ### Changed
 
+- **LEDs that belong together are placed in a row**, in order, each with its resistor behind it:
+  three or more on a shared net, on pad-per-hole boards. Smaller boards take rows of four or five;
+  where no row fits, they are placed as before.
 - **The circuit check says what a circuit with nothing powering it needs**: a lone LED and resistor
   now get "Nothing brings power onto the board" with a one-click fix, a relay or MOSFET block says
   nothing switches its transistor yet, and a converter that nothing runs on its output yet.

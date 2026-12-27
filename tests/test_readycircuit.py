@@ -74,7 +74,7 @@ def test_two_ready_circuits_after_each_other_share_nothing_but_the_supply() -> N
 @pytest.mark.parametrize("chip", CHIPS)
 @pytest.mark.parametrize("id_", ["thermometer", "distance-alarm", "mp3-player", "npn-relay-driver", "stepper-a4988",
                                  "light-divider", "debounced-button", "plant-watering", "temperature-logger",
-                                 "eight-leds"])
+                                 "eight-leds", "four-digits"])
 def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip: str) -> None:
     bus = bench()
     put(bus, id_)
@@ -112,7 +112,8 @@ def test_a_lone_module_is_given_a_controller_that_powers_it(part: str) -> None:
 @pytest.mark.parametrize(("id_", "answers"), [
     ("plant-watering", ("DC motor: runs", "Soil Moisture: ")),
     ("temperature-logger", ("22.00 C", "answers at 0x68", "reads its card")),
-    ("eight-leds", ("74HC595: one output after another",))])
+    ("eight-leds", ("74HC595: one output after another",)),
+    ("four-digits", ("MAX7219: every other dot",))])
 def test_every_part_of_it_answers_the_board_s_own_test(id_: str, answers: tuple[str, ...]) -> None:
     bus = bench(("U90", "arduino-nano"))
     put(bus, id_)
@@ -307,3 +308,16 @@ def test_a_tmc2209_gets_a_controller_whose_own_test_turns_it() -> None:
         said += simulation.chips[report.ref].take_sent()
     assert furthest == pytest.approx(45, abs=1) and b"TMC2209: turns" in said
     assert "steps-while-off" not in {finding.code for finding in simulation.findings}
+
+
+def test_four_digits_are_lit_through_a_max7219() -> None:
+    bus = bench(("U90", "arduino-nano"))
+    put(bus, "four-digits")
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    run = Simulation(bus.document, LOOKUP, wiring="circuit", programs={"U90": board_test(report)})
+    shown = next(part.ref for part in bus.document.parts if part.value == "CC56-12")
+    lit: set[str] = set()
+    for step in range(1, 9):
+        run.advance(step / 10)
+        lit |= {lamp.which for lamp in run.lamps() if lamp.ref == shown and lamp.level > 0.05}
+    assert len(lit) >= 16, lit

@@ -1869,7 +1869,7 @@ CHINESE: Mapping[str, str] = {
     "It answers at 0x27 with a PCF8574 or 0x3F with a PCF8574A: try both if it stays blank, and turn its contrast trimmer before deciding it is dead. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.": "使用 PCF8574 时它的地址是 0x27，使用 PCF8574A 时是 0x3F：若一直不显示，两种都试一下；在判定它损坏之前，先转动其对比度微调电位器。请按模块引脚旁印的名称对应每根引线，而不是按位置：卖家的模块并非都按同一顺序接线。",
     "MAX7219 8x8 LED matrix module (on a header)": "MAX7219 8x8 LED 点阵模块（接排针）",
     "8x8 LED matrix driven by a MAX7219. Its cable plugs into this 5-pin header: VCC GND DIN CS CLK from pin 1": "由 MAX7219 驱动的 8x8 LED 点阵。其线缆插入这个 5 脚排针：从 1 脚起为 VCC GND DIN CS CLK",
-    "It has a header at each end: the cable goes on the one marked DIN, the other is its output to the next matrix. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.": "它两端各有一个排针：线缆接在标有 DIN 的那个上，另一个是通向下一块点阵的输出。请按模块引脚旁印的名称对应每根引线，而不是按位置：卖家的模块并非都按同一顺序接线。",
+    "It has a header at each end: the cable goes on the one marked DIN, the other is its output to the next matrix. Its inputs ask for 3.5 V: most hear a 3.3 V controller, and one that does not needs a level shifter. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.": "它两端各有一个排针：线缆接在标有 DIN 的那个上，另一个是通向下一块点阵的输出。它的输入要求 3.5 V：多数也能识别 3.3 V 控制器，识别不了的需要加电平转换器。请按模块引脚旁印的名称对应每根引线，而不是按位置：卖家的模块并非都按同一顺序接线。",
     "TM1637 4-digit display module (on a header)": "TM1637 4 位数码管模块（接排针）",
     "Four-digit 7-segment display driven by a TM1637. Its cable plugs into this 4-pin header: CLK DIO VCC GND from pin 1": "由 TM1637 驱动的四位数码管。其线缆插入这个 4 脚排针：从 1 脚起为 CLK DIO VCC GND",
     "CLK and DIO are not interchangeable. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.": "CLK 与 DIO 不可互换。请按模块引脚旁印的名称对应每根引线，而不是按位置：卖家的模块并非都按同一顺序接线。",
@@ -2169,7 +2169,7 @@ CHINESE: Mapping[str, str] = {
     "VCC is pin 4 and GND pin 11, not the corners.": "VCC 是引脚 4，GND 是引脚 11，都不在角上。",
     "Eight Darlington sinks, 50 V, 500 mA, with flyback diodes": "八路达林顿灌电流输出，50 V，500 mA，带续流二极管",
     "LED display driver: eight 7-segment digits or an 8 x 8 matrix, serial in": "LED 显示驱动器：八位 7 段数码管或 8 x 8 点阵，串行输入",
-    "Both GND pins have to be wired. A resistor from ISET to V+, 9.53k or more, sets the segment current.": "两个 GND 引脚都必须接线。从 ISET 到 V+ 的电阻（9.53k 或更大）决定段电流。",
+    "Both GND pins have to be wired. A resistor from ISET to V+, 9.53k or more, sets the segment current. Its inputs ask for 3.5 V: most hear a 3.3 V controller, and one that does not needs a level shifter.": "两个 GND 引脚都必须接线。从 ISET 到 V+ 的电阻（9.53k 或更大）决定段电流。它的输入要求 3.5 V：多数也能识别 3.3 V 控制器，识别不了的需要加电平转换器。",
     "NPN, 45 V, 800 mA, switching": "NPN，45 V，800 mA，开关用",
     "PNP, 45 V, 800 mA, switching": "PNP，45 V，800 mA，开关用",
     "Low-dropout regulator, +3.3 V, 250 mA, 1.6 uA quiescent": "低压差稳压器，+3.3 V，250 mA，静态电流 1.6 uA",
@@ -3673,6 +3673,10 @@ CHINESE: Mapping[str, str] = {
         "三个引脚控制八个 LED（74HC595）",
     "A 74HC595 shift register with an LED on each of its eight outputs: a controller switches all eight with three of its pins.":
         "一片 74HC595 移位寄存器，八个输出各接一个 LED：控制器只用三个引脚就能控制全部八个。",
+    "Four-Digit Display on Three Pins (MAX7219)":
+        "三个引脚控制四位数码管（MAX7219）",
+    "A MAX7219 lights a four-digit 7-segment display by itself: a controller tells it the digits over three of its pins, and one resistor sets how bright they are.":
+        "MAX7219 自行点亮四位七段数码管：控制器用三个引脚告诉它要显示的数字，一个电阻决定亮度。",
     "Temperature Logger (DHT22 + clock + SD card)":
         "温度记录仪（DHT22 + 时钟 + SD 卡）",
     "DHT22 temperature and humidity sensor, a DS3231 clock that keeps the time without power, and a micro SD card for a controller to write each reading to, with the time it was taken.":
