@@ -1598,6 +1598,12 @@ goes on the controller's 5 V, or the net that has it under another name, and its
 theirs. A supply it makes itself is left alone, and beside a 3.3 V controller what only gives it a
 signal runs on 3.3 V.
 
+**A ready circuit beside a controller is wired in the same step** (`readycircuit.py`, on
+`powerup` and `signalpin`). `joined` asks what goes where of the same functions that offer it for
+a part put in by hand, on a copy of the design, so nothing there knows a pin; with two
+controllers nobody has said which one it is for, and the wires are left to the builder. `with_controller` adds a
+controller to a circuit that has none, wired as it comes; the window does not use it.
+
 ## The design comes before the board, and the sheet is drawn from it
 
 Two halves that must not be confused.
