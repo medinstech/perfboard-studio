@@ -84,3 +84,43 @@ def test_an_led_lit_by_a_low_and_two_colours_are_a_group_too() -> None:
     assert len(row.members) == 16
     placed = place_design_in_rows(replace(turned, board=replace(turned.board, cols=36, rows=26)), LOOKUP, FAST)
     assert not placed.unplaced and not [one for one in run_drc(placed.document, LOOKUP) if one.severity == "error"]
+
+
+def turned_half_round(doc: PerfDocument, was: PerfDocument) -> bool:
+    now = {one.ref: one for one in doc.components}
+    cols, rows = doc.board.cols - 1, doc.board.rows - 1
+    return all((now[one.ref].anchor.col, now[one.ref].anchor.row, now[one.ref].rotation or 0)
+               == (cols - one.anchor.col, rows - one.anchor.row, ((one.rotation or 0) + 180) % 360) for one in was.components)
+
+
+def test_a_display_does_not_come_out_on_its_head() -> None:
+    """The placer has no reason to care, and half a turn of everything costs no wire a hole."""
+    seen = set()
+    for circuit, display in (("oven-thermometer", "U1"), ("thermometer", "U2"), ("power-meter", "U2"), ("dice", "U1")):
+        for seed in (1, 2, 3):
+            bus = bench(("U90", "arduino-nano"))
+            put(bus, circuit)
+            options = replace(FAST, seed=seed)
+            placed, was = (how(bus.document, LOOKUP, options) for how in (place_design_in_rows, place_design))
+            stands = {one.ref: one.rotation or 0 for one in placed.document.components}[display]
+            assert stands != 180, (circuit, seed)
+            on_its_head = {one.ref: one.rotation or 0 for one in was.document.components}[display] == 180
+            assert turned_half_round(placed.document, was.document) if on_its_head else placed.placements == was.placements
+            assert not [one for one in run_drc(placed.document, LOOKUP) if one.severity == "error" and one.rule != "unrouted"]
+            seen.add(on_its_head)
+    assert seen == {True, False}, "it has to be tried on one of each"
+
+
+def test_a_row_of_leds_counts_from_the_left_or_from_the_top() -> None:
+    for seed in (1, 2, 3):
+        at = leds(place_design_in_rows(sized(eight(), 36, 26), LOOKUP, replace(FAST, seed=seed)).document)
+        assert at == sorted(at), seed
+
+
+def test_a_board_with_something_on_it_is_not_turned() -> None:
+    bus = bench(("U90", "arduino-nano"))
+    put(bus, "oven-thermometer")
+    first = place_design(bus.document, LOOKUP, FAST).document
+    kept = next(one for one in first.components if one.ref == "U90")
+    rest = replace(bus.document, components=(kept,), parts=tuple(one for one in bus.document.parts if one.ref != "U90"))
+    assert place_design_in_rows(rest, LOOKUP, FAST).placements == place_design(rest, LOOKUP, FAST).placements
