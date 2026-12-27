@@ -433,7 +433,7 @@ bu sıradan çıkıyor — bkz. [`tools/screenshots.py`](./tools/screenshots.py)
 
 ### Ya da hazır bir kart açın
 
-[On bir örnek](./examples/README.md) hem netlist hem de bitmiş kart olarak geliyor:
+[On iki örnek](./examples/README.md) hem netlist hem de bitmiş kart olarak geliyor:
 
 ```sh
 perfboard-studio examples/lm317-supply.perf
@@ -447,13 +447,14 @@ perfboard-studio examples/lm317-supply.perf
 | `lm317-supply` | TO-220 regülatör, yani ısı kuralının ölçecek bir şeyi var |
 | `lpb1-booster` | **FR-2** üzerine kurulu — pedleri kalkan pertinaks kart |
 | `arduino-io-shield` | iki header; bir shield zaten büyük ölçüde budur |
+| `parking-sensor` | bir Nano, mesafe sensörü, üç LED ve buzzer; simüle etmek ya da karta yüklemek için programı yanında |
 | `atmega328-relay` | ölçek: yirmi dört parça, ve bütün kurallar bir arada |
 | `nano-relay` | KiCad netlist'inden gerçek parçalar — başlıklarındaki bir Nano, katalogdan BC547 ve 7805, pinlerde adlar, kartta etiketler |
 | `led-heart` | dekoratif bir kart: bir Arduino Nano üzerinde kalp biçiminde on iki mavi LED, KiCad'den otomatik pin yeniden numaralamayla içe aktarılmış |
 | `led-heart-555` | mikrodenetleyicisiz ve pille çalışan: hız potansiyometresi ve sürgülü güç anahtarıyla kalp biçiminde on kırmızı LED'i sırayla yakan 555 + CD4017 |
 | `relay-and-supply` | birden çok kart: röle sürücüsü ve besleme kartı iki kartta, bir kabloyla bağlı, tek sistem olarak denetlenir |
 
-On biri de eksiksiz kablolanıyor, LVS'te şemalarıyla örtüşüyor ve hiçbir DRC hatası
+On ikisi de eksiksiz kablolanıyor, LVS'te şemalarıyla örtüşüyor ve hiçbir DRC hatası
 taşımıyor — `tests/test_examples.py` bunu her commit'te doğruluyor.
 
 ### Bir ajandan

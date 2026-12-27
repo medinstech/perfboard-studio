@@ -22,6 +22,12 @@ closed without a bump.
 
 ### Added
 
+- **A parking sensor among the examples, with its program:** an Arduino Nano, a distance
+  sensor, three LEDs and a buzzer. The `.ino` is there to read or upload, and the simulator
+  runs the `.hex` beside it.
+- **A part standing in front of a module's USB socket is warned of** on a Nano, Pico, ESP32
+  board, NodeMCU, Pro Micro or XIAO, when it is too tall for the cable to pass over, and
+  auto-placing keeps such parts out of there. The plug's size is an estimate.
 - **Two first projects among the examples**, neither with a chip: two LEDs taking turns on two
   transistors, and a night light that comes on when its light sensor is covered. Both can be
   simulated as they are.
@@ -204,6 +210,7 @@ closed without a bump.
   as *Delete* or *L* no longer reaches a part you were not looking at.
 - **A regulator is no longer reported as starved while its capacitor runs empty** after the
   power is switched off in a simulation.
+- **The `led-heart` example's capacitor no longer stands in front of the Nano's USB socket.**
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or
   display by what it is.** Nineteen of these bodies all read "Custom part, 2x1 pins,
   12x12x9.5 mm".
