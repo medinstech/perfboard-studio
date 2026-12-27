@@ -999,6 +999,7 @@ _SENTENCES = (
     "numbered box.",
     "W1 lands on J2 pin 5, which hdr-1x4 does not have.",
     "U3 pin 4 (VEE) is connected to nothing, so the chip has no supply.",
+    "U4 pin 1 (VM) is connected to nothing, so what it drives has no supply.",
     "U1 pins 7 and 20 (VCC) are connected to nothing, so the chip is not powered.",
     "U1 pin 22 (GND) is connected to nothing, while pins 8, 30 and 31 (GND) are. Every "
     "supply pin of a chip is meant to be connected.",

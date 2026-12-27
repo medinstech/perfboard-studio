@@ -739,6 +739,7 @@ _FIELDS: dict[str, str] = {
         "so the chip is not powered",
         "so the chip has no ground",
         "so the chip has no supply",
+        "so what it drives has no supply",
         "so its output is not regulated",
         "so the regulator has no input",
     )),
@@ -985,6 +986,7 @@ def _finding_word(field: str, value: str) -> str:
             "so the chip is not powered": t("so the chip is not powered"),
             "so the chip has no ground": t("so the chip has no ground"),
             "so the chip has no supply": t("so the chip has no supply"),
+            "so what it drives has no supply": t("so what it drives has no supply"),
             "so its output is not regulated": t("so its output is not regulated"),
             "so the regulator has no input": t("so the regulator has no input"),
         }[value]

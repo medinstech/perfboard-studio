@@ -1235,6 +1235,7 @@ TURKISH: Mapping[str, str] = {
     "so the chip is not powered": "bu yüzden entegre beslenmiyor",
     "so the chip has no ground": "bu yüzden entegrenin toprağı yok",
     "so the chip has no supply": "bu yüzden entegrenin beslemesi yok",
+    "so what it drives has no supply": "bu yüzden sürdüğü motorun ya da servonun beslemesi yok",
     "so its output is not regulated": "bu yüzden çıkışı ayarlanmıyor",
     "so the regulator has no input": "bu yüzden regülatörün girişi yok",
     "{names} and {count} more": "{names} ve {count} tane daha",

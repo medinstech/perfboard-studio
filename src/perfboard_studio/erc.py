@@ -124,7 +124,7 @@ from .model import (
     supply_kind,
 )
 from .pinfunctions import FIXED_I2C, I2C_PINS
-from .siglevel import held_off, too_high, too_low_a_part
+from .siglevel import MOTOR_SUPPLY, ONE_FOR_ITS_MOTOR, held_off, too_high, too_low_a_part
 from .signalpin import talked_to, unjoined, untold
 from .simparts import volts_in
 from .system import circuit_parts, connector_of
@@ -467,8 +467,9 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
         kind = KIND_BY_ARCHETYPE[footprint.body.archetype]
         if kind == "module" or _cabled(pins):
             _check_module_ground(circuit, ref, pins)
+            _check_motor_supply(circuit, ref, part, pins)
         elif kind == "chip":
-            _check_chip_supplies(circuit, ref, pins)
+            _check_chip_supplies(circuit, ref, pins, _motor_pin(part))
         _check_wrong_net(circuit, ref, pins)
         backwards = _check_polarity(circuit, ref, part, footprint, pins)
         if not backwards and _is_led(part, footprint):
@@ -787,7 +788,31 @@ def _check_module_ground(circuit: _Circuit, ref: str, pins: tuple[_Pin, ...]) ->
     )
 
 
-def _check_chip_supplies(circuit: _Circuit, ref: str, pins: tuple[_Pin, ...]) -> None:
+def _motor_pin(part: ComponentInstance | SchematicPart) -> str:
+    """The pin a motor driver takes what it drives from, where this is one."""
+    known = catalog_part_of(part.footprint_id, part.value)
+    return "" if known is None else (
+        MOTOR_SUPPLY[known.id][0] if known.id in MOTOR_SUPPLY else ONE_FOR_ITS_MOTOR.get(known.id, ""))
+
+
+#: What a driver without the supply of its motor, or its servos, comes to.
+_NO_MOTOR_SUPPLY = "so what it drives has no supply"
+
+
+def _check_motor_supply(
+    circuit: _Circuit, ref: str, part: ComponentInstance | SchematicPart, pins: tuple[_Pin, ...]
+) -> None:
+    """``supply-unconnected`` for a driver's board that is wired but for what it drives with."""
+    name = _motor_pin(part)
+    pin = next((pin for pin in pins if pin.name == name), None) if name else None
+    if pin is not None and circuit.joined(ref, pin.number) is None:
+        circuit.report(
+            "supply-unconnected",
+            f"{ref} pin {pin.number} ({name}) is connected to nothing, {_NO_MOTOR_SUPPLY}.",
+            refs=(ref,), pins=(NetNode(ref, pin.number),))
+
+
+def _check_chip_supplies(circuit: _Circuit, ref: str, pins: tuple[_Pin, ...], motor: str) -> None:
     """``supply-unconnected`` for a supply with no pin wired, ``supply-pin-open`` for one
     pin of a supply that has others wired."""
     regulator = frozenset(_upper(pin.name) for pin in pins) in _REGULATOR_SHAPES
@@ -803,7 +828,7 @@ def _check_chip_supplies(circuit: _Circuit, ref: str, pins: tuple[_Pin, ...]) ->
         if not open_pins:
             continue
         if len(open_pins) == len(group):
-            consequence = {
+            consequence = _NO_MOTOR_SUPPLY if name == motor else {
                 "positive": "so the chip is not powered",
                 "ground": "so the chip has no ground",
                 "negative": "so the chip has no supply",

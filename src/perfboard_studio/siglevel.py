@@ -195,6 +195,17 @@ def too_high(doc: PerfDocument, lookup: FootprintLookup) -> tuple[TooHigh, ...]:
     return tuple(found)
 
 
+#: The second supply of a driver that has one, and the least and the most of it: a step of its own,
+#: and never from what a controller has left.
+MOTOR_SUPPLY: Mapping[str, tuple[str, float, float]] = {
+    "pololu-a4988": ("VMOT", 8.0, 35.0),
+    "sparkfun-tb6612fng": ("VM", 2.5, 13.5),
+    "l293d": ("VCC2", 4.5, 36.0),
+    "pololu-drv8825": ("VMOT", 8.2, 45.0),
+    "pca9685-servo-driver": ("V+", 4.5, 6.0),
+}
+#: The pin of a driver whose one supply is the motor's.
+ONE_FOR_ITS_MOTOR: Mapping[str, str] = {"pololu-drv8833": "VIN", "adafruit-drv8871": "VM"}
 #: Pins that have to be high for the part to do anything: a DRV8825 pulls both of its own down, an
 #: A4988's RESET floats, and an ESP8266 waits for its EN. From their makers' pages.
 HELD_HIGH: Mapping[str, tuple[str, ...]] = {

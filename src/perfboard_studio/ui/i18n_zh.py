@@ -796,6 +796,7 @@ CHINESE: Mapping[str, str] = {
     "so the chip is not powered": "因此芯片没有供电",
     "so the chip has no ground": "因此芯片没有接地",
     "so the chip has no supply": "因此芯片没有电源",
+    "so what it drives has no supply": "因此它驱动的电机或舵机没有电源",
     "so its output is not regulated": "因此它的输出未稳压",
     "so the regulator has no input": "因此稳压器没有输入",
     "{names} and {count} more": "{names} 以及另外 {count} 个",

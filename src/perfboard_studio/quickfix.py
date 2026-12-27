@@ -55,7 +55,7 @@ from .model import (
     supply_kind,
 )
 from .pinfunctions import I2C_PINS
-from .powerup import power_choices, power_entry
+from .powerup import motor_entry, power_choices, power_entry
 from .siglevel import MOST_V, divided, too_high, too_low_a_part
 from .signalpin import signal_choices
 from .system import circuit_parts
@@ -640,6 +640,14 @@ def suggest_quick_fixes(
                         scope="design",
                     )
                 )
+            elif (brought := motor_entry(doc, lookup, refs[0])) is not None:
+                fixes.append(QuickFix(
+                    id="bring-power-in",
+                    label_key="Bring the Power In",
+                    command_type="snippet.insert",
+                    payload=brought,
+                    scope="design",
+                ))
         elif rule == "polarity-reversed" and refs:
             ref = refs[0]
             part = next((p for p in circuit_parts(doc) if p.ref == ref), None)

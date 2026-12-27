@@ -18,6 +18,7 @@ from dataclasses import dataclass, replace
 
 from .catalog import catalog_part, catalog_part_of, free_reference
 from .commands import (
+    AddNetPayload,
     AddPartPayload,
     ConnectPinsPayload,
     InsertSnippetPayload,
@@ -42,7 +43,7 @@ from .model import (
     supply_net_class,
 )
 from .pinfunctions import I2C_PINS
-from .siglevel import HELD_DOWN, HELD_HIGH
+from .siglevel import HELD_DOWN, HELD_HIGH, MOTOR_SUPPLY, ONE_FOR_ITS_MOTOR
 from .signalpin import HELD_UP
 from .simparts import cell_volts, volts_in
 from .system import circuit_parts
@@ -111,7 +112,7 @@ SUPPLY_V: Mapping[str, tuple[float, float]] = {
     "sparkfun-pro-micro": (6.0, 12.0),
     "nodemcu-devkit-1.0": (4.5, 10.0),
     "esp32-devkit-v1": (4.5, 10.0),
-    # The logic's; the motor's is in ``_MOTOR_SUPPLY``.
+    # The logic's; the motor's is in ``MOTOR_SUPPLY``.
     "pololu-a4988": (3.0, 5.5),
     "l293d": (4.5, 7.0),
     # What holds it awake, which is all the logic supply it has.
@@ -120,23 +121,12 @@ SUPPLY_V: Mapping[str, tuple[float, float]] = {
     "pololu-drv8833": (2.7, 10.8),
     "adafruit-drv8871": (6.5, 45.0),
 }
-#: The second supply of a driver that has one, and the least and the most of it: a step of its own,
-#: and never from what a controller has left.
-_MOTOR_SUPPLY: Mapping[str, tuple[str, float, float]] = {
-    "pololu-a4988": ("VMOT", 8.0, 35.0),
-    "sparkfun-tb6612fng": ("VM", 2.5, 13.5),
-    "l293d": ("VCC2", 4.5, 36.0),
-    "pololu-drv8825": ("VMOT", 8.2, 45.0),
-    "pca9685-servo-driver": ("V+", 4.5, 6.0),
-}
 #: Drivers whose maker asks for a large capacitor beside the motor's supply: the wire to it and
 #: the board's own small ones ring higher than the chip stands.
 _RINGS = frozenset({"pololu-a4988", "pololu-drv8825"})
 #: A part that takes more than an AVR board's own 3.3 V has to give, which is 50 mA on a Nano.
 _HUNGRY = frozenset({"esp-01"})
 _WEAK_3V3 = frozenset({"arduino-nano", "sparkfun-pro-mini", "sparkfun-pro-micro"})
-#: Drivers whose one supply is the motor's.
-_TURNS = frozenset({"pololu-drv8833", "adafruit-drv8871"})
 #: Two knobs and a button, with "+5V" printed beside the pin: what they are given is what comes out,
 #: and a 3.3 V controller has to give them its own.
 _PRINTED_ONLY = frozenset({"ky-023-joystick"})
@@ -276,7 +266,7 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
     if id_ in _HEARS_ITS_OWN and _only_3v3(parts):
         most = _LOW_V
     turning = False
-    if (motor := _MOTOR_SUPPLY.get(id_)) is not None:
+    if (motor := MOTOR_SUPPLY.get(id_)) is not None:
         its = [lead for lead in leads if lead.name == motor[0]]
         rest = [lead for lead in leads if lead.name != motor[0]]
         wanted: list[_Lead] | None = _supply_pins(part, lookup, rest)
@@ -322,7 +312,7 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
                    and lead not in wanted]
     if id_ in _HUNGRY:
         sources = [one for one in sources if _from_beside(doc, lookup, parts, one, _WEAK_3V3)]
-    if turning or id_ in _TURNS:
+    if turning or id_ in ONE_FOR_ITS_MOTOR:
         own = [one for one in sources if _from_beside(doc, lookup, parts, one, GIVERS)]
         # A small motor turns on a controller's 5 V, which is its USB's; its 3.3 V is for sensors.
         sources = own if own or turning else [one for one in sources if one.volts is None or one.volts > _LOW_V]
@@ -491,14 +481,55 @@ def power_entry(doc: PerfDocument, lookup: FootprintLookup) -> InsertSnippetPayl
     return None
 
 
+def motor_entry(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> InsertSnippetPayload | None:
+    """What a driver could have on the supply of what it drives, with that on nothing and no supply
+    here that suits it: 12 V for a stepper's, which wants more than it is rated for, four AA cells
+    where their 6 V will do, and 9 V from an adapter where it will not."""
+    parts = {part.ref: part for part in circuit_parts(doc)}
+    part = parts.get(ref)
+    if part is None:
+        return None
+    id_ = _catalog_id(part)
+    name, least, most = MOTOR_SUPPLY.get(id_) or (ONE_FOR_ITS_MOTOR.get(id_, ""), *SUPPLY_V.get(id_, USUAL_V))
+    leads = _leads(doc, lookup, part)
+    its = [lead for lead in leads if lead.name == name]
+    if not its or any(lead.net for lead in its):
+        return None
+    volts = 12.0 if id_ in _RINGS else 6.0 if least <= 6.0 <= most else 9.0
+    brings = catalog_part("battery-aa-holder" if volts == 6.0 else "dc-jack-panel")
+    if brings is None:
+        return None
+    plus = NetNode(free_reference(doc, "BT" if volts == 6.0 else "J", unwired=True), "1")
+    new = [AddPartPayload(ref=plus.component_ref, footprint_id=brings.footprint_id,
+                          value=brings.placed_value, pin_names=brings.pin_names,
+                          symbol=brings.symbol, pin_roles=brings.pin_roles)]
+    if id_ in _RINGS:
+        new.append(_capacitor(doc, parts, "100uF"))
+    taken = {net.name.strip().upper() for net in doc.nets}
+    rail = _rail(volts)
+    bare = [lead.node for lead in leads if lead.ground] if not any(lead.net for lead in leads if lead.ground) else []
+    ground = _ground(doc, lookup, [_Lead(node, "GND", "ground", None) for node in (
+        *(NetNode(one.ref, "2") for one in new), *bare)], next(
+            (one for one in parts.values() if _catalog_id(one) in GIVERS), None))
+    if ground is None:
+        ground = SupplyWiring(name="GND", net_class="ground", nodes=(NetNode(plus.component_ref, "2"),))
+    supply = AddNetPayload(name=rail if rail not in taken else next_net_name(doc), net_class="power", voltage_v=volts,
+                           nodes=(*(NetNode(one.ref, "1") for one in new), *(lead.node for lead in its)))
+    return InsertSnippetPayload(
+        name=brings.name, parts=tuple(new), brings_power=True,
+        new_nets=(supply,) if ground.net_id is not None else (supply, AddNetPayload(
+            name=ground.name, net_class="ground", nodes=ground.nodes)),
+        connect_existing=() if ground.net_id is None else (ConnectPinsPayload(id=ground.net_id, nodes=ground.nodes),))
+
+
 def _turns(part: AddPartPayload, pin: str) -> bool:
     """Whether a motor runs from what is on this pin."""
     known = catalog_part_of(part.footprint_id, part.value)
     if known is None:
         return False
     name = dict(known.pin_names).get(pin, "")
-    return name == _MOTOR_SUPPLY[known.id][0] if known.id in _MOTOR_SUPPLY else (
-        known.id in _TURNS and dict(known.pin_roles).get(pin, "power") == "power" and name in ("VIN", "VM"))
+    return name == MOTOR_SUPPLY[known.id][0] if known.id in MOTOR_SUPPLY else (
+        name == ONE_FOR_ITS_MOTOR.get(known.id))
 
 
 def fed(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPayload) -> InsertSnippetPayload:

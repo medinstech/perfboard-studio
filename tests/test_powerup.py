@@ -23,8 +23,8 @@ from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.leadwiring import lead_wirings
 from perfboard_studio.model import DocumentMeta, NetNode
 from perfboard_studio.powerup import (
-    _MOTOR_SUPPLY,
     I2C_PINS,
+    MOTOR_SUPPLY,
     NOT_POWERED,
     SUPPLY_V,
     USUAL_V,
@@ -197,10 +197,10 @@ def test_every_part_of_the_catalog_is_powered_without_a_word_from_the_checks(par
         if at >= len(offered):
             break
         assert bus.dispatch("part.power", offered[at].payload).ok
-        if part.id in _MOTOR_SUPPLY:
+        if part.id in MOTOR_SUPPLY:
             # The motor's own is a second step, and a chip without it says so until then.
             motor = choices(bus, "X1")
-            assert [one.source for one in motor] == (["BT9"] if _MOTOR_SUPPLY[part.id][2] >= 9 else [])
+            assert [one.source for one in motor] == (["BT9"] if MOTOR_SUPPLY[part.id][2] >= 9 else [])
             if not motor:
                 continue
             assert bus.dispatch("part.power", motor[0].payload).ok
@@ -871,3 +871,35 @@ def test_a_servo_board_answers_and_is_told_from_a_current_sensor_at_its_address(
     run = Simulation(alone.document, LOOKUP, window=1.0, programs={"U90": board_test(report)})
     run.advance(2.0)
     assert "answers at 0x40" in run.chips["U90"].take_sent().decode()
+
+
+@pytest.mark.parametrize(("id_", "brought", "rail"), [
+    ("l293d", "AA holder", "+6V"), ("sparkfun-tb6612fng", "AA holder", "+6V"), ("adafruit-drv8871", "DC IN", "+9V"),
+    ("pololu-a4988", "DC IN", "+12V"), ("pololu-drv8825", "DC IN", "+12V")])
+def test_a_driver_with_nothing_for_its_motor_says_so_and_is_brought_a_supply(id_: str, brought: str, rail: str) -> None:
+    """A TB6612 joined to a Nano and to nothing else had not a word said of it, and no motor turns on that."""
+    bus = bench(("A1", "arduino-nano"), ("U1", id_))
+    while left := choices(bus, "U1"):
+        assert bus.dispatch("part.power", left[0].payload).ok
+    assert bus.dispatch("part.power", signal_choices(bus.document, LOOKUP, "U1")[0].payload).ok
+    (missing,) = [one for one in run_erc(bus.document, LOOKUP) if "so what it drives has no supply" in one.message]
+    assert missing.rule == "supply-unconnected"
+    (fix,) = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="supply-unconnected", refs=missing.refs)
+    assert fix.label_key == "Bring the Power In" and bus.dispatch(fix.command_type, fix.payload).ok
+    (part,) = [one for one in circuit_parts(bus.document) if one.symbol == "battery" or one.value == "DC IN"]
+    assert part.value == brought and f"{part.ref}.1" in nets(bus)[rail]
+    # The controller's ground is the driver's, and a stepper driver has its capacitor.
+    assert {f"{part.ref}.2", "A1.4"} <= nets(bus)["GND"]
+    assert ("C1.1" in nets(bus)[rail]) == (rail == "+12V")
+    while left := choices(bus, "U1"):
+        assert bus.dispatch("part.power", left[0].payload).ok
+    assert not run_erc(bus.document, LOOKUP)
+
+
+def test_a_driver_on_a_battery_already_is_brought_no_second_one() -> None:
+    bus = bench(("A1", "arduino-nano"), ("U1", "l293d"), ("BT1", "battery-9v-clip"))
+    assert bus.dispatch("part.power", choices(bus, "U1")[0].payload).ok
+    (fix,) = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="supply-unconnected", refs=("U1",))
+    assert fix.label_key == "Connect Its Power"
+    assert bus.dispatch(fix.command_type, fix.payload).ok
+    assert suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="supply-unconnected", refs=("U1",)) == ()
