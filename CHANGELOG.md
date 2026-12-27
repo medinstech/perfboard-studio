@@ -381,9 +381,22 @@ closed without a bump.
   It is not for medical use. Tried in the simulator only.
 - **The TCA9548A multiplexer, the MAX30105 pulse sensor and the VL53L1X distance sensor are
   simulated.** You lay a finger on the pulse sensor and set the heartbeat.
+- **A 12 V solenoid door lock and a 12 V water valve stand beside the board and are simulated**;
+  the simulator warns when the lock is held open for more than 10 seconds.
+- **A door opener ready circuit** opens the lock for 3 seconds at a press. The watering and tank
+  programs also run a valve in place of a pump, and the code lock works a solenoid lock with no
+  relay.
+- **The circuit check warns of a motor or solenoid that a transistor switches with no diode across
+  it**, and *Add a Diode* puts one in.
+- **A solenoid is wired to the controller in one step on a board with 12 V**, with its MOSFET,
+  two resistors and diode.
+- **A DC motor has its own symbol on the schematic** instead of a plain connector.
+  Tried in the simulator and on screen only, not on a real board.
 
 ### Changed
 
+- **Ready circuits are found by more everyday Turkish words**, such as "müzik", "oyun", "garaj",
+  "uzaktan" and "su", and a short word only where a word begins with it.
 - **Circuit Blocks are sorted by what they are for:** Light, Motors, Measurement, Around the House,
   Display and Sound, Power and Building Blocks. Blocks you saved before move to the nearest one.
 - **Circuit Blocks shows a circuit's parts on a second line under its name**, not in brackets

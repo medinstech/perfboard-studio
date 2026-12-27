@@ -1562,6 +1562,10 @@ other wire (`signalpin.unjoined`): the board is right, and shows nothing.
 that takes 3.3 V (an HC or GPS module's RX, an RC522, an ST7735, a Nokia 5110, an ESP-01). One
 wire is offered its two resistors; several get advice only.
 
+`coil-no-diode` is a warning on a motor or solenoid that a transistor switches with nothing to take
+its current when it lets go; *Add a Diode* puts one across it. A relay module and a driver chip
+have theirs inside and are not asked.
+
 `pin-holds-it-off` is a warning on a part with its supply that does nothing while a pin of it is
 open (`siglevel.held_off`), a DRV8825's RST and SLP for one; *Switch It On* wires the pin, and
 so does powering the part from the menu.
