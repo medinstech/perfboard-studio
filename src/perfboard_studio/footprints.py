@@ -3404,6 +3404,61 @@ def raised_board(footprint: Footprint, pitch: Mm) -> RaisedBoard | None:
     )
 
 
+#: Where the USB sockets of the modules that have one on top are, by the footprint's id
+#: without its seat (a module is the same board on a socket and soldered in): the middle of
+#: each socket along the columns, in mm from pin 1, and whether its mouth is at the end the
+#: rows count up to (1) or at pin 1's (-1). The numbers are the drawings' own, which were read
+#: off the makers' files (``ui/moduleart``); ``test_usb_sockets.py`` holds the two together.
+_USB_SOCKETS: dict[str, tuple[tuple[Mm, ...], int]] = {
+    "mod-2x15-p6-r1-17.78x45.72x4-o0x1.27": ((7.62,), 1),  # Arduino Nano
+    "mod-2x12-p6-r1-17.78x33.9x2.6-o0x-1.71": ((7.62,), -1),  # SparkFun Pro Micro
+    "mod-2x20-p7-r1-21x52.3x3.5-o0x-0.65": ((8.89,), -1),  # Raspberry Pi Pico
+    "mod-2x19-p10-r1-27.94x54.3x3.5-o0x-3": ((12.7,), 1),  # ESP32-DevKitC
+    "mod-2x15-p10-r1-28x51.1x3.2-o-0.3x1.81": ((13.72,), 1),  # ESP32 DEVKIT V1
+    "mod-2x15-p9-r1-25.4x44.31x3.5-o0x-2.7": ((11.43,), 1),  # ESP32-C3-DevKitM-1
+    "mod-2x22-p9-r1-25.4x69.4x3.5-o0x0.18": ((4.73, 18.13), 1),  # ESP32-S3-DevKitC-1
+    "mod-2x15-p9-r1-25.4x48.26x3.2": ((11.43,), 1),  # NodeMCU
+    "mod-2x7-p6-r1-17.78x21x3.2": ((7.62,), -1),  # Seeed XIAO
+}
+
+#: A USB cable's plug in its moulding: how wide it is, how far it reaches out of the socket
+#: before the cable can bend, and how far below the module's own board it hangs. ESTIMATES,
+#: written down as such: mouldings are 10 to 12 mm wide, 15 to 25 long and 7 to 8 thick, round
+#: a socket that stands on top of a 1.6 mm board.
+USB_PLUG_WIDTH_MM: Mm = 12.0
+USB_PLUG_LENGTH_MM: Mm = 20.0
+USB_PLUG_HANGS_MM: Mm = 1.0
+
+
+@dataclass(frozen=True, slots=True)
+class PlugRoom:
+    """The room a USB plug needs in front of a module's socket."""
+
+    #: How high the plug passes over this board: what is no taller is not in its way.
+    clear: Mm
+    #: ``(min_x, max_x, min_y, max_y)`` in the footprint's own frame, as ``entry_corridor``'s.
+    box: tuple[Mm, Mm, Mm, Mm]
+
+
+def plug_room(footprint: Footprint, pitch: Mm) -> PlugRoom | None:
+    """What has to stay clear for a module's USB cable, or ``None`` for a part without one."""
+    if footprint.body.archetype != "module-board":
+        return None
+    found = _USB_SOCKETS.get(re.sub(r"-s[\d.]+", "", footprint.id))
+    if found is None:
+        return None
+    middles, end = found
+    _, _, min_y, max_y = body_extent(footprint, pitch).box
+    left = min(middles) - USB_PLUG_WIDTH_MM / 2
+    right = max(middles) + USB_PLUG_WIDTH_MM / 2
+    return PlugRoom(
+        clear=footprint.body.dims.get("seat", 0.0) - USB_PLUG_HANGS_MM,
+        box=(left, right, max_y, max_y + USB_PLUG_LENGTH_MM)
+        if end > 0
+        else (left, right, min_y - USB_PLUG_LENGTH_MM, min_y),
+    )
+
+
 def wire_entry(footprint: Footprint) -> tuple[int, int] | None:
     """The direction this part's wire entries face in its own frame, or ``None``."""
     return WIRE_ENTRY_BY_ARCHETYPE.get(footprint.body.archetype)

@@ -2802,6 +2802,7 @@ def _rule_title(rule: str) -> str:
         "terminal-entry-blocked": t("Screw terminal's wire entry blocked"),
         "terminal-entry-faces-in": t("Screw terminal faces inward"),
         "under-module": t("Part under a module"),
+        "usb-socket-blocked": t("USB socket blocked"),
         "superseded-footprint": t("Older package"),
         "unknown-footprint": t("Unknown package"),
         "wire-over-joint": t("Bare wire on a joint"),
@@ -2824,6 +2825,7 @@ def _erc_title(rule: str) -> str:
         "part-unconnected": t("Part connected to nothing"),
         "part-not-defined": t("Net names a part that isn't there"),
         "value-missing": t("Part with no value"),
+        "led-no-resistor": t("LED with no resistor"),
         "pin-roles-incomplete": t("Pin roles don't fit the package"),
     }
     return titles.get(rule, rule)

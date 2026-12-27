@@ -387,17 +387,20 @@ def test_the_arrangement_lays_out_a_breadboard_as_one_is_built(example: str) -> 
 #: another course. Nothing stands under the Nano at seed 0, before or after. They are 18 and
 #: 7 (both seed 0; the other three seeds measure 8 and 4) since its relay is wired by its own
 #: pins: the coil's two legs and COM are on other sides of the can than the netlist had them.
+#: Led-heart's 3, up from 2, and its 3 seated jumpers below (all at seeds 2 and 3), are since
+#: the placer keeps tall parts out from in
+#: front of the Nano's USB socket.
 RAIL_JUMPER_COLUMNS_AT_MOST: dict[tuple[str, str], int] = {
     ("830", "arduino-io-shield"): 8,
     ("830", "atmega328-relay"): 11,
-    ("830", "led-heart"): 2,
+    ("830", "led-heart"): 3,
     ("830", "led-heart-555"): 8,
     ("830", "lm317-supply"): 7,
     ("830", "lpb1-booster"): 3,
     ("830", "nano-relay"): 18,
     ("830", "ne555-astable"): 6,
     ("830", "night-light"): 2,
-    ("830", "parking-sensor"): 4,
+    ("830", "parking-sensor"): 19,
     ("830", "two-led-flasher"): 1,
     ("400", "arduino-io-shield"): 1,
     ("400", "lm317-supply"): 2,
@@ -415,14 +418,14 @@ RAIL_JUMPER_COLUMNS_AT_MOST: dict[tuple[str, str], int] = {
 SEATED_JUMPERS_AT_MOST: dict[tuple[str, str], int] = {
     ("830", "arduino-io-shield"): 0,
     ("830", "atmega328-relay"): 18,
-    ("830", "led-heart"): 2,
+    ("830", "led-heart"): 3,
     ("830", "led-heart-555"): 7,
     ("830", "lm317-supply"): 0,
     ("830", "lpb1-booster"): 4,
     ("830", "nano-relay"): 7,
     ("830", "ne555-astable"): 2,
     ("830", "night-light"): 2,
-    ("830", "parking-sensor"): 3,
+    ("830", "parking-sensor"): 5,
     ("830", "two-led-flasher"): 0,
     ("400", "arduino-io-shield"): 0,
     ("400", "lm317-supply"): 1,

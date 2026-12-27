@@ -35,9 +35,10 @@ from perfboard_studio.ratsnest import summarize
 from perfboard_studio.stripboard import is_stripboard
 
 from . import theme
+from .advice import advice
 from .engine_text import finding_text, names_in, say, say_finding
 from .i18n import t
-from .problems import advice, finding_tip
+from .problems import finding_tip
 
 if TYPE_CHECKING:
     from .main import MainWindow

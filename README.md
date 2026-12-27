@@ -268,7 +268,7 @@ is wired** runs the copper you laid, so a missing wire is an open circuit and a 
 short; **The circuit as it is drawn** runs the schematic. LEDs light by their current on the
 picture of the board, buttons and switches can be pressed, and DC motors, small servos, the
 L293D, the LM386, the 4051 and 4066 switches, an HC-SR04 distance sensor, temperature sensors
-such as the LM35 and seven-segment displays are modelled. Click a hole to read its
+such as the LM35, seven-segment displays, the LCD 1602 and the SSD1306 OLED are modelled. Click a hole to read its
 voltage, set two cursors on the scope and save the traces as CSV. It warns about too much
 current or heat, a reversed capacitor or supply, a relay with no flyback diode and a short,
 among others.
@@ -286,7 +286,8 @@ What it does not do:
 
 - ESP32, ESP8266, RP2040, Nano Every and other chips do **not** run a program; their pins are
   set by hand.
-- Nothing answers on I2C, so a display or sensor on it is not simulated; SPI is master only.
+- On I2C only the LCD 1602 backpack and the SSD1306 OLED answer, and the traffic does not show
+  on the scope; no sensor on it is simulated. SPI is master only.
   There is no analog comparator, no timer clocked from a pin, no timer-triggered ADC and no
   writing to flash. The window warns when a program uses one.
 - On the one machine it was measured on, an Arduino example runs at between about half and three
@@ -432,7 +433,7 @@ sequence the screenshots above come out of — see
 
 ### Or open one that is already built
 
-[Eleven examples](https://github.com/medinstech/perfboard-studio/blob/main/examples/README.md) ship as both the netlist and the finished board:
+[Twelve examples](https://github.com/medinstech/perfboard-studio/blob/main/examples/README.md) ship as both the netlist and the finished board:
 
 ```sh
 perfboard-studio examples/lm317-supply.perf
@@ -446,13 +447,14 @@ perfboard-studio examples/lm317-supply.perf
 | `lm317-supply` | a TO-220 regulator, so the heat rule has something to measure |
 | `lpb1-booster` | built on **FR-2**, the phenolic board whose pads lift |
 | `arduino-io-shield` | two headers, which is what a shield mostly is |
+| `parking-sensor` | a Nano, a distance sensor, three LEDs and a buzzer, with its program beside it to simulate or upload |
 | `atmega328-relay` | scale: twenty-four parts, and every rule at once |
 | `nano-relay` | real parts from a KiCad netlist — a Nano on header strips, the catalog's BC547 and 7805, names on the pins, labels on the board |
 | `led-heart` | a decorative build: twelve blue LEDs in a heart above an Arduino Nano, imported from KiCad with automatic pin renumbering |
 | `led-heart-555` | microcontroller-free and battery-powered: a 555 and CD4017 chasing ten red LEDs in a heart, with a speed pot and slide power switch |
 | `relay-and-supply` | several boards: the relay driver and its supply on two boards, joined by a cable, checked as one system |
 
-All eleven route to completion, match their schematics under LVS and carry no DRC error —
+All twelve route to completion, match their schematics under LVS and carry no DRC error —
 `tests/test_examples.py` asserts it on every commit.
 
 ### From an agent

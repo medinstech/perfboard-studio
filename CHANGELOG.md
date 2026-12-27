@@ -22,6 +22,12 @@ closed without a bump.
 
 ### Added
 
+- **A parking sensor among the examples, with its program:** an Arduino Nano, a distance
+  sensor, three LEDs and a buzzer. The `.ino` is there to read or upload, and the simulator
+  runs the `.hex` beside it.
+- **A part standing in front of a module's USB socket is warned of** on a Nano, Pico, ESP32
+  board, NodeMCU, Pro Micro or XIAO, when it is too tall for the cable to pass over, and
+  auto-placing keeps such parts out of there. The plug's size is an estimate.
 - **Two first projects among the examples**, neither with a chip: two LEDs taking turns on two
   transistors, and a night light that comes on when its light sensor is covered. Both can be
   simulated as they are.
@@ -68,6 +74,12 @@ closed without a bump.
 - **A seven-segment display shows what it says in the simulator**, one digit or four.
 - **The simulator warns of an LED kept dark by a resistor too big for it**, naming the resistor,
   and of an RGB LED or a display digit wired without a resistor.
+- **An LCD 1602 and an SSD1306 128x64 OLED show what an Arduino sketch writes to them** in the
+  simulator. The LCD works on its sixteen pins or over I2C with a backpack, and as on a real one
+  its contrast has to be right; the window says when it is not. I2C traffic is not visible on the
+  scope, and the OLED's own scrolling is ignored.
+- **The simulator warns of SDA and SCL swapped, and of a program calling the wrong I2C
+  address.**
 
 ### Changed
 
@@ -198,6 +210,12 @@ closed without a bump.
   as *Delete* or *L* no longer reaches a part you were not looking at.
 - **A regulator is no longer reported as starved while its capacitor runs empty** after the
   power is switched off in a simulation.
+- **The `led-heart` example's capacitor no longer stands in front of the Nano's USB socket.**
+- **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or
+  display by what it is.** Nineteen of these bodies all read "Custom part, 2x1 pins,
+  12x12x9.5 mm".
+- **Searching for an LED finds the 5 mm one first, and "red led" no longer finds the infrared
+  one.**
 - **The parts search finds what was typed**: "male header" no longer finds female ones, "1/4W
   resistor" and "ic socket" find something, and "1k" places a resistor even with a reed switch
   already on the board, where it placed the switch's body.
