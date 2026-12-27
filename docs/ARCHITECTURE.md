@@ -1541,6 +1541,12 @@ chooses the pins (ESP32, Pico) is not reported. `i2c-same-address` is a warning 
 one pair of I2C wires that answer at one address (`i2caddress.py`); one whose address pin a
 program drives is not judged. Each offers the fix where there is one.
 
+`signal-too-high` is a warning on a 5 V output wired straight to a pin of a 3.3 V controller
+(`siglevel.py`, which sits on `leadwiring` and under `erc`, `quickfix` and `signalpin`). Only what
+drives its wire up is told; a line pulled up to 5 V through a few kilohms lets through less than
+half a milliamp and is left alone. The fix is 3.3 V power where the part runs on it, else a
+1k / 2k divider, and `signalpin` asks `fits` before it offers a pin.
+
 `value-missing` is a warning on a resistor, a capacitor, an inductor, a diode, a crystal or a
 pot with no value (`erc.VALUE_ARCHETYPES`), because for those the value is what the builder
 fits, and a guide step reading "R1 -- I6 -> L6" says nothing. A chip, a module, a connector,

@@ -138,8 +138,10 @@ closed without a bump.
   Its I2C to U1 (SDA A4, SCL A5)*. Boost and buck modules can be powered the same way.
 - **A module's signal pins are wired to the controller in one step** from its right-click menu,
   such as *Connect Its Signal Pins to U1 (TRIG → D2, ECHO → D3)*, for 26 sensors, displays and
-  relay modules on an Arduino Nano, a bare ATmega328P or a Pro Micro. It leaves the serial and
-  I2C pins free and takes D13 last; your program has to name the same pins.
+  relay modules on an Arduino Nano or Pro Mini, a bare ATmega328P or ATtiny85, a Pro Micro, or
+  an ESP32, ESP8266, Pico or XIAO board. It leaves the serial and I2C pins free and takes D13
+  last; a 3.3 V board is offered only where its pins are safe, and an HC-SR04 gets its divider in
+  the same step. Your program has to name the same pins.
 - **"Write Your Own…" in the simulator** makes an Arduino sketch that already names the board's
   pins and asks every part, saved in a folder beside the board, opens it in the Arduino IDE and
   runs it. A loaded sketch or `.hex` runs again each time it is saved; if a save does not
@@ -156,13 +158,21 @@ closed without a bump.
   encoder that has no wire yet and choose *Connect It to U1 (D2)*. Its ground or supply is
   joined too, the resistor it needs is added, and one undo takes it all back. It works with 14
   controllers, 3.3 V ones included, though a bare chip or Pro Mini has to have its supply named
-  first for parts that need one. In the list of checks it is *Connect It to a Free Pin*. On a Nano
-  or Pro Micro a bare 5 V relay (SRD-05VDC-SL-C) and a passive buzzer are wired too, each through
+  first for parts that need one. In the list of checks it is *Connect It to a Free Pin*. On a
+  board with a 5 V pin of its own, a bare 5 V relay (SRD-05VDC-SL-C) and a passive buzzer are wired too, each through
   a BC547 with its base resistor and a 1N4148 over the coil. DC motors are left out: they can
   stall at more than the board's 5 V gives.
+- **The circuit check warns of a signal too high for a 3.3 V controller**, such as an HC-SR04's
+  ECHO wired straight to an ESP32. One click powers the part from 3.3 V where it runs on that, or
+  adds a 1k / 2k divider. It covers outputs that drive their wire up, not a line that is only
+  pulled up to 5 V. The limits come from the makers' datasheets; nothing was tried on hardware.
+- **The MPR121 touch sensor and the TB6612FNG motor driver are simulated.**
 
 ### Changed
 
+- **Beside a 3.3 V controller, 3V3 is offered before 5V**, and a Pico's VBUS or the VIN of an
+  ESP32 DevKit V1 or NodeMCU counts as the USB's 5 V while nothing else feeds the board.
+- **The board's own test says a relay "clicks"** instead of "on".
 - **The smoke-test sketch in *Firmware and Pin Map* asks the same parts in the same way**, needs no
   library but `Wire`, and lists in a comment what it does not try.
 - **The simulation window fits the screen**, each slider carries its part's name, and a hint says
@@ -308,6 +318,8 @@ closed without a bump.
   ground and supply on top of each other.
 - **A four-pin GY-BME280 is no longer reported as over its voltage on 5 V.**
 - **`--headless` counts a placement's DRC errors without the old wires.**
+- **A part that brings its own resistor no longer takes the reference of a deleted part** whose
+  wires are still in the circuit.
 - **A program that reads a logic chip very fast no longer gets each bit one place late.**
 - **A program reads a pin tied to ground as low** in the simulator.
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or
