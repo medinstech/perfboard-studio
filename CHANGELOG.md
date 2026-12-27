@@ -122,6 +122,8 @@ closed without a bump.
 
 ### Changed
 
+- **The simulation window fits the screen**, each slider carries its part's name, and a hint says
+  what to touch first.
 - **The build guide names a part that is off the board by what it is**, such as "Battery off the
   board, on 2 wires" where it said "Flying leads".
 - **A simulated program that waits runs about 3 to 7 times faster**, in `delay()`, `millis()` and
