@@ -4,6 +4,7 @@ drivers, a load cell's amplifier, microphones and an RS-485 driver."""
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 
 import pytest
 
@@ -367,6 +368,23 @@ def test_a_cell_feeds_its_circuit_through_its_charger() -> None:
     assert volts(simulation, "OUT") - volts(simulation, "GND") == pytest.approx(3.7, abs=0.1)
     assert simulation.reading("U1").amps == pytest.approx(0.037, abs=0.003)
     assert not simulation.findings
+
+
+@pytest.mark.parametrize("cell_first", [True, False])
+def test_the_circuits_ground_is_measured_from_and_not_the_cells_own_minus(cell_first: bool) -> None:
+    legs = pins_of("tp4056-module")
+    nets = [("CELL-", f"BT1.2 U1.{legs['B-']}"), ("GND", f"U1.{legs['OUT-']} D1.2"),
+            ("CELL+", f"BT1.1 U1.{legs['B+']}"), ("OUT+", f"U1.{legs['OUT+']} R1.1"),
+            ("K", "R1.2 D1.1")]
+    if not cell_first:
+        nets.reverse()
+    doc = circuit([*CELL_AND_CHARGER, part("R1", "330", R), stock("D1", "led-5mm")], **dict(nets))
+    doc = replace(doc, nets=tuple(
+        replace(net, net_class="ground") if net.name in ("CELL-", "GND") else net for net in doc.nets))
+    simulation = Simulation(doc, LOOKUP, window=0.2)
+    assert simulation.advance(0.3)
+    assert volts(simulation, "GND") == 0.0 and volts(simulation, "OUT+") == pytest.approx(3.7, abs=0.05)
+    assert simulation.reading("D1").state == "lit" and not simulation.findings
 
 
 def test_an_empty_cell_is_cut_off_and_a_charger_brings_it_back() -> None:
