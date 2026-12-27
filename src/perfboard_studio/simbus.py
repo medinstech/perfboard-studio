@@ -33,6 +33,29 @@ class TwoWire(Protocol):
         """Its power went."""
 
 
+class OnPins:
+    """Something on I2C that reads wires of the circuit, or moves them: it is asked for a byte
+    once the circuit has got to where the byte is, and what it was told is done there too."""
+
+    address: int
+
+    def begin(self) -> None:
+        raise NotImplementedError
+
+    def write(self, value: int) -> None:
+        raise NotImplementedError
+
+    def read(self) -> int:
+        raise NotImplementedError
+
+    def forget(self) -> None:
+        raise NotImplementedError
+
+    def act(self) -> Callable[[], None] | None:
+        """What the last byte it was told changes on the circuit, if anything."""
+        raise NotImplementedError
+
+
 class Backpack:
     """A PCF8574 with a character display on its eight pins: RS, RW, E and the light, and the
     upper four of the display's data."""

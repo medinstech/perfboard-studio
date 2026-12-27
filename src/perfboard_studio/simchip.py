@@ -322,11 +322,15 @@ class ChipRun:
         moved = False
         while chip.moves and chip.seconds(chip.moves[0][0]) <= t + 1e-9:
             _, pin, state = chip.moves.popleft()
+            moved = True
+            if callable(state):
+                # Not a pin of its own, but one of a chip it speaks to.
+                state()
+                continue
             self.port.states[pin] = state
             if pin in self._alone:
                 up = state in ("high", "pullup")
                 self.standing[self._alone[pin]] = v[self.port.nodes[0 if up else 1]]
-            moved = True
         if moved:
             # The voltages at hand are from before it: the program must not read them.
             chip.circuit_at = _NOTHING

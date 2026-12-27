@@ -89,12 +89,16 @@ class Registers:
             self._at, self._placed = value, True
             return
         self.store(self._at, value)
-        self._at = self._at + 1 & 0xFF
+        self._at = self.follow(self._at)
 
     def read(self) -> int:
         value = self.fetch(self._at)
-        self._at = self._at + 1 & 0xFF
+        self._at = self.follow(self._at)
         return value
+
+    def follow(self, at: int) -> int:
+        """The register after this one."""
+        return at + 1 & 0xFF
 
     def store(self, at: int, value: int) -> None:
         self.held[at] = value
@@ -402,17 +406,14 @@ class Ds1307(Registers):
                 self._told_at = self._now
             self._told[at] = value
         else:
-            self.held[at & 0x3F] = value
+            self.held[at] = value
 
-    def write(self, value: int) -> None:
-        super().write(value)
-        self._at &= 0x3F
+    def follow(self, at: int) -> int:
+        return at + 1 & 0x3F
 
     def read(self) -> int:
         self._set()
-        value = super().read()
-        self._at &= 0x3F
-        return value
+        return super().read()
 
     def fetch(self, at: int) -> int:
         if at > 6:
@@ -425,6 +426,30 @@ class Ds1307(Registers):
             _packed(now.second) | (0x80 if self._stopped else 0), _packed(now.minute), hour,
             weekday, _packed(now.day), _packed(now.month), _packed(now.year % 100),
         )[at]
+
+
+class Ds3231(Ds1307):
+    """A DS3231: the same clock with its crystal inside, going from the moment it has power, and
+    a thermometer beside it. A bit says that it has been without power and has yet to be set."""
+
+    def start(self) -> dict[int, int]:
+        super().start()
+        self._stopped = False
+        return {0x0E: 0x1C, 0x0F: 0x88}
+
+    def follow(self, at: int) -> int:
+        return (at + 1) % 0x13
+
+    def store(self, at: int, value: int) -> None:
+        # Its clock has no bit to stop it by, and nobody writes to a thermometer.
+        if at < 0x11:
+            super().store(at, value & 0x7F if at == 0 else value)
+
+    def fetch(self, at: int) -> int:
+        if at not in (0x11, 0x12):
+            return super().fetch(at)
+        quarters = round(min(max(self.around.warm, -40.0), 85.0) * 4)
+        return quarters >> 2 & 0xFF if at == 0x11 else (quarters & 3) << 6
 
 
 def _packed(number: int) -> int:
@@ -594,12 +619,19 @@ def i2c_part(part: PartView) -> PartModel | Unmodelled | None:
             return Unmodelled("pins-unnamed")
         return _made(part, Bh1750(0x5C if high("ADDR", "ADD") else 0x23, around),
                      [_lit(part, around)], pins=pins)
-    if re.match(r"DS1307", text):
+    if re.match(r"DS3231", text):
+        if pins is None:
+            return Unmodelled("pins-unnamed")
+        return _made(part, Ds3231(around, goes=True), [_warm(part, around)], pins=pins,
+                     kind="logic", lowest=2.3, notes=["clock-goes"])
+    if re.match(r"(DS1307|TINYRTC)", text):
         if pins is None:
             return Unmodelled("pins-unnamed")
         crystal = {node_of(part, "X1"), node_of(part, "X2")}
         goes = None in crystal or not crystal & part.open_nodes
-        return _made(part, Ds1307(around, goes), [], pins=pins, kind="logic", ohms=None,
+        board = None in crystal
+        return _made(part, Ds1307(around, goes), [], pins=pins, kind="logic",
+                     ohms=3.3e3 if board else None,
                      lowest=4.0, notes=["clock-from-zero" if goes else "clock-no-crystal"])
     if re.match(r"(AT)?24L?[CF]?C?256", text):
         if pins is None:
@@ -611,7 +643,7 @@ def i2c_part(part: PartView) -> PartModel | Unmodelled | None:
 
 
 __all__ = [
-    "MOST_TILT", "PRESSURE_RANGE", "Aht20", "Around", "Bh1750", "Bosch", "Commands", "Ds1307",
+    "MOST_TILT", "PRESSURE_RANGE", "Aht20", "Around", "Bh1750", "Bosch", "Commands", "Ds1307", "Ds3231",
     "Eeprom", "Mpu6050", "Registers", "Sht31", "hectopascals", "i2c_part", "sensirion_crc",
     "tilt_degrees",
 ]

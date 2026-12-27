@@ -1,0 +1,217 @@
+"""More pins and ADCs for a program (src/perfboard_studio/simports.py), by themselves and on a
+board."""
+
+from __future__ import annotations
+
+import pytest
+
+from perfboard_studio.simbus import TwoWire
+from perfboard_studio.simi2c import Around, Ds3231
+from perfboard_studio.simparts import pot_ohms
+from perfboard_studio.simports import Ads1115, Eyes, Ina219, Mcp4725, Mcp23017, Pcf8574
+from perfboard_studio.simulation import Simulation
+
+from .test_simchip import on, program
+from .test_simulation import LOOKUP, R, circuit, codes, part, pins_of, stock
+
+
+def tell(device: TwoWire, *data: int) -> None:
+    device.begin()
+    for byte in data:
+        device.write(byte)
+
+
+def ask(device: TwoWire, count: int, *data: int) -> bytes:
+    if data:
+        tell(device, *data)
+    device.begin()
+    return bytes(device.read() for _ in range(count))
+
+
+def seeing(*volts: float, supply: float = 5.0) -> Eyes:
+    """What a chip sees with these voltages on the pins it measures."""
+    eyes = Eyes(0, 1, tuple(range(2, 2 + len(volts))), 2.0, lambda: None)
+    eyes.supply, eyes.volts = supply, list(volts)
+    return eyes
+
+
+def test_a_pcf8574_changes_its_pins_only_when_told_something_new() -> None:
+    chip = Pcf8574(0x20)
+    tell(chip, 0xFF)
+    assert chip.act() is None
+    tell(chip, 0x0F)
+    assert chip.act() is not None and chip.act() is None
+
+
+def test_an_mcp23017_keeps_what_its_registers_are_told() -> None:
+    chip = Mcp23017(0x20)
+    assert ask(chip, 2, 0x00) == b"\xff\xff"
+    tell(chip, 0x12, 0x5A, 0xA5)
+    # What is written to the pins is in the latch, and the pins themselves are what they are.
+    assert ask(chip, 2, 0x14) == b"\x5a\xa5" and ask(chip, 2, 0x12) == b"\0\0"
+    # Told not to go on, it goes to and fro between the two halves.
+    tell(chip, 0x0A, 0x20)
+    assert ask(chip, 4, 0x14) == b"\x5a\xa5\x5a\xa5"
+    # Its last register is followed by its first.
+    tell(chip, 0x0A, 0x00)
+    assert ask(chip, 2, 0x15) == b"\xa5\xff"
+
+
+@pytest.mark.parametrize(("how", "volts"), [
+    (0xC3, 2.0), (0xD3, 0.5), (0x83, 1.5), (0xE5, 2.048), (0xC1, 2.0),
+])
+def test_an_ads1115_measures_one_pin_or_two_against_each_other(how: int, volts: float) -> None:
+    chip = Ads1115(0x48, 16)
+    chip.eyes = seeing(2.0, 0.5, 3.0, 0.0)
+    assert ask(chip, 2, 0x00) == b"\0\0"
+    tell(chip, 0x01, how, 0x83)
+    # The bit that says it is done.
+    assert ask(chip, 1, 0x01)[0] & 0x80
+    full = {0: 6.144, 1: 4.096, 2: 2.048}[how >> 1 & 7]
+    code = int.from_bytes(ask(chip, 2, 0x00), signed=True)
+    assert code == min(round(volts / full * 32768), 32767)
+    # One look is one look: it does not follow until it is asked again.
+    chip.eyes.volts[:] = [0.0] * 4
+    assert int.from_bytes(ask(chip, 2, 0x00), signed=True) == code
+
+
+def test_an_ads1015_has_twelve_bits() -> None:
+    chip = Ads1115(0x48, 12)
+    chip.eyes = seeing(1.2345, 0, 0, 0)
+    tell(chip, 0x01, 0xC3, 0x83)
+    code = int.from_bytes(ask(chip, 2, 0x00))
+    assert code & 15 == 0 and code / 32768 * 4.096 == pytest.approx(1.2345, abs=0.002)
+
+
+def test_an_ina219_multiplies_by_what_it_was_calibrated_with() -> None:
+    chip = Ina219(0x40)
+    chip.eyes = seeing(12.05, 12.0)
+    assert int.from_bytes(ask(chip, 2, 0x01)) == 5000
+    assert int.from_bytes(ask(chip, 2, 0x02)) >> 3 == 3000
+    assert ask(chip, 2, 0x04) == b"\0\0"
+    # 0.1 ohm and 0.1 mA to the bit, as Adafruit's library sets it.
+    tell(chip, 0x05, 0x10, 0x00)
+    assert int.from_bytes(ask(chip, 2, 0x04)) == 5000
+    assert int.from_bytes(ask(chip, 2, 0x03)) == 3000
+    chip.eyes.volts[:] = [12.0, 12.05]
+    assert int.from_bytes(ask(chip, 2, 0x04), signed=True) == -5000
+
+
+def test_an_mcp4725_is_told_two_ways_and_keeps_only_one_of_them() -> None:
+    chip = Mcp4725(0x62)
+    tell(chip, 0x01, 0x23)
+    assert chip.value == 0x123
+    tell(chip, 0x60, 0xAB, 0xC0)
+    assert ask(chip, 5) == bytes([0xC0, 0xAB, 0xC0, 0x0A, 0xBC])
+    tell(chip, 0x40, 0x10, 0x00)
+    assert chip.value == 0x100
+    chip.forget()
+    assert chip.value == 0xABC
+
+
+def test_a_ds3231_goes_at_once_and_knows_how_warm_it_is() -> None:
+    clock = Ds3231(Around(warm=-10.25), goes=True)
+    clock.at(3.0)
+    assert ask(clock, 2, 0x00) == b"\x03\x00"
+    # It says that it has been without power, until the bit is cleared.
+    assert ask(clock, 1, 0x0F)[0] & 0x80
+    tell(clock, 0x0F, 0x08)
+    assert ask(clock, 1, 0x0F) == b"\x08"
+    assert ask(clock, 2, 0x11) == bytes([0xF5, 0xC0])
+    # And comes round to its seconds after its last register.
+    assert ask(clock, 2, 0x12)[1] == 0x03
+
+
+@pytest.mark.parametrize(("value", "ohms"), [
+    ("10k", 1e4), ("B10K", 1e4), ("103", 1e4), ("3296W", 0.0), ("3296W-103", 1e4),
+    ("3296W-1-502LF", 5e3), ("3296W 50k", 5e4), ("100", 100.0), ("W204", 2e5), ("", None),
+])
+def test_what_is_printed_on_a_trimmer(value: str, ohms: float | None) -> None:
+    assert pot_ohms(value) == (None if ohms is None else pytest.approx(ohms))
+
+
+# ---------------------------------------------------------------------------
+# On a board
+# ---------------------------------------------------------------------------
+
+
+def board(reset: str = "P5V") -> Simulation:
+    """GPB0 on GPA0 and P0 on P1, with half the supply on the first input of both ADCs."""
+    m, p = pins_of("mcp23017"), pins_of("pcf8574")
+    a, s = pins_of("adafruit-ads1115"), pins_of("mcp3008")
+    nets = {
+        "P5V": f"{on('+5V')} U1.{m['VDD']} U2.{p['VDD']} U2.{p['A0']} U3.{a['VIN']} "
+               f"U4.{s['VDD']} U4.{s['VREF']} R1.1",
+        "GND": f"{on('GND')} U1.{m['VSS']} U1.{m['A0']} U1.{m['A1']} U1.{m['A2']} "
+               f"U2.{p['VSS']} U2.{p['A1']} U2.{p['A2']} U3.{a['GND']} "
+               f"U4.{s['DGND']} U4.{s['AGND']} R2.2",
+        "SDA": f"{on('A4')} U1.{m['SDA']} U2.{p['SDA']} U3.{a['SDA']}",
+        "SCL": f"{on('A5')} U1.{m['SCL']} U2.{p['SCL']} U3.{a['SCL']}",
+        "ONE": f"U1.{m['GPB0']} U1.{m['GPA0']}",
+        "TWO": f"U2.{p['P0']} U2.{p['P1']}",
+        "HALF": f"R1.2 R2.1 U3.{a['A0']} U4.{s['CH0']}",
+        "CS": f"{on('D10')} U4.{s['CS/SHDN']}", "MOSI": f"{on('D11')} U4.{s['DIN']}",
+        "MISO": f"{on('D12')} U4.{s['DOUT']}", "SCK": f"{on('D13')} U4.{s['CLK']}",
+    }
+    if reset:
+        nets[reset] += f" U1.{m['RESET']}"
+    simulation = Simulation(circuit(
+        [stock("A1", "arduino-nano"), stock("U1", "mcp23017"), stock("U2", "pcf8574"),
+         stock("U3", "adafruit-ads1115"), stock("U4", "mcp3008"), part("R1", "10k", R),
+         part("R2", "10k", R)], **nets,
+    ), LOOKUP, programs={"A1": program("ports")})
+    simulation.advance(0.05)
+    return simulation
+
+
+def test_a_program_reads_back_what_it_did_and_measures_a_divider() -> None:
+    simulation = board()
+    said = simulation.chips["A1"].take_sent().decode("ascii").split("\n")
+    # The pin that is on the output follows it at once, and the rest are pulled up.
+    assert said[:4] == ["fe fc", "ff ff", "fe fc", "ff ff"]
+    assert int(said[4], 16) / 32768 * 4.096 == pytest.approx(2.5, abs=0.02)
+    assert int(said[5], 16) / 1024 * 5 == pytest.approx(2.5, abs=0.02)
+    assert not simulation.findings
+
+
+def test_an_mcp23017_with_its_reset_left_open_answers_nobody() -> None:
+    simulation = board(reset="")
+    assert simulation.reading("U1").state == "in-reset"
+    # Nobody there, so the byte is what the bus rests at.
+    assert not simulation.chips["A1"].take_sent().startswith(b"fe")
+    assert "floating-input" in codes(simulation)
+
+
+def test_an_led_from_a_pcf8574_pin_to_ground_hardly_lights() -> None:
+    """Its high is a hundred microamps, which is why its LEDs go to the supply."""
+    p = pins_of("pcf8574")
+    simulation = Simulation(circuit(
+        [stock("J1", "power-header-2", "5V"), stock("U1", "pcf8574"), part("R1", "330", R),
+         part("R2", "330", R)],
+        P5V=f"J1.1 U1.{p['VDD']}", GND=f"J1.2 U1.{p['VSS']} R1.2", OUT=f"U1.{p['P0']} R1.1",
+    ), LOOKUP)
+    simulation.advance(0.05)
+    amps = simulation.reading("R1").amps
+    assert amps is not None and abs(amps) == pytest.approx(1e-4, rel=0.05)
+
+
+def test_an_ina219_is_in_the_way_of_what_it_measures() -> None:
+    p = pins_of("adafruit-ina219")
+    simulation = Simulation(circuit(
+        [stock("J1", "power-header-2", "5V"), stock("U1", "adafruit-ina219"), part("R1", "50", R)],
+        P5V=f"J1.1 U1.{p['VCC']} U1.{p['VIN+']}", GND=f"J1.2 U1.{p['GND']} R1.2",
+        LOAD=f"U1.{p['VIN-']} R1.1",
+    ), LOOKUP)
+    simulation.advance(0.05)
+    amps = simulation.reading("R1").amps
+    assert amps is not None and abs(amps) == pytest.approx(0.0998, rel=0.01)
+
+
+def test_a_trimmer_as_the_library_places_it_is_ten_kilohms() -> None:
+    p = pins_of("bourns-3296w")
+    simulation = Simulation(circuit(
+        [stock("J1", "power-header-2", "5V"), stock("RV1", "bourns-3296w")],
+        P5V=f"J1.1 RV1.{p.get('1', '1')}", GND=f"J1.2 RV1.{p.get('3', '3')}",
+    ), LOOKUP)
+    simulation.advance(0.05)
+    assert "trimmer-assumed" in simulation.models["RV1"].notes and not simulation.skipped
