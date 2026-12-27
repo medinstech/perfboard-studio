@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from perfboard_studio import testcode
+from perfboard_studio import jobs, testcode
 from perfboard_studio.catalog import catalog_part
 from perfboard_studio.command import CommandBus
 from perfboard_studio.commands import AddNetPayload
@@ -148,3 +148,13 @@ def test_no_plain_char_counts_below_zero() -> None:
     for module in (jobs, testcode):
         source = Path(module.__file__).read_text(encoding="utf-8")
         assert not re.findall(r"(?<!signed )\bchar (\w+) = [^;]*; \1 (?:>=|>|<) 0|(?<!signed )\bchar \w+ = -", source)
+
+
+def test_nothing_comes_between_the_bits_of_a_letter_that_is_sent_or_heard_by_hand() -> None:
+    """The real core prints by interrupts, which made the first letter after a line unreadable."""
+    timed = [text for text in (*dict.fromkeys(testcode._HELPERS.values()), *jobs.all_functions())
+             if re.search(r"bit < (8|10); bit\+\+", text) and re.search(r"delayMicroseconds\(10[01]\)", text)]
+    assert len(timed) >= 4
+    for text in timed:
+        for loop in re.finditer(r"for \(byte bit = 0; bit < \d+; bit\+\+", text):
+            assert text.count("noInterrupts()", 0, loop.start()) == text.count(" interrupts()", 0, loop.start()) + 1

@@ -891,12 +891,14 @@ _HEAR = """\
 char hearPhone(int from) {
   for (unsigned long began = millis(); digitalRead(from) == HIGH;)
     if (millis() - began > 20) return 0;
+  noInterrupts();
   delayMicroseconds(150);
   byte heard = 0;
   for (byte bit = 0; bit < 8; bit++) {
     heard |= digitalRead(from) << bit;
     delayMicroseconds(100);
   }
+  interrupts();
   return heard;
 }
 """

@@ -653,20 +653,24 @@ bool tellPlayer(int to, int from, byte what, byte value) {
   const byte said[] = {0x7E, 0xFF, 0x06, what, 1, 0, value, byte(check >> 8), byte(check), 0xEF};
   for (byte i = 0; i < sizeof said; i++) {
     unsigned int bits = 0x200 | said[i] << 1;
+    noInterrupts();
     for (byte bit = 0; bit < 10; bit++, bits >>= 1) {
       digitalWrite(to, bits & 1);
       delayMicroseconds(101);
     }
+    interrupts();
   }
   for (unsigned long began = millis(); digitalRead(from) == HIGH;) {
     if (millis() - began > 200) return false;
   }
   byte came = 0;
+  noInterrupts();
   delayMicroseconds(50);
   for (byte bit = 0; bit < 8; bit++) {
     delayMicroseconds(101);
     came |= digitalRead(from) << bit;
   }
+  interrupts();
   delay(20);
   return came == 0x7E;
 }
@@ -690,11 +694,13 @@ int hearByte(int from, unsigned int wait) {
     if (millis() - began > wait) return -1;
   }
   byte came = 0;
+  noInterrupts();
   delayMicroseconds(50);
   for (byte bit = 0; bit < 8; bit++) {
     delayMicroseconds(101);
     came |= digitalRead(from) << bit;
   }
+  interrupts();
   return came;
 }
 
@@ -715,14 +721,17 @@ byte hearGps(int from) {
 }
 """
 _AIR = """\
-// A line through a Bluetooth module or a radio, at the 9600 baud it is sold with.
+// A line through a Bluetooth module or a radio, at the 9600 baud it is sold with. Nothing may come between
+// the bits of a letter: what Serial is still printing would make them too long.
 void sayThrough(int to, const char *text) {
   for (; *text; text++) {
     unsigned int bits = 0x200 | byte(*text) << 1;
+    noInterrupts();
     for (byte bit = 0; bit < 10; bit++, bits >>= 1) {
       digitalWrite(to, bits & 1);
       delayMicroseconds(101);
     }
+    interrupts();
   }
 }
 """
