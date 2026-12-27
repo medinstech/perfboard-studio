@@ -2875,6 +2875,16 @@ JOIN_RULES = frozenset({"part-unconnected", "supply-unconnected", "supply-pin-op
 STILL_TO_DO_RULES = JOIN_RULES | {"part-not-joined", "value-missing"}
 
 
+def pins_in_short(names: Sequence[str]) -> str:
+    """Four pins or more in a menu's line: a range where they are one, or else each by name, as
+    far as they fit."""
+    stem = names[0].rstrip("0123456789")
+    first = names[0][len(stem):]
+    if first and list(names) == [f"{stem}{int(first) + k}" for k in range(len(names))]:
+        return f"{names[0]} … {names[-1]}"
+    return ", ".join(names) if len(names) <= 6 else f"{', '.join(names[:5])}, …"
+
+
 def refs_to_join(erc: Sequence[ErcFinding]) -> tuple[str, ...]:
     """The parts with a pin connected to nothing, each once, in the check's order."""
     return tuple(dict.fromkeys(ref for f in erc if f.rule in JOIN_RULES for ref in f.refs))
@@ -12116,23 +12126,24 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 ))
                 action.triggered.connect(lambda _checked=False, signal=signal: self.power_part(signal))
                 continue
-            where = ", ".join(f"{mine} → {its}" for mine, its in pairs) if len(pairs) < 4 else (
-                f"{pairs[0][1]} … {pairs[-1][1]}")
+            each = ", ".join(f"{mine} → {its}" for mine, its in pairs)
             action = menu.addAction(t("Connect Its Signal Pins to {chip} ({pins})").format(
-                chip=signal.controller, pins=where))
+                chip=signal.controller,
+                pins=each if len(pairs) < 4 else pins_in_short([its for _mine, its in pairs])))
             brought = len(signal.payload.parts)
-            action.setToolTip(t(
+            wires = t(
                 "Wires what the part says and hears to free pins of the controller in one step, "
                 "with the 4.7k resistor its data wire needs up to the supply. "
                 "A program has to name the same pins."
             ) if brought == 1 else t(
                 "Wires what the part says and hears to free pins of the controller in one step, "
-                "with the two resistors that bring its 5 V signal down to what a 3.3 V pin takes. "
+                "with the two resistors that bring a 5 V signal down to what a 3.3 V pin takes. "
                 "A program has to name the same pins."
             ) if brought else t(
                 "Wires what the part says and hears to free pins of the controller in one step. "
                 "A program has to name the same pins."
-            ))
+            )
+            action.setToolTip(wires if len(pairs) < 4 else f"{wires} {each}")
             action.triggered.connect(lambda _checked=False, signal=signal: self.power_part(signal))
         if choices or buses or signals:
             menu.addSeparator()

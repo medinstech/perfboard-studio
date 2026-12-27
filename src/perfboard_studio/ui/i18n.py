@@ -8181,8 +8181,8 @@ TURKISH: Mapping[str, str] = {
         "Kumandalar bölümünde on iki yüzeyinden birine dokunun; parmak altında değerlerinin ne kadar düştüğü ölçüm değil, alışılmış değerdir",
     "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high":
         "{ref} uykudayken motorunu döndürmesi isteniyor: STBY bacağı yüksek tutulmalı",
-    "Wires what the part says and hears to free pins of the controller in one step, with the two resistors that bring its 5 V signal down to what a 3.3 V pin takes. A program has to name the same pins.":
-        "Parçanın gönderdiği ve aldığı sinyalleri denetleyicinin boş pinlerine tek adımda bağlar; 5 V'luk sinyalini 3,3 V'luk pinin kaldırabileceği düzeye indiren iki direnci de ekler. Programda da aynı pinler yazılmalıdır.",
+    "Wires what the part says and hears to free pins of the controller in one step, with the two resistors that bring a 5 V signal down to what a 3.3 V pin takes. A program has to name the same pins.":
+        "Parçanın gönderdiği ve aldığı sinyalleri denetleyicinin boş pinlerine tek adımda bağlar; 5 V'luk sinyali 3,3 V'luk pinin kaldırabileceği düzeye indiren iki direnci de ekler. Programda da aynı pinler yazılmalıdır.",
     "it runs on its own 8 MHz, as Tools > Burn Bootloader sets it. A new ATtiny85 is set to 1 MHz until that is done":
         "kendi 8 MHz saatiyle çalışıyor; bu ayarı Araçlar > Önyükleyiciyi Yazdır yapar. Yeni bir ATtiny85, bu yapılana kadar 1 MHz'e ayarlıdır",
     "{ref}'s program was built for a bigger chip: build it for an ATtiny85":
