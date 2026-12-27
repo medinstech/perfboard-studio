@@ -236,6 +236,36 @@ def test_a_controller_beside_a_motor_s_own_battery_shares_its_ground() -> None:
     assert not run_erc(bus.document, LOOKUP)
 
 
+@pytest.mark.parametrize("chip", CHIPS)
+def test_what_a_transistor_switches_is_said_to_want_its_supply_with_a_controller_there(chip: str) -> None:
+    bus = bench()
+    put(bus, "mosfet-lowside")
+    made = with_controller(bus.document, LOOKUP, chip)
+    assert made is not None and bus.dispatch("snippet.insert", made).ok
+    (found,) = run_erc(bus.document, LOOKUP)
+    assert found.rule == "no-power-entry" and found.message.startswith("Nothing brings +12V onto the board")
+    # The load on its connector, across the diode, takes it as well.
+    ends = {net.name: net for net in bus.document.nets}
+    low = next(net for net in bus.document.nets if {node.component_ref for node in net.nodes} == {"D1", "Q1"})
+    assert bus.dispatch("part.add", AddPartPayload(ref="J5", footprint_id="hdr-1x2", value="LOAD")).ok
+    for net, pin in ((ends["+12V"], "1"), (low, "2")):
+        assert bus.dispatch("net.connect", ConnectPinsPayload(id=net.id, nodes=(NetNode("J5", pin),))).ok
+    assert [one.rule for one in run_erc(bus.document, LOOKUP)] == ["no-power-entry"]
+    entry = power_entry(bus.document, LOOKUP)
+    assert entry is not None and bus.dispatch("snippet.insert", entry).ok
+    assert not run_erc(bus.document, LOOKUP)
+
+
+@pytest.mark.parametrize("chip", CHIPS)
+def test_a_stepper_driver_goes_with_every_controller_on_the_voltage_it_talks_at(chip: str) -> None:
+    bus = bench()
+    put(bus, "stepper-a4988")
+    made = with_controller(bus.document, LOOKUP, chip)
+    assert made is not None and bus.dispatch("snippet.insert", made).ok
+    logic = next(net.name for net in bus.document.nets if NetNode("U1", "14") in net.nodes)
+    assert logic == ("+5V" if chip == "arduino-nano" else "3V3")
+
+
 def test_a_circuit_made_to_stand_between_two_others_is_not_told_of_a_wrong_label() -> None:
     bus = bench()
     put(bus, "rev-polarity-pfet")

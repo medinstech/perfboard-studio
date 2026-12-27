@@ -616,6 +616,26 @@ def _diode(footprint: Footprint | None) -> bool:
     return footprint is not None and footprint.id.startswith("d-") and len(footprint.pins) == 2
 
 
+def _behind_a_transistor(circuit: _Circuit, supply: Net) -> dict[str, NetId]:
+    """Each diode with its cathode on ``supply`` and its anode where a transistor pulls down, and that net."""
+    found = {}
+    for node in circuit.real_nodes[supply.id]:
+        diode = circuit.footprints[node.component_ref]
+        if not _diode(diode) or _pin_said(circuit, node) != "K":
+            continue
+        for pulled in circuit.nets_of(node.component_ref) - {supply.id}:
+            if any(_pin_said(circuit, end) in ("D", "C") and len(shape.pins) == 3
+                   for end in circuit.real_nodes[pulled] if (shape := circuit.footprints[end.component_ref]) is not None):
+                found[node.component_ref] = pulled
+    return found
+
+
+def _pin_said(circuit: _Circuit, node: NetNode) -> str:
+    footprint = circuit.footprints[node.component_ref]
+    pin = None if footprint is None else next((one for one in footprint.pins if one.number == node.pin), None)
+    return "" if pin is None else _upper(pin_name_of(circuit.parts[node.component_ref], pin))
+
+
 def _check_unfed(circuit: _Circuit, supplies: Iterable[Net]) -> frozenset[NetId]:
     """The same for one supply of several: a motor's 12 V beside the 5 V of a controller. Said only
     where everything on the net is known to take: a catalogue part's supply pin, a capacitor
@@ -630,6 +650,11 @@ def _check_unfed(circuit: _Circuit, supplies: Iterable[Net]) -> frozenset[NetId]
         turned = [node for node in nodes if _motor(circuit.parts[node.component_ref])]
         across = {other for node in turned for other in circuit.nets_of(node.component_ref)} - {net.id}
         takers += turned
+        # What a transistor switches, a relay or a load on a connector, and the diode across it: before
+        # the load is there, the diode alone.
+        switched = _behind_a_transistor(circuit, net)
+        takers += [node for node in nodes
+                   if node not in takers and circuit.nets_of(node.component_ref) & set(switched.values())]
         rest = {node.component_ref for node in nodes if node not in takers
                 and not (_diode(circuit.footprints[node.component_ref])
                          and across & circuit.nets_of(node.component_ref))
@@ -638,6 +663,7 @@ def _check_unfed(circuit: _Circuit, supplies: Iterable[Net]) -> frozenset[NetId]
                 (footprint := circuit.footprints[ref]) is None
                 or footprint.body.archetype not in _CAPACITORS for ref in rest):
             continue
+        takers = [node for node in takers if not _diode(circuit.footprints[node.component_ref])] or takers
         circuit.report(
             "no-power-entry",
             f"Nothing brings {net.name} onto the board: all that is on it takes power. Wire a "
@@ -737,9 +763,7 @@ def _held_up(circuit: _Circuit, node: NetNode) -> bool:
 
 def _given_at(circuit: _Circuit, node: NetNode) -> bool:
     """Whether a converter or a regulator gives its supply at this pin, or a timer its signal."""
-    part, footprint = circuit.parts[node.component_ref], circuit.footprints[node.component_ref]
-    pin = None if footprint is None else next((one for one in footprint.pins if one.number == node.pin), None)
-    return pin is not None and _upper(pin_name_of(part, pin)).rstrip("+") in ("OUT", "VOUT")
+    return _pin_said(circuit, node).rstrip("+") in ("OUT", "VOUT")
 
 
 def _cabled(pins: tuple[_Pin, ...]) -> bool:
