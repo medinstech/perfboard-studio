@@ -311,6 +311,24 @@ def messages() -> dict[str, str]:
         "music-player": t(
             "in place of a memory card: ten tracks of five seconds in every folder from 01 to 10, each one steady tone"
         ),
+        "radio-partner": t(
+            "another radio is taken to be there and to answer all it sends. Untick it in Controls to see what happens without one"
+        ),
+        "radio-together": t(
+            "the radios of this design hear one another, near and with nothing lost"
+        ),
+        "radio-channel": t(
+            "nobody hears {ref}: the radio that listens is on another channel. Give both the same one"
+        ),
+        "radio-speed": t(
+            "nobody hears {ref}: the radio that listens is set to another data rate. Give both the same one"
+        ),
+        "radio-address": t(
+            "nobody hears {ref}: the address it writes to is not one the other radio reads"
+        ),
+        "radio-size": t(
+            "nobody hears {ref}: the other radio expects messages of another size. Give both the same payload size"
+        ),
         "motor-asleep": t(
             "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high"
         ),
@@ -586,6 +604,7 @@ def states() -> dict[str, str]:
         "charging": t("charging the cell"),
         "playing": t("playing"),
         "paused": t("paused"),
+        "listening": t("listening"),
     }
 
 
@@ -2887,7 +2906,8 @@ class SimulationWindow(QDialog):
         elif control.kind in STAY:
             tick = QCheckBox(
                 t("Something moves") if control.kind == "motion"
-                else t("Magnet beside it") if control.kind == "magnet" else t("Closed")
+                else t("Magnet beside it") if control.kind == "magnet"
+                else t("Another radio answers") if control.kind == "partner" else t("Closed")
             )
             tick.setChecked(control.value > 0.5)
             tick.toggled.connect(lambda closed: self._turn(key, float(closed)))

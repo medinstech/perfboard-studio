@@ -190,6 +190,9 @@ class Reader:
         self._reads = False
         self._at = 0
 
+    def release(self) -> None:
+        """Nothing waits for the end of a message."""
+
     def byte(self, value: int) -> int:
         self.heard += 1
         if self._first:

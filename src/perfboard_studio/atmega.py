@@ -449,7 +449,8 @@ class ATmega328P:
         self.missing: list[str] = []
         #: What is at an address on the I2C wires just now, for whoever put the chip in to say.
         self.on_two_wire: Callable[[int], TwoWire | None] = lambda _address: None
-        #: Who hears a pin's pulses as they are, by the pin: their edges are no moves.
+        #: Who hears a pin's pulses as they are, by the pin: their edges are moves only as far as a
+        #: picture needs them, like those of ``lonely``.
         self.on_pulse: dict[int, Callable[[float, bool], None]] = {}
         #: Those of them that something else in the circuit is on too: they are moves as well.
         self.shared: frozenset[int] = frozenset()
@@ -749,16 +750,41 @@ class ATmega328P:
                 return
             if pin in self.on_pulse and {was, now} == {"high", "low"}:
                 self.on_pulse[pin](self.seconds(cycle), now == "high")
-                if pin not in self.shared:
-                    return
-            if pin in self.lonely and not self.listens:
-                if cycle < self._shown_until[pin]:
-                    self.late.add(pin)
-                    return
-                self._shown_until[pin] = cycle + self.lonely_gap
+                drawn = pin not in self.shared
+            else:
+                drawn = pin in self.lonely and not self.listens
+            if drawn and not self._is_shown(pin, cycle):
+                self.late.add(pin)
+                return
             if pin in self._watched:
                 self.moves.append((cycle, pin, now))
                 self.soon()
+
+    def _is_shown(self, pin: int, cycle: int) -> bool:
+        """Whether a picture of the run needs what a pin does now."""
+        if cycle < self._shown_until[pin]:
+            return False
+        self._shown_until[pin] = cycle + self.lonely_gap
+        return True
+
+    def caught_up(self, cycle: int) -> list[int]:
+        """The pins of ``late`` whose last move is to be shown by now, which they then are."""
+        due = [pin for pin in self.late if pin in self.lonely or self._is_shown(pin, cycle)]
+        self.late.difference_update(due)
+        return due
+
+    def _draw_byte(self, value: int, cycle: int, lasts: int, rest: bool) -> None:
+        """Let a picture show that a byte went by which nobody in the circuit has to hear."""
+        for pin, during in ((5, not rest), (3, value > 0)):
+            if pin in self._watched and during != (self._state[pin] == "high") and self._is_shown(
+                    pin, cycle):
+                self.moves.append((cycle, pin, "high" if during else "low"))
+                self.at(cycle + lasts, lambda c, pin=pin: self._as_it_is(pin, c))  # type: ignore[misc]
+                self.soon()
+
+    def _as_it_is(self, pin: int, cycle: int) -> None:
+        self.moves.append((cycle, pin, self._state[pin]))
+        self.soon()
 
     def follow(self, data: int, clock: int, find: Callable[[int], TwoWire | None]) -> None:
         """Have somebody follow the I2C a program does by itself on these two pins, where
@@ -1221,10 +1247,12 @@ class ATmega328P:
 
         if self.on_exchange is not None and (came := self.on_exchange(turned(value))) is not None:
             self._spi_in = turned(came)
+            self._draw_byte(value, cycle, 8 * bit, rest)
             self.at(cycle + 8 * bit + 1, lambda c: self.raise_flag(_SPSR, 7))
             return
         if self.on_byte is not None:
             self.on_byte(turned(value))
+            self._draw_byte(value, cycle, 8 * bit, rest)
             self._spi_in = 255 if self._high[4] else 0
             self.at(cycle + 8 * bit + 1, lambda c: self.raise_flag(_SPSR, 7))
             return

@@ -109,6 +109,7 @@ from .simparts import (
 from .simpixels import pixel_strip
 from .simplayer import music_player
 from .simports import more_pins
+from .simradio import radio_module, radios_meet
 from .simremote import remote_receiver
 from .simscreens import spi_display
 from .simsensors import sensor_for
@@ -182,6 +183,12 @@ MESSAGES: dict[str, str] = {
     "speaker-steady": "{ref} is silent: a speaker needs a sound, and it has a steady {volts:.1f} V on it, which only warms it",
     "speaker": "taken as 8 ohms: write another in its value, such as Speaker 4R",
     "music-player": "in place of a memory card: ten tracks of five seconds in every folder from 01 to 10, each one steady tone",
+    "radio-partner": "another radio is taken to be there and to answer all it sends. Untick it in Controls to see what happens without one",
+    "radio-together": "the radios of this design hear one another, near and with nothing lost",
+    "radio-channel": "nobody hears {ref}: the radio that listens is on another channel. Give both the same one",
+    "radio-speed": "nobody hears {ref}: the radio that listens is set to another data rate. Give both the same one",
+    "radio-address": "nobody hears {ref}: the address it writes to is not one the other radio reads",
+    "radio-size": "nobody hears {ref}: the other radio expects messages of another size. Give both the same payload size",
     "motor-asleep": "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high",
     "motor-supply-low": "{ref} gets {volts:.1f} V for its motor and needs at least {limit:.1f} V",
     "motor-on-its-terminal": "its motor is on its screw terminal, which has no pins here, so its state says which way it would turn",
@@ -756,6 +763,7 @@ class Simulation:
                     if made.reason != "crystal" and not _is_rail(names[number]):
                         uncertain.add(node)
 
+        radios_meet(tuple(self.models.items()), self.controls, self.notes)
         self._find_uno(connectors)
         # What may be a motor feeds the board only where nothing else does.
         connectors.sort(key=lambda entry: names_a_load(entry[0].value))
@@ -1065,7 +1073,7 @@ class Simulation:
             return module
         if (display := spi_display(view)) is not None:
             return display
-        if (reader := card_reader(view)) is not None:
+        if (reader := card_reader(view) or radio_module(view)) is not None:
             return reader
         if (player := music_player(view)) is not None:
             return player
@@ -1962,8 +1970,11 @@ class Simulation:
         deaf = set(run.chip.lonely)
 
         def selected(talk: Talk) -> Callable[[float, bool], None]:
-            def pulse(_seconds: float, high: bool) -> None:
-                if not high:
+            def pulse(seconds: float, high: bool) -> None:
+                talk.device.now = seconds
+                if high:
+                    talk.device.release()
+                else:
                     talk.device.select()
 
             return pulse
@@ -1973,6 +1984,8 @@ class Simulation:
                 continue
             on = [self._pins_near(run, node, 22_000)
                   for node in (talk.clock, talk.data, talk.back, talk.select)]
+            if not any(on) and len(self.chips) > 1:
+                continue  # another chip's
             port = run.kind != "tiny" and 5 in on[0] and 3 in on[1] and 4 in on[2]
             pin = next((pin for pin in on[3] if pin not in (3, 4, 5)), None)
             if not port or pin is None:
@@ -1986,6 +1999,11 @@ class Simulation:
             joined.append((talk, pin))
             heard.setdefault(pin, []).append(selected(talk))
             told.setdefault(pin, set()).add(ref)
+            for node, hears in talk.others:
+                for other in self._pins_near(run, node, 22_000):
+                    heard.setdefault(other, []).append(hears)
+                    told.setdefault(other, set()).add(ref)
+                    hears(0.0, False)
         run.chip.unheard = deaf >= {3, 5}
         return joined
 

@@ -76,17 +76,18 @@ class PartView:
 
 
 #: What a person can do to a part while it runs. ``button`` and ``touch`` spring back,
-#: ``contact``, ``motion`` and ``magnet`` stay, ``throw`` picks one of ``choices``, and the rest
+#: ``contact``, ``motion``, ``magnet`` and ``partner`` stay, ``throw`` picks one of ``choices``, and the rest
 #: are a position from 0 to 1.
 type ControlKind = Literal[
     "button", "contact", "throw", "pot", "light", "temperature", "load", "distance", "touch",
     "motion", "magnet", "field", "moisture", "current", "reflection", "signal", "lean", "humidity",
     "turn", "key", "pressure", "tilt", "weight", "loudness", "output",
     "colour", "angle", "heat", "card",
+    "partner",
 ]
 #: The ones that are let go of, and the ones that stay where they are put.
 SPRING_BACK: frozenset[ControlKind] = frozenset({"button", "touch", "key"})
-STAY: frozenset[ControlKind] = frozenset({"contact", "motion", "magnet"})
+STAY: frozenset[ControlKind] = frozenset({"contact", "motion", "magnet", "partner"})
 
 
 @dataclass(slots=True)
@@ -126,7 +127,7 @@ STATES: tuple[str, ...] = (
     "lit", "dark", "conducting", "off", "saturated", "closed", "open", "energised", "released",
     "high", "low", "sounding", "silent", "unpowered", "regulating", "dropping-out", "breakdown",
     "running", "in-reset", "stopped", "turning", "still", "forwards", "backwards", "braking",
-    "charging", "playing", "paused",
+    "charging", "playing", "paused", "listening",
 )
 
 #: One limit passed: which message, and its numbers. See ``simulation.MESSAGES``.
@@ -237,6 +238,10 @@ class Talker(Protocol):
         """Its select pin has gone down, and what follows is a new message."""
         ...
 
+    def release(self) -> None:
+        """Its select pin is up again: the message is over."""
+        ...
+
     def byte(self, value: int) -> int:
         """A byte for it, and the one it gives back meanwhile."""
         ...
@@ -253,6 +258,9 @@ class Talk:
     select: int
     device: Talker
     awake: Callable[[], bool]
+    #: Its other pins a program moves: the node of each, and what hears an edge as (when, whether
+    #: it went up).
+    others: tuple[tuple[int, Callable[[float, bool], None]], ...] = ()
 
 
 #: Every ``PartModel.kind``.

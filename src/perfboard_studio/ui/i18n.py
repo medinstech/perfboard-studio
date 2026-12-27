@@ -8243,6 +8243,22 @@ TURKISH: Mapping[str, str] = {
         "Parçanın gönderdiği ve aldığı sinyalleri denetleyicinin boş pinlerine tek adımda bağlar; denetleyicinin 5 V'luk sinyallerini parçanın kaldırabileceği 3,3 V'a indiren {n} direnci de ekler. Programda da aynı pinler yazılmalıdır.",
     "Power {supply} from It":
         "{supply} Hattını Buradan Besle",
+    "another radio is taken to be there and to answer all it sends. Untick it in Controls to see what happens without one":
+        "karşıda gönderilen her şeye cevap veren bir telsiz var sayılır. Olmadığında ne olduğunu görmek için Kumandalar'daki işareti kaldırın",
+    "the radios of this design hear one another, near and with nothing lost":
+        "bu tasarımdaki telsizler birbirini yakından ve kayıpsız duyar",
+    "nobody hears {ref}: the radio that listens is on another channel. Give both the same one":
+        "{ref} duyulmuyor: dinleyen telsiz başka bir kanalda. İkisine de aynı kanalı verin",
+    "nobody hears {ref}: the radio that listens is set to another data rate. Give both the same one":
+        "{ref} duyulmuyor: dinleyen telsiz başka bir veri hızına ayarlı. İkisine de aynı hızı verin",
+    "nobody hears {ref}: the address it writes to is not one the other radio reads":
+        "{ref} duyulmuyor: yazdığı adres, öteki telsizin dinlediği adreslerden biri değil",
+    "nobody hears {ref}: the other radio expects messages of another size. Give both the same payload size":
+        "{ref} duyulmuyor: öteki telsiz başka uzunlukta mesaj bekliyor. İkisine de aynı veri uzunluğunu verin",
+    "Another radio answers":
+        "Başka bir telsiz cevap veriyor",
+    "listening":
+        "dinliyor",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

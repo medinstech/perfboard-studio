@@ -372,8 +372,8 @@ class ChipRun:
                 state()
                 continue
             self._put(pin, state, v)
-        while chip.late:
-            pin = chip.late.pop()
+        for pin in chip.caught_up(chip.cycle):
+            moved = moved or pin not in self._alone
             self._put(pin, chip.pin_state(pin), v)
         if moved:
             # The voltages at hand are from before it: the program must not read them.

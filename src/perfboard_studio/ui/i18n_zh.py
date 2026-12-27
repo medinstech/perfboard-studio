@@ -3940,6 +3940,22 @@ CHINESE: Mapping[str, str] = {
         "一步将该元件收发的信号接到控制器的空闲引脚，并加上 {n} 个电阻，把控制器的 5 V 信号降到该元件可承受的 3.3 V。程序中必须使用相同的引脚。",
     "Power {supply} from It":
         "由它为 {supply} 供电",
+    "another radio is taken to be there and to answer all it sends. Untick it in Controls to see what happens without one":
+        "假定对面有另一个无线模块并应答它发送的一切。在“控制”中取消勾选即可查看没有它时的情况",
+    "the radios of this design hear one another, near and with nothing lost":
+        "本设计中的无线模块在近距离内互相收听，没有丢包",
+    "nobody hears {ref}: the radio that listens is on another channel. Give both the same one":
+        "没有人听到 {ref}：正在监听的无线模块在另一个频道。请给两者设置相同的频道",
+    "nobody hears {ref}: the radio that listens is set to another data rate. Give both the same one":
+        "没有人听到 {ref}：正在监听的无线模块使用另一个数据速率。请给两者设置相同的速率",
+    "nobody hears {ref}: the address it writes to is not one the other radio reads":
+        "没有人听到 {ref}：它写入的地址不是另一个无线模块读取的地址",
+    "nobody hears {ref}: the other radio expects messages of another size. Give both the same payload size":
+        "没有人听到 {ref}：另一个无线模块期待不同长度的消息。请给两者设置相同的负载长度",
+    "Another radio answers":
+        "另一个无线模块会应答",
+    "listening":
+        "正在监听",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
