@@ -80,6 +80,8 @@ JOB_NAMES: Mapping[str, str] = {
     "pulse-meter": "Measure your pulse",
     "door-opener": "Open the door with the button",
     "temperature-logger": "Log the temperature",
+    "phone-lamp": "Run the lamp from the phone",
+    "phone-robot": "Drive the robot from the phone",
 }
 JOB_HINTS: Mapping[str, str] = {
     "traffic-light": "Red, then green, then yellow, over and over.",
@@ -120,6 +122,8 @@ JOB_HINTS: Mapping[str, str] = {
     "pulse-meter": "Lay a finger on {sensor} and keep it still: {display} draws each heartbeat and counts them.",
     "door-opener": "Press {button}: {lock} opens for three seconds and locks again.",
     "temperature-logger": "{sensor} is read every ten seconds, and a line for it goes into log.csv on the card in {card}.",
+    "phone-lamp": "Send 1 from the phone connected to {air}: {lamp} goes on. A 0 switches it off.",
+    "phone-robot": "Send F, B, L or R from the phone connected to {air}: the robot goes that way for a second. S stops it.",
 }
 
 _TRAFFIC = """\
@@ -881,6 +885,50 @@ void driveRobot(int leftA, int leftB, int rightA, int rightB) {
   }
 }
 """
+_HEAR = """\
+// A letter from the phone through its Bluetooth module, at the 9600 baud that is sold with, or 0 where
+// none has begun within a fiftieth of a second. Each bit is looked at in its middle.
+char hearPhone(int from) {
+  for (unsigned long began = millis(); digitalRead(from) == HIGH;)
+    if (millis() - began > 20) return 0;
+  delayMicroseconds(150);
+  byte heard = 0;
+  for (byte bit = 0; bit < 8; bit++) {
+    heard |= digitalRead(from) << bit;
+    delayMicroseconds(100);
+  }
+  return heard;
+}
+"""
+_PHONE_LAMP = """\
+// A 1 from the phone switches it on and a 0 off, and the phone is told that it has been done.
+void phoneLamp(int to, int from, int lamp, int on) {
+  char letter = hearPhone(from);
+  if (letter != '0' && letter != '1') return;
+  bool lit = letter == '1';
+  digitalWrite(lamp, lit ? on : !on);
+  Serial.println(lit ? F("switched on") : F("switched off"));
+  sayThrough(to, lit ? "on\\r\\n" : "off\\r\\n");
+}
+"""
+_PHONE_ROBOT = """\
+// F, B, L and R drive it and S stops it: what most apps for driving a car over Bluetooth send. It goes
+// on for a second after each, so that one whose phone is out of reach stops by itself.
+void phoneRobot(int leftA, int leftB, int rightA, int rightB, int from) {
+  static char way = 'S';
+  static unsigned long heard = 0;
+  char letter = hearPhone(from) & ~32;  // A small letter is as good.
+  if (letter == 0 && way != 'S' && millis() - heard > 1000) letter = 'S';
+  if (letter == 0 || !strchr("FBLRS", letter)) return;
+  heard = millis();
+  if (letter == way) return;
+  if (way != 'S') rest(leftA, leftB, rightA, rightB);
+  way = letter;
+  if (way != 'S') wheels(leftA, leftB, rightA, rightB, way == 'L' || way == 'B' ? -1 : 1, way == 'R' || way == 'B' ? -1 : 1);
+  Serial.println(way == 'F' ? F("forwards") : way == 'L' ? F("turning left") : way == 'R' ? F("turning right") :
+                 way == 'B' ? F("backwards") : F("stopped"));
+}
+"""
 _AVOID = f"""\
 // On until something is nearer than {AVOID_CM} cm, and then back a little and away from it.
 void avoidingRobot(int leftA, int leftB, int rightA, int rightB, int trig, int echo) {{
@@ -1218,6 +1266,8 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "pulse-meter": ((_OLED_LINE, _PULSE), "pulseMeter"),
     "door-opener": ((_OPENER,), "doorOpener"),
     "temperature-logger": ((_FIGURES, _READ_CLOCK, _LOGGER), "logAir"),
+    "phone-lamp": ((_HEAR, _PHONE_LAMP), "phoneLamp"),
+    "phone-robot": ((_WHEELS, _HEAR, _PHONE_ROBOT), "phoneRobot"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
 _LIGHT = frozenset({"gl5528"})
@@ -1449,6 +1499,27 @@ def _remote(board: _Board) -> Job | None:
                (eye.constants[0], pin), (not low,), (eye, *more), (pin,) if low else ())
 
 
+#: What a phone connects to.
+_BLUETOOTH = frozenset({"hc-05", "hc-06"})
+
+
+def _phone(board: _Board) -> Job | None:
+    """Something to switch or to drive, and a phone to do it from."""
+    air = board.part("air", _BLUETOOTH)
+    if air is None:
+        return None
+    driver, lamp = board.device("bridge"), board.switched()
+    if driver is not None and len(driver.constants) >= 4 and all(
+            one.kind in ("bridge", "air", "contact") for one in board.report.devices):
+        return Job("phone-robot", "phone-robot", "phone-robot", (("air", air.ref),),
+                   (*driver.constants[:4], air.constants[1]), (), (driver, air))
+    if lamp is None:
+        return None
+    ref, pin, low, more = lamp
+    return Job("phone-lamp", "phone-lamp", "phone-lamp", (("air", air.ref), ("lamp", ref)),
+               (*air.constants, pin), (not low,), (air, *more), (pin,) if low else ())
+
+
 def _dark(board: _Board) -> Job | None:
     sensor, knob, lamp = board.part("analog", _LIGHT), board.part("analog", _KNOBS), board.switched()
     if sensor is None or knob is None or lamp is None or any(
@@ -1628,7 +1699,7 @@ def _power(board: _Board) -> Job | None:
 #: In the order they are looked for: the ones of more parts first.
 _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
     _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermostat, _logger, _thermometer, _clock, _reaction,
-    _remote, _dark, _knob, _opener, _switch, _rainbow, _running, _shifted, _stopwatch, _robot, _steps, _music,
+    _phone, _remote, _dark, _knob, _opener, _switch, _rainbow, _running, _shifted, _stopwatch, _robot, _steps, _music,
     _dimmer, _power, _door, _fill, _bell, _dice, _pulse)
 
 

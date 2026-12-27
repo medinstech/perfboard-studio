@@ -50,6 +50,7 @@ CIRCUITS = {
     "door-alarm": "door-alarm", "tank-filler": "tank-filler", "doorbell": "doorbell", "dice": "dice", "pulse-meter": "pulse-meter",
     "door-opener": "door-opener",
     "temperature-logger": "temperature-logger",
+    "phone-lamp": "phone-lamp", "phone-robot": "phone-robot",
 }
 
 
@@ -670,6 +671,47 @@ def test_the_robot_backs_off_and_turns_before_what_is_in_its_way() -> None:
     assert currents() == (True, False)
     bench_.turn("U1", 0.8)
     assert bench_.after(1.5) == ["forwards"] and currents() == (True, True)
+
+
+def tell(bench_: Bench, ref: str, words: bytes) -> None:
+    far = bench_.run.models[ref].far
+    assert far is not None
+    far.says(words)
+
+
+def test_a_lamp_goes_on_and_off_from_a_phone_which_is_told_so() -> None:
+    bench_ = Bench(given("phone-lamp"))
+    assert bench_.after(0.5) == [] and bench_.run.reading("J2").state == "released"
+    far = bench_.run.models["J1"].far
+    assert far is not None
+    far.take_sent()  # Its line is low until the program begins, which is a letter of nothing.
+    for words, said, state in ((b"1\r\n", "switched on", "energised"), (b"hello 7", None, "energised"), (b"0", "switched off", "released"),
+                               (b"1", "switched on", "energised")):
+        tell(bench_, "J1", words)
+        assert bench_.after(0.4) == ([] if said is None else [said])
+        assert bench_.run.reading("J2").state == state
+    assert far.take_sent() == b"on\r\noff\r\non\r\n"
+
+
+def test_a_robot_is_driven_from_a_phone_and_stops_when_it_hears_no_more() -> None:
+    bench_ = Bench(given("phone-robot"))
+
+    def goes() -> tuple[int, ...]:
+        both = [bench_.run.reading(ref).amps or 0.0 for ref in ("M1", "M2")]
+        return tuple(0 if abs(amps) < 0.001 else 1 if amps > 0 else -1 for amps in both)
+
+    assert bench_.after(0.5) == [] and goes() == (0, 0)
+    tell(bench_, "J1", b"F")
+    assert bench_.after(0.6) == ["forwards"] and goes() == (1, 1)
+    tell(bench_, "J1", b"F")
+    assert bench_.after(0.8) == [] and goes() == (1, 1), "each letter is a second more"
+    tell(bench_, "J1", b"l\r\n")
+    assert bench_.after(0.8) == ["turning left"] and goes() == (-1, 1)
+    assert bench_.after(1.0) == ["stopped"] and goes() == (0, 0)
+    tell(bench_, "J1", b"B")
+    assert bench_.after(0.5) == ["backwards"] and goes() == (-1, -1)
+    tell(bench_, "J1", b"S")
+    assert bench_.after(1.5) == ["stopped"] and goes() == (0, 0)
 
 
 def test_two_motors_with_no_eye_go_every_way_and_never_ask_for_more_than_their_driver_gives() -> None:

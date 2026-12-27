@@ -8374,6 +8374,22 @@ TURKISH: Mapping[str, str] = {
     "A pulse sensor to lay a finger on and a small display: it draws each heartbeat as it comes and says how many there are in a minute. To play and learn with, not for medical use.": "Üzerine parmak konan bir nabız sensörü ve küçük bir ekran: her kalp atışını geldiği anda çizer, dakikada kaç atış olduğunu yazar. Eğlenmek ve öğrenmek içindir, tıbbi amaçla kullanılmaz.",
     "Open the door with the button": "Kapıyı Düğmeyle Aç",
     "Press {button}: {lock} opens for three seconds and locks again.": "{button} düğmesine basın: {lock} üç saniye açılır, sonra yeniden kilitlenir.",
+    "Run the lamp from the phone":
+        "Lambayı Telefondan Yönet",
+    "Drive the robot from the phone":
+        "Robotu Telefondan Sür",
+    "Send 1 from the phone connected to {air}: {lamp} goes on. A 0 switches it off.":
+        "{air} modülüne bağlı telefondan 1 gönderin: {lamp} açılır. 0 gönderince kapanır.",
+    "Send F, B, L or R from the phone connected to {air}: the robot goes that way for a second. S stops it.":
+        "{air} modülüne bağlı telefondan F (ileri), B (geri), L (sol) ya da R (sağ) gönderin: robot bir saniye o yöne gider. S durdurur.",
+    "Lamp Switched from a Phone (HC-05 + relay)":
+        "Telefondan Açılan Lamba (HC-05 + röle)",
+    "Robot Driven from a Phone (HC-05 + DRV8833)":
+        "Telefondan Sürülen Robot (HC-05 + DRV8833)",
+    "An HC-05 Bluetooth module and a relay module: a 1 sent from an Android phone switches the lamp on and a 0 switches it off. An iPhone cannot connect to an HC-05. The lamp goes on the relay's own screw terminal, away from the board.":
+        "HC-05 Bluetooth modülü ve röle modülü: Android telefondan gönderilen 1 lambayı açar, 0 kapatır. iPhone, HC-05'e bağlanamaz. Lamba, rölenin kendi vidalı klemensine, karttan uzağa bağlanır.",
+    "A two-wheeled robot driven from an Android phone over an HC-05 Bluetooth module, and it stops by itself where the phone is out of reach. An iPhone cannot connect to an HC-05. Its two motors run from a lithium cell, not from the controller.":
+        "HC-05 Bluetooth modülü üzerinden Android telefonla sürülen iki tekerlekli robot; telefon uzakta kalırsa kendiliğinden durur. iPhone, HC-05'e bağlanamaz. İki motoru denetleyiciden değil, lityum pilden beslenir.",
     "Log the temperature": "Sıcaklığı Kaydet",
     "{sensor} is read every ten seconds, and a line for it goes into log.csv on the card in {card}.":
         "{sensor} on saniyede bir okunur, her okumada {card} kartındaki log.csv dosyasına bir satır eklenir.",

@@ -4069,6 +4069,22 @@ CHINESE: Mapping[str, str] = {
     "A pulse sensor to lay a finger on and a small display: it draws each heartbeat as it comes and says how many there are in a minute. To play and learn with, not for medical use.": "一个放手指的脉搏传感器和一块小屏幕：实时画出每次心跳，并显示每分钟心跳次数。仅供学习和娱乐，不作医疗用途。",
     "Open the door with the button": "用按钮开门",
     "Press {button}: {lock} opens for three seconds and locks again.": "按下 {button}：{lock} 打开三秒，然后重新锁上。",
+    "Run the lamp from the phone":
+        "用手机控制灯",
+    "Drive the robot from the phone":
+        "用手机驾驶机器人",
+    "Send 1 from the phone connected to {air}: {lamp} goes on. A 0 switches it off.":
+        "从连接到 {air} 的手机发送 1：{lamp} 打开。发送 0 则关闭。",
+    "Send F, B, L or R from the phone connected to {air}: the robot goes that way for a second. S stops it.":
+        "从连接到 {air} 的手机发送 F（前）、B（后）、L（左）或 R（右）：机器人朝该方向走一秒。S 停止。",
+    "Lamp Switched from a Phone (HC-05 + relay)":
+        "手机控制的灯（HC-05 + 继电器）",
+    "Robot Driven from a Phone (HC-05 + DRV8833)":
+        "手机驾驶的机器人（HC-05 + DRV8833）",
+    "An HC-05 Bluetooth module and a relay module: a 1 sent from an Android phone switches the lamp on and a 0 switches it off. An iPhone cannot connect to an HC-05. The lamp goes on the relay's own screw terminal, away from the board.":
+        "HC-05 蓝牙模块和继电器模块：从安卓手机发送 1 打开灯，发送 0 关闭。iPhone 无法连接 HC-05。灯接在继电器自己的螺丝端子上，远离电路板。",
+    "A two-wheeled robot driven from an Android phone over an HC-05 Bluetooth module, and it stops by itself where the phone is out of reach. An iPhone cannot connect to an HC-05. Its two motors run from a lithium cell, not from the controller.":
+        "通过 HC-05 蓝牙模块用安卓手机驾驶的两轮机器人，手机超出范围时会自动停下。iPhone 无法连接 HC-05。两个电机由锂电池供电，而不是由控制器供电。",
     "Log the temperature": "记录温度",
     "{sensor} is read every ten seconds, and a line for it goes into log.csv on the card in {card}.":
         "每十秒读取一次 {sensor}，并在 {card} 的卡上的 log.csv 中加一行。",

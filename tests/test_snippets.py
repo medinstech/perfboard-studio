@@ -157,7 +157,7 @@ def test_the_lithium_supply_makes_five_volts_and_its_switch_turns_it_off() -> No
     ("rfid", "card-gate")])
 def test_a_ready_circuit_is_found_by_any_of_its_words(typed: str, id_: str) -> None:
     found = [one.id for one in BUILTIN_SNIPPETS if block_found(one, typed, (TURKISH[one.name], TURKISH[one.summary]))]
-    assert id_ in found and len(found) <= 4
+    assert id_ in found and len(found) <= 5
 
 
 def test_a_circuit_called_by_the_word_comes_before_one_with_it_among_its_parts() -> None:
@@ -170,7 +170,7 @@ def test_a_circuit_called_by_the_word_comes_before_one_with_it_among_its_parts()
     # A short word is not looked for in the middle of another, and water is before a "sürücü".
     assert set(order("su")[:2]) == {"plant-watering", "tank-filler"} and order("zar") == ["dice"]
     assert set(order("oyun")) == {"dice", "reaction-game"} and order("müzik")[0] == "mp3-player"
-    assert order("uzaktan") == ["remote-lamp"] and "doorbell" in order("ses")
+    assert set(order("uzaktan")) == {"remote-lamp", "phone-lamp", "phone-robot"} and "doorbell" in order("ses")
 
 
 def test_every_other_word_is_for_a_circuit_there_is() -> None:

@@ -94,7 +94,7 @@ def test_a_board_fed_from_12_volts_still_gives_its_5_to_what_waits_for_it() -> N
                                  "traffic-light", "parking-sensor", "button-lamp", "knob-servo", "running-lights",
                                  "desk-clock", "thermostat", "dark-lamp", "remote-lamp", "reaction-game",
                                  "rainbow-strip", "robot-car", "led-dimmer", "motor-speed",
-                                 "power-meter", "door-alarm", "tank-filler", "doorbell", "dice", "pulse-meter", "door-opener"])
+                                 "power-meter", "door-alarm", "tank-filler", "doorbell", "dice", "pulse-meter", "door-opener", "phone-lamp", "phone-robot"])
 def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip: str) -> None:
     bus = bench()
     put(bus, id_)
@@ -104,7 +104,7 @@ def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip:
     assert payload is not None
     assert bus.dispatch("snippet.insert", payload).ok
     left = {one.rule for one in run_erc(bus.document, LOOKUP)}
-    assert left <= ({"no-power-entry"} if id_ in ("stepper-a4988", "plant-watering", "robot-car", "motor-speed", "tank-filler") else set())
+    assert left <= ({"no-power-entry"} if id_ in ("stepper-a4988", "plant-watering", "robot-car", "phone-robot", "motor-speed", "tank-filler") else set())
     assert waiting(bus.document, LOOKUP) == () and with_controller(bus.document, LOOKUP, chip) is None
     if id_ == "thermometer":
         # All of it runs on 3.3 V too, and nothing gave it 5 yet.

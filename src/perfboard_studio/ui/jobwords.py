@@ -41,6 +41,8 @@ def job_names() -> dict[str, str]:
         "pulse-meter": t("Measure your pulse"),
         "door-opener": t("Open the door with the button"),
         "temperature-logger": t("Log the temperature"),
+        "phone-lamp": t("Run the lamp from the phone"),
+        "phone-robot": t("Drive the robot from the phone"),
     }
 
 
@@ -85,6 +87,8 @@ def job_hints() -> dict[str, str]:
         "pulse-meter": t("Lay a finger on {sensor} and keep it still: {display} draws each heartbeat and counts them."),
         "door-opener": t("Press {button}: {lock} opens for three seconds and locks again."),
         "temperature-logger": t("{sensor} is read every ten seconds, and a line for it goes into log.csv on the card in {card}."),
+        "phone-lamp": t("Send 1 from the phone connected to {air}: {lamp} goes on. A 0 switches it off."),
+        "phone-robot": t("Send F, B, L or R from the phone connected to {air}: the robot goes that way for a second. S stops it."),
     }
 
 

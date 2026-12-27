@@ -128,6 +128,8 @@ _ALSO_FOUND_BY: Mapping[str, str] = {
     "motor-speed": "hız pervane",
     "two-motors": "robot araba tekerlek",
     "robot-car": "araba otonom",
+    "phone-robot": "araba uzaktan kumandalı mobil uygulama",
+    "phone-lamp": "akıllı ev uzaktan mobil uygulama",
     "stepper-a4988": "step motor cnc",
     "rainbow-strip": "şerit led gökkuşağı renkli dekor",
     "running-lights": "kara şimşek animasyon",
@@ -463,6 +465,33 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
                 SnippetNet("MOTOR_A2", "signal", (("U2", "10"), ("M1", "2"))),
                 SnippetNet("MOTOR_B1", "signal", (("U2", "6"), ("M2", "1"))),
                 SnippetNet("MOTOR_B2", "signal", (("U2", "8"), ("M2", "2"))),
+            ),
+        ),
+        CircuitSnippet(
+            id="phone-robot",
+            name="Robot Driven from a Phone (HC-05 + DRV8833)",
+            category="motor",
+            summary="A two-wheeled robot driven from an Android phone over an HC-05 Bluetooth module, and it stops by "
+                    "itself where the phone is out of reach. An iPhone cannot connect to an HC-05. Its two motors run "
+                    "from a lithium cell, not from the controller.",
+            tags=("bluetooth", "phone", "android", "app", "wireless", "robot", "car", "motor", "drv8833", "h-bridge", "hc-06"),
+            parts=(
+                _cat_part("J1", "hc-05"),
+                _cat_part("U1", "pololu-drv8833"),
+                _passive("C1", "c-elec-d6.3-p2", "100uF", pin_names=(("1", "+"), ("2", "-"))),
+                _passive("C2", "c-disc-p2", "100nF"),
+                _cat_part("M1", "dc-motor-130"),
+                _cat_part("M2", "dc-motor-130"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("J1", "5"), ("C2", "1")), merge_by_name=True),
+                SnippetNet("+3V7", "power", (("U1", "4"), ("C1", "1")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("J1", "4"), ("C2", "2"), ("U1", "1"), ("U1", "2"), ("C1", "2")),
+                           merge_by_name=True),
+                SnippetNet("MOTOR_A1", "signal", (("U1", "12"), ("M1", "1"))),
+                SnippetNet("MOTOR_A2", "signal", (("U1", "10"), ("M1", "2"))),
+                SnippetNet("MOTOR_B1", "signal", (("U1", "6"), ("M2", "1"))),
+                SnippetNet("MOTOR_B2", "signal", (("U1", "8"), ("M2", "2"))),
             ),
         ),
         CircuitSnippet(
@@ -940,6 +969,24 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
                 SnippetNet("+5V", "power", (("J1", "1"),), merge_by_name=True),
                 SnippetNet("+3V3", "power", (("U1", "3"), ("C1", "1")), merge_by_name=True),
                 SnippetNet("GND", "ground", (("U1", "2"), ("C1", "2"), ("J1", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="phone-lamp",
+            name="Lamp Switched from a Phone (HC-05 + relay)",
+            category="light",
+            summary="An HC-05 Bluetooth module and a relay module: a 1 sent from an Android phone switches the lamp on "
+                    "and a 0 switches it off. An iPhone cannot connect to an HC-05. The lamp goes on the relay's own "
+                    "screw terminal, away from the board.",
+            tags=("bluetooth", "phone", "android", "app", "wireless", "smart", "home", "lamp", "relay", "switch", "hc-06"),
+            parts=(
+                _cat_part("J1", "hc-05"),
+                _cat_part("J2", "relay-module-1ch"),
+                _passive("C1", "c-disc-p2", "100nF"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("J1", "5"), ("J2", "1"), ("C1", "1")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("J1", "4"), ("J2", "2"), ("C1", "2")), merge_by_name=True),
             ),
         ),
         CircuitSnippet(
