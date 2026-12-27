@@ -4026,7 +4026,7 @@ CHINESE: Mapping[str, str] = {
     "Run the power meter": "运行功率计",
     "{display} shows the voltage and the current that {sensor} measures, twice a second.": "{display} 每秒两次显示 {sensor} 测得的电压和电流。",
     "Power Meter (INA219 + OLED)": "功率计（INA219 + OLED）",
-    "An INA219 between a battery or an adapter and what it feeds, and a small display for how many volts there are and how many amperes go through: up to 26 V and 3.2 A.": "INA219 接在电池或适配器与负载之间，小显示屏显示电压和电流：最高 26 V、3.2 A。",
+    "An INA219 between a battery or an adapter and what it feeds, and a small display for how many volts there are and how many amperes go through: up to 26 V and 3.2 A.": "电压表与电流表合一：INA219 接在电池或适配器与负载之间，小显示屏显示电压和电流：最高 26 V、3.2 A。",
     "Run the lamp for the dark":
         "运行天黑自动灯",
     "Press {button} as soon as {light} is on, and not before. The display shows how fast you were.":

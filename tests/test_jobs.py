@@ -532,7 +532,7 @@ def test_the_power_meter_says_and_shows_what_goes_through_it() -> None:
         assert bus.dispatch("net.connect", ConnectPinsPayload(id=names[net], nodes=(NetNode("R9", pin),))).ok
     bench_ = Bench(bus)
     said = bench_.after(2.2)
-    assert said[0] == "12.00 V, 0.012 A" and len(said) >= 3
+    assert said[0] == "12.00 V 0.012 A" and len(said) >= 3
     display = next(one.ref for one in job_of(bus)[0].devices if one.kind == "oled")
     screen = bench_.run.screen(display)
     assert isinstance(screen, DotScreen)

@@ -8331,7 +8331,7 @@ TURKISH: Mapping[str, str] = {
     "Run the power meter": "Güç Ölçeri Çalıştır",
     "{display} shows the voltage and the current that {sensor} measures, twice a second.": "{display}, {sensor} modülünün ölçtüğü gerilimi ve akımı saniyede iki kez gösterir.",
     "Power Meter (INA219 + OLED)": "Güç Ölçer (INA219 + OLED)",
-    "An INA219 between a battery or an adapter and what it feeds, and a small display for how many volts there are and how many amperes go through: up to 26 V and 3.2 A.": "Bir pil ya da adaptör ile beslediği şey arasına giren INA219 ve kaç volt olduğunu, kaç amper geçtiğini gösteren küçük bir ekran: 26 V ve 3,2 A'e kadar.",
+    "An INA219 between a battery or an adapter and what it feeds, and a small display for how many volts there are and how many amperes go through: up to 26 V and 3.2 A.": "Voltmetre ve ampermetre bir arada: bir pil ya da adaptör ile beslediği şeyin arasına giren INA219 ve kaç volt olduğunu, kaç amper geçtiğini gösteren küçük bir ekran: 26 V ve 3,2 A'e kadar.",
     "Run the lamp for the dark":
         "Karanlıkta Yanan Lambayı Çalıştır",
     "Press {button} as soon as {light} is on, and not before. The display shows how fast you were.":

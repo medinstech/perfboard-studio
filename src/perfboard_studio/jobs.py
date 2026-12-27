@@ -444,7 +444,7 @@ void powerMeter() {
   char words[14];
   decimals(words, ((uint16_t(volts) >> 3) * 4L + 5) / 10, 2, 'V');
   Serial.print(words);
-  Serial.print(F(", "));
+  Serial.print(' ');
   if (at) oledLine(at, 0, words);
   decimals(words, (amps + (amps < 0 ? -5 : 5)) / 10, 3, 'A');
   Serial.println(words);
