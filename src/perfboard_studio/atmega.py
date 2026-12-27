@@ -842,9 +842,12 @@ class ATmega328P:
         d = self.cpu.d
         if address < 32 or 0x5D <= address <= 0x5F:
             raise Fault("program-register", self.cpu.pc)
+        timer = self._by_address.get(address)
+        if timer is not None and address in (timer.tccra, timer.tccrb) and d[address] == value:
+            # As it was: Arduino's digitalRead takes the PWM off its pin every time it looks.
+            return
         if address not in _PORT and address not in _DDR and address not in _PIN:
             self.stirs += 1
-        timer = self._by_address.get(address)
         if timer is not None:
             timer.catch_up(cycle)
             timer.write(address, value, cycle)

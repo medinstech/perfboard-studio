@@ -81,8 +81,10 @@ from perfboard_studio.geometry import format_hole
 from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.schematic import build_schematic
 from perfboard_studio.sheetflow import SheetFlow
+from perfboard_studio.simboards import trimmed_volts, weighed_kg
 from perfboard_studio.simbus import ColourScreen, DotScreen, Lights
 from perfboard_studio.simchip import Program
+from perfboard_studio.simfeel import heat_degrees, seen_colour, turned_degrees
 from perfboard_studio.simflow import CopperFlow, Flow
 from perfboard_studio.simi2c import hectopascals, tilt_degrees
 from perfboard_studio.simknob import KEYS, clicks
@@ -256,6 +258,42 @@ def messages() -> dict[str, str]:
         ),
         "trimmer-assumed": t(
             "its value does not say how many ohms it has: 10 kΩ is assumed"
+        ),
+        "shifter-backwards": t(
+            "{ref}'s low side gets {volts:.1f} V and its high side only {limit:.1f} V: its two supplies are the wrong way round"
+        ),
+        "only-raises": t(
+            "{ref} only raises a voltage: {volts:.1f} V goes in, so {limit:.1f} V cannot come out"
+        ),
+        "trimmed-output": t(
+            "the slider sets its output here. A real one gives whatever its trimmer was left at, so set it with a meter before you join anything to it"
+        ),
+        "stepper": t(
+            "the degrees are those of a motor with 200 steps to a turn, and its current is taken as set to 1 A on an A4988 and 1.5 A on a DRV8825"
+        ),
+        "steps-lost": t(
+            "{ref} is sent steps while it is switched off: its RESET and SLEEP have to be high and its ENABLE low"
+        ),
+        "motor-supply-low": t(
+            "{ref} gets {volts:.1f} V for its motor and needs at least {limit:.1f} V"
+        ),
+        "motor-on-its-terminal": t(
+            "its motor is on its screw terminal, which has no pins here, so its state says which way it would turn"
+        ),
+        "load-cell": t(
+            "it weighs what you set, on a 5 kg load cell that gives 1 mV for each volt of its supply. A program has to scale the number it reads, as with a real one"
+        ),
+        "microphone": t(
+            "it hears a steady hum, as loud as you set"
+        ),
+        "laser-distance": t(
+            "it sees up to 1.2 m, as it is set to begin with, and says 8190 for anything further"
+        ),
+        "thermocouple": t(
+            "what you set is the hot end of its wires: the chip itself stays at 25 °C"
+        ),
+        "compass-flat": t(
+            "it lies flat with no magnet and no iron near it, and at 0° its X points north"
         ),
         "motion-sensor": t(
             "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set"
@@ -481,6 +519,9 @@ def states() -> dict[str, str]:
         "in-reset": t("held in reset"),
         "stopped": t("program stopped"),
         "turning": t("turning"),
+        "forwards": t("forwards"),
+        "backwards": t("backwards"),
+        "braking": t("braking"),
         "still": t("standing still"),
     }
 
@@ -2771,7 +2812,21 @@ def slider_words() -> dict[str, tuple[str, str]]:
         "current": (t("Measured current"), t("The current through its screw terminals.")),
         "reflection": (t("Light it gets back"), t("How much of its own light comes back to it.")),
         "signal": (t("What it gives"), t("Its output, as a share of its supply.")),
+        "weight": (t("Weight on it"), t("What lies on its load cell.")),
+        "loudness": (t("Loudness"), t("How loud it is around it.")),
+        "colour": (t("Colour before it"), t("The colour of what it looks at.")),
+        "angle": (t("Turned to"), t("How far round it is turned.")),
+        "heat": (t("Heat"), t("How hot the end of its wires is.")),
+        "output": (t("Its output"), t("What its trimmer is set to.")),
         "lean": (t("Its stick"), t("How far the stick is pushed: in the middle it is let go.")),
+    }
+
+
+def colour_names() -> dict[str, str]:
+    return {
+        "white": t("White"), "red": t("Red"), "orange": t("Orange"), "yellow": t("Yellow"),
+        "green": t("Green"), "cyan": t("Cyan"), "blue": t("Blue"), "purple": t("Purple"),
+        "black": t("Black"),
     }
 
 
@@ -2780,6 +2835,16 @@ def knob_text(kind: str, value: float) -> str:
         return f"{gauss(value):+.0f} G" if abs(value - 0.5) > 1e-6 else "0 G"
     if kind == "current":
         return f"{sensed_amps(value):+.1f} A" if abs(value - 0.5) > 1e-6 else "0 A"
+    if kind == "weight":
+        return f"{weighed_kg(value):.2f} kg"
+    if kind == "colour":
+        return colour_names()[seen_colour(value)]
+    if kind == "angle":
+        return f"{turned_degrees(value):.0f}°"
+    if kind == "heat":
+        return f"{heat_degrees(value):.0f} °C"
+    if kind == "output":
+        return f"{trimmed_volts(value):.1f} V"
     if kind == "pressure":
         return f"{hectopascals(value):.0f} hPa"
     if kind == "tilt":

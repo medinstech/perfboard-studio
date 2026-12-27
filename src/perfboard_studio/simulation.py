@@ -57,7 +57,8 @@ from .model import (
     pin_name_of,
     supply_kind,
 )
-from .simbus import ColourScreen, DotScreen, Lights, TwoWire
+from .simboards import between
+from .simbus import ColourScreen, DotScreen, Lights, Timely, TwoWire
 from .simchip import (
     PIN_LIMIT,
     PULLUP_OHMS,
@@ -69,7 +70,8 @@ from .simchip import (
     crystal_hz,
     pins_of,
 )
-from .simi2c import Ds1307, i2c_part
+from .simfeel import felt_part
+from .simi2c import i2c_part
 from .simknob import turned_or_lit
 from .simlcd import LcdScreen
 from .simparts import (
@@ -161,6 +163,18 @@ MESSAGES: dict[str, str] = {
     "no-interrupt-pin": "its interrupt pin does nothing here: a program has to ask it",
     "remote": "the keys are the little 21-key remote of the Arduino kits, which speaks NEC",
     "trimmer-assumed": "its value does not say how many ohms it has: 10 kΩ is assumed",
+    "shifter-backwards": "{ref}'s low side gets {volts:.1f} V and its high side only {limit:.1f} V: its two supplies are the wrong way round",
+    "only-raises": "{ref} only raises a voltage: {volts:.1f} V goes in, so {limit:.1f} V cannot come out",
+    "trimmed-output": "the slider sets its output here. A real one gives whatever its trimmer was left at, so set it with a meter before you join anything to it",
+    "stepper": "the degrees are those of a motor with 200 steps to a turn, and its current is taken as set to 1 A on an A4988 and 1.5 A on a DRV8825",
+    "steps-lost": "{ref} is sent steps while it is switched off: its RESET and SLEEP have to be high and its ENABLE low",
+    "motor-supply-low": "{ref} gets {volts:.1f} V for its motor and needs at least {limit:.1f} V",
+    "motor-on-its-terminal": "its motor is on its screw terminal, which has no pins here, so its state says which way it would turn",
+    "load-cell": "it weighs what you set, on a 5 kg load cell that gives 1 mV for each volt of its supply. A program has to scale the number it reads, as with a real one",
+    "microphone": "it hears a steady hum, as loud as you set",
+    "laser-distance": "it sees up to 1.2 m, as it is set to begin with, and says 8190 for anything further",
+    "thermocouple": "what you set is the hot end of its wires: the chip itself stays at 25 °C",
+    "compass-flat": "it lies flat with no magnet and no iron near it, and at 0° its X points north",
     "motion-sensor": "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set",
     "touch-sensor": "its output is high while you touch it, as it comes: its solder jumpers can make it stay or turn it round",
     "moisture-sensor": "it gives more the wetter you make it, up to about 0.7 V under its supply in water",
@@ -1019,7 +1033,8 @@ class Simulation:
         )
         if part.symbol in ("battery", "jack"):
             return None
-        if (talker := on_two_wires(view) or i2c_part(view) or more_pins(view)) is not None:
+        if (talker := on_two_wires(view) or i2c_part(view) or more_pins(view)
+                or felt_part(view)) is not None:
             return talker
         if (sensor := sensor_for(view) or talks_on_one_wire(view) or remote_receiver(view)) is not None:
             return sensor
@@ -1027,6 +1042,8 @@ class Simulation:
             return module
         if (display := spi_display(view)) is not None:
             return display
+        if (board := between(view)) is not None:
+            return board
         if archetype == "module-board":
             return Unmodelled("module")
         if archetype in _CONNECTORS or part.symbol == "motor":
@@ -1726,6 +1743,10 @@ class Simulation:
         """Take every chip on beside the circuit, and answer how far that lets it go."""
         soonest: float | None = None
         due = min((ask() for ask in self._timed), default=math.inf)
+        if self._solver.changed:
+            # A gate has just switched, and what follows from it is not in the voltages yet: a
+            # program that reads them now would have the bit before.
+            due = 0.0
         if 0 < due < math.inf:
             # A hair past it, or it would take another step to be there.
             soonest = t + due + 1e-7
@@ -1754,13 +1775,15 @@ class Simulation:
         def at(address: int) -> TwoWire | None:
             found = next((bus.device for _, bus in there
                           if bus.device.address == address and bus.awake()), None)
-            if isinstance(found, Ds1307):
+            if isinstance(found, Timely):
                 found.at(run.chip.seconds(run.chip.cycle))
             return found
 
         run.chip.on_two_wire = at
         taken: dict[int, str] = {}
         for ref, bus in there:
+            if bus.sleeps:
+                continue
             if (first := taken.setdefault(bus.device.address, ref)) != ref:
                 self._raise("i2c-same-address", first, {"address": bus.device.address}, pin=ref)
         data, clock = run.node_at(12), run.node_at(13)
@@ -1771,13 +1794,15 @@ class Simulation:
                 self._raise("i2c-crossed", ref)
 
     def _pins_near(self, run: ChipRun, node: int, ohms: float) -> list[int]:
-        """The chip's pins that are on a node, or behind a resistor of no more than ``ohms``."""
+        """The chip's pins that are on a node, or behind a resistor of no more than ``ohms`` or a
+        level shifter."""
         near = {node}
         for other in self.models.values():
             if other.kind == "resistor" and len(other.elements) == 1:
                 one = other.elements[0]
                 if isinstance(one, Resistor) and one.g >= 1 / ohms and node in one.nodes:
                     near |= set(one.nodes)
+            near |= {end for pair in other.passes if node in pair for end in pair}
         near -= {supply.plus for supply in self.supplies}
         near -= {supply.minus for supply in self.supplies}
         return [pin for pin in range(24) if run.node_at(pin) in near]
@@ -1844,12 +1869,16 @@ class Simulation:
 
     def _others_on(self, node: int | None, refs: set[str], chip: str) -> bool:
         """Whether a node of ``chip`` reaches anything but the parts called ``refs``, a resistor
-        on its way there and one that holds it up or down."""
+        or a level shifter on its way there and what holds it up or down."""
         there = {node for ref in refs for element in self.models[ref].elements
                  for node in element.nodes}
         there |= {end for supply in self.supplies for end in (supply.plus, supply.minus)}
         for ref, model in self.models.items():
             if ref in refs or ref == chip:
+                continue
+            if model.passes:
+                if any(node in pair and not set(pair) <= {node, *there} for pair in model.passes):
+                    return True
                 continue
             for element in model.elements:
                 if node in element.nodes and (
