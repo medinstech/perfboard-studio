@@ -830,7 +830,11 @@ class Simulation:
         self._find_supplies(connectors, parts)
         feeding = {supply.label for supply in self.supplies}
         known = {0, *(node for s in self.supplies for node in (s.plus, s.minus))}
+        # A stepper's driver is modelled with the motor on it, so its plug leaves nothing out.
+        turned = {node for m in self.models.values() if "stepper" in m.notes for node in m.drives}
         for part, _, names in connectors:
+            if {self._node_of[(part.ref, number)] for number in names} <= turned:
+                continue
             if names_a_load(part.value) and part.ref not in feeding:
                 self.skipped.append(Skipped(part.ref, part.value, "plugged-in"))
                 uncertain |= {self._node_of[(part.ref, number)] for number in names} - known

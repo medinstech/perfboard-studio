@@ -230,8 +230,11 @@ def paint_mark(painter: QPainter, mark: str, box: QRectF, port: QRectF, font: QF
     painter.drawText(QRectF(at.x() - 9, at.y() - 9, 18, 18), Qt.AlignmentFlag.AlignCenter, mark)
 
 
-def paint_doing(painter: QPainter, word: str, box: QRectF, port: QRectF, font: QFont) -> None:
-    """What a part is doing just now, on the lower edge of its ``box`` and never out of ``port``."""
+def paint_doing(
+    painter: QPainter, word: str, box: QRectF, port: QRectF, font: QFont, taken: list[QRectF]
+) -> None:
+    """What a part is doing just now, on the lower edge of its ``box`` and never out of ``port``.
+    ``taken`` is where the others of this frame are, and it goes above any it would cover."""
     font = QFont(font)
     font.setPixelSize(11)
     font.setBold(True)
@@ -244,6 +247,11 @@ def paint_doing(painter: QPainter, word: str, box: QRectF, port: QRectF, font: Q
         max(port.top(), min(port.bottom() - tall, box.bottom() - tall / 2)),
         wide, tall,
     )
+    while (under := next((one for one in taken if one.intersects(pill)), None)) is not None:
+        if under.top() - tall - 1 < port.top():
+            break
+        pill.moveBottom(under.top() - 1)
+    taken.append(pill)
     painter.setPen(QPen(QColor(255, 255, 255), 1.0))
     painter.setBrush(DOING)
     painter.drawRoundedRect(pill, tall / 2, tall / 2)
