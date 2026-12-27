@@ -7968,6 +7968,8 @@ TURKISH: Mapping[str, str] = {
         "{name}, kartın yanında bulundu",
     "How far the stick is pushed: in the middle it is let go.":
         "Kolun ne kadar itildiği: ortadayken bırakılmış demektir.",
+    "Saved, with its program beside it: {names}":
+        "Kaydedildi; programı da yanına kondu: {names}",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
