@@ -83,6 +83,7 @@ from perfboard_studio.sheetflow import SheetFlow
 from perfboard_studio.simbus import DotScreen, Lights
 from perfboard_studio.simchip import Program
 from perfboard_studio.simflow import CopperFlow, Flow
+from perfboard_studio.simi2c import hectopascals, tilt_degrees
 from perfboard_studio.simknob import KEYS, clicks
 from perfboard_studio.simlcd import LcdScreen
 from perfboard_studio.simparts import SPRING_BACK, STAY, TEMPERATURE_RANGE, Control, distance_cm
@@ -210,6 +211,24 @@ def messages() -> dict[str, str]:
         ),
         "usb-overload": t(
             "{ref}'s USB socket gives {amps:.0f} mA, and a computer's port is only sure of {limit:.0f} mA: feed what takes the most from a supply of its own"
+        ),
+        "stands-still": t(
+            "it stands still however you tip it: its gyroscope reads nought"
+        ),
+        "clock-from-zero": t(
+            "it starts stopped at 1 January 2000, as a new one does, and goes once a program sets it"
+        ),
+        "clock-no-crystal": t(
+            "it has no crystal on X1 and X2, so its time stands still"
+        ),
+        "memory-empty": t(
+            "it starts empty, every byte 255, and keeps what is written until the run is started anew"
+        ),
+        "wired-for-spi": t(
+            "it is wired for SPI here, and only its I2C is simulated"
+        ),
+        "i2c-same-address": t(
+            "{ref} and {pin} both answer at I2C address 0x{address:02X}, so a program hears neither right: change the address of one, or leave one out"
         ),
         "motion-sensor": t(
             "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set"
@@ -2634,6 +2653,8 @@ def slider_words() -> dict[str, tuple[str, str]]:
         "distance": (t("Distance"), t("How far away what is in front of it stands.")),
         "field": (t("Magnetic field"), t("How strong the magnet beside it is, and which pole.")),
         "turn": (t("Its shaft"), t("How many clicks it is turned: the arrow keys turn it one at a time.")),
+        "pressure": (t("Air pressure"), t("The pressure of the air: 1013 hPa at the sea.")),
+        "tilt": (t("Tipped over"), t("How far it is tipped over: in the middle it lies flat.")),
         "humidity": (t("Humidity"), t("How damp the air is.")),
         "moisture": (t("Moisture"), t("How wet the soil is.")),
         "current": (t("Measured current"), t("The current through its screw terminals.")),
@@ -2648,6 +2669,10 @@ def knob_text(kind: str, value: float) -> str:
         return f"{gauss(value):+.0f} G" if abs(value - 0.5) > 1e-6 else "0 G"
     if kind == "current":
         return f"{sensed_amps(value):+.1f} A" if abs(value - 0.5) > 1e-6 else "0 A"
+    if kind == "pressure":
+        return f"{hectopascals(value):.0f} hPa"
+    if kind == "tilt":
+        return f"{tilt_degrees(value):+.0f}°" if round(tilt_degrees(value)) else "0°"
     if kind == "turn":
         return f"{clicks(value):+d}" if clicks(value) else "0"
     if kind == "distance":

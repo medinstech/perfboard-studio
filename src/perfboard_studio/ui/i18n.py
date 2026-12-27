@@ -8016,6 +8016,26 @@ TURKISH: Mapping[str, str] = {
         "renkleri ona bütün olarak ulaşır, bu yüzden DIN ucu osiloskopta hareket etmez",
     "{ref}'s USB socket gives {amps:.0f} mA, and a computer's port is only sure of {limit:.0f} mA: feed what takes the most from a supply of its own":
         "{ref} USB girişinden {amps:.0f} mA geçiyor; bir bilgisayar portunun vermesi kesin olan yalnızca {limit:.0f} mA'dir: en çok akım çekeni kendi beslemesinden besleyin",
+    "it stands still however you tip it: its gyroscope reads nought":
+        "nasıl eğerseniz eğin hareketsiz durur: jiroskopu sıfır okur",
+    "it starts stopped at 1 January 2000, as a new one does, and goes once a program sets it":
+        "yenisi gibi 1 Ocak 2000'de durmuş olarak başlar, bir program ayarlayınca işler",
+    "it has no crystal on X1 and X2, so its time stands still":
+        "X1 ve X2 uçlarında kristal yok, bu yüzden saati işlemez",
+    "it starts empty, every byte 255, and keeps what is written until the run is started anew":
+        "boş başlar, her baytı 255'tir; yazılanı simülasyon yeniden başlatılana kadar saklar",
+    "it is wired for SPI here, and only its I2C is simulated":
+        "burada SPI için bağlanmış, yalnızca I2C bağlantısı simüle ediliyor",
+    "Air pressure":
+        "Hava basıncı",
+    "The pressure of the air: 1013 hPa at the sea.":
+        "Havanın basıncı: deniz seviyesinde 1013 hPa.",
+    "Tipped over":
+        "Eğimi",
+    "How far it is tipped over: in the middle it lies flat.":
+        "Ne kadar eğildiği: ortada düz durur.",
+    "{ref} and {pin} both answer at I2C address 0x{address:02X}, so a program hears neither right: change the address of one, or leave one out":
+        "{ref} ve {pin} aynı I2C adresinde, 0x{address:02X}, yanıt veriyor; program ikisini de doğru duyamaz: birinin adresini değiştirin ya da birini çıkarın",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

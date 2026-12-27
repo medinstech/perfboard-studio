@@ -3713,6 +3713,26 @@ CHINESE: Mapping[str, str] = {
         "颜色数据整体送达，因此 DIN 在示波器上不会变化",
     "{ref}'s USB socket gives {amps:.0f} mA, and a computer's port is only sure of {limit:.0f} mA: feed what takes the most from a supply of its own":
         "{ref} 的 USB 口输出 {amps:.0f} mA，而电脑的 USB 口只保证 {limit:.0f} mA：请给耗电最大的部分单独供电",
+    "it stands still however you tip it: its gyroscope reads nought":
+        "无论怎样倾斜它都保持静止：陀螺仪读数为零",
+    "it starts stopped at 1 January 2000, as a new one does, and goes once a program sets it":
+        "它像新的一样停在 2000 年 1 月 1 日，程序设置后才开始走时",
+    "it has no crystal on X1 and X2, so its time stands still":
+        "X1 和 X2 上没有晶振，因此时间不走",
+    "it starts empty, every byte 255, and keeps what is written until the run is started anew":
+        "它从空白开始，每个字节都是 255，写入的内容保留到重新开始仿真为止",
+    "it is wired for SPI here, and only its I2C is simulated":
+        "这里按 SPI 接线，而只有 I2C 参与仿真",
+    "Air pressure":
+        "气压",
+    "The pressure of the air: 1013 hPa at the sea.":
+        "空气的压力：海平面为 1013 hPa。",
+    "Tipped over":
+        "倾斜",
+    "How far it is tipped over: in the middle it lies flat.":
+        "倾斜的程度：在中间时水平放置。",
+    "{ref} and {pin} both answer at I2C address 0x{address:02X}, so a program hears neither right: change the address of one, or leave one out":
+        "{ref} 和 {pin} 的 I2C 地址都是 0x{address:02X}，程序无法正确读取任何一个：请更改其中一个的地址，或去掉一个",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
