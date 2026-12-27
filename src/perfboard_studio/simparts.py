@@ -191,6 +191,8 @@ class PartModel:
     #: The nodes this part holds at a voltage: a regulator's output. No supply is guessed onto
     #: one of these.
     drives: tuple[int, ...] = ()
+    #: The two nodes it takes AC at, where it makes DC of it.
+    takes_ac: tuple[int, int] | None = None
     #: Pins that do nothing useful left open: a CMOS input, a gate. (pin number, node)
     inputs: list[tuple[str, int]] = field(default_factory=list)
     #: The voltage it needs at its input to do its job, for guessing an unnamed supply.
@@ -290,7 +292,7 @@ class Talk:
 
 #: Every ``PartModel.kind``.
 KINDS: tuple[str, ...] = (
-    "resistor", "capacitor", "inductor", "potentiometer", "diode", "zener", "led",
+    "resistor", "capacitor", "inductor", "potentiometer", "diode", "bridge", "zener", "led",
     "transistor", "mosfet", "regulator", "reference", "timer", "opamp", "comparator", "logic",
     "driver", "optocoupler", "switch", "relay", "buzzer", "fuse", "light-sensor", "thermistor",
     "supply", "connector", "microcontroller",
@@ -643,6 +645,47 @@ def _diode(part: PartView) -> PartModel | Unmodelled:
             yield "over-current", {"amps": watts / 0.9, "limit": limit}
 
     return PartModel("diode", [junction], read, notes=notes, alarms=alarms)
+
+
+#: The average current a bridge of four diodes is made for: Rectron's DB101 to DB107 and Diodes'
+#: DF005M to DF10M one ampere, the round 2W005 to 2W10 two and W005M to W10M one and a half.
+_BRIDGES: tuple[tuple[str, tuple[float]], ...] = (
+    (r"DB10[1-7]|DF(005|0[12468]|10)", (1.0,)),
+    (r"2W(005|0[12468]|10)", (2.0,)),
+    (r"W(005|0[12468]|10)M?", (1.5,)),
+)
+
+
+def _bridge(part: PartView) -> PartModel | None:
+    """Four diodes in one part, by its legs: "+", "-" and two for AC."""
+    named = {name: part.nodes[number] for number, name in part.names.items()}
+    into = [part.nodes[n] for n, name in part.names.items() if re.fullmatch(r"~|AC[12]?|~[12]", name)]
+    if len(into) != 2 or not {"+", "-"} <= named.keys() or len(part.pins) != 4:
+        return None
+    plus, minus = named["+"], named["-"]
+    known = _row(_BRIDGES, part.text)
+    limit = known[0] if known else 1.0
+    # 0.96 V at what it is made for; the datasheets give 1.0 V to 1.1 V as the most.
+    scale = 1.8 * VT
+    saturation = limit * math.exp(-0.96 / scale)
+    up = [Diode(node, plus, saturation, scale) for node in into]
+    down = [Diode(minus, node, saturation, scale) for node in into]
+
+    def read(v: Volts) -> Reading:
+        amps = sum(one.currents(v)[0] for one in up)
+        # No state: on AC it conducts and stops a hundred times a second.
+        return Reading(v[plus] - v[minus], amps)
+
+    def alarms(_v: Volts, watts: float) -> Iterator[Alarm]:
+        # Two of the four are in the way at a time.
+        if watts > limit * 1.9:
+            # An empty capacitor behind it takes many times that for a moment, which it is made for.
+            yield "over-current", {"amps": watts / 1.9, "limit": limit, "peak": 30.0 * limit}
+
+    return PartModel(
+        "bridge", [*up, *down], read, notes=[] if known else ["generic-diode"], alarms=alarms,
+        drives=(plus,), takes_ac=(into[0], into[1]),
+    )
 
 
 #: An indicator LED's drop at 20 mA, and what its datasheet gives as the most it may carry.
@@ -3039,6 +3082,8 @@ def model_for(part: PartView) -> PartModel | Unmodelled:
         return _inductor(part)
     if symbol == "potentiometer" or archetype == "potentiometer":
         return _potentiometer(part)
+    if (bridge := _bridge(part)) is not None:
+        return bridge
     if symbol == "button":
         return _button(part, latches=False)
     if symbol == "switch":

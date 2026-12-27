@@ -1892,3 +1892,64 @@ def test_a_shorted_battery_of_any_kind_is_told() -> None:
             [stock("BT1", id_, value), part("R1", "0.01", R)], VCC="BT1.1 R1.1", GND="BT1.2 R1.2",
         ), 0.5)
         assert "supply-overload" in codes(simulation), id_
+
+
+def _bridged(plug: str, load: str, value: str = "DB107", capacitor: bool = True) -> PerfDocument:
+    """A terminal on the AC legs of a bridge, with a load on what it gives."""
+    bridge = replace(part("BR1", value, "box-2x2-p3-r2-6.6x9.4x3.5-ccw"),
+                     pin_names=(("1", "+"), ("2", "-"), ("3", "AC2"), ("4", "AC1")))
+    parts = [part("J1", plug, "screw-terminal-2"), bridge, part("R1", load, R)]
+    if capacitor:
+        parts.append(part("C1", "1000uF", CAN))
+    return circuit(
+        parts, A="J1.1 BR1.4", B="J1.2 BR1.3", VRAW="BR1.1 R1.1" + " C1.1" * capacitor,
+        GND="BR1.2 R1.2" + " C1.2" * capacitor,
+    )
+
+
+def _swing(simulation: Simulation, name: str) -> tuple[float, float]:
+    node = simulation.node_named(name)
+    assert node is not None
+    seen = [volts[node.index] for at, volts in simulation.trace if at > simulation.time - 0.02]
+    return min(seen), max(seen)
+
+
+def test_a_terminal_on_a_bridges_ac_legs_is_a_transformer() -> None:
+    simulation = run(_bridged("9V AC", "1k", capacitor=False), 0.3, window=0.1)
+    [supply] = simulation.supplies
+    assert (supply.id, supply.volts, supply.hz, supply.assumed) == ("J1", 9.0, 50.0, False)
+    assert ("J1", "ac-supply") in simulation.notes and not simulation.skipped
+    low, high = _swing(simulation, "VRAW")
+    # Down to nothing and up to the peak, less two diodes, a hundred times a second.
+    assert low < 0.1 and 9 * math.sqrt(2) - 2.0 < high < 9 * math.sqrt(2) - 1.0
+    node = simulation.node_named("VRAW")
+    assert node is not None and simulation.frequency(node.index) == pytest.approx(100, abs=1)
+    assert simulation.supply_amps("J1") == pytest.approx(0.0070, abs=0.0007)
+
+
+def test_a_capacitor_behind_a_bridge_holds_it_up() -> None:
+    simulation = run(_bridged("AC IN", "220", "DF10M"), 1.0, window=0.1)
+    assert simulation.supplies[0].volts == 12.0 and simulation.supplies[0].assumed
+    low, high = _swing(simulation, "VRAW")
+    # I t / C: some 65 mA for the 8 ms between two peaks, out of a thousand microfarads.
+    assert high > 14.0 and 0.2 < high - low < 0.7
+    # Filling it took many times what the bridge may carry for long, and only for a moment.
+    assert not {f.code for f in simulation.findings} & {"over-current", "supply-overload"}
+    assert {f.code for f in run(_bridged("AC IN", "6"), 3.0).findings} >= {"over-current"}
+
+
+@pytest.mark.parametrize("volts", [12.0, -12.0])
+def test_a_bridge_turns_dc_the_right_way_round(volts: float) -> None:
+    simulation = Simulation(_bridged("12V DC", "1k"), LOOKUP, window=1.0)
+    assert [(s.volts, s.hz) for s in simulation.supplies] == [(12.0, 0.0)]
+    simulation.set_supply("J1", volts)
+    simulation.advance(0.5)
+    assert _swing(simulation, "VRAW") == pytest.approx((10.5, 10.5), abs=0.3)
+
+
+def test_an_ac_supply_can_be_turned_and_stays_ac() -> None:
+    simulation = run(_bridged("9V AC", "1k"), 0.3, window=0.1)
+    simulation.set_supply("J1", 6.0)
+    simulation.advance(4.0)
+    assert simulation.supplies[0].hz == 50.0
+    assert _swing(simulation, "VRAW")[1] == pytest.approx(6 * math.sqrt(2) - 1.5, abs=0.4)

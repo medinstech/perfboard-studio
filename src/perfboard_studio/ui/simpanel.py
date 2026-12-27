@@ -201,6 +201,10 @@ def messages() -> dict[str, str]:
         "not-on-board": t("it is not on the board yet"),
         "led-infrared": t("its light is infrared, which nobody sees"),
         "led-colour": t("no colour in its value, so it is taken as red"),
+        "ac-supply": t(
+            "taken as a transformer's 50 Hz AC: the voltage is the effective one, and its peak is "
+            "1.41 times that"
+        ),
         "generic-diode": t(
             "not a type the simulation knows, so it is taken as an ordinary silicon diode"
         ),
@@ -2103,7 +2107,7 @@ class SimulationWindow(QDialog):
         at = [None if node is None else volts[node] for node in self._run_nodes]
         # The colours hold still while the voltages move under them: the most a supply is set
         # to, or what the circuit has made of it since.
-        self._top = max(self._top, *(abs(s.volts) for s in simulation.supplies if s.on), 0.0,
+        self._top = max(self._top, *(s.peak for s in simulation.supplies if s.on), 0.0,
                         *(v for v in at if v is not None))
         live.show(at, self._flow.amps(simulation.pin_amps()), self._top)
         live.move(seconds)
@@ -3203,10 +3207,10 @@ class SimulationWindow(QDialog):
         on = QCheckBox(supply.label)
         on.setChecked(supply.on)
         box = NumberBox()
-        box.setRange(-60.0, 60.0)
+        box.setRange(0.0 if supply.hz else -60.0, 60.0)
         box.setDecimals(2)
         box.setSingleStep(0.5)
-        box.setSuffix(" V")
+        box.setSuffix(" V AC" if supply.hz else " V")
         box.setKeyboardTracking(False)
         box.setValue(supply.volts)
         mark = QLabel(t("assumed") if supply.assumed else "")

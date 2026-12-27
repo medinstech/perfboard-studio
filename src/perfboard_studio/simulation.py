@@ -141,6 +141,7 @@ MESSAGES: dict[str, str] = {
     # What was assumed about one that was not.
     "led-infrared": "its light is infrared, which nobody sees",
     "led-colour": "no colour in its value, so it is taken as red",
+    "ac-supply": "taken as a transformer's 50 Hz AC: the voltage is the effective one, and its peak is 1.41 times that",
     "generic-diode": "not a type the simulation knows, so it is taken as an ordinary silicon diode",
     "generic-transistor": "not a type the simulation knows, so typical figures stand in for it",
     "starts-cleared": "starts from zero; a real one may wake up in any state",
@@ -363,6 +364,21 @@ class Supply:
     on: bool = True
     #: Giving more than this it is feeding a short.
     most: float = 3.0
+    #: How often it swings, for AC: ``volts`` is then its effective voltage. 0 is DC.
+    hz: float = 0.0
+
+    @property
+    def peak(self) -> float:
+        """As far from nothing as it gets."""
+        return abs(self.volts) * (math.sqrt(2) if self.hz else 1.0)
+
+    @property
+    def wave(self) -> float | Callable[[float], float]:
+        """Its voltage, or for AC what it is at each moment."""
+        if not self.hz:
+            return self.volts
+        peak, turn = self.peak, 2 * math.pi * self.hz
+        return lambda t: peak * math.sin(turn * t)
 
 
 #: ``pullup`` is an input with its weak pull-up on, which is how a button is usually read.
@@ -475,6 +491,9 @@ _WAYS_IN = frozenset({"VIN", "VBUS", "VSYS"})
 _MINUS = frozenset({"-", "NEG", "MINUS", "IN-", "VIN-", "V-", "SLEEVE"})
 #: A supply is this stiff unless it is a battery, which is not.
 _SUPPLY_OHMS = 0.1
+#: What a connector on the AC legs of a bridge is taken as, where nothing says: a small 12 V
+#: transformer on a 50 Hz mains, with about an ohm in its windings.
+_AC_VOLTS, _AC_HZ, _AC_OHMS = 12.0, 50.0, 1.0
 #: A supply giving more than this is feeding a short, a battery apart (``cell_ohms``).
 _SHORT_AMPS = 3.0
 #: What was wrong only until somebody turned a knob or a supply, and is taken back then: nothing
@@ -582,7 +601,7 @@ _LED_FED_AMPS = 2e-6
 _THREE_LEGS = frozenset({"transistor", "mosfet"})
 
 #: The kinds of part a supply is brought through on its way to what it feeds.
-_PASSES_SUPPLY = frozenset({"switch", "diode", "fuse", "regulator", "transistor", "mosfet"})
+_PASSES_SUPPLY = frozenset({"switch", "diode", "bridge", "fuse", "regulator", "transistor", "mosfet"})
 
 
 def _carries(name: str) -> int:
@@ -1354,6 +1373,38 @@ class Simulation:
                         look += fresh
             return reached
 
+        def add_ac(ref: str, value: str, nodes: Mapping[str, int], nets: Mapping[str, Net | None]) -> bool:
+            """A connector on the two legs a bridge takes AC at is a transformer's plug, unless it
+            or its net says it is DC. Whether it was one."""
+            for model in self.models.values():
+                if model.takes_ac is None:
+                    continue
+                first, second = model.takes_ac
+                ends = {
+                    leg: number for number, node in nodes.items() for leg in (first, second)
+                    if leg in same_rail([node])
+                }
+                if len(set(ends.values())) != 2:
+                    continue
+                on = [nets[ends[leg]] for leg in (first, second)]
+                said = [value, *(net.name for net in on if net is not None)]
+                volts = next((v for net in on if net is not None and (v := net.voltage_v)), None)
+                direct = volts is not None or any(re.search(r"DC|BAT", one.upper()) for one in said)
+                volts = volts or next((v for one in said if (v := volts_in(one))), None)
+                assumed = volts is None
+                if volts is None:
+                    # Two diodes are in the way, and the dips between two peaks.
+                    volts = wants + 3.0 if direct else max(_AC_VOLTS, math.ceil((wants + 3) / 1.4))
+                plus, minus = (nodes[ends[leg]] for leg in (first, second))
+                held.update((plus, minus))
+                self.supplies.append(Supply(
+                    ref, ref, volts, assumed, plus, minus, _SUPPLY_OHMS if direct else _AC_OHMS,
+                    hz=0.0 if direct else _AC_HZ))
+                if not direct:
+                    self.notes.append((ref, "ac-supply"))
+                return True
+            return False
+
         ways_out: list[Callable[[], None]] = []
         plain: list[tuple[_Part, dict[str, str], dict[str, int], dict[str, Net | None]]] = []
         made_here = same_rail(held)
@@ -1389,6 +1440,8 @@ class Simulation:
                     ways_out.append(source)
                 else:
                     source()
+                continue
+            if add_ac(part.ref, part.value, nodes, nets):
                 continue
             if 0 in nodes.values() and self._grounded:
                 plain.append((part, names, nodes, nets))
@@ -1568,7 +1621,7 @@ class Simulation:
     def _start(self) -> None:
         elements = list(self._elements)
         for supply in self.supplies:
-            source = Source(supply.plus, supply.minus, supply.volts, supply.ohms)
+            source = Source(supply.plus, supply.minus, supply.wave, supply.ohms)
             self._supply_sources[supply.id] = source
             elements.append(source)
             if not self._grounded and supply is self.supplies[0]:
@@ -1579,6 +1632,7 @@ class Simulation:
             self._drive_sources[pin.id] = source
             elements.append(source)
         self._solver = Solver(self._count, elements, max_step=self.window / 500)
+        self._pace()
         self._solver.breaks.append(self._next_edge)
         if self.chips:
             self._solver.holds.append(self._hold)
@@ -1747,7 +1801,7 @@ class Simulation:
                 self._raise(code, ref, numbers, others)
         for supply in self.supplies:
             now = -self._supply_sources[supply.id].currents(v)[0]
-            now = now if supply.volts >= 0 else -now
+            now = abs(now) if supply.hz else now if supply.volts >= 0 else -now
             self._supply_amps[supply.id] += (now - self._supply_amps[supply.id]) * share
             if self._supply_amps[supply.id] > supply.most:
                 self._raise("supply-overload", supply.label,
@@ -2230,6 +2284,8 @@ class Simulation:
             drive.hz for pin_id, drive in self._drives.items()
             if drive.kind == "sine" and pin_id in self._drive_sources
         ]
+        # A capacitor behind a bridge is filled in a fifth of a half wave, so that is to be met.
+        sines += [2 * supply.hz for supply in self.supplies if supply.hz]
         self._solver.max_step = min([self.window / 500, *(1 / (20 * hz) for hz in sines)])
 
     def frequency(self, node: int) -> float | None:
@@ -2387,7 +2443,7 @@ class Simulation:
                 assumed = supply.assumed and volts == supply.volts
                 self.supplies[k] = replace(supply, volts=volts, on=on, assumed=assumed)
                 source = self._supply_sources[supply_id]
-                source.set_wave(volts)
+                source.set_wave(self.supplies[k].wave, self._solver.t)
                 source.on = on
                 self._solver.restart()
 
