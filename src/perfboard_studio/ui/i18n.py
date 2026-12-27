@@ -8185,6 +8185,9 @@ TURKISH: Mapping[str, str] = {
         "Arduino IDE, ATTinyCore kurulunca ATtiny85 için derler. Tercihler'de Ek devre kartı yöneticisi URL'leri alanına {url} adresini ekleyin, ardından Kart Yöneticisi'nden ATTinyCore'u kurun.",
     "Wires what the part says and hears to free pins of the controller in one step, with the 4.7k resistor its data wire needs up to the supply. A program has to name the same pins.":
         "Parçanın gönderdiği ve aldığı sinyalleri denetleyicinin boş pinlerine tek adımda bağlar; veri hattını beslemeye çeken 4,7k direnci de ekler. Programda da aynı pinler yazılmalıdır.",
+    "{ref} has cut the cell off: it is below {limit:.1f} V, or more than {amps:.0f} A is taken from it":
+        "{ref} pili devreden ayırdı: pil {limit:.1f} V'un altında ya da pilden {amps:.0f} A'den fazla akım çekiliyor",
+    "charging the cell": "pili şarj ediyor",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

@@ -12146,7 +12146,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
         def offer(where: QMenu, words: str, choice: PowerChoice) -> None:
             action = where.addAction(words)
-            action.setToolTip(t("Wires its supply and its ground in one step."))
+            wires = t("Wires its supply and its ground in one step.")
+            action.setToolTip(f"{wires} {t(choice.note)}" if choice.note else wires)
             action.triggered.connect(lambda _checked=False: self.power_part(choice))
 
         first = choices[0]
@@ -12168,7 +12169,10 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if not result.ok:
             self.statusBar().showMessage(refused(result), 8000)
             return False
-        self.statusBar().showMessage(did(result.description), 6000)
+        if isinstance(choice, PowerChoice) and choice.note:
+            self.statusBar().showMessage(f"{did(result.description)}. {t(choice.note)}", 20000)
+        else:
+            self.statusBar().showMessage(did(result.description), 6000)
         return True
 
     def _add_symbol_entries(self, menu: QMenu, ref: str) -> None:

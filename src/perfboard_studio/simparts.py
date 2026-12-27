@@ -123,6 +123,7 @@ STATES: tuple[str, ...] = (
     "lit", "dark", "conducting", "off", "saturated", "closed", "open", "energised", "released",
     "high", "low", "sounding", "silent", "unpowered", "regulating", "dropping-out", "breakdown",
     "running", "in-reset", "stopped", "turning", "still", "forwards", "backwards", "braking",
+    "charging",
 )
 
 #: One limit passed: which message, and its numbers. See ``simulation.MESSAGES``.
