@@ -4019,6 +4019,8 @@ CHINESE: Mapping[str, str] = {
         "保存文件",
     "{count} bytes":
         "{count} 字节",
+    "File size":
+        "大小",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

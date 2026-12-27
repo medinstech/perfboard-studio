@@ -1778,7 +1778,7 @@ class SimulationWindow(QDialog):
         rows = QVBoxLayout(self.files_tab)
         rows.setContentsMargins(0, theme.SPACE["sm"], 0, 0)
         halves = QSplitter(Qt.Orientation.Horizontal)
-        self.file_table = _table([t("File"), t("Size")], 0)
+        self.file_table = _table([t("File"), t("File size")], 0)
         self.file_table.itemSelectionChanged.connect(self._show_file)
         halves.addWidget(self.file_table)
         self.file_text = QPlainTextEdit()
