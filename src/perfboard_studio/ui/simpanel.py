@@ -192,6 +192,8 @@ def messages() -> dict[str, str]:
             "drifts: join it to the supply through about 10k"
         ),
         "led-open": t("{ref} cannot light: its pin {pin} is joined to nothing"),
+        "diode-backwards": t(
+            "{ref} lets no power through to {pin}: check which way round it is"),
         "leg-open": t("{ref} does nothing: its pin {pin} is joined to nothing"),
         "part-bypassed": t("{ref} does nothing: its pins are all joined to each other"),
         "button-one-side": t(
@@ -199,7 +201,7 @@ def messages() -> dict[str, str]:
             "opposite corners"
         ),
         "regulator-backwards": t(
-            "{ref} has the supply on its output and nothing on its input: check which way "
+            "{ref} has the supply on its output and not on its input: check which way "
             "round it is"
         ),
         "led-reversed": t("{ref} has {volts:.1f} V across it backwards; an LED takes about 5 V"),

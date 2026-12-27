@@ -22,7 +22,7 @@ from perfboard_studio.model import (
 )
 from perfboard_studio.persist import parse_document_or_throw
 from perfboard_studio.simflow import CopperFlow
-from perfboard_studio.simulation import Simulation
+from perfboard_studio.simulation import Drive, Simulation
 
 LOOKUP = footprint_lookup()
 EXAMPLES = sorted((pathlib.Path(__file__).resolve().parent.parent / "examples").glob("*.perf"))
@@ -112,6 +112,24 @@ def test_what_the_parts_do_not_account_for_goes_out_where_it_may() -> None:
     amps = by_hop(flow, flow.amps({("A", "1"): -0.01}))
     assert amps[((1, 1), (1, 2))] == pytest.approx(0.01)
     assert amps[((1, 0), (2, 0))] == pytest.approx(0.0, abs=1e-12)
+
+
+def test_what_a_pulsed_pin_gives_is_averaged_like_what_it_feeds() -> None:
+    doc = parse_document_or_throw(next(p for p in EXAMPLES if p.stem == "nano-relay").read_text(encoding="utf-8"))
+    simulation = Simulation(doc, LOOKUP, wiring="board", window=0.01)
+    simulation.watch_currents = True
+    for pin in simulation.drive_pins:
+        simulation.set_drive(pin.id, Drive("square", 5.0, 1000.0))
+    simulation.advance(0.02)
+    simulation.advance(0.0223)
+    nets: dict[int | None, float] = defaultdict(float)
+    drawn = simulation.pin_amps()
+    for key, amps in drawn.items():
+        nets[simulation.node_of(*key)] += amps
+    # What a pin set by hand gives comes back by the ground, off the board.
+    nets.pop(0)
+    assert max(map(abs, drawn.values())) > 1e-3
+    assert max(map(abs, nets.values())) < 1e-5
 
 
 @pytest.mark.parametrize("path", EXAMPLES, ids=lambda p: p.stem)
