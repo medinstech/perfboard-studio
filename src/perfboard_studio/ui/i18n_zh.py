@@ -4016,6 +4016,13 @@ CHINESE: Mapping[str, str] = {
     "{player} plays one track after another. Press {button} for the next one.": "{player} 一首接一首地播放。按 {button} 播放下一首。",
     "Robot that Turns Away (HC-SR04 + DRV8833)": "避障机器人（HC-SR04 + DRV8833）",
     "A two-wheeled robot that drives on until its distance sensor sees something in the way, then backs off and turns. Its two motors run from a lithium cell, not from the controller.": "双轮机器人：一直前进，直到距离传感器发现前方有东西，然后后退并转弯。两个电机由一节锂电池供电，而不是由控制器供电。",
+    "Set it with the knob": "用旋钮调节",
+    "Turn {knob}: {load} gets brighter or dimmer with it.": "转动 {knob}：{load} 随之变亮或变暗。",
+    "Turn {knob}: {load} turns faster or slower with it.": "转动 {knob}：{load} 随之变快或变慢。",
+    "LED on a Knob (potentiometer + LED)": "旋钮调光 LED（电位器 + LED）",
+    "A potentiometer and an LED that gets as bright as the knob is turned: a good first circuit with a controller, and how every dimmed lamp works.": "一个电位器和一个 LED，旋钮转多少，LED 就亮多少：很适合作为用控制器做的第一个电路，所有调光灯都是这样工作的。",
+    "Motor on a Knob (potentiometer + IRLZ44N)": "旋钮调速电机（电位器 + IRLZ44N）",
+    "A potentiometer that sets how fast a small motor turns, switched by an IRLZ44N many times a second. The motor runs from a lithium cell, not from the controller.": "电位器设定小电机的转速，由 IRLZ44N 每秒开关数百次来驱动。电机由一节锂电池供电，而不是由控制器供电。",
     "Run the lamp for the dark":
         "运行天黑自动灯",
     "Press {button} as soon as {light} is on, and not before. The display shows how fast you were.":

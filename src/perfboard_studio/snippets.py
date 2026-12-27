@@ -565,6 +565,47 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             ),
         ),
         CircuitSnippet(
+            id="led-dimmer",
+            name="LED on a Knob (potentiometer + LED)",
+            category="input",
+            summary="A potentiometer and an LED that gets as bright as the knob is turned: a good first circuit with a "
+                    "controller, and how every dimmed lamp works.",
+            tags=("led", "dimmer", "dim", "brightness", "light", "lamp", "knob", "potentiometer", "pwm", "beginner", "first"),
+            parts=(
+                _cat_part("RV1", "rv09-pot"),
+                _cat_part("D1", "led-5mm", value="Red LED"),
+                _passive("R1", "r-axial-4", "330R"),
+            ),
+            nets=(
+                SnippetNet("GND", "ground", (("D1", "2"),), merge_by_name=True),
+                SnippetNet("LIGHT", "signal", (("R1", "1"),)),
+                SnippetNet("LED_A", "signal", (("R1", "2"), ("D1", "1"))),
+            ),
+        ),
+        CircuitSnippet(
+            id="motor-speed",
+            name="Motor on a Knob (potentiometer + IRLZ44N)",
+            category="input",
+            summary="A potentiometer that sets how fast a small motor turns, switched by an IRLZ44N many times a second. "
+                    "The motor runs from a lithium cell, not from the controller.",
+            tags=("motor", "speed", "fan", "knob", "potentiometer", "pwm", "mosfet", "irlz44n", "beginner"),
+            parts=(
+                _cat_part("RV1", "rv09-pot"),
+                _cat_part("Q1", "irlz44n"),
+                _passive("R1", "r-axial-4", "100"),
+                _passive("R2", "r-axial-4", "10k"),
+                _cat_part("D1", "1n4007"),
+                _cat_part("M1", "dc-motor-130"),
+            ),
+            nets=(
+                SnippetNet("+3V7", "power", (("M1", "1"), ("D1", "1")), merge_by_name=True),
+                SnippetNet("MOTOR_LOW", "signal", (("Q1", "2"), ("M1", "2"), ("D1", "2"))),
+                SnippetNet("GATE", "signal", (("Q1", "1"), ("R1", "2"), ("R2", "1"))),
+                SnippetNet("MOTOR_ON", "signal", (("R1", "1"),)),
+                SnippetNet("GND", "ground", (("Q1", "3"), ("R2", "2")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
             id="knob-servo",
             name="Servo on a Knob (potentiometer + servo)",
             category="input",

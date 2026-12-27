@@ -45,6 +45,7 @@ CIRCUITS = {
     "dark-lamp": "dark-lamp", "remote-lamp": "remote-lamp", "reaction-game": "reaction-game",
     "rainbow-strip": "rainbow-strip", "two-motors": "robot-drive", "robot-car": "robot-avoid",
     "stepper-a4988": "stepper-turn", "mp3-player": "music-player",
+    "led-dimmer": "knob-dimmer", "motor-speed": "knob-dimmer",
 }
 
 
@@ -111,7 +112,7 @@ def test_a_ready_circuit_is_known_for_what_it_does(circuit: str, job: str, chip:
 
 def test_every_name_and_hint_is_somebody_s() -> None:
     assert {way.removesuffix("-oled").removesuffix("-lcd").replace("shift-lights", "running-light") for way in WAYS} == set(JOB_NAMES)
-    assert {hint.removesuffix("-button").removesuffix("-knob") for hint in JOB_HINTS} == set(JOB_NAMES)
+    assert {hint.removesuffix("-button").removesuffix("-knob").removesuffix("-motor") for hint in JOB_HINTS} == set(JOB_NAMES)
 
 
 def test_the_window_has_a_word_for_each() -> None:
@@ -502,6 +503,24 @@ def test_two_motors_with_no_eye_go_every_way_and_never_ask_for_more_than_their_d
     # What it asks for beyond that is a finding, which the bench allows none of.
     said = Bench(given("two-motors")).after(10.0)
     assert said[:6] == ["forwards", "turning left", "forwards", "turning right", "backwards", "forwards"]
+
+
+def test_the_knob_sets_how_bright_a_light_is_and_how_fast_a_motor() -> None:
+    bench_ = Bench(given("led-dimmer"))
+    levels = []
+    for where in (0.0, 0.3, 0.7, 1.0):
+        bench_.turn("RV1", where)
+        bench_.after(0.1)
+        bench_.after(0.2)
+        levels.append(max(lamp.level for lamp in bench_.run.lamps() if lamp.ref == "D1"))
+    assert levels[0] < 0.01 and levels[0] < levels[1] < levels[2] < levels[3], levels
+    bench_ = Bench(given("motor-speed"))
+    amps = []
+    for where in (0.0, 0.5, 1.0):
+        bench_.turn("RV1", where)
+        bench_.after(1.0)
+        amps.append(bench_.run.supply_amps(bench_.run.supplies[0].id))
+    assert amps[0] < 0.001 < amps[1] < amps[2], amps
 
 
 def test_the_stepper_turns_one_way_and_back() -> None:

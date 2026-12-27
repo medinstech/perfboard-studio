@@ -69,6 +69,7 @@ JOB_NAMES: Mapping[str, str] = {
     "robot-drive": "Drive the robot",
     "stepper-turn": "Turn the stepper motor",
     "music-player": "Play the music",
+    "knob-dimmer": "Set it with the knob",
 }
 JOB_HINTS: Mapping[str, str] = {
     "traffic-light": "Red, then green, then yellow, over and over.",
@@ -99,6 +100,8 @@ JOB_HINTS: Mapping[str, str] = {
     "stepper-turn": "A whole turn one way and a whole turn back, starting and stopping gently.",
     "music-player": "{player} plays one track after another.",
     "music-player-button": "{player} plays one track after another. Press {button} for the next one.",
+    "knob-dimmer": "Turn {knob}: {load} gets brighter or dimmer with it.",
+    "knob-dimmer-motor": "Turn {knob}: {load} turns faster or slower with it.",
 }
 
 _TRAFFIC = """\
@@ -598,6 +601,19 @@ void knobServo(int knob, int servo, int full) {
   delay(18);
 }
 """
+_DIMMER = """\
+// On for as much of every two thousandths of a second as the knob says: too fast to be seen, and a motor
+// feels it as less voltage. By hand and not with analogWrite(), so that any pin will do.
+void knobDimmer(int knob, int load, int on, int full) {
+  int us = analogRead(knob) * 2000L / full;
+  for (byte i = 0; i < 10; i++) {
+    if (us > 20) digitalWrite(load, on);
+    delayMicroseconds(us + 1);
+    if (us < 1980) digitalWrite(load, !on);
+    delayMicroseconds(2001 - us);
+  }
+}
+"""
 _SWITCH = """\
 // A press switches it over. The contacts of a button bounce for a few thousandths of a second.
 void buttonSwitch(int button, int load, int lamp, int loadOn, int lampOn) {
@@ -790,6 +806,7 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "robot-avoid": ((_WHEELS, _AVOID), "avoidingRobot"),
     "stepper-turn": ((_STEPS,), "turnStepper"),
     "music-player": ((_MUSIC,), "playMusic"),
+    "knob-dimmer": ((_DIMMER,), "knobDimmer"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
 _LIGHT = frozenset({"gl5528"})
@@ -1092,10 +1109,25 @@ def _music(board: _Board) -> Job | None:
                (*player.constants, button.macro_name), (), (player,))
 
 
+def _dimmer(board: _Board) -> Job | None:
+    """A knob and the one thing there is to set with it."""
+    knob, motor = board.part("analog", _KNOBS), board.device("motor")
+    lamps = [pin for pin in board.report.pins if pin.role == "led"]
+    if knob is None or len(lamps) + (motor is not None) != 1 or board.pin("button") is not None or any(
+            one.kind not in ("analog", "motor", "contact") for one in board.report.devices):
+        return None
+    if motor is not None:
+        return Job("knob-dimmer", "knob-dimmer", "knob-dimmer-motor", (("knob", knob.ref), ("load", motor.ref)),
+                   (knob.constants[0], motor.constants[0]), (not motor.active_low,), (knob, motor))
+    return Job("knob-dimmer", "knob-dimmer", "knob-dimmer", (("knob", knob.ref), ("load", lamps[0].connected_refs[-1])),
+               (knob.constants[0], lamps[0].macro_name), (not lamps[0].active_low,), (knob,))
+
+
 #: In the order they are looked for: the ones of more parts first.
 _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
     _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermostat, _thermometer, _clock, _reaction,
-    _remote, _dark, _knob, _switch, _rainbow, _running, _shifted, _stopwatch, _robot, _steps, _music)
+    _remote, _dark, _knob, _switch, _rainbow, _running, _shifted, _stopwatch, _robot, _steps, _music,
+    _dimmer)
 
 
 def find_job(doc: PerfDocument, report: McuReport) -> Job | None:
@@ -1173,7 +1205,7 @@ def _given(job: Job, report: McuReport) -> list[str]:
         pins += ["HIGH" if on else "LOW", "true" if eleven else "false"]
         return [*pins, str(4095 if report.family == "esp32" else 1023)]
     levels = [("true" if level else "false") if job.id == "thermometer" else "HIGH" if level else "LOW" for level in job.levels]
-    full = [str(4095 if report.family == "esp32" else 1023)] if job.way in ("plant-watering", "knob-servo", "dark-lamp") else []
+    full = [str(4095 if report.family == "esp32" else 1023)] if job.way in ("plant-watering", "knob-servo", "dark-lamp", "knob-dimmer") else []
     return [*pins, *levels, *full]
 
 

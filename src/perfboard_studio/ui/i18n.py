@@ -8321,6 +8321,13 @@ TURKISH: Mapping[str, str] = {
     "{player} plays one track after another. Press {button} for the next one.": "{player} parçaları art arda çalar. Sıradaki için {button} düğmesine basın.",
     "Robot that Turns Away (HC-SR04 + DRV8833)": "Engelden Dönen Robot (HC-SR04 + DRV8833)",
     "A two-wheeled robot that drives on until its distance sensor sees something in the way, then backs off and turns. Its two motors run from a lithium cell, not from the controller.": "Mesafe sensörü önünde bir şey görene kadar ilerleyen, sonra geri çekilip dönen iki tekerlekli robot. İki motoru denetleyiciden değil, tek lityum pilden beslenir.",
+    "Set it with the knob": "Düğmeyle Ayarla",
+    "Turn {knob}: {load} gets brighter or dimmer with it.": "{knob} düğmesini çevirin: {load} onunla parlar ya da kısılır.",
+    "Turn {knob}: {load} turns faster or slower with it.": "{knob} düğmesini çevirin: {load} onunla hızlanır ya da yavaşlar.",
+    "LED on a Knob (potentiometer + LED)": "Düğmeyle Kısılan LED (potansiyometre + LED)",
+    "A potentiometer and an LED that gets as bright as the knob is turned: a good first circuit with a controller, and how every dimmed lamp works.": "Bir potansiyometre ve düğme ne kadar çevrilirse o kadar parlayan bir LED: denetleyiciyle kurulacak güzel bir ilk devre; kısılan her lamba böyle çalışır.",
+    "Motor on a Knob (potentiometer + IRLZ44N)": "Düğmeyle Hızlanan Motor (potansiyometre + IRLZ44N)",
+    "A potentiometer that sets how fast a small motor turns, switched by an IRLZ44N many times a second. The motor runs from a lithium cell, not from the controller.": "Küçük bir motorun ne kadar hızlı döneceğini ayarlayan bir potansiyometre; motoru IRLZ44N saniyede yüzlerce kez açıp kapatır. Motor denetleyiciden değil, tek lityum pilden beslenir.",
     "Run the lamp for the dark":
         "Karanlıkta Yanan Lambayı Çalıştır",
     "Press {button} as soon as {light} is on, and not before. The display shows how fast you were.":
