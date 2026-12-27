@@ -242,6 +242,7 @@ TEMPLATES: tuple[str, ...] = (
     "Disconnect NC pin",
     "Swap pins {pin_a} and {pin_b} on {ref}",
     "Put {part} in line with {pin}",
+    "Power {part} from {net}",
     "Insert circuit block '{block}' ({count} part)",
     "Insert circuit block '{block}' ({count} parts)",
     "Reinforce {count} trace with wire spine",

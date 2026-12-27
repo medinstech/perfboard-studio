@@ -121,6 +121,7 @@ def said_from_tables() -> set[str]:
         | _warning_codes()
         | set(NAME_TEMPLATES)
         | set(PACKAGE_NAMES.values())
+        | set(guide_module.OFF_BOARD_PARTS.values())
         # The pinout card's legend, warnings and documents, said from its tables.
         | set(pinout_export.GROUP_WORDS.values())
         | set(pinout_export.OTHER_WORDS.values())

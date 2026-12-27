@@ -1873,6 +1873,24 @@ class InsertInLinePayload:
 
 
 @dataclass(frozen=True, slots=True)
+class SupplyWiring:
+    """Pins put on a supply or on ground: on the net there is, or on a new one."""
+
+    name: str
+    net_class: NetClass
+    nodes: tuple[NetNode, ...]
+    net_id: NetId | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PowerPartPayload:
+    """A part's supply and its ground, wired as ONE step (``powerup.power_choices``)."""
+
+    ref: str
+    wirings: tuple[SupplyWiring, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class InsertSnippetPayload:
     """Insert a reusable circuit block's parts and nets as ONE atomic command."""
 
@@ -6042,6 +6060,34 @@ class _InsertInLine:
         return f"Put {what} in line with {p.pin.component_ref.strip()}.{p.pin.pin.strip()}"
 
 
+class _PowerPart:
+    type = "part.power"
+
+    def apply(self, doc: PerfDocument, p: PowerPartPayload, ctx: CommandContext) -> PerfDocument:
+        if not p.wirings:
+            raise CommandError("empty-batch", "part.power needs a supply or a ground to wire.")
+        for wiring in p.wirings:
+            if wiring.net_id is not None:
+                doc = _ConnectPins().apply(
+                    doc,
+                    ConnectPinsPayload(id=wiring.net_id, nodes=wiring.nodes, net_class=wiring.net_class),
+                    ctx,
+                )
+            else:
+                doc = _AddNet().apply(
+                    doc,
+                    AddNetPayload(name=wiring.name, net_class=wiring.net_class, nodes=wiring.nodes),
+                    ctx,
+                )
+        return doc
+
+    def describe(self, p: PowerPartPayload, doc: PerfDocument) -> str:
+        first = p.wirings[0]
+        if first.net_class == "ground":
+            return f"Connect {p.ref.strip()} to {first.name}"
+        return f"Power {p.ref.strip()} from {first.name}"
+
+
 class _InsertSnippet:
     type = "snippet.insert"
 
@@ -6671,6 +6717,7 @@ DESIGN_COMMANDS = frozenset(
         "part.delete",
         "part.deleteMany",
         "part.insertInLine",
+        "part.power",
         "part.refreshMany",
         "part.renumber",
         "part.update",
@@ -7178,6 +7225,7 @@ connect_pins: CommandDefinition[ConnectPinsPayload] = _ConnectPins()
 disconnect_pins: CommandDefinition[DisconnectPinsPayload] = _DisconnectPins()
 swap_pins: CommandDefinition[SwapPinsPayload] = _SwapPins()
 insert_in_line: CommandDefinition[InsertInLinePayload] = _InsertInLine()
+power_part: CommandDefinition[PowerPartPayload] = _PowerPart()
 insert_snippet: CommandDefinition[InsertSnippetPayload] = _InsertSnippet()
 add_cut: CommandDefinition[AddCutPayload] = _AddCut()
 apply_stripboard_plan: CommandDefinition[ApplyStripboardPlanPayload] = _ApplyStripboardPlan()
@@ -7272,6 +7320,7 @@ _COMMANDS: tuple[CommandDefinition[Any], ...] = (
     disconnect_pins,
     swap_pins,
     insert_in_line,
+    power_part,
     insert_snippet,
     add_cut,
     apply_stripboard_plan,

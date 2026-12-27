@@ -1539,6 +1539,14 @@ Engine messages are English like DRC's; the panel's titles are `ui/main._erc_tit
 `erc.RULES` by `test_every_rule_and_every_lvs_finding_has_a_title_in_words`. No golden moved:
 the NE555 fixture has no ERC error, so its guide carries no `erc-error`.
 
+**A supply is offered, never guessed** (`powerup.py`, *Connect Its Power*). Most of what is
+joined on a board with a module on it is the same two wires, and they are the two a beginner
+gets wrong. What gives a supply is listed with its voltage and a person chooses; the choice is
+one `part.power` command, one undo step. `SUPPLY_V` holds what each part runs on by catalog id,
+from its maker's data, and anything else is taken as `USUAL_V`; a part is offered nothing
+outside these, because wrong on the high side is a dead module. `tests/test_powerup.py` holds
+the simulator's over-voltage limits against the table.
+
 ## The design comes before the board, and the sheet is drawn from it
 
 Two halves that must not be confused.
@@ -1639,10 +1647,12 @@ built first and rejected on the rendered sheet: a ground bar pointing left at a 
 side does not read as ground. Where the pin below has a name said at it, a ground runs out
 past that name before it turns, and a supply over a ground runs out a pin further than the
 ground (`_rail_outs`), so a glyph lands on neither; both kinds of sheet work it out from
-the same pins, so a freeze moves no rail. The price is room: a rail takes no track, but
-the channel beside its pin keeps space for the stub, the glyph and a supply's name
-(`_rail_reach`), as it does for a name said at a pin, so the examples' derived sheets came
-out a fifth to a third wider and 5 mm shorter. A pin on two nets
+the same pins, so a freeze moves no rail. The price is room: a rail takes no track, but it
+needs space beside its pin for the stub, the glyph and a supply's name, so the examples'
+derived sheets came out a fifth to a third wider and 5 mm shorter. The router keeps wires off
+a supply's name (`_text_cells`), and the layout asks `rails_at` (`schlayout.py`) where each
+glyph is really drawn: it used to assume the usual distance, and laid a wire through the name
+of a supply that had gone out past a ground. A pin on two nets
 (only the old fixtures have one; the commands refuse it, `duplicate-pin`) gets one rail at most --
 a wire or a name wins, else the first rail -- and a note says what was left out, because
 two glyphs on one point read as one. `test_a_rail_stands_at_its_pin_upright` holds the
@@ -1985,9 +1995,9 @@ Four decisions carry it, and each has a test that would notice it going:
   `CELL_ASPECT`, which is not taste: a symbol is wide and short and the horizontal channels
   sit between the ROWS, so a row costs far more height than a column costs width, and a
   square grid of cells draws a sheet taller than it is wide. A rail takes no track at
-  all: it stands at its pin, and the channel beside the pin keeps the room its stub, glyph
-  and name reach into (`_rail_reach`) clear of every track, because a crossing carries no
-  dot and reads correctly while a line lying along a ground symbol's bars does not.
+  all: it stands at its pin, and the wires keep off its glyph and name where the sheet will
+  draw them (`rails_at`), because a crossing carries no dot and reads correctly while a line
+  lying along a ground symbol's bars does not.
   `RAIL_GLYPH_MM`/`RAIL_GLYPH_DEPTH_MM` are the layout's contract with the renderer — one
   fact, two consumers, and both must stay under `TRACK_PITCH_MM`, so that two supplies on
   neighbouring pins, a pin pitch apart, still read as two glyphs
@@ -4848,6 +4858,11 @@ dependency. The window as a whole, chip and circuit together, ran an Arduino exa
 and three quarters of real time on the one machine it was measured on, by the board and the
 machine's load. `test_avr.py` holds the flags to hand-worked ones and whole paths
 to single steps.
+
+**A program that waits is not run round and round** (`avr.py`). Where the machine comes back to
+exactly the state it was in, having neither looked at a clock nor changed anything on the way, it
+would do the same until something outside happens, so all those rounds are added to the clock at
+once. Arduino's `delay` does look at a clock, and is known by its instructions (`_waits`).
 
 **The chip goes first, and waits.** `ChipRun.hold` is asked as each solver step begins. It runs the
 chip ahead to its next pin move and the solver lands on that moment (`Solver.holds`), or, where the
