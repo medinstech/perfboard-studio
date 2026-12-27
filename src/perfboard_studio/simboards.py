@@ -863,7 +863,7 @@ def _microphone(part: PartView) -> PartModel | Unmodelled:
         [power, Behaviour((plus, gnd, rest), middle), Source(out, rest, hum, 200.0),
          Capacitor(out, gnd, 1e-9)],
         read, [Control(part.ref, "loudness", 0.0, turn)], notes=["microphone"], alarms=alarms,
-        power=(plus, gnd), drives=(out,),
+        power=(plus, gnd), drives=(out,), waves=lambda: _HUM_HZ if loud[0] else 0.0,
     )
 
 

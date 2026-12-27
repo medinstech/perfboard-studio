@@ -36,6 +36,9 @@ class TwoWire(Protocol):
 class Timely:
     """Something on I2C that goes by the time: it is told what that is each time it is called."""
 
+    #: Whether it answers nobody just now, once it has been told the time: it is starting over.
+    deaf = False
+
     def at(self, seconds: float) -> None:
         """The time it is now, as the circuit has it."""
         raise NotImplementedError

@@ -106,7 +106,7 @@ class Control:
     #: Which of the part's own it is, where there are several: a joystick's "VRX".
     which: str = ""
     #: What works a contact, where its part says so: "door", "float", "magnet", "upright",
-    #: "pushed" or "thermocouple".
+    #: "pushed", "thermocouple" or "electrodes".
     by: str = ""
 
     @property
@@ -218,6 +218,9 @@ class PartModel:
     #: so that what the program then reads is not from before it. Infinity for nothing in sight,
     #: and nought when it has just done so and the voltages at hand do not show it yet.
     due: Callable[[], float] | None = None
+    #: The fastest it moves by itself without an edge to it, in hertz, or nought while it does not:
+    #: a step longer than that would show a slower wave, which is not there.
+    waves: Callable[[], float] | None = None
     #: The files on its memory card, by name.
     files: Callable[[], Mapping[str, bytes]] | None = None
     #: The far end of what it sends through the air, where somebody may read and answer.

@@ -17,7 +17,7 @@ from perfboard_studio.simulation import Simulation
 
 from .test_simchip import on, program
 from .test_simi2c import ask, tell
-from .test_simulation import LOOKUP, circuit, codes, pins_of, stock
+from .test_simulation import LOOKUP, circuit, codes, pins_of, stock, volts
 
 
 def set_up(device: Max3010x, mode: int = 3, gathers: int = 2, rolls: bool = True) -> None:
@@ -269,3 +269,58 @@ def test_a_program_goes_on_without_them() -> None:
     assert simulation.advance(0.1)
     # Every bit of an answer nobody gives is up.
     assert set(simulation.chips["A1"].take_sent().decode().split()) <= {"LFFFF"}
+
+
+# -- the AD8232 ---------------------------------------------------------------
+
+
+def electrodes(window: float = 5.0, **more: str) -> Simulation:
+    legs = pins_of("sparkfun-ad8232")
+    return Simulation(
+        circuit([stock("J1", "sparkfun-ad8232")], GND=f"J1.{legs['GND']} {more.get('GND', '')}",
+                P3V3=f"J1.{legs['3.3V']}", OUT=f"J1.{legs['OUTPUT']}", UP=f"J1.{legs['LO+']}",
+                DOWN=f"J1.{legs['LO-']}"), LOOKUP, window=window)
+
+
+def beats_seen(simulation: Simulation, until: float) -> list[float]:
+    """When its output was at the top of an R."""
+    seen = []
+    while simulation.time < until:
+        assert simulation.advance(simulation.time + 0.004)
+        seen.append((simulation.time, volts(simulation, "OUT")))
+    return [now[0] for was, now, then in zip(seen, seen[1:], seen[2:], strict=False)
+            if was[1] < now[1] >= then[1] and now[1] > 2.4]
+
+
+def test_a_heart_monitor_swings_about_half_its_supply_once_a_beat() -> None:
+    simulation = electrodes()
+    assert {code for _, code in simulation.notes} == {"heart-monitor"}
+    assert simulation.advance(0.4)
+    assert volts(simulation, "OUT") == pytest.approx(1.65, abs=0.05)
+    assert volts(simulation, "UP") < 0.1 and volts(simulation, "DOWN") < 0.1
+    apart = [b - a for a, b in pairwise(beats_seen(simulation, 5.2))]
+    assert len(apart) >= 4 and all(one == pytest.approx(60 / 72, abs=0.01) for one in apart)
+    simulation.set_control("J1 BPM", (150 - 40) / 140)
+    apart = [b - a for a, b in pairwise(beats_seen(simulation, 8.0))]
+    assert len(apart) >= 5 and all(one == pytest.approx(0.4, abs=0.01) for one in apart)
+    assert not codes(simulation)
+
+
+def test_a_heart_monitor_says_when_its_electrodes_are_off_or_it_is_shut_down() -> None:
+    simulation = electrodes()
+    simulation.set_control("J1 EL", 0.0)
+    assert simulation.advance(0.2)
+    assert min(volts(simulation, name) for name in ("OUT", "UP", "DOWN")) > 3.2
+    shut = electrodes(GND=f"J1.{pins_of('sparkfun-ad8232')['!SDN']}")
+    assert shut.advance(0.2)
+    reading = shut.reading("J1")
+    assert reading is not None and reading.state == "off"
+
+
+def test_a_beat_is_not_stepped_over_however_much_time_is_shown() -> None:
+    simulation = electrodes(window=60.0)
+    assert simulation.advance(10.0)
+    node = simulation.node_named("OUT")
+    assert node is not None
+    trace = [at[1][node.index] for at in simulation.trace]
+    assert max(trace) > 2.4
