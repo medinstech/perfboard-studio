@@ -221,3 +221,23 @@ def test_an_led_is_the_five_millimetre_one_and_a_red_one_is_not_infrared() -> No
     assert search_catalog("red led")[0].id == "led-5mm"
     assert "ir-led-5mm" not in [part.id for part in search_catalog("red led")]
     assert search_catalog("infrared led")[0].id == "ir-led-5mm"
+
+
+@pytest.mark.parametrize(("typed", "first"), [
+    ("mic", "adafruit-max4466"), ("ldr", "gl5528"), ("su pompası", "dc-motor-130"), ("water pump", "dc-motor-130"),
+    ("alev", "sensor-board-4pin"), ("7 segman", "sa56-11"), ("çizgi izleyen", "tcrt5000")])
+def test_a_beginner_s_word_finds_what_it_means_first(typed: str, first: str) -> None:
+    """"mic" was a micro SD card and a Pro Micro before any microphone, and "su pompası" nothing."""
+    assert search_catalog(typed)[0].id == first
+
+
+def test_a_robot_is_a_motor_what_drives_it_and_what_sees_the_line() -> None:
+    assert {"dc-motor-130", "l293d", "l298n-board", "sparkfun-tb6612fng", "pololu-drv8833", "adafruit-drv8871", "tcrt5000"} <= {
+        part.id for part in search_catalog("robot")}
+
+
+@pytest.mark.parametrize(("typed", "first"), [
+    ("ra", "raspberry-pi-pico"), ("se", "seeed-xiao-esp32c3"), ("led", "led-5mm"), ("ard", "arduino-nano"), ("dio", "1n4148"),
+    ("pot", "pot-panel"), ("usb", "usb-c-panel")])
+def test_the_first_letters_of_a_name_still_find_it_while_it_is_typed(typed: str, first: str) -> None:
+    assert search_catalog(typed)[0].id == first

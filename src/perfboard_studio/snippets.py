@@ -262,7 +262,7 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             name="Logic N-MOSFET Low-Side Load Driver",
             category="driver",
             summary="Logic-level IRLZ44N load switch with 100Ω gate resistor, 10kΩ pulldown, and 1N4007 flyback.",
-            tags=("mosfet", "low-side", "load", "driver", "motor", "fan"),
+            tags=("mosfet", "low-side", "load", "driver", "motor", "fan", "pump", "solenoid", "valve", "lock"),
             parts=(
                 _cat_part("Q1", "irlz44n"),
                 _passive("R1", "r-axial-4", "100"),

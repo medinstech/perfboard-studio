@@ -443,7 +443,7 @@ _FOUR_DIGITS_PINS = (
     "segments a 11, b 7, c 4, d 2, e 1, f 10, g 5, DP 3; digits 12, 9, 8, 6 from the left; "
     "50.3 x 19 x 8.1 mm, the rows 15.24 mm apart"
 )
-_DIGIT_ALIASES = ("7-segment", "seven segment", "yedi segment", "digit", "gösterge")
+_DIGIT_ALIASES = ("7-segment", "seven segment", "yedi segment", "7 segman", "digit", "gösterge")
 _DIGIT_CHECK = (
     "Pin 1 is at the bottom left with the digit upright and its decimal point at the bottom "
     "right. Each segment needs its own resistor. Unbranded 0.56 inch digits are usually "
@@ -1049,7 +1049,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                 ),
                 aliases=("TCRT5000L", "reflective sensor", "IR sensor", "line sensor",
                          "line follower", "optical sensor", "kızılötesi sensör",
-                         "çizgi sensörü")),
+                         "çizgi sensörü", "çizgi izleyen robot", "line following robot")),
     CatalogPart("ds18b20", "DS18B20", "sensor", "to92",
                 "Temperature sensor, 1-Wire, needs a 4.7k pull-up on DQ",
                 _legs("GND", "DQ", "VDD"), ref_prefix="U",
@@ -1528,7 +1528,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                 _legs("EN12", "1A", "1Y", "GND", "GND", "2Y", "2A", "VCC2",
                       "EN34", "3A", "3Y", "GND", "GND", "4Y", "4A", "VCC1"),
                 ref_prefix="U", source="TI L293D datasheet, NE package",
-                aliases=("motor driver",),
+                aliases=("motor driver", "robot"),
                 check="The four GND pins are also its heatsink: solder them to a copper area."),
     CatalogPart("mcp2515", "MCP2515", "ic", "dip-18", "CAN controller, SPI",
                 _legs("TXCAN", "RXCAN", "CLKOUT", "TX0RTS", "TX1RTS", "TX2RTS", "OSC2",
@@ -2005,7 +2005,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "choose the transistor: kit motors differ."
                 ),
                 aliases=("motor", "dc motor", "130 motor", "toy motor", "FA-130", "RF-130",
-                         "elektrik motoru", "fırçalı motor", "fan", "pump", "pompa", "vantilatör")),
+                         "elektrik motoru", "fırçalı motor", "fan", "pump", "pompa", "vantilatör",
+                         "water pump", "su pompası", "robot motor", "robot motoru")),
     CatalogPart("ds3231-rtc", "DS3231 RTC module, ZS-042 (on a header)", "connector",
                 "hdr-1x6",
                 "Real-time clock with a coin cell, on I2C. Its cable plugs into this 6-pin "
@@ -2765,7 +2766,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "12 V take off the board's 5V jumper and feed your logic separately. "
                     + _CABLED_CHECK
                 ),
-                aliases=("motor driver", "H-bridge", "L298N", "dc motor driver", "L298",
+                aliases=("motor driver", "H-bridge", "L298N", "dc motor driver", "L298", "robot",
                          "motor sürücü", "motor sürücüsü")),
     # The blue RFID-RC522 board of the kits. Numbered from the VCC end, as the seller's photo
     # prints 1 to 8 over its header; the same row read from the other end is SDA first.
@@ -2857,7 +2858,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "datasheet lists DOUT AOUT GND VCC. "
                     + _CABLED_CHECK
                 ),
-                aliases=("KY-024 linear hall sensor", "KY-025 reed", "KY-026 flame sensor",
+                aliases=("KY-024 linear hall sensor", "KY-025 reed", "KY-026 flame sensor", "alev sensörü",
                          "KY-028 thermistor", "KY-036 metal touch", "KY-037 microphone",
                          "KY-038 sound sensor", "flame sensor module", "sound sensor module",
                          "microphone module", "linear hall module", "thermistor module",
@@ -3861,7 +3862,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "STBY is pulled low inside the chip: drive it high or neither motor turns. "
                     "VCC is the logic's supply, 2.7 to 5.5 V; VM is the motors'. " + _MODULE_TOP
                 ),
-                aliases=("motor driver", "H-bridge", "DC motor")),
+                aliases=("motor driver", "H-bridge", "DC motor", "robot")),
     CatalogPart("pololu-drv8833", "Pololu DRV8833 carrier", "module",
                 "mod-2x8-p4-r1-12.7x20.32x2-s8.5",
                 "Two DC motors or one stepper, 2.7 to 10.8 V, 1.2 A per channel (2 A peak), "
@@ -3878,7 +3879,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "output, not a second input. AISEN and BISEN are joined to GND on the board "
                     "until the traces are cut for sense resistors. " + _MODULE_TOP
                 ),
-                aliases=("motor driver", "H-bridge", "DC motor", "stepper")),
+                aliases=("motor driver", "H-bridge", "DC motor", "stepper", "robot")),
     CatalogPart("adafruit-drv8871", "Adafruit DRV8871 DC motor driver", "connector",
                 "mod-4x1-p1-r1-20.32x24.13x8.5-s8.5-o0x-9.53",
                 "One brushed DC motor, 6.5 to 45 V, 3.6 A peak: four header pins",
@@ -3903,7 +3904,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "the silkscreen gives 64k divided by the limit in amps. "
                     + _MODULE_TOP
                 ),
-                aliases=("DRV8871", "motor driver", "H-bridge", "DC motor", "3.6A")),
+                aliases=("DRV8871", "motor driver", "H-bridge", "DC motor", "3.6A", "robot")),
     CatalogPart("adafruit-max4466", "Adafruit MAX4466 microphone amplifier", "sensor",
                 "mod-3x1-p1-r1-13.97x21.59x4.5-s8.5-o0.13x-9.27",
                 "An electret microphone with an adjustable-gain amplifier, 25x to 125x, "
@@ -5031,7 +5032,9 @@ def search_rank(
     numbered = {number for number in numbered if len(number) >= 4}
     typed = " ".join(words)
     if names and folded(names[0]).startswith(typed):
-        return RANK_NAME_STARTS
+        # "mic" begins "Micro SD" too, and is a word of its own for a microphone.
+        cut = len(typed) == _KIND_LETTERS and folded(names[0])[len(typed) :][:1].isalpha()
+        return RANK_NAME_HOLDS if cut and not any(folded(kind).startswith(typed) for kind in kinds) else RANK_NAME_STARTS
     bare = _unspaced(typed)
     if names and bare and _unspaced(folded(names[0])).startswith(bare):
         return RANK_NAME_STARTS
@@ -5174,11 +5177,12 @@ def part_rank(
             return min(left, RANK_NAME_HOLDS) if sharp else left
     if rank is None and (plain := _said_simply(text)) not in ("", text.strip()):
         return part_rank(part, plain, names=names, said=said, fold=fold)
-    if rank == RANK_NAMED and not part.footprint_id.startswith("hdr-") and _plain(
+    if rank in (RANK_NAME_HOLDS, RANK_NAMED) and not part.footprint_id.startswith("hdr-") and _plain(
         fold(text)
     ).strip() in {_plain(fold(alias)) for alias in part.aliases}:
-        # "light sensor" is another name of the photoresistor: as good as having it in its own.
-        return RANK_NAME_HOLDS
+        # "light sensor" is another name of the photoresistor: as good as having it in its own. A
+        # whole word this short -- "mic", "ldr" -- is that and not the beginning of another.
+        return RANK_NAME_STARTS if len(text.strip()) == _KIND_LETTERS else RANK_NAME_HOLDS
     if (rank is None or rank > RANK_NAMED) and _takes_value(part.placed_value, text):
         return RANK_NAMED
     # A part whose own name holds what was typed, whole and in a row ("soil moisture" in
