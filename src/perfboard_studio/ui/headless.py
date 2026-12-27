@@ -544,13 +544,16 @@ def _run_board(
         t_place = (time.perf_counter() - t0) * 1000
         print(f"\nauto-place   {t_place:6.1f} ms   (dry run, nothing committed, {how})")
         print(f"             {describe_placement(placement)}")
-        placed_errors = sum(
-            1 for v in run_drc(placement.document, lookup) if v.severity == "error"
+        # Without the wires on both sides: the ones laid for the old places lie across the parts
+        # in their new ones, which says nothing about the placement.
+        stood, placed_errors = (
+            sum(1 for v in run_drc(dataclasses.replace(one, conductors=()), lookup) if v.severity == "error")
+            for one in (doc, placement.document)
         )
         print(
             f"             HPWL {placement.before.hpwl_mm:.0f} -> {placement.after.hpwl_mm:.0f} mm, "
             f"overlaps {placement.before.overlap_pairs} -> {placement.after.overlap_pairs}, "
-            f"DRC errors {errors} -> {placed_errors}"
+            f"DRC errors {stood} -> {placed_errors} before any wire"
         )
 
     # --- The build guide, written out. This is the project's actual output, so a
