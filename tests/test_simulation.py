@@ -646,6 +646,7 @@ def test_a_bridge_on_the_board_is_one_node_with_both_names() -> None:
     board.advance(1.0)
     assert any(node.name == "GND + VCC" for node in board.nodes)
     assert not board.supplies or "supply-overload" in codes(board)
+    assert [f.pin for f in board.findings if f.code == "nets-joined"] == ["GND + VCC"]
 
 
 def test_a_part_still_in_the_design_is_not_on_the_board() -> None:

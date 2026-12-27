@@ -8727,6 +8727,7 @@ TURKISH: Mapping[str, str] = {
     "{ref} is not heard: {pin} holds the MISO wire even when nobody asks it. Use one of the two, or a card module that lets go of that wire":
         "{ref} duyulmuyor: {pin}, kimse sormasa da MISO hattını tutuyor. İkisinden yalnız birini ya da hattı bırakan bir kart modülü kullanın",
     "Sends {letter} to {ref} from the phone.": "Telefondan {ref} modülüne {letter} gönderir.",
+    "Joined on the board, but not in the circuit: {pin}": "Devrede ayrı, ama kartta birleşmiş: {pin}",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
