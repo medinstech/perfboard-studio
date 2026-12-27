@@ -107,6 +107,8 @@ _TOLD_WHOLE = frozenset({
     "lcd-1602", "sa56-11", "sc56-11", "tcrt5000", "ec11-encoder", "buzzer-passive-12mm", "ky-009-rgb-led", "ky-016-rgb-led",
     "ky-011-two-colour-led",
 })
+#: The same, but a circuit has them without a controller too, so only beside something that waits for one.
+_KNOBS = frozenset({"rv09-pot", "pot-panel"})
 #: A pin that shares another's wire: a MAX485 listens with RE low and speaks with DE high, and its
 #: maker joins the two.
 _TOGETHER: Mapping[str, tuple[str, str]] = {"max485-module": ("DE", "RE")}
@@ -363,6 +365,10 @@ def _idle(doc: PerfDocument, lookup: FootprintLookup, chip: str) -> tuple[Unjoin
             continue  # Made for less than this controller gives, or no pin is left for it.
         if not chip or (supply is not None and len(supply.nodes) > 1):
             found.append(Unjoined(part.ref, chip, tuple((name, mine[name.upper()]) for name in names)))
+    if found and not chip:
+        # What its ends go on is the controller's to say: the voltage its pins read up to.
+        on = {node.component_ref for node in wired}
+        found += [Unjoined(part.ref, chip, ()) for part in parts if kind_of(part) in _KNOBS and part.ref not in on]
     return tuple(found)
 
 
