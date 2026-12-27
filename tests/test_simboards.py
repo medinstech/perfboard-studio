@@ -1,0 +1,351 @@
+"""The boards between a chip and something bigger: level shifters, voltage converters, motor
+drivers, a load cell's amplifier, microphones and an RS-485 driver."""
+
+from __future__ import annotations
+
+import os
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from perfboard_studio.simboards import trimmed_volts, weighed_kg
+from perfboard_studio.simulation import Simulation
+from tests.test_simchip import on, program
+from tests.test_simulation import (
+    DISC,
+    LOOKUP,
+    R,
+    circuit,
+    codes,
+    part,
+    pins_of,
+    rises,
+    run,
+    stock,
+    volts,
+)
+
+
+def joined(ref: str, id_: str, **nets: str) -> dict[str, str]:
+    """``nets`` with the named pins of a catalog part on them: ``A="LV1 R1.1"``."""
+    names = pins_of(id_)
+    return {
+        net: " ".join(f"{ref}.{names[pin]}" if "." not in pin else pin for pin in pins.split())
+        for net, pins in nets.items()
+    }
+
+
+# -- level shifters -----------------------------------------------------------
+
+_SHIFTERS = {
+    "sparkfun-logic-level-converter": ("LV", "HV", "LV1", "HV1", ""),
+    "ky-051-level-shifter": ("VCCa", "VCCb", "A1", "B1", " OE"),
+}
+
+
+def shifter(id_: str, *more, swapped: bool = False, **nets) -> Simulation:
+    low, high, near, far, enable = _SHIFTERS[id_]
+    threes, fives = (high, low) if swapped else (low, high)
+    return run(circuit(
+        [stock("J1", "power-header-2", "5V"), stock("J2", "power-header-2", "3.3V"),
+         stock("U1", id_), part("R9", "1M", R), *more],
+        **joined("U1", id_, P5V=f"J1.1 {fives}", P3V3=f"J2.1 {threes}{enable}",
+                 GND=f"J1.2 J2.2 GND R9.2 {nets.pop('gnd', '')}", NEAR=f"{near} {nets.pop('near', '')}",
+                 FAR=f"{far} R9.1 {nets.pop('far', '')}", **nets),
+    ), 0.1)
+
+
+@pytest.mark.parametrize("id_", _SHIFTERS)
+def test_a_level_shifter_says_the_same_on_both_sides_each_at_its_own_voltage(id_: str) -> None:
+    resting = shifter(id_)
+    assert volts(resting, "NEAR") == pytest.approx(3.3, abs=0.05)
+    assert volts(resting, "FAR") == pytest.approx(5.0, abs=0.05)
+    # Pulled down at either end, the other goes with it.
+    pull = part("R1", "100", R)
+    for side in ("near", "far"):
+        pulled = shifter(id_, pull, gnd="R1.2", **{side: "R1.1"})
+        assert volts(pulled, "NEAR") < 0.4 and volts(pulled, "FAR") < 0.4
+    assert not codes(pulled)
+
+
+def test_a_level_shifter_with_its_supplies_swapped_says_so() -> None:
+    assert "shifter-backwards" in codes(shifter("sparkfun-logic-level-converter", swapped=True))
+
+
+def test_a_level_shifter_whose_enable_is_down_joins_nothing() -> None:
+    names = pins_of("ky-051-level-shifter")
+    simulation = run(circuit(
+        [stock("J1", "power-header-2", "5V"), stock("J2", "power-header-2", "3.3V"),
+         stock("U1", "ky-051-level-shifter"), part("R1", "100", R), part("R2", "1M", R)],
+        P5V=f"J1.1 U1.{names['VCCb']}", P3V3=f"J2.1 U1.{names['VCCa']}",
+        GND=f"J1.2 J2.2 U1.{names['GND']} U1.{names['OE']} R1.2 R2.2",
+        FAR=f"U1.{names['B1']} R1.1", NEAR=f"U1.{names['A1']} R2.1",
+    ), 0.1)
+    assert volts(simulation, "FAR") < 0.1 and volts(simulation, "NEAR") > 3.0
+    reading = simulation.reading("U1")
+    assert reading is not None and reading.state == "off"
+
+
+def test_a_display_behind_level_shifters_is_drawn_whole() -> None:
+    lcd, near = pins_of("nokia-5110"), pins_of("sparkfun-logic-level-converter")
+    wires = [("D13", "CLK"), ("D11", "DIN"), ("D10", "CE"), ("D8", "DC"), ("D9", "RST")]
+    nets = {}
+    for k, (pin, name) in enumerate(wires):
+        chip, channel = f"U{k // 4 + 1}", k % 4 + 1
+        nets[f"H{k}"] = f"{on(pin)} {chip}.{near[f'HV{channel}']}"
+        nets[f"L{k}"] = f"J1.{lcd[name]} {chip}.{near[f'LV{channel}']}"
+    doc = circuit(
+        [stock("A1", "arduino-nano"), stock("J1", "nokia-5110"),
+         *(stock(f"U{k}", "sparkfun-logic-level-converter") for k in (1, 2))],
+        P5V=f"{on('+5V')} U1.{near['HV']} U2.{near['HV']}",
+        P3V3=f"{on('3V3')} J1.{lcd['VCC']} U1.{near['LV']} U2.{near['LV']}",
+        GND=f"{on('GND', 'D2')} J1.{lcd['GND']} U1.{near['GND']} U2.{near['GND']}", **nets,
+    )
+    simulation = Simulation(doc, LOOKUP, window=0.01, programs={"A1": program("draw")})
+    assert simulation.advance(0.02)
+    assert simulation.models["J1"].spi.ear.direct and simulation.chips["A1"].chip.on_byte
+    assert [at for at, byte in enumerate(simulation.screen("J1").pages) if byte] == [168, 169, 170]
+
+
+# -- voltage converters -------------------------------------------------------
+
+
+def converter(id_: str, supply: str, load: str = "100") -> Simulation:
+    names = pins_of(id_)
+    first = "VIN+" in names
+    source, back, out, common = (
+        ("VIN+", "VIN-", "VOUT+", "VOUT-") if first else ("IN+", "IN-", "OUT+", "OUT-"))
+    return run(circuit(
+        [stock("J1", "power-header-2", supply), stock("U1", id_), part("R1", load, R)],
+        **joined("U1", id_, V=f"J1.1 {source}", GND=f"J1.2 {back}", OUT=f"{out} R1.1",
+                 RET=f"{common} R1.2"),
+    ), 0.2, window=0.1)
+
+
+@pytest.mark.parametrize(("id_", "supply", "out"), [
+    ("mt3608-boost", "3.7V", 5.0), ("xl6009-boost", "5V", 12.0), ("lm2596-module", "12V", 5.0),
+])
+def test_a_converter_gives_what_its_trimmer_is_set_to_and_takes_the_power_for_it(
+    id_: str, supply: str, out: float
+) -> None:
+    simulation = converter(id_, supply)
+    assert volts(simulation, "OUT") == pytest.approx(out, rel=0.03)
+    given = volts(simulation, "OUT") ** 2 / 100
+    taken = volts(simulation, "V") * simulation.supply_amps(simulation.supplies[0].id)
+    assert given < taken < given / 0.8 + 0.1
+    [control] = [c for c in simulation.controls if c.kind == "output"]
+    assert trimmed_volts(control.value) == pytest.approx(out)
+    simulation.set_control(control.key, control.value + 0.1)
+    assert simulation.advance(0.4)
+    assert volts(simulation, "OUT") == pytest.approx(trimmed_volts(control.value), rel=0.03)
+    assert not codes(simulation) - {"over-power"}
+
+
+def test_a_converter_says_what_it_cannot_do() -> None:
+    assert "only-raises" in codes(converter("mt3608-boost", "9V"))
+    assert volts(converter("mt3608-boost", "9V"), "OUT") == pytest.approx(8.6, abs=0.2)
+    assert "regulator-dropout" in codes(converter("lm2596-module", "5V"))
+    assert "regulator-limit" in codes(converter("mt3608-boost", "3.7V", "1"))
+    assert "over-voltage" in codes(converter("mt3608-boost", "30V"))
+
+
+# -- motor drivers ------------------------------------------------------------
+
+
+def stepped(id_: str, more: str = "", supply: str = "12V", awake: bool = True) -> Simulation:
+    names = pins_of(id_)
+    a4988 = id_ == "pololu-a4988"
+    coil = ("1A", "1B") if a4988 else ("A1", "A2")
+    awake_pins = ("RESET SLEEP" if a4988 else "RST SLP") if awake else ""
+    logic = f"VDD {awake_pins}" if a4988 else awake_pins
+    grounds = " ".join(f"U1.{number}" for number, name in stock("U1", id_).pin_names if name == "GND")
+    nets = joined("U1", id_, STEP=f"{on('D2')} STEP", DIR=f"{on('D3')} DIR", VMOT="J1.1 VMOT",
+                  C1=f"{coil[0]} R1.1", C2=f"{coil[1]} R1.2",
+                  P5V=f"{on('+5V')} {logic} {more}".strip())
+    doc = circuit(
+        [stock("A1", "arduino-nano"), stock("J1", "power-header-2", supply), stock("U1", id_),
+         part("R1", "4", R)],
+        GND=f"{on('GND', 'D5')} J1.2 {grounds}", **nets,
+    )
+    simulation = Simulation(doc, LOOKUP, window=0.05, programs={"A1": program("boards")})
+    assert simulation.advance(0.02)
+    assert names
+    return simulation
+
+
+@pytest.mark.parametrize(("id_", "more", "turned"), [
+    ("pololu-a4988", "", 6 * 1.8), ("pololu-a4988", "MS1", 6 * 0.9),
+    ("pololu-a4988", "MS1 MS2 MS3", 6 * 1.8 / 16),
+    ("pololu-drv8825", "", 6 * 1.8), ("pololu-drv8825", "M2", 6 * 1.8 / 16),
+    ("pololu-drv8825", "M0 M2", 6 * 1.8 / 32),
+])
+def test_a_stepper_driver_counts_steps_forth_and_back(id_: str, more: str, turned: float) -> None:
+    simulation = stepped(id_, more)
+    reading = simulation.reading("U1")
+    assert reading is not None and reading.state == ""
+    assert reading.turned == pytest.approx(turned)
+    assert not codes(simulation) - {"over-power"}
+
+
+def test_a_steppers_coil_gets_its_share_of_the_current() -> None:
+    # Two whole steps short of a full turn of the field: six steps are 540 degrees of it.
+    simulation = stepped("pololu-a4988")
+    amps = (volts(simulation, "C1") - volts(simulation, "C2")) / 4
+    assert amps == pytest.approx(-0.707, rel=0.05)
+
+
+@pytest.mark.parametrize("id_", ["pololu-a4988", "pololu-drv8825"])
+def test_a_stepper_driver_left_in_reset_says_so(id_: str) -> None:
+    simulation = stepped(id_, awake=False)
+    reading = simulation.reading("U1")
+    assert reading is not None and reading.state == "off" and reading.turned == 0
+    assert "steps-lost" in codes(simulation)
+
+
+def test_a_stepper_driver_wants_enough_for_its_motor() -> None:
+    simulation = stepped("pololu-a4988", supply="5V")
+    assert "motor-supply-low" in codes(simulation)
+    reading = simulation.reading("U1")
+    assert reading is not None and reading.state == "unpowered"
+
+
+def bridge(first: bool, second: bool) -> Simulation:
+    levels = {"P5V": "J2.1", "GND": "J1.2 J2.2 GND"}
+    for pin, high in (("AIN1", first), ("AIN2", second)):
+        levels["P5V" if high else "GND"] += f" {pin}"
+    return run(circuit(
+        [stock("J1", "power-header-2", "6V"), stock("J2", "power-header-2", "5V"),
+         stock("U1", "pololu-drv8833"), part("R1", "10", R)],
+        **joined("U1", "pololu-drv8833", V="J1.1 VIN", O1="AOUT1 R1.1", O2="AOUT2 R1.2", **levels),
+    ), 0.05, window=0.05)
+
+
+@pytest.mark.parametrize(("first", "second", "across", "state"), [
+    (True, False, 5.8, "forwards"), (False, True, -5.8, "backwards"),
+    (True, True, 0.0, "braking"), (False, False, 0.0, "off"),
+])
+def test_an_h_bridge_turns_its_motor_either_way_or_holds_it(
+    first: bool, second: bool, across: float, state: str
+) -> None:
+    simulation = bridge(first, second)
+    assert volts(simulation, "O1") - volts(simulation, "O2") == pytest.approx(across, abs=0.15)
+    reading = simulation.reading("U1")
+    assert reading is not None and reading.state == state
+    assert not codes(simulation) - {"over-power", "battery-open"}
+
+
+def test_a_driver_whose_motor_has_no_pins_says_which_way() -> None:
+    simulation = run(circuit(
+        [stock("J1", "power-header-2", "12V"), stock("J2", "power-header-2", "5V"),
+         stock("U1", "adafruit-drv8871")],
+        **joined("U1", "adafruit-drv8871", V="J1.1 VM", GND="J1.2 J2.2 GND IN1", P5V="J2.1 IN2"),
+    ), 0.05)
+    reading = simulation.reading("U1")
+    assert reading is not None and reading.state == "backwards"
+    assert ("U1", "motor-on-its-terminal") in simulation.notes
+
+
+# -- a load cell --------------------------------------------------------------
+
+
+def weighing() -> Simulation:
+    doc = circuit(
+        [stock("A1", "arduino-nano"), stock("U1", "sparkfun-hx711")],
+        **joined("U1", "sparkfun-hx711", P5V=f"{on('+5V')} VCC VDD", GND=f"{on('GND')} GND",
+                 SCK=f"{on('D4')} SCK", DAT=f"{on('D5')} DAT"),
+    )
+    return Simulation(doc, LOOKUP, window=0.5, programs={"A1": program("boards")})
+
+
+def test_a_program_reads_the_weight_that_is_set() -> None:
+    simulation = weighing()
+    [control] = [c for c in simulation.controls if c.kind == "weight"]
+    readings = []
+    for value in (0.0, 0.2, 1.0):
+        simulation.set_control(control.key, value)
+        assert simulation.advance(simulation.time + 0.45)
+        sent = simulation.chips["A1"].take_sent()
+        assert len(sent) % 3 == 0 and 9 <= len(sent) <= 15  # ten times a second
+        readings.append(int.from_bytes(sent[-3:], "big"))
+    assert readings == [0, round(0.2 * 0.256 * 2**23), round(0.256 * 2**23)]
+    assert weighed_kg(0.2) == pytest.approx(1.0)
+    assert not codes(simulation)
+
+
+# -- microphones --------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("id_", "plus", "rest", "swing"), [
+    ("adafruit-max4466", "VCC", 2.5, 1.5), ("adafruit-max9814", "VDD", 1.23, 1.0),
+])
+def test_a_microphone_swings_about_its_middle_as_loud_as_it_is_set(
+    id_: str, plus: str, rest: float, swing: float
+) -> None:
+    simulation = Simulation(circuit(
+        [stock("J1", "power-header-2", "5V"), stock("U1", id_), part("C1", "1nF", DISC)],
+        **joined("U1", id_, P5V=f"J1.1 {plus}", GND="J1.2 GND C1.2", OUT="OUT C1.1"),
+    ), LOOKUP, window=0.02)
+    assert simulation.advance(0.05)
+    assert volts(simulation, "OUT") == pytest.approx(rest, abs=0.03)
+    simulation.set_control("U1", 1.0)
+    assert simulation.advance(0.1)
+    node = simulation.node_named("OUT")
+    assert node is not None
+    heard = [v[node.index] for t, v in simulation.trace if t > 0.08]
+    assert max(heard) == pytest.approx(rest + swing, abs=0.06)
+    assert min(heard) == pytest.approx(rest - swing, abs=0.06)
+    assert 3 <= len(rises(simulation, "OUT", rest)) <= 5  # 200 Hz over what is still kept
+
+
+# -- RS-485 and a quick optocoupler -------------------------------------------
+
+
+@pytest.mark.parametrize("says", [True, False])
+def test_what_one_rs485_driver_says_the_other_hears(says: bool) -> None:
+    one, two = pins_of("max485"), pins_of("max485-module")
+    levels = {"P5V": "J1.1", "GND": "J1.2"}
+    levels["P5V"] += f" U1.{one['VCC']} U1.{one['DE']} J2.{two['VCC']} U1.{one['RE']}"
+    levels["GND"] += f" U1.{one['GND']} J2.{two['GND']} J2.{two['DE']} J2.{two['RE']} J2.{two['DI']}"
+    levels["P5V" if says else "GND"] += f" U1.{one['DI']}"
+    simulation = run(circuit(
+        [stock("J1", "power-header-2", "5V"), stock("U1", "max485"), stock("J2", "max485-module"),
+         part("R1", "120", R), part("R2", "10k", R)],
+        LA=f"U1.{one['A']} J2.{two['A']} R1.1", LB=f"U1.{one['B']} J2.{two['B']} R1.2",
+        HEARD=f"J2.{two['RO']} R2.1", GND=levels["GND"] + " R2.2", P5V=levels["P5V"],
+    ), 0.05, window=0.05)
+    across = volts(simulation, "LA") - volts(simulation, "LB")
+    assert (across if says else -across) > 1.5
+    assert volts(simulation, "HEARD") == pytest.approx(5.0 if says else 0.0, abs=0.2)
+
+
+@pytest.mark.parametrize(("ohms", "low"), [("330", True), ("2.2k", False)])
+def test_a_quick_optocoupler_pulls_down_from_five_milliamps(ohms: str, low: bool) -> None:
+    simulation = run(circuit(
+        [stock("J1", "power-header-2", "5V"), stock("U1", "6n137"), part("R1", ohms, R),
+         part("R2", "1k", R)],
+        **joined("U1", "6n137", P5V="J1.1 VCC R1.1 R2.1", LED="R1.2 A", OUT="VO R2.2",
+                 GND="J1.2 GND K"),
+    ), 0.05, window=0.05)
+    assert (volts(simulation, "OUT") < 0.6) == low
+    assert low or volts(simulation, "OUT") > 4.8
+
+
+# -- the counter that keeps its own time --------------------------------------
+
+
+def test_a_4060_keeps_its_own_time_and_halves_it() -> None:
+    # About 1 / (2.2 R C): 455 Hz, and Q4 a sixteenth of it.
+    simulation = run(circuit(
+        [stock("J1", "power-header-2", "9V"), stock("U1", "cd4060"), part("R1", "10k", R),
+         part("R2", "100k", R), part("C1", "100nF", DISC)],
+        **joined("U1", "cd4060", P9V="J1.1 VDD", GND="J1.2 VSS RESET", RT="~PHO R1.1",
+                 CT="PHO C1.1", MID="R1.2 C1.2 R2.1", IN="PHI R2.2", Q4="Q4", Q5="Q5"),
+    ), 0.6, window=0.6)
+    node = simulation.node_named("RT")
+    assert node is not None
+    beats = len(rises(simulation, "RT", 4.5))
+    assert beats / 0.6 == pytest.approx(455, rel=0.15)
+    model = simulation.models["U1"]
+    count = model.elements[0].state[2][1]
+    assert abs(count - beats) <= 1

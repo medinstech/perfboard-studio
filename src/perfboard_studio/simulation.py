@@ -57,6 +57,7 @@ from .model import (
     pin_name_of,
     supply_kind,
 )
+from .simboards import between
 from .simbus import ColourScreen, DotScreen, Lights, TwoWire
 from .simchip import (
     PIN_LIMIT,
@@ -161,6 +162,15 @@ MESSAGES: dict[str, str] = {
     "no-interrupt-pin": "its interrupt pin does nothing here: a program has to ask it",
     "remote": "the keys are the little 21-key remote of the Arduino kits, which speaks NEC",
     "trimmer-assumed": "its value does not say how many ohms it has: 10 kΩ is assumed",
+    "shifter-backwards": "{ref}'s low side gets {volts:.1f} V and its high side only {limit:.1f} V: its two supplies are the wrong way round",
+    "only-raises": "{ref} only raises a voltage: {volts:.1f} V goes in, so {limit:.1f} V cannot come out",
+    "trimmed-output": "the slider sets its output here. A real one gives whatever its trimmer was left at, so set it with a meter before you join anything to it",
+    "stepper": "the degrees are those of a motor with 200 steps to a turn, and its current is taken as set to 1 A on an A4988 and 1.5 A on a DRV8825",
+    "steps-lost": "{ref} is sent steps while it is switched off: its RESET and SLEEP have to be high and its ENABLE low",
+    "motor-supply-low": "{ref} gets {volts:.1f} V for its motor and needs at least {limit:.1f} V",
+    "motor-on-its-terminal": "its motor is on its screw terminal, which has no pins here, so its state says which way it would turn",
+    "load-cell": "it weighs what you set, on a 5 kg load cell that gives 1 mV for each volt of its supply. A program has to scale the number it reads, as with a real one",
+    "microphone": "it hears a steady hum, as loud as you set",
     "motion-sensor": "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set",
     "touch-sensor": "its output is high while you touch it, as it comes: its solder jumpers can make it stay or turn it round",
     "moisture-sensor": "it gives more the wetter you make it, up to about 0.7 V under its supply in water",
@@ -1027,6 +1037,8 @@ class Simulation:
             return module
         if (display := spi_display(view)) is not None:
             return display
+        if (board := between(view)) is not None:
+            return board
         if archetype == "module-board":
             return Unmodelled("module")
         if archetype in _CONNECTORS or part.symbol == "motor":
@@ -1771,13 +1783,15 @@ class Simulation:
                 self._raise("i2c-crossed", ref)
 
     def _pins_near(self, run: ChipRun, node: int, ohms: float) -> list[int]:
-        """The chip's pins that are on a node, or behind a resistor of no more than ``ohms``."""
+        """The chip's pins that are on a node, or behind a resistor of no more than ``ohms`` or a
+        level shifter."""
         near = {node}
         for other in self.models.values():
             if other.kind == "resistor" and len(other.elements) == 1:
                 one = other.elements[0]
                 if isinstance(one, Resistor) and one.g >= 1 / ohms and node in one.nodes:
                     near |= set(one.nodes)
+            near |= {end for pair in other.passes if node in pair for end in pair}
         near -= {supply.plus for supply in self.supplies}
         near -= {supply.minus for supply in self.supplies}
         return [pin for pin in range(24) if run.node_at(pin) in near]
@@ -1844,12 +1858,16 @@ class Simulation:
 
     def _others_on(self, node: int | None, refs: set[str], chip: str) -> bool:
         """Whether a node of ``chip`` reaches anything but the parts called ``refs``, a resistor
-        on its way there and one that holds it up or down."""
+        or a level shifter on its way there and what holds it up or down."""
         there = {node for ref in refs for element in self.models[ref].elements
                  for node in element.nodes}
         there |= {end for supply in self.supplies for end in (supply.plus, supply.minus)}
         for ref, model in self.models.items():
             if ref in refs or ref == chip:
+                continue
+            if model.passes:
+                if any(node in pair and not set(pair) <= {node, *there} for pair in model.passes):
+                    return True
                 continue
             for element in model.elements:
                 if node in element.nodes and (
