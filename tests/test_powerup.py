@@ -614,7 +614,7 @@ def test_a_ccs811_wired_by_hand_is_offered_the_ground_its_wake_pin_wants() -> No
     assert {"X1.3", "X1.6"} <= set(nets(bus)["GND"])
 
 
-@pytest.mark.parametrize(("driver", "held"), [("pololu-a4988", {"9", "11"}), ("pololu-drv8825", {"9", "11"})])
+@pytest.mark.parametrize(("driver", "held"), [("pololu-a4988", {"9"}), ("pololu-drv8825", {"9", "11"})])
 def test_a_stepper_driver_wired_by_the_menu_is_awake_and_turns_and_has_its_capacitor(
     driver: str, held: set[str],
 ) -> None:
@@ -659,3 +659,22 @@ def test_a_servo_board_s_chip_and_its_servos_have_a_supply_each() -> None:
     power(bus, "U1", "+5V")
     # The servos' is never what a controller has left.
     assert "U1.2" in nets(bus)["+5V"] and "U1.1" not in nets(bus)["+5V"] and choices(bus, "U1") == ()
+
+
+@pytest.mark.parametrize(("id_", "supply", "ground", "left", "goes_to"), [
+    ("pololu-a4988", "14", "4", {"9"}, "+5V"), ("adafruit-ccs811", "1", "3", {"6"}, "GND"),
+])
+def test_a_part_wired_by_hand_and_held_off_by_an_open_pin_is_switched_on_in_one_step(
+    id_: str, supply: str, ground: str, left: set[str], goes_to: str,
+) -> None:
+    bus = bench(("U90", "arduino-nano"), ("U1", id_))
+    number = {name: pin for pin, name in catalog_part("arduino-nano").pin_names}
+    for name, kind, here, there in (("+5V", "power", supply, "+5V"), ("GND", "ground", ground, "GND")):
+        assert bus.dispatch("net.add", AddNetPayload(
+            name=name, net_class=kind, nodes=(NetNode("U1", here), NetNode("U90", number[there])))).ok
+    (found,) = [one for one in run_erc(bus.document, LOOKUP) if one.rule == "pin-holds-it-off"]
+    assert {node.pin for node in found.pins} == left
+    (fix,) = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule=found.rule, refs=found.refs)
+    assert fix.label_key == "Switch It On" and bus.dispatch(fix.command_type, fix.payload).ok
+    assert {f"U1.{pin}" for pin in left} <= set(nets(bus)[goes_to])
+    assert "pin-holds-it-off" not in {one.rule for one in run_erc(bus.document, LOOKUP)}

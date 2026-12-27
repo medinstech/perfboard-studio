@@ -191,6 +191,40 @@ def too_high(doc: PerfDocument, lookup: FootprintLookup) -> tuple[TooHigh, ...]:
     return tuple(found)
 
 
+#: Pins that have to be high for the part to do anything: a DRV8825 pulls both of its own down, an
+#: A4988's RESET floats, and an ESP8266 waits for its EN. From their makers' pages.
+HELD_HIGH: Mapping[str, tuple[str, ...]] = {
+    "pololu-a4988": ("RESET",), "pololu-drv8825": ("RST", "SLP"), "esp-01": ("EN",),
+}
+#: Pins that have to be low for the part to answer at all, and that its board holds high.
+HELD_DOWN: Mapping[str, tuple[str, ...]] = {"adafruit-ccs811": ("!WAKE",)}
+
+
+@dataclass(frozen=True, slots=True)
+class HeldOff:
+    """A part that is wired and does nothing, for a pin of it left open."""
+
+    ref: str
+    #: The open pins, by name, and whether they want to be high.
+    pins: tuple[tuple[str, NetNode], ...]
+    high: bool
+
+
+def held_off(doc: PerfDocument, lookup: FootprintLookup) -> tuple[HeldOff, ...]:
+    """Every part with a supply and with such a pin on nothing."""
+    nets = {node: net for net in doc.nets if len(net.nodes) > 1 for node in net.nodes}
+    found = []
+    for part in circuit_parts(doc):
+        id_ = _catalog_id(part)
+        for table, high in ((HELD_HIGH, True), (HELD_DOWN, False)):
+            names = table.get(id_, ())
+            pins = _pins(part, lookup) if names else ()
+            left = tuple((name, node) for name, node in pins if name in names and node not in nets)
+            if left and any(nets[node].net_class == "power" for _name, node in pins if node in nets):
+                found.append(HeldOff(part.ref, left, high))
+    return tuple(found)
+
+
 def too_low_a_part(doc: PerfDocument, lookup: FootprintLookup) -> tuple[TooLowAPart, ...]:
     """Every part a controller puts more on than its inputs take, once for each controller."""
     parts = {part.ref: part for part in circuit_parts(doc)}

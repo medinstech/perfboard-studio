@@ -42,6 +42,7 @@ from .model import (
     supply_net_class,
 )
 from .pinfunctions import I2C_PINS
+from .siglevel import HELD_DOWN, HELD_HIGH
 from .simparts import cell_volts, volts_in
 from .system import circuit_parts
 
@@ -127,11 +128,6 @@ _MOTOR_SUPPLY: Mapping[str, tuple[str, float, float]] = {
     "pololu-drv8825": ("VMOT", 8.2, 45.0),
     "pca9685-servo-driver": ("V+", 4.5, 6.0),
 }
-#: Pins that have to be high for the part to do anything, and go on its logic supply: a DRV8825
-#: pulls both of its own down, an A4988's RESET floats, and an ESP8266 waits for its EN.
-_HELD_HIGH: Mapping[str, tuple[str, ...]] = {
-    "pololu-a4988": ("RESET", "SLEEP"), "pololu-drv8825": ("RST", "SLP"), "esp-01": ("EN",),
-}
 #: Drivers whose maker asks for a large capacitor beside the motor's supply: the wire to it and
 #: the board's own small ones ring higher than the chip stands.
 _RINGS = frozenset({"pololu-a4988", "pololu-drv8825"})
@@ -143,9 +139,6 @@ _TURNS = frozenset({"pololu-drv8833", "adafruit-drv8871"})
 #: Two knobs and a button, with "+5V" printed beside the pin: what they are given is what comes out,
 #: and a 3.3 V controller has to give them its own.
 _PRINTED_ONLY = frozenset({"ky-023-joystick"})
-#: Pins that have to be low for the part to answer at all, and that its board holds high: they go
-#: to ground with its own, where a program has no use for them.
-_HELD_DOWN: Mapping[str, tuple[str, ...]] = {"adafruit-ccs811": ("!WAKE",)}
 #: Parts a supply pin of which is not to be put on a supply: a buzzer is switched, and a serial
 #: adapter's VCC gives.
 NOT_POWERED: frozenset[str] = frozenset({"buzzer-active-12mm", "buzzer-passive-12mm", "ftdi-basic"})
@@ -282,8 +275,8 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
         its = [lead for lead in leads if lead.name == motor[0]]
         rest = [lead for lead in leads if lead.name != motor[0]]
         wanted: list[_Lead] | None = _supply_pins(part, lookup, rest)
-        if wanted is None and id_ in _HELD_HIGH:
-            wanted = [lead for lead in rest if lead.net is None and lead.name in _HELD_HIGH[id_]]
+        if wanted is None and id_ in HELD_HIGH:
+            wanted = [lead for lead in rest if lead.net is None and lead.name in HELD_HIGH[id_]]
         if not wanted and not any(lead.net for lead in its):
             turning, (least, most), wanted = True, motor[1:], its
     else:
@@ -292,7 +285,15 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
         return ()
     grounds = [lead for lead in leads if lead.ground]
     bare = grounds if not any(lead.net for lead in grounds) else []
-    bare += [lead for lead in leads if lead.net is None and lead.name in _HELD_DOWN.get(id_, ())]
+    bare += [lead for lead in leads if lead.net is None and lead.name in HELD_DOWN.get(id_, ())]
+    if (turning or not wanted) and (up := [lead for lead in leads if lead.net is None and lead.name in HELD_HIGH.get(id_, ())]):
+        # Its supply is there, and the pin that switches it on was left out: they go together.
+        net = next((lead.net for lead in leads if lead.role == "power" and lead.net is not None
+                    and (motor is None or lead.name != motor[0])), None)
+        if net is not None:
+            return (PowerChoice(net.name, net.voltage_v or volts_in(net.name), _first_ref(SupplyWiring(
+                net.name, "power", net.nodes), ref), PowerPartPayload(ref=ref, wirings=(SupplyWiring(
+                    name=net.name, net_class="power", nodes=tuple(lead.node for lead in up), net_id=net.id),))),)
     if not wanted:
         # Only a part that is powered already: on its own, a ground is half an answer.
         ground = _ground(doc, lookup, bare, None) if bare and any(
@@ -308,7 +309,7 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
     choices = []
     sources = list(_sources(doc, lookup, ref))
     if wanted and not turning:
-        wanted += [lead for lead in leads if lead.net is None and lead.name in _HELD_HIGH.get(id_, ())
+        wanted += [lead for lead in leads if lead.net is None and lead.name in HELD_HIGH.get(id_, ())
                    and lead not in wanted]
     if id_ in _HUNGRY:
         sources = [one for one in sources if _catalog_id(parts[one.ref]) not in _WEAK_3V3 or (
