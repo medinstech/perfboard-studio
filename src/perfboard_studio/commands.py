@@ -1885,11 +1885,13 @@ class SupplyWiring:
 @dataclass(frozen=True, slots=True)
 class PowerPartPayload:
     """A part's supply and its ground, wired as ONE step (``powerup.power_choices``); or its SDA
-    and SCL, to the controller called ``bus_of`` (``powerup.bus_choices``)."""
+    and SCL, to the controller called ``bus_of`` (``powerup.bus_choices``); or its other signal
+    pins, to free pins of the one called ``signals_of`` (``signalpin.signal_choices``)."""
 
     ref: str
     wirings: tuple[SupplyWiring, ...]
     bus_of: str = ""
+    signals_of: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -6087,6 +6089,8 @@ class _PowerPart:
         first = p.wirings[0]
         if p.bus_of:
             return f"Connect {p.ref.strip()} to the I2C of {p.bus_of.strip()}"
+        if p.signals_of:
+            return f"Connect {p.ref.strip()} to {p.signals_of.strip()}"
         if first.net_class == "ground":
             return f"Connect {p.ref.strip()} to {first.name}"
         return f"Power {p.ref.strip()} from {first.name}"

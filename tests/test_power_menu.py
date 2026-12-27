@@ -74,6 +74,27 @@ def test_a_modules_i2c_goes_to_the_controllers_own_pins_in_one_step() -> None:
         _close(window)
 
 
+def test_a_sensors_signals_go_to_free_pins_of_the_controller_in_one_step() -> None:
+    window = _blank_window()
+    try:
+        add(window, "U1", "arduino-nano")
+        add(window, "U2", "hc-sr04")
+        words = "Connect Its Signal Pins to U1 (TRIG → D2, ECHO → D3)"
+        [action] = [a for a in symbol_menu(window, "U2").actions() if a.text() == words]
+        before = window.bus.document
+        action.trigger()
+        assert {net.name for net in window.bus.document.nets} == {"U2_TRIG", "U2_ECHO"}
+        assert "Connect U2 to U1" in window.statusBar().currentMessage()
+        assert not any("Signal Pins" in a.text() for a in symbol_menu(window, "U2").actions())
+        window.bus.undo()
+        assert window.bus.document == before
+        add(window, "K1", "keypad-4x4")
+        said = [a.text() for a in symbol_menu(window, "K1").actions()]
+        assert "Connect Its Signal Pins to U1 (D2 … D9)" in said
+    finally:
+        _close(window)
+
+
 def test_one_supply_is_offered_by_name_and_a_battery_with_its_voltage() -> None:
     window = _blank_window()
     try:

@@ -3492,6 +3492,7 @@ CHINESE: Mapping[str, str] = {
     "Put {part} in line with {pin}": "在 {pin} 上串联 {part}",
     "Power {part} from {net}": "用 {net} 给 {part} 供电",
     "Connect {part} to the I2C of {controller}": "把 {part} 接到 {controller} 的 I2C",
+    "Connect {part} to {target}": "把 {part} 接到 {target}",
     "Remove Unconnected Part": "移除未连接元件",
     # -- engine_text templates ----------------------------------------------------------
     "Disconnect NC pin": "断开 NC 引脚",
@@ -3811,6 +3812,10 @@ CHINESE: Mapping[str, str] = {
         "正在测试所有零件",
     "See the board work before it has a program: a ready one lights each LED, clicks each relay, reads each sensor and writes on each display, and says on the Serial tab what each part answers.":
         "在没有程序时先看电路板工作：现成的程序会点亮每个 LED、吸合每个继电器、读取每个传感器、在每个显示屏上写字，并在串口标签页中说明每个零件的回应。",
+    "Connect Its Signal Pins to {chip} ({pins})":
+        "将其信号引脚连接到 {chip}（{pins}）",
+    "Wires what the part says and hears to free pins of the controller in one step. A program has to name the same pins.":
+        "一步将零件的信号引脚接到控制器的空闲引脚。程序中必须使用相同的引脚。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

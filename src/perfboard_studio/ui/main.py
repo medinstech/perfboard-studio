@@ -409,6 +409,7 @@ from perfboard_studio.schematic import (
     wires_as_drawn,
 )
 from perfboard_studio.schematic_export import PAPER, SheetPageSize, TitleBlock, drawing_to_svg
+from perfboard_studio.signalpin import SignalChoice, signal_choices
 from perfboard_studio.simparts import volts_in
 from perfboard_studio.snippets import (
     CircuitSnippet,
@@ -12086,8 +12087,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
     def _add_power_entries(self, menu: QMenu, ref: str) -> None:
         """What a part with no power yet can have it from, at the top: supply and ground in one
-        step (``powerup``), and then the controller its SDA and SCL can go to. Nothing on a part
-        that has both, or that nothing here suits."""
+        step (``powerup``), then the controller its SDA and SCL can go to, or the free pins its
+        other signals can (``signalpin``). Nothing on a part that has them, or that nothing suits."""
         choices = power_choices(self.bus.system_document, self.lookup, ref)
         buses = bus_choices(self.bus.system_document, self.lookup, ref)
         if choices:
@@ -12098,7 +12099,19 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 chip=bus.controller, sda=sda, scl=scl))
             action.setToolTip(t("Wires SDA and SCL to the controller's own two pins in one step."))
             action.triggered.connect(lambda _checked=False, bus=bus: self.power_part(bus))
-        if choices or buses:
+        signals = signal_choices(self.bus.system_document, self.lookup, ref)
+        for signal in signals:
+            pairs = signal.pairs
+            where = ", ".join(f"{mine} → {its}" for mine, its in pairs) if len(pairs) < 4 else (
+                f"{pairs[0][1]} … {pairs[-1][1]}")
+            action = menu.addAction(t("Connect Its Signal Pins to {chip} ({pins})").format(
+                chip=signal.controller, pins=where))
+            action.setToolTip(t(
+                "Wires what the part says and hears to free pins of the controller in one step. "
+                "A program has to name the same pins."
+            ))
+            action.triggered.connect(lambda _checked=False, signal=signal: self.power_part(signal))
+        if choices or buses or signals:
             menu.addSeparator()
 
     def _offer_power(self, menu: QMenu, choices: Sequence[PowerChoice]) -> None:
@@ -12126,8 +12139,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             for choice in choices:
                 offer(submenu, said(choice), choice)
 
-    def power_part(self, choice: PowerChoice | BusChoice) -> bool:
-        """Wire a part's supply and ground, or its bus, as ``choice`` has them, in one undo step."""
+    def power_part(self, choice: PowerChoice | BusChoice | SignalChoice) -> bool:
+        """Wire a part's supply and ground, its bus or its signals, as ``choice`` has them, in one undo step."""
         result = self.bus.dispatch("part.power", choice.payload)
         if not result.ok:
             self.statusBar().showMessage(refused(result), 8000)
