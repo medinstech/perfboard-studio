@@ -2079,7 +2079,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "Turned round, PWM and - swap and the servo does nothing. Feed it from its "
                     "own 5 V, not from a board's regulator pin."
                 ),
-                aliases=("servo", "SG90", "motor")),
+                aliases=("servo", "SG90", "MG90S", "MG995", "MG996R", "motor")),
     # The motor in the Arduino starter kit and every toy: two wires to a part off the board.
     CatalogPart("dc-motor-130", "DC motor, 130 size, on two wires", "connector", "wire-2",
                 "Small brushed motor off the board on two wires: swap them and it turns the "
@@ -2367,7 +2367,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "header, so compare the names printed on yours with these. " + _CABLED_CHECK
                 ),
                 aliases=("MAX30105", "MAX30102", "MAX30100", "pulse oximeter", "heart rate sensor",
-                         "pulse sensor", "nabız sensörü", "nabız oksimetre")),
+                         "pulse sensor", "nabız sensörü", "kalp atışı sensörü", "nabız oksimetre")),
     CatalogPart("adafruit-mcp4725", "Adafruit MCP4725 12-bit DAC (on a header)", "sensor",
                 "hdr-1x6",
                 "12-bit digital-to-analog converter, on I2C. Its cable plugs into this 6-pin "
@@ -2926,7 +2926,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                          "line tracking module", "light barrier module",
                          "vibration switch module", "sensör modülü", "vibration sensor",
                          "titreşim sensörü",
-                         "water level sensor", "water sensor module", "su seviye sensörü", "su sensörü",
+                         "water level sensor", "water sensor module", "su seviye sensörü", "su seviyesi sensörü", "su sensörü",
                          "voltage sensor", "gerilim sensörü", "电压传感器")),
     CatalogPart("sensor-board-4pin", "4-pin sensor board (D0 + - A0), on a header", "sensor", "hdr-1x4",
                 "The four-pin KY boards with a comparator and a sensitivity trimmer: a "
@@ -2962,7 +2962,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                          "FC-28 soil moisture", "YL-69 soil moisture", "soil moisture sensor",
                          "MQ-2 gas sensor", "gas sensor module", "YL-83 rain sensor",
                          "FC-37 rain sensor", "rain sensor module", "toprak nem sensörü",
-                         "yağmur sensörü", "gaz sensörü",)),
+                         "yağmur sensörü", "gaz sensörü", "duman sensörü", "smoke sensor",)),
     CatalogPart("ky-053-ads1115", "KY-053 ADS1115 ADC module (on a header)", "sensor", "hdr-1x10",
                 "Four-input analog-to-digital converter board (ADS1115, 16 bit, I2C). Its "
                 "cable plugs into this 10-pin header: VDD GND SCL SDA ADDR ALRT A0 A1 A2 "
