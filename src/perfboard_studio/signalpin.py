@@ -94,6 +94,9 @@ _UNASKED: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "max485-module": (("RO", "DI", "DE"), ()),
     "adafruit-tmc2209": (("STEP", "DIR"), ()),
     "adafruit-max98357": (("BCLK", "LRC", "DIN"), ()),
+    "74hc595": (("SER", "SRCLK", "RCLK"), ()),
+    "74hc165": (("SH/LD", "CLK", "QH"), ()),
+    "max7219": (("DIN", "LOAD", "CLK"), ()),
 }
 #: A pin that shares another's wire: a MAX485 listens with RE low and speaks with DE high, and its
 #: maker joins the two.

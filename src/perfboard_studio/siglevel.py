@@ -57,6 +57,8 @@ RISES: Mapping[str, tuple[str, ...]] = {
     "sparkfun-soil-moisture-cable": ("SIG",),
     "adafruit-max4466": ("OUT",),
     "max485-module": ("RO",),
+    "mcp3008": ("DOUT",),
+    "74hc165": ("QH",),
 }
 
 #: Parts nothing of which is too high for a 3.3 V pin, whatever they run on: what only listens and
@@ -196,9 +198,18 @@ def too_high(doc: PerfDocument, lookup: FootprintLookup) -> tuple[TooHigh, ...]:
 #: A4988's RESET floats, and an ESP8266 waits for its EN. From their makers' pages.
 HELD_HIGH: Mapping[str, tuple[str, ...]] = {
     "pololu-a4988": ("RESET",), "pololu-drv8825": ("RST", "SLP"), "esp-01": ("EN",),
+    "74hc595": ("SRCLR",), "74hc138": ("G1",), "mcp3008": ("VREF",),
 }
 #: Pins that have to be low for the part to answer at all, and that its board holds high.
-HELD_DOWN: Mapping[str, tuple[str, ...]] = {"adafruit-ccs811": ("!WAKE",)}
+HELD_DOWN: Mapping[str, tuple[str, ...]] = {
+    "adafruit-ccs811": ("!WAKE",),
+    "74hc595": ("OE",), "74hc245": ("OE",), "74hc165": ("CLKINH",), "74hc138": ("~G2A", "~G2B"), "74hc4051": ("~E",),
+    "cd4017": ("INH", "RESET"), "cd4060": ("RESET",),
+}
+#: Chips nothing inside holds those pins of, so that one left open is high at one moment and low at
+#: the next: TI's sheets ask for every unused input to be held at VCC or GND.
+_DRIFTS = frozenset({
+    "74hc595", "74hc138", "mcp3008", "74hc245", "74hc165", "74hc4051", "cd4017", "cd4060"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,6 +220,8 @@ class HeldOff:
     #: The open pins, by name, and whether they want to be high.
     pins: tuple[tuple[str, NetNode], ...]
     high: bool
+    #: Nothing holds the pin either way, so the part works at one moment and not at the next.
+    drifts: bool = False
 
 
 def held_off(doc: PerfDocument, lookup: FootprintLookup) -> tuple[HeldOff, ...]:
@@ -222,7 +235,7 @@ def held_off(doc: PerfDocument, lookup: FootprintLookup) -> tuple[HeldOff, ...]:
             pins = _pins(part, lookup) if names else ()
             left = tuple((name, node) for name, node in pins if name in names and node not in nets)
             if left and any(nets[node].net_class == "power" for _name, node in pins if node in nets):
-                found.append(HeldOff(part.ref, left, high))
+                found.append(HeldOff(part.ref, left, high, id_ in _DRIFTS))
     return tuple(found)
 
 

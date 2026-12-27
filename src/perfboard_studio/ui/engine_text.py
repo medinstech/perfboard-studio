@@ -600,6 +600,8 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     "{netlist} answer at the same I2C address, {address}, so a program cannot talk to one of them alone.",
     "{ref} has its supply, but {chip} cannot use it yet: {netlist} still to be joined.",
     "{ref} does nothing with {netlist} left open: join that to its logic supply, or to a pin a program holds high.",
+    "{ref} cannot be relied on with {netlist} left open: join that to its logic supply, or to a pin a program holds high.",
+    "{ref} cannot be relied on with {netlist} left open: join that to ground, or to a pin a program holds low.",
     "{ref} does nothing with {netlist} left open: join that to ground, or to a pin a program holds low.",
     "{ref} pin {pin_no} ({name}) goes up to the {volts} V it runs on, and {first} of {chip} takes 3.3 V. That can damage the controller.",
     "{chip} works at {volts} V, and these inputs of {ref} take 3.3 V: {netlist}. That can damage it.",

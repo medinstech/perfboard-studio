@@ -739,6 +739,8 @@ CHINESE: Mapping[str, str] = {
     "{netlist} answer at the same I2C address, {address}, so a program cannot talk to one of them alone.": "{netlist} 使用相同的 I2C 地址（{address}），程序无法单独与其中一个通信。",
     "Put the address pin of one of them on its supply, or change its address jumper.": "把其中一个的地址引脚接到它的电源，或更改它的地址跳线。",
     "Part held off by an open pin": "因引脚悬空而不工作的元件",
+    "{ref} cannot be relied on with {netlist} left open: join that to its logic supply, or to a pin a program holds high.": "{ref} 的 {netlist} 悬空时工作不可靠：把它接到逻辑电源，或接到程序保持高电平的引脚。",
+    "{ref} cannot be relied on with {netlist} left open: join that to ground, or to a pin a program holds low.": "{ref} 的 {netlist} 悬空时工作不可靠：把它接到地，或接到程序保持低电平的引脚。",
     "{ref} does nothing with {netlist} left open: join that to its logic supply, or to a pin a program holds high.": "{ref} 的 {netlist} 悬空时什么都不做：把它接到逻辑电源，或接到程序保持高电平的引脚。",
     "{ref} does nothing with {netlist} left open: join that to ground, or to a pin a program holds low.": "{ref} 的 {netlist} 悬空时什么都不做：把它接到地，或接到程序保持低电平的引脚。",
     "Its board leaves that pin to you. On the supply or on ground it is always on; on a controller's pin a program can put it to sleep.": "它的板子把这个引脚留给你。接电源或接地就一直开着；接控制器的引脚，程序可以让它休眠。",

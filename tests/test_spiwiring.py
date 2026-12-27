@@ -235,3 +235,31 @@ def test_a_memory_card_is_read_and_never_written_to() -> None:
     simulation.set_control("X1", 0.0)
     simulation.advance(6.0)
     assert "X1 Micro SD: no card answers" in simulation.chips["U1"].take_sent().decode()
+
+
+def test_a_converter_and_two_shift_registers_are_joined_beside_what_else_is_on_the_bus() -> None:
+    bus = bench(("U1", "arduino-nano"), ("U2", "mcp3008"), ("U3", "nrf24l01"), ("U4", "74hc595"), ("U5", "74hc165"))
+    supplied(bus, "U2", "U3", "U4", "U5")
+    assert joined(bus, "U2") == {"CLK": "D13", "DIN": "D11", "DOUT": "D12", "CS/SHDN": "D10"}
+    assert joined(bus, "U3")["CSN"] == "D9"
+    assert joined(bus, "U4") == {"SER": "D2", "SRCLK": "D3", "RCLK": "D4"}
+    assert joined(bus, "U5") == {"SH/LD": "D5", "CLK": "D6", "QH": "D7"}
+
+
+@pytest.mark.parametrize("id_", ["mcp3008", "74hc595", "74hc165"])
+def test_a_logic_chip_beside_a_3_3_v_controller_runs_on_its_voltage(id_: str) -> None:
+    bus = bench(("U1", "esp32-devkitc"), ("U2", id_))
+    supplied(bus, "U2")
+    (supply,) = [net for net in bus.document.nets if net.net_class == "power"]
+    assert supply.name == "3V3" and joined(bus, "U2")
+    assert not [one for one in run_erc(bus.document, LOOKUP) if one.rule == "signal-too-high"]
+
+
+@pytest.mark.parametrize("id_", ["mcp3008", "74hc165"])
+def test_one_already_on_5_v_is_not_joined_to_a_3_3_v_pin(id_: str) -> None:
+    bus = bench(("U1", "esp32-devkitc"), ("U2", id_))
+    names = {name: number for number, name in catalog_part(id_).pin_names}
+    assert bus.dispatch("net.add", AddNetPayload(
+        name="+5V", net_class="power", voltage_v=5.0,
+        nodes=(NetNode("U2", names.get("VDD") or names["VCC"]),))).ok
+    assert signal_choices(bus.document, LOOKUP, "U2") == ()

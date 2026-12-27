@@ -30,7 +30,16 @@ from .model import (
     SchematicPart,
     pin_name_of,
 )
-from .siglevel import MOST_V, TAKES_3V3, controller_volts, divided, supply_net, supply_volts
+from .siglevel import (
+    MOST_V,
+    RISES,
+    TAKES_3V3,
+    controller_volts,
+    divided,
+    fits,
+    supply_net,
+    supply_volts,
+)
 from .system import circuit_parts
 
 type _Part = ComponentInstance | SchematicPart
@@ -96,6 +105,7 @@ _TALKS: Mapping[str, _Talks] = {
     "rc522-module": _Talks("SCK", "MOSI", "MISO", ("SDA", "RST")),
     "nrf24l01": _Talks("SCK", "MOSI", "MISO", ("CSN", "CE")),
     "adafruit-max31855": _Talks("CLK", "", "DO", ("CS",)),
+    "mcp3008": _Talks("CLK", "DIN", "DOUT", ("CS/SHDN",)),
     "adafruit-rfm9x-lora": _Talks("SCK", "MOSI", "MISO", ("CS", "RST"), ("G0",)),
 }
 
@@ -144,6 +154,8 @@ def spi_wirings(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[S
         takes_3v3 = TAKES_3V3.get(_catalog_id(part), ())
         if port is None or giver is None or (takes_3v3 and volts is None):
             continue  # Nobody has said whether its pins are 5 V or 3.3 V.
+        if _catalog_id(part) in RISES and fits(doc, lookup, part, controller) == "no":
+            continue  # What it answers is as high as its supply.
         lowered = takes_3v3 if volts is not None and volts > MOST_V else ()
         theirs = _pins(controller, lookup)
         lines = [(own, its) for own, its in (

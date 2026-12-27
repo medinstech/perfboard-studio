@@ -423,7 +423,8 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
         *most, last = (name for name, _node in off.pins)
         circuit.report(
             "pin-holds-it-off",
-            f"{off.ref} does nothing with {f'{", ".join(most)} and {last}' if most else last} left open: "
+            f"{off.ref} {'cannot be relied on' if off.drifts else 'does nothing'} with "
+            f"{f'{", ".join(most)} and {last}' if most else last} left open: "
             + ("join that to its logic supply, or to a pin a program holds high." if off.high
                else "join that to ground, or to a pin a program holds low."),
             refs=(off.ref,),

@@ -765,6 +765,41 @@ def test_a_part_wired_by_hand_and_held_off_by_an_open_pin_is_switched_on_in_one_
     assert "pin-holds-it-off" not in {one.rule for one in run_erc(bus.document, LOOKUP)}
 
 
+@pytest.mark.parametrize(("id_", "high", "low"), [
+    ("74hc595", {"SRCLR"}, {"OE"}), ("74hc165", set(), {"CLKINH"}), ("74hc245", set(), {"OE"}),
+    ("74hc138", {"G1"}, {"~G2A", "~G2B"}), ("74hc4051", set(), {"~E", "VEE"}), ("mcp3008", {"VREF"}, set()),
+    ("cd4017", set(), {"INH", "RESET"}), ("cd4060", set(), {"RESET"}),
+])
+def test_a_logic_chip_is_powered_with_the_pins_that_switch_it_on(id_: str, high: set[str], low: set[str]) -> None:
+    bus = bench(("U90", "arduino-nano"), ("U1", id_))
+    number = {name: pin for pin, name in catalog_part(id_).pin_names}
+    power(bus, "U1", "+5V")
+    assert {f"U1.{number[name]}" for name in high} <= set(nets(bus)["+5V"])
+    assert {f"U1.{number[name]}" for name in low} <= set(nets(bus)["GND"])
+    assert choices(bus, "U1") == ()
+
+
+def test_a_shift_register_wired_by_hand_gets_both_of_its_open_pins_at_once() -> None:
+    bus = bench(("U90", "arduino-nano"), ("U1", "74hc595"))
+    for name, kind, here, there in (("+5V", "power", "16", "8"), ("GND", "ground", "8", "4")):
+        assert bus.dispatch("net.add", AddNetPayload(
+            name=name, net_class=kind, nodes=(NetNode("U1", here), NetNode("U90", there)))).ok
+    found = [one for one in run_erc(bus.document, LOOKUP) if one.rule == "pin-holds-it-off"]
+    assert [one.message.split(" left open")[0] for one in found] == [
+        "U1 cannot be relied on with SRCLR", "U1 cannot be relied on with OE"]
+    (fix,) = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule=found[0].rule, refs=found[0].refs)
+    assert bus.dispatch(fix.command_type, fix.payload).ok
+    assert "U1.10" in nets(bus)["+5V"] and "U1.13" in nets(bus)["GND"]
+    assert "pin-holds-it-off" not in {one.rule for one in run_erc(bus.document, LOOKUP)}
+
+
+def test_a_multiplexer_beside_a_negative_supply_keeps_its_vee_for_that() -> None:
+    bus = bench(("U90", "arduino-nano"), ("U1", "74hc4051"), ("U2", "tl072"))
+    assert bus.dispatch("net.add", AddNetPayload(name="-5V", net_class="power", voltage_v=-5.0, nodes=(NetNode("U2", "4"),))).ok
+    power(bus, "U1", "+5V")
+    assert "U1.7" not in nets(bus)["GND"] and "U1.6" in nets(bus)["GND"]
+
+
 def test_the_board_s_own_test_turns_a_geared_stepper_a_quarter_and_back() -> None:
     bus = bench(("U90", "arduino-nano"), ("U1", "uln2003-board"))
     power(bus, "U1", "+5V")

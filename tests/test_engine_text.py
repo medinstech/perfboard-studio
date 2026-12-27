@@ -936,6 +936,11 @@ def _circuits() -> list[object]:
             [cat("U1", "pololu-drv8825"), cat("U2", "adafruit-ccs811"), cat("BT1", "battery-9v-clip")],
             {"V+": ("BT1.1", "U1.2", "U2.1"), "GND": ("BT1.2", "U1.4", "U2.3")},
         ),
+        # the same of a chip nothing holds those pins in, high and low
+        circuit(
+            [cat("U1", "74hc595"), cat("U2", "arduino-nano")],
+            {"+5V": ("U2.8", "U1.16"), "GND": ("U2.4", "U1.8")},
+        ),
         # no-pull-up
         circuit(
             [cat("A1", "arduino-nano"), cat("U1", "ds18b20")],

@@ -142,6 +142,8 @@ _TURNS = frozenset({"pololu-drv8833", "adafruit-drv8871"})
 _PRINTED_ONLY = frozenset({"ky-023-joystick"})
 #: Parts a supply pin of which is not to be put on a supply: a buzzer is switched, and a serial
 #: adapter's VCC gives.
+#: A chip's second supply that is ground in every circuit whose signals stay above that.
+_BELOW: Mapping[str, str] = {"74hc4051": "VEE"}
 NOT_POWERED: frozenset[str] = frozenset({"buzzer-active-12mm", "buzzer-passive-12mm", "ftdi-basic"})
 
 
@@ -289,14 +291,18 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
     grounds = [lead for lead in leads if lead.ground]
     bare = grounds if not any(lead.net for lead in grounds) else []
     bare += [lead for lead in leads if lead.net is None and lead.name in HELD_DOWN.get(id_, ())]
+    if not any(is_negative_rail(net) for net in doc.nets):
+        bare += [lead for lead in leads if lead.net is None and lead.name == _BELOW.get(id_)]
     if (turning or not wanted) and (up := [lead for lead in leads if lead.net is None and lead.name in HELD_HIGH.get(id_, ())]):
         # Its supply is there, and the pin that switches it on was left out: they go together.
         net = next((lead.net for lead in leads if lead.role == "power" and lead.net is not None
                     and (motor is None or lead.name != motor[0])), None)
         if net is not None:
+            down = _ground(doc, lookup, bare, None) if bare else None
             return (PowerChoice(net.name, net.voltage_v or volts_in(net.name), _first_ref(SupplyWiring(
                 net.name, "power", net.nodes), ref), PowerPartPayload(ref=ref, wirings=(SupplyWiring(
-                    name=net.name, net_class="power", nodes=tuple(lead.node for lead in up), net_id=net.id),))),)
+                    name=net.name, net_class="power", nodes=tuple(lead.node for lead in up), net_id=net.id),
+                    *(() if down is None else (down,))))),)
     if not wanted:
         # Only a part that is powered already: on its own, a ground is half an answer.
         ground = _ground(doc, lookup, bare, None) if bare and any(
@@ -825,7 +831,7 @@ def _gives(lead: _Lead) -> bool:
 
 def _supply_pins(part: _Part, lookup: FootprintLookup, leads: list[_Lead]) -> list[_Lead] | None:
     """The pins to be powered, none of them if one is already, or None where there is no saying."""
-    if any(lead.role == "power-neg" for lead in leads):
+    if any(lead.role == "power-neg" and lead.name != _BELOW.get(_catalog_id(part)) for lead in leads):
         return None
     if any(lead.role for lead in leads):
         pins = [lead for lead in leads if lead.role == "power"]

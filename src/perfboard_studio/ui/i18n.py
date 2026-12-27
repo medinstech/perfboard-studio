@@ -1177,6 +1177,8 @@ TURKISH: Mapping[str, str] = {
     "{netlist} answer at the same I2C address, {address}, so a program cannot talk to one of them alone.": "{netlist} aynı I2C adresinde ({address}) cevap veriyor, bu yüzden bir program yalnızca biriyle konuşamaz.",
     "Put the address pin of one of them on its supply, or change its address jumper.": "Birinin adres pinini beslemesine bağlayın ya da adres köprüsünü değiştirin.",
     "Part held off by an open pin": "Açık bir pini yüzünden çalışmayan parça",
+    "{ref} cannot be relied on with {netlist} left open: join that to its logic supply, or to a pin a program holds high.": "{ref}, {netlist} açıkta kaldığı sürece bir çalışır bir çalışmaz: orayı lojik beslemesine ya da programın yüksekte tuttuğu bir pine bağlayın.",
+    "{ref} cannot be relied on with {netlist} left open: join that to ground, or to a pin a program holds low.": "{ref}, {netlist} açıkta kaldığı sürece bir çalışır bir çalışmaz: orayı toprağa ya da programın alçakta tuttuğu bir pine bağlayın.",
     "{ref} does nothing with {netlist} left open: join that to its logic supply, or to a pin a program holds high.": "{ref}, {netlist} açıkta kaldığı için hiçbir şey yapmaz: orayı lojik beslemesine ya da programın yüksekte tuttuğu bir pine bağlayın.",
     "{ref} does nothing with {netlist} left open: join that to ground, or to a pin a program holds low.": "{ref}, {netlist} açıkta kaldığı için hiçbir şey yapmaz: orayı toprağa ya da programın alçakta tuttuğu bir pine bağlayın.",
     "Its board leaves that pin to you. On the supply or on ground it is always on; on a controller's pin a program can put it to sleep.": "Kartı bu pini size bırakır. Beslemede ya da toprakta hep açık kalır; denetleyicinin bir pininde program onu uyutabilir.",
