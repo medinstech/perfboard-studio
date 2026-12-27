@@ -28,6 +28,7 @@ from .model import (
     SchematicPart,
     pin_name_of,
 )
+from .simparts import volts_in
 from .system import circuit_parts, references_in_use
 
 #: What stands between a pin and an LED: 9 mA from a 5 V pin over a red one, 4 mA from a 3.3 V one.
@@ -125,9 +126,16 @@ GIVERS: Mapping[str, Giver] = {
     "raspberry-pi-pico": Giver(_pins("GP", 2, 3, *range(6, 23)), _pins("GP", 26, 27, 28), "3V3", "+3V3"),
     "nodemcu-devkit-1.0": Giver(_pins("D", 5, 6, 7), ("A0",), "3V3", "+3V3"),
     "wemos-d1-mini": Giver(("SCK/D5", "MISO/D6", "MOSI/D7"), ("A0",), "3V3", "+3V3"),
-    "seeed-xiao-esp32c3": Giver(("D1", "D2", "D3", "D10/MOSI"), ("D1", "D2"), "3V3", "+3V3"),
-    "seeed-xiao-rp2040": Giver(("D0", "D1", "D2", "D3", "D8/SCK", "D9/MISO", "D10/MOSI"),
+    "seeed-xiao-esp32c3": Giver(("D1", "D2", "D3", "D10/MOSI", "D7/RX"), ("D1", "D2"), "3V3", "+3V3"),
+    "seeed-xiao-rp2040": Giver(("D0", "D1", "D2", "D3", "D8/SCK", "D9/MISO", "D10/MOSI", "D7/RX", "D6/TX"),
                                _pins("D", 0, 1, 2, 3), "3V3", "+3V3"),
+}
+
+
+#: The pin a board's 5 V comes out of while its USB is in, where the pin is also a way in and so is
+#: not marked as one that gives.
+USB_5V: Mapping[str, str] = {
+    "raspberry-pi-pico": "VBUS", "esp32-devkit-v1": "VIN", "nodemcu-devkit-1.0": "VIN",
 }
 
 
@@ -163,8 +171,12 @@ def lead_wirings(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[
         giver = GIVERS.get(_catalog_id(controller))
         theirs = _leads(controller, lookup)
         if recipe.driven and giver is not None and giver.volts != "+5V":
-            # A coil asks for 5 V whatever the pin gives: the board's own, straight from its USB.
-            giver = replace(giver, supply="5V", volts="5V") if "5V" in theirs else None
+            # A coil asks for 5 V whatever the pin gives: the board's own, straight from its USB,
+            # and not where somebody has a battery on that pin.
+            name = USB_5V.get(_catalog_id(controller), "5V")
+            on = nets.get(theirs[name][0]) if name in theirs else None
+            fed = on is None or (on.voltage_v if on.voltage_v is not None else volts_in(on.name)) == 5.0
+            giver = replace(giver, supply=name, volts="5V") if name in theirs and fed else None
         if giver is None or other == ref:
             continue
         given: dict[str, str] = {}

@@ -49,6 +49,7 @@ _ANSWERS: Mapping[str, tuple[int, Mapping[str, Mapping[Place, int]]]] = {
     "adafruit-as5600": (0x36, {}),
     "adafruit-lsm6ds3": (0x6A, {"DO": _ONE}),
     "adafruit-apds9960": (0x39, {}),
+    "adafruit-mpr121": (0x5A, {"ADDR": _FOUR_WAYS}),
     "ds1307": (0x68, {}),
     "ds1307-tiny-rtc": (0x68, {}),
     "ds3231-rtc": (0x68, {}),
@@ -65,6 +66,11 @@ _ANSWERS: Mapping[str, tuple[int, Mapping[str, Mapping[Place, int]]]] = {
 def address_pins(part_id: str) -> tuple[str, ...]:
     """The pins of a part that move its address, by name."""
     return tuple(_ANSWERS[part_id][1]) if part_id in _ANSWERS else ()
+
+
+def on_i2c(part_id: str) -> bool:
+    """Whether the part talks over SDA and SCL, and so is no use without them."""
+    return part_id in _ANSWERS
 
 
 def i2c_address(part_id: str, value: str, places: Mapping[str, Place]) -> int | None:
@@ -137,4 +143,4 @@ def same_addresses(doc: PerfDocument, lookup: FootprintLookup) -> tuple[SameAddr
         for bus in buses.values() for address, refs in bus.items() if len(refs) > 1)
 
 
-__all__ = ["Answering", "Place", "SameAddress", "address_pins", "answering", "i2c_address", "same_addresses"]
+__all__ = ["Answering", "Place", "SameAddress", "address_pins", "answering", "i2c_address", "on_i2c", "same_addresses"]

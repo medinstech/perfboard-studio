@@ -74,6 +74,9 @@ and the warnings:
 - ``signal-too-high`` -- a 5 V part's output straight on a pin of a 3.3 V controller, which takes
   0.3 V more than its own supply (``siglevel``): an HC-SR04's ECHO on an ESP32. Only an output that
   drives its wire is reported, never one a few kilohms pull up.
+- ``part-not-joined`` -- a part a controller reads or drives that has its supply and no other wire
+  (``signalpin.unjoined``): a display with its SDA and SCL going nowhere. The board is right, and
+  shows nothing.
 - ``pin-roles-incomplete`` -- a part whose pin roles (``model.PinRole``) do not cover its
   package's pins exactly: a pin with none, or a role on a pin the package lacks. The
   functional symbol needs every pin, so the part is drawn as a numbered box. Reported, not
@@ -116,6 +119,7 @@ from .model import (
 )
 from .pinfunctions import FIXED_I2C, I2C_PINS
 from .siglevel import too_high
+from .signalpin import unjoined
 from .system import circuit_parts, connector_of
 
 type ErcSeverity = Literal["error", "warning"]
@@ -139,6 +143,7 @@ RULES: tuple[str, ...] = (
     "i2c-pins",
     "i2c-same-address",
     "signal-too-high",
+    "part-not-joined",
     "pin-roles-incomplete",
 )
 
@@ -159,6 +164,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "i2c-pins": "warning",
     "i2c-same-address": "warning",
     "signal-too-high": "warning",
+    "part-not-joined": "warning",
     "pin-roles-incomplete": "warning",
 }
 
@@ -376,6 +382,15 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
             refs=(pin.component_ref, chip),
             pins=(pin, high.chip),
             nets=(high.net,),
+        )
+    for idle in unjoined(doc, lookup):
+        *most, last = (name for name, _node in idle.pins)
+        circuit.report(
+            "part-not-joined",
+            f"{idle.ref} has its supply, but {idle.controller} cannot use it yet: "
+            f"{f'{", ".join(most)} and {last}' if most else last} still to be joined.",
+            refs=(idle.ref, idle.controller),
+            pins=tuple(node for _name, node in idle.pins),
         )
 
     anything_joined = any(len(nodes) >= 2 for nodes in circuit.real_nodes.values())
