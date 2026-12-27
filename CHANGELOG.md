@@ -422,6 +422,14 @@ closed without a bump.
   thermocouple module**, which are then not heard, and a MAX6675 or MAX31855 gets three pins of its
   own.
 - **Simulating the board as wired warns when a net is in pieces or not wired yet.**
+- **Two or three ready circuits on one controller each get their own program**, picked from a list
+  above the sketch under *Circuit's Program (.ino)*; many pairs had none. Tried in the simulator
+  only.
+- **A second ready circuit joins properly beside the first on an ESP32 or Pico**, moved to 3.3 V,
+  and a motor driver gets pins of its own on a full Nano.
+- **The parts search finds more everyday words**, such as "photocell", "propeller" and "weight".
+- **`perfboard-studio --help` prints a usage text, and the simulation of the wired board names the
+  nets a solder bridge joins.**
 
 ### Changed
 

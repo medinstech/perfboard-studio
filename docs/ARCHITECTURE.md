@@ -5017,7 +5017,9 @@ its source differ.
 
 **A circuit's own program is in the same build** (`jobs.py`). The circuit is recognised from its
 parts and wires; each job is one function, told its pins by the table, built into the prebuilt
-program beside the board test and written out as a sketch for the Arduino core.
+program beside the board test and written out as a sketch for the Arduino core. With several circuits on one controller
+`find_jobs` takes the fewest jobs that leave no part without one, and drops a circuit's "only these
+parts" condition for that search alone.
 
 **Blink Test is a program like any other.** `Program.blink` is made of instructions written
 here (Timer 1 and sleep), `Simulation.pins_that_drive` reads off the circuit which pins to
