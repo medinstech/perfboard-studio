@@ -154,6 +154,7 @@ def messages() -> dict[str, str]:
         ),
         "starts-cleared": t("starts from zero; a real one may wake up in any state"),
         "light-sensor": t("its resistance follows the light you set"),
+        "temperature-sensor": t("it gives the voltage of the temperature you set"),
         "thermistor": t("its resistance follows the temperature you set"),
         "relay-contacts": t("its contact pins have no names, so only the coil is simulated"),
         "buzzer": t("taken as a plain resistance"),

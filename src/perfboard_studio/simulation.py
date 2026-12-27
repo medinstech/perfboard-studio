@@ -115,6 +115,7 @@ MESSAGES: dict[str, str] = {
     "generic-transistor": "not a type the simulation knows, so typical figures stand in for it",
     "starts-cleared": "starts from zero; a real one may wake up in any state",
     "light-sensor": "its resistance follows the light you set",
+    "temperature-sensor": "it gives the voltage of the temperature you set",
     "thermistor": "its resistance follows the temperature you set",
     "relay-contacts": "its contact pins have no names, so only the coil is simulated",
     "buzzer": "taken as a plain resistance",

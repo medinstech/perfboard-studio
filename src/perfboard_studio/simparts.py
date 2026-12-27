@@ -144,7 +144,7 @@ KINDS: tuple[str, ...] = (
     "transistor", "mosfet", "regulator", "reference", "timer", "opamp", "comparator", "logic",
     "driver", "optocoupler", "switch", "relay", "buzzer", "fuse", "light-sensor", "thermistor",
     "supply", "connector", "microcontroller",
-    "motor", "servo", "amplifier", "analog-switch",
+    "motor", "servo", "amplifier", "analog-switch", "temperature-sensor",
 )
 
 
@@ -1223,6 +1223,8 @@ class _Digital:
     drive: _Drive
     memory: Any = 0
     schmitt: bool = False
+    #: The inputs that are outputs at other times, and are not called open when they are.
+    both_ways: tuple[str, ...] = ()
 
 
 def _gates(
@@ -1313,6 +1315,38 @@ def _shift_register() -> _Digital:
                     (False, False, empty, empty))
 
 
+def _shift_register_in() -> _Digital:
+    """74HC165: eight inputs taken in at once while SH/LD is low, and clocked out of QH, H
+    first."""
+
+    def logic(memory: Any, x: tuple[bool, ...]) -> Hashable:
+        was, bits = memory
+        shift, clock, inhibit, serial, *inputs = x
+        gated = clock or inhibit
+        if not shift:
+            return (gated, tuple(inputs))
+        return (gated, (serial, *bits[:7]) if gated and not was else bits)
+
+    return _Digital(("SH/LD", "CLK", "CLKINH", "SER", *"ABCDEFGH"), ("QH", "~QH"), logic,
+                    lambda memory, _x: [memory[1][7], not memory[1][7]], (False, (False,) * 8))
+
+
+def _transceiver() -> _Digital:
+    """74HC245: eight lines carried from A to B while DIR is high and from B to A while it is
+    low, and neither while OE is high."""
+    sides = (*(f"A{k}" for k in range(1, 9)), *(f"B{k}" for k in range(1, 9)))
+
+    def drive(_memory: Any, x: tuple[bool, ...]) -> Sequence[bool | None]:
+        to_b, off, *levels = x
+        idle: list[bool | None] = [None] * 8
+        if off:
+            return [*idle, *idle]
+        return [*idle, *levels[:8]] if to_b else [*levels[8:], *idle]
+
+    return _Digital(("DIR", "OE", *sides), sides, lambda memory, _x: memory, drive,
+                    both_ways=sides)
+
+
 def _one_of_eight() -> _Digital:
     def drive(_memory: Any, x: tuple[bool, ...]) -> Sequence[bool | None]:
         a, b, c, g2a, g2b, g1 = x
@@ -1332,6 +1366,8 @@ _DIGITAL: tuple[tuple[str, Callable[[], _Digital]], ...] = (
     (r"(SN)?74(HC|HCT|AC|ACT)32", lambda: _gates("AB", 4, any)),
     (r"(SN)?74(HC|HCT|AC|ACT)86", lambda: _gates("AB", 4, lambda x: x[0] != x[1])),
     (r"(SN)?74(HC|HCT|AC|ACT)138", _one_of_eight),
+    (r"(SN)?74(HC|HCT|AC|ACT)165", _shift_register_in),
+    (r"(SN)?74(HC|HCT|AC|ACT)245", _transceiver),
     (r"(SN)?74(HC|HCT|AC|ACT)595", _shift_register),
     (r"(CD|HEF|HCF|MC1)?4011", lambda: _gates("AB", 4, lambda x: not all(x))),
     (r"(CD|HEF|HCF|MC1)?4093", lambda: _gates("AB", 4, lambda x: not all(x), schmitt=True)),
@@ -1381,7 +1417,10 @@ def _digital(part: PartView) -> PartModel | Unmodelled:
 
     return PartModel(
         "logic", [element], read, max_watts=0.5, alarms=alarms,
-        inputs=[(p, part.nodes[p]) for p in inputs if p is not None],
+        inputs=[
+            (p, part.nodes[p]) for p, name in zip(inputs, chip.inputs, strict=True)
+            if p is not None and name not in chip.both_ways
+        ],
         notes=["starts-cleared"] if chip.memory != 0 else [], power=(vdd, vss),
     )
 
@@ -1637,7 +1676,7 @@ def _potentiometer(part: PartView) -> PartModel | Unmodelled:
     )
 
 
-def _button(part: PartView, *, latches: bool) -> PartModel | Unmodelled:
+def _button(part: PartView, *, latches: bool, closed_at_first: bool = False) -> PartModel | Unmodelled:
     """A push button or an on-off contact: whatever is called A against whatever is called B,
     or the two leads of a part with two."""
     if len(part.pins) == 2:
@@ -1655,10 +1694,11 @@ def _button(part: PartView, *, latches: bool) -> PartModel | Unmodelled:
         closed[0] = value > 0.5
         blade.set_ohms(_CLOSED_OHMS if closed[0] else _OPEN_OHMS)
 
+    press(float(closed_at_first))
     return PartModel(
         "switch", [blade],
         lambda v: Reading(v[a] - v[b], blade.currents(v)[0], "closed" if closed[0] else "open"),
-        [Control(part.ref, "contact" if latches else "button", 0.0, press)],
+        [Control(part.ref, "contact" if latches else "button", float(closed_at_first), press)],
     )
 
 
@@ -1713,6 +1753,60 @@ def _thermistor(part: PartView) -> PartModel | Unmodelled:
     warm(start)
     return PartModel("thermistor", [element], _across(a, b, element),
                      [Control(part.ref, "temperature", start, warm)], notes=["thermistor"])
+
+
+#: The sensors that give a voltage for a temperature: volts at 0 degrees, volts for each more,
+#: the lowest supply and the highest, what it draws, and the most its output gives.
+_THERMOMETERS: tuple[tuple[str, tuple[float, float, float, float, float, float]], ...] = (
+    (r"LM35(?!\d)", (0.0, 0.01, 4.0, 30.0, 6e-5, 0.01)),
+    (r"TMP35", (0.0, 0.01, 2.7, 5.5, 5e-5, 2.5e-4)),
+    (r"TMP36", (0.5, 0.01, 2.7, 5.5, 5e-5, 2.5e-4)),
+    (r"TMP37", (0.0, 0.02, 2.7, 5.5, 5e-5, 2.5e-4)),
+)
+
+
+def _thermometer(part: PartView) -> PartModel | Unmodelled:
+    known = _row(_THERMOMETERS, part.text)
+    if known is None:
+        return Unmodelled("unknown-part")
+    at_zero, each, lowest, most, idle, limit = known
+    found = _by_name_or_number(
+        part, (("+VS", "VS", "VCC", "V+", "VDD", "VIN"), ("VOUT", "OUT"), ("GND",)), "123"
+    )
+    if found is None:
+        return Unmodelled("pins-unnamed")
+    supply, out, gnd = found
+    cold, hot = TEMPERATURE_RANGE
+    start = (25 - cold) / (hot - cold)
+    degrees = [25.0]
+
+    def warm(value: float) -> None:
+        degrees[0] = cold + (hot - cold) * value
+
+    def law(at: Volts) -> Sequence[float]:
+        span = at[0] - at[2]
+        alive = _step(span - lowest * 0.9, 0.05)
+        # On one supply it cannot say anything under its ground.
+        wanted = max(at_zero + each * degrees[0], 0.0)
+        amps = alive * limit * math.tanh((wanted - (at[1] - at[2])) / (limit * 1.0))
+        given = _ramp(amps, 1e-6)
+        quiet = idle * alive
+        return (given + quiet, -amps, amps - given - quiet)
+
+    element = Behaviour((supply, out, gnd), law)
+
+    def read(v: Volts) -> Reading:
+        state = "" if v[supply] - v[gnd] > lowest * 0.9 else "unpowered"
+        return Reading(v[out] - v[gnd], -element.currents(v)[1], state)
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        yield from _supply_alarms(v[supply] - v[gnd], True, most)
+
+    return PartModel(
+        "temperature-sensor", [element], read,
+        [Control(part.ref, "temperature", start, warm)], notes=["temperature-sensor"],
+        max_watts=0.3, alarms=alarms, drives=(out,), power=(supply, gnd),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -2284,6 +2378,14 @@ def model_for(part: PartView) -> PartModel | Unmodelled:
         return _relay(part)
     if archetype == "tactile-switch":
         return _button(part, latches=False)
+    if symbol == "regulator":
+        return _regulator(part)
+    # A ball tilt switch is closed while it stands on its leads, as it does on a board on a
+    # table; a reed closes when a magnet comes near.
+    if two and re.match(r"SW520|TILT", part.text):
+        return _button(part, latches=True, closed_at_first=True)
+    if two and re.match(r"REED", part.text):
+        return _button(part, latches=True)
     if archetype == "crystal-hc49":
         return Unmodelled("crystal")
     text = part.text
@@ -2309,7 +2411,7 @@ def model_for(part: PartView) -> PartModel | Unmodelled:
         for pattern, make in _BY_VALUE:
             if re.match(pattern, text):
                 return make(part)
-        for make in (_regulator, _digital, _amplifier, _bjt, _mosfet):
+        for make in (_regulator, _thermometer, _digital, _amplifier, _bjt, _mosfet):
             made = make(part)
             if not (isinstance(made, Unmodelled) and made.reason == "unknown-part"):
                 return made
@@ -2317,6 +2419,8 @@ def model_for(part: PartView) -> PartModel | Unmodelled:
             return _changeover(part)
     if not part.value.strip():
         return Unmodelled("no-value")
+    if two and re.fullmatch(r"\d+([.,]\d+)?[MK]HZ", text):
+        return Unmodelled("crystal")
     return Unmodelled("unknown-part")
 
 

@@ -1056,6 +1056,83 @@ def test_a_4051_picks_the_one_its_address_names(address: int) -> None:
     assert volts(simulation, "OUT") == pytest.approx(5.0, abs=0.06)
 
 
+def pins_of(catalog_id: str) -> dict[str, str]:
+    """A catalog part's pin numbers by their names."""
+    return {name: number for number, name in BY_ID[catalog_id].pin_names}
+
+
+@pytest.mark.parametrize(("sensor", "supply", "at_25", "each"), [
+    ("lm35", "P5V", 0.25, 0.01), ("tmp36", "P5V", 0.75, 0.01), ("tmp36", "P3V3", 0.75, 0.01),
+])
+def test_a_temperature_sensor_gives_the_voltage_of_what_it_is_set_to(
+    sensor: str, supply: str, at_25: float, each: float
+) -> None:
+    pins = pins_of(sensor)
+    doc = circuit([stock("U1", sensor), part("R1", "100k", R)], **{supply: f"U1.{pins['+VS']}"},
+                  OUT=f"U1.{pins['VOUT']} R1.1", GND=f"U1.{pins['GND']} R1.2")
+    simulation = run(doc)
+    assert not simulation.findings
+    assert volts(simulation, "OUT") == pytest.approx(at_25, abs=0.005)
+    simulation.set_control("U1", 1.0)
+    assert simulation.advance(1.1)
+    assert volts(simulation, "OUT") == pytest.approx(at_25 + 75 * each, abs=0.005)
+
+
+def test_a_tilt_switch_starts_closed_and_a_reed_open() -> None:
+    for switch, level in (("sw-520d", 9.0), ("reed-switch-glass", 0.0)):
+        parts = [stock("BT1", "battery-9v-clip"), stock("SW1", switch), part("R1", "1k", R)]
+        simulation = run(circuit(parts, V="BT1.1 SW1.1", A="SW1.2 R1.1", G="BT1.2 R1.2"))
+        assert volts(simulation, "A") == pytest.approx(level, abs=0.05)
+        simulation.set_control("SW1", 0.0 if level else 1.0)
+        assert simulation.advance(1.1)
+        assert volts(simulation, "A") == pytest.approx(9.0 - level, abs=0.05)
+
+
+def test_a_regulator_on_three_wires_is_simulated() -> None:
+    parts = [stock("BT1", "battery-9v-clip"), stock("U1", "ams1117-33-module"), part("R1", "1k", R)]
+    simulation = run(circuit(parts, V="BT1.1 U1.1", G="BT1.2 U1.2 R1.2", O="U1.3 R1.1"))
+    assert volts(simulation, "O") == pytest.approx(3.3, abs=0.02)
+
+
+def test_a_74hc165_takes_eight_inputs_in_and_clocks_them_out_h_first() -> None:
+    pins = pins_of("74hc165")
+    pattern = {"A": 1, "B": 0, "C": 1, "D": 1, "E": 0, "F": 0, "G": 1, "H": 0}
+    high = " ".join(f"U1.{pins[n]}" for n, on in pattern.items() if on)
+    low = " ".join(f"U1.{pins[n]}" for n in [k for k, on in pattern.items() if not on]
+                   + ["CLKINH", "SER", "GND"])
+    simulation = Simulation(circuit(
+        [stock("U1", "74hc165"), part("R1", "10k", R), part("R2", "10k", R), part("R3", "10k", R),
+         stock("SW1", "tact-6x6"), stock("SW2", "tact-6x6")],
+        P5V=f"U1.{pins['VCC']} {high} SW1.1 SW2.1", GND=f"{low} R1.2 R2.2 R3.2",
+        LOAD=f"U1.{pins['SH/LD']} SW1.2 R1.1", CLK=f"U1.{pins['CLK']} SW2.2 R2.1",
+        Q=f"U1.{pins['QH']} R3.1"), LOOKUP, window=0.1)
+    assert simulation.advance(0.01)
+    simulation.set_control("SW1", 1.0)
+    out = []
+    for k in range(9):
+        assert simulation.advance(0.02 + k * 0.02)
+        out.append(int(volts(simulation, "Q") > 2.5))
+        simulation.set_control("SW2", 1.0)
+        assert simulation.advance(0.03 + k * 0.02)
+        simulation.set_control("SW2", 0.0)
+    assert out == [pattern[n] for n in "HGFEDCBA"] + [0]
+
+
+@pytest.mark.parametrize("to_b", [True, False])
+def test_a_74hc245_carries_its_lines_one_way_or_the_other(to_b: bool) -> None:
+    pins = pins_of("74hc245")
+    here, there = ("A", "B") if to_b else ("B", "A")
+    simulation = run(circuit(
+        [stock("U1", "74hc245"), part("R1", "10k", R), part("R2", "10k", R)],
+        P5V=f"U1.{pins['VCC']} U1.{pins[here + '1']}" + (f" U1.{pins['DIR']}" if to_b else ""),
+        GND=f"U1.{pins['GND']} U1.{pins['OE']} U1.{pins[here + '2']} R1.2 R2.2"
+            + ("" if to_b else f" U1.{pins['DIR']}"),
+        ONE=f"U1.{pins[there + '1']} R1.1", TWO=f"U1.{pins[there + '2']} R2.1"))
+    assert volts(simulation, "ONE") > 4.9
+    assert volts(simulation, "TWO") < 0.1
+    assert not simulation.findings
+
+
 # -- what a first circuit gets wrong ---------------------------------------
 
 

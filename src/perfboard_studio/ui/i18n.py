@@ -7901,6 +7901,7 @@ TURKISH: Mapping[str, str] = {
     "not a type the simulation knows, so typical figures stand in for it": "simülasyonun tanıdığı bir tip değil, tipik değerler kullanıldı",
     "starts from zero; a real one may wake up in any state": "sıfırdan başlar; gerçeği herhangi bir durumda açılabilir",
     "its resistance follows the light you set": "direnci ayarladığınız ışığa göre değişir",
+    "it gives the voltage of the temperature you set": "ayarladığınız sıcaklığın gerilimini verir",
     "its resistance follows the temperature you set": "direnci ayarladığınız sıcaklığa göre değişir",
     "its contact pins have no names, so only the coil is simulated": "kontak pinlerinin adı yok, yalnızca bobini simüle ediliyor",
     "taken as a plain resistance": "düz bir direnç sayıldı",
