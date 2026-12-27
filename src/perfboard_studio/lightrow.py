@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 
 from .command import CommandContext
@@ -208,6 +208,18 @@ def place_design_in_rows(
     return place_design(doc, lookup, options, should_stop, mapper)
 
 
+@dataclass(frozen=True, slots=True)
+class _WithRows:
+    """The footprints there are, and each row as one. A class and not a function inside another:
+    the window hands it to the processes that place, and one of those cannot be sent."""
+
+    made: Mapping[str, Footprint]
+    lookup: FootprintLookup
+
+    def __call__(self, id_: str) -> Footprint | None:
+        return self.made.get(id_) or self.lookup(id_)
+
+
 def _length(row: LightRow) -> int:
     cols = [member.d_col + _turned(pin, member.rotation)[0] for member in row.members for pin in member.footprint.pins]
     return max(cols) - min(cols) + 1
@@ -232,7 +244,7 @@ def _placed(
         parts.append(replace(first, footprint_id=footprint.id, pin_names=(), pin_roles=()))
     whole = replace(doc, parts=tuple(parts), nets=tuple(
         replace(net, nodes=tuple(renamed.get(node, node) for node in net.nodes)) for net in doc.nets))
-    placed = place_design(whole, lambda id_: made.get(id_) or lookup(id_), options, should_stop, mapper)
+    placed = place_design(whole, _WithRows(made, lookup), options, should_stop, mapper)
     if placed.unplaced:
         return None
     out: list[PartPlacement] = []
