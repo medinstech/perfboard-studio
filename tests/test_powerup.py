@@ -16,7 +16,15 @@ from perfboard_studio.commands import (
 from perfboard_studio.erc import run_erc
 from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.model import DocumentMeta, NetNode
-from perfboard_studio.powerup import NOT_POWERED, SUPPLY_V, USUAL_V, PowerChoice, power_choices
+from perfboard_studio.powerup import (
+    I2C_PINS,
+    NOT_POWERED,
+    SUPPLY_V,
+    USUAL_V,
+    PowerChoice,
+    bus_choices,
+    power_choices,
+)
 from perfboard_studio.simulation import Simulation
 
 LOOKUP = footprint_lookup()
@@ -183,3 +191,46 @@ def test_a_chip_left_without_its_supply_is_connected_from_the_checks() -> None:
     result = bus.dispatch(fix.command_type, fix.payload)
     assert result.ok and result.description == "Power U3 from +5V"
     assert not [f for f in run_erc(bus.document, LOOKUP) if f.rule == "supply-unconnected"]
+
+
+def test_a_module_s_two_wires_go_to_the_controller_s_own() -> None:
+    bus = bench(("U1", "arduino-nano"), ("J1", "lcd-1602-i2c"), ("U2", "gy-521"))
+    (choice,) = bus_choices(bus.document, LOOKUP, "J1")
+    assert (choice.controller, choice.pins) == ("U1", ("A4", "A5"))
+    assert bus.dispatch("part.power", choice.payload).description == "Connect J1 to the I2C of U1"
+    assert nets(bus) == {"SDA": {"U1.16", "J1.3"}, "SCL": {"U1.14", "J1.4"}}
+    assert bus_choices(bus.document, LOOKUP, "J1") == ()
+    # The next one on the same two wires.
+    (again,) = bus_choices(bus.document, LOOKUP, "U2")
+    assert bus.dispatch("part.power", again.payload).ok
+    assert nets(bus) == {"SDA": {"U1.16", "J1.3", "U2.4"}, "SCL": {"U1.14", "J1.4", "U2.3"}}
+    assert bus_choices(bus.document, LOOKUP, "U1") == ()
+
+
+def test_a_pin_in_use_for_something_else_is_not_taken_for_a_bus() -> None:
+    bus = bench(("U1", "arduino-nano"), ("U3", "lm35"), ("U2", "gy-521"))
+    bus.dispatch("net.add", AddNetPayload(name="HEAT", nodes=(NetNode("U1", "16"), NetNode("U3", "2"))))
+    assert bus_choices(bus.document, LOOKUP, "U2") == ()
+    # Pull-ups on it are the bus's own.
+    bus = bench(("U1", "arduino-nano"), ("U2", "gy-521"))
+    bus.dispatch("part.add", AddPartPayload(ref="R1", footprint_id="r-axial-4", value="4.7k"))
+    bus.dispatch("net.add", AddNetPayload(name="N1", nodes=(NetNode("U1", "16"), NetNode("R1", "2"))))
+    assert len(bus_choices(bus.document, LOOKUP, "U2")) == 1
+
+
+def test_every_controller_has_the_pins_the_table_names() -> None:
+    from perfboard_studio import pinfunctions
+
+    for id_, (sda, scl) in I2C_PINS.items():
+        part = catalog_part(id_)
+        assert part is not None
+        names = [name for _number, name in part.pin_names]
+        assert names.count(sda) == names.count(scl) == 1, id_
+        (choice,) = bus_choices(bench(("U1", id_), ("J1", "lcd-1602-i2c")).document, LOOKUP, "J1")
+        assert choice.pins == (sda, scl)
+        pins = pinfunctions.board_pins(id_)
+        if pins is None or pins.mcu == "esp32":  # its pins are the program's to choose
+            continue
+        ports = dict(zip(names, pins.ports, strict=True))
+        for name, line in ((sda, "SDA"), (scl, "SCL")):
+            assert line in {f.label for f in pinfunctions.port_functions(pins.mcu, ports[name]) if f.kind == "i2c"}

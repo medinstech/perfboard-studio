@@ -7790,6 +7790,7 @@ TURKISH: Mapping[str, str] = {
     "Add a Pull-up Resistor": "Yukarı Çekme Direnci Koy",
     "Put {part} in line with {pin}": "{pin} ile seri {part} koy",
     "Power {part} from {net}": "{part} parçasını {net} ile besle",
+    "Connect {part} to the I2C of {controller}": "{part} parçasını {controller} I2C hattına bağla",
     "Remove Unconnected Part": "Bağsız Parçayı Kaldır",
     # -- engine_text templates ----------------------------------------------------------
     "Disconnect NC pin": "NC pinini ayır",

@@ -3487,6 +3487,7 @@ CHINESE: Mapping[str, str] = {
     "Add a Pull-up Resistor": "加上拉电阻",
     "Put {part} in line with {pin}": "在 {pin} 上串联 {part}",
     "Power {part} from {net}": "用 {net} 给 {part} 供电",
+    "Connect {part} to the I2C of {controller}": "把 {part} 接到 {controller} 的 I2C",
     "Remove Unconnected Part": "移除未连接元件",
     # -- engine_text templates ----------------------------------------------------------
     "Disconnect NC pin": "断开 NC 引脚",

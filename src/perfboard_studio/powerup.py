@@ -4,6 +4,9 @@ Most of what is joined on a board with a module on it is the same two wires over
 supply and its ground. They are also the two a beginner gets wrong, so they are not guessed at
 here. What gives a supply is listed with its voltage, and somebody chooses.
 
+The two wires after those, a module's SDA and SCL, go to the same two pins of a controller every
+time, and ``bus_choices`` lists them the same way.
+
 Pure, like the rest of the engine: ``power_choices`` reads the circuit and every choice carries
 the payload of ``part.power``, one step on the undo stack.
 """
@@ -87,6 +90,36 @@ SUPPLY_V: Mapping[str, tuple[float, float]] = {
 NOT_POWERED: frozenset[str] = frozenset({"buzzer-active-12mm", "buzzer-passive-12mm", "ftdi-basic"})
 
 
+#: Where each controller's I2C is unless its program says otherwise, SDA and then SCL, by its pins'
+#: names. The AVRs' are the chip's own (``pinfunctions``); the others' are what ``Wire.begin()``
+#: takes, read from ``pins_arduino.h`` of the board in its Arduino core: arduino-esp32
+#: (esp32, doitESP32devkitV1, esp32c3, esp32s3, XIAO_ESP32C3), esp8266 (nodemcu, d1_mini),
+#: arduino-pico (rpipico, seeed_xiao_rp2040) and ArduinoCore-avr (leonardo).
+I2C_PINS: Mapping[str, tuple[str, str]] = {
+    "atmega328p": ("PC4", "PC5"),
+    "arduino-nano": ("A4", "A5"),
+    "sparkfun-pro-micro": ("D2/SDA", "D3/SCL"),
+    "esp32-devkitc": ("IO21", "IO22"),
+    "esp32-devkit-v1": ("D21", "D22"),
+    "esp32-c3-devkitm-1": ("IO8", "IO9"),
+    "esp32-s3-devkitc-1": ("IO8", "IO9"),
+    "seeed-xiao-esp32c3": ("D4/SDA", "D5/SCL"),
+    "seeed-xiao-rp2040": ("D4/SDA", "D5/SCL"),
+    "nodemcu-devkit-1.0": ("D2", "D1"),
+    "wemos-d1-mini": ("SDA/D2", "SCL/D1"),
+    "raspberry-pi-pico": ("GP4", "GP5"),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class BusChoice:
+    """A controller a part's SDA and SCL can go to, and the pins they go to there."""
+
+    controller: str
+    pins: tuple[str, str]
+    payload: PowerPartPayload
+
+
 @dataclass(frozen=True, slots=True)
 class PowerChoice:
     """One thing a part can be powered from."""
@@ -132,8 +165,7 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
     leads = _leads(doc, lookup, part)
     if not leads or _brings_power(part, lookup, leads):
         return ()
-    known = catalog_part_of(part.footprint_id, part.value)
-    id_ = known.id if known is not None else ""
+    id_ = _catalog_id(part)
     if id_ in NOT_POWERED:
         return ()
     least, most = SUPPLY_V.get(id_, USUAL_V)
@@ -173,6 +205,68 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
                                    PowerPartPayload(ref=ref, wirings=tuple(wirings))))
     # A regulated supply before a battery's own voltage; one that says nothing is last.
     return tuple(sorted(choices, key=lambda c: (c.volts is None, (c.volts or 0.0) > 5.5, -(c.volts or 0.0))))
+
+
+def bus_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[BusChoice, ...]:
+    """The controllers whose I2C ``ref``'s SDA and SCL can join; nothing for a part without the two,
+    with either wired already, or where the controller's own two are in use for something else."""
+    parts = {part.ref: part for part in circuit_parts(doc)}
+    part = parts.get(ref)
+    if part is None or _catalog_id(part) in I2C_PINS:
+        return ()
+    own = _pair(_leads(doc, lookup, part), ("SDA", "SCL"))
+    if own is None or any(lead.net for lead in own):
+        return ()
+    choices = []
+    for other, controller in parts.items():
+        names = I2C_PINS.get(_catalog_id(controller))
+        theirs = _pair(_leads(doc, lookup, controller), names) if names is not None else None
+        if names is None or theirs is None:
+            continue
+        taken = {net.name.strip().upper() for net in doc.nets}
+        wirings = []
+        for line, mine, its in zip(("SDA", "SCL"), own, theirs, strict=True):
+            if its.net is None:
+                name = line if line not in taken else f"{line} {other}"
+                if name.upper() in taken:
+                    break
+                wirings.append(SupplyWiring(name=name, net_class="signal", nodes=(its.node, mine.node)))
+            elif its.net.net_class == "signal" and _is_line(doc, lookup, its.net, its.node, line, parts):
+                wirings.append(SupplyWiring(
+                    name=its.net.name, net_class="signal", net_id=its.net.id, nodes=(mine.node,)))
+        if len(wirings) == 2:
+            choices.append(BusChoice(other, names, PowerPartPayload(
+                ref=ref, wirings=tuple(wirings), bus_of=other)))
+    return tuple(choices)
+
+
+def _is_line(doc: PerfDocument, lookup: FootprintLookup, net: Net, its: NetNode, line: str,
+             parts: Mapping[str, _Part]) -> bool:
+    """Whether a net is the bus's own already: nothing on it but that line of other parts, and
+    what holds it up."""
+    for node in net.nodes:
+        part = parts.get(node.component_ref)
+        if node == its or part is None:
+            continue
+        lead = next((one for one in _leads(doc, lookup, part) if one.node == node), None)
+        footprint = lookup(part.footprint_id)
+        if lead is None or footprint is None:
+            return False
+        if lead.name.upper() != line and KIND_BY_ARCHETYPE[footprint.body.archetype] not in (
+            "passive", "connector"):
+            return False
+    return True
+
+
+def _pair(leads: list[_Lead], names: tuple[str, str]) -> tuple[_Lead, _Lead] | None:
+    first, second = (next((lead for lead in leads if lead.name.upper() == name.upper()), None)
+                     for name in names)
+    return None if first is None or second is None else (first, second)
+
+
+def _catalog_id(part: _Part) -> str:
+    known = catalog_part_of(part.footprint_id, part.value)
+    return known.id if known is not None else ""
 
 
 def _leads(doc: PerfDocument, lookup: FootprintLookup, part: _Part) -> list[_Lead]:
