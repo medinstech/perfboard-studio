@@ -325,9 +325,16 @@ closed without a bump.
   brightness resistor and two capacitors. It joins a Nano, ESP32 or Pico in one step and "Try Every
   Part" lights it. The MAX7219's inputs ask for 3.5 V, so a 3.3 V controller may need a level
   shifter; the part's note says so. Simulated only.
+- **Four more ready circuits: a traffic light, a motion-switched lamp, a door lock with a keypad
+  and a gate opened by a card.** Each joins a Nano, ESP32 or Pico in one step. Tried in the
+  simulator, not on a real board.
+- **An LED, buzzer or button that is already on ground is offered a free pin in one step**, and an
+  LED or push button is recognised whatever its value says ("Green", "START").
 
 ### Changed
 
+- **Searching the ready circuits goes word by word**, with or without Turkish letters, and finds a
+  softened Turkish ending: "kilit" finds "Kapı Kilidi".
 - **LEDs that belong together are placed in a row**, in order, each with its resistor behind it:
   three or more on a shared net, on pad-per-hole boards. Smaller boards take rows of four or five;
   where no row fits, they are placed as before.
