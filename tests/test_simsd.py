@@ -3,6 +3,8 @@ under a licence of its own, so what runs here is ours."""
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from perfboard_studio.simsd import BLOCK, Files, SdCard
@@ -71,6 +73,20 @@ def test_blocks_are_written_one_or_many_and_read_back() -> None:
     assert card.writes == 3
 
 
+@pytest.mark.parametrize("command", [24, 25])
+@pytest.mark.parametrize("sent", [0, 1, 100])
+def test_a_program_that_starts_again_in_the_middle_of_a_block_wakes_it(command: int, sent: int) -> None:
+    card = awake()
+    order(card, command, 900)
+    for value in (0xFE if command == 24 else 0xFC, *b"@" * BLOCK)[:sent]:
+        card.byte(value)
+    if not sent:
+        assert order(card, 13, 0) == b"\0", "even while it is still selected"
+        order(card, command, 900)
+    card.release()
+    assert order(card, 0, 0, 0x95) == b"\x01" and not card.writes
+
+
 def test_what_is_on_it_outlives_its_power_and_nobody_answers_without_it() -> None:
     card = awake()
     card.blocks[900] = b"x" * BLOCK
@@ -137,6 +153,9 @@ def test_without_a_card_or_enough_volts_nobody_answers(gone: str) -> None:
     simulation = wired("+5V" if gone == "card" else "3V3")
     if gone == "card":
         simulation.set_control("J1", 0.0)
+    began = time.perf_counter()
     simulation.advance(0.05)
+    # The program asks again without a break, and the circuit was once solved for every bit of it.
+    assert time.perf_counter() - began < 8
     assert bytes(simulation.chips["A1"].chip.sent)[:2] != b"01"
     assert codes(simulation) == (set() if gone == "card" else {"sd-needs-5v"})

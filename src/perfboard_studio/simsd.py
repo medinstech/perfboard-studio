@@ -159,6 +159,9 @@ class SdCard:
     def release(self) -> None:
         self._command.clear()
         self._out.clear()
+        # Let go of, it forgets a block that was not finished; only of many can another follow.
+        if self._writing is not None:
+            self._writing = _Writing(self._writing.at, True) if self._writing.many else None
 
     def byte(self, value: int) -> int:
         if not self.here:
@@ -171,9 +174,11 @@ class SdCard:
             back = 0xFF
             if self._reading is not None:
                 self._send_block()
-        if self._writing is not None and not self._command:
+        starts = value & 0xC0 == 0x40  # as no sign that a block begins does
+        writing = self._writing
+        if writing is not None and not self._command and (writing.came is not None or not starts):
             self._take(value)
-        elif self._command or value & 0xC0 == 0x40:
+        elif self._command or starts:
             self._command.append(value)
             if len(self._command) == 6:
                 command, argument, check = struct.unpack(">BIB", self._command)
