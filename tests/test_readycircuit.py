@@ -166,6 +166,14 @@ def test_a_transformer_s_supply_has_nothing_left_to_ask_for() -> None:
     bus = bench()
     put(bus, "ac-5v")
     assert not run_erc(bus.document, LOOKUP)
+    run = Simulation(bus.document, LOOKUP, window=0.5)
+    (supply,) = run.supplies
+    assert (supply.volts, supply.hz) == (9.0, 50.0)
+    run.advance(0.5)
+    (lamp,) = run.lamps()
+    out = run.reading("C3")
+    assert not run.findings and not run.skipped and lamp.level > 0.1
+    assert out is not None and out.volts == pytest.approx(5.0, abs=0.1)
 
 
 def test_a_pump_with_nothing_to_run_it_is_said_and_a_cell_puts_it_right() -> None:
