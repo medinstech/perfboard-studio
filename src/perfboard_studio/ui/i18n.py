@@ -7977,6 +7977,18 @@ TURKISH: Mapping[str, str] = {
         "Kolun ne kadar itildiği: ortadayken bırakılmış demektir.",
     "Saved, with its program beside it: {names}":
         "Kaydedildi; programı da yanına kondu: {names}",
+    "it answers as often as it is asked, with what you set; a real DHT11 wants a second between two readings and a DHT22 two":
+        "ne kadar sık sorulursa sorulsun ayarladığınız değerle yanıt verir; gerçek bir DHT11 iki okuma arasında bir, DHT22 iki saniye ister",
+    "it measures the temperature you set, and says 85 degrees until it has been asked to measure, as a real one does":
+        "ayarladığınız sıcaklığı ölçer; gerçeği gibi, ölçmesi istenene kadar 85 derece der",
+    "its supply pin is on ground, so it lives off its data wire, which is not simulated: give it its supply":
+        "besleme ucu toprakta, yani veri telinden besleniyor; bu simüle edilmiyor: beslemesini bağlayın",
+    "{ref}'s data pin is held up by nothing, so nobody hears it: join it to its supply through about 4.7k":
+        "{ref} parçasının veri ucunu yukarıda tutan bir şey yok, bu yüzden duyulmuyor: yaklaşık 4,7k ile beslemesine bağlayın",
+    "Humidity":
+        "Nem oranı",
+    "How damp the air is.":
+        "Havanın ne kadar nemli olduğu.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

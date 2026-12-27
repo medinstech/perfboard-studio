@@ -3674,6 +3674,18 @@ CHINESE: Mapping[str, str] = {
         "摇杆推动的程度：居中即松开。",
     "Saved, with its program beside it: {names}":
         "已保存，其程序也放在旁边：{names}",
+    "it answers as often as it is asked, with what you set; a real DHT11 wants a second between two readings and a DHT22 two":
+        "随问随答，返回您设定的值；真实的 DHT11 两次读取之间需要一秒，DHT22 需要两秒",
+    "it measures the temperature you set, and says 85 degrees until it has been asked to measure, as a real one does":
+        "它测量您设定的温度；与实物一样，在被要求测量之前会返回 85 度",
+    "its supply pin is on ground, so it lives off its data wire, which is not simulated: give it its supply":
+        "它的电源脚接地，靠数据线供电，这种用法不参与仿真：请给它接上电源",
+    "{ref}'s data pin is held up by nothing, so nobody hears it: join it to its supply through about 4.7k":
+        "{ref} 的数据脚没有上拉，因此无法通信：请用约 4.7k 电阻接到它的电源",
+    "Humidity":
+        "湿度（空气）",
+    "How damp the air is.":
+        "空气有多潮湿。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
