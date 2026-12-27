@@ -3853,6 +3853,16 @@ CHINESE: Mapping[str, str] = {
         "{ref} 处于待机状态却被要求转动电机：其 STBY 引脚必须保持高电平",
     "Wires what the part says and hears to free pins of the controller in one step, with the two resistors that bring its 5 V signal down to what a 3.3 V pin takes. A program has to name the same pins.":
         "一步将该元件收发的信号接到控制器的空闲引脚，并加上两个电阻，把 5 V 信号降到 3.3 V 引脚可承受的电平。程序中必须使用相同的引脚。",
+    "it runs on its own 8 MHz, as Tools > Burn Bootloader sets it. A new ATtiny85 is set to 1 MHz until that is done":
+        "它以自带的 8 MHz 时钟运行，由“工具 > 烧录引导程序”设置。新的 ATtiny85 在此之前为 1 MHz",
+    "{ref}'s program was built for a bigger chip: build it for an ATtiny85":
+        "{ref} 的程序是为更大的芯片编译的：请为 ATtiny85 编译",
+    "{ref}'s program runs a timer from the chip's 64 MHz clock, which is not simulated: it counts slower here":
+        "{ref} 的程序用芯片的 64 MHz 时钟驱动定时器，这里不仿真：计数会更慢",
+    "{ref}'s program has a timer clock the USI, which is not simulated":
+        "{ref} 的程序用定时器驱动 USI，这里不仿真",
+    "The Arduino IDE compiles for an ATtiny85 once it has ATTinyCore. In its Preferences put {url} under Additional boards manager URLs, then install ATTinyCore from the Boards Manager.":
+        "Arduino IDE 安装 ATTinyCore 后才能为 ATtiny85 编译。请在首选项的“附加开发板管理器网址”中填入 {url}，然后在开发板管理器中安装 ATTinyCore。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
@@ -3960,7 +3970,7 @@ CHINESE: Mapping[str, str] = {
     "{ref}'s program waits for an EEPROM interrupt, which is not simulated": "{ref} 的程序等待 EEPROM 中断，此功能未仿真",
     "{ref}'s program writes to its own flash, which is not simulated": "{ref} 的程序写入自身闪存，此功能未仿真",
     "{ref}'s program ran past its own end into empty flash, and stopped": "{ref} 的程序越过末尾进入空白闪存，已停止",
-    "{ref}'s program reached an instruction an ATmega328P does not have, and stopped": "{ref} 的程序遇到 ATmega328P 没有的指令，已停止",
+    "{ref}'s program reached an instruction the chip does not have, and stopped": "{ref} 的程序遇到该芯片没有的指令，已停止",
     "{ref}'s program reached a processor register by its address, which is not simulated, and stopped": "{ref} 的程序按地址访问处理器寄存器，此功能未仿真，已停止",
     "{ref}'s program writes to its own flash, which is not simulated, and stopped": "{ref} 的程序写入自身闪存，此功能未仿真，已停止",
     "running its program": "正在运行程序",

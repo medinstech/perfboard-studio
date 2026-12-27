@@ -375,7 +375,7 @@ def test_no_other_microcontroller_in_the_library_takes_the_program() -> None:
         names = {number: name.upper() for number, name in known.pin_names or ()}
         if footprint and pins_of(known.placed_value, known.id, footprint.body.archetype, names):
             taken.add(known.id)
-    assert taken == {"arduino-nano", "sparkfun-pro-mini", "atmega328p"}
+    assert taken == {"arduino-nano", "sparkfun-pro-mini", "atmega328p", "attiny85"}
 
 
 @pytest.mark.parametrize(

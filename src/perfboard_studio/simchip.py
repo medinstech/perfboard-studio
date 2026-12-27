@@ -9,12 +9,12 @@ exactly that moment before the pin is thrown; or until the program reads a pin t
 not got to, and the solver catches up before the program is told. So a pulse is as long as the
 program makes it and an input is what the circuit had there, to within ``slack``.
 
-WHICH PARTS: an ATmega328P in its own package, and the boards it is soldered to -- an Arduino
+WHICH PARTS: an ATtiny85 and an ATmega328P in their own packages, and the boards the second is soldered to -- an Arduino
 Nano and a Pro Mini, found by their names -- and a board made to plug onto an Arduino Uno, which
 is only connectors here and is known by what its pins are called. Any other microcontroller is
 refused by name rather than run on the wrong chip: a Nano Every is not a Nano.
 
-Hangs off ``atmega`` and ``simsolver``.
+Hangs off ``atmega``, ``attiny`` and ``simsolver``.
 """
 
 from __future__ import annotations
@@ -26,10 +26,11 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from .atmega import ATmega328P, PinState
+from .attiny import ATtiny85
 from .avr import CYCLES, FLASH_BYTES, Fault, read_hex
 from .simsolver import Element
 
-type ChipKind = Literal["chip", "nano", "pro-mini", "uno"]
+type ChipKind = Literal["chip", "nano", "pro-mini", "uno", "tiny"]
 
 #: Boards that say Arduino or Nano and carry another processor.
 _ANOTHER = re.compile(
@@ -64,27 +65,25 @@ class Program:
         return Program(name, read_hex(text))
 
     @staticmethod
-    def blink(name: str, pins: Iterable[int], hz: int) -> Program:
+    def blink(name: str, pins: Iterable[int], hz: int, *, tiny: bool = False) -> Program:
         """Every one of ``pins`` on for half a second and off for half, the lot together: what
         shows that a board's lamps and relays are wired, before there is a program for it.
 
         Written here in the chip's own instructions. Timer 1 counts the half seconds and the
-        processor sleeps through them, so it costs the simulation next to nothing."""
+        processor sleeps through them, so it costs the simulation next to nothing. ``tiny`` is
+        for an ATtiny85, whose registers are elsewhere."""
+        if tiny:
+            return _tiny_blink(name, sum(1 << pin for pin in set(pins)), hz)
         ports = [0, 0, 0]
         for pin in pins:
             ports[pin // 8] |= 1 << pin % 8
         r16, masks = 16, (17, 18, 19)
         top = max(1, round(hz / 256 / 2) - 1)
 
-        def load(register: int, value: int) -> int:
-            return 0xE000 | (value & 0xF0) << 4 | (register - 16) << 4 | value & 0x0F
-
-        def out(address: int, register: int) -> int:
-            return 0xB800 | (address & 0x30) << 5 | register << 4 | address & 0x0F
-
         def store(address: int, value: int) -> list[int]:
             return [load(r16, value), 0x9200 | r16 << 4, address]
 
+        load, out = _load, _out
         main = [load(r, mask) for r, mask in zip(masks, ports, strict=True)]
         main += [out(ddr, r) for ddr, r in zip((0x04, 0x07, 0x0A), masks, strict=True)]
         main += [out(port, r) for port, r in zip((0x05, 0x08, 0x0B), masks, strict=True)]
@@ -96,10 +95,38 @@ class Program:
         # The interrupt writes ones to PINx, which turns those pins over.
         turn_over = [*(out(pin, r) for pin, r in zip((0x03, 0x06, 0x09), masks, strict=True)),
                      0x9518]
-        at = 0x16  # TIMER1_COMPA
-        words = [0xC000 | at + len(turn_over) - 1, *[0x9518] * (at - 1), *turn_over, *main]
-        code = b"".join(word.to_bytes(2, "little") for word in words)
-        return Program(name, code.ljust(FLASH_BYTES, b"\xff"))
+        return Program(name, _laid_out(0x16, turn_over, main))  # TIMER1_COMPA
+
+
+def _load(register: int, value: int) -> int:
+    return 0xE000 | (value & 0xF0) << 4 | (register - 16) << 4 | value & 0x0F
+
+
+def _out(address: int, register: int) -> int:
+    return 0xB800 | (address & 0x30) << 5 | register << 4 | address & 0x0F
+
+
+def _laid_out(at: int, interrupt: Sequence[int], main: Sequence[int]) -> bytes:
+    """A program of one interrupt, whose place is ``at``, and what comes before the first."""
+    words = [0xC000 | at + len(interrupt) - 1, *[0x9518] * (at - 1), *interrupt, *main]
+    return b"".join(word.to_bytes(2, "little") for word in words).ljust(FLASH_BYTES, b"\xff")
+
+
+def _tiny_blink(name: str, mask: int, hz: int) -> Program:
+    # Its timers are too short for half a second at 16 MHz: this is an eighth, and the fourth turns.
+    chosen = next((k for k in range(1, 15) if hz / 8 / (1 << k - 1) <= 256), 15)
+    top = min(max(1, round(hz / 8 / (1 << chosen - 1)) - 1), 255)
+    main: list[int] = []
+    for address, value in (
+        (0x17, mask), (0x18, mask),  # DDRB, PORTB
+        (0x2E, top), (0x2D, top), (0x30, 0x80 | chosen),  # OCR1A, OCR1C, TCCR1: back at OCR1C
+        (0x39, 0x40), (0x35, 0x20),  # TIMSK: an interrupt at OCR1A; MCUCR: sleep is allowed
+    ):
+        main += [_load(16, value), _out(address, 16)]
+    main += [_load(17, mask), _load(18, 0), 0x9478, 0x9588, 0xCFFE]
+    return Program(name, _laid_out(3, [
+        0x9523, 0x7023, 0xF409, _out(0x16, 17), 0x9518,  # one more, of four: is it the fourth?
+    ], main))
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,6 +148,13 @@ class ChipPins:
     volts: float = 5.0
     #: The part's own pin numbers -> what is printed beside them.
     said: dict[str, str] = field(default_factory=dict)
+
+
+def clock_pins(pins: ChipPins) -> tuple[int, ...]:
+    """The chip's pins a crystal takes, which are then no pins of the program's."""
+    if not pins.clock:
+        return ()
+    return (3, 4) if pins.kind == "tiny" else (6, 7)
 
 
 def chip_pin(name: str) -> int | None:
@@ -159,6 +193,8 @@ def pins_of(value: str, known: str, archetype: str, names: Mapping[str, str]) ->
         return None
     if archetype == "dip" and len(names) == 28 and "328" in flat:
         kind: ChipKind = "chip"
+    elif archetype == "dip" and len(names) == 8 and re.search(r"TINY85", flat):
+        kind = "tiny"
     elif archetype != "module-board":
         return None
     elif "PROMINI" in flat:
@@ -180,6 +216,9 @@ def pins_of(value: str, known: str, archetype: str, names: Mapping[str, str]) ->
     ground = first("GND")
     if supply is None or ground is None or len(pins) < 6:
         return None
+    if kind == "tiny":
+        return ChipPins(kind, pins, supply, ground, clock=tuple(
+            pins[at] for at in (3, 4) if at in pins), hz=None, said=dict(names))
     clock = tuple(n for n, name in names.items() if name in ("XTAL1", "XTAL2", "PB6", "PB7"))
     slow = kind == "pro-mini" and re.search(r"3[.,]?3V|3V3|8MHZ", flat) is not None
     return ChipPins(
@@ -248,17 +287,19 @@ class ChipRun:
 
     def __init__(
         self, ref: str, program: Program, hz: int, port: ChipPort, *, alone: Mapping[int, int],
-        analog: Mapping[int, int], reset: int | None, reference: int | None,
+        analog: Mapping[int, int], reset: int | None, reference: int | None, kind: ChipKind = "chip",
     ) -> None:
         """``alone`` is the pins that lead nowhere and so are in no element, ``analog`` ADC6
         and ADC7's nodes, ``reset`` and ``reference`` those pins'."""
         self.ref = ref
+        self.kind = kind
         self.program = program
         self.port = port
         self.state: ChipState = "unpowered"
         #: Why the program stopped, where it did.
         self.fault: Fault | None = None
-        self.chip = ATmega328P(program.flash, hz, watched=(*port.order, *alone))
+        self.chip = (ATtiny85 if kind == "tiny" else ATmega328P)(
+            program.flash, hz, watched=(*port.order, *alone))
         self._alone = dict(alone)
         #: What ``Solver.alone`` is to hold for them.
         self.standing: dict[int, float] = dict.fromkeys(alone.values(), 0.0)
