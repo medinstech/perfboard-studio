@@ -14,7 +14,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QImage, QMouseEvent, QPainter, QPicture, QWheelEvent
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QPushButton
 
 from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.model import PerfDocument
@@ -279,3 +279,57 @@ def test_the_window_starts_a_clock_at_the_time_it_is(opened) -> None:
     simulation = opened(given("desk-clock").document).simulation
     clocks = [m.bus.device for m in simulation.models.values() if m.bus and m.bus.device.address == 0x68]
     assert len(clocks) == 1 and before <= clocks[0]._from <= datetime.now()
+
+
+def phone(window: SimulationWindow) -> dict[str, QPushButton]:
+    """The buttons that send what the phone would, by what they say."""
+    return {b.text(): b for b in window._knobs.findChildren(QPushButton)
+            if not b.isHidden() and b.toolTip().startswith("Sends ")}
+
+
+def test_a_robot_is_driven_by_the_buttons_of_its_phone(opened) -> None:
+    window = opened(given("phone-robot").document)
+    assert not phone(window), "nothing listens before its program runs"
+    chip = window.simulation.programmable[0].ref
+    window.run_job(chip)
+    window.timer.stop()
+    keys = phone(window)
+    assert set(keys) == {"Forwards", "Turn Left", "Stop", "Turn Right", "Backwards"}
+    QApplication.processEvents()
+    # As the arrows of a car's remote: ahead above the others, back below them.
+    assert keys["Forwards"].y() < keys["Stop"].y() < keys["Backwards"].y()
+    assert keys["Turn Left"].x() < keys["Stop"].x() < keys["Turn Right"].x()
+    run(window, 0.5)
+
+    def goes() -> bool:
+        return window.simulation.reading("M1").state == "turning"
+
+    assert not goes()
+    keys["Forwards"].pressed.emit()
+    run(window, 2.5)
+    assert goes(), "it stops a second after the last letter, and the button is still held"
+    keys["Forwards"].released.emit()
+    run(window, 1.6)
+    assert not goes()
+    said = window._papers[chip].split("\n")
+    assert [line for line in said if line] == ["forwards", "stopped"]
+    # The line was low until the program began, which is not a letter: the far end has heard none,
+    # and it is the program whose words are shown.
+    assert window._papers["J1"] == "" and window.serial_box.currentData() == chip
+
+
+def test_a_button_of_the_phone_that_went_while_it_was_held_sends_no_more(opened) -> None:
+    window = opened(given("phone-lamp").document)
+    window.run_job("U1")
+    window.timer.stop()
+    keys = phone(window)
+    assert set(keys) == {"Switch On", "Switch Off"}
+    run(window, 0.5)
+    keys["Switch On"].pressed.emit()
+    run(window, 0.2)
+    assert window.simulation.reading("J2").state == "energised"
+    window.restart()
+    window.timer.stop()
+    assert window._holding is None
+    run(window, 1.0)
+    assert window.simulation.reading("J2").state == "released"

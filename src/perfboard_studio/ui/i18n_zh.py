@@ -4374,6 +4374,8 @@ CHINESE: Mapping[str, str] = {
         "关闭，无水流",
     "it goes from the time it is now, which spares you setting it: a new one starts at 1 January 2000. It says that it has lost its power until a program sets it":
         "它从现在的时间开始走时，免得您去设置：全新的会从 2000 年 1 月 1 日开始。在程序设置之前，它会报告曾经断电",
+    "Sends {letter} to {ref} from the phone, and again for as long as you hold it.":
+        "从手机向 {ref} 发送 {letter}，按住时会不断重复发送。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
