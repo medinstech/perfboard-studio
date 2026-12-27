@@ -91,7 +91,7 @@ from perfboard_studio.catalog import stands_off_board
 from perfboard_studio.connectivity import FootprintLookup
 from perfboard_studio.firmware import McuReport, detect_mcus, generate_arduino_smoke_test
 from perfboard_studio.geometry import format_hole
-from perfboard_studio.jobs import JOB_HINTS, JOB_NAMES, Job, find_job, job_sketch
+from perfboard_studio.jobs import Job, find_job, job_sketch
 from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.schematic import build_schematic
 from perfboard_studio.sheetflow import SheetFlow
@@ -129,7 +129,7 @@ from perfboard_studio.simulation import (
 )
 from perfboard_studio.system import circuit_parts
 
-from . import motion, theme
+from . import jobwords, motion, theme
 from .bodies import LED_BODY_STYLES
 from .displays import (
     Colours,
@@ -2719,14 +2719,14 @@ class SimulationWindow(QDialog):
         across.addStretch(1)
         rows: list[list[QWidget]] = [[name, said], [holder]]
         if ready_job is not None:
-            hint = ready_job[0].says(t(JOB_HINTS[ready_job[0].hint]))
+            called, hint = jobwords.said(ready_job[0])
             if at_work:
                 told = QLabel(hint)
                 told.setWordWrap(True)
                 rows.insert(1, [told])
             else:
                 # The first thing to press on a board nobody has written a program for.
-                does = QPushButton(t(JOB_NAMES[ready_job[0].id]))
+                does = QPushButton(called)
                 does.setAutoDefault(False)
                 does.setEnabled(not busy)
                 does.setToolTip(hint)
