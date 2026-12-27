@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import replace
 from itertools import pairwise
+from pathlib import Path
 
 import pytest
 
@@ -13,15 +14,18 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QStyleOptionGraphicsItem
 
 from perfboard_studio.geometry import all_pin_holes
 from perfboard_studio.model import ComponentInstance, HoleCoord, PerfDocument, WireConductor
 from perfboard_studio.simbus import DotScreen, Lights
 from perfboard_studio.simlcd import LcdScreen
 from perfboard_studio.ui.displays import Digits, Dots, Glass, Lamps, face, paint_digits, shape
-from perfboard_studio.ui.simpanel import SimulationWindow
+from perfboard_studio.ui.offboard import OffBoardItem
+from perfboard_studio.ui.simpanel import LoadedProgram, SimulationWindow
 
+from . import test_simpixels, test_simserial
+from .test_simchip import program
 from .test_simulation import LOOKUP, R, circuit, display, part, pins_of, stock
 
 
@@ -180,19 +184,22 @@ def on_a_cable() -> PerfDocument:
                    GND=f"J1.2 U1.{pins['GND']} R1.{oled['GND']}")
 
 
-def test_a_display_at_the_end_of_a_cable_is_shown_under_the_board() -> None:
+def test_a_display_at_the_end_of_a_cable_is_shown_large_under_the_sheet() -> None:
     window = shown(soldered(on_a_cable(), 0))
     try:
-        assert set(window.picture.displays) == {"R1"}
+        assert set(window.picture.displays) == {"R1", "U1"}
+        assert window.display_strip.isHidden()
+        window.shown_in.setCurrentWidget(window.sheet)
+        window._show()
         assert isinstance(window.picture.displays["R1"].display, Dots)
         strip = window.display_strip
-        assert list(strip._shown) == ["U1"] and not strip.isHidden()
+        assert set(strip._shown) == {"R1", "U1"} and not strip.isHidden()
         assert not strip.grab().isNull()
         picked: list[str] = []
         strip.picked.connect(picked.append)
-        [(ref, box)] = strip._cards
+        [box] = [box for ref, box in strip._cards if ref == "U1"]
         QTest.mouseClick(strip, Qt.MouseButton.LeftButton, pos=box.center().toPoint())
-        assert picked == [ref] == ["U1"]
+        assert picked == ["U1"]
     finally:
         window.close()
 
@@ -269,3 +276,109 @@ def test_a_strip_is_a_row_of_its_colours_and_wraps() -> None:
     assert max(dark.red(), dark.green(), dark.blue()) < 60
     assert blue.blue() > 200 > 100 > blue.red()
     assert next_row.green() > 200
+
+
+# ---------------------------------------------------------------------------
+# Beside the board
+# ---------------------------------------------------------------------------
+
+
+def beside(doc: PerfDocument, sketch: str = "") -> SimulationWindow:
+    """``doc`` soldered, its parts one under another, and run with ``sketch`` in its Nano."""
+    comps = tuple(
+        ComponentInstance(
+            id=f"c-{p.ref}", ref=p.ref, footprint_id=p.footprint_id, value=p.value,
+            pin_names=p.pin_names, rotation=0, symbol=p.symbol,
+            anchor=HoleCoord(3, 3) if p.ref == "A1" else HoleCoord(14, 2 + 4 * k),
+        )
+        for k, p in enumerate(doc.parts)
+    )
+    at = {}
+    for comp in comps:
+        footprint = LOOKUP(comp.footprint_id)
+        assert footprint is not None
+        at |= {(comp.ref, pin.number): hole for pin, hole in all_pin_holes(comp, footprint)}
+    wires = [
+        WireConductor(id=f"w-{net.id}-{k}", kind="insulated-wire", side="bottom", path=ends)
+        for net in doc.nets
+        for k, ends in enumerate(pairwise([at[(n.component_ref, n.pin)] for n in net.nodes]))
+    ]
+    doc = replace(doc, parts=(), components=comps, conductors=tuple(wires))
+    window = SimulationWindow(
+        None, LOOKUP, on_select_refs=lambda refs: None, on_select_net=lambda net: None
+    )
+    if sketch:
+        window._programs["A1"] = LoadedProgram(Path(f"{sketch}.hex"), program(sketch))
+    window.refresh(doc, doc)
+    assert window.simulation is not None
+    window.simulation.advance(0.1)
+    window._show()
+    return window
+
+
+def things(window: SimulationWindow) -> dict[str, OffBoardItem]:
+    scene = window.picture.board_scene
+    assert scene is not None
+    return {thing.comp.ref: thing for thing in scene.off_board_items.values()}
+
+
+def test_a_display_on_a_cable_lights_up_where_it_stands() -> None:
+    window = beside(test_simserial.board(), "clocked")
+    try:
+        found = things(window)
+        assert set(found) == set(window.picture.displays) == {"J1", "J2"}
+        for ref, thing in found.items():
+            over = window.picture.displays[ref].sceneBoundingRect()
+            assert thing.mapToScene(thing.shape().boundingRect()).boundingRect().contains(over)
+        # Seen there, so not under it as well.
+        assert window.display_strip.isHidden()
+        assert not window.picture.grab().isNull()
+    finally:
+        window.close()
+
+
+@pytest.mark.parametrize(("value", "whole"), [("WS2812B x8", True), ("WS2812B x30", False)])
+def test_a_strip_lights_up_led_by_led_and_a_long_one_under_the_board_too(
+    value: str, whole: bool
+) -> None:
+    window = beside(test_simpixels.board(value), "pixels")
+    try:
+        assert window.picture.displays["J1"].whole is whole
+        assert window.display_strip.isHidden() is whole
+        item = window.picture.displays["J1"]
+        image = QImage(int(item._box.width() * 4), int(item._box.height() * 4),
+                       QImage.Format.Format_ARGB32)
+        image.fill(0)
+        painter = QPainter(image)
+        painter.scale(4, 4)
+        painter.translate(-item._box.topLeft())
+        item.paint(painter, QStyleOptionGraphicsItem())
+        painter.end()
+        first, second = (image.pixelColor(int((k + 0.5) * 28), image.height() // 2) for k in (0, 1))
+        assert first.red() > 200 > 100 > first.green()
+        assert second.green() > 200 > 100 > second.red()
+    finally:
+        window.close()
+
+
+def test_only_what_does_something_stands_beside_the_board() -> None:
+    """A switch on its wires is there to be pressed; the battery would only take the room."""
+    pins = pins_of("toggle-panel")
+    doc = circuit(
+        [stock("BT1", "battery-9v-clip"), stock("SW1", "toggle-panel"), part("R1", "1k", R)],
+        V=f"BT1.1 SW1.{pins['COM']}", OUT=f"SW1.{pins['A']} R1.1", GND="BT1.2 R1.2",
+    )
+    window = beside(doc)
+    try:
+        found = things(window)
+        assert set(found) == {"SW1"}
+        picture = window.picture
+        picture.resize(500, 400)
+        picture._fit()
+        pressed: list[str] = []
+        picture.pressed.connect(pressed.append)
+        QTest.mousePress(picture.viewport(), Qt.MouseButton.LeftButton,
+                         pos=picture.mapFromScene(found["SW1"].scenePos()))
+        assert pressed == ["SW1"]
+    finally:
+        window.close()
