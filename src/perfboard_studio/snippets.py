@@ -98,14 +98,61 @@ class CircuitSnippet:
     tags: tuple[str, ...] = ()
 
 
+#: What somebody looking for one of the ready circuits types, that neither its name nor its summary
+#: says: Turkish, as the English words are its tags.
+_ALSO_FOUND_BY: Mapping[str, str] = {
+    "dice": "oyun şans rastgele",
+    "reaction-game": "eğlence hız",
+    "mp3-player": "müzik şarkı ses müzik çalar",
+    "doorbell": "ses melodi müzik",
+    "door-alarm": "ses siren hırsız güvenlik",
+    "distance-alarm": "ses uzaklık",
+    "parking-sensor": "garaj araba uzaklık",
+    "card-gate": "garaj bariyer turnike geçiş",
+    "keypad-lock": "şifre parola kasa güvenlik",
+    "remote-lamp": "uzaktan kumanda televizyon kızılötesi",
+    "motion-light": "koridor merdiven hareket sensörü",
+    "dark-lamp": "sokak lambası fotosel",
+    "night-light": "çocuk odası",
+    "tank-filler": "su seviyesi hidrofor kuyu",
+    "plant-watering": "saksı çiçek bahçe toprak su",
+    "thermostat": "kombi ısıtıcı klima oda",
+    "thermometer": "hava durumu oda sensör",
+    "temperature-logger": "veri kayıt sera hafıza kartı",
+    "desk-clock": "takvim masa saati tarih",
+    "four-digits": "kronometre sayaç",
+    "power-meter": "ampermetre wattmetre voltaj",
+    "pulse-meter": "sağlık spor",
+    "led-dimmer": "kısma parlaklık",
+    "motor-speed": "hız pervane",
+    "two-motors": "robot araba tekerlek",
+    "robot-car": "araba otonom",
+    "stepper-a4988": "step motor cnc",
+    "rainbow-strip": "şerit led gökkuşağı renkli dekor",
+    "running-lights": "kara şimşek animasyon",
+    "li-ion-5v": "powerbank taşınabilir",
+    "ac-5v": "adaptör",
+    "ne555-astable": "zamanlayıcı flaşör",
+}
+#: A word this short is in the middle of too many others: "su" of "transistorsuz", "ses" of "process".
+_SHORT_WORD = 3
+
+
+def _says(words: str, word: str) -> bool:
+    if len(word) <= _SHORT_WORD and word.isascii() and word.isalpha():
+        return re.search(rf"(?<![a-z0-9]){word}", words) is not None
+    return any(form in words for form in word_forms(word))
+
+
 def block_found(block: CircuitSnippet, text: str, said: Sequence[str] = ()) -> bool:
     """Whether every word of ``text`` is in what the block is called, does or is tagged with, or in
     ``said``, the same in the reader's language; with or without the Turkish letters."""
     def folded(value: str) -> str:
         return plain_letters(value.replace("İ", "i").lower())
 
-    words = folded(" ".join((block.name, block.summary, block.category, *block.tags, *said)))
-    return all(any(form in words for form in word_forms(word)) for word in folded(text).split())
+    also = "" if block.user or not block.tags else _ALSO_FOUND_BY.get(block.id, "")
+    words = folded(" ".join((block.name, block.summary, block.category, *block.tags, also, *said)))
+    return all(_says(words, word) for word in folded(text).split())
 
 
 def called_and_made_of(name: str) -> tuple[str, str]:
@@ -114,14 +161,22 @@ def called_and_made_of(name: str) -> tuple[str, str]:
     return (found[1], found[2]) if found else (name, "")
 
 
-def block_rank(block: CircuitSnippet, text: str, said: str = "") -> int:
+def block_rank(block: CircuitSnippet, text: str, said: str = "") -> tuple[bool, int, bool]:
     """Where a search for ``text`` shows the block: 0 with every word in what it is called, or in
     ``said``, its name in the reader's language; 1 with one in the brackets, among what it is made
-    of; and 2 with one somewhere else."""
+    of; and 2 with one somewhere else. Of two alike, the one that says it letter for letter is
+    first. Before all that, a short word is one that is there whole: "su" is water, and only then
+    the beginning of a "sürücü" or a "supply"."""
     bare = replace(block, summary="", category="", tags=())
     if block_found(replace(bare, name=called_and_made_of(block.name)[0]), text, (called_and_made_of(said)[0],)):
-        return 0
-    return 1 if block_found(bare, text, (said,)) else 2
+        rank = 0
+    else:
+        rank = 1 if block_found(bare, text, (said,)) else 2
+    words = " ".join((block.name, *block.tags, _ALSO_FOUND_BY.get(block.id, ""), said)).replace("İ", "i").lower()
+    typed = text.replace("İ", "i").lower().split()
+    whole = set(re.findall(r"\w+", words))
+    begun = any(len(word) <= _SHORT_WORD and word.isalpha() and word not in whole for word in typed)
+    return begun, rank, not all(word in words for word in typed)
 
 
 _REF_PREFIX = re.compile(r"^([A-Za-z]+)")

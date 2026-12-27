@@ -20,6 +20,7 @@ from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.model import DocumentMeta, NetNode
 from perfboard_studio.simulation import Simulation
 from perfboard_studio.snippets import (
+    _ALSO_FOUND_BY,
     BUILTIN_SNIPPETS,
     SNIPPET_CATEGORY_ORDER,
     block_found,
@@ -166,6 +167,14 @@ def test_a_circuit_called_by_the_word_comes_before_one_with_it_among_its_parts()
 
     assert order("saat")[:2] == ["desk-clock", "temperature-logger"]
     assert order("clock")[0] == "desk-clock" and order("servo")[0] == "knob-servo"
+    # A short word is not looked for in the middle of another, and water is before a "sürücü".
+    assert set(order("su")[:2]) == {"plant-watering", "tank-filler"} and order("zar") == ["dice"]
+    assert set(order("oyun")) == {"dice", "reaction-game"} and order("müzik")[0] == "mp3-player"
+    assert order("uzaktan") == ["remote-lamp"] and "doorbell" in order("ses")
+
+
+def test_every_other_word_is_for_a_circuit_there_is() -> None:
+    assert set(_ALSO_FOUND_BY) <= {one.id for one in BUILTIN_SNIPPETS}
 
 
 @pytest.mark.parametrize("catalogue", [{}, TURKISH, CHINESE])
