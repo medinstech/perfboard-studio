@@ -53,7 +53,7 @@ closed without a bump.
 
 A small fix release for what a first try of 0.33.0 turned up: KiCad files read
 wrongly, a push button drawn wrongly on the sheet, finding a part, opening a KiCad netlist from
-Home, and installing from PyPI.
+Home, installing from PyPI, and a simulation that could freeze its window.
 
 ### Fixed
 
@@ -75,6 +75,9 @@ Home, and installing from PyPI.
   12 x 12 mm buttons were drawn with pins 1-2 and 3-4 as the joined pairs, and in the part it
   is 1-3 and 2-4: a circuit wired left to right across the symbol was a button always pressed.
   Check a board wired from such a sheet.
+- **The simulation window no longer freezes on a 555 whose timing capacitor is not joined**, as
+  when C1 of the NE555 example was turned round with the simulation open. It stood still for
+  several seconds (13 s measured); it now answers in about 0.2 s and the circuit runs on.
 - **Searching the library for a kind of part finds that kind first.** *Enter* on "button"
   placed a coin cell holder. A round number from 100 up, such as 220 or 4700, is taken as a
   resistor of that many ohms, and the part gets it as its value. A second part taken from the
