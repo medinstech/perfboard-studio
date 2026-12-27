@@ -313,7 +313,11 @@ closed without a bump.
   izleyen"; "mic" lists the microphones before the micro SD board, and the MOSFET load driver among
   the ready circuits is found by "pump", "solenoid", "valve" and "lock".
 - **A part that needs a controller has *Add a Controller* in its right-click menu** when the design
-  has none.
+  has none, offering a Nano, an ESP32-DevKitC V4 or a Pico, wired in one step.
+- **An Adafruit TMC2209 stepper driver is simulated**, counting steps and showing degrees (its
+  motor is on its own terminal), and "Try Every Part" turns it. Simulated only.
+- **A controller whose program does not run here, such as an ESP32 or a Pico, has *Blink Test* in
+  the simulation window**, and a faint display's warning goes away once its trimmer is turned.
 
 ### Changed
 
