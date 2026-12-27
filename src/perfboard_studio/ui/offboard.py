@@ -69,6 +69,18 @@ Facing = tuple[float, float]
 
 
 @dataclass(frozen=True, slots=True)
+class Arm:
+    """What turns on a thing while the circuit runs. The thing's own drawing has it in the middle."""
+
+    #: What it turns about, in the thing's frame.
+    shaft: tuple[float, float]
+    #: Draws it round the origin, pointing up.
+    draw: Callable[[QPainter], None]
+    #: Draws the thing without it.
+    rest: Callable[[QPainter], None]
+
+
+@dataclass(frozen=True, slots=True)
 class Art:
     """One kind of thing, drawn from above (or from the front, for a panel part)."""
 
@@ -91,6 +103,8 @@ class Art:
     #: a jack or a motor has nothing to read, and below the board it is turned over so its
     #: lugs face the board instead of its wires running round it.
     lettered: bool = True
+    #: What turns on it, a servo's arm, as something of its own.
+    arm: Arm | None = None
     #: Where the size comes from.
     source: str = ""
     #: What of it lights up, in its frame: the glass of a display, the face of a clock.
@@ -642,16 +656,34 @@ def _draw_relay_module(p: QPainter) -> None:
     _box(p, QRectF(-w / 2 + 0.6, -3.9, 2.6, 7.8), 0.2, QColor("#141416"))
 
 
-def _draw_servo(p: QPainter) -> None:
+#: Where a servo's arm turns, in its own frame.
+_SERVO_SHAFT = (-5.5, 0.0)
+
+
+def _servo_body(p: QPainter) -> None:
     w, h = 32.2, 12.2
     _box(p, QRectF(-w / 2, -1.25, w, 2.5), 0.6, QColor("#2f6fd0"))
     for x in (-w / 2 + 2.3, w / 2 - 2.3):
         _disc(p, QPointF(x, 0), 1.0, QColor("#16181d"))
     _box(p, QRectF(-11.1, -h / 2, 22.2, h), 0.8, QColor("#2f6fd0"), QColor("#1a4a90"))
     _disc(p, QPointF(-5.5, 0), 5.8, QColor("#3a7ee0"), QColor("#1a4a90"), 0.2)
-    _box(p, QRectF(-5.5 - 1.6, -10.5, 3.2, 21.0), 1.6, QColor("#f2f2f2"), QColor("#b8bcc4"), 0.2)
-    _disc(p, QPointF(-5.5, 0), 2.4, QColor("#f2f2f2"), QColor("#b8bcc4"), 0.2)
     draw_text(p, QPointF(4.5, 0), "SG90", 2.2, _INK, bold=True, centre=True)
+
+
+def _servo_arm(p: QPainter) -> None:
+    # One long arm, so that which way it points can be told from the way opposite.
+    _box(p, QRectF(-1.6, -10.5, 3.2, 14.0), 1.6, QColor("#f2f2f2"), QColor("#b8bcc4"), 0.2)
+    _disc(p, QPointF(0, 0), 2.4, QColor("#f2f2f2"), QColor("#b8bcc4"), 0.2)
+    for y in (-8.6, -6.4, -4.2):
+        _disc(p, QPointF(0, y), 0.45, QColor("#8d929b"))
+
+
+def _draw_servo(p: QPainter) -> None:
+    _servo_body(p)
+    p.save()
+    p.translate(*_SERVO_SHAFT)
+    _servo_arm(p)
+    p.restore()
 
 
 def _draw_estop(p: QPainter) -> None:
@@ -1189,6 +1221,7 @@ BY_CATALOG_ID: Mapping[str, Art] = {
                             source="the common 1-channel SRD-05VDC module: 50 x 26 mm"),
     "servo-header": Art("servo", (32.2, 22.0), _draw_servo,
                         lambda n: _cycle([QPointF(-1.0 + i, 6.1) for i in range(3)], n),
+                        arm=Arm(_SERVO_SHAFT, _servo_arm, _servo_body),
                         source="TowerPro SG90: 22.2 x 11.8 mm body, 32.2 mm over the tabs"),
 }
 
@@ -1705,9 +1738,17 @@ class OffBoardItem(QGraphicsItem):
         self._press: QPointF | None = None
         self._start = QPointF()
         self.moved = False
+        self._degrees: float | None = None
         w, h = turned_size(art, turn)
         self._body = QRectF(-w / 2, -h / 2, w, h)
         self._tag = f"{comp.ref}  {comp.value}".strip() if comp.value else comp.ref
+
+    def set_degrees(self, degrees: float | None) -> None:
+        """How far its arm is turned while the circuit runs, 0 to 180 and the other way round from a
+        clock's hand; None as it is drawn, which is at 90."""
+        if self.art.arm is not None and degrees != self._degrees:
+            self._degrees = degrees
+            self.update()
 
     # -- geometry -------------------------------------------------------------------------
 
@@ -1795,7 +1836,15 @@ class OffBoardItem(QGraphicsItem):
                      0.25, QColor("#141416"), QColor(colour), 0.3)
         painter.save()
         painter.rotate(self.turn)
-        self.art.draw(painter)
+        if (arm := self.art.arm) is not None and self._degrees is not None:
+            arm.rest(painter)
+            painter.save()
+            painter.translate(*arm.shaft)
+            painter.rotate(90.0 - self._degrees)
+            arm.draw(painter)
+            painter.restore()
+        else:
+            self.art.draw(painter)
         painter.restore()
         if self.owner is not None and self.owner.isSelected():
             pen = QPen(SELECTED_RING, 0)
