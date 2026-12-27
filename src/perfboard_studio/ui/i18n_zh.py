@@ -3903,6 +3903,22 @@ CHINESE: Mapping[str, str] = {
         "卡 {number}",
     "No card":
         "无卡",
+    "SPK1 and SPK2 of {ref} both drive the speaker: neither may go to ground":
+        "{ref} 的 SPK1 和 SPK2 共同驱动扬声器：两者都不能接地",
+    "the TX of {ref} is on another TX: cross the two wires, TX to RX and RX to TX":
+        "{ref} 的 TX 接到了另一个 TX：请交叉两根线，TX 接 RX，RX 接 TX",
+    "{ref} is silent: a speaker needs a sound, and it has a steady {volts:.1f} V on it, which only warms it":
+        "{ref} 不发声：扬声器需要音频信号，而它上面是恒定的 {volts:.1f} V，只会发热",
+    "taken as 8 ohms: write another in its value, such as Speaker 4R":
+        "按 8 欧姆计算：若不同，请写进它的值，例如 Speaker 4R",
+    "in place of a memory card: ten tracks of five seconds in every folder from 01 to 10, each one steady tone":
+        "代替存储卡：01 到 10 每个文件夹有十首五秒的曲目，每首是一个固定音调",
+    "playing":
+        "播放中",
+    "paused":
+        "已暂停",
+    "track {number}":
+        "第 {number} 首",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

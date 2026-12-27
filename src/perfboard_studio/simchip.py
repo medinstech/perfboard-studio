@@ -301,6 +301,7 @@ class ChipRun:
         self.chip = (ATtiny85 if kind == "tiny" else ATmega328P)(
             program.flash, hz, watched=(*port.order, *alone))
         self._alone = dict(alone)
+        self.chip.lonely = frozenset(alone)
         #: What ``Solver.alone`` is to hold for them.
         self.standing: dict[int, float] = dict.fromkeys(alone.values(), 0.0)
         self._analog = dict(analog)
@@ -320,9 +321,11 @@ class ChipRun:
 
     # -- the two clocks ----------------------------------------------------
 
-    def set_slack(self, seconds: float) -> None:
-        """How old a voltage may be when the program reads it."""
+    def set_slack(self, seconds: float, seen: float) -> None:
+        """How old a voltage may be when the program reads it, and how long something lasts that
+        can be told apart in a picture of the run."""
         self.chip.slack = max(1, int(seconds * self.chip.hz))
+        self.chip.lonely_gap = int(seen * self.chip.hz)
 
     def expect(self, t: float, due: float) -> None:
         """Something on the circuit moves ``due`` seconds after its time ``t``, or never."""
@@ -368,14 +371,20 @@ class ChipRun:
                 # Not a pin of its own, but one of a chip it speaks to.
                 state()
                 continue
-            self.port.states[pin] = state
-            if pin in self._alone:
-                up = state in ("high", "pullup")
-                self.standing[self._alone[pin]] = v[self.port.nodes[0 if up else 1]]
+            self._put(pin, state, v)
+        while chip.late:
+            pin = chip.late.pop()
+            self._put(pin, chip.pin_state(pin), v)
         if moved:
             # The voltages at hand are from before it: the program must not read them.
             chip.circuit_at = _NOTHING
         return moved
+
+    def _put(self, pin: int, state: PinState, v: Sequence[float]) -> None:
+        self.port.states[pin] = state
+        if pin in self._alone:
+            up = state in ("high", "pullup")
+            self.standing[self._alone[pin]] = v[self.port.nodes[0 if up else 1]]
 
     def _look(self, t: float, v: Sequence[float], supply: float) -> None:
         chip = self.chip

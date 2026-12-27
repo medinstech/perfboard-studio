@@ -107,6 +107,7 @@ from .simparts import (
     volts_in,
 )
 from .simpixels import pixel_strip
+from .simplayer import music_player
 from .simports import more_pins
 from .simremote import remote_receiver
 from .simscreens import spi_display
@@ -176,6 +177,11 @@ MESSAGES: dict[str, str] = {
     "cell-cut-off": "{ref} has cut the cell off: it is below {limit:.1f} V, or more than {amps:.0f} A is taken from it",
     "spi-not-on-port": "{ref} is only followed on the chip's own SPI pins: SCK on D13, MISO on D12, MOSI on D11, and a pin of its own for SDA",
     "card-reader": "the two cards are new MIFARE Classic 1K ones: every key is FF FF FF FF FF FF",
+    "speaker-grounded": "SPK1 and SPK2 of {ref} both drive the speaker: neither may go to ground",
+    "serial-not-crossed": "the TX of {ref} is on another TX: cross the two wires, TX to RX and RX to TX",
+    "speaker-steady": "{ref} is silent: a speaker needs a sound, and it has a steady {volts:.1f} V on it, which only warms it",
+    "speaker": "taken as 8 ohms: write another in its value, such as Speaker 4R",
+    "music-player": "in place of a memory card: ten tracks of five seconds in every folder from 01 to 10, each one steady tone",
     "motor-asleep": "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high",
     "motor-supply-low": "{ref} gets {volts:.1f} V for its motor and needs at least {limit:.1f} V",
     "motor-on-its-terminal": "its motor is on its screw terminal, which has no pins here, so its state says which way it would turn",
@@ -1061,6 +1067,8 @@ class Simulation:
             return display
         if (reader := card_reader(view)) is not None:
             return reader
+        if (player := music_player(view)) is not None:
+            return player
         if (board := between(view)) is not None:
             return board
         if archetype == "module-board":
@@ -1175,7 +1183,7 @@ class Simulation:
                 reset=reset, reference=reference if reference != seat.supply else None,
                 kind=pins.kind,
             )
-            run.set_slack(self._slack)
+            run.set_slack(self._slack, self.window / 500)
             elements: list[Element] = [
                 port,
                 # What the chip and the board around it draw by themselves.
@@ -1792,8 +1800,8 @@ class Simulation:
             run.expect(t, due)
         for run in self.chips.values():
             upto, moved = run.hold(t, self._solver.v, self._solver.max_step)
+            self._solver.alone.update(run.standing)
             if moved:
-                self._solver.alone.update(run.standing)
                 self._solver.restart()
             if upto is not None:
                 soonest = upto if soonest is None else min(soonest, upto)
@@ -1873,6 +1881,12 @@ class Simulation:
         usual there, and every display on SPI its wires where all it needs of them come
         straight from the chip."""
         heard: dict[int, list[Callable[[float, bool], None]]] = {}
+        taken = {node for element in self._elements if element is not run.port
+                 for node in element.nodes} | {pin.node for pin in self.drive_pins}
+        ends = [run.node_at(pin) for pin in range(24)]
+        # Two of its own pins on one wire hear each other.
+        run.chip.lonely |= {pin for pin, node in enumerate(ends)
+                            if node is not None and node not in taken and ends.count(node) == 1}
         on_port: list[Spi] = []
         told: dict[int, set[str]] = {}
 
@@ -1945,6 +1959,7 @@ class Simulation:
         """Everybody who speaks on SPI and is on the chip's own port for it, each with the pin that
         selects it."""
         joined = []
+        deaf = set(run.chip.lonely)
 
         def selected(talk: Talk) -> Callable[[float, bool], None]:
             def pulse(_seconds: float, high: bool) -> None:
@@ -1962,10 +1977,16 @@ class Simulation:
             pin = next((pin for pin in on[3] if pin not in (3, 4, 5)), None)
             if not port or pin is None:
                 self._raise("spi-not-on-port", ref)
+                # It hears nothing there, and the circuit need not be solved for each bit.
+                deaf |= {pin for pins in on for pin in pins}
+                for pin in {pin for pins in on for pin in pins}:
+                    heard.setdefault(pin, []).append(lambda _seconds, _high: None)
+                    told.setdefault(pin, set()).add(ref)
                 continue
             joined.append((talk, pin))
             heard.setdefault(pin, []).append(selected(talk))
             told.setdefault(pin, set()).add(ref)
+        run.chip.unheard = deaf >= {3, 5}
         return joined
 
     def _others_on(self, node: int | None, refs: set[str], chip: str) -> bool:
@@ -2074,7 +2095,7 @@ class Simulation:
         last, total = held.get(key, (-1.0, 0.0))
         total = total + h if last >= self.time - h * 1.001 else h
         held[key] = (self.time, total)
-        if code == "buzzer-steady":
+        if code in ("buzzer-steady", "speaker-steady"):
             # Slower than this is under 20 Hz, where nobody hears a tone.
             return total > 0.05
         if code in ("transistor-backwards", "mosfet-backwards"):
@@ -2103,7 +2124,7 @@ class Simulation:
         goes and how long an average is taken over all follow it. The run goes on."""
         self.window = seconds
         for run in self.chips.values():
-            run.set_slack(self._slack)
+            run.set_slack(self._slack, self.window / 500)
         self._pace()
         self._solver.restart()
 

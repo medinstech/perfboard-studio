@@ -34,6 +34,7 @@ from .test_simulation import (
     stock,
     volts,
 )
+from .test_simulation import pins_of as legs_of
 
 HERE = pathlib.Path(__file__).resolve().parent
 EXAMPLES = HERE.parent / "examples"
@@ -523,3 +524,29 @@ def test_a_chip_with_no_program_is_warned_about_its_supply(battery, plus, said) 
     assert run.advance(0.2)
     assert [(s.ref, s.reason) for s in run.skipped] == [("U1", "no-program")]
     assert {f.code for f in run.findings if f.ref == "U1"} == said
+
+
+@pytest.mark.parametrize("wired", [False, True])
+def test_a_wire_nobody_hears_does_not_hold_the_run_up(wired: bool) -> None:
+    """A program that speaks fast on SPI to nobody, or to a part with no model, had the circuit
+    solved for every bit: a second of it took minutes."""
+    legs = legs_of("nrf24l01")
+    parts = [stock("A1", "arduino-nano"), stock("U1", "nrf24l01")]
+    nets = {"GND": f"{on('GND')} U1.{legs['GND']}", "V": f"{on('3V3')} U1.{legs['VCC']}"}
+    if wired:
+        nets |= {name: f"{on(pin)} U1.{legs[name]}" for name, pin in (
+            ("SCK", "D13"), ("MOSI", "D11"), ("MISO", "D12"), ("CSN", "D10"))}
+    run = Simulation(circuit(parts, **nets), LOOKUP, window=0.5, programs={"A1": program("cards")})
+    steps = 0
+
+    def counted() -> bool:
+        nonlocal steps
+        steps += 1
+        return steps < 2000
+
+    assert run.advance(0.05, counted), "it took more than 2000 steps"
+    # Still in the picture, and as the program itself reads it: D10 selects and lets go.
+    at = run.chips["A1"].node_at(2)
+    seen = [volts[at] for _, volts in run.trace] + [
+        volts for _, low, high in run.folds for volts in (low[at], high[at])]
+    assert min(seen) < 0.5 and max(seen) > 4.0
