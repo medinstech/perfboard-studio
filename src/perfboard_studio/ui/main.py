@@ -14739,6 +14739,11 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             if self.bus is before:
                 return
         self.show_schematic()
+        name = t(payload.name).split(" (")[0].strip()
+        if name and self.bus.system_document.meta.name == UNTITLED_NAME:
+            # What it is called is what it is. A step of its own and before the parts, so that
+            # Undo takes the parts first.
+            self.bus.dispatch("document.rename", RenameDocumentPayload(name=name))
         self._insert_block(payload)
         # The whole circuit in sight with none of it picked, so that beside it stands what comes
         # next rather than one of its transistors.
