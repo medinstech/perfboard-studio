@@ -12108,7 +12108,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                     chip=signal.controller, pins=", ".join(its for _mine, its in pairs)))
                 action.setToolTip(t(
                     "Everything it needs in one step: its pin, its ground or supply, and a "
-                    "resistor where it takes one. A program has to name the same pin."
+                    "resistor or a transistor where it takes one. A program has to name the same "
+                    "pin."
                 ))
                 action.triggered.connect(lambda _checked=False, signal=signal: self.power_part(signal))
                 continue

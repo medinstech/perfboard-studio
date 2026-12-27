@@ -8143,8 +8143,8 @@ TURKISH: Mapping[str, str] = {
         "el hareketlerini algılaması ve INT bacağı simüle edilmiyor; rengi, ışığı ve yakınlığı simüle ediliyor",
     "Connect It to {chip} ({pins})":
         "{chip} Parçasına Bağla ({pins})",
-    "Everything it needs in one step: its pin, its ground or supply, and a resistor where it takes one. A program has to name the same pin.":
-        "Gereken her şeyi tek adımda bağlar: pinini, toprağını ya da beslemesini ve gerekiyorsa direncini. Programda da aynı pin yazılmalıdır.",
+    "Everything it needs in one step: its pin, its ground or supply, and a resistor or a transistor where it takes one. A program has to name the same pin.":
+        "Gereken her şeyi tek adımda bağlar: pinini, toprağını ya da beslemesini ve gerekiyorsa direncini ya da transistörünü. Programda da aynı pin yazılmalıdır.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

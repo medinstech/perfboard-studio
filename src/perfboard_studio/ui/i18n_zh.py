@@ -3840,8 +3840,8 @@ CHINESE: Mapping[str, str] = {
         "不仿真其手势和 INT 引脚；仿真其颜色、光线和接近程度",
     "Connect It to {chip} ({pins})":
         "连接到 {chip}（{pins}）",
-    "Everything it needs in one step: its pin, its ground or supply, and a resistor where it takes one. A program has to name the same pin.":
-        "一步接好所需的一切：引脚、地或电源，以及需要时的电阻。程序中必须使用相同的引脚。",
+    "Everything it needs in one step: its pin, its ground or supply, and a resistor or a transistor where it takes one. A program has to name the same pin.":
+        "一步接好所需的一切：引脚、地或电源，以及需要时的电阻或晶体管。程序中必须使用相同的引脚。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
