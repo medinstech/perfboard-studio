@@ -539,12 +539,14 @@ def _colour_led(id_: str) -> Art:
                source="the KY sensor boards: about 19 x 15 mm")
 
 
-#: How far apart the LEDs of a strip are drawn, and the most of them: one of 144 to the metre.
-_STRIP_STEP, _STRIP_MOST = 7.0, 12
+#: How far apart the LEDs of a strip are drawn, 144 to the metre.
+_STRIP_STEP = 7.0
+#: As many LEDs of a strip as are drawn.
+STRIP_MOST = 12
 
 
-def _strip(count: int) -> Art:
-    shown = min(max(count, 1), _STRIP_MOST)
+def strip(count: int) -> Art:
+    shown = min(max(count, 1), STRIP_MOST)
     w, h = shown * _STRIP_STEP + 4.0, 10.0
 
     def draw(p: QPainter) -> None:
@@ -559,7 +561,8 @@ def _strip(count: int) -> Art:
 
     return Art(f"strip-{count}", (w, h), draw,
                lambda n: _cycle([QPointF(-w / 2 + 0.4, y) for y in (-2.54, 0.0, 2.54)], n),
-               facing=(-1.0, 0.0), lettered=False, source="a WS2812B strip of 144 to the metre, 10 mm wide")
+               facing=(-1.0, 0.0), lettered=False,
+               window=QRectF(-w / 2 + 2.8, -2.5, shown * _STRIP_STEP, 5.0), source="a WS2812B strip of 144 to the metre, 10 mm wide")
 
 
 def _draw_relay_module(p: QPainter) -> None:
@@ -805,7 +808,7 @@ BY_CATALOG_ID: Mapping[str, Art] = {
     "ky-023-joystick": Art("ky-023", (42.0, 26.0), _draw_joystick, _side_lands(-17.0, 5),
                            facing=(-1.0, 0.0), upright=True, source="Joy-IT KY-023: 34 x 26 mm"),
     **{id_: _colour_led(id_) for id_ in _COLOUR_LEDS},
-    "ws2812b-strip": _strip(8),
+    "ws2812b-strip": strip(8),
     "relay-module-1ch": Art("relay-module", (57.0, 26.0), _draw_relay_module,
                             lambda n: _cycle([QPointF(-28.5, -2.54 + i * 2.54) for i in range(3)], n),
                             facing=(-1.0, 0.0), upright=True,
@@ -864,7 +867,7 @@ def art_for(comp: ComponentInstance, footprint: Footprint) -> Art | None:
     part = catalog_part_placed_as(comp)
     cabled = footprint.body.archetype != "flying-leads"
     if part is not None and part.id == "ws2812b-strip" and (count := leds_in(comp.value)) is not None:
-        return _strip(count)
+        return strip(count)
     if part is not None and part.id in BY_CATALOG_ID:
         return BY_CATALOG_ID[part.id]
     if cabled and part is not None:

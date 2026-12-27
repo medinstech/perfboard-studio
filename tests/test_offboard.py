@@ -38,7 +38,7 @@ from perfboard_studio.commands import (
 )
 from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.model import ComponentInstance, HoleCoord, PerfDocument, Point2
-from perfboard_studio.ui.offboard import BY_CATALOG_ID, Wanted, art_for, lay_out
+from perfboard_studio.ui.offboard import BY_CATALOG_ID, STRIP_MOST, Wanted, art_for, lay_out, strip
 from perfboard_studio.ui.view2d import BoardScene, print_scene
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -509,6 +509,10 @@ def test_a_strip_is_as_long_as_it_says() -> None:
         assert art is not None
         widths.append(art.size[0])
     assert widths[0] < widths[1] < widths[2] == widths[3]
+    # What lights up is the row of them, 7 mm to each.
+    glass = strip(3).window
+    assert glass is not None and glass.width() == 21
+    assert strip(40).size == strip(STRIP_MOST).size
 
 
 def test_three_displays_on_one_edge_stand_together() -> None:
