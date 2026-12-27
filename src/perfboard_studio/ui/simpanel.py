@@ -201,7 +201,7 @@ def messages() -> dict[str, str]:
             "opposite corners"
         ),
         "regulator-backwards": t(
-            "{ref} has the supply on its output and nothing on its input: check which way "
+            "{ref} has the supply on its output and not on its input: check which way "
             "round it is"
         ),
         "led-reversed": t("{ref} has {volts:.1f} V across it backwards; an LED takes about 5 V"),

@@ -1176,6 +1176,15 @@ def test_a_diode_in_backwards_in_front_of_a_chip_says_why_the_board_is_dead(
     assert [(f.ref, f.pin) for f in found] == ([("D1", "U1")] if turned else [])
 
 
+def test_a_regulator_in_backwards_behind_a_diode_is_said_too() -> None:
+    parts = [stock("BT1", "battery-9v-clip"), stock("D1", "1n4007"), stock("U1", "7805"),
+             part("R1", "1k", R)]
+    nets = {"V": "BT1.1 D1.2", "G": "BT1.2 U1.2 R1.2"}
+    wrong = circuit(parts, M="D1.1 U1.3", O="U1.1 R1.1", **nets)
+    assert "regulator-backwards" in codes(run(wrong))
+    assert not run(circuit(parts, M="D1.1 U1.1", O="U1.3 R1.1", **nets)).findings
+
+
 def test_a_regulator_with_its_input_and_ground_swapped_is_supplied_backwards() -> None:
     parts = [stock("BT1", "battery-9v-clip"), stock("U1", "7805"), part("R1", "1k", R)]
     wrong = run(circuit(parts, V="BT1.1 U1.2", G="BT1.2 U1.1 R1.2", O="U1.3 R1.1"))

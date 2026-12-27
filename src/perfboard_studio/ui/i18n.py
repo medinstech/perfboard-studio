@@ -8035,7 +8035,7 @@ TURKISH: Mapping[str, str] = {
     "{ref} does nothing: its pin {pin} is joined to nothing": "{ref} işe yaramıyor: {pin} pini hiçbir yere bağlı değil",
     "{ref} lets no power through to {pin}: check which way round it is": "{ref} şuraya güç geçirmiyor: {pin}. Diyotun yönünü denetleyin",
     "{ref} cannot light: its pin {pin} is joined to nothing": "{ref} yanamaz: {pin} pini hiçbir yere bağlı değil",
-    "{ref} has the supply on its output and nothing on its input: check which way round it is": "{ref} beslemeyi çıkışından alıyor, girişinde besleme yok: yönünü denetleyin",
+    "{ref} has the supply on its output and not on its input: check which way round it is": "{ref} beslemeyi girişinden değil, çıkışından alıyor: yönünü denetleyin",
     "Nothing to run yet": "Henüz çalıştırılacak bir şey yok",
     "Put a battery, a resistor and an LED on the schematic and join them. The circuit runs here as soon as it is drawn, before any board is built.": "Şemaya bir pil, bir direnç ve bir LED koyup birbirine bağlayın. Devre çizilir çizilmez, daha kart kurulmadan burada çalışır.",
     "Point at a hole or a part to read it; click a hole to see its trace.": "Okumak için bir deliğe ya da parçaya gelin; izini görmek için deliğe tıklayın.",

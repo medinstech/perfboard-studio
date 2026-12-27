@@ -890,6 +890,12 @@ def _regulator(part: PartView) -> PartModel | Unmodelled:
             wanted = kind.volts * (v[out] / across if abs(across) > 0.05 else 1.0)
             yield "regulator-dropout", {"volts": abs(v[source]),
                                         "limit": abs(wanted) + kind.dropout}
+        elif (
+            vin < nominal + 0.5 and not kind.adjustable
+            and sign * (v[out] - v[com]) > max(nominal * 1.1, vin + 0.7)
+        ):
+            # On its output is more than it makes, and its input has too little to make it from.
+            yield "regulator-backwards", {}
         elif vin > nominal and sign * (v[out] - v[com]) > nominal * 1.1:
             across = v[out] - v[com]
             yield "regulator-pushed", {"volts": abs(v[out]),

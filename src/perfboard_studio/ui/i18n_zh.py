@@ -3734,7 +3734,7 @@ CHINESE: Mapping[str, str] = {
     "{ref} does nothing: its pin {pin} is joined to nothing": "{ref} 不起作用：它的引脚 {pin} 没有接到任何地方",
     "{ref} lets no power through to {pin}: check which way round it is": "{ref} 不让电源通到 {pin}：请检查方向是否接反",
     "{ref} cannot light: its pin {pin} is joined to nothing": "{ref} 无法点亮：它的引脚 {pin} 没有接到任何地方",
-    "{ref} has the supply on its output and nothing on its input: check which way round it is": "{ref} 的输出端接了电源，而输入端没有供电：请检查方向是否接反",
+    "{ref} has the supply on its output and not on its input: check which way round it is": "电源接在 {ref} 的输出端，而不是输入端：请检查方向是否接反",
     "Nothing to run yet": "还没有可运行的电路",
     "Put a battery, a resistor and an LED on the schematic and join them. The circuit runs here as soon as it is drawn, before any board is built.": "在原理图上放一个电池、一个电阻和一个 LED，并把它们连起来。电路一画好就能在这里运行，无需先制作电路板。",
     "Point at a hole or a part to read it; click a hole to see its trace.": "指向孔或元件即可读数；点击孔可查看其波形。",
