@@ -25,7 +25,7 @@ from .model import ComponentInstance, Footprint, SchematicPart, pin_name_of
 type DeviceKind = Literal[
     "dht", "ds18b20", "distance", "buzzer", "motor", "servo", "relay-module", "digital", "contact",
     "analog", "remote", "i2c", "lcd", "oled", "tm1637", "max7219", "keypad", "encoder",
-    "tft", "nokia", "rfid",
+    "tft", "nokia", "rfid", "player",
 ]
 
 
@@ -93,6 +93,7 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "adafruit-ili9341-tft": ("tft", ("CLK", "MOSI", "CS", "D/C", "RST")),
     "adafruit-tft-1-14": ("tft", ("SCK", "MOSI", "TFTCS", "DC", "RST")),
     "nokia-5110": ("nokia", ("CLK", "DIN", "CE", "DC", "RST")),
+    "dfplayer-mini": ("player", ("RX", "TX")),
     "rc522-module": ("rfid", ("SCK", "MOSI", "MISO", "SDA", "RST")),
     # The pins a voltage is read on.
     "lm35": ("analog", ("VOUT",)),
@@ -596,11 +597,44 @@ void watchTurns(int clk, int dt, int &was, int &turned, const __FlashStringHelpe
   delay(1);
 }
 """
+_PLAYER = """\
+// A DFPlayer on two pins, at 9600 baud: ten bytes go to it, and where it is there ten come back.
+bool tellPlayer(int to, int from, byte what, byte value) {
+  int check = -(0xFF + 0x06 + what + 1 + value);
+  const byte said[] = {0x7E, 0xFF, 0x06, what, 1, 0, value, byte(check >> 8), byte(check), 0xEF};
+  for (byte i = 0; i < sizeof said; i++) {
+    unsigned int bits = 0x200 | said[i] << 1;
+    for (byte bit = 0; bit < 10; bit++, bits >>= 1) {
+      digitalWrite(to, bits & 1);
+      delayMicroseconds(101);
+    }
+  }
+  for (unsigned long began = millis(); digitalRead(from) == HIGH;) {
+    if (millis() - began > 200) return false;
+  }
+  byte came = 0;
+  delayMicroseconds(50);
+  for (byte bit = 0; bit < 8; bit++) {
+    delayMicroseconds(101);
+    came |= digitalRead(from) << bit;
+  }
+  delay(20);
+  return came == 0x7E;
+}
+
+// Its first track, two thirds loud. It is a second or two looking at its card when it is switched on.
+bool tryPlayer(int to, int from) {
+  for (byte i = 0; i < 10; i++) {
+    if (tellPlayer(to, from, 0x06, 20)) return tellPlayer(to, from, 0x03, 1);
+  }
+  return false;
+}
+"""
 _HELPERS: Mapping[DeviceKind, str] = {
     "dht": _DHT, "ds18b20": _ONE_WIRE, "distance": _DISTANCE, "buzzer": _BEEP, "servo": _SERVO,
     "digital": WATCH_HELPER, "contact": WATCH_HELPER, "i2c": _FIND, "lcd": _LCD, "oled": _OLED,
     "tm1637": _TM1637, "max7219": _MAX7219, "keypad": _KEYPAD, "encoder": _ENCODER,
-    "tft": _TFT, "nokia": _NOKIA, "rfid": _CARDS,
+    "tft": _TFT, "nokia": _NOKIA, "rfid": _CARDS, "player": _PLAYER,
 }
 
 
@@ -657,6 +691,9 @@ def setup_lines(found: Sequence[Device]) -> list[str]:
         elif one.kind == "rfid":
             lines += [line for pin in one.constants[3:]
                       for line in (f"digitalWrite({pin}, HIGH);", f"pinMode({pin}, OUTPUT);")]
+        elif one.kind == "player":
+            lines += [f"digitalWrite({one.constants[0]}, HIGH);", f"pinMode({one.constants[0]}, OUTPUT);",
+                      f"pinMode({one.constants[1]}, INPUT);"]
         elif one.kind == "tm1637":
             for pin in one.constants:
                 lines += [f"digitalWrite({pin}, HIGH);", f"pinMode({pin}, OUTPUT);"]
@@ -740,6 +777,9 @@ def _try(one: Device, said: str, *, serial: bool) -> list[str]:
             return [*_announce(f"{said}: three stripes of colour", serial), f"tryTft({pins});"]
         case "nokia":
             return [*_announce(f"{said}: squares", serial), f"tryNokia({pins});"]
+        case "player":
+            return [f'Serial.print(F("{said}: "));',
+                    f'Serial.println(tryPlayer({pins}) ? F("plays") : F("no answer"));']
         case "rfid":
             return [f'Serial.print(F("{said}: "));',
                     f'Serial.println(wakeCardReader({", ".join(one.constants[3:])}) ? F("answers") : F("no answer"));']

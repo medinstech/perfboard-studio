@@ -3035,9 +3035,23 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "(tone() on an Arduino). Its board shows underneath, which is how to tell "
                     "it from an active one."
                 ),
-                aliases=("speaker", "hoparlör", "beeper", "piezo")),
+                aliases=("beeper", "piezo")),
     # A bare piezo disc lives glued in a case or to a panel, never on the board: two wires.
     # Murata's number stands for the sized example; the lead colours are all the catalog says.
+    CatalogPart("speaker-40mm", "Loudspeaker, 40 mm, on two wires", "sound", "wire-2",
+                "A small loudspeaker off the board, for an amplifier or an MP3 player: a pin alone cannot drive it",
+                _legs("A", "B"), value="Speaker 8R", ref_prefix="LS",
+                source=(
+                    "Adafruit product 3968, a round speaker 40 mm across; the 8 ohms of the value is "
+                    "what the DFPlayer Mini's manual asks for beside 4. One speaker alone has no "
+                    "polarity, so its wires are A and B"
+                ),
+                check=(
+                    "Read the ohms and the watts on its back and write the ohms in the value. Never "
+                    "wire it between a pin and ground: 8 ohms take far more than a pin gives. An "
+                    "amplifier with two speaker outputs drives both, so neither wire goes to ground."
+                ),
+                aliases=("speaker", "loudspeaker", "hoparlör", "4 ohm speaker", "8 ohm speaker")),
     CatalogPart("piezo-disc-7bb", "Piezo disc, 7BB-27-4, on two wires", "sound", "wire-2",
                 "Bare piezo diaphragm off the board on two wires: it sounds from a tone on a "
                 "pin and stays silent on DC",

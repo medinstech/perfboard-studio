@@ -1900,6 +1900,8 @@ class PowerPartPayload:
     #: Pins taken off the net they are on first: a part moved to another supply, or one with a
     #: resistor put in its way. A net that leaves with one pin on it and nothing else said of it goes.
     leaving: tuple[NetNode, ...] = ()
+    #: The part is what gives: a controller put on a supply net that waited for one.
+    gives: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -6122,6 +6124,8 @@ class _PowerPart:
             return f"Connect {p.ref.strip()} to {p.signals_of.strip()}"
         if first.net_class == "ground":
             return f"Connect {p.ref.strip()} to {first.name}"
+        if p.gives:
+            return f"Feed {first.name} from {p.ref.strip()}"
         return f"Power {p.ref.strip()} from {first.name}"
 
 

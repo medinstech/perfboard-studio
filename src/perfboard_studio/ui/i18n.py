@@ -7822,6 +7822,7 @@ TURKISH: Mapping[str, str] = {
     "Add a Pull-up Resistor": "Yukarı Çekme Direnci Koy",
     "Connect It to a Free Pin": "Boş Bir Pine Bağla",
     "Put {part} in line with {pin}": "{pin} ile seri {part} koy",
+    "Feed {net} from {part}": "{net} hattını {part} ile besle",
     "Power {part} from {net}": "{part} parçasını {net} ile besle",
     "Connect {part} to the I2C of {controller}": "{part} parçasını {controller} I2C hattına bağla",
     "Connect {part} to {target}": "{part} ile {target} bağlantısını kur",
@@ -7910,6 +7911,16 @@ TURKISH: Mapping[str, str] = {
     "Stepper Motor Driver (A4988)": "Adım Motoru Sürücü (A4988)",
     "A4988 board with the 100uF its motor supply needs beside it, SLEEP and RESET joined, and a pin header for the motor's four wires. Set its current limit before the motor is connected.":
         "A4988 kartı, motor beslemesinin yanında istediği 100uF, birleştirilmiş SLEEP ve RESET ve motorun dört kablosu için pin header. Motoru bağlamadan önce akım sınırını ayarlayın.",
+    "Loudspeaker, 40 mm, on two wires":
+        "Hoparlör, 40 mm, iki kabloyla",
+    "A small loudspeaker off the board, for an amplifier or an MP3 player: a pin alone cannot drive it":
+        "Kart dışında küçük bir hoparlör; bir yükselteç ya da MP3 çalar içindir, bir pin tek başına süremez",
+    "Read the ohms and the watts on its back and write the ohms in the value. Never wire it between a pin and ground: 8 ohms take far more than a pin gives. An amplifier with two speaker outputs drives both, so neither wire goes to ground.":
+        "Arkasındaki ohm ve watt değerini okuyun, ohm değerini parçanın değerine yazın. Bir pin ile toprak arasına asla bağlamayın: 8 ohm bir pinin verebileceğinden çok daha fazlasını çeker. İki hoparlör çıkışı olan bir yükselteç ikisini de sürer; bu yüzden kabloların hiçbiri toprağa gitmez.",
+    "MP3 Player (DFPlayer + speaker)":
+        "MP3 Çalar (DFPlayer + hoparlör)",
+    "DFPlayer Mini with a loudspeaker across its two speaker pins. It plays the MP3 files of a micro SD card when a controller tells it to over its RX and TX.":
+        "İki hoparlör pini arasında bir hoparlör olan DFPlayer Mini. Denetleyici RX ve TX üzerinden söylediğinde micro SD karttaki MP3 dosyalarını çalar.",
     "Night Light (LDR + BC547)": "Gece Lambası (LDR + BC547)",
     "An LED that comes on by itself in the dark: a light sensor holds the transistor off while there is light. No program needed.": "Karanlıkta kendiliğinden yanan LED: ışık varken ışık sensörü transistörü kapalı tutar. Program gerekmez.",
     "Light Sensor Divider (LDR + 10k)": "Işık Sensörü Bölücüsü (LDR + 10k)",

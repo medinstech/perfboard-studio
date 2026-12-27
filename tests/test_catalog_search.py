@@ -161,7 +161,7 @@ def test_a_name_is_not_a_value(typed: str) -> None:
         ("infrared led", "ir-led-5mm", "IR LED"),
         ("ir led", "ir-led-5mm", "IR LED"),
         ("audio amplifier", "lm386", "LM386"),
-        ("speaker", "buzzer-passive-12mm", "Passive buzzer"),
+        ("speaker", "speaker-40mm", "Speaker 8R"),
         ("switch", "tact-6x6", "6x6 tactile"),
     ],
 )

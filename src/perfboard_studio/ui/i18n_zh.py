@@ -3519,6 +3519,7 @@ CHINESE: Mapping[str, str] = {
     "Add a Pull-up Resistor": "加上拉电阻",
     "Connect It to a Free Pin": "接到空闲引脚",
     "Put {part} in line with {pin}": "在 {pin} 上串联 {part}",
+    "Feed {net} from {part}": "由 {part} 给 {net} 供电",
     "Power {part} from {net}": "用 {net} 给 {part} 供电",
     "Connect {part} to the I2C of {controller}": "把 {part} 接到 {controller} 的 I2C",
     "Connect {part} to {target}": "把 {part} 接到 {target}",
@@ -3631,6 +3632,16 @@ CHINESE: Mapping[str, str] = {
     "Stepper Motor Driver (A4988)": "步进电机驱动（A4988）",
     "A4988 board with the 100uF its motor supply needs beside it, SLEEP and RESET joined, and a pin header for the motor's four wires. Set its current limit before the motor is connected.":
         "A4988 模块，电机电源旁所需的 100uF 电容，SLEEP 与 RESET 相连，并带有接电机四根线的排针。连接电机前请先设定电流限制。",
+    "Loudspeaker, 40 mm, on two wires":
+        "扬声器，40 mm，两根引线",
+    "A small loudspeaker off the board, for an amplifier or an MP3 player: a pin alone cannot drive it":
+        "板外的小扬声器，配合功放或 MP3 播放器使用：单靠一个引脚无法驱动",
+    "Read the ohms and the watts on its back and write the ohms in the value. Never wire it between a pin and ground: 8 ohms take far more than a pin gives. An amplifier with two speaker outputs drives both, so neither wire goes to ground.":
+        "查看背面的欧姆数和瓦数，并把欧姆数写进数值里。切勿接在引脚与地之间：8 欧姆需要的电流远超引脚所能提供。带两个扬声器输出的功放会同时驱动两端，因此两根线都不接地。",
+    "MP3 Player (DFPlayer + speaker)":
+        "MP3 播放器（DFPlayer + 扬声器）",
+    "DFPlayer Mini with a loudspeaker across its two speaker pins. It plays the MP3 files of a micro SD card when a controller tells it to over its RX and TX.":
+        "DFPlayer Mini，两个扬声器引脚之间接一只扬声器。控制器通过 RX 和 TX 发出指令时，它播放 micro SD 卡里的 MP3 文件。",
     "Night Light (LDR + BC547)": "小夜灯（LDR + BC547）",
     "An LED that comes on by itself in the dark: a light sensor holds the transistor off while there is light. No program needed.": "天黑时自动点亮的 LED：有光时光敏电阻让三极管保持关断。无需程序。",
     "Light Sensor Divider (LDR + 10k)": "光敏分压电路（LDR + 10k）",

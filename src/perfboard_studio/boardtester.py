@@ -26,7 +26,7 @@ from .testcode import Device, DeviceKind, all_helpers
 #: between two rounds instead of tried in one.
 KINDS: tuple[str, ...] = (
     "LED", "RELAY", "MOTOR", "RELAY_MODULE", "BUZZER", "SERVO", "DHT11", "DHT22", "DS18B20",
-    "DISTANCE", "ANALOG", "I2C", "LCD", "OLED", "TM1637", "MAX7219", "TFT", "NOKIA",
+    "DISTANCE", "ANALOG", "I2C", "LCD", "OLED", "TM1637", "MAX7219", "TFT", "NOKIA", "PLAYER",
     "BUTTON", "CONTACT", "DIGITAL", "ENCODER", "KEYPAD", "REMOTE", "RFID",
 )
 #: The clock it was built for: a chip at another one would hear and time everything wrong.
@@ -36,7 +36,8 @@ _TABLE_BYTES = 1024
 _KIND_OF: dict[DeviceKind, str] = {
     "motor": "MOTOR", "relay-module": "RELAY_MODULE", "buzzer": "BUZZER", "servo": "SERVO",
     "ds18b20": "DS18B20", "distance": "DISTANCE", "analog": "ANALOG", "i2c": "I2C", "lcd": "LCD",
-    "oled": "OLED", "tm1637": "TM1637", "max7219": "MAX7219", "tft": "TFT", "nokia": "NOKIA", "rfid": "RFID", "contact": "CONTACT",
+    "oled": "OLED", "tm1637": "TM1637", "max7219": "MAX7219", "tft": "TFT", "nokia": "NOKIA", "rfid": "RFID",
+    "player": "PLAYER", "contact": "CONTACT",
     "digital": "DIGITAL", "encoder": "ENCODER", "keypad": "KEYPAD", "remote": "REMOTE",
 }
 

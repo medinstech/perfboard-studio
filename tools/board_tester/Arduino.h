@@ -65,8 +65,9 @@ static void delay(unsigned long ms) {
     while (ms--) _delay_ms(1);
 }
 
+/* Four cycles a turn, four turns a microsecond at 16 MHz: a serial wire timed by hand needs it true. */
 static void delayMicroseconds(unsigned int us) {
-    while (us--) _delay_us(0.75);
+    if (us) _delay_loop_2(us * 4);
 }
 
 /* Half a microsecond a tick, and it goes round after 32 ms: limit is under that. */

@@ -340,6 +340,18 @@ def _draw_piezo(p: QPainter) -> None:
         _disc(p, at, 0.9, QColor("#b8bcc4"), QColor("#7a7e86"), 0.15)
 
 
+def _draw_speaker(p: QPainter) -> None:
+    _disc(p, QPointF(0, 0), 20.0, _across(-20.0, 20.0, _STEEL), QColor("#6d7178"), 0.25)
+    _disc(p, QPointF(0, 0), 17.6, QColor("#2b2c30"), QColor("#17181a"), 0.3)
+    for radius, shade in ((14.6, "#3a3b40"), (11.4, "#303136")):
+        _disc(p, QPointF(0, 0), radius, QColor(shade), QColor("#202124"), 0.2)
+    _disc(p, QPointF(0, 0), 6.4, _across(-6.4, 6.4, [(0, "#2a2b2f"), (0.35, "#63656c"), (1, "#1d1e21")]),
+          QColor("#17181a"), 0.2)
+    _box(p, QRectF(-5.6, 18.2, 11.2, 3.4), 0.5, QColor("#8a5a2a"))
+    for x in (-3.4, 3.4):
+        _box(p, QRectF(x - 1.1, 19.0, 2.2, 2.0), 0.3, _GOLD)
+
+
 def _module_board(p: QPainter, w: float, h: float, colour: str, holes: bool = True) -> None:
     _box(p, QRectF(-w / 2, -h / 2, w, h), 0.8, QColor(colour), QColor(colour).darker(150))
     if holes:
@@ -1120,6 +1132,9 @@ BY_CATALOG_ID: Mapping[str, Art] = {
     "piezo-disc-7bb": Art("piezo", (27.0, 27.0), _draw_piezo,
                           lambda n: _cycle([QPointF(0.0, 6.0), QPointF(0.0, 11.4)], n), upright=True, round_lands=True,
                           source="Murata 7BB-27-4: 27 mm plate, 19.7 mm element"),
+    "speaker-40mm": Art("speaker", (40.0, 43.2), _draw_speaker,
+                        lambda n: _cycle([QPointF(-3.4, 20.0), QPointF(3.4, 20.0)], n), lettered=False,
+                        source="Adafruit 3968: 40 mm across"),
     "tp4056-module": Art("tp4056", (28.0, 17.0), _draw_tp4056,
                          lambda n: _cycle([QPointF(11.0, -6.5), QPointF(11.0, -1.83), QPointF(11.0, 1.83),
                                            QPointF(11.0, 6.5), QPointF(-11.0, -6.5), QPointF(-11.0, 6.5)], n),

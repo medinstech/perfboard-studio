@@ -301,6 +301,24 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             ),
         ),
         CircuitSnippet(
+            id="mp3-player",
+            name="MP3 Player (DFPlayer + speaker)",
+            category="driver",
+            summary="DFPlayer Mini with a loudspeaker across its two speaker pins. It plays the MP3 files of a "
+                    "micro SD card when a controller tells it to over its RX and TX.",
+            tags=("mp3", "music", "sound", "speaker", "dfplayer", "audio"),
+            parts=(
+                _cat_part("U1", "dfplayer-mini"),
+                _cat_part("LS1", "speaker-40mm"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("U1", "1"),), merge_by_name=True),
+                SnippetNet("GND", "ground", (("U1", "13"), ("U1", "14")), merge_by_name=True),
+                SnippetNet("SPK1", "signal", (("U1", "15"), ("LS1", "1"))),
+                SnippetNet("SPK2", "signal", (("U1", "11"), ("LS1", "2"))),
+            ),
+        ),
+        CircuitSnippet(
             id="ne555-astable",
             name="NE555 Astable Oscillator",
             category="timing",

@@ -59,6 +59,10 @@ void setup() {
                 pinMode(one.pins[i], OUTPUT);
             }
             break;
+        case PLAYER:
+            digitalWrite(one.pins[0], HIGH);
+            pinMode(one.pins[0], OUTPUT);
+            break;
         case RFID:
             for (byte i = 3; i < 5; i++) {
                 digitalWrite(one.pins[i], HIGH);
@@ -139,6 +143,7 @@ void tryPart(const Entry &one) {
     case TM1637: say(one, F(": counts")); return showNumber(pins[0], pins[1], millis() / 1000 % 10000);
     case MAX7219: say(one, F(": every other dot")); return tryMatrix(pins[0], pins[1], pins[2]);
     case TFT: say(one, F(": three stripes of colour")); return tryTft(pins[0], pins[1], pins[2], pins[3], pins[4]);
+    case PLAYER: return say(one, tryPlayer(pins[0], pins[1]) ? F(": plays") : F(": no answer"));
     case RFID: return say(one, wakeCardReader(pins[3], pins[4]) ? F(": answers") : F(": no answer"));
     case NOKIA: say(one, F(": squares")); return tryNokia(pins[0], pins[1], pins[2], pins[3], pins[4]);
     }

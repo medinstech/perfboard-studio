@@ -356,7 +356,7 @@ def _board_choices(
         ground = _ground(doc, lookup, bare, None)
         wiring = SupplyWiring(name=net.name, net_class="power", net_id=net.id, nodes=(pin,))
         choices.append(PowerChoice(net.name, volts, part.ref, PowerPartPayload(
-            ref=part.ref, wirings=(wiring,) if ground is None else (wiring, ground))))
+            ref=part.ref, wirings=(wiring,) if ground is None else (wiring, ground), gives=True)))
     return tuple(choices)
 
 

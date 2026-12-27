@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from perfboard_studio.boardtester import board_test
 from perfboard_studio.catalog import CATALOG, catalog_part
 from perfboard_studio.command import CommandBus, CommandContext
 from perfboard_studio.commands import (
@@ -14,6 +15,7 @@ from perfboard_studio.commands import (
     create_standard_registry,
 )
 from perfboard_studio.erc import run_erc
+from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.leadwiring import lead_wirings
 from perfboard_studio.model import DocumentMeta, NetNode
@@ -487,7 +489,8 @@ def test_a_controller_that_comes_after_a_ready_circuit_is_offered_to_feed_it() -
         pin_roles=nano.pin_roles)).ok
     (choice,) = choices(bus, "U90")
     assert (choice.name, choice.source) == ("+5V", "U90")
-    assert bus.dispatch("part.power", choice.payload).ok
+    fed_by = bus.dispatch("part.power", choice.payload)
+    assert fed_by.ok and fed_by.description == "Feed +5V from U90"
     assert on(nets(bus), "+5V") == at("arduino-nano", "+5V") and on(nets(bus), "GND")
     assert choices(bus, "U90") == ()
 
@@ -498,3 +501,21 @@ def test_a_stepper_s_driver_is_on_3v3_beside_an_esp32_and_its_two_wires_are_offe
         assert on(with_block(bus, "stepper-a4988"), supply)
         (signals,) = signal_choices(bus.document, LOOKUP, "U1")
         assert [mine for mine, _its in signals.pairs] == ["STEP", "DIR"]
+
+
+def test_a_ready_mp3_player_joined_to_a_nano_plays_in_the_board_s_own_test() -> None:
+    bus = bench(("U90", "arduino-nano"))
+    with_block(bus, "mp3-player")
+    (signals,) = signal_choices(bus.document, LOOKUP, "U1")
+    assert bus.dispatch("part.power", signals.payload).ok
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    assert [device.kind for device in report.devices] == ["player"]
+    program = board_test(report)
+    assert program is not None
+    simulation = Simulation(bus.document, LOOKUP, window=1.0, programs={"U90": program})
+    simulation.advance(3.0)
+    assert "U1 DFPlayer Mini: plays" in simulation.chips["U90"].take_sent().decode()
+    player, speaker = simulation.reading("U1"), simulation.reading("LS1")
+    assert player is not None and (player.state, player.track) == ("playing", 1)
+    assert speaker is not None and speaker.state == "sounding"
+    assert not simulation.findings and not run_erc(bus.document, LOOKUP)

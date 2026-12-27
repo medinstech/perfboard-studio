@@ -243,6 +243,7 @@ TEMPLATES: tuple[str, ...] = (
     "Swap pins {pin_a} and {pin_b} on {ref}",
     "Put {part} in line with {pin}",
     "Power {part} from {net}",
+    "Feed {net} from {part}",
     "Connect {part} to the I2C of {controller}",
     "Connect {part} to {target}",
     "Bring the power in with {ref}",

@@ -65,6 +65,7 @@ _SIGNALS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "ss49e": ((), ("VOUT",)),
     "sparkfun-temt6000": ((), ("SIG",)),
     "sparkfun-soil-moisture": ((), ("SIG",)),
+    "dfplayer-mini": (("TX", "RX"), ()),
     "sparkfun-acs712": ((), ("VOUT",)),
     "adafruit-max4466": ((), ("OUT",)),
     "adafruit-max9814": ((), ("OUT",)),
@@ -79,7 +80,6 @@ _UNASKED: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "hc-06": (("TXD", "RXD"), ()),
     "hc-12": (("TXD", "RXD"), ()),
     "gy-neo6mv2": (("TX",), ()),
-    "dfplayer-mini": (("TX", "RX"), ()),
     "uln2003-board": (("IN1", "IN2", "IN3", "IN4"), ()),
     "l298n-board": (("IN1", "IN2", "IN3", "IN4"), ()),
     "adafruit-drv8871": (("IN1", "IN2"), ()),
@@ -87,7 +87,6 @@ _UNASKED: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "sparkfun-ad8232": (("LO+", "LO-"), ("OUTPUT",)),
     "pololu-a4988": (("STEP", "DIR"), ()),
     "pololu-drv8825": (("STEP", "DIR"), ()),
-    "dfplayer-mini": (("TX", "RX"), ()),
     "max485-module": (("RO", "DI", "DE"), ()),
     "adafruit-max98357": (("BCLK", "LRC", "DIN"), ()),
 }
