@@ -19,6 +19,7 @@ from perfboard_studio.simulation import Simulation
 from perfboard_studio.snippets import (
     BUILTIN_SNIPPETS,
     block_found,
+    block_rank,
     extract_snippet,
     plan_insert_snippet,
     snippet_from_json,
@@ -151,3 +152,12 @@ def test_the_lithium_supply_makes_five_volts_and_its_switch_turns_it_off() -> No
 def test_a_ready_circuit_is_found_by_any_of_its_words(typed: str, id_: str) -> None:
     found = [one.id for one in BUILTIN_SNIPPETS if block_found(one, typed, (TURKISH[one.name], TURKISH[one.summary]))]
     assert id_ in found and len(found) <= 4
+
+
+def test_a_circuit_called_by_the_word_comes_before_one_with_it_among_its_parts() -> None:
+    def order(typed: str) -> list[str]:
+        found = [one for one in BUILTIN_SNIPPETS if block_found(one, typed, (TURKISH[one.name], TURKISH[one.summary]))]
+        return [one.id for one in sorted(found, key=lambda one: block_rank(one, typed, TURKISH[one.name]))]
+
+    assert order("saat")[:2] == ["desk-clock", "temperature-logger"]
+    assert order("clock")[0] == "desk-clock" and order("servo")[0] == "knob-servo"

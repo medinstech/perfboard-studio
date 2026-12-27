@@ -50,7 +50,7 @@ from perfboard_studio.snippets import (
     SNIPPET_CATEGORY_ORDER,
     CircuitSnippet,
     block_found,
-    block_named,
+    block_rank,
     snippet_from_json,
     snippet_to_json,
 )
@@ -552,7 +552,7 @@ class SnippetsDialog(QDialog):
         select_row = 0
         found = self._all_snippets()
         if needle:
-            found.sort(key=lambda snippet: not block_named(snippet, needle, block_name(snippet)))
+            found.sort(key=lambda snippet: block_rank(snippet, needle, block_name(snippet)))
         for snippet in found:
             if cat and snippet.category != cat:
                 continue

@@ -101,10 +101,14 @@ def block_found(block: CircuitSnippet, text: str, said: Sequence[str] = ()) -> b
     return all(any(form in words for form in word_forms(word)) for word in folded(text).split())
 
 
-def block_named(block: CircuitSnippet, text: str, said: str = "") -> bool:
-    """Whether every word of ``text`` is in the block's name itself, or in ``said``, its name in the
-    reader's language: those are what a search shows first."""
-    return block_found(replace(block, summary="", category="", tags=()), text, (said,))
+def block_rank(block: CircuitSnippet, text: str, said: str = "") -> int:
+    """Where a search for ``text`` shows the block: 0 with every word in what it is called, or in
+    ``said``, its name in the reader's language; 1 with one in the brackets, among what it is made
+    of; and 2 with one somewhere else."""
+    bare = replace(block, summary="", category="", tags=())
+    if block_found(replace(bare, name=block.name.split(" (")[0]), text, (said.split(" (")[0],)):
+        return 0
+    return 1 if block_found(bare, text, (said,)) else 2
 
 
 _REF_PREFIX = re.compile(r"^([A-Za-z]+)")
