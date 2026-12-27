@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable, Hashable, Iterator, Sequence
+from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -75,7 +75,9 @@ class PartView:
 
 #: What a person can do to a part while it runs. ``button`` springs back, ``contact`` stays,
 #: ``throw`` picks one of ``choices``, and the rest are a position from 0 to 1.
-type ControlKind = Literal["button", "contact", "throw", "pot", "light", "temperature", "load"]
+type ControlKind = Literal[
+    "button", "contact", "throw", "pot", "light", "temperature", "load", "distance"
+]
 
 
 @dataclass(slots=True)
@@ -127,6 +129,9 @@ class PartModel:
     alarms: Callable[[Volts, float], Iterator[Alarm]] | None = None
     #: The lamps in it: (which one, its colour, its junction). One for an LED, more in an RGB.
     lamps: list[tuple[str, LedColour | None, Diode]] = field(default_factory=list)
+    #: How many seven-segment digits its lamps make up. They are called "A" to "G" and "DP",
+    #: with the digit's number in front, "2A", where it is one of several.
+    digits: int = 0
     #: The nodes this part holds at a voltage: a regulator's output. No supply is guessed onto
     #: one of these.
     drives: tuple[int, ...] = ()
@@ -134,6 +139,9 @@ class PartModel:
     inputs: list[tuple[str, int]] = field(default_factory=list)
     #: The voltage it needs at its input to do its job, for guessing an unnamed supply.
     wants_volts: float | None = None
+    #: Asked while a program runs: whether this is a moment it times closely, so that what it
+    #: reads must not be old.
+    timed: Callable[[], bool] | None = None
     #: The nodes it cannot work without: its supply and its ground.
     power: tuple[int, ...] = ()
 
@@ -144,7 +152,7 @@ KINDS: tuple[str, ...] = (
     "transistor", "mosfet", "regulator", "reference", "timer", "opamp", "comparator", "logic",
     "driver", "optocoupler", "switch", "relay", "buzzer", "fuse", "light-sensor", "thermistor",
     "supply", "connector", "microcontroller",
-    "motor", "servo", "amplifier", "analog-switch",
+    "motor", "servo", "amplifier", "analog-switch", "temperature-sensor", "distance-sensor",
 )
 
 
@@ -480,7 +488,7 @@ def _diode(part: PartView) -> PartModel | Unmodelled:
 #: An indicator LED's drop at 20 mA, and what its datasheet gives as the most it may carry.
 _LED_VOLTS: dict[LedColour, float] = {
     "red": 2.0, "orange": 2.05, "amber": 2.1, "yellow": 2.1, "green": 2.2, "blue": 3.2,
-    "violet": 3.3, "white": 3.2, "warm-white": 3.2,
+    "violet": 3.3, "white": 3.2, "warm-white": 3.2, "infrared": 1.25,
 }
 LED_FULL_AMPS = 0.02
 #: What an LED carries before anybody would call it lit, and how far under its full voltage
@@ -505,11 +513,36 @@ def _led_junction(anode: int, cathode: int, colour: LedColour | None) -> Diode:
     return Diode(anode, cathode, LED_FULL_AMPS * math.exp(-at_20ma / scale), scale)
 
 
+def _infrared(anode: int, cathode: int) -> PartModel:
+    """An infrared LED: Vishay's TSAL6200 has 1.35 V on it at the 100 mA it may carry and 1.2 V
+    at 12 mA. It has no lamp in it for the picture, since nobody sees one light."""
+    most, scale = 0.1, 0.0707
+    junction = Diode(anode, cathode, most * math.exp(-1.35 / scale), scale)
+
+    def read(v: Volts) -> Reading:
+        amps = junction.currents(v)[0]
+        return Reading(v[anode] - v[cathode], amps, "conducting" if amps > 1e-5 else "off")
+
+    def alarms(v: Volts, watts: float) -> Iterator[Alarm]:
+        if watts > most * 1.35 * 1.08:
+            yield "led-over-current", {"amps": max(junction.currents(v)[0], watts / 1.45),
+                                       "limit": most}
+        back = v[cathode] - v[anode]
+        if back > 5.05:
+            yield "led-reversed", {"volts": back}
+        elif back > LED_IN_BACKWARDS:
+            yield "led-backwards", {"volts": back}
+
+    return PartModel("led", [junction], read, notes=["led-infrared"], alarms=alarms)
+
+
 def _led(part: PartView) -> PartModel | Unmodelled:
     leads = _anode_cathode(part)
     if leads is None:
         return _led_group(part)
     colour = led_colour(part.value)
+    if colour == "infrared" or re.match(r"TSAL\d|TSUS\d", part.text):
+        return _infrared(*leads)
     junction = _led_junction(*leads, colour)
     anode, cathode = leads
     at_limit = LED_MAX_AMPS * _LED_VOLTS[colour or "red"]
@@ -539,9 +572,15 @@ def _led(part: PartView) -> PartModel | Unmodelled:
 
 
 def _led_group(part: PartView) -> PartModel | Unmodelled:
-    """Several LEDs sharing a lead: an RGB LED (RA GA BA to K, or A to RK GK BK) or a
-    seven-segment digit (a to g and DP, to CC or from CA)."""
-    segment = {"A", "B", "C", "D", "E", "F", "G", "DP"}
+    """Several LEDs sharing a lead: an RGB LED (RA GA BA to K, or A to RK GK BK), a
+    seven-segment digit (a to g and DP, to CC or from CA) or a row of them (a to g and DP to
+    every one's own DIG1, DIG2...)."""
+    row = sorted(
+        (p for p in part.pins if re.fullmatch(r"DIG\d", part.names[p])),
+        key=lambda p: part.names[p],
+    )
+    if row:
+        return _digits(part, row)
     lamps: list[tuple[str, LedColour | None, Diode]] = []
     common_anode = {part.nodes[p] for p in part.pins if part.names[p] == "CA"}
     common_cathode = {part.nodes[p] for p in part.pins if part.names[p] == "CC"}
@@ -552,7 +591,7 @@ def _led_group(part: PartView) -> PartModel | Unmodelled:
         first, *others = sorted(shared)
         extra = [Resistor(first, other, 0.01) for other in others]
         for pin in part.pins:
-            if part.names[pin] in segment:
+            if part.names[pin] in SEGMENTS:
                 node = part.nodes[pin]
                 ends = (first, node) if common_anode else (node, first)
                 lamps.append((part.names[pin], "red", _led_junction(*ends, "red")))
@@ -568,12 +607,70 @@ def _led_group(part: PartView) -> PartModel | Unmodelled:
                 lamps.append((name[0], colour, _led_junction(*ends, colour)))
     if not lamps:
         return Unmodelled("pins-unnamed")
+    return PartModel(
+        "led", [*extra, *(d for _, _, d in lamps)], _all_of(lamps), lamps=lamps,
+        digits=1 if common_anode or common_cathode else 0,
+    )
 
+
+def _all_of(lamps: Sequence[tuple[str, LedColour | None, Diode]]) -> Callable[[Volts], Reading]:
     def read(v: Volts) -> Reading:
         amps = sum(max(0.0, d.currents(v)[0]) for _, _, d in lamps)
-        return Reading(None, amps, "lit" if amps > 2e-4 else "dark")
+        return Reading(None, amps, "lit" if amps > LED_LIT_AMPS else "dark")
 
-    return PartModel("led", [*extra, *(d for _, _, d in lamps)], read, lamps=lamps)
+    return read
+
+
+def _digits(part: PartView, row: Sequence[str]) -> PartModel | Unmodelled:
+    """Digits that share their segments' pins and are lit in turn. Which way round they are is
+    in the part's number alone."""
+    way = re.search(r"C([AC])\d|COMMON(ANODE|CATHODE)|\d{4}([AB])[SH]", part.text)
+    if way is None:
+        return Unmodelled("pins-unnamed")
+    # The unbranded ones are 3461AS and 3461BS: the A is a common CATHODE there.
+    common_anode = way[1] == "A" or way[2] == "ANODE" or way[3] == "B"
+    lamps: list[tuple[str, LedColour | None, Diode]] = []
+    for pin in part.pins:
+        name = part.names[pin]
+        if name not in SEGMENTS:
+            continue
+        for number, digit in enumerate(row, 1):
+            ends = (part.nodes[digit], part.nodes[pin])
+            junction = _led_junction(*(ends if common_anode else ends[::-1]), "red")
+            lamps.append((f"{number}{name}", "red", junction))
+    if not lamps:
+        return Unmodelled("pins-unnamed")
+    return PartModel("led", [d for _, _, d in lamps], _all_of(lamps), lamps=lamps,
+                     digits=len(row))
+
+
+#: A digit's segments: the seven, clockwise from the top with the middle last, and the point.
+SEGMENTS = ("A", "B", "C", "D", "E", "F", "G", "DP")
+
+#: What each set of segments is read as.
+_GLYPHS = {
+    frozenset(lit): glyph for glyph, lit in {
+        "0": "ABCDEF", "1": "BC", "2": "ABDEG", "3": "ABCDG", "4": "BCFG", "5": "ACDFG",
+        "6": "ACDEFG", "7": "ABC", "8": "ABCDEFG", "9": "ABCDFG", "A": "ABCEFG", "b": "CDEFG",
+        "C": "ADEF", "c": "DEG", "d": "BCDEG", "E": "ADEFG", "F": "AEFG", "H": "BCEFG",
+        "L": "DEF", "P": "ABEFG", "U": "BCDEF", "o": "CDEG", "r": "EG", "n": "CEG", "-": "G",
+        "_": "D", "°": "ABFG", " ": "",
+    }.items()
+}
+
+
+def digits_shown(levels: Mapping[str, float], digits: int) -> str:
+    """What somebody reads off a display whose lamps glow at ``levels``: "12.5", with a "?" for
+    a digit that is no character, and nothing where all of it is dark."""
+    most = max(levels.values(), default=0.0)
+    if most < 0.01:
+        return ""
+    said = ""
+    for number in range(1, digits + 1):
+        front = "" if digits == 1 else str(number)
+        lit = {s for s in SEGMENTS if levels.get(front + s, 0.0) > most / 3}
+        said += _GLYPHS.get(frozenset(lit - {"DP"}), "?") + ("." if "DP" in lit else "")
+    return said
 
 
 # ---------------------------------------------------------------------------
@@ -923,7 +1020,7 @@ def _regulator(part: PartView) -> PartModel | Unmodelled:
 SUPPLY_LIMITS: dict[str, float] = {
     "nrf24l01": 3.6, "esp-01": 3.6, "rc522-module": 3.6, "gy-bmp280": 3.6,
     "gy-bme280-3v3": 3.6, "sparkfun-ad8232": 3.5, "ds18b20": 5.5, "dht11": 5.5, "dht22": 6.0,
-    "hc-sr04": 5.5, "lcd-1602": 5.5, "lcd-1602-i2c": 5.5, "max7219-matrix": 5.5,
+    "lcd-1602": 5.5, "lcd-1602-i2c": 5.5, "max7219-matrix": 5.5,
 }
 
 _THREE_VOLTS = re.compile(r"\+?3(V3|[.,]3V)")
@@ -1198,6 +1295,8 @@ class _Digital:
     drive: _Drive
     memory: Any = 0
     schmitt: bool = False
+    #: The inputs that are outputs at other times, and are not called open when they are.
+    both_ways: tuple[str, ...] = ()
 
 
 def _gates(
@@ -1288,6 +1387,38 @@ def _shift_register() -> _Digital:
                     (False, False, empty, empty))
 
 
+def _shift_register_in() -> _Digital:
+    """74HC165: eight inputs taken in at once while SH/LD is low, and clocked out of QH, H
+    first."""
+
+    def logic(memory: Any, x: tuple[bool, ...]) -> Hashable:
+        was, bits = memory
+        shift, clock, inhibit, serial, *inputs = x
+        gated = clock or inhibit
+        if not shift:
+            return (gated, tuple(inputs))
+        return (gated, (serial, *bits[:7]) if gated and not was else bits)
+
+    return _Digital(("SH/LD", "CLK", "CLKINH", "SER", *"ABCDEFGH"), ("QH", "~QH"), logic,
+                    lambda memory, _x: [memory[1][7], not memory[1][7]], (False, (False,) * 8))
+
+
+def _transceiver() -> _Digital:
+    """74HC245: eight lines carried from A to B while DIR is high and from B to A while it is
+    low, and neither while OE is high."""
+    sides = (*(f"A{k}" for k in range(1, 9)), *(f"B{k}" for k in range(1, 9)))
+
+    def drive(_memory: Any, x: tuple[bool, ...]) -> Sequence[bool | None]:
+        to_b, off, *levels = x
+        idle: list[bool | None] = [None] * 8
+        if off:
+            return [*idle, *idle]
+        return [*idle, *levels[:8]] if to_b else [*levels[8:], *idle]
+
+    return _Digital(("DIR", "OE", *sides), sides, lambda memory, _x: memory, drive,
+                    both_ways=sides)
+
+
 def _one_of_eight() -> _Digital:
     def drive(_memory: Any, x: tuple[bool, ...]) -> Sequence[bool | None]:
         a, b, c, g2a, g2b, g1 = x
@@ -1307,6 +1438,8 @@ _DIGITAL: tuple[tuple[str, Callable[[], _Digital]], ...] = (
     (r"(SN)?74(HC|HCT|AC|ACT)32", lambda: _gates("AB", 4, any)),
     (r"(SN)?74(HC|HCT|AC|ACT)86", lambda: _gates("AB", 4, lambda x: x[0] != x[1])),
     (r"(SN)?74(HC|HCT|AC|ACT)138", _one_of_eight),
+    (r"(SN)?74(HC|HCT|AC|ACT)165", _shift_register_in),
+    (r"(SN)?74(HC|HCT|AC|ACT)245", _transceiver),
     (r"(SN)?74(HC|HCT|AC|ACT)595", _shift_register),
     (r"(CD|HEF|HCF|MC1)?4011", lambda: _gates("AB", 4, lambda x: not all(x))),
     (r"(CD|HEF|HCF|MC1)?4093", lambda: _gates("AB", 4, lambda x: not all(x), schmitt=True)),
@@ -1356,7 +1489,10 @@ def _digital(part: PartView) -> PartModel | Unmodelled:
 
     return PartModel(
         "logic", [element], read, max_watts=0.5, alarms=alarms,
-        inputs=[(p, part.nodes[p]) for p in inputs if p is not None],
+        inputs=[
+            (p, part.nodes[p]) for p, name in zip(inputs, chip.inputs, strict=True)
+            if p is not None and name not in chip.both_ways
+        ],
         notes=["starts-cleared"] if chip.memory != 0 else [], power=(vdd, vss),
     )
 
@@ -1612,7 +1748,7 @@ def _potentiometer(part: PartView) -> PartModel | Unmodelled:
     )
 
 
-def _button(part: PartView, *, latches: bool) -> PartModel | Unmodelled:
+def _button(part: PartView, *, latches: bool, closed_at_first: bool = False) -> PartModel | Unmodelled:
     """A push button or an on-off contact: whatever is called A against whatever is called B,
     or the two leads of a part with two."""
     if len(part.pins) == 2:
@@ -1630,10 +1766,11 @@ def _button(part: PartView, *, latches: bool) -> PartModel | Unmodelled:
         closed[0] = value > 0.5
         blade.set_ohms(_CLOSED_OHMS if closed[0] else _OPEN_OHMS)
 
+    press(float(closed_at_first))
     return PartModel(
         "switch", [blade],
         lambda v: Reading(v[a] - v[b], blade.currents(v)[0], "closed" if closed[0] else "open"),
-        [Control(part.ref, "contact" if latches else "button", 0.0, press)],
+        [Control(part.ref, "contact" if latches else "button", float(closed_at_first), press)],
     )
 
 
@@ -1688,6 +1825,186 @@ def _thermistor(part: PartView) -> PartModel | Unmodelled:
     warm(start)
     return PartModel("thermistor", [element], _across(a, b, element),
                      [Control(part.ref, "temperature", start, warm)], notes=["thermistor"])
+
+
+#: The sensors that give a voltage for a temperature: volts at 0 degrees, volts for each more,
+#: the lowest supply and the highest, what it draws, and the most its output gives.
+_THERMOMETERS: tuple[tuple[str, tuple[float, float, float, float, float, float]], ...] = (
+    (r"LM35(?!\d)", (0.0, 0.01, 4.0, 30.0, 6e-5, 0.01)),
+    (r"TMP35", (0.0, 0.01, 2.7, 5.5, 5e-5, 2.5e-4)),
+    (r"TMP36", (0.5, 0.01, 2.7, 5.5, 5e-5, 2.5e-4)),
+    (r"TMP37", (0.0, 0.02, 2.7, 5.5, 5e-5, 2.5e-4)),
+)
+
+
+def _thermometer(part: PartView) -> PartModel | Unmodelled:
+    known = _row(_THERMOMETERS, part.text)
+    if known is None:
+        return Unmodelled("unknown-part")
+    at_zero, each, lowest, most, idle, limit = known
+    found = _by_name_or_number(
+        part, (("+VS", "VS", "VCC", "V+", "VDD", "VIN"), ("VOUT", "OUT"), ("GND",)), "123"
+    )
+    if found is None:
+        return Unmodelled("pins-unnamed")
+    supply, out, gnd = found
+    cold, hot = TEMPERATURE_RANGE
+    start = (25 - cold) / (hot - cold)
+    degrees = [25.0]
+
+    def warm(value: float) -> None:
+        degrees[0] = cold + (hot - cold) * value
+
+    def law(at: Volts) -> Sequence[float]:
+        span = at[0] - at[2]
+        alive = _step(span - lowest * 0.9, 0.05)
+        # On one supply it cannot say anything under its ground.
+        wanted = max(at_zero + each * degrees[0], 0.0)
+        amps = alive * limit * math.tanh((wanted - (at[1] - at[2])) / (limit * 1.0))
+        given = _ramp(amps, 1e-6)
+        quiet = idle * alive
+        return (given + quiet, -amps, amps - given - quiet)
+
+    element = Behaviour((supply, out, gnd), law)
+
+    def read(v: Volts) -> Reading:
+        state = "" if v[supply] - v[gnd] > lowest * 0.9 else "unpowered"
+        return Reading(v[out] - v[gnd], -element.currents(v)[1], state)
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        yield from _supply_alarms(v[supply] - v[gnd], True, most)
+
+    return PartModel(
+        "temperature-sensor", [element], read,
+        [Control(part.ref, "temperature", start, warm)], notes=["temperature-sensor"],
+        max_watts=0.3, alarms=alarms, drives=(out,), power=(supply, gnd),
+    )
+
+
+#: What an HC-SR04 can be told to see, in centimetres.
+_NEAR_CM, _FAR_CM = 2.0, 400.0
+
+
+def distance_cm(value: float) -> float:
+    """What a ``distance`` control at ``value``, 0 to 1, stands for: finer close by, where most
+    of what anybody measures is."""
+    return _NEAR_CM + (_FAR_CM - _NEAR_CM) * value * value
+
+
+class _Echo(Discrete):
+    """An HC-SR04: a pulse of ten microseconds on TRIG sends it off, and ECHO is then high for
+    as long as sound takes there and back. Its clock is a capacitor charged a tenth of a volt a
+    millisecond; the state is what it is doing and where that clock stood when it began."""
+
+    state: tuple[Literal["off", "waits", "asked", "sends", "hears"], float]
+    FARADS = 1e-7
+    _RATE = 100.0
+
+    def __init__(self, plus: int, trig: int, echo: int, minus: int, clock: int) -> None:
+        self.nodes = (plus, trig, echo, minus, clock)
+        self.state = ("off", 0.0)
+        self.centimetres = 30.0
+
+    def _until(self) -> float:
+        """Where the clock stands when what it is doing is done."""
+        doing, since = self.state
+        if doing == "sends":
+            return since + 450e-6 * self._RATE
+        if doing == "hears":
+            return since + self.centimetres * 2 / 34300 * self._RATE
+        return math.inf
+
+    def next_state(self, v: Volts) -> Hashable:
+        plus, trig, _, minus, clock = self.nodes
+        doing, _ = self.state
+        span = v[plus] - v[minus]
+        if span < (4.0 if doing == "off" else 3.8):
+            return ("off", 0.0)
+        asked = v[trig] - v[minus] > (0.8 if doing == "asked" else 2.0)
+        if doing == "off":
+            return ("waits", 0.0)
+        if doing == "waits":
+            return ("asked", 0.0) if asked else self.state
+        if doing == "asked":
+            if asked:
+                return self.state
+            return ("sends", round(v[clock], 9)) if v[clock] > 8e-6 * self._RATE else ("waits", 0.0)
+        if v[clock] < self._until():
+            return self.state
+        return ("hears", self._until()) if doing == "sends" else ("waits", 0.0)
+
+    def margins(self, v: Volts) -> Sequence[float]:
+        plus, trig, _, minus, clock = self.nodes
+        doing, _ = self.state
+        until = self._until()
+        return (
+            v[plus] - v[minus] - (4.0 if doing == "off" else 3.8),
+            v[trig] - v[minus] - (0.8 if doing == "asked" else 2.0),
+            0.0 if until == math.inf else v[clock] - until,
+        )
+
+    def _links(self) -> list[tuple[int, int, float]]:
+        doing, _ = self.state
+        links = []
+        if doing != "off":
+            # It drives ECHO to one rail or the other, and draws 15 mA.
+            links = [(2, 0 if doing == "hears" else 3, 1 / 200.0), (0, 3, 3e-3)]
+        if doing in ("off", "waits"):
+            links.append((4, 3, 0.1))
+        return links
+
+    def _charge(self) -> float:
+        return 0.0 if self.state[0] in ("off", "waits") else self.FARADS * self._RATE
+
+    def stamp(self, a: list[float], b: list[float], v: list[float]) -> None:
+        for i, j, g in self._links():
+            a[self._s[i * 5 + i]] += g
+            a[self._s[j * 5 + j]] += g
+            a[self._s[i * 5 + j]] -= g
+            a[self._s[j * 5 + i]] -= g
+        b[self.nodes[4]] += self._charge()
+        b[self.nodes[3]] -= self._charge()
+
+    def currents(self, v: Volts) -> tuple[float, ...]:
+        out = [0.0] * 5
+        for i, j, g in self._links():
+            amps = g * (v[self.nodes[i]] - v[self.nodes[j]])
+            out[i] += amps
+            out[j] -= amps
+        out[4] -= self._charge()
+        out[3] += self._charge()
+        return tuple(out)
+
+
+def _distance_sensor(part: PartView) -> PartModel | Unmodelled:
+    plus, trig = _node(part, "VCC", "5V", "+5V"), _node(part, "TRIG", "TRIGGER")
+    echo, minus = _node(part, "ECHO"), _node(part, "GND")
+    if plus is None or trig is None or echo is None or minus is None:
+        return Unmodelled("pins-unnamed")
+    clock = part.inner()
+    ears = _Echo(plus, trig, echo, minus, clock)
+    start = 0.26  # about 30 cm
+
+    def move(value: float) -> None:
+        ears.centimetres = distance_cm(value)
+
+    move(start)
+
+    def read(v: Volts) -> Reading:
+        doing = ears.state[0]
+        state = "unpowered" if doing == "off" else "high" if doing == "hears" else "low"
+        return Reading(v[plus] - v[minus], ears.currents(v)[0], state)
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        yield from _supply_alarms(v[plus] - v[minus], True, 5.5)
+
+    number = next(p for p in part.pins if part.nodes[p] == trig)
+    return PartModel(
+        "distance-sensor", [ears, Capacitor(clock, minus, _Echo.FARADS)], read,
+        [Control(part.ref, "distance", start, move)], notes=["distance-sensor"], alarms=alarms,
+        inputs=[(number, trig)], wants_volts=5.0, power=(plus, minus), drives=(echo,),
+        timed=lambda: ears.state[0] in ("asked", "sends", "hears"),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -2230,6 +2547,7 @@ _BY_VALUE: tuple[tuple[str, _Maker], ...] = (
     (r"(PC|EL|LTV|TLP)?(817|521)(?!\d)|4N(25|26|27|28|35|36|37)", _optocoupler),
     (r"L293|SN754410", _half_bridges),
     (r"LM386", _audio_amplifier),
+    (r"HCSR04", _distance_sensor),
     (r"(CD|HEF|HCF|MC1|(SN)?74HCT?)?40(51|66)(?!\d)", _signal_switches),
 )
 
@@ -2259,6 +2577,14 @@ def model_for(part: PartView) -> PartModel | Unmodelled:
         return _relay(part)
     if archetype == "tactile-switch":
         return _button(part, latches=False)
+    if symbol == "regulator":
+        return _regulator(part)
+    # A ball tilt switch is closed while it stands on its leads, as it does on a board on a
+    # table; a reed closes when a magnet comes near.
+    if two and re.match(r"SW520|TILT", part.text):
+        return _button(part, latches=True, closed_at_first=True)
+    if two and re.match(r"REED", part.text):
+        return _button(part, latches=True)
     if archetype == "crystal-hc49":
         return Unmodelled("crystal")
     text = part.text
@@ -2279,12 +2605,13 @@ def model_for(part: PartView) -> PartModel | Unmodelled:
     if two and archetype == "generic-box" and _BUZZER_NAMES.fullmatch(text):
         return _buzzer(part)
     if archetype in ("to92", "to220", "dip", "smd-adapter", "generic-box"):
-        if part.names and {"CA", "CC"} & set(part.names.values()):
+        called = set(part.names.values())
+        if {"CA", "CC"} & called or {"DIG1", "A", "B", "G"} <= called:
             return _led_group(part)
         for pattern, make in _BY_VALUE:
             if re.match(pattern, text):
                 return make(part)
-        for make in (_regulator, _digital, _amplifier, _bjt, _mosfet):
+        for make in (_regulator, _thermometer, _digital, _amplifier, _bjt, _mosfet):
             made = make(part)
             if not (isinstance(made, Unmodelled) and made.reason == "unknown-part"):
                 return made
@@ -2292,6 +2619,8 @@ def model_for(part: PartView) -> PartModel | Unmodelled:
             return _changeover(part)
     if not part.value.strip():
         return Unmodelled("no-value")
+    if two and re.fullmatch(r"\d+([.,]\d+)?[MK]HZ", text):
+        return Unmodelled("crystal")
     return Unmodelled("unknown-part")
 
 

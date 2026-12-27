@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 import pathlib
 import string
+from collections.abc import Sequence
 from dataclasses import replace
 from itertools import pairwise
 
@@ -33,6 +34,7 @@ from perfboard_studio.simparts import (
     KINDS,
     STATES,
     SUPPLY_LIMITS,
+    digits_shown,
     quantity,
     supply_limits,
     volts_in,
@@ -1056,6 +1058,130 @@ def test_a_4051_picks_the_one_its_address_names(address: int) -> None:
     assert volts(simulation, "OUT") == pytest.approx(5.0, abs=0.06)
 
 
+def pins_of(catalog_id: str) -> dict[str, str]:
+    """A catalog part's pin numbers by their names."""
+    return {name: number for number, name in BY_ID[catalog_id].pin_names}
+
+
+@pytest.mark.parametrize(("sensor", "supply", "at_25", "each"), [
+    ("lm35", "P5V", 0.25, 0.01), ("tmp36", "P5V", 0.75, 0.01), ("tmp36", "P3V3", 0.75, 0.01),
+])
+def test_a_temperature_sensor_gives_the_voltage_of_what_it_is_set_to(
+    sensor: str, supply: str, at_25: float, each: float
+) -> None:
+    pins = pins_of(sensor)
+    doc = circuit([stock("U1", sensor), part("R1", "100k", R)], **{supply: f"U1.{pins['+VS']}"},
+                  OUT=f"U1.{pins['VOUT']} R1.1", GND=f"U1.{pins['GND']} R1.2")
+    simulation = run(doc)
+    assert not simulation.findings
+    assert volts(simulation, "OUT") == pytest.approx(at_25, abs=0.005)
+    simulation.set_control("U1", 1.0)
+    assert simulation.advance(1.1)
+    assert volts(simulation, "OUT") == pytest.approx(at_25 + 75 * each, abs=0.005)
+
+
+@pytest.mark.parametrize(("lit", "said"), [
+    ("bc", "1"), ("abged", "2"), ("abcdefg", "8"), ("ag", "?"), ("", ""), (("b", "c", "DP"), "1."),
+])
+def test_a_digit_says_what_its_segments_spell(lit: Sequence[str], said: str) -> None:
+    pins = pins_of("sc56-11")
+    parts = [stock("BT1", "battery-9v-clip"), stock("U1", "sc56-11"), stock("U2", "sa56-11")]
+    nets = {"V": "BT1.1", "G": f"BT1.2 U1.{pins['CC']}"}
+    for k, segment in enumerate(lit):
+        parts.append(part(f"R{k + 1}", "1k", R))
+        nets["V"] += f" R{k + 1}.1"
+        nets[f"S{k}"] = f"R{k + 1}.2 U1.{pins[segment]}"
+    simulation = run(circuit(parts, **nets))
+    levels = {lamp.which: lamp.level for lamp in simulation.lamps() if lamp.ref == "U1"}
+    assert digits_shown(levels, 1) == said
+
+
+@pytest.mark.parametrize(("display", "value", "said"), [
+    ("cc56-12", "", "1111"), ("ca56-12", "", "1111"), ("cc56-12", "3461AS", "1111"),
+    ("ca56-12", "3461BS", "1111"), ("cc56-12", "3461BS", ""),
+])
+def test_four_digits_know_from_their_number_which_way_round_they_are(
+    display: str, value: str, said: str
+) -> None:
+    pins = pins_of(display)
+    segments = f"U1.{pins['b']} U1.{pins['c']}"
+    digits = " ".join(f"U1.{pins[f'DIG{k}']}" for k in range(1, 5))
+    made = stock("U1", display)
+    parts = [stock("BT1", "battery-9v-clip"), replace(made, value=value or made.value),
+             part("R1", "1k", R)]
+    a, b = (segments, digits) if display.startswith("cc") else (digits, segments)
+    simulation = run(circuit(parts, V="BT1.1 R1.1", A=f"R1.2 {a}", G=f"BT1.2 {b}"))
+    assert digits_shown({lamp.which: lamp.level for lamp in simulation.lamps()}, 4) == said
+
+
+@pytest.mark.parametrize(("lamps", "common", "lit"), [
+    ("rgb-led-5mm-cc", "K", "RA"), ("sc56-11", "CC", "a"),
+])
+def test_one_lamp_of_several_without_a_resistor_is_told(lamps: str, common: str, lit: str) -> None:
+    pins = pins_of(lamps)
+    parts = [stock("J1", "power-header-2", "5V"), stock("D1", lamps), part("R1", "220", R)]
+    bare = run(circuit(parts[:2], V=f"J1.1 D1.{pins[lit]}", GND=f"J1.2 D1.{pins[common]}"))
+    assert "led-over-current" in codes(bare)
+    behind = run(circuit(parts, V="J1.1 R1.1", A=f"R1.2 D1.{pins[lit]}",
+                         GND=f"J1.2 D1.{pins[common]}"))
+    assert not behind.findings
+
+
+def test_a_tilt_switch_starts_closed_and_a_reed_open() -> None:
+    for switch, level in (("sw-520d", 9.0), ("reed-switch-glass", 0.0)):
+        parts = [stock("BT1", "battery-9v-clip"), stock("SW1", switch), part("R1", "1k", R)]
+        simulation = run(circuit(parts, V="BT1.1 SW1.1", A="SW1.2 R1.1", G="BT1.2 R1.2"))
+        assert volts(simulation, "A") == pytest.approx(level, abs=0.05)
+        simulation.set_control("SW1", 0.0 if level else 1.0)
+        assert simulation.advance(1.1)
+        assert volts(simulation, "A") == pytest.approx(9.0 - level, abs=0.05)
+
+
+def test_a_regulator_on_three_wires_is_simulated() -> None:
+    parts = [stock("BT1", "battery-9v-clip"), stock("U1", "ams1117-33-module"), part("R1", "1k", R)]
+    simulation = run(circuit(parts, V="BT1.1 U1.1", G="BT1.2 U1.2 R1.2", O="U1.3 R1.1"))
+    assert volts(simulation, "O") == pytest.approx(3.3, abs=0.02)
+
+
+def test_a_74hc165_takes_eight_inputs_in_and_clocks_them_out_h_first() -> None:
+    pins = pins_of("74hc165")
+    pattern = {"A": 1, "B": 0, "C": 1, "D": 1, "E": 0, "F": 0, "G": 1, "H": 0}
+    high = " ".join(f"U1.{pins[n]}" for n, on in pattern.items() if on)
+    low = " ".join(f"U1.{pins[n]}" for n in [k for k, on in pattern.items() if not on]
+                   + ["CLKINH", "SER", "GND"])
+    simulation = Simulation(circuit(
+        [stock("U1", "74hc165"), part("R1", "10k", R), part("R2", "10k", R), part("R3", "10k", R),
+         stock("SW1", "tact-6x6"), stock("SW2", "tact-6x6")],
+        P5V=f"U1.{pins['VCC']} {high} SW1.1 SW2.1", GND=f"{low} R1.2 R2.2 R3.2",
+        LOAD=f"U1.{pins['SH/LD']} SW1.2 R1.1", CLK=f"U1.{pins['CLK']} SW2.2 R2.1",
+        Q=f"U1.{pins['QH']} R3.1"), LOOKUP, window=0.1)
+    assert simulation.advance(0.01)
+    simulation.set_control("SW1", 1.0)
+    out = []
+    for k in range(9):
+        assert simulation.advance(0.02 + k * 0.02)
+        out.append(int(volts(simulation, "Q") > 2.5))
+        simulation.set_control("SW2", 1.0)
+        assert simulation.advance(0.03 + k * 0.02)
+        simulation.set_control("SW2", 0.0)
+    assert out == [pattern[n] for n in "HGFEDCBA"] + [0]
+
+
+@pytest.mark.parametrize("to_b", [True, False])
+def test_a_74hc245_carries_its_lines_one_way_or_the_other(to_b: bool) -> None:
+    pins = pins_of("74hc245")
+    here, there = ("A", "B") if to_b else ("B", "A")
+    simulation = run(circuit(
+        [stock("U1", "74hc245"), part("R1", "10k", R), part("R2", "10k", R)],
+        P5V=f"U1.{pins['VCC']} U1.{pins[here + '1']}" + (f" U1.{pins['DIR']}" if to_b else ""),
+        GND=f"U1.{pins['GND']} U1.{pins['OE']} U1.{pins[here + '2']} R1.2 R2.2"
+            + ("" if to_b else f" U1.{pins['DIR']}"),
+        ONE=f"U1.{pins[there + '1']} R1.1", TWO=f"U1.{pins[there + '2']} R2.1"))
+    assert volts(simulation, "ONE") > 4.9
+    assert volts(simulation, "TWO") < 0.1
+    assert not simulation.findings
+
+
 # -- what a first circuit gets wrong ---------------------------------------
 
 
@@ -1236,6 +1362,33 @@ def flasher(ref: str, turn: dict[str, str]) -> Simulation:
     return simulation
 
 
+@pytest.mark.parametrize(("value", "too_big"), [("330", False), ("10k", False), ("100k", True)])
+def test_a_resistor_far_too_big_for_its_led_is_named(value: str, too_big: bool) -> None:
+    parts = [stock("BT1", "battery-9v-clip"), part("R1", value, R), part("D1", "red", LED)]
+    for nets in (
+        {"V": "BT1.1 R1.1", "M": "R1.2 D1.1", "G": "BT1.2 D1.2"},
+        {"V": "BT1.1 D1.1", "M": "D1.2 R1.1", "G": "BT1.2 R1.2"},
+    ):
+        found = said(run(circuit(parts, **nets)))
+        assert found == ([("led-too-little", "D1", "R1")] if too_big else [])
+
+
+def test_an_infrared_led_is_not_a_red_one() -> None:
+    """The TSAL6200's datasheet: 1.2 V at about 12 mA, and 100 mA is what it may carry."""
+    parts = [stock("BT1", "battery-9v-clip"), part("R1", "620", R), stock("D1", "ir-led-5mm")]
+    simulation = run(circuit(parts, V="BT1.1 R1.1", M="R1.2 D1.1", G="BT1.2 D1.2"))
+    assert volts(simulation, "M") == pytest.approx(1.2, abs=0.03)
+    assert simulation.reading("D1").state == "conducting"  # type: ignore[union-attr]
+    assert ("D1", "led-infrared") in simulation.notes and not simulation.lamps()
+    for value in ("5mm IR", "infrared", "kızılötesi LED", "TSAL6200"):
+        named = circuit([*parts[:2], stock("D1", "ir-led-5mm", value)], V="BT1.1 R1.1", G="BT1.2 D1.2", M="R1.2 D1.1")
+        assert ("D1", "led-infrared") in run(named).notes, value
+    hard = circuit([parts[0], part("R1", "100", R), parts[2]], V="BT1.1 R1.1", M="R1.2 D1.1", G="BT1.2 D1.2")
+    assert ("led-over-current", "D1", "") not in said(run(hard))
+    turned = circuit(parts, V="BT1.1 R1.1", M="R1.2 D1.2", G="BT1.2 D1.1")
+    assert "led-reversed" in codes(run(turned))
+
+
 def test_an_led_turned_round_behind_its_resistor_is_named() -> None:
     """Its cathode is on the plus through the resistor, and it can only stay dark."""
     assert ("led-backwards", "LED1", "") in said(flasher("LED1", {"1": "2", "2": "1"}))
@@ -1330,6 +1483,12 @@ def test_a_part_that_is_not_simulated_still_says_it_is_fed_too_much(catalog_id: 
     assert finding.numbers == pytest.approx({"volts": 9.0, "limit": most}, abs=0.1)
     assert not fed(catalog_id, "3.3V" if most < 4 else "5V").findings
     assert [f.code for f in fed(catalog_id, "3.3V", backwards=True).findings] == ["supply-reversed"]
+
+
+def test_a_distance_sensor_says_what_is_wrong_with_its_supply() -> None:
+    assert "over-voltage" in codes(fed("hc-sr04", "9V"))
+    assert "over-voltage" not in codes(fed("hc-sr04", "5V"))
+    assert "supply-reversed" in codes(fed("hc-sr04", "5V", backwards=True))
 
 
 def test_five_volts_on_a_pin_called_3v3_is_too_much_on_any_board() -> None:
@@ -1450,8 +1609,8 @@ def test_leds_that_need_more_than_the_supply_has_say_so() -> None:
     assert simulation.findings[0].numbers == pytest.approx({"volts": 5.0, "limit": 9.6}, abs=0.05)
     assert not lights("P12V", "blue", "blue", "blue", ohms="150").findings
     assert said(lights("P1V5", "blue")) == [("led-starved", "D1", "")]
-    # Next to no current is a dim LED and not a short supply.
-    assert not lights("P5V", "red", ohms="100k").findings
+    # Next to no current is a resistor too big and not a short supply.
+    assert said(lights("P5V", "red", ohms="100k")) == [("led-too-little", "D1", "R1")]
 
 
 def test_an_led_behind_a_transistor_that_is_off_is_only_off() -> None:

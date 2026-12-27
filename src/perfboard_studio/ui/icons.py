@@ -44,6 +44,9 @@ from PySide6.QtGui import (
     QRadialGradient,
 )
 
+from perfboard_studio.catalog import CatalogPart
+from perfboard_studio.model import ComponentInstance, Footprint, HoleCoord
+
 from . import theme
 
 #: Logical icon size. 22 px is the toolbar's, and the only size anything asks for.
@@ -1910,8 +1913,9 @@ PART_DRAWINGS: dict[str, Callable[[QPainter, Any], None]] = {
 }
 
 
-def _render_part_pixmap(archetype: str, polarized: bool, style: Any, tile_hex: str) -> QPixmap:
-    key = f"{archetype}:{polarized}:{style.fill}:{tile_hex}"
+def _on_a_tile(key: str, tile_hex: str, draw: Callable[[QPainter], None]) -> QPixmap:
+    """``draw``'s picture, in a box ``BOX`` a side, on the list's tile. Drawn once a ``key``."""
+    key = f"{key}:{tile_hex}"
     cached = _part_pixmap_cache.get(key)
     if cached is not None:
         return cached
@@ -1930,12 +1934,7 @@ def _render_part_pixmap(archetype: str, polarized: bool, style: Any, tile_hex: s
     inset = (PART_SIZE - PICTURE_SIZE) / 2
     painter.translate(inset, inset)
     painter.scale(PICTURE_SIZE / BOX, PICTURE_SIZE / BOX)
-    if archetype == "axial-cylinder":
-        _axial(painter, style, polarized)
-    elif archetype == "axial-upright":
-        _axial_upright(painter, style, polarized)
-    else:
-        PART_DRAWINGS.get(archetype, _generic)(painter, style)
+    draw(painter)
     painter.end()
     pixmap.setDevicePixelRatio(float(scale))
     _part_pixmap_cache[key] = pixmap
@@ -1945,16 +1944,13 @@ def _render_part_pixmap(archetype: str, polarized: bool, style: Any, tile_hex: s
 class _PartIconEngine(QIconEngine):
     """Paints a part picture on ``theme.ACTIVE.icon_tile`` so library rows follow live switches."""
 
-    def __init__(self, archetype: str, polarized: bool, style: Any) -> None:
+    def __init__(self, key: str, draw: Callable[[QPainter], None]) -> None:
         super().__init__()
-        self._archetype = archetype
-        self._polarized = polarized
-        self._style = style
+        self._key = key
+        self._draw = draw
 
     def _base(self) -> QPixmap:
-        return _render_part_pixmap(
-            self._archetype, self._polarized, self._style, theme.ACTIVE.icon_tile
-        )
+        return _on_a_tile(self._key, theme.ACTIVE.icon_tile, self._draw)
 
     def actualSize(self, size: QSize, mode: QIcon.Mode, state: QIcon.State) -> QSize:
         return size.boundedTo(QSize(PART_SIZE, PART_SIZE))
@@ -1983,7 +1979,7 @@ class _PartIconEngine(QIconEngine):
         painter.drawPixmap(rect, self._base())
 
     def clone(self) -> QIconEngine:
-        return _PartIconEngine(self._archetype, self._polarized, self._style)
+        return _PartIconEngine(self._key, self._draw)
 
 
 def part_icon(footprint: Any, value: str | None = None) -> QIcon:
@@ -1997,6 +1993,52 @@ def part_icon(footprint: Any, value: str | None = None) -> QIcon:
     cached = _part_cache.get(key)
     if cached is not None:
         return cached
-    built = QIcon(_PartIconEngine(archetype, polarized, style))
+
+    def draw(painter: QPainter) -> None:
+        if archetype == "axial-cylinder":
+            _axial(painter, style, polarized)
+        elif archetype == "axial-upright":
+            _axial_upright(painter, style, polarized)
+        else:
+            PART_DRAWINGS.get(archetype, _generic)(painter, style)
+
+    built = QIcon(_PartIconEngine(key, draw))
+    _part_cache[key] = built
+    return built
+
+
+def catalog_icon(part: CatalogPart, footprint: Footprint) -> QIcon:
+    """What a catalog part's row shows: the thing itself where it stands beside the board on
+    wires, whose package is only the holes the wires go in, and its package otherwise."""
+    from .offboard import art_for
+
+    key = f"catalog:{part.id}"
+    cached = _part_cache.get(key)
+    if cached is not None:
+        return cached
+    art = art_for(
+        ComponentInstance(
+            id=part.id, ref="", value=part.placed_value, footprint_id=part.footprint_id,
+            anchor=HoleCoord(0, 0), pin_names=part.pin_names, symbol=part.symbol,
+        ),
+        footprint,
+    )
+    if art is None:
+        return part_icon(footprint, part.placed_value)
+    thing = art
+
+    def draw(painter: QPainter) -> None:
+        w, h = thing.size
+        by = BOX / max(w, h)
+        painter.translate(BOX / 2, BOX / 2)
+        painter.scale(by, by)
+        thing.draw(painter)
+        if thing.key.startswith("module:"):
+            # Most makers' boards are black, and so is the tile in the dark.
+            painter.setPen(QPen(QColor(LEAD), 3.5 / by))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(QRectF(-w / 2, -h / 2, w, h), 1.5, 1.5)
+
+    built = QIcon(_PartIconEngine(key, draw))
     _part_cache[key] = built
     return built

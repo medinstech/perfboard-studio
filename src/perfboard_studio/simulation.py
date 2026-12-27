@@ -72,6 +72,7 @@ from .simparts import (
     LED_FULL_AMPS,
     LED_LIT_AMPS,
     LED_LIT_SHORT,
+    LED_MAX_AMPS,
     Alarm,
     Control,
     PartModel,
@@ -109,11 +110,14 @@ MESSAGES: dict[str, str] = {
     "plugged-in": "what plugs in here is not simulated, so set its pins by hand",
     "not-on-board": "it is not on the board yet",
     # What was assumed about one that was not.
+    "led-infrared": "its light is infrared, which nobody sees",
     "led-colour": "no colour in its value, so it is taken as red",
     "generic-diode": "not a type the simulation knows, so it is taken as an ordinary silicon diode",
     "generic-transistor": "not a type the simulation knows, so typical figures stand in for it",
     "starts-cleared": "starts from zero; a real one may wake up in any state",
     "light-sensor": "its resistance follows the light you set",
+    "distance-sensor": "it measures the distance you set",
+    "temperature-sensor": "it gives the voltage of the temperature you set",
     "thermistor": "its resistance follows the temperature you set",
     "relay-contacts": "its contact pins have no names, so only the coil is simulated",
     "buzzer": "taken as a plain resistance",
@@ -126,6 +130,7 @@ MESSAGES: dict[str, str] = {
     "led-backwards": "{ref} has {volts:.1f} V across it backwards and has not lit: check which way round it is",
     "led-reversed": "{ref} has {volts:.1f} V across it backwards; an LED takes about 5 V",
     "led-starved": "{ref} stays dark: it needs about {limit:.1f} V and gets {volts:.1f} V",
+    "led-too-little": "{ref} stays dark: {pin} lets {amps:.2f} mA through, and an LED takes a few. Try a smaller resistor",
     "led-row-starved": "{pin} stay dark: one after the other they need about {limit:.1f} V and get {volts:.1f} V",
     "led-outshone": "{ref} stays dark: {pin} beside it lights at {volts:.1f} V and it needs about {limit:.1f} V. Give each its own resistor",
     "led-open": "{ref} cannot light: its pin {pin} is joined to nothing",
@@ -411,7 +416,7 @@ _TURNED_ON = frozenset({
 
 #: What may only be waiting: a program to start, or a voltage to come up.
 _SLOW_TO_TELL = frozenset({
-    "led-backwards", "led-starved", "led-row-starved", "led-outshone", "coil-undervoltage",
+    "led-backwards", "led-starved", "led-too-little", "led-row-starved", "led-outshone", "coil-undervoltage",
 })
 
 #: The kinds of part that do nothing with one of their two legs in the air.
@@ -419,6 +424,13 @@ _TWO_LEGS = frozenset({
     "led", "resistor", "capacitor", "inductor", "diode", "zener", "buzzer", "light-sensor",
     "thermistor", "motor",
 })
+
+#: How old a voltage may be while a program times it: a third of a centimetre of sound.
+_CLOSELY = 1e-5
+
+#: What an LED with a supply on it carries at least: less is a switch or a transistor that is
+#: off and leaks.
+_LED_FED_AMPS = 2e-6
 
 #: And those that do nothing with one of three there.
 _THREE_LEGS = frozenset({"transistor", "mosfet"})
@@ -565,6 +577,9 @@ class Simulation:
         self._led_rows: list[tuple[tuple[str, ...], int, int, float, Element]] = []
         self._led_pairs: list[tuple[str, str, float, Element, Element]] = []
         self._have_lit: set[str] = set()
+        #: An LED between a supply and its ground with a resistor: that resistor's reference,
+        #: and the two rails.
+        self._led_resistors: dict[str, tuple[str, int, int]] = {}
         ground = self._find_ground(parts)
         numbers: dict[_PinKey, int] = {}
         if ground is not None:
@@ -658,6 +673,7 @@ class Simulation:
                 self._raise("regulator-backwards", ref)
         self._fed = self._reached_from_supplies()
         self._find_feeding_diodes()
+        self._find_led_resistors()
         self._offer_drives(connectors, parts)
         self._name_nodes(uncertain)
 
@@ -750,6 +766,19 @@ class Simulation:
                     self._led_pairs.append((ref, other, needs, dim, lit))
                     break
 
+    def _find_led_resistors(self) -> None:
+        """What the LEDs that nothing switches have in front of them."""
+        grounds = {0, *(supply.minus for supply in self.supplies)}
+        for (row, top, bottom, _, _) in self._led_rows:
+            plus, minus = self._past_resistor(top), self._past_resistor(bottom)
+            if plus in self._fed and minus in grounds and (plus, minus) != (top, bottom):
+                node = top if plus != top else bottom
+                resistor = next(
+                    ref for ref, _ in self._pins_at[node]
+                    if ref in self.models and self.models[ref].kind == "resistor"
+                )
+                self._led_resistors[row[0]] = (resistor, plus, minus)
+
     def _led_alarms(self, v: Sequence[float]) -> Iterator[tuple[str, str, dict[str, float], str]]:
         """An LED with nearly all there is across it that has never lit, and one held dark by
         the LED beside it. One behind a transistor that is off has next to nothing on it."""
@@ -765,6 +794,11 @@ class Simulation:
                     yield "led-starved", row[0], numbers, ""
                 else:
                     yield "led-row-starved", row[0], numbers, ", ".join(row)
+            elif (found := self._led_resistors.get(row[0])) is not None:
+                resistor, plus, minus = found
+                amps = junction.currents(v)[0]
+                if amps > _LED_FED_AMPS and v[plus] - v[minus] > needs:
+                    yield "led-too-little", row[0], {"amps": amps}, resistor
         for ref, other, needs, junction, brighter in self._led_pairs:
             if junction.currents(v)[0] < LED_LIT_AMPS < brighter.currents(v)[0] / 5:
                 across = v[brighter.nodes[0]] - v[brighter.nodes[1]]
@@ -1341,12 +1375,21 @@ class Simulation:
         self._solver.breaks.append(self._next_edge)
         if self.chips:
             self._solver.holds.append(self._hold)
+        #: What a program may be timing, until when, and whether it is just now.
+        self._timed_until = -1.0
+        self._timed = [model.timed for model in self.models.values() if model.timed is not None]
+        self._timing = False
         self._watts = {ref: 0.0 for ref in self.models}
         self._supply_amps = {supply.id: 0.0 for supply in self.supplies}
         #: How much of an average's whole weight has gone by: it starts from nothing.
         self._weight = 0.0
         self._drive_amps: dict[str, float] = {}
         self._lit: dict[tuple[str, str], float] = {}
+        #: Each lamp of a part with several, as :attr:`_watts` is: one of them can burn alone.
+        self._lamp_amps = {
+            ref: [0.0] * len(model.lamps)
+            for ref, model in self.models.items() if len(model.lamps) > 1
+        }
         #: (time, every node's voltage), oldest first.
         self.trace: deque[tuple[float, tuple[float, ...]]] = deque()
         #: Where ``trace`` left samples out for being closer than a pixel: the time of the
@@ -1452,6 +1495,11 @@ class Simulation:
                     if self._lasts(code, ref, h):
                         self._raise(code, ref, numbers)
                     break
+        for ref, burning in self._lamp_amps.items():
+            for k, (_which, _colour, junction) in enumerate(self.models[ref].lamps):
+                burning[k] += (max(junction.currents(v)[0], 0.0) - burning[k]) * share
+            if max(burning) > LED_MAX_AMPS * 1.08:
+                self._raise("led-over-current", ref, {"amps": max(burning), "limit": LED_MAX_AMPS})
         for ref, plus, minus, volts in self._idle_chips:
             for code, numbers in _chip_supply_alarms(v[plus] - v[minus], volts):
                 if self._lasts(code, ref, h):
@@ -1574,6 +1622,14 @@ class Simulation:
     def _hold(self, t: float) -> float | None:
         """Take every chip on beside the circuit, and answer how far that lets it go."""
         soonest: float | None = None
+        if any(ask() for ask in self._timed):
+            # And a little longer: what it ends with is on the pins one step after it ends.
+            self._timed_until = t + 5 * _CLOSELY
+        close = t <= self._timed_until
+        if close is not self._timing:
+            self._timing = close
+            for run in self.chips.values():
+                run.set_slack(min(self._slack, _CLOSELY) if close else self._slack)
         for run in self.chips.values():
             upto, moved = run.hold(t, self._solver.v, self._solver.max_step)
             if moved:
@@ -1626,7 +1682,7 @@ class Simulation:
         """An LED with its anode on a supply's minus or its cathode on a plus, its own resistor
         between them or not. One of a matrix waits for its turn with as much across it, and
         neither end of it is on a rail."""
-        anode, cathode = (self._past_resistor(node) for node in model.lamps[0][2].nodes)
+        anode, cathode = (self._past_resistor(node) for node in model.elements[0].nodes)
         return any(anode == s.minus or cathode == s.plus for s in self.supplies)
 
     def _past_resistor(self, node: int) -> int:
@@ -1679,6 +1735,7 @@ class Simulation:
         self.window = seconds
         for run in self.chips.values():
             run.set_slack(self._slack)
+        self._timing = False
         self._pace()
         self._solver.restart()
 

@@ -43,6 +43,7 @@ from PySide6.QtGui import (
     QResizeEvent,
     QShowEvent,
     QTextCursor,
+    QTransform,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -76,13 +77,13 @@ from PySide6.QtWidgets import (
 
 from perfboard_studio.avr import HexError
 from perfboard_studio.connectivity import FootprintLookup
-from perfboard_studio.geometry import format_hole
+from perfboard_studio.geometry import all_pin_holes, format_hole
 from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.schematic import build_schematic
 from perfboard_studio.sheetflow import SheetFlow
 from perfboard_studio.simchip import Program
 from perfboard_studio.simflow import CopperFlow, Flow
-from perfboard_studio.simparts import TEMPERATURE_RANGE, Control
+from perfboard_studio.simparts import TEMPERATURE_RANGE, Control, distance_cm
 from perfboard_studio.simulation import (
     DRIVE_KINDS,
     Drive,
@@ -100,6 +101,7 @@ from perfboard_studio.system import circuit_parts
 
 from . import motion, theme
 from .bodies import LED_BODY_STYLES
+from .digits import Digits, DigitsItem
 from .i18n import counted, t
 from .livesheet import SheetPicture, lines_of
 from .numberbox import NumberBox
@@ -107,7 +109,7 @@ from .simlive import LiveCopper, glow_brush, glow_opacity, paint_mark, paint_sca
 from .sketch import SketchBuild, find_compiler
 from .spreadsheet import write_csv
 from .updater import ElidingLabel
-from .view2d import BoardScene, hole_to_screen, screen_to_hole
+from .view2d import BoardScene, ComponentItem, hole_to_screen, screen_to_hole
 
 #: How often the picture moves on, and what the engine may take of that: what drawing leaves
 #: it, less a little for the window to answer in, and never under the first or over the second.
@@ -144,6 +146,7 @@ def messages() -> dict[str, str]:
         "chip-own-clock": t("no crystal on its clock pins, so it runs on its own 8 MHz"),
         "plugged-in": t("what plugs in here is not simulated, so set its pins by hand"),
         "not-on-board": t("it is not on the board yet"),
+        "led-infrared": t("its light is infrared, which nobody sees"),
         "led-colour": t("no colour in its value, so it is taken as red"),
         "generic-diode": t(
             "not a type the simulation knows, so it is taken as an ordinary silicon diode"
@@ -153,6 +156,8 @@ def messages() -> dict[str, str]:
         ),
         "starts-cleared": t("starts from zero; a real one may wake up in any state"),
         "light-sensor": t("its resistance follows the light you set"),
+        "distance-sensor": t("it measures the distance you set"),
+        "temperature-sensor": t("it gives the voltage of the temperature you set"),
         "thermistor": t("its resistance follows the temperature you set"),
         "relay-contacts": t("its contact pins have no names, so only the coil is simulated"),
         "buzzer": t("taken as a plain resistance"),
@@ -163,6 +168,10 @@ def messages() -> dict[str, str]:
         "led-backwards": t(
             "{ref} has {volts:.1f} V across it backwards and has not lit: check which way "
             "round it is"
+        ),
+        "led-too-little": t(
+            "{ref} stays dark: {pin} lets {amps:.2f} mA through, and an LED takes a few. "
+            "Try a smaller resistor"
         ),
         "led-starved": t("{ref} stays dark: it needs about {limit:.1f} V and gets {volts:.1f} V"),
         "led-row-starved": t(
@@ -415,6 +424,8 @@ class Scope(QWidget):
         self.paint_seconds = 0.0
         self.setMinimumHeight(150)
         self.setMouseTracking(True)
+        #: Each display in it, as it is seen.
+        self._digits: dict[str, Digits] = {}
         self.simulation: Simulation | None = None
         self.lanes: list[Lane] = []
         self._pointer: float | None = None
@@ -626,6 +637,34 @@ def scale_of(values: Sequence[float]) -> tuple[float, float]:
 BAND_PX = 34
 
 
+def _digits_over(item: ComponentItem, digits: Digits) -> DigitsItem | None:
+    """The digits laid over a display as it stands on the board. Its pins are two rows, along
+    the bottom from the left and back along the top, and that is what says which way is up."""
+    holes = {pin.number: hole for pin, hole in all_pin_holes(item.comp, item.fp)}
+    row = len(holes) // 2
+    ends = [holes.get(str(number)) for number in (1, row, 2 * row)]
+    first, along, over = (
+        None if hole is None else hole_to_screen(hole, item.board, item.side) for hole in ends
+    )
+    if first is None or along is None or over is None:
+        return None
+    right, down = along - first, first - over
+    wide, tall = math.hypot(right.x(), right.y()), math.hypot(down.x(), down.y())
+    if not wide or not tall:
+        return None
+    outline = item.mapToScene(item._local_outline()).boundingRect()
+    middle = outline.center()
+    level = abs(right.x()) > abs(right.y())
+    across = outline.width() if level else outline.height()
+    high = outline.height() if level else outline.width()
+    box = QRectF(-across * 0.49, -high * 0.49, across * 0.98, high * 0.98)
+    frame = QTransform(
+        right.x() / wide, right.y() / wide, down.x() / tall, down.y() / tall,
+        middle.x(), middle.y(),
+    )
+    return DigitsItem(digits, box, frame)
+
+
 class BoardPicture(QGraphicsView):
     """The board as the editor draws it, with its LEDs glowing, its buttons to press and its
     copper live.
@@ -665,6 +704,7 @@ class BoardPicture(QGraphicsView):
         self.marks: dict[str, str] = {}
         self._part = ""
         self.glows: dict[str, QGraphicsEllipseItem] = {}
+        self.digits: dict[str, DigitsItem] = {}
         self._held = ""
         self._ring: QGraphicsEllipseItem | None = None
         self._at: HoleCoord | None = None
@@ -704,7 +744,9 @@ class BoardPicture(QGraphicsView):
         port = self.viewport()
         key = (id(scene), port.size().toTuple(), port.devicePixelRatioF(), self.transform())
         if self._drawn is None or self._drawn[0] != key:
-            moving: set[QGraphicsItem | None] = {self._ring, *self.glows.values()}
+            moving: set[QGraphicsItem | None] = {
+                self._ring, *self.glows.values(), *self.digits.values()
+            }
             still = [
                 item for item in scene.items(Qt.SortOrder.AscendingOrder)
                 if item.isVisible() and item not in moving
@@ -776,7 +818,7 @@ class BoardPicture(QGraphicsView):
             painter.setOpacity(0.28)
             painter.drawPixmap(0, 0, copper)
             painter.setOpacity(1.0)
-        for item in (*self.glows.values(), self._ring):
+        for item in (*self.digits.values(), *self.glows.values(), self._ring):
             if item is not None and item.isVisible():
                 self._paint_item(painter, item)
         self._paint_marks(painter)
@@ -820,6 +862,7 @@ class BoardPicture(QGraphicsView):
         self.live_copper = None
         self._drawn = None
         self.glows = {}
+        self.digits = {}
         self._ring = None
         self._at = None
         if self._part:
@@ -858,6 +901,26 @@ class BoardPicture(QGraphicsView):
                 glow.setData(0, colour)
                 rect = glow.rect()
                 glow.setBrush(glow_brush(rect.center(), rect.width() / 2, colour))
+
+    def set_digits(self, digits: dict[str, Digits]) -> None:
+        """Reference -> what its display says."""
+        scene = self.board_scene
+        if scene is None:
+            return
+        for item in scene.component_items.values():
+            shown = digits.get(item.comp.ref)
+            if shown is None:
+                continue
+            made = self.digits.get(item.comp.ref)
+            if made is None or made.digits is not shown:
+                if made is not None:
+                    scene.removeItem(made)
+                made = _digits_over(item, shown)
+                if made is None:
+                    continue
+                scene.addItem(made)
+                self.digits[item.comp.ref] = made
+            made.update()
 
     def _part_at(self, event: QMouseEvent, *, live: bool) -> str:
         """The part there, the smallest of several; with ``live``, one to press."""
@@ -1388,6 +1451,9 @@ class SimulationWindow(QDialog):
         if kept is not None:
             simulation.restore(kept)
         self.simulation = simulation
+        self._digits = {
+            ref: Digits(model.digits) for ref, model in simulation.models.items() if model.digits
+        }
         # A supply drawn and not wired on the board yet is not missing, and is asked of the
         # drawing itself: a battery, a jack, a terminal and a header all count there.
         self._drawn_supplies = ()
@@ -1627,6 +1693,13 @@ class SimulationWindow(QDialog):
         self.scope.simulation = simulation
         self.scope.update()
         lamps = self._glow(simulation)
+        for ref, digits in self._digits.items():
+            digits.take(
+                {lamp.which: lamp.level for lamp in simulation.lamps() if lamp.ref == ref}
+            )
+            del lamps[ref]
+        self.picture.set_digits(self._digits)
+        self.sheet.set_digits(self._digits)
         self.picture.set_lamps(lamps)
         self.sheet.set_lamps(lamps)
         said = amount_of_time(simulation.time) if simulation.time else "0 s"
@@ -1676,6 +1749,8 @@ class SimulationWindow(QDialog):
             state = self._states.get(reading.state, "")
             if reading.turned is not None:
                 state += f" · {reading.turned:.0f}°"
+            if (digits := self._digits.get(ref)) is not None and digits.text.strip():
+                state += f" · {digits.text}"
             _put(self.part_table, row, 2, state)
             _put(self.part_table, row, 3,
                  "" if reading.volts is None else amount(reading.volts, "V"))
@@ -2319,6 +2394,7 @@ class SimulationWindow(QDialog):
                     "light": t("How bright it is."),
                     "temperature": t("How warm it is."),
                     "load": t("How hard its shaft is held back."),
+                    "distance": t("How far away what is in front of it stands."),
                 }[control.kind]
             )
             self._control_widgets[ref] = slider
@@ -2328,6 +2404,7 @@ class SimulationWindow(QDialog):
                     "light": t("Light on it"),
                     "temperature": t("Its temperature"),
                     "load": t("Load on it"),
+                    "distance": t("Distance"),
                 }[control.kind]
             )
             theme.tone(changes, "secondary")
@@ -2401,6 +2478,8 @@ class SimulationWindow(QDialog):
 
 
 def knob_text(kind: str, value: float) -> str:
+    if kind == "distance":
+        return f"{distance_cm(value):.0f} cm"
     if kind == "temperature":
         low, high = TEMPERATURE_RANGE
         return f"{low + (high - low) * value:.0f} °C"
