@@ -29,7 +29,8 @@ is building a circuit with one, so an error has to be something nobody does on p
   datasheet configuration rather than a mistake (a DS18B20 in parasite mode has its VDD on
   ground).
 - ``polarity-reversed`` -- an electrolytic with its + on ground and its - on a supply, or an
-  LED with its anode on ground and its cathode on a supply. Not a diode: a diode from ground
+  LED with its anode on ground and its cathode on a supply, or a diode whose band is on the
+  wrong end of a switched coil. Not a diode anywhere else: a diode from ground
   to a rail is a clamp, and that is how half of them are used. And not on a NEGATIVE rail,
   where the + on ground is exactly right (``is_negative_rail``; KiCad's import classes
   ``-12V`` and ``VEE`` as power, so the class alone would be wrong here).
@@ -644,9 +645,24 @@ def _check_coil(circuit: _Circuit, ref: str, pins: tuple[_Pin, ...]) -> None:
     if supply is None or low is None or supply.net_class != "power" or low.net_class == "power":
         return
     switch = _pulls_down(circuit, low.id)
-    if switch is None or any(
-            _diode(circuit.footprints[node.component_ref])
-            and circuit.nets_of(node.component_ref) == {supply.id, low.id} for node in circuit.real_nodes[low.id]):
+    if switch is None:
+        return
+    across = [node for node in circuit.real_nodes[low.id] if _diode(circuit.footprints[node.component_ref])
+              and circuit.nets_of(node.component_ref) == {supply.id, low.id}]
+    for node in across:
+        diode = circuit.footprints[node.component_ref]
+        named = {} if diode is None else {
+            _upper(pin_name_of(circuit.parts[node.component_ref], pin)): pin.number for pin in diode.pins}
+        if named.get("K") == node.pin and "A" in named:
+            circuit.report(
+                "polarity-reversed",
+                f"{node.component_ref} is across the coil of {ref} the wrong way round: whenever {switch} is on, "
+                f"it is a short circuit. Its banded end belongs on {supply.name}.",
+                refs=(node.component_ref, ref),
+                pins=(NetNode(node.component_ref, named["A"]), node),
+                nets=(supply, low),
+            )
+    if across:
         return
     circuit.report(
         "coil-no-diode",

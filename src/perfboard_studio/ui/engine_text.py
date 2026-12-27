@@ -597,6 +597,7 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     # and ``consequence`` is only ever one of the chip's.
     "{ref} has no value, so nothing says which one to fit.",
     "{ref} is between {net} and {net_b} with no resistor: nothing limits its current, so it or the pin that feeds it can burn out.",
+    "{ref} is across the coil of {ref_b} the wrong way round: whenever {chip} is on, it is a short circuit. Its banded end belongs on {net}.",
     "{ref_b} switches the coil of {ref} with no diode across it: when it lets go, the voltage jumps and can kill the transistor. Put a diode across the coil, its banded end on {net}.",
     "{netlist} answer at the same I2C address, {address}, so a program cannot talk to one of them alone.",
     "{ref} has its supply, but {chip} cannot use it yet: {netlist} still to be joined.",

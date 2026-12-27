@@ -21,6 +21,7 @@ from perfboard_studio.erc import run_erc
 from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.model import DocumentMeta, HoleCoord, NetNode
 from perfboard_studio.quickfix import QuickFix, suggest_quick_fixes
+from perfboard_studio.system import circuit_parts
 
 LOOKUP = footprint_lookup()
 
@@ -277,3 +278,11 @@ def test_a_coil_is_given_its_diode_the_right_way_round() -> None:
     assert not [one for one in run_erc(bus.document, LOOKUP) if one.rule == "coil-no-diode"]
     bus.undo()
     assert bus.document == before
+    bus.redo()
+    # Turned round it is a short circuit, and one click puts it right again.
+    (diode,) = (part.ref for part in circuit_parts(bus.document) if part.value == "1N4007")
+    assert bus.dispatch("net.swapPins", SwapPinsPayload(ref=diode, pin_a="1", pin_b="2")).ok
+    (wrong,) = (one for one in run_erc(bus.document, LOOKUP) if one.rule == "polarity-reversed")
+    (fix,) = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule=wrong.rule, refs=wrong.refs)
+    assert bus.dispatch(fix.command_type, fix.payload).ok
+    assert not [one for one in run_erc(bus.document, LOOKUP) if one.rule in ("polarity-reversed", "coil-no-diode")]

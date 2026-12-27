@@ -922,6 +922,12 @@ def _circuits() -> list[object]:
             [cat("SOL1", "solenoid-lock-12v"), cat("Q1", "irlz44n"), plain("J1", "hdr-1x3")],
             {"+12V": ("SOL1.2", "J1.1"), "LOW": ("SOL1.1", "Q1.2"), "GATE": ("Q1.1", "J1.2"), "GND": ("Q1.3", "J1.3")},
         ),
+        # polarity-reversed: a coil's diode
+        circuit(
+            [cat("SOL1", "solenoid-lock-12v"), cat("Q1", "irlz44n"), cat("D1", "1n4007"), plain("J1", "hdr-1x3")],
+            {"+12V": ("SOL1.2", "D1.2", "J1.1"), "LOW": ("SOL1.1", "D1.1", "Q1.2"), "GATE": ("Q1.1", "J1.2"),
+             "GND": ("Q1.3", "J1.3")},
+        ),
         # i2c-pins, both and one
         circuit(
             [cat("A1", "arduino-nano"), cat("U1", "gy-521"), cat("U2", "gy-521")],

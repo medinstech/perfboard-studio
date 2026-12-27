@@ -1206,6 +1206,7 @@ TURKISH: Mapping[str, str] = {
     "Coil with no diode": "Diyotsuz bobin",
     "Add a Diode": "Diyot Ekle",
     "Put a 1N4007 across the coil, its banded end on the supply. Without it the transistor takes the kick each time it lets go.": "Bobinin iki ucuna bir 1N4007 bağlayın, çizgili ucu beslemeye gelsin. O olmadan transistör her bıraktığında bobinin tepmesini yer.",
+    "{ref} is across the coil of {ref_b} the wrong way round: whenever {chip} is on, it is a short circuit. Its banded end belongs on {net}.": "{ref}, {ref_b} bobininin uçlarına ters bağlı: {chip} her açıldığında kısa devre olur. Çizgili ucu {net} netine gelmeli.",
     "{ref_b} switches the coil of {ref} with no diode across it: when it lets go, the voltage jumps and can kill the transistor. Put a diode across the coil, its banded end on {net}.": "{ref_b}, {ref} bobinini açıp kapatıyor ama bobinin iki ucunda diyot yok: transistör bıraktığı anda gerilim fırlar ve onu yakabilir. Bobinin iki ucuna bir diyot koyun, çizgili ucu {net} netine gelsin.",
     "{ref} has no value, so nothing says which one to fit.": "{ref} parçasının değeri yok; hangisinin takılacağı hiçbir yerde yazmıyor.",
     "{ref} is between {net} and {net_b} with no resistor: nothing limits its current, so it or the pin that feeds it can burn out.": "{ref}, {net} ile {net_b} arasında dirençsiz: akımını sınırlayan bir şey yok; kendisi ya da onu besleyen pin yanabilir.",
