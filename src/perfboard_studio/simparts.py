@@ -133,7 +133,8 @@ class Reading:
     #: Which track a music player is at.
     track: int | None = None
     #: What each output that is on has: its number, how far a servo there is turned, in degrees,
-    #: or None where it is too quick for one, and how much of the time it is up.
+    #: or None where it is too quick for one, and how much of the time it is up. Of a board with
+    #: several relays, the ones that are pulled in.
     channels: tuple[tuple[int, float | None, float], ...] = ()
 
 
