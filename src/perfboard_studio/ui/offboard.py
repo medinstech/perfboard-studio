@@ -722,6 +722,39 @@ def _draw_relay_module(p: QPainter) -> None:
     _box(p, QRectF(-w / 2 + 0.6, -3.9, 2.6, 7.8), 0.2, QColor("#141416"))
 
 
+def _relays(channels: int) -> Art:
+    """A module of several relays: its header at the left, each relay with its own terminals at the right."""
+    w, h = (50.0, 41.0) if channels == 2 else (52.7, 71.5)
+    each = (h - 5.0) / channels
+
+    def draw(p: QPainter) -> None:
+        _box(p, QRectF(-w / 2, -h / 2, w, h), 0.8, QColor("#1c3f8f"), QColor("#12295e"))
+        for i in range(channels):
+            y = -h / 2 + 2.5 + (i + 0.5) * each
+            relay = QRectF(-3.5, y - 7.75, 19.0, 15.5)
+            gradient = QLinearGradient(relay.topLeft(), relay.bottomRight())
+            gradient.setColorAt(0, QColor("#3d8ff0"))
+            gradient.setColorAt(1, QColor("#1f5fc0"))
+            _box(p, relay, 0.8, QBrush(gradient))
+            draw_text(p, QPointF(relay.center().x(), y - 3.2), "SONGLE", 2.4, _INK, bold=True, centre=True)
+            draw_text(p, QPointF(relay.center().x(), y + 0.6), "SRD-05VDC-SL-C", 1.55, _INK, centre=True)
+            draw_text(p, QPointF(relay.center().x(), y + 3.4), f"K{i + 1}", 2.0, _INK, bold=True, centre=True)
+            terminal = QRectF(w / 2 - 8.2, y - 7.6, 7.6, 15.2)
+            _box(p, terminal, 0.5, QColor("#2f6fd0"))
+            for n in range(3):
+                c = QPointF(terminal.center().x(), terminal.top() + 2.55 + n * 5.05)
+                _disc(p, c, 1.8, QColor("#c9cdd3"), QColor("#6b6f78"), 0.2)
+                p.setPen(QPen(QColor("#4a4e56"), 0.35))
+                p.drawLine(QPointF(c.x() - 1.2, c.y()), QPointF(c.x() + 1.2, c.y()))
+            _box(p, QRectF(-9.8, y - 2.3, 3.4, 4.6), 0.2, QColor("#151517"))
+            _disc(p, QPointF(-8.1, y + 5.0), 0.9, QColor("#ff3b30"))
+        _side_pins(p, -w / 2, channels + 2)
+        _side_names(p, -w / 2 + 2.9, ("GND", *(f"IN{i + 1}" for i in range(channels)), "VCC"))
+
+    return Art(f"relay-module-{channels}", (w + 8.0, h), draw, _side_lands(-w / 2, channels + 2), facing=(-1.0, 0.0),
+               upright=True, source=f"the common {channels}-channel SRD-05VDC module: {h} x {w} mm")
+
+
 #: Where a servo's arm turns, in its own frame.
 _SERVO_SHAFT = (-5.5, 0.0)
 
@@ -1364,6 +1397,8 @@ BY_CATALOG_ID: Mapping[str, Art] = {
                             lambda n: _cycle([QPointF(-28.5, -2.54 + i * 2.54) for i in range(3)], n),
                             facing=(-1.0, 0.0), upright=True,
                             source="the common 1-channel SRD-05VDC module: 50 x 26 mm"),
+    "relay-module-2ch": _relays(2),
+    "relay-module-4ch": _relays(4),
     "servo-header": Art("servo", (32.2, 22.0), _draw_servo,
                         lambda n: _cycle([QPointF(-1.0 + i, 6.1) for i in range(3)], n),
                         arm=Arm(_SERVO_SHAFT, _servo_arm, _servo_body),

@@ -74,6 +74,8 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "dc-motor-130": ("motor", ("A", "B")),
     "servo-header": ("servo", ("PWM",)),
     "relay-module-1ch": ("relay-module", ("IN",)),
+    "relay-module-2ch": ("relay-module", ("IN1", "IN2")),
+    "relay-module-4ch": ("relay-module", ("IN1", "IN2", "IN3", "IN4")),
     "hc-sr501": ("digital", ("OUT",)),
     "ttp223-touch": ("digital", ("SIG",)),
     "sensor-board-3pin": ("digital", ("S",)),
@@ -154,7 +156,7 @@ SECOND_DEVICE: Mapping[str, tuple[DeviceKind, str]] = {
 }
 #: Any one of these pins is enough: a two-lead part is wired by either, and a stick may have
 #: only one of its ways read.
-_ANY_PIN = frozenset({"analog", "contact", "buzzer", "motor"})
+_ANY_PIN = frozenset({"analog", "contact", "buzzer", "motor", "relay-module"})
 #: The kinds an ATtiny can try: it has no serial port to say what it read.
 SILENT_KINDS: frozenset[DeviceKind] = frozenset(
     {"buzzer", "motor", "servo", "relay-module", "tm1637", "max7219", "tft", "nokia", "bridge", "stepper", "coils",
@@ -244,6 +246,8 @@ def devices(
             continue  # a motor with no transistor is more than a pin can turn
         active_low = kind in ("buzzer", "motor") and (
             first.driver_inverts if first.driver_inverts is not None else own[0][0] in ("-", "Black"))
+        # The makers of these say LOW. The one-channel boards are sold both ways round.
+        active_low = active_low or id_ in ("relay-module-2ch", "relay-module-4ch")
         if len(own) == len(wanted) or kind in _ANY_PIN:
             runs = _PCF8574A if id_ == "pcf8574" and "8574A" in part.value.upper() else _ADDRESSES.get(id_, ())
             found.append(Device(kind, ref, name, own, _told_apart(ref, runs, on_wires), active_low))
@@ -1026,7 +1030,11 @@ def setup_lines(found: Sequence[Device]) -> list[str]:
             if one.active_low:
                 lines.append(f"digitalWrite({one.constants[0]}, HIGH);")
             lines.append(f"pinMode({one.constants[0]}, OUTPUT);")
-        elif one.kind in ("servo", "relay-module", "max7219", "shift", "strip", "letters"):
+        elif one.kind == "relay-module":
+            for pin in one.constants:  # High before it is an output, or every relay pulls in at once.
+                lines += [f"digitalWrite({pin}, HIGH);"] if one.active_low else []
+                lines.append(f"pinMode({pin}, OUTPUT);")
+        elif one.kind in ("servo", "max7219", "shift", "strip", "letters"):
             lines += [f"pinMode({pin}, OUTPUT);" for pin in one.constants]
         elif one.kind in PANEL_KINDS:
             _clock, _data, select, _which, reset = one.constants
@@ -1119,7 +1127,8 @@ def _try(one: Device, said: str, *, serial: bool) -> list[str]:
         case "relay-module":
             # Some boards switch on a LOW and some on a HIGH: it is heard either way.
             return [*_announce(f"{said}: clicks", serial),
-                    f"digitalWrite({pins}, HIGH);", "delay(800);", f"digitalWrite({pins}, LOW);", "delay(800);"]
+                    *(line for pin in one.constants for line in (
+                        f"digitalWrite({pin}, {on});", "delay(800);", f"digitalWrite({pin}, {off});", "delay(800);"))]
         case "analog":
             return [line for pin, constant in one.pins for line in (
                 f'Serial.print(F("{said}{"" if len(one.pins) == 1 else f" {pin}"}: "));',

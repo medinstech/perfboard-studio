@@ -496,6 +496,7 @@ STANDS_OFF_BOARD: frozenset[str] = frozenset({
     "ky-023-joystick", "ky-040-encoder", "ky-051-level-shifter", "ky-053-ads1115", "l298n-board",
     "lcd-1602-i2c", "max485-module", "max6675-module", "max7219-matrix", "micro-sd-module", "mt3608-boost", "nokia-5110",
     "pca9685-servo-driver", "piezo-disc-7bb", "pot-panel", "rc522-module", "speaker-40mm", "relay-module-1ch",
+    "relay-module-2ch", "relay-module-4ch",
     "sensor-board-3pin", "sensor-board-4pin", "servo-header", "sparkfun-ad8232", "sparkfun-max30105",
     "sparkfun-soil-moisture-cable", "sparkfun-temt6000", "st7735-tft-18", "tm1637-display", "toggle-panel", "tp4056-module",
     "ttp223-touch", "uln2003-board", "ws2812b-strip", "xl6009-boost",

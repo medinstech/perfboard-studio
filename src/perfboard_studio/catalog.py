@@ -176,6 +176,13 @@ _CABLED_CHECK = (
     "sellers' boards are not all wired in the same order."
 )
 
+_RELAYS_CHECK = (
+    "A relay switches on when its IN is pulled LOW. Leave the jumper between VCC and JD-VCC (or RY-VCC) in, "
+    "or its relays get no power. Each relay that is on takes about 70 mA: more than two are too much for "
+    "the small regulator on a controller that runs from a battery or an adapter, so give them 5 V of their "
+    "own there. What the relays switch goes to the module's own screw terminals. " + _CABLED_CHECK
+)
+
 #: The wire-to-board headers (``footprints.WIRE_TO_BOARD_FAMILIES``): JST XH, whose 2.50 mm
 #: goes into a 0.1 in board's holes up to ``pins_on_the_grid`` pins, and the Molex KK 254 a
 #: KF2510 is a copy of, on the grid's own pitch.
@@ -1987,6 +1994,26 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "job. " + _CABLED_CHECK
                 ),
                 aliases=("relay module", "relay board", "5V relay", "röle modülü", "röle kartı")),
+    CatalogPart("relay-module-2ch", "2-channel 5 V relay module (on a header)", "relay", "hdr-1x4",
+                "Two Songle SRD-05VDC relays with their drivers on one module. Its cable plugs into this "
+                "4-pin header: GND IN1 IN2 VCC from pin 1",
+                _legs("GND", "IN1", "IN2", "VCC"), value="2 Relay Module", ref_prefix="J",
+                source=(
+                    "Handson Technology 2 Channel 5V Optical Isolated Relay Module user guide (header, "
+                    "inputs active LOW, RY-VCC jumper); envistia user guide (GND, IN1, IN2, VCC)"
+                ),
+                check=_RELAYS_CHECK,
+                aliases=("2 channel relay", "dual relay board", "2 kanal röle", "2 kanallı röle", "ikili röle")),
+    CatalogPart("relay-module-4ch", "4-channel 5 V relay module (on a header)", "relay", "hdr-1x6",
+                "Four Songle SRD-05VDC relays with their drivers on one module. Its cable plugs into this "
+                "6-pin header: GND IN1 IN2 IN3 IN4 VCC from pin 1",
+                _legs("GND", "IN1", "IN2", "IN3", "IN4", "VCC"), value="4 Relay Module", ref_prefix="J",
+                source=(
+                    "Handson Technology 4 Channel 5V Optical Isolated Relay Module user guide (header, "
+                    "inputs active LOW, JD-VCC jumper)"
+                ),
+                check=_RELAYS_CHECK,
+                aliases=("4 channel relay", "quad relay board", "4 kanal röle", "4 kanallı röle")),
     # -- connectors -------------------------------------------------------------------
     CatalogPart("jst-xh-2", "JST XH connector, 2-pin, top entry", "connector", "jst-xh-2",
                 _XH_SUMMARY_TOP, value="B2B-XH-A", ref_prefix="J",
@@ -4364,6 +4391,9 @@ PIN_ROLES: dict[str, str] = {
     # No KiCad symbol: ShillehTek's 1-channel relay module page: "control pins VCC, GND, IN", the input
     # opto-coupled and active LOW ("pull the IN pin LOW to energize the relay coil").
     "relay-module-1ch": "pwr gnd in",
+    # Handson Technology's user guides: each input lights an optocoupler, and is active LOW.
+    "relay-module-2ch": "gnd in in pwr",
+    "relay-module-4ch": "gnd in in in in pwr",
     # -- the logic and analogue ICs. Each row was compared pin for pin with KiCad 10's symbol of
     # the same part (every pin number agrees); a difference is said beside its row. A negative
     # supply of a split-supply part (V-, VEE) is "neg": the sheet draws it beside the ground.

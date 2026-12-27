@@ -197,6 +197,8 @@ SOLD_AS = {
     "gy-bme280": "GY-BME280",
     "gy-bme280-3v3": "GY-BME280-3.3",
     "relay-module-1ch": "SRD-05VDC",
+    "relay-module-2ch": "2 Relay Module",
+    "relay-module-4ch": "4 Relay Module",
     "uln2003-board": "ULN2003 board",
     "l298n-board": "L298N board",
     "rc522-module": "RC522",

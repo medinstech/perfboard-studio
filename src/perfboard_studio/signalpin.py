@@ -51,6 +51,8 @@ _SIGNALS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "hc-sr04": (("TRIG", "ECHO"), ()),
     "servo-header": (("PWM",), ()),
     "relay-module-1ch": (("IN",), ()),
+    "relay-module-2ch": (("IN1", "IN2"), ()),
+    "relay-module-4ch": (("IN1", "IN2", "IN3", "IN4"), ()),
     "hc-sr501": (("OUT",), ()),
     "ttp223-touch": (("SIG",), ()),
     "sensor-board-3pin": (("S",), ()),

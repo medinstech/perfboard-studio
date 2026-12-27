@@ -449,7 +449,7 @@ def test_the_songle_relay_is_on_its_own_footprint_and_named_as_kicad_numbers_it(
     assert dict(relay.pin_names) == {"1": "COM", "2": "COIL", "3": "NO", "4": "NC", "5": "COIL"}
     assert relay.reference_prefix == "K"
     assert [part.id for part in search_catalog("relay")] == [
-        "srd-05vdc-sl-c", "srd-12vdc-sl-c", "relay-module-1ch"
+        "srd-05vdc-sl-c", "srd-12vdc-sl-c", "relay-module-1ch", "relay-module-2ch", "relay-module-4ch"
     ]
     # The one-channel module is that relay on a board, so it comes after it, never first.
     assert [part.id for part in search_catalog("SRD-05VDC-SL-C")] == [

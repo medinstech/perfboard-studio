@@ -69,7 +69,7 @@ RISES: Mapping[str, tuple[str, ...]] = {
 #: an LED strip and a MAX7219, which only listen (their sheets ask 3.5 V, and most hear 3.3), the
 #: A3144, whose output only ever pulls down, and a keypad, which has no supply at all.
 SAFE: frozenset[str] = frozenset({
-    "servo-header", "relay-module-1ch", "hc-sr501", "lm35", "tmp36", "adafruit-max9814", "keypad-4x4", "a3144",
+    "servo-header", "relay-module-1ch", "relay-module-2ch", "relay-module-4ch", "hc-sr501", "lm35", "tmp36", "adafruit-max9814", "keypad-4x4", "a3144",
     "dfplayer-mini", "adafruit-max98357", "hc-05", "hc-06", "hc-12", "gy-neo6mv2", "uln2003-board", "l298n-board", "adafruit-drv8871",
     "pololu-drv8825", "pololu-drv8833", "l293d", "ws2812b-strip", "max7219", "max7219-matrix",
 })

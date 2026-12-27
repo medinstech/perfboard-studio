@@ -134,7 +134,7 @@ def _device(device: Device, pins: dict[str, int], *, rests_high: tuple[str, ...]
     elif device.kind in ("buzzer", "motor"):
         yield _entry(_KIND_OF[device.kind], own[:1], name, low=device.active_low)
     else:
-        yield _entry(_KIND_OF[device.kind], own, name, low=device.constants[0] in rests_high)
+        yield _entry(_KIND_OF[device.kind], own, name, low=device.active_low or device.constants[0] in rests_high)
 
 
 def _entry(kind: str, pins: list[int], name: str, *, low: bool = False) -> bytes:

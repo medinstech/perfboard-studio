@@ -4845,6 +4845,11 @@ TURKISH: Mapping[str, str] = {
         "modülün pinlerinin yanında yazan ada göre bağlayın: satıcıların kartları aynı "
         "sırayla bağlanmamıştır."
     ),
+    "2-channel 5 V relay module (on a header)": "2 kanallı 5 V röle modülü (header üzerinde)",
+    "4-channel 5 V relay module (on a header)": "4 kanallı 5 V röle modülü (header üzerinde)",
+    "Two Songle SRD-05VDC relays with their drivers on one module. Its cable plugs into this 4-pin header: GND IN1 IN2 VCC from pin 1": "Tek modül üzerinde iki Songle SRD-05VDC rölesi ve sürücüleri. Kablosu bu 4 pinli header'a takılır: 1. pinden GND IN1 IN2 VCC",
+    "Four Songle SRD-05VDC relays with their drivers on one module. Its cable plugs into this 6-pin header: GND IN1 IN2 IN3 IN4 VCC from pin 1": "Tek modül üzerinde dört Songle SRD-05VDC rölesi ve sürücüleri. Kablosu bu 6 pinli header'a takılır: 1. pinden GND IN1 IN2 IN3 IN4 VCC",
+    "A relay switches on when its IN is pulled LOW. Leave the jumper between VCC and JD-VCC (or RY-VCC) in, or its relays get no power. Each relay that is on takes about 70 mA: more than two are too much for the small regulator on a controller that runs from a battery or an adapter, so give them 5 V of their own there. What the relays switch goes to the module's own screw terminals. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.": "Bir röle, IN girişi LOW'a çekilince çalışır. VCC ile JD-VCC (veya RY-VCC) arasındaki jumper'ı yerinde bırakın, yoksa röleler beslenmez. Çalışan her röle yaklaşık 70 mA çeker: ikiden fazlası, pille veya adaptörle çalışan bir denetleyicinin üzerindeki küçük regülatöre fazla gelir; orada rölelere ayrı bir 5 V verin. Rölelerin anahtarladığı şey modülün kendi vidalı klemenslerine bağlanır. Her kabloyu yerine göre değil, modülün pinlerinin yanında yazan ada göre eşleştirin: satıcıların kartlarında sıra hep aynı değildir.",
     "1-channel 5 V relay module (on a header)": (
         "1 kanallı 5 V röle modülü (header üzerinde)"
     ),
