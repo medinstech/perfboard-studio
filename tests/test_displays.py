@@ -538,3 +538,11 @@ def test_a_picture_drawn_small_loses_no_row_of_dots() -> None:
     display.paint(painter, QRectF(0, 0, 84, 48))
     painter.end()
     assert all(image.pixelColor(row + 15, row).green() < 130 for row in range(48))
+
+
+@pytest.mark.parametrize(("width", "size"), [(8, (96, 96)), (32, (384, 96)), (64, (400, 50))])
+def test_a_row_of_matrices_is_drawn_as_large_as_one(width: int, size: tuple[int, int]) -> None:
+    """Four were given the square of one, and their words were too small to read."""
+    row = Dots()
+    row.take(DotScreen(width, 8, bytes(width), 0.0, red=True))
+    assert shape(row) == size

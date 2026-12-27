@@ -2880,8 +2880,7 @@ class SimulationWindow(QDialog):
                 above.append([self._phone(*sent, jobwords.steers(at_work))])
         # The first thing to press on a board nobody has written a program for; and with several
         # circuits on it, how to go from one to the next.
-        doc = self._system
-        refs = {one.ref for one in doc.components} | {one.ref for one in doc.parts} if doc is not None else set()
+        refs = {part.ref for part in circuit_parts(self._system)} if self._system is not None else set()
         kinds = [job for job, _ in ready_jobs]
         for job, title in zip(kinds, jobwords.titles(kinds, refs), strict=True):
             if job == at_work:
