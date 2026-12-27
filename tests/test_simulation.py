@@ -897,6 +897,8 @@ def test_a_motor_draws_its_stall_current_first_and_its_free_current_later() -> N
     assert simulation.advance(1.0)
     assert amps_of(simulation, "M1") == pytest.approx(0.15, abs=0.01)
     assert state_of(simulation, "M1") == "turning"
+    fast = simulation.reading("M1")
+    assert fast is not None and fast.rpm == pytest.approx(12300, rel=0.01)
     simulation.set_control("M1", 1.0)
     assert simulation.advance(2.0)
     assert amps_of(simulation, "M1") == pytest.approx(2.0, abs=0.15)

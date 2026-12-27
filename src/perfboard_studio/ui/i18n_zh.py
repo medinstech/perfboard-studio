@@ -4257,6 +4257,7 @@ CHINESE: Mapping[str, str] = {
         "目前什么都没有电：装入程序后，{ref} 会用它的 USB 口给电路供电。",
     "taken as a transformer's 50 Hz AC: the voltage is the effective one, and its peak is "
     "1.41 times that": "按变压器的 50 Hz 交流电处理：所写电压为有效值，峰值是它的 1.41 倍",
+    "{number} rpm": "{number} 转/分",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

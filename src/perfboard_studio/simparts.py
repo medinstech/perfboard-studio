@@ -118,6 +118,8 @@ class Reading:
     state: str = ""
     #: How far a servo has turned, or a stepper been stepped, in degrees.
     turned: float | None = None
+    #: How fast a motor turns, in turns a minute.
+    rpm: float | None = None
     #: Which track a music player is at.
     track: int | None = None
     #: What each output that is on has: its number, how far a servo there is turned, in degrees,
@@ -2616,6 +2618,9 @@ def step(x: float, width: float) -> float:
 #: by itself is what takes 150 mA of the voltage it makes.
 _MOTOR_OHMS = 3.0 / 2.1
 _MOTOR_DRAG = (3.0 - 0.15 * _MOTOR_OHMS) / 0.15
+#: Turns a minute to each volt it makes as it turns: 12300 running free (Mabuchi's sheet for the
+#: FA-130RA-18100), which also gives the sheet's 9710 at 0.56 A.
+_MOTOR_RPM = 12300 / (3.0 - 0.15 * _MOTOR_OHMS)
 #: The rotor's weight seen from the wires, as a capacitor: up to speed in a tenth of a second.
 _MOTOR_FARADS = 0.05
 
@@ -2635,7 +2640,8 @@ def _motor(part: PartView) -> PartModel | Unmodelled:
 
     def read(v: Volts) -> Reading:
         turning = abs(v[speed]) > 0.15
-        return Reading(v[a] - v[b], winding.currents(v)[0], "turning" if turning else "still")
+        return Reading(v[a] - v[b], winding.currents(v)[0], "turning" if turning else "still",
+                       rpm=abs(v[speed]) * _MOTOR_RPM if turning else None)
 
     return PartModel(
         "motor", [winding, Capacitor(speed, 0, _MOTOR_FARADS), drag], read, notes=["motor"],

@@ -661,6 +661,11 @@ DOES = frozenset({
 })
 
 
+def _rpm(turns: float) -> str:
+    """A motor's speed, to the hundred: what is below that is another motor's anyway."""
+    return t("{number} rpm").format(number=max(int(round(turns, -2)), 100))
+
+
 def states() -> dict[str, str]:
     """``simparts.STATES`` in the window's language."""
     return {
@@ -2282,6 +2287,8 @@ class SimulationWindow(QDialog):
                 state = "sounding"
             if reading.turned is not None:
                 doing[ref] = f"{reading.turned:.0f}°"
+            elif reading.rpm is not None:
+                doing[ref] = _rpm(reading.rpm)
             elif state in DOES:
                 doing[ref] = self._states[state]
         return doing
@@ -2324,6 +2331,8 @@ class SimulationWindow(QDialog):
             state = self._states.get(reading.state, "")
             if reading.turned is not None:
                 state += f" · {reading.turned:.0f}°"
+            if reading.rpm is not None:
+                state += " · " + _rpm(reading.rpm)
             if reading.track is not None:
                 state += " · " + t("track {number}").format(number=reading.track)
             for number, turned, up in reading.channels:

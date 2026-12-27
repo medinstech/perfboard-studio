@@ -1064,6 +1064,18 @@ def test_the_words_of_two_parts_do_not_cover_each_other() -> None:
     painter.end()
 
 
+def test_a_motor_says_how_fast_it_turns(opened) -> None:
+    window = opened(circuit(
+        [stock("J1", "power-header-2", "3V"), stock("M1", "dc-motor-130")],
+        P3V="J1.1 M1.1", GND="J1.2 M1.2"))
+    run(window, 2.0)
+    assert window.sheet.doing == {"M1": "12200 rpm"}, "a little under 3 V reaches it"
+    assert window.part_table.item(0, 2).text() == "turning · 12200 rpm"
+    window._turn("M1", 1.0)
+    run(window, 2.0)
+    assert window.sheet.doing == {}
+
+
 def test_a_beep_is_said_for_long_enough_to_read(opened, monkeypatch) -> None:
     window = opened(given("distance-alarm").document)
     [chip] = window.simulation.programmable
