@@ -7791,6 +7791,7 @@ TURKISH: Mapping[str, str] = {
     "Flip Polarity": "Kutubu Çevir",
     "Add a Resistor": "Araya Direnç Koy",
     "Connect Its Power": "Beslemesini Bağla",
+    "Swap SDA and SCL": "SDA ile SCL'yi Yer Değiştir",
     "Add a Pull-up Resistor": "Yukarı Çekme Direnci Koy",
     "Put {part} in line with {pin}": "{pin} ile seri {part} koy",
     "Power {part} from {net}": "{part} parçasını {net} ile besle",

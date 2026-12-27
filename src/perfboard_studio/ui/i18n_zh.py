@@ -3488,6 +3488,7 @@ CHINESE: Mapping[str, str] = {
     "Flip Polarity": "翻转极性",
     "Add a Resistor": "串入电阻",
     "Connect Its Power": "接上它的电源",
+    "Swap SDA and SCL": "交换 SDA 和 SCL",
     "Add a Pull-up Resistor": "加上拉电阻",
     "Put {part} in line with {pin}": "在 {pin} 上串联 {part}",
     "Power {part} from {net}": "用 {net} 给 {part} 供电",

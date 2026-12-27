@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from .catalog import free_reference
+from .catalog import catalog_part_of, free_reference
 from .commands import (
     AddPartPayload,
     ConnectPinsPayload,
@@ -48,6 +48,7 @@ from .model import (
     pin_name_of,
     supply_kind,
 )
+from .pinfunctions import I2C_PINS
 from .powerup import power_choices
 from .system import circuit_parts
 from .wiregauge import HEAVIEST_AWG, STOCKED_AWG, fits_hole, minimum_awg_for_current
@@ -70,6 +71,7 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Add a Resistor",
     "Connect Its Power",
     "Add a Pull-up Resistor",
+    "Swap SDA and SCL",
 )
 
 
@@ -349,6 +351,36 @@ def _pull_up_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickF
     )
 
 
+def _swap_i2c_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str, chip: str) -> QuickFix | None:
+    """A module's two I2C wires the other way round, where that puts both of them right."""
+    parts = {p.ref: p for p in circuit_parts(doc)}
+    if ref not in parts or chip not in parts:
+        return None
+    known = catalog_part_of(parts[chip].footprint_id, parts[chip].value)
+    own = I2C_PINS.get(known.id) if known is not None else None
+    nets = {node: net.id for net in doc.nets for node in net.nodes}
+
+    def pins(of: str, names: tuple[str, str]) -> list[str]:
+        footprint = lookup(parts[of].footprint_id)
+        called = {(pin_name_of(parts[of], p) or "").upper(): p.number for p in footprint.pins} if footprint else {}
+        return [called[name] for name in names if name in called]
+
+    mine = pins(ref, ("SDA", "SCL"))
+    its = pins(chip, own) if own is not None else []
+    if len(mine) != 2 or len(its) != 2:
+        return None
+    sda, scl = (nets.get(NetNode(ref, pin)) for pin in mine)
+    if sda is None or scl is None or [sda, scl] != [nets.get(NetNode(chip, pin)) for pin in reversed(its)]:
+        return None
+    return QuickFix(
+        id="swap-i2c",
+        label_key="Swap SDA and SCL",
+        command_type="net.swapPins",
+        payload=SwapPinsPayload(ref=ref, pin_a=mine[0], pin_b=mine[1]),
+        scope="design",
+    )
+
+
 def suggest_quick_fixes(
     doc: PerfDocument,
     lookup: FootprintLookup,
@@ -458,6 +490,10 @@ def suggest_quick_fixes(
                 fixes.append(fix)
         elif rule == "no-pull-up" and refs:
             fix = _pull_up_fix(doc, lookup, refs[0])
+            if fix is not None:
+                fixes.append(fix)
+        elif rule == "i2c-pins" and len(refs) == 2:
+            fix = _swap_i2c_fix(doc, lookup, *refs)
             if fix is not None:
                 fixes.append(fix)
         elif rule == "supply-unconnected" and refs:

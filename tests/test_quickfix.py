@@ -15,9 +15,10 @@ from perfboard_studio.commands import (
     create_empty_document,
     create_standard_registry,
 )
+from perfboard_studio.erc import run_erc
 from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.model import DocumentMeta, HoleCoord, NetNode
-from perfboard_studio.quickfix import suggest_quick_fixes
+from perfboard_studio.quickfix import QuickFix, suggest_quick_fixes
 
 LOOKUP = footprint_lookup()
 
@@ -195,3 +196,20 @@ def test_a_one_wire_sensor_is_given_its_pull_up() -> None:
     assert not [one for one in run_erc(bus.document, LOOKUP) if one.rule == "no-pull-up"]
     bus.undo()
     assert bus.document == before
+
+
+def test_two_crossed_i2c_wires_are_swapped_in_one_step() -> None:
+    from .test_powerup import LOOKUP as lookup
+    from .test_testcode import wired
+
+    def fix(*nets: tuple[str, ...]) -> tuple[CommandBus, tuple[QuickFix, ...]]:
+        bus = wired({"A1": "arduino-nano", "U1": "gy-521"}, *nets)
+        (one,) = [f for f in run_erc(bus.document, lookup) if f.rule == "i2c-pins"]
+        return bus, suggest_quick_fixes(bus.document, lookup, group="erc", rule=one.rule, refs=one.refs)
+
+    bus, (swap,) = fix(("A1.A5", "U1.SDA"), ("A1.A4", "U1.SCL"))
+    assert swap.label_key == "Swap SDA and SCL"
+    assert bus.dispatch(swap.command_type, swap.payload).ok
+    assert not [f for f in run_erc(bus.document, lookup) if f.rule == "i2c-pins"]
+    # On other pins a swap mends nothing, and what is on A4 and A5 is not ours to move.
+    assert fix(("A1.D2", "U1.SDA"), ("A1.D3", "U1.SCL"))[1] == ()
