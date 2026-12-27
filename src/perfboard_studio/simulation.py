@@ -40,9 +40,11 @@ from functools import partial
 from itertools import pairwise
 from typing import Literal
 
+from .attiny import ATtiny85
 from .catalog import catalog_part_of
 from .connectivity import FootprintLookup, extract_physical_nets
 from .geometry import all_pin_holes
+from .leadwiring import GIVERS, USB_5V
 from .ledcolour import LedColour
 from .model import (
     BodyArchetype,
@@ -67,6 +69,7 @@ from .simchip import (
     ChipRun,
     Program,
     chip_pin,
+    clock_pins,
     crystal_hz,
     pins_of,
 )
@@ -197,6 +200,7 @@ MESSAGES: dict[str, str] = {
     "fuse": "never blows in the simulation",
     "motor": "taken as a Mabuchi FA-130, a 3 V motor that takes 2.1 A held still",
     "servo": "taken as a small 9 g servo, 0 to 180 degrees for pulses of 0.54 to 2.4 ms",
+    "tiny-own-clock": "it runs on its own 8 MHz, as Tools > Burn Bootloader sets it. A new ATtiny85 is set to 1 MHz until that is done",
     "chip-own-clock": "no crystal on its clock pins, so it runs on its own 8 MHz",
     # What goes wrong while it runs.
     "led-over-current": "{ref} carries {amps:.0f} mA; an LED is made for {limit:.0f} mA at most",
@@ -245,6 +249,8 @@ MESSAGES: dict[str, str] = {
     "i2c-crossed": "{ref}'s SDA and SCL are the wrong way round: swap the two wires",
     "chip-spi-slave": "{ref}'s program waits to be spoken to over SPI: only the other end of SPI is simulated",
     "chip-timer-clock-pin": "{ref}'s program counts pulses on a timer's clock pin, which is not simulated",
+    "chip-timer-fast-clock": "{ref}'s program runs a timer from the chip's 64 MHz clock, which is not simulated: it counts slower here",
+    "chip-usi-timer": "{ref}'s program has a timer clock the USI, which is not simulated",
     "chip-timer-sync": "{ref}'s program holds its timers' prescaler, which is not simulated",
     "chip-timer-crystal": "{ref}'s program runs a timer from its own crystal, which is not simulated",
     "chip-comparator": "{ref}'s program uses the analog comparator, which is not simulated",
@@ -255,7 +261,8 @@ MESSAGES: dict[str, str] = {
     "chip-flash-writing": "{ref}'s program writes to its own flash, which is not simulated",
     # Why a program stopped.
     "program-blank": "{ref}'s program ran past its own end into empty flash, and stopped",
-    "program-instruction": "{ref}'s program reached an instruction an ATmega328P does not have, and stopped",
+    "program-instruction": "{ref}'s program reached an instruction the chip does not have, and stopped",
+    "program-other-chip": "{ref}'s program was built for a bigger chip: build it for an ATtiny85",
     "program-register": "{ref}'s program reached a processor register by its address, which is not simulated, and stopped",
     "program-writes-flash": "{ref}'s program writes to its own flash, which is not simulated, and stopped",
     # About the run.
@@ -414,6 +421,8 @@ _CONNECTORS: frozenset[BodyArchetype] = frozenset(
         "screw-terminal-vertical", "box-header", "wire-to-board", "flying-leads",
     }
 )
+#: The pins a controller board takes its own supply at, whatever its size.
+_WAYS_IN = frozenset({"VIN", "VBUS", "VSYS"})
 _MINUS = frozenset({"-", "NEG", "MINUS", "IN-", "VIN-", "V-", "SLEEVE"})
 #: A supply is this stiff unless it is a battery, which is not.
 _SUPPLY_OHMS = 0.1
@@ -806,7 +815,7 @@ class Simulation:
         """A chip with a supply pin nobody joined, or a battery with one lead in the air. A part
         with none of its pins joined is not drawn in yet."""
         power = [(ref, model.power) for ref, model in self.models.items() if model.power]
-        power += [(s.ref, (s.supply, s.ground)) for s in self._seats if s.pins.kind == "chip"]
+        power += [(s.ref, (s.supply, s.ground)) for s in self._seats if s.pins.kind in ("chip", "tiny")]
         for ref, nodes in power:
             own = {node for node, pins in self._pins_at.items() if any(p[0] == ref for p in pins)}
             alone = {node for node in own if all(p[0] == ref for p in self._pins_at[node])} - known
@@ -1084,23 +1093,29 @@ class Simulation:
             if pins is None or pins.supply is None or pins.ground is None:
                 continue
             nodes = {number: self._node_of[(part.ref, number)] for number in names}
+            supply, ground = nodes[pins.supply], nodes[pins.ground]
             hz = pins.hz
             if hz is None:
                 on = [crystals.get(nodes[number]) for number in pins.clock]
+                tiny = pins.kind == "tiny"
                 if on and all(value is not None for value in on):
                     hz = crystal_hz(on[0] or "") or 16_000_000
                 else:
                     hz = 8_000_000
+                    if tiny:
+                        # Those two are pins like any other then.
+                        pins = replace(pins, clock=())
                     if part.ref in self._programs:
-                        self.notes.append((part.ref, "chip-own-clock"))
+                        self.notes.append(
+                            (part.ref, "tiny-own-clock" if tiny else "chip-own-clock"))
             self.programmable.append(Programmable(part.ref, part.value, hz, pins))
             if part.ref in self._programs:
                 self._seats.append(
-                    _Seat(part.ref, pins, nodes, nodes[pins.supply], nodes[pins.ground], footprint)
+                    _Seat(part.ref, pins, nodes, supply, ground, footprint)
                 )
             else:
                 self._idle_chips.append(
-                    (part.ref, nodes[pins.supply], nodes[pins.ground], pins.volts)
+                    (part.ref, supply, ground, pins.volts)
                 )
 
     def _find_uno(self, connectors: Sequence[tuple[_Part, Footprint, dict[str, str]]]) -> None:
@@ -1139,7 +1154,7 @@ class Simulation:
             pins = seat.pins
             ends = {
                 at: seat.nodes[number] for at, number in pins.pins.items()
-                if at != 14 and not (at in (6, 7) and pins.clock)
+                if at != 14 and at not in clock_pins(pins)
             }
             joined = {at: n for at, n in ends.items() if at < 24 and len(self._members_at(n)) > 1}
             port = ChipPort(seat.supply, seat.ground, joined)
@@ -1151,12 +1166,14 @@ class Simulation:
                 alone={at: n for at, n in ends.items() if at < 24 and at not in joined},
                 analog={at - 24: n for at, n in ends.items() if at >= 24},
                 reset=reset, reference=reference if reference != seat.supply else None,
+                kind=pins.kind,
             )
             run.set_slack(self._slack)
             elements: list[Element] = [
                 port,
                 # What the chip and the board around it draw by themselves.
-                Resistor(seat.supply, seat.ground, 420.0 if pins.kind == "chip" else 250.0),
+                Resistor(seat.supply, seat.ground,
+                         {"chip": 420.0, "tiny": 1000.0}.get(pins.kind, 250.0)),
             ]
             if reset is not None:
                 elements.append(Resistor(reset, seat.supply, 10e3 if pins.raw else PULLUP_OHMS))
@@ -1329,19 +1346,28 @@ class Simulation:
         if not self._grounded:
             return
         skipped = {entry.ref for entry in self.skipped} | set(self.chips)
-        for part, _footprint, names in parts:
+        for part, footprint, names in parts:
             if part.ref not in skipped or not isinstance(part, ComponentInstance | SchematicPart):
                 continue
             roles = dict(part.pin_roles)
+            known = catalog_part_of(footprint.id, part.value)
+            from_usb = USB_5V.get(known.id) if known is not None else None
+            if any(name in _WAYS_IN and name != from_usb and self._node_of[(part.ref, number)] in held
+                   for number, name in names.items()):
+                from_usb = None  # it runs from that, and there is no cable in its USB
             for number, name in names.items():
                 pin = (part.ref, number)
                 node = self._node_of[pin]
                 net = self._net_of.get(pin)
                 gives = roles.get(number) == "power-out" and is_supply_name(name)
-                # A board drawn before pins had roles still has its 3V3 give.
-                gives = gives or (part.ref in self.chips and name in ("3V3", "3.3V"))
+                # A board whose pins have no roles still has its 3V3 give.
+                gives = gives or (name in ("3V3", "3.3V") and (
+                    part.ref in self.chips or (known is not None and known.id in GIVERS)))
+                said = [name, net.name] if net is not None else []
+                if name == from_usb:
+                    gives, said = True, [*said[1:], "5V"]
                 if gives and net is not None and len(net.nodes) > 1 and node not in held:
-                    add(f"net:{net.id}", net.name, node, 0, [name, net.name], False, net)
+                    add(f"net:{net.id}", net.name, node, 0, said, False, net)
         for seat in self._seats:
             if seat.pins.kind != "chip" and seat.supply not in held:
                 # Nothing on the board feeds it, so it is plugged into a computer.
@@ -1408,7 +1434,7 @@ class Simulation:
         turned = {control.ref for control in self.controls}
         found = []
         for at, number in entry.pins.pins.items():
-            if at >= 24 or at == 14 or (at in (6, 7) and entry.pins.clock):
+            if at >= 24 or at == 14 or at in clock_pins(entry.pins):
                 continue
             own, _, pin = number.rpartition(".") if ref == UNO else (ref, "", number)
             node = self._node_of[(own, pin)]
@@ -1765,36 +1791,59 @@ class Simulation:
         return soonest
 
     def _on_two_wire(self, run: ChipRun) -> list[tuple[str, Bus]]:
-        """Who is on a chip's SDA and SCL, with power or without."""
-        data, clock = run.node_at(12), run.node_at(13)
+        """Who is on two of a chip's pins as SDA and SCL, with power or without."""
+        reached = {run.node_at(pin) for pin in range(24)} - {None}
+        # The port an ATmega328P has for it cannot be told that its two pins are swapped.
+        swapped = None if run.kind == "tiny" else (run.node_at(13), run.node_at(12))
         return [
             (ref, model.bus) for ref, model in self.models.items()
-            if model.bus is not None and (model.bus.data, model.bus.clock) == (data, clock)
+            if model.bus is not None and {model.bus.data, model.bus.clock} <= reached
+            and (model.bus.data, model.bus.clock) != swapped
         ]
 
     def _join_two_wire(self, run: ChipRun) -> None:
-        there = self._on_two_wire(run)
+        pin_on = {run.node_at(pin): pin for pin in range(23, -1, -1)}
+        pairs: dict[tuple[int, int], list[tuple[str, Bus]]] = {}
+        for ref, bus in self._on_two_wire(run):
+            pairs.setdefault((pin_on[bus.data], pin_on[bus.clock]), []).append((ref, bus))
+        tiny = run.kind == "tiny"
 
-        def at(address: int) -> TwoWire | None:
-            found = next((bus.device for _, bus in there
-                          if bus.device.address == address and bus.awake()), None)
-            if isinstance(found, Timely):
-                found.at(run.chip.seconds(run.chip.cycle))
-            return found
+        def among(there: list[tuple[str, Bus]]) -> Callable[[int], TwoWire | None]:
+            def at(address: int) -> TwoWire | None:
+                found = next((bus.device for _, bus in there
+                              if bus.device.address == address and bus.awake()), None)
+                if isinstance(found, Timely):
+                    found.at(run.chip.seconds(run.chip.cycle))
+                return found
 
-        run.chip.on_two_wire = at
+            return at
+
+        for (sda, scl), there in pairs.items():
+            # An ATmega328P has a port for it on two of its pins. Anywhere else the program does it.
+            if (sda, scl) == (12, 13) and not tiny:
+                run.chip.on_two_wire = among(there)
+            elif sda != scl:
+                run.chip.follow(sda, scl, among(there))
+            self._ask_addresses(there)
+        if not tiny:  # That one's program may have SDA and SCL on any two pins.
+            self._ask_crossed(run.node_at(12), run.node_at(13))
+
+    def _ask_crossed(self, data: int | None, clock: int | None) -> None:
+        """Whether somebody has its SDA on a chip's SCL and its SCL on the chip's SDA."""
+        for ref, model in self.models.items():
+            if model.bus is not None and data is not None and data != clock and (
+                (model.bus.clock, model.bus.data) == (data, clock)
+            ):
+                self._raise("i2c-crossed", ref)
+
+    def _ask_addresses(self, there: Sequence[tuple[str, Bus]]) -> None:
+        """Whether two on the same wires go by the same address."""
         taken: dict[int, str] = {}
         for ref, bus in there:
             if bus.sleeps:
                 continue
             if (first := taken.setdefault(bus.device.address, ref)) != ref:
                 self._raise("i2c-same-address", first, {"address": bus.device.address}, pin=ref)
-        data, clock = run.node_at(12), run.node_at(13)
-        for ref, model in self.models.items():
-            if model.bus is not None and data is not None and data != clock and (
-                (model.bus.clock, model.bus.data) == (data, clock)
-            ):
-                self._raise("i2c-crossed", ref)
 
     def _pins_near(self, run: ChipRun, node: int, ohms: float) -> list[int]:
         """The chip's pins that are on a node, or behind a resistor of no more than ``ohms`` or a
@@ -1911,6 +1960,8 @@ class Simulation:
                 self._raise(run.fault.code, ref)
             if run.chip.unanswered and not run.chip.answered:
                 self._ask_two_wire(ref, run)
+            if isinstance(run.chip, ATtiny85) and run.chip.wires_by_usi:
+                self._ask_crossed(run.node_at(0), run.node_at(2))
             missing = run.chip.missing
             for name in missing[self._chip_gaps.get(ref, 0):]:
                 self._raise(f"chip-{name}", ref)
@@ -1938,7 +1989,7 @@ class Simulation:
     def _chip_pin_name(self, ref: str, pin: int) -> str:
         """An Arduino's own name for a pin, or the datasheet's where the chip stands alone."""
         kind = next(seat.pins.kind for seat in self._seats if seat.ref == ref)
-        if kind == "chip":
+        if kind in ("chip", "tiny"):
             return f"P{'BCD'[pin // 8]}{pin % 8}"
         if pin >= 24:
             return f"A{pin - 18}"

@@ -127,7 +127,15 @@ from .i18n import counted, t
 from .livesheet import SheetPicture, lines_of
 from .numberbox import NumberBox
 from .simlive import LiveCopper, glow_brush, glow_opacity, paint_mark, paint_scale
-from .sketch import SketchBuild, find_compiler, open_in_editor, saved_at, sketch_of
+from .sketch import (
+    TINY_CORE,
+    TINY_CORE_URL,
+    SketchBuild,
+    find_compiler,
+    open_in_editor,
+    saved_at,
+    sketch_of,
+)
 from .spreadsheet import write_csv
 from .updater import ElidingLabel
 from .view2d import BoardScene, ComponentItem, hole_to_screen, screen_to_hole
@@ -311,6 +319,18 @@ def messages() -> dict[str, str]:
         "compass-flat": t(
             "it lies flat with no magnet and no iron near it, and at 0° its X points north"
         ),
+        "tiny-own-clock": t(
+            "it runs on its own 8 MHz, as Tools > Burn Bootloader sets it. A new ATtiny85 is set to 1 MHz until that is done"
+        ),
+        "program-other-chip": t(
+            "{ref}'s program was built for a bigger chip: build it for an ATtiny85"
+        ),
+        "chip-timer-fast-clock": t(
+            "{ref}'s program runs a timer from the chip's 64 MHz clock, which is not simulated: it counts slower here"
+        ),
+        "chip-usi-timer": t(
+            "{ref}'s program has a timer clock the USI, which is not simulated"
+        ),
         "motion-sensor": t(
             "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set"
         ),
@@ -489,7 +509,7 @@ def messages() -> dict[str, str]:
             "{ref}'s program ran past its own end into empty flash, and stopped"
         ),
         "program-instruction": t(
-            "{ref}'s program reached an instruction an ATmega328P does not have, and stopped"
+            "{ref}'s program reached an instruction the chip does not have, and stopped"
         ),
         "program-register": t(
             "{ref}'s program reached a processor register by its address, which is not "
@@ -1780,12 +1800,13 @@ class SimulationWindow(QDialog):
         """What there is to run in a chip before anybody has written it a program: one that tries
         every part it knows and says what each answers, or where there is none for this chip or
         nothing it could ask, the pins that turn something on, one after half a second."""
-        if entry.hz == TESTER_HZ and self._system is not None:
+        tiny = entry.pins.kind == "tiny"
+        if entry.hz == TESTER_HZ and not tiny and self._system is not None:
             for report in detect_mcus(self._system, self._lookup):
                 if report.ref == entry.ref and (made := board_test(report)) is not None:
                     return made
         pins = simulation.pins_that_drive(entry.ref)
-        return Program.blink("blink", pins, entry.hz) if pins else None
+        return Program.blink("blink", pins, entry.hz, tiny=tiny) if pins else None
 
     def _test_again(self, simulation: Simulation) -> bool:
         """Fit the ready tests to the circuit as it is now: a button put on a pin since is not
@@ -2670,6 +2691,14 @@ class SimulationWindow(QDialog):
                         "{name} does not compile as it is saved now: the Compiler tab says why. "
                         "The one before it runs on."
                     ).format(name=path.name)
+                )
+            elif f"'{TINY_CORE}:avr' not found" in said:
+                self._refuse(
+                    t(
+                        "The Arduino IDE compiles for an ATtiny85 once it has ATTinyCore. In its "
+                        "Preferences put {url} under Additional boards manager URLs, then install "
+                        "ATTinyCore from the Boards Manager."
+                    ).format(url=TINY_CORE_URL)
                 )
             else:
                 if not quietly:

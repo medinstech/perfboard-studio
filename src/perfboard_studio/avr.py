@@ -34,8 +34,8 @@ from typing import Protocol
 
 FLASH_BYTES = 32768
 _WORDS = FLASH_BYTES // 2
-#: Where the memory a program's variables live in begins: under it are the registers and the
-#: peripherals'.
+#: Where the memory a program's variables live in begins and ends on an ATmega328P: under it are
+#: the registers and the peripherals'.
 RAM = 0x100
 RAM_END = 0x8FF
 
@@ -118,6 +118,9 @@ class Bus(Protocol):
     #: Addresses whose reading or writing the chip must hear of. Every other one is memory.
     hears_reads: frozenset[int]
     hears_writes: frozenset[int]
+    #: Where the memory a program's variables live in begins and ends.
+    ram: int
+    ram_end: int
     #: Of the reads, those that want the circuit brought up to the present first.
     wants_present: frozenset[int]
     #: Counts what goes on through ``read``, ``write`` and ``set_bit``: ``stirs`` whatever
@@ -409,7 +412,7 @@ class _Writer:
         now = f"X[0]+{self.cycles}"
         if address is None:
             again = ";".join([*self.leave(self.cycles, live), f"X[1]=0;return {pc}"])
-            self.say(f"if a>255:v=D[a&65535]\nelif a in PRESENT and not PRESENT_NOW({now}):{again}"
+            self.say(f"if a>={self.bus.ram}:v=D[a&65535]\nelif a in PRESENT and not PRESENT_NOW({now}):{again}"
                      f"\nelse:v=READ(a,{now})")
             self.say(f"{self.set_reg(d)}=v")
         elif address == _SREG:
@@ -426,7 +429,7 @@ class _Writer:
         value = self.reg(r)
         now = f"X[0]+{self.cycles}"
         if address is None:
-            self.say(f"if a>255:D[a&65535]={value}\nelse:WRITE(a,{value},{now})")
+            self.say(f"if a>={self.bus.ram}:D[a&65535]={value}\nelse:WRITE(a,{value},{now})")
         elif address == _SREG:
             for k, f in enumerate(_FLAGS):
                 self.say(f"{f}={value}>>{k}&1")
@@ -815,7 +818,7 @@ class Cpu:
         self.words = [flash[k] | flash[k + 1] << 8 for k in range(0, FLASH_BYTES, 2)]
         self.d = bytearray(65536 + 64)
         self.x: list[int] = [0] * 12
-        self.x[STACK] = RAM_END
+        self.x[STACK] = bus.ram_end
         self.pc = 0
         self._bus = bus
         self._paths: list[Callable[[], int] | None] = [None] * _WORDS
@@ -830,9 +833,9 @@ class Cpu:
 
     def reset(self) -> None:
         """Start the program again. What is in the RAM stays, as on the chip."""
-        self.d[: RAM] = bytes(RAM)
+        self.d[: self._bus.ram] = bytes(self._bus.ram)
         cycles = self.x[CYCLES]
-        self.x[:] = [cycles, 0, RAM_END, *[0] * 9]
+        self.x[:] = [cycles, 0, self._bus.ram_end, *[0] * 9]
         self.pc = 0
 
     def run(self) -> None:
@@ -900,9 +903,10 @@ class Cpu:
         """Find out whether the program is going round and round, and if it is, take all the
         rounds but the last at once. Either way the machine is where running it leads."""
         x, d, bus = self.x, self.d, self._bus
+        end = bus.ram_end + 1
         stop, began = x[STOP], x[CYCLES]
         start = pc = self.pc
-        memory, rest, stirs, looks = d[:RAM_END + 1], x[STACK:], bus.stirs, bus.looks
+        memory, rest, stirs, looks = d[:end], x[STACK:], bus.stirs, bus.looks
         again = 1
         looked = found = gave_up = False
         # Back after every path, or a loop that is one path would not come out of it.
@@ -925,13 +929,13 @@ class Cpu:
                     pc = path()
                 if x[STOP] != 1 or bus.stirs != stirs or x[CYCLES] >= stop:
                     break
-                if pc == start and x[STACK:] == rest and d[:RAM_END + 1] == memory:
+                if pc == start and x[STACK:] == rest and d[:end] == memory:
                     found = True
                     break
                 if count == again:
                     # What it was at first may be nowhere on the round: look for where it is now.
                     again *= 2
-                    start, began, memory, rest = pc, x[CYCLES], d[:RAM_END + 1], x[STACK:]
+                    start, began, memory, rest = pc, x[CYCLES], d[:end], x[STACK:]
             else:
                 gave_up = True
         finally:

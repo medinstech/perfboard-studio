@@ -1534,6 +1534,29 @@ def test_a_pull_up_to_5_v_does_not_feed_a_boards_3v3() -> None:
     assert not simulation.findings
 
 
+@pytest.mark.parametrize("board", ["raspberry-pi-pico", "esp32-devkit-v1", "nodemcu-devkit-1.0"])
+@pytest.mark.parametrize("cell", [False, True])
+def test_a_boards_usb_5_v_is_there_beside_its_3v3_unless_something_else_runs_it(
+    board: str, cell: bool,
+) -> None:
+    pin = pins_of(board)
+    five = pin["VBUS" if "VBUS" in pin else "VIN"]
+    other = pin.get("VSYS", five)
+    parts = [stock("U1", board), stock("U2", "dht22"), part("R1", "1k", R), stock("D1", "led-5mm"),
+             *([stock("BT1", "battery-9v-clip")] if cell else [])]
+    nets = {"3V3": f"U1.{pin['3V3']} U2.1", "GND": f"U1.{pin['GND']} U2.4 D1.2", "K": "R1.2 D1.1",
+            "5V": f"U1.{five} R1.1"}
+    if cell:
+        nets["GND"] += " BT1.2"
+        if other == five:
+            nets["5V"] += " BT1.1"
+        else:
+            nets["VBAT"] = f"BT1.1 U1.{other}"
+    simulation = Simulation(circuit(parts, **nets), LOOKUP)
+    fed = {supply.label: supply.volts for supply in simulation.supplies}
+    assert fed == ({"BT1": 9.0, "3V3": 3.3} if cell else {"3V3": 3.3, "5V": 5.0})
+
+
 @pytest.mark.parametrize("closed", [False, True])
 def test_a_switch_and_a_diode_bring_the_supply_to_what_they_feed(closed: bool) -> None:
     parts = [stock("BT1", "battery-9v-clip"), stock("SW1", "tact-6x6"), stock("D1", "1n4007"),

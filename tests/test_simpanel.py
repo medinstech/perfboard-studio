@@ -30,6 +30,7 @@ from perfboard_studio.simulation import DRIVE_KINDS, MESSAGES, Simulation, messa
 from perfboard_studio.ui import i18n, simlive, simpanel
 from perfboard_studio.ui.simpanel import SimulationWindow, amount, scale_of
 
+from .test_attiny import tiny_lamp
 from .test_simulation import R, circuit, part, pins_of, stock
 
 EXAMPLES = pathlib.Path(__file__).resolve().parent.parent / "examples"
@@ -504,6 +505,22 @@ def test_with_no_arduino_ide_the_way_round_is_said(opened, monkeypatch, tmp_path
     window = opened("nano-relay.perf")
     window.load_program("A1", tmp_path / "x.ino")
     assert any("Export Compiled Binary" in shown for shown in knob_texts(window))
+
+
+def test_an_attiny85_with_no_core_to_compile_for_it_is_told_where_it_is(
+    opened, compiling, tmp_path
+) -> None:
+    compiling(
+        "assert args[args.index('-b') + 1] == 'ATTinyCore:avr:attinyx5:chip=85'\n"
+        "assert 'build.f_cpu=8000000L' in args\n"
+        "print(\"Error during build: Platform 'ATTinyCore:avr' not found: platform not installed\")\n"
+        "sys.exit(1)\n"
+    )
+    window = opened(tiny_lamp())
+    (path := tmp_path / "small.ino").write_text("")
+    window.load_program("U1", path)
+    wait_for_build(window)
+    assert any("drazzy.com" in shown for shown in knob_texts(window))
 
 
 #: A compiler that gives ``blink.hex`` for a sketch with no "oops" in it.

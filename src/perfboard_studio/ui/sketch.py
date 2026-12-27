@@ -22,6 +22,11 @@ from perfboard_studio.simulation import Programmable
 #: A first build compiles the whole Arduino core, which a slow machine takes a minute over.
 LIMIT_S = 240
 
+#: Who an ATtiny85's sketch is compiled by: a core that the Arduino IDE does not bring, and where
+#: its Boards Manager gets it from.
+TINY_CORE = "ATTinyCore"
+TINY_CORE_URL = "http://drazzy.com/package_drazzy.com_index.json"
+
 _IN_THE_IDE = Path("resources", "app", "lib", "backend", "resources")
 
 
@@ -53,6 +58,8 @@ def arguments(sketch: Path, target: Programmable, output: Path) -> list[str]:
     board = "arduino:avr:nano" if target.pins.kind == "nano" else "arduino:avr:uno"
     if target.pins.kind == "pro-mini":
         board = f"arduino:avr:pro:cpu={'8' if target.hz == 8_000_000 else '16'}MHzatmega328"
+    if target.pins.kind == "tiny":
+        board = f"{TINY_CORE}:avr:attinyx5:chip=85"
     said = ["compile", "--no-color", "-b", board, "--output-dir", str(output)]
     if target.hz != 16_000_000 and target.pins.kind != "pro-mini":
         said += ["--build-property", f"build.f_cpu={target.hz}L"]
@@ -158,6 +165,6 @@ class SketchBuild(QObject):
 
 
 __all__ = [
-    "LIMIT_S", "SketchBuild", "arguments", "carry_sketch", "find_compiler", "open_in_editor",
+    "LIMIT_S", "TINY_CORE", "TINY_CORE_URL", "SketchBuild", "arguments", "carry_sketch", "find_compiler", "open_in_editor",
     "saved_at", "sketch_of",
 ]

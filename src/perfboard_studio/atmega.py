@@ -22,11 +22,12 @@ Hangs off ``avr``, and ``simbus`` for what can answer.
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Literal
 
-from .avr import CYCLES, FLAG_I, PENDING, STOP, Cpu, Fault
+from .avr import CYCLES, FLAG_I, PENDING, RAM, RAM_END, STOP, Cpu, Fault
 from .simbus import OnPins, TwoWire
+from .simline import WireEar
 
 #: What a pin does to its net: nothing, holds it at one rail or the other, or a weak pull-up.
 type PinState = Literal["in", "low", "high", "pullup"]
@@ -109,7 +110,7 @@ class _Timer:
     # -- its settings ------------------------------------------------------
 
     def _read_mode(self) -> tuple[str, str]:
-        d = self.chip.cpu.d
+        d = self.chip.d
         low = d[self.tccra] & 3
         if self.wide:
             return (
@@ -123,17 +124,20 @@ class _Timer:
             ("normal", "full"), ("both", "ocr"), ("normal", "full"), ("fast", "ocr"),
         )[low | (d[self.tccrb] >> 1 & 4)]
 
+    def _ticks(self, chosen: int) -> int:
+        """How many cycles it takes for one, by what its clock is set to."""
+        if self.number == 2:
+            return (0, 1, 8, 32, 64, 128, 256, 1024)[chosen]
+        if chosen > 5:
+            self.chip.miss("timer-clock-pin")
+        return (0, 1, 8, 64, 256, 1024, 0, 0)[chosen]
+
     def arrange(self, cycle: int) -> None:
         """Its registers were written: take the settings up from where the count is."""
         count, down = self.count(cycle)
-        d = self.chip.cpu.d
+        d = self.chip.d
         chosen = d[self.tccrb] & 7
-        if self.number == 2:
-            self.every = (0, 1, 8, 32, 64, 128, 256, 1024)[chosen]
-        else:
-            self.every = (0, 1, 8, 64, 256, 1024, 0, 0)[chosen]
-            if chosen > 5:
-                self.chip.miss("timer-clock-pin")
+        self.every = self._ticks(chosen)
         self.mode = self._read_mode()
         if self.mode[0] not in ("fast", "both"):
             self.compare = [
@@ -146,7 +150,7 @@ class _Timer:
 
     def _measure(self) -> None:
         kind, end = self.mode
-        d = self.chip.cpu.d
+        d = self.chip.d
         if end == "ocr":
             self.top = self.compare[0]
         elif end == "icr":
@@ -200,13 +204,13 @@ class _Timer:
 
     def _drives(self, which: int) -> int:
         """How a compare output is wired: 0 not at all, 1 toggles, 2 plain, 3 upside down."""
-        how = self.chip.cpu.d[self.tccra] >> (6 - 2 * which) & 3
+        how = self.chip.d[self.tccra] >> (6 - 2 * which) & 3
         if how == 1 and self.mode[0] in ("fast", "both") and (which or self.mode[1] != "ocr"):
             return 0
         return how
 
     def _matters(self, what: str) -> bool:
-        d = self.chip.cpu.d
+        d = self.chip.d
         kind = self.mode[0]
         if what == "bottom":
             return (
@@ -223,7 +227,7 @@ class _Timer:
     def _driven(self, which: int) -> bool:
         """Whether an edge of a compare output reaches a pin that is an output."""
         port, bit = divmod(self.outputs[which], 8)
-        return bool(self._drives(which)) and bool(self.chip.cpu.d[_DDR[port]] >> bit & 1)
+        return bool(self._drives(which)) and bool(self.chip.d[_DDR[port]] >> bit & 1)
 
     def due(self) -> int:
         """The cycle of the next mark that matters."""
@@ -365,18 +369,18 @@ class _Timer:
     def flags(self, cycle: int) -> int:
         if self.every and cycle // self.every >= self._quiet and not self.chip.clocks_stopped:
             self.catch_up(cycle)
-        return self.chip.cpu.d[self.tifr]
+        return self.chip.d[self.tifr]
 
     def read(self, address: int, cycle: int) -> int:
         if address == self.tcnt:
             return self.low_count(cycle)
         if self.wide and address == self.icr:
-            self.temp = self.chip.cpu.d[self.icr + 1]
-            return self.chip.cpu.d[self.icr]
+            self.temp = self.chip.d[self.icr + 1]
+            return self.chip.d[self.icr]
         return self.temp  # the high half, held since the low one was read
 
     def write(self, address: int, value: int, cycle: int) -> None:
-        d = self.chip.cpu.d
+        d = self.chip.d
         if address in (self.tccra, self.tccrb):
             before = [self._drives(k) for k in (0, 1)]
             d[address] = value
@@ -423,12 +427,19 @@ class ATmega328P:
     hears_reads: frozenset[int]
     hears_writes: frozenset[int]
     wants_present = frozenset(_PIN)
+    ram, ram_end = RAM, RAM_END
+    #: Its interrupts, what the pins of the outside ones are, and how much its EEPROM holds.
+    interrupts = _INTERRUPTS
+    outside: Mapping[int, int] = {18: 0, 19: 1}
+    eeprom_bytes = 1024
 
     def __init__(self, flash: bytes, hz: int, *, watched: Sequence[int] = range(24)) -> None:
         """``watched`` is the pins with something on them: the rest move without a word."""
         self.hz = hz
         self._watched = frozenset(watched)
         self.cpu: Cpu = Cpu(flash, self)
+        #: The peripherals' registers by their addresses on this chip.
+        self.d: bytearray = self._registers()
         #: What the pins did and nobody has taken yet: (cycle, pin, what it does now).
         self.moves: deque[tuple[int, int, PinState | Callable[[], None]]] = deque()
         #: What the program sent on its serial port, and what waits to be sent to it.
@@ -444,10 +455,13 @@ class ATmega328P:
         self.shared: frozenset[int] = frozenset()
         #: Who hears the bytes of the SPI port whole, where only such parts are on its wires.
         self.on_byte: Callable[[int], None] | None = None
+        #: Two pins on which a program does I2C by itself, each with who follows them and which of
+        #: the two it is: (SDA, SCL).
+        self.ears: dict[int, tuple[WireEar, tuple[int, int]]] = {}
         #: The addresses nobody answered at, each with how often, and whether anybody ever did.
         self.unanswered: dict[int, int] = {}
         self.answered = False
-        self.eeprom = bytearray(b"\xff" * 1024)
+        self.eeprom = bytearray(b"\xff" * self.eeprom_bytes)
         self.volts: list[float] = [0.0] * 24
         self.analog_only: list[float] = [0.0, 0.0]  # ADC6 and ADC7
         self.supply = 5.0
@@ -462,15 +476,11 @@ class ATmega328P:
         #: How many times slower than ``hz`` the program made its own clock.
         self.divided = 1
         self._divide_ref = (0, 0.0)
-        self._timers = (
-            _Timer(self, 0, 0x44, False, (24 - 8 + 6, 24 - 8 + 5)),
-            _Timer(self, 1, 0x80, True, (1, 2)),
-            _Timer(self, 2, 0xB0, False, (3, 24 - 8 + 3)),
-        )
+        self._timers = self._own_timers()
         self._by_address: dict[int, _Timer] = {a: t for t in self._timers for a in t.addresses}
         reads = {a for t in self._timers for a in (t.tcnt, t.tcnt + t.wide)}
         reads |= {0x86, 0x87, *_TIFR, *_PIN, _UDR, _ACSR, _ADCL, _ADCL + 1, _SPDR, _SPSR}
-        self.hears_reads = frozenset(reads)
+        self._heard = self.hears_reads = frozenset(reads)
         self.hears_writes = frozenset(
             {*self._by_address, *_PIN, *_DDR, *_PORT, *_TIFR, *_ENABLES, _PCIFR, _EIFR, _EECR,
              _GTCCR, _SPDR, _SPSR, _ACSR, _SPMCSR, _WDTCSR, _CLKPR, _ADCSRA, _ADCSRB, _ASSR,
@@ -486,13 +496,23 @@ class ATmega328P:
         self._stopped_clocks: list[int] | None = None
         self.reset(0x01)
 
+    def _registers(self) -> bytearray:
+        return self.cpu.d
+
+    def _own_timers(self) -> tuple[_Timer, ...]:
+        return (
+            _Timer(self, 0, 0x44, False, (24 - 8 + 6, 24 - 8 + 5)),
+            _Timer(self, 1, 0x80, True, (1, 2)),
+            _Timer(self, 2, 0xB0, False, (3, 24 - 8 + 3)),
+        )
+
     # -- resetting ---------------------------------------------------------
 
     def reset(self, why: int = 0x02) -> None:
         """Start again: 1 power came on, 2 the reset pin, 8 the watchdog."""
         cycle = self.cpu.x[CYCLES]
         self.cpu.reset()
-        d = self.cpu.d
+        d = self.d
         d[_MCUSR] = why
         d[_UCSRA], d[_UCSRC] = 0x20, 0x06
         d[_TWSR], d[_TWDR] = 0xF8, 0xFF
@@ -519,6 +539,8 @@ class ATmega328P:
         self._watchdog_unlocked = 0
         self._clock_unlocked = 0
         self._eeprom_unlocked = 0
+        for ear, _ in self.ears.values():
+            ear.reset()
         for pin in range(24):
             self.pin_moved(pin, cycle)
 
@@ -609,26 +631,26 @@ class ATmega328P:
     @property
     def listens(self) -> bool:
         """Whether an edge on a pin interrupts it, so that it must hear of each in time."""
-        d = self.cpu.d
+        d = self.d
         return bool(d[_EIMSK] & 3 or d[_PCICR] & 7 or d[0x6F] & 32)
 
     # -- interrupts --------------------------------------------------------
 
     def raise_flag(self, register: int, bit: int) -> None:
-        self.cpu.d[register] |= 1 << bit
+        self.d[register] |= 1 << bit
         self._weigh()
 
     def _weigh(self) -> None:
         """Whether any interrupt is waiting."""
-        d = self.cpu.d
-        waiting = any(d[f] >> fb & 1 and d[e] >> eb & 1 for _, f, fb, e, eb, _ in _INTERRUPTS)
+        d = self.d
+        waiting = any(d[f] >> fb & 1 and d[e] >> eb & 1 for _, f, fb, e, eb, _ in self.interrupts)
         self.cpu.x[PENDING] = int(waiting)
         if waiting:
             self.soon()
 
     def _serve(self) -> None:
-        d = self.cpu.d
-        for vector, f, fb, e, eb, clears in _INTERRUPTS:
+        d = self.d
+        for vector, f, fb, e, eb, clears in self.interrupts:
             if d[f] >> fb & 1 and d[e] >> eb & 1:
                 if clears:
                     d[f] &= ~(1 << fb) & 255
@@ -639,7 +661,7 @@ class ATmega328P:
         self._weigh()
 
     def sleep(self) -> None:
-        d = self.cpu.d
+        d = self.d
         if not d[_SMCR] & 1:
             return
         self._asleep = True
@@ -665,7 +687,7 @@ class ATmega328P:
         self._watchdog_from = cycle
 
     def _watchdog_due(self) -> int:
-        d = self.cpu.d[_WDTCSR]
+        d = self.d[_WDTCSR]
         if not d & 0x48:
             return _NEVER
         steps = (d & 7) | (d >> 2 & 8)
@@ -675,7 +697,7 @@ class ATmega328P:
         if now < self._watchdog_due():
             return
         self._watchdog_from = now
-        d = self.cpu.d
+        d = self.d
         if d[_WDTCSR] & 0x40:
             self.raise_flag(_WDTCSR, 7)
         else:
@@ -684,7 +706,7 @@ class ATmega328P:
     # -- pins --------------------------------------------------------------
 
     def pin_state(self, pin: int) -> PinState:
-        d = self.cpu.d
+        d = self.d
         port, bit = divmod(pin, 8)
         if pin == 17 and d[_UCSRB] & 8:
             return "high" if self._bits.get(17, True) else "low"
@@ -711,6 +733,9 @@ class ATmega328P:
         if now != (was := self._state[pin]):
             self._state[pin] = now
             self._levels[pin >> 3] = None
+            if pin in self.ears:
+                self._wires_moved(pin)
+                return
             if pin in self.on_pulse and {was, now} == {"high", "low"}:
                 self.on_pulse[pin](self.seconds(cycle), now == "high")
                 if pin not in self.shared:
@@ -719,11 +744,28 @@ class ATmega328P:
                 self.moves.append((cycle, pin, now))
                 self.soon()
 
+    def follow(self, data: int, clock: int, find: Callable[[int], TwoWire | None]) -> None:
+        """Have somebody follow the I2C a program does by itself on these two pins, where
+        ``find`` says who is at an address."""
+        ear = WireEar(lambda address: self._calls(address, find), self._told_two_wire)
+        self.ears[data] = self.ears[clock] = (ear, (data, clock))
+
+    def _wires_moved(self, pin: int) -> None:
+        ear, wires = self.ears[pin]
+        ear.moved(*(self._let_go(wire) for wire in wires))
+        for wire in wires:
+            self._levels[wire >> 3] = None
+
+    def _let_go(self, pin: int) -> bool:
+        """Whether a wire is up as far as the chip has a say in it: it holds it there, or leaves
+        it to what the circuit does with it."""
+        return self.puts_out(pin) or (self._state[pin] == "in" and self._high[pin])
+
     def look(self, volts: Sequence[float], cycle: int) -> None:
         """What is on the pins at ``cycle``: the circuit has got that far."""
         self.circuit_at = cycle
         self.volts[:] = volts
-        d = self.cpu.d
+        d = self.d
         self._frame_over(cycle)
         low, high = 0.3 * self.supply, 0.6 * self.supply
         for port in range(3):
@@ -740,24 +782,25 @@ class ATmega328P:
                     self._high[pin] = now
                     self._levels[port] = None
                     changed |= 1 << bit
-                    if pin in (18, 19):
-                        self._external(pin - 18, now)
+                    if pin in self.outside:
+                        self._external(self.outside[pin], now)
                     if pin == 16:
                         self._line_moved(now, cycle)
                     # With ICR1 as its top the timer has no capture: the pin is let go of.
-                    capture = self._timers[1].every and self._timers[1].mode[1] != "icr"
+                    first = self._timers[1]
+                    capture = first.wide and first.every and first.mode[1] != "icr"
                     if pin == 0 and capture and bool(d[0x81] & 0x40) == now:
                         count = self._timers[1].count(self.cycle)[0]
                         d[0x86], d[0x87] = count & 255, count >> 8
                         self.raise_flag(_TIFR[1], 5)
             if changed & d[_PCMSK[port]]:
                 self.raise_flag(_PCIFR, port)
-        for which in (0, 1):
-            if not d[_EICRA] >> 2 * which & 3 and d[_EIMSK] >> which & 1 and not self._high[18 + which]:
+        for pin, which in self.outside.items():
+            if not d[_EICRA] >> 2 * which & 3 and d[_EIMSK] >> which & 1 and not self._high[pin]:
                 self.raise_flag(_EIFR, which)
 
     def _external(self, which: int, now: bool) -> None:
-        how = self.cpu.d[_EICRA] >> 2 * which & 3
+        how = self.d[_EICRA] >> 2 * which & 3
         if how == 1 or how == (3 if now else 2):
             self.raise_flag(_EIFR, which)
 
@@ -768,16 +811,16 @@ class ATmega328P:
             self.missing.append(name)
 
     def read(self, address: int, cycle: int) -> int:
-        d = self.cpu.d
+        d = self.d
         if address < 32 or 0x5D <= address <= 0x5F:
             raise Fault("program-register", self.cpu.pc)
         if address in _PIN:
             self.looks += 1
             return self._port_level(_PIN.index(address))
-        if address in self.hears_reads:
+        if address in self._heard:
             self.stirs += 1
         timer = self._by_address.get(address)
-        if timer is not None and address in self.hears_reads:
+        if timer is not None and address in self._heard:
             return timer.read(address, cycle)
         if address in _TIFR:
             return self._timers[_TIFR.index(address)].flags(cycle)
@@ -825,6 +868,9 @@ class ATmega328P:
     def _level(self, pin: int) -> bool:
         if pin == 15:
             return False
+        if pin in self.ears:
+            ear, (data, _) = self.ears[pin]
+            return self._let_go(pin) and not (pin == data and ear.pulls)
         if pin in self._watched:
             return self._high[pin]
         return self._state[pin] in ("high", "pullup")
@@ -835,11 +881,11 @@ class ATmega328P:
             if on:
                 self.write(address, mask, cycle)
             return
-        was = self.cpu.d[address]
+        was = self.d[address]
         self.write(address, was | mask if on else was & ~mask, cycle)
 
     def write(self, address: int, value: int, cycle: int) -> None:
-        d = self.cpu.d
+        d = self.d
         if address < 32 or 0x5D <= address <= 0x5F:
             raise Fault("program-register", self.cpu.pc)
         timer = self._by_address.get(address)
@@ -922,7 +968,7 @@ class ATmega328P:
                 self.soon()
 
     def _write_port(self, address: int, value: int, cycle: int) -> None:
-        d = self.cpu.d
+        d = self.d
         if address in _PIN:
             address += 2
             value ^= d[address]
@@ -944,7 +990,7 @@ class ATmega328P:
 
     @property
     def _bit_cycles(self) -> int:
-        d = self.cpu.d
+        d = self.d
         rate = (d[_UBRRL] | (d[_UBRRH] & 15) << 8) + 1
         return rate * (8 if d[_UCSRA] & 2 else 16)
 
@@ -954,11 +1000,11 @@ class ATmega328P:
 
     @property
     def _frame_bits(self) -> int:
-        c = self.cpu.d[_UCSRC]
+        c = self.d[_UCSRC]
         return 7 + (c >> 1 & 3) + (1 if c & 0x20 else 0) + (1 if c & 8 else 0)
 
     def _write_serial(self, address: int, value: int, cycle: int) -> None:
-        d = self.cpu.d
+        d = self.d
         if address == _UCSRA:
             d[address] = d[address] & ~(value & 0x40) & 0xFC | value & 3
         else:
@@ -972,7 +1018,7 @@ class ATmega328P:
         self.soon()
 
     def _send(self, value: int, cycle: int) -> None:
-        d = self.cpu.d
+        d = self.d
         if not d[_UCSRB] & 8:
             return
         if self._shifting is None:
@@ -986,7 +1032,7 @@ class ATmega328P:
         self._shifting = value
         bit = self._bit_cycles
         if 17 in self._watched:
-            size = 5 + (self.cpu.d[_UCSRC] >> 1 & 3)
+            size = 5 + (self.d[_UCSRC] >> 1 & 3)
             line = [False, *(bool(value >> k & 1) for k in range(size)), True]
             for k, high in enumerate(line):
                 if k == 0 or high != line[k - 1]:
@@ -1004,9 +1050,9 @@ class ATmega328P:
         if self._buffered is not None:
             value, self._buffered = self._buffered, None
             self._shift_out(value, cycle)
-            self.cpu.d[_UCSRA] |= 0x20
+            self.d[_UCSRA] |= 0x20
         else:
-            self.cpu.d[_UCSRA] |= 0x40
+            self.d[_UCSRA] |= 0x40
         self._weigh()
 
     def receive(self, data: bytes) -> None:
@@ -1019,7 +1065,7 @@ class ATmega328P:
         the start of a frame."""
         if self._frame_from is not None:
             self._line.append((cycle, high))
-        elif not high and self.cpu.d[_UCSRB] & 16:
+        elif not high and self.d[_UCSRB] & 16:
             self._frame_from = cycle
             self._line = [(cycle, False)]
 
@@ -1031,7 +1077,7 @@ class ATmega328P:
         if start is None or cycle < start + (self._frame_bits - 0.5) * bit:
             return
         value = 0
-        for k in range(5 + (self.cpu.d[_UCSRC] >> 1 & 3)):
+        for k in range(5 + (self.d[_UCSRC] >> 1 & 3)):
             middle = start + (k + 1.5) * bit
             if next(high for at, high in reversed(self._line) if at <= middle):
                 value |= 1 << k
@@ -1039,12 +1085,12 @@ class ATmega328P:
         self.receive(bytes([value]))
 
     def listen(self) -> None:
-        if self.to_receive and self.cpu.d[_UCSRB] & 16 and self._line_free <= self.cycle:
+        if self.to_receive and self.d[_UCSRB] & 16 and self._line_free <= self.cycle:
             self._line_free = self.cycle + self._frame_bits * self._bit_cycles
             self.at(self._line_free, self._arrived)
 
     def _arrived(self, _cycle: int) -> None:
-        d = self.cpu.d
+        d = self.d
         if self.to_receive and d[_UCSRB] & 16:
             value = self.to_receive.popleft()
             if len(self._received) < 2:
@@ -1058,7 +1104,7 @@ class ATmega328P:
     # -- analog in ---------------------------------------------------------
 
     def _write_adc(self, value: int, cycle: int) -> None:
-        d = self.cpu.d
+        d = self.d
         was = d[_ADCSRA]
         busy = was & 0x40
         flag = was & 0x10 & ~value
@@ -1073,7 +1119,7 @@ class ATmega328P:
         self._weigh()
 
     def _convert(self, cycle: int) -> None:
-        d = self.cpu.d
+        d = self.d
         each = 1 << max(d[_ADCSRA] & 7, 1)
         first = self._adc_first
         self._adc_first = False
@@ -1097,7 +1143,7 @@ class ATmega328P:
         self._adc_low = max(0, min(1023, int(ratio * 1024)))
 
     def _converted(self, cycle: int) -> None:
-        d = self.cpu.d
+        d = self.d
         if not d[_ADCSRA] & 0x80:
             return
         value = self._adc_low << (6 if d[_ADMUX] & 0x20 else 0)
@@ -1111,8 +1157,8 @@ class ATmega328P:
     # -- EEPROM ------------------------------------------------------------
 
     def _write_eeprom(self, value: int, cycle: int) -> None:
-        d = self.cpu.d
-        at = (d[0x41] | d[0x42] << 8) & 1023
+        d = self.d
+        at = (d[0x41] | d[0x42] << 8) % self.eeprom_bytes
         if value & 8:
             self.miss("eeprom-interrupt")
         if value & 1:
@@ -1129,12 +1175,12 @@ class ATmega328P:
             d[_EECR] = d[_EECR] & 2
 
     def _eeprom_written(self, _cycle: int) -> None:
-        self.cpu.d[_EECR] &= ~2 & 255
+        self.d[_EECR] &= ~2 & 255
 
     # -- SPI and I2C -------------------------------------------------------
 
     def _write_spi(self, address: int, value: int, cycle: int) -> None:
-        d = self.cpu.d
+        d = self.d
         if address == _SPSR:
             d[address] = d[address] & 0xFE | value & 1
             return
@@ -1180,19 +1226,31 @@ class ATmega328P:
 
     def _call_two_wire(self, said: int) -> int:
         """Call an address, and answer with what the status register then says."""
-        address, reading = said >> 1, said & 1
-        self._spoken_to = found = self.on_two_wire(address)
+        reading = said & 1
+        self._spoken_to = found = self._calls(said >> 1, self.on_two_wire)
         if found is None:
-            self.unanswered[address] = self.unanswered.get(address, 0) + 1
             return 0x48 if reading else 0x20
-        self.answered = True
         found.begin()
         return 0x40 if reading else 0x18
+
+    def _calls(self, address: int, find: Callable[[int], TwoWire | None]) -> TwoWire | None:
+        found = find(address)
+        if found is None:
+            self.unanswered[address] = self.unanswered.get(address, 0) + 1
+        else:
+            self.answered = True
+        return found
+
+    def _told_two_wire(self, found: TwoWire) -> None:
+        """What a byte changes on the circuit, where the program worked the wires by itself."""
+        if isinstance(found, OnPins) and (act := found.act()) is not None:
+            self.moves.append((self.cycle, -1, act))
+            self.soon()
 
     def _write_two_wire(self, value: int, cycle: int) -> None:
         """The master's end of the bus. Whoever is on it takes and gives whole bytes; where
         nobody is, a start goes through and no address is answered."""
-        d = self.cpu.d
+        d = self.d
         if not value & 4:
             # Switched off: it has forgotten who it was speaking to and that it had started.
             d[_TWSR] = d[_TWSR] & 3 | 0xF8

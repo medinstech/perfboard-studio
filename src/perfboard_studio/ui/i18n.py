@@ -8169,6 +8169,20 @@ TURKISH: Mapping[str, str] = {
         "Kumandalar bölümünde on iki yüzeyinden birine dokunun; parmak altında değerlerinin ne kadar düştüğü ölçüm değil, alışılmış değerdir",
     "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high":
         "{ref} uykudayken motorunu döndürmesi isteniyor: STBY bacağı yüksek tutulmalı",
+    "Wires what the part says and hears to free pins of the controller in one step, with the two resistors that bring its 5 V signal down to what a 3.3 V pin takes. A program has to name the same pins.":
+        "Parçanın gönderdiği ve aldığı sinyalleri denetleyicinin boş pinlerine tek adımda bağlar; 5 V'luk sinyalini 3,3 V'luk pinin kaldırabileceği düzeye indiren iki direnci de ekler. Programda da aynı pinler yazılmalıdır.",
+    "it runs on its own 8 MHz, as Tools > Burn Bootloader sets it. A new ATtiny85 is set to 1 MHz until that is done":
+        "kendi 8 MHz saatiyle çalışıyor; bu ayarı Araçlar > Önyükleyiciyi Yazdır yapar. Yeni bir ATtiny85, bu yapılana kadar 1 MHz'e ayarlıdır",
+    "{ref}'s program was built for a bigger chip: build it for an ATtiny85":
+        "{ref} programı daha büyük bir çip için derlenmiş: ATtiny85 için derleyin",
+    "{ref}'s program runs a timer from the chip's 64 MHz clock, which is not simulated: it counts slower here":
+        "{ref} programı bir zamanlayıcıyı çipin 64 MHz saatiyle çalıştırıyor; bu simüle edilmiyor, burada daha yavaş sayar",
+    "{ref}'s program has a timer clock the USI, which is not simulated":
+        "{ref} programı USI'yi bir zamanlayıcıyla ilerletiyor; bu simüle edilmiyor",
+    "The Arduino IDE compiles for an ATtiny85 once it has ATTinyCore. In its Preferences put {url} under Additional boards manager URLs, then install ATTinyCore from the Boards Manager.":
+        "Arduino IDE, ATTinyCore kurulunca ATtiny85 için derler. Tercihler'de Ek devre kartı yöneticisi URL'leri alanına {url} adresini ekleyin, ardından Kart Yöneticisi'nden ATTinyCore'u kurun.",
+    "Wires what the part says and hears to free pins of the controller in one step, with the 4.7k resistor its data wire needs up to the supply. A program has to name the same pins.":
+        "Parçanın gönderdiği ve aldığı sinyalleri denetleyicinin boş pinlerine tek adımda bağlar; veri hattını beslemeye çeken 4,7k direnci de ekler. Programda da aynı pinler yazılmalıdır.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
@@ -8276,7 +8290,7 @@ TURKISH: Mapping[str, str] = {
     "{ref}'s program waits for an EEPROM interrupt, which is not simulated": "{ref} programı EEPROM kesmesini bekliyor; bu simüle edilmiyor",
     "{ref}'s program writes to its own flash, which is not simulated": "{ref} programı kendi program belleğine yazıyor; bu simüle edilmiyor",
     "{ref}'s program ran past its own end into empty flash, and stopped": "{ref} programı kendi sonunu geçip boş belleğe girdi ve durdu",
-    "{ref}'s program reached an instruction an ATmega328P does not have, and stopped": "{ref} programı ATmega328P'de olmayan bir komuta geldi ve durdu",
+    "{ref}'s program reached an instruction the chip does not have, and stopped": "{ref} programı çipte olmayan bir komuta geldi ve durdu",
     "{ref}'s program reached a processor register by its address, which is not simulated, and stopped": "{ref} programı bir işlemci yazmacına adresiyle ulaştı; bu simüle edilmiyor, program durdu",
     "{ref}'s program writes to its own flash, which is not simulated, and stopped": "{ref} programı kendi program belleğine yazıyor; bu simüle edilmiyor, program durdu",
     "running its program": "programını çalıştırıyor",

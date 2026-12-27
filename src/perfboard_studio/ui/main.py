@@ -2868,10 +2868,11 @@ def _lvs_title(kind: str) -> str:
 
 
 #: The circuit check's rules that are the drawing not finished yet rather than a mistake
-#: in it: a pin connected to nothing, and a value not typed in. Work left while the circuit
-#: is drawn (``MainWindow._erc_shown``), and a problem once somebody goes on without it.
+#: in it: a pin connected to nothing, a part with nothing but its supply, and a value not typed
+#: in. Work left while the circuit is drawn (``MainWindow._erc_shown``), and a problem once
+#: somebody goes on without it.
 JOIN_RULES = frozenset({"part-unconnected", "supply-unconnected", "supply-pin-open"})
-STILL_TO_DO_RULES = JOIN_RULES | {"value-missing"}
+STILL_TO_DO_RULES = JOIN_RULES | {"part-not-joined", "value-missing"}
 
 
 def refs_to_join(erc: Sequence[ErcFinding]) -> tuple[str, ...]:
@@ -12119,7 +12120,16 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 f"{pairs[0][1]} … {pairs[-1][1]}")
             action = menu.addAction(t("Connect Its Signal Pins to {chip} ({pins})").format(
                 chip=signal.controller, pins=where))
+            brought = len(signal.payload.parts)
             action.setToolTip(t(
+                "Wires what the part says and hears to free pins of the controller in one step, "
+                "with the 4.7k resistor its data wire needs up to the supply. "
+                "A program has to name the same pins."
+            ) if brought == 1 else t(
+                "Wires what the part says and hears to free pins of the controller in one step, "
+                "with the two resistors that bring its 5 V signal down to what a 3.3 V pin takes. "
+                "A program has to name the same pins."
+            ) if brought else t(
                 "Wires what the part says and hears to free pins of the controller in one step. "
                 "A program has to name the same pins."
             ))

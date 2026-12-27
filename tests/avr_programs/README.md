@@ -1,10 +1,10 @@
-# Programs for the simulated ATmega328P
+# Programs for the simulated ATmega328P and ATtiny85
 
 What `tests/test_avr.py`, `tests/test_simchip.py`, `tests/test_simpanel.py`,
 `tests/test_simwire.py`, `tests/test_simknob.py`, `tests/test_simserial.py`,
 `tests/test_simpixels.py`, `tests/test_simi2c.py`, `tests/test_simports.py`,
-`tests/test_simremote.py`, `tests/test_simscreens.py`, `tests/test_simboards.py` and
-`tests/test_simfeel.py` run. Each
+`tests/test_simremote.py`, `tests/test_simscreens.py`, `tests/test_simboards.py`,
+`tests/test_simfeel.py` and `tests/test_attiny.py` run. Each
 `.hex` is the `.c` beside it, built with avr-gcc 7.3.0 and avr-libc 2.0.0 as the Arduino AVR
 core 1.8.6 installs them:
 
@@ -12,6 +12,8 @@ core 1.8.6 installs them:
 avr-gcc -mmcu=atmega328p -DF_CPU=16000000UL -std=gnu11 -Os -Wall -o blink.elf blink.c -lm
 avr-objcopy -O ihex -R .eeprom blink.elf blink.hex
 ```
+
+`tiny.c` is the one for an ATtiny85, so its first line has `-mmcu=attiny85 -DF_CPU=8000000UL`.
 
 They are plain C on purpose. A sketch built in the Arduino IDE has the Arduino core in it, which
 is LGPL-2.1; these have only avr-libc (a modified BSD licence, © its authors, see

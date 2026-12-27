@@ -26,6 +26,7 @@ class Memory:
     hears_reads: frozenset[int] = frozenset()
     hears_writes: frozenset[int] = frozenset()
     wants_present: frozenset[int] = frozenset()
+    ram, ram_end = 0x100, 0x8FF
 
     def __init__(self) -> None:
         self.slept = 0
