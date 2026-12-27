@@ -146,6 +146,9 @@ def advice(group: str, rule: str) -> str:
                 "12 V."),
             "i2c-same-address": t(
                 "Put the address pin of one of them on its supply, or change its address jumper."),
+            "signal-too-high": t(
+                "Run the part on 3.3 V if it can, or bring the signal down with 1k in its way and 2k "
+                "from the controller's pin to ground."),
             "i2c-pins": t(
                 "Move its SDA and SCL to those two pins. On others it needs a library that makes I2C "
                 "in software."),

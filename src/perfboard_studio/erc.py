@@ -71,6 +71,9 @@ and the warnings:
   program chooses the pins, an ESP32 or a Pico, is not reported.
 - ``i2c-same-address`` -- two parts on one pair of I2C wires that answer at one address
   (``i2caddress``). One whose address pin a program drives is not judged.
+- ``signal-too-high`` -- a 5 V part's output straight on a pin of a 3.3 V controller, which takes
+  0.3 V more than its own supply (``siglevel``): an HC-SR04's ECHO on an ESP32. Only an output that
+  drives its wire is reported, never one a few kilohms pull up.
 - ``pin-roles-incomplete`` -- a part whose pin roles (``model.PinRole``) do not cover its
   package's pins exactly: a pin with none, or a role on a pin the package lacks. The
   functional symbol needs every pin, so the part is drawn as a numbered box. Reported, not
@@ -112,6 +115,7 @@ from .model import (
     supply_kind,
 )
 from .pinfunctions import FIXED_I2C, I2C_PINS
+from .siglevel import too_high
 from .system import circuit_parts, connector_of
 
 type ErcSeverity = Literal["error", "warning"]
@@ -134,6 +138,7 @@ RULES: tuple[str, ...] = (
     "no-pull-up",
     "i2c-pins",
     "i2c-same-address",
+    "signal-too-high",
     "pin-roles-incomplete",
 )
 
@@ -153,6 +158,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "no-pull-up": "warning",
     "i2c-pins": "warning",
     "i2c-same-address": "warning",
+    "signal-too-high": "warning",
     "pin-roles-incomplete": "warning",
 }
 
@@ -360,6 +366,16 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
             f"{', '.join(clash.refs[:-1])} and {clash.refs[-1]} answer at the same I2C address, 0x{clash.address:02X}, so a "
             f"program cannot talk to one of them alone.",
             refs=clash.refs,
+        )
+    for high in too_high(doc, lookup):
+        chip, pin = high.chip.component_ref, high.pin
+        circuit.report(
+            "signal-too-high",
+            f"{pin.component_ref} pin {pin.pin} ({high.pin_name}) goes up to the {high.volts:g} V it runs on, and "
+            f"{high.chip_pin_name} of {chip} takes 3.3 V. That can damage the controller.",
+            refs=(pin.component_ref, chip),
+            pins=(pin, high.chip),
+            nets=(high.net,),
         )
 
     anything_joined = any(len(nodes) >= 2 for nodes in circuit.real_nodes.values())

@@ -596,6 +596,7 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     "{ref} has no value, so nothing says which one to fit.",
     "{ref} is between {net} and {net_b} with no resistor: nothing limits its current, so it or the pin that feeds it can burn out.",
     "{netlist} answer at the same I2C address, {address}, so a program cannot talk to one of them alone.",
+    "{ref} pin {pin_no} ({name}) goes up to the {volts} V it runs on, and {first} of {chip} takes 3.3 V. That can damage the controller.",
     "{ref}'s SDA and SCL go to {first} and {second} of {chip}. The I2C that Wire uses is on its {sda} (SDA) and {scl} (SCL), so Wire does not find it.",
     "{ref}'s {line} goes to {first} of {chip}. The I2C that Wire uses is on its {sda} (SDA) and {scl} (SCL), so Wire does not find it.",
     "{ref} pin {pin_no} (DQ) has no resistor up to its supply, so nothing on {net} is heard. It takes one of about 4.7k, whatever the number of sensors on it.",

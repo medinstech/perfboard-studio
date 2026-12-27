@@ -87,7 +87,7 @@ void tryPart(const Entry &one) {
     const byte *pins = one.pins;
     switch (one.kind) {
     case LED: say(one, F(": on")); return hold(one, 350, 150);
-    case RELAY: say(one, F(": on")); return hold(one, 800, 400);
+    case RELAY: say(one, F(": clicks")); return hold(one, 800, 400);
     case MOTOR: say(one, F(": runs")); return hold(one, 1000, 500);
     case RELAY_MODULE: say(one, F(": clicks")); return hold(one, 800, 800);
     case BUZZER: say(one, F(": beeps")); return beep(pins[0], !one.low);

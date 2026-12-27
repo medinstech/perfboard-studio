@@ -14,7 +14,7 @@ as one step. Only for a part with no wire at all: one that has some is a circuit
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .catalog import catalog_part, catalog_part_of
 from .commands import AddPartPayload, SupplyWiring
@@ -28,11 +28,12 @@ from .model import (
     SchematicPart,
     pin_name_of,
 )
-from .system import circuit_parts
+from .system import circuit_parts, references_in_use
 
 #: What stands between a pin and an LED: 9 mA from a 5 V pin over a red one, 4 mA from a 3.3 V one.
 _IN_LINE = "330"
-#: A BC547's base from a 5 V pin: 4 mA, which holds it shut at the 70 mA of a small relay's coil.
+#: A BC547's base from a 5 V pin: 4 mA, and 2.5 mA from a 3.3 V one, either of which holds it shut
+#: at the 70 mA of a small relay's coil.
 _BASE = "1k"
 #: The lower half of a divider, near the middle of what a light sensor and a 10k thermistor go through.
 _TO_GROUND = "10k"
@@ -160,9 +161,12 @@ def lead_wirings(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[
     found = []
     for other, controller in parts.items():
         giver = GIVERS.get(_catalog_id(controller))
-        if giver is None or other == ref or (recipe.driven and giver.volts != "+5V"):
-            continue
         theirs = _leads(controller, lookup)
+        if recipe.driven and giver is not None and giver.volts != "+5V":
+            # A coil asks for 5 V whatever the pin gives: the board's own, straight from its USB.
+            giver = replace(giver, supply="5V", volts="5V") if "5V" in theirs else None
+        if giver is None or other == ref:
+            continue
         given: dict[str, str] = {}
         for names, pins in ((recipe.analog, giver.analog), (recipe.digital, giver.digital)):
             free = (pin for pin in pins if pin in theirs and theirs[pin][0] not in nets
@@ -185,7 +189,9 @@ def _wired(
     mine: Mapping[str, NetNode], theirs: Mapping[str, list[NetNode]], nets: Mapping[NetNode, Net],
 ) -> LeadWiring | None:
     names = {net.name.strip().upper() for net in doc.nets}
-    refs = {one.ref.strip().upper() for one in circuit_parts(doc)}
+    # A reference a net still names is a deleted part's, with its wires.
+    refs = {ref.strip().upper() for ref in (
+        *references_in_use(doc), *(node.component_ref for net in doc.nets for node in net.nodes))}
     added: list[AddPartPayload] = []
     signals: list[SupplyWiring] = []
     ground = [mine[name] for name in recipe.ground]
