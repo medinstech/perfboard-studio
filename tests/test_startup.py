@@ -16,9 +16,12 @@ from __future__ import annotations
 
 import ast
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 from perfboard_studio.ui import view3d
 
@@ -243,3 +246,25 @@ def _annotation_parts(node: ast.AST) -> list[ast.expr]:
     if isinstance(node, ast.FunctionDef) and node.returns is not None:
         return [node.returns]
     return []
+
+
+@pytest.mark.parametrize("asked", [["--help"], ["-h"], ["board.perf", "--help"], ["--mcp", "--help"]])
+def test_help_is_printed_and_nothing_is_started(
+    asked: list[str], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """It was taken for a flag nobody knew, and a window opened and stayed."""
+    import perfboard_studio.ui.main as main_module
+
+    def refuse(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("--help must not start the application")
+
+    monkeypatch.setattr(main_module, "QApplication", refuse)
+    monkeypatch.setattr(sys, "argv", ["perfboard-studio", *asked])
+    assert main_module.main() == 0
+    said = capsys.readouterr().out
+    said.encode("ascii")
+    assert max(map(len, said.splitlines())) <= 80
+    # Every flag the module's own description names is one it tells of.
+    assert main_module.__doc__ is not None
+    for flag in set(re.findall(r"--[a-z][a-z-]+", main_module.__doc__)):
+        assert flag in said, flag

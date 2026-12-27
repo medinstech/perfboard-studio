@@ -11,6 +11,7 @@ document.
     python -m perfboard_studio.ui.main path/to.perf     launch the app, opening a document
     python -m perfboard_studio.ui.main --lang tr        launch in Turkish (or PERFBOARD_STUDIO_LANG=tr)
     python -m perfboard_studio.ui.main --version        print the version and exit
+    python -m perfboard_studio.ui.main --help           print what it can be given and exit
     python -m perfboard_studio.ui.main --headless [path]
         render 2D/3D/PDF to files, run DRC and LVS, print counts and timings, and exit
         non-zero if the pipeline itself failed (bad file, a scale check that doesn't
@@ -20780,6 +20781,26 @@ PROBE_FLAG = "--probe-offscreen-gl"
 #: would take it, so ``--mcp board.perf`` opens the board and ``--mcp --http`` serves HTTP.
 MCP_FLAG = "--mcp"
 
+#: What ``--help`` says. Its own text and not the module's, which a build may leave out, and ASCII
+#: for the console ``describe_version`` is written for.
+USAGE = """\
+usage: perfboard-studio [board.perf] [--lang en|tr|zh]
+
+  board.perf        open this board; without one the window starts at Home
+  --lang en|tr|zh   the language, whatever the View menu is set to
+  --version, -V     print the version and exit
+  --help, -h        print this and exit
+
+without a window:
+  --headless [board.perf]
+                    write the board's pictures, PDFs, schematic and STEP model
+                    into headless_out, check the board, say what was found, exit
+    --page-size auto|A4|A3
+                    the sheet the schematic's PDF and PNG are drawn on
+    --title-block   a frame and a title block on that sheet
+  --mcp [board.perf]
+                    be the MCP server for an AI assistant, on stdin and stdout"""
+
 
 def main() -> int:
     # Answered before Qt is touched: --version has to work on a machine where the GUI
@@ -20787,6 +20808,9 @@ def main() -> int:
     # version they have.
     if "--version" in sys.argv or "-V" in sys.argv:
         print(describe_version())
+        return 0
+    if "--help" in sys.argv or "-h" in sys.argv:
+        print(USAGE)
         return 0
 
     # Before Qt, and before anything else: this is the child process of
