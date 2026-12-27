@@ -432,6 +432,8 @@ class ATmega328P:
     interrupts = _INTERRUPTS
     outside: Mapping[int, int] = {18: 0, 19: 1}
     eeprom_bytes = 1024
+    #: Which chip it is, and what its oscillator was measured to need.
+    signature_row: Mapping[int, int] = {0: 0x1E, 1: 0x80, 2: 0x95, 4: 0x0F}
 
     def __init__(self, flash: bytes, hz: int, *, watched: Sequence[int] = range(24)) -> None:
         """``watched`` is the pins with something on them: the rest move without a word."""
@@ -523,6 +525,7 @@ class ATmega328P:
     def reset(self, why: int = 0x02) -> None:
         """Start again: 1 power came on, 2 the reset pin, 8 the watchdog."""
         cycle = self.cpu.x[CYCLES]
+        self._row_asked = False
         self.cpu.reset()
         d = self.d
         d[_MCUSR] = why
@@ -1002,12 +1005,21 @@ class ATmega328P:
             if value & 0x20:
                 self.miss("timer-crystal")
         elif address == _SPMCSR:
-            self.miss("flash-writing")
+            # Asked for its signature row, it is done by the time anybody looks here again.
+            self._row_asked = value == 0x21
+            if not self._row_asked:
+                self.miss("flash-writing")
         else:
             d[address] = value
             if address in _ENABLES:
                 self._weigh()
                 self.soon()
+
+    def signature(self, address: int) -> int | None:
+        if not self._row_asked:
+            return None
+        self._row_asked = False
+        return self.signature_row.get(address & 31, 255)
 
     def _write_port(self, address: int, value: int, cycle: int) -> None:
         d = self.d

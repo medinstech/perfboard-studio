@@ -53,6 +53,9 @@ class Memory:
     def present_until(self) -> int:
         return 1 << 62
 
+    def signature(self, address: int) -> int | None:
+        return None
+
     def sleep(self) -> None:
         self.slept += 1
 

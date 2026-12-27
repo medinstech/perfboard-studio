@@ -144,6 +144,10 @@ class Bus(Protocol):
     def present_until(self) -> int:
         """The last cycle ``present`` says yes to, as things are."""
         ...
+    def signature(self, address: int) -> int | None:
+        """What an ``lpm`` right after a write to SPMCSR reads where that asked for the row the
+        chip's own numbers are in, and None where it reads the flash as ever."""
+        ...
     def sleep(self) -> None: ...
     def kick(self, cycle: int) -> None:
         """The watchdog was reset."""
@@ -642,7 +646,10 @@ class _Writer:
                 self.set_pointer(r, "a+1" if step == 1 else "a")
         elif op in ("lpm", "lpm0"):
             self.pointer(30)
-            self.say(f"{self.set_reg(0 if op == 'lpm0' else d)}=FLASH[a&{FLASH_BYTES - 1}]")
+            row = "v=ROW(a);" if _after_spmcsr(self.path.words, pc) else ""
+            flash = f"FLASH[a&{FLASH_BYTES - 1}]"
+            self.say(f"{row}{self.set_reg(0 if op == 'lpm0' else d)}="
+                     + (f"{flash} if v is None else v" if row else flash))
             if op == "lpm" and r:
                 self.set_pointer(30, "a+1")
         elif op == "push":
@@ -747,6 +754,13 @@ _MICROS: tuple[_Ins, ...] = (
     ("ldi", 20, -1, 0), ("add", 22, 22, 0), ("adc", 23, 23, 0), ("adc", 24, 24, 0),
     ("adc", 25, 25, 0), ("dec", 20, 0, 0), ("brbc", 1, -1, 0), ("ret", 0, 0, 0),
 )
+
+
+def _after_spmcsr(words: list[int], pc: int) -> bool:
+    """Whether the instruction before the one at ``pc`` writes the register that says what an
+    ``lpm`` reads: by OUT, or by the two words of STS."""
+    return words[pc - 1] & 0xFE0F == 0xBE07 or (
+        words[pc - 1] == 0x57 and words[pc - 2] & 0xFE0F == 0x9200)
 
 
 def _listed(words: list[int], pc: int, count: int) -> list[tuple[int, _Ins]]:
@@ -994,6 +1008,7 @@ class Cpu:
             "D": self.d, "X": self.x, "FLASH": self.flash, "READ": bus.read, "WRITE": bus.write,
             "SET_BIT": bus.set_bit, "PRESENT": bus.wants_present, "PRESENT_NOW": bus.present,
             "SLEEP": bus.sleep, "KICK": bus.kick, "FAULT": Fault,
+            "ROW": bus.signature,
         }
         source = writer.write()
         names.update(writer.readers)

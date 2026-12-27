@@ -96,6 +96,8 @@ class ATtiny85(ATmega328P):
     ram, ram_end = 0x60, 0x25F
     eeprom_bytes = 512
     outside: Mapping[int, int] = MappingProxyType({2: 0})
+    signature_row: Mapping[int, int] = MappingProxyType(
+        {0: 0x1E, 1: 0x80, 2: 0x93, 3: 0x80, 4: 0x0B})
     interrupts = (
         (1, 0x3C, 0, 0x3D, 0, True), (2, 0x3B, 0, 0x68, 0, True),
         (3, 0x36, 1, 0x6F, 1, True), (4, 0x36, 0, 0x6F, 0, True), (5, 0x35, 0, 0x6E, 0, True),
@@ -335,9 +337,10 @@ class ATtiny85(ATmega328P):
     def pin_moved(self, pin: int, cycle: int) -> None:
         was = self._state[0]
         super().pin_moved(pin, cycle)
-        # SDA going down while SCL is up is a start, whoever makes it.
-        if pin == 0 and self.d[_USICR] & 0x20 and self._state[0] == "low" != was and self._level(2):
-            self.raise_flag(_USISR, 7)
+        # SDA going down while SCL is up is a start, whoever makes it, and let go of there a stop.
+        now = self._state[0]
+        if pin == 0 and self.d[_USICR] & 0x20 and "low" in (was, now) and was != now and self._level(2):
+            self.raise_flag(_USISR, 7 if now == "low" else 5)
 
     def pin_state(self, pin: int) -> PinState:
         d = self.d
