@@ -414,18 +414,24 @@ byte tryLcd(const char *words) {
 }
 """
 _OLED = """\
-// An SSD1306, 128 x 64: squares, the other way round every time.
-byte tryOled() {
-  static bool other = false;
-  other = !other;
+// An SSD1306, 128 x 64, switched on and ready for its dots.
+byte wakeOled() {
   byte at = findI2c(0x3C, 0x3D);
   if (at == 0) return 0;
   const byte wake[] = {0x00, 0xAE, 0xA8, 0x3F, 0x8D, 0x14, 0x20, 0x00, 0xDA, 0x12, 0x81, 0xCF,
-                       0xA4, 0xA6, 0x21, 0, 127, 0x22, 0, 7, 0xAF};
+                       0xA4, 0xA6, 0x21, 0, 127, 0x22, 0, 7, 0xA1, 0xC8, 0xAF};
   Wire.beginTransmission(at);
   Wire.write(wake, sizeof wake);
   Wire.endTransmission();
-  for (int sent = 0; sent < 1024; sent += 16) {
+  return at;
+}
+
+// Squares, the other way round every time.
+byte tryOled() {
+  static bool other = false;
+  other = !other;
+  byte at = wakeOled();
+  for (int sent = 0; at && sent < 1024; sent += 16) {
     Wire.beginTransmission(at);
     Wire.write(byte(0x40));
     for (int i = sent; i < sent + 16; i++) Wire.write(byte((i / 16 + i / 128 + other) % 2 ? 0xFF : 0x00));
@@ -577,13 +583,18 @@ byte askCard(int cs, const byte *said, byte count, byte bits, byte *heard) {
   return came;
 }
 
-void watchCards(int cs, const __FlashStringHelper *name) {
+// Whether a card is there, and the four bytes of its number.
+bool readCard(int cs, byte *number) {
   const byte anybody = 0x26, who[] = {0x93, 0x20};
-  byte number[5];
   SPI.begin();
   bool here = askCard(cs, &anybody, 1, 7, number) == 2 && askCard(cs, who, 2, 0, number) == 5;
   SPI.end();
-  if (!here) return;
+  return here;
+}
+
+void watchCards(int cs, const __FlashStringHelper *name) {
+  byte number[5];
+  if (!readCard(cs, number)) return;
   Serial.print(name);
   Serial.print(F(": card"));
   for (byte i = 0; i < 4; i++) {

@@ -1,0 +1,302 @@
+"""A program that does what a circuit is for: found by the circuit, and doing it in the simulator."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+from perfboard_studio.boardtester import job_program
+from perfboard_studio.command import CommandBus, CommandContext
+from perfboard_studio.commands import (
+    DisconnectPinsPayload,
+    create_document_id_generator,
+    create_standard_registry,
+)
+from perfboard_studio.firmware import McuReport, detect_mcus
+from perfboard_studio.jobs import JOB_HINTS, JOB_NAMES, WAYS, Job, find_job, job_sketch
+from perfboard_studio.model import NetNode
+from perfboard_studio.persist import parse_document_or_throw
+from perfboard_studio.powerup import power_entry
+from perfboard_studio.readycircuit import with_controller
+from perfboard_studio.signalpin import signal_choices
+from perfboard_studio.simbus import DotScreen
+from perfboard_studio.simulation import Simulation
+from perfboard_studio.system import circuit_parts
+from perfboard_studio.ui import jobwords
+
+from .test_powerup import LOOKUP, bench, choices
+from .test_readycircuit import put
+
+CIRCUITS = {
+    "traffic-light": "traffic-light", "keypad-lock": "keypad-lock", "card-gate": "card-gate",
+    "plant-watering": "plant-watering", "motion-light": "motion-lamp", "distance-alarm": "distance-alarm",
+    "thermometer": "thermometer",
+}
+
+
+def given(id_: str, chip: str = "arduino-nano") -> CommandBus:
+    """A ready circuit with a controller and whatever brings its power in."""
+    bus = bench()
+    put(bus, id_)
+    payload = with_controller(bus.document, LOOKUP, chip)
+    assert payload is not None and bus.dispatch("snippet.insert", payload).ok
+    if (entry := power_entry(bus.document, LOOKUP)) is not None:
+        assert bus.dispatch("snippet.insert", entry).ok
+    return bus
+
+
+def job_of(bus: CommandBus) -> tuple[Job, McuReport]:
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    job = find_job(bus.document, report)
+    assert job is not None
+    return job, report
+
+
+class Bench:
+    """A circuit doing its job, and what it has said so far."""
+
+    def __init__(self, bus: CommandBus, expected: frozenset[str] = frozenset()) -> None:
+        self.expected = expected
+        job, report = job_of(bus)
+        program = job_program(job, report)
+        assert program is not None and program.name == f"job-{job.id}"
+        self.chip = report.ref
+        self.run = Simulation(bus.document, LOOKUP, window=0.5, programs={report.ref: program})
+        self.at = 0.0
+
+    def after(self, seconds: float) -> list[str]:
+        self.at += seconds
+        self.run.advance(self.at)
+        assert {one.code for one in self.run.findings} <= self.expected
+        return self.run.chips[self.chip].take_sent().decode().split("\r\n")[:-1]
+
+    def turn(self, key: str, value: float) -> None:
+        self.run.set_control(key, value)
+
+
+@pytest.mark.parametrize(("circuit", "job"), CIRCUITS.items())
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkitc", "raspberry-pi-pico"])
+def test_a_ready_circuit_is_known_for_what_it_does(circuit: str, job: str, chip: str) -> None:
+    found, report = job_of(given(circuit, chip))
+    assert found.id == job
+    text = job_sketch(found, report, "My board")
+    assert text.count("void loop() {") == 1 and WAYS[found.way][1] + "(PIN_" in text.replace("rows_", "PIN_")
+    assert "My board" in text and "{" not in found.says()
+    # Nothing is in it that nothing calls: the parts' own tests are left out.
+    for name in re.findall(r"^(?:void|bool|byte|char|float|int|unsigned long)\*? \*?(\w+)\(", text, re.MULTILINE):
+        assert name in ("setup", "loop") or len(re.findall(rf"\b{name}\(", text)) > 1, name
+    assert "watch" not in text
+    # The ready program is for an Arduino's chip only; the sketch is for all of them.
+    assert (job_program(found, report) is not None) == (chip == "arduino-nano")
+
+
+def test_every_name_and_hint_is_somebody_s() -> None:
+    assert {way.removesuffix("-oled").removesuffix("-lcd") for way in WAYS} == set(JOB_NAMES)
+    assert {hint.removesuffix("-button") for hint in JOB_HINTS} == set(JOB_NAMES)
+
+
+def test_the_window_has_a_word_for_each() -> None:
+    assert jobwords.job_names() == JOB_NAMES and jobwords.job_hints() == JOB_HINTS
+    job, _report = job_of(given("keypad-lock"))
+    assert jobwords.said(job) == ("Run the door lock", job.says())
+
+
+@pytest.mark.parametrize("id_", ["night-light", "npn-relay-driver", "temperature-logger", "eight-leds", "four-digits"])
+def test_a_circuit_that_says_nothing_of_a_purpose_has_no_job(id_: str) -> None:
+    bus = bench(("U90", "arduino-nano"))
+    put(bus, id_)
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    assert find_job(bus.document, report) is None
+
+
+def test_a_relay_that_pulls_in_on_low_is_let_go_before_and_after_its_pin_is_an_output() -> None:
+    """Before, so that an Arduino never pulls it; after, as an ESP32 does not listen until then."""
+    text = job_sketch(*job_of(given("keypad-lock", "esp32-devkitc")))
+    before, _pin, after = text.partition("pinMode(PIN_J3_IN, OUTPUT);")
+    assert "digitalWrite(PIN_J3_IN, HIGH);" in before and "digitalWrite(PIN_J3_IN, HIGH);" in after
+
+
+def test_the_traffic_light_goes_round_and_the_button_shortens_its_green() -> None:
+    bench_ = Bench(given("traffic-light"))
+    assert bench_.after(5.5) == ["red", "green"]
+    bench_.turn("SW1", 1.0)
+    assert bench_.after(2.0) == ["somebody wants to cross", "yellow"]
+    bench_.turn("SW1", 0.0)
+    assert bench_.after(2.0) == ["red"]
+    # Left alone, green is eight seconds.
+    assert bench_.after(5.0) == ["green"] and bench_.after(6.5) == [] and bench_.after(1.5) == ["yellow"]
+
+
+def example(name: str) -> CommandBus:
+    text = (Path(__file__).resolve().parents[1] / "examples" / f"{name}.perf").read_text(encoding="utf-8")
+    document = parse_document_or_throw(text)
+    return CommandBus(document, create_standard_registry(), CommandContext(create_document_id_generator(document)))
+
+
+def lit(bench_: Bench) -> set[str]:
+    return {lamp.ref for lamp in bench_.run.lamps() if lamp.level > 0.05}
+
+
+def test_a_press_switches_the_relay_and_the_next_one_switches_it_back() -> None:
+    """The boards somebody has opened as an example, whose LED says what the relay is."""
+    bench_ = Bench(example("nano-relay"))
+    bench_.after(0.3)
+    for said, state in (("switched on", "energised"), ("switched off", "released")):
+        bench_.turn("SW1", 1.0)
+        assert bench_.after(0.3) == [said] and bench_.run.reading("K1").state == state
+        assert ("D2" in lit(bench_)) == (state == "energised")
+        bench_.turn("SW1", 0.0)
+        assert bench_.after(0.3) == [] and bench_.run.reading("K1").state == state
+
+
+def test_the_lights_run_and_the_button_has_them_all_on() -> None:
+    bench_ = Bench(example("led-heart"))
+    seen = []
+    for _moment in range(12):
+        bench_.after(0.12)
+        seen += [ref for ref in lit(bench_) if ref not in seen]
+    assert len(seen) == 12
+    bench_.turn("SW1", 1.0)
+    bench_.after(0.4)
+    assert len(lit(bench_)) == 12
+
+
+def test_the_parking_sensor_is_no_traffic_light() -> None:
+    bench_ = Bench(example("parking-sensor"))
+    control = next(one for one in bench_.run.controls if one.key == "U1")
+    seen = {}
+    for where in (0.03, control.value, 1.0):
+        bench_.turn("U1", where)
+        said = bench_.after(1.5)[-1]
+        colours = {lamp.ref: lamp.colour for lamp in bench_.run.lamps()}
+        seen[tuple(sorted(str(colours[ref]) for ref in lit(bench_)))] = float(said.split()[0])
+    assert seen[("red",)] < 30 and all(value > 100 for key, value in seen.items() if key == ("green",))
+    assert len(seen) >= 2
+
+
+@pytest.mark.parametrize("name", ["nano-relay", "led-heart", "parking-sensor", "room-thermometer", "relay-and-supply"])
+def test_an_examples_sketch_is_whole(name: str) -> None:
+    job, report = job_of(example(name))
+    text = job_sketch(job, report, name)
+    call = text.split("void loop() {\n  ")[1].split("(")[0]
+    given, wanted = (one.split(")")[0].count(",") for one in (
+        text.split(f"  {call}(")[-1], re.split(rf"\n(?:void|float) {call}\(", text)[1]))
+    assert given == wanted
+
+
+def test_the_lock_opens_on_its_code_and_on_no_other() -> None:
+    bench_ = Bench(given("keypad-lock"))
+    assert bench_.after(0.5) == ["type the code"]
+
+    def types(code: str) -> list[str]:
+        said = []
+        for key in code:
+            bench_.turn(f"J1 {key}", 1.0)
+            said += bench_.after(0.3)
+            bench_.turn(f"J1 {key}", 0.0)
+            said += bench_.after(0.2)
+        return said
+
+    assert types("1243") == ["wrong code"] and bench_.run.reading("J3").state == "released"
+    assert bench_.after(3.0) == ["type the code"]
+    assert types("1234") == ["open"] and bench_.run.reading("J3").state == "energised"
+    assert bench_.after(3.0) == ["type the code"] and bench_.run.reading("J3").state == "released"
+
+
+def test_the_gate_opens_for_the_first_card_it_saw() -> None:
+    bench_ = Bench(given("card-gate"))
+    assert bench_.after(1.0) == ["hold a card to the reader"]
+    bench_.turn("J1", 1.0)
+    assert bench_.after(0.3) == ["this card opens the gate from now on", "open"]
+    bench_.turn("J1", 0.0)
+    bench_.after(3.5)
+    bench_.turn("J1", 2.0)
+    assert bench_.after(0.5) == ["not this card"]
+    bench_.turn("J1", 0.0)
+    bench_.after(2.5)
+    bench_.turn("J1", 1.0)
+    assert bench_.after(0.5) == ["open"]
+
+
+def test_the_pump_runs_while_the_soil_is_dry() -> None:
+    bench_ = Bench(given("plant-watering"))
+    bench_.turn("J1", 0.1)
+    assert "watering" in " ".join(bench_.after(1.0)) and bench_.run.reading("M1").amps > 0.02
+    bench_.turn("J1", 0.9)
+    bench_.after(5.0)
+    assert "watering" not in " ".join(bench_.after(4.0)) and abs(bench_.run.reading("M1").amps) < 0.001
+
+
+def test_the_lamp_is_on_while_somebody_moves() -> None:
+    bench_ = Bench(given("motion-light"))
+    assert bench_.after(0.5) == ["nobody is here"] and bench_.run.reading("J1").state == "released"
+    bench_.turn("U1", 1.0)
+    assert bench_.after(0.5) == ["somebody is here"] and bench_.run.reading("J1").state == "energised"
+
+
+def test_the_alarm_is_faster_the_nearer_something_is() -> None:
+    bench_ = Bench(given("distance-alarm"))
+    control = next(one for one in bench_.run.controls if one.key == "U1")
+    counts = []
+    for where in (0.05, control.value, 1.0):
+        bench_.turn("U1", where)
+        bench_.after(1.0)
+        counts.append(len(bench_.after(3.0)))
+    assert counts[0] > counts[1]
+
+
+def test_the_thermometer_says_and_shows_what_it_measures() -> None:
+    bench_ = Bench(given("thermometer"))
+    assert bench_.after(4.5)[0] == "22.00"
+    display = next(one.ref for one in job_of(given("thermometer"))[0].devices if one.kind == "oled")
+    screen = bench_.run.screen(display)
+    assert isinstance(screen, DotScreen)
+    # Upright: "22.0 C" from the top left, in letters three times their size.
+    two = ["###", "#   #", "    #", "   #", "  #", " #", "#####"]
+    for y, row in enumerate(two):
+        dots = "".join("#" if screen.pages[(y * 3 // 8) * 128 + x * 3] >> (y * 3 % 8) & 1 else " " for x in range(5))
+        assert dots.strip() == row.strip(), (y, dots)
+
+
+def test_the_same_circuit_drawn_by_hand_is_known_too() -> None:
+    """A servo and a knob, which no ready circuit has."""
+    bus = bench(("U1", "arduino-nano"), ("J1", "servo-header"), ("RV1", "rv09-pot"))
+    for ref in ("J1", "RV1"):
+        for offered in (choices(bus, ref), signal_choices(bus.document, LOOKUP, ref)):
+            if offered:
+                assert bus.dispatch("part.power", offered[0].payload).ok
+    job, _report = job_of(bus)
+    assert job.id == "knob-servo" and job.says() == "Turn RV1: J1 turns with it."
+    bench_ = Bench(bus)
+    turned = []
+    for value in (0.0, 1.0):
+        bench_.turn("RV1", value)
+        bench_.after(1.5)
+        turned.append(bench_.run.reading("J1").turned)
+    assert abs(turned[1] - turned[0]) > 60
+
+
+UNPOWERED = frozenset({"power-pin-open", "chip-i2c"})
+
+
+def cut(bus: CommandBus, ref: str, pin: str) -> None:
+    net = next(net for net in bus.document.nets if NetNode(ref, pin) in net.nodes)
+    assert bus.dispatch("net.disconnect", DisconnectPinsPayload(id=net.id, nodes=(NetNode(ref, pin),))).ok
+
+
+def test_what_does_not_answer_is_said_and_the_rest_goes_on() -> None:
+    def parts(bus: CommandBus) -> dict[str, str]:
+        return {part.value: part.ref for part in circuit_parts(bus.document)}
+
+    bus = given("thermometer")
+    cut(bus, parts(bus)["DHT22"], "1")
+    assert Bench(bus, UNPOWERED).after(7.0)[:2] == ["the sensor does not answer"] * 2
+    bus = given("thermometer")
+    display = next(part.ref for part in circuit_parts(bus.document) if "SSD1306" in part.value or "OLED" in part.value)
+    cut(bus, display, next(number for number, name in dict.fromkeys(
+        (number, name) for part in circuit_parts(bus.document) if part.ref == display for number, name in part.pin_names)
+        if name == "VCC"))
+    said = Bench(bus, UNPOWERED).after(7.0)
+    assert said.count("22.00") >= 2 and said.count("the display does not answer") >= 2
