@@ -336,7 +336,9 @@ bool readDs18b20(int pin, float &celsius) {
 """
 _DISTANCE = """\
 // An HC-SR04: ten microseconds on TRIG, and ECHO is high for as long as the sound was away.
+// It is counted by hand, and what Serial still has to say would shorten it: 26 cm for 29.
 float distanceCm(int trig, int echo) {
+  Serial.flush();
   digitalWrite(trig, HIGH);
   delayMicroseconds(10);
   digitalWrite(trig, LOW);

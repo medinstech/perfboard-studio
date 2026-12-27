@@ -1,6 +1,6 @@
 """The board tester, built by tools/build_board_tester.py: not written by hand."""
 
-DIGEST = "7a2f859b3bfb0b4a"
+DIGEST = "3f4f415615039f9a"
 FLASH = (
     "c-rl~dt8)N{y08I7-qQ0FpA)fW)KXOVFtXTZem&KRtr{s%C-_z6b!jqYU}1a43`-JnTNRmW}$6c*>=&cnw5iFMy)bhTW"
     "M*Y0aR`>4>>xR7ryWFoOzf5wcXF__vh~;!aUEpzR&x-&-=V@=S+xszc|GF!)<=^rMJ)f-~G-}W@Tm+7AZ57g_-N})@O?"

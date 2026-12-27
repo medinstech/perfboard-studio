@@ -133,6 +133,7 @@ struct SerialPort {
         put('0' + hundredths / 10 % 10);
         put('0' + hundredths % 10);
     }
+    void flush() {}  /* It never leaves anything for later. */
     template <typename T> void println(T what) { print(what); put('\r'); put('\n'); }
     template <typename T> void println(T what, uint8_t base) { print(what, base); put('\r'); put('\n'); }
 };

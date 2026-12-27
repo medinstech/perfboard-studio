@@ -150,6 +150,12 @@ def test_no_plain_char_counts_below_zero() -> None:
         assert not re.findall(r"(?<!signed )\bchar (\w+) = [^;]*; \1 (?:>=|>|<) 0|(?<!signed )\bchar \w+ = -", source)
 
 
+def test_a_distance_is_measured_once_serial_has_said_everything() -> None:
+    """The real core prints by interrupts, and ``pulseIn`` does not count while one runs."""
+    ping = testcode._HELPERS["distance"]
+    assert 0 < ping.index("Serial.flush();") < ping.index("pulseIn(")
+
+
 def test_nothing_comes_between_the_bits_of_a_letter_that_is_sent_or_heard_by_hand() -> None:
     """The real core prints by interrupts, which made the first letter after a line unreadable."""
     timed = [text for text in (*dict.fromkeys(testcode._HELPERS.values()), *jobs.all_functions())
