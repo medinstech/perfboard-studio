@@ -4006,6 +4006,16 @@ CHINESE: Mapping[str, str] = {
         "玩反应力游戏",
     "Run the lamp on the remote":
         "运行遥控灯",
+    "Drive the robot": "驾驶机器人",
+    "Turn the stepper motor": "转动步进电机",
+    "Play the music": "播放音乐",
+    "The robot drives on until {sensor} sees something nearer than {near} cm, then it backs off and turns.": "机器人一直前进，直到 {sensor} 发现 {near} 厘米内有东西，然后后退并转弯。",
+    "Forwards, a turn each way and back, over and over.": "前进、向两边各转一次、后退，循环往复。",
+    "A whole turn one way and a whole turn back, starting and stopping gently.": "朝一个方向转一整圈，再转回来，起步和停止都很平缓。",
+    "{player} plays one track after another.": "{player} 一首接一首地播放。",
+    "{player} plays one track after another. Press {button} for the next one.": "{player} 一首接一首地播放。按 {button} 播放下一首。",
+    "Robot that Turns Away (HC-SR04 + DRV8833)": "避障机器人（HC-SR04 + DRV8833）",
+    "A two-wheeled robot that drives on until its distance sensor sees something in the way, then backs off and turns. Its two motors run from a lithium cell, not from the controller.": "双轮机器人：一直前进，直到距离传感器发现前方有东西，然后后退并转弯。两个电机由一节锂电池供电，而不是由控制器供电。",
     "Run the lamp for the dark":
         "运行天黑自动灯",
     "Press {button} as soon as {light} is on, and not before. The display shows how fast you were.":

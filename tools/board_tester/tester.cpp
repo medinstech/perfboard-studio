@@ -266,6 +266,10 @@ void doJob(const byte *with, byte count) {
     case REMOTE_LAMP: return remoteLamp(a[0], a[1], a[2]);
     case DARK_LAMP: return darkLamp(a[0], a[1], a[2], a[3], 1023);
     case RAINBOW_STRIP: return rainbow(a[0], count > 2 ? a[1] : -1);
+    case ROBOT_DRIVE: return driveRobot(a[0], a[1], a[2], a[3]);
+    case ROBOT_AVOID: return avoidingRobot(a[0], a[1], a[2], a[3], a[4], a[5]);
+    case STEPPER_TURN: return turnStepper(a[0], a[1]);
+    case MUSIC_PLAYER: return playMusic(a[0], a[1], count > 3 ? a[2] : -1);
     case STOPWATCH: return stopwatch(a[0], a[1], a[2], count > 4 ? a[3] : -1);
     }
 }

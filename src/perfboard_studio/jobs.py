@@ -39,6 +39,8 @@ CODE = "1234"
 NEAR_CM = 100
 #: And how near is near enough for a car.
 STOP_CM = 30
+#: And how near a robot lets something come before it turns away.
+AVOID_CM = 25
 #: How wet soil is before the pump rests, in hundredths of what the sensor can say.
 WET_PERCENT = 45
 
@@ -63,6 +65,10 @@ JOB_NAMES: Mapping[str, str] = {
     "reaction-game": "Play the reaction game",
     "remote-lamp": "Run the lamp on the remote",
     "dark-lamp": "Run the lamp for the dark",
+    "robot-avoid": "Drive the robot",
+    "robot-drive": "Drive the robot",
+    "stepper-turn": "Turn the stepper motor",
+    "music-player": "Play the music",
 }
 JOB_HINTS: Mapping[str, str] = {
     "traffic-light": "Red, then green, then yellow, over and over.",
@@ -88,6 +94,11 @@ JOB_HINTS: Mapping[str, str] = {
     "reaction-game": "Press {button} as soon as {light} is on, and not before. The display shows how fast you were.",
     "remote-lamp": "Press a key of a remote control in front of {eye}: {lamp} goes on, and off at the next key.",
     "dark-lamp": "Make it dark at {sensor}: {lamp} goes on. {knob} sets how dark that is.",
+    "robot-avoid": "The robot drives on until {sensor} sees something nearer than {near} cm, then it backs off and turns.",
+    "robot-drive": "Forwards, a turn each way and back, over and over.",
+    "stepper-turn": "A whole turn one way and a whole turn back, starting and stopping gently.",
+    "music-player": "{player} plays one track after another.",
+    "music-player-button": "{player} plays one track after another. Press {button} for the next one.",
 }
 
 _TRAFFIC = """\
@@ -653,6 +664,105 @@ void stopwatch(int din, int load, int clk, int button) {
 }
 """
 
+_WHEELS = """\
+// Each wheel forwards for 1 and backwards for -1. One that turns the wrong way round has the
+// two wires of its motor the other way about.
+void wheels(int leftA, int leftB, int rightA, int rightB, int left, int right) {
+  digitalWrite(leftA, left > 0);
+  digitalWrite(leftB, left < 0);
+  digitalWrite(rightA, right > 0);
+  digitalWrite(rightB, right < 0);
+}
+
+// Standing still first: a motor thrown from one way straight into the other takes many times its current.
+// With both of its inputs high a driver brakes it, and with both low it would run on.
+void rest(int leftA, int leftB, int rightA, int rightB) {
+  digitalWrite(leftA, HIGH);
+  digitalWrite(leftB, HIGH);
+  digitalWrite(rightA, HIGH);
+  digitalWrite(rightB, HIGH);
+  delay(300);
+}
+"""
+_DRIVE = """\
+// Forwards, left, forwards, right and back: enough to see that every wheel does what it should.
+void driveRobot(int leftA, int leftB, int rightA, int rightB) {
+  static const char WAYS[] = "flfrb";
+  for (byte i = 0; WAYS[i]; i++) {
+    char way = WAYS[i];
+    Serial.println(way == 'f' ? F("forwards") : way == 'l' ? F("turning left") : way == 'r' ? F("turning right") :
+                   F("backwards"));
+    wheels(leftA, leftB, rightA, rightB, way == 'l' || way == 'b' ? -1 : 1, way == 'r' || way == 'b' ? -1 : 1);
+    delay(way == 'l' || way == 'r' ? 500 : 1500);
+    rest(leftA, leftB, rightA, rightB);
+  }
+}
+"""
+_AVOID = f"""\
+// On until something is nearer than {AVOID_CM} cm, and then back a little and away from it.
+void avoidingRobot(int leftA, int leftB, int rightA, int rightB, int trig, int echo) {{
+  static bool drives = false;
+  float cm = distanceCm(trig, echo);
+  if (!(cm > 0 && cm < {AVOID_CM})) {{
+    if (!drives) Serial.println(F("forwards"));
+    drives = true;
+    wheels(leftA, leftB, rightA, rightB, 1, 1);
+    delay(50);
+    return;
+  }}
+  drives = false;
+  Serial.println(F("something is in the way"));
+  rest(leftA, leftB, rightA, rightB);
+  wheels(leftA, leftB, rightA, rightB, -1, -1);
+  delay(500);
+  rest(leftA, leftB, rightA, rightB);
+  wheels(leftA, leftB, rightA, rightB, 1, -1);
+  delay(450);
+  rest(leftA, leftB, rightA, rightB);
+}}
+"""
+_STEPS = """\
+// 200 steps are a whole turn of most motors, and a driver that divides each step wants as many more. A motor
+// told to be fast at once only hums, so the first fifty get quicker and the last fifty slower.
+void turnStepper(int step, int direction) {
+  static bool back = false;
+  Serial.println(back ? F("the other way round") : F("one way round"));
+  digitalWrite(direction, back ? LOW : HIGH);
+  for (int i = 0; i < 200; i++) {
+    int gently = i < 50 ? 50 - i : i > 150 ? i - 150 : 0;
+    digitalWrite(step, HIGH);
+    delayMicroseconds(500);
+    digitalWrite(step, LOW);
+    delayMicroseconds(1000 + gently * 70);
+  }
+  back = !back;
+  delay(1000);
+}
+"""
+_MUSIC = """\
+// The player says something of its own only when a track is over: then, and at a press, comes the next one.
+void playMusic(int to, int from, int button) {
+  static bool plays = false, was = false;
+  if (!plays) {
+    plays = tryPlayer(to, from);
+    Serial.println(plays ? F("playing") : F("the player does not answer"));
+    if (!plays) delay(1000);
+    return;
+  }
+  bool pressed = button >= 0 && digitalRead(button) == LOW, over = false;
+  for (byte i = 0; i < 40 && !over; i++) {
+    over = digitalRead(from) == LOW;
+    delayMicroseconds(250);
+  }
+  if (over || (pressed && !was)) {
+    delay(100);
+    tellPlayer(to, from, 0x01, 0);
+    Serial.println(F("next track"));
+  }
+  was = pressed;
+}
+"""
+
 #: The functions of each way to do a job, and what the first of them called is called. The ready
 #: program knows a way by its place here, from 1 up.
 WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
@@ -676,6 +786,10 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "rainbow-strip": ((_RAINBOW,), "rainbow"),
     "clock": ((_FIGURES, _LCD_LINE, _CLOCK), "showClock"),
     "thermostat": ((_FIGURES, _LCD_LINE, _THERMOSTAT), "thermostat"),
+    "robot-drive": ((_WHEELS, _DRIVE), "driveRobot"),
+    "robot-avoid": ((_WHEELS, _AVOID), "avoidingRobot"),
+    "stepper-turn": ((_STEPS,), "turnStepper"),
+    "music-player": ((_MUSIC,), "playMusic"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
 _LIGHT = frozenset({"gl5528"})
@@ -947,10 +1061,41 @@ def _stopwatch(board: _Board) -> Job | None:
     return _with_button(board, "stopwatch", "stopwatch", digits)
 
 
+def _robot(board: _Board) -> Job | None:
+    """Two motors on one driver are a car's two sides."""
+    driver, eye = board.device("bridge"), board.device("distance")
+    if driver is None or len(driver.constants) < 4 or any(
+            one.kind not in ("bridge", "distance", "contact") for one in board.report.devices):
+        return None
+    if eye is None:
+        return Job("robot-drive", "robot-drive", "robot-drive", (), driver.constants[:4], (), (driver,))
+    return Job("robot-avoid", "robot-avoid", "robot-avoid", (("sensor", eye.ref), ("near", str(AVOID_CM))),
+               (*driver.constants[:4], *eye.constants), (), (driver, eye))
+
+
+def _steps(board: _Board) -> Job | None:
+    driver = board.device("stepper")
+    if driver is None or any(one.kind not in ("stepper", "contact") for one in board.report.devices):
+        return None
+    return Job("stepper-turn", "stepper-turn", "stepper-turn", (), driver.constants, (), (driver,))
+
+
+def _music(board: _Board) -> Job | None:
+    player = board.device("player")
+    if player is None or any(one.kind not in ("player", "contact") for one in board.report.devices):
+        return None
+    button = board.pin("button")
+    if button is None or not button.active_low:
+        return Job("music-player", "music-player", "music-player", (("player", player.ref),), player.constants, (), (player,))
+    return Job("music-player", "music-player", "music-player-button",
+               (("player", player.ref), ("button", button.connected_refs[-1])),
+               (*player.constants, button.macro_name), (), (player,))
+
+
 #: In the order they are looked for: the ones of more parts first.
 _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
     _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermostat, _thermometer, _clock, _reaction,
-    _remote, _dark, _knob, _switch, _rainbow, _running, _shifted, _stopwatch)
+    _remote, _dark, _knob, _switch, _rainbow, _running, _shifted, _stopwatch, _robot, _steps, _music)
 
 
 def find_job(doc: PerfDocument, report: McuReport) -> Job | None:
@@ -1020,7 +1165,8 @@ def _given(job: Job, report: McuReport) -> list[str]:
         return ["LEDS", str(len(lights)), "HIGH" if job.levels[0] else "LOW", *(job.pins[len(lights):] or ["-1"])]
     if job.way in ("traffic-light", "shift-lights", "stopwatch") and len(pins) == 3:
         pins.append("-1")  # No button.
-    if (job.way == "clock" and not pins) or (job.way == "rainbow-strip" and len(pins) == 1):
+    if (job.way == "clock" and not pins) or (job.way == "rainbow-strip" and len(pins) == 1) or (
+            job.way == "music-player" and len(pins) == 2):
         pins.append("-1")
     if job.way == "thermostat":
         on, eleven = job.levels
@@ -1045,5 +1191,5 @@ def all_functions() -> list[str]:
 
 
 __all__ = [
-    "CODE", "JOB_HINTS", "JOB_NAMES", "NEAR_CM", "STOP_CM", "WAYS", "WET_PERCENT", "Job", "all_functions", "find_job",
+    "AVOID_CM", "CODE", "JOB_HINTS", "JOB_NAMES", "NEAR_CM", "STOP_CM", "WAYS", "WET_PERCENT", "Job", "all_functions", "find_job",
     "job_sketch"]

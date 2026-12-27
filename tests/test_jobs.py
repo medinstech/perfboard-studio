@@ -43,7 +43,8 @@ CIRCUITS = {
     "knob-servo": "knob-servo", "running-lights": "running-light",
     "eight-leds": "running-light", "four-digits": "stopwatch", "desk-clock": "clock", "thermostat": "thermostat",
     "dark-lamp": "dark-lamp", "remote-lamp": "remote-lamp", "reaction-game": "reaction-game",
-    "rainbow-strip": "rainbow-strip",
+    "rainbow-strip": "rainbow-strip", "two-motors": "robot-drive", "robot-car": "robot-avoid",
+    "stepper-a4988": "stepper-turn", "mp3-player": "music-player",
 }
 
 
@@ -477,6 +478,44 @@ UNPOWERED = frozenset({"power-pin-open", "chip-i2c"})
 def cut(bus: CommandBus, ref: str, pin: str) -> None:
     net = next(net for net in bus.document.nets if NetNode(ref, pin) in net.nodes)
     assert bus.dispatch("net.disconnect", DisconnectPinsPayload(id=net.id, nodes=(NetNode(ref, pin),))).ok
+
+
+def test_the_robot_backs_off_and_turns_before_what_is_in_its_way() -> None:
+    bench_ = Bench(given("robot-car"))
+    assert bench_.after(1.0) == ["forwards"]
+
+    def currents() -> tuple[bool, bool]:
+        both = [bench_.run.reading(ref) for ref in ("M1", "M2")]
+        return tuple(one is not None and one.amps is not None and one.amps > 0 for one in both)  # type: ignore[return-value]
+
+    assert currents() == (True, True) and bench_.after(1.0) == []
+    bench_.turn("U1", 0.03)
+    assert bench_.after(0.7) == ["something is in the way"] and currents() == (False, False)
+    # Turning on the spot: one wheel each way.
+    bench_.after(0.7)
+    assert currents() == (True, False)
+    bench_.turn("U1", 0.8)
+    assert bench_.after(1.5) == ["forwards"] and currents() == (True, True)
+
+
+def test_two_motors_with_no_eye_go_every_way_and_never_ask_for_more_than_their_driver_gives() -> None:
+    # What it asks for beyond that is a finding, which the bench allows none of.
+    said = Bench(given("two-motors")).after(10.0)
+    assert said[:6] == ["forwards", "turning left", "forwards", "turning right", "backwards", "forwards"]
+
+
+def test_the_stepper_turns_one_way_and_back() -> None:
+    assert Bench(given("stepper-a4988")).after(5.0)[:3] == ["one way round", "the other way round", "one way round"]
+
+
+def test_the_player_goes_from_track_to_track_and_the_button_to_the_next() -> None:
+    bench_ = Bench(with_a_button(given("mp3-player")))
+    assert bench_.after(2.0) == ["playing"]
+    bench_.turn("SW1", 1.0)
+    assert bench_.after(0.5) == ["next track"]
+    bench_.turn("SW1", 0.0)
+    # Five seconds a track.
+    assert bench_.after(4.0) == [] and bench_.after(1.5) == ["next track"]
 
 
 def test_what_does_not_answer_is_said_and_the_rest_goes_on() -> None:

@@ -8311,6 +8311,16 @@ TURKISH: Mapping[str, str] = {
         "Refleks Oyununu Oyna",
     "Run the lamp on the remote":
         "Kumandalı Lambayı Çalıştır",
+    "Drive the robot": "Robotu Sür",
+    "Turn the stepper motor": "Adım Motorunu Döndür",
+    "Play the music": "Müziği Çal",
+    "The robot drives on until {sensor} sees something nearer than {near} cm, then it backs off and turns.": "{sensor} {near} cm'den yakında bir şey görene kadar robot ilerler; sonra biraz geri çekilip döner.",
+    "Forwards, a turn each way and back, over and over.": "İleri, iki yana birer dönüş ve geri; sürekli yinelenir.",
+    "A whole turn one way and a whole turn back, starting and stopping gently.": "Bir yöne tam tur, sonra geri tam tur; yavaşça kalkar ve yavaşça durur.",
+    "{player} plays one track after another.": "{player} parçaları art arda çalar.",
+    "{player} plays one track after another. Press {button} for the next one.": "{player} parçaları art arda çalar. Sıradaki için {button} düğmesine basın.",
+    "Robot that Turns Away (HC-SR04 + DRV8833)": "Engelden Dönen Robot (HC-SR04 + DRV8833)",
+    "A two-wheeled robot that drives on until its distance sensor sees something in the way, then backs off and turns. Its two motors run from a lithium cell, not from the controller.": "Mesafe sensörü önünde bir şey görene kadar ilerleyen, sonra geri çekilip dönen iki tekerlekli robot. İki motoru denetleyiciden değil, tek lityum pilden beslenir.",
     "Run the lamp for the dark":
         "Karanlıkta Yanan Lambayı Çalıştır",
     "Press {button} as soon as {light} is on, and not before. The display shows how fast you were.":

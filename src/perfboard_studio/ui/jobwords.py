@@ -28,6 +28,10 @@ def job_names() -> dict[str, str]:
         "reaction-game": t("Play the reaction game"),
         "remote-lamp": t("Run the lamp on the remote"),
         "dark-lamp": t("Run the lamp for the dark"),
+        "robot-avoid": t("Drive the robot"),
+        "robot-drive": t("Drive the robot"),
+        "stepper-turn": t("Turn the stepper motor"),
+        "music-player": t("Play the music"),
     }
 
 
@@ -57,6 +61,11 @@ def job_hints() -> dict[str, str]:
         "reaction-game": t("Press {button} as soon as {light} is on, and not before. The display shows how fast you were."),
         "remote-lamp": t("Press a key of a remote control in front of {eye}: {lamp} goes on, and off at the next key."),
         "dark-lamp": t("Make it dark at {sensor}: {lamp} goes on. {knob} sets how dark that is."),
+        "robot-avoid": t("The robot drives on until {sensor} sees something nearer than {near} cm, then it backs off and turns."),
+        "robot-drive": t("Forwards, a turn each way and back, over and over."),
+        "stepper-turn": t("A whole turn one way and a whole turn back, starting and stopping gently."),
+        "music-player": t("{player} plays one track after another."),
+        "music-player-button": t("{player} plays one track after another. Press {button} for the next one."),
     }
 
 

@@ -376,6 +376,30 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             ),
         ),
         CircuitSnippet(
+            id="robot-car",
+            name="Robot that Turns Away (HC-SR04 + DRV8833)",
+            category="driver",
+            summary="A two-wheeled robot that drives on until its distance sensor sees something in the way, then backs "
+                    "off and turns. Its two motors run from a lithium cell, not from the controller.",
+            tags=("robot", "car", "motor", "obstacle", "ultrasonic", "distance", "hc-sr04", "drv8833", "h-bridge"),
+            parts=(
+                _cat_part("U1", "hc-sr04"),
+                _cat_part("U2", "pololu-drv8833"),
+                _passive("C1", "c-elec-d6.3-p2", "100uF", pin_names=(("1", "+"), ("2", "-"))),
+                _cat_part("M1", "dc-motor-130"),
+                _cat_part("M2", "dc-motor-130"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("U1", "1"),), merge_by_name=True),
+                SnippetNet("+3V7", "power", (("U2", "4"), ("C1", "1")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("U1", "4"), ("U2", "1"), ("U2", "2"), ("C1", "2")), merge_by_name=True),
+                SnippetNet("MOTOR_A1", "signal", (("U2", "12"), ("M1", "1"))),
+                SnippetNet("MOTOR_A2", "signal", (("U2", "10"), ("M1", "2"))),
+                SnippetNet("MOTOR_B1", "signal", (("U2", "6"), ("M2", "1"))),
+                SnippetNet("MOTOR_B2", "signal", (("U2", "8"), ("M2", "2"))),
+            ),
+        ),
+        CircuitSnippet(
             id="mp3-player",
             name="MP3 Player (DFPlayer + speaker)",
             category="driver",

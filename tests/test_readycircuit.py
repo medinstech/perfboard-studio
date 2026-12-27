@@ -77,7 +77,7 @@ def test_two_ready_circuits_after_each_other_share_nothing_but_the_supply() -> N
                                  "eight-leds", "four-digits", "motion-light", "keypad-lock", "card-gate",
                                  "traffic-light", "parking-sensor", "button-lamp", "knob-servo", "running-lights",
                                  "desk-clock", "thermostat", "dark-lamp", "remote-lamp", "reaction-game",
-                                 "rainbow-strip"])
+                                 "rainbow-strip", "robot-car"])
 def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip: str) -> None:
     bus = bench()
     put(bus, id_)
@@ -87,7 +87,7 @@ def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip:
     assert payload is not None
     assert bus.dispatch("snippet.insert", payload).ok
     left = {one.rule for one in run_erc(bus.document, LOOKUP)}
-    assert left <= ({"no-power-entry"} if id_ in ("stepper-a4988", "plant-watering") else set())
+    assert left <= ({"no-power-entry"} if id_ in ("stepper-a4988", "plant-watering", "robot-car") else set())
     assert waiting(bus.document, LOOKUP) == () and with_controller(bus.document, LOOKUP, chip) is None
     if id_ == "thermometer":
         # All of it runs on 3.3 V too, and nothing gave it 5 yet.
