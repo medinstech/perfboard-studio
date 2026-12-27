@@ -384,7 +384,7 @@ from perfboard_studio.placer import (
 from perfboard_studio.placer import (
     summarize_changes as summarize_placement,
 )
-from perfboard_studio.powerup import BusChoice, PowerChoice, bus_choices, power_choices
+from perfboard_studio.powerup import BusChoice, PowerChoice, bus_choices, fed, power_choices
 from perfboard_studio.project import DOCUMENT_SUFFIX, document_in, project_name
 from perfboard_studio.ratsnest import NetRatsnest, ratsnest, summarize
 from perfboard_studio.recovery import RecoveryRecord, is_worth_offering
@@ -12107,7 +12107,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         choices = power_choices(self.bus.system_document, self.lookup, ref)
         buses = bus_choices(self.bus.system_document, self.lookup, ref)
         if choices:
-            self._offer_power(menu, choices)
+            self._offer_power(menu, ref, choices)
         for bus in buses:
             sda, scl = bus.pins
             action = menu.addAction(t("Connect Its I2C to {chip} (SDA {sda}, SCL {scl})").format(
@@ -12153,7 +12153,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if choices or buses or signals:
             menu.addSeparator()
 
-    def _offer_power(self, menu: QMenu, choices: Sequence[PowerChoice]) -> None:
+    def _offer_power(self, menu: QMenu, ref: str, choices: Sequence[PowerChoice]) -> None:
+        """What ``ref`` can be powered from, or where it is a controller, the supply that waits
+        for one to feed it."""
 
         def said(choice: PowerChoice) -> str:
             volts = choice.volts
@@ -12166,6 +12168,12 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             action.setToolTip(f"{wires} {t(choice.note)}" if choice.note else wires)
             action.triggered.connect(lambda _checked=False: self.power_part(choice))
 
+        for choice in choices:
+            if choice.source == ref:
+                offer(menu, t("Power {supply} from It").format(supply=choice.name), choice)
+        choices = [choice for choice in choices if choice.source != ref]
+        if not choices:
+            return
         first = choices[0]
         if all(wiring.net_class == "ground" for wiring in first.payload.wirings):
             action = menu.addAction(t("Connect Its Ground to {net}").format(net=first.name))
@@ -14663,7 +14671,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         snippet = dialog.chosen()
         if snippet is None:
             return
-        payload = plan_insert_snippet(self.bus.system_document, snippet)
+        # On the supply and the ground of the controller that is there, where there is one.
+        document = self.bus.system_document
+        payload = fed(document, self.lookup, plan_insert_snippet(document, snippet))
         result = self.bus.dispatch("snippet.insert", payload)
         if not result.ok:
             self.statusBar().showMessage(refused(result), 8000)

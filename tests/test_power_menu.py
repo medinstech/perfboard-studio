@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QPoint
-from PySide6.QtWidgets import QMenu
+from PySide6.QtWidgets import QDialog, QMenu
 
 from perfboard_studio.catalog import catalog_part
 from perfboard_studio.commands import AddPartPayload, PlaceComponentPayload
 from perfboard_studio.model import HoleCoord
 from perfboard_studio.powerup import power_choices
 from perfboard_studio.simulation import Simulation
+from perfboard_studio.snippets import BUILTIN_SNIPPETS
+from perfboard_studio.ui import main as main_module
 from perfboard_studio.ui.main import MainWindow, pins_in_short
 
 from .test_header_home import _qapp  # noqa: F401
@@ -168,6 +170,46 @@ def test_a_card_reader_of_3_3_v_brings_all_its_resistors_and_the_menu_says_how_m
         run.advance(0.2)
         said = bytes(run.chips["U1"].chip.sent).decode("latin-1").split()
         assert not run.findings and said[0] == "v92" and "73A15C0E" in said
+    finally:
+        _close(window)
+
+
+def _insert(window: MainWindow, monkeypatch, name: str) -> None:
+    chosen = next(one for one in BUILTIN_SNIPPETS if one.id == name)
+    monkeypatch.setattr(main_module, "_answer", lambda _dialog: QDialog.DialogCode.Accepted)
+    monkeypatch.setattr(main_module.SnippetsDialog, "chosen", lambda _self: chosen)
+    window.on_insert_snippet()
+
+
+def _on(window: MainWindow, net: str) -> set[str]:
+    return {node.component_ref for one in window.bus.document.nets if one.name == net
+            for node in one.nodes}
+
+
+def test_a_ready_circuit_runs_on_the_controller_that_is_there(monkeypatch) -> None:
+    window = _blank_window()
+    try:
+        add(window, "U1", "arduino-nano")
+        _insert(window, monkeypatch, "night-light")
+        for name in ("+5V", "GND"):
+            assert "U1" in _on(window, name) and len(_on(window, name)) > 1, name
+        window.bus.undo()
+        assert [part.ref for part in window.bus.document.parts] == ["U1"]
+    finally:
+        _close(window)
+
+
+def test_a_controller_added_after_a_circuit_is_offered_to_feed_it(monkeypatch) -> None:
+    window = _blank_window()
+    try:
+        _insert(window, monkeypatch, "night-light")
+        add(window, "U1", "arduino-nano")
+        actions = symbol_menu(window, "U1").actions()
+        assert not any("Power It" in action.text() for action in actions)
+        [action] = [a for a in actions if a.text() == "Power +5V from It"]
+        action.trigger()
+        assert "U1" in _on(window, "+5V") and "U1" in _on(window, "GND")
+        assert not any("from It" in a.text() for a in symbol_menu(window, "U1").actions())
     finally:
         _close(window)
 

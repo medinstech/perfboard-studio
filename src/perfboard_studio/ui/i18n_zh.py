@@ -3927,6 +3927,8 @@ CHINESE: Mapping[str, str] = {
         "第 {number} 首",
     "Wires what the part says and hears to free pins of the controller in one step, with the {n} resistors that bring the controller's 5 V signals down to the 3.3 V the part takes. A program has to name the same pins.":
         "一步将该元件收发的信号接到控制器的空闲引脚，并加上 {n} 个电阻，把控制器的 5 V 信号降到该元件可承受的 3.3 V。程序中必须使用相同的引脚。",
+    "Power {supply} from It":
+        "由它为 {supply} 供电",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

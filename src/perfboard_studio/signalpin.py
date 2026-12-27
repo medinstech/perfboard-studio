@@ -87,7 +87,6 @@ _UNASKED: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "sparkfun-ad8232": (("LO+", "LO-"), ("OUTPUT",)),
     "pololu-a4988": (("STEP", "DIR"), ()),
     "pololu-drv8825": (("STEP", "DIR"), ()),
-    "dfplayer-mini": (("TX", "RX"), ()),
     "max485-module": (("RO", "DI", "DE"), ()),
     "adafruit-max98357": (("BCLK", "LRC", "DIN"), ()),
 }
