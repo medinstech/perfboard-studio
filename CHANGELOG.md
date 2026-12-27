@@ -401,6 +401,11 @@ closed without a bump.
   compiled.
 - **The circuit check reports a coil's diode fitted backwards**, a short through the transistor,
   and *Flip Polarity* puts it right.
+- **Two ready circuits worked from an Android phone over an HC-05 Bluetooth module**, with any
+  Bluetooth serial app: a lamp switched by sending 1 or 0, and a robot driven with F, B, L and R
+  that stops on S or after a second of silence. An iPhone cannot connect to an HC-05. Tried in the
+  simulator only, with no real module, phone or robot.
+- **A simulated DS3231 clock starts from the computer's time**, not from 1 January 2000.
 
 ### Changed
 
