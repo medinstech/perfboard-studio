@@ -428,7 +428,7 @@ class ATmega328P:
         """``watched`` is the pins with something on them: the rest move without a word."""
         self.hz = hz
         self._watched = frozenset(watched)
-        self.cpu = Cpu(flash, self)
+        self.cpu: Cpu = Cpu(flash, self)
         #: What the pins did and nobody has taken yet: (cycle, pin, what it does now).
         self.moves: deque[tuple[int, int, PinState | Callable[[], None]]] = deque()
         #: What the program sent on its serial port, and what waits to be sent to it.
@@ -454,6 +454,7 @@ class ATmega328P:
         #: Something out there moves a pin at this cycle: what a program reads after it must
         #: come from after it.
         self.known_until = _NEVER
+        self.stirs = self.looks = 0
         #: How many times slower than ``hz`` the program made its own clock.
         self.divided = 1
         self._divide_ref = (0, 0.0)
@@ -592,6 +593,14 @@ class ATmega328P:
         """Whether a pin can be read now: every move of its own has reached the circuit, and
         the circuit is no further behind than it may be."""
         return not self.moves and self._near(cycle)
+
+    def counts_up(self, address: int) -> int:
+        timer = self._by_address[address]
+        plain = timer.mode[0] in ("normal", "fast") and timer.top == 255 and not timer.over
+        return timer.every if plain and not self.clocks_stopped else 0
+
+    def present_until(self) -> int:
+        return min(self.circuit_at + self.slack, self.known_until)
 
     @property
     def listens(self) -> bool:
@@ -753,7 +762,10 @@ class ATmega328P:
         if address < 32 or 0x5D <= address <= 0x5F:
             raise Fault("program-register", self.cpu.pc)
         if address in _PIN:
+            self.looks += 1
             return self._port_level(_PIN.index(address))
+        if address in self.hears_reads:
+            self.stirs += 1
         timer = self._by_address.get(address)
         if timer is not None and address in self.hears_reads:
             return timer.read(address, cycle)
@@ -820,12 +832,15 @@ class ATmega328P:
         d = self.cpu.d
         if address < 32 or 0x5D <= address <= 0x5F:
             raise Fault("program-register", self.cpu.pc)
+        if address not in _PORT and address not in _DDR and address not in _PIN:
+            self.stirs += 1
         timer = self._by_address.get(address)
         if timer is not None:
             timer.catch_up(cycle)
             timer.write(address, value, cycle)
         elif address in _PORT or address in _DDR or address in _PIN:
             self._write_port(address, value, cycle)
+            return
         elif address in _TIFR:
             self._timers[_TIFR.index(address)].catch_up(cycle)
             d[address] &= ~value & 255
@@ -900,6 +915,9 @@ class ATmega328P:
             value ^= d[address]
         changed = d[address] ^ value
         d[address] = value
+        if not changed:
+            return
+        self.stirs += 1
         port = (address - 0x23) // 3
         for bit in range(8):
             if changed >> bit & 1:

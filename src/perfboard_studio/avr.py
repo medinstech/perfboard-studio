@@ -12,7 +12,13 @@ carries on through it. That is some twenty times faster, and it is the same arit
 
 A function covers one path -- a branch taken off it is a return -- and always leaves the
 machine complete: ``x`` and ``d`` hold everything, and any instruction can be the next one.
-It looks at the clock only when it is entered, so an interrupt is taken up to ``_LONGEST``
+A PROGRAM THAT WAITS IS NOT RUN ROUND AND ROUND. Most of what an Arduino does is go through
+``loop`` to find that nothing has changed. Where the machine comes back to exactly the state it
+was in, and has neither looked at a clock nor changed anything on the way, it would do the same
+again until something from outside happens: all of those rounds are added to the clock at once.
+Arduino's ``delay`` does look at a clock, so it is known by its instructions (``_waits``).
+
+A path looks at the clock only when it is entered, so an interrupt is taken up to ``_LONGEST``
 instructions later than the chip would take it, a few microseconds; no cycle is lost by it.
 
 NOTHING IS GUESSED. An instruction this chip does not have, a jump into empty flash or a
@@ -42,6 +48,13 @@ _FLAGS = "CZNVSH"
 _ALL = frozenset(_FLAGS)
 #: The longest path one function covers.
 _LONGEST = 48
+#: How many paths a round may be of, how many cycles there have to be ahead for it to be worth
+#: looking for one, and how many runs go by at most before looking again.
+_ROUND = 160
+_WORTH_IT = 400
+_MOST_PATIENCE = 15
+#: How many paths a program is followed for at most, to be in ``delay``'s round twice.
+_TO_THE_CALL = 40
 
 
 class HexError(ValueError):
@@ -107,6 +120,10 @@ class Bus(Protocol):
     hears_writes: frozenset[int]
     #: Of the reads, those that want the circuit brought up to the present first.
     wants_present: frozenset[int]
+    #: Counts what goes on through ``read``, ``write`` and ``set_bit``: ``stirs`` whatever
+    #: would not be the same if it were done again, ``looks`` the reading of a pin.
+    stirs: int
+    looks: int
 
     def read(self, address: int, cycle: int) -> int: ...
     def reader(self, address: int) -> Callable[[int], int]:
@@ -116,6 +133,13 @@ class Bus(Protocol):
     def set_bit(self, address: int, bit: int, on: bool, cycle: int) -> None: ...
     def present(self, cycle: int) -> bool:
         """Whether the circuit is close enough to ``cycle`` for a pin to be read."""
+        ...
+    def counts_up(self, address: int) -> int:
+        """How many cycles the counter at ``address`` takes for one, while it goes from 0 to
+        255 and over; 0 when it does anything else."""
+        ...
+    def present_until(self) -> int:
+        """The last cycle ``present`` says yes to, as things are."""
         ...
     def sleep(self) -> None: ...
     def kick(self, cycle: int) -> None:
@@ -314,9 +338,18 @@ class _Writer:
         self.worked_out: set[str] = set()
         self.cycles = 0
         self.readers: dict[str, Callable[[int], int]] = {}
+        #: Whether it does what ``Bus.stirs`` counts without going by the bus's own ways, and
+        #: whether it looks at a pin so.
+        self.stirs = self.looks = False
+        #: Whether it takes the rounds of a countdown at once.
+        self.counts = False
 
     def reader(self, address: int) -> str:
         name = f"READ{address}"
+        if address in self.bus.wants_present:
+            self.looks = True
+        else:
+            self.stirs = True
         self.readers[name] = self.bus.reader(address)
         return name
 
@@ -551,6 +584,7 @@ class _Writer:
             cycles += _CYCLES.get(op, 1)
         else:
             return
+        self.counts = True
         cycles += 2
         number = "|".join(f"D[{n}]" + (f"<<{8 * k}" if k else "") for k, n in enumerate(counts))
         top = 1 << 8 * len(counts)
@@ -660,6 +694,7 @@ class _Writer:
             self.finish(cycles + 1, str(after))
         elif op == "wdr":
             self.say(f"KICK({now})")
+            self.stirs = True
         elif op == "spm":
             self.say(f"raise FAULT('program-writes-flash',{pc})")
         elif op not in ("rjmp", "jmp"):  # the path itself has gone there
@@ -691,6 +726,83 @@ class _Writer:
         self.go((after + 1 + long) % _WORDS, self.cycles + 2 + long, " ")
 
 
+# ---------------------------------------------------------------------------
+# Arduino's delay
+# ---------------------------------------------------------------------------
+
+_TCNT0, _TIFR0 = 0x46, 0x35
+#: The core's ``micros``, from interrupts off to its return: the overflows counted so far (at
+#: an address of the program's own) and timer 0's count, as microseconds in r22 to r25.
+_MICROS: tuple[_Ins, ...] = (
+    ("lds", 19, _SREG, 1), ("bclr", 7, 0, 0),
+    ("lds", 24, -1, 2), ("lds", 25, -1, 2), ("lds", 26, -1, 2), ("lds", 27, -1, 2),
+    ("lds", 18, _TCNT0, 1), ("sbis", _TIFR0, 0, 0), ("rjmp", -1, 0, 0),
+    ("cpi", 18, 255, 0), ("brbs", 1, -1, 0), ("adiw", 24, 1, 0), ("adc", 26, 1, 0),
+    ("adc", 27, 1, 0), ("sts", 19, _SREG, 1), ("mov", 27, 26, 0), ("mov", 26, 25, 0),
+    ("mov", 25, 24, 0), ("eor", 24, 24, 0), ("movw", 22, 24, 0), ("movw", 24, 26, 0),
+    ("add", 22, 18, 0), ("adc", 23, 1, 0), ("adc", 24, 1, 0), ("adc", 25, 1, 0),
+    ("ldi", 20, -1, 0), ("add", 22, 22, 0), ("adc", 23, 23, 0), ("adc", 24, 24, 0),
+    ("adc", 25, 25, 0), ("dec", 20, 0, 0), ("brbc", 1, -1, 0), ("ret", 0, 0, 0),
+)
+
+
+def _listed(words: list[int], pc: int, count: int) -> list[tuple[int, _Ins]]:
+    out = []
+    for _ in range(count):
+        out.append((pc, decode(words, pc)))
+        pc = (pc + 1 + _is_long(words[pc])) % _WORDS
+    return out
+
+
+def _micros_shift(words: list[int], pc: int) -> int:
+    """How far ``micros`` at ``pc`` shifts the count to make microseconds of it; 0 when what is
+    there is not ``micros``, to the last instruction."""
+    there = _listed(words, pc, len(_MICROS))
+    for (_, ins), known in zip(there, _MICROS, strict=True):
+        if any(b not in (-1, a) for a, b in zip(ins, known, strict=True)):
+            return 0
+    at = [a for a, _ in there]
+    count = there[2][1][2]
+    if (
+        [ins[2] for _, ins in there[2:6]] != [count + k for k in range(4)]
+        or count < RAM
+        or (there[8][1][1], there[10][1][2], there[31][1][2]) != (at[14], at[14], at[26])
+    ):
+        return 0
+    return there[25][1][2]
+
+
+def _waits(words: list[int]) -> dict[int, tuple[int, int]]:
+    """Where a program does nothing but ``while (micros() - start < so many)``, as ``delay``
+    does: by where a round begins, how many and ``micros``'s shift. That is at the call, or at
+    a look at whether any milliseconds are left, which is the same every round."""
+    out: dict[int, tuple[int, int]] = {}
+    for pc in range(11, _WORDS - 5):
+        if words[pc] & 0xF0F0 != 0x3060:  # comparing r22 with a number
+            continue
+        for at in (pc - 6, pc - 5):
+            call, *subtract, low, high, third, fourth, back = (
+                ins for _, ins in _listed(words, at, 10)
+            )
+            head = back[2]
+            left = [ins for _, ins in _listed(words, head, 5)]
+            if (
+                call[0] in ("call", "rcall")
+                and [ins[:2] for ins in subtract]
+                == [("sub", 22), ("sbc", 23), ("sbc", 24), ("sbc", 25)]
+                and all(ins[2] < 18 for ins in subtract)
+                and (low[:2], high[:2]) == (("cpi", 22), ("sbci", 23))
+                and (third, fourth) == (("cpc", 24, 1, 0), ("cpc", 25, 1, 0))
+                and back[:2] == ("brbs", 0)
+                and (head == at or (head == at - 5 and left[4][:2] == ("brbs", 1) and all(
+                    ins[0] == ("cpc" if k else "cp") and ins[1] < 18 and ins[2] == 1
+                    for k, ins in enumerate(left[:4]))))
+                and (shift := _micros_shift(words, call[1]))
+            ):
+                out[head] = (low[2] | high[2] << 8, shift)
+    return out
+
+
 class Cpu:
     """A program and where it has got to.
 
@@ -708,6 +820,13 @@ class Cpu:
         self._bus = bus
         self._paths: list[Callable[[], int] | None] = [None] * _WORDS
         self._live: dict[int, frozenset[str]] = {}
+        #: Where the paths begin that stir something, and those that look at a pin.
+        self._stirring: set[int] = set()
+        self._looking: set[int] = set()
+        self._counting: set[int] = set()
+        #: How many runs to let by before looking for a round again, and the last such number.
+        self._rest = self._patience = 0
+        self._waits = _waits(self.words)
 
     def reset(self) -> None:
         """Start the program again. What is in the RAM stays, as on the chip."""
@@ -718,7 +837,14 @@ class Cpu:
 
     def run(self) -> None:
         """Go on until ``x[STOP]``, or whatever the bus moves that to on the way."""
-        x, paths, pc = self.x, self._paths, self.pc
+        x, paths = self.x, self._paths
+        if self._waits and x[STOP] - x[CYCLES] > _WORTH_IT:
+            self._wait()
+        if self._rest:
+            self._rest -= 1
+        elif x[STOP] - x[CYCLES] > _WORTH_IT:
+            self._go_round()
+        pc = self.pc
         try:
             while x[0] < x[1]:
                 path = paths[pc]
@@ -727,6 +853,100 @@ class Cpu:
                 pc = path()
         finally:
             self.pc = pc
+
+    def _wait(self) -> None:
+        """While the program is in ``delay``, take all its rounds up to ``STOP`` but the last at
+        once, or up to the one that finds a millisecond is over."""
+        x = self.x
+        stop, began, head = x[STOP], 0, -1
+        x[STOP] = 1  # back after every path
+        left = _TO_THE_CALL
+        try:
+            while left and x[STOP] == 1 and x[CYCLES] < stop:
+                left -= 1
+                if self.pc in self._waits:
+                    if self.pc == head:
+                        turn = x[CYCLES] - began
+                        turns = self._same_turns(head, turn, stop - x[CYCLES])
+                        if turns > 0:
+                            x[CYCLES] += turns * turn
+                            left = _TO_THE_CALL
+                    head, began = self.pc, x[CYCLES]
+                path = self._paths[self.pc]
+                if path is None:
+                    path = self._paths[self.pc] = self._translate(self.pc)
+                self.pc = path()
+        finally:
+            if x[STOP] == 1:
+                x[STOP] = stop
+
+    def _same_turns(self, head: int, turn: int, ahead: int) -> int:
+        """How many more rounds of ``turn`` cycles go as the one just done. Between two of them
+        the count only goes up, so if one does not find the time over, none before it does."""
+        d = self.d
+        long, shift = self._waits[head]
+        every = self._bus.counts_up(_TCNT0)
+        if not every or d[1]:
+            return 0
+        # The round has left the count it read in r18, and in r22 to r25 the time that has gone
+        # by, less ``long`` in the second byte, as the compare leaves it.
+        low = d[22]
+        second = d[23] + (long >> 8) + (low < long & 255) & 255
+        gone = low | second << 8 | d[24] << 16 | d[25] << 24
+        counts = min(254 - d[18], (long - 1 - gone) >> shift) - 1
+        return min(counts * every // turn, ahead // turn - 1)
+
+    def _go_round(self) -> None:
+        """Find out whether the program is going round and round, and if it is, take all the
+        rounds but the last at once. Either way the machine is where running it leads."""
+        x, d, bus = self.x, self.d, self._bus
+        stop, began = x[STOP], x[CYCLES]
+        start = pc = self.pc
+        memory, rest, stirs, looks = d[:RAM_END + 1], x[STACK:], bus.stirs, bus.looks
+        again = 1
+        looked = found = gave_up = False
+        # Back after every path, or a loop that is one path would not come out of it.
+        x[STOP] = 1
+        try:
+            for count in range(_ROUND):
+                path = self._paths[pc]
+                if path is None:
+                    path = self._paths[pc] = self._translate(pc)
+                if pc in self._stirring:
+                    gave_up = True
+                    break
+                looked = looked or pc in self._looking
+                if pc in self._counting:
+                    x[STOP] = stop
+                    pc = path()
+                    if x[STOP] == stop:
+                        x[STOP] = 1
+                else:
+                    pc = path()
+                if x[STOP] != 1 or bus.stirs != stirs or x[CYCLES] >= stop:
+                    break
+                if pc == start and x[STACK:] == rest and d[:RAM_END + 1] == memory:
+                    found = True
+                    break
+                if count == again:
+                    # What it was at first may be nowhere on the round: look for where it is now.
+                    again *= 2
+                    start, began, memory, rest = pc, x[CYCLES], d[:RAM_END + 1], x[STACK:]
+            else:
+                gave_up = True
+        finally:
+            self.pc = pc
+        if x[STOP] == 1:
+            x[STOP] = stop
+        if gave_up or bus.stirs != stirs:
+            self._patience = self._rest = min(2 * self._patience + 1, _MOST_PATIENCE)
+        if not found:
+            return
+        self._patience = 0
+        if looked or bus.looks != looks:
+            stop = min(stop, bus.present_until())
+        turn = x[CYCLES] - began
+        x[CYCLES] += max((stop - x[CYCLES]) // turn, 0) * turn
 
     def interrupt(self, vector: int) -> None:
         """Go to an interrupt's own code; the program carries on where it was when that is
@@ -754,7 +974,15 @@ class Cpu:
         self.pc = self._compiled(_Writer(path, self._bus, lambda _: _ALL))()
 
     def _translate(self, pc: int) -> Callable[[], int]:
-        return self._compiled(_Writer(_Path(self.words, pc, self._bus), self._bus, self._live_at))
+        writer = _Writer(_Path(self.words, pc, self._bus), self._bus, self._live_at)
+        made = self._compiled(writer)
+        if writer.stirs:
+            self._stirring.add(pc)
+        if writer.counts:
+            self._counting.add(pc)
+        if writer.looks:
+            self._looking.add(pc)
+        return made
 
     def _compiled(self, writer: _Writer) -> Callable[[], int]:
         bus = self._bus

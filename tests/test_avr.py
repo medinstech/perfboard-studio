@@ -12,6 +12,7 @@ import random
 
 import pytest
 
+from perfboard_studio import avr
 from perfboard_studio.atmega import ATmega328P
 from perfboard_studio.avr import CYCLES, RAM_END, STACK, STOP, Cpu, Fault, HexError, read_hex
 
@@ -28,6 +29,7 @@ class Memory:
 
     def __init__(self) -> None:
         self.slept = 0
+        self.stirs = self.looks = 0
 
     def read(self, address: int, cycle: int) -> int:
         return self.cpu.d[address]
@@ -43,6 +45,12 @@ class Memory:
 
     def present(self, cycle: int) -> bool:
         return True
+
+    def counts_up(self, address: int) -> int:
+        return 0
+
+    def present_until(self) -> int:
+        return 1 << 62
 
     def sleep(self) -> None:
         self.slept += 1
@@ -365,3 +373,102 @@ def test_a_long_delay_takes_no_time_to_run() -> None:
     while cpu.pc == 0 and cpu.x[CYCLES] < 65535 * 4 - 1:
         cpu.run()
     assert runs == 1 and cpu.x[CYCLES] >= 65535 * 4 - 1
+
+
+# -- a program that waits ----------------------------------------------------
+
+
+def states(name: str, stops: list[int], poke: tuple[int, int] | None = None) -> list[object]:
+    """Everything the chip is made of at each of ``stops``, with pin D2 pulled down in the third
+    fifth of them and ``poke`` written to a register half way."""
+    made = chip(name)
+    made.slack = 9000
+    seen: list[object] = []
+    for k, stop in enumerate(stops):
+        if poke and k == len(stops) // 2:
+            made.write(*poke, made.cycle)
+        while made.cycle < stop:
+            made.run(stop)
+            made.moves.clear()
+            volts = list(made.volts)
+            volts[2] = 0.0 if 2 <= 5 * k // len(stops) < 4 else 5.0
+            made.look(volts, made.cycle)
+        seen.append((made.cycle, made.cpu.pc, tuple(made.cpu.x), bytes(made.cpu.d)))
+    return seen
+
+
+@pytest.mark.parametrize("name", ["wait", "remote", "knob", "blink", "clocked", "ping"])
+def test_rounds_taken_at_once_leave_the_chip_as_rounds_taken_one_by_one(
+    name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rng = random.Random(name)
+    stops, at = [], 0
+    for _ in range(150):
+        at += rng.choice([17, 300, 1500, 9000, 16000, 40000])
+        stops.append(at)
+    quick = states(name, stops)
+    monkeypatch.setattr(avr, "_WORTH_IT", 1 << 62)
+    assert quick == states(name, stops)
+
+
+@pytest.mark.parametrize("poke", [
+    (0x45, 5),  # timer 0 at a sixteenth of its speed, which makes the wait as much longer
+    (0x45, 0),  # stopped: the wait never ends
+    (0x44, 1),  # counting up and down
+    (0x6E, 0),  # its overflow no longer heard of
+])
+def test_a_wait_on_a_timer_set_otherwise_is_still_the_same(
+    poke: tuple[int, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stops = list(range(7000, 1_400_000, 7000))
+    quick = states("wait", stops, poke)
+    monkeypatch.setattr(avr, "_WORTH_IT", 1 << 62)
+    assert quick == states("wait", stops, poke)
+
+
+def test_a_wait_and_an_idle_look_at_a_pin_take_no_time_to_run(
+    monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for level, most in ((5.0, 6000), (0.0, 9000)):
+        made = chip("wait")
+        reads = 0
+        for name in ("_port_level", "read"):
+            real = getattr(made, name)
+
+            def counted(*args: int, real=real) -> int:
+                nonlocal reads
+                reads += 1
+                return real(*args)
+
+            setattr(made, name, counted)
+        timer = made._timers[0]
+        count = timer.low_count
+
+        def looked(cycle: int, count=count) -> int:
+            nonlocal reads
+            reads += 1
+            return count(cycle)
+
+        reader = made.reader
+        monkeypatch.setattr(made, "reader", lambda address, reader=reader, timer=timer, looked=looked:
+                            looked if address == timer.tcnt else reader(address))
+        volts = list(made.volts)
+        volts[2] = level
+        made.look(volts, 0)
+        moves_of(made, 0.5, 5)
+        # Half a second is 1.6 million rounds of one and 100 000 of the other, and timer 0 calls
+        # the program away 488 times.
+        assert 0 < reads < most
+
+
+def test_only_the_loop_of_delay_is_taken_for_it() -> None:
+    flash = read_hex((PROGRAMS / "wait.hex").read_text())
+    words = [flash[k] | flash[k + 1] << 8 for k in range(0, len(flash), 2)]
+    [(head, how)] = avr._waits(words).items()
+    assert how == (1000, 2)
+    begins = avr.decode(words, head)[1]
+    for at in [*range(begins, begins + 37), *range(head, head + 11)]:
+        other = list(words)
+        other[at] ^= 1 << 4  # another register or another number
+        if at != head:  # where a call goes is in its second word, on a chip this small
+            assert avr._waits(other) != {head: how}, at

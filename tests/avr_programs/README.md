@@ -15,3 +15,7 @@ They are plain C on purpose. A sketch built in the Arduino IDE has the Arduino c
 is LGPL-2.1; these have only avr-libc (a modified BSD licence, © its authors, see
 <https://github.com/avrdudes/avr-libc/blob/main/LICENSE>) and libgcc (GPL with the GCC Runtime
 Library Exception) linked in. The `.c` files are this project's own, under its own licence.
+
+`wait.c` is the exception in one thing: its two assembly blocks are the instructions the core's
+`micros` and `delay` compile to, in that order, because that is what the simulator recognises a
+wait by. Nothing of the core is linked into `wait.hex`.
