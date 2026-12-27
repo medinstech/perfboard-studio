@@ -1818,3 +1818,10 @@ def test_a_terminal_or_a_header_is_found_by_how_many_pins_it_has() -> None:
     assert package_search_rank("terminal 2", "screw-terminal", names=("Screw terminal, 20-way",)) != (
         RANK_NAME_HOLDS
     )
+
+
+@pytest.mark.parametrize(("typed", "found"), [
+    ("tartı", "sparkfun-hx711"), ("ağırlık", "sparkfun-hx711"), ("mesafe", "hc-sr04"), ("kumanda", "tsop38238"),
+    ("clock", "ds3231-rtc"), ("saat", "ds3231-rtc"), ("stepper driver", "pololu-a4988"), ("step", "pololu-drv8825")])
+def test_a_part_is_found_by_what_it_is_for(typed: str, found: str) -> None:
+    assert found in [part.id for part in search_catalog(typed)[:6]]
