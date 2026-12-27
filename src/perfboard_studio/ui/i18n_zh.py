@@ -3878,7 +3878,7 @@ CHINESE: Mapping[str, str] = {
         "在“控制”中触摸十二个触点之一；手指触摸时数值下降多少为常见值，并非实测",
     "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high":
         "{ref} 处于待机状态却被要求转动电机：其 STBY 引脚必须保持高电平",
-    "Wires what the part says and hears to free pins of the controller in one step, with the two resistors that bring its 5 V signal down to what a 3.3 V pin takes. A program has to name the same pins.":
+    "Wires what the part says and hears to free pins of the controller in one step, with the two resistors that bring a 5 V signal down to what a 3.3 V pin takes. A program has to name the same pins.":
         "一步将该元件收发的信号接到控制器的空闲引脚，并加上两个电阻，把 5 V 信号降到 3.3 V 引脚可承受的电平。程序中必须使用相同的引脚。",
     "it runs on its own 8 MHz, as Tools > Burn Bootloader sets it. A new ATtiny85 is set to 1 MHz until that is done":
         "它以自带的 8 MHz 时钟运行，由“工具 > 烧录引导程序”设置。新的 ATtiny85 在此之前为 1 MHz",

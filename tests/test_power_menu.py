@@ -9,7 +9,7 @@ from perfboard_studio.catalog import catalog_part
 from perfboard_studio.commands import AddPartPayload, PlaceComponentPayload
 from perfboard_studio.model import HoleCoord
 from perfboard_studio.powerup import power_choices
-from perfboard_studio.ui.main import MainWindow
+from perfboard_studio.ui.main import MainWindow, pins_in_short
 
 from .test_header_home import _qapp  # noqa: F401
 from .test_ui import _blank_window, _close
@@ -92,6 +92,21 @@ def test_a_sensors_signals_go_to_free_pins_of_the_controller_in_one_step() -> No
         add(window, "K1", "keypad-4x4")
         said = [a.text() for a in symbol_menu(window, "K1").actions()]
         assert "Connect Its Signal Pins to U1 (D2 … D9)" in said
+    finally:
+        _close(window)
+
+
+def test_a_screens_pins_are_named_and_not_said_to_be_a_range() -> None:
+    assert pins_in_short(["GP2", "GP3", "GP6", "GP7"]) == "GP2, GP3, GP6, GP7"
+    assert pins_in_short(["GP2", "GP3", "GP4", "GP5"]) == "GP2 … GP5"
+    assert pins_in_short([f"D{k}" for k in (13, 14, 18, 19, 23, 25, 26, 27)]) == "D13, D14, D18, D19, D23, …"
+    window = _blank_window()
+    try:
+        add(window, "U1", "arduino-nano")
+        add(window, "U2", "adafruit-ili9341-tft")
+        [action] = [a for a in symbol_menu(window, "U2").actions() if "Signal Pins" in a.text()]
+        assert "(D13, D11, D12, D10, D9, D8)" in action.text()
+        assert "CLK → D13" in action.toolTip() and "RST → D8" in action.toolTip()
     finally:
         _close(window)
 
