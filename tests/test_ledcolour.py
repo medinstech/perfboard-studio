@@ -36,6 +36,9 @@ from perfboard_studio.ledcolour import LED_COLOUR_WORDS, LED_COLOURS, led_colour
         ("sıcak beyaz", "warm-white"),
         ("SICAK BEYAZ", "warm-white"),
         ("mor", "violet"),
+        ("infrared", "infrared"),
+        ("IR LED", "infrared"),
+        ("Kızılötesi", "infrared"),
     ],
 )
 def test_a_value_that_names_a_colour_answers_it(value: str, colour: str) -> None:
@@ -44,10 +47,10 @@ def test_a_value_that_names_a_colour_answers_it(value: str, colour: str) -> None
 
 @pytest.mark.parametrize(
     "value",
-    ["", None, "LED", "5mm", "infrared", "IR LED", "ordered", "shred", "bluetooth", "RGB"],
+    ["", None, "LED", "5mm", "ordered", "shred", "bluetooth", "RGB"],
 )
 def test_a_value_that_names_no_colour_answers_none(value: str | None) -> None:
-    """Whole words only: "infrared" holds "red" and is not red."""
+    """Whole words only: "ordered" holds "red" and is not red."""
     assert led_colour(value) is None
 
 
