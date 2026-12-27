@@ -334,8 +334,9 @@ closed without a bump.
   lock, card gate, plant watering, motion lamp, parking sensor, distance alarm, thermometer, servo
   knob, relay button or LED row, known from its parts and wires, so a hand-drawn one counts too.
   *Write Your Own…* starts from the same program as an Arduino sketch, and the firmware window has
-  it too. It runs on ATmega328-type boards such as a Nano; an ESP32 or Pico gets the sketch only,
-  and those sketches have not been compiled. Nothing was tried on a real board.
+  it too. It runs on ATmega328-type boards such as a Nano; an ESP32 or Pico gets the sketch only.
+  ESP32 sketches were checked by compiling for errors and warnings only, never run; Pico sketches
+  were not compiled. Nothing was tried on a real board.
 - **An adjustable regulator set above what its supply allows is told to be set lower.**
 - **Four more ready circuits, each with its own program: a parking sensor, a lamp switched by a
   button, a servo turned by a knob and six running lights with a button.** Placed and wired with a
@@ -348,8 +349,7 @@ closed without a bump.
   servo's arm in the simulation turns as far as the servo does.
 - **Five more ready circuits with their programs: a clock with a display, a thermostat, a reaction
   game, a lamp on a remote control and a lamp for the dark.** The Nano sketches compile against the
-  Arduino core; nothing was tried on a real board, and the ESP32 and Pico sketches were not
-  compiled.
+  Arduino core; nothing was tried on a real board.
 - **A design started from Home's *Ready Circuit…* is named after the circuit.**
 - **Two diode bridges (DB107 and 2W10) are in the parts catalog, with a ready circuit for a 5 V
   supply from a transformer (low voltage side only).** In the simulation a connector on
@@ -377,6 +377,10 @@ closed without a bump.
   pitch**, and a door contact, float or limit switch says what works it, such as "The door is
   shut", instead of "Closed".
 - **The parts search finds a stepper driver by "adım motoru" and a buzzer by "zil".**
+- **A pulse meter ready circuit (MAX30105 and OLED)** draws each heartbeat and says beats a minute.
+  It is not for medical use. Tried in the simulator only.
+- **The TCA9548A multiplexer, the MAX30105 pulse sensor and the VL53L1X distance sensor are
+  simulated.** You lay a finger on the pulse sensor and set the heartbeat.
 
 ### Changed
 
