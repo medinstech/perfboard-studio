@@ -17,9 +17,9 @@ from PySide6.QtWidgets import QApplication
 
 from perfboard_studio.geometry import all_pin_holes
 from perfboard_studio.model import ComponentInstance, HoleCoord, PerfDocument, WireConductor
-from perfboard_studio.simbus import DotScreen
+from perfboard_studio.simbus import DotScreen, Lights
 from perfboard_studio.simlcd import LcdScreen
-from perfboard_studio.ui.displays import Digits, Dots, Glass, face, paint_digits, shape
+from perfboard_studio.ui.displays import Digits, Dots, Glass, Lamps, face, paint_digits, shape
 from perfboard_studio.ui.simpanel import SimulationWindow
 
 from .test_simulation import LOOKUP, R, circuit, display, part, pins_of, stock
@@ -251,3 +251,21 @@ def test_a_matrix_of_leds_is_round_dots_and_square() -> None:
     assert dots._image.pixelColor(1, 1).red() < 60
     wide, tall = shape(dots)
     assert wide == tall
+
+
+def test_a_strip_is_a_row_of_its_colours_and_wraps() -> None:
+    strip = Lamps()
+    strip.take(Lights(((255, 0, 0), (0, 0, 0), (0, 0, 255), *((0, 255, 0),) * 17)))
+    wide, tall = shape(strip)
+    assert (strip.rows, wide) == (2, 8 * tall)
+    image = QImage(320, 40, QImage.Format.Format_ARGB32)
+    image.fill(0)
+    painter = QPainter(image)
+    strip.paint(painter, QRectF(image.rect()))
+    painter.end()
+    red, dark, blue, next_row = (image.pixelColor(x, y) for x, y in
+                                 ((10, 10), (30, 10), (50, 10), (70, 30)))
+    assert red.red() > 200 > 100 > red.green()
+    assert max(dark.red(), dark.green(), dark.blue()) < 60
+    assert blue.blue() > 200 > 100 > blue.red()
+    assert next_row.green() > 200

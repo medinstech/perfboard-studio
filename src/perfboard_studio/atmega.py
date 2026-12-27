@@ -438,6 +438,8 @@ class ATmega328P:
         self.missing: list[str] = []
         #: What is at an address on the I2C wires just now, for whoever put the chip in to say.
         self.on_two_wire: Callable[[int], TwoWire | None] = lambda _address: None
+        #: Who hears a pin's pulses as they are, by the pin: their edges are no moves.
+        self.on_pulse: dict[int, Callable[[float, bool], None]] = {}
         #: The addresses nobody answered at, each with how often, and whether anybody ever did.
         self.unanswered: dict[int, int] = {}
         self.answered = False
@@ -689,10 +691,12 @@ class ATmega328P:
     def pin_moved(self, pin: int, cycle: int) -> None:
         """Look again at what a pin does, and pass it on if that changed."""
         now = self.pin_state(pin)
-        if now != self._state[pin]:
+        if now != (was := self._state[pin]):
             self._state[pin] = now
             self._levels[pin >> 3] = None
-            if pin in self._watched:
+            if pin in self.on_pulse and {was, now} == {"high", "low"}:
+                self.on_pulse[pin](self.seconds(cycle), now == "high")
+            elif pin in self._watched:
                 self.moves.append((cycle, pin, now))
                 self.soon()
 

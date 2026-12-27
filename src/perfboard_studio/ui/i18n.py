@@ -8012,6 +8012,10 @@ TURKISH: Mapping[str, str] = {
         "{ref} parçasının telleri hareket ediyor ama hiçbir şey anlamıyor: CLK ile DIO yer değiştirmiş olabilir, bakın",
     "{ref}'s wires move and it understands nothing: look whether DIN, CS and CLK are each on the pin the program uses":
         "{ref} parçasının telleri hareket ediyor ama hiçbir şey anlamıyor: DIN, CS ve CLK programın kullandığı uçlarda mı, bakın",
+    "its colours reach it whole, so its DIN does not move on the scope":
+        "renkleri ona bütün olarak ulaşır, bu yüzden DIN ucu osiloskopta hareket etmez",
+    "{ref}'s USB socket gives {amps:.0f} mA, and a computer's port is only sure of {limit:.0f} mA: feed what takes the most from a supply of its own":
+        "{ref} USB girişinden {amps:.0f} mA geçiyor; bir bilgisayar portunun vermesi kesin olan yalnızca {limit:.0f} mA'dir: en çok akım çekeni kendi beslemesinden besleyin",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
