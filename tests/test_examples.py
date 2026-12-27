@@ -30,6 +30,7 @@ from perfboard_studio.lvs import run_lvs
 from perfboard_studio.model import PerfDocument, pin_name_of
 from perfboard_studio.parsers.kicad import parse_kicad_netlist
 from perfboard_studio.simchip import Program
+from perfboard_studio.simlcd import LcdScreen
 from perfboard_studio.simulation import Simulation
 from perfboard_studio.system import board_document, board_ids, circuit_parts
 
@@ -503,4 +504,33 @@ def test_the_parking_sensor_runs_the_program_beside_it() -> None:
         beeps.append(heard)
     assert beeps[0] == 0 and beeps[3] == 60
     assert 0 < beeps[1] < beeps[2] < 60
+    assert simulation.findings == []
+
+
+def test_the_room_thermometer_shows_what_its_sensor_feels() -> None:
+    """Its .hex is the .ino beside it, built: the display follows the sensor's two sliders, below
+    nought too, and the light comes on when it is damp."""
+    document = persist.parse_document_or_throw(
+        (EXAMPLES / "room-thermometer.perf").read_text(encoding="utf-8")
+    )
+    program = Program.from_hex(
+        "room-thermometer.hex", (EXAMPLES / "room-thermometer.hex").read_text(encoding="ascii")
+    )
+    simulation = Simulation(document, footprint_lookup(), wiring="board", programs={"A1": program})
+
+    def shown() -> str:
+        screen = simulation.screen("J1")
+        assert isinstance(screen, LcdScreen)
+        return " / ".join(screen.text)
+
+    simulation.advance(0.5)
+    assert shown() == "Room thermometer / "
+    simulation.advance(1.5)
+    assert shown() == "Temp      22.0°C / Humidity  45.0%"
+    assert not _lit(simulation, "LED1")
+    simulation.set_control("U1", 0.1)
+    simulation.set_control("U1 RH", 0.72)
+    simulation.advance(4.0)
+    assert shown() == "Temp      -8.0°C / Humidity  72.0%"
+    assert _lit(simulation, "LED1")
     assert simulation.findings == []

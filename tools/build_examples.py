@@ -349,6 +349,15 @@ CATALOGUE: tuple[Example, ...] = (
         values={"A1": "Arduino Nano"},
     ),
     Example(
+        stem="room-thermometer",
+        title="Room Thermometer",
+        # What a display on a cable looks like: the board holds its four pins, and the display
+        # stands beside it, on the screen as on the bench. It has a program too.
+        footprints={},
+        labels=(("9V", "BT1"), ("LCD", "J1")),
+        values={"A1": "Arduino Nano"},
+    ),
+    Example(
         stem="led-heart",
         title="Arduino Nano LED Heart",
         # Twelve 5 mm blue LEDs shaped into a symmetric heart above a horizontal Arduino Nano,

@@ -12,6 +12,8 @@
 #define INPUT 0
 #define OUTPUT 1
 
+typedef uint8_t byte;
+
 static volatile uint8_t *_port(uint8_t pin) { return pin < 8 ? &PORTD : pin < 14 ? &PORTB : &PORTC; }
 static uint8_t _bit(uint8_t pin) { return 1 << (pin < 8 ? pin : pin < 14 ? pin - 8 : pin - 14); }
 
