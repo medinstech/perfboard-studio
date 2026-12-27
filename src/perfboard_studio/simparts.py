@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable, Hashable, Iterator, Sequence
+from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -129,6 +129,9 @@ class PartModel:
     alarms: Callable[[Volts, float], Iterator[Alarm]] | None = None
     #: The lamps in it: (which one, its colour, its junction). One for an LED, more in an RGB.
     lamps: list[tuple[str, LedColour | None, Diode]] = field(default_factory=list)
+    #: How many seven-segment digits its lamps make up. They are called "A" to "G" and "DP",
+    #: with the digit's number in front, "2A", where it is one of several.
+    digits: int = 0
     #: The nodes this part holds at a voltage: a regulator's output. No supply is guessed onto
     #: one of these.
     drives: tuple[int, ...] = ()
@@ -569,9 +572,15 @@ def _led(part: PartView) -> PartModel | Unmodelled:
 
 
 def _led_group(part: PartView) -> PartModel | Unmodelled:
-    """Several LEDs sharing a lead: an RGB LED (RA GA BA to K, or A to RK GK BK) or a
-    seven-segment digit (a to g and DP, to CC or from CA)."""
-    segment = {"A", "B", "C", "D", "E", "F", "G", "DP"}
+    """Several LEDs sharing a lead: an RGB LED (RA GA BA to K, or A to RK GK BK), a
+    seven-segment digit (a to g and DP, to CC or from CA) or a row of them (a to g and DP to
+    every one's own DIG1, DIG2...)."""
+    row = sorted(
+        (p for p in part.pins if re.fullmatch(r"DIG\d", part.names[p])),
+        key=lambda p: part.names[p],
+    )
+    if row:
+        return _digits(part, row)
     lamps: list[tuple[str, LedColour | None, Diode]] = []
     common_anode = {part.nodes[p] for p in part.pins if part.names[p] == "CA"}
     common_cathode = {part.nodes[p] for p in part.pins if part.names[p] == "CC"}
@@ -582,7 +591,7 @@ def _led_group(part: PartView) -> PartModel | Unmodelled:
         first, *others = sorted(shared)
         extra = [Resistor(first, other, 0.01) for other in others]
         for pin in part.pins:
-            if part.names[pin] in segment:
+            if part.names[pin] in SEGMENTS:
                 node = part.nodes[pin]
                 ends = (first, node) if common_anode else (node, first)
                 lamps.append((part.names[pin], "red", _led_junction(*ends, "red")))
@@ -598,12 +607,70 @@ def _led_group(part: PartView) -> PartModel | Unmodelled:
                 lamps.append((name[0], colour, _led_junction(*ends, colour)))
     if not lamps:
         return Unmodelled("pins-unnamed")
+    return PartModel(
+        "led", [*extra, *(d for _, _, d in lamps)], _all_of(lamps), lamps=lamps,
+        digits=1 if common_anode or common_cathode else 0,
+    )
 
+
+def _all_of(lamps: Sequence[tuple[str, LedColour | None, Diode]]) -> Callable[[Volts], Reading]:
     def read(v: Volts) -> Reading:
         amps = sum(max(0.0, d.currents(v)[0]) for _, _, d in lamps)
-        return Reading(None, amps, "lit" if amps > 2e-4 else "dark")
+        return Reading(None, amps, "lit" if amps > LED_LIT_AMPS else "dark")
 
-    return PartModel("led", [*extra, *(d for _, _, d in lamps)], read, lamps=lamps)
+    return read
+
+
+def _digits(part: PartView, row: Sequence[str]) -> PartModel | Unmodelled:
+    """Digits that share their segments' pins and are lit in turn. Which way round they are is
+    in the part's number alone."""
+    way = re.search(r"C([AC])\d|COMMON(ANODE|CATHODE)|\d{4}([AB])[SH]", part.text)
+    if way is None:
+        return Unmodelled("pins-unnamed")
+    # The unbranded ones are 3461AS and 3461BS: the A is a common CATHODE there.
+    common_anode = way[1] == "A" or way[2] == "ANODE" or way[3] == "B"
+    lamps: list[tuple[str, LedColour | None, Diode]] = []
+    for pin in part.pins:
+        name = part.names[pin]
+        if name not in SEGMENTS:
+            continue
+        for number, digit in enumerate(row, 1):
+            ends = (part.nodes[digit], part.nodes[pin])
+            junction = _led_junction(*(ends if common_anode else ends[::-1]), "red")
+            lamps.append((f"{number}{name}", "red", junction))
+    if not lamps:
+        return Unmodelled("pins-unnamed")
+    return PartModel("led", [d for _, _, d in lamps], _all_of(lamps), lamps=lamps,
+                     digits=len(row))
+
+
+#: A digit's segments: the seven, clockwise from the top with the middle last, and the point.
+SEGMENTS = ("A", "B", "C", "D", "E", "F", "G", "DP")
+
+#: What each set of segments is read as.
+_GLYPHS = {
+    frozenset(lit): glyph for glyph, lit in {
+        "0": "ABCDEF", "1": "BC", "2": "ABDEG", "3": "ABCDG", "4": "BCFG", "5": "ACDFG",
+        "6": "ACDEFG", "7": "ABC", "8": "ABCDEFG", "9": "ABCDFG", "A": "ABCEFG", "b": "CDEFG",
+        "C": "ADEF", "c": "DEG", "d": "BCDEG", "E": "ADEFG", "F": "AEFG", "H": "BCEFG",
+        "L": "DEF", "P": "ABEFG", "U": "BCDEF", "o": "CDEG", "r": "EG", "n": "CEG", "-": "G",
+        "_": "D", "°": "ABFG", " ": "",
+    }.items()
+}
+
+
+def digits_shown(levels: Mapping[str, float], digits: int) -> str:
+    """What somebody reads off a display whose lamps glow at ``levels``: "12.5", with a "?" for
+    a digit that is no character, and nothing where all of it is dark."""
+    most = max(levels.values(), default=0.0)
+    if most < 0.01:
+        return ""
+    said = ""
+    for number in range(1, digits + 1):
+        front = "" if digits == 1 else str(number)
+        lit = {s for s in SEGMENTS if levels.get(front + s, 0.0) > most / 3}
+        said += _GLYPHS.get(frozenset(lit - {"DP"}), "?") + ("." if "DP" in lit else "")
+    return said
 
 
 # ---------------------------------------------------------------------------
@@ -2538,7 +2605,8 @@ def model_for(part: PartView) -> PartModel | Unmodelled:
     if two and archetype == "generic-box" and _BUZZER_NAMES.fullmatch(text):
         return _buzzer(part)
     if archetype in ("to92", "to220", "dip", "smd-adapter", "generic-box"):
-        if part.names and {"CA", "CC"} & set(part.names.values()):
+        called = set(part.names.values())
+        if {"CA", "CC"} & called or {"DIG1", "A", "B", "G"} <= called:
             return _led_group(part)
         for pattern, make in _BY_VALUE:
             if re.match(pattern, text):
