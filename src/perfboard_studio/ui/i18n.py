@@ -8637,6 +8637,16 @@ TURKISH: Mapping[str, str] = {
         "Kalbin ne hızla attığı: dinlenirken dakikada 60 ile 100 arası.",
     "{number} a minute":
         "dakikada {number}",
+    "its current is what its maker says. The maker does not give its inductance: that the current takes about 5 ms to come and go is a guess, and here it moves at once":
+        "akımı üreticisinin verdiği değerdir. Endüktansını üretici vermiyor: akımın yaklaşık 5 ms'de yükselip inmesi bir tahmindir, burada da hemen hareket eder",
+    "{ref} has been held open for more than 10 seconds. A lock like this is made for 1 to 10 seconds at a time and gets hot after that: let it go as soon as the door is open":
+        "{ref} 10 saniyeden uzun süredir açık tutuluyor. Böyle bir kilit bir seferde 1 ile 10 saniye arası çalışmak için yapılır, sonrasında ısınır: kapı açılır açılmaz bırakın",
+    "unlocked":
+        "kilit açık",
+    "open, water runs":
+        "açık, su akıyor",
+    "shut, no water runs":
+        "kapalı, su akmıyor",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

@@ -240,6 +240,7 @@ MESSAGES: dict[str, str] = {
     "signal-sensor-two": "nobody says which sensor it is, so A0 is what you set, as a share of its supply, and D0 goes high past half of it",
     "temperature-sensor": "it gives the voltage of the temperature you set",
     "thermistor": "its resistance follows the temperature you set",
+    "solenoid": "its current is what its maker says. The maker does not give its inductance: that the current takes about 5 ms to come and go is a guess, and here it moves at once",
     "relay-contacts": "its contact pins have no names, so only the coil is simulated",
     "buzzer": "taken as a plain resistance",
     "fuse": "never blows in the simulation",
@@ -282,6 +283,7 @@ MESSAGES: dict[str, str] = {
     "power-pin-open": "{ref} cannot work: its pin {pin} is joined to nothing",
     "battery-backwards": "{ref} is in backwards: its + is on the ground",
     "battery-open": "{ref} gives nothing: its lead {pin} is joined to nothing",
+    "lock-held": "{ref} has been held open for more than 10 seconds. A lock like this is made for 1 to 10 seconds at a time and gets hot after that: let it go as soon as the door is open",
     "coil-overvoltage": "{ref}'s coil has {volts:.1f} V on it; it is made for {limit:.1f} V at most",
     "supply-overload": "The supply {ref} gives {amps:.0f} mA: look for a short circuit",
     "pin-overload": "{ref} pin {pin} would have to give {amps:.0f} mA; most pins give {limit:.0f} mA",
@@ -586,7 +588,7 @@ _LISTENS = re.compile(r"\d*(IN|TRIG|THR|RES|RST|EN|CTRL|CV|SENSE|ADJ|G|B|D\d|A\d
 
 #: The kinds of part a microcontroller's pin turns on, by themselves or on the way to one.
 _TURNED_ON = frozenset({
-    "resistor", "led", "diode", "transistor", "mosfet", "relay", "buzzer", "motor", "servo",
+    "resistor", "led", "diode", "transistor", "mosfet", "relay", "solenoid", "buzzer", "motor", "servo",
     "driver", "optocoupler",
 })
 
@@ -596,10 +598,13 @@ _SLOW_TO_TELL = frozenset({
     "led-backwards", "led-starved", "led-too-little", "led-row-starved", "led-outshone", "coil-undervoltage",
 })
 
+#: How long a door lock's coil may be held, in seconds: its maker says 1 to 10 at a time.
+_LOCK_HELD = 10.0
+
 #: The kinds of part that do nothing with one of their two legs in the air.
 _TWO_LEGS = frozenset({
     "led", "resistor", "capacitor", "inductor", "diode", "zener", "buzzer", "light-sensor",
-    "thermistor", "motor",
+    "thermistor", "motor", "solenoid",
 })
 
 #: What an LED with a supply on it carries at least: less is a switch or a transistor that is
@@ -1830,6 +1835,8 @@ class Simulation:
                     if code == "regulator-pushed" and self._turned_at:
                         # Turned down, it waits for its load to empty the capacitors behind it.
                         at_least = _EMPTIES_IN
+                    if code == "lock-held":
+                        at_least = _LOCK_HELD
                     if self._lasts(code, ref, h, at_least):
                         self._raise(code, ref, numbers)
                     break

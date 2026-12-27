@@ -4332,6 +4332,16 @@ CHINESE: Mapping[str, str] = {
         "心跳的快慢：静息时每分钟 60 到 100 次。",
     "{number} a minute":
         "每分钟 {number} 次",
+    "its current is what its maker says. The maker does not give its inductance: that the current takes about 5 ms to come and go is a guess, and here it moves at once":
+        "其电流为厂家给出的值。厂家未给出电感：电流约 5 ms 升降只是估计，并且在这里它会立即动作",
+    "{ref} has been held open for more than 10 seconds. A lock like this is made for 1 to 10 seconds at a time and gets hot after that: let it go as soon as the door is open":
+        "{ref} 已保持打开超过 10 秒。这类锁每次只能通电 1 到 10 秒，再久就会发热：门一打开就松开它",
+    "unlocked":
+        "已开锁",
+    "open, water runs":
+        "打开，有水流",
+    "shut, no water runs":
+        "关闭，无水流",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

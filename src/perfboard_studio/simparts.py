@@ -138,7 +138,7 @@ STATES: tuple[str, ...] = (
     "lit", "dark", "conducting", "off", "saturated", "closed", "open", "energised", "released",
     "high", "low", "sounding", "silent", "unpowered", "regulating", "dropping-out", "breakdown",
     "running", "in-reset", "stopped", "turning", "still", "forwards", "backwards", "braking",
-    "charging", "playing", "paused", "listening",
+    "charging", "playing", "paused", "listening", "unlocked", "locked", "valve-open", "valve-shut",
 )
 
 #: One limit passed: which message, and its numbers. See ``simulation.MESSAGES``. A "peak" among
@@ -312,7 +312,7 @@ class Talk:
 KINDS: tuple[str, ...] = (
     "resistor", "capacitor", "inductor", "potentiometer", "diode", "bridge", "zener", "led",
     "transistor", "mosfet", "regulator", "reference", "timer", "opamp", "comparator", "logic",
-    "driver", "optocoupler", "switch", "relay", "buzzer", "fuse", "light-sensor", "thermistor",
+    "driver", "optocoupler", "switch", "relay", "solenoid", "buzzer", "fuse", "light-sensor", "thermistor",
     "supply", "connector", "microcontroller",
     "motor", "load", "servo", "amplifier", "analog-switch", "temperature-sensor", "distance-sensor",
     "display", "sensor",
@@ -2498,13 +2498,16 @@ class _Steady:
 
 
 class _Blade(Discrete):
-    """A relay's contact: COM on NC until the coil's current pulls it to NO."""
+    """A relay's contact: COM on NC until the coil's current pulls it to NO. ``moves`` is how
+    much of what its rated voltage gives does that. Without a contact it is what the coil pulls."""
 
     state: bool
 
     def __init__(
-        self, com: int | None, no: int | None, nc: int | None, coil: Inductor, pull: float
+        self, com: int | None, no: int | None, nc: int | None, coil: Inductor, pull: float,
+        moves: float = _PULLS_IN,
     ) -> None:
+        self._moves = moves
         self._coil = coil
         self._pull = pull
         self._links = [(com, no, True), (com, nc, False)]
@@ -2516,15 +2519,15 @@ class _Blade(Discrete):
         return abs(self._coil.stored(v))
 
     def next_state(self, v: Volts) -> Hashable:
-        return self._amps(v) > self._pull * (0.2 if self.state else _PULLS_IN)
+        return self._amps(v) > self._pull * (0.2 if self.state else self._moves)
 
     def margins(self, v: Volts) -> Sequence[float]:
-        return [self._amps(v) - self._pull * (0.2 if self.state else _PULLS_IN)]
+        return [self._amps(v) - self._pull * (0.2 if self.state else self._moves)]
 
     def margins_before(self, v: Volts) -> Sequence[float]:
         # What the coil carried when the step began. Its terms are the new step's by now, so
         # asking it about the old voltages would answer something else.
-        return [abs(self._coil.x) - self._pull * (0.2 if self.state else _PULLS_IN)]
+        return [abs(self._coil.x) - self._pull * (0.2 if self.state else self._moves)]
 
     def _closed(self) -> Iterator[tuple[int, int]]:
         for one, other, energised in self._links:
@@ -2587,6 +2590,40 @@ def _relay(part: PartView) -> PartModel | Unmodelled:
             yield "coil-undervoltage", {"volts": across, "limit": volts * _PULLS_IN}
 
     return PartModel("relay", [winding, blade], read, notes=notes, alarms=alarms)
+
+
+_SOLENOID_NAMES = re.compile(r"S[OE]LENOID(?:(LOCK|K[Iİ]L[Iİ]T)|VALVE|VALF|VANA)(\d+(?:\.\d+)?V)?(?:DC)?")
+
+
+def _solenoid(part: PartView, lock: bool) -> PartModel:
+    """A door lock or a water valve that a coil pulls open, on its two wires. At 12 V the lock
+    takes 650 mA and works from 9 V (Adafruit 1512), and the valve 320 mA and opens from 6 V
+    (Adafruit 997); one for another voltage is taken for the same watts."""
+    a, b = (part.nodes[p] for p in part.pins)
+    volts = volts_in(part.value) or 12.0
+    watts, moves = (7.8, 0.75) if lock else (3.84, 0.5)
+    ohms = volts * volts / watts
+    # Neither page says how much inductance: 5 ms is a guess.
+    winding = Inductor(a, b, ohms * 5e-3, ohms)
+    # Its current only ever comes near what the voltage gives.
+    slide = _Blade(None, None, None, winding, volts / ohms, moves * 0.98)
+    level = _Steady()
+    moved, rests = ("unlocked", "locked") if lock else ("valve-open", "valve-shut")
+
+    def read(v: Volts) -> Reading:
+        return Reading(v[a] - v[b], winding.currents(v)[0], moved if slide.state else rests)
+
+    def alarms(v: Volts, heat: float) -> Iterator[Alarm]:
+        across = abs(v[a] - v[b])
+        if heat > watts * 1.7:
+            yield "coil-overvoltage", {"volts": across, "limit": volts * 1.3}
+        full = abs(winding.currents(v)[0]) * ohms > across * 0.95
+        if level.still(across) and full and not slide.state and across > volts * 0.2:
+            yield "coil-undervoltage", {"volts": across, "limit": volts * moves}
+        if lock and slide.state:
+            yield "lock-held", {}
+
+    return PartModel("solenoid", [winding, slide], read, notes=["solenoid"], alarms=alarms)
 
 
 #: What a 12 mm active buzzer beeps at: 2300 Hz, give or take 500 (the TMB-12A05's datasheet,
@@ -2896,6 +2933,8 @@ def plugged_in(part: PartView) -> PartModel | Unmodelled | None:
         or (part.symbol is None and _MOTOR_NAMES.fullmatch(part.text))
     ):
         return _motor(part)
+    if len(part.pins) == 2 and (coil := _SOLENOID_NAMES.fullmatch(part.text)) is not None:
+        return _solenoid(part, coil[1] is not None)
     if part.symbol is None and len(part.pins) == 3 and _SERVO_NAMES.fullmatch(part.text):
         return _servo(part)
     if part.symbol is None and len(part.pins) == 2 and _BUZZER_NAMES.fullmatch(part.text):
@@ -2912,9 +2951,9 @@ def plugged_in(part: PartView) -> PartModel | Unmodelled | None:
 
 
 def names_a_load(value: str) -> bool:
-    """Whether a plug's value speaks of something that turns or sounds. "Motor board" may be what feeds
+    """Whether a plug's value speaks of something that turns, sounds or opens. "Motor board" may be what feeds
     the board or what the board drives; it is the wiring that says which."""
-    return re.search(r"MOTOR|SERVO|PUMP|SPEAKER|HOPARL", value.upper()) is not None
+    return re.search(r"MOTOR|SERVO|PUMP|SPEAKER|HOPARL|S[OE]LENOID|VALVE", value.upper()) is not None
 
 
 def way(first: bool, second: bool) -> str:

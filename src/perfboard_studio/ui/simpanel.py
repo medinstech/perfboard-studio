@@ -501,6 +501,10 @@ def messages() -> dict[str, str]:
         ),
         "temperature-sensor": t("it gives the voltage of the temperature you set"),
         "thermistor": t("its resistance follows the temperature you set"),
+        "solenoid": t(
+            "its current is what its maker says. The maker does not give its inductance: that the "
+            "current takes about 5 ms to come and go is a guess, and here it moves at once"
+        ),
         "relay-contacts": t("its contact pins have no names, so only the coil is simulated"),
         "buzzer": t("taken as a plain resistance"),
         "fuse": t("never blows in the simulation"),
@@ -593,6 +597,10 @@ def messages() -> dict[str, str]:
         "regulator-limit": t("{ref} is at its current limit, {limit:.0f} mA"),
         "over-voltage": t("{ref} is supplied with {volts:.1f} V; it takes {limit:.1f} V at most"),
         "supply-reversed": t("{ref} is supplied backwards, {volts:.1f} V the wrong way round"),
+        "lock-held": t(
+            "{ref} has been held open for more than 10 seconds. A lock like this is made for 1 to "
+            "10 seconds at a time and gets hot after that: let it go as soon as the door is open"
+        ),
         "coil-overvoltage": t(
             "{ref}'s coil has {volts:.1f} V on it; it is made for {limit:.1f} V at most"
         ),
@@ -674,6 +682,7 @@ def messages() -> dict[str, str]:
 #: lit LED is not one, for it glows, and neither is a transistor that conducts.
 DOES = frozenset({
     "energised", "sounding", "turning", "forwards", "backwards", "playing", "charging",
+    "unlocked", "valve-open",
 })
 
 
@@ -714,6 +723,10 @@ def states() -> dict[str, str]:
         "playing": t("playing"),
         "paused": t("paused"),
         "listening": t("listening"),
+        "unlocked": t("unlocked"),
+        "locked": t("locked"),
+        "valve-open": t("open, water runs"),
+        "valve-shut": t("shut, no water runs"),
     }
 
 
