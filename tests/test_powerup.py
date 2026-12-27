@@ -678,3 +678,18 @@ def test_a_part_wired_by_hand_and_held_off_by_an_open_pin_is_switched_on_in_one_
     assert fix.label_key == "Switch It On" and bus.dispatch(fix.command_type, fix.payload).ok
     assert {f"U1.{pin}" for pin in left} <= set(nets(bus)[goes_to])
     assert "pin-holds-it-off" not in {one.rule for one in run_erc(bus.document, LOOKUP)}
+
+
+def test_the_board_s_own_test_turns_a_geared_stepper_a_quarter_and_back() -> None:
+    bus = bench(("U90", "arduino-nano"), ("U1", "uln2003-board"))
+    power(bus, "U1", "+5V")
+    assert bus.dispatch("part.power", signal_choices(bus.document, LOOKUP, "U1")[0].payload).ok
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    simulation = Simulation(bus.document, LOOKUP, window=1.0, programs={"U90": board_test(report)})
+    stood = []
+    for fifth in range(1, 21):
+        simulation.advance(fifth / 5)
+        reading = simulation.reading("U1")
+        assert reading is not None and reading.turned is not None
+        stood.append(reading.turned)
+    assert max(abs(at) for at in stood) > 75 and abs(stood[-1]) < 2 and not simulation.findings
