@@ -264,11 +264,16 @@ def test_a_sensor_wired_for_spi_is_left_out_with_the_reason() -> None:
     ]
 
 
-def test_a_bare_bmp280_on_five_volts_is_told() -> None:
-    p = pins_of("gy-bmp280")
+@pytest.mark.parametrize(("part", "feeds", "told"), [
+    ("gy-bmp280", "VCC", True), ("gy-bme280-3v3", "VCC", True), ("gy-bme280", "VIN", False),
+])
+def test_five_volts_is_too_much_for_a_bare_module_and_not_for_one_with_a_regulator(
+    part: str, feeds: str, told: bool,
+) -> None:
+    p = pins_of(part)
     simulation = Simulation(circuit(
-        [stock("A1", "arduino-nano"), stock("U1", "gy-bmp280")],
-        P5V=f"{on('+5V')} U1.{p['VCC']}", GND=f"{on('GND')} U1.{p['GND']}",
+        [stock("A1", "arduino-nano"), stock("U1", part)],
+        P5V=f"{on('+5V')} U1.{p[feeds]}", GND=f"{on('GND')} U1.{p['GND']}",
     ), LOOKUP)
     simulation.advance(0.5)
-    assert "over-voltage" in codes(simulation)
+    assert ("over-voltage" in codes(simulation)) is told
