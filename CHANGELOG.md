@@ -80,9 +80,25 @@ closed without a bump.
   scope, and the OLED's own scrolling is ignored.
 - **The simulator warns of SDA and SCL swapped, and of a program calling the wrong I2C
   address.**
+- **Sensors you set by hand are simulated**, among them the HC-SR501 motion sensor, the TTP223
+  touch button, soil moisture, the A3144 and SS49E hall sensors, the ACS712, the TEMT6000, the
+  TCRT5000, the relay board, joysticks and several KY modules.
+- **A `.hex` with the board's name beside the `.perf` loads by itself**, also for an example
+  opened from Home. *Save As* takes the `.hex` and `.ino` along and never writes over a file
+  that is there.
+- **DHT11, DHT22 and DS18B20 are simulated**, read over their one wire by the program's own
+  timing, with temperature and humidity set by hand. A missing pull-up is told, and a DS18B20
+  says 85 degrees until it has been asked to measure. One powered from its data wire is left
+  out, with the reason.
+- **The circuit check warns of an LED with no resistor**: one leg on a supply, ground or a
+  controller's pin and the other on another of these. It is silent about an LED whose value names
+  volts, one on a coin cell, one behind a transistor or driver, and LEDs in a row.
 
 ### Changed
 
+- **Programs run faster in the simulator.** On one machine, a second of the parking sensor
+  example took 0.19 s of work instead of 1.31 s with something near, and 0.43 s instead of
+  2.97 s with it far.
 - **The Parts list shows a battery, motor, switch, display or module that stands beside the
   board as itself.** They all had the same picture of wires or pins.
 - **A battery of 1.5 to 6 V is drawn beside the board as its AA holder**, one cell for each

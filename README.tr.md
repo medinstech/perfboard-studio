@@ -267,7 +267,7 @@ devreye ayrı bir pencerede güç verir. **Kart, kablolandığı gibi**
 döşediğiniz bakırı çalıştırır; eksik tel açık devre, köprü kısa devre olur. **Devre, çizildiği
 gibi** şemayı çalıştırır. Kart resminde LED'ler akımlarına göre parlar, düğme ve anahtarlara
 basılır; DC motor, küçük servo, L293D, LM386, 4051, 4066, HC-SR04 mesafe sensörü, LM35 gibi sıcaklık sensörleri, yedi parçalı
-göstergeler, LCD 1602 ve SSD1306 OLED modellidir. Bir deliğe tıklayıp
+göstergeler, LCD 1602, SSD1306 OLED ve DHT11, DHT22, DS18B20 sensörleri modellidir. Bir deliğe tıklayıp
 gerilimini okursunuz, osiloskopa iki imleç koyar ve izleri CSV olarak kaydedersiniz. Fazla akım
 ya da ısı, ters bağlı kondansatör ya da besleme, koruma diyodu olmayan röle ve kısa devre gibi
 durumlarda uyarır.
@@ -279,8 +279,9 @@ bir parçanın üstüne gelince gerilimi, akımı ve gücü okunur.
 Uno — `.hex` dosyasını doğrudan, `.ino` dosyasını ise derlemek için Arduino IDE kuruluysa alır;
 seri port penceresi vardır ve seri hatları bağlı iki kart birbiriyle haberleşir. Henüz
 programınız yoksa *Yakıp Söndür*, bir şey açan pinleri yakıp söndürür; kablolamanın çalıştığını
-görürsünüz. Program belgeye
-kaydedilmez, pencereyi her açışta yeniden yüklenir.
+görürsünüz. Program dosyaya
+kaydedilmez: `.perf` yanındaki kartla aynı adlı `.hex` kendiliğinden yüklenir, başkasını her
+seferinde yeniden yüklersiniz.
 
 Yapmadıkları:
 
