@@ -38,6 +38,7 @@ def job_names() -> dict[str, str]:
         "tank-filler": t("Fill the tank"),
         "doorbell": t("Run the doorbell"),
         "dice": t("Roll the dice"),
+        "pulse-meter": t("Measure your pulse"),
     }
 
 
@@ -79,6 +80,7 @@ def job_hints() -> dict[str, str]:
         "tank-filler": t("The pump runs until {float} says that the tank is full. After {seconds} seconds it stops in any case."),
         "doorbell": t("Press {button}: {bell} plays two notes, and again at the next press."),
         "dice": t("Press {button}: a die rolls on {display} and stops on one to six."),
+        "pulse-meter": t("Lay a finger on {sensor} and keep it still: {display} draws each heartbeat and counts them."),
     }
 
 

@@ -46,7 +46,7 @@ CIRCUITS = {
     "rainbow-strip": "rainbow-strip", "two-motors": "robot-drive", "robot-car": "robot-avoid",
     "stepper-a4988": "stepper-turn", "mp3-player": "music-player",
     "led-dimmer": "knob-dimmer", "motor-speed": "knob-dimmer", "power-meter": "power-meter",
-    "door-alarm": "door-alarm", "tank-filler": "tank-filler", "doorbell": "doorbell", "dice": "dice",
+    "door-alarm": "door-alarm", "tank-filler": "tank-filler", "doorbell": "doorbell", "dice": "dice", "pulse-meter": "pulse-meter",
 }
 
 
@@ -348,6 +348,26 @@ def test_the_die_on_the_display_has_the_pips_it_says() -> None:
         assert len(said) == 1 and 1 <= int(said[0]) <= 6 and pips() == int(said[0]), said
         rolled.add(said[0])
     assert len(rolled) > 2
+
+
+def test_the_pulse_meter_counts_the_beats_and_draws_them() -> None:
+    bench_ = Bench(given("pulse-meter"))
+    assert bench_.after(0.6) == ["lay a finger on the sensor"]
+    bench_.turn("J1", 1.0)
+    for value, beats in ((None, 72), (0.5, 110)):
+        if value is not None:
+            bench_.turn("J1 BPM", value)
+        said = bench_.after(6.0)
+        assert len(said) > 5 and all(line.endswith(" BPM") for line in said)
+        assert abs(int(said[-1].split()[0]) - beats) <= 3, said
+    screen = bench_.run.screen("U1")
+    assert isinstance(screen, DotScreen)
+    # The line goes well up and down, and all along the lower half but for the gap before it.
+    columns = [[y for y in range(32, 64) if screen.pages[y // 8 * 128 + x] >> (y % 8) & 1] for x in range(128)]
+    drawn = [column for column in columns if column]
+    assert len(drawn) > 115 and min(map(min, drawn)) < 40 and max(map(max, drawn)) > 48
+    bench_.turn("J1", 0.0)
+    assert bench_.after(0.5) == ["lay a finger on the sensor"]
 
 
 def test_the_pump_stops_when_the_float_is_lifted() -> None:

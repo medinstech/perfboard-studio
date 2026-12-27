@@ -524,6 +524,23 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
             ),
         ),
         CircuitSnippet(
+            id="pulse-meter",
+            name="Pulse Meter (MAX30105 + OLED)",
+            category="measuring",
+            summary="A pulse sensor to lay a finger on and a small display: it draws each heartbeat as it comes and "
+                    "says how many there are in a minute. To play and learn with, not for medical use.",
+            tags=("pulse", "heart", "heartbeat", "heart rate", "bpm", "health", "max30102", "max30105", "oled", "display",
+                  "sensor"),
+            parts=(
+                _cat_part("J1", "sparkfun-max30105"),
+                _cat_part("U1", "ssd1306-i2c-gnd-vcc"),
+            ),
+            nets=(
+                SnippetNet("+5V", "power", (("J1", "3"), ("U1", "2")), merge_by_name=True),
+                SnippetNet("GND", "ground", (("J1", "4"), ("U1", "1")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
             id="distance-alarm",
             name="Distance Alarm (HC-SR04 + buzzer)",
             category="measuring",

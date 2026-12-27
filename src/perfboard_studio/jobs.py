@@ -77,6 +77,7 @@ JOB_NAMES: Mapping[str, str] = {
     "tank-filler": "Fill the tank",
     "doorbell": "Run the doorbell",
     "dice": "Roll the dice",
+    "pulse-meter": "Measure your pulse",
 }
 JOB_HINTS: Mapping[str, str] = {
     "traffic-light": "Red, then green, then yellow, over and over.",
@@ -114,6 +115,7 @@ JOB_HINTS: Mapping[str, str] = {
     "tank-filler": "The pump runs until {float} says that the tank is full. After {seconds} seconds it stops in any case.",
     "doorbell": "Press {button}: {bell} plays two notes, and again at the next press.",
     "dice": "Press {button}: a die rolls on {display} and stops on one to six.",
+    "pulse-meter": "Lay a finger on {sensor} and keep it still: {display} draws each heartbeat and counts them.",
 }
 
 _TRAFFIC = """\
@@ -338,14 +340,15 @@ bool readAir(int pin, bool eleven, int &warmth, int &damp) {
 _OLED_LINE = """\
 // A line on an SSD1306 in letters three times their size, over three of its eight rows.
 void oledLine(byte at, byte row, const char *words) {
-  static const char LETTERS[] = "0123456789-.C%VA ";
+  static const char LETTERS[] = "0123456789-.C%VABPM ";
   static const byte SHAPES[][5] = {
     {0x3E, 0x51, 0x49, 0x45, 0x3E}, {0x00, 0x42, 0x7F, 0x40, 0x00}, {0x42, 0x61, 0x51, 0x49, 0x46},
     {0x21, 0x41, 0x45, 0x4B, 0x31}, {0x18, 0x14, 0x12, 0x7F, 0x10}, {0x27, 0x45, 0x45, 0x45, 0x39},
     {0x3C, 0x4A, 0x49, 0x49, 0x30}, {0x01, 0x71, 0x09, 0x05, 0x03}, {0x36, 0x49, 0x49, 0x49, 0x36},
     {0x06, 0x49, 0x49, 0x29, 0x1E}, {0x08, 0x08, 0x08, 0x08, 0x08}, {0x00, 0x60, 0x60, 0x00, 0x00},
     {0x3E, 0x41, 0x41, 0x41, 0x22}, {0x23, 0x13, 0x08, 0x64, 0x62}, {0x1F, 0x20, 0x40, 0x20, 0x1F},
-    {0x7E, 0x11, 0x11, 0x11, 0x7E}, {0x00, 0x00, 0x00, 0x00, 0x00}};
+    {0x7E, 0x11, 0x11, 0x11, 0x7E}, {0x7F, 0x49, 0x49, 0x49, 0x36}, {0x7F, 0x09, 0x09, 0x09, 0x06},
+    {0x7F, 0x02, 0x0C, 0x02, 0x7F}, {0x00, 0x00, 0x00, 0x00, 0x00}};
   const byte where[] = {0x00, 0x21, 0, 127, 0x22, row, byte(row + 2)};
   Wire.beginTransmission(at);
   Wire.write(where, sizeof where);
@@ -971,6 +974,121 @@ void rollDice(int button) {
 }
 """
 
+_PULSE = """\
+// One of a MAX30102's or a MAX30105's registers, told and asked.
+void pulseSet(byte at, byte value) {
+  Wire.beginTransmission(0x57);
+  Wire.write(at);
+  Wire.write(value);
+  Wire.endTransmission();
+}
+
+int pulseAsk(byte at) {
+  Wire.beginTransmission(0x57);
+  Wire.write(at);
+  Wire.endTransmission();
+  return Wire.requestFrom(byte(0x57), byte(1)) < 1 ? -1 : Wire.read();
+}
+
+// A column of the line the heart draws on the lower half of the display. 255 leaves it dark.
+void trace(byte at, byte x, byte from, byte to) {
+  const byte where[] = {0x00, 0x21, x, x, 0x22, 4, 7};
+  Wire.beginTransmission(at);
+  Wire.write(where, sizeof where);
+  Wire.endTransmission();
+  Wire.beginTransmission(at);
+  Wire.write(byte(0x40));
+  for (byte row = 0; row < 4; row++) {
+    byte dots = 0;
+    for (byte bit = 0; bit < 8; bit++) {
+      byte y = row * 8 + bit;
+      if (from != 255 && y >= (from < to ? from : to) && y <= (from < to ? to : from) + 1) dots |= 1 << bit;
+    }
+    Wire.write(dots);
+  }
+  Wire.endTransmission();
+}
+
+// A finger gives back a little less light at each beat. A hundred looks a second, and 50 000 is a finger.
+void pulseMeter() {
+  static byte at = 0, x = 0, was = 16, looks = 0, beats = 0;
+  static bool ready = false, finger = true, low = false;
+  static long middle = 0;
+  static float deep = 200;
+  static int since = 0, between[4];
+  if (!ready) {
+    if (pulseAsk(0xFF) != 0x15) {
+      Serial.println(F("the pulse sensor does not answer"));
+      delay(2000);
+      return;
+    }
+    pulseSet(0x09, 0x40);
+    delay(20);
+    static const byte HOW[] = {0x08, 0x50, 0x09, 0x03, 0x0A, 0x2F, 0x0C, 0x1F, 0x0D, 0x1F, 0x04, 0, 0x05, 0, 0x06, 0};
+    for (byte i = 0; i < sizeof HOW; i += 2) pulseSet(HOW[i], HOW[i + 1]);
+    at = wakeOled();
+    if (at == 0) Serial.println(F("the display does not answer"));
+    if (at) oledLine(at, 3, "");
+    if (at) oledLine(at, 5, "");
+    ready = true;
+  }
+  for (byte waiting = (pulseAsk(0x04) - pulseAsk(0x06)) & 31; waiting; waiting--) {
+    Wire.beginTransmission(0x57);
+    Wire.write(byte(0x07));
+    Wire.endTransmission();
+    if (Wire.requestFrom(byte(0x57), byte(6)) < 6) return;
+    long red = 0, light = 0;
+    for (byte i = 0; i < 3; i++) red = red << 8 | byte(Wire.read());
+    for (byte i = 0; i < 3; i++) light = light << 8 | byte(Wire.read());
+    if (light < 50000 || red == 0) {
+      if (finger) Serial.println(F("lay a finger on the sensor"));
+      if (finger && at) oledLine(at, 0, "--- BPM");
+      finger = false;
+      continue;
+    }
+    long off = light - middle;
+    // One that has just come, or has moved, begins anew.
+    if (!finger || off > 5000 || off < -5000) {
+      finger = true;
+      middle = light;
+      deep = 200;
+      since = off = beats = 0;
+      low = false;
+    }
+    middle += off / 32;
+    deep = -off > deep ? -off : deep > 60 ? deep * 0.995 : deep;
+    if (since < 1000) since++;
+    if (low && off > 0) low = false;
+    if (!low && off < -deep / 2 && since > 30) {
+      low = true;
+      // The first beat has none before it to count from.
+      if (beats) between[(beats - 1) % 4] = since;
+      if (beats) {
+        byte count = beats < 4 ? beats : 4;
+        int sum = 0;
+        for (byte i = 0; i < count; i++) sum += between[i];
+        char words[12];
+        itoa((6000L * count + sum / 2) / sum, words, 10);
+        strcat(words, " BPM");
+        Serial.println(words);
+        if (at) oledLine(at, 0, words);
+      }
+      beats = beats < 200 ? beats + 1 : 197;
+      since = 0;
+    }
+    if (looks++ % 4 == 0 && at) {
+      int y = 16 + off * 14 / deep;
+      byte now = y < 0 ? 0 : y > 30 ? 30 : y;
+      trace(at, x, was, now);
+      trace(at, (x + 6) % 128, 255, 0);
+      was = now;
+      x = (x + 1) % 128;
+    }
+  }
+  delay(4);
+}
+"""
+
 #: The functions of each way to do a job, and what the first of them called is called. The ready
 #: program knows a way by its place here, from 1 up.
 WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
@@ -1004,6 +1122,7 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "tank-filler": ((_FILL,), "fillTank"),
     "doorbell": ((_BELL,), "doorbell"),
     "dice": ((_DICE,), "rollDice"),
+    "pulse-meter": ((_OLED_LINE, _PULSE), "pulseMeter"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
 _LIGHT = frozenset({"gl5528"})
@@ -1154,6 +1273,14 @@ def _door(board: _Board) -> Job | None:
         return None
     return Job("door-alarm", "door-alarm", "door-alarm", (("door", door.ref),),
                (door.constants[0], buzzer.constants[0]), (not buzzer.active_low,), (door, buzzer))
+
+
+def _pulse(board: _Board) -> Job | None:
+    sensor, display = board.part("i2c", frozenset({"sparkfun-max30105"})), board.device("oled")
+    if sensor is None or display is None or any(one.kind not in ("i2c", "oled", "contact") for one in board.report.devices):
+        return None
+    return Job("pulse-meter", "pulse-meter", "pulse-meter", (("sensor", sensor.ref), ("display", display.ref)),
+               (), (), (sensor, display))
 
 
 def _bell(board: _Board) -> Job | None:
@@ -1373,7 +1500,7 @@ def _power(board: _Board) -> Job | None:
 _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
     _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _thermostat, _thermometer, _clock, _reaction,
     _remote, _dark, _knob, _switch, _rainbow, _running, _shifted, _stopwatch, _robot, _steps, _music,
-    _dimmer, _power, _door, _fill, _bell, _dice)
+    _dimmer, _power, _door, _fill, _bell, _dice, _pulse)
 
 
 def find_job(doc: PerfDocument, report: McuReport) -> Job | None:
