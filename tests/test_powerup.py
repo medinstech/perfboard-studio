@@ -142,7 +142,7 @@ def test_a_negative_rail_and_a_resistor_offer_nothing() -> None:
 def test_no_part_is_offered_a_supply_that_would_end_it() -> None:
     given = (("U1", "arduino-nano"), ("BT1", "battery-9v-clip"))
     for id_, names in (
-        ("nrf24l01", ["3V3"]), ("esp-01", ["3V3"]), ("gy-bme280-3v3", ["3V3"]), ("gy-bme280", ["+5V", "3V3"]),
+        ("nrf24l01", ["3V3"]), ("esp-01", []), ("gy-bme280-3v3", ["3V3"]), ("gy-bme280", ["+5V", "3V3"]),
         ("hc-sr04", ["+5V"]), ("ne555", ["+5V", "V+"]), ("cd4017", ["+5V", "3V3", "V+"]),
         ("buzzer-active-12mm", []), ("ftdi-basic", []), ("rc522-module", ["3V3"]),
     ):
@@ -197,8 +197,11 @@ def test_every_part_of_the_catalog_is_powered_without_a_word_from_the_checks(par
         assert bus.dispatch("part.power", offered[at].payload).ok
         if part.id in _MOTOR_SUPPLY:
             # The motor's own is a second step, and a chip without it says so until then.
-            (motor,) = choices(bus, "X1")
-            assert motor.source == "BT9" and bus.dispatch("part.power", motor.payload).ok
+            motor = choices(bus, "X1")
+            assert [one.source for one in motor] == (["BT9"] if _MOTOR_SUPPLY[part.id][2] >= 9 else [])
+            if not motor:
+                continue
+            assert bus.dispatch("part.power", motor[0].payload).ok
         wrong = [f for f in run_erc(bus.document, LOOKUP) if f.rule in SUPPLY_RULES and "X1" in f.refs]
         assert not wrong, (offered[at].name, wrong[0].message)
         assert choices(bus, "X1") == ()
@@ -609,3 +612,50 @@ def test_a_ccs811_wired_by_hand_is_offered_the_ground_its_wake_pin_wants() -> No
     (choice,) = choices(bus, "X1")
     assert choice.name == "GND" and bus.dispatch("part.power", choice.payload).ok
     assert {"X1.3", "X1.6"} <= set(nets(bus)["GND"])
+
+
+@pytest.mark.parametrize(("driver", "held"), [("pololu-a4988", {"9", "11"}), ("pololu-drv8825", {"9", "11"})])
+def test_a_stepper_driver_wired_by_the_menu_is_awake_and_turns_and_has_its_capacitor(
+    driver: str, held: set[str],
+) -> None:
+    """RESET and SLEEP open is a driver that does nothing: a DRV8825 pulls both down."""
+    bus = bench(("U90", "arduino-nano"), ("U1", driver), ("BT1", "battery-9v-clip"))
+    logic = choices(bus, "U1")
+    assert [one.name for one in logic] == ["+5V", "3V3"]
+    power(bus, "U1", "+5V")
+    assert {f"U1.{pin}" for pin in held} <= set(nets(bus)["+5V"])
+    (motor,) = choices(bus, "U1")
+    assert [part.value for part in motor.payload.parts] == ["100uF"]
+    assert bus.dispatch("part.power", motor.payload).ok and choices(bus, "U1") == ()
+    assert {"C1.1", "U1.2"} <= set(nets(bus)["V+"]) and "C1.2" in nets(bus)["GND"]
+    assert bus.dispatch("part.power", signal_choices(bus.document, LOOKUP, "U1")[0].payload).ok
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    simulation = Simulation(bus.document, LOOKUP, window=1.0, programs={"U90": board_test(report)})
+    simulation.advance(1.0)
+    reading = simulation.reading("U1")
+    assert reading is not None and (reading.turned or 0.0) > 90 and not simulation.findings
+
+
+def test_a_second_driver_takes_the_first_one_s_capacitor_and_pins_wired_by_hand_stay() -> None:
+    bus = bench(("U90", "arduino-nano"), ("U1", "pololu-a4988"), ("U2", "pololu-a4988"), ("BT1", "battery-9v-clip"))
+    assert bus.dispatch("net.add", AddNetPayload(
+        name="AWAKE", net_class="signal", nodes=(NetNode("U2", "9"), NetNode("U2", "11")))).ok
+    for ref in ("U1", "U2"):
+        while left := choices(bus, ref):
+            assert bus.dispatch("part.power", left[0].payload).ok
+    assert [part.ref for part in circuit_parts(bus.document) if part.ref[0] == "C"] == ["C1"]
+    assert set(nets(bus)["AWAKE"]) == {"U2.9", "U2.11"} and "U1.9" in nets(bus)["+5V"]
+
+
+def test_an_esp_01_is_enabled_and_not_put_on_a_nano_s_weak_3v3() -> None:
+    assert choices(bench(("U90", "arduino-nano"), ("U1", "esp-01")), "U1") == ()
+    bus = bench(("U90", "esp32-devkitc"), ("U1", "esp-01"))
+    power(bus, "U1", "3V3")
+    assert {"U1.6", "U1.8"} <= set(nets(bus)["3V3"])
+
+
+def test_a_servo_board_s_chip_and_its_servos_have_a_supply_each() -> None:
+    bus = bench(("U90", "arduino-nano"), ("U1", "pca9685-servo-driver"))
+    power(bus, "U1", "+5V")
+    # The servos' is never what a controller has left.
+    assert "U1.2" in nets(bus)["+5V"] and "U1.1" not in nets(bus)["+5V"] and choices(bus, "U1") == ()

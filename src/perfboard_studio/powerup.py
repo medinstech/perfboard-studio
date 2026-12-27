@@ -57,7 +57,7 @@ _SAME_V = 0.4
 _LOW_V = 3.6
 #: What hears a signal by its own supply: an A4988 wants seven tenths of its VDD, which on 5 V is
 #: more than a 3.3 V controller gives.
-_HEARS_ITS_OWN = frozenset({"pololu-a4988", "sparkfun-tb6612fng"})
+_HEARS_ITS_OWN = frozenset({"pololu-a4988", "sparkfun-tb6612fng", "adafruit-tmc2209"})
 
 #: What a part is taken to run on where nothing below says: any supply a small board has, and
 #: never a battery's or an adapter's own voltage.
@@ -112,8 +112,9 @@ SUPPLY_V: Mapping[str, tuple[float, float]] = {
     # The logic's; the motor's is in ``_MOTOR_SUPPLY``.
     "pololu-a4988": (3.0, 5.5),
     "l293d": (4.5, 7.0),
+    # What holds it awake, which is all the logic supply it has.
+    "pololu-drv8825": (2.2, 5.25),
     # A motor driver's one supply is the motor's.
-    "pololu-drv8825": (8.2, 45.0),
     "pololu-drv8833": (2.7, 10.8),
     "adafruit-drv8871": (6.5, 45.0),
 }
@@ -123,9 +124,22 @@ _MOTOR_SUPPLY: Mapping[str, tuple[str, float, float]] = {
     "pololu-a4988": ("VMOT", 8.0, 35.0),
     "sparkfun-tb6612fng": ("VM", 2.5, 13.5),
     "l293d": ("VCC2", 4.5, 36.0),
+    "pololu-drv8825": ("VMOT", 8.2, 45.0),
+    "pca9685-servo-driver": ("V+", 4.5, 6.0),
 }
+#: Pins that have to be high for the part to do anything, and go on its logic supply: a DRV8825
+#: pulls both of its own down, an A4988's RESET floats, and an ESP8266 waits for its EN.
+_HELD_HIGH: Mapping[str, tuple[str, ...]] = {
+    "pololu-a4988": ("RESET", "SLEEP"), "pololu-drv8825": ("RST", "SLP"), "esp-01": ("EN",),
+}
+#: Drivers whose maker asks for a large capacitor beside the motor's supply: the wire to it and
+#: the board's own small ones ring higher than the chip stands.
+_RINGS = frozenset({"pololu-a4988", "pololu-drv8825"})
+#: A part that takes more than an AVR board's own 3.3 V has to give, which is 50 mA on a Nano.
+_HUNGRY = frozenset({"esp-01"})
+_WEAK_3V3 = frozenset({"arduino-nano", "sparkfun-pro-mini", "sparkfun-pro-micro"})
 #: Drivers whose one supply is the motor's.
-_TURNS = frozenset({"pololu-drv8833", "pololu-drv8825", "adafruit-drv8871"})
+_TURNS = frozenset({"pololu-drv8833", "adafruit-drv8871"})
 #: Two knobs and a button, with "+5V" printed beside the pin: what they are given is what comes out,
 #: and a 3.3 V controller has to give them its own.
 _PRINTED_ONLY = frozenset({"ky-023-joystick"})
@@ -267,11 +281,11 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
     if (motor := _MOTOR_SUPPLY.get(id_)) is not None:
         its = [lead for lead in leads if lead.name == motor[0]]
         rest = [lead for lead in leads if lead.name != motor[0]]
-        if not _supply_pins(part, lookup, rest) and not any(lead.net for lead in its):
-            turning, (least, most) = True, motor[1:]
-            wanted: list[_Lead] | None = its
-        else:
-            wanted = _supply_pins(part, lookup, rest)
+        wanted: list[_Lead] | None = _supply_pins(part, lookup, rest)
+        if wanted is None and id_ in _HELD_HIGH:
+            wanted = [lead for lead in rest if lead.net is None and lead.name in _HELD_HIGH[id_]]
+        if not wanted and not any(lead.net for lead in its):
+            turning, (least, most), wanted = True, motor[1:], its
     else:
         wanted = _supply_pins(part, lookup, leads)
     if wanted is None:
@@ -293,6 +307,13 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
         asks = None
     choices = []
     sources = list(_sources(doc, lookup, ref))
+    if wanted and not turning:
+        wanted += [lead for lead in leads if lead.net is None and lead.name in _HELD_HIGH.get(id_, ())
+                   and lead not in wanted]
+    if id_ in _HUNGRY:
+        sources = [one for one in sources if _catalog_id(parts[one.ref]) not in _WEAK_3V3 or (
+            one.net is not None and any(_gives_to(doc, lookup, parts, node) and _catalog_id(
+                parts[node.component_ref]) not in _WEAK_3V3 for node in one.net.nodes))]
     if turning or id_ in _TURNS:
         def apart(one: _Source) -> bool:
             """Whether it is a supply of its own, and not what a controller has left."""
@@ -323,6 +344,9 @@ def power_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple
         brought: tuple[AddPartPayload, ...] = ()
         if id_ in _REGULATORS:
             brought, wirings = _with_capacitors(doc, parts, _REGULATORS[id_], leads, source, wirings)
+        if turning and id_ in _RINGS and not _has_capacitor(source.net, parts):
+            brought = (_capacitor(doc, parts, "100uF"),)
+            wirings = [replace(wirings[0], nodes=(*wirings[0].nodes, NetNode(brought[0].ref, "1")))]
         ground = _ground(doc, lookup, bare + [
             _Lead(NetNode(one.ref, "2"), "-", "ground", None) for one in brought], giver)
         if ground is not None:
@@ -560,6 +584,21 @@ def _is_cell(part: _Part) -> bool:
     return volts is not None and 3.5 <= volts <= 4.3
 
 
+def _capacitor(doc: PerfDocument, parts: Mapping[str, _Part], value: str, after: int = 0) -> AddPartPayload:
+    """A capacitor nobody has a name for yet, ``after`` others that come with it."""
+    number = int(free_reference(doc, "C", unwired=True)[1:]) + after
+    while any(node.component_ref == f"C{number}" for net in doc.nets for node in net.nodes) or f"C{number}" in parts:
+        number += 1
+    can = {"10uF": "c-elec-d5-p2", "100uF": "c-elec-d6.3-p2"}.get(value)
+    return AddPartPayload(ref=f"C{number}", footprint_id=can or "c-disc-p2", value=value,
+                          pin_names=(("1", "+"), ("2", "-")) if can else ())
+
+
+def _has_capacitor(net: Net | None, parts: Mapping[str, _Part]) -> bool:
+    return net is not None and any(
+        node.component_ref.startswith("C") and node.component_ref in parts for node in net.nodes)
+
+
 def _with_capacitors(
     doc: PerfDocument, parts: Mapping[str, _Part], regulator: tuple[float, str, str], leads: list[_Lead],
     source: _Source, wirings: list[SupplyWiring],
@@ -570,24 +609,13 @@ def _with_capacitors(
     brought: list[AddPartPayload] = []
 
     def one_more(value: str) -> NetNode:
-        ref = free_reference(doc, "C", unwired=True)
-        number = int(ref[1:]) + len(brought)
-        while any(node.component_ref == f"C{number}" for net in doc.nets for node in net.nodes) or f"C{number}" in parts:
-            number += 1
-        can = value == "10uF"
-        brought.append(AddPartPayload(
-            ref=f"C{number}", footprint_id="c-elec-d5-p2" if can else "c-disc-p2", value=value,
-            pin_names=(("1", "+"), ("2", "-")) if can else ()))
-        return NetNode(f"C{number}", "1")
+        brought.append(_capacitor(doc, parts, value, len(brought)))
+        return NetNode(brought[-1].ref, "1")
 
-    def has_one(net: Net | None) -> bool:
-        return net is not None and any(
-            node.component_ref.startswith("C") and node.component_ref in parts for node in net.nodes)
-
-    if not has_one(source.net):
+    if not _has_capacitor(source.net, parts):
         wirings = [replace(wirings[0], nodes=(*wirings[0].nodes, one_more(at_input)))]
     out = next(lead for lead in leads if lead.name == "OUT")
-    if not has_one(out.net):
+    if not _has_capacitor(out.net, parts):
         pin = one_more(at_output)
         if out.net is not None:
             wirings.append(SupplyWiring(

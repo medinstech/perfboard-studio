@@ -90,6 +90,7 @@ _UNASKED: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "sparkfun-hx711": (("DAT", "SCK"), ()),
     "sparkfun-ad8232": (("LO+", "LO-"), ("OUTPUT",)),
     "max485-module": (("RO", "DI", "DE"), ()),
+    "adafruit-tmc2209": (("STEP", "DIR"), ()),
     "adafruit-max98357": (("BCLK", "LRC", "DIN"), ()),
 }
 #: A pin that shares another's wire: a MAX485 listens with RE low and speaks with DE high, and its
