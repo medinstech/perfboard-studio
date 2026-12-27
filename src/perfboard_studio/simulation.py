@@ -114,6 +114,7 @@ from .simports import more_pins
 from .simradio import radio_module, radios_meet
 from .simremote import remote_receiver
 from .simscreens import spi_display
+from .simsd import sd_module
 from .simsensors import sensor_for
 from .simserial import clocked_display
 from .simsolver import Element, Resistor, Solver, SolverError, Source
@@ -203,6 +204,8 @@ MESSAGES: dict[str, str] = {
     "serial-speed": "{ref} makes nothing of what it is sent: it speaks {limit:.0f} baud. Set the same speed in the program",
     "servo-channels": "what its outputs do is told by its number for each: how far a servo there would be turned, or how much of the time it is on. The servos are plugged into its own headers and their current is not counted",
     "servos-unpowered": "{ref} has {volts:.1f} V on V+, which is what its servos run on: give it about 5 V",
+    "sd-card": "the card in it is an empty one of 4 GB each time the simulation starts, and what the program writes to it is in the Memory Card tab. Its SPI wires do not move on the scope",
+    "sd-needs-5v": "{ref} gets {volts:.1f} V, too little for the regulator that makes its card's 3.3 V: give it 5 V",
     "motor-asleep": "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high",
     "motor-supply-low": "{ref} gets {volts:.1f} V for its motor and needs at least {limit:.1f} V",
     "motor-on-its-terminal": "its motor is on its screw terminal, which has no pins here, so its state says which way it would turn",
@@ -450,7 +453,7 @@ type _PinKey = tuple[str, str]
 #: Modules the Library keeps among its connectors, since a cable goes to them, and which have no
 #: model. An FTDI adapter is not here: it feeds the board.
 _MODULES_ON_A_CABLE = frozenset({
-    "micro-sd-module", "adafruit-max98357", "adafruit-tmc2209",
+    "adafruit-max98357", "adafruit-tmc2209",
     "adafruit-rfm9x-lora",
 })
 
@@ -1099,7 +1102,7 @@ class Simulation:
             return display
         if (reader := card_reader(view) or radio_module(view)) is not None:
             return reader
-        if (player := music_player(view) or serial_module(view)) is not None:
+        if (player := music_player(view) or serial_module(view) or sd_module(view)) is not None:
             return player
         if (board := between(view)) is not None:
             return board

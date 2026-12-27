@@ -536,7 +536,7 @@ def test_an_l293d_says_which_way_the_motor_between_its_outputs_turns(
     assert simulation.reading("U1").state == state
 
 
-@pytest.mark.parametrize("id_", ["micro-sd-module", "adafruit-tmc2209"])
+@pytest.mark.parametrize("id_", ["adafruit-tmc2209"])
 def test_a_module_on_a_cable_with_no_model_is_listed_as_left_out(id_: str) -> None:
     names = pins_of(id_)
     simulation = Simulation(circuit(

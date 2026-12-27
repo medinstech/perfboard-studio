@@ -431,6 +431,28 @@ def test_the_far_end_of_a_bluetooth_module_is_read_and_answered(opened) -> None:
     assert window.serial_text.toPlainText() == "hi\nON\n"
 
 
+def test_what_a_program_writes_on_a_card_is_shown_and_saved(opened, tmp_path, monkeypatch) -> None:
+    from .test_simsd import wired
+
+    window = opened("nano-relay.perf")
+    assert "Memory Card" not in shown_tabs(window)
+    window = opened(wired()._doc)
+    assert "Memory Card" in shown_tabs(window) and not window.file_button.isEnabled()
+    window.load_program("A1", PROGRAMS / "card.hex")
+    run(window, 0.1)
+    window._show_tables()
+    table = window.file_table
+    assert [table.item(0, k).text() for k in (0, 1)] == ["HELLO.TXT", "5 bytes"]
+    assert table.rowCount() == 1 and window.file_text.toPlainText() == "hello"
+    offered = []
+    monkeypatch.setattr(simpanel.QFileDialog, "getSaveFileName",
+                        lambda _parent, _title, at: (offered.append(at), (str(tmp_path / "x"), ""))[1])
+    window.file_button.click()
+    assert offered[0].endswith("HELLO.TXT") and (tmp_path / "x").read_bytes() == b"hello"
+    window.restart()
+    assert table.rowCount() == 0 and window.file_text.toPlainText() == ""
+
+
 @pytest.mark.parametrize(
     ("text", "said"),
     [("not a program", "line 1 cannot be read"), (":0100000001FF\n", "checksum of line 1"),
@@ -499,6 +521,36 @@ def test_a_sketch_is_compiled_and_run(opened, compiling, tmp_path) -> None:
     run(window, 0.35)
     assert window.serial_text.toPlainText() == "012"
     assert "Compiler" not in shown_tabs(window)
+
+
+def test_the_compiler_is_told_of_the_libraries_the_ide_comes_with(
+    opened, compiling, tmp_path, monkeypatch
+) -> None:
+    """Without them a sketch with ``#include <Servo.h>`` compiles in the IDE and not here."""
+    from perfboard_studio.ui import sketch
+
+    home = tmp_path / "home"
+    libraries = {"win32": home / "local" / "Arduino15", "darwin": home / "Library" / "Arduino15"}.get(
+        sys.platform, home / ".arduino15") / "libraries"
+    monkeypatch.setattr(pathlib.Path, "home", lambda: home)
+    monkeypatch.setenv("LOCALAPPDATA", str(home / "local"))
+    monkeypatch.delenv("ARDUINO_DIRECTORIES_BUILTIN_LIBRARIES", raising=False)
+    assert sketch.bundled_libraries() is None
+    libraries.mkdir(parents=True)
+    compiling("import os\nprint(os.environ['ARDUINO_DIRECTORIES_BUILTIN_LIBRARIES']); sys.exit(1)")
+    window = opened("nano-relay.perf")
+    window.load_program("A1", tmp_path / "x.ino")
+    wait_for_build(window)
+    assert window.compiler_text.toPlainText() == str(libraries)
+    # Somebody who has said where they are, or has moved them, is believed.
+    settings = home / ".arduinoIDE" / "arduino-cli.yaml"
+    settings.parent.mkdir()
+    moved = tmp_path / "moved"
+    (moved / "libraries").mkdir(parents=True)
+    settings.write_text(f"directories:\n    data: {moved}\n    user: elsewhere\n", encoding="utf-8")
+    assert sketch.bundled_libraries() == moved / "libraries"
+    settings.write_text("directories:\n    builtin:\n        libraries: there\n", encoding="utf-8")
+    assert sketch.bundled_libraries() is None
 
 
 def test_a_sketch_that_does_not_compile_shows_what_the_compiler_said(

@@ -23,7 +23,7 @@ from __future__ import annotations
 import codecs
 import math
 import re
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
@@ -379,6 +379,12 @@ def messages() -> dict[str, str]:
         ),
         "servos-unpowered": t(
             "{ref} has {volts:.1f} V on V+, which is what its servos run on: give it about 5 V"
+        ),
+        "sd-card": t(
+            "the card in it is an empty one of 4 GB each time the simulation starts, and what the program writes to it is in the Memory Card tab. Its SPI wires do not move on the scope"
+        ),
+        "sd-needs-5v": t(
+            "{ref} gets {volts:.1f} V, too little for the regulator that makes its card's 3.3 V: give it 5 V"
         ),
         "motor-asleep": t(
             "{ref} is told to turn its motor while it is asleep: its STBY pin has to be held high"
@@ -1527,6 +1533,9 @@ class SimulationWindow(QDialog):
         self._speakers: dict[str, ChipRun | Far] = {}
         #: What each of them has said, the end of it.
         self._papers: dict[str, str] = {}
+        self._cards: dict[str, Callable[[], Mapping[str, bytes]]] = {}
+        #: The files on them when they were last looked at, by the card and the name.
+        self._written: dict[tuple[str, str], bytes] = {}
         #: The hole the pointer is on, and every hole's node on the board shown.
         self._pointed: HoleCoord | None = None
         self._pointed_part = ""
@@ -1745,6 +1754,7 @@ class SimulationWindow(QDialog):
         )
         self.tabs.addTab(self.limits_table, t("Not Simulated"))
         self.tabs.addTab(self._build_serial(), t("Serial"))
+        self.tabs.addTab(self._build_files(), t("Memory Card"))
         self.compiler_text = QPlainTextEdit()
         self.compiler_text.setReadOnly(True)
         # Its messages point at a letter from the line below.
@@ -1761,6 +1771,27 @@ class SimulationWindow(QDialog):
         side.addWidget(self.tabs)
         side.setSizes([330, 300])
         return side
+
+    def _build_files(self) -> QWidget:
+        """What a program has written to a memory card: its files, and what is in one."""
+        self.files_tab = QWidget()
+        rows = QVBoxLayout(self.files_tab)
+        rows.setContentsMargins(0, theme.SPACE["sm"], 0, 0)
+        halves = QSplitter(Qt.Orientation.Horizontal)
+        self.file_table = _table([t("File"), t("Size")], 0)
+        self.file_table.itemSelectionChanged.connect(self._show_file)
+        halves.addWidget(self.file_table)
+        self.file_text = QPlainTextEdit()
+        self.file_text.setReadOnly(True)
+        self.file_text.setPlaceholderText(t("The program has written no file yet"))
+        halves.addWidget(self.file_text)
+        halves.setSizes([220, 400])
+        rows.addWidget(halves, 1)
+        self.file_button = QPushButton(t("Save File…"))
+        self.file_button.setAutoDefault(False)
+        self.file_button.clicked.connect(self._on_save_file)
+        rows.addWidget(self.file_button, 0, Qt.AlignmentFlag.AlignRight)
+        return self.files_tab
 
     def _build_serial(self) -> QWidget:
         self.serial_tab = QWidget()
@@ -1878,6 +1909,7 @@ class SimulationWindow(QDialog):
         self._fill_nets()
         self._fill_limits()
         self._fill_serial()
+        self._fill_files()
         self._take_copper()
         self.picture.wired = set(self._holes)
         # The first instant, so that the window opens on a live board rather than on nought --
@@ -2176,6 +2208,7 @@ class SimulationWindow(QDialog):
         simulation = self.simulation
         if simulation is None:
             return
+        self._look_at_files()
         self._filling = True
         volts = simulation.volts
         for row, node in enumerate(self._rows):
@@ -2855,6 +2888,66 @@ class SimulationWindow(QDialog):
         self.serial_box.setVisible(len(names) > 1)
         self.tabs.setTabVisible(self.tabs.indexOf(self.serial_tab), bool(names))
 
+    def _fill_files(self) -> None:
+        """The cards' tab, after the serial one, there only where there is a card."""
+        assert self.simulation is not None
+        self._cards = {ref: model.files for ref, model in self.simulation.models.items()
+                       if model.files is not None}
+        self._written = {}
+        self.file_table.setRowCount(0)
+        self.tabs.setTabVisible(self.tabs.indexOf(self.files_tab), bool(self._cards))
+        self._show_file()
+
+    def _look_at_files(self) -> None:
+        there = {(ref, name): data for ref, files in self._cards.items()
+                 for name, data in files().items()}
+        if there == self._written:
+            return
+        names, self._written = list(self._written), there
+        table = self.file_table
+        if names != list(there):
+            chosen = self._file_chosen(names)
+            with QSignalBlocker(table):
+                table.setRowCount(len(there))
+                for row, (ref, name) in enumerate(there):
+                    _put(table, row, 0, name if len(self._cards) == 1 else f"{ref} · {name}")
+                table.selectRow(list(there).index(chosen) if chosen in there else 0)
+        for row, data in enumerate(there.values()):
+            _put(table, row, 1, t("{count} bytes").format(count=len(data)))
+        self._show_file()
+
+    def _file_chosen(self, among: list[tuple[str, str]]) -> tuple[str, str] | None:
+        row = self.file_table.currentRow()
+        return among[row] if 0 <= row < len(among) else None
+
+    def _show_file(self) -> None:
+        chosen = self._file_chosen(list(self._written))
+        self.file_button.setEnabled(chosen is not None)
+        data = self._written[chosen] if chosen is not None else b""
+        said = data[-_PAPER:].decode("utf-8", "replace").replace("\r", "").replace("\0", "·")
+        if said != self.file_text.toPlainText():
+            bar = self.file_text.verticalScrollBar()
+            at, follow = bar.value(), bar.value() >= bar.maximum() - 2
+            self.file_text.setPlainText(said)
+            bar.setValue(bar.maximum() if follow else at)
+
+    def _on_save_file(self) -> None:
+        chosen = self._file_chosen(list(self._written))
+        if chosen is None:
+            return
+        said, _ = QFileDialog.getSaveFileName(
+            self, t("Save File"), str(Path(self._folder) / chosen[1].split("/")[-1])
+        )
+        if not said:
+            return
+        path = Path(said)
+        try:
+            path.write_bytes(self._written[chosen])
+        except OSError as error:
+            self.note.setText(t("{name} could not be written: {why}").format(
+                name=path.name, why=error.strerror or str(error)))
+            self.note.show()
+
     def _hear(self) -> None:
         for ref, speaker in self._speakers.items():
             said = self._heard[ref].decode(speaker.take_sent()).replace("\r", "")
@@ -2994,7 +3087,8 @@ class SimulationWindow(QDialog):
                 t("Something moves") if control.kind == "motion"
                 else t("Magnet beside it") if control.kind == "magnet"
                 else t("Another radio answers") if control.kind == "partner"
-                else t("It sees the sky") if control.kind == "sky" else t("Closed")
+                else t("It sees the sky") if control.kind == "sky"
+                else t("A card is in it") if control.kind == "memory" else t("Closed")
             )
             tick.setChecked(control.value > 0.5)
             tick.toggled.connect(lambda closed: self._turn(key, float(closed)))

@@ -8306,6 +8306,22 @@ TURKISH: Mapping[str, str] = {
         "çıkışlarının ne yaptığı numaralarıyla yazılır: oradaki bir servonun kaç derece döneceği ya da çıkışın ne kadar süre açık olduğu. Servolar kendi başlıklarına takılır ve akımları hesaba katılmaz",
     "{ref} has {volts:.1f} V on V+, which is what its servos run on: give it about 5 V":
         "{ref} parçasının V+ bacağında {volts:.1f} V var; servolar buradan beslenir. Yaklaşık 5 V verin",
+    "the card in it is an empty one of 4 GB each time the simulation starts, and what the program writes to it is in the Memory Card tab. Its SPI wires do not move on the scope":
+        "içindeki kart, simülasyon her başladığında 4 GB'lık boş bir karttır; programın karta yazdıkları Hafıza Kartı sekmesindedir. SPI kabloları osiloskopta hareket etmez",
+    "{ref} gets {volts:.1f} V, too little for the regulator that makes its card's 3.3 V: give it 5 V":
+        "{ref} {volts:.1f} V alıyor; kartın 3,3 V'unu yapan regülatöre bu yetmez. 5 V verin",
+    "A card is in it":
+        "İçinde kart var",
+    "Memory Card":
+        "Hafıza Kartı",
+    "File":
+        "Dosya",
+    "The program has written no file yet":
+        "Program henüz dosya yazmadı",
+    "Save File":
+        "Dosyayı Kaydet",
+    "{count} bytes":
+        "{count} bayt",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

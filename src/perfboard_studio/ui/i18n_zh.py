@@ -4003,6 +4003,22 @@ CHINESE: Mapping[str, str] = {
         "各输出按编号显示：该处舵机会转到的角度，或输出导通时间所占的比例。舵机插在模块自己的排针上，其电流不计入",
     "{ref} has {volts:.1f} V on V+, which is what its servos run on: give it about 5 V":
         "{ref} 的 V+ 上只有 {volts:.1f} V，而舵机由它供电：请提供约 5 V",
+    "the card in it is an empty one of 4 GB each time the simulation starts, and what the program writes to it is in the Memory Card tab. Its SPI wires do not move on the scope":
+        "每次仿真开始时，其中的卡都是一张 4 GB 的空卡；程序写入的内容在“存储卡”标签页中。它的 SPI 连线在示波器上不会变化",
+    "{ref} gets {volts:.1f} V, too little for the regulator that makes its card's 3.3 V: give it 5 V":
+        "{ref} 只得到 {volts:.1f} V，不足以让其稳压器为卡提供 3.3 V：请给它 5 V",
+    "A card is in it":
+        "已插入卡",
+    "Memory Card":
+        "存储卡",
+    "File":
+        "文件",
+    "The program has written no file yet":
+        "程序尚未写入文件",
+    "Save File":
+        "保存文件",
+    "{count} bytes":
+        "{count} 字节",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

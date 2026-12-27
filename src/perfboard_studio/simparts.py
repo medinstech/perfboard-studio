@@ -83,11 +83,11 @@ type ControlKind = Literal[
     "motion", "magnet", "field", "moisture", "current", "reflection", "signal", "lean", "humidity",
     "turn", "key", "pressure", "tilt", "weight", "loudness", "output",
     "colour", "angle", "heat", "card",
-    "partner", "co2", "sky",
+    "partner", "co2", "sky", "memory",
 ]
 #: The ones that are let go of, and the ones that stay where they are put.
 SPRING_BACK: frozenset[ControlKind] = frozenset({"button", "touch", "key"})
-STAY: frozenset[ControlKind] = frozenset({"contact", "motion", "magnet", "partner", "sky"})
+STAY: frozenset[ControlKind] = frozenset({"contact", "motion", "magnet", "partner", "sky", "memory"})
 
 
 @dataclass(slots=True)
@@ -199,6 +199,8 @@ class PartModel:
     #: so that what the program then reads is not from before it. Infinity for nothing in sight,
     #: and nought when it has just done so and the voltages at hand do not show it yet.
     due: Callable[[], float] | None = None
+    #: The files on its memory card, by name.
+    files: Callable[[], Mapping[str, bytes]] | None = None
     #: The far end of what it sends through the air, where somebody may read and answer.
     far: Far | None = None
     #: The nodes it cannot work without: its supply and its ground.
