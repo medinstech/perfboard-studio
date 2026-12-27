@@ -461,6 +461,18 @@ def test_a_wait_and_an_idle_look_at_a_pin_take_no_time_to_run(
         assert 0 < reads < most
 
 
+def test_a_timer_set_to_what_it_was_already_is_left_alone() -> None:
+    # Arduino's digitalRead does this at every look at a pin with a PWM.
+    made = chip("wait")
+    timer = made._timers[0]
+    for address in (timer.tccra, timer.tccrb):
+        due, stirs = timer.due(), made.stirs
+        made.write(address, made.cpu.d[address], 0)
+        assert made.stirs == stirs and timer._due == due
+        made.write(address, made.cpu.d[address] ^ 1, 0)
+        assert made.stirs == stirs + 1
+
+
 def test_only_the_loop_of_delay_is_taken_for_it() -> None:
     flash = read_hex((PROGRAMS / "wait.hex").read_text())
     words = [flash[k] | flash[k + 1] << 8 for k in range(0, len(flash), 2)]

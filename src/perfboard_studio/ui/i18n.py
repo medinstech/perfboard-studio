@@ -8080,6 +8080,10 @@ TURKISH: Mapping[str, str] = {
     "How loud it is around it.": "Çevresinin ne kadar sesli olduğu.",
     "Its output": "Çıkışı",
     "What its trimmer is set to.": "Trimpotunun ayarlandığı gerilim.",
+    "Connect Its I2C to {chip} (SDA {sda}, SCL {scl})":
+        "I2C Hattını {chip} Parçasına Bağla (SDA {sda}, SCL {scl})",
+    "Wires SDA and SCL to the controller's own two pins in one step.":
+        "SDA ve SCL'yi denetleyicinin kendi iki bacağına tek adımda bağlar.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

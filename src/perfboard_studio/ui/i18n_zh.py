@@ -3777,6 +3777,10 @@ CHINESE: Mapping[str, str] = {
     "How loud it is around it.": "周围声音有多大。",
     "Its output": "它的输出",
     "What its trimmer is set to.": "微调电位器设定的电压。",
+    "Connect Its I2C to {chip} (SDA {sda}, SCL {scl})":
+        "将其 I2C 连接到 {chip}（SDA {sda}，SCL {scl}）",
+    "Wires SDA and SCL to the controller's own two pins in one step.":
+        "一步将 SDA 和 SCL 接到控制器自己的两个引脚。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

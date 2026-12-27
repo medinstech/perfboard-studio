@@ -55,6 +55,25 @@ def test_a_sensor_is_powered_from_the_sheet_in_one_step() -> None:
         _close(window)
 
 
+def test_a_modules_i2c_goes_to_the_controllers_own_pins_in_one_step() -> None:
+    window = _blank_window()
+    try:
+        add(window, "U1", "arduino-nano")
+        add(window, "J1", "ds1307-tiny-rtc")
+        words = "Connect Its I2C to U1 (SDA A4, SCL A5)"
+        [action] = [a for a in symbol_menu(window, "J1").actions() if a.text() == words]
+        before = window.bus.document
+        action.trigger()
+        joined = {frozenset(n.component_ref for n in net.nodes) for net in window.bus.document.nets}
+        assert joined == {frozenset(("U1", "J1"))} and len(window.bus.document.nets) == 2
+        assert "I2C" in window.statusBar().currentMessage()
+        assert words not in [a.text() for a in symbol_menu(window, "J1").actions()]
+        window.bus.undo()
+        assert window.bus.document == before
+    finally:
+        _close(window)
+
+
 def test_one_supply_is_offered_by_name_and_a_battery_with_its_voltage() -> None:
     window = _blank_window()
     try:
