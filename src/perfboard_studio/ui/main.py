@@ -384,7 +384,7 @@ from perfboard_studio.placer import (
 from perfboard_studio.placer import (
     summarize_changes as summarize_placement,
 )
-from perfboard_studio.powerup import PowerChoice, power_choices
+from perfboard_studio.powerup import BusChoice, PowerChoice, bus_choices, power_choices
 from perfboard_studio.project import DOCUMENT_SUFFIX, document_in, project_name
 from perfboard_studio.ratsnest import NetRatsnest, ratsnest, summarize
 from perfboard_studio.recovery import RecoveryRecord, is_worth_offering
@@ -12085,10 +12085,22 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
     def _add_power_entries(self, menu: QMenu, ref: str) -> None:
         """What a part with no power yet can have it from, at the top: supply and ground in one
-        step (``powerup``). Nothing on a part that has it, or that nothing here suits."""
+        step (``powerup``), and then the controller its SDA and SCL can go to. Nothing on a part
+        that has both, or that nothing here suits."""
         choices = power_choices(self.bus.system_document, self.lookup, ref)
-        if not choices:
-            return
+        buses = bus_choices(self.bus.system_document, self.lookup, ref)
+        if choices:
+            self._offer_power(menu, choices)
+        for bus in buses:
+            sda, scl = bus.pins
+            action = menu.addAction(t("Connect Its I2C to {chip} (SDA {sda}, SCL {scl})").format(
+                chip=bus.controller, sda=sda, scl=scl))
+            action.setToolTip(t("Wires SDA and SCL to the controller's own two pins in one step."))
+            action.triggered.connect(lambda _checked=False, bus=bus: self.power_part(bus))
+        if choices or buses:
+            menu.addSeparator()
+
+    def _offer_power(self, menu: QMenu, choices: Sequence[PowerChoice]) -> None:
 
         def said(choice: PowerChoice) -> str:
             volts = choice.volts
@@ -12112,10 +12124,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             menu.addMenu(submenu)
             for choice in choices:
                 offer(submenu, said(choice), choice)
-        menu.addSeparator()
 
-    def power_part(self, choice: PowerChoice) -> bool:
-        """Wire a part's supply and ground as ``choice`` has them, in one undo step."""
+    def power_part(self, choice: PowerChoice | BusChoice) -> bool:
+        """Wire a part's supply and ground, or its bus, as ``choice`` has them, in one undo step."""
         result = self.bus.dispatch("part.power", choice.payload)
         if not result.ok:
             self.statusBar().showMessage(refused(result), 8000)

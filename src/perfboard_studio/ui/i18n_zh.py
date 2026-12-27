@@ -3759,6 +3759,54 @@ CHINESE: Mapping[str, str] = {
     "Power It from {supply}": "由 {supply} 供电",
     "Connect Its Ground to {net}": "把它的地接到 {net}",
     "Wires its supply and its ground in one step.": "一步接好它的电源和地。",
+    "{ref}'s low side gets {volts:.1f} V and its high side only {limit:.1f} V: its two supplies are the wrong way round": "{ref} 的低压侧得到 {volts:.1f} V，高压侧只有 {limit:.1f} V：两路电源接反了",
+    "{ref} only raises a voltage: {volts:.1f} V goes in, so {limit:.1f} V cannot come out": "{ref} 只能升压：输入是 {volts:.1f} V，所以输出不了 {limit:.1f} V",
+    "the slider sets its output here. A real one gives whatever its trimmer was left at, so set it with a meter before you join anything to it": "这里用滑块设定它的输出。真实模块输出的是微调电位器当前所在位置的电压，所以接上其他东西之前要先用万用表调好",
+    "the degrees are those of a motor with 200 steps to a turn, and its current is taken as set to 1 A on an A4988 and 1.5 A on a DRV8825": "角度按每圈 200 步的电机计算；电流按 A4988 设为 1 A、DRV8825 设为 1.5 A 处理",
+    "{ref} is sent steps while it is switched off: its RESET and SLEEP have to be high and its ENABLE low": "{ref} 关闭时收到了步进脉冲：RESET 和 SLEEP 要为高，ENABLE 要为低",
+    "{ref} gets {volts:.1f} V for its motor and needs at least {limit:.1f} V": "{ref} 的电机电源是 {volts:.1f} V，至少需要 {limit:.1f} V",
+    "its motor is on its screw terminal, which has no pins here, so its state says which way it would turn": "它的电机接在螺丝端子上，这里没有对应引脚，所以用状态说明电机会朝哪边转",
+    "it weighs what you set, on a 5 kg load cell that gives 1 mV for each volt of its supply. A program has to scale the number it reads, as with a real one": "它称的是您设定的重量，用的是 5 kg、每伏供电输出 1 mV 的称重传感器。和真实的一样，程序要对读到的数值做换算",
+    "it hears a steady hum, as loud as you set": "它听到的是持续的嗡嗡声，响度由您设定",
+    "forwards": "正转",
+    "backwards": "反转",
+    "braking": "制动",
+    "Weight on it": "上面的重量",
+    "What lies on its load cell.": "称重传感器上放的重量。",
+    "Loudness": "响度",
+    "How loud it is around it.": "周围声音有多大。",
+    "Its output": "它的输出",
+    "What its trimmer is set to.": "微调电位器设定的电压。",
+    "Connect Its I2C to {chip} (SDA {sda}, SCL {scl})":
+        "将其 I2C 连接到 {chip}（SDA {sda}，SCL {scl}）",
+    "Wires SDA and SCL to the controller's own two pins in one step.":
+        "一步将 SDA 和 SCL 接到控制器自己的两个引脚。",
+    "it sees up to 1.2 m, as it is set to begin with, and says 8190 for anything further":
+        "按初始设置最远可测 1.2 m，更远时返回 8190",
+    "what you set is the hot end of its wires: the chip itself stays at 25 °C":
+        "您设置的是导线热端的温度：芯片本身保持在 25 °C",
+    "it lies flat with no magnet and no iron near it, and at 0° its X points north":
+        "它平放着，附近没有磁铁或铁器，0° 时其 X 轴指向北方",
+    "Colour before it":
+        "前方的颜色",
+    "The colour of what it looks at.":
+        "它所看物体的颜色。",
+    "Turned to":
+        "转到",
+    "How far round it is turned.":
+        "它转了多少角度。",
+    "Heat":
+        "热端温度",
+    "How hot the end of its wires is.":
+        "导线末端有多热。",
+    "Cyan":
+        "青色",
+    "Try Every Part":
+        "测试所有零件",
+    "Trying every part":
+        "正在测试所有零件",
+    "See the board work before it has a program: a ready one lights each LED, clicks each relay, reads each sensor and writes on each display, and says on the Serial tab what each part answers.":
+        "在没有程序时先看电路板工作：现成的程序会点亮每个 LED、吸合每个继电器、读取每个传感器、在每个显示屏上写字，并在串口标签页中说明每个零件的回应。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

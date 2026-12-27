@@ -75,6 +75,10 @@ SUPPLY_V: Mapping[str, tuple[float, float]] = {
     **dict.fromkeys(("cd4011", "cd4013", "cd4017", "cd4060", "cd4066", "cd4093"), (3.0, 18.0)),
     "uln2003-board": (5.0, 12.0),
     "ams1117-33-module": (4.75, 12.0),
+    # Converters, from their chips' sheets: what goes in, whatever is trimmed to come out.
+    "mt3608-boost": (2.0, 24.0),
+    "xl6009-boost": (5.0, 32.0),
+    "lm2596-module": (4.5, 40.0),
     # A board with its regulator behind this pin.
     "arduino-nano": (7.0, 12.0),
     "sparkfun-pro-mini": (6.0, 12.0),
@@ -89,6 +93,14 @@ SUPPLY_V: Mapping[str, tuple[float, float]] = {
 #: adapter's VCC gives.
 NOT_POWERED: frozenset[str] = frozenset({"buzzer-active-12mm", "buzzer-passive-12mm", "ftdi-basic"})
 
+
+#: A converter's four wires, whose names are not a supply's: what each is. Its two minuses are one
+#: piece of copper.
+_CONVERTERS: Mapping[str, Mapping[str, str]] = {
+    "mt3608-boost": {"VIN+": "power", "VIN-": "ground", "VOUT+": "power-out", "VOUT-": "ground"},
+    "xl6009-boost": {"IN+": "power", "IN-": "ground", "OUT+": "power-out", "OUT-": "ground"},
+    "lm2596-module": {"IN+": "power", "IN-": "ground", "OUT+": "power-out", "OUT-": "ground"},
+}
 
 #: Where each controller's I2C is unless its program says otherwise, SDA and then SCL, by its pins'
 #: names. The AVRs' are the chip's own (``pinfunctions``); the others' are what ``Wire.begin()``
@@ -274,11 +286,12 @@ def _leads(doc: PerfDocument, lookup: FootprintLookup, part: _Part) -> list[_Lea
     if footprint is None:
         return []
     nets = {node: net for net in doc.nets for node in net.nodes}
-    roles = dict(part.pin_roles)
+    roles: Mapping[str, str] = dict(part.pin_roles)
+    named = _CONVERTERS.get(_catalog_id(part), {})
     return [
-        _Lead(node, (pin_name_of(part, pin) or "").strip(), roles.get(pin.number, ""), nets.get(node))
+        _Lead(node, name, roles.get(pin.number, "") or named.get(name, ""), nets.get(node))
         for pin in footprint.pins
-        for node in (NetNode(part.ref, pin.number),)
+        for node, name in ((NetNode(part.ref, pin.number), (pin_name_of(part, pin) or "").strip()),)
     ]
 
 
@@ -305,7 +318,7 @@ def _supply_pins(part: _Part, lookup: FootprintLookup, leads: list[_Lead]) -> li
     """The pins to be powered, none of them if one is already, or None where there is no saying."""
     if any(lead.role == "power-neg" for lead in leads):
         return None
-    if part.pin_roles:
+    if any(lead.role for lead in leads):
         pins = [lead for lead in leads if lead.role == "power"]
     else:
         pins = [lead for lead in leads if _gives(lead)]

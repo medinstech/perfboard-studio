@@ -1,0 +1,234 @@
+"""The sensors of src/perfboard_studio/simfeel.py, each read as its maker's Arduino library reads
+it, and a program that asks two of them."""
+
+from __future__ import annotations
+
+import math
+import os
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from perfboard_studio.simfeel import (
+    COLOURS,
+    Adxl345,
+    As5600,
+    Hmc5883,
+    Qmc5883p,
+    Tcs34725,
+    Vl53l0x,
+    _Felt,
+    heat_degrees,
+    seen_colour,
+    turned_degrees,
+)
+from perfboard_studio.simulation import Simulation
+
+from .test_simchip import on, program
+from .test_simi2c import ask, signed, tell
+from .test_simulation import LOOKUP, circuit, codes, pins_of, stock, volts
+
+
+def words(data: bytes, order: str = "little") -> list[int]:
+    return [signed(data[k:k + 2], order) for k in range(0, len(data), 2)]
+
+
+# -- each by itself -----------------------------------------------------------
+
+
+def test_an_adxl345_feels_which_way_is_down() -> None:
+    around = _Felt(across=30.0)
+    device = Adxl345(0x53, around)
+    assert ask(device, 1, 0x00) == b"\xe5"
+    assert ask(device, 6, 0x32) == bytes(6)  # on standby
+    tell(device, 0x2D, 0x08)
+    assert words(ask(device, 6, 0x32)) == [128, 0, round(256 * math.cos(math.radians(30)))]
+    # Sixteen g in ten bits, and in full resolution.
+    tell(device, 0x31, 0x03)
+    assert words(ask(device, 6, 0x32))[0] == 16
+    tell(device, 0x31, 0x0B)
+    assert words(ask(device, 6, 0x32))[0] == 128
+
+
+@pytest.mark.parametrize("word", [0x80, 0xA0])
+def test_a_tcs34725_counts_more_with_more_light_time_and_gain(word: int) -> None:
+    around = _Felt(light=100.0, colour=(1.0, 0.5, 0.25))
+    device = Tcs34725(0x29, around)
+
+    def seen() -> list[int]:
+        return [int.from_bytes(ask(device, 2, word | at), "little") for at in range(0x14, 0x1C, 2)]
+
+    assert ask(device, 1, word | 0x12) == b"\x44"
+    assert seen() == [0] * 4 and ask(device, 1, word | 0x13) == b"\x00"
+    tell(device, word | 0x00, 0x03)
+    tell(device, word | 0x01, 256 - 21)
+    assert ask(device, 1, word | 0x13) == b"\x01"
+    clear, red, green, blue = seen()
+    assert (red, green, blue) == (23, 12, 6) and abs(clear - red - green - blue) <= 1
+    # Its maker's own sum gives the lux back, for light with no colour.
+    around.colour = (1.0, 1.0, 1.0)
+    tell(device, word | 0x0F, 0x02)
+    _, red, green, blue = seen()
+    lux = (0.136 * red + green - 0.444 * blue) * 310 / (21 * 2.4 * 16)
+    assert lux == pytest.approx(100, rel=0.01)
+    # It counts no further than the time it has lets it.
+    around.light = 1e5
+    assert seen()[0] == 21 * 1024
+
+
+def test_an_as5600_gives_the_turn_whole_and_between_two_ends() -> None:
+    around = _Felt(angle=90.0)
+    device = As5600(0x36, around)
+
+    def angle(at: int) -> int:
+        return int.from_bytes(ask(device, 2, at)) & 0xFFF
+
+    assert ask(device, 1, 0x0B) == b"\x20"  # a magnet is there
+    assert angle(0x0C) == angle(0x0E) == 1024
+    # Asked on and on it gives the same two bytes again.
+    assert ask(device, 6, 0x0C) == ask(device, 2, 0x0C) * 3
+    tell(device, 0x01, 0x02, 0x00)  # from 45 degrees
+    assert angle(0x0C) == 1024 and angle(0x0E) == 512
+    tell(device, 0x03, 0x06, 0x00)  # to 135
+    assert angle(0x0E) == 2048
+    around.angle = 200.0
+    assert angle(0x0E) == 4095
+    around.angle = 40.0
+    assert angle(0x0E) == 0
+
+
+@pytest.mark.parametrize("angle", [0.0, 77.0, 180.0, 301.0])
+def test_a_compass_points_where_it_is_turned(angle: float) -> None:
+    around = _Felt(angle=angle)
+    old, new = Hmc5883(0x1E, around), Qmc5883p(0x2C, around)
+    assert ask(old, 3, 0x0A) == b"H43" and ask(new, 1, 0x00) == b"\x80"
+    assert ask(old, 6, 0x03) == ask(new, 6, 0x01) == bytes(6)
+    tell(old, 0x02, 0x00)
+    tell(new, 0x0A, 0x03)
+    tell(new, 0x0B, 0x08)
+    x, z, y = (raw / 1090 for raw in words(ask(old, 6, 0x03), "big"))
+    for east, north, up in ((y, x, z), (*(raw / 3750 for raw in reversed(
+            words(ask(new, 6, 0x01))[:2])), words(ask(new, 6, 0x01))[2] / 3750)):
+        way = math.degrees(math.atan2(east, north)) % 360
+        assert min(abs(way - angle), 360 - abs(way - angle)) < 0.5
+        assert up < 0 and math.hypot(north, east) == pytest.approx(0.25, abs=0.01)
+
+
+def test_a_compass_told_to_measure_once_keeps_what_it_measured() -> None:
+    around = _Felt(angle=0.0)
+    device = Hmc5883(0x1E, around)
+    tell(device, 0x02, 0x01)
+    first = ask(device, 6, 0x03)
+    around.angle = 90.0
+    assert ask(device, 6, 0x03) == first
+    tell(device, 0x02, 0x01)
+    assert ask(device, 6, 0x03) != first
+
+
+def test_a_vl53l0x_takes_its_time_and_says_what_is_too_far() -> None:
+    around = _Felt(millimetres=432.0)
+    device = Vl53l0x(around)
+    assert ask(device, 1, 0xC0) == b"\xee"
+    tell(device, 0x00, 0x01)
+    device.at(0.030)
+    assert ask(device, 1, 0x13) == b"\x00"
+    device.at(0.034)
+    assert ask(device, 1, 0x13)[0] & 7 and ask(device, 2, 0x1E) == (432).to_bytes(2)
+    assert ask(device, 1, 0x14)[0] >> 3 == 11
+    tell(device, 0x0B, 0x01)
+    device.at(1.0)
+    assert ask(device, 1, 0x13) == b"\x00"  # once is once
+    around.millimetres = 1500.0
+    tell(device, 0x00, 0x02)
+    for at in (1.04, 1.08):
+        device.at(at)
+        assert ask(device, 1, 0x13)[0] & 7 and ask(device, 2, 0x1E) == (8190).to_bytes(2)
+        tell(device, 0x0B, 0x01)
+        assert ask(device, 1, 0x13) == b"\x00"
+
+
+def test_a_vl53l0x_keeps_its_pages_apart_and_takes_another_address() -> None:
+    device = Vl53l0x(_Felt())
+    tell(device, 0xFF, 0x01)
+    tell(device, 0x00, 0x01)  # no measuring: this is another page
+    device.at(1.0)
+    tell(device, 0xFF, 0x00)
+    assert ask(device, 1, 0x13) == b"\x00"
+    tell(device, 0x8A, 0x30)
+    assert device.address == 0x30
+    device.forget()
+    assert device.address == 0x29
+
+
+def test_what_the_sliders_stand_for() -> None:
+    assert [seen_colour(k / (len(COLOURS) - 1)) for k in range(len(COLOURS))] == [
+        name for name, _ in COLOURS]
+    assert turned_degrees(0.5) == 180 and heat_degrees(0.25) == 250
+
+
+# -- on a board ---------------------------------------------------------------
+
+
+def bench(*sensors: str, **more: str) -> Simulation:
+    nets = {"P5V": on("+5V"), "GND": on("GND"), "SDA": on("A4"), "SCL": on("A5"),
+            "DO": on("D12"), "CLK": on("D13"), "CS": on("D10")}
+    names = {"VIN": "P5V", "VCC": "P5V", "GND": "GND", "SDA": "SDA", "SCL": "SCL", "DO": "DO",
+             "CLK": "CLK", "CS": "CS"}
+    for k, id_ in enumerate(sensors, 1):
+        for name, pin in pins_of(id_).items():
+            if (net := names.get(name.upper())) and (net != "CS" or "31855" in id_):
+                nets[net] += f" J{k}.{pin}"
+    for net, pins in more.items():
+        nets[net] = f"{nets.get(net, '')} {pins}".strip()
+    nets = {net: pins for net, pins in nets.items() if " " in pins}
+    return Simulation(
+        circuit([stock("A1", "arduino-nano"),
+                 *(stock(f"J{k}", id_) for k, id_ in enumerate(sensors, 1))], **nets),
+        LOOKUP, window=0.2, programs={"A1": program("feel")})
+
+
+def test_a_program_reads_the_heat_and_the_distance_that_are_set() -> None:
+    simulation = bench("adafruit-max31855", "adafruit-vl53l0x")
+    simulation.set_control("J1", 0.4215)
+    simulation.set_control("J2", 0.26)
+    assert simulation.advance(0.2)
+    lines = simulation.chips["A1"].take_sent().decode().split()
+    assert set(lines[2:-1]) == {f"H{round(421.5 * 4) << 18 | 400 << 4:08X}", "D0121"}
+    simulation.set_control("J2", 1.0)
+    assert simulation.advance(0.4)
+    assert "D1FFE" in simulation.chips["A1"].take_sent().decode()
+    assert not codes(simulation)
+    assert {code for _, code in simulation.notes} >= {"thermocouple", "laser-distance"}
+
+
+def test_a_distance_sensor_held_down_by_its_shdn_pin_does_not_answer() -> None:
+    shdn = pins_of("adafruit-vl53l0x")["SHDN"]
+    simulation = bench("adafruit-vl53l0x", GND=f"J1.{shdn}")
+    assert simulation.advance(0.1)
+    assert "DFFFF" in simulation.chips["A1"].take_sent().decode()
+    reading = simulation.reading("J1")
+    assert reading is not None and reading.state == "off"
+
+
+def test_two_of_one_address_are_told_unless_a_pin_can_keep_one_away() -> None:
+    both = ("adafruit-vl53l0x", "adafruit-vl53l0x")
+    assert "i2c-same-address" in codes(bench(*both))
+    shdn = pins_of(both[0])["SHDN"]
+    assert "i2c-same-address" not in codes(
+        bench(*both, S1=f"J1.{shdn} {on('D2')}", S2=f"J2.{shdn} {on('D3')}"))
+
+
+def test_an_as5600_gives_its_angle_as_a_voltage_too() -> None:
+    out = pins_of("adafruit-as5600")["OUT"]
+    simulation = bench("adafruit-as5600", OUT=f"J1.{out} {on('A0')}")
+    simulation.set_control("J1", 0.25)
+    assert simulation.advance(0.05)
+    assert volts(simulation, "OUT") == pytest.approx(3.3 / 4, abs=0.02)
+
+
+def test_an_adxl345_wired_for_spi_is_not_taken_for_one_on_i2c() -> None:
+    cs = pins_of("adafruit-adxl345")["CS"]
+    assert "J1" in bench("adafruit-adxl345").models
+    [skipped] = bench("adafruit-adxl345", CS=f"J1.{cs}").skipped
+    assert (skipped.ref, skipped.reason) == ("J1", "wired-for-spi")

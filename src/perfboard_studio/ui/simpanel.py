@@ -75,14 +75,19 @@ from PySide6.QtWidgets import (
 )
 
 from perfboard_studio.avr import HexError
+from perfboard_studio.boardtester import HZ as TESTER_HZ
+from perfboard_studio.boardtester import board_test
 from perfboard_studio.catalog import stands_off_board
 from perfboard_studio.connectivity import FootprintLookup
+from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.geometry import format_hole
 from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.schematic import build_schematic
 from perfboard_studio.sheetflow import SheetFlow
+from perfboard_studio.simboards import trimmed_volts, weighed_kg
 from perfboard_studio.simbus import ColourScreen, DotScreen, Lights
 from perfboard_studio.simchip import Program
+from perfboard_studio.simfeel import heat_degrees, seen_colour, turned_degrees
 from perfboard_studio.simflow import CopperFlow, Flow
 from perfboard_studio.simi2c import hectopascals, tilt_degrees
 from perfboard_studio.simknob import KEYS, clicks
@@ -256,6 +261,42 @@ def messages() -> dict[str, str]:
         ),
         "trimmer-assumed": t(
             "its value does not say how many ohms it has: 10 kΩ is assumed"
+        ),
+        "shifter-backwards": t(
+            "{ref}'s low side gets {volts:.1f} V and its high side only {limit:.1f} V: its two supplies are the wrong way round"
+        ),
+        "only-raises": t(
+            "{ref} only raises a voltage: {volts:.1f} V goes in, so {limit:.1f} V cannot come out"
+        ),
+        "trimmed-output": t(
+            "the slider sets its output here. A real one gives whatever its trimmer was left at, so set it with a meter before you join anything to it"
+        ),
+        "stepper": t(
+            "the degrees are those of a motor with 200 steps to a turn, and its current is taken as set to 1 A on an A4988 and 1.5 A on a DRV8825"
+        ),
+        "steps-lost": t(
+            "{ref} is sent steps while it is switched off: its RESET and SLEEP have to be high and its ENABLE low"
+        ),
+        "motor-supply-low": t(
+            "{ref} gets {volts:.1f} V for its motor and needs at least {limit:.1f} V"
+        ),
+        "motor-on-its-terminal": t(
+            "its motor is on its screw terminal, which has no pins here, so its state says which way it would turn"
+        ),
+        "load-cell": t(
+            "it weighs what you set, on a 5 kg load cell that gives 1 mV for each volt of its supply. A program has to scale the number it reads, as with a real one"
+        ),
+        "microphone": t(
+            "it hears a steady hum, as loud as you set"
+        ),
+        "laser-distance": t(
+            "it sees up to 1.2 m, as it is set to begin with, and says 8190 for anything further"
+        ),
+        "thermocouple": t(
+            "what you set is the hot end of its wires: the chip itself stays at 25 °C"
+        ),
+        "compass-flat": t(
+            "it lies flat with no magnet and no iron near it, and at 0° its X points north"
         ),
         "motion-sensor": t(
             "its output is high for as long as you say something moves; a real one holds it for seconds or minutes, as its trimmer is set"
@@ -481,6 +522,9 @@ def states() -> dict[str, str]:
         "in-reset": t("held in reset"),
         "stopped": t("program stopped"),
         "turning": t("turning"),
+        "forwards": t("forwards"),
+        "backwards": t("backwards"),
+        "braking": t("braking"),
         "still": t("standing still"),
     }
 
@@ -1280,7 +1324,7 @@ def _put(table: QTableWidget, row: int, column: int, text: str) -> QTableWidgetI
 
 @dataclass(frozen=True, slots=True)
 class LoadedProgram:
-    #: Its file; None for the blink test, which has none.
+    #: Its file; None for a test the window has ready, which has none.
     path: Path | None
     program: Program
     #: It was beside the board and nobody picked it.
@@ -1651,7 +1695,7 @@ class SimulationWindow(QDialog):
         kept = self.simulation.settings() if self.simulation is not None else None
         wiring: Wiring = "board" if self.wiring_box.currentData() == "board" else "circuit"
         simulation = self._simulated(self._system, wiring)
-        if self._blink_again(simulation):
+        if self._test_again(simulation):
             simulation = self._simulated(self._system, wiring)
         if kept is not None:
             simulation.restore(kept)
@@ -1706,18 +1750,33 @@ class SimulationWindow(QDialog):
             programs={ref: loaded.program for ref, loaded in self._programs.items()},
         )
 
-    def _blink_again(self, simulation: Simulation) -> bool:
-        """Fit the blink tests to the circuit as it is now: a button put on a pin since is not
+    def _ready_test(self, simulation: Simulation, entry: Programmable) -> Program | None:
+        """What there is to run in a chip before anybody has written it a program: one that tries
+        every part it knows and says what each answers, or where there is none for this chip or
+        nothing it could ask, the pins that turn something on, one after half a second."""
+        if entry.hz == TESTER_HZ and self._system is not None:
+            for report in detect_mcus(self._system, self._lookup):
+                if report.ref == entry.ref and (made := board_test(report)) is not None:
+                    return made
+        pins = simulation.pins_that_drive(entry.ref)
+        return Program.blink("blink", pins, entry.hz) if pins else None
+
+    def _test_again(self, simulation: Simulation) -> bool:
+        """Fit the ready tests to the circuit as it is now: a button put on a pin since is not
         to be driven. Whether any changed."""
         changed = False
         for entry in simulation.programmable:
             loaded = self._programs.get(entry.ref)
             if loaded is None or loaded.path is not None:
                 continue
-            fresh = Program.blink("blink", simulation.pins_that_drive(entry.ref), entry.hz)
-            if fresh != loaded.program:
+            fresh = self._ready_test(simulation, entry)
+            if fresh is None:
+                del self._programs[entry.ref]
+            elif fresh != loaded.program:
                 self._programs[entry.ref] = LoadedProgram(None, fresh)
-                changed = True
+            else:
+                continue
+            changed = True
         return changed
 
     def _take_copper(self) -> None:
@@ -2330,7 +2389,8 @@ class SimulationWindow(QDialog):
         said.setText(
             t("Compiling the sketch…") if building
             else t("No program loaded") if loaded is None
-            else t("Blink test") if loaded.path is None
+            else (t("Blink test") if loaded.program.name == "blink" else t("Trying every part"))
+            if loaded.path is None
             else t("{name}, found beside the board").format(name=loaded.path.name) if loaded.found
             else loaded.path.name
         )
@@ -2359,7 +2419,19 @@ class SimulationWindow(QDialog):
                 ),
                 lambda: self._on_load_program(ref),
             )
-            if loaded is None and self._pins_to_blink(ref):
+            ready = self._ready_test(self.simulation, entry) if (
+                loaded is None and self.simulation is not None) else None
+            if ready is not None and ready.name != "blink":
+                button(
+                    t("Try Every Part"),
+                    t(
+                        "See the board work before it has a program: a ready one lights each LED, "
+                        "clicks each relay, reads each sensor and writes on each display, and "
+                        "says on the Serial tab what each part answers."
+                    ),
+                    lambda: self.run_test(ref),
+                )
+            elif ready is not None:
                 button(
                     t("Blink Test"),
                     t(
@@ -2367,7 +2439,7 @@ class SimulationWindow(QDialog):
                         "something on goes on for half a second and off for half. Pins with a "
                         "button or a sensor on them are left alone."
                     ),
-                    lambda: self.blink(ref),
+                    lambda: self.run_test(ref),
                 )
             if loaded is not None and (path := loaded.path) is not None:
                 button(t("Load Again"), t("Read the file again after you have changed it."),
@@ -2378,19 +2450,20 @@ class SimulationWindow(QDialog):
         across.addStretch(1)
         return [[name, said], [holder]]
 
-    def _pins_to_blink(self, ref: str) -> tuple[int, ...]:
-        return self.simulation.pins_that_drive(ref) if self.simulation is not None else ()
-
-    def blink(self, ref: str) -> None:
-        """Run the blink test in a chip: ``Program.blink`` on the pins that turn something on."""
+    def run_test(self, ref: str) -> None:
+        """Run what is ready for a chip (``_ready_test``), and show what it says if it speaks."""
         simulation = self.simulation
         entry = next((e for e in simulation.programmable if e.ref == ref),
                      None) if simulation is not None else None
-        if entry is None or not (pins := self._pins_to_blink(ref)):
+        ready = self._ready_test(simulation, entry) if simulation is not None and entry else None
+        if ready is None:
             return
         self._program_note = ""
-        self._programs[ref] = LoadedProgram(None, Program.blink("blink", pins, entry.hz))
+        self._programs[ref] = LoadedProgram(None, ready)
         self.restart()
+        if ready.name != "blink":
+            self.serial_box.setCurrentText(ref)
+            self.tabs.setCurrentWidget(self.serial_tab)
 
     def _on_load_program(self, ref: str) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -2771,7 +2844,21 @@ def slider_words() -> dict[str, tuple[str, str]]:
         "current": (t("Measured current"), t("The current through its screw terminals.")),
         "reflection": (t("Light it gets back"), t("How much of its own light comes back to it.")),
         "signal": (t("What it gives"), t("Its output, as a share of its supply.")),
+        "weight": (t("Weight on it"), t("What lies on its load cell.")),
+        "loudness": (t("Loudness"), t("How loud it is around it.")),
+        "colour": (t("Colour before it"), t("The colour of what it looks at.")),
+        "angle": (t("Turned to"), t("How far round it is turned.")),
+        "heat": (t("Heat"), t("How hot the end of its wires is.")),
+        "output": (t("Its output"), t("What its trimmer is set to.")),
         "lean": (t("Its stick"), t("How far the stick is pushed: in the middle it is let go.")),
+    }
+
+
+def colour_names() -> dict[str, str]:
+    return {
+        "white": t("White"), "red": t("Red"), "orange": t("Orange"), "yellow": t("Yellow"),
+        "green": t("Green"), "cyan": t("Cyan"), "blue": t("Blue"), "purple": t("Purple"),
+        "black": t("Black"),
     }
 
 
@@ -2780,6 +2867,16 @@ def knob_text(kind: str, value: float) -> str:
         return f"{gauss(value):+.0f} G" if abs(value - 0.5) > 1e-6 else "0 G"
     if kind == "current":
         return f"{sensed_amps(value):+.1f} A" if abs(value - 0.5) > 1e-6 else "0 A"
+    if kind == "weight":
+        return f"{weighed_kg(value):.2f} kg"
+    if kind == "colour":
+        return colour_names()[seen_colour(value)]
+    if kind == "angle":
+        return f"{turned_degrees(value):.0f}°"
+    if kind == "heat":
+        return f"{heat_degrees(value):.0f} °C"
+    if kind == "output":
+        return f"{trimmed_volts(value):.1f} V"
     if kind == "pressure":
         return f"{hectopascals(value):.0f} hPa"
     if kind == "tilt":

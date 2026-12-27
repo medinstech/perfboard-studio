@@ -17,7 +17,7 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from .simbus import TwoWire
+from .simbus import Timely, TwoWire
 from .simparts import (
     TEMPERATURE_RANGE,
     Alarm,
@@ -343,7 +343,7 @@ class Bh1750(Commands):
         return super().read()
 
 
-class Ds1307(Registers):
+class Ds1307(Registers, Timely):
     """A DS1307. It wakes stopped at the first of January 2000 and goes once a program sets it,
     by the simulated time. Fifty-six bytes behind its clock are the program's own."""
 
@@ -498,31 +498,38 @@ class Eeprom:
 # ---------------------------------------------------------------------------
 
 
-def _made(
+def made_on_bus(
     part: PartView, device: TwoWire, controls: list[Control], *, pins: tuple[int, int, int, int],
     kind: str = "sensor", ohms: float | None = 1e4, most: float = 5.5, lowest: float = 2.7,
-    idle: float = 1e-3, notes: Sequence[str] = (),
+    idle: float = 1e-3, notes: Sequence[str] = (), more: Sequence[Element] = (),
+    asleep: int | None = None,
 ) -> PartModel:
+    """A part of one chip on I2C. ``more`` is what else it does to the circuit, and ``asleep`` a
+    pin its board holds up and that puts it to sleep, and out of mind, when it is held down."""
     vcc, gnd, data, clock = pins
     for control in controls:
         control.apply(control.value)
-    awake = Awake(vcc, gnd, lowest, device.forget)
+    awake = Awake(*((vcc, gnd, lowest) if asleep is None else (asleep, gnd, 1.2)), device.forget)
     draws = Resistor(vcc, gnd, 5.0 / idle)
 
     def read(v: Volts) -> Reading:
-        state = "" if awake.state[0] else "unpowered"
+        off = "unpowered" if asleep is None or v[vcc] - v[gnd] < lowest else "off"
+        state = "" if awake.state[0] else off
         return Reading(v[vcc] - v[gnd], draws.currents(v)[0], state)
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
         yield from supply_alarms(v[vcc] - v[gnd], True, most)
 
-    elements: list[Element] = [awake, draws]
+    elements: list[Element] = [awake, draws, *more]
+    if asleep is not None:
+        elements.append(Resistor(vcc, asleep, 1e4))
     if ohms is not None:
         elements += pulled_up(vcc, data, clock, ohms)
     return PartModel(
         kind, elements, read, controls, notes=["i2c-bytes", *notes], alarms=alarms,
         wants_volts=3.3 if most < 4 else 5.0, power=(vcc, gnd),
-        bus=Bus(data, clock, device, lambda: awake.state[0]),
+        bus=Bus(data, clock, device, lambda: awake.state[0],
+                asleep is not None and asleep not in part.open_nodes),
     )
 
 
@@ -551,7 +558,7 @@ def _press(part: PartView, around: Around) -> Control:
     return Control(part.ref, "pressure", (around.press - low) / (high - low), apply, which="P")
 
 
-def _tilts(part: PartView, around: Around) -> list[Control]:
+def tilt_controls(part: PartView, around: Around) -> list[Control]:
     def across(value: float) -> None:
         around.across = tilt_degrees(value)
 
@@ -596,33 +603,33 @@ def i2c_part(part: PartView) -> PartModel | Unmodelled | None:
         controls = [_warm(part, around), _press(part, around)]
         if damp:
             controls.append(_damp(part, around))
-        return _made(part, Bosch(address, around, damp), controls, pins=pins,
+        return made_on_bus(part, Bosch(address, around, damp), controls, pins=pins,
                      most=5.5 if own else 3.6, lowest=2.7 if own else 1.8)
     if re.match(r"(GY521|MPU60[05]0)", text):
         if pins is None:
             return Unmodelled("pins-unnamed")
-        return _made(part, Mpu6050(0x69 if high("AD0") else 0x68, around),
-                     [*_tilts(part, around), _warm(part, around)], pins=pins,
+        return made_on_bus(part, Mpu6050(0x69 if high("AD0") else 0x68, around),
+                     [*tilt_controls(part, around), _warm(part, around)], pins=pins,
                      idle=4e-3, notes=["stands-still"])
     if re.match(r"(GY)?SHT3[015]", text):
         if pins is None:
             return Unmodelled("pins-unnamed")
-        return _made(part, Sht31(0x45 if high("ADR", "AD", "ADDR") else 0x44, around),
+        return made_on_bus(part, Sht31(0x45 if high("ADR", "AD", "ADDR") else 0x44, around),
                      [_warm(part, around), _damp(part, around)], pins=pins)
     if re.match(r"AHT[12]\d", text):
         if pins is None:
             return Unmodelled("pins-unnamed")
-        return _made(part, Aht20(0x38, around),
+        return made_on_bus(part, Aht20(0x38, around),
                      [_warm(part, around), _damp(part, around)], pins=pins)
     if re.match(r"(GY302|(GY)?BH1750)", text):
         if pins is None:
             return Unmodelled("pins-unnamed")
-        return _made(part, Bh1750(0x5C if high("ADDR", "ADD") else 0x23, around),
+        return made_on_bus(part, Bh1750(0x5C if high("ADDR", "ADD") else 0x23, around),
                      [_lit(part, around)], pins=pins)
     if re.match(r"DS3231", text):
         if pins is None:
             return Unmodelled("pins-unnamed")
-        return _made(part, Ds3231(around, goes=True), [_warm(part, around)], pins=pins,
+        return made_on_bus(part, Ds3231(around, goes=True), [_warm(part, around)], pins=pins,
                      kind="logic", lowest=2.3, notes=["clock-goes"])
     if re.match(r"(DS1307|TINYRTC)", text):
         if pins is None:
@@ -630,20 +637,20 @@ def i2c_part(part: PartView) -> PartModel | Unmodelled | None:
         crystal = {node_of(part, "X1"), node_of(part, "X2")}
         goes = None in crystal or not crystal & part.open_nodes
         board = None in crystal
-        return _made(part, Ds1307(around, goes), [], pins=pins, kind="logic",
+        return made_on_bus(part, Ds1307(around, goes), [], pins=pins, kind="logic",
                      ohms=3.3e3 if board else None,
                      lowest=4.0, notes=["clock-from-zero" if goes else "clock-no-crystal"])
     if re.match(r"(AT)?24L?[CF]?C?256", text):
         if pins is None:
             return Unmodelled("pins-unnamed")
         address = 0x50 | sum(1 << k for k in range(3) if high(f"A{k}"))
-        return _made(part, Eeprom(address, high("WP")), [], pins=pins, kind="logic", ohms=None,
+        return made_on_bus(part, Eeprom(address, high("WP")), [], pins=pins, kind="logic", ohms=None,
                      lowest=2.5, notes=["memory-empty"])
     return None
 
 
 __all__ = [
     "MOST_TILT", "PRESSURE_RANGE", "Aht20", "Around", "Bh1750", "Bosch", "Commands", "Ds1307", "Ds3231",
-    "Eeprom", "Mpu6050", "Registers", "Sht31", "hectopascals", "i2c_part", "sensirion_crc",
-    "tilt_degrees",
+    "Eeprom", "Mpu6050", "Registers", "Sht31", "hectopascals", "i2c_part", "made_on_bus",
+    "sensirion_crc", "tilt_controls", "tilt_degrees",
 ]

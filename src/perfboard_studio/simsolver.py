@@ -694,6 +694,8 @@ class Solver:
         #: Asked once as each step begins how far it may go at most: something that runs beside
         #: the circuit, and may throw switches in it before it answers.
         self.holds: list[Callable[[float], float | None]] = []
+        #: Whether something is about to be otherwise than ``v`` has it, from ``t`` on.
+        self.changed = False
         #: Nodes no element is on, and the voltage each is at all the same: a pin that leads
         #: nowhere costs the matrix nothing.
         self.alone: dict[int, float] = {}
@@ -946,6 +948,7 @@ class Solver:
             for source_break in self.breaks
         )
         self._pending = changes
+        self.changed = bool(changes)
         if jumped:
             self.restart()
         else:

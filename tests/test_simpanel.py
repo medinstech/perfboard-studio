@@ -875,7 +875,27 @@ def test_a_line_is_drawn_through_its_corners_only() -> None:
     assert corners([1.0, 1.0001, 0.9999, 1.0], 0.1) == [0, 3]
 
 
-def test_the_blink_test_runs_a_board_that_has_no_program(opened) -> None:
+def test_every_part_is_tried_on_a_board_that_has_no_program(opened) -> None:
+    window = opened("nano-relay.perf")
+    buttons = {b.text(): b for b in window._knobs.findChildren(QPushButton)}
+    assert "Blink Test" not in buttons
+    buttons["Try Every Part"].click()
+    assert window.running and window.simulation.chips["A1"].state == "running"
+    assert window.tabs.currentWidget() is window.serial_tab
+    states = set()
+    for _ in range(30):
+        run(window, 0.1)
+        states.add(window.simulation.reading("K1").state)
+    assert states == {"energised", "released"}
+    window._hear()
+    assert "K1" in window.serial_text.toPlainText()
+    assert "Trying every part" in knob_texts(window)
+    window._take_out("A1")
+    assert window.simulation.chips == {}
+
+
+def test_the_blink_test_runs_a_board_the_ready_program_is_not_for(opened, monkeypatch) -> None:
+    monkeypatch.setattr(simpanel, "TESTER_HZ", 1)
     window = opened("nano-relay.perf")
     buttons = {b.text(): b for b in window._knobs.findChildren(QPushButton)}
     buttons["Blink Test"].click()
@@ -892,16 +912,20 @@ def test_the_blink_test_runs_a_board_that_has_no_program(opened) -> None:
     assert window.simulation.chips == {}
 
 
-def test_the_blink_test_follows_the_circuit(opened) -> None:
-    """The pins it drives are asked for again when the circuit changes."""
+def test_the_ready_test_follows_the_circuit(opened) -> None:
+    """What it tries is asked for again when the circuit changes, and with nothing left to try
+    there is none."""
     window = opened("nano-relay.perf")
-    window.blink("A1")
+    window.run_test("A1")
     was = window._programs["A1"].program
     doc = window._system
     fewer = replace(doc, nets=tuple(n for n in doc.nets if n.name != "LED_ON"), conductors=())
     window.wiring_box.setCurrentIndex(window.wiring_box.findData("circuit"))
     window.refresh(fewer, fewer)
     assert window._programs["A1"].path is None and window._programs["A1"].program != was
+    bare = replace(doc, nets=(), conductors=())
+    window.refresh(bare, bare)
+    assert "A1" not in window._programs
 
 
 def test_a_slider_says_what_it_changes(opened) -> None:

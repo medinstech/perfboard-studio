@@ -81,7 +81,8 @@ class PartView:
 type ControlKind = Literal[
     "button", "contact", "throw", "pot", "light", "temperature", "load", "distance", "touch",
     "motion", "magnet", "field", "moisture", "current", "reflection", "signal", "lean", "humidity",
-    "turn", "key", "pressure", "tilt",
+    "turn", "key", "pressure", "tilt", "weight", "loudness", "output",
+    "colour", "angle", "heat",
 ]
 #: The ones that are let go of, and the ones that stay where they are put.
 SPRING_BACK: frozenset[ControlKind] = frozenset({"button", "touch", "key"})
@@ -113,7 +114,7 @@ class Reading:
     amps: float | None = None
     #: A word for its state, one of ``STATES``, or "".
     state: str = ""
-    #: How far a servo has turned, in degrees.
+    #: How far a servo has turned, or a stepper been stepped, in degrees.
     turned: float | None = None
 
 
@@ -121,7 +122,7 @@ class Reading:
 STATES: tuple[str, ...] = (
     "lit", "dark", "conducting", "off", "saturated", "closed", "open", "energised", "released",
     "high", "low", "sounding", "silent", "unpowered", "regulating", "dropping-out", "breakdown",
-    "running", "in-reset", "stopped", "turning", "still",
+    "running", "in-reset", "stopped", "turning", "still", "forwards", "backwards", "braking",
 )
 
 #: One limit passed: which message, and its numbers. See ``simulation.MESSAGES``.
@@ -159,6 +160,8 @@ class PartModel:
     strip: Strip | None = None
     #: Where it listens on SPI.
     spi: Spi | None = None
+    #: The pairs of nodes that say the same, each at its own side's voltage: a level shifter's.
+    passes: tuple[tuple[int, int], ...] = ()
     #: The nodes this part holds at a voltage: a regulator's output. No supply is guessed onto
     #: one of these.
     drives: tuple[int, ...] = ()
@@ -182,6 +185,9 @@ class Bus:
     clock: int
     device: TwoWire
     awake: Callable[[], bool]
+    #: Whether a pin of the circuit puts it to sleep, so that a program can give each of two the
+    #: same to begin with an address of its own.
+    sleeps: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1406,6 +1412,27 @@ def _decade() -> _Digital:
                     logic, drive, (False, 0), schmitt=True)
 
 
+def _oscillating_counter() -> _Digital:
+    """CD4060: 14 stages, and two inverters in front of them to make an oscillator of. It counts
+    as its clock input falls; reset holds both still. Its first three stages and its eleventh
+    have no pin."""
+    stages = (4, 5, 6, 7, 8, 9, 10, 12, 13, 14)
+
+    def logic(memory: Any, x: tuple[bool, ...]) -> Hashable:
+        was, count = memory
+        clock, reset = x
+        if reset:
+            return (clock, 0)
+        return (clock, (count + (was and not clock)) % (1 << 14))
+
+    def drive(memory: Any, x: tuple[bool, ...]) -> Sequence[bool | None]:
+        runs = x[0] and not x[1]
+        return [*(bool(memory[1] >> k - 1 & 1) for k in stages), not runs, runs]
+
+    return _Digital(("PHI", "RESET"), (*(f"Q{k}" for k in stages), "~PHO", "PHO"),
+                    logic, drive, (False, 0))
+
+
 def _flip_flops() -> _Digital:
     """CD4013: two D flip-flops, each with its own set and reset."""
 
@@ -1515,6 +1542,7 @@ _DIGITAL: tuple[tuple[str, Callable[[], _Digital]], ...] = (
     (r"(CD|HEF|HCF|MC1)?4093", lambda: _gates("AB", 4, lambda x: not all(x), schmitt=True)),
     (r"(CD|HEF|HCF|MC1)?4013", _flip_flops),
     (r"(CD|HEF|HCF|MC1)?4017", _decade),
+    (r"(CD|HEF|HCF|MC1)?4060", _oscillating_counter),
 )
 
 

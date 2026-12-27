@@ -1,0 +1,594 @@
+"""What the smoke-test sketch does with the parts that are more than a pin.
+
+``firmware`` knows a pin by what is on it: an LED is lit, a button read. A DHT22, a distance
+sensor or a display answers only when it is asked in its own way, and the way is the part's, not
+the board's. This module holds it: which catalogue parts it can try (:func:`devices`), and the
+Arduino code that does it (:func:`helpers`, :func:`setup_lines`, :func:`loop_lines`, :func:`watch_lines`).
+
+The code needs no library but Wire, which every Arduino core brings: a test that begins with
+"install these five" is one nobody runs. What is left untried the sketch
+names, so that silence about a part is never taken for a part that works.
+
+Pure, like ``firmware``, which alone imports it.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Literal
+
+from .catalog import catalog_part_of
+from .model import ComponentInstance, Footprint, SchematicPart, pin_name_of
+
+type DeviceKind = Literal[
+    "dht", "ds18b20", "distance", "buzzer", "motor", "servo", "relay-module", "digital", "contact",
+    "analog", "remote", "i2c", "lcd", "oled", "tm1637", "max7219", "keypad", "encoder",
+]
+
+
+@dataclass(frozen=True, slots=True)
+class Wired:
+    """One pin of the controller: the constant it is known by in the sketch, whether it can read
+    a voltage, and the ``(ref, pin number)`` it reaches."""
+
+    constant: str
+    analog: bool
+    targets: tuple[tuple[str, str], ...]
+    #: Whether a transistor on the way turns the load on, and with a LOW; None for no transistor.
+    driver_inverts: bool | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Device:
+    """A part the sketch can try, and the constant each of its pins is known by there."""
+
+    kind: DeviceKind
+    ref: str
+    name: str
+    #: The part's own pin names, in the order its code takes them, and the constants.
+    pins: tuple[tuple[str, str], ...]
+    #: Where it answers on the I2C wires: first and last of each run of addresses.
+    addresses: tuple[tuple[int, int], ...] = ()
+    #: On while its pin is LOW: a buzzer from the supply to the pin.
+    active_low: bool = False
+
+    @property
+    def constants(self) -> tuple[str, ...]:
+        return tuple(constant for _pin, constant in self.pins)
+
+
+#: The parts that are asked something, by catalogue id: how, and with which of their pins.
+_KINDS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
+    "dht11": ("dht", ("DATA",)),
+    "dht22": ("dht", ("DATA",)),
+    "ds18b20": ("ds18b20", ("DQ",)),
+    "hc-sr04": ("distance", ("TRIG", "ECHO")),
+    "buzzer-active-12mm": ("buzzer", ("+", "-")),
+    "buzzer-passive-12mm": ("buzzer", ("+", "-")),
+    "piezo-disc-7bb": ("buzzer", ("Red", "Black")),
+    "dc-motor-130": ("motor", ("A", "B")),
+    "servo-header": ("servo", ("PWM",)),
+    "relay-module-1ch": ("relay-module", ("IN",)),
+    "hc-sr501": ("digital", ("OUT",)),
+    "ttp223-touch": ("digital", ("SIG",)),
+    "sensor-board-3pin": ("digital", ("S",)),
+    "a3144": ("contact", ("OUT",)),
+    "reed-switch-glass": ("contact", ("1", "2")),
+    "toggle-panel": ("contact", ("COM", "A", "B")),
+    "ss-12d00": ("contact", ("COM", "A", "B")),
+    "tsop38238": ("remote", ("OUT",)),
+    "tm1637-display": ("tm1637", ("CLK", "DIO")),
+    "max7219-matrix": ("max7219", ("DIN", "CS", "CLK")),
+    "keypad-4x4": ("keypad", ("R1", "R2", "R3", "R4", "C1", "C2", "C3", "C4")),
+    "ky-040-encoder": ("encoder", ("CLK", "DT")),
+    "ec11-encoder": ("encoder", ("A", "B")),
+    "lcd-1602-i2c": ("lcd", ("SDA", "SCL")),
+    "ssd1306-i2c-gnd-vcc": ("oled", ("SDA", "SCL")),
+    "ssd1306-i2c-vcc-gnd": ("oled", ("SDA", "SCL")),
+    # The pins a voltage is read on.
+    "lm35": ("analog", ("VOUT",)),
+    "tmp36": ("analog", ("VOUT",)),
+    "ss49e": ("analog", ("VOUT",)),
+    "gl5528": ("analog", ("1", "2")),
+    "ntc-mf52": ("analog", ("1", "2")),
+    "pot-panel": ("analog", ("W",)),
+    "bourns-3296w": ("analog", ("W",)),
+    "rv09-pot": ("analog", ("W",)),
+    "sparkfun-temt6000": ("analog", ("SIG",)),
+    "sparkfun-soil-moisture": ("analog", ("SIG",)),
+    "sparkfun-acs712": ("analog", ("VOUT",)),
+    "sparkfun-ad8232": ("analog", ("OUTPUT",)),
+    "adafruit-max4466": ("analog", ("OUT",)),
+    "adafruit-max9814": ("analog", ("OUT",)),
+    "ky-023-joystick": ("analog", ("VRx", "VRy")),
+    "sparkfun-thumb-joystick": ("analog", ("HORZ", "VERT")),
+    "sensor-board-4pin": ("analog", ("A0",)),
+}
+#: The switch that a stick or a knob is pressed on, and a sensor board's yes-or-no pin.
+_ALSO: Mapping[str, tuple[DeviceKind, str]] = {
+    "ky-023-joystick": ("contact", "SW"),
+    "sparkfun-thumb-joystick": ("contact", "SEL"),
+    "ky-040-encoder": ("contact", "SW"),
+    "sensor-board-4pin": ("digital", "D0"),
+}
+#: Any one of these pins is enough: a two-lead part is wired by either, and a stick may have
+#: only one of its ways read.
+_ANY_PIN = frozenset({"analog", "contact", "buzzer", "motor"})
+#: The kinds an ATtiny can try: it has no serial port to say what it read.
+SILENT_KINDS: frozenset[DeviceKind] = frozenset(
+    {"buzzer", "motor", "servo", "relay-module", "tm1637", "max7219"})
+#: Watched all through the pause between two rounds, as a hand is slower than a loop.
+WATCHED_KINDS: frozenset[DeviceKind] = frozenset({"contact", "digital", "remote", "keypad", "encoder"})
+I2C_KINDS: frozenset[DeviceKind] = frozenset({"i2c", "lcd", "oled"})
+#: The addresses a part on the I2C wires can answer at, whichever way its address pins are.
+_ADDRESSES: Mapping[str, tuple[tuple[int, int], ...]] = {
+    "gy-521": ((0x68, 0x69),),
+    "gy-bmp280": ((0x76, 0x77),),
+    "gy-bme280": ((0x76, 0x77),),
+    "gy-bme280-3v3": ((0x76, 0x77),),
+    "adafruit-sht31": ((0x44, 0x45),),
+    "adafruit-bh1750": ((0x23, 0x23), (0x5C, 0x5C)),
+    "adafruit-aht20": ((0x38, 0x38),),
+    "adafruit-ads1115": ((0x48, 0x4B),),
+    "ds1307": ((0x68, 0x68),),
+    "ds3231-rtc": ((0x68, 0x68),),
+    "ds1307-tiny-rtc": ((0x68, 0x68),),
+    "24lc256": ((0x50, 0x57),),
+    "mcp23017": ((0x20, 0x27),),
+}
+
+
+def pin_label(
+    ref: str, number: str, parts: Mapping[str, tuple[ComponentInstance | SchematicPart, Footprint]]
+) -> str:
+    """What a part calls a pin, or its number where it has no name for it."""
+    part, footprint = parts[ref]
+    pin = next((pin for pin in footprint.pins if pin.number == number), None)
+    return (pin_name_of(part, pin) if pin is not None else None) or number
+
+
+def devices(
+    wired: Sequence[Wired], parts: Mapping[str, tuple[ComponentInstance | SchematicPart, Footprint]]
+) -> tuple[Device, ...]:
+    """The parts the controller can try, in the order its pins reach them."""
+    reached: dict[str, dict[str, Wired]] = {}
+    for one in wired:
+        for ref, number in one.targets:
+            reached.setdefault(ref, {})[pin_label(ref, number, parts).upper()] = one
+    found = []
+    for ref, pins in reached.items():
+        part, footprint = parts[ref]
+        known = catalog_part_of(part.footprint_id, part.value)
+        id_ = known.id if known is not None else ""
+        name = part.value.strip() or (known.value if known is not None else "") or footprint.name
+        if id_ in _ALSO and _ALSO[id_][1] in pins:
+            also, pin = _ALSO[id_]
+            found.append(Device(also, ref, f"{name} {pin}", ((pin, pins[pin].constant),)))
+        kind: DeviceKind
+        if id_ in _KINDS:
+            kind, wanted = _KINDS[id_]
+        elif {"SDA", "SCL"} <= pins.keys() and id_:
+            kind, wanted = "i2c", ("SDA", "SCL")
+        else:
+            continue
+        own = tuple((pin, pins[pin.upper()].constant) for pin in wanted
+                    if pin.upper() in pins and (kind != "analog" or pins[pin.upper()].analog))
+        first = pins[own[0][0].upper()] if own else None
+        if first is None or (kind == "motor" and first.driver_inverts is None):
+            continue  # a motor with no transistor is more than a pin can turn
+        active_low = kind in ("buzzer", "motor") and (
+            first.driver_inverts if first.driver_inverts is not None else own[0][0] in ("-", "Black"))
+        if len(own) == len(wanted) or kind in _ANY_PIN:
+            found.append(Device(kind, ref, name, own, _ADDRESSES.get(id_, ()), active_low))
+    return tuple(found)
+
+
+# ---------------------------------------------------------------------------
+# The code
+# ---------------------------------------------------------------------------
+
+_DHT = """\
+// A DHT11 or DHT22: pulled low to wake it, and then forty bits, a one longer than a zero.
+bool readDht(int pin, byte *data) {
+  pinMode(pin, OUTPUT);
+  digitalWrite(pin, LOW);
+  delay(20);
+  pinMode(pin, INPUT_PULLUP);
+  if (pulseIn(pin, HIGH, 1000) == 0) return false;
+  for (int i = 0; i < 40; i++) {
+    unsigned long high = pulseIn(pin, HIGH, 1000);
+    if (high == 0) return false;
+    data[i / 8] = data[i / 8] << 1 | (high > 45);
+  }
+  return byte(data[0] + data[1] + data[2] + data[3]) == data[4];
+}
+"""
+_ONE_WIRE = """\
+// A DS18B20 alone on its wire: a short low is a one, a long low a zero.
+byte oneWire(int pin, byte out) {
+  byte in = 0;
+  for (int i = 0; i < 8; i++) {
+    noInterrupts();
+    digitalWrite(pin, LOW);
+    pinMode(pin, OUTPUT);
+    delayMicroseconds(3);
+    if (out >> i & 1) pinMode(pin, INPUT_PULLUP);
+    delayMicroseconds(8);
+    in |= digitalRead(pin) << i;
+    delayMicroseconds(55);
+    pinMode(pin, INPUT_PULLUP);
+    interrupts();
+    delayMicroseconds(5);
+  }
+  return in;
+}
+
+bool wakeOneWire(int pin) {
+  digitalWrite(pin, LOW);
+  pinMode(pin, OUTPUT);
+  delayMicroseconds(500);
+  pinMode(pin, INPUT_PULLUP);
+  delayMicroseconds(70);
+  bool here = digitalRead(pin) == LOW;
+  delayMicroseconds(430);
+  return here;
+}
+
+bool readDs18b20(int pin, float &celsius) {
+  if (!wakeOneWire(pin)) return false;
+  oneWire(pin, 0xCC);
+  oneWire(pin, 0x44);
+  delay(750);
+  if (!wakeOneWire(pin)) return false;
+  oneWire(pin, 0xCC);
+  oneWire(pin, 0xBE);
+  byte low = oneWire(pin, 0xFF), high = oneWire(pin, 0xFF);
+  celsius = int16_t(high << 8 | low) / 16.0;
+  return true;
+}
+"""
+_DISTANCE = """\
+// An HC-SR04: ten microseconds on TRIG, and ECHO is high for as long as the sound was away.
+float distanceCm(int trig, int echo) {
+  digitalWrite(trig, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(trig, LOW);
+  return pulseIn(echo, HIGH, 30000) / 58.0;
+}
+"""
+_BEEP = """\
+// A fifth of a second at 2 kHz: a buzzer that needs a tone has one, one that does not sounds too.
+void beep(int pin, int on) {
+  for (int i = 0; i < 400; i++) {
+    digitalWrite(pin, on);
+    delayMicroseconds(250);
+    digitalWrite(pin, !on);
+    delayMicroseconds(250);
+  }
+}
+"""
+_SERVO = """\
+// Half a second of pulses, which is how a servo is told where to turn: 1000 to 2000 us.
+void turnServo(int pin, int us) {
+  for (int i = 0; i < 25; i++) {
+    digitalWrite(pin, HIGH);
+    delayMicroseconds(us);
+    digitalWrite(pin, LOW);
+    delay(18);
+  }
+}
+"""
+WATCH_HELPER = """\
+// Says so when an input is not what it was.
+void watch(int pin, int &was, const __FlashStringHelper *name) {
+  int now = digitalRead(pin);
+  if (now == was) return;
+  was = now;
+  Serial.print(name);
+  Serial.println(now ? F(": HIGH") : F(": LOW"));
+  delay(20);
+}
+"""
+_FIND = """\
+// The first address something answers at, or 0.
+byte findI2c(byte first, byte last) {
+  for (byte at = first; at <= last; at++) {
+    Wire.beginTransmission(at);
+    if (Wire.endTransmission() == 0) return at;
+  }
+  return 0;
+}
+
+void sayI2c(const __FlashStringHelper *name, byte at) {
+  Serial.print(name);
+  if (at == 0) {
+    Serial.println(F(": no answer"));
+    return;
+  }
+  Serial.print(F(": answers at 0x"));
+  Serial.println(at, HEX);
+}
+"""
+_LCD = """\
+// An LCD behind a PCF8574: half a byte at a time, bit 0 RS, bit 2 E, bit 3 the light.
+void lcdByte(byte at, byte value, bool letter) {
+  for (int half = 4; half >= 0; half -= 4) {
+    byte out = (value >> half & 15) << 4 | 8 | letter;
+    Wire.beginTransmission(at);
+    Wire.write(byte(out | 4));
+    Wire.write(out);
+    Wire.endTransmission();
+    delayMicroseconds(50);
+  }
+}
+
+byte tryLcd(const char *words) {
+  byte at = findI2c(0x27, 0x27);
+  if (at == 0) at = findI2c(0x3F, 0x3F);
+  if (at == 0) return 0;
+  const byte wake[] = {0x33, 0x33, 0x32, 0x28, 0x0C, 0x06, 0x01};
+  for (byte one : wake) {
+    lcdByte(at, one, false);
+    delay(5);
+  }
+  while (*words) lcdByte(at, *words++, true);
+  return at;
+}
+"""
+_OLED = """\
+// An SSD1306, 128 x 64: squares, the other way round every time.
+byte tryOled() {
+  static bool other = false;
+  other = !other;
+  byte at = findI2c(0x3C, 0x3D);
+  if (at == 0) return 0;
+  const byte wake[] = {0x00, 0xAE, 0xA8, 0x3F, 0x8D, 0x14, 0x20, 0x00, 0xDA, 0x12, 0x81, 0xCF,
+                       0xA4, 0xA6, 0x21, 0, 127, 0x22, 0, 7, 0xAF};
+  Wire.beginTransmission(at);
+  Wire.write(wake, sizeof wake);
+  Wire.endTransmission();
+  for (int sent = 0; sent < 1024; sent += 16) {
+    Wire.beginTransmission(at);
+    Wire.write(byte(0x40));
+    for (int i = sent; i < sent + 16; i++) Wire.write(byte((i / 16 + i / 128 + other) % 2 ? 0xFF : 0x00));
+    Wire.endTransmission();
+  }
+  return at;
+}
+"""
+_TM1637 = """\
+// A TM1637: like I2C without an address, and the lowest bit first.
+void tm1637Send(int clk, int dio, const byte *bytes, int count) {
+  digitalWrite(dio, LOW);
+  for (int n = 0; n < count; n++) {
+    for (int i = 0; i < 9; i++) {
+      delayMicroseconds(5);
+      digitalWrite(clk, LOW);
+      digitalWrite(dio, i < 8 ? bytes[n] >> i & 1 : LOW);
+      delayMicroseconds(5);
+      digitalWrite(clk, HIGH);
+    }
+  }
+  digitalWrite(clk, LOW);
+  digitalWrite(dio, LOW);
+  delayMicroseconds(5);
+  digitalWrite(clk, HIGH);
+  delayMicroseconds(5);
+  digitalWrite(dio, HIGH);
+}
+
+void showNumber(int clk, int dio, int number) {
+  const byte shapes[] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
+  byte digits[5] = {0xC0};
+  for (int i = 4; i > 0; i--, number /= 10) digits[i] = shapes[number % 10];
+  const byte write = 0x40, on = 0x8B;
+  tm1637Send(clk, dio, &write, 1);
+  tm1637Send(clk, dio, digits, 5);
+  tm1637Send(clk, dio, &on, 1);
+}
+"""
+_MAX7219 = """\
+// A MAX7219: which row, and its eight dots.
+void max7219Send(int din, int cs, int clk, byte where, byte what) {
+  digitalWrite(cs, LOW);
+  shiftOut(din, clk, MSBFIRST, where);
+  shiftOut(din, clk, MSBFIRST, what);
+  digitalWrite(cs, HIGH);
+}
+
+void tryMatrix(int din, int cs, int clk) {
+  static bool other = false;
+  other = !other;
+  const byte wake[] = {0x0F, 0, 0x09, 0, 0x0A, 3, 0x0B, 7, 0x0C, 1};
+  for (int i = 0; i < 10; i += 2) max7219Send(din, cs, clk, wake[i], wake[i + 1]);
+  for (byte row = 1; row <= 8; row++) max7219Send(din, cs, clk, row, (row + other) % 2 ? 0xAA : 0x55);
+}
+"""
+_KEYPAD = """\
+// Four rows by four columns: a row is pulled low, and a key held in it pulls its column.
+void watchKeys(const int *rows, const int *columns) {
+  for (int r = 0; r < 4; r++) {
+    pinMode(rows[r], OUTPUT);
+    digitalWrite(rows[r], LOW);
+    delayMicroseconds(20);
+    for (int c = 0; c < 4; c++) {
+      if (digitalRead(columns[c]) == LOW) {
+        Serial.print(F("key "));
+        Serial.println("123A456B789C*0#D"[r * 4 + c]);
+        delay(200);
+      }
+    }
+    pinMode(rows[r], INPUT_PULLUP);
+  }
+}
+"""
+_ENCODER = """\
+// A click is one low on the first pin; the second says which way it went.
+void watchTurns(int clk, int dt, int &was, int &turned, const __FlashStringHelper *name) {
+  int now = digitalRead(clk);
+  if (now == LOW && was == HIGH) {
+    turned += digitalRead(dt) == HIGH ? 1 : -1;
+    Serial.print(name);
+    Serial.print(F(": "));
+    Serial.println(turned);
+  }
+  was = now;
+  delay(1);
+}
+"""
+_HELPERS: Mapping[DeviceKind, str] = {
+    "dht": _DHT, "ds18b20": _ONE_WIRE, "distance": _DISTANCE, "buzzer": _BEEP, "servo": _SERVO,
+    "digital": WATCH_HELPER, "contact": WATCH_HELPER, "i2c": _FIND, "lcd": _LCD, "oled": _OLED,
+    "tm1637": _TM1637, "max7219": _MAX7219, "keypad": _KEYPAD, "encoder": _ENCODER,
+}
+
+
+def helpers(found: Sequence[Device]) -> list[str]:
+    """The functions the lines below call, each once."""
+    used = [_FIND] if any(one.kind in I2C_KINDS for one in found) else []
+    used += [_HELPERS[one.kind] for one in found if one.kind in _HELPERS]
+    return list(dict.fromkeys(used))
+
+
+def all_helpers() -> list[str]:
+    """Every one of them, for the board tester, which is built before there is a board."""
+    return [_FIND, *dict.fromkeys(helper for helper in _HELPERS.values() if helper != _FIND)]
+
+
+def _said(one: Device) -> str:
+    """The part's name as the sketch prints it, inside a C string."""
+    return " ".join(f"{one.ref} {one.name}".split()).replace("\\", "\\\\").replace('"', '\\"')
+
+
+def state_lines(found: Sequence[Device]) -> list[str]:
+    """What the watched parts are remembered in between two looks."""
+    lines = []
+    for one in found:
+        if one.kind in ("contact", "digital"):
+            lines += [f"int was_{pin} = -1;" for pin in one.constants]
+        elif one.kind == "encoder":
+            lines.append(f"int was_{one.constants[0]} = HIGH, turned_{one.constants[0]} = 0;")
+        elif one.kind == "keypad":
+            for what, names in (("rows", one.constants[:4]), ("columns", one.constants[4:])):
+                lines.append(f"const int {what}_{_ident(one.ref)}[] = {{{', '.join(names)}}};")
+    return lines
+
+
+def _ident(ref: str) -> str:
+    return "".join(c if c.isascii() and c.isalnum() else "_" for c in ref)
+
+
+def setup_lines(found: Sequence[Device]) -> list[str]:
+    lines = []
+    for one in found:
+        if one.kind in ("buzzer", "motor"):
+            if one.active_low:
+                lines.append(f"digitalWrite({one.constants[0]}, HIGH);")
+            lines.append(f"pinMode({one.constants[0]}, OUTPUT);")
+        elif one.kind in ("servo", "relay-module", "max7219"):
+            lines += [f"pinMode({pin}, OUTPUT);" for pin in one.constants]
+        elif one.kind == "tm1637":
+            for pin in one.constants:
+                lines += [f"digitalWrite({pin}, HIGH);", f"pinMode({pin}, OUTPUT);"]
+        elif one.kind == "distance":
+            lines += [f"pinMode({one.constants[0]}, OUTPUT);", f"pinMode({one.constants[1]}, INPUT);"]
+        elif one.kind in ("digital", "remote"):
+            lines.append(f"pinMode({one.constants[0]}, INPUT);")
+        elif one.kind in ("contact", "dht", "ds18b20", "encoder", "keypad"):
+            lines += [f"pinMode({pin}, INPUT_PULLUP);" for pin in one.constants]
+    if any(one.kind == "dht" for one in found):
+        lines.append("delay(2000);  // a DHT answers nothing in its first second or two")
+    return list(dict.fromkeys(lines))
+
+
+def loop_lines(found: Sequence[Device], *, serial: bool = True) -> list[str]:
+    """One try of every part that is not only watched."""
+    lines: list[str] = []
+    for one in found:
+        code = _try(one, _said(one), serial=serial)
+        if code:
+            lines += ["", f"// {_said(one)}".rstrip("\\ "), *code]
+    return lines
+
+
+def _try(one: Device, said: str, *, serial: bool) -> list[str]:
+    pins = ", ".join(one.constants)
+    on, off = ("LOW", "HIGH") if one.active_low else ("HIGH", "LOW")
+    match one.kind:
+        case "dht":
+            eleven = "11" in one.name
+            warmth = "data[2]" if eleven else "((data[2] & 127) << 8 | data[3]) / (data[2] & 128 ? -10.0 : 10.0)"
+            wet = "data[0]" if eleven else "(data[0] << 8 | data[1]) / 10.0"
+            return [
+                "{", "  byte data[5];", f'  Serial.print(F("{said}: "));',
+                f"  if (readDht({pins}, data)) {{", f"    Serial.print({warmth});",
+                '    Serial.print(F(" C, "));', f"    Serial.print({wet});", '    Serial.println(F(" %"));',
+                "  } else {", '    Serial.println(F("no answer"));', "  }", "}",
+            ]
+        case "ds18b20":
+            return [
+                "{", "  float celsius;", f'  Serial.print(F("{said}: "));',
+                f"  if (readDs18b20({pins}, celsius)) {{", "    Serial.print(celsius);",
+                '    Serial.println(F(" C"));', "  } else {", '    Serial.println(F("no answer"));', "  }", "}",
+            ]
+        case "distance":
+            return [
+                "{", f"  float cm = distanceCm({pins});", f'  Serial.print(F("{said}: "));',
+                "  if (cm > 0) {", "    Serial.print(cm);", '    Serial.println(F(" cm"));',
+                "  } else {", '    Serial.println(F("no echo"));', "  }", "}",
+            ]
+        case "buzzer":
+            return [*_announce(f"{said}: beeps", serial), f"beep({one.constants[0]}, {on});"]
+        case "motor":
+            return [*_announce(f"{said}: runs", serial), f"digitalWrite({one.constants[0]}, {on});", "delay(1000);",
+                    f"digitalWrite({one.constants[0]}, {off});", "delay(500);"]
+        case "servo":
+            return [*_announce(f"{said}: turns", serial), *(f"turnServo({pins}, {us});" for us in (1000, 2000, 1500))]
+        case "relay-module":
+            # Some boards switch on a LOW and some on a HIGH: it is heard either way.
+            return [*_announce(f"{said}: clicks", serial),
+                    f"digitalWrite({pins}, HIGH);", "delay(800);", f"digitalWrite({pins}, LOW);", "delay(800);"]
+        case "analog":
+            return [line for pin, constant in one.pins for line in (
+                f'Serial.print(F("{said}{"" if len(one.pins) == 1 else f" {pin}"}: "));',
+                f"Serial.println(analogRead({constant}));")]
+        case "i2c":
+            looked = ""
+            for first, last in one.addresses:
+                look = f"findI2c(0x{first:02X}, 0x{last:02X})"
+                looked = f"max({looked}, {look})" if looked else look
+            return [f'sayI2c(F("{said}"), {looked});'] if looked else []
+        case "lcd":
+            return [f'sayI2c(F("{said}"), tryLcd("Hello!"));']
+        case "oled":
+            return [f'sayI2c(F("{said}"), tryOled());']
+        case "tm1637":
+            return [*_announce(f"{said}: counts", serial), f"showNumber({pins}, millis() / 1000 % 10000);"]
+        case "max7219":
+            return [*_announce(f"{said}: every other dot", serial), f"tryMatrix({pins});"]
+        case _:
+            return []
+
+
+def _announce(what: str, serial: bool) -> list[str]:
+    return [f'Serial.println(F("{what}"));'] if serial else []
+
+
+def watch_lines(found: Sequence[Device]) -> list[str]:
+    """What is looked at over and over in the pause between two rounds."""
+    lines = []
+    for one in found:
+        said, pins = _said(one), one.constants
+        if one.kind in ("contact", "digital"):
+            for name, pin in one.pins:
+                which = "" if len(pins) == 1 else f" {name}"
+                lines.append(f'watch({pin}, was_{pin}, F("{said}{which}"));')
+        elif one.kind == "remote":
+            lines += [f"if (digitalRead({pins[0]}) == LOW) {{", f'  Serial.println(F("{said}: hears a remote"));',
+                      "  delay(200);", "}"]
+        elif one.kind == "keypad":
+            lines.append(f"watchKeys(rows_{_ident(one.ref)}, columns_{_ident(one.ref)});")
+        elif one.kind == "encoder":
+            lines.append(f'watchTurns({", ".join(pins)}, was_{pins[0]}, turned_{pins[0]}, F("{said}"));')
+    return lines

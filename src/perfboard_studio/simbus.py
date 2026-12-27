@@ -33,6 +33,14 @@ class TwoWire(Protocol):
         """Its power went."""
 
 
+class Timely:
+    """Something on I2C that goes by the time: it is told what that is each time it is called."""
+
+    def at(self, seconds: float) -> None:
+        """The time it is now, as the circuit has it."""
+        raise NotImplementedError
+
+
 class OnPins:
     """Something on I2C that reads wires of the circuit, or moves them: it is asked for a byte
     once the circuit has got to where the byte is, and what it was told is done there too."""

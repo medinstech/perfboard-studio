@@ -8062,6 +8062,54 @@ TURKISH: Mapping[str, str] = {
     "Power It from {supply}": "{supply} ile Besle",
     "Connect Its Ground to {net}": "Toprağını {net} Netine Bağla",
     "Wires its supply and its ground in one step.": "Beslemesini ve toprağını tek adımda bağlar.",
+    "{ref}'s low side gets {volts:.1f} V and its high side only {limit:.1f} V: its two supplies are the wrong way round": "{ref} parçasının düşük tarafına {volts:.1f} V, yüksek tarafına yalnızca {limit:.1f} V geliyor: iki beslemesi yer değiştirmiş",
+    "{ref} only raises a voltage: {volts:.1f} V goes in, so {limit:.1f} V cannot come out": "{ref} gerilimi yalnızca yükseltir: {volts:.1f} V girdiği için {limit:.1f} V çıkamaz",
+    "the slider sets its output here. A real one gives whatever its trimmer was left at, so set it with a meter before you join anything to it": "çıkışını burada kaydırıcı ayarlar. Gerçeği, trimpotu nerede kaldıysa onu verir; bu yüzden bir şey bağlamadan önce ölçü aletiyle ayarlayın",
+    "the degrees are those of a motor with 200 steps to a turn, and its current is taken as set to 1 A on an A4988 and 1.5 A on a DRV8825": "dereceler, bir turu 200 adım olan bir motora göredir; akımı A4988'de 1 A'e, DRV8825'te 1,5 A'e ayarlı sayılır",
+    "{ref} is sent steps while it is switched off: its RESET and SLEEP have to be high and its ENABLE low": "{ref} parçasına kapalıyken adım gönderiliyor: RESET ve SLEEP yüksek, ENABLE alçak olmalı",
+    "{ref} gets {volts:.1f} V for its motor and needs at least {limit:.1f} V": "{ref} motoru için {volts:.1f} V alıyor, en az {limit:.1f} V gerekli",
+    "its motor is on its screw terminal, which has no pins here, so its state says which way it would turn": "motoru, burada pini olmayan vidalı klemensine bağlanır; bu yüzden durumu motorun ne yöne döneceğini söyler",
+    "it weighs what you set, on a 5 kg load cell that gives 1 mV for each volt of its supply. A program has to scale the number it reads, as with a real one": "sizin ayarladığınız ağırlığı, beslemesinin her voltu için 1 mV veren 5 kg'lık bir yük hücresiyle tartar. Gerçeğinde olduğu gibi, program okuduğu sayıyı ölçeklemelidir",
+    "it hears a steady hum, as loud as you set": "sizin ayarladığınız yükseklikte, sabit bir uğultu duyar",
+    "forwards": "ileri dönüyor",
+    "backwards": "geri dönüyor",
+    "braking": "frenliyor",
+    "Weight on it": "Üzerindeki ağırlık",
+    "What lies on its load cell.": "Yük hücresinin üzerinde duran ağırlık.",
+    "Loudness": "Ses yüksekliği",
+    "How loud it is around it.": "Çevresinin ne kadar sesli olduğu.",
+    "Its output": "Çıkışı",
+    "What its trimmer is set to.": "Trimpotunun ayarlandığı gerilim.",
+    "Connect Its I2C to {chip} (SDA {sda}, SCL {scl})":
+        "I2C Hattını {chip} Parçasına Bağla (SDA {sda}, SCL {scl})",
+    "Wires SDA and SCL to the controller's own two pins in one step.":
+        "SDA ve SCL'yi denetleyicinin kendi iki bacağına tek adımda bağlar.",
+    "it sees up to 1.2 m, as it is set to begin with, and says 8190 for anything further":
+        "başlangıç ayarıyla 1,2 m'ye kadar görür, daha uzağı için 8190 der",
+    "what you set is the hot end of its wires: the chip itself stays at 25 °C":
+        "ayarladığınız, tellerinin sıcak ucudur: çipin kendisi 25 °C'de kalır",
+    "it lies flat with no magnet and no iron near it, and at 0° its X points north":
+        "düz durur, yakınında mıknatıs veya demir yoktur ve 0°'de X'i kuzeyi gösterir",
+    "Colour before it":
+        "Önündeki renk",
+    "The colour of what it looks at.":
+        "Baktığı şeyin rengi.",
+    "Turned to":
+        "Dönüş açısı",
+    "How far round it is turned.":
+        "Ne kadar döndürüldüğü.",
+    "Heat":
+        "Uç sıcaklığı",
+    "How hot the end of its wires is.":
+        "Tellerinin ucunun ne kadar sıcak olduğu.",
+    "Cyan":
+        "Camgöbeği",
+    "Try Every Part":
+        "Tüm Parçaları Dene",
+    "Trying every part":
+        "Tüm parçalar deneniyor",
+    "See the board work before it has a program: a ready one lights each LED, clicks each relay, reads each sensor and writes on each display, and says on the Serial tab what each part answers.":
+        "Programı olmadan kartın çalıştığını görün: hazır bir program her LED'i yakar, her röleyi çektirir, her sensörü okur, her ekrana yazar ve her parçanın ne yanıt verdiğini Seri Port sekmesinde söyler.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
