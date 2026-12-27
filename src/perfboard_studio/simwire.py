@@ -32,7 +32,7 @@ from .simparts import (
     node_of,
     supply_alarms,
 )
-from .simsolver import Capacitor, Discrete
+from .simsolver import Clock, Discrete
 
 type Event = Literal["down", "up", "time"]
 #: What is remembered, whether the wire is held down, and when to ask again.
@@ -415,7 +415,7 @@ def _model(
             yield "data-needs-pull-up", {}
 
     return PartModel(
-        "sensor", [talker, Capacitor(clock, minus, _OnOneWire.FARADS)], read, controls,
+        "sensor", [talker, Clock(clock, minus, _OnOneWire.FARADS)], read, controls,
         notes=[note], alarms=alarms, wants_volts=5.0, power=(plus, minus), due=talker.due,
     )
 

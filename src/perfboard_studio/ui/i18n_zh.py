@@ -4402,6 +4402,8 @@ CHINESE: Mapping[str, str] = {
     "{ref} is not joined to the rest of {pin} on the board: a wire is missing":
         "{ref} 在板上没有接到 {pin} 的其余部分：少了一根线",
     "Not wired on the board yet: {pin}": "板上还没有接线：{pin}",
+    "{ref} is not heard: {pin} holds the MISO wire even when nobody asks it. Use one of the two, or a card module that lets go of that wire":
+        "听不到 {ref}：即使没有人询问，{pin} 也占住 MISO 线。请只用其中一个，或换用会释放该线的卡模块",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

@@ -324,6 +324,9 @@ def messages() -> dict[str, str]:
         "cell-cut-off": t(
             "{ref} has cut the cell off: it is below {limit:.1f} V, or more than {amps:.0f} A is taken from it"
         ),
+        "spi-held": t(
+            "{ref} is not heard: {pin} holds the MISO wire even when nobody asks it. Use one of the two, or a card module that lets go of that wire"
+        ),
         "spi-not-on-port": t(
             "{ref} is only followed on the chip's own SPI pins: SCK on D13, MISO on D12, MOSI on D11, and a pin of its own for SDA"
         ),

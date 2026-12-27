@@ -130,3 +130,24 @@ def test_no_part_goes_on_and_off_for_want_of_a_supply_pin(missing: str) -> None:
         assert goes(simulation, 0.05) and not simulation.lost, id_
         ran += 1
     assert ran > 100
+
+
+def test_a_servo_costs_a_few_steps_a_pulse_and_a_line_left_high_is_no_pulse() -> None:
+    """Emptying what each pulse is timed with took two thirds of all steps, for nothing seen: an
+    arm of four servos ran at half its speed."""
+    simulation = with_program(given("robot-arm").document, "circuit")
+    assert simulation.advance(1.0)
+    left = [2 * MOST_STEPS]
+
+    def again() -> bool:
+        left[0] -= 1
+        return left[0] > 0
+
+    assert simulation.advance(2.0, again)
+    # Four servos, fifty pulses a second each.
+    assert 2 * MOST_STEPS - left[0] < 25 * 200
+    where = {ref: simulation.reading(ref) for ref in ("J1", "J2", "J3", "J4")}
+    assert all(it is not None and it.state == "still" and 80 < (it.turned or 0) < 100 for it in where.values())
+    held = Simulation(circuit([stock("J1", "power-header-2", "5V"), stock("M1", "servo-header")],
+                              P5V="J1.1 M1.1 M1.2", GND="J1.2 M1.3"), LOOKUP, window=1.0)
+    assert goes(held, 1.0) and max(map(abs, held._solver.v)) < 20

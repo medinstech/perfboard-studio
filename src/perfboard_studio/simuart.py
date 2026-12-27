@@ -30,7 +30,7 @@ from .simparts import (
     node_of,
     supply_alarms,
 )
-from .simsolver import Capacitor, Discrete, Element, Resistor
+from .simsolver import Clock, Discrete, Element, Resistor
 
 _NEVER = math.inf
 _BIT = 1 / 9600
@@ -259,7 +259,7 @@ def serial_module(part: PartView) -> PartModel | Unmodelled | None:
                 came=None if kind == "gps" else far.came.append)
     far.says = port.said.extend
     draws = {"gps": 45e-3, "bluetooth": 30e-3}.get(kind, 16e-3)
-    elements: list[Element] = [port, Capacitor(clock, minus, Port.FARADS),
+    elements: list[Element] = [port, Clock(clock, minus, Port.FARADS),
                                Resistor(plus, minus, 5.0 / draws)]
     linked = node_of(part, "STATE") if kind == "bluetooth" else None
     if linked is not None and linked not in part.open_nodes:

@@ -38,6 +38,7 @@ from .simsolver import (
     Behaviour,
     Bjt,
     Capacitor,
+    Clock,
     Diode,
     Discrete,
     Element,
@@ -312,6 +313,8 @@ class Talk:
     #: Its other pins a program moves: the node of each, and what hears an edge as (when, whether
     #: it went up).
     others: tuple[tuple[int, Callable[[float, bool], None]], ...] = ()
+    #: Whether it holds what it says high while nobody has selected it, so nobody else is heard.
+    holds: bool = False
 
 
 #: Every ``PartModel.kind``.
@@ -2475,7 +2478,7 @@ def _distance_sensor(part: PartView) -> PartModel | Unmodelled:
 
     number = next(p for p in part.pins if part.nodes[p] == trig)
     return PartModel(
-        "distance-sensor", [ears, Capacitor(clock, minus, _Echo.FARADS)], read,
+        "distance-sensor", [ears, Clock(clock, minus, _Echo.FARADS)], read,
         [Control(part.ref, "distance", start, move)], notes=["distance-sensor"], alarms=alarms,
         inputs=[(number, trig)], wants_volts=5.0, power=(plus, minus), drives=(echo,),
         due=ears.due,
@@ -2737,39 +2740,39 @@ def _motor(part: PartView) -> PartModel | Unmodelled:
 
 
 class _PulseWidth(Discrete):
-    """How long a pulse lasted, in milliseconds, as what a capacitor has charged to on its way
-    to ten volts: the state is (powered, high now, the last pulse's length)."""
+    """How long a pulse lasted, in milliseconds, as what a capacitor has charged to at a volt each,
+    up to ten: the state is (powered, high now, the last pulse's length, whether it is past ten)."""
 
-    state: tuple[bool, bool, float]
+    state: tuple[bool, bool, float, bool]
+    _MOST = 10.0
     _FARADS = 1e-9
 
     def __init__(self, signal: int, plus: int, minus: int, ramp: int) -> None:
         self.nodes = (signal, plus, minus, ramp)
-        self.state = (False, False, 0.0)
+        self.state = (False, False, 0.0, False)
 
     def next_state(self, v: Volts) -> Hashable:
         signal, plus, minus, ramp = self.nodes
-        powered, high, last = self.state
+        powered, high, last, over = self.state
         if v[plus] - v[minus] < (2.7 if powered else 3.0):
-            return (False, False, last)
+            return (False, False, last, False)
         now = v[signal] - v[minus] > (1.0 if high else 1.6)
-        if high and not now:
-            lasted = -10.0 * math.log(max(1.0 - v[ramp] / 10.0, 0.1))
-            if 0.3 < lasted < 3.0:
-                last = round(lasted, 4)
-        return (True, now, last)
+        if high and not now and 0.3 < v[ramp] < 3.0:
+            last = round(v[ramp], 4)
+        return (True, now, last, now and (over or v[ramp] > self._MOST))
 
     def margins(self, v: Volts) -> Sequence[float]:
         signal, plus, minus, _ = self.nodes
-        powered, high, _ = self.state
+        powered, high, _, _ = self.state
         return (v[plus] - v[minus] - (2.7 if powered else 3.0),
                 v[signal] - v[minus] - (1.0 if high else 1.6))
 
     def stamp(self, a: list[float], b: list[float], v: list[float]) -> None:
-        # Ten volts through ten milliseconds of resistance; and emptied between pulses.
-        g = self._FARADS * 100.0 if self.state[1] else 1e-3
-        a[self._s[3 * 4 + 3]] += g
-        if self.state[1]:
+        # A steady current while it is high, up to its most; and emptied between pulses.
+        _, high, _, over = self.state
+        if not high:
+            a[self._s[3 * 4 + 3]] += 1e-3
+        elif not over:
             b[self.nodes[3]] += self._FARADS * 1000.0
 
     def currents(self, v: Volts) -> tuple[float, ...]:
@@ -2794,7 +2797,7 @@ def _servo(part: PartView) -> PartModel | Unmodelled:
     def pull(at: Volts) -> float:
         """Which way it is being driven and how hard, -1 to 1: ``at`` is +, - and its place,
         a volt to a full turn of 180 degrees."""
-        powered, _, last = pulse.state
+        powered, _, last, _ = pulse.state
         if not powered or not last:
             return 0.0
         wanted = (min(max(last, low), high) - low) / (high - low)
@@ -2821,7 +2824,7 @@ def _servo(part: PartView) -> PartModel | Unmodelled:
 
     number = next(p for p in part.pins if part.nodes[p] == signal)
     return PartModel(
-        "servo", [pulse, Capacitor(ramp, 0, _PulseWidth._FARADS), Capacitor(place, 0, farads),
+        "servo", [pulse, Clock(ramp, 0, _PulseWidth._FARADS), Capacitor(place, 0, farads),
                   shaft],
         read, notes=["servo"], alarms=alarms, inputs=[(number, signal)], wants_volts=5.0,
     )

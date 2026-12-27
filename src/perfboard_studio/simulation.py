@@ -186,6 +186,7 @@ MESSAGES: dict[str, str] = {
     "stepper": "the degrees are those of a motor with 200 steps to a turn, and its current is taken as set to 1 A on an A4988 and 1.5 A on a DRV8825",
     "steps-lost": "{ref} is sent steps while it is switched off: its RESET and SLEEP have to be high and its ENABLE low",
     "cell-cut-off": "{ref} has cut the cell off: it is below {limit:.1f} V, or more than {amps:.0f} A is taken from it",
+    "spi-held": "{ref} is not heard: {pin} holds the MISO wire even when nobody asks it. Use one of the two, or a card module that lets go of that wire",
     "spi-not-on-port": "{ref} is only followed on the chip's own SPI pins: SCK on D13, MISO on D12, MOSI on D11, and a pin of its own for SDA",
     "card-reader": "the two cards are new MIFARE Classic 1K ones: every key is FF FF FF FF FF FF",
     "speaker-grounded": "SPK1 and SPK2 of {ref} both drive the speaker: neither may go to ground",
@@ -2224,11 +2225,20 @@ class Simulation:
 
             run.chip.on_byte = byte
         if talkers:
+            loud = [(talk, ref) for ref, model in self.models.items()
+                    if (talk := model.talk) is not None and talk.holds and any(talk is one for one, _ in talkers)]
+            refs = {id(model.talk): ref for ref, model in self.models.items()}
+
             def exchange(value: int) -> int | None:
                 for talk, select in talkers:
                     if not run.chip.puts_out(select) and talk.awake():
                         talk.device.now = run.chip.seconds(run.chip.cycle)
-                        return talk.device.byte(value)
+                        said = talk.device.byte(value)
+                        for other, ref in loud:
+                            if other is not talk and other.awake():
+                                self._raise("spi-held", refs[id(talk)], pin=ref)
+                                return 0xFF
+                        return said
                 return None
 
             run.chip.on_exchange = exchange

@@ -28,7 +28,7 @@ from .simparts import (
     node_of,
     supply_alarms,
 )
-from .simsolver import Capacitor, Diode, Discrete, Element, Resistor, Source
+from .simsolver import Clock, Diode, Discrete, Element, Resistor, Source
 
 #: How many times its wires may move before one that has understood nothing says so.
 _ENOUGH = 120
@@ -542,7 +542,7 @@ def _driver(part: PartView) -> PartModel | Unmodelled:
                  (iset, below))
 
     made = _shown_by(part, chip, [
-        scan, Capacitor(clock, minus, _Scan.FARADS), Source(plus, below, _ISET_BELOW, 1.0),
+        scan, Clock(clock, minus, _Scan.FARADS), Source(plus, below, _ISET_BELOW, 1.0),
         Resistor(iset, below, 100.0),
         *(_Segment(node, plus, scan, 7 if k == 7 else 6 - k) for k, node in enumerate(rows)
           if node not in part.open_nodes),
