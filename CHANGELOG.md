@@ -126,8 +126,9 @@ closed without a bump.
   connector, or about a DHT11 or DHT22.
 - **"Try Every Part" in the simulator** runs a ready program, with no compiler needed, on a board
   with an ATmega328P at 16 MHz: it lights LEDs, clicks relays, runs motors and servos, beeps,
-  reads sensors and analogue parts, looks for parts on I2C, writes on displays, and says on the
-  *Serial* tab what each part answered. Other chips the simulator runs still get *Blink Test*.
+  reads sensors and analogue parts, looks for parts on I2C, writes on displays (SPI ones get colour
+  stripes, a Nokia 5110 squares), reads a card held to an RC522, and says on the *Serial* tab what
+  each part answered. Other chips the simulator runs still get *Blink Test*.
 - **Level shifters, boost and buck modules, motor drivers and more sensors are simulated:** MT3608,
   XL6009 and LM2596 with a slider as the trimmer; A4988 and DRV8825, which count steps and show
   the shaft's angle but do not simulate the motor; DRV8833 and DRV8871; HX711 (a 5 kg cell is
@@ -190,11 +191,18 @@ closed without a bump.
   MCP1700 3.3 V regulator, a night light and a light sensor divider.
 - ***Connect Its Signal Pins* covers SPI parts, serial modules and motor drivers:** ST7735,
   ILI9341 and Adafruit 1.14" screens, Nokia 5110, micro SD, RC522, nRF24L01+, MAX31855 and RFM9x
-  LoRa (clock and data on the board's own SPI pins; the ST7735, 5110 and RC522 only on 3.3 V
-  boards); HC-05, HC-06, HC-12, GPS, ULN2003, L298N, DRV8871, HX711 and AD8232. An HC RXD on a 5 V
+  LoRa (clock and data on the board's own SPI pins; on a 5 V board the RC522, ST7735 and 5110 get a
+  1k and a 2k resistor on each input); HC-05, HC-06, HC-12, GPS, ULN2003, L298N, DRV8871, HX711 and AD8232. An HC RXD on a 5 V
   board gets its divider. Adafruit's BME280 and BMP280 join I2C by the names they print, and an
   ESP32 DevKit V1 offers its 3.3 V. Only the wiring was tested for the SPI parts, except the
   ILI9341 and 1.14" screens, which ran in the simulator; nothing was tried on hardware.
+- **An RC522 card reader is simulated, with two cards to hold to it.** A program can find a card,
+  read its number, open a sector with the factory key, read and write a block and put the card to
+  sleep. It works only on the ATmega328P's own SPI pins, the sector access bits are not enforced,
+  and its SPI wires stay still on the scope. It was checked with a program written from NXP's
+  datasheets, not with a library or a real reader.
+- **The circuit check warns of a 5 V controller wired straight to inputs that take 3.3 V**, such
+  as an HC-05's RXD, an RC522 or an ESP-01. A single wire gets *Add Two Resistors*.
 
 ### Changed
 
@@ -348,6 +356,7 @@ closed without a bump.
 - **`--headless` counts a placement's DRC errors without the old wires.**
 - **A part that brings its own resistor no longer takes the reference of a deleted part** whose
   wires are still in the circuit.
+- **A display a sketch resets a second time is no longer said to stay off** while bytes arrive.
 - **A program that reads a logic chip very fast no longer gets each bit one place late.**
 - **A program reads a pin tied to ground as low** in the simulator.
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or

@@ -1550,6 +1550,10 @@ half a milliamp and is left alone. The fix is 3.3 V power where the part runs on
 `part-not-joined` is a warning on a part a controller reads or drives that has its supply and no
 other wire (`signalpin.unjoined`): the board is right, and shows nothing.
 
+`signal-too-high-for-part` is the other direction: a 5 V controller wired straight to an input
+that takes 3.3 V (an HC or GPS module's RX, an RC522, an ST7735, a Nokia 5110, an ESP-01). One
+wire is offered its two resistors; several get advice only.
+
 `value-missing` is a warning on a resistor, a capacitor, an inductor, a diode, a crystal or a
 pot with no value (`erc.VALUE_ARCHETYPES`), because for those the value is what the builder
 fits, and a guide step reading "R1 -- I6 -> L6" says nothing. A chip, a module, a connector,
@@ -1579,9 +1583,8 @@ somebody is making.
 
 **SPI parts share the clock and data pins** (`spiwiring.py`). Those go where the board's Arduino
 core puts `SPI`; a select, a D/C and a reset go to any free pin, the board's own SS first, since
-an AVR needs it an output for SPI to work. A part is offered only where its pins take what the
-controller gives them, so an RC522, a Nokia 5110 and the common ST7735 are not offered to a 5 V
-board.
+an AVR needs it an output for SPI to work. On a 5 V board an RC522, a Nokia 5110 or the common
+ST7735, whose pins take 3.3 V, gets a 1k and a 2k resistor on each input.
 
 ## The design comes before the board, and the sheet is drawn from it
 
@@ -4937,6 +4940,11 @@ steps it may take back.
 ADC, EEPROM and interrupts with its registers renumbered, plus a second timer and the USI of its
 own, which is what its I2C and SPI are made of. `simline.py` decodes SDA and SCL from the chip's
 own pins and holds SDA down for the other end; those edges are not sent into the circuit.
+
+**A part that answers on SPI is spoken to a byte at a time** (`simcards.py`, the RC522, over
+`simparts` and `simsolver`; `simparts.Talk` next to `Spi`, which only listens). A program asks it
+a dozen things for each card it looks for, so the circuit is not solved for the bits, and it is
+followed only on the chip's own SPI pins.
 
 **Serial on the wire is read off its edges.** What the window types and what another chip sends
 arrive by one road (`receive`), a frame's time to each byte. `_line_moved` keeps the edges the
