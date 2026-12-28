@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from .catalog import free_reference
+from .catalog import catalog_part, free_reference
 from .commands import AddPartPayload, PowerPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
 from .ledcolour import led_colour
@@ -40,6 +40,14 @@ _SEGMENTS: Mapping[str, tuple[bool, tuple[str, ...]]] = {
 }
 _COMMON_ANODE = frozenset({"sa56-11", "ca56-12"})
 _COMMON_CATHODE = frozenset({"sc56-11", "cc56-12"})
+#: The way out for a coil's current, on a chip that has the diodes for it inside.
+_WAY_OUT = {"uln2003a": "9", "uln2803a": "10"}
+#: Chips whose outputs drive a wire both ways, by how their numbers start; a 74LS47 only pulls down.
+_DRIVES = ("74hc", "cd4", "l293d")
+_TIMERS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    # What drives both ways, and what only pulls down.
+    "ne555": (("3",), ("7",)), "tlc555": (("3",), ("7",)), "ne556": (("5", "9"), ("1", "13")),
+}
 #: Two leads and nothing between them but what works when a current runs, whichever way that is.
 _COILS = frozenset({"dc-motor-130", "vibration-motor", "water-pump-3v", "fan-5v", "fan-12v", "solenoid-lock-12v",
                     "solenoid-valve-12v", "buzzer-active-12mm", "buzzer-passive-12mm", "speaker-40mm"})
@@ -96,6 +104,60 @@ def one_way(doc: PerfDocument, lookup: FootprintLookup) -> tuple[OneWay, ...]:
                         found.setdefault((ref, lead.component_ref), OneWay(
                             "anode" if up else "cathode", out, wires.names[out], lead, wires.nets[out]))
     return tuple(found.values())
+
+
+@dataclass(frozen=True, slots=True)
+class OnSupply:
+    """An output with nothing between it and a supply, or ground, that it does not agree with."""
+
+    out: NetNode
+    name: str
+    net: Net
+
+
+def on_supply(doc: PerfDocument, lookup: FootprintLookup) -> tuple[OnSupply, ...]:
+    """Every output that is a short circuit whenever it goes the other way."""
+    wires = wires_of(doc, lookup)
+    found = []
+    for ref, id_ in wires.kinds.items():
+        known = catalog_part(id_) if id_ else None
+        both, down = _TIMERS.get(id_, ((), _PULLS_DOWN.get(id_, ())))
+        if known is not None and id_.startswith(_DRIVES):
+            both = tuple(number for number, role in known.pin_roles if role == "out")
+        for number in (*both, *down):
+            node = NetNode(ref, number)
+            net = wires.nets.get(node)
+            if net is not None and (net.net_class == "power" or (net.net_class == "ground" and number in both)) and wires.others(node):
+                found.append(OnSupply(node, wires.names[node], net))
+    return tuple(found)
+
+
+def com_left_open(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[NetNode, NetNode, Net] | None:
+    """For a coil between a supply and an ULN2003 whose COM is on nothing: the chip's output, its COM, and
+    the supply that COM belongs on."""
+    wires = wires_of(doc, lookup)
+    leads = [node for node in wires.leads(ref) if wires.kinds[ref] in _COILS or wires.names[node] == "COIL"]
+    supply = next((net for node in leads if (net := wires.nets.get(node)) is not None and net.net_class == "power"), None)
+    for node in leads if supply is not None and len(leads) == 2 else ():
+        beside = wires.others(node) if wires.nets.get(node) is not supply else ()
+        if any(wires.parts[one.component_ref].footprint_id.startswith("d-") for one in beside):
+            return None
+        for out in beside:
+            com = _WAY_OUT.get(wires.kinds[out.component_ref])
+            if com is None or out.pin not in _PULLS_DOWN[wires.kinds[out.component_ref]] or supply is None:
+                continue
+            end = NetNode(out.component_ref, com)
+            if not wires.others(end):
+                return out, end, supply
+    return None
+
+
+def com_to_the_supply(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> PowerPartPayload | None:
+    open_ = com_left_open(doc, lookup, ref)
+    if open_ is None:
+        return None
+    _out, com, supply = open_
+    return PowerPartPayload(ref=com.component_ref, wirings=(SupplyWiring(supply.name, "power", (com,), supply.id),))
 
 
 def _carries_on(wires: Wires, node: NetNode) -> NetNode | None:
@@ -221,4 +283,5 @@ def to_the_supply(doc: PerfDocument, lookup: FootprintLookup, ref: str, chip: st
         SupplyWiring(one.net.name, one.net.net_class, (NetNode(up.ref, "2"),), one.net.id)))
 
 
-__all__ = ["Dark", "OneWay", "one_way", "stays_dark", "to_the_supply"]
+__all__ = ["Dark", "OnSupply", "OneWay", "com_left_open", "com_to_the_supply", "on_supply", "one_way", "stays_dark",
+           "to_the_supply"]

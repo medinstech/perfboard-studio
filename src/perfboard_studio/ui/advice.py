@@ -146,7 +146,7 @@ def advice(group: str, rule: str) -> str:
                 "12 V."),
             "coil-no-diode": t(
                 "Put a 1N4007 across the coil, its banded end on the supply. Without it the transistor "
-                "takes the kick each time it lets go."),
+                "takes the kick each time it lets go. An ULN2003 has the diodes inside, with COM as their banded end."),
             "spi-held": t(
                 "Take one of the two off this controller, or fit a card module whose maker says it can share the SPI wires."),
             "i2c-same-address": t(
@@ -163,6 +163,9 @@ def advice(group: str, rule: str) -> str:
             "only-pulls-down": t(
                 "Put the load between the supply and that output. A transistor behind it needs a resistor of 10k from "
                 "its base or gate to the supply."),
+            "output-on-supply": t(
+                "Take that wire off, and put what the output works for between the two. A timer's DIS has its resistor "
+                "to the supply, and is not on it."),
             "wrong-display": t(
                 "Take the other kind of the same display. Its common pins then go to ground for a common cathode, and "
                 "to the supply for a common anode."),

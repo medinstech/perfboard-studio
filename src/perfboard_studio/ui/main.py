@@ -2842,6 +2842,7 @@ def _erc_title(rule: str) -> str:
         "gate-too-low": t("Gate voltage too low"),
         "stays-on": t("Transistor never switches off"),
         "only-pulls-down": t("Output never gives power"),
+        "output-on-supply": t("Output straight on a supply"),
         "wrong-display": t("Wrong kind of display"),
         "led-stays-dark": t("Too few volts for the LED"),
         "supply-too-high": t("Supply too high for the part"),

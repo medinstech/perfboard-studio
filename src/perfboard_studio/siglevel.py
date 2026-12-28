@@ -262,7 +262,7 @@ HELD_HIGH: Mapping[str, tuple[str, ...]] = {
     "pololu-a4988": ("RESET",), "pololu-drv8825": ("RST", "SLP"), "esp-01": ("EN",),
     "74hc595": ("SRCLR",), "74hc138": ("G1",), "mcp3008": ("VREF",),
     "mcp3208": ("VREF",), "mcp23008": ("RESET",), "mcp23017": ("RESET",), "74hc164": ("~CLR",), "cd4026": ("DEI",), "cd4094": ("OE",),
-    "cd4511": ("~LT", "~BL"),
+    "cd4511": ("~LT", "~BL"), "ne555": ("RESET",), "tlc555": ("RESET",),
 }
 #: Pins that have to be low for the part to answer at all, and that its board holds high.
 HELD_DOWN: Mapping[str, tuple[str, ...]] = {
@@ -275,7 +275,7 @@ HELD_DOWN: Mapping[str, tuple[str, ...]] = {
 #: the next: TI's sheets ask for every unused input to be held at VCC or GND.
 _DRIFTS = frozenset({
     "74hc595", "74hc138", "mcp3008", "74hc245", "74hc165", "74hc4051", "cd4017", "cd4060",
-    "mcp3208", "mcp23008", "mcp23017", "74hc164", "cd4026", "cd4094", "cd4511", "cd4040", "74hc244", "74hc573", "74hc541", "cd4051"})
+    "mcp3208", "mcp23008", "mcp23017", "74hc164", "cd4026", "cd4094", "cd4511", "cd4040", "74hc244", "74hc573", "74hc541", "cd4051", "ne555", "tlc555"})
 
 
 @dataclass(frozen=True, slots=True)

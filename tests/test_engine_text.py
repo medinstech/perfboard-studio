@@ -991,6 +991,13 @@ def _circuits() -> list[object]:
             {"+5V": ("J1.1", "R1.1"), "A": ("R1.2", "D1.1"), "B": ("D1.2", "D2.1"), "C": ("D2.2", "D3.1"),
              "GND": ("J1.2", "D3.2")},
         ),
+        # output-on-supply both ways, coil-no-diode where it is a COM, and led-no-resistor in an optocoupler
+        circuit([cat("U1", "ne555"), plain("J1", "hdr-1x4")],
+                {"+5V": ("U1.8", "U1.7", "J1.1"), "GND": ("U1.1", "U1.3", "J1.2")}),
+        circuit([cat("U1", "uln2003a"), cat("K1", "srd-12vdc-sl-c"), plain("J1", "hdr-1x4")],
+                {"+12V": ("K1.5", "J1.1"), "GND": ("U1.8", "J1.2"), "COIL": ("U1.16", "K1.2"), "IN": ("U1.1", "J1.3")}),
+        circuit([cat("U1", "pc817"), plain("J1", "hdr-1x4")],
+                {"+5V": ("U1.1", "J1.1"), "GND": ("U1.2", "J1.2")}),
         # wrong-display
         circuit([cat("U1", "cd4511"), cat("D1", "sa56-11"), plain("J1", "hdr-1x4")],
                 {"+5V": ("U1.16", "J1.1"), "GND": ("U1.8", "J1.2"), "SEG_A": ("U1.13", "D1.7")}),

@@ -11,9 +11,9 @@ from perfboard_studio.model import PerfDocument
 from perfboard_studio.quickfix import suggest_quick_fixes
 from perfboard_studio.simulation import Simulation
 
-from .test_simulation import LOOKUP, R, circuit, part, pins_of, stock, volts
+from .test_simulation import CAN, LOOKUP, R, circuit, part, pins_of, stock, volts
 
-_RULES = ("only-pulls-down", "wrong-display", "led-stays-dark")
+_RULES = ("only-pulls-down", "wrong-display", "led-stays-dark", "output-on-supply", "coil-no-diode", "led-no-resistor")
 J5, J12 = stock("J1", "power-header-2", "5V"), stock("J1", "power-header-2", "12V")
 
 
@@ -22,7 +22,7 @@ def told(doc: PerfDocument) -> list[tuple[str, tuple[str, ...]]]:
 
 
 def mended(doc: PerfDocument) -> PerfDocument:
-    found = next(one for one in run_erc(doc, LOOKUP) if one.rule == "only-pulls-down")
+    found = next(one for one in run_erc(doc, LOOKUP) if one.rule in _RULES)
     (fix,) = suggest_quick_fixes(doc, LOOKUP, group="erc", rule=found.rule, refs=found.refs)
     bus = CommandBus(doc, create_standard_registry(), CommandContext(create_document_id_generator(doc)))
     assert bus.dispatch(fix.command_type, fix.payload).ok
@@ -89,10 +89,10 @@ def test_a_comparator_does_not_switch_a_transistor_on_by_itself_and_a_resistor_m
         assert (volts(simulation, "LOW") < 1) is lit
 
 
-def driver(*, far: str) -> PerfDocument:
+def driver(*, far: str, com: bool = True) -> PerfDocument:
     """A relay on an ULN2003, whose other end is on ``far``."""
     u, n = pins_of("uln2003a"), pins_of("arduino-nano")
-    nets = {"P12V": f"J1.1 U1.{n['VIN']} U2.{u['COM']}", "GND": f"J1.2 U1.{n['GND']} U2.{u['GND']}",
+    nets = {"P12V": f"J1.1 U1.{n['VIN']}" + (f" U2.{u['COM']}" if com else ""), "GND": f"J1.2 U1.{n['GND']} U2.{u['GND']}",
             "D5": f"U1.{n['D5']} U2.{u['IN1']}", "COIL": f"U2.{u['OUT1']} K1.2"}
     nets[far] += " K1.5"
     return circuit([J12, stock("U1", "arduino-nano"), stock("U2", "uln2003a"), stock("K1", "srd-12vdc-sl-c")], **nets)
@@ -138,3 +138,57 @@ def test_a_row_of_leds_that_its_supply_does_not_light_is_told_once() -> None:
 def test_a_blue_led_on_3_3_v_is_let_be() -> None:
     """It is dimmer there, and people do it all day."""
     assert not told(row("blue", supply="3.3V")) and not told(row("white", supply="3.3V"))
+
+
+def test_a_com_on_nothing_is_joined_to_the_relays_supply() -> None:
+    doc = driver(far="P12V", com=False)
+    assert told(doc) == [("coil-no-diode", ("K1", "U2"))]
+    right = mended(doc)
+    assert not told(right) and "U2.9" in {f"{n.component_ref}.{n.pin}" for net in right.nets if net.name == "+12V" for n in net.nodes}
+
+
+def timer(**joined: str) -> PerfDocument:
+    """A 555 that flashes, with some of its pins somewhere else."""
+    t = pins_of("ne555")
+    nets = {"P5V": f"J1.1 U1.{t['VCC']} R1.1", "GND": f"J1.2 U1.{t['GND']} C1.2", "OUT": "R3.1", "LOAD": "R3.2 D1.1",
+            "TOP": "R1.2 R2.1", "T": f"R2.2 C1.1 U1.{t['TRIG']} U1.{t['THR']}"}
+    nets["GND"] += " D1.2"
+    for pin, net in {"RESET": "P5V", "DIS": "TOP", "OUT": "OUT", **joined}.items():
+        if net:
+            nets[net] += f" U1.{t[pin]}"
+    return circuit([J5, stock("U1", "ne555"), part("R1", "10k", R), part("R2", "47k", R), part("R3", "470", R),
+                    part("C1", "10uF", CAN), stock("D1", "led-5mm")], **nets)
+
+
+def test_an_output_straight_on_a_supply_is_a_short() -> None:
+    assert not told(timer())
+    said = [(one.message, one.refs) for doc in (timer(DIS="P5V"), timer(OUT="GND")) for one in run_erc(doc, LOOKUP)
+            if one.rule == "output-on-supply"]
+    assert said == [("U1's DIS is straight on +5V: a short circuit whenever it goes low.", ("U1",)),
+                    ("U1's OUT is straight on GND: a short circuit whenever it goes high.", ("U1",))]
+
+
+def test_a_timers_reset_is_not_left_open() -> None:
+    """The bipolar one mostly runs like that. The sheets of both ask for it on the supply."""
+    def open_(doc: PerfDocument) -> list[str]:
+        return [one.message for one in run_erc(doc, LOOKUP) if one.rule == "pin-holds-it-off"]
+    assert not open_(timer())
+    assert open_(timer(RESET="")) == [
+        "U1 cannot be relied on with RESET left open: join that to its logic supply, or to a pin a program holds high."]
+
+
+def test_the_led_in_an_optocoupler_wants_its_resistor() -> None:
+    o, n = pins_of("pc817"), pins_of("arduino-nano")
+    def coupler(resistor: bool) -> PerfDocument:
+        parts = [stock("U1", "arduino-nano"), stock("U2", "pc817"), part("R1", "10k", R), J5]
+        nets = {"P5V": f"J1.1 U1.{n['+5V']} R1.1", "GND": f"J1.2 U1.{n['GND']} U2.{o['K']} U2.{o['E']}",
+                "D5": f"U1.{n['D5']}", "SEEN": f"R1.2 U2.{o['C']} U1.{n['D6']}"}
+        if resistor:
+            parts.append(part("R2", "330", R))
+            nets["D5"] += " R2.1"
+            nets["LIT"] = f"R2.2 U2.{o['A']}"
+        else:
+            nets["D5"] += f" U2.{o['A']}"
+        return circuit(parts, **nets)
+    assert not told(coupler(True)) and told(coupler(False)) == [("led-no-resistor", ("U2",))]
+    assert not told(mended(coupler(False)))

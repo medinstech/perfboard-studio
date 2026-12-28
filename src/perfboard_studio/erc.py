@@ -94,6 +94,8 @@ and the warnings:
   therefore never switches it off (``highside``).
 - ``only-pulls-down`` -- a lamp, a coil or a transistor that waits for an ULN2003, an LM393 or a Hall sensor to
   bring a wire up, which it never does (``oneway``).
+- ``output-on-supply`` -- a chip's output with nothing between it and a supply or ground: a short circuit
+  whenever it goes the other way.
 - ``wrong-display`` -- a CD4511 or a CD4026 on a display with a common anode, or a 74LS47 on one with a common
   cathode.
 - ``led-stays-dark`` -- LEDs in a row that ask for more volts than their supply or their pin has.
@@ -178,7 +180,7 @@ from .model import (
     shorts_supplies,
     supply_kind,
 )
-from .oneway import one_way, stays_dark
+from .oneway import com_left_open, on_supply, one_way, stays_dark
 from .pinfunctions import FIXED_I2C, I2C_PINS
 from .pinload import PinAsk, pin_asks
 from .siglevel import (
@@ -225,6 +227,7 @@ RULES: tuple[str, ...] = (
     "gate-too-low",
     "stays-on",
     "only-pulls-down",
+    "output-on-supply",
     "wrong-display",
     "led-stays-dark",
     "signal-too-high-for-part",
@@ -275,6 +278,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "gate-too-low": "warning",
     "stays-on": "warning",
     "only-pulls-down": "warning",
+    "output-on-supply": "warning",
     "wrong-display": "warning",
     "led-stays-dark": "warning",
     "signal-too-high-for-part": "warning",
@@ -575,6 +579,13 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
         }[way.kind]
         circuit.report("wrong-display" if display else "only-pulls-down", what, refs=(load, chip),
                        pins=(way.out, way.load), nets=(way.net,))
+    for short in on_supply(doc, lookup):
+        circuit.report(
+            "output-on-supply",
+            f"{short.out.component_ref}'s {short.name} is straight on {short.net.name}: a short circuit whenever it "
+            f"goes {'low' if short.net.net_class == 'power' else 'high'}.",
+            refs=(short.out.component_ref,), pins=(short.out,), nets=(short.net,),
+        )
     for dark in stays_dark(doc, lookup):
         *most, last = dark.leds
         circuit.report(
@@ -688,10 +699,10 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
         backwards = _check_polarity(circuit, ref, part, footprint, pins)
         if _diode(footprint):
             _check_diode(circuit, ref, part, pins)
-        if not backwards and _is_led(part, footprint):
-            _check_led(circuit, ref, part, pins)
+        if not backwards and (_is_led(part, footprint) or _hides_an_led(part, footprint)):
+            _check_led(circuit, ref, part, tuple(pin for pin in pins if len(pins) == 2 or _upper(pin.name) in ("A", "K")))
         if coil := _coil(part, pins):
-            _check_coil(circuit, ref, coil)
+            _check_coil(circuit, ref, coil, com_left_open(doc, lookup, ref))
         if kind != "connector":
             _check_no_connect(circuit, ref, footprint, pins)
 
@@ -928,10 +939,21 @@ def _pulls_down(circuit: _Circuit, net_id: NetId) -> str | None:
                  and _pin_said(circuit, end) in ("D", "C")), None)
 
 
-def _check_coil(circuit: _Circuit, ref: str, pins: tuple[_Pin, ...]) -> None:
+def _check_coil(
+    circuit: _Circuit, ref: str, pins: tuple[_Pin, ...], com_open: tuple[NetNode, NetNode, Net] | None,
+) -> None:
     """``coil-no-diode``: a transistor lets go of a coil, and nothing is there to take its current."""
     nets = [circuit.joined(ref, pin.number) for pin in pins]
     if len(nets) != 2 or nets[0] is None or nets[1] is None or nets[0].id == nets[1].id:
+        return
+    if com_open is not None:
+        out, com, plus = com_open
+        circuit.report(
+            "coil-no-diode",
+            f"{out.component_ref} lets go of the coil of {ref} with its COM on nothing: the voltage then jumps and "
+            f"can kill the chip. Join COM to {plus.name}.",
+            refs=(ref, out.component_ref), pins=(com,), nets=(plus,),
+        )
         return
     supply, low = nets if nets[0].net_class == "power" else (nets[1], nets[0])
     if supply is None or low is None or supply.net_class != "power" or low.net_class == "power":
@@ -1376,6 +1398,12 @@ def _is_led(part: _Part, footprint: Footprint) -> bool:
     return footprint.body.archetype == "led-round" or part.symbol == "led"
 
 
+def _hides_an_led(part: _Part, footprint: Footprint) -> bool:
+    """An optocoupler with bare legs: an LED on two of them, a transistor on the others."""
+    names = {_upper(pin_name_of(part, pin)) for pin in footprint.pins}
+    return footprint.id.startswith("dip-") and names >= {"A", "K", "C", "E"} and names <= {"A", "K", "C", "E", "B", "NC"}
+
+
 #: A controller's own pins, on a devkit and on a bare chip: each gives tens of milliamperes to
 #: whatever asks. "A1" on a chip is as often an address, so a chip's have to be ports.
 _MODULE_PIN = re.compile(r"(?:D|A|IO|GP|GPIO|P[A-D])\d")
@@ -1487,7 +1515,7 @@ def _feeds(circuit: _Circuit, net: Net) -> Literal["power", "ground", "pin"] | N
         part, footprint = circuit.parts[node.component_ref], circuit.footprints[node.component_ref]
         if footprint is None or _COIN_CELL.search(part.value):
             return None
-        if _is_led(part, footprint):
+        if _is_led(part, footprint) or _hides_an_led(part, footprint):
             continue
         shape = {"module": _MODULE_PIN, "chip": _CHIP_PIN}.get(
             KIND_BY_ARCHETYPE[footprint.body.archetype]
