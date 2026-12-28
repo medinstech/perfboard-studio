@@ -3628,11 +3628,15 @@ TURKISH: Mapping[str, str] = {
         "pinden +5V DIN GND"
     ),
     "Its cable goes on the end its arrows point away from, DIN in. Adafruit puts a 300 to 500 "
-    "ohm resistor in DIN and 1000 uF across +5V and GND at the strip. Match each lead to the "
+    "ohm resistor in DIN and 1000 uF across +5V and GND at the strip. On 5 V its sheet asks for "
+    "3.5 V at DIN. Most strips hear a 3.3 V controller all the same; one that flickers needs a "
+    "74AHCT125 in DIN. Match each lead to the "
     "name printed beside the module's pins, not to its place: sellers' boards are not all wired "
     "in the same order.": (
         "Kablo, okların uzaklaştığı uca takılır: DIN girişi. Adafruit DIN'e 300-500 ohm bir "
-        "direnç, şeridin ucunda +5V ile GND arasına 1000 uF koyar. Her kabloyu yerine göre "
+        "direnç, şeridin ucunda +5V ile GND arasına 1000 uF koyar. 5 V ile beslenen şeridin veri sayfası DIN'de "
+        "3,5 V ister. Şeritlerin çoğu 3,3 V'luk denetleyiciyi yine de duyar; titreyen bir şerit "
+        "için DIN hattına bir 74AHCT125 koyun. Her kabloyu yerine göre "
         "değil, modülün pinlerinin yanında yazan ada göre bağlayın: satıcıların kartları aynı "
         "sırayla bağlanmamıştır."
     ),
@@ -4870,6 +4874,9 @@ TURKISH: Mapping[str, str] = {
     "Two Songle SRD-05VDC relays with their drivers on one module. Its cable plugs into this 4-pin header: GND IN1 IN2 VCC from pin 1": "Tek modül üzerinde iki Songle SRD-05VDC rölesi ve sürücüleri. Kablosu bu 4 pinli header'a takılır: 1. pinden GND IN1 IN2 VCC",
     "Four Songle SRD-05VDC relays with their drivers on one module. Its cable plugs into this 6-pin header: GND IN1 IN2 IN3 IN4 VCC from pin 1": "Tek modül üzerinde dört Songle SRD-05VDC rölesi ve sürücüleri. Kablosu bu 6 pinli header'a takılır: 1. pinden GND IN1 IN2 IN3 IN4 VCC",
     "A relay switches on when its IN is pulled LOW. Leave the jumper between VCC and JD-VCC (or RY-VCC) in, or its relays get no power. Each relay that is on takes about 70 mA: more than two are too much for the small regulator on a controller that runs from a battery or an adapter, so give them 5 V of their own there. What the relays switch goes to the module's own screw terminals. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.": "Bir röle, IN girişi LOW'a çekilince çalışır. VCC ile JD-VCC (veya RY-VCC) arasındaki jumper'ı yerinde bırakın, yoksa röleler beslenmez. Çalışan her röle yaklaşık 70 mA çeker: ikiden fazlası, pille veya adaptörle çalışan bir denetleyicinin üzerindeki küçük regülatöre fazla gelir; orada rölelere ayrı bir 5 V verin. Rölelerin anahtarladığı şey modülün kendi vidalı klemenslerine bağlanır. Her kabloyu yerine göre değil, modülün pinlerinin yanında yazan ada göre eşleştirin: satıcıların kartlarında sıra hep aynı değildir.",
+    "IRF520 MOSFET module (on a header)": "IRF520 MOSFET modülü (header üzerinde)",
+    "An N-channel MOSFET that switches what runs on DC, up to 24 V. Its cable plugs into this 3-pin header: SIG VCC GND from pin 1": "DC ile çalışan şeyleri 24 V'a kadar açıp kapatan N kanallı bir MOSFET. Kablosu bu 3 pinli header'a takılır: 1. pinden SIG VCC GND",
+    "What it switches goes on its own screw terminals, away from the board: the supply on VIN and GND, the load on V+ and V-. SIG goes straight to the gate of an IRF520N, which its maker rates at 10 V there: from a 5 V pin it is good for a small motor or a strip of LEDs, and from a 3.3 V pin it may hardly switch on at all. On many of these boards VCC is joined to nothing. A motor, a pump or a solenoid on it needs a diode across it. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.": "Anahtarladığı şey kartın dışında, modülün kendi vidalı klemenslerine bağlanır: besleme VIN ile GND'ye, yük V+ ile V-'ye. SIG doğrudan bir IRF520N'nin kapısına gider; üreticisi orası için 10 V verir: 5 V'luk bir pinle küçük bir motoru veya bir LED şeridi sürmeye yeter, 3,3 V'luk bir pinle ise neredeyse hiç açılmayabilir. Bu kartların çoğunda VCC hiçbir yere bağlı değildir. Üzerindeki motor, pompa veya solenoid, uçları arasında bir diyot ister. Her kabloyu yerine göre değil, modülün pinlerinin yanında yazan ada göre eşleştirin: satıcıların kartlarında sıra hep aynı değildir.",
     "1-channel 5 V relay module (on a header)": (
         "1 kanallı 5 V röle modülü (header üzerinde)"
     ),

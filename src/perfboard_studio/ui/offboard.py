@@ -805,6 +805,33 @@ def _draw_relay_module(p: QPainter) -> None:
     _box(p, QRectF(-w / 2 + 0.6, -3.9, 2.6, 7.8), 0.2, QColor("#141416"))
 
 
+def _draw_mosfet_module(p: QPainter) -> None:
+    w, h = 33.5, 25.5
+    _box(p, QRectF(-w / 2, -h / 2, w, h), 0.8, QColor("#1b1c20"), QColor("#050506"))
+    # The transistor stands at the back, its tab away from the terminals.
+    _box(p, QRectF(-7.0, -h / 2 + 1.2, 10.2, 5.2), 0.3, QColor("#b9bec6"), QColor("#7a7f88"))
+    _disc(p, QPointF(-1.9, -h / 2 + 3.4), 1.7, QColor("#1b1c20"), QColor("#7a7f88"), 0.2)
+    _box(p, QRectF(-7.0, -h / 2 + 6.4, 10.2, 7.4), 0.4, QColor("#26272c"), QColor("#101114"))
+    draw_text(p, QPointF(-1.9, -h / 2 + 10.1), "IRF520N", 1.7, _INK, bold=True, centre=True)
+    for k in range(3):
+        _box(p, QRectF(-4.84 + k * 2.54, -h / 2 + 13.8, 0.8, 3.0), 0.1, _GOLD)
+    for k, (first, second) in enumerate((("V+", "V-"), ("VIN", "GND"))):
+        terminal = QRectF(w / 2 - 8.2, -11.2 + k * 11.6, 7.8, 10.6)
+        _box(p, terminal, 0.5, QColor("#2f6fd0"))
+        for i, label in enumerate((first, second)):
+            c = QPointF(terminal.center().x(), terminal.top() + 2.8 + i * 5.0)
+            _disc(p, c, 1.8, QColor("#c9cdd3"), QColor("#6b6f78"), 0.2)
+            p.setPen(QPen(QColor("#4a4e56"), 0.35))
+            p.drawLine(QPointF(c.x() - 1.2, c.y()), QPointF(c.x() + 1.2, c.y()))
+            draw_text(p, QPointF(terminal.left() - 2.0, c.y()), label, 1.5, _INK, bold=True, centre=True)
+    _disc(p, QPointF(-12.6, 8.8), 1.1, QColor("#ff3b30"))
+    for i, label in enumerate(("SIG", "VCC", "GND")):
+        y = -2.54 + i * 2.54
+        _box(p, QRectF(-w / 2 - 3.5, y - 0.32, 5.5, 0.64), 0.05, _GOLD)
+        draw_text(p, QPointF(-w / 2 + 5.3, y), label, 1.4, _INK, bold=True, centre=True)
+    _box(p, QRectF(-w / 2 + 0.6, -3.9, 2.6, 7.8), 0.2, QColor("#141416"), QColor("#3c3e45"))
+
+
 def _relays(channels: int) -> Art:
     """A module of several relays: its header at the left, each relay with its own terminals at the right."""
     w, h = (50.0, 41.0) if channels == 2 else (52.7, 71.5)
@@ -1495,6 +1522,10 @@ BY_CATALOG_ID: Mapping[str, Art] = {
                             lambda n: _cycle([QPointF(-28.5, -2.54 + i * 2.54) for i in range(3)], n),
                             facing=(-1.0, 0.0), upright=True,
                             source="the common 1-channel SRD-05VDC module: 50 x 26 mm"),
+    "irf520-module": Art("mosfet-module", (40.5, 25.5), _draw_mosfet_module,
+                         lambda n: _cycle([QPointF(-20.25, -2.54 + i * 2.54) for i in range(3)], n),
+                         facing=(-1.0, 0.0), upright=True,
+                         source="ShillehTek DS-NA078: 33.5 x 25.5 mm; the rest from its picture"),
     "relay-module-2ch": _relays(2),
     "relay-module-4ch": _relays(4),
     "servo-header": Art("servo", (32.2, 22.0), _draw_servo,

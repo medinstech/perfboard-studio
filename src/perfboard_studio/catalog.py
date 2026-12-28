@@ -928,7 +928,9 @@ CATALOG: tuple[CatalogPart, ...] = (
                 check=(
                     "Its cable goes on the end its arrows point away from, DIN in. Adafruit puts "
                     "a 300 to 500 ohm resistor in DIN and 1000 uF across +5V and GND at the "
-                    "strip. " + _CABLED_CHECK
+                    "strip. On 5 V its sheet asks for 3.5 V at DIN. Most strips hear a 3.3 V "
+                    "controller all the same; one that flickers needs a 74AHCT125 in DIN. "
+                    + _CABLED_CHECK
                 ),
                 aliases=("NeoPixel", "WS2812", "addressable LED", "LED strip", "LED şerit",
                          "adreslenebilir LED")),
@@ -2034,6 +2036,25 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "job. " + _CABLED_CHECK
                 ),
                 aliases=("relay module", "relay board", "5V relay", "röle modülü", "röle kartı")),
+    CatalogPart("irf520-module", "IRF520 MOSFET module (on a header)", "mosfet", "hdr-1x3",
+                "An N-channel MOSFET that switches what runs on DC, up to 24 V. Its cable plugs into this "
+                "3-pin header: SIG VCC GND from pin 1",
+                _legs("SIG", "VCC", "GND"), value="MOSFET Module", ref_prefix="J",
+                source=(
+                    "ShillehTek IRF520 MOSFET Driver Module datasheet DS-NA078 (preliminary; header SIG "
+                    "VCC GND, SIG straight to the gate with 1 kohm to ground, VCC joined to nothing, "
+                    "33.5 x 25.5 mm); envistia user guide (up to 24 V, the screw terminals)"
+                ),
+                check=(
+                    "What it switches goes on its own screw terminals, away from the board: the supply "
+                    "on VIN and GND, the load on V+ and V-. SIG goes straight to the gate of an "
+                    "IRF520N, which its maker rates at 10 V there: from a 5 V pin it is good for a "
+                    "small motor or a strip of LEDs, and from a 3.3 V pin it may hardly switch on at "
+                    "all. On many of these boards VCC is joined to nothing. A motor, a pump or a solenoid on it needs a diode "
+                    "across it. " + _CABLED_CHECK
+                ),
+                aliases=("MOSFET driver module", "HW-042", "140C07", "IRF520 module", "mosfet modülü",
+                         "mosfet sürücü modülü", "mosfet kartı")),
     CatalogPart("relay-module-2ch", "2-channel 5 V relay module (on a header)", "relay", "hdr-1x4",
                 "Two Songle SRD-05VDC relays with their drivers on one module. Its cable plugs into this "
                 "4-pin header: GND IN1 IN2 VCC from pin 1",
@@ -4483,6 +4504,8 @@ PIN_ROLES: dict[str, str] = {
     # No KiCad symbol: ShillehTek's 1-channel relay module page: "control pins VCC, GND, IN", the input
     # opto-coupled and active LOW ("pull the IN pin LOW to energize the relay coil").
     "relay-module-1ch": "pwr gnd in",
+    # Its VCC is joined to nothing on the board the datasheet draws and feeds the LED by another seller.
+    "irf520-module": "in pwr gnd",
     # Handson Technology's user guides: each input lights an optocoupler, and is active LOW.
     "relay-module-2ch": "gnd in in pwr",
     "relay-module-4ch": "gnd in in in in pwr",

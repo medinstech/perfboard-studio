@@ -51,6 +51,7 @@ _SIGNALS: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "hc-sr04": (("TRIG", "ECHO"), ()),
     "servo-header": (("PWM",), ()),
     "relay-module-1ch": (("IN",), ()),
+    "irf520-module": (("SIG",), ()),
     "relay-module-2ch": (("IN1", "IN2"), ()),
     "relay-module-4ch": (("IN1", "IN2", "IN3", "IN4"), ()),
     "hc-sr501": (("OUT",), ()),
@@ -117,6 +118,7 @@ _KNOBS = frozenset({"rv09-pot", "pot-panel"})
 _TOGETHER: Mapping[str, tuple[str, str]] = {"max485-module": ("DE", "RE")}
 #: Inputs a motor's speed is set at.
 _SETS_SPEED: Mapping[str, tuple[str, ...]] = {
+    "irf520-module": ("SIG",),
     "sparkfun-tb6612fng": ("PWMA", "PWMB"), "l293d": ("EN12", "EN34"), "pololu-drv8833": ("AIN1", "AIN2", "BIN1", "BIN2"),
     "adafruit-drv8871": ("IN1", "IN2"),
 }

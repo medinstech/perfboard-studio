@@ -73,6 +73,8 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "piezo-disc-7bb": ("buzzer", ("Red", "Black")),
     **dict.fromkeys(("dc-motor-130", "vibration-motor", "water-pump-3v"), ("motor", ("A", "B"))),
     **dict.fromkeys(("fan-5v", "fan-12v"), ("motor", ("Black", "Red"))),
+    # A transistor on a board of its own: a HIGH is on.
+    "irf520-module": ("motor", ("SIG",)),
     "servo-header": ("servo", ("PWM",)),
     "relay-module-1ch": ("relay-module", ("IN",)),
     "relay-module-2ch": ("relay-module", ("IN1", "IN2")),
@@ -246,7 +248,7 @@ def devices(
         own = tuple((pin, pins[pin.upper()].constant) for pin in wanted
                     if pin.upper() in pins and (kind != "analog" or pins[pin.upper()].analog))
         first = pins[own[0][0].upper()] if own else None
-        if first is None or (kind == "motor" and first.driver_inverts is None):
+        if first is None or (kind == "motor" and first.driver_inverts is None and id_ != "irf520-module"):
             continue  # a motor with no transistor is more than a pin can turn
         active_low = kind in ("buzzer", "motor") and (
             first.driver_inverts if first.driver_inverts is not None else own[0][0] in ("-", "Black"))

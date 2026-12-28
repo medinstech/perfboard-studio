@@ -32,6 +32,7 @@ from perfboard_studio.jobs import (
     find_jobs,
     job_sketch,
 )
+from perfboard_studio.leadwiring import PWM
 from perfboard_studio.model import NetNode
 from perfboard_studio.persist import parse_document_or_throw
 from perfboard_studio.powerup import bus_choices, power_entry
@@ -1043,3 +1044,15 @@ def test_an_esp32_sends_the_strip_all_of_its_lights() -> None:
     newer, older = text.split("#if ESP_ARDUINO_VERSION_MAJOR >= 3")[1].split("#else")[:2]
     assert "10000000" in newer and "rmtWrite(pin, pulses, size," in newer
     assert "rmtSetTick(senders[pin], 100)" in older and "rmtWriteBlocking(senders[pin], pulses, size)" in older
+
+
+def test_a_mosfet_s_module_is_worked_as_a_relay_s_is_and_dimmed_as_a_motor() -> None:
+    for other, job in (("push-button-panel", "button-switch"), ("pot-panel", "knob-dimmer")):
+        bus = bench(("U1", "arduino-nano"), ("X1", other), ("J1", "irf520-module"))
+        assert bus.dispatch("part.power", choices(bus, "J1")[0].payload).ok
+        for ref in ("J1", "X1"):
+            (signal,) = signal_choices(bus.document, LOOKUP, ref)
+            assert bus.dispatch("part.power", signal.payload).ok
+        found, report = job_of(bus)
+        assert found.id == job and "J1" in found.says() and found.levels[0], "a HIGH is on"
+        assert next(pin.pin_name for pin in report.pins if pin.macro_name == "PIN_J1_SIG") in PWM["arduino-nano"]
