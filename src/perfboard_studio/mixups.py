@@ -1,0 +1,168 @@
+"""Leads that are wired the wrong way round, where only the circuit round them can say so.
+
+``erc`` knows an electrolytic drawn backwards by its own two nets. A transistor with its emitter up, an
+LED turned from the pin that should light it, a TX on a TX and a button from the supply to ground have
+nothing wrong on any one net: it takes what is at the other end to see it. Each is among the first things
+to go wrong on a bench, and to the board they are all the same circuit, faithfully soldered.
+
+Pure, like the rest of the engine. ``erc`` reports what this finds and ``quickfix`` turns it round.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass
+from typing import Literal
+
+from .connectivity import FootprintLookup
+from .leadwiring import GIVERS
+from .model import Net, NetNode, PerfDocument, is_negative_rail
+from .pinload import Wires, presses, transistor, wires_of
+from .spiwiring import own_spi, spi_data
+
+#: What a controller's pin does on a pair of data wires: by the controller and the pin's name.
+type _Port = Callable[[str, str], str]
+#: ``transistor``: its output leg where its other one belongs. ``light``: an LED turned from the pin that
+#: lights it. ``serial`` and ``spi``: two that both talk, or both listen. ``closed`` and ``turned``: a
+#: supply on ground as soon as a button is pressed, or a knob is at its end.
+type MixupKind = Literal["transistor", "light", "serial", "spi", "closed", "turned"]
+
+
+@dataclass(frozen=True, slots=True)
+class Mixup:
+    kind: MixupKind
+    ref: str
+    #: The lead that is wrong and the one it changes places with, by name and by pin. For a short, the two
+    #: that meet.
+    lead: str
+    other: str
+    nodes: tuple[NetNode, NetNode]
+    nets: tuple[Net, ...]
+    controller: str = ""
+    pin_name: str = ""
+    #: Changing the two leads' places is all it takes.
+    swaps: bool = True
+
+
+#: The two serial leads of a part, what it says and what it hears, by the names its own board gives them.
+_TALKERS: Mapping[str, tuple[str, str]] = {
+    "hc-05": ("TXD", "RXD"), "hc-06": ("TXD", "RXD"), "hc-12": ("TXD", "RXD"), "gy-neo6mv2": ("TX", "RX"),
+    "dfplayer-mini": ("TX", "RX"),
+}
+_PORT = re.compile(r"(?:^|/)([TR])X[DOI0-9]?$")
+#: Controllers whose SPI is on pins inside the chip. The others take what a program names.
+_SPI_FIXED = frozenset({
+    "arduino-nano", "sparkfun-pro-mini", "sparkfun-pro-micro", "atmega328p", "nodemcu-devkit-1.0", "wemos-d1-mini"})
+#: The leg that goes to what a transistor switches, and the one that goes to the rail.
+_LEGS: Mapping[str, tuple[str, str]] = {"npn": ("C", "E"), "nmos": ("D", "S"), "pnp": ("C", "E"), "pmos": ("D", "S")}
+
+
+def mixups(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Mixup, ...]:
+    wires = wires_of(doc, lookup)
+    found: list[Mixup] = []
+    for ref in wires.parts:
+        leads: dict[str, NetNode] = {}
+        for node in wires.leads(ref):
+            leads.setdefault(wires.names[node], node)
+        found += _shorted(wires, ref, leads)
+        if not any(id_ in GIVERS for id_ in wires.kinds.values()):
+            continue
+        for look in (_legs, _light, _serial, _spi):
+            found += look(wires, ref, leads)
+    return tuple(found)
+
+
+def _pins_on(wires: Wires, node: NetNode, straight: bool = False) -> list[NetNode]:
+    """The controllers' pins a lead goes to, on its own wire or through one resistor."""
+    direct = wires.others(node)
+    far = [] if straight else [end for one in direct if (end := wires.beyond(one)) is not None]
+    return [one for one in (*direct, *(other for end in far for other in wires.others(end)))
+            if wires.kinds[one.component_ref] in GIVERS and wires.is_io(one)]
+
+
+def _rail(wires: Wires, node: NetNode) -> Net | None:
+    """The supply or the ground a lead goes to, on its own wire or through one resistor."""
+    nets = [wires.nets.get(node), *(wires.nets.get(end) for one in wires.others(node) if (end := wires.beyond(one)) is not None)]
+    rails = [net for net in nets if net is not None and net.net_class != "signal" and not is_negative_rail(net)]
+    return rails[0] if len(rails) == 1 else None
+
+
+def _legs(wires: Wires, ref: str, leads: dict[str, NetNode]) -> Iterator[Mixup]:
+    kind = next((said for node in leads.values() if (said := transistor(wires, node))), "")
+    if not kind:
+        return
+    told = next(node for node in leads.values() if transistor(wires, node))
+    (load, rail), own = _LEGS[kind], "ground" if kind in ("npn", "nmos") else "power"
+    if load not in leads or rail not in leads or not _pins_on(wires, told):
+        return
+    a, b = wires.nets.get(leads[load]), wires.nets.get(leads[rail])
+    if a is not None and b is not None and a.net_class == own and b.net_class == "signal":
+        yield Mixup("transistor", ref, load, rail, (leads[load], leads[rail]), (a, b))
+
+
+def _light(wires: Wires, ref: str, leads: dict[str, NetNode]) -> Iterator[Mixup]:
+    if leads.keys() != {"A", "K"} or len(wires.leads(ref)) != 2:
+        return
+    for lead, other, wrong in (("A", "K", "ground"), ("K", "A", "power")):
+        rail, pins = _rail(wires, leads[lead]), _pins_on(wires, leads[other])
+        if rail is not None and rail.net_class == wrong and pins and _rail(wires, leads[other]) is None:
+            yield Mixup("light", ref, lead, other, (leads[lead], leads[other]), (rail,),
+                        pins[0].component_ref, wires.names[pins[0]])
+
+
+def _serial(wires: Wires, ref: str, leads: dict[str, NetNode]) -> Iterator[Mixup]:
+    says, hears = _TALKERS.get(wires.kinds[ref], ("", ""))
+    yield from _crossed(wires, "serial", ref, leads, (says, hears), lambda _chip, name: (
+        said[1] if (said := _PORT.search(name)) is not None else ""), ("T", "R"))
+
+
+def _spi(wires: Wires, ref: str, leads: dict[str, NetNode]) -> Iterator[Mixup]:
+    out, back = spi_data(wires.kinds[ref])
+
+    def port(chip: str, name: str) -> str:
+        own = own_spi(wires.kinds[chip]) if wires.kinds[chip] in _SPI_FIXED else None
+        return "" if own is None else {own[1].upper(): "back", own[2].upper(): "out"}.get(name, "")
+
+    yield from _crossed(wires, "spi", ref, leads, (out, back), port, ("out", "back"))
+
+
+def _crossed(wires: Wires, kind: Literal["serial", "spi"], ref: str, leads: dict[str, NetNode], pair: tuple[str, str],
+             port: _Port, wrong: tuple[str, str]) -> Iterator[Mixup]:
+    """A part's two data leads on pins that do what they do. ``wrong`` is what ``port`` says of a pin the
+    first of them, and the second, has no business on."""
+    first, second = (name.upper() for name in pair)
+    hits = []
+    for lead, bad in ((first, wrong[0]), (second, wrong[1])):
+        node = leads.get(lead) if lead else None
+        pin = None if node is None else next((one for one in _pins_on(wires, node)
+                                              if port(one.component_ref, wires.names[one]) == bad), None)
+        if node is not None and pin is not None:
+            hits.append((lead, node, pin))
+    if not hits:
+        return
+    lead, node, pin = hits[0]
+    other = second if lead == first else first
+    both = len(hits) == 2 and all(end in wires.others(one) for _lead, one, end in hits)
+    yield Mixup(kind, ref, lead, other, (node, leads.get(other, node)), (wires.nets[node],),
+                pin.component_ref, wires.names[pin], both)
+
+
+def _shorted(wires: Wires, ref: str, leads: dict[str, NetNode]) -> Iterator[Mixup]:
+    """What joins a supply to ground when it is pressed or turned: its common lead on one, another on the other."""
+    turns = wires.parts[ref].symbol == "potentiometer" and "W" in leads
+    if not turns and not any(presses(wires, node) for node in leads.values()):
+        return
+    common = "W" if turns else "COM" if "COM" in leads else next(iter(leads))
+    here = wires.nets.get(leads[common])
+    for name, node in leads.items():
+        there = wires.nets.get(node)
+        if name == common or here is None or there is None or is_negative_rail(here) or is_negative_rail(there):
+            continue
+        if {here.net_class, there.net_class} == {"power", "ground"}:
+            supply, ground = (here, there) if here.net_class == "power" else (there, here)
+            yield Mixup("turned" if turns else "closed", ref, common, name, (leads[common], node), (supply, ground), swaps=False)
+            return
+
+
+__all__ = ["Mixup", "MixupKind", "mixups"]

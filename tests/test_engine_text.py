@@ -850,8 +850,12 @@ def _circuits() -> list[object]:
     import dataclasses as dc
 
     from tests.test_erc import _blinker, cat, circuit, plain
+    from tests.test_mixups import WRONG
+    from tests.test_pinload import wired
 
     return [
+        # supply-shorted, transistor-reversed, wires-not-crossed and the LED turned from its pin
+        *(wired(parts, nets).document for parts, nets, *_rest in WRONG.values()),
         # value-missing, and part-unconnected
         circuit(
             [dc.replace(plain("R1", "r-axial-4"), value=""), cat("U1", "ne555"),

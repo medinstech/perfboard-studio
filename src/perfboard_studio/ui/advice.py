@@ -162,6 +162,14 @@ def advice(group: str, rule: str) -> str:
                 "a converter between the two; a controller board often has a pin for more: VIN or RAW."),
             "supply-too-low": t(
                 "Move it to the 5 V of the controller, or to a supply that gives what it asks for."),
+            "supply-shorted": t(
+                "Wire it between a pin and one of the two, and let a resistor hold the pin to the other. A knob has "
+                "its two ends on the supply and the ground, and its middle one on the pin."),
+            "transistor-reversed": t(
+                "Swap those two wires. Hold the part the way its data sheet draws it before you count its legs: the "
+                "order differs from one type to the next."),
+            "wires-not-crossed": t(
+                "Swap the two data wires."),
             "load-on-pin": t(
                 "Let a transistor switch it, with a resistor before the transistor and a diode across the coil, "
                 "or use a driver board. The pin then only says when."),

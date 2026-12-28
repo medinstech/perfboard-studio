@@ -132,6 +132,13 @@ def own_spi(controller_id: str) -> tuple[str, str, str] | None:
     return None if port is None else (port.clock, port.out, port.back)
 
 
+def spi_data(part_id: str) -> tuple[str, str]:
+    """A part's data lead a controller talks on and the one it hears on, for a part on the controller's
+    own SPI. One that a library clocks by hand is on any pins."""
+    talks = _TALKS.get(part_id)
+    return ("", "") if talks is None or talks.by_hand else (talks.out, talks.back)
+
+
 def spi_pins(part_id: str) -> tuple[str, ...]:
     """Every pin a part's SPI takes, or nothing for a part that has none here."""
     talks = _TALKS.get(part_id)

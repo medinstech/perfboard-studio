@@ -46,6 +46,7 @@ from .geometry import (
     substrate_edges_mm,
 )
 from .i2caddress import Place, address_pins, i2c_address, same_addresses
+from .mixups import mixups
 from .model import (
     ComponentInstance,
     Net,
@@ -97,6 +98,7 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Switch It with a Transistor",
     "Add a Pull-down Resistor",
     "Use Another Pin",
+    "Swap Its Two Leads",
     "Give It Another Supply",
     "Bring the Power In",
 )
@@ -380,7 +382,13 @@ def _pull_up_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickF
 
 def _diode_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
     """A diode across a coil, its banded end on the supply."""
-    nets = {node.pin: net for net in doc.nets for node in net.nodes if node.component_ref == ref}
+    part = next((one for one in circuit_parts(doc) if one.ref == ref), None)
+    footprint = lookup(part.footprint_id) if part is not None else None
+    # A relay's contacts are on nets of their own.
+    coil = {pin.number for pin in (footprint.pins if part is not None and footprint is not None else ())
+            if (pin_name_of(part, pin) or "").upper() == "COIL"} if part is not None else set()
+    nets = {node.pin: net for net in doc.nets for node in net.nodes
+            if node.component_ref == ref and (not coil or node.pin in coil)}
     supply = next((net for net in nets.values() if net.net_class == "power"), None)
     low = next((net for net in nets.values() if net.net_class != "power"), None)
     known = catalog_part("1n4007")
@@ -766,6 +774,12 @@ def suggest_quick_fixes(
             fix = _pin_fix(doc, lookup, rule, refs[0])
             if fix is not None:
                 fixes.append(fix)
+        elif rule in ("transistor-reversed", "wires-not-crossed") and refs:
+            mixed = next((one for one in mixups(doc, lookup) if one.ref == refs[0] and one.swaps and one.kind != "light"), None)
+            if mixed is not None:
+                fixes.append(QuickFix(
+                    id="swap-leads", label_key="Swap Its Two Leads", command_type="net.swapPins",
+                    payload=SwapPinsPayload(ref=mixed.ref, pin_a=mixed.nodes[0].pin, pin_b=mixed.nodes[1].pin), scope="design"))
         elif rule in ("supply-too-high", "supply-too-low") and refs:
             fix = _supply_fix(doc, lookup, refs[0])
             if fix is not None:
