@@ -518,9 +518,18 @@ closed without a bump.
   Counterpart* as the fix, and *Join the Two Loose Ends* puts back a wire that came off.
 - **A ready circuit for a digit that counts by itself** (NE555, CD4026 and SC56-11), with no
   program. Not tried on real hardware.
+- **LD1117V33, LM2940-5 and MCP1700-3302 regulators with too small a capacitor on their output are
+  warned of**, and one click adds it; the sizes are from the makers' datasheets.
+- **On the schematic a buzzer, speaker, piezo disc and electret microphone have their own
+  symbols**, told by the part's value.
+- **The Library answers more names it does not have** (LCD 2004, AO3401, LM338, 2N3055, TDA2030,
+  HT16K33, APA102, SCD30 and others) with a part that does the job, and the search knows more
+  Turkish words.
 
 ### Changed
 
+- **Digits and displays that stand on the board are placed upright**, except on stripboard, a board
+  too small for it or a display already standing otherwise on your board.
 - **A controller's USB socket is laid out at the board's edge**, so its cable stays off the board.
 - **Turkish circuit check messages write volts and amperes with a comma** ("4,5 V"); millimetres
   keep the point.
@@ -637,12 +646,6 @@ closed without a bump.
   blank; the same chip from the `.kicad_sch` had them.
 - **SPICE part names such as `Q2N3904` and `D1N4148` are recognised** as the catalog's 2N3904
   and 1N4148.
-- **A `.net` file from KiCad 10 wires a transistor and an LED to the right legs.** KiCad 10
-  writes a pin's name with its number (`E_1`), and the app no longer matched it: a transistor
-  drawn with a symbol whose pin order differs from the real part (a BC547 on `Q_NPN_EBC`), and
-  an LED such as `LED1` with a guessed package, were wired to the wrong legs without a word.
-  Import such a file again and compare the board with it. A `.kicad_sch` import was not
-  affected.
 - **An LED numbered D1 with an unknown package no longer comes in as a rectifier**, nor a
   transistor called T5 as a DIP-8. MPSA42, 2SC2240, BS250 and similar are drawn as transistors
   by their part number.
@@ -678,14 +681,6 @@ closed without a bump.
   it is a supply too.
 - **A value in a `.kicad_sch` that names another field, such as `${SIM.PARAMS}`, shows that
   field's text.**
-- **Importing a KiCad schematic (`.kicad_sch`) reads its wiring as KiCad does.** A symbol both
-  turned and mirrored had its pins swapped, so a diode came in backwards; a symbol edited in its
-  own schematic could come in with no connections; hidden supply pins were left open; nets on a
-  bus were lost where it went into a sub-sheet; power flags whose reference does not start with
-  `#FLG` were one net, a short between supply and ground; a name with a slash could become two
-  nets; and parts excluded from the board came along. If you imported a `.kicad_sch`, import it
-  again and compare the board with it. A `.net` import was not affected, except that a slash
-  was shown as `{slash}`.
 - **Picking a part on the sheet lets go of parts still selected on the board**, so a key such
   as *Delete* or *L* no longer reaches a part you were not looking at.
 - **A regulator is no longer reported as starved while its capacitor runs empty** after the
@@ -705,9 +700,6 @@ closed without a bump.
   PCA9685, MAX98357 or TMC2209; nine of them were left out of the list.
 - **"Bring the Power In" joins the "-" pin of a servo or a sensor board to ground too**, not only its
   "+", and the circuit check reports a "-" left open.
-- **A sketch that uses a library bundled with the Arduino IDE**, such as Servo, LiquidCrystal, SD or
-  Stepper, **now compiles in the simulation window** instead of stopping with "No such file or
-  directory". Tried on Windows only.
 - **The board test's OLED picture is the right way up** as most modules stand.
 - **"Nothing brings power onto the board" no longer comes up when power comes in through a diode
   bridge or diodes.**
@@ -721,6 +713,8 @@ closed without a bump.
   (74HC00, 04, 14, 86 and 595, CD4011, 4093 and 4017, with their other pins held high).
 - **A counter or shift register in the simulation no longer counts a clock that is already high
   as the power comes on**; a counter could begin at 1.
+- **Two parts that only touch are no longer reported as overlapping**; before, it depended on the
+  holes they stood in.
 - **A program that reads a logic chip very fast no longer gets each bit one place late.**
 - **A program reads a pin tied to ground as low** in the simulator.
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or
@@ -801,10 +795,6 @@ closed without a bump.
   bare package, which has no pin names.
 - **The Circuit step says to press C before clicking two pins** on the sheet. Under the arrow
   tool, two clicks only picked the parts.
-- **The sheet draws a push button by the legs that are joined inside it.** The 6 x 6 and
-  12 x 12 mm buttons were drawn with pins 1-2 and 3-4 as the joined pairs, and in the part it
-  is 1-3 and 2-4: a circuit wired left to right across the symbol was a button always pressed.
-  Check a board wired from such a sheet.
 - **The build guide says when to plug in a module that sits on header strips**, such as an
   Arduino Nano. Its step said the module plugs in last, after the power-up checks, and no later
   step ever said to do it. The guide now ends with it: measure the supply at the empty strips,
