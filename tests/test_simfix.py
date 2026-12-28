@@ -18,6 +18,8 @@ from perfboard_studio.simfix import RULES, fixes_for
 from perfboard_studio.simulation import MESSAGES, Simulation
 
 from .test_jobs import cut, given
+from .test_powerup import bench
+from .test_readycircuit import put
 from .test_simulation import LOOKUP, codes, stock
 from .test_ui import _blank_window, _close
 
@@ -37,6 +39,8 @@ def swapped(id_: str, ref: str, one: str, other: str) -> CommandBus:
     ("distance-alarm", "U1", "1", "2", "supply-on-wrong-pin"),
     ("motor-speed", "Q1", "1", "2", "control-on-load"),
     ("button-lamp", "SW1", "2", "", "leg-open"),
+    # The wire is there, and so is the leg.
+    ("knob-servo", "J1", "1", "", "floating-input"),
 ])
 def test_one_step_puts_it_right(id_: str, ref: str, one: str, other: str, told: str) -> None:
     if other:
@@ -64,13 +68,28 @@ def test_a_transistor_of_the_other_kind_is_changed_for_the_right_one() -> None:
     assert fix is not None
 
 
+def test_a_capsule_with_a_leg_off_is_told_and_joined() -> None:
+    bus = bench()
+    put(bus, "clap-light-555")
+    cut(bus, "MK1", "2")
+    findings = Simulation(bus.document, LOOKUP).findings
+    assert [(f.code, f.ref) for f in findings] == [("power-pin-open", "MK1")]
+    (fix,) = fixes_for(bus.document, LOOKUP, findings)
+    assert fix is not None and bus.dispatch(fix.command_type, fix.payload).ok
+    assert not Simulation(bus.document, LOOKUP).findings
+
+
 def test_a_battery_with_a_lead_off_is_not_given_another_beside_it() -> None:
     bus = given("plant-watering")
     cut(bus, "BT1", "1")
     findings = Simulation(bus.document, LOOKUP).findings
     assert {f.code for f in findings} == {"battery-open", "rail-unfed"}
     fixes = fixes_for(bus.document, LOOKUP, findings)
-    assert fixes[[f.code for f in findings].index("rail-unfed")] is None
+    told = [f.code for f in findings]
+    assert fixes[told.index("rail-unfed")] is None
+    lead = fixes[told.index("battery-open")]
+    assert lead is not None and bus.dispatch(lead.command_type, lead.payload).ok
+    assert not Simulation(bus.document, LOOKUP).findings
 
 
 def test_a_circuit_with_nothing_wrong_asks_nobody() -> None:
