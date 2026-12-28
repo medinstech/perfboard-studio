@@ -38,6 +38,11 @@ CLASHING = {
         NANO | {"J1": "servo-header", "BT1": "battery-aa-holder", "D1": "led-5mm", "R1": "r 330"},
         {"S": (S, "U1.D9 J1.PWM"), "V+": (P, "BT1.+ J1.+"), "GND2": (G, "BT1.- J1.-"), "GND": (G, "U1.GND D1.K"),
          "A": (S, "U1.D3 R1.1"), "B": (S, "R1.2 D1.A")}, "grounds-apart", "join-grounds"),
+    # As it is drawn: the battery comes second, and its - makes a net of no name.
+    "a servo on a battery nobody named the - of": (
+        NANO | {"J1": "servo-header", "BT1": "battery-aa-holder", "SW1": "push-button-panel"},
+        {"S": (S, "U1.D9 J1.PWM"), "V+": (P, "BT1.+ J1.+"), "N3": (S, "BT1.- J1.-"), "GND": (G, "U1.GND SW1.B"),
+         "A": (S, "U1.D3 SW1.A")}, "grounds-apart", "join-grounds"),
     "a MOSFET on the motor's ground": (
         NANO | {"Q1": "irlz44n", "M1": "dc-motor-130", "BT1": "battery-9v-clip", "D1": "led-5mm", "R1": "r 330", "D2": "1n4007"},
         {"GT": (S, "U1.D5 Q1.G"), "+9V": (P, "BT1.+ M1.1 D2.K"), "D": (S, "M1.2 Q1.D D2.A"), "GND2": (G, "BT1.- Q1.S"),
@@ -73,6 +78,9 @@ FINE = {
         NANO | {"J1": "relay-module-1ch", "BT1": "battery-9v-clip", "D1": "led-5mm", "R1": "r 1k"},
         {"+5V": (P, "U1.+5V J1.VCC"), "GND": (G, "U1.GND J1.GND"), "IN": (S, "U1.D3 J1.IN"), "+9V": (P, "BT1.+ R1.1"),
          "A": (S, "R1.2 D1.A"), "GND2": (G, "BT1.- D1.K")}),
+    "two cells in series": (
+        NANO | {"J1": "servo-header", "BT1": "battery-lipo", "BT2": "battery-lipo"},
+        {"S": (S, "U1.D9 J1.PWM"), "V+": (P, "BT1.+ J1.+"), "N3": (S, "BT1.- BT2.+"), "GND": (G, "U1.GND J1.- BT2.-")}),
     "two grounds joined by a resistor of none": (
         NANO | {"J1": "servo-header", "R1": "r 0"},
         {"S": (S, "U1.D9 J1.PWM"), "GND2": (G, "J1.- R1.1"), "GND": (G, "U1.GND R1.2")}),

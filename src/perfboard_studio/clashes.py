@@ -128,9 +128,15 @@ def _held(wires: Wires, net: Net, nodes: list[NetNode]) -> Iterator[Clash]:
 def _apart(wires: Wires) -> Iterator[Clash]:
     """Once for two grounds, whatever is on them. A coil or a resistor between the two joins them."""
     grounds: dict[str, list[NetNode]] = {}
+    ends = {one: {net.id for ref, part in wires.parts.items() if part.symbol in ("battery", "jack")
+                  for node in wires.leads(ref) if wires.names[node] == one and (net := wires.nets.get(node)) is not None}
+            for one in ("+", "-")}
+    # A second battery's - drawn to what it feeds is a net of no name; where another's + is on it as well,
+    # the two are in series.
+    minus = ends["-"] - ends["+"]
     for node in wires.names:
         net = wires.nets.get(node)
-        if net is not None and net.net_class == "ground":
+        if net is not None and (net.net_class == "ground" or (net.net_class == "signal" and net.id in minus)):
             grounds.setdefault(node.component_ref, []).append(node)
     if len({wires.nets[node].id for nodes in grounds.values() for node in nodes}) < 2:
         return
@@ -140,7 +146,7 @@ def _apart(wires: Wires) -> Iterator[Clash]:
         mine = {wires.nets[node].id for node in nodes}
         for lead in wires.leads(ref):
             net = wires.nets.get(lead)
-            if net is None or net.net_class != "signal" or supply_kind(wires.names[lead]) is not None:
+            if net is None or net.net_class != "signal" or net.id in minus or supply_kind(wires.names[lead]) is not None:
                 continue
             for pin in pins_on(wires, lead):
                 theirs = [node for node in grounds.get(pin.component_ref, ()) if node.component_ref != ref]
