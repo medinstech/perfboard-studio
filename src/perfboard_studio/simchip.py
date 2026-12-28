@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence, Set
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -30,7 +30,7 @@ from .attiny import ATtiny85
 from .avr import CYCLES, FLASH_BYTES, Fault, read_hex
 from .simsolver import Element
 
-type ChipKind = Literal["chip", "nano", "pro-mini", "uno", "tiny"]
+type ChipKind = Literal["chip", "nano", "pro-mini", "uno", "tiny", "stand-in"]
 
 #: Boards that say Arduino or Nano and carry another processor.
 _ANOTHER = re.compile(
@@ -58,6 +58,9 @@ class Program:
 
     name: str
     flash: bytes
+    #: On a board whose own chip is not simulated (``standin``): the chip's pin, as in
+    #: ``ChipPins.pins``, and the number of the board's pin it is put on.
+    seat: tuple[tuple[int, str], ...] = ()
 
     @staticmethod
     def from_hex(name: str, text: str) -> Program:
@@ -232,6 +235,43 @@ def pins_of(value: str, known: str, archetype: str, names: Mapping[str, str]) ->
         None if kind == "chip" else 8_000_000 if slow else 16_000_000, 3.3 if slow else 5.0,
         dict(names),
     )
+
+
+#: The boards another chip can stand in for, by catalogue id: the pin its own chip is fed on, the
+#: ones its regulator is, how many volts that makes, and what it draws with its radio off, in amperes.
+#: The ESP32's and the ESP8266's currents are Espressif's for a radio asleep and the processor at
+#: work, the others' the usual ones.
+_STOOD_IN: Mapping[str, tuple[str, tuple[str, ...], float, float]] = {
+    **dict.fromkeys(("esp32-devkitc", "esp32-devkit-v1", "esp32-s3-devkitc-1", "esp32-cam"),
+                    ("3V3", ("5V", "VIN"), 3.3, 0.05)),
+    **dict.fromkeys(("esp32-c3-devkitm-1", "seeed-xiao-esp32c3", "seeed-xiao-rp2040"), ("3V3", ("5V",), 3.3, 0.025)),
+    "raspberry-pi-pico": ("3V3", ("VSYS", "VBUS"), 3.3, 0.025),
+    **dict.fromkeys(("nodemcu-devkit-1.0", "wemos-d1-mini"), ("3V3", ("VIN", "5V"), 3.3, 0.015)),
+    "esp-01": ("VCC", (), 3.3, 0.015),
+    "sparkfun-pro-micro": ("VCC", ("RAW",), 5.0, 0.03),
+}
+
+
+def stand_in_pins(known: str, names: Mapping[str, str], wired: Set[str]) -> ChipPins | None:
+    """How a chip standing in for a board's own is fed there, with none of its other pins yet; None
+    for a board nothing stands in for. ``wired`` is the pins the circuit uses: a board has its
+    ground, and some their supply, on several, which are one inside it."""
+    if (board := _STOOD_IN.get(known)) is None:
+        return None
+    feeds, raws, volts, _ = board
+
+    def first(*wanted: str) -> str | None:
+        found = [number for want in wanted for number, name in names.items() if name == want]
+        return next((number for number in found if number in wired), found[0] if found else None)
+
+    supply, ground, raw = first(feeds), first("GND"), first(*raws)
+    if supply is None or ground is None:
+        return None
+    return ChipPins("stand-in", {}, supply, ground, raw, volts=volts, said=dict(names))
+
+
+def stand_in_amps(known: str) -> float:
+    return _STOOD_IN[known][3]
 
 
 def crystal_hz(value: str) -> int | None:

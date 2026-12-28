@@ -75,6 +75,8 @@ from .simchip import (
     clock_pins,
     crystal_hz,
     pins_of,
+    stand_in_amps,
+    stand_in_pins,
 )
 from .simfeel import felt_part
 from .simi2c import i2c_part
@@ -260,6 +262,7 @@ MESSAGES: dict[str, str] = {
     "fan-starved": "{ref} gets {volts:.1f} V and stands still: it is made for {limit:.1f} V or more",
     "motor": "taken as a Mabuchi FA-130, a 3 V motor that takes 2.1 A held still",
     "servo": "taken as a small 9 g servo, 0 to 180 degrees for pulses of 0.54 to 2.4 ms",
+    "chip-stand-in": "its own chip is not simulated: an Arduino's runs the same ready program in its place, on the same pins and at its voltage. Its speed and its radio are not shown",
     "tiny-own-clock": "it runs on its own 8 MHz, as Tools > Burn Bootloader sets it. A new ATtiny85 is set to 1 MHz until that is done",
     "chip-own-clock": "no crystal on its clock pins, so it runs on its own 8 MHz",
     # What goes wrong while it runs.
@@ -488,6 +491,9 @@ class _Seat:
     supply: int
     ground: int
     footprint: Footprint | None = None
+    hz: int = 16_000_000
+    #: What the board draws by itself, in ohms across its supply.
+    idles: float = 250.0
 
 
 #: What a board made for an Uno is called in the list: it is not a part of the document.
@@ -716,6 +722,9 @@ class Simulation:
         self.drive_pins: list[DrivePin] = []
         #: The parts that can run a program, and the ones that do.
         self.programmable: list[Programmable] = []
+        #: The boards whose own chip is not simulated and which can run a ready program on another
+        #: in its place (``standin``). Their pins are the program's to say.
+        self.stand_ins: list[Programmable] = []
         self.chips: dict[str, ChipRun] = {}
         #: Set when the solver gave up; nothing advances after it.
         self.lost = False
@@ -1218,6 +1227,8 @@ class Simulation:
         for part, footprint, names in parts:
             known = catalog_part_of(part.footprint_id, part.value)
             pins = pins_of(part.value, known.id if known else "", footprint.body.archetype, names)
+            if pins is None and known is not None:
+                self._find_stand_in(part, footprint, names, known.id)
             if pins is None or pins.supply is None or pins.ground is None:
                 continue
             nodes = {number: self._node_of[(part.ref, number)] for number in names}
@@ -1239,12 +1250,29 @@ class Simulation:
             self.programmable.append(Programmable(part.ref, part.value, hz, pins))
             if part.ref in self._programs:
                 self._seats.append(
-                    _Seat(part.ref, pins, nodes, supply, ground, footprint)
+                    _Seat(part.ref, pins, nodes, supply, ground, footprint, hz,
+                          {"chip": 420.0, "tiny": 1000.0}.get(pins.kind, 250.0))
                 )
             else:
                 self._idle_chips.append(
                     (part.ref, supply, ground, pins.volts)
                 )
+
+    def _find_stand_in(
+        self, part: _Part, footprint: Footprint, names: dict[str, str], known: str
+    ) -> None:
+        nodes = {number: self._node_of[(part.ref, number)] for number in names}
+        pins = stand_in_pins(
+            known, names, {number for number, node in nodes.items() if len(self._members_at(node)) > 1})
+        if pins is None or pins.supply is None or pins.ground is None:
+            return
+        self.stand_ins.append(Programmable(part.ref, part.value, 16_000_000, pins))
+        program = self._programs.get(part.ref)
+        if program is not None and program.seat:
+            self.notes.append((part.ref, "chip-stand-in"))
+            self._seats.append(_Seat(
+                part.ref, replace(pins, pins=dict(program.seat)), nodes, nodes[pins.supply],
+                nodes[pins.ground], footprint, idles=pins.volts / stand_in_amps(known)))
 
     def _find_uno(self, connectors: Sequence[tuple[_Part, Footprint, dict[str, str]]]) -> None:
         """A board that plugs onto an Arduino Uno is its connectors, and nothing on it says so
@@ -1288,9 +1316,8 @@ class Simulation:
             port = ChipPort(seat.supply, seat.ground, joined)
             reset = seat.nodes.get(pins.pins.get(14, ""))
             reference = seat.nodes.get(pins.reference or "")
-            hz = next(entry.hz for entry in self.programmable if entry.ref == seat.ref)
             run = ChipRun(
-                seat.ref, self._programs[seat.ref], hz, port,
+                seat.ref, self._programs[seat.ref], seat.hz, port,
                 alone={at: n for at, n in ends.items() if at < 24 and at not in joined},
                 analog={at - 24: n for at, n in ends.items() if at >= 24},
                 reset=reset, reference=reference if reference != seat.supply else None,
@@ -1300,8 +1327,7 @@ class Simulation:
             elements: list[Element] = [
                 port,
                 # What the chip and the board around it draw by themselves.
-                Resistor(seat.supply, seat.ground,
-                         {"chip": 420.0, "tiny": 1000.0}.get(pins.kind, 250.0)),
+                Resistor(seat.supply, seat.ground, seat.idles),
             ]
             if reset is not None:
                 elements.append(Resistor(reset, seat.supply, 10e3 if pins.raw else PULLUP_OHMS))
@@ -2391,7 +2417,10 @@ class Simulation:
 
     def _chip_pin_name(self, ref: str, pin: int) -> str:
         """An Arduino's own name for a pin, or the datasheet's where the chip stands alone."""
-        kind = next(seat.pins.kind for seat in self._seats if seat.ref == ref)
+        pins = next(seat.pins for seat in self._seats if seat.ref == ref)
+        if pins.kind == "stand-in":
+            return pins.said[pins.pins[pin]]
+        kind = pins.kind
         if kind in ("chip", "tiny"):
             return f"P{'BCD'[pin // 8]}{pin % 8}"
         if pin >= 24:
