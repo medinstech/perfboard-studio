@@ -458,6 +458,8 @@ CHINESE: dict[str, str] = {
     "Thermistor": "热敏电阻",
     "Character display, 2 lines of 16": "字符显示屏，2 行 16 字符",
     "LED bar graph, 10 segments": "LED 条形显示器，10 段",
+    "TO-126": "TO-126",
+    "Diode, DO-201AD": "二极管，DO-201AD",
     "DIP switch, 4 ways": "拨码开关，4 位",
     "DIP switch, 8 ways": "拨码开关，8 位",
     "7-segment display, 1 digit": "七段数码管，1 位",

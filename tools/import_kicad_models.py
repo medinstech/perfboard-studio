@@ -127,6 +127,9 @@ class Model:
     #: where our footprint seats it: KiCad's RGB LED is 3 mm up, our footprint's 8.6 mm is the
     #: LED sitting down.
     sink: float = 0.0
+    #: Where the case begins, for a model whose case and legs are one uncoloured piece: what
+    #: is above is the case, in moulding compound's black, and what is below stays metal.
+    case_from: float | None = None
 
 
 @dataclass(frozen=True)
@@ -199,6 +202,8 @@ MODELS: tuple[Model, ...] = (
     Model("r-axial-6", "Resistor_THT", "R_Axial_DIN0309_L9.0mm_D3.2mm_P15.24mm_Horizontal"),
     Model("d-do35", "Diode_THT", "D_DO-35_SOD27_P7.62mm_Horizontal"),
     Model("d-do41", "Diode_THT", "D_DO-41_SOD81_P10.16mm_Horizontal"),
+    # The 3 A rectifiers, twice as thick as the 1 A ones.
+    Model("axial-5h-9.5x5.3-pol", "Diode_THT", "D_DO-201AD_P12.70mm_Horizontal", height=5.3),
     # -- capacitors --------------------------------------------------------
     # A radial can is made with its leads 2.5 or 5 mm apart and goes in holes two or three
     # apart, so the legs are bent out under it -- as they are on the board.
@@ -221,6 +226,10 @@ MODELS: tuple[Model, ...] = (
     # model is the part as made, legs 1.27 mm apart.
     Model("to92", "Package_TO_SOT_THT", "TO-92_Inline_Wide"),
     Model("to220", "Package_TO_SOT_THT", "TO-220-3_Vertical"),
+    # A TO-126 has its legs 2.28 mm apart: a quarter of a millimetre off our holes at each end,
+    # which is nothing beside the hole, and bending them would have stretched the case.
+    Model("box-3x1-p1-r1-8x3.25x14-o0x-0.38", "Package_TO_SOT_THT", "TO-126-3_Vertical",
+          offset=(0.26, 0.0), case_from=2.9),
     # TURNED END FOR END. KiCad's pin 1 is the CATHODE, and the flange's flat is on it; ours
     # is the anode (footprints.led_footprint), so drawn as it comes the flat -- the one
     # thing that says which way round an LED goes -- stood on the anode. Half a turn about z
@@ -743,6 +752,25 @@ def lead_feet(points: list[Any]) -> list[tuple[float, float]]:
     ]
 
 
+def _part_case(
+    groups: dict[tuple[int, int, int], tuple[list[Any], list[Any]]], above: float
+) -> dict[tuple[int, int, int], tuple[list[Any], list[Any]]]:
+    """The uncoloured piece parted at ``above`` into a black case and bare legs."""
+    out = dict(groups)
+    points, faces = out.pop((170, 170, 170))
+    for colour, wanted in (((5, 5, 5), True), ((170, 170, 170), False)):
+        kept: list[Any] = []
+        at: dict[int, int] = {}
+        mine = [face for face in faces if (min(points[i][2] for i in face) > above) is wanted]
+        for face in mine:
+            for i in face:
+                if i not in at:
+                    at[i] = len(kept)
+                    kept.append(points[i])
+        out[colour] = (kept, [tuple(at[i] for i in face) for face in mine])
+    return out
+
+
 def splay_leads(
     groups: dict[Any, tuple[list[Any], list[Any]]], pins: list[tuple[float, float]]
 ) -> dict[Any, tuple[list[Any], list[Any]]]:
@@ -905,6 +933,8 @@ def main(argv: list[str] | None = None) -> int:
                 for colour, piece in groups.items()
                 if MATERIALS.get(hexed(colour)) != "tinned"
             }
+        if model.case_from is not None:
+            groups = _part_case(groups, model.case_from)
         if model.sink:
             groups = {
                 colour: ([(x, y, max(z - model.sink, 0.0)) for x, y, z in points], faces)

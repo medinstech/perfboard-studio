@@ -2965,6 +2965,74 @@ TURKISH: Mapping[str, str] = {
     "Its longer leg is +, and - is straight across from it. For the low voltage side of a transformer or adapter only, never mains on a perfboard.": "Uzun bacağı +'dır, - ise tam karşısındadır. Yalnızca bir trafonun ya da adaptörün düşük gerilim tarafı içindir; delikli karta asla şebeke gerilimi vermeyin.",
     "5 V Supply from a Transformer (DB107 + 7805)": "Trafodan 5 V Güç Kaynağı (DB107 + 7805)",
     "A 9 V AC transformer or adapter on the terminal becomes a steady 5 V, with an LED that says it is on. Only the low voltage side comes onto the board, never mains.": "Klemense bağlanan 9 V AC trafo ya da adaptör sabit 5 V'a dönüşür, bir LED açık olduğunu gösterir. Karta yalnızca düşük gerilim tarafı gelir, asla şebeke gerilimi değil.",
+    "NPN, 30 V, 100 mA, low noise":
+        "NPN, 30 V, 100 mA, düşük gürültülü",
+    "PNP, 60 V, 600 mA, switching (plastic TO-92, sold as PN2907A or MPS2907A)":
+        "PNP, 60 V, 600 mA, anahtarlama (plastik TO-92, PN2907A ya da MPS2907A adıyla satılır)",
+    "The P2N2907A and the metal-can (TO-18) 2N2907 are pinned differently. Check the legs against the datasheet of the part you have before soldering.":
+        "P2N2907A'nın ve metal kılıflı (TO-18) 2N2907'nin bacak dizilişi farklıdır. 焊接前请对照您手上元件的数据手册核对其引脚。",
+    "NPN, 25 V, 1.5 A, switching":
+        "NPN, 25 V, 1,5 A, anahtarlama",
+    "PNP, 25 V, 1.5 A, switching":
+        "PNP, 25 V, 1,5 A, anahtarlama",
+    "Sold by many makers, and some give only 500 mA. Check the legs against the datasheet of the part you have before soldering.":
+        "Pek çok üretici satar; bazıları yalnızca 500 mA verir. 焊接前请对照您手上元件的数据手册核对其引脚。",
+    "NPN, 50 V, 150 mA, general purpose":
+        "NPN, 50 V, 150 mA, genel amaçlı",
+    "PNP, 50 V, 150 mA, general purpose":
+        "PNP, 50 V, 150 mA, genel amaçlı",
+    "The middle leg is the collector, and some makers' have the base there. Check the legs against the datasheet of the part you have before soldering.":
+        "Ortadaki bacak kolektördür; bazı üreticilerinkinde orada beyz vardır. 焊接前请对照您手上元件的数据手册核对其引脚。",
+    "NPN, 160 V, 600 mA, high voltage":
+        "NPN, 160 V, 600 mA, yüksek gerilim",
+    "PNP, 150 V, 600 mA, high voltage":
+        "PNP, 150 V, 600 mA, yüksek gerilim",
+    "PNP power, 100 V, 3 A":
+        "PNP güç, 100 V, 3 A",
+    "PNP power, 100 V, 6 A":
+        "PNP güç, 100 V, 6 A",
+    "NPN, 80 V, 1.5 A, medium power":
+        "NPN, 80 V, 1,5 A, orta güç",
+    "PNP, 80 V, 1.5 A, medium power":
+        "PNP, 80 V, 1,5 A, orta güç",
+    "A metal back is the collector: whatever it is screwed to is joined to it. Check the legs against the datasheet of the part you have before soldering.":
+        "Arkasındaki metal kolektördür: neye vidalanırsa ona bağlanmış olur. 焊接前请对照您手上元件的数据手册核对其引脚。",
+    "Linear regulator, +8 V, 1.5 A":
+        "Lineer regülatör, +8 V, 1,5 A",
+    "Linear regulator, -12 V, 1.5 A":
+        "Lineer regülatör, -12 V, 1,5 A",
+    "Low-dropout regulator, +5 V, 1 A, from 6 V up":
+        "Düşük gerilim düşümlü regülatör, +5 V, 1 A, 6 V'tan başlar",
+    "The tab is ground. It needs 22 uF or more on its output to stay stable, close to the legs.":
+        "Tırnak toprağa bağlıdır. Kararlı kalması için çıkışında, bacaklara yakın 22 µF ya da daha büyük bir kondansatör ister.",
+    "Rectifier, 50 V, 1 A":
+        "Doğrultucu, 50 V, 1 A",
+    "Rectifier, 400 V, 1 A":
+        "Doğrultucu, 400 V, 1 A",
+    "Rectifier, 1000 V, 3 A":
+        "Doğrultucu, 1000 V, 3 A",
+    "Fast rectifier, 1000 V, 1 A":
+        "Hızlı doğrultucu, 1000 V, 1 A",
+    "Its leads are 1.3 mm thick and do not go through a 1 mm hole: drill two holes out.":
+        "Bacakları 1,3 mm kalınlığındadır, 1 mm'lik delikten geçmez: iki deliği matkapla büyütün.",
+    "Small-signal Schottky, 30 V, 200 mA":
+        "Küçük sinyal Schottky diyodu, 30 V, 200 mA",
+    "Zener, 5.1 V, 1 W":
+        "Zener, 5,1 V, 1 W",
+    "Optocoupler with the transistor's base brought out, CTR over 20 %, 5000 V isolation":
+        "Transistörün beyzi dışarı çıkarılmış optokuplör, akım aktarım oranı %20'nin üzerinde, 5000 V yalıtım",
+    "8-channel analogue multiplexer, 3 to 18 V: one common pin to any of eight":
+        "8 kanallı analog çoklayıcı, 3-18 V: ortak bir bacak sekiz bacaktan herhangi birine bağlanır",
+    "VEE (pin 7) goes to GND unless the signals swing below ground, and INH (pin 6) low turns the switch on. The channels are not in order round the package: A0 is pin 13.":
+        "Sinyaller toprağın altına inmiyorsa VEE (7. pin) GND'ye gider; INH (6. pin) düşükken anahtar iletime geçer. Kanallar kılıfın çevresinde sırayla dizilmez: A0 13. pindir.",
+    "Octal buffer, inputs down one side and outputs down the other":
+        "Sekizli tampon, girişler bir yanda, çıkışlar öbür yanda",
+    "It is on while both OE pins are low: tie them to ground for buffers that are always on. The 74HCT541 takes 3.3 V in and gives 5 V out.":
+        "İki OE bacağı da düşükken açıktır: hep açık tamponlar için ikisini de toprağa bağlayın. 74HCT541, 3,3 V giriş alıp 5 V çıkış verir.",
+    "JFET-input op-amp for a split supply":
+        "JFET girişli op-amp, çift besleme için",
+    "Dual JFET-input op-amp for a split supply":
+        "JFET girişli çift op-amp, çift besleme için",
     "Rectifier, 1000 V, 1 A": "Doğrultucu, 1000 V, 1 A",
     "Zener, 3.3 V, 0.5 W": "Zener, 3,3 V, 0,5 W",
     "Zener, 5.1 V, 0.5 W": "Zener, 5,1 V, 0,5 W",
@@ -5591,7 +5659,7 @@ TURKISH: Mapping[str, str] = {
         "Frekansı kılıfın üzerinde yazar: değer alanına yazın."
     ),
     "Optocoupler with the transistor's base brought out, CTR over 100 %, 5000 V isolation": (
-        "Transistörün bazı dışarı çıkarılmış optokuplör, akım aktarım oranı %100'ün üzerinde, "
+        "Transistörün beyzi dışarı çıkarılmış optokuplör, akım aktarım oranı %100'ün üzerinde, "
         "5000 V yalıtım"
     ),
     "Pin 3 is not connected. Pin 6, the base, is brought out for those who want it: leave it "

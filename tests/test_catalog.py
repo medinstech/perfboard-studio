@@ -1867,3 +1867,24 @@ def test_the_classic_chips_are_pinned_as_their_datasheets_draw_them(part_id: str
 ])
 def test_the_classic_chips_are_found_by_what_is_printed_on_them(typed: str, found: str) -> None:
     assert found in [part.id for part in search_catalog(typed)][:5]
+
+
+@pytest.mark.parametrize(("typed", "found"), [
+    ("1N4001", "1n4001"), ("s8050", "s8050"), ("2SC945", "c945"), ("BD135", "bd139"), ("2n2907", "2n2907a"),
+    ("TIP42", "tip42c"), ("UA741", "lm741"), ("TL082", "tl082"), ("4N26", "4n25"), ("7912", "7912"), ("AT24C256", "24lc256"),
+])
+def test_what_lies_in_a_drawer_is_found_by_what_is_printed_on_it(typed: str, found: str) -> None:
+    assert search_catalog(typed)[0].id == found
+
+
+def test_a_555_comes_before_a_transistor_with_the_digits_in_its_name() -> None:
+    order = [part.id for part in search_catalog("555")]
+    assert order.index("ne555") < order.index("2n5551")
+
+
+def test_the_legs_a_japanese_transistor_has_are_not_a_bc547s() -> None:
+    legs = {part.id: tuple(name for _pin, name in part.pin_names) for part in CATALOG}
+    assert legs["c945"] == legs["c1815"] == legs["a1015"] == legs["bd139"] == legs["bd140"] == ("E", "C", "B")
+    assert legs["s8050"] == legs["s8550"] == legs["2n2907a"] == legs["2n5551"] == legs["2n5401"] == ("E", "B", "C")
+    assert legs["7912"] == legs["7905"] and legs["7808"] == legs["7805"] == legs["lm2940-5"]
+    assert legs["4n25"] == legs["4n35"] and legs["tl082"] == legs["tl072"]

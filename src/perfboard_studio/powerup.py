@@ -86,7 +86,7 @@ _PRINTED_ONLY = frozenset({"ky-023-joystick", "sparkfun-max30105"})
 #: Parts a supply pin of which is not to be put on a supply: a buzzer is switched, and a serial
 #: adapter's VCC gives.
 #: A chip's second supply that is ground in every circuit whose signals stay above that.
-_BELOW: Mapping[str, str] = {"74hc4051": "VEE"}
+_BELOW: Mapping[str, str] = {"74hc4051": "VEE", "cd4051": "VEE"}
 NOT_POWERED: frozenset[str] = frozenset({"buzzer-active-12mm", "buzzer-passive-12mm", "ftdi-basic"})
 
 
