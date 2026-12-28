@@ -670,6 +670,14 @@ their names, resistors behind them, so the placer and its goldens did not change
 take rows of four or five; where no row fits, and on stripboard and breadboards, the parts are
 placed one by one.
 
+**A controller's USB cable is kept off the board.** `PlacementWeights.plug` (2.0) prices each mm of
+board between a module's USB socket and the edge it faces, as `entry` does for a screw terminal; no
+DRC rule says it. A module's half turn is onto its own holes, `_bring_sockets_out` turns or slides
+the whole layout where that lowers the total cost (never with a locked part), and `_rank` adds half
+a wire's weight per mm to the routed cost. Breadboards are left out, where pricing it made rail
+jumpers longer. Over 68 layouts, more than half the plug lay over the board on 50 without it, 13 at
+weight 1.0 and 6 at 2.0 (total wiring cost 15100, 15287, 14186). `tests/test_usb_sockets.py`.
+
 ## Which board to buy is tried, not estimated
 
 **A stock board is a product, and a product comes in sizes** (`boardfamily.py`). A

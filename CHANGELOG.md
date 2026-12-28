@@ -471,9 +471,13 @@ closed without a bump.
 - **The circuit check warns of an ESP pin held at the wrong level while the chip starts, and of a
   part on its own supply whose ground is not joined to the controller's**; *Join the Two Grounds*
   fixes the second.
+- **The STM32 Blue Pill is offered as a controller.** An Arduino chip stands in for it in the
+  simulation. The programs of the ready circuits compile for it with ST's Arduino core, except the
+  temperature logger's, which was not compiled; nothing ran on a real board.
 
 ### Changed
 
+- **A controller's USB socket is laid out at the board's edge**, so its cable stays off the board.
 - **Turkish circuit check messages write volts and amperes with a comma** ("4,5 V"); millimetres
   keep the point.
 - **The firmware window's pin map and the sketch comments name the part at the end of a wire**,
