@@ -1438,6 +1438,54 @@ class Cable:
     note: str = ""
 
 
+#: A face of a case, as it is held in front of you: the big one the knobs are on, and the four
+#: round it. Read at run time by ``get_args``, hence ``TypeAlias``.
+CaseSide: TypeAlias = Literal["face", "top", "bottom", "left", "right"]  # noqa: UP040
+
+
+@dataclass(frozen=True, slots=True)
+class PanelHole:
+    """A hole to drill in the case, in millimetres on the outside of ``side``.
+
+    On the face ``x`` runs right and ``y`` down, both from the middle. On a side ``x`` runs
+    along the edge it shares with the face, from that edge's middle and the same way as the
+    face's own axis, and ``y`` is how far down the side from the face it is."""
+
+    side: CaseSide
+    x: Mm
+    y: Mm
+    diameter: Mm
+    #: The id of the part it is for, on any board or in the design; "" for a hole of its own.
+    part: str = ""
+    #: How many quarter turns clockwise the part stands in it, seen from outside.
+    turn: int = 0
+    #: What a hole of its own is for. A part's hole is called by the part.
+    label: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class CaseSize:
+    """A case nobody lists: its outside at the drilled face, its depth without the lid, and
+    how thick its walls are."""
+
+    length: Mm
+    width: Mm
+    depth: Mm
+    wall: Mm
+
+
+@dataclass(frozen=True, slots=True)
+class Enclosure:
+    """The case the finished build goes in and what is drilled in it (``enclosure``)."""
+
+    #: ``enclosure.CASES``'s id, or "custom" with ``size``.
+    case: str
+    #: Whether its long side lies across, as a wide pedal's does, instead of up and down.
+    turned: bool = False
+    size: CaseSize | None = None
+    holes: tuple[PanelHole, ...] = ()
+
+
 @dataclass(frozen=True, slots=True)
 class PerfDocument:
     meta: DocumentMeta
@@ -1508,6 +1556,9 @@ class PerfDocument:
     #: The cables between the system's connectors. Empty on a board alone, and then left
     #: out of the file.
     cables: tuple[Cable, ...] = ()
+    #: The case the whole build goes in, once somebody has laid out its holes. The system's
+    #: and no board's own; ``None`` until then, and left out of the file.
+    enclosure: Enclosure | None = None
     format_version: int = DOCUMENT_FORMAT_VERSION
 
 

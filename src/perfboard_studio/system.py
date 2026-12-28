@@ -55,9 +55,9 @@ BOARD_FIELDS: tuple[str, ...] = (
 
 
 #: The fields about the SYSTEM rather than any one board or the design: the other boards,
-#: and the cables between them. A board's view holds none of them, and the merge takes
+#: the cables between them and the case they go in. A board's view holds none of them, and the merge takes
 #: them back from the document, so no board command can change them.
-SYSTEM_FIELDS: tuple[str, ...] = ("boards", "cables")
+SYSTEM_FIELDS: tuple[str, ...] = ("boards", "cables", "enclosure")
 
 #: The first board's own name, which every other board keeps on ``ExtraBoard.name``: not
 #: shared, and not a field a board command changes, so a view carries its board's stored
