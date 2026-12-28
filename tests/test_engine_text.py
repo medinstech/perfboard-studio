@@ -1220,3 +1220,19 @@ def test_a_circuit_block_is_called_what_its_window_calls_it() -> None:
             assert "Power" in say("Insert circuit block 'Power' (2 parts)")
     finally:
         i18n.set_language(before)
+
+
+def test_a_measure_has_its_decimal_comma_in_turkish_and_a_name_keeps_its_point() -> None:
+    from perfboard_studio.ui.engine_text import say_finding
+    from perfboard_studio.ui.i18n import language, set_language
+
+    text = "J1 asks for at least 4.5 V at VCC, and 3.3V gives it 3.3 V: it may not work."
+    was = language()
+    try:
+        set_language("tr")
+        said = say_finding(text)
+        assert "4,5 V" in said and "3,3 V" in said and "3.3V" in said
+        set_language("zh")
+        assert "4.5 V" in say_finding(text)
+    finally:
+        set_language(was)

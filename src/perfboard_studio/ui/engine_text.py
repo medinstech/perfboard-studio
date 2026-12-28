@@ -798,8 +798,15 @@ def net_class_word(net_class: str) -> str:
     )
 
 
+#: Fields that are a measure: "4.5" is "4,5" to a Turkish reader, as the parts' own names have it.
+_MEASURES = frozenset({"amps", "cap", "density", "dia", "drill", "length", "limit", "mm", "mm_b", "volts"})
+_DECIMAL = re.compile(r"-?\d+\.\d+")
+
+
 def _word(field: str, value: str) -> str:
     """A field's value, said in the window's language where it is a word and not a name."""
+    if field in _MEASURES and language() == "tr" and _DECIMAL.fullmatch(value):
+        return value.replace(".", ",")
     if field == "kind":
         kind = _KIND_OF_WORD.get(value, value)
         return conductor_word(kind, guide_language(language()))  # type: ignore[arg-type]

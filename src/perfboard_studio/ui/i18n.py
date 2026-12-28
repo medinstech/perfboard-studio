@@ -1204,7 +1204,7 @@ TURKISH: Mapping[str, str] = {
     "{lead} of {chip} can only be read, so a program cannot drive {ref} with it.": "{chip} üzerindeki {lead} yalnızca okunabilir; bir program {ref} parçasını onunla süremez.",
     "{lead} of {chip} has no pull-up inside, so nothing holds it while {ref} is open.": "{chip} üzerindeki {lead} pininin içinde yukarı çekme direnci yok; {ref} açıkken bu pini tutan bir şey kalmaz.",
     "{ref} joins {lead} of {chip} to {net}, and nothing brings that pin down while it is open: it reads at random.": "{ref}, {chip} üzerindeki {lead} pinini {net} netine bağlıyor ve açıkken bu pini aşağı çeken bir şey yok: rastgele okunur.",
-    "{ref} gives a voltage, and {lead} of {chip} only knows high and low.": "{ref} bir gerilim verir, {chip} üzerindeki {lead} ise yalnızca yüksek ve düşüğü bilir.",
+    "{ref} gives a voltage, and {lead} of {chip} only knows high and low.": "{ref} bir gerilim verir; {chip} üzerindeki {lead} ise yalnızca 0 ile 1'i ayırt eder, gerilimi okuyamaz.",
     "{lead} of {chip} is one of the wires to the memory its program is in: with {ref} on it, it may not start.": "{chip} üzerindeki {lead}, programının durduğu belleğe giden hatlardan biri: üzerinde {ref} varken denetleyici başlamayabilir.",
     "Let a transistor switch it, with a resistor before the transistor and a diode across the coil, or use a driver board. The pin then only says when.": "Onu bir transistör açıp kapatsın: transistörün önüne bir direnç, bobinin iki ucuna bir diyot koyun ya da bir sürücü kartı kullanın. Pin o zaman yalnızca ne zaman çalışacağını söyler.",
     "Put about 1k between the pin and the base.": "Pin ile beyz arasına yaklaşık 1k koyun.",
