@@ -4933,6 +4933,10 @@ frame.
 current along a drawing's wires, as `simflow` does for copper; it sits on `model`,
 `schematic` and `simflow`, with no Qt, and `ui/livesheet.py` draws it.
 
+**Logic chips are tables** (`simlogic.py`, hangs off nothing, read by `simparts`), and the LM3914
+is `simmeter.py`, on `simparts` and `simsolver`. A chip does not listen in the first step it is
+alive, so another chip's first level is no clock edge.
+
 ## A program runs beside the circuit, and each waits for the other
 
 An ATmega328P given a `.hex` runs it: a bare DIP-28, a Nano, a Pro Mini, and a shield that is only

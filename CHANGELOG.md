@@ -474,6 +474,22 @@ closed without a bump.
 - **The STM32 Blue Pill is offered as a controller.** An Arduino chip stands in for it in the
   simulation. The programs of the ready circuits compile for it with ST's Arduino core, except the
   temperature logger's, which was not compiled; nothing ran on a real board.
+- **More chips run in the simulation:** CD4001, 4071, 4081, 4069 and 74HC02 gates, CD4026, CD4040
+  and 74HC393 counters, CD4511 and 74LS47 display decoders, 74HC74, 74HC164, CD4094, 74HC573,
+  74HC125, 74HC244, the NE556, the LM3914 meter, ICL7660 (a negative supply from one battery),
+  MCP23008, MCP3208 and MCP41010. MCP3208 is also wired in one step and read by "Try Every Part".
+- **The parts library has a ten-segment LED bar graph, 4- and 8-way DIP switches, which the
+  simulation works segment by segment and lever by lever, and more through-hole chips and everyday
+  parts**, such as the TLC555, ATtiny84, MAX232, MC34063A, S8050, BD139, 1N5822, 7912, 4N25 and
+  1 W Zeners. The MQ-3 to MQ-135 sensors are found by name.
+- **Two more ready circuits:** a level bar (a knob and ten LEDs, with its program) and a level
+  meter with an LM3914 that needs none.
+- **The circuit check reports a Zener fitted backwards or any diode that joins a supply to ground,
+  and the simulation says when a program drives a sensor's own output**, as with TRIG and ECHO
+  swapped.
+- **The board's test program names each light and switch of one body** ("SW1 A2: LOW"), and the
+  parts search knows more everyday words ("fuse", "opto-isolator", "DIP switch"). Nothing here was
+  tried on real hardware.
 
 ### Changed
 
@@ -675,6 +691,8 @@ closed without a bump.
   symbol is turned.
 - **A logic chip whose ground wire is missing no longer brings the simulation almost to a stop**
   (74HC00, 04, 14, 86 and 595, CD4011, 4093 and 4017, with their other pins held high).
+- **A counter or shift register in the simulation no longer counts a clock that is already high
+  as the power comes on**; a counter could begin at 1.
 - **A program that reads a logic chip very fast no longer gets each bit one place late.**
 - **A program reads a pin tied to ground as low** in the simulator.
 - **The build guide and the lists call a buzzer, trimmer, humidity sensor, light sensor or
