@@ -54,6 +54,7 @@ from PySide6.QtGui import (
     QResizeEvent,
     QShowEvent,
     QTextCursor,
+    QTransform,
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -1371,9 +1372,16 @@ class BoardPicture(QGraphicsView):
             level, colour = lamp
             glow = self.glows.get(item.comp.ref)
             if glow is None:
-                body = self._outline(item).boundingRect()
-                reach = max(4.0, min(body.width(), body.height()) * 1.1)
-                centre = body.center()
+                thing = scene.off_board_items.get(item.comp.id)
+                if thing is None:
+                    body = self._outline(item).boundingRect()
+                    centre, across = body.center(), min(body.width(), body.height())
+                elif thing.art.lamp is None:
+                    centre, across = thing.pos(), min(thing.art.size)
+                else:
+                    x, y, across = thing.art.lamp
+                    centre = QTransform().rotate(thing.turn).map(QPointF(x, y)) + thing.pos()
+                reach = max(4.0, across * 1.1)
                 glow = QGraphicsEllipseItem(
                     centre.x() - reach, centre.y() - reach, 2 * reach, 2 * reach
                 )
