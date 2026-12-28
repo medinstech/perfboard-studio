@@ -2761,6 +2761,11 @@ window is the engine's text -- DRC, the guide, a measured distance -- which the 
 byte for byte with a decimal point. On a Turkish Windows they met in one dialog as "2,28 mm"
 over "0.64 mm", in either language. The engine's text cannot change, so the boxes follow it.
 
+One exception: in a Turkish finding sentence, volts and amperes are shown with a comma ("4,5 V"),
+because the fixed words of those sentences already say "3,3 V" (`_VOLTS_AND_AMPS` in
+`ui/engine_text.py`, done as the window translates the finding). Millimetres, the build guide,
+measured distances, spin boxes, meters and tables keep the point.
+
 - **One word for each thing, said the way a beginner reads it.** Autoroute is Auto-wire,
   Auto-place Rearrange, Spine a reinforced solder trace, Ratsnest Missing Connections, the
   findings panel Problems with three groups -- Circuit check (ERC), Board check (DRC),
