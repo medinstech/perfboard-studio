@@ -155,6 +155,8 @@ SAME_IN_TURKISH = {
     "NPN Darlington, 100 V, 5 A",
     "PNP Darlington, 100 V, 5 A",
     "Schottky, 40 V, 1 A",
+    "Schottky, 40 V, 3 A",
+    "Zener, 12 V, 1 W",
     # A product's own name, "mini" and all.
     "WEMOS D1 mini",
 }

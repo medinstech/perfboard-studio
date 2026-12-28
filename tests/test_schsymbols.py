@@ -423,3 +423,13 @@ def test_a_sensors_symbol_stays_in_its_box(kind: SymbolKind) -> None:
     for shape in body.shapes:
         for at in shape.points:
             assert -1e-9 <= at.x <= body.width + 1e-9 and -1e-9 <= at.y <= body.height + 1e-9
+
+
+@pytest.mark.parametrize("part_id", ["74hc74", "74hc125", "74hc244", "max232", "cd4013", "74hc02"])
+def test_what_comes_out_of_a_chip_is_on_its_right(part_id: str) -> None:
+    part = catalog_part(part_id)
+    assert part is not None
+    roles = dict(part.pin_roles)
+    body = functional_ic_body([PinSpec(number=number, name=name, role=roles[number]) for number, name in part.pin_names])
+    side = {pin.number: pin.side for pin in body.pins}
+    assert {name for number, name in part.pin_names if (roles[number] == "out") != (side[number] == "right")} == set()

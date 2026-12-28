@@ -1770,6 +1770,78 @@ CHINESE: Mapping[str, str] = {
     "Its longer leg is +, and - is straight across from it. For the low voltage side of a transformer or adapter only, never mains on a perfboard.": "较长的引脚是 +，- 在它的正对面。只用于变压器或适配器的低压侧，洞洞板上绝不能接市电。",
     "5 V Supply from a Transformer (DB107 + 7805)": "变压器供电的 5 V 电源（DB107 + 7805）",
     "A 9 V AC transformer or adapter on the terminal becomes a steady 5 V, with an LED that says it is on. Only the low voltage side comes onto the board, never mains.": "接在端子上的 9 V 交流变压器或适配器变成稳定的 5 V，并有 LED 指示通电。只有低压侧接到板上，绝不能接市电。",
+    "NPN, 30 V, 100 mA, low noise":
+        "NPN，30 V，100 mA，低噪声",
+    "PNP, 60 V, 600 mA, switching (plastic TO-92, sold as PN2907A or MPS2907A)":
+        "PNP，60 V，600 mA，开关用（塑封 TO-92，以 PN2907A 或 MPS2907A 出售）",
+    "The P2N2907A and the metal-can (TO-18) 2N2907 are pinned differently. Check the legs against the datasheet of the part you have before soldering.":
+        "P2N2907A 和金属壳（TO-18）的 2N2907 引脚排列不同。焊接前请对照您手上元件的数据手册核对其引脚。",
+    "NPN, 25 V, 1.5 A, switching":
+        "NPN，25 V，1.5 A，开关用",
+    "PNP, 25 V, 1.5 A, switching":
+        "PNP，25 V，1.5 A，开关用",
+    "Sold by many makers, and some give only 500 mA. Check the legs against the datasheet of the part you have before soldering.":
+        "许多厂家都有出售，有些只能提供 500 mA。焊接前请对照您手上元件的数据手册核对其引脚。",
+    "NPN, 50 V, 150 mA, general purpose":
+        "NPN，50 V，150 mA，通用",
+    "PNP, 50 V, 150 mA, general purpose":
+        "PNP，50 V，150 mA，通用",
+    "The middle leg is the collector, and some makers' have the base there. Check the legs against the datasheet of the part you have before soldering.":
+        "中间的引脚是集电极，有些厂家的则是基极。焊接前请对照您手上元件的数据手册核对其引脚。",
+    "NPN, 160 V, 600 mA, high voltage":
+        "NPN，160 V，600 mA，高压",
+    "PNP, 150 V, 600 mA, high voltage":
+        "PNP，150 V，600 mA，高压",
+    "PNP power, 100 V, 3 A":
+        "PNP 功率管，100 V，3 A",
+    "PNP power, 100 V, 6 A":
+        "PNP 功率管，100 V，6 A",
+    "NPN, 80 V, 1.5 A, medium power":
+        "NPN，80 V，1.5 A，中功率",
+    "PNP, 80 V, 1.5 A, medium power":
+        "PNP，80 V，1.5 A，中功率",
+    "A metal back is the collector: whatever it is screwed to is joined to it. Check the legs against the datasheet of the part you have before soldering.":
+        "背面的金属是集电极：拧在什么上面就与什么相连。焊接前请对照您手上元件的数据手册核对其引脚。",
+    "Linear regulator, +8 V, 1.5 A":
+        "线性稳压器，+8 V，1.5 A",
+    "Linear regulator, -12 V, 1.5 A":
+        "线性稳压器，-12 V，1.5 A",
+    "Low-dropout regulator, +5 V, 1 A, from 6 V up":
+        "低压差稳压器，+5 V，1 A，输入 6 V 起",
+    "The tab is ground. It needs 22 uF or more on its output to stay stable, close to the legs.":
+        "散热片是地。输出端需要 22 uF 或更大的电容，靠近引脚，才能保持稳定。",
+    "Rectifier, 50 V, 1 A":
+        "整流二极管，50 V，1 A",
+    "Rectifier, 400 V, 1 A":
+        "整流二极管，400 V，1 A",
+    "Rectifier, 1000 V, 3 A":
+        "整流二极管，1000 V，3 A",
+    "Fast rectifier, 1000 V, 1 A":
+        "快恢复整流二极管，1000 V，1 A",
+    "Its leads are 1.3 mm thick and do not go through a 1 mm hole: drill two holes out.":
+        "引脚粗 1.3 mm，穿不过 1 mm 的孔：请把两个孔扩大。",
+    "Schottky, 40 V, 3 A":
+        "肖特基二极管，40 V，3 A",
+    "Small-signal Schottky, 30 V, 200 mA":
+        "小信号肖特基二极管，30 V，200 mA",
+    "Zener, 5.1 V, 1 W":
+        "齐纳二极管，5.1 V，1 W",
+    "Zener, 12 V, 1 W":
+        "齐纳二极管，12 V，1 W",
+    "Optocoupler with the transistor's base brought out, CTR over 20 %, 5000 V isolation":
+        "引出晶体管基极的光耦，CTR 大于 20 %，隔离 5000 V",
+    "8-channel analogue multiplexer, 3 to 18 V: one common pin to any of eight":
+        "8 通道模拟多路复用器，3 至 18 V：一个公共引脚可接通八路中的任意一路",
+    "VEE (pin 7) goes to GND unless the signals swing below ground, and INH (pin 6) low turns the switch on. The channels are not in order round the package: A0 is pin 13.":
+        "除非信号低于地，否则 VEE（引脚 7）接 GND；INH（引脚 6）为低时开关接通。通道并不按顺序环绕封装排列：A0 是引脚 13。",
+    "Octal buffer, inputs down one side and outputs down the other":
+        "八路缓冲器，输入在一侧，输出在另一侧",
+    "It is on while both OE pins are low: tie them to ground for buffers that are always on. The 74HCT541 takes 3.3 V in and gives 5 V out.":
+        "两个 OE 引脚都为低时才工作：需要常开就把它们接地。74HCT541 可输入 3.3 V、输出 5 V。",
+    "JFET-input op-amp for a split supply":
+        "JFET 输入运放，适用于双电源",
+    "Dual JFET-input op-amp for a split supply":
+        "双 JFET 输入运放，适用于双电源",
     "Rectifier, 1000 V, 1 A": "整流二极管，1000 V，1 A",
     "Zener, 3.3 V, 0.5 W": "齐纳二极管，3.3 V，0.5 W",
     "Zener, 5.1 V, 0.5 W": "齐纳二极管，5.1 V，0.5 W",

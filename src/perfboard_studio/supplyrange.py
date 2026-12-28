@@ -66,7 +66,7 @@ SUPPLY_V: Mapping[str, tuple[float, float]] = {
     "lm393": (2.0, 36.0),
     "lm339": (2.0, 36.0),
     **dict.fromkeys(("cd4001", "cd4011", "cd4013", "cd4017", "cd4026", "cd4040", "cd4060", "cd4066", "cd4069", "cd4071",
-                     "cd4081", "cd4093", "cd4094", "cd4511"), (3.0, 18.0)),
+                     "cd4081", "cd4093", "cd4094", "cd4511", "cd4051"), (3.0, 18.0)),
     "ne556": (4.5, 16.0),
     "tlc555": (2.0, 15.0),
     "lm3914": (3.0, 25.0),
@@ -79,7 +79,9 @@ SUPPLY_V: Mapping[str, tuple[float, float]] = {
     # From the least that keeps their output up to what their sheets run them at.
     "7805": (7.0, 25.0),
     "78l05": (7.0, 20.0),
+    "7808": (10.5, 25.0),
     "7809": (11.5, 25.0),
+    "lm2940-5": (6.0, 26.0),
     "7812": (14.5, 27.0),
     "mcp1700-3302": (3.7, 6.0),
     "ld1117v33": (4.75, 15.0),
@@ -125,7 +127,7 @@ _ENDS_AT: Mapping[str, float] = {
                      "tm1637-display", "ttp223-touch", "sparkfun-hx711", "adafruit-ads1115", "ky-053-ads1115", "hc-12",
                      "dfplayer-mini"), 5.5),
     **dict.fromkeys(("dht22", "pcf8574", "74hc00", "74hc02", "74hc04", "74hc08", "74hc14", "74hc32", "74hc74", "74hc86",
-                     "74hc125", "74hc138", "74hc164", "74hc165", "74hc244", "74hc393", "74hc573",
+                     "74hc125", "74hc138", "74hc164", "74hc165", "74hc244", "74hc393", "74hc541", "74hc573",
                      "74hc245", "74hc595"), 6.0),
 }
 #: What a supply goes in at on the parts above, where no role says.

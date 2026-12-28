@@ -1776,7 +1776,8 @@ _FUNCTIONAL_LABEL_MARGIN: float = 1.25
 
 def _order_name(pin: PinSpec) -> str:
     name = pin.name or pin.number
-    return ORDER_ALIASES.get(name, name)
+    # "~1Q" beside "1Q": the bar is no family of its own.
+    return ORDER_ALIASES.get(name, f"{name[1:]}~" if re.match(r"~\d", name) else name)
 
 
 def _name_stem(name: str) -> str:
@@ -1844,12 +1845,21 @@ def functional_ic_body(pins: Sequence[PinSpec]) -> SymbolBody:
     bottom = [pin for pin in live if (pin.role or "io") in _ROLE_BOTTOM]
     sided = [pin for pin in live if pin not in top and pin not in bottom]
 
+    # T1IN and T1OUT share a stem and nothing else: a name with several going in and several coming
+    # out is two families, where a crystal's one and one stay together.
+    ways: dict[str, list[Literal["left", "right"] | None]] = {}
+    for pin in sided:
+        ways.setdefault(_name_stem(_order_name(pin)), []).append(_side_of_role(pin.role or "io"))
+    both = {stem for stem, sides in ways.items() if sides.count("left") > 1 and sides.count("right") > 1}
+
     first_seen: dict[str, int] = {}
     root_of_stem: dict[str, str] = {}
     families: dict[str, list[PinSpec]] = {}
     for index, pin in enumerate(sided):
         key = _order_name(pin)
         stem = _name_stem(key)
+        if stem in both:
+            stem = f"{stem} {_side_of_role(pin.role or 'io')}"
         root = _name_root(key)
         first_seen.setdefault(root, index)
         root_of_stem.setdefault(stem, root)

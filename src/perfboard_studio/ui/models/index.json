@@ -787,6 +787,64 @@
   "rotate": 180.0,
   "source": "Resistor_THT/R_Axial_DIN0309_L9.0mm_D3.2mm_P5.08mm_Vertical, turned end for end"
  },
+ "axial-5h-9.5x5.3-pol": {
+  "parts": [
+   {
+    "bounds": [
+     -0.65,
+     -0.6482,
+     1.6708,
+     13.35,
+     0.6482,
+     3.4807
+    ],
+    "color": "#a5a392",
+    "material": "steel",
+    "mesh": "axial-5h-9.5x5.3-pol.0.ply"
+   },
+   {
+    "bounds": [
+     1.6,
+     -2.5927,
+     0.4641,
+     11.1,
+     2.5927,
+     5.2907
+    ],
+    "color": "#050505",
+    "material": "moulded",
+    "mesh": "axial-5h-9.5x5.3-pol.1.ply",
+    "role": "body"
+   },
+   {
+    "bounds": [
+     3.025,
+     -2.6027,
+     0.4548,
+     5.4,
+     2.6027,
+     5.3
+    ],
+    "color": "#c6c4a0",
+    "material": "moulded",
+    "mesh": "axial-5h-9.5x5.3-pol.2.ply"
+   },
+   {
+    "bounds": [
+     -0.65,
+     -0.6482,
+     -0.05,
+     13.35,
+     0.6482,
+     1.6708
+    ],
+    "color": "#aaaaaa",
+    "material": "tinned",
+    "mesh": "axial-5h-9.5x5.3-pol.3.ply"
+   }
+  ],
+  "source": "Diode_THT/D_DO-201AD_P12.70mm_Horizontal"
+ },
  "box-16x1-p1-r1-80x36x15-o12.95x15.5": {
   "parts": [
    {
@@ -1449,6 +1507,51 @@
    }
   ],
   "source": "OptoDevice/Vishay_MINICAST-3Pin"
+ },
+ "box-3x1-p1-r1-8x3.25x14-o0x-0.38": {
+  "parts": [
+   {
+    "bounds": [
+     -1.46,
+     -1.25,
+     3.0,
+     6.54,
+     2.0,
+     14.0
+    ],
+    "color": "#050505",
+    "material": "moulded",
+    "mesh": "box-3x1-p1-r1-8x3.25x14-o0x-0.38.0.ply",
+    "role": "body"
+   },
+   {
+    "bounds": [
+     -0.46,
+     -0.2625,
+     -0.0,
+     5.54,
+     1.985,
+     13.0
+    ],
+    "color": "#a5a392",
+    "material": "steel",
+    "mesh": "box-3x1-p1-r1-8x3.25x14-o0x-0.38.1.ply"
+   },
+   {
+    "bounds": [
+     -0.115,
+     -0.2625,
+     -0.05,
+     5.195,
+     0.2625,
+     3.0
+    ],
+    "color": "#aaaaaa",
+    "material": "tinned",
+    "mesh": "box-3x1-p1-r1-8x3.25x14-o0x-0.38.2.ply"
+   }
+  ],
+  "source": "Package_TO_SOT_THT/TO-126-3_Vertical"
  },
  "box-3x1-p1-r1-9.53x4.83x11.05": {
   "parts": [

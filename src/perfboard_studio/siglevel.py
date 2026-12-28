@@ -267,15 +267,15 @@ HELD_HIGH: Mapping[str, tuple[str, ...]] = {
 #: Pins that have to be low for the part to answer at all, and that its board holds high.
 HELD_DOWN: Mapping[str, tuple[str, ...]] = {
     "adafruit-ccs811": ("!WAKE",),
-    "74hc595": ("OE",), "74hc245": ("OE",), "74hc165": ("CLKINH",), "74hc138": ("~G2A", "~G2B"), "74hc4051": ("~E",),
+    "74hc595": ("OE",), "74hc245": ("OE",), "74hc165": ("CLKINH",), "74hc138": ("~G2A", "~G2B"), "74hc4051": ("~E",), "cd4051": ("INH",),
     "cd4017": ("INH", "RESET"), "cd4060": ("RESET",), "cd4026": ("INH", "RESET"), "cd4040": ("RESET",),
-    "cd4511": ("LE",), "74hc244": ("~1OE", "~2OE"), "74hc573": ("~OE",),
+    "cd4511": ("LE",), "74hc244": ("~1OE", "~2OE"), "74hc541": ("~OE1", "~OE2"), "74hc573": ("~OE",),
 }
 #: Chips nothing inside holds those pins of, so that one left open is high at one moment and low at
 #: the next: TI's sheets ask for every unused input to be held at VCC or GND.
 _DRIFTS = frozenset({
     "74hc595", "74hc138", "mcp3008", "74hc245", "74hc165", "74hc4051", "cd4017", "cd4060",
-    "mcp3208", "mcp23008", "mcp23017", "74hc164", "cd4026", "cd4094", "cd4511", "cd4040", "74hc244", "74hc573"})
+    "mcp3208", "mcp23008", "mcp23017", "74hc164", "cd4026", "cd4094", "cd4511", "cd4040", "74hc244", "74hc573", "74hc541", "cd4051"})
 
 
 @dataclass(frozen=True, slots=True)
