@@ -9202,6 +9202,8 @@ TURKISH: Mapping[str, str] = {
     "{ref} has no ground: the ground is on its pin {pin} instead of its ground pin": "{ref} toprağa bağlı değil: toprak, kendi pini yerine {pin} pinine bağlı",
     "{ref} cannot switch: what it is to switch is on its {pin}, where the signal should go": "{ref} anahtarlayamaz: süreceği yük {pin} ucuna bağlı, oysa oraya sinyal gelmeli",
     "{ref} never switches on: its {pin} is joined to the ground, and the signal goes to another of its legs": "{ref} hiç iletime geçmez: {pin} ucu toprağa bağlı, sinyal ise başka bir bacağına gidiyor",
+    "{ref} is a PNP transistor, and an NPN one is wanted here: its emitter is on the ground": "{ref} bir PNP transistör, oysa burada NPN gerekli: emiteri toprağa bağlı",
+    "{ref} is a P-channel MOSFET, and an N-channel one is wanted here: its source is on the ground": "{ref} bir P kanallı MOSFET, oysa burada N kanallı gerekli: source ucu toprağa bağlı",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
