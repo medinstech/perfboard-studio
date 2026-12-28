@@ -9096,6 +9096,11 @@ TURKISH: Mapping[str, str] = {
     "{ref} is in backwards: it holds {volts:.1f} V, as any diode does, and not its own voltage. Its band goes to the plus side": (
         "{ref} ters takılmış: kendi gerilimini değil, sıradan bir diyot gibi {volts:.1f} V tutuyor. "
         "Bantlı ucu artı tarafa gelir"),
+    "{ref}'s base takes {amps:.0f} mA: it needs a resistor in front of it, or a larger one": (
+        "{ref} beyzinden {amps:.0f} mA geçiyor: önüne bir direnç gerekiyor, varsa daha büyüğü"),
+    "{ref} pin {pin} only ever pulls its wire down, and nothing brings it up: join it to the supply through a resistor": (
+        "{ref} {pin} pini hattını yalnızca aşağı çeker, yukarı kaldıran bir şey yok: "
+        "bir dirençle beslemeye bağlayın"),
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
