@@ -683,6 +683,14 @@ def messages() -> dict[str, str]:
         "rail-unfed": t(
             "{pin} is fed by nothing: no battery, connector or regulator is joined to it, "
             "so what is on it has no power"),
+        "supply-on-wrong-pin": t(
+            "{ref} gets no power: the supply is on its pin {pin} instead of its supply pin"),
+        "ground-on-wrong-pin": t(
+            "{ref} has no ground: the ground is on its pin {pin} instead of its ground pin"),
+        "control-on-load": t(
+            "{ref} cannot switch: what it is to switch is on its {pin}, where the signal should go"),
+        "control-on-ground": t(
+            "{ref} never switches on: its {pin} is joined to the ground, and the signal goes to another of its legs"),
         "transistor-backwards": t(
             "{ref} runs backwards and hardly amplifies: check that its collector and emitter "
             "are not swapped"
