@@ -331,6 +331,13 @@ def messages() -> dict[str, str]:
         "remote": t(
             "the keys are the little 21-key remote of the Arduino kits, which speaks NEC"
         ),
+        "jfet-spread": t(
+            "one JFET differs several times over from the next of its type: a middling one stands in here, and yours may want another resistor, or a trimmer, to do the same"
+        ),
+        "audio-taper": t("its value says an audio taper: at half a turn its wiper is only 15% of the way along"),
+        "reverse-taper": t(
+            "its value says a reverse audio taper: at half a turn its wiper is already 85% of the way along"
+        ),
         "trimmer-assumed": t(
             "its value does not say how many ohms it has: 10 kΩ is assumed"
         ),

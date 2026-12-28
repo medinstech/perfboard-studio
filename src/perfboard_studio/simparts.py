@@ -330,7 +330,7 @@ class Talk:
 #: Every ``PartModel.kind``.
 KINDS: tuple[str, ...] = (
     "resistor", "capacitor", "inductor", "potentiometer", "diode", "bridge", "zener", "led",
-    "transistor", "mosfet", "regulator", "reference", "timer", "opamp", "comparator", "logic",
+    "transistor", "mosfet", "jfet", "regulator", "reference", "timer", "opamp", "comparator", "logic",
     "driver", "optocoupler", "switch", "relay", "solenoid", "buzzer", "fuse", "light-sensor", "thermistor",
     "supply", "connector", "microcontroller",
     "motor", "load", "servo", "amplifier", "analog-switch", "temperature-sensor", "distance-sensor",
@@ -632,6 +632,8 @@ _DIODES: tuple[tuple[str, tuple[float, float, float]], ...] = (
     (r"BAT46", (1e-7, 1.05, 0.15)),
     (r"BAT48", (1e-7, 1.05, 0.35)),
     (r"BAT(42|43|85|86)", (1e-7, 1.05, 0.2)),
+    # Germanium: some 0.3 V at a milliampere, and its sheet promises less than 1 V at five.
+    (r"1N(34|60|270)A?(?!\d)", (2e-7, 1.3, 0.05)),
 )
 
 #: The 1N47xx one-watt zeners, from 1N4728.
@@ -1185,6 +1187,57 @@ def _mosfet(part: PartView) -> PartModel | Unmodelled:
     )
 
 
+#: Type -> (what it carries with its gate on its source, and the gate voltage that shuts it, both of a
+#: middling one; gate voltage limit, gate current limit, watts, legs). The sheets give a wide span:
+#: 1 to 5 mA and -0.5 to -6 V for a 2N5457. Drain and source are the same thing in all of them.
+_JFETS: tuple[tuple[str, tuple[float, float, float, float, float, str]], ...] = (
+    (r"(MMBF)?J201", (0.5e-3, -0.7, 40, 0.05, 0.625, "DSG")),
+    (r"(2N|MMBF)5457", (3e-3, -2.4, 25, 0.01, 0.31, "DSG")),
+    (r"(2N|MMBF)5458", (6e-3, -4.0, 25, 0.01, 0.31, "DSG")),
+    (r"(2N|MMBF)5459", (9e-3, -5.8, 25, 0.01, 0.31, "DSG")),
+    (r"MPF102", (8e-3, -3.5, 25, 0.01, 0.35, "DSG")),
+    (r"2N3819", (10e-3, -3.0, 25, 0.01, 0.35, "SGD")),
+    (r"(MMBF)?J111", (100e-3, -5.0, 35, 0.05, 0.625, "DSG")),
+    (r"(MMBF)?J112", (40e-3, -3.0, 35, 0.05, 0.625, "DSG")),
+    (r"(MMBF)?J113", (12e-3, -1.6, 35, 0.05, 0.625, "DSG")),
+)
+
+
+def _jfet(part: PartView) -> PartModel | Unmodelled:
+    """An N-channel JFET: open with its gate on its source, and shut by a gate below it. The square
+    law of a :class:`Mosfet` with a threshold under nought, and the gate's two junctions."""
+    known = _row(_JFETS, part.text)
+    if known is None:
+        return Unmodelled("unknown-part")
+    full, shut, gate_volts, gate_amps, watts, legs = known
+    found = _by_name_or_number(
+        part, (("D", "DRAIN"), ("G", "GATE"), ("S", "SOURCE")), [str(legs.index(x) + 1) for x in "DGS"])
+    if found is None:
+        return Unmodelled("pins-unnamed")
+    d, g, s = found
+    channel = Mosfet(d, g, s, sign=1, threshold=shut, k=2 * full / shut**2)
+    junctions = [Diode(g, end, 1e-14, VT, gate_volts * 1.2) for end in (d, s)]
+
+    def drain(v: Volts) -> float:
+        return channel.currents(v)[0] - junctions[0].currents(v)[0]
+
+    def read(v: Volts) -> Reading:
+        amps = drain(v)
+        return Reading(v[d] - v[s], amps, "conducting" if abs(amps) > 1e-6 else "off")
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        amps = sum(junction.currents(v)[0] for junction in junctions)
+        if amps > gate_amps:
+            yield "over-current", {"amps": amps, "limit": gate_amps}
+        across = max(v[d], v[s]) - v[g]
+        if amps < -1e-3 and across > gate_volts:
+            yield "breakdown", {"volts": across, "limit": gate_volts}
+
+    gate = pin_of(part, "G", "GATE") or str(legs.index("G") + 1)
+    return PartModel("jfet", [channel, *junctions], read, notes=["jfet-spread"], max_watts=watts,
+                     alarms=alarms, inputs=[(gate, g)])
+
+
 # ---------------------------------------------------------------------------
 # Regulators and references
 # ---------------------------------------------------------------------------
@@ -1396,13 +1449,14 @@ def _charge_pump(part: PartView) -> PartModel | Unmodelled:
     # The capacitor stands at the supply while it is carried, its plus on CAP+.
     elements: list[Element] = [element, Resistor(plus, top, 1e3), Resistor(bottom, gnd, 1e3)]
     low = node_of(part, "LV")
+    limit = 12.0 if re.match(r"L?TC1044", part.text) else 10.0
 
     def read(v: Volts) -> Reading:
         return Reading(v[out] - v[gnd], element.currents(v)[2], "" if v[plus] - v[gnd] > 1.4 else "unpowered")
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
         volts = v[plus] - v[gnd]
-        yield from supply_alarms(volts, True, 10.0)
+        yield from supply_alarms(volts, True, limit)
         if low == gnd and volts > 3.6:
             yield "pump-lv-grounded", {"volts": volts, "limit": 3.5}
         if not pumps and volts > 1.4:
@@ -1974,12 +2028,39 @@ _ASSUMED_POT = 1e4
 def pot_ohms(value: str) -> float | None:
     """A potentiometer's resistance, and nought where its value is only the family it is of. The
     three digits printed on a trimmer are two and how many noughts: 103 is 10k."""
-    text = _TRIMMERS.sub(" ", value).strip()
+    text = _TAPER_WORDS.sub(" ", _TRIMMERS.sub(" ", value)).strip()
     if text != value.strip() and not re.search(r"\d", text):
         return 0.0
     if printed := re.fullmatch(r"[ABCW]?([1-9]\d)([1-6])(?:LF)?", text, re.IGNORECASE):
         return int(printed[1]) * 10.0 ** int(printed[2])
-    return quantity(re.sub(r"^[ABCW](?=\d)", "", text, flags=re.IGNORECASE), "ohms")
+    text = re.sub(r"^[ABCW][\s-]?(?=\d)|(?<=[KM])[\s-]?[ABCW]$", "", text, flags=re.IGNORECASE)
+    return quantity(text, "ohms")
+
+
+#: How a taper is said in words beside the ohms.
+_TAPER_WORDS = re.compile(r"\b((?P<back>(REV(ERSE)?|ANTI|INV(ERSE)?)[\s.-]*)?(LOG(ARITHMIC)?|AUDIO)|LIN(EAR)?)\b", re.IGNORECASE)
+#: How far along its track an audio potentiometer's wiper is at half a turn: Alpha's 15A curve,
+#: which is what an A stands for.
+_AUDIO_HALFWAY = 0.15
+
+
+def pot_taper(value: str) -> str:
+    """"A" for an audio taper, "C" for one that is audio from the other end, and "B" for linear."""
+    text = _TRIMMERS.sub(" ", value).strip().upper()
+    if said := _TAPER_WORDS.search(text):
+        return "B" if said[0].startswith("LIN") else "C" if said["back"] else "A"
+    letter = re.match(r"([AC])[\s-]?\d", text) or re.search(r"\d[KM][\s-]?([AC])$", text)
+    return letter[1] if letter else "B"
+
+
+def _along(taper: str, turned: float) -> float:
+    """How far along the track the wiper is, for how far the shaft is turned."""
+    if taper == "C":
+        return 1 - _along("A", 1 - turned)
+    if taper == "B":
+        return turned
+    steep = (1 / _AUDIO_HALFWAY - 1) ** 2
+    return float((steep**turned - 1) / (steep - 1))
 
 
 def _potentiometer(part: PartView) -> PartModel | Unmodelled:
@@ -1987,6 +2068,9 @@ def _potentiometer(part: PartView) -> PartModel | Unmodelled:
     if ohms is None or ohms < 0:
         return Unmodelled("no-value")
     notes = [] if ohms else ["trimmer-assumed"]
+    taper = pot_taper(part.value)
+    if taper != "B":
+        notes.append("audio-taper" if taper == "A" else "reverse-taper")
     ohms = ohms or _ASSUMED_POT
     if len(part.pins) != 3:
         return Unmodelled("pins-unnamed")
@@ -1999,8 +2083,9 @@ def _potentiometer(part: PartView) -> PartModel | Unmodelled:
     end = ohms * 1e-3 + 1.0
 
     def turn(position: float) -> None:
-        below.set_ohms(end + ohms * position)
-        above.set_ohms(end + ohms * (1 - position))
+        along = _along(taper, position)
+        below.set_ohms(end + ohms * along)
+        above.set_ohms(end + ohms * (1 - along))
 
     turn(0.5)
     return PartModel(
@@ -2064,8 +2149,41 @@ def _switch_block(part: PartView, pairs: Sequence[tuple[int, int, int]]) -> Part
     )
 
 
+def _poles(part: PartView) -> list[tuple[str, str, str]]:
+    """Each pole of a switch with several that move together, as its common pin and its two sides:
+    A1, COM1, B1, A2, COM2, B2 and on, or 1A, 1COM, 1B. Empty where the names do not say so."""
+    poles: dict[str, dict[str, str]] = {}
+    for pin in part.pins:
+        said = re.fullmatch(r"(\d)?(A|B|COM|C)(\d)?", part.names[pin])
+        if said is None or bool(said[1]) == bool(said[3]):
+            return []
+        poles.setdefault(said[1] or said[3], {})["COM" if said[2] == "C" else said[2]] = pin
+    if any(len(pole) != 3 for pole in poles.values()) or 3 * len(poles) != len(part.pins):
+        return []
+    return [(pole["COM"], pole["A"], pole["B"]) for _, pole in sorted(poles.items())]
+
+
+def _ganged(part: PartView, poles: Sequence[tuple[str, str, str]]) -> PartModel:
+    """A DPDT toggle or a 3PDT footswitch: every pole goes over at once. Starts on the A side."""
+    ways = [[_contact(part.nodes[com], part.nodes[side], closed=k == 0) for k, side in enumerate(sides)]
+            for com, *sides in poles]
+
+    def throw(value: float) -> None:
+        for pole in ways:
+            for k, blade in enumerate(pole):
+                blade.set_ohms(_CLOSED_OHMS if k == round(value) else _OPEN_OHMS)
+
+    return PartModel(
+        "switch", [blade for pole in ways for blade in pole], lambda _v: Reading(),
+        [Control(part.ref, "throw", 0.0, throw,
+                 tuple(", ".join(part.names[pole[side]] for pole in poles) for side in (1, 2)))],
+    )
+
+
 def _changeover(part: PartView) -> PartModel | Unmodelled:
     """A slide or toggle switch: COM to one side or the other. Starts on the first."""
+    if poles := _poles(part):
+        return _ganged(part, poles)
     com = pin_of(part, "COM", "C")
     if com is None or len(part.pins) != 3:
         return Unmodelled("pins-unnamed")
@@ -3322,7 +3440,7 @@ type _Maker = Callable[[PartView], PartModel | Unmodelled]
 _BY_VALUE: tuple[tuple[str, _Maker], ...] = (
     (r"([A-Z]{1,3})?7?55[56](?!\d)", _timer),
     (r"TL431", _tl431),
-    (r"(ICL|LMC|MAX|TC|LTC|SI)?7660", _charge_pump),
+    (r"(ICL|LMC|MAX|TC|LTC|SI)?(7660|1044)(?!\d)", _charge_pump),
     (r"ULN2[08]0[34]", _darlington_array),
     (r"(PC|EL|LTV|TLP)?(817|521)(?!\d)|4N(25|26|27|28|35|36|37)", _optocoupler),
     (r"L293|SN754410", _half_bridges),
@@ -3398,7 +3516,7 @@ def model_for(part: PartView) -> PartModel | Unmodelled:
         for pattern, make in _BY_VALUE:
             if re.match(pattern, text):
                 return make(part)
-        for make in (_regulator, _thermometer, _digital, _amplifier, _bjt, _mosfet):
+        for make in (_regulator, _thermometer, _digital, _amplifier, _bjt, _jfet, _mosfet):
             made = make(part)
             if not (isinstance(made, Unmodelled) and made.reason == "unknown-part"):
                 return made
