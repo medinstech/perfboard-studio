@@ -932,12 +932,15 @@ def _multiplexer(part: PartView, address: int) -> PartModel | Unmodelled:
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
         yield from supply_alarms(v[vdd] - v[vss], port.state[0], 5.5)
 
+    def joined(k: int) -> Callable[[], bool]:
+        return lambda: port.awake and bool(device.chosen >> k & 1)
+
     held_up = [Resistor(vdd, reset, 1e4)] if reset is not None else []
     return PartModel(
         "logic", [port, Resistor(vdd, vss, 1e5), *held_up, *pulled_up(vdd, data, clock, 1e4)], read,
         notes=["i2c-bytes"], alarms=alarms, power=(vdd, vss), bus=Bus(data, clock, device, lambda: port.awake),
         lanes=tuple(
-            (sda, scl, lambda k=k: port.awake and bool(device.chosen >> k & 1))  # type: ignore[misc]
+            (sda, scl, joined(k))
             for k, (sda, scl) in enumerate(pairs) if sda is not None and scl is not None
         ),
     )
