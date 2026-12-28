@@ -841,7 +841,7 @@ TURKISH: dict[str, str] = {
         "1. pin {hole} deliğine: fiş tek yönde takılır, bu yüzden ters çevrilirse ilk kablosu "
         "son pine gelir"
     ),
-    "Cathode — the banded end — in {hole}": "Katot — bantlı uç — {hole} deliğine",
+    "Cathode — the banded end — in {hole}": "Katot — çizgili uç — {hole} deliğine",
     # An axial part stood on end, over one hole, its top lead bent back down into the next.
     "Stand it on end over {hole} and bend the top lead back over and down into {other}.": (
         "{hole} deliğinin üstüne dik oturtun; üstteki bacağı geri kıvırıp {other} deliğine "
@@ -849,12 +849,12 @@ TURKISH: dict[str, str] = {
     ),
     "Stand it on end over {hole}, the banded end down, and bend the top lead back over "
     "and down into {other}.": (
-        "{hole} deliğinin üstüne bantlı ucu altta kalacak şekilde dik oturtun; üstteki "
+        "{hole} deliğinin üstüne çizgili ucu altta kalacak şekilde dik oturtun; üstteki "
         "bacağı geri kıvırıp {other} deliğine indirin."
     ),
     "Stand it on end over {hole}, the banded end up, and bend the top lead back over and "
     "down into {other}.": (
-        "{hole} deliğinin üstüne bantlı ucu üstte kalacak şekilde dik oturtun; üstteki "
+        "{hole} deliğinin üstüne çizgili ucu üstte kalacak şekilde dik oturtun; üstteki "
         "bacağı geri kıvırıp {other} deliğine indirin."
     ),
     "Pin 1 in {hole}; check the package outline against the board": (
@@ -864,7 +864,7 @@ TURKISH: dict[str, str] = {
     "Positive lead": "Pozitif bacak",
     "Negative lead": "Negatif bacak",
     "Anode": "Anot",
-    "Cathode (the banded end)": "Katot (bantlı uç)",
+    "Cathode (the banded end)": "Katot (çizgili uç)",
     "Negative lead (the side with the printed stripe)": "Negatif bacak (baskılı şeritli taraf)",
     "Anode (long lead)": "Anot (uzun bacak)",
     "Cathode (short lead, flat on the rim)": "Katot (kısa bacak, kenardaki düz taraf)",
