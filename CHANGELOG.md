@@ -444,6 +444,9 @@ closed without a bump.
   safety device. The plant watering circuit now uses the water pump. Tried in the simulator only,
   not on real hardware.
 - **Scrolling text shows the Turkish letters** that ASCII lacks.
+- **1.3 inch OLED displays with the SH1106 chip are supported, in both pin orders,** and simulated;
+  the ready programs and sketches drive either chip, and the simulation says when a program writes
+  to one as to an SSD1306. Not tried on a real display.
 
 ### Changed
 
