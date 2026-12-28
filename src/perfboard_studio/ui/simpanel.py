@@ -149,7 +149,7 @@ from .displays import (
     Lamps,
     display_over,
 )
-from .i18n import counted, t
+from .i18n import counted, language, t
 from .livesheet import SheetPicture, lines_of
 from .numberbox import NumberBox
 from .offboard import OffBoardItem
@@ -823,6 +823,20 @@ def drive_kinds() -> dict[DriveKind, str]:
 
 
 _PREFIXES = ((1e6, "M"), (1e3, "k"), (1.0, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n"))
+
+
+class _WithComma(float):
+    def __format__(self, spec: str) -> str:
+        return super().__format__(spec).replace(".", ",")
+
+
+def said_fields(finding: SimFinding) -> dict[str, object]:
+    """``message_fields`` for a sentence in the window's language. A Turkish one has a comma in its
+    numbers, as the ones that are written out in it do; what a meter shows keeps the point."""
+    fields = message_fields(finding)
+    if language() != "tr":
+        return fields
+    return {name: _WithComma(value) if isinstance(value, float) else value for name, value in fields.items()}
 
 
 def amount(value: float, unit: str) -> str:
@@ -2536,7 +2550,7 @@ class SimulationWindow(QDialog):
                 t("No power reaches the board: {refs} are drawn, but not wired on it yet"),
                 refs=", ".join(self._drawn_supplies),
             )
-        return self._messages[finding.code].format(**message_fields(finding))
+        return self._messages[finding.code].format(**said_fields(finding))
 
     def _show_note(self, simulation: Simulation) -> None:
         """The one line that says how far to believe the rest of the window."""
