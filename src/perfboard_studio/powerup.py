@@ -170,7 +170,7 @@ _REGULATORS: Mapping[str, tuple[float, str, str]] = {
 
 #: Where a supply goes INTO a controller board that has its own USB: the pin, and the least and the
 #: most it takes there. From the makers' own pages; on most of them it is the pin their 5 V comes
-#: out of as well. A XIAO is not here: its maker asks for a diode in that wire.
+#: out of as well. A XIAO has none: its maker asks for a diode in that wire.
 WAYS_IN: Mapping[str, tuple[tuple[str, float, float], ...]] = {
     "raspberry-pi-pico": (("VSYS", 1.8, 5.5),),
     **dict.fromkeys(("esp32-devkitc", "esp32-s3-devkitc-1", "esp32-c3-devkitm-1", "wemos-d1-mini"),
@@ -178,10 +178,12 @@ WAYS_IN: Mapping[str, tuple[tuple[str, float, float], ...]] = {
     # Its USB comes to this pin over a diode, and its regulator is behind it.
     **dict.fromkeys(("esp32-devkit-v1", "nodemcu-devkit-1.0"), (("VIN", 4.5, 10.0),)),
     "arduino-nano": (("+5V", 4.7, 5.5), ("VIN", 7.0, 12.0)),
+    "sparkfun-pro-micro": (("RAW", 6.0, 12.0),),
+    **dict.fromkeys(("seeed-xiao-esp32c3", "seeed-xiao-rp2040"), ()),
 }
 #: A board's pin that is on the same wire as its USB, or a diode away from it.
 _ON_ITS_USB: Mapping[str, str] = {
-    **{id_: ways[0][0] for id_, ways in WAYS_IN.items()},
+    **{id_: ways[0][0] for id_, ways in WAYS_IN.items() if ways and id_ != "sparkfun-pro-micro"},
     "seeed-xiao-esp32c3": "5V", "seeed-xiao-rp2040": "5V",
 }
 #: What to know about a board that has a supply of its own from then on.

@@ -100,8 +100,8 @@ def test_a_block_that_waits_for_a_controller_is_offered_one_with_it() -> None:
     dlg._accept_current()
     # Nobody asked for one, so none comes.
     assert dlg.chosen() is not None and dlg.chosen_step() is None
-    dlg.controller_combo.setCurrentIndex(2)
-    dlg.controller_combo.activated.emit(2)
+    dlg.controller_combo.setCurrentIndex(3)
+    dlg.controller_combo.activated.emit(3)
     # The one picked is kept from one block to the next, and a regulator waits for none.
     dlg.search.setText("7805")
     assert dlg.controller_row.isHidden()

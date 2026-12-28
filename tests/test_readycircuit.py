@@ -116,6 +116,17 @@ def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip:
     assert bus.document == before
 
 
+@pytest.mark.parametrize("chip", ["sparkfun-pro-micro", "seeed-xiao-esp32c3", "seeed-xiao-rp2040", "nodemcu-devkit-1.0"])
+@pytest.mark.parametrize("id_", ["thermometer", "distance-shake", "button-lamp", "plant-watering"])
+def test_a_small_board_with_a_usb_gives_its_supply_and_shares_its_ground(id_: str, chip: str) -> None:
+    bus = bench()
+    put(bus, {"distance-shake": "feel-ahead"}.get(id_, id_))
+    payload = with_controller(bus.document, LOOKUP, chip)
+    assert payload is not None and bus.dispatch("snippet.insert", payload).ok
+    left = {one.rule for one in run_erc(bus.document, LOOKUP)}
+    assert left <= ({"no-power-entry"} if id_ == "plant-watering" else set())
+
+
 @pytest.mark.parametrize(("first", "second"), [("parking-sensor", "robot-car"), ("card-gate", "two-motors")])
 def test_a_motor_driver_beside_another_circuit_takes_the_pins_that_are_left(first: str, second: str) -> None:
     """Fewer than four of a Nano's that set a speed are: the rest are plain ones, and none is taken twice."""
