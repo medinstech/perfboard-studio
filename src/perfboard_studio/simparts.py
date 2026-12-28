@@ -16,7 +16,7 @@ A PIN IS FOUND BY ITS NAME FIRST, exactly as ERC finds one, since the part's own
 document's answer to which leg is which. A chip nobody named the pins of falls back on its
 datasheet's numbering, which is safe only because the VALUE already said which chip it is.
 
-Hangs off ``simsolver`` and ``model`` (and ``ledcolour``); nothing here has seen a netlist.
+Hangs off ``simsolver``, ``simlogic`` and ``model`` (and ``ledcolour``); nothing here has seen a netlist.
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ from .ledcolour import LedColour, led_colour
 from .model import Footprint, PartSymbol, supply_kind
 from .simbus import Backpack, ColourScreen, DotScreen, Lights, Oled, Sh1106, TwoWire
 from .simlcd import LCD_PINS, READABLE, LcdMemory, LcdScreen, clock, read_out, screen
+from .simlogic import DIGITAL
 from .simsolver import (
     VT,
     Behaviour,
@@ -920,7 +921,7 @@ _GLYPHS = {
         "L": "DEF", "P": "ABEFG", "U": "BCDEF", "o": "CDEG", "r": "EG", "n": "CEG", "-": "G",
         "_": "D", "°": "ABFG", " ": "",
     }.items()
-}
+} | {frozenset("ABCFG"): "9"}  # with no tail, as a CD4511 writes it
 
 
 def digits_shown(levels: Mapping[str, float], digits: int) -> str:
@@ -1339,8 +1340,10 @@ class Powered(Discrete):
     """A chip between two supply pins: outputs are switches to one rail or the other, inputs
     draw nothing, and below its lowest supply it does nothing at all."""
 
-    #: (alive, input levels, memory). What the outputs are follows from the last two.
-    state: tuple[bool, tuple[bool, ...], Any]
+    #: (alive, input levels, memory, listening). What the outputs are follows from the second and the
+    #: third. It does not listen in the first step it is alive, when every chip's outputs come up, so
+    #: that the first level of the one is no edge to the next.
+    state: tuple[bool, tuple[bool, ...], Any, bool]
 
     def __init__(
         self,
@@ -1356,8 +1359,11 @@ class Powered(Discrete):
         ohms: Callable[[float], float],
         levels: tuple[float, float] = (0.48, 0.52),
         fixed_levels: tuple[float, float] | None = None,
+        high: tuple[float, float] | None = None,
     ) -> None:
         self.nodes = (vdd, vss, *inputs, *outputs)
+        #: How far under the supply an output that is high stays, and its ohms, where they are its own.
+        self._high = high
         self._in = tuple(inputs)
         self._out = tuple(outputs)
         self._vdd = vdd
@@ -1371,7 +1377,7 @@ class Powered(Discrete):
         self._fixed = fixed_levels
         self._g = 1 / ohms(5.0)
         quiet = tuple(False for _ in inputs)
-        self.state = (False, quiet, memory)
+        self.state = (False, quiet, memory, False)
 
     def _thresholds(self, v: Volts) -> tuple[float, float]:
         low = v[self._vss]
@@ -1381,20 +1387,20 @@ class Powered(Discrete):
         return low + self._levels[0] * span, low + self._levels[1] * span
 
     def next_state(self, v: Volts) -> Hashable:
-        alive, levels, memory = self.state
+        alive, levels, memory, _ = self.state
         span = v[self._vdd] - v[self._vss]
         if span < (self._lowest * 0.85 if alive else self._lowest):
-            return (False, tuple(False for _ in levels), self._reset)
+            return (False, tuple(False for _ in levels), self._reset, False)
         falls, rises = self._thresholds(v)
         now = tuple(
             v[node] > (falls if was else rises) for node, was in zip(self._in, levels, strict=True)
         )
-        return (True, now, self._logic(memory, now))
+        return (True, now, self._logic(memory, now) if alive else memory, alive)
 
     def margins(self, v: Volts) -> Sequence[float]:
         falls, rises = self._thresholds(v)
         span = v[self._vdd] - v[self._vss]
-        alive, levels, _ = self.state
+        alive, levels, _, _ = self.state
         out = [span - (self._lowest * 0.85 if alive else self._lowest)]
         for node, was in zip(self._in, levels, strict=True):
             out.append(v[node] - (falls if was else rises))
@@ -1404,19 +1410,24 @@ class Powered(Discrete):
         self._g = 1 / self._ohms(max(v[self._vdd] - v[self._vss], 1.0))
 
     def outputs(self) -> Sequence[bool | None]:
-        alive, levels, memory = self.state
+        alive, levels, memory, _ = self.state
         return self._drive(memory, levels) if alive else [None] * len(self._out)
 
     def stamp(self, a: list[float], b: list[float], v: list[float]) -> None:
         count = len(self.nodes)
         first = 2 + len(self._in)
-        g = self._g
         s = self._s
         for k, level in enumerate(self.outputs()):
             if level is None:
                 continue
             i = first + k
             rail = 0 if level else 1
+            g = self._g
+            if level and self._high is not None:
+                drop, ohms = self._high
+                g = 1 / ohms
+                b[self.nodes[rail]] += g * drop
+                b[self.nodes[i]] -= g * drop
             a[s[i * count + i]] += g
             a[s[rail * count + rail]] += g
             a[s[i * count + rail]] -= g
@@ -1430,6 +1441,8 @@ class Powered(Discrete):
                 continue
             rail = 0 if level else 1
             i = self._g * (v[self._out[k]] - v[self.nodes[rail]])
+            if level and self._high is not None:
+                i = (v[self._out[k]] - v[self.nodes[rail]] + self._high[0]) / self._high[1]
             out[first + k] += i
             out[rail] -= i
         return tuple(out)
@@ -1507,37 +1520,53 @@ class Timer555(Discrete):
         return tuple(out)
 
 
+#: What a 555's leads are called, in the order ``Timer555`` takes them, and the datasheet's numbers.
+_TIMER_LEADS = (
+    ("GND", "VSS"), ("TRIG", "TRI", "TR"), ("OUT", "OUTPUT", "Q"), ("RESET", "RST", "R"),
+    ("CTRL", "CV", "CONT", "CONTROL"), ("THR", "THRES", "THRESH"), ("DIS", "DISCH", "DISCHARGE"),
+    ("VCC", "V+", "VDD"))
+
+
 def _timer(part: PartView) -> PartModel | Unmodelled:
-    nodes = _by_name_or_number(
-        part,
-        (("GND", "VSS"), ("TRIG", "TRI", "TR"), ("OUT", "OUTPUT", "Q"), ("RESET", "RST", "R"),
-         ("CTRL", "CV", "CONT", "CONTROL"), ("THR", "THRES", "THRESH"),
-         ("DIS", "DISCH", "DISCHARGE"), ("VCC", "V+", "VDD")),
-        "12345678",
-    )
-    if nodes is None:
-        return Unmodelled("pins-unnamed")
-    cmos = re.search(r"(TLC|LMC|ICM|TS|C?7)(7?555)", part.text) is not None
-    chip = Timer555(nodes, cmos=cmos)
-    gnd, out, vcc = nodes[0], nodes[2], nodes[7]
+    """A 555, or the two of a 556, which share their supply. One of those that is not used is let be."""
+    two = "556" in part.text
+    halves: list[list[int]] = []
+    leads: list[list[tuple[str, int]]] = []
+    for front, numbers in (("1", ("7", "6", "5", "4", "3", "2", "1", "14")),
+                           ("2", ("7", "8", "9", "10", "11", "12", "13", "14"))) if two else (("", "12345678"),):
+        nodes = _by_name_or_number(part, [
+            names if names[0] in ("GND", "VCC") else tuple(front + name for name in names)
+            for names in _TIMER_LEADS
+        ], numbers)
+        if nodes is None:
+            return Unmodelled("pins-unnamed")
+        halves.append(nodes)
+        leads.append([
+            (pin_of(part, *(front + name for name in _TIMER_LEADS[at])) or numbers[at], nodes[at])
+            for at in (1, 5)
+        ])
+    cmos = re.search(r"(TLC|LMC|ICM|TS|C?7)(7?55[56])", part.text) is not None
+    chips = [Timer555(nodes, cmos=cmos) for nodes in halves]
+    gnd, vcc = halves[0][0], halves[0][7]
+    used = [k for k, nodes in enumerate(halves) if not {nodes[2], nodes[6]} <= part.open_nodes] or [0]
     # What the datasheets recommend, not the 18 V both are destroyed past.
     limit = 15.0 if cmos else 16.0
+    first = chips[used[0]]
 
     def read(v: Volts) -> Reading:
-        alive, high = chip.state
-        amps = -chip.currents(v)[2]
-        return Reading(v[out] - v[gnd], amps, "unpowered" if not alive else "high" if high else "low")
+        alive, high = first.state
+        amps = -first.currents(v)[2]
+        return Reading(v[first.nodes[2]] - v[gnd], amps, "unpowered" if not alive else "high" if high else "low")
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
-        yield from supply_alarms(v[vcc] - v[gnd], chip.state[0], limit)
-        amps = abs(chip.currents(v)[2])
+        yield from supply_alarms(v[vcc] - v[gnd], first.state[0], limit)
+        amps = max(abs(chip.currents(v)[2]) for chip in chips)
         if amps > 0.2:
             yield "over-current", {"amps": amps, "limit": 0.2}
 
-    trig = pin_of(part, "TRIG", "TRI", "TR") or "2"
-    thr = pin_of(part, "THR", "THRES", "THRESH") or "6"
-    return PartModel("timer", [chip], read, max_watts=0.6, alarms=alarms,
-                     inputs=[(trig, nodes[1]), (thr, nodes[5])], power=(vcc, gnd))
+    return PartModel("timer", [*chips], read, max_watts=0.6, alarms=alarms,
+                     inputs=[lead for k in used for lead in leads[k]],
+                     power=(vcc, gnd))
 
 
 def supply_alarms(volts: float, _alive: bool, most: float) -> Iterator[Alarm]:
@@ -1547,239 +1576,68 @@ def supply_alarms(volts: float, _alive: bool, most: float) -> Iterator[Alarm]:
         yield "supply-reversed", {"volts": -volts}
 
 
-type _Logic = Callable[[Any, tuple[bool, ...]], Hashable]
-type _Drive = Callable[[Any, tuple[bool, ...]], Sequence[bool | None]]
-
-
-@dataclass(frozen=True, slots=True)
-class _Digital:
-    """A logic chip by its pins' names: what it reads, what it drives and how."""
-
-    inputs: tuple[str, ...]
-    outputs: tuple[str, ...]
-    logic: _Logic
-    drive: _Drive
-    memory: Any = 0
-    schmitt: bool = False
-    #: The inputs that are outputs at other times, and are not called open when they are.
-    both_ways: tuple[str, ...] = ()
-
-
-def _gates(
-    letters: str, count: int, rule: Callable[[tuple[bool, ...]], bool], *, schmitt: bool = False
-) -> _Digital:
-    """``count`` like gates, named the way the datasheets name them: 1A 1B 1Y, 2A 2B 2Y."""
-    width = len(letters)
-
-    def drive(_memory: Any, x: tuple[bool, ...]) -> Sequence[bool | None]:
-        return [rule(x[k * width : (k + 1) * width]) for k in range(count)]
-
-    return _Digital(
-        tuple(f"{k + 1}{letter}" for k in range(count) for letter in letters),
-        tuple(f"{k + 1}Y" for k in range(count)),
-        lambda memory, _x: memory,
-        drive,
-        schmitt=schmitt,
-    )
-
-
-def _decade() -> _Digital:
-    """CD4017: counts rising clocks (or falling inhibits) while the other lets it."""
-
-    def logic(memory: Any, x: tuple[bool, ...]) -> Hashable:
-        was, count = memory
-        clock, inhibit, reset = x
-        gated = clock and not inhibit
-        if reset:
-            return (gated, 0)
-        return (gated, (count + 1) % 10 if gated and not was else count)
-
-    def drive(memory: Any, _x: tuple[bool, ...]) -> Sequence[bool | None]:
-        count = memory[1]
-        return [*(count == k for k in range(10)), count < 5]
-
-    return _Digital(("CLK", "INH", "RESET"), (*(f"Q{k}" for k in range(10)), "COUT"),
-                    logic, drive, (False, 0), schmitt=True)
-
-
-def _oscillating_counter() -> _Digital:
-    """CD4060: 14 stages, and two inverters in front of them to make an oscillator of. It counts
-    as its clock input falls; reset holds both still. Its first three stages and its eleventh
-    have no pin."""
-    stages = (4, 5, 6, 7, 8, 9, 10, 12, 13, 14)
-
-    def logic(memory: Any, x: tuple[bool, ...]) -> Hashable:
-        was, count = memory
-        clock, reset = x
-        if reset:
-            return (clock, 0)
-        return (clock, (count + (was and not clock)) % (1 << 14))
-
-    def drive(memory: Any, x: tuple[bool, ...]) -> Sequence[bool | None]:
-        runs = x[0] and not x[1]
-        return [*(bool(memory[1] >> k - 1 & 1) for k in stages), not runs, runs]
-
-    return _Digital(("PHI", "RESET"), (*(f"Q{k}" for k in stages), "~PHO", "PHO"),
-                    logic, drive, (False, 0))
-
-
-def _flip_flops() -> _Digital:
-    """CD4013: two D flip-flops, each with its own set and reset."""
-
-    def logic(memory: Any, x: tuple[bool, ...]) -> Hashable:
-        out = []
-        for k, (was, q) in enumerate(memory):
-            data, clock, set_, reset = x[k * 4 : k * 4 + 4]
-            if set_ or reset:
-                q = set_
-            elif clock and not was:
-                q = data
-            out.append((clock, q))
-        return tuple(out)
-
-    def drive(memory: Any, x: tuple[bool, ...]) -> Sequence[bool | None]:
-        out: list[bool | None] = []
-        for k, (_was, q) in enumerate(memory):
-            both = x[k * 4 + 2] and x[k * 4 + 3]
-            out += [q or both, not q or both]
-        return out
-
-    return _Digital(("D1", "CLK1", "SET1", "RESET1", "D2", "CLK2", "SET2", "RESET2"),
-                    ("Q1", "~Q1", "Q2", "~Q2"), logic, drive, ((False, False), (False, False)))
-
-
-def _shift_register() -> _Digital:
-    """74HC595: a shift register, and the latch its outputs are read from."""
-
-    def logic(memory: Any, x: tuple[bool, ...]) -> Hashable:
-        shift_was, latch_was, bits, latched = memory
-        serial, shift, latch, clear_not, _enable_not = x
-        new = bits
-        if not clear_not:
-            new = (False,) * 8
-        elif shift and not shift_was:
-            new = (serial, *bits[:7])
-        if latch and not latch_was:
-            latched = bits
-        return (shift, latch, new, latched)
-
-    def drive(memory: Any, x: tuple[bool, ...]) -> Sequence[bool | None]:
-        _s, _l, bits, latched = memory
-        parallel = [None] * 8 if x[4] else list(latched)
-        return [*parallel, bits[7]]
-
-    empty = (False,) * 8
-    return _Digital(("SER", "SRCLK", "RCLK", "SRCLR", "OE"),
-                    (*(f"Q{c}" for c in "ABCDEFGH"), "QH'"), logic, drive,
-                    (False, False, empty, empty))
-
-
-def _shift_register_in() -> _Digital:
-    """74HC165: eight inputs taken in at once while SH/LD is low, and clocked out of QH, H
-    first."""
-
-    def logic(memory: Any, x: tuple[bool, ...]) -> Hashable:
-        was, bits = memory
-        shift, clock, inhibit, serial, *inputs = x
-        gated = clock or inhibit
-        if not shift:
-            return (gated, tuple(inputs))
-        return (gated, (serial, *bits[:7]) if gated and not was else bits)
-
-    return _Digital(("SH/LD", "CLK", "CLKINH", "SER", *"ABCDEFGH"), ("QH", "~QH"), logic,
-                    lambda memory, _x: [memory[1][7], not memory[1][7]], (False, (False,) * 8))
-
-
-def _transceiver() -> _Digital:
-    """74HC245: eight lines carried from A to B while DIR is high and from B to A while it is
-    low, and neither while OE is high."""
-    sides = (*(f"A{k}" for k in range(1, 9)), *(f"B{k}" for k in range(1, 9)))
-
-    def drive(_memory: Any, x: tuple[bool, ...]) -> Sequence[bool | None]:
-        to_b, off, *levels = x
-        idle: list[bool | None] = [None] * 8
-        if off:
-            return [*idle, *idle]
-        return [*idle, *levels[:8]] if to_b else [*levels[8:], *idle]
-
-    return _Digital(("DIR", "OE", *sides), sides, lambda memory, _x: memory, drive,
-                    both_ways=sides)
-
-
-def _one_of_eight() -> _Digital:
-    def drive(_memory: Any, x: tuple[bool, ...]) -> Sequence[bool | None]:
-        a, b, c, g2a, g2b, g1 = x
-        chosen = a + 2 * b + 4 * c if g1 and not g2a and not g2b else -1
-        return [k != chosen for k in range(8)]
-
-    return _Digital(("A", "B", "C", "~G2A", "~G2B", "G1"), tuple(f"Y{k}" for k in range(8)),
-                    lambda memory, _x: memory, drive)
-
-
-#: Every digital chip there is a model of, by the number both families share.
-_DIGITAL: tuple[tuple[str, Callable[[], _Digital]], ...] = (
-    (r"(SN)?74(HC|HCT|AC|ACT)00", lambda: _gates("AB", 4, lambda x: not all(x))),
-    (r"(SN)?74(HC|HCT|AC|ACT)04", lambda: _gates("A", 6, lambda x: not x[0])),
-    (r"(SN)?74(HC|HCT|AC|ACT)08", lambda: _gates("AB", 4, all)),
-    (r"(SN)?74(HC|HCT|AC|ACT)14", lambda: _gates("A", 6, lambda x: not x[0], schmitt=True)),
-    (r"(SN)?74(HC|HCT|AC|ACT)32", lambda: _gates("AB", 4, any)),
-    (r"(SN)?74(HC|HCT|AC|ACT)86", lambda: _gates("AB", 4, lambda x: x[0] != x[1])),
-    (r"(SN)?74(HC|HCT|AC|ACT)138", _one_of_eight),
-    (r"(SN)?74(HC|HCT|AC|ACT)165", _shift_register_in),
-    (r"(SN)?74(HC|HCT|AC|ACT)245", _transceiver),
-    (r"(SN)?74(HC|HCT|AC|ACT)595", _shift_register),
-    (r"(CD|HEF|HCF|MC1)?4011", lambda: _gates("AB", 4, lambda x: not all(x))),
-    (r"(CD|HEF|HCF|MC1)?4093", lambda: _gates("AB", 4, lambda x: not all(x), schmitt=True)),
-    (r"(CD|HEF|HCF|MC1)?4013", _flip_flops),
-    (r"(CD|HEF|HCF|MC1)?4017", _decade),
-    (r"(CD|HEF|HCF|MC1)?4060", _oscillating_counter),
-)
+#: How strong an output of each family is and what it takes: its lowest supply and its highest, the
+#: ohms of an output at that supply, and the amps one may carry, where a sheet says so.
+_FAMILIES: Mapping[str, tuple[float, float, Callable[[float], float], float | None]] = {
+    # A 4000-series output is a few hundred ohms, and fewer the higher its supply.
+    "4000": (3.0, 18.0, lambda volts: 2200.0 / max(volts, 3.0), None),
+    "HC": (2.0, 6.0, lambda _volts: 45.0, 0.035),
+    "LS": (4.0, 5.5, lambda _volts: 15.0, 0.024),
+}
 
 
 def _digital(part: PartView) -> PartModel | Unmodelled:
-    for pattern, make in _DIGITAL:
+    for pattern, make in DIGITAL:
         if re.match(pattern + r"(?!\d)", part.text):
             chip = make()
             break
     else:
         return Unmodelled("unknown-part")
-    slow = "74" not in part.text[:4]
+    family = "4000" if "74" not in part.text[:4] else "LS" if re.search(r"74(LS)?47", part.text) else "HC"
+    lowest, most, ohms, limit = _FAMILIES[family]
+    if chip.high is not None:
+        limit = 0.025
     vdd = node_of(part, "VCC", "VDD", "V+")
     vss = node_of(part, "GND", "VSS", "V-")
-    inputs = [pin_of(part, name) for name in chip.inputs]
-    outputs = [pin_of(part, name) for name in chip.outputs]
+
+    def lead(name: str) -> str | None:
+        return pin_of(part, name) if not name.isdigit() else name if name in part.nodes else None
+
+    inputs = [lead(name) for name in chip.inputs]
+    outputs = [lead(name) for name in chip.outputs]
     if vdd is None or vss is None or None in inputs or None in outputs:
         return Unmodelled("pins-unnamed")
     input_nodes = [part.nodes[p] for p in inputs if p is not None]
     output_nodes = [part.nodes[p] for p in outputs if p is not None]
-    ttl = re.search(r"74(HCT|ACT)", part.text) is not None
+    ttl = family == "LS" or re.search(r"74(HCT|ACT)", part.text) is not None
     element = Powered(
         vdd, vss, input_nodes, output_nodes,
-        logic=chip.logic, drive=chip.drive, memory=chip.memory,
-        lowest=3.0 if slow else 2.0,
-        # A 4000-series output is a few hundred ohms, and fewer the higher its supply.
-        ohms=(lambda volts: 2200.0 / max(volts, 3.0)) if slow else (lambda _volts: 45.0),
+        logic=chip.logic, drive=chip.drive, memory=chip.memory, lowest=lowest, ohms=ohms,
         levels=(0.36, 0.58) if chip.schmitt else (0.48, 0.52),
-        fixed_levels=(1.35, 1.45) if ttl else None,
+        fixed_levels=(1.35, 1.45) if ttl else None, high=chip.high,
     )
-    most = 18.0 if slow else 6.0
+    elements: list[Element] = [element]
+    elements += [Resistor(vdd, node, 2e4)
+                 for node, name in zip(input_nodes, chip.inputs, strict=True) if name in chip.pulled]
+    if family == "LS":
+        elements.append(Resistor(vdd, vss, 700))
 
     def read(v: Volts) -> Reading:
         return Reading(v[vdd] - v[vss], None, "" if element.state[0] else "unpowered")
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
         yield from supply_alarms(v[vdd] - v[vss], element.state[0], most)
-        if not slow:
+        if limit is not None:
             first = 2 + len(input_nodes)
             amps = max(abs(i) for i in element.currents(v)[first:])
-            if amps > 0.035:
-                yield "over-current", {"amps": amps, "limit": 0.035}
+            if amps > limit:
+                yield "over-current", {"amps": amps, "limit": limit}
 
     return PartModel(
-        "logic", [element], read, max_watts=0.5, alarms=alarms,
+        "logic", elements, read, max_watts=0.5, alarms=alarms,
         inputs=[
             (p, part.nodes[p]) for p, name in zip(inputs, chip.inputs, strict=True)
-            if p is not None and name not in chip.both_ways
+            if p is not None and name not in chip.both_ways + chip.pulled
         ],
         notes=["starts-cleared"] if chip.memory != 0 else [], power=(vdd, vss),
     )
@@ -3296,7 +3154,7 @@ class _SignalSwitches(Powered):
         self._count = len(ends)
 
     def closed(self) -> Sequence[bool]:
-        alive, levels, _ = self.state
+        alive, levels, _, _ = self.state
         return self._joined(levels) if alive else [False] * self._count
 
     def stamp(self, a: list[float], b: list[float], v: list[float]) -> None:
@@ -3375,7 +3233,7 @@ type _Maker = Callable[[PartView], PartModel | Unmodelled]
 
 #: Chips and three-legged parts, by what is printed on them.
 _BY_VALUE: tuple[tuple[str, _Maker], ...] = (
-    (r"([A-Z]{1,3})?7?555(?!\d)", _timer),
+    (r"([A-Z]{1,3})?7?55[56](?!\d)", _timer),
     (r"TL431", _tl431),
     (r"ULN2[08]0[34]", _darlington_array),
     (r"(PC|EL|LTV|TLP)?(817|521)(?!\d)|4N(25|26|27|28|35|36|37)", _optocoupler),

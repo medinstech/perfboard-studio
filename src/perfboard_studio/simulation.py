@@ -83,6 +83,7 @@ from .simfeel import felt_part
 from .simi2c import i2c_part
 from .simknob import turned_or_lit
 from .simlcd import LcdScreen
+from .simmeter import bar_driver
 from .simorient import orientation_sensor
 from .simparts import (
     LED_FULL_AMPS,
@@ -1202,7 +1203,7 @@ class Simulation:
         if part.symbol in ("battery", "jack"):
             return None
         if (talker := on_two_wires(view) or i2c_part(view) or air_sensor(view) or more_pins(view)
-                or pulse_sensor(view) or heart_monitor(view) or orientation_sensor(view)
+                or bar_driver(view) or pulse_sensor(view) or heart_monitor(view) or orientation_sensor(view)
                 or felt_part(view)) is not None:
             return talker
         if (sensor := sensor_for(view) or talks_on_one_wire(view) or remote_receiver(view)) is not None:

@@ -1,10 +1,11 @@
-"""What gives a program more pins, or volts for numbers: the PCF8574 and MCP23017 expanders, the
-MCP3008, ADS1115 and INA219 that measure the circuit, the MCP4725 that sets a voltage, and the
-PCA9685 that keeps sixteen servos or lamps going.
+"""What gives a program more pins, or volts for numbers: the PCF8574, MCP23008 and MCP23017
+expanders, the MCP3008, MCP3208, ADS1115 and INA219 that measure the circuit, the MCP4725 that sets
+a voltage and the MCP41010 that sets a resistance, and the PCA9685 that keeps sixteen servos or
+lamps going.
 
-All but the MCP3008 are on I2C and hear whole bytes, as in ``simbus``; what they do to the
-circuit, and what they read off it, happens once the circuit has got to the end of the byte.
-The MCP3008 hears the edges of its three wires.
+Those on I2C hear whole bytes, as in ``simbus``; what they do to the circuit, and what they read
+off it, happens once the circuit has got to the end of the byte. The MCP3008, the MCP3208 and the
+MCP41010 hear the edges of their three wires.
 
 Hangs off ``simbus``, ``simi2c`` and ``simparts``.
 """
@@ -57,7 +58,7 @@ class Port(Powered):
 
     @property
     def awake(self) -> bool:
-        alive, levels, _ = self.state
+        alive, levels, _, _ = self.state
         return alive and (not self._has_reset or levels[-1])
 
     def heard(self) -> int:
@@ -134,21 +135,23 @@ class Pcf8574(OnPins):
         return self.port.heard() if self.port is not None else 0xFF
 
 
-#: The registers of an MCP23017, each pair A then B: which way, turned over, pull-up, what the
-#: pins are at, and what they were last told.
-_IODIR, _IPOL, _IOCON, _GPPU, _GPIO, _OLAT = 0x00, 0x02, 0x0A, 0x0C, 0x12, 0x14
+#: The registers of an MCP23008, in their order, an MCP23017 having each twice, A then B: which way,
+#: turned over, how it is laid out, pull-up, what the pins are at, and what they were last told.
+_IODIR, _IPOL, _IOCON, _GPPU, _INTF, _INTCAP, _GPIO, _OLAT = 0, 1, 5, 6, 7, 8, 9, 10
 
 
 class Mcp23017(Registers, OnPins):
-    """Sixteen pins that are each an input, with a pull-up of 100k or without, or an output."""
+    """Pins that are each an input, with a pull-up of 100k or without, or an output: sixteen of them,
+    in two halves, or the eight of an MCP23008."""
 
-    def __init__(self, address: int) -> None:
+    def __init__(self, address: int, halves: int = 2) -> None:
         self.port: Port | None = None
+        self.halves = halves
         self._told = False
         super().__init__(address, Around())
 
     def start(self) -> dict[int, int]:
-        return {_IODIR: 0xFF, _IODIR + 1: 0xFF}
+        return {_IODIR * self.halves + half: 0xFF for half in range(self.halves)}
 
     def forget(self) -> None:
         super().forget()
@@ -156,36 +159,43 @@ class Mcp23017(Registers, OnPins):
         self._show()
 
     def follow(self, at: int) -> int:
-        if self.held.get(_IOCON, 0) & 0x20:
-            return at ^ 1
-        return (at + 1) % 22
+        if self.held.get(_IOCON * self.halves, 0) & 0x20:
+            return at ^ (self.halves - 1)
+        return (at + 1) % (11 * self.halves)
 
     def store(self, at: int, value: int) -> None:
-        if at > 0x15 or at in (0x0E, 0x0F, 0x10, 0x11):
+        which, half = divmod(at, self.halves)
+        if which > _OLAT or which in (_INTF, _INTCAP):
             return
-        if at & ~1 == _IOCON:
+        if which == _IOCON:
             # The one that lays the registers out another way is not followed: no library's.
-            self.held[_IOCON] = self.held[_IOCON + 1] = value & 0x7E
+            for each in range(self.halves):
+                self.held[_IOCON * self.halves + each] = value & 0x7E
             return
-        self.held[at + 2 if at & ~1 == _GPIO else at] = value
+        self.held[(_OLAT if which == _GPIO else which) * self.halves + half] = value
         self._told = True
 
     def fetch(self, at: int) -> int:
-        if at & ~1 != _GPIO:
+        which, half = divmod(at, self.halves)
+        if which != _GPIO:
             return super().fetch(at)
         heard = self.port.heard() if self.port is not None else 0
-        return (heard >> 8 * (at & 1) & 0xFF) ^ self.held.get(_IPOL + (at & 1), 0)
+        return (heard >> 8 * half & 0xFF) ^ self.held.get(_IPOL * self.halves + half, 0)
 
     def _way(self, k: int) -> tuple[float, float]:
-        side, bit = k >> 3, k & 7
-        if self.held.get(_IODIR + side, 0) >> bit & 1:
-            return (1e-5 if self.held.get(_GPPU + side, 0) >> bit & 1 else 0.0, 0.0)
-        high = self.held.get(_OLAT + side, 0) >> bit & 1
+        half, bit = k >> 3, k & 7
+
+        def told(which: int) -> int:
+            return self.held.get(which * self.halves + half, 0) >> bit & 1
+
+        if told(_IODIR):
+            return (1e-5 if told(_GPPU) else 0.0, 0.0)
+        high = told(_OLAT)
         return (1 / 50.0, 0.0) if high else (0.0, 1 / 40.0)
 
     def _show(self) -> None:
         if self.port is not None:
-            self.port.ways = [self._way(k) for k in range(16)]
+            self.port.ways = [self._way(k) for k in range(8 * self.halves)]
 
     def act(self) -> Callable[[], None] | None:
         if not self._told:
@@ -552,7 +562,7 @@ def _mcp4725(part: PartView) -> PartModel | Unmodelled:
 
 
 # ---------------------------------------------------------------------------
-# The MCP3008
+# The MCP3008 and the MCP3208
 # ---------------------------------------------------------------------------
 
 
@@ -570,13 +580,14 @@ class _Asked:
 
 
 class Mcp3008(Discrete):
-    """Ten bits of one of eight inputs. A start bit, four that say which, and the answer comes
-    out from the second falling edge after them, its highest bit first."""
+    """Ten bits of one of eight inputs, or the twelve of an MCP3208. A start bit, four that say
+    which, and the answer comes out from the second falling edge after them, its highest bit first."""
 
     state: _Asked
 
-    def __init__(self, nodes: Sequence[int], inputs: Sequence[int]) -> None:
+    def __init__(self, nodes: Sequence[int], inputs: Sequence[int], bits: int = 10) -> None:
         """``nodes`` are VDD, VREF, ground, CS, CLK, DIN and DOUT."""
+        self._bits = bits
         self.nodes = (*nodes, *inputs)
         self._inputs = tuple(inputs)
         self.state = _Asked()
@@ -598,7 +609,8 @@ class Mcp3008(Discrete):
         volts = v[self._inputs[k]] if k < len(self._inputs) else v[self.nodes[2]]
         other = self.nodes[2] if which & 8 else self._inputs[min(k ^ 1, len(self._inputs) - 1)]
         full = max(v[self.nodes[1]] - v[self.nodes[2]], 1e-3)
-        return min(max(int((volts - v[other]) / full * 1024), 0), 1023)
+        steps = 1 << self._bits
+        return min(max(int((volts - v[other]) / full * steps), 0), steps - 1)
 
     def next_state(self, v: Volts) -> _Asked:
         was = self.state
@@ -624,8 +636,9 @@ class Mcp3008(Discrete):
                 return replace(now, value=self._measured(was.which, v), out=False)
             # Highest first down to the lowest, back up again if it is still clocked, then low.
             at = was.count - 7
-            bit = 9 - at if at <= 9 else at - 9
-            return replace(now, out=bool(was.value >> bit & 1) if bit <= 9 else False)
+            top = self._bits - 1
+            bit = top - at if at <= top else at - top
+            return replace(now, out=bool(was.value >> bit & 1) if bit <= top else False)
         return now
 
     def margins(self, v: Volts) -> Sequence[float]:
@@ -662,7 +675,7 @@ def _mcp3008(part: PartView) -> PartModel | Unmodelled:
     inputs = [node for k in range(8) if (node := node_of(part, f"CH{k}")) is not None]
     if len(nodes) < len(wanted) or len(inputs) < 4:
         return Unmodelled("pins-unnamed")
-    chip = Mcp3008(nodes, inputs)
+    chip = Mcp3008(nodes, inputs, 12 if "MCP32" in part.text else 10)
     vdd, reference, vss = nodes[:3]
     elements: list[Element] = [chip, Resistor(vdd, vss, 1.2e4), Resistor(reference, vss, 5e4)]
     elements += [Resistor(node, vss, 1e9) for node in inputs]
@@ -679,6 +692,124 @@ def _mcp3008(part: PartView) -> PartModel | Unmodelled:
         inputs=[(pin, part.nodes[pin]) for pin, name in part.names.items()
                 if name in ("CS/SHDN", "CS", "CLK", "DIN", "VREF")],
     )
+
+
+# ---------------------------------------------------------------------------
+# The MCP41010
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class _Set:
+    alive: bool = False
+    #: CS, SCK and SI, high or low.
+    levels: tuple[bool, bool, bool] = (True, False, False)
+    #: The bits that came since CS fell, and how many: the last sixteen of them.
+    came: int = 0
+    count: int = 0
+    #: Where the wiper stands, 0 at B to 255, and whether the A end is let go of.
+    at: int = 0x80
+    off: bool = False
+
+
+class Mcp41010(Discrete):
+    """A row of 256 resistors with a wiper a program sets: a byte that says what to do and one that
+    says where to, done as CS goes up. It starts in the middle."""
+
+    state: _Set
+
+    def __init__(self, nodes: Sequence[int], ohms: float) -> None:
+        """``nodes`` are VDD, ground, CS, SCK, SI, A, B, the wiper's and the one inside it is on."""
+        self.nodes = tuple(nodes)
+        self._ohms = ohms
+        self.state = _Set()
+
+    def _levels(self, v: Volts) -> list[float]:
+        ground = v[self.nodes[1]]
+        span = v[self.nodes[0]] - ground
+        return [
+            v[node] - ground - span * (0.3 if high else 0.7)
+            for node, high in zip(self.nodes[2:5], self.state.levels, strict=True)
+        ]
+
+    def _span(self, v: Volts) -> float:
+        return v[self.nodes[0]] - v[self.nodes[1]] - (2.4 if self.state.alive else 2.7)
+
+    def next_state(self, v: Volts) -> _Set:
+        was = self.state
+        if self._span(v) <= 0:
+            return _Set()
+        select, clock, data = (over > 0 for over in self._levels(v))
+        if not was.alive:
+            return _Set(True, (select, clock, data))
+        if (select, clock, data) == was.levels:
+            return was
+        now = replace(was, levels=(select, clock, data))
+        if select:
+            # Only whole sixteens are taken, and only a word for its one resistor.
+            if not was.levels[0] and was.count and was.count % 16 == 0 and was.came >> 8 & 1:
+                what = was.came >> 12 & 3
+                if what == 1:
+                    now = replace(now, at=was.came & 0xFF, off=False)
+                elif what == 2:
+                    now = replace(now, off=True)
+            return replace(now, came=0, count=0)
+        if clock and not was.levels[1]:
+            return replace(now, came=(was.came << 1 | data) & 0xFFFF, count=was.count + 1)
+        return now
+
+    def margins(self, v: Volts) -> Sequence[float]:
+        return (self._span(v), *self._levels(v))
+
+    def _links(self) -> Iterator[tuple[int, int, float]]:
+        below = self._ohms * self.state.at / 256
+        if not self.state.off:
+            yield 5, 8, 1 / (self._ohms - below)
+        yield 6, 8, 1 / max(0.0 if self.state.off else below, 0.1)
+        yield 7, 8, 1 / 52.0
+
+    def stamp(self, a: list[float], b: list[float], v: list[float]) -> None:
+        s, count = self._s, len(self.nodes)
+        for i, j, g in self._links():
+            a[s[i * count + i]] += g
+            a[s[j * count + j]] += g
+            a[s[i * count + j]] -= g
+            a[s[j * count + i]] -= g
+
+    def currents(self, v: Volts) -> tuple[float, ...]:
+        out = [0.0] * len(self.nodes)
+        for i, j, g in self._links():
+            amps = g * (v[self.nodes[i]] - v[self.nodes[j]])
+            out[i] += amps
+            out[j] -= amps
+        return tuple(out)
+
+
+def _set_resistance(part: PartView, ohms: float) -> PartModel | Unmodelled:
+    wanted = ("VDD", "VSS", "CS", "SCK", "SI", "PA0", "PB0", "PW0")
+    nodes = [node for name in wanted if (node := node_of(part, name)) is not None]
+    if len(nodes) < len(wanted):
+        return Unmodelled("pins-unnamed")
+    chip = Mcp41010([*nodes, part.inner()], ohms)
+    vdd, vss, wiper = nodes[0], nodes[1], nodes[7]
+
+    def read(v: Volts) -> Reading:
+        return Reading(v[wiper] - v[vss], chip.currents(v)[7], "" if chip.state.alive else "unpowered")
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        yield from supply_alarms(v[vdd] - v[vss], True, 5.5)
+        if (amps := abs(chip.currents(v)[7])) > 1.05e-3:
+            yield "over-current", {"amps": amps, "limit": 1e-3}
+
+    return PartModel(
+        "logic", [chip, Resistor(vdd, vss, 2e4)], read, alarms=alarms, wants_volts=5.0, power=(vdd, vss),
+        inputs=[(pin, part.nodes[pin]) for pin, name in part.names.items() if name in ("CS", "SCK", "SI")],
+    )
+
+
+# ---------------------------------------------------------------------------
+# The PCA9685
+# ---------------------------------------------------------------------------
 
 
 class Pca9685(Registers):
@@ -832,6 +963,14 @@ def more_pins(part: PartView) -> PartModel | Unmodelled | None:
             levels=(0.3, 0.7), lowest=2.5, inputs=("A0", "A1", "A2") if bare else (),
             ohms=None if bare else 1e4,
         )
+    if re.match(r"MCP23008", text):
+        return _expander(
+            part, Mcp23017(0x20 | picked("A0", "A1", "A2"), 1), [f"GP{k}" for k in range(8)],
+            node_of(part, "RESET", "RST"),
+            levels=(0.2, 0.8), lowest=1.8, inputs=("A0", "A1", "A2", "RESET"), ohms=None,
+        )
+    if ends := re.match(r"MCP41(010|050|100)", text):
+        return _set_resistance(part, float(ends[1]) * 1e3)
     if re.match(r"MCP23017", text):
         return _expander(
             part, Mcp23017(0x20 | picked("A0", "A1", "A2")),
@@ -848,7 +987,7 @@ def more_pins(part: PartView) -> PartModel | Unmodelled | None:
         return _servo_driver(part)
     if re.match(r"MCP4725", text):
         return _mcp4725(part)
-    if re.match(r"MCP300[48]", text):
+    if re.match(r"MCP3[02]0[48]", text):
         return _mcp3008(part)
     return None
 
