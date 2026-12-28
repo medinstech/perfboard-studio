@@ -50,6 +50,7 @@ from .geometry import (
     on_edge_reach_mm,
     substrate_edges_mm,
 )
+from .halfwired import half_wired, the_missing_part
 from .highside import by_a_small_npn
 from .i2caddress import Place, address_pins, i2c_address, same_addresses
 from .mixups import mixups
@@ -85,6 +86,7 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Add a Driver Transistor",
     "Move It to the Supply",
     "Join COM to the Supply",
+    "Add Two Capacitors",
     "Reinforce with Wire Spine",
     "Convert to Insulated Wire",
     "Upgrade Wire Gauge",
@@ -845,6 +847,19 @@ def suggest_quick_fixes(
             if driver is not None:
                 fixes.append(QuickFix(id="add-driver", label_key="Add a Driver Transistor", command_type="part.power",
                                       payload=driver, scope="design"))
+        elif rule in ("sensor-no-divider", "crystal-no-capacitors") and refs:
+            missing = the_missing_part(doc, lookup, refs[0])
+            if missing is not None:
+                two = len(missing.parts) > 1
+                fixes.append(QuickFix(
+                    id="add-capacitors" if two else "add-divider", label_key="Add Two Capacitors" if two else "Add a Resistor",
+                    command_type="part.power", payload=missing, scope="design"))
+        elif rule == "regulator-legs" and refs:
+            turned = next((one for one in half_wired(doc, lookup) if one.ref == refs[0] and one.kind == "swapped"), None)
+            if turned is not None and turned.other is not None:
+                fixes.append(QuickFix(
+                    id="swap-leads", label_key="Swap Its Two Leads", command_type="net.swapPins",
+                    payload=SwapPinsPayload(ref=turned.ref, pin_a=turned.node.pin, pin_b=turned.other.pin), scope="design"))
         elif rule == "only-pulls-down" and len(refs) > 1:
             moved = to_the_supply(doc, lookup, refs[0], refs[1])
             if moved is not None:

@@ -85,9 +85,14 @@ def test_the_recovery_record_is_lf(tmp_path) -> None:  # type: ignore[no-untyped
 
 
 def test_a_project_folders_board_is_lf(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtWidgets import QApplication
+
     from perfboard_studio.footprints import footprint_lookup
     from perfboard_studio.ui.project import write_project
 
+    # The folder has the board's pictures in it, and Qt ends the process where text is drawn without one.
+    app = QApplication.instance() or QApplication([])
+    assert app is not None
     document = _example()
     path = tmp_path / "board" / "board.perf"
     path.parent.mkdir()

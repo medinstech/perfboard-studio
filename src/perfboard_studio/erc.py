@@ -98,6 +98,11 @@ and the warnings:
   whenever it goes the other way.
 - ``wrong-display`` -- a CD4511 or a CD4026 on a display with a common anode, or a 74LS47 on one with a common
   cathode.
+- ``regulator-legs`` -- the supply on a regulator's OUT or straight on an LM317's ADJ (``halfwired``).
+- ``timer-legs`` -- a 555 whose DIS or TRIG is on nothing, which does not time anything.
+- ``sensor-no-divider`` -- a light or a heat sensor straight between a supply and a pin that reads volts.
+- ``crystal-no-capacitors`` -- a bare chip's crystal with nothing from it to ground.
+- ``too-many-servos`` -- three servos or more on a controller's own 5 V.
 - ``led-stays-dark`` -- LEDs in a row that ask for more volts than their supply or their pin has.
 - ``load-on-pin`` -- a motor, a relay's coil, a fan or a loudspeaker straight on a controller's pin
   (``pinload``), which has a tenth of the current it takes, or less.
@@ -158,6 +163,7 @@ from typing import Literal
 from .catalog import catalog_part_of
 from .clashes import Clash, clashes
 from .connectivity import FootprintLookup
+from .halfwired import Half, half_wired
 from .highside import stay_on
 from .i2caddress import same_addresses
 from .leadwiring import GIVERS
@@ -230,6 +236,11 @@ RULES: tuple[str, ...] = (
     "output-on-supply",
     "wrong-display",
     "led-stays-dark",
+    "regulator-legs",
+    "timer-legs",
+    "sensor-no-divider",
+    "crystal-no-capacitors",
+    "too-many-servos",
     "signal-too-high-for-part",
     "load-on-pin",
     "base-no-resistor",
@@ -281,6 +292,11 @@ SEVERITY: dict[str, ErcSeverity] = {
     "output-on-supply": "warning",
     "wrong-display": "warning",
     "led-stays-dark": "warning",
+    "regulator-legs": "warning",
+    "timer-legs": "warning",
+    "sensor-no-divider": "warning",
+    "crystal-no-capacitors": "warning",
+    "too-many-servos": "warning",
     "signal-too-high-for-part": "warning",
     "load-on-pin": "warning",
     "base-no-resistor": "warning",
@@ -579,6 +595,13 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
         }[way.kind]
         circuit.report("wrong-display" if display else "only-pulls-down", what, refs=(load, chip),
                        pins=(way.out, way.load), nets=(way.net,))
+    for half in half_wired(doc, lookup):
+        rule, said = _half_said(half)
+        circuit.report(
+            rule, said,
+            refs=(*half.refs, half.ref, *([half.other.component_ref] if half.kind == "divider" and half.other else [])),
+            pins=(half.node, *([half.other] if half.other and half.kind != "swapped" else [])), nets=(half.net,),
+        )
     for short in on_supply(doc, lookup):
         circuit.report(
             "output-on-supply",
@@ -587,10 +610,9 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
             refs=(short.out.component_ref,), pins=(short.out,), nets=(short.net,),
         )
     for dark in stays_dark(doc, lookup):
-        *most, last = dark.leds
         circuit.report(
             "led-stays-dark",
-            (f"{', '.join(most)} and {last} in a row need" if most else f"{last} needs")
+            (f"{_listed(dark.leds)} in a row need" if len(dark.leds) > 1 else f"{dark.leds[0]} needs")
             + f" about {dark.needs:.1f} V to light, and {dark.net.name} has {dark.volts:g} V.",
             refs=dark.leds, nets=(dark.net,),
         )
@@ -1411,6 +1433,39 @@ _CHIP_PIN = re.compile(r"(?:P[A-D]|GP|GPIO|IO)\d")
 #: An LED sold for a voltage has its resistor inside it: "12V red".
 _FOR_VOLTS = re.compile(r"\d\s*V\b", re.IGNORECASE)
 _COIN_CELL = re.compile(r"\b(?:CR|LIR)\d{4}\b|\bcoin\b", re.IGNORECASE)
+
+
+def _half_said(half: Half) -> tuple[str, str]:
+    """The rule and the words for what is one wire or one part short."""
+    ref, name, net = half.ref, half.name, half.net.name
+    to = half.to.name if half.to is not None else ""
+    match half.kind:
+        case "swapped":
+            return "regulator-legs", (f"{ref} makes {half.volts:g} V, and {net} brings {half.there:g} V to its OUT: that "
+                                      f"belongs on its IN.")
+        case "adj":
+            return "regulator-legs", (f"{ref}'s ADJ is straight on {net}: it belongs between two resistors, and the supply "
+                                      f"on IN.")
+        case "discharge":
+            return "timer-legs", (f"{ref}'s {name} is on nothing, so nothing empties its capacitor: its output changes once "
+                                  f"and stays so.")
+        case "trigger":
+            return "timer-legs", f"{ref}'s {name} is on nothing, so it starts by chance or never."
+        case "divider":
+            chip = half.other.component_ref if half.other is not None else ""
+            return "sensor-no-divider", (f"{name} of {chip} reads nothing useful from {ref} alone: it takes a resistor from "
+                                         f"that pin to {to} to make a voltage of it.")
+        case "crystal":
+            return "crystal-no-capacitors", (f"{ref} has no capacitors to ground: without them the chip may not start, or "
+                                             f"not each time.")
+        case "servos":
+            return "too-many-servos", (f"{_listed(half.refs)} all draw from {name} of {ref}, which has about half an ampere "
+                                       f"to give, and one servo that is held takes more.")
+
+
+def _listed(refs: tuple[str, ...]) -> str:
+    *most, last = refs
+    return f"{', '.join(most)} and {last}" if most else last
 
 
 def _check_led(circuit: _Circuit, ref: str, part: _Part, pins: tuple[_Pin, ...]) -> None:

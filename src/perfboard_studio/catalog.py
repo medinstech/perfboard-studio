@@ -3850,6 +3850,19 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "it from an active one."
                 ),
                 aliases=("beeper", "piezo")),
+    CatalogPart("electret-mic-9mm", "Electret microphone 9.7 mm", "sound",
+                "box-2x1-p1-r1-9.7x9.7x4.5-o0x-2",
+                "A bare microphone capsule: it needs a resistor to the supply, and an amplifier behind it",
+                _legs("+", "-"), value="Electret microphone", ref_prefix="MK",
+                source=(
+                    "Same Sky (CUI) CMA-4544PF-W: a can 9.7 mm across and 4.5 mm tall on two legs 2.54 mm "
+                    "apart and 2 mm off its middle, 3 V as a rule and 10 V at most, 0.5 mA at most, measured with 2.2k to its supply"
+                ),
+                check=(
+                    "The leg joined to the metal can is the - and goes to ground: look at the back, or measure it. "
+                    "Give the + 2.2k to 10k to the supply and take the sound from there through a capacitor."
+                ),
+                aliases=("microphone", "electret", "capsule", "CMA-4544PF", "condenser microphone", "sound sensor")),
     # A bare piezo disc lives glued in a case or to a panel, never on the board: two wires.
     # Murata's number stands for the sized example; the lead colours are all the catalog says.
     CatalogPart("speaker-40mm", "Loudspeaker, 40 mm, on two wires", "sound", "wire-2",

@@ -310,6 +310,12 @@ MODELS: tuple[Model, ...] = (
     # The passive one, CUI's CEM-1203(42): the same 12 mm can on the same legs, 8.5 mm tall.
     Model("box-2x1-p3-r1-12x12x8.5", "Buzzer_Beeper", "Buzzer_12x9.5RM7.6", splay=True,
           materials=(("#9e2705", "moulded"),), colours=(("#9e2705", "#141414"),), height=8.5),
+    # The electret capsule, Same Sky's CMA-4544PF at 9.7 x 4.5 mm: KiCad has PUI's POM-2244P,
+    # the same can at 6 mm with its legs 1.9 mm apart. The legs are 2 mm off the can's middle.
+    # Its can is aluminium, with the black felt over the face; KiCad's is dark all over.
+    Model("box-2x1-p1-r1-9.7x9.7x4.5-o0x-2", "Sensor_Audio", "POM-2244P-C3310-2-R", splay=True,
+          rotate=180.0, offset=(1.9, 0.0), case_size=(9.7, 9.7, 4.14), case_shift=(0.32, 1.0),
+          materials=(("#1d1d1d", "steel"), ("#021303", "moulded")), colours=(("#1d1d1d", "#b9bcc0"),)),
     # -- a relay, a trimmer and an RGB LED ---------------------------------
     # Songle's SRD relay is KiCad's Sanyou SRD, the same blue case: its blades are off our
     # grid, so its legs -- under its base, where nobody sees them -- are not drawn, and our

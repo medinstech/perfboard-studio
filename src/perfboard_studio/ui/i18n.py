@@ -1312,6 +1312,24 @@ TURKISH: Mapping[str, str] = {
     "Take that wire off, and put what the output works for between the two. A timer's DIS has its resistor to the supply, and is not on it.": "O kabloyu sökün ve çıkışın çalıştıracağı şeyi ikisinin arasına bağlayın. Zamanlayıcının DIS bacağı beslemeye doğrudan değil, bir dirençle gider.",
     "Output straight on a supply": "Çıkış doğrudan beslemede",
     "Join COM to the Supply": "COM Bacağını Beslemeye Bağla",
+    "{ref} makes {volts} V, and {net} brings {limit} V to its OUT: that belongs on its IN.": "{ref} {volts} V üretir, {net} ise onun OUT bacağına {limit} V getiriyor: bu besleme IN bacağına gelmeli.",
+    "{ref}'s ADJ is straight on {net}: it belongs between two resistors, and the supply on IN.": "{ref} parçasının ADJ bacağı doğrudan {net} netinde: o bacak iki direncin arasına, besleme ise IN bacağına gelmeli.",
+    "{ref}'s {name} is on nothing, so nothing empties its capacitor: its output changes once and stays so.": "{ref} parçasının {name} bacağı boşta, bu yüzden kondansatörünü boşaltan bir şey yok: çıkışı bir kez değişir ve öyle kalır.",
+    "{ref}'s {name} is on nothing, so it starts by chance or never.": "{ref} parçasının {name} bacağı boşta, bu yüzden ya rastgele başlar ya da hiç başlamaz.",
+    "{name} of {chip} reads nothing useful from {ref} alone: it takes a resistor from that pin to {net} to make a voltage of it.": "{chip} parçasının {name} pini yalnızca {ref} ile işe yarar bir şey okumaz: voltaj oluşması için o pinden {net} netine bir direnç gerekir.",
+    "{ref} has no capacitors to ground: without them the chip may not start, or not each time.": "{ref} kristalinden toprağa giden kondansatör yok: onlar olmadan entegre çalışmaya başlamayabilir ya da her seferinde başlamaz.",
+    "{netlist} all draw from {name} of {ref}, which has about half an ampere to give, and one servo that is held takes more.": "{netlist} hepsi {ref} parçasının {name} pininden besleniyor. O pin yaklaşık yarım amper verebilir, zorlanan tek bir servo ise daha fazlasını çeker.",
+    "Hold the part the way its data sheet draws it before you count its legs: an LM317, a 7905 and an LD1117 each have them in another order than a 7805.": "Bacakları saymadan önce parçayı veri sayfasındaki çizimdeki gibi tutun: LM317, 7905 ve LD1117'nin bacak sırası 7805'inkinden farklıdır.",
+    "In a timer that flashes, DIS goes between the two resistors on the way to the capacitor, and TRIG is joined to THR. In one that runs once, DIS is joined to the capacitor, and TRIG goes to the button.": "Yanıp söndüren zamanlayıcıda DIS, kondansatöre giden iki direncin arasına gelir, TRIG de THR ile birleştirilir. Bir kez çalışanda DIS kondansatöre, TRIG butona bağlanır.",
+    "The sensor is one half of a voltage divider, and 10k is a good other half.": "Sensör bir voltaj bölücünün yarısıdır; öteki yarısı için 10k uygundur.",
+    "Put 22 pF from each leg of the crystal to ground, as close to the chip as they go.": "Kristalin her bacağından toprağa, entegreye olabildiğince yakın 22 pF bağlayın.",
+    "Give the servos 5 V of their own that can bring 1 A for each two of them, and join its - to the ground of the controller.": "Servolara, her iki servo için 1 A verebilen ayrı bir 5 V besleme bağlayın ve bu beslemenin - ucunu denetleyicinin toprağıyla birleştirin.",
+    "Regulator's legs mixed up": "Regülatörün bacakları karışmış",
+    "Timer with a pin left open": "Zamanlayıcının bir bacağı boşta",
+    "Sensor with no resistor beside it": "Yanında direnci olmayan sensör",
+    "Crystal with no capacitors": "Kondansatörsüz kristal",
+    "Too many servos on one pin": "Bir pinde fazla servo",
+    "Add Two Capacitors": "İki Kondansatör Ekle",
     "Transistor never switches off": "Transistör hiç kapanmıyor",
     "Add a Driver Transistor": "Sürücü Transistör Ekle",
     "{ref} is across the coil of {ref_b} the wrong way round: whenever {chip} is on, it is a short circuit. Its banded end belongs on {net}.": "{ref}, {ref_b} bobininin uçlarına ters bağlı: {chip} her açıldığında kısa devre olur. Çizgili ucu {net} netine gelmeli.",
@@ -8632,6 +8650,16 @@ TURKISH: Mapping[str, str] = {
         "{sensor} düğmesini çevirin: ne kadar çevrilirse o kadar çok LED yanar.",
     "The more {sensor} senses, the more of the LEDs light.":
         "{sensor} ne kadar çok algılarsa o kadar çok LED yanar.",
+    "Two-Transistor LED Flasher (two BC547)":
+        "İki Transistörlü LED Flaşör (iki BC547)",
+    "Two LEDs that take turns, with no chip and no program: each transistor switches the other off for as long as its capacitor takes to charge. Larger capacitors make it slower.":
+        "Sırayla yanan iki LED; entegre de program da gerekmez: her transistör, kondansatörü dolana kadar ötekini kapalı tutar. Daha büyük kondansatör daha yavaş yapar.",
+    "Electret microphone 9.7 mm":
+        "Elektret mikrofon 9.7 mm",
+    "A bare microphone capsule: it needs a resistor to the supply, and an amplifier behind it":
+        "Çıplak mikrofon kapsülü: beslemeye bir direnç, arkasına da bir yükselteç ister",
+    "The leg joined to the metal can is the - and goes to ground: look at the back, or measure it. Give the + 2.2k to 10k to the supply and take the sound from there through a capacitor.":
+        "Metal kutuya bağlı bacak - ucudur ve toprağa gider: arkasına bakın ya da ölçün. + ucundan beslemeye 2.2k ile 10k arası bir direnç bağlayın ve sesi oradan bir kondansatörle alın.",
     "Level Meter without a Program (LM3914 + ten LEDs in a bar)":
         "Programsız Seviye Göstergesi (LM3914 + 10'lu LED çubuk)",
     "Ten LEDs in a bar that rise with a knob, and no program: the LM3914 compares the voltage with ten steps of its own and gives each LED its current. Put a sensor's output on SIG in the knob's place, up to 2.7 V, to see that.":
@@ -9120,6 +9148,9 @@ TURKISH: Mapping[str, str] = {
     "{ref} pin {pin} only ever pulls its wire down, and nothing brings it up: join it to the supply through a resistor": (
         "{ref} {pin} pini hattını yalnızca aşağı çeker, yukarı kaldıran bir şey yok: "
         "bir dirençle beslemeye bağlayın"),
+    "{ref} stays on: it switches {volts:.0f} V, and {pin} goes up to {limit:.1f} V only, which does not turn it off": (
+        "{ref} hep açık kalıyor: {volts:.0f} V anahtarlıyor, {pin} ise en çok {limit:.1f} V veriyor, "
+        "bu onu kapatmaya yetmez"),
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

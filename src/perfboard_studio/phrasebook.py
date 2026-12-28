@@ -238,6 +238,7 @@ PACKAGE_NAMES: dict[str, str] = {
     "Custom part, 3x1 pins, 8.5x3.5x3.5 mm": "Slide switch",
     "Custom part, 2x1 pins, 12x12x9.5 mm": "Buzzer, 12 mm",
     "Custom part, 2x1 pins, 12x12x8.5 mm": "Buzzer, 12 mm",
+    "Custom part, 2x1 pins, 9.7x9.7x4.5 mm, body offset 0, -2 mm": "Microphone capsule, 9.7 mm",
 }
 
 #: The phrasings ``footprints.py`` names a footprint in, with each number or size as a
@@ -1402,6 +1403,7 @@ TURKISH: dict[str, str] = {
     "Rotary encoder": "Döner kodlayıcı",
     "Slide switch": "Kaydırmalı anahtar",
     "Buzzer, 12 mm": "Buzzer, 12 mm",
+    "Microphone capsule, 9.7 mm": "Mikrofon kapsülü, 9.7 mm",
     "Flying leads, {0} wires to a part off the board, {1} mm": (
         "Kart dışındaki bir parçaya {0} tel, {1} mm"
     ),

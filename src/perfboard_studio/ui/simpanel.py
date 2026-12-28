@@ -666,6 +666,9 @@ def messages() -> dict[str, str]:
         "output-needs-pull-up": t(
             "{ref} pin {pin} only ever pulls its wire down, and nothing brings it up: "
             "join it to the supply through a resistor"),
+        "stays-on": t(
+            "{ref} stays on: it switches {volts:.0f} V, and {pin} goes up to {limit:.1f} V only, "
+            "which does not turn it off"),
         "transistor-backwards": t(
             "{ref} runs backwards and hardly amplifies: check that its collector and emitter "
             "are not swapped"

@@ -873,6 +873,24 @@ CHINESE: Mapping[str, str] = {
     "Take that wire off, and put what the output works for between the two. A timer's DIS has its resistor to the supply, and is not on it.": "拆下那根线，把输出要驱动的东西接在两者之间。定时器的 DIS 通过电阻接电源，而不是直接接上。",
     "Output straight on a supply": "输出直接接在电源上",
     "Join COM to the Supply": "把 COM 接到电源",
+    "{ref} makes {volts} V, and {net} brings {limit} V to its OUT: that belongs on its IN.": "{ref} 输出 {volts} V，而 {net} 把 {limit} V 接到了它的 OUT：那应接在 IN 上。",
+    "{ref}'s ADJ is straight on {net}: it belongs between two resistors, and the supply on IN.": "{ref} 的 ADJ 直接接在 {net} 上：它应接在两个电阻之间，电源应接 IN。",
+    "{ref}'s {name} is on nothing, so nothing empties its capacitor: its output changes once and stays so.": "{ref} 的 {name} 悬空，没有任何东西给电容放电：它的输出只变化一次就保持不变。",
+    "{ref}'s {name} is on nothing, so it starts by chance or never.": "{ref} 的 {name} 悬空，因此它随机启动或根本不启动。",
+    "{name} of {chip} reads nothing useful from {ref} alone: it takes a resistor from that pin to {net} to make a voltage of it.": "仅靠 {ref}，{chip} 的 {name} 读不到有用的值：需要从该引脚到 {net} 接一个电阻来形成电压。",
+    "{ref} has no capacitors to ground: without them the chip may not start, or not each time.": "{ref} 没有接地的电容：没有它们芯片可能无法启动，或不是每次都能启动。",
+    "{netlist} all draw from {name} of {ref}, which has about half an ampere to give, and one servo that is held takes more.": "{netlist} 都从 {ref} 的 {name} 取电，它只能提供约半安培，而一个被卡住的舵机就会超过这个值。",
+    "Hold the part the way its data sheet draws it before you count its legs: an LM317, a 7905 and an LD1117 each have them in another order than a 7805.": "数引脚之前先按数据手册的图示拿好器件：LM317、7905 和 LD1117 的引脚顺序都与 7805 不同。",
+    "In a timer that flashes, DIS goes between the two resistors on the way to the capacitor, and TRIG is joined to THR. In one that runs once, DIS is joined to the capacitor, and TRIG goes to the button.": "在闪烁定时器中，DIS 接在通往电容的两个电阻之间，TRIG 与 THR 相连。在单次定时器中，DIS 接电容，TRIG 接按钮。",
+    "The sensor is one half of a voltage divider, and 10k is a good other half.": "传感器是分压器的一半，另一半用 10k 即可。",
+    "Put 22 pF from each leg of the crystal to ground, as close to the chip as they go.": "从晶振的每个引脚到地各接一个 22 pF，尽量靠近芯片。",
+    "Give the servos 5 V of their own that can bring 1 A for each two of them, and join its - to the ground of the controller.": "给舵机单独的 5 V 电源，每两个舵机 1 A，并把它的 - 与控制器的地相连。",
+    "Regulator's legs mixed up": "稳压器引脚接混",
+    "Timer with a pin left open": "定时器有引脚悬空",
+    "Sensor with no resistor beside it": "传感器旁缺少电阻",
+    "Crystal with no capacitors": "晶振没有电容",
+    "Too many servos on one pin": "一个引脚上舵机过多",
+    "Add Two Capacitors": "添加两个电容",
     "Transistor never switches off": "晶体管始终不关断",
     "Add a Driver Transistor": "添加驱动晶体管",
     "{ref} is across the coil of {ref_b} the wrong way round: whenever {chip} is on, it is a short circuit. Its banded end belongs on {net}.": "{ref} 反接在 {ref_b} 的线圈两端：每当 {chip} 导通时就会短路。有色环的一端应接 {net}。",
@@ -4317,6 +4335,16 @@ CHINESE: Mapping[str, str] = {
         "转动 {sensor}：转得越多，点亮的 LED 越多。",
     "The more {sensor} senses, the more of the LEDs light.":
         "{sensor} 感应到的越多，点亮的 LED 越多。",
+    "Two-Transistor LED Flasher (two BC547)":
+        "双晶体管 LED 闪烁灯（两个 BC547）",
+    "Two LEDs that take turns, with no chip and no program: each transistor switches the other off for as long as its capacitor takes to charge. Larger capacitors make it slower.":
+        "两个 LED 轮流点亮，无需芯片也无需程序：每个晶体管在其电容充电期间让另一个保持关断。电容越大闪得越慢。",
+    "Electret microphone 9.7 mm":
+        "驻极体麦克风 9.7 mm",
+    "A bare microphone capsule: it needs a resistor to the supply, and an amplifier behind it":
+        "裸麦克风头：需要一个接到电源的电阻，后级还需放大器",
+    "The leg joined to the metal can is the - and goes to ground: look at the back, or measure it. Give the + 2.2k to 10k to the supply and take the sound from there through a capacitor.":
+        "与金属外壳相连的引脚是 -，接地：看背面或用表测量。+ 端经 2.2k 至 10k 接电源，并从该处通过电容取出声音。",
     "Level Meter without a Program (LM3914 + ten LEDs in a bar)":
         "无需程序的电平表（LM3914 + 十段 LED）",
     "Ten LEDs in a bar that rise with a knob, and no program: the LM3914 compares the voltage with ten steps of its own and gives each LED its current. Put a sensor's output on SIG in the knob's place, up to 2.7 V, to see that.":
@@ -4798,6 +4826,7 @@ CHINESE: Mapping[str, str] = {
         "{ref} 接反了：它只像普通二极管那样保持 {volts:.1f} V，而不是自己的稳压值。有色环的一端应接正极"),
     "{ref}'s base takes {amps:.0f} mA: it needs a resistor in front of it, or a larger one": "{ref} 的基极流过 {amps:.0f} mA：前面需要串一只电阻，已有的话请换大一些",
     "{ref} pin {pin} only ever pulls its wire down, and nothing brings it up: join it to the supply through a resistor": "{ref} 引脚 {pin} 只会把线路拉低，没有任何东西把它拉高：请用一只电阻接到电源",
+    "{ref} stays on: it switches {volts:.0f} V, and {pin} goes up to {limit:.1f} V only, which does not turn it off": "{ref} 一直导通：它控制的是 {volts:.0f} V，而 {pin} 最高只有 {limit:.1f} V，不足以让它关断",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
