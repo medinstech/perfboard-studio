@@ -655,6 +655,12 @@ def messages() -> dict[str, str]:
         "regulator-dropout": t(
             "{ref} gets {volts:.1f} V and needs {limit:.1f} V to hold its output"
         ),
+        "coil-diode-backwards": t(
+            "{ref} is in backwards across {pin}: the current runs through it and past {pin}. "
+            "Its band goes to the plus side"),
+        "zener-backwards": t(
+            "{ref} is in backwards: it holds {volts:.1f} V, as any diode does, and not its own voltage. "
+            "Its band goes to the plus side"),
         "transistor-backwards": t(
             "{ref} runs backwards and hardly amplifies: check that its collector and emitter "
             "are not swapped"

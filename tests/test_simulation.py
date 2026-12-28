@@ -2116,3 +2116,65 @@ def test_an_lm2940_holds_five_volts_from_six() -> None:
     assert volts(out("6V"), "OUT") == pytest.approx(5.0, abs=0.05)
     assert volts(out("5V"), "OUT") == pytest.approx(4.5, abs=0.1)
     assert "over-voltage" in codes(out("30V"))
+
+
+def _flasher(id_: str, base: str = "47k", supply: str = "5V") -> PerfDocument:
+    """Two transistors that switch each other off in turn, both halves alike."""
+    p = pins_of(id_)
+    parts, nets = [stock("J1", "power-header-2", supply)], {f"P{supply}": "J1.1", "GND": "J1.2"}
+    for k, other in ((1, 2), (2, 1)):
+        parts += [stock(f"Q{k}", id_), stock(f"D{k}", "led-5mm", "red"), part(f"R{k}", "470", R),
+                  part(f"R{k + 2}", base, R), part(f"C{k}", "10uF", CAN)]
+        nets[f"P{supply}"] += f" R{k}.1 R{k + 2}.1"
+        nets["GND"] += f" Q{k}.{p['E']}"
+        nets[f"LED{k}"] = f"R{k}.2 D{k}.1"
+        nets[f"OUT{k}"] = f"D{k}.2 Q{k}.{p['C']} C{k}.1"
+        nets[f"B{k}"] = f"R{k + 2}.2 Q{k}.{p['B']} C{other}.2"
+    return circuit(parts, **nets)
+
+
+@pytest.mark.parametrize(("id_", "base", "supply"), [
+    ("bc547", "47k", "5V"), ("2n3904", "47k", "9V"), ("s8050", "10k", "5V"), ("c945", "100k", "5V"),
+])
+def test_a_flasher_of_two_equal_halves_flashes(id_: str, base: str, supply: str) -> None:
+    """Two transistors alike to the last digit stood on their edge for good, both LEDs lit."""
+    simulation = run(_flasher(id_, base, supply), 4.0, window=4.0)
+    first, second = (rises(simulation, f"OUT{k}", 1.0) for k in (1, 2))
+    assert len(first) >= 3 and len(second) >= 2 and not simulation.findings
+    # By turns: one of the other between any two of the first.
+    assert all(sum(a < at < b for at in second) == 1 for a, b in pairwise(first))
+
+
+@pytest.mark.parametrize("right", [True, False])
+def test_a_diode_across_a_coil_the_wrong_way_round_is_the_one_that_is_named(right: bool) -> None:
+    q, plus, minus = pins_of("bc337"), *(("1", "2") if right else ("2", "1"))
+    simulation = run(circuit(
+        [stock("J1", "power-header-2", "5V"), stock("Q1", "bc337"), stock("D1", "1n4007"),
+         stock("K1", "srd-05vdc-sl-c"), stock("SW1", "tact-6x6"), part("R1", "1k", R), part("R2", "10k", R)],
+        P5V=f"J1.1 K1.2 D1.{plus} SW1.1", PRESS="SW1.2 R1.1 R2.1", B=f"R1.2 Q1.{q['B']}",
+        COIL=f"Q1.{q['C']} K1.5 D1.{minus}", GND=f"J1.2 Q1.{q['E']} R2.2"), 0.1)
+    assert not simulation.findings
+    for pressed in (1.0, 0.0):
+        simulation.set_control("SW1", pressed)
+        assert simulation.advance(simulation.time + 0.5)
+    found = [(f.code, f.ref, f.pin) for f in simulation.findings]
+    assert found[:1] == ([] if right else [("coil-diode-backwards", "D1", "K1")])
+
+
+def test_a_zener_the_wrong_way_round_is_told() -> None:
+    def shunt(plus: str, minus: str, supply: str = "9V") -> Simulation:
+        return run(circuit(
+            [stock("J1", "power-header-2", supply), stock("D1", "1n4733a"), part("R1", "470", R), part("R2", "2.2k", R)],
+            **{f"P{supply}": "J1.1 R1.1", "OUT": f"R1.2 D1.{plus} R2.1", "GND": f"J1.2 D1.{minus} R2.2"}))
+
+    assert not shunt("1", "2").findings
+    wrong = shunt("2", "1")
+    assert codes(wrong) == {"zener-backwards"} and volts(wrong, "OUT") < 1.0
+
+
+def test_two_zeners_back_to_back_are_the_right_way_round() -> None:
+    simulation = run(circuit(
+        [stock("J1", "power-header-2", "12V"), stock("D1", "1n4733a"), stock("D2", "1n4733a"), part("R1", "470", R)],
+        P12V="J1.1 R1.1", OUT="R1.2 D1.1", MID="D1.2 D2.2", GND="J1.2 D2.1"))
+    assert volts(simulation, "OUT") == pytest.approx(6.0, abs=0.3)
+    assert not simulation.findings

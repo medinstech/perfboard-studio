@@ -4767,6 +4767,10 @@ CHINESE: Mapping[str, str] = {
         "{ref} 上有 {volts:.1f} V 而 LV 引脚接地，可能会损坏它：高于 {limit:.1f} V 时请让 LV 悬空",
     "it gives a steady voltage here: the ripple its capacitors leave is not shown":
         "此处给出稳定的电压：不显示其电容留下的纹波",
+    "{ref} is in backwards across {pin}: the current runs through it and past {pin}. Its band goes to the plus side": (
+        "{ref} 在 {pin} 两端接反了：电流从二极管流过，绕开了 {pin}。有色环的一端应接正极"),
+    "{ref} is in backwards: it holds {volts:.1f} V, as any diode does, and not its own voltage. Its band goes to the plus side": (
+        "{ref} 接反了：它只像普通二极管那样保持 {volts:.1f} V，而不是自己的稳压值。有色环的一端应接正极"),
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
