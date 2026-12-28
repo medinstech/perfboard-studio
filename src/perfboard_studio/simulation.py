@@ -299,6 +299,8 @@ MESSAGES: dict[str, str] = {
     "diode-backwards": "{ref} lets no power through to {pin}: check which way round it is",
     "coil-diode-backwards": "{ref} is in backwards across {pin}: the current runs through it and past {pin}. Its band goes to the plus side",
     "zener-backwards": "{ref} is in backwards: it holds {volts:.1f} V, as any diode does, and not its own voltage. Its band goes to the plus side",
+    "base-over-current": "{ref}'s base takes {amps:.0f} mA: it needs a resistor in front of it, or a larger one",
+    "output-needs-pull-up": "{ref} pin {pin} only ever pulls its wire down, and nothing brings it up: join it to the supply through a resistor",
     "transistor-backwards": "{ref} runs backwards and hardly amplifies: check that its collector and emitter are not swapped",
     "mosfet-backwards": "{ref} conducts while it is off, through the diode inside it: check that its drain and source are not swapped",
     "regulator-pushed": "{ref} makes {limit:.1f} V and has {volts:.1f} V on its output: another supply is joined there",
@@ -663,6 +665,16 @@ _DRIVEN_FOR = 0.05
 _PASSES_SUPPLY = frozenset({"switch", "diode", "bridge", "fuse", "regulator", "transistor", "mosfet"})
 
 
+#: The findings that others come of.
+_CAUSES = frozenset({"coil-diode-backwards", "base-over-current"})
+
+#: What a current goes through from one end to the other.
+_PASSED_THROUGH = frozenset({
+    "resistor", "potentiometer", "light-sensor", "thermistor", "inductor", "fuse", "switch",
+    "diode", "zener", "led", "buzzer", "relay", "solenoid", "motor",
+})
+
+
 def _ends_at(model: PartModel, node: int) -> tuple[int, ...]:
     """The two ends of a part, or in a block of several switches, which are joined to one another
     nowhere, of the one that is on ``node``."""
@@ -925,6 +937,7 @@ class Simulation:
         # A pin alone on a rail is on the rail: a +5V drawn at one resistor is the supply.
         self._find_open_inputs(known)
         self._find_open_supplies(connectors, known)
+        self._find_unlifted(known)
         self._find_led_rows(known)
         for code, ref, ends in loose_legs:
             open_ends = [number for number, node in ends if node not in known]
@@ -973,6 +986,33 @@ class Simulation:
                     self._raise(f"input-needs-pull-{way}", ref, pin=number)
                 else:
                     self._raise("floating-input", ref, pin=number)
+
+    def _find_unlifted(self, known: set[int]) -> None:
+        """Every output that only pulls down, on a wire that nothing could bring up: neither a
+        supply, by way of what a current goes through, nor a part that may do so itself."""
+        lifts = known - {0, *(supply.minus for supply in self.supplies)}
+        lifts |= {node for model in self.models.values() for node in model.drives}
+        deaf = {(ref, number) for ref, m in self.models.items() for number, _ in (*m.inputs, *m.pulls)}
+        for ref, model in self.models.items():
+            for number, start in model.pulls:
+                seen, look = {start}, [start]
+                while look and not seen & lifts:
+                    node = look.pop()
+                    for key in self._pins_at[node] if node not in known else ():
+                        other = self.models.get(key[0])
+                        if key in deaf or (other is not None and other.kind in ("capacitor", "mosfet")):
+                            continue
+                        if other is not None and other.kind == "transistor":
+                            _, base, emitter = other.elements[0].nodes
+                            fresh = {emitter} if node == base else lifts
+                        elif other is not None and other.kind in _PASSED_THROUGH:
+                            fresh = {n for e in other.elements if node in e.nodes for n in e.nodes} - seen
+                        else:
+                            fresh = lifts
+                        seen |= fresh
+                        look += fresh
+                if not seen & lifts:
+                    self._raise("output-needs-pull-up", ref, pin=number)
 
     def _find_open_supplies(
         self, connectors: Sequence[tuple[_Part, Footprint, dict[str, str]]], known: set[int]
@@ -2620,7 +2660,6 @@ class Simulation:
             # Slower than this is under 20 Hz, where nobody hears a tone.
             return total > 0.05
         if code == "coil-diode-backwards":
-            # Said before what it does to the transistor, which is what gives out first.
             return total > 1e-3
         if code in ("transistor-backwards", "mosfet-backwards"):
             # A coil's current runs on through a transistor that is the right way round, for the
@@ -2641,7 +2680,9 @@ class Simulation:
             return
         self._raised.add((code, ref, pin))
         at = self._solver.t if hasattr(self, "_solver") else 0.0
-        self.findings.append(SimFinding(code, ref, pin, numbers or {}, at))
+        found = SimFinding(code, ref, pin, numbers or {}, at)
+        # What is wrong goes before what comes of it: the heat a short makes is there at once.
+        self.findings.insert(0 if code in _CAUSES else len(self.findings), found)
 
     def _take_back(self, code: str, ref: str) -> None:
         """Drop a finding that is no longer true since somebody turned something. What a display's

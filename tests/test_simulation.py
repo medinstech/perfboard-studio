@@ -2178,3 +2178,55 @@ def test_two_zeners_back_to_back_are_the_right_way_round() -> None:
         P12V="J1.1 R1.1", OUT="R1.2 D1.1", MID="D1.2 D2.2", GND="J1.2 D2.1"))
     assert volts(simulation, "OUT") == pytest.approx(6.0, abs=0.3)
     assert not simulation.findings
+
+
+@pytest.mark.parametrize(("id_", "ohms", "told"), [
+    ("bc547", "0", True), ("bc547", "1k", False), ("bc557", "0", True), ("tip120", "0", True), ("tip120", "1k", False),
+])
+def test_a_base_with_no_resistor_is_told_before_the_heat_it_makes(id_: str, ohms: str, told: bool) -> None:
+    p, pnp = pins_of(id_), BY_ID[id_].symbol == "pnp"
+    simulation = run(circuit(
+        [stock("J1", "power-header-2", "5V"), stock("Q1", id_), part("R1", ohms, R), part("R2", "220", R)],
+        P5V="J1.1 " + (f"Q1.{p['E']}" if pnp else "R1.1 R2.1"),
+        GND="J1.2 " + ("R1.1 R2.1" if pnp else f"Q1.{p['E']}"),
+        BASE=f"R1.2 Q1.{p['B']}", OUT=f"R2.2 Q1.{p['C']}"))
+    assert [f.code for f in simulation.findings][:1] == (["base-over-current"] if told else [])
+
+
+@pytest.mark.parametrize(("extra", "told"), [
+    ("", True), ("R9.1", False), ("Q1.B", True), ("U2.B", False),
+])
+def test_an_output_that_only_pulls_down_wants_something_to_bring_it_up(extra: str, told: bool) -> None:
+    """An LM393 with an LED from its output to ground: the LED never lights, whatever it says."""
+    q, u = pins_of("bc547"), pins_of("tl431")
+    parts = [stock("J1", "power-header-2", "5V"), stock("U1", "lm393"), part("R1", "10k", R), part("R2", "10k", R),
+             part("R3", "22k", R), part("R4", "10k", R), part("R5", "470", R), stock("D1", "led-5mm", "red")]
+    nets = {"P5V": "J1.1 U1.8 R1.1 R3.1", "GND": "J1.2 U1.4 R2.2 R4.2 D1.2", "LOW": "R1.2 R2.1 U1.3",
+            "HIGH": "R3.2 R4.1 U1.2", "OUT": "U1.1 R5.1", "LED": "R5.2 D1.1"}
+    if extra == "R9.1":
+        parts.append(part("R9", "1k", R))
+        nets["OUT"] += " R9.1"
+        nets["P5V"] += " R9.2"
+    elif extra == "Q1.B":
+        # Its base leads to ground as well.
+        parts.append(stock("Q1", "bc547"))
+        nets["OUT"] += f" Q1.{q['B']}"
+        nets["GND"] += f" Q1.{q['E']}"
+        nets["P5V"] += f" Q1.{q['C']}"
+    elif extra == "U2.B":
+        # A part that may well have a resistor of its own is not judged.
+        parts.append(stock("U2", "tl431"))
+        nets["OUT"] += f" U2.{u['K']}"
+        nets["GND"] += f" U2.{u['A']} U2.{u['REF']}"
+    simulation = run(circuit(parts, **nets), 0.2)
+    assert ("output-needs-pull-up" in codes(simulation)) is told
+
+
+def test_a_hall_switch_with_no_resistor_up_is_told() -> None:
+    p = pins_of("a3144")
+    nets = {"P5V": f"J1.1 U1.{p['VCC']}", "GND": f"J1.2 U1.{p['GND']} D1.2", "OUT": f"U1.{p['OUT']} R1.1", "LED": "R1.2 D1.1"}
+    parts = [stock("J1", "power-header-2", "5V"), stock("U1", "a3144"), part("R1", "470", R), stock("D1", "led-5mm", "red")]
+    assert codes(run(circuit(parts, **nets), 0.2)) == {"output-needs-pull-up"}
+    # From the supply down into it, as it is meant to be.
+    nets = {"P5V": f"J1.1 U1.{p['VCC']} D1.1", "GND": f"J1.2 U1.{p['GND']}", "OUT": f"U1.{p['OUT']} R1.1", "LED": "R1.2 D1.2"}
+    assert not run(circuit(parts, **nets), 0.2).findings

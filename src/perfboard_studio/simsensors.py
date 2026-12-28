@@ -173,6 +173,8 @@ def _hall_switch(part: PartView) -> PartModel | Unmodelled:
     if found is None:
         return Unmodelled("pins-unnamed")
     supply, gnd, out = found
+    number = next((n for n in part.pins if part.nodes[n] == out), None)
+    pulls = [(number, out)] if number is not None and out not in part.open_nodes else []
     near = [False]
 
     def bring(value: float) -> None:
@@ -198,7 +200,7 @@ def _hall_switch(part: PartView) -> PartModel | Unmodelled:
 
     return PartModel(
         "sensor", [element], read, [Control(part.ref, "magnet", 0.0, bring)],
-        notes=["hall-switch"], alarms=alarms, power=(supply, gnd),
+        notes=["hall-switch"], alarms=alarms, power=(supply, gnd), pulls=pulls,
     )
 
 
