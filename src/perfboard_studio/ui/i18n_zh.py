@@ -907,6 +907,8 @@ CHINESE: Mapping[str, str] = {
     "Join It to Ground": "接到地",
     "Add Two Capacitors": "添加两个电容",
     "It is not in the Library, and these do the same job. If you have that one itself, compare its pins with the ones drawn here first.": "元件库里没有它，但这些能做同样的事。如果您手上就是那个元件，请先把它的引脚与这里画的对照。",
+    "It is made for more current than a board like this one carries. These do its job for less.": "这个元件是为更大的电流设计的，这样的板子承受不了。下面这些能以较小的电流完成它的工作。",
+    "It has the same pins with a larger glass. Draw one of these: the program is told the size, 20 letters in 4 rows.": "引脚相同，只是玻璃更大。画下面任意一个即可：尺寸在程序里写，4 行、每行 20 个字符。",
     "It is a surface-mount part, too small for this board's holes. These do its job.": "这是表贴元件，对这块板的孔来说太小。这些能做它的工作。",
     "It works on mains voltage, and that does not belong on a perfboard. A ready-made relay module keeps it away from your circuit.": "它工作在市电电压下，市电不应接到洞洞板上。现成的继电器模块可以让它远离您的电路。",
     "A transformer stays off the board: its low voltage side comes in on a terminal. One of the ready circuits makes 5 V of it.": "变压器放在板外：低压侧通过接线端子接入。现成电路中有一个用它产生 5 V。",

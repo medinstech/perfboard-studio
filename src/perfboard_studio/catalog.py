@@ -484,7 +484,7 @@ _FOUR_DIGITS_PINS = (
     "segments a 11, b 7, c 4, d 2, e 1, f 10, g 5, DP 3; digits 12, 9, 8, 6 from the left; "
     "50.3 x 19 x 8.1 mm, the rows 15.24 mm apart"
 )
-_DIGIT_ALIASES = ("7-segment", "seven segment", "yedi segment", "7 segman", "digit", "gösterge")
+_DIGIT_ALIASES = ("7-segment", "seven segment", "yedi segment", "7 segman", "digit", "gösterge", "rakam")
 _DIGIT_CHECK = (
     "Pin 1 is at the bottom left with the digit upright and its decimal point at the bottom "
     "right. Each segment needs its own resistor. Unbranded 0.56 inch digits are usually "
@@ -1393,7 +1393,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "is bridged on the back, and the two STEMMA QT sockets carry the same I2C. " + _MODULE_TOP
                 ),
                 aliases=("INA219", "current sensor", "power monitor", "STEMMA QT", "Qwiic",
-                         "akım sensörü", "voltmeter", "voltmetre")),
+                         "akım sensörü", "voltmeter", "voltmetre", "ammeter", "ampermetre")),
     CatalogPart("adafruit-scd4x", "Adafruit SCD-40 / SCD-41 CO2 sensor (STEMMA QT)", "sensor",
                 "mod-5x1-p1-r1-25.4x22.86x6.5-s8.5-o0x-8.89",
                 "True CO2, temperature and humidity on I2C, address 0x62: five pins",
@@ -4453,7 +4453,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                 ),
                 aliases=("level shifter", "level converter", "BOB-12009", "BSS138",
                          "3.3 V to 5 V", "I2C",
-                         "seviye çevirici", "seviye dönüştürücü")),
+                         "seviye çevirici", "seviye dönüştürücü", "lojik seviye")),
     CatalogPart("raspberry-pi-pico", "Raspberry Pi Pico", "module",
                 "mod-2x20-p7-r1-21x52.3x3.5-s8.5-o0x-0.65",
                 "RP2040 board, 40 pins, rows 17.78 mm apart",
@@ -5538,7 +5538,7 @@ _PACKAGE_WORDS: dict[str, tuple[str, ...]] = {
     "disc-ceramic": ("capacitor", "ceramic", "kapasitör", "kondansatör", "seramik"),
     "box-film": ("capacitor", "film", "kapasitör", "kondansatör", "polyester", "mylar"),
     "radial-electrolytic": (
-        "capacitor", "electrolytic", "kapasitör", "kondansatör", "elektrolitik",
+        "capacitor", "electrolytic", "kapasitör", "kondansatör", "elektrolitik", "tantalum", "tantal",
     ),
     "led-round": ("led", "diode", "diyot"),
     "crystal-hc49": ("crystal", "kristal", "xtal", "quartz"),

@@ -12,6 +12,8 @@ import re
 SAME = ("It is not in the Library, and these do the same job. If you have that one itself, compare its pins with the ones "
         "drawn here first.")
 SMALL = "It is a surface-mount part, too small for this board's holes. These do its job."
+LARGE = "It is made for more current than a board like this one carries. These do its job for less."
+WIDER = ("It has the same pins with a larger glass. Draw one of these: the program is told the size, 20 letters in 4 rows.")
 MAINS = ("It works on mains voltage, and that does not belong on a perfboard. A ready-made relay module keeps it away from "
          "your circuit.")
 MADE = ("A transformer stays off the board: its low voltage side comes in on a terminal. One of the ready circuits makes "
@@ -35,6 +37,8 @@ _TABLE: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("irfz34", SAME, ("irfz44n",)),
     ("irlz34 irlz24 irl540 irl530 irlb8721", SAME, ("irlz44n",)),
     ("ao3400 si2302 2n7002", SMALL, ("irlz44n", "2n7000")),
+    ("ao3401 si2301", SMALL, ("irf9540n",)),
+    ("2n3055 tip3055", LARGE, ("tip41c", "irlz44n")),
     # Diodes.
     ("1n4002 1n4003 1n4005 1n4006", SAME, ("1n4007",)),
     ("1n5400 1n5401 1n5402 1n5404 1n5406", SAME, ("1n5408",)),
@@ -47,16 +51,21 @@ _TABLE: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("bpw34 bpw21 photodiode fotodiyot fototransistor", SAME, ("gl5528", "sparkfun-temt6000")),
     # Supplies.
     ("7806 7815 7818 7824", SAME, ("lm317t",)),
+    ("lm338 lm350", LARGE, ("lm317t", "lm2596-module")),
     ("ld33v", SAME, ("ld1117v33",)),
     ("mcp1702 ht7333 ht7833", SAME, ("mcp1700-3302", "ld1117v33")),
     ("mp1584 mini360 xl4015", SAME, ("lm2596-module",)),
     ("mikrousb", SAME, ("usb-c-panel",)),
     ("trafo transformer transformator", MADE, ("power-terminal-2", "db107")),
-    ("triyak triac bt136 bt137 bta16 moc3021 moc3041 moc3063 varistor ssr solidstaterelay katihalrolesi", MAINS,
+    ("triyak triac diyak diac tristor thyristor bt136 bt137 bta16 moc3021 moc3041 moc3063 varistor ssr solidstaterelay katihalrolesi", MAINS,
      ("relay-module-1ch", "relay-module-2ch")),
     # Chips.
     ("tl062 lf353 rc4558 jrc4558 ba4558", SAME, ("tl072", "tl082")),
     ("tl064", SAME, ("tl074",)),
+    ("opa2134 opa2604", SAME, ("ne5532", "tl072")),
+    ("tda2030 tda2050 lm1875", LARGE, ("lm386", "adafruit-max98357")),
+    ("cd4049", SAME, ("cd4069", "74hc04")),
+    ("cd4050", SAME, ("sparkfun-logic-level-converter",)),
     ("lf351 op07 ca3140", SAME, ("tl071", "tl081")),
     ("ne5534 lm833", SAME, ("ne5532",)),
     ("lm2904 lm1458 mcp6002 mcp602", SAME, ("lm358",)),
@@ -83,10 +92,13 @@ _TABLE: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("tmc2208 tmc2225 tmc2130", SAME, ("adafruit-tmc2209", "pololu-a4988")),
     ("l9110 mx1508", SAME, ("pololu-drv8833", "sparkfun-tb6612fng")),
     ("nema17 nema23", TURNED, ("pololu-a4988", "adafruit-tmc2209")),
-    ("reduktorlumotor gearmotor gearedmotor sarimotor", SAME, ("dc-motor-130",)),
+    ("jgb37 jga25 n20motor ga12n20", TURNED, ("sparkfun-tb6612fng", "pololu-drv8833")),
+    ("reduktorlumotor dislimotor gearmotor gearedmotor sarimotor", SAME, ("dc-motor-130",)),
     ("tm1638", SAME, ("tm1637-display", "max7219-matrix")),
+    ("lcd2004 2004a 20x4", WIDER, ("lcd-1602-i2c", "lcd-1602")),
+    ("ht16k33", SAME, ("max7219-matrix",)),
     ("sh1107 ssd1309", SAME, ("sh1106-i2c-vcc-gnd", "ssd1306-i2c-gnd-vcc")),
-    ("sk6812", SAME, ("ws2812b-strip",)),
+    ("sk6812 apa102", SAME, ("ws2812b-strip",)),
     ("keypad4x3 4x3 keypad3x4 3x4", SAME, ("keypad-4x4",)),
     ("ttp229", SAME, ("adafruit-mpr121", "keypad-4x4")),
     ("pn532", SAME, ("rc522-module",)),
@@ -97,6 +109,7 @@ _TABLE: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("rcwl0516 rcwl", SAME, ("hc-sr501",)),
     ("dht21 am2301", SAME, ("dht22",)),
     ("sht30 sht35 sht21 htu21 si7021", SAME, ("adafruit-sht31", "adafruit-aht20")),
+    ("scd30 mhz19", SAME, ("adafruit-scd4x",)),
     ("bmp180 bmp085", SAME, ("gy-bmp280", "adafruit-bmp280")),
     ("bme680 bme688", SAME, ("gy-bme280", "adafruit-ccs811")),
     ("ina226 ina260", SAME, ("adafruit-ina219",)),
