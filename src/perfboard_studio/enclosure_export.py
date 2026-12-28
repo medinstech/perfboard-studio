@@ -98,6 +98,24 @@ def _where(hole: PanelHole) -> str:
     return f"{hole.x:+.1f} / {hole.y:+.1f}" if hole.side == "face" else f"{hole.x:+.1f} / {hole.y:.1f}"
 
 
+def page_mm(enclosure: Enclosure) -> tuple[Mm, Mm]:
+    """The paper the template needs: A4 or A3 either way up, or its own size past those."""
+    case = case_of(enclosure)
+    if case is None:
+        raise ValueError("there is no case to draw")
+    across, down = face_size(case, enclosure.turned)
+    needs = (
+        across + 2 * case.depth + 2 * _MARGIN,
+        down + 2 * case.depth + 2 * _MARGIN + _HEAD + (len(enclosure.holes) + 3) * _ROW,
+    )
+    return next((page for page in _PAGES if needs[0] <= page[0] and needs[1] <= page[1]), needs)
+
+
+def fits_a_page(enclosure: Enclosure) -> bool:
+    """Whether the template is on paper anybody has, at its true size."""
+    return page_mm(enclosure) in _PAGES
+
+
 def drill_template_svg(
     doc: PerfDocument, lookup: FootprintLookup, *, enclosure: Enclosure | None = None, language: GuideLanguage = "en"
 ) -> str:
@@ -109,13 +127,8 @@ def drill_template_svg(
     say = phrasebook(language)
     turned = enclosure.turned
     across, down = face_size(case, turned)
-    rows = len(enclosure.holes)
-    wide = across + 2 * case.depth
     tall = down + 2 * case.depth
-    needs = (wide + 2 * _MARGIN, tall + 2 * _MARGIN + _HEAD + (rows + 3) * _ROW)
-    page_w, page_h = next(
-        (page for page in _PAGES if needs[0] <= page[0] and needs[1] <= page[1]), needs
-    )
+    page_w, page_h = page_mm(enclosure)
     page = _Page()
     page.rect(0, 0, page_w, page_h, stroke="none", fill="#ffffff")
     name = case.name or say("{length} × {width} × {depth} mm case", length=f"{case.length:g}", width=f"{case.width:g}",

@@ -614,11 +614,13 @@ def _near(wish: _Wish, along: Mm, down: Mm) -> list[tuple[Mm, Mm]]:
 
 
 def _lay_out(
-    parts: Sequence[PanelPart], case: Case, turned: bool, jacks_at: float, apart: Mm
+    parts: Sequence[PanelPart], case: Case, turned: bool, jacks_at: float, apart: Mm,
+    around: Sequence[PanelHole] = (), taken: Sequence[Room] = (),
 ) -> tuple[tuple[PanelHole, ...], list[Room], int]:
-    """The holes found room for, the rooms behind them, and how many parts found none."""
-    holes: list[PanelHole] = []
-    rooms: list[Room] = []
+    """The holes found room for, the rooms behind them, and how many parts found none.
+    ``around`` and ``taken`` are the holes and rooms already there, first in the answer."""
+    holes = list(around)
+    rooms = list(taken)
     without = 0
     for one, wishes in _wishes(parts, case, turned, jacks_at):
         shape = one.shape
@@ -666,17 +668,65 @@ def arrange(
     )
     if not cases:
         raise KeyError(case_id)
-    best: tuple[int, Enclosure] | None = None
+    laid = Enclosure(cases[0].id)
     for case in cases:
         across = case.wide if turned is None else turned
-        best = None
-        for apart in (_COMFORT_MM, 0.5):
-            for jacks_at in (-0.1, 0.0, -0.2, 0.1, -0.3):
-                holes, rooms, without = _lay_out(parts, case, across, jacks_at, apart)
-                wrong = without * 2 + (place_boards(boards, case, across, rooms) is None)
-                if best is None or wrong < best[0]:
-                    best = wrong, Enclosure(case.id, turned=across, holes=holes)
-                if not wrong:
-                    return best[1]
-    assert best is not None
-    return best[1]
+        holes, wrong = _best_layout(parts, boards, case, across)
+        laid = Enclosure(case.id, turned=across, holes=holes)
+        if not wrong:
+            break
+    return laid
+
+
+def _best_layout(
+    parts: Sequence[PanelPart], boards: Sequence[BoardRoom], case: Case, turned: bool
+) -> tuple[tuple[PanelHole, ...], int]:
+    """The layout with the least left out, and how much that is: nothing when it is 0."""
+    best: tuple[PanelHole, ...] = ()
+    least: int | None = None
+    for apart in (_COMFORT_MM, 0.5):
+        for jacks_at in (-0.1, 0.0, -0.2, 0.1, -0.3):
+            holes, rooms, without = _lay_out(parts, case, turned, jacks_at, apart)
+            wrong = without * 2 + (place_boards(boards, case, turned, rooms) is None)
+            if least is None or wrong < least:
+                best, least = holes, wrong
+            if not wrong:
+                return best, 0
+    return best, least or 0
+
+
+def arrange_in(
+    doc: PerfDocument, lookup: FootprintLookup, enclosure: Enclosure, leave_out: Iterable[str] = ()
+) -> Enclosure:
+    """``enclosure`` with its holes laid out afresh, a listed case or one of its own size.
+    A hole of its own, and one for a part whose size nobody knows, stay as they are."""
+    case = case_of(enclosure)
+    if case is None:
+        return enclosure
+    out = set(leave_out)
+    parts = [one for one in panel_parts(doc, lookup) if one.shape is not None]
+    known = {one.part.id for one in parts}
+    parts = [one for one in parts if one.part.id not in out]
+    boards = board_rooms(doc, lookup, (one.part.id for one in parts))
+    holes, _wrong = _best_layout(parts, boards, case, enclosure.turned)
+    return replace(enclosure, holes=(*holes, *(hole for hole in enclosure.holes if hole.part not in known)))
+
+
+#: What a part of no known size is given until somebody measures it.
+UNKNOWN_HOLE_MM: Mm = 8.0
+
+
+def hole_for(doc: PerfDocument, lookup: FootprintLookup, enclosure: Enclosure, part_id: str) -> PanelHole:
+    """A hole for one more part where there is room for it, the others left where they are;
+    in the middle of the face where there is none, or where its size is not known."""
+    one = next(part for part in panel_parts(doc, lookup) if part.part.id == part_id)
+    case = case_of(enclosure)
+    if one.shape is None or case is None:
+        return PanelHole("face", 0.0, 0.0, one.shape.hole if one.shape is not None else UNKNOWN_HOLE_MM, part_id)
+    rooms = [room for room in fit(doc, lookup, enclosure).rooms if room is not None]
+    for apart in (_COMFORT_MM, 0.5):
+        holes, _rooms, without = _lay_out(
+            [one], case, enclosure.turned, -0.1, apart, enclosure.holes, rooms)
+        if not without:
+            return holes[-1]
+    return PanelHole("face", 0.0, 0.0, one.shape.hole, part_id)
