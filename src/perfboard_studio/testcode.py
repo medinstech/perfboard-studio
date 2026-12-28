@@ -205,7 +205,7 @@ _ADDRESSES: Mapping[str, tuple[tuple[int, int], ...]] = {
     "ds3231-rtc": ((0x68, 0x68),),
     "ds1307-tiny-rtc": ((0x68, 0x68),),
     "24lc256": ((0x50, 0x57),),
-    **dict.fromkeys(("mcp23017", "pcf8574", "adafruit-pcf8574-qt"), ((0x20, 0x27),)),
+    **dict.fromkeys(("mcp23017", "mcp23008", "pcf8574", "adafruit-pcf8574-qt"), ((0x20, 0x27),)),
 }
 #: A PCF8574A is the same chip somewhere else.
 _PCF8574A = ((0x38, 0x3F),)

@@ -68,6 +68,7 @@ _ANSWERS: Mapping[str, tuple[int, Mapping[str, Mapping[Place, int]]]] = {
     "ds3231-rtc": (0x68, {}),
     "24lc256": (0x50, _THREE),
     "mcp23017": (0x20, _THREE),
+    "mcp23008": (0x20, _THREE),
     "pcf8574": (0x20, _THREE),
     "adafruit-pcf8574-qt": (0x20, {"A0": _ONE}),
     "lcd-1602-i2c": (0x27, {}),
@@ -80,7 +81,8 @@ _ANSWERS: Mapping[str, tuple[int, Mapping[str, Mapping[Place, int]]]] = {
 
 #: The parts on a bus with no resistors of their own up to their supply: bare chips, and a GY-521,
 #: whose own go to the 3.3 V it makes for itself.
-_HOLDS_NOTHING_UP: frozenset[str] = frozenset({"ds1307", "24lc256", "mcp23017", "pcf8574", "gy-521"})
+_HOLDS_NOTHING_UP: frozenset[str] = frozenset(
+    {"ds1307", "24lc256", "mcp23017", "mcp23008", "pcf8574", "gy-521"})
 
 #: The level converters, by catalogue id, with what their pins are called on the side of the lower
 #: supply and of the higher: a wire that comes in at one goes on at the other with its number.
