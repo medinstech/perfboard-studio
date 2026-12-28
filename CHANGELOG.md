@@ -468,9 +468,14 @@ closed without a bump.
   into a 3.3 V pin and an LED resistor that is too small. Checked by tests, not on real hardware.
 - **A relay module's own LEDs light in their places in the simulation**, and a net drawn from a
   controller's 5V pin is named +5V.
+- **The circuit check warns of an ESP pin held at the wrong level while the chip starts, and of a
+  part on its own supply whose ground is not joined to the controller's**; *Join the Two Grounds*
+  fixes the second.
 
 ### Changed
 
+- **Turkish circuit check messages write volts and amperes with a comma** ("4,5 V"); millimetres
+  keep the point.
 - **The firmware window's pin map and the sketch comments name the part at the end of a wire**,
   "J1 CS (MAX6675)" instead of "header J1".
 - **A fresh layout is turned half round when a display would stand upside down** or a row of LEDs

@@ -1565,7 +1565,8 @@ wire is offered its two resistors; several get advice only.
 **What a pin cannot do, and what a supply cannot give, are findings too:** loads and bare bases on
 pins and pins that only read, float or belong to the flash (`pinload`); a supply too high or too
 low (`supplyrange`); reversed parts, swapped data wires and shorted supplies; joined outputs and
-levels too high for a pin. The docstring at the top of `erc.py` says each rule.
+levels too high for a pin; an ESP pin held wrong at start and grounds left apart. The docstring at
+the top of `erc.py` says each rule.
 
 `no-pin-left` says once which parts a controller has no free pin left for, and names chips that add
 pins.
