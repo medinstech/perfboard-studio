@@ -4870,6 +4870,7 @@ CHINESE: Mapping[str, str] = {
     "{ref} never switches on: its {pin} is joined to the ground, and the signal goes to another of its legs": "{ref} 永远不会导通：它的 {pin} 接到了地，而信号接到了它的另一只脚上",
     "{ref} is a PNP transistor, and an NPN one is wanted here: its emitter is on the ground": "{ref} 是 PNP 三极管，而这里需要 NPN：它的发射极接在地上",
     "{ref} is a P-channel MOSFET, and an N-channel one is wanted here: its source is on the ground": "{ref} 是 P 沟道 MOSFET，而这里需要 N 沟道：它的源极接在地上",
+    "Changes the circuit, and the simulation starts again. Ctrl+Z in the main window takes it back.": "会修改电路，并重新开始仿真。在主窗口按 Ctrl+Z 可以撤销。",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
