@@ -2932,6 +2932,7 @@ def _servo(part: PartView) -> PartModel | Unmodelled:
         "servo", [pulse, Clock(ramp, 0, _PulseWidth._FARADS), Capacitor(place, 0, farads),
                   shaft],
         read, notes=["servo"], alarms=alarms, inputs=[(number, signal)], wants_volts=5.0,
+        power=(plus, minus),
     )
 
 
