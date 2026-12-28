@@ -286,8 +286,9 @@ seferinde yeniden yüklersiniz.
 
 Yapmadıkları:
 
-- ESP32, ESP8266, RP2040, Nano Every ve diğer çipler program **çalıştırmaz**; pinlerini elle
-  ayarlarsınız.
+- ESP32, ESP8266, RP2040, Nano Every ve diğer çipler **benzetilmez**, onlar için yazdığınız
+  program çalışmaz; pinlerini elle ayarlarsınız. Yalnızca hazır programlar ESP32 ya da Pico
+  kartında, çipin yerine geçen bir ATmega328P ile çalışır: hız, Wi-Fi ve Bluetooth gösterilmez.
 - I2C'de yalnızca modellediği modüller cevap verir, trafik osiloskopta görünmez. SPI yalnızca
   master'dır. Analog karşılaştırıcı, pinden saatlenen zamanlayıcı, zamanlayıcıyla başlatılan ADC
   ve flash'a yazma yoktur. Program bunlardan birini kullanınca pencere uyarır.

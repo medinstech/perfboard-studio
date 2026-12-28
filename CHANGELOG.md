@@ -316,7 +316,7 @@ closed without a bump.
   has none, offering a Nano, an ESP32-DevKitC V4 or a Pico, wired in one step.
 - **An Adafruit TMC2209 stepper driver is simulated**, counting steps and showing degrees (its
   motor is on its own terminal), and "Try Every Part" turns it. Simulated only.
-- **A controller whose program does not run here, such as an ESP32 or a Pico, has *Blink Test* in
+- **A controller whose own chip is not simulated, such as an ESP32 or a Pico, has *Blink Test* in
   the simulation window**, and a faint display's warning goes away once its trimmer is turned.
 - **ATtiny85 programs built with ATTinyCore, TinyWireM, Tiny4kOLED or Adafruit NeoPixel run in the
   simulator**, tried with one sketch each.
@@ -334,9 +334,9 @@ closed without a bump.
   lock, card gate, plant watering, motion lamp, parking sensor, distance alarm, thermometer, servo
   knob, relay button or LED row, known from its parts and wires, so a hand-drawn one counts too.
   *Write Your Own…* starts from the same program as an Arduino sketch, and the firmware window has
-  it too. It runs on ATmega328-type boards such as a Nano; an ESP32 or Pico gets the sketch only.
-  ESP32 sketches were checked by compiling for errors and warnings only, never run; Pico sketches
-  were not compiled. Nothing was tried on a real board.
+  it too. In the simulation it runs on ATmega328-type boards such as a Nano, and on an ESP32 or Pico with
+  a stand-in chip (below). ESP32 sketches were checked by compiling only, Pico sketches were not
+  compiled. Nothing was tried on a real board.
 - **An adjustable regulator set above what its supply allows is told to be set lower.**
 - **Four more ready circuits, each with its own program: a parking sensor, a lamp switched by a
   button, a servo turned by a knob and six running lights with a button.** Placed and wired with a
@@ -447,6 +447,16 @@ closed without a bump.
 - **1.3 inch OLED displays with the SH1106 chip are supported, in both pin orders,** and simulated;
   the ready programs and sketches drive either chip, and the simulation says when a program writes
   to one as to an SSD1306. Not tried on a real display.
+- **The ready programs also run in the simulation with an ESP32 or a Pico on the board.** This is
+  not an ESP32 being simulated: an ATmega328P stands in for the chip, on the same pins at 3.3 V,
+  and the app says so. Speed, Wi-Fi and Bluetooth are not shown, and your own ESP32 program cannot
+  be loaded. No circuit was run this way on an ESP32-S3-DevKitC-1, ESP32-CAM, ESP-01 or XIAO
+  ESP32C3, and none of it on real hardware.
+- **The 30-pin ESP32 DevKit V1 is offered as a controller** for the ready circuits.
+- **A 5 V I2C part on a 3.3 V controller is warned of**, such as an LCD that cannot run on 3.3 V,
+  and a level converter is added in one click.
+- **The rainbow LED strip lights whole from an ESP32**, not only its first LED; it is not offered on
+  a Pico or ESP8266. Tried in the simulator and compiled only.
 
 ### Changed
 

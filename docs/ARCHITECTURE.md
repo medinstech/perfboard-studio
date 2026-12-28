@@ -4949,6 +4949,11 @@ and not its processor; `simchip._ANOTHER` turns them away and the pins stay a pe
 What the chip lacks is a finding with its own sentence (`chip-…`): I2C has no other master and no slave mode,
 SPI only as the master, no comparator, no timer clocked from a pin, no writing to flash.
 
+**The ready programs alone run on those boards, on a stand-in** (`standin.py`). It hands out the
+ATmega's pins, with I2C and SPI on the chip's own and pins 0 and 1 left out; `Program.seat` says
+which of the board's pins each is on, and `Simulation.stand_ins` lists the boards apart from
+`programmable`. `tests/test_standin.py` pins it.
+
 **I2C goes by whole bytes, not by edges.** `Chip.on_two_wire` finds who is at an address
 (`simbus.TwoWire`), and TWDR is handed over whole; SDA and SCL stay at their pull-ups, so the
 scope shows two flat lines and the display's note says why. A screenful is over a thousand
