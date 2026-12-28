@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from itertools import pairwise
 
 import pytest
 
@@ -198,6 +199,19 @@ def test_no_topic_is_empty_and_none_holds_most_of_the_circuits() -> None:
 def test_a_block_saved_under_a_topic_that_is_gone_is_still_under_one(before: str, now: str) -> None:
     saved = json.loads(snippet_to_json(BUILTIN_SNIPPETS[0])) | {"category": before}
     assert snippet_from_json(json.dumps(saved)).category == now
+
+
+def test_the_two_transistors_flash_their_leds_by_turns() -> None:
+    simulation = Simulation(_fed("transistor-flasher").document, LOOKUP)
+    assert not simulation.skipped and not run_erc(_fed("transistor-flasher").document, LOOKUP)
+    seen = []
+    for k in range(1, 81):
+        assert simulation.advance(k * 0.05), simulation.error
+        seen.append(tuple(abs(simulation.models[ref].read(simulation.volts).amps or 0.0) > 2e-3 for ref in ("D1", "D2")))
+    settled = seen[20:]
+    # One or the other, and never both out for long: about three turns in the three seconds that are left.
+    assert (True, True) not in settled and settled.count((True, False)) > 15 and settled.count((False, True)) > 15
+    assert 6 <= sum(a != b for a, b in pairwise(settled)) <= 16 and not simulation.findings
 
 
 def test_the_level_meter_needs_no_program_and_lights_all_ten_before_the_knobs_end() -> None:

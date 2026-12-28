@@ -8632,6 +8632,16 @@ TURKISH: Mapping[str, str] = {
         "{sensor} düğmesini çevirin: ne kadar çevrilirse o kadar çok LED yanar.",
     "The more {sensor} senses, the more of the LEDs light.":
         "{sensor} ne kadar çok algılarsa o kadar çok LED yanar.",
+    "Two-Transistor LED Flasher (two BC547)":
+        "İki Transistörlü LED Flaşör (iki BC547)",
+    "Two LEDs that take turns, with no chip and no program: each transistor switches the other off for as long as its capacitor takes to charge. Larger capacitors make it slower.":
+        "Sırayla yanan iki LED; entegre de program da gerekmez: her transistör, kondansatörü dolana kadar ötekini kapalı tutar. Daha büyük kondansatör daha yavaş yapar.",
+    "Electret microphone 9.7 mm":
+        "Elektret mikrofon 9.7 mm",
+    "A bare microphone capsule: it needs a resistor to the supply, and an amplifier behind it":
+        "Çıplak mikrofon kapsülü: beslemeye bir direnç, arkasına da bir yükselteç ister",
+    "The leg joined to the metal can is the - and goes to ground: look at the back, or measure it. Give the + 2.2k to 10k to the supply and take the sound from there through a capacitor.":
+        "Metal kutuya bağlı bacak - ucudur ve toprağa gider: arkasına bakın ya da ölçün. + ucundan beslemeye 2.2k ile 10k arası bir direnç bağlayın ve sesi oradan bir kondansatörle alın.",
     "Level Meter without a Program (LM3914 + ten LEDs in a bar)":
         "Programsız Seviye Göstergesi (LM3914 + 10'lu LED çubuk)",
     "Ten LEDs in a bar that rise with a knob, and no program: the LM3914 compares the voltage with ten steps of its own and gives each LED its current. Put a sensor's output on SIG in the knob's place, up to 2.7 V, to see that.":
