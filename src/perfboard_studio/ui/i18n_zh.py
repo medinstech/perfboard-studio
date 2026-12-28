@@ -4502,6 +4502,10 @@ CHINESE: Mapping[str, str] = {
         "{ref} 是 SH1106，而程序把它当作 SSD1306，一次写入所有行：每一行之前都要先给出页地址，U8g2 和 Adafruit 的 SH110X 库就是这样做的",
     "its own chip is not simulated: an Arduino's runs the same ready program in its place, on the same pins and at its voltage. Its speed and its radio are not shown":
         "它自己的芯片没有仿真：由一块 Arduino 的芯片代替它，在同样的引脚和它的电压下运行同一个现成程序。它的速度和无线功能不会显示",
+    "it is on while its SIG is high, which also lights its LED; what its screw terminals switch is not on this board":
+        "SIG 为高电平时导通，板上的 LED 也同时点亮；其螺丝端子所切换的东西不在这块板上",
+    "{ref} gets only {volts:.1f} V on its SIG, and its MOSFET is made for 10: it may hardly turn its load on. Give it 5 V, or take a module with a logic-level MOSFET":
+        "{ref} 的 SIG 只有 {volts:.1f} V，而它的 MOSFET 是按 10 V 设计的：可能几乎无法接通负载。请给它 5 V，或换用逻辑电平 MOSFET 的模块",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
