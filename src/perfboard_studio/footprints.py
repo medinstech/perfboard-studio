@@ -66,6 +66,7 @@ from .model import (
     PartSymbol,
     PinNames,
     Point2,
+    Rotation,
     SchematicPart,
     normalized_pin_names,
     pin_name_of,
@@ -3134,6 +3135,19 @@ BODY_DIM_KEYS: dict[BodyArchetype, tuple[str, str, Literal["x", "y"]]] = {
 ROUND_BODY_ARCHETYPES: frozenset[BodyArchetype] = frozenset(
     {"radial-electrolytic", "led-round", "potentiometer"}
 )
+
+
+#: Displays that stand on the board itself, and how each is turned where its figures are upright. A digit
+#: has its pins along its top and its bottom, and its footprint, as every ``-ccw`` one, down its two sides:
+#: it reads upright where pin 1 is at the bottom left.
+READ_UPRIGHT: dict[str, Rotation] = {
+    "mod-4x1-p1-r1-27.3x27.8x2.1-s8.5-o0x12.45": 0,
+    "mod-4x1-p1-r1-35.5x33.7x2.1-s8.5-o0x15.55": 0,
+    "mod-11x1-p1-r1-31.75x27.81x1.5-s8.5-o0x-11.49": 0,
+    "box-16x1-p1-r1-80x36x15-o12.95x15.5": 0,
+    "box-2x5-p6-r1-19.05x12.7x8-ccw": 270,
+    "box-2x6-p6-r1-19x50.3x8.1-ccw": 270,
+}
 
 
 def body_is_round(footprint: Footprint) -> bool:

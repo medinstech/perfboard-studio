@@ -86,32 +86,40 @@ def test_an_led_lit_by_a_low_and_two_colours_are_a_group_too() -> None:
     assert not placed.unplaced and not [one for one in run_drc(placed.document, LOOKUP) if one.severity == "error"]
 
 
-def turned_half_round(doc: PerfDocument, was: PerfDocument) -> bool:
-    now = {one.ref: one for one in doc.components}
-    cols, rows = doc.board.cols - 1, doc.board.rows - 1
-    return all((now[one.ref].anchor.col, now[one.ref].anchor.row, now[one.ref].rotation or 0)
-               == (cols - one.anchor.col, rows - one.anchor.row, ((one.rotation or 0) + 180) % 360) for one in was.components)
+def test_a_display_stands_the_way_it_is_read() -> None:
+    """The placer has no reason to care, and turned any other way it is a board nobody can read."""
+    from perfboard_studio.breadboard import has_breadboard_pattern
+    from perfboard_studio.footprints import READ_UPRIGHT
 
-
-def test_a_display_does_not_come_out_on_its_head() -> None:
-    """The placer has no reason to care, and half a turn of everything costs no wire a hole."""
-    seen = set()
     for circuit, display in (("oven-thermometer", "U1"), ("thermometer", "U2"), ("power-meter", "U2"), ("dice", "U1"),
                              ("counting-digit", "DS1"), ("four-digits", "U2")):
-        # A digit has its pins along its top and its bottom, and its footprint down its two sides.
-        upright = 270 if "digit" in circuit else 0
-        for seed in (1, 2, 3):
+        for seed in (1, 2):
             bus = bench(("U90", "arduino-nano"))
             put(bus, circuit)
-            options = replace(FAST, seed=seed)
-            placed, was = (how(bus.document, LOOKUP, options) for how in (place_design_in_rows, place_design))
-            stands = {one.ref: one.rotation or 0 for one in placed.document.components}[display]
-            assert (stands - upright) % 360 != 180, (circuit, seed)
-            on_its_head = {one.ref: one.rotation or 0 for one in was.document.components}[display] == (upright + 180) % 360
-            assert turned_half_round(placed.document, was.document) if on_its_head else placed.placements == was.placements
-            assert not [one for one in run_drc(placed.document, LOOKUP) if one.severity == "error" and one.rule != "unrouted"]
-            seen.add(on_its_head)
-    assert seen == {True, False}, "it has to be tried on one of each"
+            assert not has_breadboard_pattern(bus.document.board)
+            placed = place_design_in_rows(bus.document, LOOKUP, replace(FAST, seed=seed)).document
+            (stands,) = [one for one in placed.components if one.ref == display]
+            assert (stands.rotation or 0) == READ_UPRIGHT[stands.footprint_id], (circuit, seed)
+            assert not [one for one in run_drc(placed, LOOKUP) if one.severity == "error" and one.rule != "unrouted"]
+
+
+def test_what_reads_upright_is_every_display_that_stands_on_the_board() -> None:
+    """One on a cable is held however its owner likes, and a bar of LEDs has no way up."""
+    from perfboard_studio.catalog import CATALOG
+    from perfboard_studio.footprints import READ_UPRIGHT
+
+    shown = {part.footprint_id for part in CATALOG if part.category == "display" and not part.footprint_id.startswith("hdr-")}
+    assert set(READ_UPRIGHT) == shown - {next(part.footprint_id for part in CATALOG if part.id == "led-bargraph-10")}
+
+
+def test_a_display_too_wide_to_stand_upright_is_placed_all_the_same() -> None:
+    bus = bench()
+    put(bus, "counting-digit")
+    digit = next(one for one in bus.document.parts if one.ref == "DS1")
+    alone = replace(bus.document, parts=(digit,), nets=())
+    for cols, rows, turns in ((5, 9, {270}), (9, 5, {0, 180}), (20, 20, {270})):
+        placed = place_design_in_rows(replace(alone, board=replace(alone.board, cols=cols, rows=rows)), LOOKUP, FAST)
+        assert {one.rotation or 0 for one in placed.document.components} <= turns and not placed.unplaced, (cols, rows)
 
 
 def test_a_row_of_leds_counts_from_the_left_or_from_the_top() -> None:
