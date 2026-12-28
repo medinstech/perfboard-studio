@@ -158,12 +158,13 @@ def test_a_module_is_a_module_and_its_rows_are_where_its_source_measured_them() 
         assert part.check, f"{part.id}: a module's estimates have to be said"
 
 
-def test_the_oled_is_two_entries_because_it_is_sold_two_ways() -> None:
+@pytest.mark.parametrize("chip", ["ssd1306", "sh1106"])
+def test_the_oled_is_two_entries_because_it_is_sold_two_ways(chip: str) -> None:
     """The four-pin OLED is sold with VCC and GND either way round, and the wrong way round
     kills it: two entries named by the order printed on the board, identical but for those
     two pins, and both found by "oled"."""
-    first = catalog_part("ssd1306-i2c-gnd-vcc")
-    second = catalog_part("ssd1306-i2c-vcc-gnd")
+    first = catalog_part(f"{chip}-i2c-gnd-vcc")
+    second = catalog_part(f"{chip}-i2c-vcc-gnd")
     assert first is not None and second is not None
     assert [name for _, name in first.pin_names] == ["GND", "VCC", "SCL", "SDA"]
     assert [name for _, name in second.pin_names] == ["VCC", "GND", "SCL", "SDA"]
@@ -171,7 +172,9 @@ def test_the_oled_is_two_entries_because_it_is_sold_two_ways() -> None:
         order = " ".join(name for _, name in part.pin_names)
         assert f"({order})" in part.name and "VCC and GND" in part.check
     assert first.footprint_id == second.footprint_id
-    assert {part.id for part in search_catalog("oled")} == {first.id, second.id}
+    assert {part.id for part in search_catalog(f"{chip} oled")} == {first.id, second.id}
+    assert {part.id for part in search_catalog("oled")} == {
+        "ssd1306-i2c-gnd-vcc", "ssd1306-i2c-vcc-gnd", "sh1106-i2c-gnd-vcc", "sh1106-i2c-vcc-gnd"}
 
 
 def test_the_lcd_and_the_ir_receiver_are_pinned_as_their_sources_have_them() -> None:

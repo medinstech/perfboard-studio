@@ -3388,6 +3388,19 @@ TURKISH: Mapping[str, str] = {
         "önünde, header'ı ise arkasında durur; kartın pinlerinin üzerinde ne kadar "
         "yüksekte durduğu tahmindir."
     ),
+    "128 x 64 OLED on I2C, the larger one, pins printed VCC, GND, SCL, SDA":
+        "I2C üzerinden 128 x 64 OLED ekran, büyük olanı; pinlerinde VCC, GND, SCL, SDA yazar",
+    "128 x 64 OLED on I2C, the larger one, pins printed GND, VCC, SCL, SDA":
+        "I2C üzerinden 128 x 64 OLED ekran, büyük olanı; pinlerinde GND, VCC, SCL, SDA yazar",
+    "Read the four names printed on yours: this board is sold with VCC and GND either way "
+    "round, and the wrong way round kills it. Choose the entry with your order. The chip is an "
+    "SH1106 and no SSD1306: a program or a library for the other one shows a scrambled picture. "
+    "How tall it stands in its socket is an estimate.": (
+        "Sizinkinin üzerinde yazan dört adı okuyun: bu kart VCC ve GND iki sırayla da "
+        "satılır ve ters bağlanırsa yanar. Sizinkiyle aynı sıradaki girişi seçin. Çipi SSD1306 değil "
+        "SH1106'dır: öteki için yazılmış bir program ya da kütüphane bunda karışık bir görüntü verir. "
+        "Soketinde ne kadar yükseldiği tahmindir."
+    ),
     "128 x 64 OLED on I2C, pins printed GND, VCC, SCL, SDA": (
         "I2C ile bağlanan 128 × 64 OLED, pinlerinde GND, VCC, SCL, SDA yazar"
     ),
@@ -8789,6 +8802,8 @@ TURKISH: Mapping[str, str] = {
     "{ref} gets {volts:.1f} V and stands still: it is made for {limit:.1f} V or more": "{ref} {volts:.1f} V alıyor ve dönmüyor: en az {limit:.1f} V için yapılmış",
     "shaking": "titriyor",
     "pumping": "su pompalıyor",
+    "{ref} is an SH1106 and the program writes to it as to an SSD1306, all its rows in one go: it wants the page address before each row, as U8g2 and Adafruit's SH110X library give it":
+        "{ref} bir SH1106, programsa ona SSD1306 gibi, bütün satırlarını tek seferde yazıyor: her satırdan önce sayfa adresini ister; U8g2 ve Adafruit'in SH110X kitaplığı bunu yapar",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

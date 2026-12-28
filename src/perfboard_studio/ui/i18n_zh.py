@@ -1842,6 +1842,9 @@ CHINESE: Mapping[str, str] = {
     "Displays": "显示屏",
     "Ultrasonic distance sensor, 2 cm to 4 m, 5 V; stands on its edge": "超声波测距传感器，2 cm 至 4 m，5 V；竖立放置",
     "ECHO is a 5 V output: put a divider between it and a 3.3 V pin. The transducers stand 12 mm out in front of the board and its header behind it, as photographs of one show; how high the board stands on its pins is an estimate.": "ECHO 是 5 V 输出：在它与 3.3 V 引脚之间加一个分压器。从实物照片可以看到，换能器在板前伸出 12 mm，排针则在板后；板在其引脚上的高度为估算值。",
+    "128 x 64 OLED on I2C, the larger one, pins printed VCC, GND, SCL, SDA": "I2C 接口 128 x 64 OLED，较大的一种，引脚标注为 VCC、GND、SCL、SDA",
+    "128 x 64 OLED on I2C, the larger one, pins printed GND, VCC, SCL, SDA": "I2C 接口 128 x 64 OLED，较大的一种，引脚标注为 GND、VCC、SCL、SDA",
+    "Read the four names printed on yours: this board is sold with VCC and GND either way round, and the wrong way round kills it. Choose the entry with your order. The chip is an SH1106 and no SSD1306: a program or a library for the other one shows a scrambled picture. How tall it stands in its socket is an estimate.": "请看清您手上模块印的四个名称：这种板在售出时 VCC 和 GND 有正反两种顺序，接反会把它烧毁。请选择与您的顺序相符的条目。它的芯片是 SH1106 而不是 SSD1306：为后者编写的程序或库在它上面会显示错乱的画面。它插在插座中的高度为估算值。",
     "128 x 64 OLED on I2C, pins printed GND, VCC, SCL, SDA": "I2C 接口 128 x 64 OLED，引脚标注为 GND、VCC、SCL、SDA",
     "128 x 64 OLED on I2C, pins printed VCC, GND, SCL, SDA": "I2C 接口 128 x 64 OLED，引脚标注为 VCC、GND、SCL、SDA",
     "Read the four names printed on yours: this board is sold with VCC and GND either way round, and the wrong way round kills it. Choose the entry with your order. The header is 1.45 mm in from the board's edge, measured on a photograph of one; how tall it stands in its socket is an estimate.": "请看清您手上模块印的四个名称：这种板在售出时 VCC 和 GND 有正反两种顺序，接反会把它烧毁。请选择与您的顺序相符的条目。排针距板边缘 1.45 mm，这是从一张实物照片上量得的；它插在插座中的高度为估算值。",
@@ -4484,6 +4487,8 @@ CHINESE: Mapping[str, str] = {
     "{ref} gets {volts:.1f} V and stands still: it is made for {limit:.1f} V or more": "{ref} 只得到 {volts:.1f} V，不转：它至少需要 {limit:.1f} V",
     "shaking": "振动中",
     "pumping": "抽水中",
+    "{ref} is an SH1106 and the program writes to it as to an SSD1306, all its rows in one go: it wants the page address before each row, as U8g2 and Adafruit's SH110X library give it":
+        "{ref} 是 SH1106，而程序把它当作 SSD1306，一次写入所有行：每一行之前都要先给出页地址，U8g2 和 Adafruit 的 SH110X 库就是这样做的",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

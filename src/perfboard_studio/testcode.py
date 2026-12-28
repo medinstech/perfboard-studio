@@ -99,6 +99,8 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "lcd-1602-i2c": ("lcd", ("SDA", "SCL")),
     "ssd1306-i2c-gnd-vcc": ("oled", ("SDA", "SCL")),
     "ssd1306-i2c-vcc-gnd": ("oled", ("SDA", "SCL")),
+    "sh1106-i2c-gnd-vcc": ("oled", ("SDA", "SCL")),
+    "sh1106-i2c-vcc-gnd": ("oled", ("SDA", "SCL")),
     "st7735-tft-18": ("tft", ("SCK", "SDA", "CS", "A0", "RESET")),
     "adafruit-ili9341-tft": ("tft", ("CLK", "MOSI", "CS", "D/C", "RST")),
     "adafruit-tft-1-14": ("tft", ("SCK", "MOSI", "TFTCS", "DC", "RST")),
@@ -432,12 +434,24 @@ byte tryLcd(const char *words) {
 }
 """
 _OLED = """\
-// An SSD1306, 128 x 64, switched on and ready for its dots.
+// Where the glass begins: an SH1106 has 132 columns, and 128 of them are behind it from the third on.
+byte oledFirst = 0;
+
+// Where the next dots of an SSD1306 or an SH1106 go: one of eight rows and a column, the one way both know.
+void oledAt(byte at, byte row, byte x) {
+  x += oledFirst;
+  const byte where[] = {0x00, byte(0xB0 | row), byte(x & 15), byte(0x10 | x >> 4)};
+  Wire.beginTransmission(at);
+  Wire.write(where, sizeof where);
+  Wire.endTransmission();
+}
+
+// One of them, 128 x 64, switched on and ready for its dots.
 byte wakeOled() {
   byte at = findI2c(0x3C, 0x3D);
   if (at == 0) return 0;
-  const byte wake[] = {0x00, 0xAE, 0xA8, 0x3F, 0x8D, 0x14, 0x20, 0x00, 0xDA, 0x12, 0x81, 0xCF,
-                       0xA4, 0xA6, 0x21, 0, 127, 0x22, 0, 7, 0xA1, 0xC8, 0xAF};
+  const byte wake[] = {0x00, 0xAE, 0xA8, 0x3F, 0x8D, 0x14, 0x20, 0x02, 0xDA, 0x12, 0x81, 0xCF,
+                       0xA4, 0xA6, 0xA1, 0xC8, 0xAF};
   Wire.beginTransmission(at);
   Wire.write(wake, sizeof wake);
   Wire.endTransmission();
@@ -450,6 +464,7 @@ byte tryOled() {
   other = !other;
   byte at = wakeOled();
   for (int sent = 0; at && sent < 1024; sent += 16) {
+    if (sent % 128 == 0) oledAt(at, sent / 128, 0);
     Wire.beginTransmission(at);
     Wire.write(byte(0x40));
     for (int i = sent; i < sent + 16; i++) Wire.write(byte((i / 16 + i / 128 + other) % 2 ? 0xFF : 0x00));
@@ -1031,7 +1046,9 @@ def _ident(ref: str) -> str:
 def setup_lines(found: Sequence[Device]) -> list[str]:
     lines = []
     for one in found:
-        if one.kind in ("buzzer", "motor"):
+        if one.kind == "oled" and "SH1106" in one.name.upper():
+            lines.append("oledFirst = 2;")
+        elif one.kind in ("buzzer", "motor"):
             if one.active_low:
                 lines.append(f"digitalWrite({one.constants[0]}, HIGH);")
             lines.append(f"pinMode({one.constants[0]}, OUTPUT);")

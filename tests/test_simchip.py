@@ -186,6 +186,26 @@ def test_a_program_writes_on_two_displays_over_i2c() -> None:
     assert [lamp.level > 0.3 for lamp in run.lamps() if lamp.ref == "J1"] == [True]
 
 
+@pytest.mark.parametrize("chip", ["SH1106", "SSD1306"])
+def test_an_sh1106_written_as_an_ssd1306_is_told(chip: str) -> None:
+    doc = on_the_bus()
+    doc = replace(doc, parts=tuple(replace(p, value=f"{chip} OLED") if p.ref == "U1" else p for p in doc.parts))
+    run = switched_on(doc, "rows", 0.1)
+    seen = run.screen("U1")
+    assert isinstance(seen, DotScreen) and not run.findings
+    # The SH1106's own way: on an SSD1306 the same picture starts two dots further on.
+    first = 0 if chip == "SH1106" else 2
+    assert [seen.pages[128 * page + first] for page in range(8)] == list(range(1, 9))
+    run.advance(0.4)
+    seen = run.screen("U1")
+    assert isinstance(seen, DotScreen)
+    if chip == "SSD1306":
+        assert seen.pages == b"\xff" * 1024 and not run.findings
+    else:
+        assert seen.pages[128 * 3 : 128 * 7] != b"\xff" * 512
+        assert [(f.code, f.ref) for f in run.findings] == [("display-other-chip", "U1")]
+
+
 def test_sda_and_scl_the_wrong_way_round_are_told() -> None:
     run = switched_on(on_the_bus("A5", "A4"), "bus", 0.1)
     assert {("i2c-crossed", "J1"), ("i2c-crossed", "U1"), ("chip-i2c", "A1")} == {

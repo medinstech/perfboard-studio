@@ -362,7 +362,7 @@ bool readAir(int pin, bool eleven, int &warmth, int &damp) {
 }
 """
 _OLED_LINE = """\
-// A line on an SSD1306 in letters three times their size, over three of its eight rows.
+// A line on the display in letters three times their size, over three of its eight rows.
 void oledLine(byte at, byte row, const char *words) {
   static const char LETTERS[] = "0123456789-.C%VABPM ";
   static const byte SHAPES[][5] = {
@@ -373,13 +373,10 @@ void oledLine(byte at, byte row, const char *words) {
     {0x3E, 0x41, 0x41, 0x41, 0x22}, {0x23, 0x13, 0x08, 0x64, 0x62}, {0x1F, 0x20, 0x40, 0x20, 0x1F},
     {0x7E, 0x11, 0x11, 0x11, 0x7E}, {0x7F, 0x49, 0x49, 0x49, 0x36}, {0x7F, 0x09, 0x09, 0x09, 0x06},
     {0x7F, 0x02, 0x0C, 0x02, 0x7F}, {0x00, 0x00, 0x00, 0x00, 0x00}};
-  const byte where[] = {0x00, 0x21, 0, 127, 0x22, row, byte(row + 2)};
-  Wire.beginTransmission(at);
-  Wire.write(where, sizeof where);
-  Wire.endTransmission();
   byte count = 0;
   while (words[count]) count++;
   for (byte third = 0; third < 3; third++) {
+    oledAt(at, row + third, 0);
     for (byte sent = 0; sent < 128; sent += 16) {
       Wire.beginTransmission(at);
       Wire.write(byte(0x40));
@@ -1285,11 +1282,8 @@ _DICE = """\
 void drawDie(byte at, byte pips) {
   // Which of the nine places have a pip, from the corner at the top left.
   static const int PLACES[] = {0, 0x10, 0x101, 0x111, 0x145, 0x155, 0x16D};
-  const byte where[] = {0x00, 0x21, 0, 127, 0x22, 0, 7};
-  Wire.beginTransmission(at);
-  Wire.write(where, sizeof where);
-  Wire.endTransmission();
   for (int sent = 0; sent < 1024; sent++) {
+    if (sent % 128 == 0) oledAt(at, sent / 128, 0);
     if (sent % 16 == 0) {
       Wire.beginTransmission(at);
       Wire.write(byte(0x40));
@@ -1353,21 +1347,18 @@ int pulseAsk(byte at) {
 
 // A column of the line the heart draws on the lower half of the display. 255 leaves it dark.
 void trace(byte at, byte x, byte from, byte to) {
-  const byte where[] = {0x00, 0x21, x, x, 0x22, 4, 7};
-  Wire.beginTransmission(at);
-  Wire.write(where, sizeof where);
-  Wire.endTransmission();
-  Wire.beginTransmission(at);
-  Wire.write(byte(0x40));
   for (byte row = 0; row < 4; row++) {
+    oledAt(at, row + 4, x);
     byte dots = 0;
     for (byte bit = 0; bit < 8; bit++) {
       byte y = row * 8 + bit;
       if (from != 255 && y >= (from < to ? from : to) && y <= (from < to ? to : from) + 1) dots |= 1 << bit;
     }
+    Wire.beginTransmission(at);
+    Wire.write(byte(0x40));
     Wire.write(dots);
+    Wire.endTransmission();
   }
-  Wire.endTransmission();
 }
 
 // A finger gives back a little less light at each beat. Fifty looks a second, and 50 000 is a finger.

@@ -73,6 +73,8 @@ _ANSWERS: Mapping[str, tuple[int, Mapping[str, Mapping[Place, int]]]] = {
     "lcd-1602-i2c": (0x27, {}),
     "ssd1306-i2c-gnd-vcc": (0x3C, {}),
     "ssd1306-i2c-vcc-gnd": (0x3C, {}),
+    "sh1106-i2c-gnd-vcc": (0x3C, {}),
+    "sh1106-i2c-vcc-gnd": (0x3C, {}),
 }
 
 
