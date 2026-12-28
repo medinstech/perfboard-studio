@@ -619,6 +619,9 @@ _DIODES: tuple[tuple[str, tuple[float, float, float]], ...] = (
     (r"1N(4148|4448|914)", (2.5e-9, 1.75, 0.2)),
     (r"1N400[1-7]", (7e-9, 1.8, 1.0)),
     (r"1N540[0-8]", (1e-8, 1.6, 3.0)),
+    # Within a tenth of a volt of Vishay's curve up to 200 mA; at a full ampere it drops more yet.
+    (r"UF400[5-7]", (1.3e-6, 3.0, 1.0)),
+    (r"UF400[1-4]", (2.8e-8, 2.0, 1.0)),
     (r"1N58(17|18|19)", (1e-6, 1.05, 1.0)),
     (r"1N58(20|21|22)", (3e-6, 1.05, 3.0)),
     (r"BAT41", (1e-7, 1.05, 0.1)),
@@ -964,6 +967,19 @@ _BJTS: tuple[tuple[str, tuple[int, float, bool, float, float, float, str]], ...]
     (r"(2N|MPS)3906", (-1, 200, False, 0.2, 40, 0.625, "EBC")),
     (r"2N5088", (1, 400, False, 0.05, 30, 0.625, "EBC")),
     (r"2N5089", (1, 400, False, 0.05, 25, 0.625, "EBC")),
+    (r"SS?8050", (1, 160, False, 1.5, 25, 1.0, "EBC")),
+    (r"SS?8550", (-1, 160, False, 1.5, 25, 1.0, "EBC")),
+    (r"(2S|KS)?C945", (1, 200, False, 0.15, 50, 0.25, "ECB")),
+    (r"(2S|KS)?C1815", (1, 200, False, 0.15, 50, 0.4, "ECB")),
+    (r"(2S|KS)?A1015", (-1, 200, False, 0.15, 50, 0.4, "ECB")),
+    (r"2N5551", (1, 120, False, 0.6, 160, 0.625, "EBC")),
+    (r"2N5401", (-1, 120, False, 0.6, 150, 0.625, "EBC")),
+    (r"BD135", (1, 100, False, 1.5, 45, 1.25, "ECB")),
+    (r"BD137", (1, 100, False, 1.5, 60, 1.25, "ECB")),
+    (r"BD139", (1, 100, False, 1.5, 80, 1.25, "ECB")),
+    (r"BD136", (-1, 100, False, 1.5, 45, 1.25, "ECB")),
+    (r"BD138", (-1, 100, False, 1.5, 60, 1.25, "ECB")),
+    (r"BD140", (-1, 100, False, 1.5, 80, 1.25, "ECB")),
     (r"TIP120", (1, 1000, True, 5.0, 60, 2.0, "BCE")),
     (r"TIP121", (1, 1000, True, 5.0, 80, 2.0, "BCE")),
     (r"TIP122", (1, 1000, True, 5.0, 100, 2.0, "BCE")),
@@ -1189,6 +1205,8 @@ def _regulator_type(text: str, package: str) -> _Regulator | None:
     if match := re.match(r"(?:LD|AMS|LM|NCP|AZ|TLV)?1117(?:V|T|S)?(33|50|18|25|3\.3|5\.0|1\.8|2\.5)", text):
         volts = float(match[1]) if "." in match[1] else int(match[1]) / 10
         return _Regulator(volts, 1.1, 0.8, 0.005, "COI", 15)
+    if match := re.match(r"LM2940[A-Z]{0,3}?(5|8|9|10|12|15)(\.0)?(?!\d)", text):
+        return _Regulator(int(match[1]), 0.5, 1.9, 0.01, "ICO", 26)
     if match := re.match(r"MCP1700(?:33|3302|3\.3)", text):
         return _Regulator(3.3, 0.18, 0.25, 2e-6, "CIO", 6)
     if match := re.match(r"HT75(33|50)", text):
@@ -3222,8 +3240,10 @@ def _signal_switches(part: PartView) -> PartModel | Unmodelled:
     vdd, vss = node_of(part, "VDD", "VCC"), node_of(part, "VSS", "GND")
     one_of_eight = "4051" in part.text
     fast = "74" in part.text[:4]
-    names = ["S0", "S1", "S2", "~E"] if one_of_eight else [f"CTL{x}" for x in "ABCD"]
-    controls = [pin_of(part, name) for name in names]
+    # The CD4051 calls its address A, B and C, and its enable INH.
+    names = [("S0", "A"), ("S1", "B"), ("S2", "C"), ("~E", "INH")] if one_of_eight else [
+        (f"CTL{x}",) for x in "ABCD"]
+    controls = [pin_of(part, *each) for each in names]
     pairs = (
         [("COM", f"A{k}") for k in range(8)] if one_of_eight
         else [(f"{x}1", f"{x}2") for x in "ABCD"]

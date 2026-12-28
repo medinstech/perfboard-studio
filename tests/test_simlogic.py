@@ -15,7 +15,7 @@ from perfboard_studio.simulation import Simulation
 from .test_simulation import BY_ID, LOOKUP, R, circuit, codes, part, pins_of, rises, stock, volts
 
 NEW = ("cd4001", "cd4071", "cd4081", "cd4069", "cd4026", "cd4040", "cd4094", "cd4511", "74hc02", "74hc74",
-       "74hc125", "74hc164", "74hc244", "74hc393", "74hc573", "74ls47")
+       "74hc125", "74hc164", "74hc244", "74hc393", "74hc541", "74hc573", "74ls47")
 
 
 class Chip:
@@ -121,6 +121,9 @@ def test_a_latch_holds_and_a_buffer_lets_go() -> None:
     assert chip["1Y 2Y 3Y"] == "1z0"
     chip = Chip("74hc244").set(_1A1=1, _2A4=1, n2OE=1)
     assert chip["1Y1 1Y2 2Y4"] == "10z" and chip.set(n1OE=1, n2OE=0)["1Y1 2Y3 2Y4"] == "z01"
+    chip = Chip("74hc541").set(A1=1, A8=1)
+    assert chip["Y1 Y2 Y8"] == "101" and chip.set(**{"n" + "OE1": 1})["Y1 Y8"] == "zz"
+    assert chip.set(nOE1=0, nOE2=1)["Y1 Y8"] == "zz"
 
 
 def test_a_4026_counts_and_shows_what_it_counts() -> None:
