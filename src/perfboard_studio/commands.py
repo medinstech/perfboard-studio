@@ -3763,15 +3763,34 @@ def _supply_names(doc: PerfDocument, nodes: Sequence[NetNode]) -> dict[str, str]
     Declared names only, and that is the whole answer rather than a shortcut: no footprint
     in the registry names a supply pin (they say A, K, + and -), so a pin is a supply here
     exactly when ``pin_name_of`` would say so -- and a command has no footprint lookup.
+
+    A pin that GIVES a voltage and is called by it, a Nano's +5V or an ESP32's 3V3, is what its
+    net is called, whatever the part on the other end calls its own supply: the net was called N1
+    and was a signal, or VCC, and nothing that asks what a net carries had an answer.
     """
     owners = {part.ref: part for part in doc.parts} | {c.ref: c for c in every_component(doc)}
     found: dict[str, str] = {}
+    given: dict[str, str] = {}
     for node in nodes:
         owner = owners.get(node.component_ref)
         name = declared_pin_name(owner, node.pin) if owner is not None else None
-        if name is not None and supply_net_class(name) is not None:
+        if owner is None or name is None:
+            continue
+        if supply_net_class(name) is not None:
             found.setdefault(name.strip().upper(), name.strip())
-    return found
+        elif dict(owner.pin_roles).get(node.pin) == "power-out" and _drawn_net_class(name) == "power":
+            given.setdefault(name.strip().upper(), name.strip())
+    if not given:
+        return found
+    # A battery on the pin is what the net is called by, as it is on a pin that has no voltage.
+    if not found and _lone_supply_name(doc, nodes) is not None:
+        return {}
+    return given | {key: name for key, name in found.items() if supply_net_class(name) != "power"}
+
+
+def _drawn_net_class(name: str) -> NetClass:
+    """The class of a net a wire from a pin called ``name`` makes."""
+    return supply_net_class(name) or infer_net_class(name)
 
 
 def _lone_supply_name(doc: PerfDocument, nodes: Sequence[NetNode]) -> str | None:
@@ -3852,7 +3871,7 @@ def plan_pin_join(doc: PerfDocument, a: NetNode, b: NetNode) -> PinJoin:
                     net_a=net,
                     nodes=(node,),
                     name=name,
-                    net_class=supply_net_class(name) or "signal",
+                    net_class=_drawn_net_class(name),
                 )
         return PinJoin(kind="extend", net_a=net, nodes=(node,))
     supplies = _supply_names(doc, (a, b))
@@ -3863,7 +3882,7 @@ def plan_pin_join(doc: PerfDocument, a: NetNode, b: NetNode) -> PinJoin:
         existing = _net_called(doc, name)
         if existing is not None:
             return PinJoin(kind="extend", net_a=existing, nodes=(a, b))
-        return PinJoin(kind="create", name=name, net_class=supply_net_class(name) or "signal")
+        return PinJoin(kind="create", name=name, net_class=_drawn_net_class(name))
     return PinJoin(kind="create", name=next_net_name(doc))
 
 

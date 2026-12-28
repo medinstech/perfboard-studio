@@ -188,3 +188,46 @@ def test_the_board_connect_tool_names_nets_the_same_way_in_one_undo_step() -> No
     gnd = _net_of(bus, _pin("U1", "1"))
     assert (gnd.name, gnd.net_class) == ("GND", "ground")
     assert len(bus.history()) == before + 1
+
+
+@pytest.mark.parametrize(("chip", "pin", "called"), [
+    ("arduino-nano", "+5V", "+5V"), ("arduino-nano", "3V3", "3V3"), ("esp32-devkitc", "5V", "5V"), ("raspberry-pi-pico", "3V3", "3V3"),
+])
+def test_a_pin_that_gives_a_voltage_names_the_net_after_it(chip: str, pin: str, called: str) -> None:
+    """A Nano's +5V to a knob was N1, a signal, and to a sensor's VCC it was VCC: neither said 5 V."""
+    part = catalog_part(chip)
+    out = _pin("A1", next(number for number, name in part.pin_names if name == pin))
+
+    def bench() -> CommandBus:
+        bus = _powered()
+        assert bus.dispatch("part.add", AddPartPayload(
+            ref="A1", footprint_id=part.footprint_id, value=part.value, pin_names=part.pin_names, pin_roles=part.pin_roles)).ok
+        return bus
+
+    for ends in ((out, _pin("R1", "1")), (_pin("R1", "1"), out), (out, _pin("U1", "8"))):
+        bus = bench()
+        _wire(bus, *ends)
+        net = _net_of(bus, out)
+        assert (net.name, net.net_class) == (called, "power")
+    # The next wire from it is on the same net, and so is a net that had no name of its own yet.
+    _wire(bus, _pin("R1", "2"), _pin("R2", "2"))
+    _wire(bus, _pin("R2", "2"), _pin("C1", "1"))
+    assert _net_of(bus, _pin("C1", "1")).name == "N1"
+    late = bench()
+    _wire(late, _pin("R1", "2"), _pin("R2", "2"))
+    _wire(late, _pin("R2", "2"), out)
+    assert (_net_of(late, out).name, _net_of(late, out).net_class) == (called, "power")
+    # To the ground it is a short to be seen, and names nothing.
+    short = bench()
+    plan = plan_pin_join(short.document, out, _pin("U1", "1"))
+    assert (plan.kind, plan.net_class) == ("create", "signal")
+
+
+def test_a_battery_on_a_boards_5_v_pin_does_not_make_it_5_v() -> None:
+    part = catalog_part("arduino-nano")
+    bus = _powered(("BT1", "battery-9v-clip"))
+    assert bus.dispatch("part.add", AddPartPayload(
+        ref="A1", footprint_id=part.footprint_id, value=part.value, pin_names=part.pin_names, pin_roles=part.pin_roles)).ok
+    out = _pin("A1", next(number for number, name in part.pin_names if name == "+5V"))
+    _wire(bus, _pin("BT1", "1"), out)
+    assert (_net_of(bus, out).name, _net_of(bus, out).net_class) == ("V+", "power")
