@@ -1429,6 +1429,22 @@ def test_disarming_removes_the_ghost() -> None:
     assert scene.place_armed(HoleCoord(2, 2)) is None
 
 
+def test_a_display_is_taken_in_hand_the_way_it_is_read() -> None:
+    """A digit's footprint has its pins down two sides, and unturned it lies on its side."""
+    digit = "box-2x5-p6-r1-19.05x12.7x8-ccw"
+    bus = _blank_bus()
+    scene = BoardScene(bus.document, footprint_lookup(), side="top", bus=bus)
+    turns = []
+    for footprint in ("dip-8", digit, "dip-8"):
+        scene.arm_placement(footprint)
+        turns.append(scene.armed_orientation[0])
+    assert turns == [0, 270, 0]
+    strips = dataclasses.replace(bus.document, board=dataclasses.replace(bus.document.board, type="stripboard", strip_axis="horizontal"))
+    scene = BoardScene(strips, footprint_lookup(), side="top", bus=_new_bus(strips))
+    scene.arm_placement(digit)
+    assert scene.armed_orientation[0] == 0
+
+
 def test_an_overlapping_placement_is_reported_not_refused() -> None:
     """Two pins in one hole is a legal document that describes a board you do not want, which
     makes it DRC's business rather than a command's. The ghost warns; the click still lands."""

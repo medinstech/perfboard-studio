@@ -905,12 +905,16 @@ def _rotation_index(rotation: Rotation) -> int:
     return (int(rotation) // 90) % 4
 
 
-def _upright(footprint: Footprint, board: Board, mirrored: bool) -> int | None:
-    """The rotation index a display is read at, where it is read from the side the parts are on.
-    On strips it lies as they let it: a digit upright has five pins in one of them."""
+def upright_rotation(footprint: Footprint, board: Board, mirrored: bool = False) -> Rotation | None:
+    """How a display is turned to be read, where it is read from the side the parts are on; None for
+    any other part. On strips it lies as they let it: a digit upright has five pins in one of them."""
     if mirrored or (board_joins_holes(board) and not has_breadboard_pattern(board)):
         return None
-    turn = READ_UPRIGHT.get(footprint.id)
+    return READ_UPRIGHT.get(footprint.id)
+
+
+def _upright(footprint: Footprint, board: Board, mirrored: bool) -> int | None:
+    turn = upright_rotation(footprint, board, mirrored)
     return None if turn is None else _rotation_index(turn)
 
 

@@ -195,6 +195,7 @@ from perfboard_studio.model import (
 )
 from perfboard_studio.occupancy import build_occupancy, stacking_layers
 from perfboard_studio.phrasebook import guide_language, phrasebook
+from perfboard_studio.placer import upright_rotation
 from perfboard_studio.ratsnest import RatsnestLine, ratsnest_lines
 from perfboard_studio.stripboard import cut_holes, is_stripboard, segments
 from perfboard_studio.system import references_in_use
@@ -10754,6 +10755,10 @@ class BoardScene(QGraphicsScene):
         if footprint_id is None or footprint_id != self._armed_id:
             self._armed_rotation = 0
             self._armed_mirrored = False
+            taken = None if footprint_id is None else self.lookup(footprint_id)
+            if taken is not None:
+                # A display is taken in hand the way it is read; R turns it from there.
+                self._armed_rotation = upright_rotation(taken, self.document.board) or 0
         self._armed_footprint = None if footprint_id is None else self.lookup(footprint_id)
         self._armed_id = footprint_id if self._armed_footprint is not None else None
         self._armed_part_id = part_id if self._armed_id is not None else None
