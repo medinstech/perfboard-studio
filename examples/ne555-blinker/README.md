@@ -1,6 +1,6 @@
 # NE555 Blinker — a project with nothing built yet
 
-The other nine examples are finished boards. This one is the state a project is actually
+The other thirteen examples are finished boards. This one is the state a project is actually
 in when you have just drawn a circuit: **ten parts in the design, nothing on the board.**
 
 It is here to be walked through rather than looked at.
