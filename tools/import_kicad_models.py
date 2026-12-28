@@ -265,12 +265,13 @@ MODELS: tuple[Model, ...] = (
     Model("box-2x5-p6-r1-19.05x12.7x8-ccw", "Display_7Segment", "7SegmentLED_LTS6760_LTS6780",
           colours=(("#c6c4a0", "#0d0e10"),)),
     # Ten LEDs in one block, Broadcom's HDSP-48xx, and the slide DIP switches of CTS's 206
-    # series: both on a DIP's own holes, and KiCad's pads are numbered as one's are.
-    Model("box-2x10-p3-r1-10.16x25.4x6.1-ccw", "Display", "HDSP-4830", height=6.1,
+    # series: both on a DIP's own holes, and KiCad's pads are numbered as one's are. The bar's
+    # tongues stand 0.4 mm past the 25.4 mm of HP's drawing, and its case 0.1 mm to one side.
+    Model("box-2x10-p3-r1-10.5x26.2x6.1-ccw", "Display", "HDSP-4830", height=6.1,
           colours=(("#c6c4a0", "#2a2c30"),)),
-    Model("box-2x4-p3-r1-9.78x12.34x6.8-ccw", "Button_Switch_THT",
+    Model("box-2x4-p3-r1-9.9x12.34x6.8-ccw", "Button_Switch_THT",
           "SW_DIP_SPSTx04_Slide_9.78x12.34mm_W7.62mm_P2.54mm", rotate=-90.0, body="#04227c"),
-    Model("box-2x8-p3-r1-9.78x22.5x6.8-ccw", "Button_Switch_THT",
+    Model("box-2x8-p3-r1-9.9x22.5x6.8-ccw", "Button_Switch_THT",
           "SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm", rotate=-90.0, body="#04227c"),
     # -- buzzers -----------------------------------------------------------
     # The 12 mm active buzzer, its legs 7.6 mm apart bent the 0.02 mm out to our 7.62.

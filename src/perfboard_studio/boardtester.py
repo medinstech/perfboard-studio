@@ -16,12 +16,13 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import re
 import zlib
 from collections.abc import Iterator
 
 from .avr import FLASH_BYTES
 from .data_board_tester import FLASH, JOBS_FLASH
-from .firmware import McuReport
+from .firmware import McuReport, PinMapping
 from .jobs import WAYS, Job, all_functions
 from .simchip import Program
 from .testcode import Device, DeviceKind, all_helpers
@@ -79,7 +80,7 @@ def job_program(job: Job, report: McuReport) -> Program | None:
     own = {constant for device in job.devices for constant in device.constants}
     for pin in report.pins:
         if pin.macro_name in job.pins and pin.macro_name not in own and pin.role in _KIND_OF_ROLE:
-            parts.append(_entry(_KIND_OF_ROLE[pin.role], [pins[pin.macro_name]], pin.connected_refs[-1], low=pin.active_low))
+            parts.append(_entry(_KIND_OF_ROLE[pin.role], [pins[pin.macro_name]], _who(pin), low=pin.active_low))
     given = [*(pins[name] for name in job.pins), *job.levels]
     if job.way == "running-light":
         lit = [pins[pin.macro_name] for pin in report.pins if pin.role == "led"]
@@ -109,13 +110,20 @@ def _with_table(report: McuReport, entries: Iterator[bytes], name: str, built: s
     return Program(name, bytes(flash).ljust(FLASH_BYTES, b"\xff"))
 
 
+def _who(pin: PinMapping) -> str:
+    """What a pin is on, and of several in one body which: "U1 A3" of a bar."""
+    ref = pin.connected_refs[-1]
+    lead = re.fullmatch(rf"PIN_(?:LED|BTN)_{re.escape(ref)}_([A-Z]\w*)", pin.macro_name)
+    return ref if lead is None else f"{ref} {lead[1]}"
+
+
 def _entries(report: McuReport) -> Iterator[bytes]:
     pins = {pin.macro_name: _pin(pin.code_pin) for pin in report.pins}
     asked = {constant for device in report.devices for constant in device.constants}
     for role, kind in _KIND_OF_ROLE.items():
         for pin in report.pins:
             if pin.role == role and pin.macro_name not in asked and pin.connected_refs:
-                yield _entry(kind, [pins[pin.macro_name]], pin.connected_refs[-1], low=pin.active_low)
+                yield _entry(kind, [pins[pin.macro_name]], _who(pin), low=pin.active_low)
     for device in report.devices:
         yield from _device(device, pins)
 

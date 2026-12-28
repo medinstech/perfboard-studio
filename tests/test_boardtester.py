@@ -15,6 +15,7 @@ from perfboard_studio.commands import ConnectPinsPayload
 from perfboard_studio.i2caddress import i2c_address
 from perfboard_studio.model import NetNode
 from perfboard_studio.powerup import bus_choices
+from perfboard_studio.signalpin import signal_choices
 from perfboard_studio.simulation import Simulation
 
 from .test_powerup import bench, power
@@ -107,3 +108,11 @@ def test_more_parts_than_the_table_holds_leave_the_program_whole() -> None:
     assert program.flash[at:] == short.flash[at:] and program.flash[at - 1] == 0
 
 
+
+
+def test_each_light_and_each_switch_of_one_body_is_called_by_its_own_lead() -> None:
+    bus = bench(("A1", "arduino-nano"), ("U1", "led-bargraph-10"), ("SW1", "dip-switch-4"), ("D1", "led-5mm"))
+    for ref in ("U1", "SW1", "D1"):
+        assert bus.dispatch("part.power", signal_choices(bus.document, LOOKUP, ref)[0].payload).ok
+    answers = {line.split(":")[0] for line in said(bus, 12.0)}
+    assert {*(f"U1 A{n}" for n in range(1, 11)), *(f"SW1 A{n}" for n in range(1, 5)), "D1"} <= answers, answers

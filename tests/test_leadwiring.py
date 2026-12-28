@@ -206,7 +206,8 @@ def test_a_colour_goes_to_a_pin_that_can_dim_it_and_each_is_lit_in_turn(part: st
     assert [one.role for one in report(bus).pins] == ["led"] * len(pairs) and not run_erc(bus.document, LOOKUP)
     run = Simulation(bus.document, LOOKUP, window=1.0, programs={"A1": board_test(report(bus))})
     run.advance(1.9)
-    assert run.chips["A1"].take_sent().decode().count("J1: on") == len(pairs)
+    said = [f"J1 {lead}: on" if part != "rgb-led-5mm-cc" else "J1: on" for lead, _pin in pairs]
+    assert run.chips["A1"].take_sent().decode().split("\r\n")[:-1] == said
 
 
 def test_a_strip_gets_its_data_through_a_resistor_and_runs_through_its_colours() -> None:

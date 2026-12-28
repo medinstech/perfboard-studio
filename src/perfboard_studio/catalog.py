@@ -1438,7 +1438,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                 check=_DIGIT_CHECK,
                 aliases=(*_DIGIT_ALIASES, "SC56-11EWA", "SC56-11GWA")),
     CatalogPart("led-bargraph-10", "LED bar graph, 10 segments", "display",
-                "box-2x10-p3-r1-10.16x25.4x6.1-ccw",
+                "box-2x10-p3-r1-10.5x26.2x6.1-ccw",
                 "Ten separate LEDs in one block, for a level or a scale: anodes down one side, "
                 "cathodes down the other",
                 _legs(*(f"A{n}" for n in range(1, 11)), *(f"K{n}" for n in range(10, 0, -1))),
@@ -1447,7 +1447,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "Hewlett-Packard HLCP-J100/HDSP-48xx technical data: pins 1 to 10 the anodes "
                     "of segments a to j, 11 to 20 their cathodes from j back to a; 25.4 x 10.16 "
                     "x 6.1 mm, the rows 7.62 mm apart; 2.1 V at 20 mA, 30 mA at most. Drawn from "
-                    "KiCad's HDSP-4830"
+                    "KiCad's HDSP-4830, and as large as that is with the tongues at its ends"
                 ),
                 check=(
                     "Each segment needs its own resistor. Unbranded ten-segment bars are usually "
@@ -2027,14 +2027,14 @@ CATALOG: tuple[CatalogPart, ...] = (
                 ),
                 aliases=("float switch", "level switch", "tank level", "şamandıra", "su deposu")),
     *(CatalogPart(f"dip-switch-{ways}", f"DIP switch, {ways} ways", "switch",
-                  f"box-2x{ways}-p3-r1-9.78x{length}x6.8-ccw",
+                  f"box-2x{ways}-p3-r1-9.9x{length}x6.8-ccw",
                   f"{said} small switches in one block, for a setting that stays: each joins the two "
                   "pins across from each other",
                   _legs(*(f"A{n}" for n in range(1, ways + 1)), *(f"B{n}" for n in range(ways, 0, -1))),
                   value=f"DS-0{ways}", ref_prefix="SW",
                   source=(
                       f"KiCad Button_Switch_THT:SW_DIP_SPSTx0{ways}_Slide, which is drawn from CTS's "
-                      f"206/208 series: body 9.78 x {length} mm, rows 7.62 mm apart, numbered as a DIP "
+                      f"206/208 series: body 9.78 x {length} mm, 9.9 in its model, rows 7.62 mm apart, numbered as a DIP "
                       "is, each switch between a pin and the one across from it. The 25 mA is a "
                       "Multicomp switch's of the same size, 24 V DC"
                   ),
