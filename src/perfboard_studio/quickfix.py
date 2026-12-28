@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from .catalog import catalog_part, catalog_part_of, free_reference
+from .clashes import at_its_own_volts, clashes, on_its_own_pin
 from .commands import (
     AddNetPayload,
     AddPartPayload,
@@ -46,6 +47,7 @@ from .geometry import (
     substrate_edges_mm,
 )
 from .i2caddress import Place, address_pins, i2c_address, same_addresses
+from .mixups import mixups
 from .model import (
     ComponentInstance,
     Net,
@@ -60,9 +62,10 @@ from .model import (
 )
 from .pinfunctions import I2C_PINS
 from .pinload import by_a_transistor, pin_asks, to_another_pin
-from .powerup import level_converter, motor_entry, power_choices, power_entry
+from .powerup import lamp_ohms, level_converter, motor_entry, power_choices, power_entry
 from .siglevel import MOST_V, divided, too_high, too_low_a_part
 from .signalpin import LOGIC_LEVEL, signal_choices
+from .simparts import volts_in
 from .supplyrange import inlets, net_volts, off_range
 from .system import circuit_parts
 from .wiregauge import HEAVIEST_AWG, STOCKED_AWG, fits_hole, minimum_awg_for_current
@@ -97,6 +100,9 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Switch It with a Transistor",
     "Add a Pull-down Resistor",
     "Use Another Pin",
+    "Swap Its Two Leads",
+    "Take the Pin Off",
+    "Take a Bigger Resistor",
     "Give It Another Supply",
     "Bring the Power In",
 )
@@ -380,7 +386,13 @@ def _pull_up_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickF
 
 def _diode_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
     """A diode across a coil, its banded end on the supply."""
-    nets = {node.pin: net for net in doc.nets for node in net.nodes if node.component_ref == ref}
+    part = next((one for one in circuit_parts(doc) if one.ref == ref), None)
+    footprint = lookup(part.footprint_id) if part is not None else None
+    # A relay's contacts are on nets of their own.
+    coil = {pin.number for pin in (footprint.pins if part is not None and footprint is not None else ())
+            if (pin_name_of(part, pin) or "").upper() == "COIL"} if part is not None else set()
+    nets = {node.pin: net for net in doc.nets for node in net.nodes
+            if node.component_ref == ref and (not coil or node.pin in coil)}
     supply = next((net for net in nets.values() if net.net_class == "power"), None)
     low = next((net for net in nets.values() if net.net_class != "power"), None)
     known = catalog_part("1n4007")
@@ -556,6 +568,47 @@ def _pin_fix(doc: PerfDocument, lookup: FootprintLookup, rule: str, ref: str) ->
         id="another-pin", label_key="Use Another Pin", command_type="part.power", payload=moved, scope="design")
 
 
+def _clash_fix(doc: PerfDocument, lookup: FootprintLookup, rule: str, refs: Sequence[str]) -> QuickFix | None:
+    """Two that clash on a wire, parted; or a resistor that holds an LED to what it is made for."""
+    kind = {"outputs-joined": "outputs", "supplies-joined": "supplies", "pin-on-supply": "held",
+            "too-high-for-pin": "high", "led-too-bright": "bright"}[rule]
+    clash = next((one for one in clashes(doc, lookup) if one.kind == kind and one.node.component_ref == refs[0]
+                  and one.other.component_ref == refs[-1]), None)
+    if clash is None:
+        return None
+    if kind in ("outputs", "high"):
+        payload = on_its_own_pin(doc, lookup, clash) if kind == "outputs" else at_its_own_volts(doc, lookup, clash)
+        return None if payload is None else QuickFix(
+            id="another-pin" if kind == "outputs" else "power-from-3v3",
+            label_key="Use Another Pin" if kind == "outputs" else "Power It from 3.3 V",
+            command_type="part.power", payload=payload, scope="design")
+    if kind == "bright":
+        return _new_value(doc, clash.node.component_ref, lamp_ohms(clash.volts), "bigger-resistor", "Take a Bigger Resistor")
+    off = clash.node
+    if kind == "supplies":
+        # The one the net is not called after.
+        meant = volts_in(clash.net.name)
+        wrong = [node for node, name in ((clash.node, clash.lead), (clash.other, clash.other_lead)) if volts_in(name) != meant]
+        if len(wrong) != 1:
+            return None
+        off = wrong[0]
+    return QuickFix(id="take-pin-off", label_key="Take the Pin Off", command_type="net.disconnect",
+                    payload=DisconnectPinsPayload(id=clash.net.id, nodes=(off,)), scope="design")
+
+
+def _new_value(doc: PerfDocument, ref: str, value: str, id_: str, label: str) -> QuickFix | None:
+    part = next((one for one in circuit_parts(doc) if one.ref == ref), None)
+    if part is None:
+        return None
+    if isinstance(part, ComponentInstance):
+        # One locked is not to be changed, and one on another board is out of this one's reach.
+        return None if part.locked or part not in doc.components else QuickFix(
+            id=id_, label_key=label, command_type="component.update",
+            payload=UpdateComponentPayload(id=part.id, value=value), scope="design")
+    return QuickFix(id=id_, label_key=label, command_type="part.update",
+                    payload=UpdatePartPayload(id=part.id, value=value), scope="design")
+
+
 def _supply_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
     """A part on a voltage it does not run on, moved to one here that it does."""
     off = [one for one in off_range(doc, lookup) if one.ref == ref]
@@ -589,13 +642,7 @@ def _logic_level_fix(doc: PerfDocument, ref: str) -> QuickFix | None:
     part = next((one for one in circuit_parts(doc) if one.ref == ref), None)
     if new is None or part is None or part.footprint_id != new.footprint_id:
         return None
-    if isinstance(part, ComponentInstance):
-        # One locked is not to be changed, and one on another board is out of this one's reach.
-        return None if part.locked or part not in doc.components else QuickFix(
-            id="logic-level", label_key="Take an IRLZ44N", command_type="component.update",
-            payload=UpdateComponentPayload(id=part.id, value=new.placed_value), scope="design")
-    return QuickFix(id="logic-level", label_key="Take an IRLZ44N", command_type="part.update",
-                    payload=UpdatePartPayload(id=part.id, value=new.placed_value), scope="design")
+    return _new_value(doc, ref, new.placed_value, "logic-level", "Take an IRLZ44N")
 
 
 def _bus_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
@@ -764,6 +811,16 @@ def suggest_quick_fixes(
         elif rule in ("load-on-pin", "base-no-resistor", "pin-only-reads", "pin-floats", "pin-reads-no-volts",
                       "pin-on-flash") and refs:
             fix = _pin_fix(doc, lookup, rule, refs[0])
+            if fix is not None:
+                fixes.append(fix)
+        elif rule in ("transistor-reversed", "wires-not-crossed") and refs:
+            mixed = next((one for one in mixups(doc, lookup) if one.ref == refs[0] and one.swaps and one.kind != "light"), None)
+            if mixed is not None:
+                fixes.append(QuickFix(
+                    id="swap-leads", label_key="Swap Its Two Leads", command_type="net.swapPins",
+                    payload=SwapPinsPayload(ref=mixed.ref, pin_a=mixed.nodes[0].pin, pin_b=mixed.nodes[1].pin), scope="design"))
+        elif rule in ("outputs-joined", "supplies-joined", "pin-on-supply", "too-high-for-pin", "led-too-bright") and refs:
+            fix = _clash_fix(doc, lookup, rule, refs)
             if fix is not None:
                 fixes.append(fix)
         elif rule in ("supply-too-high", "supply-too-low") and refs:

@@ -567,7 +567,7 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     "{wirekind} {wire} is soldered at {hole}, {ref}'s pin, on the solder side, where {ref_b}'s body sits on the board over the pad: the joint cannot be made. Lay it on the component side.",
     "{wirekind} {wire} is soldered at {hole}, {ref}'s pin, on the solder side, under {ref_b}'s body. Fit {ref_c} with its leads left about {mm} mm long so the iron reaches the pad, or lay it on the component side.",
     "The solder on the fingers {hole} to {hole_b} is joined to no hole of the board, so it carries nothing. Bridge a finger to the hole beside it.",
-    "Solder trace {wire} crosses {mm} mm of bare board between {hole} and {hole_b}, wider than solder spans ({limit} mm). Lay it over a wire spine ('solder-trace-wired').",
+    "Solder trace {wire} crosses {mm} mm of bare board between {hole} and {hole_b}, wider than solder spans ({mm_b} mm). Lay it over a wire spine ('solder-trace-wired').",
     "{ref}'s joint at {hole} is under {ref_b}, on the solder side. Solder {ref_c} before fitting {ref_d}, or the joint cannot be reached or reworked.",
     "{ref}'s joint at {hole} is under {ref_b}, on the component side. Solder {ref_c} before fitting {ref_d}, or the joint cannot be reached or reworked.",
     "{ref} is on the solder side of a single-sided board, so its leads are soldered on the solder side, and its body sits on the board over its joints ({holes}): the iron cannot reach them. Put it on the component side, or use a double-sided board.",
@@ -612,6 +612,19 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     "{ref} pin {pin_no} ({name}) goes up to the {volts} V it runs on, and {first} of {chip} takes 3.3 V. That can damage the controller.",
     "{ref} takes at most {limit} V at {lead}, and {net} gives it {volts} V: that can destroy it.",
     "{ref} asks for at least {limit} V at {lead}, and {net} gives it {volts} V: it may not work.",
+    "{ref} is the wrong way round: its {lead} is on {net}, where its {name} belongs, so it does not switch as it should.",
+    "{ref} is the wrong way round: its cathode goes to {lead} of {chip} and its anode to {net}, so it never lights.",
+    "{ref} is the wrong way round: its anode goes to {lead} of {chip} and its cathode to {net}, so it never lights.",
+    "{ref}'s {name} goes to {lead} of {chip}: what one of them says on its TX, the other hears on its RX.",
+    "{ref}'s {name} goes to {lead} of {chip}, which is where its {first} belongs.",
+    "{ref} joins {net} straight to {net_b} when it is closed: a short circuit.",
+    "{ref} joins {net} straight to {net_b} at one end of its turn: a short circuit.",
+    "{name} and {lead} of {chip} are joined on {net}: when a program makes one high and the other low, it is a short circuit.",
+    "{ref}'s {name} and {ref_b}'s {lead} both drive {net}: when one is high and the other low, neither is read right.",
+    "{net} joins {name} of {ref} to {lead} of {chip}: two different voltages on one wire, which can destroy the board.",
+    "{lead} of {chip} is straight on {net}: as soon as a program makes it an output, it can be a short circuit.",
+    "{ref} brings the {volts} V of {net} to {lead} of {chip}, which takes 3.3 V. That can damage the controller.",
+    "{ref} lets about {count} mA through {ref_b}, and an LED is made for 20 mA: it or the pin that feeds it can burn out.",
     "{ref} is a MOSFET for 10 V on its gate, and {lead} of {chip} gives it 3.3 V: with a real load it may stay off or get hot.",
     "{ref} is straight on {lead} of {chip}: it takes more current than a pin can give, and that can kill the pin.",
     "Nothing between {lead} of {chip} and the base of {ref} holds the current down: it can kill the pin or the transistor.",
@@ -798,14 +811,16 @@ def net_class_word(net_class: str) -> str:
     )
 
 
-#: Fields that are a measure: "4.5" is "4,5" to a Turkish reader, as the parts' own names have it.
-_MEASURES = frozenset({"amps", "cap", "density", "dia", "drill", "length", "limit", "mm", "mm_b", "volts"})
+#: Fields that are volts or amperes: "4.5" is "4,5" to a Turkish reader, beside the "3,3 V" the sentence
+#: itself says. Millimetres keep the engine's point: the guide, a measured distance and the box a clearance
+#: is typed into all have it.
+_VOLTS_AND_AMPS = frozenset({"amps", "cap", "density", "limit", "volts"})
 _DECIMAL = re.compile(r"-?\d+\.\d+")
 
 
 def _word(field: str, value: str) -> str:
     """A field's value, said in the window's language where it is a word and not a name."""
-    if field in _MEASURES and language() == "tr" and _DECIMAL.fullmatch(value):
+    if field in _VOLTS_AND_AMPS and language() == "tr" and _DECIMAL.fullmatch(value):
         return value.replace(".", ",")
     if field == "kind":
         kind = _KIND_OF_WORD.get(value, value)

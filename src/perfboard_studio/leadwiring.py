@@ -17,7 +17,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
-from .catalog import catalog_part, catalog_part_of
+from .catalog import USB_5V, catalog_part, catalog_part_of
 from .commands import AddPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
 from .ledcolour import led_colour
@@ -186,13 +186,6 @@ PWM: Mapping[str, tuple[str, ...]] = {
     **dict.fromkeys(("arduino-nano", "sparkfun-pro-mini"), ("D3", "D5", "D6", "D9", "D10", "D11")),
     "sparkfun-pro-micro": ("D5", "D6", "D9", "D10"),
     "atmega328p": ("PD3", "PD5", "PD6", "PB1", "PB2", "MOSI"),
-}
-
-
-#: The pin a board's 5 V comes out of while its USB is in, where the pin is also a way in and so is
-#: not marked as one that gives.
-USB_5V: Mapping[str, str] = {
-    "raspberry-pi-pico": "VBUS", "esp32-devkit-v1": "VIN", "nodemcu-devkit-1.0": "VIN",
 }
 
 
@@ -390,4 +383,4 @@ def kind_of(part: ComponentInstance | SchematicPart) -> str:
     return {"sw-tactile-6x6": "tact-6x6", "sw-tactile-12x12": "tact-12x12"}.get(part.footprint_id, "")
 
 
-__all__ = ["GIVERS", "RECIPES", "Giver", "LeadWiring", "Recipe", "kind_of", "lead_wirings"]
+__all__ = ["GIVERS", "RECIPES", "USB_5V", "Giver", "LeadWiring", "Recipe", "kind_of", "lead_wirings"]

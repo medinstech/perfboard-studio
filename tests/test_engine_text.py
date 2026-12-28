@@ -849,9 +849,14 @@ def _circuits() -> list[object]:
     rule, and each sentence a rule has more than one of."""
     import dataclasses as dc
 
+    from tests.test_clashes import CLASHING
     from tests.test_erc import _blinker, cat, circuit, plain
+    from tests.test_mixups import WRONG
+    from tests.test_pinload import wired
 
     return [
+        # Leads the wrong way round, and two on one wire that do not agree
+        *(wired(parts, nets).document for parts, nets, *_rest in (*WRONG.values(), *CLASHING.values())),
         # value-missing, and part-unconnected
         circuit(
             [dc.replace(plain("R1", "r-axial-4"), value=""), cat("U1", "ne555"),

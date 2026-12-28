@@ -231,3 +231,26 @@ def test_a_battery_on_a_boards_5_v_pin_does_not_make_it_5_v() -> None:
     out = _pin("A1", next(number for number, name in part.pin_names if name == "+5V"))
     _wire(bus, _pin("BT1", "1"), out)
     assert (_net_of(bus, out).name, _net_of(bus, out).net_class) == ("V+", "power")
+
+
+@pytest.mark.parametrize("chip,pin", [("esp32-devkit-v1", "VIN"), ("raspberry-pi-pico", "VBUS")])
+def test_the_pin_a_boards_usb_comes_out_of_is_5_v_unless_something_may_come_in_there(chip: str, pin: str) -> None:
+    part = catalog_part(chip)
+
+    def bench(*others: tuple[str, str]) -> CommandBus:
+        bus = _powered(*others)
+        assert bus.dispatch("part.add", AddPartPayload(
+            ref="A1", footprint_id=part.footprint_id, value=part.placed_value, pin_names=part.pin_names, pin_roles=part.pin_roles)).ok
+        return bus
+
+    out = _pin("A1", next(number for number, name in part.pin_names if name == pin))
+    bus = bench(("J1", "hc-sr04"))
+    _wire(bus, out, _pin("J1", next(number for number, name in catalog_part("hc-sr04").pin_names if name == "VCC")))
+    assert (_net_of(bus, out).name, _net_of(bus, out).net_class) == ("5V", "power")
+    bus = bench(("BT1", "battery-9v-clip"))
+    _wire(bus, _pin("BT1", "1"), out)
+    assert _net_of(bus, out).name == "V+"
+    bus = bench()
+    assert bus.dispatch("part.add", AddPartPayload(ref="J9", footprint_id="hdr-1x2", value="")).ok
+    _wire(bus, _pin("J9", "1"), out)
+    assert _net_of(bus, out).name != "5V"

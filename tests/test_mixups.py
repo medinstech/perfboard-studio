@@ -1,0 +1,118 @@
+"""Leads that are the wrong way round, told of from what is at their other ends, and turned (``mixups``)."""
+
+from __future__ import annotations
+
+import pytest
+
+from perfboard_studio.catalog import CATALOG
+from perfboard_studio.erc import run_erc
+from perfboard_studio.mixups import mixups
+from perfboard_studio.quickfix import suggest_quick_fixes
+
+from .test_pinload import wired
+from .test_powerup import LOOKUP
+
+S, P, G = "signal", "power", "ground"
+NANO, ESP = {"U1": "arduino-nano"}, {"U1": "esp32-devkitc"}
+SWITCHED = {"B": (S, "U1.D3 R1.1"), "BB": (S, "R1.2 Q1.B"), "+5V": (P, "U1.+5V R2.1"), "L": (S, "R2.2 D1.A")}
+LAMP = NANO | {"Q1": "bc547", "D1": "led-5mm", "R1": "r 1k", "R2": "r 330"}
+CARD = {"+5V": (P, "U1.+5V J1.VCC"), "GND": (G, "U1.GND J1.GND"), "SCK": (S, "U1.D13 J1.SCK"), "CS": (S, "U1.D10 J1.CS")}
+RADIO = {"5V": (P, "U1.5V J1.VCC"), "GND": (G, "U1.GND J1.GND")}
+#: What is wired, the rule that tells of it, the part, and the one step that puts it right, or none.
+WRONG = {
+    "a transistor upside down": (
+        LAMP, SWITCHED | {"K": (S, "D1.K Q1.E"), "GND": (G, "U1.GND Q1.C")}, "transistor-reversed", "Q1", "swap-leads"),
+    "a MOSFET upside down": (
+        NANO | {"Q1": "irlz44n", "D1": "led-5mm", "R2": "r 330"},
+        {"GT": (S, "U1.D3 Q1.G"), "+5V": (P, "U1.+5V R2.1"), "L": (S, "R2.2 D1.A"), "K": (S, "D1.K Q1.S"),
+         "GND": (G, "U1.GND Q1.D")}, "transistor-reversed", "Q1", "swap-leads"),
+    "an LED from a pin to ground, turned": (
+        NANO | {"D1": "led-5mm", "R1": "r 330"},
+        {"A": (S, "U1.D3 R1.1"), "B": (S, "R1.2 D1.K"), "GND": (G, "U1.GND D1.A")}, "polarity-reversed", "D1", "flip-polarity"),
+    "an LED from the supply to a pin, turned": (
+        NANO | {"D1": "led-5mm", "R1": "r 330"},
+        {"A": (P, "U1.+5V R1.1"), "B": (S, "R1.2 D1.K"), "D3": (S, "U1.D3 D1.A")}, "polarity-reversed", "D1", "flip-polarity"),
+    "a serial pair straight across": (
+        ESP | {"J1": "hc-05"}, RADIO | {"A": (S, "U1.TX J1.TXD"), "B": (S, "U1.RX J1.RXD")}, "wires-not-crossed", "J1", "swap-leads"),
+    "one serial wire on its like": (
+        ESP | {"J1": "hc-05"}, RADIO | {"A": (S, "U1.TX J1.TXD")}, "wires-not-crossed", "J1", None),
+    "a card's two data wires": (
+        NANO | {"J1": "micro-sd-module"}, CARD | {"A": (S, "U1.D12 J1.MOSI"), "B": (S, "U1.D11 J1.MISO")},
+        "wires-not-crossed", "J1", "swap-leads"),
+    "a button from the supply to ground": (
+        NANO | {"SW1": "push-button-panel"}, {"+5V": (P, "U1.+5V SW1.A"), "GND": (G, "U1.GND SW1.B")}, "supply-shorted", "SW1", None),
+    "a knob's middle on the supply": (
+        NANO | {"RV1": "rv09-pot"}, {"A0": (S, "U1.A0 RV1.1"), "+5V": (P, "U1.+5V RV1.W"), "GND": (G, "U1.GND RV1.3")},
+        "supply-shorted", "RV1", None),
+}
+
+
+@pytest.mark.parametrize("case", WRONG)
+def test_leads_the_wrong_way_round_are_told_of_and_turned(case: str) -> None:
+    parts, nets, rule, ref, fix_id = WRONG[case]
+    bus = wired(parts, nets)
+    assert [one.ref for one in mixups(bus.document, LOOKUP)] == [ref]
+    (told,) = [one for one in run_erc(bus.document, LOOKUP) if one.rule == rule]
+    assert told.refs[0] == ref
+    fixes = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule=rule, refs=told.refs)
+    assert [fix.id for fix in fixes] == ([fix_id] if fix_id else [])
+    for fix in fixes:
+        done = bus.dispatch(fix.command_type, fix.payload)
+        assert done.ok, done
+        assert not mixups(bus.document, LOOKUP)
+        assert rule not in {one.rule for one in run_erc(bus.document, LOOKUP)}
+
+
+RIGHT = {
+    "a transistor on the supply's side": (
+        LAMP, {"B": (S, "U1.D3 R1.1"), "BB": (S, "R1.2 Q1.B"), "+5V": (P, "U1.+5V Q1.C"), "E": (S, "Q1.E R2.1"),
+               "L": (S, "R2.2 D1.A"), "GND": (G, "U1.GND D1.K")}),
+    "an LED a pin pulls down": (
+        NANO | {"D1": "led-5mm", "R1": "r 330"}, {"A": (P, "U1.+5V R1.1"), "B": (S, "R1.2 D1.A"), "D3": (S, "U1.D3 D1.K")}),
+    # Two pins, either of which can be the high one.
+    "an LED between two pins": (
+        NANO | {"D1": "led-5mm", "R1": "r 330"}, {"A": (S, "U1.D3 R1.1"), "B": (S, "R1.2 D1.K"), "D4": (S, "U1.D4 D1.A")}),
+    "a serial pair crossed": (ESP | {"J1": "hc-05"}, RADIO | {"A": (S, "U1.TX J1.RXD"), "B": (S, "U1.RX J1.TXD")}),
+    "a serial pair on pins a program names": (
+        NANO | {"J1": "hc-05"}, {"A": (S, "U1.D3 J1.RXD"), "B": (S, "U1.D2 J1.TXD")}),
+    # An ESP32 takes its SPI's pins from the program.
+    "a card on an ESP32's pins the other way": (
+        ESP | {"J1": "micro-sd-module"}, {"A": (S, "U1.IO19 J1.MOSI"), "B": (S, "U1.IO23 J1.MISO")}),
+    "a button to ground": (NANO | {"SW1": "push-button-panel"}, {"D3": (S, "U1.D3 SW1.A"), "GND": (G, "U1.GND SW1.B")}),
+    "a switch that picks the supply or ground": (
+        NANO | {"SW1": "toggle-panel"}, {"+5V": (P, "U1.+5V SW1.A"), "D3": (S, "U1.D3 SW1.COM"), "GND": (G, "U1.GND SW1.B")}),
+    "a knob across the supply": (
+        NANO | {"RV1": "rv09-pot"}, {"A0": (S, "U1.A0 RV1.W"), "+5V": (P, "U1.+5V RV1.1"), "GND": (G, "U1.GND RV1.3")}),
+}
+
+
+@pytest.mark.parametrize("case", RIGHT)
+def test_leads_the_right_way_round_are_not_told_of(case: str) -> None:
+    assert not mixups(wired(*RIGHT[case]).document, LOOKUP)
+
+
+def test_no_part_with_a_supply_and_a_ground_of_its_own_is_a_short() -> None:
+    """A motion sensor reads as a switch does, and has the supply on one lead and ground on another."""
+    tried = 0
+    for part in CATALOG:
+        roles = dict(part.pin_roles or ())
+        up = next((number for number, role in roles.items() if role == "power"), None)
+        down = next((number for number, role in roles.items() if role == "ground"), None)
+        if up is None or down is None or part.id == "arduino-nano":
+            continue
+        bus = wired(NANO | {"X1": part.id}, {"+5V": (P, f"U1.+5V X1.{up}"), "GND": (G, f"U1.GND X1.{down}")})
+        assert not mixups(bus.document, LOOKUP), part.id
+        tried += 1
+    assert tried > 60
+
+
+def test_a_bare_relay_has_its_diode_on_its_coil_and_not_on_its_contacts() -> None:
+    bus = wired(NANO | {"Q1": "bc547", "K1": "srd-05vdc-sl-c", "R1": "r 1k", "J1": "battery-9v-clip"}, {
+        "B": (S, "U1.D3 R1.1"), "BB": (S, "R1.2 Q1.B"), "+5V": (P, "U1.+5V K1.5"), "C": (S, "Q1.C K1.2"),
+        "GND": (G, "U1.GND Q1.E J1.-"), "+9V": (P, "J1.+ K1.1")})
+    (told,) = [one for one in run_erc(bus.document, LOOKUP) if one.rule == "coil-no-diode"]
+    (fix,) = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="coil-no-diode", refs=told.refs)
+    assert bus.dispatch(fix.command_type, fix.payload).ok
+    (diode,) = [part.ref for part in bus.document.parts if part.ref.startswith("D")]
+    assert {net.name for net in bus.document.nets for node in net.nodes if node.component_ref == diode} == {"+5V", "C"}
+    assert not {"coil-no-diode", "polarity-reversed"} & {one.rule for one in run_erc(bus.document, LOOKUP)}

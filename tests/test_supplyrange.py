@@ -7,6 +7,7 @@ import dataclasses
 import pytest
 
 from perfboard_studio.catalog import CATALOG
+from perfboard_studio.commands import UpdatePartPayload
 from perfboard_studio.erc import run_erc
 from perfboard_studio.model import supply_kind
 from perfboard_studio.powerup import NOT_POWERED
@@ -25,6 +26,10 @@ OFF = {
     # What the battery gives counts, and not what somebody called the net.
     "9 V on a net called +5V": (
         NINE, {"+5V": ("power", "BT1.+ U1.+5V"), "GND": ("ground", "BT1.- U1.GND")}, "U1", True, 9.0, None),
+    # A connector says what comes in by its value, as a battery does.
+    "9 V from a header on a Nano's 5 V pin": (
+        NANO | {"J1": "power-header-2"}, {"VCC": ("power", "J1.+ U1.+5V"), "GND": ("ground", "J1.- U1.GND")},
+        "U1", True, 9.0, "VIN"),
     "a servo on 3.3 V": (
         NANO | {"J1": "servo-header"},
         {"3V3": ("power", "U1.3V3 J1.+"), "GND": ("ground", "U1.GND J1.-")}, "J1", False, 3.3, "+5V"),
@@ -49,6 +54,9 @@ OFF = {
 def test_a_supply_a_part_does_not_run_on_is_told_and_changed(case: str) -> None:
     parts, nets, ref, over, volts, to = OFF[case]
     bus = wired(parts, nets)
+    for part in bus.document.parts:
+        if part.value == "DC IN":
+            assert bus.dispatch("part.update", UpdatePartPayload(id=part.id, value="9V")).ok
     (off,) = off_range(bus.document, LOOKUP)
     assert (off.ref, off.over, off.volts) == (ref, over, volts)
     rule = "supply-too-high" if over else "supply-too-low"
@@ -83,6 +91,14 @@ RIGHT = {
 @pytest.mark.parametrize("case", RIGHT)
 def test_a_supply_a_part_runs_on_is_not_told_of(case: str) -> None:
     assert not off_range(wired(*RIGHT[case]).document, LOOKUP)
+
+
+def test_a_connector_named_after_its_load_brings_nothing() -> None:
+    bus = wired(NANO | {"J1": "power-header-2"}, {"VCC": ("power", "J1.+ U1.+5V"), "GND": ("ground", "J1.- U1.GND")})
+    header = next(part for part in bus.document.parts if part.ref == "J1")
+    for value, said in (("12V fan", None), ("12V", 12.0), ("DC IN 12 V", 12.0), ("DC IN", None)):
+        assert bus.dispatch("part.update", UpdatePartPayload(id=header.id, value=value)).ok
+        assert net_volts(bus.document, LOOKUP, bus.document.nets[0]) == said, value
 
 
 def test_what_somebody_said_a_net_carries_comes_first() -> None:
