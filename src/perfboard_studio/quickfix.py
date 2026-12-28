@@ -16,6 +16,7 @@ from .clashes import at_its_own_volts, clashes, on_its_own_pin
 from .commands import (
     AddNetPayload,
     AddPartPayload,
+    ComponentPlacement,
     ConnectPinsPayload,
     DeleteComponentPayload,
     DeleteConductorsPayload,
@@ -25,6 +26,7 @@ from .commands import (
     InsertInLinePayload,
     InsertSnippetPayload,
     MergeNetsPayload,
+    MoveComponentsPayload,
     NewConductor,
     NewSolderTraceConductor,
     NewWireConductor,
@@ -38,10 +40,11 @@ from .commands import (
     next_net_name,
 )
 from .connectivity import FootprintLookup
-from .drc import placed_body_box, placed_entry
+from .drc import placed_body_box, placed_entry, run_drc
 from .footprints import wire_entry
 from .geometry import (
     all_pin_holes,
+    edges_touched,
     entry_faces_away,
     is_inside_board,
     on_edge_reach_mm,
@@ -51,6 +54,7 @@ from .i2caddress import Place, address_pins, i2c_address, same_addresses
 from .mixups import mixups
 from .model import (
     ComponentInstance,
+    HoleCoord,
     Net,
     NetNode,
     PerfDocument,
@@ -266,52 +270,62 @@ def _wire_gauge_fix(
 def _rotate_terminal_outward_fix(
     doc: PerfDocument, lookup: FootprintLookup, component_ids: Sequence[str]
 ) -> QuickFix | None:
-    if not component_ids:
-        return None
-    comp = next((c for c in doc.components if c.id == component_ids[0]), None)
-    if comp is None or comp.locked:
-        return None
-    fp = lookup(comp.footprint_id)
-    if fp is None or wire_entry(fp) is None:
+    """The terminal turned to face an edge it stands on: about its first pin where that is
+    clear of everything, or else moved over by the few holes that make it so. Nothing where it
+    could only be turned into another part."""
+    comp = next((c for c in doc.components if c.id in component_ids[:1]), None)
+    fp = lookup(comp.footprint_id) if comp is not None else None
+    if comp is None or fp is None or comp.locked or wire_entry(fp) is None:
         return None
 
-    for rot in (0, 90, 180, 270):
-        if rot == comp.rotation:
-            continue
-        candidate_rot: Rotation = rot
-        candidate = type(comp)(
-            id=comp.id,
-            ref=comp.ref,
-            footprint_id=comp.footprint_id,
-            value=comp.value,
-            anchor=comp.anchor,
-            rotation=candidate_rot,
-            mirrored=comp.mirrored,
-            locked=comp.locked,
-            side=comp.side,
-            pin_names=comp.pin_names,
-            symbol=comp.symbol,
-            pin_roles=comp.pin_roles,
-            note=comp.note,
-        )
+    # What the copper has to say of it is another matter, and a turned part leaves its copper.
+    bare = dataclasses.replace(doc, conductors=())
+
+    def said(of: PerfDocument) -> set[tuple[str, tuple[str, ...]]]:
+        return {(v.rule, tuple(sorted(v.component_ids))) for v in run_drc(of, lookup) if v.component_ids}
+
+    edges, reach = substrate_edges_mm(doc.board), on_edge_reach_mm(doc.board.pitch)
+    others = [placed_body_box(c, known, doc.board) for c in doc.components
+              if c.id != comp.id and c.side == comp.side and (known := lookup(c.footprint_id)) is not None]
+    turns: tuple[Rotation, ...] = (0, 90, 180, 270)
+    tried: list[ComponentInstance] = [
+        dataclasses.replace(comp, rotation=turn, anchor=HoleCoord(comp.anchor.col + over, comp.anchor.row + down))
+        for over, down in sorted(((c, r) for c in range(-4, 5) for r in range(-4, 5)),
+                                 key=lambda by: (abs(by[0]) + abs(by[1]), by))
+        for turn in turns if turn != comp.rotation
+    ]
+    before: set[tuple[str, tuple[str, ...]]] | None = None
+    asked = 0
+    for candidate in tried:
         if not all(is_inside_board(h, doc.board) for _pin, h in all_pin_holes(candidate, fp)):
             continue
         entry = placed_entry(candidate, fp, doc.board)
-        if entry is None:
+        left, right, top, low = body = placed_body_box(candidate, fp, doc.board)
+        if entry is None or not edges_touched(body, edges, reach) or entry_faces_away(body, entry[1], edges, reach):
             continue
-        _corridor, facing = entry
-        if not entry_faces_away(
-            placed_body_box(candidate, fp, doc.board),
-            facing,
-            substrate_edges_mm(doc.board),
-            on_edge_reach_mm(doc.board.pitch),
-        ):
-            return QuickFix(
-                id="rotate-terminal-out",
-                label_key="Rotate Terminal Outward",
-                command_type="component.rotate",
-                payload=RotateComponentPayload(id=comp.id, rotation=candidate_rot),
-            )
+        if any(left < r and x < right and top < b and y < low for x, r, y, b in others):
+            continue
+        if asked == 8:
+            break
+        asked += 1
+        before = said(bare) if before is None else before
+        there = dataclasses.replace(
+            bare, components=tuple(candidate if c.id == comp.id else c for c in doc.components))
+        if said(there) - before:
+            continue
+        return QuickFix(
+            id="rotate-terminal-out",
+            label_key="Rotate Terminal Outward",
+            command_type="component.rotate",
+            payload=RotateComponentPayload(id=comp.id, rotation=candidate.rotation),
+        ) if candidate.anchor == comp.anchor else QuickFix(
+            id="rotate-terminal-out",
+            label_key="Rotate Terminal Outward",
+            command_type="component.moveMany",
+            payload=MoveComponentsPayload(
+                placements=(ComponentPlacement(id=comp.id, anchor=candidate.anchor, rotation=candidate.rotation),),
+                label=f"Rotate {comp.ref} to {candidate.rotation} degrees"),
+        )
     return None
 
 

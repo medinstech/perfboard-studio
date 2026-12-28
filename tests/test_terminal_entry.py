@@ -19,6 +19,8 @@ from pathlib import Path
 import pytest
 
 from perfboard_studio import persist
+from perfboard_studio.command import CommandBus, CommandContext
+from perfboard_studio.commands import create_document_id_generator, create_standard_registry
 from perfboard_studio.connectivity import FootprintLookup
 from perfboard_studio.drc import DrcViolation, run_drc
 from perfboard_studio.footprints import (
@@ -59,6 +61,7 @@ from perfboard_studio.placer import (
     describe,
     plan_placement,
 )
+from perfboard_studio.quickfix import suggest_quick_fixes
 
 REGISTRY: FootprintLookup = footprint_lookup()
 ROOT = Path(__file__).resolve().parents[1]
@@ -604,3 +607,37 @@ def test_a_vertical_terminal_draws_its_openings_on_top() -> None:
         )
         top = body.height + (view3d._LIFT if header is None else 0.0)
         assert all(top - 1.0 < z < top for _x, _y, z in channels)
+
+
+@pytest.mark.parametrize("beside", [False, True], ids=["alone", "with a part where it would swing"])
+def test_the_one_click_turn_puts_a_terminal_into_nothing(beside: bool) -> None:
+    """Turned about its first pin it swings to that pin's other side, which was offered though a
+    part stood there: a warning traded for two bodies in one place."""
+    parts = [part("J1", "screw-terminal-3", 10, 0, rotation=0)]
+    if beside:
+        parts.append(part("C1", "c-elec-d8-p3", 3, 1))
+    doc = doc_of(*parts)
+    (found,) = faces_in(doc)
+    (fix,) = suggest_quick_fixes(
+        doc, REGISTRY, group="drc", rule=found.rule, component_ids=found.component_ids)
+    assert fix.command_type == ("component.moveMany" if beside else "component.rotate")
+    bus = CommandBus(doc, create_standard_registry(), CommandContext(create_document_id_generator(doc)))
+    done = bus.dispatch(fix.command_type, fix.payload)
+    assert done.ok
+    # Its back hung over the edge before as well.
+    before = {(v.rule, v.component_ids) for v in run_drc(doc, REGISTRY)}
+    assert not faces_in(bus.document)
+    assert {(v.rule, v.component_ids) for v in run_drc(bus.document, REGISTRY)} <= before
+
+
+def test_a_terminal_with_nowhere_to_turn_is_offered_no_turn() -> None:
+    parts = [part("J1", "screw-terminal-3", 10, 0, rotation=0)]
+    parts += [part(f"C{n}", "c-elec-d8-p3", col, 1) for n, col in enumerate((2, 6, 20, 24), 1)]
+    doc = doc_of(*parts)
+    found = next(v for v in faces_in(doc))
+    fixes = suggest_quick_fixes(
+        doc, REGISTRY, group="drc", rule=found.rule, component_ids=found.component_ids)
+    bus = CommandBus(doc, create_standard_registry(), CommandContext(create_document_id_generator(doc)))
+    for fix in fixes:
+        assert bus.dispatch(fix.command_type, fix.payload).ok
+        assert not [v for v in run_drc(bus.document, REGISTRY) if v.severity == "error"]
