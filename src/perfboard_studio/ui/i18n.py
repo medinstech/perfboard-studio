@@ -8650,6 +8650,10 @@ TURKISH: Mapping[str, str] = {
         "{sensor} düğmesini çevirin: ne kadar çevrilirse o kadar çok LED yanar.",
     "The more {sensor} senses, the more of the LEDs light.":
         "{sensor} ne kadar çok algılarsa o kadar çok LED yanar.",
+    "Clap Light (microphone capsule + 555)":
+        "Alkışla Yanan Işık (mikrofon kapsülü + 555)",
+    "A clap lights the LED for five seconds, with no program: the capsule hears it, a transistor makes it large and a 555 holds the light on. A larger C2 or R4 keeps it on for longer.":
+        "Bir alkış LED'i beş saniye yakar; program gerekmez: sesi kapsül duyar, bir transistör büyütür, 555 de ışığı açık tutar. Daha büyük C2 ya da R4 ışığı daha uzun süre açık tutar.",
     "Two-Transistor LED Flasher (two BC547)":
         "İki Transistörlü LED Flaşör (iki BC547)",
     "Two LEDs that take turns, with no chip and no program: each transistor switches the other off for as long as its capacitor takes to charge. Larger capacitors make it slower.":
