@@ -4138,6 +4138,16 @@ CHINESE: Mapping[str, str] = {
         "用按钮开关",
     "Press {button}: {load} goes on, and off at the next press.":
         "按一下 {button}：{load} 接通，再按一下断开。",
+    "Show how much with the lights":
+        "用灯显示大小",
+    "Turn {sensor}: the further it is turned, the more of the LEDs light.":
+        "转动 {sensor}：转得越多，点亮的 LED 越多。",
+    "The more {sensor} senses, the more of the LEDs light.":
+        "{sensor} 感应到的越多，点亮的 LED 越多。",
+    "Level Bar (knob + ten LEDs in a bar)":
+        "电平条（电位器 + 十段 LED）",
+    "A bar of ten LEDs that shows how far a knob is turned: each gets its own resistor and its own pin when a controller is put in. With a light, heat or soil sensor in the knob's place it shows that.":
+        "十段 LED 条形显示器，显示旋钮转了多少；加入控制器后，每段都会得到自己的电阻和引脚。把旋钮换成光线、温度或土壤传感器，它就显示那个数值。",
     "Run the lights":
         "运行流水灯",
     "Run the clock":

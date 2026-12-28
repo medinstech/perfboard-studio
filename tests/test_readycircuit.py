@@ -95,7 +95,7 @@ def test_a_board_fed_from_12_volts_still_gives_its_5_to_what_waits_for_it() -> N
 @pytest.mark.parametrize("id_", ["thermometer", "distance-alarm", "mp3-player", "npn-relay-driver", "stepper-a4988",
                                  "light-divider", "debounced-button", "plant-watering", "temperature-logger",
                                  "eight-leds", "four-digits", "scrolling-text", "warm-fan", "feel-ahead", "motion-light", "keypad-lock", "card-gate",
-                                 "traffic-light", "parking-sensor", "button-lamp", "knob-servo", "robot-arm", "running-lights",
+                                 "traffic-light", "parking-sensor", "button-lamp", "knob-servo", "robot-arm", "running-lights", "level-bar",
                                  "desk-clock", "thermostat", "dark-lamp", "remote-lamp", "reaction-game",
                                  "rainbow-strip", "robot-car", "led-dimmer", "motor-speed",
                                  "power-meter", "oven-thermometer", "door-alarm", "tank-filler", "doorbell", "dice", "pulse-meter", "door-opener", "phone-lamp", "phone-relays", "phone-robot"])

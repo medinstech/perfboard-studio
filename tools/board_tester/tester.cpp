@@ -429,6 +429,12 @@ void doJob(const byte *with, byte count) {
         for (byte i = 0; i < lit; i++) leds[i] = a[i + 2];
         return runningLight(leds, lit, a[0], a[1] == 255 ? -1 : a[1]);
     }
+    case LEVEL_BAR: {
+        int leds[12];
+        byte lit = count - 3;
+        for (byte i = 0; i < lit; i++) leds[i] = a[i + 1];
+        return showLevel(a[0], leds, lit, a[lit + 1], 1023);
+    }
     case SHIFT_LIGHTS: return shiftLights(a[0], a[1], a[2], count > 4 ? a[3] : -1);
     case CLOCK: return showClock(count > 1 ? a[0] : -1);
     case THERMOSTAT: return thermostat(a[0], a[1], a[2], a[3], a[4], 1023);

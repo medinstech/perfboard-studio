@@ -142,6 +142,7 @@ _ALSO_FOUND_BY: Mapping[str, str] = {
     "phone-relays": "akıllı ev uzaktan mobil uygulama otomasyon",
     "stepper-a4988": "step motor cnc",
     "rainbow-strip": "şerit led gökkuşağı renkli dekor",
+    "level-bar": "gösterge ibre ölçek düğme ses seviyesi",
     "running-lights": "kara şimşek animasyon düğme",
     "li-ion-5v": "powerbank taşınabilir",
     "ac-5v": "adaptör",
@@ -1282,6 +1283,19 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
                     ("D1", "2"), ("D2", "2"), ("D3", "2"), ("D4", "2"), ("D5", "2"), ("D6", "2"), ("SW1", "2"),
                 ), merge_by_name=True),
             ),
+        ),
+        CircuitSnippet(
+            id="level-bar",
+            name="Level Bar (knob + ten LEDs in a bar)",
+            category="light",
+            summary="A bar of ten LEDs that shows how far a knob is turned: each gets its own resistor and its own pin "
+                    "when a controller is put in. With a light, heat or soil sensor in the knob's place it shows that.",
+            tags=("led", "bar", "bargraph", "graph", "level", "meter", "vu", "gauge", "knob", "potentiometer", "beginner"),
+            parts=(
+                _cat_part("RV1", "rv09-pot"),
+                _cat_part("U1", "led-bargraph-10"),
+            ),
+            nets=(),
         ),
         CircuitSnippet(
             id="rainbow-strip",

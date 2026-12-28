@@ -53,7 +53,7 @@ CIRCUITS = {
     "traffic-light": "traffic-light", "keypad-lock": "keypad-lock", "card-gate": "card-gate",
     "plant-watering": "plant-watering", "motion-light": "motion-lamp", "distance-alarm": "distance-alarm",
     "thermometer": "thermometer", "parking-sensor": "parking-aid", "button-lamp": "button-switch",
-    "knob-servo": "knob-servo", "robot-arm": "knob-servos", "running-lights": "running-light",
+    "knob-servo": "knob-servo", "robot-arm": "knob-servos", "running-lights": "running-light", "level-bar": "level-bar",
     "eight-leds": "running-light", "four-digits": "stopwatch", "scrolling-text": "scrolling-text", "warm-fan": "warm-fan", "feel-ahead": "distance-shake", "desk-clock": "clock", "thermostat": "thermostat",
     "dark-lamp": "dark-lamp", "remote-lamp": "remote-lamp", "reaction-game": "reaction-game",
     "rainbow-strip": "rainbow-strip", "two-motors": "robot-drive", "robot-car": "robot-avoid",

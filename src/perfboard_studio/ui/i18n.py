@@ -8457,6 +8457,16 @@ TURKISH: Mapping[str, str] = {
         "Butonla Aç Kapat",
     "Press {button}: {load} goes on, and off at the next press.":
         "{button} butonuna basın: {load} açılır, bir daha basınca kapanır.",
+    "Show how much with the lights":
+        "Seviyeyi Işıklarla Göster",
+    "Turn {sensor}: the further it is turned, the more of the LEDs light.":
+        "{sensor} düğmesini çevirin: ne kadar çevrilirse o kadar çok LED yanar.",
+    "The more {sensor} senses, the more of the LEDs light.":
+        "{sensor} ne kadar çok algılarsa o kadar çok LED yanar.",
+    "Level Bar (knob + ten LEDs in a bar)":
+        "Seviye Çubuğu (potansiyometre + 10'lu LED çubuk)",
+    "A bar of ten LEDs that shows how far a knob is turned: each gets its own resistor and its own pin when a controller is put in. With a light, heat or soil sensor in the knob's place it shows that.":
+        "Düğmenin ne kadar çevrildiğini gösteren on LED'lik çubuk; denetleyici eklenince her LED kendi direncini ve kendi pinini alır. Potansiyometrenin yerinde ışık, ısı ya da toprak nemi sensörü olursa onu gösterir.",
     "Run the lights":
         "Işıkları Çalıştır",
     "Run the clock":
