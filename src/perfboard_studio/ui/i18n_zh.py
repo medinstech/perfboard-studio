@@ -4292,6 +4292,10 @@ CHINESE: Mapping[str, str] = {
         "转动 {sensor}：转得越多，点亮的 LED 越多。",
     "The more {sensor} senses, the more of the LEDs light.":
         "{sensor} 感应到的越多，点亮的 LED 越多。",
+    "Level Meter without a Program (LM3914 + ten LEDs in a bar)":
+        "无需程序的电平表（LM3914 + 十段 LED）",
+    "Ten LEDs in a bar that rise with a knob, and no program: the LM3914 compares the voltage with ten steps of its own and gives each LED its current. Put a sensor's output on SIG in the knob's place, up to 2.7 V, to see that.":
+        "随旋钮升高的十段 LED，无需程序：LM3914 把电压与自己的十级比较，并为每个 LED 提供电流。把旋钮换成传感器的输出接到 SIG（最高 2.7 V），它就显示那个数值。",
     "Level Bar (knob + ten LEDs in a bar)":
         "电平条（电位器 + 十段 LED）",
     "A bar of ten LEDs that shows how far a knob is turned: each gets its own resistor and its own pin when a controller is put in. With a light, heat or soil sensor in the knob's place it shows that.":

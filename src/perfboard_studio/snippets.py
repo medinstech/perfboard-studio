@@ -143,6 +143,7 @@ _ALSO_FOUND_BY: Mapping[str, str] = {
     "stepper-a4988": "step motor cnc",
     "rainbow-strip": "şerit led gökkuşağı renkli dekor",
     "level-bar": "gösterge ibre ölçek düğme ses seviyesi",
+    "level-meter-lm3914": "gösterge ibre ölçek düğme ses seviyesi programsız",
     "running-lights": "kara şimşek animasyon düğme",
     "li-ion-5v": "powerbank taşınabilir",
     "ac-5v": "adaptör",
@@ -1296,6 +1297,41 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
                 _cat_part("U1", "led-bargraph-10"),
             ),
             nets=(),
+        ),
+        CircuitSnippet(
+            id="level-meter-lm3914",
+            name="Level Meter without a Program (LM3914 + ten LEDs in a bar)",
+            category="light",
+            summary="Ten LEDs in a bar that rise with a knob, and no program: the LM3914 compares the voltage with "
+                    "ten steps of its own and gives each LED its current. Put a sensor's output on SIG in the "
+                    "knob's place, up to 2.7 V, to see that.",
+            tags=("led", "bar", "bargraph", "graph", "level", "meter", "vu", "gauge", "knob", "lm3914", "5v"),
+            parts=(
+                _cat_part("U1", "lm3914"),
+                _cat_part("D1", "led-bargraph-10"),
+                _cat_part("RV1", "rv09-pot"),
+                # 1.28 V on the first and 2.9 V on both together, which is what the knob divides. All that
+                # is drawn from there, the knob's share too, comes ten times over through each LED: 8 mA.
+                _passive("R1", "r-axial-4", "4.7k"),
+                _passive("R2", "r-axial-4", "4.7k"),
+                # The top of the scale a little under the knob's end, or the tenth would only just come on there.
+                _passive("R3", "r-axial-4", "1k"),
+                # The sheet asks for it where the LEDs' supply comes over a longer wire.
+                _passive("C1", "c-elec-d5-p2", "10uF", pin_names=(("1", "+"), ("2", "-"))),
+            ),
+            nets=(
+                # MODE (9) on the supply makes a bar; left open one LED at a time is lit.
+                SnippetNet("+5V", "power", (("U1", "3"), ("U1", "9"), ("C1", "1"),
+                                            *(("D1", str(k)) for k in range(1, 11))), merge_by_name=True),
+                SnippetNet("GND", "ground", (("U1", "2"), ("U1", "4"), ("R2", "2"), ("RV1", "1"), ("C1", "2")),
+                           merge_by_name=True),
+                SnippetNet("REF", "signal", (("U1", "7"), ("R1", "1"), ("R3", "1"), ("RV1", "3"))),
+                SnippetNet("TOP", "signal", (("R3", "2"), ("U1", "6"))),
+                SnippetNet("ADJ", "signal", (("U1", "8"), ("R1", "2"), ("R2", "1"))),
+                SnippetNet("SIG", "signal", (("U1", "5"), ("RV1", "2"))),
+                *(SnippetNet(f"LED{k}", "signal", (("D1", str(21 - k)), ("U1", "1" if k == 1 else str(20 - k))))
+                  for k in range(1, 11)),
+            ),
         ),
         CircuitSnippet(
             id="rainbow-strip",

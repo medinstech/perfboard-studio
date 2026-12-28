@@ -8607,6 +8607,10 @@ TURKISH: Mapping[str, str] = {
         "{sensor} düğmesini çevirin: ne kadar çevrilirse o kadar çok LED yanar.",
     "The more {sensor} senses, the more of the LEDs light.":
         "{sensor} ne kadar çok algılarsa o kadar çok LED yanar.",
+    "Level Meter without a Program (LM3914 + ten LEDs in a bar)":
+        "Programsız Seviye Göstergesi (LM3914 + 10'lu LED çubuk)",
+    "Ten LEDs in a bar that rise with a knob, and no program: the LM3914 compares the voltage with ten steps of its own and gives each LED its current. Put a sensor's output on SIG in the knob's place, up to 2.7 V, to see that.":
+        "Düğme çevrildikçe yükselen on LED'lik çubuk; program gerekmez: LM3914 gerilimi kendi on basamağıyla karşılaştırır ve her LED'in akımını kendisi verir. Potansiyometrenin yerine bir sensörün çıkışını SIG'e bağlarsanız (en çok 2,7 V) onu gösterir.",
     "Level Bar (knob + ten LEDs in a bar)":
         "Seviye Çubuğu (potansiyometre + 10'lu LED çubuk)",
     "A bar of ten LEDs that shows how far a knob is turned: each gets its own resistor and its own pin when a controller is put in. With a light, heat or soil sensor in the knob's place it shows that.":
