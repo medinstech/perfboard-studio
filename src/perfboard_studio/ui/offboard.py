@@ -47,7 +47,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QApplication, QGraphicsItem
 
-from perfboard_studio.catalog import catalog_part_placed_as, stands_off_board
+from perfboard_studio.catalog import catalog_part, catalog_part_placed_as, stands_off_board
 from perfboard_studio.geometry import (
     EDGE_DIRECTIONS,
     all_pin_holes,
@@ -55,6 +55,7 @@ from perfboard_studio.geometry import (
     flying_lead_side,
 )
 from perfboard_studio.model import ComponentInstance, Footprint, PerfDocument, Point2, pin_name_of
+from perfboard_studio.schsymbols import jack_kind
 from perfboard_studio.simparts import cell_volts
 from perfboard_studio.simpixels import leds_in
 from perfboard_studio.ui.theme import ACTIVE as THEME_TOKENS
@@ -1673,6 +1674,21 @@ BY_WORD: Sequence[tuple[tuple[str, ...], Art]] = (
 )
 
 
+def _audio_jack(comp: ComponentInstance) -> Art | None:
+    """The audio jack ``comp`` is, by its lugs: one of the catalog's told which jack it is,
+    "Jack 6.35 mm IN" as the ready pedals have it, is a jack still and not a plain box. Only
+    with the lugs in the catalog's order, since the drawing letters them."""
+    names = [name for _pin, name in comp.pin_names]
+    if jack_kind(comp.value, "box", names) != "audio-jack":
+        return None
+    small = re.search(r"3[.,]5", comp.value) is not None
+    for id_ in ("jack-3m5-stereo",) if small else ("jack-6m35-mono", "jack-6m35-stereo"):
+        part = catalog_part(id_)
+        if part is not None and [name for _pin, name in part.pin_names] == names:
+            return BY_CATALOG_ID[id_]
+    return None
+
+
 def art_for(comp: ComponentInstance, footprint: Footprint) -> Art | None:
     """What ``comp`` is drawn as off the board, or None when it is on it.
 
@@ -1703,6 +1719,8 @@ def art_for(comp: ComponentInstance, footprint: Footprint) -> Art | None:
         return _generic_thing(comp.value)
     if comp.symbol is not None and comp.symbol in BY_SYMBOL:
         return BY_SYMBOL[comp.symbol]
+    if (jack := _audio_jack(comp)) is not None:
+        return jack
     return _generic_thing(comp.value or comp.ref)
 
 

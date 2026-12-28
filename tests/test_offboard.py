@@ -535,6 +535,26 @@ def test_a_module_told_more_about_still_stands_beside_the_board() -> None:
     assert art_for(dataclasses.replace(comp, value="WS2812B x8", footprint_id="hdr-1x3", pin_names=()), LOOKUP("hdr-1x3")) is None
 
 
+def test_a_pedal_s_jacks_are_drawn_as_jacks() -> None:
+    """The ready pedals call theirs "Jack 6.35 mm IN" and "... OUT", which no catalog part is
+    called, and both stood beside the board as plain grey boxes."""
+    for part_id, value, known in (
+        ("jack-6m35-mono", "Jack 6.35 mm IN", True), ("jack-6m35-mono", "Guitar", True),
+        ("jack-6m35-stereo", "Input jack", True), ("jack-3m5-stereo", "Jack 3.5 mm phones", True),
+        ("jack-6m35-stereo", "3 phase motor", False), ("jack-6m35-mono", "Jack 3.5 mm", False),
+    ):
+        part = catalog_part(part_id)
+        assert part is not None
+        comp = ComponentInstance(id="c", ref="J1", value=value, footprint_id=part.footprint_id,
+                                 anchor=HoleCoord(2, 2), pin_names=part.pin_names)
+        footprint = LOOKUP(part.footprint_id)
+        assert footprint is not None
+        assert (art_for(comp, footprint) is BY_CATALOG_ID[part_id]) is known, value
+        # Lettered on the drawing, so never drawn with its lugs the other way about.
+        turned = tuple(zip([pin for pin, _ in part.pin_names], [name for _, name in reversed(part.pin_names)], strict=True))
+        assert art_for(dataclasses.replace(comp, pin_names=turned), footprint) is not BY_CATALOG_ID[part_id]
+
+
 def test_a_strip_is_as_long_as_it_says() -> None:
     part = catalog_part("ws2812b-strip")
     footprint = LOOKUP("hdr-1x3")
