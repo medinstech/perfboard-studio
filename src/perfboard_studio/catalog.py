@@ -1796,6 +1796,294 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "VSS and VDD."
                 ),
                 aliases=("4066", "analog", "bilateral")),
+    # The logic and the special chips of the breadboard classics. Each pinout was read off the maker's
+    # sheet, and compared with KiCad 10's symbol where it has one (none of the 4026, 4094, 74HC125,
+    # 74HC393 and 74HC573).
+    CatalogPart("cd4001", "CD4001B", "ic", "dip-14",
+                "Quad 2-input NOR gate, 3 to 18 V",
+                _QUAD_GATE_4000, ref_prefix="U",
+                source=f"TI CD4001B datasheet, E package; {_CD4000_NAMES}",
+                check=_UNUSED_INPUTS,
+                aliases=("4001", "nor", "logic gate", "mantık kapısı", "NOR gate")),
+    CatalogPart("cd4071", "CD4071B", "ic", "dip-14",
+                "Quad 2-input OR gate, 3 to 18 V",
+                _QUAD_GATE_4000, ref_prefix="U",
+                source=f"TI CD4071B datasheet, E package; {_CD4000_NAMES}",
+                check=_UNUSED_INPUTS,
+                aliases=("4071", "or", "logic gate", "mantık kapısı", "OR gate", "veya kapısı")),
+    CatalogPart("cd4081", "CD4081B", "ic", "dip-14",
+                "Quad 2-input AND gate, 3 to 18 V",
+                _QUAD_GATE_4000, ref_prefix="U",
+                source=f"TI CD4081B datasheet, E package; {_CD4000_NAMES}",
+                check=_UNUSED_INPUTS,
+                aliases=("4081", "and", "logic gate", "mantık kapısı", "AND gate", "ve kapısı")),
+    CatalogPart("cd4069", "CD4069UB", "ic", "dip-14",
+                "Hex inverter, unbuffered: oscillators, small amplifiers, 3 to 18 V",
+                _legs("1A", "1Y", "2A", "2Y", "3A", "3Y", "VSS",
+                      "4Y", "4A", "5Y", "5A", "6Y", "6A", "VDD"), ref_prefix="U",
+                source=(
+                    "TI CD4069UB datasheet, N package: A to F in and G to L out, renamed gate by "
+                    "gate"
+                ),
+                check=_UNUSED_INPUTS,
+                aliases=("4069", "inverter", "NOT gate", "logic gate", "mantık kapısı")),
+    CatalogPart("cd4026", "CD4026B", "ic", "dip-16",
+                "Decade counter that drives a 7-segment display itself, 3 to 18 V",
+                _legs("CLK", "INH", "DEI", "DEO", "COUT", "f", "g", "VSS",
+                      "d", "a", "e", "b", "c", "UCS", "RESET", "VDD"), ref_prefix="U",
+                source=(
+                    "TI CD4026B datasheet, E package: CLOCK, CLOCK INHIBIT, DISPLAY ENABLE IN and "
+                    "OUT, CARRY OUT, UNGATED C SEGMENT OUT, RESET"
+                ),
+                check=(
+                    "DEI high lights the display, and INH and RESET low let it count. It lights a "
+                    "common-cathode digit, one resistor to each segment. COUT is the clock of the "
+                    "next digit."
+                ),
+                aliases=("4026", "7-segment counter", "display counter", "sayıcı", "sayaç")),
+    CatalogPart("cd4040", "CD4040B", "ic", "dip-16",
+                "12-stage binary counter: divides a clock by up to 4096, 3 to 18 V",
+                _legs("Q12", "Q6", "Q5", "Q7", "Q4", "Q3", "Q2", "VSS",
+                      "Q1", "CLK", "RESET", "Q9", "Q8", "Q10", "Q11", "VDD"), ref_prefix="U",
+                source="TI CD4040B datasheet, E package",
+                check=(
+                    "It counts as CLK falls. RESET is active high: tie it low to count. The outputs"
+                    " are not in order round the package: Q1 is pin 9."
+                ),
+                aliases=("4040", "counter", "divider", "sayıcı", "bölücü")),
+    CatalogPart("cd4094", "CD4094B", "ic", "dip-16",
+                "8-bit shift register, latched outputs, 3 to 18 V",
+                _legs("STROBE", "DATA", "CLK", "Q1", "Q2", "Q3", "Q4", "VSS",
+                      "QS", "Q'S", "Q8", "Q7", "Q6", "Q5", "OE", "VDD"), ref_prefix="U",
+                source="TI CD4094B datasheet, E package: STROBE, DATA, CLOCK, OUTPUT ENABLE",
+                check=(
+                    "OE and STROBE are active high: with OE low every output lets go. QS is the "
+                    "DATA of the next chip."
+                ),
+                aliases=("4094", "shift register", "kaydırmalı kaydedici")),
+    CatalogPart("cd4511", "CD4511B", "ic", "dip-16",
+                "BCD to 7-segment decoder and driver with a latch, for common cathode, 3 to 18 V",
+                _legs("B", "C", "~LT", "~BL", "LE", "D", "A", "VSS",
+                      "e", "d", "c", "b", "a", "g", "f", "VDD"), ref_prefix="U",
+                source="TI CD4511B datasheet, E package",
+                check=(
+                    "LT and BL are active low: tie both high, and LE low, and the display follows A"
+                    " to D. A is the ones, D the eights. One resistor to each segment."
+                ),
+                aliases=("4511", "7-segment driver", "display decoder", "BCD", "gösterge sürücü")),
+    CatalogPart("74hc02", "74HC02", "ic", "dip-14",
+                "Quad 2-input NOR gate",
+                _legs("1Y", "1A", "1B", "2Y", "2A", "2B", "GND",
+                      "3A", "3B", "3Y", "4A", "4B", "4Y", "VCC"), ref_prefix="U",
+                source="TI SN74HC02 datasheet, N package",
+                check=(
+                    "Pin 1 is an output: the 74HC02 is not pinned like the 74HC00. Tie every unused"
+                    " input to the supply or to ground."
+                ),
+                aliases=("nor", "logic gate", "mantık kapısı", "NOR gate")),
+    CatalogPart("74hc74", "74HC74", "ic", "dip-14",
+                "Dual D flip-flop with set and clear",
+                _legs("~1CLR", "1D", "1CLK", "~1PRE", "1Q", "~1Q", "GND",
+                      "~2Q", "2Q", "~2PRE", "2CLK", "2D", "~2CLR", "VCC"), ref_prefix="U",
+                source="TI SN74HC74 datasheet, N package",
+                check=(
+                    "PRE and CLR are active low: tie both high on a flip-flop that should clock. "
+                    "Wire Q-bar back to D and it divides its clock by two."
+                ),
+                aliases=("flip-flop", "divider", "toggle", "flip flop", "bölücü")),
+    CatalogPart("74hc125", "74HC125", "ic", "dip-14",
+                "Quad buffer, each with its own output enable (74HCT125 for 3.3 V in, 5 V out)",
+                _legs("~1OE", "1A", "1Y", "~2OE", "2A", "2Y", "GND",
+                      "3Y", "3A", "~3OE", "4Y", "4A", "~4OE", "VCC"), ref_prefix="U",
+                source="TI SN74HC125 datasheet, N package",
+                check=(
+                    "An output works while its OE is low: tie OE to ground for a buffer that is "
+                    "always on, and the OE and the input of one that is not used to the supply."
+                ),
+                aliases=("buffer", "line driver", "level shifter", "tampon")),
+    CatalogPart("74hc164", "74HC164", "ic", "dip-14",
+                "8-bit shift register, serial in, parallel out",
+                _legs("A", "B", "QA", "QB", "QC", "QD", "GND",
+                      "CLK", "~CLR", "QE", "QF", "QG", "QH", "VCC"), ref_prefix="U",
+                source="TI SN74HC164 datasheet, N package",
+                check=(
+                    "A and B are two inputs of one gate: tie them together, or one of them high. "
+                    "CLR is active low: tie it high. It has no latch, so the outputs move while it "
+                    "shifts."
+                ),
+                aliases=("shift register", "kaydırmalı kaydedici")),
+    CatalogPart("74hc244", "74HC244", "ic", "dip-20",
+                "Octal buffer in two groups of four (74HCT244 for 3.3 V in, 5 V out)",
+                _legs("~1OE", "1A1", "2Y4", "1A2", "2Y3", "1A3", "2Y2", "1A4", "2Y1", "GND",
+                      "2A1", "1Y4", "2A2", "1Y3", "2A3", "1Y2", "2A4", "1Y1", "~2OE", "VCC"), ref_prefix="U",
+                source="TI SN74HC244 datasheet, N package",
+                check=(
+                    "Each OE turns on its four outputs while it is low: tie both to ground for "
+                    "buffers that are always on. The two groups run in opposite directions round "
+                    "the package."
+                ),
+                aliases=("buffer", "line driver", "level shifter", "tampon")),
+    CatalogPart("74hc393", "74HC393", "ic", "dip-14",
+                "Dual 4-bit binary counter",
+                _legs("1CLK", "1CLR", "1QA", "1QB", "1QC", "1QD", "GND",
+                      "2QD", "2QC", "2QB", "2QA", "2CLR", "2CLK", "VCC"), ref_prefix="U",
+                source="TI SN74HC393 datasheet, N package",
+                check=(
+                    "It counts as CLK falls. CLR is active high: tie it low to count. 1QD into 2CLK"
+                    " makes one counter of eight bits."
+                ),
+                aliases=("counter", "divider", "sayıcı", "bölücü")),
+    CatalogPart("74hc573", "74HC573", "ic", "dip-20",
+                "Octal latch, inputs on one side and outputs on the other",
+                _legs("~OE", "1D", "2D", "3D", "4D", "5D", "6D", "7D", "8D", "GND",
+                      "LE", "8Q", "7Q", "6Q", "5Q", "4Q", "3Q", "2Q", "1Q", "VCC"), ref_prefix="U",
+                source="TI SN74HC573A datasheet, N package",
+                check=(
+                    "OE low turns the outputs on. While LE is high they follow the inputs, and they"
+                    " keep what was there when it falls."
+                ),
+                aliases=("latch", "tutucu")),
+    CatalogPart("74ls47", "74LS47", "ic", "dip-16",
+                "BCD to 7-segment decoder and driver, for common anode, 5 V",
+                _legs("B", "C", "~LT", "~BI/RBO", "~RBI", "D", "A", "GND",
+                      "e", "d", "c", "b", "a", "g", "f", "VCC"), ref_prefix="U",
+                source="TI SN74LS47 datasheet, N package",
+                check=(
+                    "Its outputs pull a segment low, so the display is a common-anode one, with a "
+                    "resistor to each segment. LT, BI/RBO and RBI are active low: leave them open "
+                    "or tie them high."
+                ),
+                aliases=("7447", "7-segment driver", "display decoder", "BCD", "gösterge sürücü")),
+    CatalogPart("ne556", "NE556", "ic", "dip-14",
+                "Two 555 timers in one package",
+                _legs("1DIS", "1THR", "1CTRL", "1RESET", "1OUT", "1TRIG", "GND",
+                      "2TRIG", "2OUT", "2RESET", "2CTRL", "2THR", "2DIS", "VCC"), ref_prefix="U",
+                source=(
+                    "TI NE556 datasheet, N package: DISCH, THRES, CONT, RESET, OUT and TRIG of "
+                    "timers 1 and 2"
+                ),
+                check=(
+                    "Its pins are not a 555's twice over: timer 1 runs down the left side and timer"
+                    " 2 up the right one. Tie a RESET that is not used to VCC, and put 10 nF from "
+                    "CTRL to GND."
+                ),
+                aliases=("556", "dual timer", "zamanlayıcı", "çift 555")),
+    CatalogPart("tlc555", "TLC555", "ic", "dip-8",
+                "CMOS timer: a 555 that runs from 2 V and hardly drains a battery",
+                _legs("GND", "TRIG", "OUT", "RESET", "CTRL", "THR", "DIS", "VDD"), ref_prefix="U",
+                source="TI TLC555 datasheet, P package",
+                check=(
+                    "It is pinned like the NE555 and takes 15 V at most. Its output sinks 100 mA "
+                    "and gives only 10 mA."
+                ),
+                aliases=("555", "timer", "low power 555", "LMC555", "ICM7555", "zamanlayıcı")),
+    CatalogPart("tl071", "TL071", "ic", "dip-8",
+                "JFET-input op-amp, low noise, for a split supply",
+                _legs("NC", "IN-", "IN+", "V-", "NC", "OUT", "V+", "NC"), ref_prefix="U",
+                source=(
+                    "TI TL07x datasheet, P package: pins 1, 5 and 8 are not to be connected on "
+                    "today's; pins 1 and 5 trim the offset of older ones, as on KiCad's symbol"
+                ),
+                check=(
+                    "Not a rail-to-rail part: on one low supply its input and its output cannot "
+                    "come near either rail. Leave pins 1, 5 and 8 open."
+                ),
+                aliases=_OP_AMP),
+    CatalogPart("tl074", "TL074", "ic", "dip-14",
+                "Quad JFET-input op-amp, low noise, for a split supply",
+                _legs("OUT1", "IN1-", "IN1+", "V+", "IN2+", "IN2-", "OUT2",
+                      "OUT3", "IN3-", "IN3+", "V-", "IN4+", "IN4-", "OUT4"), ref_prefix="U",
+                source="TI TL07x datasheet, N package",
+                check=(
+                    "V+ is pin 4 and V- pin 11, not the corners. On one low supply its inputs and "
+                    "its outputs cannot come near either rail. The LM324 is the single-supply one."
+                ),
+                aliases=(*_OP_AMP, "TL084")),
+    CatalogPart("lm3914", "LM3914", "ic", "dip-18",
+                "Dot or bar display driver: ten LEDs show how high a voltage is",
+                _legs("LED1", "V-", "V+", "RLO", "SIG", "RHI", "REFOUT", "REFADJ", "MODE",
+                      "LED10", "LED9", "LED8", "LED7", "LED6", "LED5", "LED4", "LED3", "LED2"), ref_prefix="U",
+                source="TI LM3914 datasheet, NFK package",
+                check=(
+                    "The LEDs need no resistors: one from REFOUT to REFADJ sets their current, "
+                    "about 12.5 divided by it. MODE on V+ gives a bar, left open a dot. The LM3915 "
+                    "(decibels) and the LM3916 (VU) are pinned the same."
+                ),
+                aliases=("LM3915", "LM3916", "VU meter", "bar graph driver", "level meter", "voltage indicator", "seviye göstergesi", "VU metre")),
+    CatalogPart("icl7660", "ICL7660", "ic", "dip-8",
+                "Makes a negative voltage from a positive one with two capacitors, 20 mA or so",
+                _legs("NC", "CAP+", "GND", "CAP-", "VOUT", "LV", "OSC", "V+"), ref_prefix="U",
+                source="TI LMC7660 datasheet, P package, a pin-for-pin replacement of the 7660",
+                check=(
+                    "VOUT is as far below ground as V+ is above it. 10 uF from CAP+ to CAP-, and 10"
+                    " uF from VOUT to GND with its plus on GND. LV goes to GND below 3.5 V and is "
+                    "left open above."
+                ),
+                aliases=("LMC7660", "7660", "charge pump", "negative voltage", "voltage inverter", "negatif gerilim", "simetrik besleme")),
+    CatalogPart("max232", "MAX232", "ic", "dip-16",
+                "RS-232 to 5 V logic, two channels each way",
+                _legs("C1+", "VS+OUT", "C1-", "C2+", "C2-", "VS-OUT", "T2OUT", "R2IN",
+                      "R2OUT", "T2IN", "T1IN", "R1OUT", "R1IN", "T1OUT", "GND", "VCC"), ref_prefix="U",
+                source="TI MAX232 datasheet, N package; its VS+ and VS- are what its two charge pumps give",
+                check=(
+                    "It needs four 1 uF capacitors: C1+ to C1-, C2+ to C2-, VS+ to VCC and VS- to "
+                    "GND, whose plus is on GND. The RS-232 side swings well past 5 V: only the T-IN"
+                    " and R-OUT pins go to a controller."
+                ),
+                aliases=("RS-232", "RS232", "serial port", "seri port", "COM port", "DB9")),
+    CatalogPart("mc34063a", "MC34063A", "ic", "dip-8",
+                "Switching regulator: boost, buck or inverting, 3 to 40 V",
+                _legs("SWC", "SWE", "TC", "GND", "FB", "VCC", "IPK", "DRC"), ref_prefix="U",
+                source=(
+                    "TI MC34063A datasheet, P package: switch collector, switch emitter, timing "
+                    "capacitor, comparator inverting input, Ipk and driver collector"
+                ),
+                check=(
+                    "It is one chip of a converter: the coil, a fast diode such as a 1N5819, the "
+                    "divider to FB (1.25 V) and the current resistor at IPK come from the "
+                    "datasheet's sums. Keep them close to it."
+                ),
+                aliases=("34063", "buck", "boost", "dc-dc", "switching regulator", "anahtarlamalı regülatör")),
+    CatalogPart("attiny84", "ATtiny84", "ic", "dip-14",
+                "8-bit AVR, 8 kB flash, eleven I/O pins",
+                _legs("VCC", "PB0", "PB1", "RESET", "PB2", "PA7", "PA6",
+                      "PA5", "PA4", "PA3", "PA2", "PA1", "PA0", "GND"), ref_prefix="U",
+                source="Microchip ATtiny24/44/84 datasheet, PDIP",
+                check=(
+                    "VCC is pin 1 and GND pin 14: turned round it is powered backwards. It is "
+                    "programmed through PA4 (SCK), PA5 (MISO), PA6 (MOSI) and RESET."
+                ),
+                aliases=("microcontroller", "mikrodenetleyici", "ATtiny44", "ATtiny24")),
+    CatalogPart("mcp3208", "MCP3208", "ic", "dip-16",
+                "8-channel 12-bit ADC, SPI",
+                _legs("CH0", "CH1", "CH2", "CH3", "CH4", "CH5", "CH6", "CH7",
+                      "DGND", "CS/SHDN", "DIN", "DOUT", "CLK", "AGND", "VREF", "VDD"), ref_prefix="U",
+                source="Microchip MCP3204/3208 datasheet, PDIP",
+                check=(
+                    "It is pinned like the MCP3008 and reads four times as fine, but its program is"
+                    " another: a library for the one does not read the other."
+                ),
+                aliases=("analog to digital", "ADC")),
+    CatalogPart("mcp41010", "MCP41010", "ic", "dip-8",
+                "Digital potentiometer, 10 kohm, 256 steps, SPI",
+                _legs("CS", "SCK", "SI", "VSS", "PA0", "PW0", "PB0", "VDD"), ref_prefix="U",
+                source="Microchip MCP41XXX datasheet DS11195C, PDIP",
+                check=(
+                    "PW0 is the wiper. The voltage on PA0, PW0 and PB0 has to stay between VSS and "
+                    "VDD, and 1 mA is the most through the wiper. It starts in the middle every "
+                    "time."
+                ),
+                aliases=("digipot", "digital pot", "MCP41050", "MCP41100", "dijital potansiyometre", "dijital pot")),
+    CatalogPart("mcp23008", "MCP23008", "ic", "dip-18",
+                "8-bit I/O expander, I2C",
+                _legs("SCL", "SDA", "A2", "A1", "A0", "RESET", "NC", "INT", "VSS",
+                      "GP0", "GP1", "GP2", "GP3", "GP4", "GP5", "GP6", "GP7", "VDD"), ref_prefix="U",
+                source="Microchip MCP23008 datasheet DS21919, PDIP",
+                check=(
+                    "RESET has no pull-up of its own: tie it to VDD or the chip stays in reset. "
+                    "A0-A2 set its address, from 0x20."
+                ),
+                aliases=("port expander",)),
     CatalogPart("ne5532", "NE5532", "ic", "dip-8",
                 "Dual low-noise op-amp for audio, for a split supply",
                 _legs("OUT1", "IN1-", "IN1+", "V-", "IN2+", "IN2-", "OUT2", "V+"),
@@ -3215,7 +3503,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                          "microphone module", "linear hall module", "thermistor module",
                          "metal touch module", "ses sensörü modülü",
                          "FC-28 soil moisture", "YL-69 soil moisture", "soil moisture sensor",
-                         "MQ-2 gas sensor", "gas sensor module", "YL-83 rain sensor",
+                         "MQ-2 gas sensor", "gas sensor module", "MQ-3", "MQ-4", "MQ-5", "MQ-6", "MQ-7", "MQ-8", "MQ-9", "MQ-135",
+                         "YL-83 rain sensor",
                          "FC-37 rain sensor", "rain sensor module", "toprak nem sensörü",
                          "yağmur sensörü", "gaz sensörü", "duman sensörü", "smoke sensor",)),
     CatalogPart("ky-053-ads1115", "KY-053 ADS1115 ADC module (on a header)", "sensor", "hdr-1x10",
@@ -4680,6 +4969,36 @@ PIN_ROLES: dict[str, str] = {
     "cd4013": "out out in in in in gnd in in in in out out pwr",
     "cd4060": "out out out out out out out gnd out out in in out out out pwr",
     "cd4066": "pas pas pas pas in in gnd pas pas pas pas in in pwr",
+    # -- the breadboard classics, from each maker's pin table. The LM3914's V- is the end of its one
+    # supply and REFOUT a reference it gives; the MC34063A's switch is both ends of a transistor.
+    "cd4001": "in in out out in in gnd in in out out in in pwr",
+    "cd4071": "in in out out in in gnd in in out out in in pwr",
+    "cd4081": "in in out out in in gnd in in out out in in pwr",
+    "cd4069": "in out in out in out gnd out in out in out in pwr",
+    "cd4026": "in in in out out out out gnd out out out out out out in pwr",
+    "cd4040": "out out out out out out out gnd out in in out out out out pwr",
+    "cd4094": "in in in out out out out gnd out out out out out out in pwr",
+    "cd4511": "in in in in in in in gnd out out out out out out out pwr",
+    "74hc02": "out in in out in in gnd in in out in in out pwr",
+    "74hc74": "in in in in out out gnd out out in in in in pwr",
+    "74hc125": "in in out in in out gnd out in in out in in pwr",
+    "74hc164": "in in out out out out gnd in in out out out out pwr",
+    "74hc244": "in in out in out in out in out gnd in out in out in out in out in pwr",
+    "74hc393": "in in out out out out gnd out out out out in in pwr",
+    "74hc573": "in in in in in in in in in gnd in out out out out out out out out pwr",
+    "74ls47": "in in in in in in in gnd out out out out out out out pwr",
+    "ne556": "out in pas in out in gnd in out in pas in out pwr",
+    "tlc555": "gnd in out in pas in out pwr",
+    "tl071": "nc in in neg nc out pwr nc",
+    "tl074": "out in in pwr in in out out in in neg in in out",
+    "lm3914": "out gnd pwr pas in pas out pas in out out out out out out out out out",
+    "icl7660": "nc pas gnd pas pwr-out pas pas pwr",
+    "max232": "pas pas pas pas pas pas out in out in in out in out gnd pwr",
+    "mc34063a": "pas pas pas gnd in pwr in pas",
+    "attiny84": "pwr io io in io io io io io io io io io gnd",
+    "mcp3208": "in in in in in in in in gnd in in out in gnd pas pwr",
+    "mcp41010": "in in in gnd pas pas pas pwr",
+    "mcp23008": "in io in in in in nc out gnd io io io io io io io io pwr",
     # -- batch 4: sensors and modules. The pin NAMES are the maker's (checked when the part was
     # added); the directions are those of the chip on the board, read from its datasheet:
     # a module's SCL is an input and its SDA bidirectional (it is an I2C slave), SPI is seen

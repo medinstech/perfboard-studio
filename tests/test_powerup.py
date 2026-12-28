@@ -487,6 +487,9 @@ def test_a_ready_circuit_is_joined_to_the_controller_that_is_there(chip: str, bl
     if block.id == "i2c-pullups":
         assert on(wired, "+3V3") == on(wired, "+3V3") & at(chip, "3V3") != set()
         return
+    if block.id == "level-bar":  # Two parts, which the controller's own step joins, resistors and all.
+        assert wired == {}
+        return
     assert on(wired, "GND") and on(wired, "GND") <= at(chip, "GND")
     # What it makes itself is not put on what the controller makes.
     made = {"reg-7805": "+5V", "li-ion-5v": "+5V", "reg-mcp1700": "+3V3"}.get(block.id)

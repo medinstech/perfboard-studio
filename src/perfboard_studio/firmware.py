@@ -318,6 +318,9 @@ def _classify_mcu(
         return None
     all_tokens = {tok for name in names for tok in _pin_tokens(name)}
     hay = f"{part.value} {fp.id} {fp.name}".lower()
+    # A port expander's pins are called GP0 to GP7 as a Pico's are, and it runs no program.
+    if "mcp23" in hay:
+        return None
 
     # Bare ATmega328P DIP-28.
     if ("atmega328" in hay or "328p" in hay) and (

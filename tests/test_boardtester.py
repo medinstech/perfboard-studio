@@ -11,9 +11,7 @@ import pytest
 from perfboard_studio import boardtester, data_board_tester, testcode
 from perfboard_studio.boardtester import board_test
 from perfboard_studio.command import CommandBus
-from perfboard_studio.commands import ConnectPinsPayload
 from perfboard_studio.i2caddress import i2c_address
-from perfboard_studio.model import NetNode
 from perfboard_studio.powerup import bus_choices
 from perfboard_studio.signalpin import signal_choices
 from perfboard_studio.simulation import Simulation
@@ -74,9 +72,6 @@ def test_every_part_with_an_address_answers_once_the_menu_has_wired_it(id_: str)
     part, all from one place each: what a newcomer gets from three clicks."""
     bus = bench(("A1", "arduino-nano"), ("U2", id_))
     power(bus, "U2", "3V3" if id_.endswith("3v3") or id_ == "gy-bmp280" else "+5V")
-    if id_ == "mcp23017":  # a bare chip, held in reset until that pin is up as well
-        five = next(net for net in bus.document.nets if net.name == "+5V")
-        assert bus.dispatch("net.connect", ConnectPinsPayload(id=five.id, nodes=(NetNode("U2", "18"),))).ok
     (joined,) = bus_choices(bus.document, LOOKUP, "U2")
     assert bus.dispatch("part.power", joined.payload).ok
     answers = [line for line in said(bus, 1.2) if line.startswith("U2 ")]

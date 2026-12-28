@@ -240,7 +240,7 @@ def _only_pin(doc: PerfDocument, net: str) -> PinMapping:
 #: Every catalog part this module should call a microcontroller. The rest of the catalog is
 #: checked against it, because the parts that were wrongly in it were an LCD and an EEPROM.
 MICROCONTROLLERS = {
-    "arduino-nano", "atmega328p", "attiny85", "blue-pill", "esp-01", "esp32-c3-devkitm-1", "esp32-cam",
+    "arduino-nano", "atmega328p", "attiny84", "attiny85", "blue-pill", "esp-01", "esp32-c3-devkitm-1", "esp32-cam",
     "esp32-devkit-v1", "esp32-devkitc", "esp32-s3-devkitc-1", "nodemcu-devkit-1.0",
     "raspberry-pi-pico", "seeed-xiao-esp32c3", "seeed-xiao-rp2040", "sparkfun-pro-micro",
     "sparkfun-pro-mini", "wemos-d1-mini",
@@ -544,3 +544,11 @@ def test_a_blue_pill_is_programmed_over_its_own_pins_and_reads_volts_on_its_port
     assert "analog" not in {one.kind for one in detect_mcus(off, LOOKUP)[0].devices}
     sketch = generate_arduino_smoke_test(report)
     assert "Wire.setSDA(PIN_SDA);" in sketch and all(f"= {pin} " in sketch for pin in ("PA0", "PB6", "PB7"))
+
+
+def test_a_port_expander_is_no_controller_for_all_its_gp_pins() -> None:
+    from .test_powerup import bench
+
+    assert detect_mcus(bench(("U1", "mcp23008")).document, LOOKUP) == ()
+    (tiny,) = detect_mcus(bench(("U1", "attiny84")).document, LOOKUP)
+    assert tiny.family == "generic-mcu"

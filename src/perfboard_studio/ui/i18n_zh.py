@@ -2322,6 +2322,82 @@ CHINESE: Mapping[str, str] = {
     "WP to VSS lets it be written; A0-A2 set its address.": "WP 接 VSS 才可写入；A0-A2 设定它的地址。",
     "8-bit shift register, parallel in, serial out": "8 位移位寄存器，并行输入、串行输出",
     "Pin 7 is QH inverted. The output to read, and to chain the next one from, is pin 9.": "引脚 7 是反相的 QH。要读取、并由此串接下一级的输出是引脚 9。",
+    "Quad 2-input NOR gate, 3 to 18 V": "四路 2 输入或非门，3 至 18 V",
+    "Quad 2-input OR gate, 3 to 18 V": "四路 2 输入或门，3 至 18 V",
+    "Quad 2-input AND gate, 3 to 18 V": "四路 2 输入与门，3 至 18 V",
+    "Hex inverter, unbuffered: oscillators, small amplifiers, 3 to 18 V": "六反相器，无缓冲：振荡器、小放大器，3 至 18 V",
+    "Decade counter that drives a 7-segment display itself, 3 to 18 V": "可直接驱动七段数码管的十进制计数器，3 至 18 V",
+    "DEI high lights the display, and INH and RESET low let it count. It lights a common-cathode digit, one resistor to each segment. COUT is the clock of the next digit.":
+        "DEI 为高时点亮显示；INH 和 RESET 为低时才计数。它驱动共阴数码管，每段需要一个电阻。COUT 是下一位的时钟。",
+    "12-stage binary counter: divides a clock by up to 4096, 3 to 18 V": "12 级二进制计数器：最多 4096 分频，3 至 18 V",
+    "It counts as CLK falls. RESET is active high: tie it low to count. The outputs are not in order round the package: Q1 is pin 9.":
+        "CLK 下降沿计数。RESET 高电平有效：要计数请接低。输出在封装上并非按顺序：Q1 是第 9 脚。",
+    "8-bit shift register, latched outputs, 3 to 18 V": "8 位移位寄存器，输出带锁存，3 至 18 V",
+    "OE and STROBE are active high: with OE low every output lets go. QS is the DATA of the next chip.":
+        "OE 和 STROBE 高电平有效：OE 为低时所有输出断开。QS 接下一片的 DATA。",
+    "BCD to 7-segment decoder and driver with a latch, for common cathode, 3 to 18 V": "带锁存的 BCD 七段译码驱动器，用于共阴，3 至 18 V",
+    "LT and BL are active low: tie both high, and LE low, and the display follows A to D. A is the ones, D the eights. One resistor to each segment.":
+        "LT 和 BL 低电平有效：两者接高、LE 接低，显示就跟随 A 至 D。A 是个位 1，D 是 8。每段需要一个电阻。",
+    "Quad 2-input NOR gate": "四路 2 输入或非门",
+    "Pin 1 is an output: the 74HC02 is not pinned like the 74HC00. Tie every unused input to the supply or to ground.":
+        "第 1 脚是输出：74HC02 的引脚与 74HC00 不同。所有未用的输入都要接电源或地。",
+    "Dual D flip-flop with set and clear": "双 D 触发器，带置位和清零",
+    "PRE and CLR are active low: tie both high on a flip-flop that should clock. Wire Q-bar back to D and it divides its clock by two.":
+        "PRE 和 CLR 低电平有效：要让触发器随时钟工作，两者都接高。把 Q 非接回 D，就把时钟二分频。",
+    "Quad buffer, each with its own output enable (74HCT125 for 3.3 V in, 5 V out)": "四路缓冲器，各有输出使能（3.3 V 输入、5 V 输出用 74HCT125）",
+    "An output works while its OE is low: tie OE to ground for a buffer that is always on, and the OE and the input of one that is not used to the supply.":
+        "OE 为低时输出才工作：常开的缓冲器把 OE 接地，不用的把 OE 和输入接电源。",
+    "8-bit shift register, serial in, parallel out": "8 位移位寄存器，串入并出",
+    "A and B are two inputs of one gate: tie them together, or one of them high. CLR is active low: tie it high. It has no latch, so the outputs move while it shifts.":
+        "A 和 B 是同一个门的两个输入：接在一起，或把其中一个接高。CLR 低电平有效：接高。它没有锁存，移位时输出会跟着变。",
+    "Octal buffer in two groups of four (74HCT244 for 3.3 V in, 5 V out)": "八路缓冲器，分两组各四路（3.3 V 输入、5 V 输出用 74HCT244）",
+    "Each OE turns on its four outputs while it is low: tie both to ground for buffers that are always on. The two groups run in opposite directions round the package.":
+        "每个 OE 为低时打开自己的四个输出：常开时两个都接地。两组在封装上的走向相反。",
+    "Dual 4-bit binary counter": "双 4 位二进制计数器",
+    "It counts as CLK falls. CLR is active high: tie it low to count. 1QD into 2CLK makes one counter of eight bits.":
+        "CLK 下降沿计数。CLR 高电平有效：要计数请接低。把 1QD 接到 2CLK 就成为一个八位计数器。",
+    "Octal latch, inputs on one side and outputs on the other": "八路锁存器，输入在一侧，输出在另一侧",
+    "OE low turns the outputs on. While LE is high they follow the inputs, and they keep what was there when it falls.":
+        "OE 为低时输出打开。LE 为高时输出跟随输入，下降时保持当时的值。",
+    "BCD to 7-segment decoder and driver, for common anode, 5 V": "BCD 七段译码驱动器，用于共阳，5 V",
+    "Its outputs pull a segment low, so the display is a common-anode one, with a resistor to each segment. LT, BI/RBO and RBI are active low: leave them open or tie them high.":
+        "输出把段拉低，所以要用共阳数码管，每段一个电阻。LT、BI/RBO 和 RBI 低电平有效：悬空或接高。",
+    "Two 555 timers in one package": "一个封装里的两个 555 定时器",
+    "Its pins are not a 555's twice over: timer 1 runs down the left side and timer 2 up the right one. Tie a RESET that is not used to VCC, and put 10 nF from CTRL to GND.":
+        "引脚并不是两份 555 的排列：定时器 1 沿左侧向下，定时器 2 沿右侧向上。不用的 RESET 接 VCC，CTRL 到 GND 接 10 nF。",
+    "CMOS timer: a 555 that runs from 2 V and hardly drains a battery": "CMOS 定时器：2 V 起工作、几乎不耗电池的 555",
+    "It is pinned like the NE555 and takes 15 V at most. Its output sinks 100 mA and gives only 10 mA.":
+        "引脚与 NE555 相同，最高 15 V。输出可吸收 100 mA，但只能给出 10 mA。",
+    "JFET-input op-amp, low noise, for a split supply": "JFET 输入运放，低噪声，用于双电源",
+    "Not a rail-to-rail part: on one low supply its input and its output cannot come near either rail. Leave pins 1, 5 and 8 open.":
+        "不是轨到轨器件：低压单电源时输入和输出都到不了两端。第 1、5、8 脚悬空。",
+    "Quad JFET-input op-amp, low noise, for a split supply": "四路 JFET 输入运放，低噪声，用于双电源",
+    "V+ is pin 4 and V- pin 11, not the corners. On one low supply its inputs and its outputs cannot come near either rail. The LM324 is the single-supply one.":
+        "V+ 是第 4 脚，V- 是第 11 脚，不在角上。低压单电源时输入和输出都到不了两端。单电源用的是 LM324。",
+    "Dot or bar display driver: ten LEDs show how high a voltage is": "点/条显示驱动器：十个 LED 显示电压高低",
+    "The LEDs need no resistors: one from REFOUT to REFADJ sets their current, about 12.5 divided by it. MODE on V+ gives a bar, left open a dot. The LM3915 (decibels) and the LM3916 (VU) are pinned the same.":
+        "LED 不需要电阻：REFOUT 到 REFADJ 的一个电阻决定电流，约为 12.5 除以该阻值。MODE 接 V+ 是条，悬空是点。LM3915（分贝）和 LM3916（VU）引脚相同。",
+    "Makes a negative voltage from a positive one with two capacitors, 20 mA or so": "用两个电容把正电压变成负电压，约 20 mA",
+    "VOUT is as far below ground as V+ is above it. 10 uF from CAP+ to CAP-, and 10 uF from VOUT to GND with its plus on GND. LV goes to GND below 3.5 V and is left open above.":
+        "V+ 比地高多少，VOUT 就比地低多少。CAP+ 到 CAP- 接 10 uF，VOUT 到 GND 接 10 uF，正极朝 GND。低于 3.5 V 时 LV 接 GND，高于则悬空。",
+    "RS-232 to 5 V logic, two channels each way": "RS-232 与 5 V 逻辑互转，每个方向两路",
+    "It needs four 1 uF capacitors: C1+ to C1-, C2+ to C2-, VS+ to VCC and VS- to GND, whose plus is on GND. The RS-232 side swings well past 5 V: only the T-IN and R-OUT pins go to a controller.":
+        "需要四个 1 uF 电容：C1+ 到 C1-、C2+ 到 C2-、VS+ 到 VCC，以及 VS- 到 GND（正极朝 GND）。RS-232 侧的电压远超 5 V：只有 T-IN 和 R-OUT 能接控制器。",
+    "Switching regulator: boost, buck or inverting, 3 to 40 V": "开关稳压器：升压、降压或反相，3 至 40 V",
+    "It is one chip of a converter: the coil, a fast diode such as a 1N5819, the divider to FB (1.25 V) and the current resistor at IPK come from the datasheet's sums. Keep them close to it.":
+        "它只是变换器的芯片：电感、1N5819 之类的快速二极管、接 FB（1.25 V）的分压和 IPK 处的电流电阻都按数据手册计算。请靠近芯片放置。",
+    "8-bit AVR, 8 kB flash, eleven I/O pins": "8 位 AVR，8 kB 闪存，十一个 I/O 引脚",
+    "VCC is pin 1 and GND pin 14: turned round it is powered backwards. It is programmed through PA4 (SCK), PA5 (MISO), PA6 (MOSI) and RESET.":
+        "VCC 是第 1 脚，GND 是第 14 脚：装反就会反向供电。通过 PA4（SCK）、PA5（MISO）、PA6（MOSI）和 RESET 编程。",
+    "8-channel 12-bit ADC, SPI": "8 通道 12 位 ADC，SPI",
+    "It is pinned like the MCP3008 and reads four times as fine, but its program is another: a library for the one does not read the other.":
+        "引脚与 MCP3008 相同，分辨率是它的四倍，但程序不同：一个的库读不了另一个。",
+    "Digital potentiometer, 10 kohm, 256 steps, SPI": "数字电位器，10 kΩ，256 级，SPI",
+    "PW0 is the wiper. The voltage on PA0, PW0 and PB0 has to stay between VSS and VDD, and 1 mA is the most through the wiper. It starts in the middle every time.":
+        "PW0 是滑动端。PA0、PW0 和 PB0 的电压必须在 VSS 与 VDD 之间，滑动端最多 1 mA。每次上电都从中间开始。",
+    "8-bit I/O expander, I2C": "8 位 I/O 扩展器，I2C",
+    "RESET has no pull-up of its own: tie it to VDD or the chip stays in reset. A0-A2 set its address, from 0x20.":
+        "RESET 没有内部上拉：请接 VDD，否则芯片一直处于复位。A0-A2 决定地址，从 0x20 开始。",
     "Decade counter with ten decoded outputs": "十进制计数器，十路译码输出",
     "The outputs are not in order round the package: Q0 is pin 3.": "输出并不按封装顺序排列：Q0 是引脚 3。",
     "8-bit I/O expander, I2C (the chip on an LCD's I2C backpack)": "8 位 I/O 扩展器，I2C（LCD 的 I2C 转接板上的那颗芯片）",

@@ -65,7 +65,15 @@ SUPPLY_V: Mapping[str, tuple[float, float]] = {
     "lm324": (3.0, 32.0),
     "lm393": (2.0, 36.0),
     "lm339": (2.0, 36.0),
-    **dict.fromkeys(("cd4011", "cd4013", "cd4017", "cd4060", "cd4066", "cd4093"), (3.0, 18.0)),
+    **dict.fromkeys(("cd4001", "cd4011", "cd4013", "cd4017", "cd4026", "cd4040", "cd4060", "cd4066", "cd4069", "cd4071",
+                     "cd4081", "cd4093", "cd4094", "cd4511"), (3.0, 18.0)),
+    "ne556": (4.5, 16.0),
+    "tlc555": (2.0, 15.0),
+    "lm3914": (3.0, 25.0),
+    "icl7660": (1.5, 10.0),
+    "mc34063a": (3.0, 40.0),
+    "max232": (4.5, 5.5),
+    "74ls47": (4.75, 5.25),
     "uln2003-board": (5.0, 12.0),
     "ams1117-33-module": (4.75, 12.0),
     # From the least that keeps their output up to what their sheets run them at.
@@ -112,10 +120,12 @@ WAYS_IN: Mapping[str, tuple[tuple[str, float, float], ...]] = {
 #: The most of parts that ``SUPPLY_V`` has nothing to say of, from their chips' own sheets. A board with
 #: a regulator of its own is not here unless its maker says what that takes.
 _ENDS_AT: Mapping[str, float] = {
-    **dict.fromkeys(("ds18b20", "tmp36", "dht11", "attiny85", "atmega328p", "24lc256", "mcp3008", "mcp23017", "lcd-1602",
+    **dict.fromkeys(("ds18b20", "tmp36", "dht11", "attiny85", "atmega328p", "24lc256", "mcp3008", "mcp3208", "mcp41010",
+                     "mcp23008", "mcp23017", "attiny84", "lcd-1602",
                      "tm1637-display", "ttp223-touch", "sparkfun-hx711", "adafruit-ads1115", "ky-053-ads1115", "hc-12",
                      "dfplayer-mini"), 5.5),
-    **dict.fromkeys(("dht22", "pcf8574", "74hc00", "74hc04", "74hc08", "74hc14", "74hc32", "74hc86", "74hc138", "74hc165",
+    **dict.fromkeys(("dht22", "pcf8574", "74hc00", "74hc02", "74hc04", "74hc08", "74hc14", "74hc32", "74hc74", "74hc86",
+                     "74hc125", "74hc138", "74hc164", "74hc165", "74hc244", "74hc393", "74hc573",
                      "74hc245", "74hc595"), 6.0),
 }
 #: What a supply goes in at on the parts above, where no role says.
