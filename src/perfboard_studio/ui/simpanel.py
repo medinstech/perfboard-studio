@@ -199,6 +199,8 @@ SWEEP_S = 5.0
 #: The widths of time on offer, in seconds.
 WINDOWS: tuple[float, ...] = (60.0, 5.0, 1.0, 0.1, 0.01, 0.001, 0.0001)
 DEFAULT_WINDOW = 5.0
+#: The one a guitar's note is looked at on: a few of its waves.
+_NOTE_WINDOW = 0.01
 #: How many signals the scope shows at once.
 MOST_LANES = 4
 
@@ -3767,8 +3769,13 @@ class SimulationWindow(QDialog):
             chosen: DriveKind = kind.currentData()
             rate.setVisible(chosen in ("square", "sine"))
             self._has_turned = True
-            if self.simulation is not None:
-                self.simulation.set_drive(pin.id, Drive(chosen, pin.volts, rate.value()))
+            if self.simulation is None:
+                return
+            starts = self.simulation.drive(pin.id).kind != chosen
+            self.simulation.set_drive(pin.id, Drive(chosen, pin.volts, rate.value()))
+            if starts and pin.audio and chosen == GUITAR.kind and self.window_box.currentData() > _NOTE_WINDOW:
+                # On any longer one a note is a solid band.
+                self.window_box.setCurrentIndex(WINDOWS.index(_NOTE_WINDOW))
 
         kind.currentIndexChanged.connect(changed)
         rate.valueChanged.connect(changed)
@@ -3943,16 +3950,26 @@ def _ranked(simulation: Simulation) -> list[Node]:
 
 
 def first_lanes(simulation: Simulation) -> list[str]:
-    """The signals to look at before anybody says; the rails when there is nothing else."""
+    """The signals to look at before anybody says: what goes in and out of the audio jacks where
+    there are any, and the rails when there is nothing else."""
     ranked = _ranked(simulation) or [node for node in simulation.nodes if node.index != 0]
-    return [node.name for node in ranked[: MOST_LANES - 1]]
+    names = dict.fromkeys(_heard(simulation) + [node.name for node in ranked])
+    return list(names)[: MOST_LANES - 1]
+
+
+def _heard(simulation: Simulation) -> list[str]:
+    """The nets on the audio jacks."""
+    there = {pin.node for pin in simulation.drive_pins if pin.audio}
+    return [node.name for node in simulation.nodes if node.index in there]
 
 
 def livelier_lanes(simulation: Simulation, showing: Sequence[str]) -> list[str]:
     """``showing`` with each line that stands still given up for a net that moves, once the
     circuit has run a little. A 555's CTRL is a straight line at two thirds of its supply, and
     it had the place of the capacitor's rise and fall, which is what sets the pace. An output
-    keeps its lane: one that has not changed yet is what is being waited for."""
+    keeps its lane: one that has not changed yet is what is being waited for, and so do the
+    audio jacks, which are still until somebody plays."""
+    heard = _heard(simulation)
     began = simulation.trace[0][0] if simulation.trace else 0.0
     # Past the first moments, in which everything rises from nothing to where it stays.
     after = began + (simulation.time - began) * 0.2
@@ -3970,7 +3987,7 @@ def livelier_lanes(simulation: Simulation, showing: Sequence[str]) -> list[str]:
     ]
     return [
         moving.pop(0)
-        if moving and _OUTPUT.search(name) is None and reach.get(name, 0.0) < 0.01 * most
+        if moving and name not in heard and _OUTPUT.search(name) is None and reach.get(name, 0.0) < 0.01 * most
         else name
         for name in showing
     ]

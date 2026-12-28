@@ -39,12 +39,14 @@ from perfboard_studio.simulation import (
     Simulation,
     message_fields,
 )
+from perfboard_studio.snippets import BUILTIN_SNIPPETS, plan_insert_snippet
 from perfboard_studio.ui import i18n, simlive, simpanel
 from perfboard_studio.ui.simpanel import SimulationWindow, amount, scale_of
 
 from .test_attiny import tiny_lamp
 from .test_jobs import given, put
 from .test_simulation import R, _bridged, circuit, part, pins_of, stock
+from .test_snippets import _make_bus
 
 EXAMPLES = pathlib.Path(__file__).resolve().parent.parent / "examples"
 
@@ -1526,9 +1528,24 @@ def test_a_guitar_is_plugged_into_the_input_jack(opened) -> None:
     (pin,) = window.simulation.drive_pins
     name, kind, rate = window._drive_row(pin)
     assert (name.text(), [kind.itemData(k) for k in range(kind.count())]) == ("J2 T", ["open", "sine"])
+    assert window._showing[0] == "IN" and window.window_box.currentData() == 5.0
     kind.setCurrentIndex(1)
+    # Five seconds of a note are a solid band.
+    assert window.window_box.currentData() == 0.01 == window.simulation.window
     assert window.simulation.drive(pin.id) == GUITAR and rate.value() == GUITAR.hz
     assert not window._what_to_try()
     # What was set is still set when the panel is filled again, at the pitch it was given.
+    window.window_box.setCurrentIndex(window.window_box.findData(0.1))
     rate.setValue(110)
-    assert window._drive_row(pin)[2].value() == 110
+    assert window._drive_row(pin)[2].value() == 110 and window.window_box.currentData() == 0.1
+
+
+def test_the_scope_begins_with_what_goes_in_and_out_of_a_pedal(opened) -> None:
+    bus = _make_bus()
+    block = next(block for block in BUILTIN_SNIPPETS if block.id == "guitar-booster")
+    assert bus.dispatch("snippet.insert", plan_insert_snippet(bus.document, block)).ok
+    window = opened(bus.document)
+    assert set(window._showing[:2]) == {"IN", "OUT"}
+    # Nobody plays, so both are still, and they stay all the same.
+    run(window, 1.0)
+    assert set(window._showing[:2]) == {"IN", "OUT"}
