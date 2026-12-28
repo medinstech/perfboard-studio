@@ -18,7 +18,7 @@ from .connectivity import FootprintLookup
 from .model import Net, NetNode, PerfDocument
 from .pinload import Wires, transistor, wires_of
 from .siglevel import controller_volts
-from .simparts import volts_in
+from .supplyrange import net_volts
 
 #: How far under its supply a base or a gate has to stay for the transistor to be on for certain. A PNP is
 #: with 0.7 V; the P-channel MOSFETs sold with legs may ask for 2, and less than that is not said of them.
@@ -61,7 +61,7 @@ def stay_on(doc: PerfDocument, lookup: FootprintLookup) -> tuple[StaysOn, ...]:
         supply = wires.nets.get(supplied) if supplied is not None else None
         if supplied is None or supply is None or supply.net_class != "power":
             continue
-        volts = supply.voltage_v if supply.voltage_v is not None else volts_in(supply.name)
+        volts = net_volts(doc, lookup, supply)
         if volts is None:
             continue
         for on, resistor in _reached(wires, control, net):
