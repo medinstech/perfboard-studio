@@ -52,8 +52,18 @@ simulated; nobody has built either pedal.
   *A guitar's note* (440 Hz, 200 mV). A JFET stage was checked against ngspice's own JFET model;
   no real pedal was measured.
 
+### Changed
+
+- **On the sheet an audio jack is drawn as a jack**, at the edge of the sheet with its lugs
+  lettered (T and S, and R on a stereo one), instead of a numbered box.
+- **Auto-place and Auto-wire pressed over the schematic bring the board to the front**, so the
+  result is seen.
+
 ### Fixed
 
+- **On a sheet zoomed out to fit, a part whose name had no room is no longer left without one**;
+  the name moves a little aside.
+- **The English build guide no longer says "1 holes"** for leads one hole apart.
 - **An N-channel JFET imported from KiCad is no longer drawn as a MOSFET.**
 - **On a sheet the app draws by itself, two supply names between neighbouring parts no longer lie
   on each other.**
