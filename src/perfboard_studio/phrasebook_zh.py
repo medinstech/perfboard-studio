@@ -117,6 +117,7 @@ CHINESE: dict[str, str] = {
     "{name} in {hole}": "{name} 在 {hole}",
     "{hole} to {lead} — {net}, {colour} wire": "{hole} 接 {lead}——{net}，{colour} 导线",
     "Wire by wire: {pairs}.": "逐根导线如下：{pairs}。",
+    "{hole} needs no wire: {lead} is not connected to anything.": "{hole} 不需要导线：{lead} 没有连接到任何地方。",
     "Cut each wire {length:g} mm and strip {strip:g} mm at both ends.": "每根导线剪成 {length:g} mm，两端各剥皮 {strip:g} mm。",
     "Cut each wire long enough to reach {ref} where it is mounted, with enough slack to open the enclosure, and strip {strip:g} mm at both ends.": "每根导线剪到刚好能接到安装好的 {ref}，并留出足以打开机壳的余量，两端各剥皮 {strip:g} mm。",
     "{lead}: the wire in {hole}": "{lead}：接在 {hole} 的那根导线",

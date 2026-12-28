@@ -21,6 +21,7 @@ from perfboard_studio.command import CommandBus, CommandContext, create_id_gener
 from perfboard_studio.commands import (
     AddConductorPayload,
     AddPartPayload,
+    ConnectPinsPayload,
     NewLeadBendConductor,
     PlaceComponentPayload,
     UpdateComponentPayload,
@@ -42,6 +43,7 @@ from perfboard_studio.model import (
     Board,
     DocumentMeta,
     HoleCoord,
+    NetNode,
     PerfDocument,
     SchematicPart,
 )
@@ -606,3 +608,24 @@ def test_an_agent_mounts_a_placed_part_on_the_panel_and_nothing_else_changes_foo
         session.update_part("J1", footprint_id="hdr-1x3")
     with pytest.raises(SessionError, match="one or the other"):
         session.update_part("J1", footprint_id="wire-2", off_board=True)
+
+
+def test_a_lug_that_joins_nothing_is_given_no_wire() -> None:
+    """The third pole of a footswitch lights an LED one way round and nothing the other."""
+    bus = pedal()
+    assert bus.dispatch("component.place", PlaceComponentPayload(
+        ref="SW9", value="", footprint_id="wire-3", anchor=HoleCoord(0, 0), symbol="switch",
+        pin_names=(("1", "A"), ("2", "COM"), ("3", "B")))).ok
+    whole = build_guide(bus.document, REGISTRY)
+    # With no net at all the circuit is not known yet, and every lead is still said.
+    assert [lead.pin for lead in whole.lead_list if lead.ref == "SW9"] == ["1", "2", "3"]
+    ground = next(net for net in bus.document.nets if net.net_class == "ground")
+    other = next(net for net in bus.document.nets if net.net_class == "signal")
+    for net, pin in ((other, "2"), (ground, "3")):
+        assert bus.dispatch("net.connect", ConnectPinsPayload(id=net.id, nodes=(NetNode("SW9", pin),))).ok
+    guide = build_guide(bus.document, REGISTRY)
+    assert [lead.pin for lead in guide.lead_list if lead.ref == "SW9"] == ["2", "3"]
+    step = next(s for phase in guide.phases for s in phase.steps if getattr(s, "ref", "") == "SW9")
+    assert step.span == "B1 → C1, 2 wires"
+    assert "A1 needs no wire: SW9 pin 1 (A) is not connected to anything." in step.notes
+    assert not any("A1 to SW9" in note for note in step.notes)
