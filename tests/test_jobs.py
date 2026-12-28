@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -499,6 +500,28 @@ def test_the_die_on_the_display_has_the_pips_it_says() -> None:
         assert len(said) == 1 and 1 <= int(said[0]) <= 6 and pips() == int(said[0]), said
         rolled.add(said[0])
     assert len(rolled) > 2
+
+
+@pytest.mark.parametrize("circuit", ["thermometer", "dice", "power-meter"])
+def test_a_larger_display_with_another_chip_shows_the_very_same(circuit: str) -> None:
+    """An SH1106 has 132 columns behind 128 dots, and is told a row at a time or shows nonsense."""
+    small = given(circuit)
+    part = catalog_part("sh1106-i2c-gnd-vcc")
+    assert part is not None
+    large = CommandBus(replace(small.document, parts=tuple(
+        replace(one, footprint_id=part.footprint_id, value=part.placed_value) if one.value == "SSD1306 OLED" else one
+        for one in small.document.parts)), create_standard_registry(), CommandContext(create_document_id_generator(small.document)))
+    shown = []
+    for bus in (small, large):
+        job, report = job_of(bus)
+        (ref,) = [one.ref for one in job.devices if one.kind == "oled"]
+        assert ("oledFirst = 2;" in job_sketch(job, report)) is (bus is large)
+        bench_ = Bench(bus)
+        bench_.after(3.0)
+        screen = bench_.run.screen(ref)
+        assert isinstance(screen, DotScreen) and any(screen.pages) and screen.level > 0
+        shown.append(screen.pages)
+    assert shown[0] == shown[1]
 
 
 def test_the_door_opens_for_three_seconds_and_no_longer_however_long_the_button_is_held() -> None:
