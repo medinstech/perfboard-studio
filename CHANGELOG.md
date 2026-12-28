@@ -501,6 +501,16 @@ closed without a bump.
 - **An electret microphone capsule is simulated** (a hum by slider, a clap by button), and two
   ready circuits need no program: a two-transistor flasher, whose two halves now blink when they
   are equal, and a light switched by a clap. None of this was tried on real hardware.
+- **The circuit check names a leg nobody has wired**, such as a resistor's second end, a display's
+  VCC or SDA without SCL, and offers to join it to ground or the supply where that is clear.
+- **Wires that changed places are caught, each with a one-click swap:** a supply or ground pin on a
+  data line, + and - of a servo or buzzer, a transistor with its load on its base, a motor's diode
+  turned round. An LED behind a far too large resistor gets the usual value in one click.
+- **For a part it lacks, such as an S9013, AO3400 or TMC2208, the Library offers one that does the
+  job and says why.** That table is from general knowledge, not checked against datasheets one by
+  one.
+- **A Pro Mini is offered its supply:** 5 V at VCC, 6 to 12 V at RAW. None of this was tried on
+  real hardware.
 
 ### Changed
 

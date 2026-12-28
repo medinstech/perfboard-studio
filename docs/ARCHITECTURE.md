@@ -1570,6 +1570,10 @@ other wire (`signalpin.unjoined`): the board is right, and shows nothing.
 that takes 3.3 V (an HC or GPS module's RX, an RC522, an ST7735, a Nokia 5110, an ESP-01). One
 wire is offered its two resistors; several get advice only.
 
+**A leg on nothing is told only once a supply or a ground joins something** (`leg-open`,
+`openlegs`), because before that a circuit is being drawn and what comes next is no news. It is
+also in the window's `JOIN_RULES`, so it counts as work still to do and not as a mistake.
+
 **What a pin cannot do, and what a supply cannot give, are findings too:** loads and bare bases on
 pins and pins that only read, float or belong to the flash (`pinload`); a supply too high or too
 low (`supplyrange`); reversed parts, swapped data wires and shorted supplies; joined outputs and
