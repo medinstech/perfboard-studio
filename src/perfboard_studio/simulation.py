@@ -651,6 +651,15 @@ _THREE_LEGS = frozenset({"transistor", "mosfet"})
 _PASSES_SUPPLY = frozenset({"switch", "diode", "bridge", "fuse", "regulator", "transistor", "mosfet"})
 
 
+def _ends_at(model: PartModel, node: int) -> tuple[int, ...]:
+    """The two ends of a part, or in a block of several switches, which are joined to one another
+    nowhere, of the one that is on ``node``."""
+    first = model.elements[0].nodes
+    if len(model.controls) > 1 and model.controls[0].kind == "contact":
+        return next((element.nodes for element in model.elements if node in element.nodes), first)
+    return first
+
+
 def _carries(name: str) -> int:
     """Which of a part's pins on one net to take its current for: the lowest."""
     if _is_rail(name):
@@ -923,19 +932,20 @@ class Simulation:
             for number, start in model.inputs:
                 seen, look, switched = {start}, [start], []
                 while look and not seen & known:
-                    for key in self._pins_at[look.pop()]:
+                    node = look.pop()
+                    for key in self._pins_at[node]:
                         if key in inputs:
                             continue
                         other = self.models.get(key[0])
-                        ends = other.elements[0].nodes if other is not None else ()
+                        ends = _ends_at(other, node) if other is not None else ()
                         if other is not None and other.kind == "resistor":
                             fresh = set(ends) - seen
                             seen |= fresh
                             look += fresh
                         elif other is not None and other.kind == "switch" and (
-                            [c.kind for c in other.controls] in (["button"], ["contact"])
+                            {c.kind for c in other.controls} in ({"button"}, {"contact"})
                         ):
-                            switched += [node for node in ends if node not in seen]
+                            switched += [end for end in ends if end not in seen]
                         else:
                             seen |= known
                 if seen & known:
@@ -1062,8 +1072,10 @@ class Simulation:
         reached = {supply.plus for supply in self.supplies}
         look = list(reached)
         passing = [
-            {node for element in model.elements for node in element.nodes} - stops
-            for model in self.models.values() if model.kind in _PASSES_SUPPLY
+            nodes - stops for model in self.models.values() if model.kind in _PASSES_SUPPLY
+            for nodes in (
+                [set(element.nodes) for element in model.elements] if model.kind == "switch"
+                else [{node for element in model.elements for node in element.nodes}])
         ] + [set(model.shunt) - stops for model in self.models.values() if model.shunt is not None]
         while look:
             node = look.pop()
@@ -1443,7 +1455,7 @@ class Simulation:
             while look:
                 node = look.pop()
                 for model in self.models.values():
-                    ends = model.elements[0].nodes if model.kind in ("fuse", "switch") else (
+                    ends = _ends_at(model, node) if model.kind in ("fuse", "switch") else (
                         model.shunt or ())
                     if node in ends:
                         fresh = set(ends) - reached - {0}
@@ -2513,8 +2525,10 @@ class Simulation:
         """An LED with its anode on a supply's minus or its cathode on a plus, its own resistor
         between them or not. One of a matrix waits for its turn with as much across it, and
         neither end of it is on a rail."""
-        anode, cathode = (self._past_resistor(node) for node in model.elements[0].nodes)
-        return any(anode == s.minus or cathode == s.plus for s in self.supplies)
+        return any(
+            self._past_resistor(element.nodes[0]) == s.minus or self._past_resistor(element.nodes[1]) == s.plus
+            for element in model.elements for s in self.supplies
+        )
 
     def _past_resistor(self, node: int) -> int:
         """The far end of the resistor on ``node``, where that and one more pin are all there
