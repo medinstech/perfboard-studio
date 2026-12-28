@@ -20,6 +20,8 @@ closed without a bump.
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-28
+
 ### Added
 
 - **A room thermometer among the examples, with its program:** an Arduino Nano, a DHT22, an LCD
@@ -8199,7 +8201,8 @@ was introduced during 0.4.0 development, so they are accurate but were not writt
 release time. Their compare links point at commits rather than tags for the same reason;
 from v0.4.0 onwards every release is tagged.
 
-[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.33.1...HEAD
+[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.34.0...HEAD
+[0.34.0]: https://github.com/medinstech/perfboard-studio/compare/v0.33.1...v0.34.0
 [0.33.1]: https://github.com/medinstech/perfboard-studio/compare/v0.33.0...v0.33.1
 [0.33.0]: https://github.com/medinstech/perfboard-studio/compare/v0.32.0...v0.33.0
 [0.32.0]: https://github.com/medinstech/perfboard-studio/compare/v0.31.0...v0.32.0
