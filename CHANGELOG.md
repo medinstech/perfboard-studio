@@ -20,6 +20,10 @@ closed without a bump.
 
 ## [Unreleased]
 
+The guitar pedal release: a pedal can be heard in the simulation before it is soldered, two
+pedals come ready to start from, and the parts they are built from are in the Library. It is all
+simulated; nobody has built either pedal.
+
 ### Added
 
 - **Hear a pedal before you solder it:** with two audio jacks, the simulation window has *Play the

@@ -274,6 +274,10 @@ capacitor or supply, a relay with no flyback diode and a short, among others.
 The board in that window is live: the copper is coloured by its voltage and dots run along it the
 way the current does, and pointing at a part reads its voltage, current and power.
 
+**Hear a pedal before you solder it.** With an audio jack in and another out, *Play It Through the
+Circuit* runs a guitar phrase made by the program through the simulated circuit and plays what
+comes out. It is the model's sound, not a built pedal's.
+
 **It runs your program.** An ATmega328P — a Nano, a Pro Mini, a bare DIP-28 or an Uno under
 its shield — takes a `.hex` directly, or an `.ino` if the Arduino IDE is installed to compile
 it, and has a serial monitor; two boards wired serial to serial talk to each other. An ATtiny85
