@@ -218,8 +218,10 @@ def signal_choices(
         return _switched(doc, lookup, part, inlet)
     if part is not None and (outlet := _outlet(doc, lookup, part)) is not None:
         return _read(doc, lookup, ref, outlet)
-    if part is not None and id_ == "dc-motor-130":
-        return _driven(doc, lookup, part, parts)
+    # On a driver where there is one with room, and a small one on a transistor else.
+    if part is not None and id_ in ("dc-motor-130", "vibration-motor", "water-pump-3v") and (
+            (driven := _driven(doc, lookup, part, parts)) or id_ not in RECIPES):
+        return driven
     if part is None or signals is None:
         return tuple(
             SignalChoice(one.controller, one.pairs, PowerPartPayload(

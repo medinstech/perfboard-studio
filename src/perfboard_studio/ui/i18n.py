@@ -1187,7 +1187,7 @@ TURKISH: Mapping[str, str] = {
     "Its board leaves that pin to you. On the supply or on ground it is always on; on a controller's pin a program can put it to sleep.": "Kartı bu pini size bırakır. Beslemede ya da toprakta hep açık kalır; denetleyicinin bir pininde program onu uyutabilir.",
     "No pin left on the controller": "Denetleyicide boş pin kalmadı",
     "{chip} has no free pin left for {netlist}.": "{chip} üzerinde {netlist} için boş pin kalmadı.",
-    "Take something off it, or give some of them to a chip that adds pins: a PCF8574 or an MCP23017 for buttons and relays, a 74HC595 for LEDs, a PCA9685 for servos, an ADS1115 for voltages.": "Üzerinden bir şey çıkarın ya da bir kısmını pin çoğaltan bir entegreye verin: düğme ve röleler için PCF8574 ya da MCP23017, LED'ler için 74HC595, servolar için PCA9685, gerilimler için ADS1115.",
+    "Take something off it, or give some of them to a chip that adds pins: a PCF8574 or an MCP23017 for buttons and relays, a 74HC595 for LEDs, a PCA9685 for servos, an ADS1115 for voltages.": "Üzerinden bir şey çıkarın ya da bir kısmını pin çoğaltan bir entegreye verin: buton ve röleler için PCF8574 ya da MCP23017, LED'ler için 74HC595, servolar için PCA9685, gerilimler için ADS1115.",
     "Part the controller cannot use yet": "Denetleyicinin henüz kullanamadığı parça",
     "{ref} has its supply, but {chip} cannot use it yet: {netlist} still to be joined.": "{ref} besleniyor, ama {chip} onu henüz kullanamaz: {netlist} bağlanmadı.",
     "Join them to free pins of the controller. A Pro Mini's SDA and SCL are A4 and A5, on pads beside its rows of pins.": "Denetleyicinin boş pinlerine bağlayın. Pro Mini'nin SDA ve SCL uçları A4 ve A5'tir, pin sıralarının yanındaki deliklerdedir.",
@@ -2662,7 +2662,7 @@ TURKISH: Mapping[str, str] = {
     "Voltage regulator (names IN and OUT)": "Voltaj regülatörü (adlar IN ve OUT)",
     "Relay (names COIL, COIL, COM, NO, NC)": "Röle (adlar COIL, COIL, COM, NO, NC)",
     "Switch (two leads, or three with a COM)": "Anahtar (iki bacak, ya da COM'lu üç)",
-    "Pushbutton": "Basmalı düğme",
+    "Pushbutton": "Basmalı buton",
     "Buzzer (names + and -)": "Buzzer (adlar + ve -)",
     "Inductor": "Bobin",
     "Motor (two leads)": "Motor (iki bacak)",
@@ -3148,10 +3148,10 @@ TURKISH: Mapping[str, str] = {
     "the holes. If you want the push switch, solder wires to the stubs of D and E by hand; "
     "the KY-040 is the encoder with a switch ready to plug in. A and B are 0.04 mm off their "
     "holes for the 2.5 mm against 2.54 pitch, inside what a 1 mm hole has to spare.": (
-        "İki tırnağı ve düğmenin D ile E uçlarını gövdeyle aynı hizada kesin. D ve E üç "
+        "İki tırnağı ve butonun D ile E uçlarını gövdeyle aynı hizada kesin. D ve E üç "
         "pinden 14,5 mm uzaktadır, bir delik sırasından 0,74 mm kaçıktır; tırnaklar da "
         "pinler kadar (3,5 mm) uzundur, bırakırsanız gövdeyi kartın üstüne oturtur ve "
-        "pinleri deliklerin dışında tutar. Basmalı düğmeyi isterseniz D ve E'nin kalan "
+        "pinleri deliklerin dışında tutar. Basmalı butonu isterseniz D ve E'nin kalan "
         "uçlarına tel lehimleyin; hazır takılan düğmeli kodlayıcı KY-040'tır. A ve B, 2,5 mm "
         "aralığın kartın 2,54 mm'sine karşı yüzünden deliklerinden 0,04 mm kayar; bu, 1 mm'lik "
         "bir deliğin payı içindedir."
@@ -4211,7 +4211,7 @@ TURKISH: Mapping[str, str] = {
         "1. pin VCC'dir: joystick yukarıda ve header altta tutulduğunda header'ın sol ucu; "
         "bu, SparkFun'un header'ında 5. pedtir (1. ped GND, sonra SEL, HORZ, VERT, VCC). "
         "SparkFun'un ön yüz fotoğrafları adları burada verilen sırayla basar. HORZ ve VERT iki potansiyometrenin kayar uçlarıdır, bir analog "
-        "girişle okunur ve VCC'nin yarısı civarında durur; SEL basma düğmesidir, çubuğa "
+        "girişle okunur ve VCC'nin yarısı civarında durur; SEL basma butonudur, çubuğa "
         "basılınca GND'ye çekilir, yoksa açıktır, bu yüzden pull-up ister. Başparmak "
         "joystick'i diye satılan başka kartlar, aralarında KY-023, pinlerini farklı "
         "sıralar ve bu parça değildir: kendi kartınızın üzerindeki adları bunlarla "
@@ -6429,7 +6429,7 @@ TURKISH: Mapping[str, str] = {
     ),
     "Switches the circuit or the wired board on: LEDs light, buttons press, voltages can be "
     "read. A model, not a measurement. F9.": (
-        "Devreyi ya da kablolanmış kartı çalıştırır: LED'ler yanar, düğmelere basılır, "
+        "Devreyi ya da kablolanmış kartı çalıştırır: LED'ler yanar, butonlara basılır, "
         "gerilimler okunur. Ölçüm değil, modeldir. F9."
     ),
     "Netlist": "Netlist (devre listesi)",
@@ -8033,9 +8033,9 @@ TURKISH: Mapping[str, str] = {
     "An HC-SR04 that measures how near something is, a green, a yellow and a red LED for how much room is left, and a 5 V buzzer switched by a BC547.":
         "Bir şeyin ne kadar yakın olduğunu ölçen HC-SR04, ne kadar yer kaldığını gösteren yeşil, sarı ve kırmızı LED, bir de BC547 ile sürülen 5 V buzzer.",
     "Lamp on a Button (button + relay)":
-        "Düğmeli Lamba (düğme + röle)",
+        "Butonlu Lamba (buton + röle)",
     "A push button and a relay module: a controller switches the lamp on at one press and off at the next. The lamp goes on the relay's own screw terminal, away from the board.":
-        "Bir düğme ve bir röle modülü: denetleyici bir basışta lambayı açar, sonrakinde kapatır. Lamba, karttan uzakta, rölenin kendi vidalı klemensine bağlanır.",
+        "Bir buton ve bir röle modülü: denetleyici bir basışta lambayı açar, sonrakinde kapatır. Lamba, karttan uzakta, rölenin kendi vidalı klemensine bağlanır.",
     "Servo on a Knob (potentiometer + servo)":
         "Düğmeyle Dönen Servo (potansiyometre + servo)",
     "A potentiometer and a hobby servo that turns as far as the knob is turned, with a capacitor for the moment the servo starts.":
@@ -8057,13 +8057,13 @@ TURKISH: Mapping[str, str] = {
     "Four hobby servos that each turn as far as their own knob, for the joints of a small arm. The servos take more than a USB socket gives, so everything runs from one 5 V supply of 3 A.":
         "Küçük bir kolun eklemleri için, her biri kendi düğmesi kadar dönen dört hobi servosu. Servolar bir USB yuvasının verdiğinden fazlasını çeker; bu yüzden her şey tek bir 5 V 3 A beslemeyle çalışır.",
     "Running Lights (six LEDs + button)":
-        "Yürüyen Işık (altı LED + düğme)",
+        "Yürüyen Işık (altı LED + buton)",
     "Six LEDs in a row, each with its own resistor and its own pin of a controller, that light one after another, and a button that has them all on.":
-        "Sırayla yanan altı LED, her birinin kendi direnci ve denetleyicide kendi pini var; bir de hepsini birden yakan düğme.",
+        "Sırayla yanan altı LED, her birinin kendi direnci ve denetleyicide kendi pini var; bir de hepsini birden yakan buton.",
     "Traffic Light (three LEDs + button)":
-        "Trafik Işığı (üç LED + düğme)",
+        "Trafik Işığı (üç LED + buton)",
     "A red, a yellow and a green LED, each with its own resistor and its own pin of a controller, and a button for whoever wants to cross.":
-        "Kırmızı, sarı ve yeşil LED, her birinin kendi direnci ve denetleyicide kendi pini var; bir de karşıya geçmek isteyen için düğme.",
+        "Kırmızı, sarı ve yeşil LED, her birinin kendi direnci ve denetleyicide kendi pini var; bir de karşıya geçmek isteyen için buton.",
     "{ref} is wired but for what switches it: join {lead} to a pin of {chip}.":
         "{ref} parçasını açıp kapatacak bağlantı eksik: {lead}, {chip} üzerindeki bir pine bağlanmalı.",
     "{ref} is wired but for what reads it: join {lead} to a pin of {chip}.":
@@ -8338,9 +8338,9 @@ TURKISH: Mapping[str, str] = {
     "Bring something nearer to {sensor}: yellow from {near} cm and red from {stop} cm, and it beeps faster.":
         "{sensor} sensörüne bir şey yaklaştırın: {near} cm'den yakında sarı, {stop} cm'den yakında kırmızı yanar ve daha sık öter.",
     "Switch it with the button":
-        "Düğmeyle Aç Kapat",
+        "Butonla Aç Kapat",
     "Press {button}: {load} goes on, and off at the next press.":
-        "{button} düğmesine basın: {load} açılır, bir daha basınca kapanır.",
+        "{button} butonuna basın: {load} açılır, bir daha basınca kapanır.",
     "Run the lights":
         "Işıkları Çalıştır",
     "Run the clock":
@@ -8350,7 +8350,7 @@ TURKISH: Mapping[str, str] = {
     "The display shows the time {clock} keeps and how warm it is.":
         "Ekran, {clock} saatinin tuttuğu zamanı ve ortamın sıcaklığını gösterir.",
     "The display shows the time {clock} keeps and how warm it is. Hold {button} to set it: slowly at first, then ten minutes at a time.":
-        "Ekran, {clock} saatinin tuttuğu zamanı ve ortamın sıcaklığını gösterir. Ayarlamak için {button} düğmesini basılı tutun: önce yavaş, sonra onar dakika ilerler.",
+        "Ekran, {clock} saatinin tuttuğu zamanı ve ortamın sıcaklığını gösterir. Ayarlamak için {button} butonunu basılı tutun: önce yavaş, sonra onar dakika ilerler.",
     "Turn {knob} above the temperature at {sensor}: {heater} goes on, and off when it is warm enough.":
         "{knob} düğmesini {sensor} sensöründeki sıcaklığın üstüne çevirin: {heater} açılır, yeterince ısınınca kapanır.",
     "Clock with a Display (DS3231 + LCD)":
@@ -8372,7 +8372,7 @@ TURKISH: Mapping[str, str] = {
     "Forwards, a turn each way and back, over and over.": "İleri, iki yana birer dönüş ve geri; sürekli yinelenir.",
     "A whole turn one way and a whole turn back, starting and stopping gently.": "Bir yöne tam tur, sonra geri tam tur; yavaşça kalkar ve yavaşça durur.",
     "{player} plays one track after another.": "{player} parçaları art arda çalar.",
-    "{player} plays one track after another. Press {button} for the next one.": "{player} parçaları art arda çalar. Sıradaki için {button} düğmesine basın.",
+    "{player} plays one track after another. Press {button} for the next one.": "{player} parçaları art arda çalar. Sıradaki için {button} butonuna basın.",
     "Robot that Turns Away (HC-SR04 + DRV8833)": "Engelden Dönen Robot (HC-SR04 + DRV8833)",
     "A two-wheeled robot that drives on until its distance sensor sees something in the way, then backs off and turns. Its two motors run from a lithium cell, not from the controller.": "Mesafe sensörü önünde bir şey görene kadar ilerleyen, sonra geri çekilip dönen iki tekerlekli robot. İki motoru denetleyiciden değil, tek lityum pilden beslenir.",
     "Set it with the knob": "Düğmeyle Ayarla",
@@ -8402,8 +8402,8 @@ TURKISH: Mapping[str, str] = {
     "Lay a finger on {sensor} and keep it still: {display} draws each heartbeat and counts them.": "Parmağınızı {sensor} üzerine koyup kıpırdatmayın: {display} her kalp atışını çizer ve sayar.",
     "Pulse Meter (MAX30105 + OLED)": "Nabız Ölçer (MAX30105 + OLED)",
     "A pulse sensor to lay a finger on and a small display: it draws each heartbeat as it comes and says how many there are in a minute. To play and learn with, not for medical use.": "Üzerine parmak konan bir nabız sensörü ve küçük bir ekran: her kalp atışını geldiği anda çizer, dakikada kaç atış olduğunu yazar. Eğlenmek ve öğrenmek içindir, tıbbi amaçla kullanılmaz.",
-    "Open the door with the button": "Kapıyı Düğmeyle Aç",
-    "Press {button}: {lock} opens for three seconds and locks again.": "{button} düğmesine basın: {lock} üç saniye açılır, sonra yeniden kilitlenir.",
+    "Open the door with the button": "Kapıyı Butonla Aç",
+    "Press {button}: {lock} opens for three seconds and locks again.": "{button} butonuna basın: {lock} üç saniye açılır, sonra yeniden kilitlenir.",
     "Run the lamp from the phone":
         "Lambayı Telefondan Yönet",
     "Drive the robot from the phone":
@@ -8430,7 +8430,7 @@ TURKISH: Mapping[str, str] = {
     "Log the temperature": "Sıcaklığı Kaydet",
     "{sensor} is read every ten seconds, and a line for it goes into log.csv on the card in {card}.":
         "{sensor} on saniyede bir okunur, her okumada {card} kartındaki log.csv dosyasına bir satır eklenir.",
-    "Door Opener (push button + solenoid lock)": "Düğmeyle Açılan Kapı (buton + solenoid kilit)",
+    "Door Opener (push button + solenoid lock)": "Butonla Açılan Kapı (buton + solenoid kilit)",
     "A push button and a 12 V solenoid lock switched by an IRLZ44N, with the diode its coil needs: a controller opens the door for three seconds at each press. Everything runs from one 12 V supply.": "Bir buton ve IRLZ44N ile açılıp kapanan 12 V'luk solenoid kilit, bobininin istediği diyotla birlikte: denetleyici her basışta kapıyı üç saniye açar. Hepsi tek bir 12 V beslemeden çalışır.",
     "Run the power meter": "Güç Ölçeri Çalıştır",
     "{display} shows the voltage and the current that {sensor} measures, twice a second.": "{display}, {sensor} modülünün ölçtüğü gerilimi ve akımı saniyede iki kez gösterir.",
@@ -8443,7 +8443,7 @@ TURKISH: Mapping[str, str] = {
     "Run the lamp for the dark":
         "Karanlıkta Yanan Lambayı Çalıştır",
     "Press {button} as soon as {light} is on, and not before. The display shows how fast you were.":
-        "{light} yanar yanmaz {button} düğmesine basın, önce basmayın. Ekran ne kadar hızlı olduğunuzu gösterir.",
+        "{light} yanar yanmaz {button} butonuna basın, önce basmayın. Ekran ne kadar hızlı olduğunuzu gösterir.",
     "Press a key of a remote control in front of {eye}: {lamp} goes on, and off at the next key.":
         "{eye} alıcısının karşısında bir kumandanın herhangi bir tuşuna basın: {lamp} açılır, sonraki tuşta kapanır.",
     "Make it dark at {sensor}: {lamp} goes on. {knob} sets how dark that is.":
@@ -8484,16 +8484,52 @@ TURKISH: Mapping[str, str] = {
         "Yazıyı Kaydır",
     "HELLO runs across {display}. Type other words in the serial monitor and send them.":
         "{display} üzerinden HELLO yazısı geçer. Seri ekrana başka kelimeler yazıp gönderin.",
+    "Submersible water pump, 3 V, on two wires":
+        "Dalgıç su pompası, 3 V, iki telli",
+    "Small brushed pump that lies in the water and pushes it up a 6 mm hose, about a litre a minute; for watering plants, not for drinking water":
+        "Suyun içinde duran ve suyu 6 mm'lik hortumla yukarı basan küçük fırçalı pompa, dakikada yaklaşık bir litre; bitki sulamak içindir, içme suyu için değildir",
+    "Do not drive it from a pin: it takes 120 mA and more as it starts, so put a transistor between them, and a diode across it with its banded end on the supply side. Keep it under water while it runs: dry, it wears out.":
+        "Bir pinden sürmeyin: 120 mA, çalışmaya başlarken daha da fazlasını çeker; bu yüzden araya bir transistör, pompanın uçlarına da çizgili ucu besleme tarafında olacak şekilde bir diyot koyun. Çalışırken suyun altında tutun: kuru çalışınca aşınır.",
+    "Vibration motor, 10 mm coin, on two wires":
+        "Titreşim motoru, 10 mm disk, iki telli",
+    "The motor that shakes a phone: a weight turns inside a sealed disc":
+        "Telefonu titreten motor: kapalı bir diskin içinde bir ağırlık döner",
+    "Do not drive it from a pin: it takes up to 120 mA as it starts, so put a transistor between them, and a diode across it with its banded end on the supply side. It is made for 3 V: on 5 V, 22 ohm in series gives it that. Glue it down before you pull on its thin wires.":
+        "Bir pinden sürmeyin: çalışmaya başlarken 120 mA'e kadar çeker; bu yüzden araya bir transistör, motorun uçlarına da çizgili ucu besleme tarafında olacak şekilde bir diyot koyun. 3 V için yapılmıştır: 5 V'ta seri bağlı 22 ohm ona bunu verir. İnce tellerini çekmeden önce motoru yapıştırın.",
+    "Cooling fan, 5 V, 40 mm, on two wires":
+        "Soğutma fanı, 5 V, 40 mm, iki telli",
+    "Cooling fan, 12 V, 40 mm, on two wires":
+        "Soğutma fanı, 12 V, 40 mm, iki telli",
+    "Brushless fan with its electronics inside: red to the supply, black to ground, or it stands still":
+        "Elektroniği içinde olan fırçasız fan: kırmızı tel beslemeye, siyah tel toprağa bağlanır, yoksa dönmez",
+    "Do not drive it from a pin: put a transistor between them, in its black wire. A fan of two wires is for on and off; one whose speed is set has four.":
+        "Bir pinden sürmeyin: siyah teline bir transistör koyun. İki telli fan açıp kapatmak içindir; hızı ayarlanan fanın dört teli vardır.",
+    "Cane that Feels Ahead (HC-SR04 + vibration motor)":
+        "Önünü Hisseden Baston (HC-SR04 + titreşim motoru)",
+    "An HC-SR04 that measures what is ahead and a coin motor that shakes faster the nearer it is, switched by an IRLZ44N: a distance alarm for the hand instead of the ear.":
+        "Önde ne olduğunu ölçen bir HC-SR04 ve yaklaştıkça daha sık titreyen, IRLZ44N ile açılan bir titreşim motoru: kulak yerine el için bir mesafe alarmı.",
+    "Fan for when it is Warm (DHT22 + 5 V fan)":
+        "Isınınca Çalışan Fan (DHT22 + 5 V fan)",
+    "A DHT22 that measures how warm it is and a small 5 V fan switched by an IRLZ44N, so that a controller can cool a cupboard, a greenhouse or a case when it needs it.":
+        "Ne kadar sıcak olduğunu ölçen bir DHT22 ve IRLZ44N ile açılan küçük bir 5 V fan: denetleyici bir dolabı, serayı ya da kutuyu gerektiğinde serinletebilir.",
+    "Feel how near it is":
+        "Yakınlığı Hisset",
+    "Run the fan when it is warm":
+        "Isınınca Fanı Çalıştır",
+    "Bring something nearer than {near} cm to {sensor}: the nearer it is, the faster {motor} shakes.":
+        "{sensor} sensörüne {near} cm'den yakın bir şey getirin: yaklaştıkça {motor} daha sık titrer.",
+    "Warm {sensor} above {warm} °C: {fan} runs until it is two degrees cooler.":
+        "{sensor} sensörünü {warm} °C'nin üstüne ısıtın: {fan} iki derece soğuyana kadar çalışır.",
     "Run the stopwatch":
         "Kronometreyi Çalıştır",
     "The display shows the minutes and the seconds since it started.":
         "Ekran, çalıştığından beri geçen dakikayı ve saniyeyi gösterir.",
     "The display shows the minutes and the seconds. Press {button} and it starts again from zero.":
-        "Ekran dakikayı ve saniyeyi gösterir. {button} düğmesine basın, sıfırdan başlar.",
+        "Ekran dakikayı ve saniyeyi gösterir. {button} butonuna basın, sıfırdan başlar.",
     "The LEDs light one after another.":
         "LED'ler sırayla yanar.",
     "The LEDs light one after another. Hold {button} and all of them are on.":
-        "LED'ler sırayla yanar. {button} düğmesini basılı tutun, hepsi birden yanar.",
+        "LED'ler sırayla yanar. {button} butonunu basılı tutun, hepsi birden yanar.",
     "Run the distance alarm":
         "Mesafe Alarmını Çalıştır",
     "Run the thermometer":
@@ -8505,7 +8541,7 @@ TURKISH: Mapping[str, str] = {
     "Red, then green, then yellow, over and over.":
         "Kırmızı, yeşil, sarı; baştan sona tekrar eder.",
     "Hold {button} while it is green: it turns red sooner.":
-        "Yeşil yanarken {button} düğmesini basılı tutun: daha çabuk kırmızıya döner.",
+        "Yeşil yanarken {button} butonunu basılı tutun: daha çabuk kırmızıya döner.",
     "Type {code} on {keypad}: {lock} opens for three seconds.":
         "{keypad} üzerinde {code} yazın: {lock} üç saniye açılır.",
     "Hold a card to {reader}: the first one it sees is the one that opens the gate.":
@@ -8676,7 +8712,7 @@ TURKISH: Mapping[str, str] = {
     "Stop Blinking":
         "Yakıp Söndürmeyi Durdur",
     "Its program does not run here. This turns every pin that turns something on, on for half a second and off for half, to see the board work. Pins with a button or a sensor on them are left alone.":
-        "Bunun programı burada çalışmaz. Kartın çalıştığını görmeniz için, bir şeyi açan her pini yarım saniye açık, yarım saniye kapalı tutar. Üzerinde düğme ya da sensör olan pinlere dokunmaz.",
+        "Bunun programı burada çalışmaz. Kartın çalıştığını görmeniz için, bir şeyi açan her pini yarım saniye açık, yarım saniye kapalı tutar. Üzerinde buton ya da sensör olan pinlere dokunmaz.",
     "{ref}'s program does not run here: press Blink Test, or set its pins yourself, and watch the board answer.":
         "{ref} programı burada çalışmaz: Yakıp Söndür'e basın ya da pinlerini kendiniz ayarlayın, kartın karşılığını izleyin.",
     "its digits take turns 800 times a second; here each turn is longer, which nobody sees":
@@ -8746,6 +8782,13 @@ TURKISH: Mapping[str, str] = {
     "Sends {letter} to {ref} from the phone.": "Telefondan {ref} modülüne {letter} gönderir.",
     "Joined on the board, but not in the circuit: {pin}": "Devrede ayrı, ama kartta birleşmiş: {pin}",
     "its first chip is the one on the right, where DIN is; in each the first row is on top and the highest bit on the left": "ilk çipi, DIN'in olduğu sağ uçtaki matristir; her birinde ilk satır en üstte, en yüksek bit soldadır",
+    "taken as a 40 mm fan of 5 V: 0.10 A, and up to 0.30 A as it starts": "5 V'luk 40 mm bir fan sayıldı: 0,10 A, kalkarken en çok 0,30 A",
+    "taken as a 40 mm fan of 12 V: 0.07 A, and up to 0.09 A as it starts": "12 V'luk 40 mm bir fan sayıldı: 0,07 A, kalkarken en çok 0,09 A",
+    "taken as a 10 mm coin motor: 60 mA at 3 V": "10 mm'lik bozuk para tipi motor sayıldı: 3 V'ta 60 mA",
+    "taken as a small pump that lies in the water: 120 mA at 3 V, and made for 6 V at most": "suyun içinde duran küçük bir pompa sayıldı: 3 V'ta 120 mA, en çok 6 V'a dayanır",
+    "{ref} gets {volts:.1f} V and stands still: it is made for {limit:.1f} V or more": "{ref} {volts:.1f} V alıyor ve dönmüyor: en az {limit:.1f} V için yapılmış",
+    "shaking": "titriyor",
+    "pumping": "su pompalıyor",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
@@ -8837,7 +8880,7 @@ TURKISH: Mapping[str, str] = {
     "How bright it is.": "Ortamın ne kadar aydınlık olduğu.",
     "How warm it is.": "Ortamın ne kadar sıcak olduğu.",
     "Si&mulate…": "Si&mülasyon…",
-    "Switch the board on: watch its LEDs and voltages, press its buttons, and see which parts would overheat. Parts with no model are listed.": "Kartı çalıştırın: LED'lerini ve gerilimlerini izleyin, düğmelerine basın, hangi parçaların fazla ısınacağını görün. Modeli olmayan parçalar listelenir.",
+    "Switch the board on: watch its LEDs and voltages, press its buttons, and see which parts would overheat. Parts with no model are listed.": "Kartı çalıştırın: LED'lerini ve gerilimlerini izleyin, butonlarına basın, hangi parçaların fazla ısınacağını görün. Modeli olmayan parçalar listelenir.",
     "load the program it runs, or set its pins by hand": "çalıştırdığı programı yükleyin ya da pinlerini elle ayarlayın",
     "no crystal on its clock pins, so it runs on its own 8 MHz": "saat pinlerinde kristal yok, kendi 8 MHz'iyle çalışıyor",
     "{ref} pin {pin} has {volts:.1f} V on it; it takes {limit:.1f} V at most": "{ref} {pin} pininde {volts:.1f} V var; en çok {limit:.1f} V'a dayanır",
@@ -8888,8 +8931,8 @@ TURKISH: Mapping[str, str] = {
     "{ref} is silent: a passive buzzer needs a tone, and it has a steady {volts:.1f} V on it": "{ref} ses çıkarmıyor: pasif buzzer değişen bir sinyal ister, üzerinde ise sabit {volts:.1f} V var",
     "{ref} cannot work: its pin {pin} is joined to nothing": "{ref} çalışamaz: {pin} pini hiçbir yere bağlı değil",
     "{ref} gives nothing: its lead {pin} is joined to nothing": "{ref} güç vermiyor: {pin} ucu hiçbir yere bağlı değil",
-    "{ref} pin {pin} is held by nothing while the button is open, and a real one drifts: join it to ground through about 10k": "{ref} {pin} pinini düğme açıkken tutan bir şey yok, gerçeğinde gerilim gezinir: yaklaşık 10k ile toprağa bağlayın",
-    "{ref} pin {pin} is held by nothing while the button is open, and a real one drifts: join it to the supply through about 10k": "{ref} {pin} pinini düğme açıkken tutan bir şey yok, gerçeğinde gerilim gezinir: yaklaşık 10k ile beslemeye bağlayın",
+    "{ref} pin {pin} is held by nothing while the button is open, and a real one drifts: join it to ground through about 10k": "{ref} {pin} pinini buton açıkken tutan bir şey yok, gerçeğinde gerilim gezinir: yaklaşık 10k ile toprağa bağlayın",
+    "{ref} pin {pin} is held by nothing while the button is open, and a real one drifts: join it to the supply through about 10k": "{ref} {pin} pinini buton açıkken tutan bir şey yok, gerçeğinde gerilim gezinir: yaklaşık 10k ile beslemeye bağlayın",
     "Its knob": "Düğmesi",
     "Light on it": "Düşen ışık",
     "Its temperature": "Sıcaklığı",
@@ -8906,7 +8949,7 @@ TURKISH: Mapping[str, str] = {
     "{power} on average": "ortalama {power}",
     "Blink Test": "Yakıp Söndür",
     "Blink test": "Yakıp söndürme denemesi",
-    "See the board work before it has a program: every pin that turns something on goes on for half a second and off for half. Pins with a button or a sensor on them are left alone.": "Programı olmadan kartın çalıştığını görün: bir şeyi açan her pin yarım saniye açılır, yarım saniye kapanır. Üzerinde düğme ya da sensör olan pinlere dokunulmaz.",
+    "See the board work before it has a program: every pin that turns something on goes on for half a second and off for half. Pins with a button or a sensor on them are left alone.": "Programı olmadan kartın çalıştığını görün: bir şeyi açan her pin yarım saniye açılır, yarım saniye kapanır. Üzerinde buton ya da sensör olan pinlere dokunulmaz.",
     "not simulated": "simüle edilmiyor",
     "Show current": "Akımı göster",
     "Colour the copper, or the drawing's wires, by voltage and show which way the current runs.": "Bakırı ya da şemadaki telleri gerilime göre renklendirir, akımın hangi yöne aktığını gösterir.",

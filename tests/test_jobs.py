@@ -52,7 +52,7 @@ CIRCUITS = {
     "plant-watering": "plant-watering", "motion-light": "motion-lamp", "distance-alarm": "distance-alarm",
     "thermometer": "thermometer", "parking-sensor": "parking-aid", "button-lamp": "button-switch",
     "knob-servo": "knob-servo", "robot-arm": "knob-servos", "running-lights": "running-light",
-    "eight-leds": "running-light", "four-digits": "stopwatch", "scrolling-text": "scrolling-text", "desk-clock": "clock", "thermostat": "thermostat",
+    "eight-leds": "running-light", "four-digits": "stopwatch", "scrolling-text": "scrolling-text", "warm-fan": "warm-fan", "feel-ahead": "distance-shake", "desk-clock": "clock", "thermostat": "thermostat",
     "dark-lamp": "dark-lamp", "remote-lamp": "remote-lamp", "reaction-game": "reaction-game",
     "rainbow-strip": "rainbow-strip", "two-motors": "robot-drive", "robot-car": "robot-avoid",
     "stepper-a4988": "stepper-turn", "mp3-player": "music-player",
@@ -126,6 +126,22 @@ def test_a_ready_circuit_is_known_for_what_it_does(circuit: str, job: str, chip:
     assert "watch(" not in text.replace("stopwatch(", "")
     # The ready program is for an Arduino's chip only; the sketch is for all of them.
     assert (job_program(found, report) is not None) == (chip == "arduino-nano")
+
+
+_MAKES = re.compile(r"^[A-Za-z][\w ]*[ *&]([a-z]\w+)\([^;]*\) \{$", re.MULTILINE)
+
+
+@pytest.mark.parametrize("circuit", CIRCUITS)
+def test_a_sketch_holds_every_function_it_calls(circuit: str) -> None:
+    """The simulator runs these ready built, so one that is missing shows on somebody's computer only."""
+    bus = given(circuit)
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    job = find_job(bus.document, report)
+    assert job is not None
+    sketch = job_sketch(job, report)
+    ours = {name for code, _called in WAYS.values() for piece in code for name in _MAKES.findall(piece)}
+    assert {"readAir", "figures", "oledLine"} <= ours
+    assert not (ours & set(re.findall(r"\b([a-z]\w+)\(", sketch))) - set(_MAKES.findall(sketch))
 
 
 def test_every_name_and_hint_is_somebody_s() -> None:
@@ -276,6 +292,34 @@ def test_eight_lights_on_a_shift_register_go_up_and_down() -> None:
     assert len(lit(bench_)) == 8
 
 
+def test_the_fan_runs_from_28_degrees_until_it_is_26() -> None:
+    bench_ = Bench(given("warm-fan"))
+    warm = next(one for one in bench_.run.controls if one.ref == "U1" and one.kind == "temperature")
+    for degrees, runs in ((24.0, False), (27.5, False), (28.5, True), (27.0, True), (25.5, False)):
+        bench_.turn(warm.key, (degrees + 20.0) / 120.0)
+        said = bench_.after(4.5)
+        gate = bench_.run.volts[bench_.run.node_of("Q1", "1")]
+        assert (gate > 4.0) is runs, (degrees, gate, said)
+
+
+def test_the_motor_shakes_faster_the_nearer_it_is() -> None:
+    bench_ = Bench(given("feel-ahead"))
+    gate = bench_.run.node_of("Q1", "1")
+
+    def shakes(value: float) -> int:
+        bench_.turn("U1", value)
+        bench_.after(0.7)
+        many, was = 0, False
+        for _ in range(100):
+            bench_.after(0.02)
+            on = bench_.run.volts[gate] > 2.5
+            many, was = many + (on and not was), on
+        return many
+
+    far, some, near = shakes(1.0), shakes(0.4), shakes(0.1)
+    assert far == 0 < some < near, (far, some, near)
+
+
 def test_words_run_over_four_matrices_and_others_are_typed() -> None:
     bus = given("scrolling-text")
     (report,) = detect_mcus(bus.document, LOOKUP)
@@ -305,11 +349,17 @@ def test_words_run_over_four_matrices_and_others_are_typed() -> None:
     looks = seen(4.0)
     assert run.chips[report.ref].take_sent() == b"Hi ~\r\n"
     assert any(look[at:at + 9] == (0x7F, 0x08, 0x08, 0x08, 0x7F, 0, 0, 0x44, 0x7D) for look in looks for at in range(20))
+    # The letters Turkish has besides, each two bytes on the wire, and one that is not in there.
+    run.chips[report.ref].send("ışĞé→\n".encode())
+    looks = seen(6.0)
+    assert run.chips[report.ref].take_sent() == "ışĞ\r\n".encode()
+    assert any(look[at:at + 17] == (0, 0x44, 0x7C, 0x40, 0, 0, 0x48, 0x54, 0xD4, 0x54, 0x20, 0, 0x38, 0x45, 0x46, 0x55, 0x34)
+               for look in looks for at in range(16))
     # A line longer than there is room for ends where the room does.
     run.chips[report.ref].send(b"x" * 50)
-    seen(4.2)
+    seen(6.2)
     run.chips[report.ref].send(b"y" * 30 + b"\n")
-    seen(4.4)
+    seen(6.4)
     assert run.chips[report.ref].take_sent() == b"x" * 50 + b"y" * 10 + b"\r\n"
 
 

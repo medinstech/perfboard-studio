@@ -90,7 +90,7 @@ def test_a_board_fed_from_12_volts_still_gives_its_5_to_what_waits_for_it() -> N
 @pytest.mark.parametrize("chip", CHIPS)
 @pytest.mark.parametrize("id_", ["thermometer", "distance-alarm", "mp3-player", "npn-relay-driver", "stepper-a4988",
                                  "light-divider", "debounced-button", "plant-watering", "temperature-logger",
-                                 "eight-leds", "four-digits", "scrolling-text", "motion-light", "keypad-lock", "card-gate",
+                                 "eight-leds", "four-digits", "scrolling-text", "warm-fan", "feel-ahead", "motion-light", "keypad-lock", "card-gate",
                                  "traffic-light", "parking-sensor", "button-lamp", "knob-servo", "robot-arm", "running-lights",
                                  "desk-clock", "thermostat", "dark-lamp", "remote-lamp", "reaction-game",
                                  "rainbow-strip", "robot-car", "led-dimmer", "motor-speed",
@@ -157,7 +157,9 @@ def test_a_lone_module_is_given_a_controller_that_powers_it(part: str) -> None:
 
 
 @pytest.mark.parametrize(("id_", "answers"), [
-    ("plant-watering", ("DC motor: runs", "Soil Moisture: ")),
+    ("plant-watering", ("Water pump 3V: runs", "Soil Moisture: ")),
+    ("warm-fan", ("Fan 5V: runs",)),
+    ("feel-ahead", ("Vibration motor: runs",)),
     ("temperature-logger", ("22.00 C", "answers at 0x68", "reads its card")),
     ("eight-leds", ("74HC595: one output after another",)),
     ("four-digits", ("MAX7219: every other dot",)),

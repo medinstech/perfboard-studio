@@ -80,6 +80,10 @@ class Arm:
     rest: Callable[[QPainter], None]
     #: It goes in rather than turning, a lock's bolt: out at 0, and past a half not to be seen.
     goes_in: bool = False
+    #: It turns round and round for as long as it runs, a fan's blades, and has no place to stand at.
+    spins: bool = False
+    #: How far from the shaft any of it is.
+    reach: float = 12.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -345,6 +349,68 @@ def _draw_motor_130(p: QPainter) -> None:
     for x in (-5.0, 5.0):
         _box(p, QRectF(x - 1.2, 15.8, 2.4, 2.6), 0.3, _GOLD)
     _disc(p, QPointF(-7.4, 12.6), 0.6, QColor("#c03a2a"))
+
+
+def _draw_pump(p: QPainter) -> None:
+    """The pump on its side: a milky can, the head with its inlet, and the pipe out of it."""
+    milk = [(0.0, "#cfd0c4"), (0.35, "#fbfbf4"), (0.7, "#efefe4"), (1.0, "#c3c4b6")]
+    edge = QColor("#a3a494")
+    x, w = -16.8, 23.9
+    pipe = QLinearGradient(0.0, -20.6, 0.0, -13.2)
+    for at, colour in milk:
+        pipe.setColorAt(at, QColor(colour))
+    _box(p, QRectF(x + w - 4.0, -20.6, 13.7, 7.4), 0.8, QBrush(pipe), edge)
+    for dx in (4.0, 17.5):
+        _box(p, QRectF(x + dx, -24.1, 2.4, 2.4), 0.5, QColor("#dcdccf"), edge)
+    _box(p, QRectF(x, -22.0, w, 42.6), 1.6, _across(x, x + w, milk), edge)
+    p.setPen(QPen(QColor("#b4b5a6"), 0.35))
+    for y in (-13.0, 16.4):
+        p.drawLine(QPointF(x + 0.3, y), QPointF(x + w - 0.3, y))
+    _box(p, QRectF(x + 5.0, -10.0, 1.8, 23.0), 0.9, QColor(255, 255, 255, 150))
+    _box(p, QRectF(x + w / 2 - 2.2, 20.4, 4.4, 2.6), 0.6, QColor("#2a2a2c"))
+
+
+def _draw_vibration_motor(p: QPainter) -> None:
+    _box(p, QRectF(-2.2, 3.4, 4.4, 3.2), 0.4, QColor("#f0f0ea"), QColor("#b9b9b0"), 0.1)
+    for x in (-1.1, 1.1):
+        _disc(p, QPointF(x, 5.5), 0.5, QColor("#c9b27a"))
+    _disc(p, QPointF(0.0, -1.4), 5.0, _across(-5.0, 5.0, _STEEL), QColor("#6b6f78"), 0.12)
+    _disc(p, QPointF(0.0, -1.4), 4.2, QColor("#3b3b40"), QColor("#2a2a2e"), 0.1)
+
+
+def _draw_fan(p: QPainter) -> None:
+    """A fan from the side it blows to: the frame with its four holes, seven blades and the hub."""
+    _fan_frame(p)
+    _fan_blades(p)
+
+
+def _fan_frame(p: QPainter) -> None:
+    _box(p, QRectF(-20.0, -20.0, 40.0, 40.0), 2.6, QColor("#26272a"), QColor("#101113"))
+    _disc(p, QPointF(0.0, 0.0), 19.0, QColor("#0c0d0f"), QColor("#3c3e43"), 0.4)
+    for x in (-16.0, 16.0):
+        for y in (-16.0, 16.0):
+            _disc(p, QPointF(x, y), 2.15, QColor("#85888f"), QColor("#4a4d53"), 0.4)
+
+
+def _fan_blades(p: QPainter) -> None:
+    p.setPen(QPen(QColor("#1a1b1e"), 0.25))
+    p.setBrush(QColor("#3a3c41"))
+    for blade in range(7):
+        p.save()
+        p.rotate(blade * 360.0 / 7.0)
+        path = QPainterPath(QPointF(-3.4, -7.0))
+        path.cubicTo(QPointF(-6.0, -12.0), QPointF(-5.4, -16.0), QPointF(-2.0, -18.2))
+        path.quadTo(QPointF(3.6, -18.4), QPointF(7.4, -16.4))
+        path.cubicTo(QPointF(4.0, -13.0), QPointF(3.0, -10.0), QPointF(3.4, -7.0))
+        path.closeSubpath()
+        p.drawPath(path)
+        p.restore()
+    _disc(p, QPointF(0.0, 0.0), 8.6, _across(-8.6, 8.6, [(0, "#26272a"), (0.4, "#4a4c52"), (1, "#202124")]),
+          QColor("#17181a"))
+    _disc(p, QPointF(0.0, 0.0), 6.6, QColor("#d9dbde"), QColor("#a9acb1"), 0.2)
+    _box(p, QRectF(-3.6, -2.6, 7.2, 1.0), 0.3, QColor("#4a6ea8"))
+    for y in (0.0, 1.6):
+        _box(p, QRectF(-4.2, y, 8.4, 0.6), 0.2, QColor("#8d9096"))
 
 
 #: Where a lock's bolt comes out of it, in its frame.
@@ -1349,6 +1415,16 @@ BY_CATALOG_ID: Mapping[str, Art] = {
     "dc-motor-130": Art("motor-130", (20.1, 41.0), _draw_motor_130,
                         lambda n: _cycle([QPointF(-5.0, 18.4), QPointF(5.0, 18.4)], n), lettered=False,
                         source="Mabuchi FA-130: 20.1 x 15.1 x 25.1 mm can, 2 mm shaft"),
+    "water-pump-3v": Art("water-pump", (33.6, 47.1), _draw_pump,
+                         lambda n: _cycle([QPointF(-5.8, 22.8), QPointF(-3.9, 22.8)], n), lettered=False,
+                         source="the drawing on Adafruit's page for its 4546: 42.6 x 23.9 mm, its pipe 9.75 mm long"),
+    "vibration-motor": Art("vibration-motor", (10.0, 13.0), _draw_vibration_motor,
+                           lambda n: _cycle([QPointF(-1.1, 6.2), QPointF(1.1, 6.2)], n), lettered=False,
+                           source="the data sheet of Adafruit's 1201: 10 mm across"),
+    **dict.fromkeys(("fan-5v", "fan-12v"), Art(
+        "fan-40", (40.0, 40.0), _draw_fan, lambda n: _cycle([QPointF(-13.0, 19.6), QPointF(-11.2, 19.6)], n), lettered=False,
+        arm=Arm((0.0, 0.0), _fan_blades, _fan_frame, spins=True, reach=19.5),
+        source="Orion Fans OD4010: 40 x 40 mm, its holes 32 mm apart")),
     "solenoid-lock-12v": Art("solenoid-lock", (42.0, 67.5), _draw_solenoid_lock,
                              lambda n: _cycle([QPointF(-1.6, 33.4), QPointF(1.6, 33.4)], n), lettered=False,
                              arm=Arm(_LOCK_MOUTH, _lock_bolt, _lock_body, goes_in=True),
@@ -1947,7 +2023,8 @@ class OffBoardItem(QGraphicsItem):
 
     def set_degrees(self, degrees: float | None) -> None:
         """How far its arm is turned while the circuit runs, 0 to 180 and the other way round from a
-        clock's hand, or for a bolt 0 out and 1 in; None as it is drawn, at 90 and out."""
+        clock's hand, or for a bolt 0 out and 1 in, and what goes round at any number of them; None
+        as it is drawn, at 90 and out."""
         if self.art.arm is not None and degrees != self._degrees:
             self._degrees = degrees
             self.update()

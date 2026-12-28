@@ -613,7 +613,9 @@ def shape(display: Display) -> tuple[float, float]:
         scale = min(1.0, 200.0 / tall)
         return wide * scale, tall * scale
     if display.screen is not None and display.screen.red:
-        return 96.0, 96.0
+        # A dot is as large on a row of matrices as on one, as long as the panel holds them.
+        dot = min(12.0, 400.0 / display.screen.width)
+        return display.screen.width * dot, display.screen.height * dot
     if display.screen is not None and display.screen.glass is not None:
         return 84 * 2.5, 48 * 2.5
     return 192.0, 96.0

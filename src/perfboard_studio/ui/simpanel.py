@@ -198,6 +198,11 @@ def messages() -> dict[str, str]:
         "crystal": t("a crystal only matters to the chip it clocks"),
         "module": t("it runs a program or a protocol, so set its pins by hand"),
         "no-program": t("load the program it runs, or set its pins by hand"),
+        "fan-5v": t("taken as a 40 mm fan of 5 V: 0.10 A, and up to 0.30 A as it starts"),
+        "fan-12v": t("taken as a 40 mm fan of 12 V: 0.07 A, and up to 0.09 A as it starts"),
+        "vibration-motor": t("taken as a 10 mm coin motor: 60 mA at 3 V"),
+        "water-pump": t("taken as a small pump that lies in the water: 120 mA at 3 V, and made for 6 V at most"),
+        "fan-starved": t("{ref} gets {volts:.1f} V and stands still: it is made for {limit:.1f} V or more"),
         "motor": t("taken as a Mabuchi FA-130, a 3 V motor that takes 2.1 A held still"),
         "servo": t("taken as a small 9 g servo, 0 to 180 degrees for pulses of 0.54 to 2.4 ms"),
         "chip-own-clock": t("no crystal on its clock pins, so it runs on its own 8 MHz"),
@@ -713,8 +718,12 @@ def messages() -> dict[str, str]:
 #: lit LED is not one, for it glows, and neither is a transistor that conducts.
 DOES = frozenset({
     "energised", "sounding", "turning", "forwards", "backwards", "playing", "charging",
-    "unlocked", "valve-open",
+    "unlocked", "valve-open", "shaking", "pumping",
 })
+
+
+#: How far a fan's blades are drawn on in a second of the run: at their own speed they are a blur.
+SPINS_DEGREES = 720
 
 
 def _rpm(turns: float) -> str:
@@ -752,6 +761,8 @@ def states() -> dict[str, str]:
         "in-reset": t("held in reset"),
         "stopped": t("program stopped"),
         "turning": t("turning"),
+        "shaking": t("shaking"),
+        "pumping": t("pumping"),
         "forwards": t("forwards"),
         "backwards": t("backwards"),
         "braking": t("braking"),
@@ -1172,7 +1183,7 @@ class BoardPicture(QGraphicsView):
         return self._drawn[1], self._drawn[2]
 
     def _turning(self) -> list[OffBoardItem]:
-        """What moves beside the board, and so is drawn anew each time: a servo with its arm."""
+        """What moves beside the board, and so is drawn anew each time: a servo with its arm, a fan."""
         scene = self.board_scene
         return [] if scene is None else [
             thing for thing in scene.off_board_items.values() if thing.art.arm is not None]
@@ -1384,10 +1395,15 @@ class BoardPicture(QGraphicsView):
     def set_turned(self, simulation: Simulation) -> None:
         """Turn the arm of each servo beside the board as far as it is, in whole degrees: less
         than one is nothing anybody would see, and each is painted again. A lock's bolt is in or
-        out: 1 or 0."""
+        out: 1 or 0. A fan's blades go round while it runs, slowly enough to be seen, and stay
+        where they were when it stops."""
         scene = self.board_scene
         for thing in scene.off_board_items.values() if scene is not None else ():
             reading = simulation.reading(thing.comp.ref)
+            if (arm := thing.art.arm) is not None and arm.spins:
+                if reading is not None and reading.state == "turning" and motion.enabled():
+                    thing.set_degrees(float(round(simulation.time * SPINS_DEGREES) % 360))
+                continue
             turned = None
             if reading is not None:
                 turned = {"locked": 0.0, "unlocked": 1.0}.get(reading.state, reading.turned)
@@ -2025,7 +2041,8 @@ class SimulationWindow(QDialog):
         }
         self.picture.show_beside(
             {*self._displays, *(lamp.ref for lamp in simulation.lamps()), *self.picture.live,
-             *(ref for ref, model in simulation.models.items() if model.kind in ("servo", "solenoid"))}
+             *(ref for ref, model in simulation.models.items()
+               if model.kind in ("servo", "solenoid") or not {"fan-5v", "fan-12v"}.isdisjoint(model.notes))}
         )
         # A supply drawn and not wired on the board yet is not missing, and is asked of the
         # drawing itself: a battery, a jack, a terminal and a header all count there.
@@ -2880,8 +2897,7 @@ class SimulationWindow(QDialog):
                 above.append([self._phone(*sent, jobwords.steers(at_work))])
         # The first thing to press on a board nobody has written a program for; and with several
         # circuits on it, how to go from one to the next.
-        doc = self._system
-        refs = {one.ref for one in doc.components} | {one.ref for one in doc.parts} if doc is not None else set()
+        refs = {part.ref for part in circuit_parts(self._system)} if self._system is not None else set()
         kinds = [job for job, _ in ready_jobs]
         for job, title in zip(kinds, jobwords.titles(kinds, refs), strict=True):
             if job == at_work:
