@@ -9,7 +9,7 @@ strokes and points.
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from itertools import pairwise
 
 from PySide6.QtCore import QPointF, QRectF, Qt
@@ -258,6 +258,13 @@ def paint_doing(
     painter.drawText(pill, Qt.AlignmentFlag.AlignCenter, word)
 
 
+def way_of(at: QPointF, pins: Mapping[int, QPointF]) -> int:
+    """Which switch of a block is nearest to ``at``: each is a pin and the one across from it, the
+    first with the last. ``pins`` is where each pin of it is, by its number."""
+    nearest = min(pins, key=lambda n: math.hypot(pins[n].x() - at.x(), pins[n].y() - at.y()))
+    return min(nearest, len(pins) + 1 - nearest)
+
+
 def glow_brush(centre: QPointF, reach: float, colour: str) -> QBrush:
     """A lamp's light, white in the middle."""
     shade = QRadialGradient(centre, reach)
@@ -320,4 +327,5 @@ __all__ = [
     "paint_mark",
     "paint_scale",
     "speed_of",
+    "way_of",
 ]

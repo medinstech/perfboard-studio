@@ -8926,6 +8926,7 @@ TURKISH: Mapping[str, str] = {
     "{ref} and {pin} cannot understand each other: their grounds are not joined": (
         "{ref} ile {pin} birbirini anlayamıyor: toprakları birbirine bağlı değil"
     ),
+    "Ticked: slid to ON": "İşaretliler ON tarafında",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

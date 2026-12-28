@@ -27,6 +27,7 @@ from collections import deque
 from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from functools import partial
 from typing import Any, Literal, Protocol
 
 from .ledcolour import LedColour, led_colour
@@ -134,7 +135,7 @@ class Reading:
     track: int | None = None
     #: What each output that is on has: its number, how far a servo there is turned, in degrees,
     #: or None where it is too quick for one, and how much of the time it is up. Of a board with
-    #: several relays, the ones that are pulled in.
+    #: several relays, the ones that are pulled in, and of a block of switches the closed ones.
     channels: tuple[tuple[int, float | None, float], ...] = ()
 
 
@@ -188,6 +189,8 @@ class PartModel:
     #: How many seven-segment digits its lamps make up. They are called "A" to "G" and "DP",
     #: with the digit's number in front, "2A", where it is one of several.
     digits: int = 0
+    #: How many LEDs stand in a row in one body, each on its own two pins: "A1" and up, a bar.
+    bar: int = 0
     #: The point of the second of them is a clock's colon.
     colon: bool = False
     #: How brightly each lamp glows that a chip inside it lights, 0 to 1, by the names above.
@@ -843,6 +846,35 @@ def _led_group(part: PartView) -> PartModel | Unmodelled:
         "led", [*extra, *(d for _, _, d in lamps)], all_lit(lamps), lamps=lamps,
         digits=1 if common_anode or common_cathode else 0,
     )
+
+
+def _numbered(part: PartView, one: str, other: str) -> list[tuple[int, int, int]]:
+    """Each pair of a part that is nothing but pairs, "A1" and "K1" and up: its number and its
+    two nodes. Empty for any other part."""
+    at = {part.names[pin]: part.nodes[pin] for pin in part.pins}
+    ways = len(part.pins) // 2
+    if ways < 2 or set(at) != {f"{side}{n}" for side in (one, other) for n in range(1, ways + 1)}:
+        return []
+    return [(n, at[f"{one}{n}"], at[f"{other}{n}"]) for n in range(1, ways + 1)]
+
+
+def _bar(part: PartView, pairs: Sequence[tuple[int, int, int]]) -> PartModel:
+    """A row of LEDs in one block, joined to one another nowhere."""
+    colour = led_colour(part.value) or "red"
+    lamps = [(f"A{n}", colour, led_junction(anode, cathode, colour)) for n, anode, cathode in pairs]
+    lit = False
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        nonlocal lit
+        lit = lit or any(d.currents(v)[0] > LED_LIT_AMPS for _, _, d in lamps)
+        back = max(v[cathode] - v[anode] for _, anode, cathode in pairs)
+        if back > 5.05:
+            yield "led-reversed", {"volts": back}
+        elif back > LED_IN_BACKWARDS and not lit:
+            yield "led-backwards", {"volts": back}
+
+    return PartModel("led", [d for _, _, d in lamps], all_lit(lamps), alarms=alarms,
+                     lamps=list(lamps), bar=len(lamps))
 
 
 def all_lit(lamps: Sequence[tuple[str, LedColour | None, Diode]]) -> Callable[[Volts], Reading]:
@@ -2070,6 +2102,24 @@ def _button(part: PartView, *, latches: bool, closed_at_first: bool = False) -> 
         lambda v: Reading(v[a] - v[b], blade.currents(v)[0], "closed" if closed[0] else "open"),
         [Control(part.ref, "contact" if latches else "button", float(closed_at_first), press,
                  by=_worked_by(part))],
+    )
+
+
+def _switch_block(part: PartView, pairs: Sequence[tuple[int, int, int]]) -> PartModel:
+    """Several small switches in one body, each its own two pins, open as they are sold."""
+    blades = [_contact(a, b) for _, a, b in pairs]
+    closed: set[int] = set()
+
+    def slide(n: int, blade: Resistor, value: float) -> None:
+        (closed.add if value > 0.5 else closed.discard)(n)
+        blade.set_ohms(_CLOSED_OHMS if value > 0.5 else _OPEN_OHMS)
+
+    return PartModel(
+        "switch", list(blades),
+        lambda _v: Reading(None, None, "closed" if closed else "open",
+                           channels=tuple((n, None, 1.0) for n in sorted(closed))),
+        [Control(part.ref, "contact", 0.0, partial(slide, n, blade), which=str(n))
+         for (n, _, _), blade in zip(pairs, blades, strict=True)],
     )
 
 
@@ -3395,6 +3445,10 @@ def model_for(part: PartView) -> PartModel | Unmodelled:
         called = set(part.names.values())
         if {"CA", "CC"} & called or {"DIG1", "A", "B", "G"} <= called:
             return _led_group(part)
+        if pairs := _numbered(part, "A", "K"):
+            return _bar(part, pairs)
+        if pairs := _numbered(part, "A", "B"):
+            return _switch_block(part, pairs)
         for pattern, make in _BY_VALUE:
             if re.match(pattern, text):
                 return make(part)
