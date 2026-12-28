@@ -14634,6 +14634,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
     def on_simulate(self) -> None:
         """Switch the board on, in a window beside this one (``ui/simpanel.py``)."""
+        from ..simfix import fixes_for
         from .simpanel import SimulationWindow
 
         if self._simulation_window is None:
@@ -14651,6 +14652,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 on_select_net=self._select_net,
                 busy=lambda: self._planner_running,
                 on_add_battery=self._add_battery_to_design,
+                fixes=lambda findings: fixes_for(self.bus.document, self.lookup, findings),
+                on_fix=self._apply_quick_fix,
                 own_file=lambda: self.current_path,
             )
         window = self._simulation_window

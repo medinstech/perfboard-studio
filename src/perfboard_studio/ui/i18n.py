@@ -9206,6 +9206,7 @@ TURKISH: Mapping[str, str] = {
     "{ref} never switches on: its {pin} is joined to the ground, and the signal goes to another of its legs": "{ref} hiç iletime geçmez: {pin} ucu toprağa bağlı, sinyal ise başka bir bacağına gidiyor",
     "{ref} is a PNP transistor, and an NPN one is wanted here: its emitter is on the ground": "{ref} bir PNP transistör, oysa burada NPN gerekli: emiteri toprağa bağlı",
     "{ref} is a P-channel MOSFET, and an N-channel one is wanted here: its source is on the ground": "{ref} bir P kanallı MOSFET, oysa burada N kanallı gerekli: source ucu toprağa bağlı",
+    "Changes the circuit, and the simulation starts again. Ctrl+Z in the main window takes it back.": "Devreyi değiştirir ve simülasyon yeniden başlar. Ana penceredeki Ctrl+Z geri alır.",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
