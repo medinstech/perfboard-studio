@@ -213,6 +213,8 @@ def advice(group: str, rule: str) -> str:
                 "Take that end to the 3.3 V of the controller. The knob or the switch works the same there."),
             "led-too-bright": t(
                 "Take 330 ohms at 5 V, 220 at 3.3 V, 1k at 12 V."),
+            "led-too-dim": t(
+                "Take 330 ohms at 5 V, 220 at 3.3 V, 1k at 12 V."),
             "load-on-pin": t(
                 "Let a transistor switch it, with a resistor before the transistor and a diode across the coil, "
                 "or use a driver board. The pin then only says when."),

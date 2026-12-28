@@ -118,6 +118,8 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Take the Pin Off",
     "Join the Two Grounds",
     "Take a Bigger Resistor",
+    "Take a Smaller Resistor",
+    "Join It to the Supply",
     "Give It Another Supply",
     "Bring the Power In",
 )
@@ -600,7 +602,7 @@ def _clash_fix(
 ) -> QuickFix | None:
     """Two that clash on a wire, parted; or a resistor that holds an LED to what it is made for."""
     kind = {"outputs-joined": "outputs", "supplies-joined": "supplies", "pin-on-supply": "held",
-            "too-high-for-pin": "high", "led-too-bright": "bright", "grounds-apart": "apart"}[rule]
+            "too-high-for-pin": "high", "led-too-bright": "bright", "led-too-dim": "dim", "grounds-apart": "apart"}[rule]
     alike = [one for one in clashes(doc, lookup) if one.kind == kind and one.node.component_ref == refs[0]
              and one.other.component_ref == refs[-1]]
     # One part can have two of a kind, each on a net of its own.
@@ -618,6 +620,8 @@ def _clash_fix(
                         payload=MergeNetsPayload(id=clash.net.id, into=clash.ground.id), scope="design")
     if kind == "bright":
         return _new_value(doc, clash.node.component_ref, lamp_ohms(clash.volts), "bigger-resistor", "Take a Bigger Resistor")
+    if kind == "dim":
+        return _new_value(doc, clash.node.component_ref, lamp_ohms(clash.volts), "smaller-resistor", "Take a Smaller Resistor")
     off = [one.node for one in alike if one.net.id == clash.net.id]
     if kind == "supplies":
         # The one the net is not called after.
@@ -868,7 +872,7 @@ def suggest_quick_fixes(
             if wire is not None:
                 down = wire.wirings[0].net_class == "ground"
                 fixes.append(QuickFix(
-                    id="leg-to-ground" if down else "leg-to-supply", label_key="Join It to Ground" if down else "Move It to the Supply",
+                    id="leg-to-ground" if down else "leg-to-supply", label_key="Join It to Ground" if down else "Join It to the Supply",
                     command_type="part.power", payload=wire, scope="design"))
         elif rule in ("sensor-no-divider", "crystal-no-capacitors") and refs:
             missing = the_missing_part(doc, lookup, refs[0])
@@ -906,7 +910,8 @@ def suggest_quick_fixes(
                 fixes.append(QuickFix(
                     id="swap-leads", label_key="Swap Its Two Leads", command_type="net.swapPins",
                     payload=SwapPinsPayload(ref=mixed.ref, pin_a=mixed.nodes[0].pin, pin_b=mixed.nodes[1].pin), scope="design"))
-        elif rule in ("outputs-joined", "supplies-joined", "pin-on-supply", "too-high-for-pin", "led-too-bright", "grounds-apart") and refs:
+        elif rule in ("outputs-joined", "supplies-joined", "pin-on-supply", "too-high-for-pin", "led-too-bright", "led-too-dim",
+                      "grounds-apart") and refs:
             fix = _clash_fix(doc, lookup, rule, refs, net_id)
             if fix is not None:
                 fixes.append(fix)

@@ -652,6 +652,7 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     "{net} joins {name} of {ref} to {lead} of {chip}: two different voltages on one wire, which can destroy the board.",
     "{lead} of {chip} is straight on {net}: as soon as a program makes it an output, it can be a short circuit.",
     "{ref} brings the {volts} V of {net} to {lead} of {chip}, which takes 3.3 V. That can damage the controller.",
+    "{ref} lets only about {amps} mA through {ref_b}, and an LED wants 2 to 20 mA: it stays all but dark.",
     "{ref} lets about {count} mA through {ref_b}, and an LED is made for 20 mA: it or the pin that feeds it can burn out.",
     "{lead} of {chip} is looked at as the board starts, and {ref} holds it high then: it may not start its program.",
     "{lead} of {chip} is looked at as the board starts, and {ref} holds it low then: it may not start its program.",

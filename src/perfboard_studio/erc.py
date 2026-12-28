@@ -121,6 +121,7 @@ and the warnings:
 - ``too-high-for-pin`` -- a knob or a switch that brings 5 V to a pin of a 3.3 V controller. A resistor
   up to 5 V is let be, as with ``signal-too-high``.
 - ``led-too-bright`` -- a resistor that lets an LED of 3 or 5 mm have more than 35 mA.
+- ``led-too-dim`` -- a resistor that lets it have less than a quarter of a milliampere: 33k for 330 ohms.
 - ``wires-not-crossed`` -- a part's TX on the controller's TX, or its MOSI on the MISO of one whose SPI
   is on fixed pins.
 - ``pin-only-reads`` -- a part to be driven on a pin that is only read: an LED on an ESP32's GPIO34, a
@@ -256,6 +257,7 @@ RULES: tuple[str, ...] = (
     "pin-on-supply",
     "too-high-for-pin",
     "led-too-bright",
+    "led-too-dim",
     "pin-only-reads",
     "pin-floats",
     "pin-reads-no-volts",
@@ -313,6 +315,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "pin-on-supply": "warning",
     "too-high-for-pin": "warning",
     "led-too-bright": "warning",
+    "led-too-dim": "warning",
     "pin-only-reads": "warning",
     "pin-floats": "warning",
     "pin-reads-no-volts": "warning",
@@ -796,6 +799,9 @@ def _clashing(one: Clash) -> tuple[str, str]:
         case "bright":
             return "led-too-bright", (f"{ref} lets about {one.milliamps} mA through {other}, and an LED is made for 20 mA: "
                                       f"it or the pin that feeds it can burn out.")
+        case "dim":
+            return "led-too-dim", (f"{ref} lets only about {one.milliamps:g} mA through {other}, and an LED wants 2 to 20 mA: "
+                                   f"it stays all but dark.")
 
 
 def _asked_of_a_pin(ask: PinAsk) -> tuple[str, str]:
