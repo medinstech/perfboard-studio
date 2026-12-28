@@ -998,6 +998,13 @@ def _circuits() -> list[object]:
                 {"+12V": ("K1.5", "J1.1"), "GND": ("U1.8", "J1.2"), "COIL": ("U1.16", "K1.2"), "IN": ("U1.1", "J1.3")}),
         circuit([cat("U1", "pc817"), plain("J1", "hdr-1x4")],
                 {"+5V": ("U1.1", "J1.1"), "GND": ("U1.2", "J1.2")}),
+        # leg-open: a resistor, a transistor, half a bus, a knob's end, a player; and a sensor with no supply
+        circuit([cat("U1", "arduino-nano"), plain("R1", "r-axial-4"), cat("Q1", "bc547"), cat("U2", "adafruit-bh1750"),
+                 cat("RV1", "rv09-pot"), cat("U3", "dfplayer-mini")],
+                {"+5V": ("U1.8", "RV1.1", "U3.1"), "GND": ("U1.4", "Q1.3", "U2.3", "U3.13"), "A": ("U1.24", "RV1.2"),
+                 "D5": ("U1.17", "R1.1"), "D6": ("U1.18", "Q1.2"), "SDA": ("U1.20", "U2.5"), "D7": ("U1.19", "U3.5")}),
+        circuit([cat("U1", "ne555"), plain("C1", "c-disc-p2"), plain("J1", "hdr-1x4")],
+                {"+5V": ("U1.8", "U1.4", "J1.1"), "GND": ("U1.1", "C1.2", "J1.2"), "OUT": ("U1.3", "J1.3"), "T": ("U1.2", "C1.1")}),
         # regulator-legs both ways, timer-legs both ways, sensor-no-divider, crystal-no-capacitors, too-many-servos
         circuit([cat("U1", "7805"), cat("U2", "lm317t"), plain("J1", "hdr-1x4")],
                 {"+12V": ("U1.3", "U2.1", "J1.1"), "GND": ("U1.2", "J1.2")}),

@@ -9960,7 +9960,7 @@ def test_a_circuit_error_comes_first_in_the_findings_and_is_where_next_goes() ->
         assert window.workflow_bar.next_key == "circuit"
         assert window.workflow_bar.buttons["circuit"].property("status") == "current"
         assert window.workflow_bar.next_button.text() == t("Connect the Pins")
-        assert window.workflow_facts().to_join == ("U1",)
+        assert window.workflow_facts().to_join == ("U1", "C1")
 
         # Going on to the checks with the pin still open: now it is a problem.
         window.on_workflow_step("check")
@@ -10139,12 +10139,9 @@ def test_the_sheet_rings_the_pin_erc_is_about_and_its_tooltip_says_why() -> None
         window._leave_the_circuit()
         item = window.schematic_view.item
         assert item is not None
-        assert item.pin_marks == {
-            ("U1", "8"): (
-                "error",
-                ("U1 pin 8 (VCC) is connected to nothing, so the chip is not powered.",),
-            )
-        }
+        assert set(item.pin_marks) == {("U1", "8"), ("C1", "1")}
+        assert item.pin_marks[("U1", "8")] == (
+            "error", ("U1 pin 8 (VCC) is connected to nothing, so the chip is not powered.",))
         anchor = pin_anchor(item.drawing, "U1", "8")
         assert anchor is not None
         assert "so the chip is not powered" in window.schematic_view.describe(anchor)
@@ -10179,10 +10176,11 @@ def test_in_turkish_the_circuit_s_findings_are_said_in_turkish_in_the_panel_and_
         window = _open_schematic(_unpowered_555())
         try:
             window._leave_the_circuit()
-            assert [f.message for f in window._last_erc] == [english]
+            assert window._last_erc[0].message == english and len(window._last_erc) == 2
             item = window.schematic_view.item
             assert item is not None
-            assert item.pin_marks == {("U1", "8"): ("error", (said,))}
+            assert item.pin_marks[("U1", "8")] == ("error", (said,))
+            assert item.pin_marks[("C1", "1")][1][0].startswith("C1 parçasının 1 bacağı boşta")
 
             window.show_circuit_findings()
             tree = window.drc_tree
@@ -10193,7 +10191,7 @@ def test_in_turkish_the_circuit_s_findings_are_said_in_turkish_in_the_panel_and_
                 for i in range(root.childCount())
                 for j in range(root.child(i).childCount())
             ]
-            assert rows == [said]
+            assert rows[0] == said and len(rows) == 2
         finally:
             _close(window)
     finally:

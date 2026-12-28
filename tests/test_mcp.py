@@ -466,14 +466,14 @@ def test_an_agent_is_told_its_circuit_is_wrong_before_anything_is_placed(
     assert session.add_part("R1", "r-axial-3", "1k")["ok"]
     assert session.add_part("C1", "c-disc-p2", "100n")["ok"]
     session.create_net("OUT", "signal", ["U1.3", "R1.1"])
-    session.create_net("GND", "ground", ["U1.1", "C1.2"])
+    session.create_net("GND", "ground", ["U1.1", "C1.2", "R1.2"])
 
     erc = session.run_erc()
     assert erc["ok"] is True
-    # One error, and the one warning is that nothing brings power onto this board -- true
-    # of a circuit with no connector, and not what this test is about.
-    assert erc["errors"] == 1 and erc["warnings"] == 1
-    assert [f["rule"] for f in erc["findings"] if f["severity"] == "warning"] == ["no-power-entry"]
+    # One error, and warnings that nothing brings power onto this board and that C1's other leg
+    # is open with it -- true of this circuit, and not what this test is about.
+    assert erc["errors"] == 1 and erc["warnings"] == 2
+    assert [f["rule"] for f in erc["findings"] if f["severity"] == "warning"] == ["no-power-entry", "leg-open"]
     (finding,) = [f for f in erc["findings"] if f["rule"] == "supply-unconnected"]
     assert finding == {
         "rule": "supply-unconnected",
@@ -483,7 +483,7 @@ def test_an_agent_is_told_its_circuit_is_wrong_before_anything_is_placed(
         "pins": ["U1.8"],
         "nets": [],
     }
-    assert session.get_status()["erc"] == {"errors": 1, "warnings": 1}
+    assert session.get_status()["erc"] == {"errors": 1, "warnings": 2}
 
     session.create_net("+9V", "power", ["U1.8", "U1.4", "C1.1"])
     erc = session.run_erc()
