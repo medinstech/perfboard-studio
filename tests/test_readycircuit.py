@@ -6,6 +6,7 @@ from __future__ import annotations
 import pytest
 
 from perfboard_studio.boardtester import board_test
+from perfboard_studio.catalog import catalog_part
 from perfboard_studio.command import CommandBus
 from perfboard_studio.commands import AddNetPayload, AddPartPayload, ConnectPinsPayload
 from perfboard_studio.erc import run_erc
@@ -127,7 +128,11 @@ def test_a_small_board_with_a_usb_gives_its_supply_and_shares_its_ground(id_: st
     payload = with_controller(bus.document, LOOKUP, chip)
     assert payload is not None and bus.dispatch("snippet.insert", payload).ok
     left = {one.rule for one in run_erc(bus.document, LOOKUP)}
-    assert left <= ({"no-power-entry"} if id_ == "plant-watering" else set())
+    # A Pro Micro's VCC is 5 V on one and 3.3 V on another, so nobody says it feeds the +5V.
+    assert left <= ({"no-power-entry"} if id_ == "plant-watering" or chip == "sparkfun-pro-micro" else set())
+    grounds = [net for net in bus.document.nets if net.net_class == "ground"]
+    (board,) = (part.ref for part in circuit_parts(bus.document) if part.footprint_id == catalog_part(chip).footprint_id)  # type: ignore[union-attr]
+    assert len(grounds) == 1 and board in {node.component_ref for node in grounds[0].nodes}
 
 
 @pytest.mark.parametrize(("first", "second"), [("parking-sensor", "robot-car"), ("card-gate", "two-motors")])

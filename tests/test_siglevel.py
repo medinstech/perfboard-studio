@@ -370,15 +370,15 @@ def test_a_converter_has_four_wires_and_each_has_two_ends() -> None:
         assert other_side(id_, low) is None and other_side(id_, "GND") is None
 
 
-@pytest.mark.parametrize("part", [one for one in _ANSWERS if one != "gy-521"])
+@pytest.mark.parametrize("part", list(_ANSWERS))
 def test_what_holds_the_wires_up_is_what_the_simulation_says(part: str) -> None:
-    """A GY-521's own resistors go to the 3.3 V it makes, which the simulated one has not."""
+    """To its supply, that is: a GY-521's own resistors go to the 3.3 V it makes."""
     supply = next((one for one in ("5V", "3V3") if one in {
         choice.name for choice in choices(bench(("U1", "esp32-devkitc"), ("J1", part)), "J1")}), None)
     assert supply is not None
     run = Simulation(on_the_bus(("J1", part, supply)).document, LOOKUP)
     run.advance(0.05)
-    up = [run.volts[run.node_of("J1", pin("J1", part, name).pin)] > 2.5 for name in lines_of(part)]
+    up = [run.volts[run.node_of("J1", pin("J1", part, name).pin)] > (3.75 if supply == "5V" else 2.5) for name in lines_of(part)]
     assert up == [holds_its_wires_up(part)] * 2
 
 
