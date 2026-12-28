@@ -244,7 +244,7 @@ Delete onu keser ve hangi pinlerin netten ayrıldığını söyler. Çizilemeyec
 bir net de pindeki ya da teldeki bir etiketle adına göre bağlanır. Toprak ve besleme ray simgesine dönüşür, tel olarak çizilmez: okunabilir bir sayfa
 ile her şeyin üzerinden geçen on bir çizgi arasındaki fark budur. Polarite parça
 kütüphanesinin kendi pin ADLARINDAN okunur; böylece bir LED'in katodu da bir diyotun katodu
-da bantlı uca gelir — bunlar karşıt pinlerdir ve pin 1'e bakarak tahmin eden bir kural
+da çizgili uca gelir — bunlar karşıt pinlerdir ve pin 1'e bakarak tahmin eden bir kural
 ikisinden birini ters çizerdi. Kütüphanenin pin düzenini bilmediği bir parça — örneğin
 TO-92 — etiketli bir kutu olarak çizilir: oraya bir transistör sembolü koymak, hangi bacağın
 beyz olduğunu iddia etmek olurdu.
