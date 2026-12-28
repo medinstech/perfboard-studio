@@ -8810,6 +8810,10 @@ TURKISH: Mapping[str, str] = {
         "{ref} bir SH1106, programsa ona SSD1306 gibi, bütün satırlarını tek seferde yazıyor: her satırdan önce sayfa adresini ister; U8g2 ve Adafruit'in SH110X kitaplığı bunu yapar",
     "its own chip is not simulated: an Arduino's runs the same ready program in its place, on the same pins and at its voltage. Its speed and its radio are not shown":
         "kendi işlemcisi simüle edilmiyor: aynı hazır programı, aynı bacaklarda ve kendi geriliminde, yerine bir Arduino işlemcisi çalıştırıyor. Hızı ve kablosuz bağlantısı gösterilmiyor",
+    "it is on while its SIG is high, which also lights its LED; what its screw terminals switch is not on this board":
+        "SIG girişi HIGH olduğu sürece açıktır, bu sırada LED'i de yanar; vidalı klemenslerinin açıp kapattığı şey bu kartta değildir",
+    "{ref} gets only {volts:.1f} V on its SIG, and its MOSFET is made for 10: it may hardly turn its load on. Give it 5 V, or take a module with a logic-level MOSFET":
+        "{ref} SIG girişinde yalnızca {volts:.1f} V alıyor, MOSFET'i ise 10 V için yapılmış: yükünü zar zor açabilir. 5 V verin ya da mantık seviyesinde çalışan MOSFET'li bir modül kullanın",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

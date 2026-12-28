@@ -183,3 +183,28 @@ def test_a_relay_by_itself_is_still_a_relay() -> None:
 def test_a_plug_called_something_else_is_no_sensor() -> None:
     plug = replace(stock("J1", "power-header-2", "5V"), value="PIRATE")
     assert not run(circuit([plug], GND="J1.2")).controls
+
+
+def mosfet_board(sig: str, value: str = "MOSFET Module") -> Simulation:
+    """An IRF520 module with ``sig`` on its input, and its VCC on nothing."""
+    board = replace(part("U1", value, "hdr-1x3"), pin_names=(("1", "SIG"), ("2", "VCC"), ("3", "GND")))
+    return run(circuit([board, stock("J1", "power-header-2", sig)], IN="U1.1 J1.1", GND="U1.3 J1.2"))
+
+
+def test_a_mosfet_module_is_on_while_its_input_is_high() -> None:
+    simulation = mosfet_board("5V")
+    assert not simulation.findings and not simulation.skipped
+    assert simulation.reading("U1").state == "conducting"
+    [lamp] = simulation.lamps()
+    assert lamp.ref == "U1" and lamp.level > 0.05
+    # A kilohm to ground, and an LED with a kilohm.
+    assert simulation.supply_amps("J1") == pytest.approx(8.1e-3, abs=0.5e-3)
+
+
+def test_a_mosfet_module_on_three_volts_is_told_and_one_that_is_off_is_not() -> None:
+    assert codes(mosfet_board("3.3V")) == {"gate-too-low"}
+    assert codes(mosfet_board("24V", "IRF520 MOSFET Module")) == {"gate-overvoltage"}
+    pins = replace(part("U1", "MOSFET Module", "hdr-1x3"), pin_names=(("1", "SIG"), ("2", "VCC"), ("3", "GND")))
+    off = run(circuit([pins, part("R1", "10k", R)], P5V="U1.2 R1.1", GND="U1.3 R1.2"))
+    assert off.reading("U1").state == "off"
+    assert not codes(off) & {"gate-too-low", "power-pin-open"}
