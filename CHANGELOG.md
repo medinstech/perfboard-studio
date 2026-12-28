@@ -66,6 +66,11 @@ simulated; nobody has built either pedal.
 - **On a sheet zoomed out to fit, a part whose name had no room is no longer left without one**;
   the name moves a little aside.
 - **The English build guide no longer says "1 holes"** for leads one hole apart.
+- **Beside the board, a wire to a jack, a display, a module or a footswitch always ends on the lug
+  lettered for its pin.** When the part's pads were turned about it could be drawn on another one,
+  a jack's ground on T. If you wired a part from that picture, check it against the build guide,
+  which was right.
+- **The ready pedals' jacks are drawn as jacks beside the board**, not as grey boxes.
 - **An N-channel JFET imported from KiCad is no longer drawn as a MOSFET.**
 - **On a sheet the app draws by itself, two supply names between neighbouring parts no longer lie
   on each other.**
