@@ -571,6 +571,54 @@ def _read(doc: PerfDocument, lookup: FootprintLookup, ref: str, outlet: _Outlet)
     return tuple(choices)
 
 
+#: The N-channel MOSFETs whose makers give what they carry at 10 V on the gate, by the pin that is the
+#: gate: on 3.3 V they are at the edge of switching. A 5 V pin is short of 10 V as well, and turns them
+#: on far enough for what most people switch.
+_WANTS_10V: Mapping[str, str] = {
+    **dict.fromkeys(("irf520n", "irf540n", "irfz44n", "irf3205"), "G"), "irf520-module": "SIG",
+}
+#: The one with the same legs in the same order that 5 V and less turn on.
+LOGIC_LEVEL = "irlz44n"
+
+
+@dataclass(frozen=True, slots=True)
+class WeakGate:
+    """A MOSFET for 10 V on its gate that a 3.3 V controller switches."""
+
+    ref: str
+    gate: NetNode
+    controller: str
+    pin: NetNode
+    pin_name: str
+    net: Net
+
+
+def weak_gates(doc: PerfDocument, lookup: FootprintLookup) -> tuple[WeakGate, ...]:
+    """Every such MOSFET, whether the pin is straight on its gate or behind a resistor. One whose
+    gate something else holds up to a supply gets that supply's voltage, and is not told of."""
+    parts = {part.ref: part for part in circuit_parts(doc)}
+    low = {ref: part for ref, part in parts.items()
+           if (volts := controller_volts(doc, lookup, part)) is not None and volts <= MOST_V}
+    nets = {node: net for net in doc.nets for node in net.nodes} if low else {}
+    found = []
+    for part in parts.values() if low else ():
+        gate = _open_pins(part, lookup, set()).get(_WANTS_10V.get(kind_of(part), ""))
+        net = nets.get(gate) if gate is not None else None
+        if gate is None or net is None or net.net_class != "signal":
+            continue
+        ends = [end for node in net.nodes if (end := _over_resistor(doc, lookup, node)) is not None]
+        beyond = [nets[end] for end in ends if end in nets]
+        if any(one.net_class == "power" for one in beyond):
+            continue
+        for node in (node for one in (net, *beyond) if one.net_class == "signal" for node in one.nodes):
+            name = next((name for name, its in _open_pins(low[node.component_ref], lookup, set()).items()
+                         if its == node), "") if node.component_ref in low else ""
+            if name:
+                found.append(WeakGate(part.ref, gate, node.component_ref, node, name, net))
+                break
+    return tuple(found)
+
+
 def _over_resistor(doc: PerfDocument, lookup: FootprintLookup, node: NetNode) -> NetNode | None:
     """The other end of the resistor ``node`` is one end of, or None for any other part."""
     return _other_end(doc, lookup, node, "r-")

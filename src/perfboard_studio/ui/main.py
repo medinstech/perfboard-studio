@@ -2839,6 +2839,7 @@ def _erc_title(rule: str) -> str:
         "spi-held": t("A part on SPI that is not heard"),
         "signal-too-high": t("Signal too high for the controller"),
         "i2c-too-high": t("I2C wires at 5 V"),
+        "gate-too-low": t("Gate voltage too low"),
         "signal-too-high-for-part": t("Signal too high for the part"),
         "part-not-joined": t("Part the controller cannot use yet"),
         "no-pin-left": t("No pin left on the controller"),

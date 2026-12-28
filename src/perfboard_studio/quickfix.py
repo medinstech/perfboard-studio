@@ -30,6 +30,8 @@ from .commands import (
     RotateComponentPayload,
     SupplyWiring,
     SwapPinsPayload,
+    UpdateComponentPayload,
+    UpdatePartPayload,
     next_net_name,
 )
 from .connectivity import FootprintLookup
@@ -44,6 +46,7 @@ from .geometry import (
 )
 from .i2caddress import Place, address_pins, i2c_address, same_addresses
 from .model import (
+    ComponentInstance,
     Net,
     NetNode,
     PerfDocument,
@@ -57,7 +60,7 @@ from .model import (
 from .pinfunctions import I2C_PINS
 from .powerup import level_converter, motor_entry, power_choices, power_entry
 from .siglevel import MOST_V, divided, too_high, too_low_a_part
-from .signalpin import signal_choices
+from .signalpin import LOGIC_LEVEL, signal_choices
 from .system import circuit_parts
 from .wiregauge import HEAVIEST_AWG, STOCKED_AWG, fits_hole, minimum_awg_for_current
 
@@ -87,6 +90,7 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Power It from 3.3 V",
     "Add Two Resistors",
     "Add a Level Converter",
+    "Take an IRLZ44N",
     "Bring the Power In",
 )
 
@@ -494,6 +498,22 @@ def _on_3v3_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFi
     return None
 
 
+def _logic_level_fix(doc: PerfDocument, ref: str) -> QuickFix | None:
+    """A bare MOSFET that wants 10 V on its gate made the one with the same legs that does not. What
+    stands on a module of its own is not changed so."""
+    new = catalog_part(LOGIC_LEVEL)
+    part = next((one for one in circuit_parts(doc) if one.ref == ref), None)
+    if new is None or part is None or part.footprint_id != new.footprint_id:
+        return None
+    if isinstance(part, ComponentInstance):
+        # One locked is not to be changed, and one on another board is out of this one's reach.
+        return None if part.locked or part not in doc.components else QuickFix(
+            id="logic-level", label_key="Take an IRLZ44N", command_type="component.update",
+            payload=UpdateComponentPayload(id=part.id, value=new.placed_value), scope="design")
+    return QuickFix(id="logic-level", label_key="Take an IRLZ44N", command_type="part.update",
+                    payload=UpdatePartPayload(id=part.id, value=new.placed_value), scope="design")
+
+
 def _bus_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
     """A part that holds the I2C of a 3.3 V controller up to 5 V, on 3.3 V itself or behind a converter."""
     if (moved := _on_3v3_fix(doc, lookup, ref)) is not None:
@@ -651,6 +671,10 @@ def suggest_quick_fixes(
                 fixes.append(fix)
         elif rule == "i2c-too-high" and refs:
             fix = _bus_fix(doc, lookup, refs[0])
+            if fix is not None:
+                fixes.append(fix)
+        elif rule == "gate-too-low" and refs:
+            fix = _logic_level_fix(doc, refs[0])
             if fix is not None:
                 fixes.append(fix)
         elif rule == "signal-too-high-for-part" and refs:
