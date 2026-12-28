@@ -28,6 +28,7 @@ from typing import Literal
 from .atmega import ATmega328P, PinState
 from .attiny import ATtiny85
 from .avr import CYCLES, FLASH_BYTES, Fault, read_hex
+from .siglevel import TAKES_5V
 from .simsolver import Element
 
 type ChipKind = Literal["chip", "nano", "pro-mini", "uno", "tiny", "stand-in"]
@@ -151,6 +152,8 @@ class ChipPins:
     volts: float = 5.0
     #: The part's own pin numbers -> what is printed beside them.
     said: dict[str, str] = field(default_factory=dict)
+    #: What is printed beside the ones that take 5 V though the chip runs on less.
+    takes_5v: frozenset[str] = frozenset()
 
     @property
     def on_a_board(self) -> bool:
@@ -268,7 +271,8 @@ def stand_in_pins(known: str, names: Mapping[str, str], wired: Set[str]) -> Chip
     supply, ground, raw = first(feeds), first("GND"), first(*raws)
     if supply is None or ground is None:
         return None
-    return ChipPins("stand-in", {}, supply, ground, raw, volts=volts, said=dict(names))
+    return ChipPins("stand-in", {}, supply, ground, raw, volts=volts, said=dict(names),
+                    takes_5v=TAKES_5V.get(known, frozenset()))
 
 
 def stand_in_amps(known: str) -> float:

@@ -23,8 +23,9 @@ from perfboard_studio.footprints import (
 )
 from perfboard_studio.model import BoardSide, ComponentInstance
 from perfboard_studio.persist import parse_document_or_throw
-from perfboard_studio.placer import PlacementWeights, _global_counts, _global_delta
+from perfboard_studio.placer import PlacementWeights, _global_counts, _global_delta, place_design
 from perfboard_studio.ui import moduleart
+from tests.test_jobs import given
 from tests.test_under_module import NANO, NANO_SOLDERED, _doc, _part, _scorer_for
 
 REGISTRY = footprint_lookup()
@@ -175,3 +176,27 @@ def test_the_finding_is_said_in_every_language() -> None:
         assert "USB 插口" in say_finding(finding.message)
     finally:
         set_language(before)
+
+
+def test_a_socket_facing_across_the_board_costs_what_its_cable_crosses() -> None:
+    """At rotation 0 a Nano's socket is past its row 19 and faces the bottom."""
+    weights = PlacementWeights()
+    crossed = []
+    for rotation, col, row in ((0, 10, 5), (180, 16, 19)):  # the same holes, the other way round
+        state, scorer = _scorer_for(_doc(_part("U1", NANO, col, row, rotation)), REGISTRY, weights)
+        crossed.append(scorer.full(state).plug_mm)
+        assert scorer.local(state, (0,)) == pytest.approx(scorer.full(state).total(weights))
+    down, up = crossed
+    assert 0 < up < down
+    state, scorer = _scorer_for(_doc(_part("R1", "r-axial-3", 5, 5)), REGISTRY, weights)
+    assert scorer.full(state).plug_mm == 0
+
+
+@pytest.mark.parametrize("chip", ["arduino-nano", "raspberry-pi-pico"])
+@pytest.mark.parametrize("circuit", ["knob-servo", "thermometer"])
+def test_a_circuit_is_laid_out_with_its_controller_s_cable_off_the_board(circuit: str, chip: str) -> None:
+    """The two have their sockets at opposite ends from pin 1. Every one of these four had the
+    whole plug over the board, and the cable after it."""
+    placed = place_design(given(circuit, chip).document, REGISTRY)
+    assert not placed.unplaced and placed.plan is not None
+    assert placed.plan.after.plug_mm < 10
