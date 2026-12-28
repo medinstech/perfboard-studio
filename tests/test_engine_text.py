@@ -980,6 +980,9 @@ def _circuits() -> list[object]:
             [cat("U1", "esp32-devkitc"), cat("J1", "servo-header"), cat("J2", "dht22"), cat("SW1", "push-button-panel")],
             {"P": ("U1.9", "J1.1"), "D": ("U1.35", "J2.2"), "S": ("U1.11", "SW1.1"), "GND": ("U1.14", "SW1.2")},
         ),
+        # pin-at-start, high and low
+        *(wired({"U1": "esp32-devkitc", "R1": "r 10k"}, {"D": ("signal", f"U1.{pin} R1.1"), "X": (side, f"R1.2 U1.{end}")}).document
+          for pin, side, end in (("IO12", "power", "3V3"), ("IO0", "ground", "GND"))),
         # signal-too-high-for-part, one pin and several
         circuit(
             [cat("U1", "arduino-nano"), cat("J1", "hc-05"), cat("J2", "nokia-5110")],

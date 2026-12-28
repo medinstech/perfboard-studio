@@ -227,9 +227,9 @@ def held_too_high(doc: PerfDocument, lookup: FootprintLookup) -> tuple[HeldTooHi
         for line in lines_of(id_):
             net = nets.get(mine[line]) if line in mine else None
             chip = next((node for node in net.nodes if node.component_ref in low), None) if net is not None else None
-            if net is not None and chip is not None:
+            if net is not None and net.net_class == "signal" and chip is not None:
                 lines.append((mine[line], chip, low[chip.component_ref].get(chip, ""), net))
-        if len(lines) == 2 and lines[0][1].component_ref == lines[1][1].component_ref:
+        if len(lines) == 2 and lines[0][1].component_ref == lines[1][1].component_ref and lines[0][3].id != lines[1][3].id:
             found.append(HeldTooHigh(part.ref, volts, lines[0][1].component_ref, tuple(lines)))
     return tuple(found)
 

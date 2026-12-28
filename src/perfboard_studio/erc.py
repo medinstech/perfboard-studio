@@ -96,6 +96,8 @@ and the warnings:
 - ``transistor-reversed`` -- a transistor a controller switches with its collector on ground and its
   emitter at the load, or its drain and its source so.
 - ``outputs-joined`` -- two parts that both drive one wire, or two pins of one controller on one.
+- ``grounds-apart`` -- a part a controller talks to whose ground is another net than the controller's: a
+  servo on a battery of its own. An optocoupler's far side has no pin on the controller, and is not one.
 - ``pin-on-supply`` -- a pin of a program's straight on a supply or on ground. Not one that can read a
   voltage: that may be there to look at the supply.
 - ``too-high-for-pin`` -- a knob or a switch that brings 5 V to a pin of a 3.3 V controller. A resistor
@@ -105,6 +107,8 @@ and the warnings:
   is on fixed pins.
 - ``pin-only-reads`` -- a part to be driven on a pin that is only read: an LED on an ESP32's GPIO34, a
   servo on a Nano's A6.
+- ``pin-at-start`` -- something that holds a pin the wrong way while the chip starts, where that pin
+  decides how it does: a pull-up on an ESP32's GPIO12.
 - ``pin-floats`` -- a button with nothing to hold its pin while it is open: on one of those pins, which
   have no pull-up inside, or up to a supply on a controller that cannot hold a pin down.
 - ``pin-reads-no-volts`` -- a knob or a sensor that gives a voltage, on a pin that knows high and low.
@@ -215,6 +219,7 @@ RULES: tuple[str, ...] = (
     "transistor-reversed",
     "wires-not-crossed",
     "outputs-joined",
+    "grounds-apart",
     "pin-on-supply",
     "too-high-for-pin",
     "led-too-bright",
@@ -222,6 +227,7 @@ RULES: tuple[str, ...] = (
     "pin-floats",
     "pin-reads-no-volts",
     "pin-on-flash",
+    "pin-at-start",
     "coil-no-diode",
     "part-not-joined",
     "no-pin-left",
@@ -259,6 +265,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "transistor-reversed": "warning",
     "wires-not-crossed": "warning",
     "outputs-joined": "warning",
+    "grounds-apart": "warning",
     "pin-on-supply": "warning",
     "too-high-for-pin": "warning",
     "led-too-bright": "warning",
@@ -266,6 +273,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "pin-floats": "warning",
     "pin-reads-no-volts": "warning",
     "pin-on-flash": "warning",
+    "pin-at-start": "warning",
     "coil-no-diode": "warning",
     "part-not-joined": "warning",
     "no-pin-left": "warning",
@@ -551,7 +559,7 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
     for at_odds in clashes(doc, lookup):
         rule, message = _clashing(at_odds)
         circuit.report(rule, message, refs=tuple(dict.fromkeys((at_odds.node.component_ref, at_odds.other.component_ref))),
-                       pins=(at_odds.node, at_odds.other), nets=(at_odds.net,))
+                       pins=(at_odds.node, at_odds.other), nets=(at_odds.net, *((at_odds.ground,) if at_odds.ground else ())))
     for ask in pin_asks(doc, lookup):
         rule, message = _asked_of_a_pin(ask)
         circuit.report(rule, message, refs=(ask.ref, ask.controller), pins=(ask.lead, ask.pin), nets=(ask.net,))
@@ -672,6 +680,10 @@ def _clashing(one: Clash) -> tuple[str, str]:
         case "outputs":
             return "outputs-joined", (f"{ref}'s {one.lead} and {other}'s {one.other_lead} both drive {one.net.name}: when one "
                                       f"is high and the other low, neither is read right.")
+        case "apart":
+            return "grounds-apart", (f"{ref}'s {one.lead} goes to {one.other_lead} of {other}, but their grounds, {one.net.name} "
+                                     f"and {one.ground.name if one.ground else ''}, are not joined: neither can tell what the "
+                                     f"other says.")
         case "supplies":
             return "supplies-joined", (f"{one.net.name} joins {one.lead} of {ref} to {one.other_lead} of {other}: two "
                                        f"different voltages on one wire, which can destroy the board.")
@@ -705,6 +717,9 @@ def _asked_of_a_pin(ask: PinAsk) -> tuple[str, str]:
                                   f"nothing brings that pin down while it is open: it reads at random.")
         case "volts":
             return "pin-reads-no-volts", f"{ask.ref} gives a voltage, and {pin} only knows high and low."
+        case "high" | "low":
+            return "pin-at-start", (f"{pin} is looked at as the board starts, and {ask.ref} holds it {ask.kind} then: "
+                                    f"it may not start its program.")
         case "memory":
             return "pin-on-flash", (f"{pin} is one of the wires to the memory its program is in: with {ask.ref} "
                                     f"on it, it may not start.")

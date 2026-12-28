@@ -397,17 +397,17 @@ def fed_beside_usb(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> NetN
         node.component_ref != ref and _gives_to(doc, lookup, parts, node) for node in lead.net.nodes)), None)
 
 
-def power_entry(doc: PerfDocument, lookup: FootprintLookup) -> InsertSnippetPayload | None:
+def power_entry(doc: PerfDocument, lookup: FootprintLookup, net_id: str | None = None) -> InsertSnippetPayload | None:
     """What a circuit with a supply net and nothing on it to feed it could have there, joined to it
     and to the ground: a USB-C socket for 5 V, a battery for 9 V or one cell's 3.7 V, a barrel jack
-    for more. None where nobody can say how much it wants."""
+    for more. None where nobody can say how much it wants. ``net_id`` asks for that net alone."""
     parts = {part.ref: part for part in circuit_parts(doc)}
     nets = [net for net in doc.nets if net.nodes]
     ground = next((net for net in nets if net.net_class == "ground"), None)
     if ground is None:
         return None
     for net in nets:
-        if net.net_class != "power" or is_negative_rail(net) or any(
+        if net.net_class != "power" or is_negative_rail(net) or (net_id is not None and net.id != net_id) or any(
                 _gives_to(doc, lookup, parts, node) for node in net.nodes):
             continue
         volts = net.voltage_v if net.voltage_v is not None else volts_in(net.name)

@@ -174,6 +174,9 @@ def advice(group: str, rule: str) -> str:
                 "Take one of the two off this net. What needs 3.3 V and what needs 5 V each get a net of their own."),
             "outputs-joined": t(
                 "Give each a pin of its own. The program can put the two together."),
+            "grounds-apart": t(
+                "Join the - of every supply to the ground of the controller. A signal is a voltage against ground, so "
+                "both ends need the same one; the + of each stays apart."),
             "pin-on-supply": t(
                 "Take it off. A pin that has to stay high or low is set by the program, or held by a resistor of "
                 "about 10k."),
@@ -194,6 +197,9 @@ def advice(group: str, rule: str) -> str:
                 "ground and use the pull-up inside the controller, on a pin that has one."),
             "pin-reads-no-volts": t(
                 "Move that wire to an analog pin: A0 to A3 on a Nano, GP26 to GP28 on a Pico, 32 to 35 on an ESP32."),
+            "pin-at-start": t(
+                "Take another pin for this. The board looks at a few of its pins for an instant as it starts, and "
+                "what is on them then decides what it does."),
             "pin-on-flash": t(
                 "Leave these pins open, and move the wire to another one."),
             "i2c-too-high": t(

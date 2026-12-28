@@ -72,6 +72,9 @@ RIGHT = {
     # Two pins, either of which can be the high one.
     "an LED between two pins": (
         NANO | {"D1": "led-5mm", "R1": "r 330"}, {"A": (S, "U1.D3 R1.1"), "B": (S, "R1.2 D1.K"), "D4": (S, "U1.D4 D1.A")}),
+    # A coil's diode, whose other end has slipped onto a pin: it is no lamp.
+    "a diode from a pin to the supply": (
+        NANO | {"D1": "1n4007"}, {"+5V": (P, "U1.+5V D1.K"), "D3": (S, "U1.D3 D1.A")}),
     "a serial pair crossed": (ESP | {"J1": "hc-05"}, RADIO | {"A": (S, "U1.TX J1.RXD"), "B": (S, "U1.RX J1.TXD")}),
     "a serial pair on pins a program names": (
         NANO | {"J1": "hc-05"}, {"A": (S, "U1.D3 J1.RXD"), "B": (S, "U1.D2 J1.TXD")}),

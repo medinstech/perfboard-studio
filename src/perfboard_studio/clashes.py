@@ -2,7 +2,8 @@
 
 Each of these is a complete circuit with every lead on a net that exists, so nothing else has a word to
 say: two sensors that both drive one pin, the 5 V of a board joined to its 3.3 V, a pin straight on the
-supply, a knob that brings 5 V to an ESP32, an LED behind 10 ohms.
+supply, a knob that brings 5 V to an ESP32, an LED behind 10 ohms, a servo on a battery whose - is not
+the controller's ground.
 
 Pure, like the rest of the engine. ``erc`` reports what this finds and ``quickfix`` parts them.
 """
@@ -18,7 +19,8 @@ from .commands import PowerPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
 from .leadwiring import GIVERS, RECIPES
 from .ledcolour import led_colour
-from .model import Net, NetNode, PerfDocument
+from .mixups import pins_on
+from .model import Net, NetNode, PerfDocument, supply_kind
 from .pinload import READS_ONLY, Wires, presses, wires_of
 from .resistorcode import parse_resistance
 from .siglevel import MOST_V, RISES, controller_volts
@@ -29,8 +31,9 @@ from .supplyrange import net_volts
 #: ``outputs``: two parts that both drive a wire, or two pins of one controller. ``supplies``: two of a
 #: controller's own voltages on one net. ``held``: a program's pin straight on a supply or on ground.
 #: ``high``: a knob or a switch that brings a 3.3 V controller more. ``bright``: a resistor that lets an
-#: LED have more than it takes.
-type ClashKind = Literal["outputs", "supplies", "held", "high", "bright"]
+#: LED have more than it takes. ``apart``: a part a controller talks to, on a ground that is not joined to
+#: the controller's.
+type ClashKind = Literal["outputs", "supplies", "held", "high", "bright", "apart"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,6 +48,9 @@ class Clash:
     #: What the wire has, where that is what is wrong, and what an LED gets in milliamperes.
     volts: float = 0.0
     milliamps: int = 0
+    #: The controller's ground, where that is what is apart: ``node`` and ``other`` are the ground pins
+    #: then, and the names those of the signal between the two.
+    ground: Net | None = None
 
 
 #: Outputs that drive their wire both ways. ``RISES`` has the ones that reach 5 V; these stay under 3.3.
@@ -81,6 +87,7 @@ def clashes(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Clash, ...]:
             found += _bright(wires, ref, volts, carries)
         elif wires.parts[ref].symbol == "potentiometer" or any(presses(wires, node) for node in wires.leads(ref)):
             found += _high(wires, ref, volts, carries)
+    found += _apart(wires)
     return tuple(found)
 
 
@@ -116,6 +123,42 @@ def _held(wires: Wires, net: Net, nodes: list[NetNode]) -> Iterator[Clash]:
         if source is None or name in GIVERS[id_].analog or name in READS_ONLY.get(id_, ()):
             continue
         yield Clash("held", node, name, source, wires.names[source], net)
+
+
+def _apart(wires: Wires) -> Iterator[Clash]:
+    """Once for two grounds, whatever is on them. A coil or a resistor between the two joins them."""
+    grounds: dict[str, list[NetNode]] = {}
+    ends = {one: {net.id for ref, part in wires.parts.items() if part.symbol in ("battery", "jack")
+                  for node in wires.leads(ref) if wires.names[node] == one and (net := wires.nets.get(node)) is not None}
+            for one in ("+", "-")}
+    # A second battery's - drawn to what it feeds is a net of no name; where another's + is on it as well,
+    # the two are in series.
+    minus = ends["-"] - ends["+"]
+    for node in wires.names:
+        net = wires.nets.get(node)
+        if net is not None and (net.net_class == "ground" or (net.net_class == "signal" and net.id in minus)):
+            grounds.setdefault(node.component_ref, []).append(node)
+    if len({wires.nets[node].id for nodes in grounds.values() for node in nodes}) < 2:
+        return
+    joined = [{wires.nets[node].id for node in nodes} for ref, nodes in grounds.items() if len(wires.leads(ref)) == 2]
+    told = set()
+    for ref, nodes in grounds.items():
+        # What only lies between two wires has no ground of its own.
+        if wires.parts[ref].footprint_id.startswith(("r-", "c-", "d-", "l-")):
+            continue
+        mine = {wires.nets[node].id for node in nodes}
+        for lead in wires.leads(ref):
+            net = wires.nets.get(lead)
+            if net is None or net.net_class != "signal" or net.id in minus or supply_kind(wires.names[lead]) is not None:
+                continue
+            for pin in pins_on(wires, lead):
+                theirs = [node for node in grounds.get(pin.component_ref, ()) if node.component_ref != ref]
+                its = {wires.nets[node].id for node in theirs}
+                if not its or its & mine or any(one & mine and one & its for one in joined) or (pair := frozenset(its | mine)) in told:
+                    continue
+                told.add(pair)
+                yield Clash("apart", nodes[0], wires.names[lead], theirs[0], wires.names[pin], wires.nets[nodes[0]],
+                            ground=wires.nets[theirs[0]])
 
 
 def _outputs(wires: Wires, net: Net, nodes: list[NetNode]) -> Iterator[Clash]:
@@ -215,14 +258,16 @@ def at_its_own_volts(doc: PerfDocument, lookup: FootprintLookup, clash: Clash) -
     if out is None:
         return None
     net = wires.nets.get(out)
-    if net is not None and net.net_class != "power":
+    if net is not None and (net.net_class != "power" or net.id == clash.net.id):
         return None
+    ends = tuple(node for node in wires.leads(clash.node.component_ref)
+                 if (on := wires.nets.get(node)) is not None and on.id == clash.net.id)
     name = net.name if net is not None else wires.names[out]
     if net is None and name.upper() in {one.name.strip().upper() for one in doc.nets}:
         return None
     return PowerPartPayload(ref=clash.node.component_ref, wirings=(
-        SupplyWiring(name, "power", (clash.node,) if net is not None else (out, clash.node), net.id if net is not None else None),),
-        leaving=(clash.node,))
+        SupplyWiring(name, "power", ends if net is not None else (out, *ends), net.id if net is not None else None),),
+        leaving=ends)
 
 
 __all__ = ["Clash", "ClashKind", "at_its_own_volts", "clashes", "on_its_own_pin"]
