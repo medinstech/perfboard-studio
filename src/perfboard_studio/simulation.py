@@ -1806,6 +1806,7 @@ class Simulation:
             source.on = False
             self._drive_sources[pin.id] = source
             elements.append(source)
+        self._takes_5v = {seat.ref: seat.pins.takes_5v for seat in self._seats}
         self._apart = {ref: self._grounds_apart(run, elements) for ref, run in self.chips.items()}
         # A ground that nothing ties to the zero of the circuit goes up and down with the signals its
         # part is given, which then see none; and it needs some way there to have a voltage at all.
@@ -2478,11 +2479,12 @@ class Simulation:
             port = run.port
             supply, ground = v[port.nodes[0]], v[port.nodes[1]]
             for pin, node in run.reached.items():
-                over = v[node] - max(supply, ground)
-                if over > 0.6 and self._lasts("pin-overvoltage", f"{ref}.{pin}", h):
-                    self._raise("pin-overvoltage", ref, {
-                        "volts": v[node] - ground, "limit": max(supply - ground, 0.0) + 0.5,
-                    }, pin=self._chip_pin_name(ref, pin))
+                most = max(supply - ground, 0.0) + 0.5
+                if self._takes_5v[ref] and self._chip_pin_name(ref, pin) in self._takes_5v[ref]:
+                    most = min(most + 3.5, 5.5)
+                if v[node] - ground > most + 0.1 and self._lasts("pin-overvoltage", f"{ref}.{pin}", h):
+                    self._raise("pin-overvoltage", ref, {"volts": v[node] - ground, "limit": most},
+                                pin=self._chip_pin_name(ref, pin))
                 if pin >= 24:
                     continue  # it only listens
                 state = port.states.get(pin, "in")
