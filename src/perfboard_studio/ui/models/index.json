@@ -1032,6 +1032,64 @@
   ],
   "source": "Buzzer_Beeper/Buzzer_12x9.5RM7.6"
  },
+ "box-2x10-p3-r1-10.16x25.4x6.1-ccw": {
+  "parts": [
+   {
+    "bounds": [
+     -1.46,
+     -24.5116,
+     -0.0,
+     8.89,
+     1.6516,
+     6.0801
+    ],
+    "color": "#2a2c30",
+    "material": "moulded",
+    "mesh": "box-2x10-p3-r1-10.16x25.4x6.1-ccw.0.ply",
+    "role": "body"
+   },
+   {
+    "bounds": [
+     -0.19,
+     -23.165,
+     -0.05,
+     7.81,
+     0.31,
+     0.0
+    ],
+    "color": "#aaaaaa",
+    "material": "tinned",
+    "mesh": "box-2x10-p3-r1-10.16x25.4x6.1-ccw.1.ply"
+   },
+   {
+    "bounds": [
+     -1.47,
+     -0.4486,
+     1.4951,
+     -1.46,
+     0.5486,
+     2.4918
+    ],
+    "color": "#050505",
+    "material": "moulded",
+    "mesh": "box-2x10-p3-r1-10.16x25.4x6.1-ccw.2.ply"
+   },
+   {
+    "bounds": [
+     1.08,
+     -23.62,
+     6.0801,
+     6.16,
+     0.76,
+     6.1
+    ],
+    "color": "#720301",
+    "material": "gloss",
+    "mesh": "box-2x10-p3-r1-10.16x25.4x6.1-ccw.3.ply"
+   }
+  ],
+  "source": "Display/HDSP-4830"
+ },
  "box-2x2-p2-r1-10.3x5.9x7.2": {
   "parts": [
    {
@@ -1167,6 +1225,51 @@
   ],
   "source": "Diode_THT/Diode_Bridge_DIP-4_W7.62mm_P5.08mm"
  },
+ "box-2x4-p3-r1-9.78x12.34x6.8-ccw": {
+  "parts": [
+   {
+    "bounds": [
+     -0.54,
+     -8.28,
+     5.55,
+     5.62,
+     0.84,
+     6.75
+    ],
+    "color": "#c6c4a0",
+    "material": "moulded",
+    "mesh": "box-2x4-p3-r1-9.78x12.34x6.8-ccw.0.ply"
+   },
+   {
+    "bounds": [
+     -1.14,
+     -9.94,
+     0.0,
+     8.76,
+     2.4,
+     5.85
+    ],
+    "color": "#04227c",
+    "material": "sleeve",
+    "mesh": "box-2x4-p3-r1-9.78x12.34x6.8-ccw.1.ply",
+    "role": "body"
+   },
+   {
+    "bounds": [
+     -0.1,
+     -7.88,
+     -0.05,
+     7.72,
+     0.34,
+     0.5
+    ],
+    "color": "#aaaaaa",
+    "material": "tinned",
+    "mesh": "box-2x4-p3-r1-9.78x12.34x6.8-ccw.2.ply"
+   }
+  ],
+  "source": "Button_Switch_THT/SW_DIP_SPSTx04_Slide_9.78x12.34mm_W7.62mm_P2.54mm"
+ },
  "box-2x5-p6-r1-19.05x12.7x8-ccw": {
   "parts": [
    {
@@ -1256,6 +1359,51 @@
    }
   ],
   "source": "Display_7Segment/CA56-12EWA"
+ },
+ "box-2x8-p3-r1-9.78x22.5x6.8-ccw": {
+  "parts": [
+   {
+    "bounds": [
+     -0.54,
+     -18.44,
+     5.55,
+     5.62,
+     0.84,
+     6.75
+    ],
+    "color": "#c6c4a0",
+    "material": "moulded",
+    "mesh": "box-2x8-p3-r1-9.78x22.5x6.8-ccw.0.ply"
+   },
+   {
+    "bounds": [
+     -1.14,
+     -20.1,
+     0.0,
+     8.76,
+     2.4,
+     5.85
+    ],
+    "color": "#04227c",
+    "material": "sleeve",
+    "mesh": "box-2x8-p3-r1-9.78x22.5x6.8-ccw.1.ply",
+    "role": "body"
+   },
+   {
+    "bounds": [
+     -0.1,
+     -18.04,
+     -0.05,
+     7.72,
+     0.34,
+     0.5
+    ],
+    "color": "#aaaaaa",
+    "material": "tinned",
+    "mesh": "box-2x8-p3-r1-9.78x22.5x6.8-ccw.2.ply"
+   }
+  ],
+  "source": "Button_Switch_THT/SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm"
  },
  "box-3x1-p1-r1-5.92x4.8x10.35-o0x1": {
   "parts": [

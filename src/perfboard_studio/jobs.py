@@ -1894,7 +1894,7 @@ def _switch(board: _Board) -> Job | None:
 
 def _running(board: _Board) -> Job | None:
     lights = sorted((pin for pin in board.report.pins if pin.role == "led"),
-                    key=lambda pin: (len(pin.connected_refs[-1]), pin.connected_refs[-1]))
+                    key=lambda pin: (len(pin.connected_refs[-1]), pin.connected_refs[-1], len(pin.macro_name), pin.macro_name))
     if not 3 <= len(lights) <= 12 or len({pin.active_low for pin in lights}) > 1 or not board.only("contact"):
         return None
     button, low = board.pin("button"), lights[0].active_low

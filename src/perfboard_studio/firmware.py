@@ -527,6 +527,7 @@ def _on_own_spi(
 #: a digit. True where a pin lights one by being low.
 _LEDS_TOGETHER: Mapping[str, bool] = {
     "ky-009-rgb-led": False, "ky-016-rgb-led": False, "ky-011-two-colour-led": False, "sc56-11": False, "sa56-11": True,
+    "led-bargraph-10": False,
 }
 
 
@@ -710,7 +711,7 @@ def _is_transistor(part: ComponentInstance | SchematicPart, fp: Footprint) -> bo
 
 def _is_panel_button(part: ComponentInstance | SchematicPart) -> bool:
     known = catalog_part_of(part.footprint_id, part.value)
-    return known is not None and known.id == "push-button-panel"
+    return known is not None and known.id in ("push-button-panel", "dip-switch-4", "dip-switch-8")
 
 
 def _is_solenoid(part: ComponentInstance | SchematicPart) -> bool:
@@ -932,20 +933,25 @@ def _classify_pin(
             at_cathode = led_pin_name in ("C", "CATHODE") or led_pin_name.endswith("K")
             if not led_pin_name:
                 at_cathode = t_pin == "2"
+            which = ""
             if t_arch != "led-round":
                 at_cathode = bool(lit_low)
+                which = f"_{_sanitize_ident(led_pin_name)}"  # Of several in one body, which one.
             # A pin on the cathode lights the LED by sinking its current, wherever the
             # resistor stands. Behind a transistor it is the transistor that sinks it.
             active_low = inverted if transistor_driven else at_cathode
             desc = f"LED {t_ref}" + (f" via {' -> '.join(via_refs)}" if via_refs else "")
-            return ("led", "OUTPUT", active_low, f"PIN_LED_{_sanitize_ident(t_ref)}", all_connected, desc)
+            return ("led", "OUTPUT", active_low, f"PIN_LED_{_sanitize_ident(t_ref)}{which}", all_connected, desc)
 
     for t_ref, t_pin, t_arch in targets:
         if t_arch == "tactile-switch" or _is_panel_button(parts_by_ref[t_ref][0]):
+            macro = f"PIN_BTN_{_sanitize_ident(t_ref)}"
+            if t_arch != "tactile-switch" and len(parts_by_ref[t_ref][1].pins) > 2:
+                macro += f"_{_sanitize_ident(_pin_label(*parts_by_ref[t_ref], t_pin))}"
             to_gnd = _pin_touches_ground(t_ref, t_pin, by_ref, by_pin=by_pin)
             if to_gnd:
-                return ("button", "INPUT_PULLUP", True, f"PIN_BTN_{_sanitize_ident(t_ref)}", all_connected, f"button {t_ref} to GND")
-            return ("button", "INPUT", False, f"PIN_BTN_{_sanitize_ident(t_ref)}", all_connected, f"button {t_ref}")
+                return ("button", "INPUT_PULLUP", True, macro, all_connected, f"button {t_ref} to GND")
+            return ("button", "INPUT", False, macro, all_connected, f"button {t_ref}")
 
     for t_ref, _t_pin, t_arch in targets:
         if t_arch == "potentiometer":

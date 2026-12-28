@@ -127,7 +127,7 @@ _ON_THE_WAY: Mapping[str, tuple[str, str]] = {"ws2812b-strip": ("DIN", "330")}
 #: Plain by its wiring, every wire at once, and of no use with nothing to tell it what to show.
 _TOLD_WHOLE = frozenset({
     "lcd-1602", "sa56-11", "sc56-11", "tcrt5000", "ec11-encoder", "buzzer-passive-12mm", "ky-009-rgb-led", "ky-016-rgb-led",
-    "ky-011-two-colour-led",
+    "ky-011-two-colour-led", "led-bargraph-10",
 })
 #: The same, but a circuit has them without a controller too, so only beside something that waits for one.
 _KNOBS = frozenset({"rv09-pot", "pot-panel"})

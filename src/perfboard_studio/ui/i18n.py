@@ -5519,6 +5519,22 @@ TURKISH: Mapping[str, str] = {
         "kapsül için delikler 8 adım (20,32 mm) arayla durur; bu, her uçta 3,16 mm bacak "
         "bırakır."
     ),
+    "LED bar graph, 10 segments":
+        "LED çubuk gösterge, 10 parçalı",
+    "Ten separate LEDs in one block, for a level or a scale: anodes down one side, cathodes down the other":
+        "Tek gövdede on ayrı LED, seviye ya da ölçek göstermek için: anotlar bir yanda, katotlar öbür yanda",
+    "Each segment needs its own resistor. Unbranded ten-segment bars are usually pinned the same, but which side is the anodes differs: light one segment with a 3 V coin cell before soldering.":
+        "Her LED'e kendi direnci gerekir. Markasız on parçalı çubukların bacakları çoğunlukla aynıdır, ama anotların hangi yanda olduğu değişir: lehimlemeden önce bir parçasını 3 V'luk düğme pille yakın.",
+    "DIP switch, 4 ways":
+        "DIP anahtar, 4'lü",
+    "DIP switch, 8 ways":
+        "DIP anahtar, 8'li",
+    "Four small switches in one block, for a setting that stays: each joins the two pins across from each other":
+        "Tek gövdede dört küçük anahtar, kalıcı ayarlar için: her biri karşılıklı iki bacağı birleştirir",
+    "Eight small switches in one block, for a setting that stays: each joins the two pins across from each other":
+        "Tek gövdede sekiz küçük anahtar, kalıcı ayarlar için: her biri karşılıklı iki bacağı birleştirir",
+    "Slid towards ON, a switch is closed. It is for signals, not for a supply: makers give the contacts some 25 mA. Find pin 1 by the number 1 beside its first switch.":
+        "ON yönüne itilen anahtar kapalıdır, iletir. Besleme için değil sinyal içindir: üreticiler kontaklara 25 mA kadar verir. 1 numaralı bacağı ilk anahtarın yanındaki 1 sayısından bulun.",
     "SS-12D00 slide switch": "SS-12D00 kaydırmalı anahtar",
     "Small slide switch, one pole two positions: the lever joins the middle pin to one end "
     "or the other": (

@@ -237,7 +237,7 @@ def transistor(wires: Wires, node: NetNode) -> str:
 
 def _plain(wires: Wires, node: NetNode) -> bool:
     """A lead of something plain that a pin works by itself: a light, a buzzer, a digit."""
-    return any(one.word in ("LED", "BUZZER", "DIGIT", "LCD") for one in RECIPES.get(wires.kinds[node.component_ref], ()))
+    return any(one.word in ("LED", "BUZZER", "DIGIT", "BAR", "LCD") for one in RECIPES.get(wires.kinds[node.component_ref], ()))
 
 
 def _driven(wires: Wires, rest: list[NetNode]) -> NetNode | None:

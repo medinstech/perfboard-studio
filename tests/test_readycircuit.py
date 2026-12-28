@@ -369,7 +369,7 @@ def test_a_circuit_made_to_stand_between_two_others_is_not_told_of_a_wrong_label
 @pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkit-v1", "raspberry-pi-pico", "blue-pill"])
 @pytest.mark.parametrize("part", [
     "sa56-11", "sc56-11", "tcrt5000", "ec11-encoder", "buzzer-passive-12mm", "ky-009-rgb-led", "ky-016-rgb-led",
-    "ky-011-two-colour-led"])
+    "ky-011-two-colour-led", "led-bargraph-10"])
 def test_a_plain_part_that_shows_or_says_nothing_alone_is_joined_whole_to_any_controller(part: str, chip: str) -> None:
     bus = bench(("X1", part))
     assert waiting(bus.document, LOOKUP) == ("X1",)
