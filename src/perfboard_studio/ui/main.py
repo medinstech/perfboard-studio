@@ -10465,6 +10465,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if not result.ok:
             self.statusBar().showMessage(refused(result), 10000)
             return
+        # Pressed from the sheet, it left the sheet in front and seemed to have done nothing.
+        self.show_board()
         unplaced = len(placed.unplaced)
         note = "; " + t("{count} would not fit").format(count=unplaced) if unplaced else ""
         self.statusBar().showMessage(
@@ -14586,6 +14588,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         doc = self.bus.document
         if not doc.nets:
             return
+        self.show_board()
         if not doc.conductors or summarize(self._last_ratsnest).links > 0:
             self.on_autoroute_all()
         else:

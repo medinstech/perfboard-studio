@@ -395,3 +395,17 @@ def test_home_starts_from_a_ready_circuit(monkeypatch) -> None:
         assert window.bus.document.parts
     finally:
         _close(window)
+
+
+def test_placing_and_wiring_from_the_sheet_bring_the_board_to_the_front(monkeypatch) -> None:
+    window = _blank_window()
+    monkeypatch.setattr(type(window), "_offer_a_board_size", lambda *_args, **_more: True)
+    _insert(window, monkeypatch, "guitar-booster")
+    window.show_schematic()
+    assert window.schematic_is_showing()
+    window.on_schematic_place_all()
+    assert window.bus.document.components and window.board_is_showing()
+    window.show_schematic()
+    window.on_quick_autowire()
+    assert window.bus.document.conductors and window.board_is_showing()
+    _close(window)
