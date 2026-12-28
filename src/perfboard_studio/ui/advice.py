@@ -154,6 +154,9 @@ def advice(group: str, rule: str) -> str:
             "signal-too-high": t(
                 "Run the part on 3.3 V if it can, or bring the signal down with 1k in its way and 2k "
                 "from the controller's pin to ground."),
+            "gate-too-low": t(
+                "Take a logic-level MOSFET, such as an IRLZ44N, which has the same legs in the same order. "
+                "For a MOSFET module, use a 5 V controller."),
             "i2c-too-high": t(
                 "Run the part on 3.3 V if it can, or put a level converter in its two wires. Two resistors "
                 "are no help here, since both ends talk on them."),

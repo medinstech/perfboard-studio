@@ -1585,6 +1585,8 @@ class _Board:
         if boards:
             board = boards[0]
             return board.ref, board.constants[0], True, (board,)  # Most of them pull in on a LOW.
+        if (module := self.part("motor", _MODULES)) is not None:
+            return module.ref, module.constants[0], False, (module,)
         pin = self.pin("relay")
         if pin is not None and self.solenoid("solenoid-valve-12v") is pin:
             return None  # What lets water through is no lamp and no lock.
@@ -1761,6 +1763,8 @@ def _remote(board: _Board) -> Job | None:
 
 #: Motors that move water or could, and the ones that move air.
 _PUMPS = frozenset({"water-pump-3v", "dc-motor-130"})
+#: A transistor on a board of its own, for whatever is on its terminals.
+_MODULES = frozenset({"irf520-module"})
 _FANS = frozenset({"fan-5v", "fan-12v"})
 #: What a phone connects to.
 _BLUETOOTH = frozenset({"hc-05", "hc-06"})

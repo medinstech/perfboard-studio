@@ -80,6 +80,7 @@ def test_every_part_it_knows_is_in_the_catalogue_with_those_pins() -> None:
     ("hc-sr501", ("OUT",), "digital", "watch(PIN_X1_OUT, "),
     ("reed-switch-glass", ("1",), "contact", "watch(PIN_X1_1, "),
     ("tsop38238", ("OUT",), "remote", "hears a remote"),
+    ("irf520-module", ("SIG",), "motor", "digitalWrite(PIN_X1_SIG, HIGH)"),
     ("relay-module-1ch", ("IN",), "relay-module", "digitalWrite(PIN_X1_IN, HIGH)"),
     ("relay-module-2ch", ("IN1", "IN2"), "relay-module", "digitalWrite(PIN_X1_IN2, LOW);\n  delay(800);"),
     ("relay-module-4ch", ("IN1", "IN3"), "relay-module", "digitalWrite(PIN_X1_IN3, LOW);\n  delay(800);"),

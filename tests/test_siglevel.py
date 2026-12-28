@@ -31,7 +31,7 @@ from perfboard_studio.siglevel import (
     supply_volts,
     too_high,
 )
-from perfboard_studio.signalpin import _SIGNALS, signal_choices
+from perfboard_studio.signalpin import _SIGNALS, signal_choices, weak_gates
 from perfboard_studio.simulation import Simulation
 from perfboard_studio.standin import job_program
 from perfboard_studio.system import circuit_parts
@@ -395,3 +395,36 @@ def test_a_ready_circuit_puts_no_5_v_on_a_3_3_v_controller(circuit: str, chip: s
     run = Simulation(doc, LOOKUP, programs={report.ref: program})
     run.advance(0.4)
     assert not [one.code for one in run.findings]
+
+
+@pytest.mark.parametrize(("chip", "at"), [("esp32-devkit-v1", "D13"), ("raspberry-pi-pico", "GP2")])
+@pytest.mark.parametrize("over", [False, True])
+def test_a_mosfet_for_10_v_on_a_3_3_v_controller_is_told_and_changed(chip: str, at: str, over: bool) -> None:
+    def asked(chip: str, at: str, part: str = "irf540n", held: bool = False) -> CommandBus:
+        bus = bench(("U1", chip), ("Q1", part))
+        for ref in ("R1", "R2"):
+            assert bus.dispatch("part.add", AddPartPayload(ref=ref, footprint_id="r-axial-4", value="1k")).ok
+        out, gate = pin("U1", chip, at), pin("Q1", part, "SIG" if part == "irf520-module" else "G")
+        for name, kind, nodes in (
+            ("GATE", "signal", (gate, NetNode("R1", "2") if over else out, NetNode("R2", "1"))),
+            ("CTRL", "signal", (out, NetNode("R1", "1")) if over else ()),
+            ("+12V", "power", (NetNode("R2", "2"),)) if held else ("GND", "ground", (NetNode("R2", "2"),)),
+        ):
+            if nodes:
+                assert bus.dispatch("net.add", AddNetPayload(name=name, net_class=kind, nodes=nodes)).ok
+        return bus
+
+    bus = asked(chip, at)
+    (weak,) = weak_gates(bus.document, LOOKUP)
+    assert (weak.ref, weak.controller, weak.pin_name) == ("Q1", "U1", at)
+    (fix,) = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="gate-too-low", refs=("Q1", "U1"))
+    assert bus.dispatch(fix.command_type, fix.payload).ok
+    assert next(part.value for part in circuit_parts(bus.document) if part.ref == "Q1") == "IRLZ44N"
+    assert not weak_gates(bus.document, LOOKUP)
+    # A 5 V pin turns it on far enough, and what holds its gate up to 12 V gives it all it wants.
+    assert not weak_gates(asked("arduino-nano", "D3").document, LOOKUP)
+    assert not weak_gates(asked(chip, at, held=True).document, LOOKUP)
+    # One on a board of its own is told of, and has nothing to be changed for.
+    module = asked(chip, at, "irf520-module").document
+    assert len(weak_gates(module, LOOKUP)) == 1
+    assert not suggest_quick_fixes(module, LOOKUP, group="erc", rule="gate-too-low", refs=("Q1", "U1"))
