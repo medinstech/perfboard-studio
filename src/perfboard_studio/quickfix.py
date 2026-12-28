@@ -648,6 +648,19 @@ def _new_value(doc: PerfDocument, ref: str, value: str, id_: str, label: str) ->
                     payload=UpdatePartPayload(id=part.id, value=value), scope="design")
 
 
+def _holds_a_supply(doc: PerfDocument, lookup: FootprintLookup, net: Net) -> bool:
+    """Whether a net has a part's supply or ground pin on it, whatever the net is called."""
+    parts = {part.ref: part for part in circuit_parts(doc)}
+    for node in net.nodes:
+        part = parts.get(node.component_ref)
+        footprint = None if part is None else lookup(part.footprint_id)
+        for pin in footprint.pins if footprint is not None else ():
+            if part is not None and pin.number == node.pin and (name := pin_name_of(part, pin)) is not None and (
+                    supply_kind(name) is not None or volts_in(name)):
+                return True
+    return False
+
+
 def _counterpart_fix(doc: PerfDocument, ref: str) -> QuickFix | None:
     """The transistor of the other kind with its legs in the same order."""
     part = next((one for one in circuit_parts(doc) if one.ref == ref), None)
@@ -800,7 +813,7 @@ def suggest_quick_fixes(
     elif group == "erc":
         if rule == "single-pin-net" and net_id is not None:
             # Taking the wire off a supply's only pin leaves that pin with no supply, and no better off.
-            if any(net.id == net_id and net.net_class == "signal" for net in doc.nets):
+            if any(net.id == net_id and net.net_class == "signal" and not _holds_a_supply(doc, lookup, net) for net in doc.nets):
                 fixes.append(
                     QuickFix(
                         id="delete-single-pin-net",
