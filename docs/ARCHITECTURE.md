@@ -1573,6 +1573,8 @@ wire is offered its two resistors; several get advice only.
 **A leg on nothing is told only once a supply or a ground joins something** (`leg-open`,
 `openlegs`), because before that a circuit is being drawn and what comes next is no news. It is
 also in the window's `JOIN_RULES`, so it counts as work still to do and not as a mistake.
+A fix that joins a wire is offered only where one place is likely: ground for an LED's cathode, but
+never for a motor's diode or for a buzzer, which would then run for ever.
 
 **What a pin cannot do, and what a supply cannot give, are findings too:** loads and bare bases on
 pins and pins that only read, float or belong to the flash (`pinload`); a supply too high or too

@@ -511,6 +511,13 @@ closed without a bump.
   one.
 - **A Pro Mini is offered its supply:** 5 V at VCC, 6 to 12 V at RAW. None of this was tried on
   real hardware.
+- **A warning in the simulation window has a button beside it where there is a one-step fix**, such
+  as swapping two pins or joining an open leg; one click changes the circuit and runs it again, and
+  Ctrl+Z in the main window takes it back. Not every warning has one.
+- **A PNP where an NPN belongs (or a P-channel for an N-channel) is named**, with *Take Its
+  Counterpart* as the fix, and *Join the Two Loose Ends* puts back a wire that came off.
+- **A ready circuit for a digit that counts by itself** (NE555, CD4026 and SC56-11), with no
+  program. Not tried on real hardware.
 
 ### Changed
 
