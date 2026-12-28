@@ -857,6 +857,10 @@ def _circuits() -> list[object]:
     return [
         # Leads the wrong way round, and two on one wire that do not agree
         *(wired(parts, nets).document for parts, nets, *_rest in (*WRONG.values(), *CLASHING.values())),
+        # a Zener that lets it all through, and one straight from a supply to ground
+        circuit([cat("D1", "1n4733a"), plain("R1", "r-axial-4"), plain("J1", "hdr-1x4")],
+                {"+12V": ("J1.1", "R1.1"), "OUT": ("R1.2", "D1.2", "J1.3"), "GND": ("J1.2", "D1.1")}),
+        circuit([cat("D1", "1n4733a"), plain("J1", "hdr-1x4")], {"+12V": ("J1.1", "D1.2"), "GND": ("J1.2", "D1.1")}),
         # value-missing, and part-unconnected
         circuit(
             [dc.replace(plain("R1", "r-axial-4"), value=""), cat("U1", "ne555"),
@@ -962,6 +966,11 @@ def _circuits() -> list[object]:
         circuit(
             [cat("U1", "esp32-devkitc"), cat("Q1", "irf540n")],
             {"3V3": ("U1.1",), "GND": ("U1.14", "Q1.3"), "GATE": ("U1.16", "Q1.1")},
+        ),
+        # stays-on
+        circuit(
+            [cat("U1", "arduino-nano"), cat("Q1", "2n2907a"), plain("R1", "r-axial-4"), plain("J1", "hdr-1x4")],
+            {"+12V": ("J1.1", "Q1.1"), "D5": ("U1.15", "R1.1"), "BASE": ("R1.2", "Q1.2"), "GND": ("U1.4", "J1.2")},
         ),
         # supply-too-high, supply-too-low
         circuit(
