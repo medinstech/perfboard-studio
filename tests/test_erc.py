@@ -89,13 +89,14 @@ def checked(
 
     Every circuit in this file is drawn without a connector, and that rule says so -- rightly
     -- about every one that names a supply. A test about another rule reads the rest; the
-    rule's own tests pass ``power_entry=True``, and the shipped examples are held to ALL the
+    rule's own tests pass ``power_entry=True``. Nor ``leg-open`` (tests/test_openlegs.py): most
+    parts here are drawn with only the leg that matters. The shipped examples are held to ALL the
     rules in ``test_no_shipped_example_has_a_finding``.
     """
     return tuple(
         finding
         for finding in run_erc(doc, lookup)
-        if power_entry or finding.rule != "no-power-entry"
+        if power_entry or finding.rule not in ("no-power-entry", "leg-open")
     )
 
 

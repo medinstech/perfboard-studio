@@ -876,6 +876,7 @@ CHINESE: Mapping[str, str] = {
     "{ref} makes {volts} V, and {net} brings {limit} V to its OUT: that belongs on its IN.": "{ref} 输出 {volts} V，而 {net} 把 {limit} V 接到了它的 OUT：那应接在 IN 上。",
     "{ref}'s ADJ is straight on {net}: it belongs between two resistors, and the supply on IN.": "{ref} 的 ADJ 直接接在 {net} 上：它应接在两个电阻之间，电源应接 IN。",
     "{ref}'s {name} is on nothing, so nothing empties its capacitor: its output changes once and stays so.": "{ref} 的 {name} 悬空，没有任何东西给电容放电：它的输出只变化一次就保持不变。",
+    "{ref}'s {name} is on nothing, so once started it never knows when to stop.": "{ref} 的 {name} 悬空，因此一旦启动就不知道何时停止。",
     "{ref}'s {name} is on nothing, so it starts by chance or never.": "{ref} 的 {name} 悬空，因此它随机启动或根本不启动。",
     "{name} of {chip} reads nothing useful from {ref} alone: it takes a resistor from that pin to {net} to make a voltage of it.": "仅靠 {ref}，{chip} 的 {name} 读不到有用的值：需要从该引脚到 {net} 接一个电阻来形成电压。",
     "{ref} has no capacitors to ground: without them the chip may not start, or not each time.": "{ref} 没有接地的电容：没有它们芯片可能无法启动，或不是每次都能启动。",
@@ -891,6 +892,20 @@ CHINESE: Mapping[str, str] = {
     "Crystal with no capacitors": "晶振没有电容",
     "Too many servos on one pin": "一个引脚上舵机过多",
     "Add Two Capacitors": "添加两个电容",
+    "It is not in the Library, and these do the same job. If you have that one itself, compare its pins with the ones drawn here first.": "元件库里没有它，但这些能做同样的事。如果您手上就是那个元件，请先把它的引脚与这里画的对照。",
+    "It is a surface-mount part, too small for this board's holes. These do its job.": "这是表贴元件，对这块板的孔来说太小。这些能做它的工作。",
+    "It works on mains voltage, and that does not belong on a perfboard. A ready-made relay module keeps it away from your circuit.": "它工作在市电电压下，市电不应接到洞洞板上。现成的继电器模块可以让它远离您的电路。",
+    "A transformer stays off the board: its low voltage side comes in on a terminal. One of the ready circuits makes 5 V of it.": "变压器放在板外：低压侧通过接线端子接入。现成电路中有一个用它产生 5 V。",
+    "An Arduino Uno does not go into a board's holes. A Nano has the same chip and runs the same program.": "Arduino Uno 插不进板孔。Nano 用同样的芯片，运行同样的程序。",
+    "This motor stays off the board. One of these drivers turns it, and its wires go to the driver's pins.": "这种电机放在板外。由这些驱动器之一带动它，它的线接到驱动器的引脚。",
+    "{ref}'s leg {lead} is on nothing, and with only one leg joined no current goes through it.": "{ref} 的引脚 {lead} 悬空，只接一个引脚时没有电流流过它。",
+    "{ref}'s leg {lead} is on nothing: it switches only with all three of them joined.": "{ref} 的引脚 {lead} 悬空：三个引脚都接好后它才能开关。",
+    "{ref}'s {lead} is on nothing: it is read over SDA and SCL together.": "{ref} 的 {lead} 悬空：需要 SDA 和 SCL 都接上才能通信。",
+    "{ref}'s leg {lead} is on nothing, so turning it changes nothing: one end goes to the supply, the other to ground.": "{ref} 的引脚 {lead} 悬空，旋转它没有任何作用：一端接电源，另一端接地。",
+    "{ref}'s {lead} is on nothing, so nobody tells it what to play.": "{ref} 的 {lead} 悬空，没有人告诉它播放什么。",
+    "so it has no supply": "因此没有供电",
+    "A leg is on nothing": "有引脚悬空",
+    "Click a pin that is joined and then this leg, or let the two share the name of a net.": "先点一个已连接的引脚，再点这个引脚，或让两者使用同一个网络名。",
     "Transistor never switches off": "晶体管始终不关断",
     "Add a Driver Transistor": "添加驱动晶体管",
     "{ref} is across the coil of {ref_b} the wrong way round: whenever {chip} is on, it is a short circuit. Its banded end belongs on {net}.": "{ref} 反接在 {ref_b} 的线圈两端：每当 {chip} 导通时就会短路。有色环的一端应接 {net}。",
@@ -4335,6 +4350,10 @@ CHINESE: Mapping[str, str] = {
         "转动 {sensor}：转得越多，点亮的 LED 越多。",
     "The more {sensor} senses, the more of the LEDs light.":
         "{sensor} 感应到的越多，点亮的 LED 越多。",
+    "Clap Light (microphone capsule + 555)":
+        "拍手灯（麦克风头 + 555）",
+    "A clap lights the LED for five seconds, with no program: the capsule hears it, a transistor makes it large and a 555 holds the light on. A larger C2 or R4 keeps it on for longer.":
+        "拍一下手，LED 就亮五秒，无需程序：麦克风头听到声音，晶体管把它放大，555 让灯保持点亮。C2 或 R4 越大，亮得越久。",
     "Two-Transistor LED Flasher (two BC547)":
         "双晶体管 LED 闪烁灯（两个 BC547）",
     "Two LEDs that take turns, with no chip and no program: each transistor switches the other off for as long as its capacitor takes to charge. Larger capacitors make it slower.":

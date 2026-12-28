@@ -38,7 +38,7 @@ _CRYSTALS = frozenset({"crystal-hc49us", "crystal-hc49u"})
 #: 0.2 A as it moves and over half an ampere where something holds it.
 _SERVOS = 3
 
-type HalfKind = Literal["swapped", "adj", "discharge", "trigger", "divider", "crystal", "servos"]
+type HalfKind = Literal["swapped", "adj", "discharge", "trigger", "threshold", "divider", "crystal", "servos"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,8 +116,11 @@ def _timer(wires: Wires, ref: str, which: tuple[str, ...]) -> Iterator[Half]:
                 continue  # Nobody has begun with what times it.
             yield Half("trigger", ref, trig, wires.names[trig], driven)
             continue
-        net = wires.nets[trig]
-        if wires.others(dis) or wires.nets.get(thr) is not net or not any(_is(wires, one, "c-") for one in wires.others(trig)):
+        if not wires.others(thr):
+            yield Half("threshold", ref, thr, wires.names[thr], driven)
+            continue
+        net = wires.nets[thr]
+        if wires.others(dis) or not any(_is(wires, one, "c-") for one in wires.others(thr)):
             continue
         # Filled from the supply, and by nothing emptied. An OUT that fills it empties it as well.
         reached = _through(wires, net)

@@ -169,6 +169,8 @@ def advice(group: str, rule: str) -> str:
             "wrong-display": t(
                 "Take the other kind of the same display. Its common pins then go to ground for a common cathode, and "
                 "to the supply for a common anode."),
+            "leg-open": t(
+                "Click a pin that is joined and then this leg, or let the two share the name of a net."),
             "regulator-legs": t(
                 "Hold the part the way its data sheet draws it before you count its legs: an LM317, a 7905 and an LD1117 "
                 "each have them in another order than a 7805."),

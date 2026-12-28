@@ -62,7 +62,9 @@ def test_an_lm317_wired_like_a_7805_is_told() -> None:
 def timer(id_: str = "ne555", *, without: tuple[str, ...] = (), dis: str = "TOP") -> PerfDocument:
     t = pins_of(id_)
     nets = {"P5V": f"J1.1 U1.{t.get('VCC') or t['VDD']} U1.{t['RESET']} R1.1", "GND": f"J1.2 U1.{t['GND']} C1.2 D1.2",
-            "OUT": f"U1.{t['OUT']} R3.1", "LOAD": "R3.2 D1.1", "TOP": "R1.2 R2.1", "T": f"R2.2 C1.1 U1.{t['THR']}"}
+            "OUT": f"U1.{t['OUT']} R3.1", "LOAD": "R3.2 D1.1", "TOP": "R1.2 R2.1", "T": "R2.2 C1.1"}
+    if "THR" not in without:
+        nets["T"] += f" U1.{t['THR']}"
     if "TRIG" not in without:
         nets["T"] += f" U1.{t['TRIG']}"
     if "DIS" not in without:
@@ -74,8 +76,9 @@ def timer(id_: str = "ne555", *, without: tuple[str, ...] = (), dis: str = "TOP"
 @pytest.mark.parametrize("id_", ["ne555", "tlc555"])
 def test_a_timer_with_a_leg_forgotten_is_told(id_: str) -> None:
     assert not told(timer(id_)) and not told(timer(id_, dis="T"))
-    messages = [run_erc(timer(id_, without=(leg,)), LOOKUP)[0].message for leg in ("DIS", "TRIG")]
+    messages = [run_erc(timer(id_, without=(leg,)), LOOKUP)[0].message for leg in ("DIS", "THR", "TRIG")]
     assert messages == ["U1's DIS is on nothing, so nothing empties its capacitor: its output changes once and stays so.",
+                        "U1's THR is on nothing, so once started it never knows when to stop.",
                         "U1's TRIG is on nothing, so it starts by chance or never."]
 
 

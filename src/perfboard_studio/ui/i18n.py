@@ -1315,6 +1315,7 @@ TURKISH: Mapping[str, str] = {
     "{ref} makes {volts} V, and {net} brings {limit} V to its OUT: that belongs on its IN.": "{ref} {volts} V üretir, {net} ise onun OUT bacağına {limit} V getiriyor: bu besleme IN bacağına gelmeli.",
     "{ref}'s ADJ is straight on {net}: it belongs between two resistors, and the supply on IN.": "{ref} parçasının ADJ bacağı doğrudan {net} netinde: o bacak iki direncin arasına, besleme ise IN bacağına gelmeli.",
     "{ref}'s {name} is on nothing, so nothing empties its capacitor: its output changes once and stays so.": "{ref} parçasının {name} bacağı boşta, bu yüzden kondansatörünü boşaltan bir şey yok: çıkışı bir kez değişir ve öyle kalır.",
+    "{ref}'s {name} is on nothing, so once started it never knows when to stop.": "{ref} parçasının {name} bacağı boşta, bu yüzden bir kez başlayınca ne zaman duracağını bilmez.",
     "{ref}'s {name} is on nothing, so it starts by chance or never.": "{ref} parçasının {name} bacağı boşta, bu yüzden ya rastgele başlar ya da hiç başlamaz.",
     "{name} of {chip} reads nothing useful from {ref} alone: it takes a resistor from that pin to {net} to make a voltage of it.": "{chip} parçasının {name} pini yalnızca {ref} ile işe yarar bir şey okumaz: voltaj oluşması için o pinden {net} netine bir direnç gerekir.",
     "{ref} has no capacitors to ground: without them the chip may not start, or not each time.": "{ref} kristalinden toprağa giden kondansatör yok: onlar olmadan entegre çalışmaya başlamayabilir ya da her seferinde başlamaz.",
@@ -1330,6 +1331,20 @@ TURKISH: Mapping[str, str] = {
     "Crystal with no capacitors": "Kondansatörsüz kristal",
     "Too many servos on one pin": "Bir pinde fazla servo",
     "Add Two Capacitors": "İki Kondansatör Ekle",
+    "It is not in the Library, and these do the same job. If you have that one itself, compare its pins with the ones drawn here first.": "Kütüphanede yok, ama bunlar aynı işi görür. Elinizde o parçanın kendisi varsa önce bacaklarını burada çizilenlerle karşılaştırın.",
+    "It is a surface-mount part, too small for this board's holes. These do its job.": "Bu, yüzeye lehimlenen bir parça ve kartın delikleri için çok küçük. Bunlar onun işini görür.",
+    "It works on mains voltage, and that does not belong on a perfboard. A ready-made relay module keeps it away from your circuit.": "Bu parça şebeke gerilimiyle çalışır ve şebeke gerilimi delikli karta bağlanmaz. Hazır bir röle modülü onu devrenizden uzak tutar.",
+    "A transformer stays off the board: its low voltage side comes in on a terminal. One of the ready circuits makes 5 V of it.": "Trafo kartın dışında durur: alçak gerilimli tarafı bir klemensle karta gelir. Hazır devrelerden biri ondan 5 V yapar.",
+    "An Arduino Uno does not go into a board's holes. A Nano has the same chip and runs the same program.": "Arduino Uno kartın deliklerine oturmaz. Nano'da aynı entegre vardır ve aynı programı çalıştırır.",
+    "This motor stays off the board. One of these drivers turns it, and its wires go to the driver's pins.": "Bu motor kartın dışında durur. Onu bu sürücülerden biri döndürür, kabloları da sürücünün pinlerine gider.",
+    "{ref}'s leg {lead} is on nothing, and with only one leg joined no current goes through it.": "{ref} parçasının {lead} bacağı boşta. Yalnızca bir bacağı bağlıyken içinden akım geçmez.",
+    "{ref}'s leg {lead} is on nothing: it switches only with all three of them joined.": "{ref} transistörünün {lead} bacağı boşta: ancak üç bacağı da bağlıyken anahtarlar.",
+    "{ref}'s {lead} is on nothing: it is read over SDA and SCL together.": "{ref} parçasının {lead} bacağı boşta: SDA ve SCL'nin ikisi de gerekir.",
+    "{ref}'s leg {lead} is on nothing, so turning it changes nothing: one end goes to the supply, the other to ground.": "{ref} potansiyometresinin {lead} bacağı boşta, bu yüzden çevirmek bir şey değiştirmez: bir ucu beslemeye, öteki toprağa gider.",
+    "{ref}'s {lead} is on nothing, so nobody tells it what to play.": "{ref} parçasının {lead} bacağı boşta, bu yüzden ona ne çalacağını söyleyen yok.",
+    "so it has no supply": "bu yüzden beslemesi yok",
+    "A leg is on nothing": "Bir bacak boşta",
+    "Click a pin that is joined and then this leg, or let the two share the name of a net.": "Önce bağlı olan bir pine, sonra bu bacağa tıklayın ya da ikisine aynı net adını verin.",
     "Transistor never switches off": "Transistör hiç kapanmıyor",
     "Add a Driver Transistor": "Sürücü Transistör Ekle",
     "{ref} is across the coil of {ref_b} the wrong way round: whenever {chip} is on, it is a short circuit. Its banded end belongs on {net}.": "{ref}, {ref_b} bobininin uçlarına ters bağlı: {chip} her açıldığında kısa devre olur. Çizgili ucu {net} netine gelmeli.",
@@ -8650,6 +8665,10 @@ TURKISH: Mapping[str, str] = {
         "{sensor} düğmesini çevirin: ne kadar çevrilirse o kadar çok LED yanar.",
     "The more {sensor} senses, the more of the LEDs light.":
         "{sensor} ne kadar çok algılarsa o kadar çok LED yanar.",
+    "Clap Light (microphone capsule + 555)":
+        "Alkışla Yanan Işık (mikrofon kapsülü + 555)",
+    "A clap lights the LED for five seconds, with no program: the capsule hears it, a transistor makes it large and a 555 holds the light on. A larger C2 or R4 keeps it on for longer.":
+        "Bir alkış LED'i beş saniye yakar; program gerekmez: sesi kapsül duyar, bir transistör büyütür, 555 de ışığı açık tutar. Daha büyük C2 ya da R4 ışığı daha uzun süre açık tutar.",
     "Two-Transistor LED Flasher (two BC547)":
         "İki Transistörlü LED Flaşör (iki BC547)",
     "Two LEDs that take turns, with no chip and no program: each transistor switches the other off for as long as its capacitor takes to charge. Larger capacitors make it slower.":
