@@ -4331,6 +4331,9 @@ CHINESE: Mapping[str, str] = {
         "它的数值表明是音频（对数）型：转到一半时，滑动端只走了 15%",
     "its value says a reverse audio taper: at half a turn its wiper is already 85% of the way along":
         "它的数值表明是反对数型：转到一半时，滑动端已经走了 85%",
+    "Nothing plugged in": "没有插入任何东西",
+    "A guitar's note": "一个吉他音",
+    "Play a guitar's note into the input jack, under Pins you set, and click a hole to see what the board makes of it.": "在“手动设置的引脚”下向输入插孔送入一个吉他音，再点击一个孔，看看电路板把它变成了什么。",
     "its value does not say how many ohms it has: 10 kΩ is assumed":
         "它的数值没有说明阻值：假定为 10 kΩ",
     "Move a slider under Controls and watch the board answer.": "拖动“控制”下的滑块，看看电路板的反应。",

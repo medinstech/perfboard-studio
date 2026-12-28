@@ -1206,12 +1206,16 @@ _JFETS: tuple[tuple[str, tuple[float, float, float, float, float, str]], ...] = 
 def _jfet(part: PartView) -> PartModel | Unmodelled:
     """An N-channel JFET: open with its gate on its source, and shut by a gate below it. The square
     law of a :class:`Mosfet` with a threshold under nought, and the gate's two junctions."""
+    notes = ["jfet-spread"]
     known = _row(_JFETS, part.text)
     if known is None:
-        return Unmodelled("unknown-part")
+        if part.symbol != "njf":
+            return Unmodelled("unknown-part")
+        known = (3e-3, -2.4, 25, 0.01, 0.31, "")
+        notes = ["generic-transistor"]
     full, shut, gate_volts, gate_amps, watts, legs = known
-    found = _by_name_or_number(
-        part, (("D", "DRAIN"), ("G", "GATE"), ("S", "SOURCE")), [str(legs.index(x) + 1) for x in "DGS"])
+    numbers = [str(legs.index(x) + 1) for x in "DGS"] if legs else ["?"]
+    found = _by_name_or_number(part, (("D", "DRAIN"), ("G", "GATE"), ("S", "SOURCE")), numbers)
     if found is None:
         return Unmodelled("pins-unnamed")
     d, g, s = found
@@ -1233,8 +1237,8 @@ def _jfet(part: PartView) -> PartModel | Unmodelled:
         if amps < -1e-3 and across > gate_volts:
             yield "breakdown", {"volts": across, "limit": gate_volts}
 
-    gate = pin_of(part, "G", "GATE") or str(legs.index("G") + 1)
-    return PartModel("jfet", [channel, *junctions], read, notes=["jfet-spread"], max_watts=watts,
+    gate = pin_of(part, "G", "GATE") or numbers[1]
+    return PartModel("jfet", [channel, *junctions], read, notes=notes, max_watts=watts,
                      alarms=alarms, inputs=[(gate, g)])
 
 
@@ -1271,7 +1275,7 @@ def _regulator_type(text: str, package: str) -> _Regulator | None:
         most = 30 if light else 25 if re.match(r"(LM)?79\d", text) else 35
         return _Regulator(-out, 1.7, 0.1 if light else 0.5 if match[1] == "M" else 1.5, 0.003,
                           "CIO", most if out < 12 else 35)
-    if match := re.match(r"LM[123]([13])7([LM]?)", text):
+    if match := re.match(r"LM[123]([13])7(?!\d)([LM]?)", text):
         amps = {"L": 0.1, "M": 0.5}.get(match[2], 1.5)
         if match[1] == "1":
             return _Regulator(1.25, 1.7, amps, 5e-5, "COI", 40, True)
@@ -1428,9 +1432,11 @@ def _tl431(part: PartView) -> PartModel | Unmodelled:
 def _charge_pump(part: PartView) -> PartModel | Unmodelled:
     """ICL7660 and its like: as far under ground as its supply is over it, by carrying a capacitor to
     and fro ten thousand times a second. What comes of that is drawn, and not each trip: 55 ohms at
-    5 V, more on a lower supply, and falling away past some 50 mA, as in the LMC7660's sheet."""
-    names = ("V+", "GND", "VOUT", "CAP+", "CAP-")
-    nodes = [node for name in names if (node := node_of(part, name)) is not None]
+    5 V, more on a lower supply, and falling away past some 50 mA, as in the LMC7660's sheet. An
+    LT1054 loses 0.35 V at 10 mA and 1.1 V at 100, on any supply from 3.5 V."""
+    strong = part.text.startswith("LT1054")
+    names = (("V+", "VCC"), ("GND",), ("VOUT",), ("CAP+",), ("CAP-",))
+    nodes = [node for name in names if (node := node_of(part, *name)) is not None]
     if len(nodes) < len(names):
         return Unmodelled("pins-unnamed")
     plus, gnd, out, top, bottom = nodes
@@ -1438,6 +1444,12 @@ def _charge_pump(part: PartView) -> PartModel | Unmodelled:
 
     def law(at: Volts) -> Sequence[float]:
         volts = max(at[0] - at[1], 0.05)
+        if strong:
+            wakes = 0.5 + 0.5 * math.tanh((volts - 3.2) * 10)
+            short = _ramp(at[2] - (at[1] - volts + 0.27), 1e-3)
+            taken = 0.2 * math.tanh(short / 8.3 / 0.2) * wakes
+            idle = 2.5e-3 * wakes
+            return (taken + idle, -2 * taken - idle, taken) if pumps else (idle, -idle, 0.0)
         most = 0.011 * volts
         # How far the output has come up from where it would stand with nothing on it.
         short = _ramp(at[2] - (at[1] - volts), 1e-3)
@@ -1449,17 +1461,18 @@ def _charge_pump(part: PartView) -> PartModel | Unmodelled:
     # The capacitor stands at the supply while it is carried, its plus on CAP+.
     elements: list[Element] = [element, Resistor(plus, top, 1e3), Resistor(bottom, gnd, 1e3)]
     low = node_of(part, "LV")
-    limit = 12.0 if re.match(r"L?TC1044", part.text) else 10.0
+    limit = 15.0 if strong else 12.0 if re.match(r"L?TC1044", part.text) else 10.0
+    least = 3.2 if strong else 1.4
 
     def read(v: Volts) -> Reading:
-        return Reading(v[out] - v[gnd], element.currents(v)[2], "" if v[plus] - v[gnd] > 1.4 else "unpowered")
+        return Reading(v[out] - v[gnd], element.currents(v)[2], "" if v[plus] - v[gnd] > least else "unpowered")
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
         volts = v[plus] - v[gnd]
         yield from supply_alarms(volts, True, limit)
         if low == gnd and volts > 3.6:
             yield "pump-lv-grounded", {"volts": volts, "limit": 3.5}
-        if not pumps and volts > 1.4:
+        if not pumps and volts > least:
             yield "pump-cap-missing", {}
 
     return PartModel("regulator", elements, read, notes=["charge-pump"], max_watts=1.4, alarms=alarms,
@@ -3381,16 +3394,19 @@ class _SignalSwitches(Powered):
 
 
 def _signal_switches(part: PartView) -> PartModel | Unmodelled:
-    """4066, four switches with a pin to close each, and 4051, one of eight onto one."""
+    """4066, four switches with a pin to close each, 4051, one of eight onto one, and 4053, three
+    that each go to their X while their pin is low and to their Y while it is high."""
     vdd, vss = node_of(part, "VDD", "VCC"), node_of(part, "VSS", "GND")
-    one_of_eight = "4051" in part.text
+    one_of_eight, three_ways = "4051" in part.text, "4053" in part.text
     fast = "74" in part.text[:4]
     # The CD4051 calls its address A, B and C, and its enable INH.
     names = [("S0", "A"), ("S1", "B"), ("S2", "C"), ("~E", "INH")] if one_of_eight else [
+        ("A",), ("B",), ("C",), ("INH", "~E")] if three_ways else [
         (f"CTL{x}",) for x in "ABCD"]
     controls = [pin_of(part, *each) for each in names]
     pairs = (
         [("COM", f"A{k}") for k in range(8)] if one_of_eight
+        else [(f"{x}COM", f"{x}{way}") for x in "ABC" for way in "XY"] if three_ways
         else [(f"{x}1", f"{x}2") for x in "ABCD"]
     )
     ends = [(node_of(part, x), node_of(part, y)) for x, y in pairs]
@@ -3399,6 +3415,8 @@ def _signal_switches(part: PartView) -> PartModel | Unmodelled:
         return Unmodelled("pins-unnamed")
 
     def chosen(levels: tuple[bool, ...]) -> Sequence[bool]:
+        if three_ways:
+            return [not levels[3] and levels[k // 2] == bool(k % 2) for k in range(6)]
         if not one_of_eight:
             return levels
         s0, s1, s2, off = levels
@@ -3414,8 +3432,8 @@ def _signal_switches(part: PartView) -> PartModel | Unmodelled:
         else (lambda volts: 470.0 * (5.0 / max(volts, 3.0)) ** 1.2),
     )
     most = 11.0 if fast else 18.0
-    # The voltage a 4051's switches may pass goes down to its VEE, which is ground or below.
-    under = node_of(part, "VEE") if one_of_eight else None
+    # The voltage a 4051's or a 4053's switches may pass goes down to its VEE, which is ground or below.
+    under = node_of(part, "VEE") if one_of_eight or three_ways else None
 
     def read(v: Volts) -> Reading:
         on = any(switches.closed())
@@ -3440,14 +3458,14 @@ type _Maker = Callable[[PartView], PartModel | Unmodelled]
 _BY_VALUE: tuple[tuple[str, _Maker], ...] = (
     (r"([A-Z]{1,3})?7?55[56](?!\d)", _timer),
     (r"TL431", _tl431),
-    (r"(ICL|LMC|MAX|TC|LTC|SI)?(7660|1044)(?!\d)", _charge_pump),
+    (r"(ICL|LMC|MAX|TC|LTC|SI)?(7660|1044)(?!\d)|LT1054", _charge_pump),
     (r"ULN2[08]0[34]", _darlington_array),
     (r"(PC|EL|LTV|TLP)?(817|521)(?!\d)|4N(25|26|27|28|35|36|37)", _optocoupler),
     (r"L293|SN754410", _half_bridges),
     (r"LM386", _audio_amplifier),
     (r"HCSR04", _distance_sensor),
     (r"(LCD|WC|HD44780|QAPASS)?-?((16|20|8)X?0?[124]|HD44780)(?!\d|.*I2C)", _character_display),
-    (r"(CD|HEF|HCF|MC1|(SN)?74HCT?)?40(51|66)(?!\d)", _signal_switches),
+    (r"(CD|HEF|HCF|MC1|(SN)?74HCT?)?40(51|53|66)(?!\d)", _signal_switches),
 )
 
 

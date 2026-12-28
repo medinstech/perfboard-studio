@@ -7,8 +7,8 @@ import pytest
 
 from perfboard_studio.model import PerfDocument, SchematicPart
 from perfboard_studio.simparts import _along, pot_ohms, pot_taper
-from perfboard_studio.simulation import Simulation
-from tests.test_simulation import DISC, LOOKUP, R, circuit, codes, part, run, stock, volts
+from perfboard_studio.simulation import GUITAR, Simulation
+from tests.test_simulation import DISC, LOOKUP, R, circuit, codes, part, pins_of, run, stock, volts
 
 POLES = {1: ("A1", "COM1", "B1"), 2: ("A2", "COM2", "B2"), 3: ("A3", "COM3", "B3")}
 
@@ -178,3 +178,78 @@ def test_a_tc1044_makes_minus_nine_from_a_pedals_supply() -> None:
     assert volts(simulation, "BELOW") == pytest.approx(-9, abs=0.2) and not simulation.findings
     assert not pump("TC1044S", "12V").findings
     assert pump("MAX1044", "12V").findings and pump("ICL7660", "12V").findings
+
+
+def test_an_lt1054_gives_more_and_loses_what_its_sheet_says() -> None:
+    for load, lost in (("1k", 0.35), ("82", 1.1)):
+        u = pins_of("lt1054")
+        simulation = run(circuit(
+            [stock("J1", "power-header-2", "9V"), stock("U1", "lt1054"), part("C1", "100uF", DISC),
+             part("C2", "100uF", DISC), part("R1", load, R)],
+            P9V=f"J1.1 U1.{u['VCC']}", GND=f"J1.2 U1.{u['GND']} C2.1 R1.1", TOP=f"U1.{u['CAP+']} C1.1",
+            LOW=f"U1.{u['CAP-']} C1.2", BELOW=f"U1.{u['VOUT']} C2.2 R1.2"))
+        assert volts(simulation, "BELOW") == pytest.approx(-9 + lost, abs=0.1)
+        assert codes(simulation) <= {"over-power"}
+
+
+@pytest.mark.parametrize(("address", "off"), [(0, False), (5, False), (7, False), (7, True)])
+def test_a_4053_sends_each_of_its_three_where_its_pin_says(address: int, off: bool) -> None:
+    u = pins_of("cd4053")
+    high, low = [f"U1.{u['VDD']}"], [f"U1.{u[n]}" for n in ("VSS", "VEE")]
+    (high if off else low).append(f"U1.{u['INH']}")
+    nets = {}
+    parts = [stock("J1", "power-header-2", "9V"), stock("U1", "cd4053")]
+    for k, x in enumerate("ABC"):
+        (high if address >> k & 1 else low).append(f"U1.{u[x]}")
+        # Its Y side is on the supply, its X side on nothing but ground.
+        high.append(f"U1.{u[x + 'Y']}")
+        low.append(f"U1.{u[x + 'X']}")
+        parts.append(part(f"R{k + 1}", "100k", R))
+        low.append(f"R{k + 1}.2")
+        nets[f"OUT{x}"] = f"U1.{u[x + 'COM']} R{k + 1}.1"
+    simulation = run(circuit(parts, P9V=" ".join(["J1.1", *high]), GND=" ".join(["J1.2", *low]), **nets))
+    assert not simulation.skipped and not simulation.findings
+    for k, x in enumerate("ABC"):
+        assert volts(simulation, f"OUT{x}") == pytest.approx(9.0 if address >> k & 1 and not off else 0.0, abs=0.1)
+
+
+def test_a_jfet_of_a_type_nobody_knows_is_an_ordinary_one() -> None:
+    q = named("Q1", "2SK30A", "to92", "S", "G", "D", symbol="njf")
+    simulation = run(circuit([stock("J1", "power-header-2", "9V"), q, part("R1", "1k", R)],
+                             P9V="J1.1 R1.1", GND="J1.2 Q1.1 Q1.2", D="R1.2 Q1.3"))
+    assert simulation.models["Q1"].notes == ["generic-transistor"]
+    assert simulation.reading("Q1").amps == pytest.approx(3e-3, rel=0.02)
+
+
+def test_an_ota_is_not_a_regulator() -> None:
+    simulation = Simulation(circuit([stock("J1", "power-header-2", "9V"), stock("U1", "lm13700")],
+                                    P9V="J1.1 U1.11", GND="J1.2 U1.6"), LOOKUP)
+    assert [(s.ref, s.reason) for s in simulation.skipped] == [("U1", "unknown-part")]
+
+
+def test_a_guitar_plugged_into_a_booster_comes_out_louder() -> None:
+    q, jack = pins_of("j201"), pins_of("jack-6m35-mono")
+    simulation = run(circuit(
+        [stock("J1", "dc-jack-pedal"), stock("J2", "jack-6m35-mono"), stock("J3", "jack-6m35-mono"), stock("Q1", "j201"),
+         part("R1", "1M", R), part("R2", "15k", R), part("R3", "1k", R), part("R4", "100k", R), part("C1", "22nF", DISC),
+         part("C2", "1uF", DISC), part("C3", "10uF", DISC)],
+        P9V="J1.2 R2.1", GND=f"J1.1 J2.{jack['S']} J3.{jack['S']} R1.2 R3.2 R4.2 C3.2", IN=f"J2.{jack['T']} C1.1",
+        G=f"C1.2 R1.1 Q1.{q['G']}", S=f"R3.1 C3.1 Q1.{q['S']}", D=f"R2.2 Q1.{q['D']} C2.1",
+        OUT=f"C2.2 R4.1 J3.{jack['T']}"))
+    # The jack's minus is in its centre, and the supply goes by what its pins are called.
+    assert volts(simulation, "D") > 0 and volts(simulation, "+9V") == pytest.approx(9, abs=0.01)
+    ins = {pin.ref: pin for pin in simulation.drive_pins}
+    assert set(ins) == {"J2", "J3"} and all(pin.audio and pin.volts == 0.2 for pin in ins.values())
+    simulation.set_drive(ins["J2"].id, GUITAR)
+    simulation.advance(simulation.time + 0.05)
+    out = simulation.node_named("OUT")
+    assert out is not None
+    late = [v[out.index] for t, v in simulation.trace if t > simulation.time - 0.01]
+    # 200 mV each way goes in, and what a J201 makes of it with its source held still is over ten times that.
+    assert max(late) - min(late) > 3.0 and not simulation.findings
+
+
+def test_a_plug_that_is_no_audio_jack_keeps_its_pins() -> None:
+    simulation = Simulation(circuit([stock("J1", "power-header-2", "5V"), named("J2", "SIG", "hdr-1x2", "A", "B"),
+                                     part("R1", "1k", R)], P5V="J1.1", GND="J1.2 J2.2 R1.2", X="J2.1 R1.1"), LOOKUP)
+    assert [(pin.audio, pin.volts) for pin in simulation.drive_pins] == [(False, 5.0)]

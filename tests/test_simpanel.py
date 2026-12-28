@@ -33,6 +33,7 @@ from perfboard_studio.simcards import CARDS
 from perfboard_studio.simparts import STATES, Reading
 from perfboard_studio.simulation import (
     DRIVE_KINDS,
+    GUITAR,
     MESSAGES,
     SimFinding,
     Simulation,
@@ -1514,3 +1515,20 @@ def test_a_finding_said_in_turkish_has_a_comma_in_its_numbers_and_a_name_keeps_i
         assert "4.8 V" in simpanel.messages()[finding.code].format(**simpanel.said_fields(finding))
     finally:
         i18n.set_language(before)
+
+
+def test_a_guitar_is_plugged_into_the_input_jack(opened) -> None:
+    """A jack takes a note a guitar could give, and neither five volts nor one turn a second."""
+    window = opened(circuit(
+        [stock("J1", "dc-jack-pedal"), stock("J2", "jack-6m35-mono"), part("R1", "1M", R), part("R2", "1k", R)],
+        P9V="J1.2 R2.1", GND="J1.1 J2.2 R1.2 R2.2", IN="J2.1 R1.1"))
+    assert "guitar" in window._what_to_try()
+    (pin,) = window.simulation.drive_pins
+    name, kind, rate = window._drive_row(pin)
+    assert (name.text(), [kind.itemData(k) for k in range(kind.count())]) == ("J2 T", ["open", "sine"])
+    kind.setCurrentIndex(1)
+    assert window.simulation.drive(pin.id) == GUITAR and rate.value() == GUITAR.hz
+    assert not window._what_to_try()
+    # What was set is still set when the panel is filled again, at the pitch it was given.
+    rate.setValue(110)
+    assert window._drive_row(pin)[2].value() == 110

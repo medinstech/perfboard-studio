@@ -454,6 +454,10 @@ class Drive:
     hz: float = 1.0
 
 
+#: What a guitar gives, near enough: the A above middle C at 200 mV.
+GUITAR = Drive("sine", 0.2, 440.0)
+
+
 @dataclass(frozen=True, slots=True)
 class DrivePin:
     """A pin whose signal comes from outside the simulation, and may be set by hand."""
@@ -465,6 +469,8 @@ class DrivePin:
     node: int
     #: The voltage its high is, by default.
     volts: float
+    #: Whether it is an audio jack's, which gets a guitar's note, ``GUITAR``, and nothing else.
+    audio: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1941,6 +1947,7 @@ class Simulation:
             if part.ref not in outside and part.ref not in plugs:
                 continue
             three = _THREE_VOLT.search(re.sub(r"[\s\-_]", "", part.value.upper())) is not None
+            audio = {"T", "S"} <= set(names.values()) or {"TIP", "SLEEVE"} <= set(names.values())
             for number, name in names.items():
                 key = (part.ref, number)
                 node = self._node_of[key]
@@ -1952,7 +1959,7 @@ class Simulation:
                 taken.add(node)
                 self.drive_pins.append(
                     DrivePin(f"{part.ref}.{number}", part.ref, number, name, node,
-                             3.3 if three else 5.0)
+                             GUITAR.volts if audio else 3.3 if three else 5.0, audio)
                 )
 
     def _bridges_of_diodes(self, plugs: Set[str]) -> list[tuple[int, int]]:
