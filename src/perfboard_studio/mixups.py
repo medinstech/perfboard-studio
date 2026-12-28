@@ -181,7 +181,8 @@ def _fed(wires: Wires, ref: str, leads: dict[str, NetNode]) -> Iterator[Mixup]:
             continue
         for line in sorted(lines & leads.keys()):
             other = wires.nets.get(leads[line])
-            if other is not None and other.net_class == rail and wires.others(leads[line]):
+            # Both on one wire: nothing changed places, and changing them over would change nothing.
+            if other is not None and other.id != net.id and other.net_class == rail and wires.others(leads[line]):
                 yield Mixup("fed", ref, name, line, (node, leads[line]), (other,), pins[0].component_ref, wires.names[pins[0]])
                 return
 

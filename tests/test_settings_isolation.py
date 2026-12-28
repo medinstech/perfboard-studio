@@ -14,8 +14,10 @@ import pathlib
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QApplication
+import pytest
+from PySide6.QtCore import QSettings, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QWidget
 
 from perfboard_studio import persist
 from perfboard_studio.ui import autosave
@@ -84,3 +86,14 @@ def test_that_window_was_freed_all_the_same() -> None:
     from shiboken6 import isValid
 
     assert not any(isValid(window) for window in _LEFT_BEHIND)
+
+
+@pytest.mark.parametrize("held", [Qt.MouseButton.LeftButton, Qt.MouseButton.MiddleButton, Qt.MouseButton.RightButton, None])
+def test_a_button_one_test_leaves_down_is_up_for_the_next(held: Qt.MouseButton | None) -> None:
+    """Each run but the last leaves a button down on purpose; the next one finds none."""
+    application = QApplication.instance() or QApplication([])
+    assert QApplication.mouseButtons() == Qt.MouseButton.NoButton
+    if held is not None:
+        QTest.mousePress(QWidget(), held)
+        assert QApplication.mouseButtons() == held
+    del application

@@ -95,6 +95,8 @@ RIGHT = {
         NANO | {"D1": "led-5mm", "R1": "r 330"}, {"A": (S, "U1.D3 R1.1"), "B": (S, "R1.2 D1.K"), "D4": (S, "U1.D4 D1.A")}),
     "a sensor that a pin feeds": (
         NANO | {"U2": "dht22"}, {"VDD": (P, "U1.D2 U2.VDD"), "D3": (S, "U1.D3 U2.DATA"), "GND": (G, "U1.GND U2.GND")}),
+    "a sensor that a pin feeds, with its data on the same wire": (
+        NANO | {"U2": "dht22"}, {"VDD": (P, "U1.D2 U2.VDD U2.DATA"), "GND": (G, "U1.GND U2.GND")}),
     # A coil's diode, whose other end has slipped onto a pin: it is no lamp.
     "a diode from a pin to the supply": (
         NANO | {"D1": "1n4007"}, {"+5V": (P, "U1.+5V D1.K"), "D3": (S, "U1.D3 D1.A")}),
@@ -115,6 +117,15 @@ RIGHT = {
 @pytest.mark.parametrize("case", RIGHT)
 def test_leads_the_right_way_round_are_not_told_of(case: str) -> None:
     assert not mixups(wired(*RIGHT[case]).document, LOOKUP)
+
+
+def test_a_ground_on_the_supply_is_not_answered_by_turning_two_other_leads() -> None:
+    bus = wired(NANO | {"U2": "dht22"}, {"+5V": (P, "U1.+5V U2.DATA"), "D2": (S, "U1.D2 U2.VDD"), "3V3": (P, "U1.3V3 U2.GND")})
+    told = {one.refs: one for one in run_erc(bus.document, LOOKUP) if one.rule == "supply-on-wrong-net"}
+    assert set(told) == {("U2",), ("U2", "U1")}
+    fixes = {refs: [fix.id for fix in suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule=one.rule, refs=refs,
+                                                          net_id=one.net_ids[0])] for refs, one in told.items()}
+    assert fixes == {("U2",): [], ("U2", "U1"): ["swap-leads"]}
 
 
 def test_no_part_with_a_supply_and_a_ground_of_its_own_is_a_short() -> None:
