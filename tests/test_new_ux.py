@@ -96,7 +96,7 @@ def test_a_block_that_waits_for_a_controller_is_offered_one_with_it() -> None:
     dlg.search.setText("keypad")
     assert not dlg.controller_row.isHidden()
     names = [dlg.controller_combo.itemText(row) for row in range(dlg.controller_combo.count())]
-    assert names[1:] == ["Arduino Nano", "ESP32 DevKit V1", "ESP32-DevKitC V4", "Raspberry Pi Pico"]
+    assert names[1:] == ["Arduino Nano", "ESP32 DevKit V1", "ESP32-DevKitC V4", "Raspberry Pi Pico", "Blue Pill"]
     dlg._accept_current()
     # Nobody asked for one, so none comes.
     assert dlg.chosen() is not None and dlg.chosen_step() is None

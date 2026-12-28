@@ -296,7 +296,7 @@ def test_a_part_that_waits_for_a_controller_is_offered_one_that_takes_it() -> No
         add(window, "U3", "ne555")
         [offer] = [a for a in symbol_menu(window, "U2").actions() if a.text() == "Add a Controller"]
         assert [a.text() for a in offer.menu().actions()] == [
-            "Arduino Nano", "ESP32 DevKit V1", "ESP32-DevKitC V4", "Raspberry Pi Pico"]
+            "Arduino Nano", "ESP32 DevKit V1", "ESP32-DevKitC V4", "Raspberry Pi Pico", "Blue Pill"]
         assert "Add a Controller" not in [a.text() for a in symbol_menu(window, "U3").actions()]
         before = window.bus.document
         offer.menu().actions()[0].trigger()
