@@ -31,7 +31,8 @@ is building a circuit with one, so an error has to be something nobody does on p
 - ``polarity-reversed`` -- an electrolytic with its + on ground and its - on a supply, or an
   LED with its anode on ground and its cathode on a supply, or a diode whose band is on the
   wrong end of a switched coil, or an LED between ground and the pin that should light it, turned the
-  other way (``mixups``). Not a diode anywhere else: a diode from ground
+  other way (``mixups``), or a diode from a supply straight to ground, or a Zener that a resistor
+  feeds and that lets it all through. Not a diode anywhere else: a diode from ground
   to a rail is a clamp, and that is how half of them are used. And not on a NEGATIVE rail,
   where the + on ground is exactly right (``is_negative_rail``; KiCad's import classes
   ``-12V`` and ``VEE`` as power, so the class alone would be wrong here).
@@ -141,7 +142,7 @@ read, so a design with nothing placed is checked exactly as a finished board is.
 from __future__ import annotations
 
 import re
-from collections.abc import Container, Iterable, Mapping
+from collections.abc import Callable, Container, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -636,6 +637,8 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
             _check_chip_supplies(circuit, ref, pins, _motor_pin(part))
         _check_wrong_net(circuit, ref, pins)
         backwards = _check_polarity(circuit, ref, part, footprint, pins)
+        if _diode(footprint):
+            _check_diode(circuit, ref, part, pins)
         if not backwards and _is_led(part, footprint):
             _check_led(circuit, ref, part, pins)
         if coil := _coil(part, pins):
@@ -1278,6 +1281,46 @@ def _check_polarity(
             nets=(up, down),
         )
     return backwards
+
+
+def _check_diode(circuit: _Circuit, ref: str, part: _Part, pins: tuple[_Pin, ...]) -> None:
+    """``polarity-reversed``: a diode that lets a supply through to ground. With a resistor before or
+    after it that is a voltage of 0.7 V, which somebody may want of a diode and nobody of a Zener."""
+    by_name = {_upper(pin.name): pin for pin in pins}
+    if "A" not in by_name or "K" not in by_name:
+        return
+    up, down = (circuit.joined(ref, by_name[name].number) for name in "AK")
+    if up is None or down is None or up.id == down.id:
+        return
+    if _is_positive_rail(up) and down.net_class == "ground":
+        said = f"like this it joins {up.name} to {down.name}, a short circuit. Its banded end belongs on {up.name}."
+    elif part.symbol == "zener" and down.net_class == "ground" and (
+            supply := _through_a_resistor(circuit, up, _is_positive_rail)) is not None:
+        said = (f"current from {supply.name} goes straight through it as through an ordinary diode, so it holds "
+                f"no voltage. Its banded end belongs on {up.name}.")
+    elif part.symbol == "zener" and _is_positive_rail(up) and down.net_class == "signal" and (
+            _through_a_resistor(circuit, down, lambda net: net.net_class == "ground") is not None):
+        said = (f"current from {up.name} goes straight through it as through an ordinary diode, so it holds "
+                f"no voltage. Its banded end belongs on {up.name}.")
+    else:
+        return
+    circuit.report(
+        "polarity-reversed", f"{ref} is the wrong way round: {said}", refs=(ref,),
+        pins=(NetNode(ref, by_name["A"].number), NetNode(ref, by_name["K"].number)), nets=(up, down),
+    )
+
+
+def _through_a_resistor(circuit: _Circuit, net: Net, wanted: Callable[[Net], bool]) -> Net | None:
+    """The net on the other end of a resistor on this one, where it is one of those that are ``wanted``."""
+    for node in circuit.real_nodes[net.id]:
+        shape = circuit.footprints[node.component_ref]
+        if shape is None or len(shape.pins) != 2 or not shape.id.startswith("r-"):
+            continue
+        for pin in shape.pins:
+            other = circuit.joined(node.component_ref, pin.number)
+            if other is not None and other.id != net.id and wanted(other):
+                return other
+    return None
 
 
 def _is_led(part: _Part, footprint: Footprint) -> bool:

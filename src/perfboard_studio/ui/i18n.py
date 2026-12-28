@@ -1289,6 +1289,8 @@ TURKISH: Mapping[str, str] = {
     "Coil with no diode": "Diyotsuz bobin",
     "Add a Diode": "Diyot Ekle",
     "Put a 1N4007 across the coil, its banded end on the supply. Without it the transistor takes the kick each time it lets go.": "Bobinin iki ucuna bir 1N4007 bağlayın, çizgili ucu beslemeye gelsin. O olmadan transistör her bıraktığında bobinin tepmesini yer.",
+    "{ref} is the wrong way round: like this it joins {net} to {net_b}, a short circuit. Its banded end belongs on {net_c}.": "{ref} ters bağlı: böyle {net} ile {net_b} netlerini birleştirir, yani kısa devre olur. Çizgili ucu {net_c} netine gelmeli.",
+    "{ref} is the wrong way round: current from {net} goes straight through it as through an ordinary diode, so it holds no voltage. Its banded end belongs on {net_b}.": "{ref} ters bağlı: {net} netinden gelen akım içinden sıradan bir diyottaki gibi geçip gider, bu yüzden gerilimi tutmaz. Çizgili ucu {net_b} netine gelmeli.",
     "{ref} is across the coil of {ref_b} the wrong way round: whenever {chip} is on, it is a short circuit. Its banded end belongs on {net}.": "{ref}, {ref_b} bobininin uçlarına ters bağlı: {chip} her açıldığında kısa devre olur. Çizgili ucu {net} netine gelmeli.",
     "{ref_b} switches the coil of {ref} with no diode across it: when it lets go, the voltage jumps and can kill the transistor. Put a diode across the coil, its banded end on {net}.": "{ref_b}, {ref} bobinini açıp kapatıyor ama bobinin iki ucunda diyot yok: transistör bıraktığı anda gerilim fırlar ve onu yakabilir. Bobinin iki ucuna bir diyot koyun, çizgili ucu {net} netine gelsin.",
     "{ref} has no value, so nothing says which one to fit.": "{ref} parçasının değeri yok; hangisinin takılacağı hiçbir yerde yazmıyor.",

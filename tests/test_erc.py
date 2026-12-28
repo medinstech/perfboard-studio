@@ -342,6 +342,34 @@ def test_an_led_in_backwards_never_lights_and_a_clamp_diode_is_not_backwards() -
     assert checked(doc, LOOKUP) == ()
 
 
+def test_a_zener_in_backwards_holds_nothing_and_a_diode_from_a_supply_to_ground_is_a_short() -> None:
+    def said(diode: str, **nets: str) -> list[str]:
+        parts = [cat("D1", diode), plain("R1", "r-axial-4"), plain("R2", "r-axial-4"), plain("J1", "hdr-1x4")]
+        named = {name.replace("P12V", "+12V").replace("M12V", "-12V"): tuple(pins.split()) for name, pins in nets.items()}
+        return [f.message for f in checked(circuit(parts, named), LOOKUP)
+                if f.rule == "polarity-reversed"]
+
+    under = {"P12V": "J1.1 R1.1", "GND": "J1.2 R2.2"}
+    # Its band on what the resistor brings: a reference. Turned round, 0.7 V.
+    assert said("1n4733a", **under | {"OUT": "R1.2 R2.1 D1.1", "GND": "J1.2 R2.2 D1.2"}) == []
+    assert said("1n4733a", **under | {"OUT": "R1.2 R2.1 D1.2", "GND": "J1.2 R2.2 D1.1"}) == [
+        "D1 is the wrong way round: current from +12V goes straight through it as through an ordinary diode, "
+        "so it holds no voltage. Its banded end belongs on OUT."]
+    # 0.7 V of an ordinary diode is a voltage somebody may want.
+    assert said("1n4148", **under | {"OUT": "R1.2 R2.1 D1.2", "GND": "J1.2 R2.2 D1.1"}) == []
+    # What holds the gate of a P-channel MOSFET close to its supply.
+    assert said("1n4742a", P12V="J1.1 D1.1 R1.1", GATE="D1.2 R1.2 R2.1", GND="J1.2 R2.2") == []
+    assert said("1n4742a", P12V="J1.1 D1.2 R1.1", GATE="D1.1 R1.2 R2.1", GND="J1.2 R2.2") == [
+        "D1 is the wrong way round: current from +12V goes straight through it as through an ordinary diode, "
+        "so it holds no voltage. Its banded end belongs on +12V."]
+    # Straight from a supply to ground, any diode; and under a negative one a Zener's band is on ground.
+    for one in ("1n4007", "1n4742a"):
+        assert said(one, P12V="J1.1 D1.2 R1.1", GND="J1.2 D1.1 R1.2 R2.1", OUT="R2.2") == [
+            "D1 is the wrong way round: like this it joins +12V to GND, a short circuit. Its banded end belongs on +12V."]
+        assert said(one, P12V="J1.1 D1.1 R1.1", GND="J1.2 D1.2 R1.2 R2.1", OUT="R2.2") == []
+    assert said("1n4733a", M12V="J1.1 R1.1", OUT="R1.2 R2.1 D1.2", GND="J1.2 R2.2 D1.1") == []
+
+
 # ---------------------------------------------------------------------------
 # NC pins, and nets that name what is not there
 # ---------------------------------------------------------------------------

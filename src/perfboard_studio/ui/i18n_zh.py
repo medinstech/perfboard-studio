@@ -850,6 +850,8 @@ CHINESE: Mapping[str, str] = {
     "Coil with no diode": "线圈没有二极管",
     "Add a Diode": "添加二极管",
     "Put a 1N4007 across the coil, its banded end on the supply. Without it the transistor takes the kick each time it lets go.": "在线圈两端并联一只 1N4007，有色环的一端接电源。没有它，晶体管每次断开都要承受线圈的反冲。",
+    "{ref} is the wrong way round: like this it joins {net} to {net_b}, a short circuit. Its banded end belongs on {net_c}.": "{ref} 接反了：这样它把 {net} 与 {net_b} 直接相连，会短路。有色环的一端应接 {net_c}。",
+    "{ref} is the wrong way round: current from {net} goes straight through it as through an ordinary diode, so it holds no voltage. Its banded end belongs on {net_b}.": "{ref} 接反了：来自 {net} 的电流像流过普通二极管一样直接通过，因此无法稳压。有色环的一端应接 {net_b}。",
     "{ref} is across the coil of {ref_b} the wrong way round: whenever {chip} is on, it is a short circuit. Its banded end belongs on {net}.": "{ref} 反接在 {ref_b} 的线圈两端：每当 {chip} 导通时就会短路。有色环的一端应接 {net}。",
     "{ref_b} switches the coil of {ref} with no diode across it: when it lets go, the voltage jumps and can kill the transistor. Put a diode across the coil, its banded end on {net}.": "{ref_b} 开关 {ref} 的线圈，但线圈两端没有二极管：断开时电压骤升，可能烧毁晶体管。请在线圈两端并联一只二极管，有色环的一端接 {net}。",
     "{ref} has no value, so nothing says which one to fit.": "{ref} 没有数值，因此无法确定该装哪一个。",
