@@ -109,7 +109,7 @@ _TALKS: Mapping[str, _Talks] = {
     "nrf24l01": _Talks("SCK", "MOSI", "MISO", ("CSN", "CE")),
     "max6675-module": _Talks("SCK", "", "SO", ("CS",), by_hand=True),
     "adafruit-max31855": _Talks("CLK", "", "DO", ("CS",), by_hand=True),
-    "mcp3008": _Talks("CLK", "DIN", "DOUT", ("CS/SHDN",)),
+    **dict.fromkeys(("mcp3008", "mcp3208"), _Talks("CLK", "DIN", "DOUT", ("CS/SHDN",))),
     "adafruit-rfm9x-lora": _Talks("SCK", "MOSI", "MISO", ("CS", "RST"), ("G0",)),
 }
 

@@ -128,6 +128,7 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "adafruit-max31855": ("max31855", ("CLK", "DO", "CS")),
     "micro-sd-module": ("sd", ("SCK", "MOSI", "MISO", "CS")),
     "mcp3008": ("channels", ("CLK", "DIN", "DOUT", "CS/SHDN")),
+    "mcp3208": ("channels", ("CLK", "DIN", "DOUT", "CS/SHDN")),
     "74hc595": ("shift", ("SER", "SRCLK", "RCLK")),
     "ws2812b-strip": ("strip", ("DIN",)),
     "lcd-1602": ("letters", ("RS", "E", "D4", "D5", "D6", "D7")),
@@ -917,7 +918,8 @@ void tryOutputs(int data, int clock, int latch) {
 }
 """
 _CHANNELS = """\
-// One of an MCP3008's eight inputs, from 0 to 1023, on the controller's own SPI.
+// One of an MCP3008's eight inputs, from 0 to 1023, on the controller's own SPI. An MCP3208 is asked
+// the same way: these are the first ten of its twelve bits.
 int readChannel(int cs, byte channel) {
   SPI.begin();
   SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE0));

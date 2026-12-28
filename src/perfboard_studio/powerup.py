@@ -564,8 +564,8 @@ def fed(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPayload)
 
 #: What runs on 3.3 V as well as on 5, and answers at the height of its supply or hears by it.
 _READ_ON_3V3 = frozenset({
-    "sparkfun-soil-moisture", "sparkfun-soil-moisture-cable", "sparkfun-temt6000", "mcp3008", "74hc595", "74hc165",
-    "max6675-module"})
+    "sparkfun-soil-moisture", "sparkfun-soil-moisture-cable", "sparkfun-temt6000", "mcp3008", "mcp3208", "74hc595",
+    "74hc165", "max6675-module"})
 
 
 def could_be_3v3(doc: PerfDocument, lookup: FootprintLookup, net: Net) -> bool:
