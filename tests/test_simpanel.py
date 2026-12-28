@@ -31,7 +31,13 @@ from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.persist import parse_document_or_throw, serialize_document
 from perfboard_studio.simcards import CARDS
 from perfboard_studio.simparts import STATES, Reading
-from perfboard_studio.simulation import DRIVE_KINDS, MESSAGES, Simulation, message_fields
+from perfboard_studio.simulation import (
+    DRIVE_KINDS,
+    MESSAGES,
+    SimFinding,
+    Simulation,
+    message_fields,
+)
 from perfboard_studio.ui import i18n, simlive, simpanel
 from perfboard_studio.ui.simpanel import SimulationWindow, amount, scale_of
 
@@ -1494,3 +1500,17 @@ def test_the_window_opens_inside_a_small_screen(opened, monkeypatch) -> None:
     monkeypatch.setattr(SimulationWindow, "screen", lambda self: Laptop())
     window = opened("led-heart.perf")
     assert (window.width(), window.height()) == (1160, 668)
+
+
+def test_a_finding_said_in_turkish_has_a_comma_in_its_numbers_and_a_name_keeps_its_point() -> None:
+    finding = SimFinding("pin-overvoltage", "U1", "3.3V", {"volts": 4.83, "limit": 3.8})
+    before = i18n.language()
+    try:
+        i18n.set_language("tr")
+        said = simpanel.messages()[finding.code].format(**simpanel.said_fields(finding))
+        assert "4,8 V" in said and "3,8 V" in said and "3.3V" in said
+        i18n.set_language("en")
+        assert simpanel.said_fields(finding) == message_fields(finding)
+        assert "4.8 V" in simpanel.messages()[finding.code].format(**simpanel.said_fields(finding))
+    finally:
+        i18n.set_language(before)
