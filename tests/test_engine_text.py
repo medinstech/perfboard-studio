@@ -1008,6 +1008,9 @@ def _circuits() -> list[object]:
         # regulator-legs both ways, timer-legs both ways, sensor-no-divider, crystal-no-capacitors, too-many-servos
         circuit([cat("U1", "7805"), cat("U2", "lm317t"), plain("J1", "hdr-1x4")],
                 {"+12V": ("U1.3", "U2.1", "J1.1"), "GND": ("U1.2", "J1.2")}),
+        # regulator-no-capacitor
+        circuit([cat("U1", "ld1117v33"), plain("J1", "hdr-1x4")],
+                {"+5V": ("U1.3", "J1.1"), "GND": ("U1.1", "J1.2"), "+3V3": ("U1.2", "J1.3")}),
         circuit([cat("U1", "ne555"), plain("R1", "r-axial-4"), plain("C1", "c-disc-p2"), plain("J1", "hdr-1x4")],
                 {"+5V": ("U1.8", "U1.4", "R1.1", "J1.1"), "GND": ("U1.1", "C1.2", "J1.2"), "T": ("U1.2", "U1.6", "R1.2", "C1.1"),
                  "OUT": ("U1.3", "J1.3")}),
