@@ -18,7 +18,7 @@ from typing import Literal
 from .connectivity import FootprintLookup
 from .leadwiring import GIVERS
 from .model import Net, NetNode, PerfDocument, is_negative_rail, supply_kind
-from .pinload import Wires, is_worked, presses, transistor, wires_of
+from .pinload import Wires, is_worked, only_from_a_pin, presses, transistor, wires_of
 from .signalpin import asked_lines
 from .simparts import volts_in
 from .spiwiring import own_spi, spi_data
@@ -177,7 +177,7 @@ def _fed(wires: Wires, ref: str, leads: dict[str, NetNode]) -> Iterator[Mixup]:
             "power" if name in ("+", "VIN") or supply_kind(name) == "positive" or volts_in(name) else "")
         net = wires.nets.get(node)
         pins = pins_on(wires, node)
-        if not rail or net is None or net.net_class != "signal" or not pins:
+        if not rail or net is None or not pins or (net.net_class != "signal" and not only_from_a_pin(wires, node)):
             continue
         for line in sorted(lines & leads.keys()):
             other = wires.nets.get(leads[line])

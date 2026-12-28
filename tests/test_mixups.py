@@ -47,6 +47,9 @@ WRONG = {
     "a sensor's supply and its data": (
         NANO | {"U2": "dht22"}, {"+5V": (P, "U1.+5V U2.DATA"), "D2": (S, "U1.D2 U2.VDD"), "GND": (G, "U1.GND U2.GND")},
         "supply-on-wrong-net", "U2", "swap-leads"),
+    "a sensor's supply and its data, on a wire that took the pin's name": (
+        NANO | {"U2": "dht22"}, {"+5V": (P, "U1.+5V U2.DATA"), "VDD": (P, "U1.D2 U2.VDD"), "GND": (G, "U1.GND U2.GND")},
+        "supply-on-wrong-net", "U2", "swap-leads"),
     "a servo's ground and its signal": (
         NANO | {"J1": "servo-header"}, {"+5V": (P, "U1.+5V J1.+"), "D9": (S, "U1.D9 J1.-"), "GND": (G, "U1.GND J1.PWM")},
         "supply-on-wrong-net", "J1", "swap-leads"),
@@ -90,6 +93,8 @@ RIGHT = {
     # Two pins, either of which can be the high one.
     "an LED between two pins": (
         NANO | {"D1": "led-5mm", "R1": "r 330"}, {"A": (S, "U1.D3 R1.1"), "B": (S, "R1.2 D1.K"), "D4": (S, "U1.D4 D1.A")}),
+    "a sensor that a pin feeds": (
+        NANO | {"U2": "dht22"}, {"VDD": (P, "U1.D2 U2.VDD"), "D3": (S, "U1.D3 U2.DATA"), "GND": (G, "U1.GND U2.GND")}),
     # A coil's diode, whose other end has slipped onto a pin: it is no lamp.
     "a diode from a pin to the supply": (
         NANO | {"D1": "1n4007"}, {"+5V": (P, "U1.+5V D1.K"), "D3": (S, "U1.D3 D1.A")}),
