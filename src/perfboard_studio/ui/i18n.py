@@ -9186,6 +9186,10 @@ TURKISH: Mapping[str, str] = {
         "{pin} hattını besleyen bir şey yok: ona ne pil, ne konnektör, ne de regülatör bağlı, "
         "bu yüzden üzerindeki parçalar güç almıyor"),
     "{ref} gives the same voltage however it is turned: its pin {pin} is joined to nothing": "{ref} nasıl çevrilirse çevrilsin aynı gerilimi verir: {pin} pini hiçbir yere bağlı değil",
+    "{ref} gets no power: the supply is on its pin {pin} instead of its supply pin": "{ref} güç almıyor: besleme, besleme pini yerine {pin} pinine bağlı",
+    "{ref} has no ground: the ground is on its pin {pin} instead of its ground pin": "{ref} toprağa bağlı değil: toprak, kendi pini yerine {pin} pinine bağlı",
+    "{ref} cannot switch: what it is to switch is on its {pin}, where the signal should go": "{ref} anahtarlayamaz: süreceği yük {pin} ucuna bağlı, oysa oraya sinyal gelmeli",
+    "{ref} never switches on: its {pin} is joined to the ground, and the signal goes to another of its legs": "{ref} hiç iletime geçmez: {pin} ucu toprağa bağlı, sinyal ise başka bir bacağına gidiyor",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
