@@ -490,6 +490,17 @@ closed without a bump.
 - **The board's test program names each light and switch of one body** ("SW1 A2: LOW"), and the
   parts search knows more everyday words ("fuse", "opto-isolator", "DIP switch"). Nothing here was
   tried on real hardware.
+- **More circuit warnings, several fixed in one click:** a PNP or P-channel MOSFET a pin cannot
+  turn off; a ULN2003, LM393 or Hall sensor output with nothing to pull it up; the wrong kind of
+  seven-segment display; LEDs in a row on too few volts; an output straight on a supply; a ULN2003
+  with COM open; an optocoupler LED with no resistor; a 555 with RESET, DIS or TRIG open; a supply
+  on a regulator's output or an LM317's ADJ; a light or heat sensor with no second resistor; an
+  ATmega crystal without capacitors; three or more servos on a controller's own 5 V.
+- **The simulator says why a circuit fails when a coil diode or Zener is backwards, a base has no
+  resistor, an output has no pull-up or a small motor gets over 6.5 V.**
+- **An electret microphone capsule is simulated** (a hum by slider, a clap by button), and two
+  ready circuits need no program: a two-transistor flasher, whose two halves now blink when they
+  are equal, and a light switched by a clap. None of this was tried on real hardware.
 
 ### Changed
 
