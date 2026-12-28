@@ -86,14 +86,14 @@ class PartView:
 #: ``contact``, ``motion``, ``magnet``, ``partner``, ``sky`` and ``finger`` stay, ``throw`` picks one of ``choices``, and the rest
 #: are a position from 0 to 1.
 type ControlKind = Literal[
-    "button", "contact", "throw", "pot", "light", "temperature", "load", "distance", "touch",
+    "button", "contact", "throw", "pot", "light", "temperature", "load", "distance", "touch", "clap",
     "motion", "magnet", "field", "moisture", "current", "reflection", "signal", "lean", "humidity",
     "turn", "key", "pressure", "tilt", "weight", "loudness", "output",
     "colour", "angle", "heat", "card", "draw",
     "partner", "co2", "sky", "memory", "finger", "pulse",
 ]
 #: The ones that are let go of, and the ones that stay where they are put.
-SPRING_BACK: frozenset[ControlKind] = frozenset({"button", "touch", "key"})
+SPRING_BACK: frozenset[ControlKind] = frozenset({"button", "touch", "key", "clap"})
 STAY: frozenset[ControlKind] = frozenset({"contact", "motion", "magnet", "partner", "sky", "memory", "finger"})
 
 

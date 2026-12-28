@@ -458,6 +458,9 @@ def messages() -> dict[str, str]:
         "load-cell": t(
             "it weighs what you set, on a 5 kg load cell that gives 1 mV for each volt of its supply. A program has to scale the number it reads, as with a real one"
         ),
+        "capsule": t(
+            "it hears a hum as loud as you set, and a clap when you press the button"
+        ),
         "microphone": t(
             "it hears a steady hum, as loud as you set"
         ),
@@ -3533,7 +3536,8 @@ class SimulationWindow(QDialog):
         name = self._named(control)
         widget: QWidget
         if control.kind in SPRING_BACK:
-            push = QPushButton(t("Touch") if control.kind == "touch" else t("Hold down"))
+            push = QPushButton(
+                t("Touch") if control.kind == "touch" else t("Clap") if control.kind == "clap" else t("Hold down"))
             push.setAutoDefault(False)
             push.pressed.connect(lambda: self._turn(key, 1.0))
             push.released.connect(lambda: self._turn(key, 0.0))
@@ -3616,7 +3620,7 @@ class SimulationWindow(QDialog):
         """Which part a control is on, by what is written on it too: "U1 · DHT22"."""
         # Where the words beside it say which of its own it is, a "RH" says no more. A switch's are
         # the same for every one, and the name printed at it is what tells it.
-        said = control.kind in slider_words() or control.by in ("thermocouple", "electrodes")
+        said = control.kind in slider_words() or control.kind == "clap" or control.by in ("thermocouple", "electrodes")
         alone = self.simulation is not None and sum(
             c.ref == control.ref and c.kind == control.kind for c in self.simulation.controls) == 1
         return self._labelled(control.ref, control.ref if said and alone else control.key)
