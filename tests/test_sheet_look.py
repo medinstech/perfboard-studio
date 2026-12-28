@@ -30,7 +30,8 @@ from PySide6.QtWidgets import QApplication, QGraphicsScene
 
 from perfboard_studio import persist
 from perfboard_studio.footprints import footprint_lookup
-from perfboard_studio.schematic import PIN_PITCH_MM, SchematicDrawing, build_schematic
+from perfboard_studio.model import Point2
+from perfboard_studio.schematic import PIN_PITCH_MM, Label, SchematicDrawing, build_schematic
 from perfboard_studio.ui import viewsch
 from perfboard_studio.ui.scenetext import label_plate_rect
 
@@ -340,6 +341,22 @@ def test_a_part_s_name_moves_off_a_wire_and_no_further_than_it_may() -> None:
     assert up.y() < 0
     assert viewsch._aside(plate, [above], [below], QRectF(0, 98, 500, 500)) == QPointF()
     assert viewsch._aside(plate, [QRectF(0, 0, 500, 500)], [], None) == QPointF()
+
+
+def test_a_part_s_name_makes_way_for_another_part_s_and_is_not_dropped() -> None:
+    """The distortion pedal opened with a resistor nobody could name: "D4" stood where "R8"
+    would have been printed, though there was room a few pixels up."""
+    plate = QRectF(100, 100, 40, 16)
+    other = QRectF(130, 108, 40, 16)
+    assert viewsch._aside(plate, [], [other], None) == QPointF()  # A value waits.
+    moved = viewsch._aside(plate, [], [other], None, from_labels=True)
+    assert moved != QPointF() and not plate.translated(moved).intersects(other)
+    labels = [
+        Label(text=text, at=at, kind="ref", anchor="left")
+        for text, at in (("D4", Point2(x=10.0, y=10.0)), ("R8", Point2(x=9.0, y=11.5)))
+    ]
+    transform = QTransform.fromScale(4, 4)
+    assert viewsch.visible_labels(labels, transform, _sizes(4)) == [0, 1]
 
 
 def test_a_click_finds_a_label_where_it_is_drawn() -> None:

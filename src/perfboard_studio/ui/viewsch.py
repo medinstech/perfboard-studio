@@ -1277,7 +1277,9 @@ def label_places(
     A part's own reference and value give way to a LINE by moving a few pixels
     (``_aside``): a wire passing over a part, clear of its name on paper, ran through "K1",
     "RV1" and "R2" at the zoom the examples open at. ``bodies`` (``body_lines``) is what
-    they may not move onto.
+    they may not move onto. A reference gives way to another label in the same way, rather
+    than leave its part without a name: the distortion pedal opened with no "R8", whose
+    room "D4" had taken.
     """
     order = sorted(
         (index for index, label in enumerate(labels) if label.kind in LABEL_PRIORITY),
@@ -1328,7 +1330,7 @@ def label_places(
             ):
                 continue
             if label.kind in ("ref", "value"):
-                aside = _aside(rect, solid, taken, edge)
+                aside = _aside(rect, solid, taken, edge, from_labels=label.kind == "ref")
                 device, rect = device + aside, rect.translated(aside)
             if any(rect.intersects(other) for other in taken):
                 continue
@@ -1339,26 +1341,32 @@ def label_places(
 
 
 def _aside(
-    plate: QRectF, lines: Sequence[QRectF], taken: Sequence[QRectF], edge: QRectF | None
+    plate: QRectF, lines: Sequence[QRectF], taken: Sequence[QRectF], edge: QRectF | None,
+    *, from_labels: bool = False,
 ) -> QPointF:
-    """How far a part's reference or value moves to stand on no line: nowhere if it stands
-    on none, or if nothing within ``PART_TEXT_NUDGE_PX`` is clear -- a name over a wire is
-    still the part's name. Measured on the text, a plate's padding inside its plate."""
+    """How far a part's reference or value moves to stand on no line, and with
+    ``from_labels`` on no label drawn already: nowhere if it stands on none, or if nothing
+    within ``PART_TEXT_NUDGE_PX`` is clear -- a name over a wire is still the part's name.
+    Measured on the text, a plate's padding inside its plate."""
     text = plate.adjusted(3, 1, -3, -1)
     reach = PART_TEXT_NUDGE_PX
     near = [line for line in lines if line.intersects(text.adjusted(-reach, -reach, reach, reach))]
-    if not any(text.intersects(line) for line in near):
+    covered = from_labels and any(plate.intersects(other) for other in taken)
+    if not covered and not any(text.intersects(line) for line in near):
         return QPointF()
-    for move in _PART_TEXT_MOVES:
-        there = text.translated(move)
-        if any(there.intersects(line) for line in near):
-            continue
-        moved = plate.translated(move)
-        if edge is not None and not edge.contains(moved):
-            continue
-        if any(moved.intersects(other) for other in taken):
-            continue
-        return move
+    # Under another label a name is not drawn at all, so where every clear spot has a wire
+    # through it, it takes the nearest of those.
+    for keep_off in (near, ()) if covered else (near,):
+        for move in _PART_TEXT_MOVES:
+            there = text.translated(move)
+            if any(there.intersects(line) for line in keep_off):
+                continue
+            moved = plate.translated(move)
+            if edge is not None and not edge.contains(moved):
+                continue
+            if any(moved.intersects(other) for other in taken):
+                continue
+            return move
     return QPointF()
 
 
