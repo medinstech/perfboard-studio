@@ -1117,7 +1117,7 @@ def _cell_charger(part: PartView) -> PartModel | Unmodelled:
         [charger, guard, Resistor(cell, out, 0.01), Resistor(into_minus, minus, 0.01),
          Resistor(into, minus, 5e3), Behaviour((cell, cell_minus, judged, minus), judge),
          Capacitor(judged, cell_minus, 1e-6)],
-        read, alarms=alarms, drives=(out,), wants_volts=5.0,
+        read, alarms=alarms, drives=(out,), wants_volts=5.0, needs=(out, minus),
     )
 
 

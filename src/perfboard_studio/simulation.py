@@ -305,6 +305,7 @@ MESSAGES: dict[str, str] = {
     "stays-on": "{ref} stays on: it switches {volts:.0f} V, and {pin} goes up to {limit:.1f} V only, which does not turn it off",
     "timer-never-empties": "{ref} pin {pin} is joined to nothing: it is what empties the capacitor, so the timer goes once and stops",
     "regulator-legs": "{ref} has the supply on its {pin} leg and none on its input: its legs may be in another order than you took them for",
+    "rail-unfed": "{pin} is fed by nothing: no battery, connector or regulator is joined to it, so what is on it has no power",
     "transistor-backwards": "{ref} runs backwards and hardly amplifies: check that its collector and emitter are not swapped",
     "mosfet-backwards": "{ref} conducts while it is off, through the diode inside it: check that its drain and source are not swapped",
     "regulator-pushed": "{ref} makes {limit:.1f} V and has {volts:.1f} V on its output: another supply is joined there",
@@ -315,6 +316,7 @@ MESSAGES: dict[str, str] = {
     "buzzer-steady": "{ref} is silent: a passive buzzer needs a tone, and it has a steady {volts:.1f} V on it",
     "pump-cap-missing": "{ref} gives nothing: it needs a capacitor from CAP+ to CAP-, about 10 uF with its + on CAP+",
     "pump-lv-grounded": "{ref} has its LV pin on ground with {volts:.1f} V on it, which can destroy it: leave LV open above {limit:.1f} V",
+    "pot-end-open": "{ref} gives the same voltage however it is turned: its pin {pin} is joined to nothing",
     "power-pin-open": "{ref} cannot work: its pin {pin} is joined to nothing",
     "battery-backwards": "{ref} is in backwards: its + is on the ground",
     "battery-open": "{ref} gives nothing: its lead {pin} is joined to nothing",
@@ -905,6 +907,11 @@ class Simulation:
                 if len(nodes) == legs and len(loose) in (1, 2):
                     ends = [(number, nodes[number]) for number in loose]
                     loose_legs.append((code, part.ref, ends))
+                for _, _, junction in made.lamps if made.bar else ():
+                    ends = [(number, node) for number, node in nodes.items()
+                            if node in junction.nodes and number in loose]
+                    if len(ends) == 1:
+                        loose_legs.append((code, part.ref, ends))
                 # A resistor of 0 ohms is a jumper, and joins what is joined already.
                 jumper = made.kind == "resistor" and quantity(part.value, "ohms") == 0
                 if len(nodes) > 1 and len(set(nodes.values())) == 1 and not jumper:
@@ -946,6 +953,7 @@ class Simulation:
         self._find_open_supplies(connectors, known)
         self._find_unlifted(known)
         self._find_kept_full(known)
+        self._find_open_ends(known)
         self._find_led_rows(known)
         for code, ref, ends in loose_legs:
             open_ends = [number for number, node in ends if node not in known]
@@ -962,6 +970,8 @@ class Simulation:
                     number = self._leads[(ref, common)]
                     self._raise("regulator-legs", ref, pin=self._pin_names.get((ref, number)) or number)
         self._fed = self._reached_from_supplies()
+        if self.supplies and self.wiring != "board":
+            self._find_dead_rails(known, plugged | uncertain)
         self._find_feeding_diodes()
         self._find_coil_diodes()
         for ref, model in self.models.items():
@@ -1014,7 +1024,8 @@ class Simulation:
         seen, look = {start}, [start]
         while look:
             node = look.pop()
-            for ref, _ in self._pins_at[node] if node not in known else ():
+            # A node inside a part has no pins.
+            for ref, _ in self._pins_at.get(node, ()) if node not in known else ():
                 other = self.models.get(ref)
                 if other is not None and other.kind in _PASSED_THROUGH:
                     fresh = {n for e in other.elements if node in e.nodes for n in e.nodes} - seen
@@ -1066,6 +1077,49 @@ class Simulation:
                         look += fresh
                 if not seen & lifts:
                     self._raise("output-needs-pull-up", ref, pin=number)
+
+    def _find_open_ends(self, known: set[int]) -> None:
+        """What does nothing for want of one of its pins, though the others are joined: a switch's
+        other side, one end of a potentiometer that gives a voltage, a line of an I2C bus, and
+        whatever else a part's own model says it needs."""
+        listens = {key for ref, m in self.models.items() for key in ((ref, n) for n, _ in m.inputs)}
+        chips = {seat.ref for seat in self._seats} | {entry.ref for entry in self.programmable}
+        for ref, model in self.models.items():
+            alone = {node for node, pins in self._pins_at.items() if {p[0] for p in pins} == {ref}} - known
+            open_: list[int] = []
+            code = "power-pin-open"
+            if model.kind == "switch":
+                code = "leg-open"
+                ways = [set(e.nodes) for e in model.elements if len(set(e.nodes)) == 2]
+                if model.controls and model.controls[0].kind == "throw" and ways:
+                    common = set.intersection(*ways) & alone
+                    open_ = [] if set.union(*ways) <= alone else [*common]
+                else:
+                    open_ = [node for way in ways if len(way & alone) == 1 for node in way & alone]
+            elif model.kind == "potentiometer":
+                code = "pot-end-open"
+                below, above = model.elements
+                (wiper,) = set(below.nodes) & set(above.nodes) or {0}
+                ends = (set(below.nodes) | set(above.nodes)) - {wiper}
+                others = [key for key in self._pins_at.get(wiper, ()) if key[0] != ref]
+                heard = [key for key in others if key in listens or key[0] in chips]
+                if heard and all(
+                    key in heard or ((other := self.models.get(key[0])) is not None and other.kind == "capacitor")
+                    for key in others
+                ) and len(ends & alone) == 1:
+                    open_ = [*(ends & alone)]
+            else:
+                needs = [model.needs]
+                if model.bus is not None:
+                    needs.append((model.bus.data, model.bus.clock))
+                for nodes in needs:
+                    if not alone.issuperset(nodes):
+                        open_ += [node for node in nodes if node in alone]
+            for node in dict.fromkeys(open_):
+                number = self._leads[(ref, node)]
+                name = self._pin_names.get((ref, number), "")
+                self._raise(code, ref, pin=number if code == "leg-open" or name in ("", number)
+                            else f"{number} ({name})")
 
     def _find_open_supplies(
         self, connectors: Sequence[tuple[_Part, Footprint, dict[str, str]]], known: set[int]
@@ -1174,6 +1228,28 @@ class Simulation:
         ]
         if ground is not None and limits:
             self._idle_parts.append((part.ref, ground, limits))
+
+    def _find_dead_rails(self, known: set[int], perhaps: set[int]) -> None:
+        """Every supply net that nothing brings a voltage to, though it has parts to feed. Only where
+        all that is on it is known to take power and not to give any."""
+        grounds = {0, *(supply.minus for supply in self.supplies)}
+        feeding = (self._fed | perhaps | {node for m in self.models.values() for node in m.drives}) - grounds
+        nets = {self._node_of[pin]: net for pin, net in self._net_of.items() if pin in self._node_of}
+        for node, net in nets.items():
+            pins = self._pins_at[node]
+            power = net.net_class == "power" or is_supply_name(net.name)
+            if not power or node in known or len(pins) < 2:
+                continue
+            if self._joined_through(node, known) & feeding:
+                continue
+            takes = [
+                (model := self.models.get(ref)) is not None and (
+                    model.kind in _PASSED_THROUGH or model.kind == "capacitor" or node in model.power
+                    or any(number == pin for number, _ in model.inputs))
+                for ref, pin in pins
+            ]
+            if all(takes):
+                self._raise("rail-unfed", pin=net.name)
 
     def _reached_from_supplies(self) -> set[int]:
         """The nodes fed from a supply. One held up by a resistor alone is not: it may be the

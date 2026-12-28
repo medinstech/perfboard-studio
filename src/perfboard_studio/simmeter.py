@@ -118,6 +118,7 @@ def bar_driver(part: PartView) -> PartModel | Unmodelled | None:
     pins = {name: number for number, name in part.names.items()}
     return PartModel(
         "logic", elements, read, max_watts=1.3, alarms=alarms, power=(plus, minus),
+        needs=(reference, minus),  # What it draws from there is what the LEDs' current is set by.
         inputs=[(pins[name], part.nodes[pins[name]]) for name in ("SIG", "RHI", "RLO")],
     )
 
