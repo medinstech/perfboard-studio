@@ -39,7 +39,10 @@ def _tool() -> ModuleType:
 CEILINGS: dict[str, dict[str, int]] = {
     "atmega328-relay": {"unr": 0, "loops": 0, "drawn": 0, "level": 4, "pin": 13, "end": 6},
     "arduino-io-shield": {"unr": 0, "loops": 0, "drawn": 0, "level": 1, "pin": 3, "end": 0},
-    "nano-relay": {"unr": 0, "loops": 0, "drawn": 0, "level": 1, "pin": 2, "end": 1},
+    # Set again when the board was laid out with its Nano's USB socket at the edge: another
+    # arrangement, which the same router puts one wire three high on and one fewer over a pin.
+    # On the arrangement before it, it still makes the 1 and the 2 that stood here.
+    "nano-relay": {"unr": 0, "loops": 0, "drawn": 0, "level": 3, "pin": 1, "end": 1},
     "ne555": {"unr": 0, "loops": 0, "drawn": 0, "level": 1, "pin": 0, "end": 0},
 }
 
