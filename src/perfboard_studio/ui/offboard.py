@@ -115,6 +115,8 @@ class Art:
     source: str = ""
     #: What of it lights up, in its frame: the glass of a display, the face of a clock.
     window: QRectF | None = None
+    #: The one small LED on it that a simulation lights, in its frame: where, and how far across.
+    lamp: tuple[float, float, float] | None = None
 
 
 # --- drawing helpers -----------------------------------------------------------------------
@@ -805,6 +807,9 @@ def _draw_relay_module(p: QPainter) -> None:
     _box(p, QRectF(-w / 2 + 0.6, -3.9, 2.6, 7.8), 0.2, QColor("#141416"))
 
 
+_MOSFET_LAMP = (-12.6, 8.8, 2.2)
+
+
 def _draw_mosfet_module(p: QPainter) -> None:
     w, h = 33.5, 25.5
     _box(p, QRectF(-w / 2, -h / 2, w, h), 0.8, QColor("#1b1c20"), QColor("#050506"))
@@ -824,7 +829,7 @@ def _draw_mosfet_module(p: QPainter) -> None:
             p.setPen(QPen(QColor("#4a4e56"), 0.35))
             p.drawLine(QPointF(c.x() - 1.2, c.y()), QPointF(c.x() + 1.2, c.y()))
             draw_text(p, QPointF(terminal.left() - 2.0, c.y()), label, 1.5, _INK, bold=True, centre=True)
-    _disc(p, QPointF(-12.6, 8.8), 1.1, QColor("#ff3b30"))
+    _disc(p, QPointF(*_MOSFET_LAMP[:2]), _MOSFET_LAMP[2] / 2, QColor("#a8352e"))
     for i, label in enumerate(("SIG", "VCC", "GND")):
         y = -2.54 + i * 2.54
         _box(p, QRectF(-w / 2 - 3.5, y - 0.32, 5.5, 0.64), 0.05, _GOLD)
@@ -1524,7 +1529,7 @@ BY_CATALOG_ID: Mapping[str, Art] = {
                             source="the common 1-channel SRD-05VDC module: 50 x 26 mm"),
     "irf520-module": Art("mosfet-module", (40.5, 25.5), _draw_mosfet_module,
                          lambda n: _cycle([QPointF(-20.25, -2.54 + i * 2.54) for i in range(3)], n),
-                         facing=(-1.0, 0.0), upright=True,
+                         facing=(-1.0, 0.0), upright=True, lamp=_MOSFET_LAMP,
                          source="ShillehTek DS-NA078: 33.5 x 25.5 mm; the rest from its picture"),
     "relay-module-2ch": _relays(2),
     "relay-module-4ch": _relays(4),

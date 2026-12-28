@@ -600,3 +600,13 @@ def test_a_module_on_a_cable_has_every_pin_on_its_board() -> None:
         assert len({(p.x(), p.y()) for p in lands}) == len(footprint.pins), part.id
         assert all(abs(p.x()) + 1.27 <= w / 2 + 1e-6 and abs(p.y()) <= h / 2 for p in lands), part.id
     assert drawn == len(offboard._DRAWN)
+
+
+def test_an_led_on_a_thing_is_on_the_thing() -> None:
+    """A lamp's light goes where this says, so it is inside the picture and small beside it."""
+    lit = {id_: art for id_, art in offboard.BY_CATALOG_ID.items() if art.lamp is not None}
+    assert "irf520-module" in lit
+    for id_, art in lit.items():
+        x, y, across = art.lamp  # type: ignore[misc]
+        assert abs(x) + across / 2 < art.size[0] / 2 and abs(y) + across / 2 < art.size[1] / 2, id_
+        assert across < min(art.size) / 4, id_
