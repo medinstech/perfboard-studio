@@ -103,6 +103,23 @@ def test_a_supply_already_wired_is_joined_and_not_made_again() -> None:
     assert nets(bus) == {"+5V": {"U1.8", "U2.1", "U3.3"}, "GND": {"U1.4", "U2.4", "U3.1"}}
 
 
+@pytest.mark.parametrize("added", ["hc-sr04", "esp32-devkit-v1", "nodemcu-devkit-1.0", "servo-header"])
+def test_what_takes_a_supply_first_does_not_say_where_its_ground_is(added: str) -> None:
+    """The buzzer of the door alarm is the first part on +5V, and its "-" is on the transistor under it."""
+    from .test_readycircuit import put
+
+    bus = bench()
+    put(bus, "door-alarm")
+    part = catalog_part(added)
+    assert part is not None
+    assert bus.dispatch("part.add", AddPartPayload(
+        ref="X1", footprint_id=part.footprint_id, value=part.placed_value,
+        pin_names=part.pin_names, symbol=part.symbol, pin_roles=part.pin_roles)).ok
+    nets = {net.id: net.name for net in bus.document.nets}
+    (first, *_) = power_choices(bus.document, LOOKUP, "X1")
+    assert [nets.get(one.net_id or "") for one in first.payload.wirings] == ["+5V", "GND"]
+
+
 def test_a_part_with_its_supply_and_no_ground_is_given_the_ground() -> None:
     bus = bench(("U1", "arduino-nano"), ("U2", "dht22"), ("U3", "ds18b20"))
     power(bus, "U2", "+5V")

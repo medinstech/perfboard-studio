@@ -58,7 +58,7 @@ from .stripboard import board_joins_holes
 LEAST = 3
 #: Displays that stand on the board itself, their figures upright where the part is not turned.
 _READ_FROM_ONE_SIDE = frozenset({
-    "ssd1306-i2c-gnd-vcc", "ssd1306-i2c-vcc-gnd", "sa56-11", "sc56-11", "ca56-12", "cc56-12", "lcd-1602"})
+    "ssd1306-i2c-gnd-vcc", "ssd1306-i2c-vcc-gnd", "sh1106-i2c-gnd-vcc", "sh1106-i2c-vcc-gnd", "sa56-11", "sc56-11", "ca56-12", "cc56-12", "lcd-1602"})
 _PITCH = 2.54
 
 

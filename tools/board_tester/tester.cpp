@@ -146,6 +146,18 @@ const uint8_t *readEntry(const uint8_t *at, Entry &one) {
     return at;
 }
 
+/* Whether its name has the word in it. */
+bool says(const Entry &one, const char *word) {
+    const char *name = reinterpret_cast<const char *>(one.name);
+    while (pgm_read_byte(name)) {
+        byte i;
+        for (i = 0; pgm_read_byte(word + i) && pgm_read_byte(word + i) == pgm_read_byte(name + i); i++) {}
+        if (!pgm_read_byte(word + i)) return true;
+        name++;
+    }
+    return false;
+}
+
 int was[24], turned[24];
 
 void say(const Entry &one, const __FlashStringHelper *what) {
@@ -237,6 +249,7 @@ void setup() {
             for (byte i = 0; i < one.count; i++) pinMode(one.pins[i], INPUT_PULLUP);
             break;
         case I2C: case LCD: case OLED:
+            if (one.kind == OLED && says(one, PSTR("SH1106"))) oledFirst = 2;
             wires = true;
             break;
         case JOB:;

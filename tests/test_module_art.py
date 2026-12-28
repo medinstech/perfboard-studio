@@ -149,6 +149,7 @@ def _footprint(footprint_id: str):
         ("GY-521 MPU-6050", "gy-521"),
         ("GY521", "gy-521"),
         ("SSD1306 OLED", "ssd1306-oled"),
+        ("SH1106 OLED", "sh1106-oled"),
         ("ESP-01", "esp-01"),
         ("nRF24L01+", "nrf24l01"),
     ],
@@ -192,8 +193,9 @@ def test_a_value_nobody_wrote_a_layout_for_is_not_guessed(value: str) -> None:
 
 
 #: Catalog entries that are one board under two names, and the layout they share: the
-#: SSD1306 module is sold with its supply pins printed in either order.
-SHARED_LAYOUTS = {"ssd1306-i2c-gnd-vcc": "ssd1306-oled", "ssd1306-i2c-vcc-gnd": "ssd1306-oled"}
+#: small OLEDs are sold with their supply pins printed in either order.
+SHARED_LAYOUTS = {"ssd1306-i2c-gnd-vcc": "ssd1306-oled", "ssd1306-i2c-vcc-gnd": "ssd1306-oled",
+                  "sh1106-i2c-gnd-vcc": "sh1106-oled", "sh1106-i2c-vcc-gnd": "sh1106-oled"}
 
 
 @pytest.mark.parametrize("part", CATALOG_MODULES, ids=lambda part: part.id)
@@ -671,7 +673,7 @@ def test_the_radios_stand_their_header_where_their_drawings_have_it() -> None:
     assert crystal.height == 3.6 and float(footprint.body.dims["top"]) == 3.8
 
 
-@pytest.mark.parametrize("part_id", ["ssd1306-i2c-gnd-vcc", "ssd1306-i2c-vcc-gnd"])
+@pytest.mark.parametrize("part_id", ["ssd1306-i2c-gnd-vcc", "ssd1306-i2c-vcc-gnd", "sh1106-i2c-gnd-vcc", "sh1106-i2c-vcc-gnd"])
 def test_an_oled_is_its_glass_between_its_header_and_its_flex(part_id: str) -> None:
     """Either order of names is the same board: the header along the top, the panel's glass
     over nearly all of it with its ledge away from the header, the flex folded round the far
@@ -881,6 +883,8 @@ def test_a_module_board_is_the_colour_its_maker_makes_it() -> None:
         "gy-521": None,  # the photograph's blue is the module style's, within the lighting
         "ssd1306-i2c-gnd-vcc": None,
         "ssd1306-i2c-vcc-gnd": None,
+        "sh1106-i2c-gnd-vcc": None,
+        "sh1106-i2c-vcc-gnd": None,
         "esp-01": ESPRESSIF_BLACK,
         "nrf24l01": ESPRESSIF_BLACK,
     }

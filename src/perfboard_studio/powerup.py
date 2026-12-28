@@ -28,6 +28,7 @@ from .commands import (
 )
 from .connectivity import FootprintLookup
 from .erc import KIND_BY_ARCHETYPE
+from .firmware import is_ground_net
 from .i2caddress import lines_of, on_i2c
 from .leadwiring import GIVERS, USB_5V
 from .model import (
@@ -977,11 +978,16 @@ def _ground(
     doc: PerfDocument, lookup: FootprintLookup, bare: list[_Lead], giver: _Part | None
 ) -> SupplyWiring | None:
     """The ground to put ``bare`` on, with the ground of what gives the supply: a supply from a
-    module whose own ground is on nothing gives no current. None where there is nothing to do."""
+    module whose own ground is on nothing gives no current. None where there is nothing to do.
+    ``giver`` is only the first part on the supply where that is wired already, and may as well be a
+    buzzer that takes it: its "-" is on whatever switches it, and that is no ground."""
     open_: list[NetNode] = [lead.node for lead in bare]
     net: Net | None = None
     if giver is not None:
-        theirs = [lead for lead in _leads(doc, lookup, giver) if lead.ground or lead.name == "-"]
+        its = _leads(doc, lookup, giver)
+        brings = _brings_power(giver, lookup, its)
+        theirs = [lead for lead in its if (brings and (lead.ground or lead.name == "-"))
+                  or (lead.ground and (lead.net is None or is_ground_net(lead.net)))]
         net = next((lead.net for lead in theirs if lead.net is not None), None)
         if net is None:
             open_ = [lead.node for lead in theirs[:1]] + open_

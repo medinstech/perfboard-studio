@@ -263,6 +263,16 @@ HOLE_EDGE_MM = 0.12
 #: 4.4 mm the calibrated photograph has between the area's border and the glass's edge.
 OLED_VIEW_MM = (23.74, 12.86)
 OLED_LEDGE_MM = 4.4
+#: The same of a 1.3 inch one, Allvision's drawing of a 34.5 x 23.0 x 1.4 mm panel: the area starts
+#: 1.1 mm from the edge across from the ledge, which leaves it this much more at the other.
+OLED13_VIEW_MM = (31.42, 16.7)
+OLED13_LEDGE_MM = 4.1
+
+
+def oled_view(length: float) -> tuple[tuple[float, float], float]:
+    """An OLED panel's viewing area and its ledge, by how long the glass is along its own axis."""
+    return (OLED13_VIEW_MM, OLED13_LEDGE_MM) if length > 21.0 else (OLED_VIEW_MM, OLED_LEDGE_MM)
+
 
 #: How wide a printed antenna's copper is: the ESP-01's and the nRF24's, measured on their
 #: rectified photographs. How far apart its strokes are is the part's own ``pitch``.
@@ -2012,6 +2022,30 @@ SSD1306_MODULE = ModuleArt(
     ),
 )
 
+#: The 1.3 inch one over an SH1106, by ETT's drawing of theirs and its picture beside it: a 35.5 x
+#: 33.7 mm board with its pins 1.3 mm in from the top edge, 3 mm holes 2 mm in from the sides, and
+#: the panel (``oled_view``) 6.2 mm down, read off the drawing. The flex goes round the board in a
+#: notch as wide as itself, which is not drawn: a module's board is a rectangle here.
+SH1106_MODULE = ModuleArt(
+    key="sh1106-oled",
+    names=("sh1106",),
+    board=(35.5, 33.7),
+    pins=4,
+    frame="header",
+    parts=(
+        ArtPart("hole", -15.75, -13.85, 4.0, 4.0, 0.0, inset=0.5, colour=ART_COLOURS["tin"]),
+        ArtPart("hole", 15.75, -13.85, 4.0, 4.0, 0.0, inset=0.5, colour=ART_COLOURS["tin"]),
+        ArtPart("hole", -15.75, 14.85, 4.0, 4.0, 0.0, inset=0.5, colour=ART_COLOURS["tin"]),
+        ArtPart("hole", 15.75, 14.85, 4.0, 4.0, 0.0, inset=0.5, colour=ART_COLOURS["tin"]),
+        ArtPart("oled", 0.0, 0.85, 23.0, 34.5, 1.4, along_v=True, facing=1),
+        ArtPart("flex", 0.0, 14.3, 3.9, 12.0, 0.2, along_v=True),
+    ),
+    source=(
+        "ETT, A guide of Module OLED Model. OLED 1.3 I2C (the board's drawing); Allvision's "
+        "1.3inch-SH1106-OLED datasheet, at SparkFun (the panel)"
+    ),
+)
+
 #: Ai-Thinker's ESP-01, the black board: the ESP8266EX in the middle, its SPI flash in an
 #: SOP-8 beside it, the 26 MHz crystal between the chip and the antenna printed across the
 #: far end, and a scatter of small parts. Ai-Thinker draws the board, the antenna's 6.7 mm
@@ -2239,6 +2273,7 @@ MODULE_ARTS: tuple[ModuleArt, ...] = (
     POLOLU_DRV8833_MODULE,
     GY521_MODULE,
     SSD1306_MODULE,
+    SH1106_MODULE,
     ESP01_MODULE,
     NRF24_MODULE,
     HC_SR501_MODULE,

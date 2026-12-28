@@ -253,8 +253,6 @@ from .moduleart import (
     JST_SH_TAILS_MM,
     MICROSD_LATCH_MM,
     MICROSD_TAILS,
-    OLED_LEDGE_MM,
-    OLED_VIEW_MM,
     PCB_ANTENNA_TRACE_MM,
     SOT23_LEGS,
     TANTALUM_BAND_SHADE,
@@ -271,6 +269,7 @@ from .moduleart import (
     fit_standing_board,
     gull_wing_dot,
     module_pad_plating,
+    oled_view,
 )
 from .moduleart import outline as art_outline
 from .offboard import OffBoardItem, things_for
@@ -6336,9 +6335,9 @@ def _paint_art_part(
         glass = QRectF(-half_l, -half_w, length, width)
         painter.setBrush(look.moulded(glass, _art_colour("glass")))
         painter.drawRect(glass)
-        view_across, view_along = OLED_VIEW_MM
+        (view_across, view_along), ledge = oled_view(length)
         # The viewing area sits in the glass short of its ledge, at +x.
-        middle = -OLED_LEDGE_MM / 2
+        middle = -ledge / 2
         _art_box(
             painter, middle - view_along / 2, middle + view_along / 2, view_across / 2,
             _art_colour("oled-view"),

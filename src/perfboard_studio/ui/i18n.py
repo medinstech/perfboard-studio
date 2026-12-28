@@ -3388,6 +3388,19 @@ TURKISH: Mapping[str, str] = {
         "önünde, header'ı ise arkasında durur; kartın pinlerinin üzerinde ne kadar "
         "yüksekte durduğu tahmindir."
     ),
+    "128 x 64 OLED on I2C, the larger one, pins printed VCC, GND, SCL, SDA":
+        "I2C üzerinden 128 x 64 OLED ekran, büyük olanı; pinlerinde VCC, GND, SCL, SDA yazar",
+    "128 x 64 OLED on I2C, the larger one, pins printed GND, VCC, SCL, SDA":
+        "I2C üzerinden 128 x 64 OLED ekran, büyük olanı; pinlerinde GND, VCC, SCL, SDA yazar",
+    "Read the four names printed on yours: this board is sold with VCC and GND either way "
+    "round, and the wrong way round kills it. Choose the entry with your order. The chip is an "
+    "SH1106 and no SSD1306: a program or a library for the other one shows a scrambled picture. "
+    "How tall it stands in its socket is an estimate.": (
+        "Sizinkinin üzerinde yazan dört adı okuyun: bu kart VCC ve GND iki sırayla da "
+        "satılır ve ters bağlanırsa yanar. Sizinkiyle aynı sıradaki girişi seçin. Çipi SSD1306 değil "
+        "SH1106'dır: öteki için yazılmış bir program ya da kütüphane bunda karışık bir görüntü verir. "
+        "Soketinde ne kadar yükseldiği tahmindir."
+    ),
     "128 x 64 OLED on I2C, pins printed GND, VCC, SCL, SDA": (
         "I2C ile bağlanan 128 × 64 OLED, pinlerinde GND, VCC, SCL, SDA yazar"
     ),
