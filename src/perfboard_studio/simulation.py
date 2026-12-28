@@ -1245,11 +1245,15 @@ class Simulation:
         on a signal; and a transistor with its load where its signal should be. A sensor fed from
         a pin of the controller is neither: nothing else on it is on the supply."""
         grounds = {0, *(supply.minus for supply in self.supplies)}
-        fed = self._fed | uncertain | {node for m in self.models.values() for node in m.drives}
         rails = {
             self._node_of[pin] for pin, net in self._net_of.items()
             if pin in self._node_of and (net.net_class != "signal" or is_supply_name(net.name))}
         chips = {seat.ref for seat in self._seats} | {entry.ref for entry in self.programmable}
+        # With no program yet a controller's pin may be at any voltage, and is no supply for that.
+        signals_on = {
+            node for (ref, number), node in self._node_of.items()
+            if ref in chips and not _is_rail(self._pin_names.get((ref, number), ""))}
+        fed = self._fed | uncertain - signals_on | {node for m in self.models.values() for node in m.drives}
 
         def signalled(node: int) -> bool:
             """Whether a pin of a controller is on it, or behind a resistor on it."""

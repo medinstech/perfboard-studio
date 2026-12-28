@@ -261,6 +261,9 @@ def _swapped(id_: str, ref: str, one: str, other: str) -> list[tuple[str, str, s
         for net in drawn.nets))
     simulation = Simulation(wrong, LOOKUP, window=1.0, programs={report.ref: job_program(job, report)})
     assert goes(simulation, 0.3)
+    # Nobody has a program for a circuit that is wrong yet, so it is told with none as well.
+    bare = Simulation(wrong, LOOKUP, window=1.0)
+    assert (bare.findings[0].code, bare.findings[0].pin) == (simulation.findings[0].code, simulation.findings[0].pin)
     return [(f.code, f.ref, f.pin) for f in simulation.findings]
 
 
