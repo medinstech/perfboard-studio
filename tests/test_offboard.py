@@ -22,7 +22,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QPointF, QRectF
-from PySide6.QtGui import QImage, QPainter
+from PySide6.QtGui import QColor, QImage, QPainter
 from PySide6.QtWidgets import QApplication
 
 from perfboard_studio import persist
@@ -35,10 +35,12 @@ from perfboard_studio.commands import (
     RotateComponentPayload,
     UpdateComponentPayload,
     create_document_id_generator,
+    create_empty_document,
     create_standard_registry,
 )
 from perfboard_studio.footprints import footprint_lookup
-from perfboard_studio.model import ComponentInstance, HoleCoord, PerfDocument, Point2
+from perfboard_studio.geometry import all_pin_holes, flying_lead_routes
+from perfboard_studio.model import ComponentInstance, DocumentMeta, HoleCoord, PerfDocument, Point2
 from perfboard_studio.ui import offboard
 from perfboard_studio.ui.offboard import BY_CATALOG_ID, STRIP_MOST, Wanted, art_for, lay_out, strip
 from perfboard_studio.ui.view2d import BoardScene, print_scene
@@ -550,9 +552,151 @@ def test_a_pedal_s_jacks_are_drawn_as_jacks() -> None:
         footprint = LOOKUP(part.footprint_id)
         assert footprint is not None
         assert (art_for(comp, footprint) is BY_CATALOG_ID[part_id]) is known, value
-        # Lettered on the drawing, so never drawn with its lugs the other way about.
-        turned = tuple(zip([pin for pin, _ in part.pin_names], [name for _, name in reversed(part.pin_names)], strict=True))
-        assert art_for(dataclasses.replace(comp, pin_names=turned), footprint) is not BY_CATALOG_ID[part_id]
+
+
+#: The things whose own drawing says which lug is which, by what each lug says where that is
+#: not the pin's name. A module nobody drew by hand prints every name and is not listed.
+LETTERED: dict[str, dict[str, str]] = {
+    "footswitch-3pdt": {name: str(i) for i, name in enumerate(
+        ("A1", "COM1", "B1", "A2", "COM2", "B2", "A3", "COM3", "B3"), 1)},
+    "irf520-module": {}, "jack-3m5-stereo": {}, "jack-6m35-mono": {}, "jack-6m35-stereo": {},
+    "ky-009-rgb-led": {"GND": "-"}, "ky-011-two-colour-led": {"GND": "-"}, "ky-016-rgb-led": {"GND": "-"},
+    "ky-023-joystick": {}, "ky-040-encoder": {}, "max7219-matrix": {},
+    "mt3608-boost": {"VIN+": "IN+", "VIN-": "IN-", "VOUT+": "OUT+", "VOUT-": "OUT-"},
+    "relay-module-2ch": {}, "relay-module-4ch": {}, "tm1637-display": {}, "tp4056-module": {}, "xl6009-boost": {},
+}
+
+
+def _lug_letters(item: offboard.OffBoardItem, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """What is printed nearest to the end of each of the thing's wires, as it is painted."""
+    said: list[tuple[QPointF, str]] = []
+    real = offboard.draw_text
+
+    def spy(painter: QPainter, at: QPointF, text: str, *args: object, **kwargs: object) -> None:
+        said.append((painter.transform().map(at), text))
+        real(painter, at, text, *args, **kwargs)  # type: ignore[arg-type]
+
+    image = QImage(8, 8, QImage.Format.Format_ARGB32)
+    with monkeypatch.context() as patch:
+        patch.setattr(offboard, "draw_text", spy)
+        painter = QPainter(image)
+        item.paint(painter, None)
+        painter.end()
+    return [
+        min(said, key=lambda one: math.dist((one[0].x(), one[0].y()), (land.x(), land.y())))[1]
+        for land in item.lands()
+    ]
+
+
+def _beside(comp: ComponentInstance, edge: str) -> ComponentInstance:
+    """``comp`` moved so that its pins are up against one edge of a 40 x 40 board."""
+    footprint = LOOKUP(comp.footprint_id)
+    assert footprint is not None
+    holes = [at for _pin, at in all_pin_holes(comp, footprint)]
+    cols, rows = [at.col for at in holes], [at.row for at in holes]
+    col, row = comp.anchor.col, comp.anchor.row
+    moved = {
+        "left": (col - min(cols), row), "right": (col + 39 - max(cols), row),
+        "top": (col, row - min(rows)), "bottom": (col, row + 39 - max(rows)),
+    }[edge]
+    return dataclasses.replace(comp, anchor=HoleCoord(*moved))
+
+
+def test_every_wire_ends_on_the_lug_lettered_for_its_pin(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Wires were paired with lugs in the order that kept them from crossing, so a jack whose
+    pads were turned about had its ground on the lug lettered T, and a display its SDA on
+    SCL: soldered from the picture, the build is wired wrong. At every edge, every rotation
+    and both ways round, each wire is its own pin's and ends on that pin's letter."""
+    _app()
+    base = create_empty_document(DocumentMeta(name="lugs", created="", modified=""))
+    board = dataclasses.replace(base.board, cols=40, rows=40)
+    lettered, edges = set(), set()
+    for part in CATALOG:
+        footprint = LOOKUP(part.footprint_id)
+        plain = ComponentInstance(
+            id="c", ref="X1", value=part.placed_value, footprint_id=part.footprint_id,
+            anchor=HoleCoord(20, 20), pin_names=part.pin_names or (), symbol=part.symbol,
+        )
+        art = art_for(plain, footprint) if footprint is not None else None
+        if footprint is None or art is None:
+            continue
+        module = art.key.startswith("module:")
+        if not module and part.id not in LETTERED:
+            continue
+        lettered.add(part.id)
+        names = dict(part.pin_names or ())
+        said = {} if module else LETTERED[part.id]
+        for edge in ("left", "right", "top", "bottom"):
+            for rotation in (0, 90, 180, 270):
+                for mirrored in (False, True):
+                    comp = _beside(dataclasses.replace(plain, rotation=rotation, mirrored=mirrored), edge)
+                    doc = dataclasses.replace(base, board=board, components=(comp,))
+                    (item,) = offboard.things_for(
+                        doc, LOOKUP, lambda _comp, number: QColor(1, 1, 1 + int(number)), {}, QRectF(0, 0, 100, 100)
+                    )
+                    edges.add(item.side)
+                    letters = _lug_letters(item, monkeypatch)
+                    where = (part.id, edge, rotation, mirrored)
+                    ends = dict(flying_lead_routes(comp, footprint, board, offboard.FLYING_LEAD_PAST_EDGE_MM))
+                    for cable, letter in zip(item.cables, letters, strict=True):
+                        number = str(cable.colour.blue() - 1)
+                        name = names.get(number, number)
+                        assert letter == said.get(name, name), where
+                        assert cable.end == QPointF(ends[number][-1].x, ends[number][-1].y), where
+    assert set(LETTERED) <= lettered and len(lettered) > len(LETTERED) + 20
+    assert len(edges) == 4
+
+
+def test_a_jack_with_its_pins_named_the_other_way_about_keeps_its_letters(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The drawing letters T, R and S in the catalog's order; a part drawn by hand may have S first."""
+    _app()
+    base = create_empty_document(DocumentMeta(name="lugs", created="", modified=""))
+    for footprint_id, names in (("wire-2", ("S", "T")), ("wire-3", ("S", "T", "R"))):
+        comp = ComponentInstance(
+            id="c", ref="J1", value="Guitar jack", footprint_id=footprint_id, anchor=HoleCoord(5, 0),
+            pin_names=tuple((str(i), name) for i, name in enumerate(names, 1)),
+        )
+        doc = dataclasses.replace(base, components=(comp,))
+        (item,) = offboard.things_for(doc, LOOKUP, lambda *_: QColor("red"), {}, QRectF(0, 0, 60, 40))
+        assert _lug_letters(item, monkeypatch) == list(names)
+
+
+def test_wires_passing_another_thing_go_under_it() -> None:
+    """On the ready booster the footswitch's wires ran across the letters on the input jack."""
+    _app()
+    base = create_empty_document(DocumentMeta(name="lugs", created="", modified=""))
+    jack = catalog_part("jack-6m35-mono")
+    assert jack is not None
+    jacks = tuple(
+        ComponentInstance(id=ref, ref=ref, value=jack.placed_value, footprint_id="wire-2",
+                          anchor=HoleCoord(col, 0), pin_names=jack.pin_names or ())
+        for ref, col in (("J1", 5), ("J2", 15))
+    )
+    for components in (jacks, jacks[::-1]):
+        doc = dataclasses.replace(base, components=components)
+        things = offboard.things_for(doc, LOOKUP, lambda *_: QColor("red"), {}, QRectF(0, 0, 60, 40))
+        assert {item.zValue() for item in things} == {offboard.OffBoardItem.LEVEL}
+        near, far = sorted(things, key=lambda item: item.comp.ref)
+        far.setPos(near.pos().x(), near.pos().y() - 50.0)
+        near.setPos((far.pos() + far.cables[0].end) / 2)
+        assert far.passes(near) and not near.passes(far)
+        offboard.stack(things)
+        assert near.zValue() > far.zValue()
+
+
+def test_a_button_s_two_wires_do_not_cross() -> None:
+    """Nothing tells a button's lugs apart, so its wires take them as they come."""
+    _app()
+    base = create_empty_document(DocumentMeta(name="lugs", created="", modified=""))
+    for rotation in (0, 180):
+        comp = ComponentInstance(
+            id="c", ref="S1", value="", footprint_id="wire-2", anchor=HoleCoord(5, 0),
+            rotation=rotation, symbol="button",  # type: ignore[arg-type]
+        )
+        doc = dataclasses.replace(base, components=(comp,))
+        (item,) = offboard.things_for(doc, LOOKUP, lambda *_: QColor("red"), {}, QRectF(0, 0, 60, 40))
+        first, second = item.lands()
+        assert (first.x() < second.x()) == (item.cables[0].end.x() < item.cables[1].end.x())
 
 
 def test_a_strip_is_as_long_as_it_says() -> None:

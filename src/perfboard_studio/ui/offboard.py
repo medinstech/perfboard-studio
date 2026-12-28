@@ -110,6 +110,11 @@ class Art:
     #: a jack or a motor has nothing to read, and below the board it is turned over so its
     #: lugs face the board instead of its wires running round it.
     lettered: bool = True
+    #: Nothing on it tells its lugs or its leads apart (a button's two, a battery's two, a DC
+    #: jack's): its wires, coloured and named at the board's edge, take them in the order that
+    #: keeps them from crossing. On every other thing each wire ends on its own pin's lug,
+    #: crossing or not.
+    alike: bool = False
     #: What turns on it, a servo's arm, as something of its own.
     arm: Arm | None = None
     #: Where the size comes from.
@@ -520,7 +525,9 @@ def _draw_tp4056(p: QPainter) -> None:
     _box(p, QRectF(5.0, 2.5, 3.0, 2.0), 0.2, QColor("#1c1c1f"))
     for x, y in ((-w / 2 + 2.0, -h / 2 + 2.0), (-w / 2 + 2.0, h / 2 - 2.0)):
         _disc(p, QPointF(x, y), 1.0, _GOLD)
-    for i, label in enumerate(("B+", "OUT+", "OUT-", "B-")):
+    for label, y in (("IN+", -h / 2 + 2.0), ("IN-", h / 2 - 2.0)):
+        draw_text(p, QPointF(-w / 2 + 5.0, y), label, 1.2, _INK, bold=True, centre=True)
+    for i, label in enumerate(("OUT+", "B+", "B-", "OUT-")):
         y = -h / 2 + 2.0 + i * (h - 4.0) / 3
         _disc(p, QPointF(w / 2 - 2.0, y), 1.0, _GOLD)
         draw_text(p, QPointF(w / 2 - 6.5, y), label, 1.2, _INK, bold=True, centre=True)
@@ -1484,14 +1491,14 @@ def _generic_thing(name: str) -> Art:
         draw_text(p, QPointF(0, 0), name, 2.0, _INK, bold=True, centre=True)
 
     return Art("thing", (w, h), draw, lambda n: [QPointF(x, h / 2) for x in _xs(n, 2.54)],
-               source="no idea what it is: a box with its name")
+               alike=True, source="no idea what it is: a box with its name")
 
 
 def _holder(cells: int) -> Art:
     # Its two leads leave from the first cell and the last; those of one cell, from its two sides.
     out = max(4.0, (cells - 1) * _CELL_STEP / 2)
     return Art(f"battery-aa-{cells}", (cells * _CELL_STEP + _HOLDER_RIM, 57.5), lambda p: _draw_aa_holder(p, cells),
-               lambda n: _cycle([QPointF(-out, 28.0), QPointF(out, 28.0)], n),
+               lambda n: _cycle([QPointF(-out, 28.0), QPointF(out, 28.0)], n), alike=True,
                source=f"{cells} AA cells side by side, 14.5 x 50.5 mm each")
 
 
@@ -1503,24 +1510,24 @@ HOLDERS: Mapping[int, Art] = {cells: _holder(cells) for cells in range(1, 5)}
 #: one and the common part's otherwise.
 BY_CATALOG_ID: Mapping[str, Art] = {
     "battery-9v-clip": Art("battery-9v", (26.5, 48.5), _draw_battery_9v,
-                           lambda n: _cycle([QPointF(-2.0, 24.0), QPointF(2.0, 24.0)], n),
+                           lambda n: _cycle([QPointF(-2.0, 24.0), QPointF(2.0, 24.0)], n), alike=True,
                            source="IEC 6LR61 (PP3): 48.5 x 26.5 x 17.5 mm"),
     # Two to four cells: three where nobody says, which is what the simulation takes it for.
     "battery-aa-holder": HOLDERS[3],
     "battery-18650-holder": Art("battery-18650", (21.0, 77.0), _draw_18650_holder,
-                                lambda n: _cycle([QPointF(-4.0, 37.5), QPointF(4.0, 37.5)], n),
+                                lambda n: _cycle([QPointF(-4.0, 37.5), QPointF(4.0, 37.5)], n), alike=True,
                                 source="IEC 61960 18650: 18 x 65 mm, in the common one-cell holder"),
     "battery-lipo": Art("battery-lipo", (34.0, 50.0), _draw_lipo,
-                        lambda n: _cycle([QPointF(-2.0, 24.0), QPointF(2.0, 24.0)], n),
+                        lambda n: _cycle([QPointF(-2.0, 24.0), QPointF(2.0, 24.0)], n), alike=True,
                         source="a 1000 mAh cell, about 34 x 50 mm; they are sold in every size"),
     "usb-c-panel": Art("usb-c", (26.0, 16.0), _draw_usb_c,
-                       lambda n: _cycle([QPointF(-3.0, 7.8), QPointF(3.0, 7.8)], n), lettered=False,
+                       lambda n: _cycle([QPointF(-3.0, 7.8), QPointF(3.0, 7.8)], n), lettered=False, alike=True,
                        source="USB Type-C receptacle, 8.94 x 3.2 mm, on the common two-screw plate"),
     "dc-jack-panel": Art("dc-jack", (13.0, 20.0), _draw_dc_jack,
-                         lambda n: _cycle([QPointF(-3.0, 9.8), QPointF(3.0, 9.8)], n), lettered=False,
+                         lambda n: _cycle([QPointF(-3.0, 9.8), QPointF(3.0, 9.8)], n), lettered=False, alike=True,
                          source="5.5 x 2.1 mm panel jack on an M8 thread"),
     "dc-jack-pedal": Art("dc-jack", (13.0, 20.0), _draw_dc_jack,
-                         lambda n: _cycle([QPointF(-3.0, 9.8), QPointF(3.0, 9.8)], n), lettered=False,
+                         lambda n: _cycle([QPointF(-3.0, 9.8), QPointF(3.0, 9.8)], n), lettered=False, alike=True,
                          source="5.5 x 2.1 mm panel jack on an M8 thread"),
     "footswitch-3pdt": Art("footswitch", (19.6, 17.0), _draw_footswitch,
                            lambda n: _cycle(_footswitch_lugs(), n), upright=True,
@@ -1542,46 +1549,46 @@ BY_CATALOG_ID: Mapping[str, Art] = {
                      lambda n: _cycle([QPointF(-5.0, 11.6), QPointF(0.0, 11.6), QPointF(5.0, 11.6)], n),
                      lettered=False, source="Alpha RV16: 16 mm body, M7 bushing, 6 mm shaft"),
     "dc-motor-130": Art("motor-130", (20.1, 41.0), _draw_motor_130,
-                        lambda n: _cycle([QPointF(-5.0, 18.4), QPointF(5.0, 18.4)], n), lettered=False,
+                        lambda n: _cycle([QPointF(-5.0, 18.4), QPointF(5.0, 18.4)], n), lettered=False, alike=True,
                         source="Mabuchi FA-130: 20.1 x 15.1 x 25.1 mm can, 2 mm shaft"),
     "water-pump-3v": Art("water-pump", (33.6, 47.1), _draw_pump,
-                         lambda n: _cycle([QPointF(-5.8, 22.8), QPointF(-3.9, 22.8)], n), lettered=False,
+                         lambda n: _cycle([QPointF(-5.8, 22.8), QPointF(-3.9, 22.8)], n), lettered=False, alike=True,
                          source="the drawing on Adafruit's page for its 4546: 42.6 x 23.9 mm, its pipe 9.75 mm long"),
     "vibration-motor": Art("vibration-motor", (10.0, 13.0), _draw_vibration_motor,
-                           lambda n: _cycle([QPointF(-1.1, 6.2), QPointF(1.1, 6.2)], n), lettered=False,
+                           lambda n: _cycle([QPointF(-1.1, 6.2), QPointF(1.1, 6.2)], n), lettered=False, alike=True,
                            source="the data sheet of Adafruit's 1201: 10 mm across"),
     **dict.fromkeys(("fan-5v", "fan-12v"), Art(
-        "fan-40", (40.0, 40.0), _draw_fan, lambda n: _cycle([QPointF(-13.0, 19.6), QPointF(-11.2, 19.6)], n), lettered=False,
+        "fan-40", (40.0, 40.0), _draw_fan, lambda n: _cycle([QPointF(-13.0, 19.6), QPointF(-11.2, 19.6)], n), lettered=False, alike=True,
         arm=Arm((0.0, 0.0), _fan_blades, _fan_frame, spins=True, reach=19.5),
         source="Orion Fans OD4010: 40 x 40 mm, its holes 32 mm apart")),
     "solenoid-lock-12v": Art("solenoid-lock", (42.0, 67.5), _draw_solenoid_lock,
-                             lambda n: _cycle([QPointF(-1.6, 33.4), QPointF(1.6, 33.4)], n), lettered=False,
+                             lambda n: _cycle([QPointF(-1.6, 33.4), QPointF(1.6, 33.4)], n), lettered=False, alike=True,
                              arm=Arm(_LOCK_MOUTH, _lock_bolt, _lock_body, goes_in=True),
                              source="the drawing on Adafruit's page for its 1512"),
     "solenoid-valve-12v": Art("solenoid-valve", (85.0, 41.0), _draw_solenoid_valve,
-                              lambda n: _cycle([QPointF(-7.5, 20.0), QPointF(7.5, 20.0)], n), lettered=False,
+                              lambda n: _cycle([QPointF(-7.5, 20.0), QPointF(7.5, 20.0)], n), lettered=False, alike=True,
                               source="the drawing on Adafruit's page for its 997"),
     "push-button-panel": Art("push-button-panel", (12.8, 12.8), _draw_small_button,
-                             lambda n: [QPointF(x, 5.4) for x in _xs(n, 4.0)], upright=True, round_lands=True,
+                             lambda n: [QPointF(x, 5.4) for x in _xs(n, 4.0)], upright=True, round_lands=True, alike=True,
                              source="E-Switch PS1024AL: a 10 mm cap on an M7 thread"),
     "limit-switch": Art("limit-switch", (27.8, 26.0), _draw_limit_switch,
                         lambda n: _cycle([QPointF(-9.0, 12.6), QPointF(0.0, 12.6), QPointF(9.0, 12.6)], n), lettered=False,
                         source="Omron V: 27.8 x 15.9 x 10.3 mm"),
     "door-contact": Art("door-contact", (27.0, 31.0), _draw_door_contact,
-                        lambda n: _cycle([QPointF(-2.0, 14.3), QPointF(2.0, 14.3)], n), lettered=False,
+                        lambda n: _cycle([QPointF(-2.0, 14.3), QPointF(2.0, 14.3)], n), lettered=False, alike=True,
                         source="MC-38: a switch and a magnet of 27 x 14 x 8 mm"),
     "float-switch": Art("float-switch", (18.0, 45.2), _draw_float_switch,
-                        lambda n: _cycle([QPointF(-1.6, 21.8), QPointF(1.6, 21.8)], n), lettered=False,
+                        lambda n: _cycle([QPointF(-1.6, 21.8), QPointF(1.6, 21.8)], n), lettered=False, alike=True,
                         source="the common small vertical float switch, about 45 mm: no maker's drawing found"),
     "piezo-disc-7bb": Art("piezo", (27.0, 27.0), _draw_piezo,
                           lambda n: _cycle([QPointF(0.0, 6.0), QPointF(0.0, 11.4)], n), upright=True, round_lands=True,
                           source="Murata 7BB-27-4: 27 mm plate, 19.7 mm element"),
     "speaker-40mm": Art("speaker", (40.0, 43.2), _draw_speaker,
-                        lambda n: _cycle([QPointF(-3.4, 20.0), QPointF(3.4, 20.0)], n), lettered=False,
+                        lambda n: _cycle([QPointF(-3.4, 20.0), QPointF(3.4, 20.0)], n), lettered=False, alike=True,
                         source="Adafruit 3968: 40 mm across"),
     "tp4056-module": Art("tp4056", (28.0, 17.0), _draw_tp4056,
-                         lambda n: _cycle([QPointF(11.0, -6.5), QPointF(11.0, -1.83), QPointF(11.0, 1.83),
-                                           QPointF(11.0, 6.5), QPointF(-11.0, -6.5), QPointF(-11.0, 6.5)], n),
+                         lambda n: _cycle([QPointF(-11.0, -6.5), QPointF(-11.0, 6.5), QPointF(11.0, -6.5),
+                                           QPointF(11.0, 6.5), QPointF(11.0, -2.17), QPointF(11.0, 2.17)], n),
                          facing=(1.0, 0.0), source="the common TP4056 module with protection: 26 x 17 mm"),
     "mt3608-boost": Art("mt3608", (37.0, 17.0), lambda p: _draw_boost(p, 37.0, 17.0, 7.0),
                         lambda n: _cycle([QPointF(-16.3, -5.9), QPointF(-16.3, 5.9),
@@ -1644,7 +1651,7 @@ BY_SYMBOL: Mapping[str, Art] = {
     "motor": BY_CATALOG_ID["dc-motor-130"],
     "buzzer": BY_CATALOG_ID["piezo-disc-7bb"],
     "button": Art("pushbutton", (29.0, 29.0), _draw_pushbutton,
-                  lambda n: [QPointF(x, 14.0) for x in _xs(n, 4.0)], upright=True, round_lands=True,
+                  lambda n: [QPointF(x, 14.0) for x in _xs(n, 4.0)], upright=True, round_lands=True, alike=True,
                   source="a 22 mm panel pushbutton: 29 mm bezel"),
     "switch": Art("toggle", (11.0, 20.0), _draw_toggle,
                   lambda n: _cycle([QPointF(-3.8, 9.6), QPointF(0.0, 9.6), QPointF(3.8, 9.6)], n),
@@ -1667,26 +1674,37 @@ def round_cells(value: str) -> int | None:
 
 #: Words in a value that say what a part on wires is, before its symbol does.
 BY_WORD: Sequence[tuple[tuple[str, ...], Art]] = (
-    (("e-stop", "estop", "emergency"), Art("estop", (60.0, 60.0), _draw_estop, _estop_lands, upright=True, round_lands=True,
+    (("e-stop", "estop", "emergency"), Art("estop", (60.0, 60.0), _draw_estop, _estop_lands, upright=True, round_lands=True, alike=True,
                                            source="a 22 mm e-stop: 40 mm mushroom, 60 mm legend plate")),
     (("arduino uno", "uno r3"), Art("uno", (75.0, 53.3), _draw_uno, _uno_lands,
-                                    source="Arduino Uno R3: 68.6 x 53.3 mm")),
+                                    alike=True, source="Arduino Uno R3: 68.6 x 53.3 mm")),
 )
 
 
 def _audio_jack(comp: ComponentInstance) -> Art | None:
     """The audio jack ``comp`` is, by its lugs: one of the catalog's told which jack it is,
-    "Jack 6.35 mm IN" as the ready pedals have it, is a jack still and not a plain box. Only
-    with the lugs in the catalog's order, since the drawing letters them."""
+    "Jack 6.35 mm IN" as the ready pedals have it, is a jack still and not a plain box."""
     names = [name for _pin, name in comp.pin_names]
     if jack_kind(comp.value, "box", names) != "audio-jack":
         return None
-    small = re.search(r"3[.,]5", comp.value) is not None
-    for id_ in ("jack-3m5-stereo",) if small else ("jack-6m35-mono", "jack-6m35-stereo"):
-        part = catalog_part(id_)
-        if part is not None and [name for _pin, name in part.pin_names] == names:
-            return BY_CATALOG_ID[id_]
-    return None
+    if re.search(r"3[.,]5", comp.value) is not None:
+        return BY_CATALOG_ID["jack-3m5-stereo"] if len(names) == 3 else None
+    return BY_CATALOG_ID["jack-6m35-stereo" if len(names) == 3 else "jack-6m35-mono"]
+
+
+def lugs_of(comp: ComponentInstance, footprint: Footprint, art: Art) -> tuple[int, ...]:
+    """Which of the thing's landings each of ``comp``'s pins is, in the footprint's order.
+
+    ``Art.lands`` is in the order the catalog has the part's pins, and the letters on the
+    drawing are the catalog's too, so a part whose pins were named in another order ("S"
+    before "T") finds its lugs by name. Whatever has other names on it goes in order."""
+    said = [(pin_name_of(comp, pin) or pin.number).upper() for pin in footprint.pins]
+    sold = next((catalog_part(id_) for id_, known in BY_CATALOG_ID.items() if known is art), None)
+    if sold is not None:
+        lugs = [name.upper() for _pin, name in sold.pin_names or ()]
+        if len(set(lugs)) == len(lugs) and sorted(lugs) == sorted(said):
+            return tuple(lugs.index(name) for name in said)
+    return tuple(range(len(said)))
 
 
 def art_for(comp: ComponentInstance, footprint: Footprint) -> Art | None:
@@ -2125,6 +2143,8 @@ class Cable:
     on_board: tuple[QPointF, ...]
     end: QPointF
     colour: QColor
+    #: Which of the thing's landings it ends on (``lugs_of``).
+    lug: int
 
 
 class OffBoardItem(QGraphicsItem):
@@ -2136,6 +2156,9 @@ class OffBoardItem(QGraphicsItem):
     own handler would be destroyed inside it. Pressed, it selects its PART, so Properties,
     the right-click menu and Delete all act on the part it is a picture of.
     """
+
+    #: Over the board and everything on it.
+    LEVEL = 55.0
 
     def __init__(
         self,
@@ -2159,7 +2182,7 @@ class OffBoardItem(QGraphicsItem):
         self.side = side
         self.owner = owner
         self.setPos(centre)
-        self.setZValue(55)
+        self.setZValue(self.LEVEL)
         self.setAcceptedMouseButtons(Qt.MouseButton.LeftButton)
         self.setCursor(Qt.CursorShape.OpenHandCursor)
         self.setToolTip(f"{comp.ref} {comp.value}".strip())
@@ -2182,9 +2205,16 @@ class OffBoardItem(QGraphicsItem):
     # -- geometry -------------------------------------------------------------------------
 
     def lands(self) -> list[QPointF]:
-        """Where each cable lands on the thing, in item coordinates, paired with the cables
-        in the order both lie along the board's edge, so they do not cross on the way."""
+        """Where each cable lands on the thing, in item coordinates: on its own pin's lug,
+        since somebody solders from this picture. Only where nothing tells the lugs apart
+        (``Art.alike``) are they taken in the order both lie along the board's edge, so that
+        the wires do not cross on the way.
+
+        They all used to be paired that way, and a jack turned about had its ground on the
+        lug lettered T."""
         points, _normal = lands_of(self.art, self.turn, self.side, len(self.cables))
+        if not self.art.alike:
+            return [points[cable.lug] for cable in self.cables]
         along = (abs(self.side[1]), abs(self.side[0]))
 
         def key(p: QPointF) -> float:
@@ -2221,6 +2251,15 @@ class OffBoardItem(QGraphicsItem):
             path.cubicTo(out_of_edge, into_lug, land)
             out.append((path, cable.colour, [*board, end, out_of_edge, into_lug, land]))
         return out
+
+    def passes(self, other: OffBoardItem) -> bool:
+        """Whether one of its wires runs over ``other``."""
+        body = self.mapRectFromItem(other, other._body)
+        return any(
+            body.contains(path.pointAtPercent(step / 40))
+            for path, _colour, _points in self._paths()
+            for step in range(41)
+        )
 
     def _tag_centre(self) -> QPointF:
         # Not where its cable comes in.
@@ -2361,8 +2400,9 @@ def things_for(
                 on_board=() if drawn_by_part else tuple(QPointF(p.x, p.y) for p in points[:-1]),
                 end=QPointF(points[-1].x, points[-1].y),
                 colour=colour_of(comp, number),
+                lug=lug,
             )
-            for number, points in routes
+            for (number, points), lug in zip(routes, lugs_of(comp, fp, art), strict=True)
         ]
         found.append((comp, art, turn_for(art, side), side, cables))
     wanted = []
@@ -2380,9 +2420,19 @@ def things_for(
         if comp.off_board_at is not None
     }
     rects = lay_out(wanted, outline, kept)
-    return [
+    items = [
         OffBoardItem(
             comp, art, turn, rects[comp.id].center(), cables, side, owners.get(comp.id), on_dropped
         )
         for comp, art, turn, side, cables in found
     ]
+    stack(items)
+    return items
+
+
+def stack(items: Sequence[OffBoardItem]) -> None:
+    """Which is drawn over which: a thing that others' wires have to pass goes over them. A
+    footswitch's nine ran across the S on the jack beside it."""
+    for item in items:
+        passing = sum(other.passes(item) for other in items if other is not item)
+        item.setZValue(OffBoardItem.LEVEL + passing * 0.001)
