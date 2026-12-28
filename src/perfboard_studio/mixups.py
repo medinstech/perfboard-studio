@@ -73,7 +73,7 @@ def mixups(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Mixup, ...]:
     return tuple(found)
 
 
-def _pins_on(wires: Wires, node: NetNode, straight: bool = False) -> list[NetNode]:
+def pins_on(wires: Wires, node: NetNode, straight: bool = False) -> list[NetNode]:
     """The controllers' pins a lead goes to, on its own wire or through one resistor."""
     direct = wires.others(node)
     far = [] if straight else [end for one in direct if (end := wires.beyond(one)) is not None]
@@ -94,7 +94,7 @@ def _legs(wires: Wires, ref: str, leads: dict[str, NetNode]) -> Iterator[Mixup]:
         return
     told = next(node for node in leads.values() if transistor(wires, node))
     (load, rail), own = _LEGS[kind], "ground" if kind in ("npn", "nmos") else "power"
-    if load not in leads or rail not in leads or not _pins_on(wires, told):
+    if load not in leads or rail not in leads or not pins_on(wires, told):
         return
     a, b = wires.nets.get(leads[load]), wires.nets.get(leads[rail])
     if a is not None and b is not None and a.net_class == own and b.net_class == "signal":
@@ -105,7 +105,7 @@ def _light(wires: Wires, ref: str, leads: dict[str, NetNode]) -> Iterator[Mixup]
     if leads.keys() != {"A", "K"} or len(wires.leads(ref)) != 2:
         return
     for lead, other, wrong in (("A", "K", "ground"), ("K", "A", "power")):
-        rail, pins = _rail(wires, leads[lead]), _pins_on(wires, leads[other])
+        rail, pins = _rail(wires, leads[lead]), pins_on(wires, leads[other])
         if rail is not None and rail.net_class == wrong and pins and _rail(wires, leads[other]) is None:
             yield Mixup("light", ref, lead, other, (leads[lead], leads[other]), (rail,),
                         pins[0].component_ref, wires.names[pins[0]])
@@ -135,7 +135,7 @@ def _crossed(wires: Wires, kind: Literal["serial", "spi"], ref: str, leads: dict
     hits = []
     for lead, bad in ((first, wrong[0]), (second, wrong[1])):
         node = leads.get(lead) if lead else None
-        pin = None if node is None else next((one for one in _pins_on(wires, node)
+        pin = None if node is None else next((one for one in pins_on(wires, node)
                                               if port(one.component_ref, wires.names[one]) == bad), None)
         if node is not None and pin is not None:
             hits.append((lead, node, pin))
@@ -165,4 +165,4 @@ def _shorted(wires: Wires, ref: str, leads: dict[str, NetNode]) -> Iterator[Mixu
             return
 
 
-__all__ = ["Mixup", "MixupKind", "mixups"]
+__all__ = ["Mixup", "MixupKind", "mixups", "pins_on"]

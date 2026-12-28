@@ -34,6 +34,14 @@ CLASHING = {
         ESP | {"SW1": "push-button-panel", "R1": "r 10k"},
         {"D": (S, "U1.IO4 SW1.A R1.1"), "5V": (P, "U1.5V SW1.B"), "GND": (G, "U1.GND R1.2")},
         "too-high-for-pin", "power-from-3v3"),
+    "a servo on a battery of its own": (
+        NANO | {"J1": "servo-header", "BT1": "battery-aa-holder", "D1": "led-5mm", "R1": "r 330"},
+        {"S": (S, "U1.D9 J1.PWM"), "V+": (P, "BT1.+ J1.+"), "GND2": (G, "BT1.- J1.-"), "GND": (G, "U1.GND D1.K"),
+         "A": (S, "U1.D3 R1.1"), "B": (S, "R1.2 D1.A")}, "grounds-apart", "join-grounds"),
+    "a MOSFET on the motor's ground": (
+        NANO | {"Q1": "irlz44n", "M1": "dc-motor-130", "BT1": "battery-9v-clip", "D1": "led-5mm", "R1": "r 330", "D2": "1n4007"},
+        {"GT": (S, "U1.D5 Q1.G"), "+9V": (P, "BT1.+ M1.1 D2.K"), "D": (S, "M1.2 Q1.D D2.A"), "GND2": (G, "BT1.- Q1.S"),
+         "GND": (G, "U1.GND D1.K"), "A": (S, "U1.D3 R1.1"), "B": (S, "R1.2 D1.A")}, "grounds-apart", "join-grounds"),
     "ten ohms before an LED": (
         NANO | {"D1": "led-5mm", "R1": "r 10"}, {"D": (S, "U1.D3 R1.1"), "L": (S, "R1.2 D1.A"), "GND": (G, "U1.GND D1.K")},
         "led-too-bright", "bigger-resistor"),
@@ -60,6 +68,14 @@ def test_two_that_clash_are_told_of_and_parted(case: str) -> None:
 
 
 FINE = {
+    # A relay's contacts are a circuit of their own, and may well have a ground of their own.
+    "a lamp behind a relay module": (
+        NANO | {"J1": "relay-module-1ch", "BT1": "battery-9v-clip", "D1": "led-5mm", "R1": "r 1k"},
+        {"+5V": (P, "U1.+5V J1.VCC"), "GND": (G, "U1.GND J1.GND"), "IN": (S, "U1.D3 J1.IN"), "+9V": (P, "BT1.+ R1.1"),
+         "A": (S, "R1.2 D1.A"), "GND2": (G, "BT1.- D1.K")}),
+    "two grounds joined by a resistor of none": (
+        NANO | {"J1": "servo-header", "R1": "r 0"},
+        {"S": (S, "U1.D9 J1.PWM"), "GND2": (G, "J1.- R1.1"), "GND": (G, "U1.GND R1.2")}),
     "a pin that looks at the supply": (NANO, {"+5V": (P, "U1.+5V U1.A0")}),
     "330 ohms before an LED": (NANO | LED, {"D": (S, "U1.D3 R1.1"), "L": (S, "R1.2 D1.A"), "GND": (G, "U1.GND D1.K")}),
     "220 ohms from a pin of 3.3 V": (

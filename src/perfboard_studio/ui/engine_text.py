@@ -627,6 +627,7 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     "{ref} lets about {count} mA through {ref_b}, and an LED is made for 20 mA: it or the pin that feeds it can burn out.",
     "{lead} of {chip} is looked at as the board starts, and {ref} holds it high then: it may not start its program.",
     "{lead} of {chip} is looked at as the board starts, and {ref} holds it low then: it may not start its program.",
+    "{ref}'s {name} goes to {lead} of {chip}, but their grounds, {net} and {net_b}, are not joined: neither can tell what the other says.",
     "{ref} is a MOSFET for 10 V on its gate, and {lead} of {chip} gives it 3.3 V: with a real load it may stay off or get hot.",
     "{ref} is straight on {lead} of {chip}: it takes more current than a pin can give, and that can kill the pin.",
     "Nothing between {lead} of {chip} and the base of {ref} holds the current down: it can kill the pin or the transistor.",

@@ -24,6 +24,7 @@ from .commands import (
     DisconnectPinsPayload,
     InsertInLinePayload,
     InsertSnippetPayload,
+    MergeNetsPayload,
     NewConductor,
     NewSolderTraceConductor,
     NewWireConductor,
@@ -102,6 +103,7 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Use Another Pin",
     "Swap Its Two Leads",
     "Take the Pin Off",
+    "Join the Two Grounds",
     "Take a Bigger Resistor",
     "Give It Another Supply",
     "Bring the Power In",
@@ -571,7 +573,7 @@ def _pin_fix(doc: PerfDocument, lookup: FootprintLookup, rule: str, ref: str) ->
 def _clash_fix(doc: PerfDocument, lookup: FootprintLookup, rule: str, refs: Sequence[str]) -> QuickFix | None:
     """Two that clash on a wire, parted; or a resistor that holds an LED to what it is made for."""
     kind = {"outputs-joined": "outputs", "supplies-joined": "supplies", "pin-on-supply": "held",
-            "too-high-for-pin": "high", "led-too-bright": "bright"}[rule]
+            "too-high-for-pin": "high", "led-too-bright": "bright", "grounds-apart": "apart"}[rule]
     clash = next((one for one in clashes(doc, lookup) if one.kind == kind and one.node.component_ref == refs[0]
                   and one.other.component_ref == refs[-1]), None)
     if clash is None:
@@ -582,6 +584,9 @@ def _clash_fix(doc: PerfDocument, lookup: FootprintLookup, rule: str, refs: Sequ
             id="another-pin" if kind == "outputs" else "power-from-3v3",
             label_key="Use Another Pin" if kind == "outputs" else "Power It from 3.3 V",
             command_type="part.power", payload=payload, scope="design")
+    if clash.ground is not None:
+        return QuickFix(id="join-grounds", label_key="Join the Two Grounds", command_type="net.merge",
+                        payload=MergeNetsPayload(id=clash.net.id, into=clash.ground.id), scope="design")
     if kind == "bright":
         return _new_value(doc, clash.node.component_ref, lamp_ohms(clash.volts), "bigger-resistor", "Take a Bigger Resistor")
     off = clash.node
@@ -819,7 +824,7 @@ def suggest_quick_fixes(
                 fixes.append(QuickFix(
                     id="swap-leads", label_key="Swap Its Two Leads", command_type="net.swapPins",
                     payload=SwapPinsPayload(ref=mixed.ref, pin_a=mixed.nodes[0].pin, pin_b=mixed.nodes[1].pin), scope="design"))
-        elif rule in ("outputs-joined", "supplies-joined", "pin-on-supply", "too-high-for-pin", "led-too-bright") and refs:
+        elif rule in ("outputs-joined", "supplies-joined", "pin-on-supply", "too-high-for-pin", "led-too-bright", "grounds-apart") and refs:
             fix = _clash_fix(doc, lookup, rule, refs)
             if fix is not None:
                 fixes.append(fix)

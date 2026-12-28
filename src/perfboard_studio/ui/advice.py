@@ -174,6 +174,9 @@ def advice(group: str, rule: str) -> str:
                 "Take one of the two off this net. What needs 3.3 V and what needs 5 V each get a net of their own."),
             "outputs-joined": t(
                 "Give each a pin of its own. The program can put the two together."),
+            "grounds-apart": t(
+                "Join the - of every supply to the ground of the controller. A signal is a voltage against ground, so "
+                "both ends need the same one; the + of each stays apart."),
             "pin-on-supply": t(
                 "Take it off. A pin that has to stay high or low is set by the program, or held by a resistor of "
                 "about 10k."),

@@ -2847,6 +2847,7 @@ def _erc_title(rule: str) -> str:
         "wires-not-crossed": t("Data wires the wrong way round"),
         "supplies-joined": t("Two voltages joined"),
         "outputs-joined": t("Two outputs on one wire"),
+        "grounds-apart": t("Grounds not joined"),
         "pin-on-supply": t("Pin straight on a supply"),
         "too-high-for-pin": t("Too many volts for a pin"),
         "led-too-bright": t("Resistor too small for the LED"),
