@@ -298,3 +298,19 @@ def test_a_p_channel_mosfet_with_its_gate_on_the_ground_is_on_as_it_should_be() 
     bus = bench()
     put(bus, "rev-polarity-pfet")
     assert not codes(Simulation(bus.document, LOOKUP)) & {"control-on-ground", "control-on-load"}
+
+
+@pytest.mark.parametrize(("id_", "ref", "value", "told"), [
+    ("traffic-light", "R1", "33k", True), ("traffic-light", "R1", "3.3k", False),
+    ("eight-leds", "R3", "100k", True), ("led-dimmer", "R1", "33k", True),
+])
+def test_an_led_a_program_lights_through_too_much_is_told(id_: str, ref: str, value: str, told: bool) -> None:
+    """An orange band read as a brown one: 33 kilohms where 330 ohms were meant."""
+    drawn = given(id_).document
+    (report,) = detect_mcus(drawn, LOOKUP)
+    job = find_job(drawn, report)
+    assert job is not None
+    changed = replace(drawn, parts=tuple(replace(p, value=value) if p.ref == ref else p for p in drawn.parts))
+    simulation = Simulation(changed, LOOKUP, window=1.0, programs={report.ref: job_program(job, report)})
+    assert simulation.advance(1.5)
+    assert [f.pin for f in simulation.findings if f.code == "led-too-little"] == ([ref] if told else [])

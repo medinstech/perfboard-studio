@@ -1186,11 +1186,11 @@ class Simulation:
                     break
 
     def _find_led_resistors(self) -> None:
-        """What the LEDs that nothing switches have in front of them."""
-        grounds = {0, *(supply.minus for supply in self.supplies)}
+        """The resistor in front of each LED, and the two nodes the pair of them are between: a
+        supply's, a program's pin or a transistor's, which are looked at while the circuit runs."""
         for (row, top, bottom, _, _) in self._led_rows:
             plus, minus = self._past_resistor(top), self._past_resistor(bottom)
-            if plus in self._fed and minus in grounds and (plus, minus) != (top, bottom):
+            if (plus, minus) != (top, bottom):
                 node = top if plus != top else bottom
                 resistor = next(
                     ref for ref, _ in self._pins_at[node]
@@ -2859,7 +2859,9 @@ class Simulation:
         held = self._alarm_since
         key = (code, ref)
         last, total = held.get(key, (-1.0, 0.0))
-        total = total + h if last >= self.time - h * 1.001 else h
+        # A pin that is dimmed puts its LED on for a thousandth of a second at a time.
+        again = last >= self.time - h * 1.001 or (code == "led-too-little" and last >= 0)
+        total = total + h if again else h
         held[key] = (self.time, total)
         if code in ("buzzer-steady", "speaker-steady"):
             # Slower than this is under 20 Hz, where nobody hears a tone.
