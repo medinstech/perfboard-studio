@@ -170,6 +170,17 @@ def advice(group: str, rule: str) -> str:
                 "order differs from one type to the next."),
             "wires-not-crossed": t(
                 "Swap the two data wires."),
+            "supplies-joined": t(
+                "Take one of the two off this net. What needs 3.3 V and what needs 5 V each get a net of their own."),
+            "outputs-joined": t(
+                "Give each a pin of its own. The program can put the two together."),
+            "pin-on-supply": t(
+                "Take it off. A pin that has to stay high or low is set by the program, or held by a resistor of "
+                "about 10k."),
+            "too-high-for-pin": t(
+                "Take that end to the 3.3 V of the controller. The knob or the switch works the same there."),
+            "led-too-bright": t(
+                "Take 330 ohms at 5 V, 220 at 3.3 V, 1k at 12 V."),
             "load-on-pin": t(
                 "Let a transistor switch it, with a resistor before the transistor and a diode across the coil, "
                 "or use a driver board. The pin then only says when."),

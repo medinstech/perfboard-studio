@@ -37,6 +37,7 @@ is building a circuit with one, so an error has to be something nobody does on p
   ``-12V`` and ``VEE`` as power, so the class alone would be wrong here).
 - ``supply-shorted`` -- a button or a switch that joins a supply to ground when it is closed, or a knob
   that does at one end of its turn (``mixups``).
+- ``supplies-joined`` -- a controller's 5 V and a 3.3 V on one net (``clashes``).
 - ``pin-not-on-part`` -- a net naming a pin the footprint does not have, or a cable wire
   landing on one. The connection cannot be made by anybody. Reported, not refused, because
   only the footprint registry knows a part's pins: a command has none, and a file is opened
@@ -94,6 +95,12 @@ and the warnings:
   and takes all the pin has.
 - ``transistor-reversed`` -- a transistor a controller switches with its collector on ground and its
   emitter at the load, or its drain and its source so.
+- ``outputs-joined`` -- two parts that both drive one wire, or two pins of one controller on one.
+- ``pin-on-supply`` -- a pin of a program's straight on a supply or on ground. Not one that can read a
+  voltage: that may be there to look at the supply.
+- ``too-high-for-pin`` -- a knob or a switch that brings 5 V to a pin of a 3.3 V controller. A resistor
+  up to 5 V is let be, as with ``signal-too-high``.
+- ``led-too-bright`` -- a resistor that lets an LED of 3 or 5 mm have more than 35 mA.
 - ``wires-not-crossed`` -- a part's TX on the controller's TX, or its MOSI on the MISO of one whose SPI
   is on fixed pins.
 - ``pin-only-reads`` -- a part to be driven on a pin that is only read: an LED on an ESP32's GPIO34, a
@@ -135,6 +142,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from .catalog import catalog_part_of
+from .clashes import Clash, clashes
 from .connectivity import FootprintLookup
 from .i2caddress import same_addresses
 from .leadwiring import GIVERS
@@ -182,6 +190,7 @@ RULES: tuple[str, ...] = (
     "supply-on-wrong-net",
     "polarity-reversed",
     "supply-shorted",
+    "supplies-joined",
     "pin-not-on-part",
     "supply-too-high",
     "supply-too-low",
@@ -205,6 +214,10 @@ RULES: tuple[str, ...] = (
     "base-no-resistor",
     "transistor-reversed",
     "wires-not-crossed",
+    "outputs-joined",
+    "pin-on-supply",
+    "too-high-for-pin",
+    "led-too-bright",
     "pin-only-reads",
     "pin-floats",
     "pin-reads-no-volts",
@@ -221,6 +234,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "supply-on-wrong-net": "error",
     "polarity-reversed": "error",
     "supply-shorted": "error",
+    "supplies-joined": "error",
     "pin-not-on-part": "error",
     "supply-too-high": "warning",
     "supply-too-low": "warning",
@@ -244,6 +258,10 @@ SEVERITY: dict[str, ErcSeverity] = {
     "base-no-resistor": "warning",
     "transistor-reversed": "warning",
     "wires-not-crossed": "warning",
+    "outputs-joined": "warning",
+    "pin-on-supply": "warning",
+    "too-high-for-pin": "warning",
+    "led-too-bright": "warning",
     "pin-only-reads": "warning",
     "pin-floats": "warning",
     "pin-reads-no-volts": "warning",
@@ -530,6 +548,10 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
         rule, message = _mixed_up(mixed)
         circuit.report(rule, message, refs=(mixed.ref, mixed.controller) if mixed.controller else (mixed.ref,),
                        pins=mixed.nodes, nets=mixed.nets)
+    for at_odds in clashes(doc, lookup):
+        rule, message = _clashing(at_odds)
+        circuit.report(rule, message, refs=tuple(dict.fromkeys((at_odds.node.component_ref, at_odds.other.component_ref))),
+                       pins=(at_odds.node, at_odds.other), nets=(at_odds.net,))
     for ask in pin_asks(doc, lookup):
         rule, message = _asked_of_a_pin(ask)
         circuit.report(rule, message, refs=(ask.ref, ask.controller), pins=(ask.lead, ask.pin), nets=(ask.net,))
@@ -638,6 +660,30 @@ def _mixed_up(one: Mixup) -> tuple[str, str]:
         case "turned":
             return "supply-shorted", (f"{one.ref} joins {one.nets[0].name} straight to {one.nets[1].name} at one end of its "
                                       f"turn: a short circuit.")
+
+
+def _clashing(one: Clash) -> tuple[str, str]:
+    """The rule and the words for two on one wire that do not agree, or for more than it takes."""
+    ref, other = one.node.component_ref, one.other.component_ref
+    match one.kind:
+        case "outputs" if ref == other:
+            return "outputs-joined", (f"{one.lead} and {one.other_lead} of {ref} are joined on {one.net.name}: when a program "
+                                      f"makes one high and the other low, it is a short circuit.")
+        case "outputs":
+            return "outputs-joined", (f"{ref}'s {one.lead} and {other}'s {one.other_lead} both drive {one.net.name}: when one "
+                                      f"is high and the other low, neither is read right.")
+        case "supplies":
+            return "supplies-joined", (f"{one.net.name} joins {one.lead} of {ref} to {one.other_lead} of {other}: two "
+                                       f"different voltages on one wire, which can destroy the board.")
+        case "held":
+            return "pin-on-supply", (f"{one.lead} of {ref} is straight on {one.net.name}: as soon as a program makes it an "
+                                     f"output, it can be a short circuit.")
+        case "high":
+            return "too-high-for-pin", (f"{ref} brings the {one.volts:g} V of {one.net.name} to {one.other_lead} of {other}, "
+                                        f"which takes 3.3 V. That can damage the controller.")
+        case "bright":
+            return "led-too-bright", (f"{ref} lets about {one.milliamps} mA through {other}, and an LED is made for 20 mA: "
+                                      f"it or the pin that feeds it can burn out.")
 
 
 def _asked_of_a_pin(ask: PinAsk) -> tuple[str, str]:

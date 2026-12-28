@@ -9,6 +9,7 @@ Pure, like the rest of the engine. ``erc`` reports what ``off_range`` finds.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -119,6 +120,11 @@ _ENDS_AT: Mapping[str, float] = {
 _INLETS = frozenset({"VCC", "VDD", "+", "+5V", "5V", "3.3V", "VIN", "IN", "IN+", "VIN+", "RAW", "+VS", "VS", "V+"})
 #: A clock's coin cell, which is not what it runs on.
 _CELLS = frozenset({"VBAT", "BAT"})
+#: Where a supply comes in with no symbol that says so: a connector whose value is a voltage and nothing
+#: else. "12 V fan" is what goes on it, and what it wants.
+_CONNECTORS = frozenset({"pin-header", "pin-header-ra", "pin-socket", "pin-socket-ra", "screw-terminal",
+                         "screw-terminal-vertical", "wire-to-board", "flying-leads", "box-header"})
+_ONLY_VOLTS = re.compile(r"\s*(?:DC\s*)?(?:IN\s*)?\+?\d+(?:[.,]\d+)?\s*V(?:\s*DC)?(?:\s*IN)?\s*", re.IGNORECASE)
 #: A battery is seldom what is printed on it, and most parts stand a little more than their sheet asks.
 _LEEWAY = 0.3
 
@@ -144,7 +150,7 @@ def net_volts(doc: PerfDocument, lookup: FootprintLookup, net: Net) -> float | N
         return net.voltage_v
     grounded = {node for one in doc.nets if one.net_class == "ground" for node in one.nodes}
     for part in circuit_parts(doc):
-        if part.symbol not in ("battery", "jack") or (volts := cell_volts(part.value)) is None:
+        if not _brings(part, lookup) or (volts := cell_volts(part.value)) is None:
             continue
         ends = _names(part, lookup)
         # One of two in series is only a part of what the net has.
@@ -152,6 +158,13 @@ def net_volts(doc: PerfDocument, lookup: FootprintLookup, net: Net) -> float | N
                 name == "-" and node in grounded for node, name in ends.items()):
             return volts
     return volts_in(net.name)
+
+
+def _brings(part: _Part, lookup: FootprintLookup) -> bool:
+    if part.symbol in ("battery", "jack"):
+        return True
+    footprint = lookup(part.footprint_id) if _ONLY_VOLTS.fullmatch(part.value) else None
+    return footprint is not None and footprint.body.archetype in _CONNECTORS and len(footprint.pins) == 2
 
 
 def off_range(doc: PerfDocument, lookup: FootprintLookup) -> tuple[OffRange, ...]:

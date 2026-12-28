@@ -732,7 +732,7 @@ def _lamp_choices(
         if ground is None:
             continue
         line = AddPartPayload(ref=free_reference(doc, "R", unwired=True), footprint_id="r-axial-4",
-                              value=_lamp_ohms(source.volts))
+                              value=lamp_ohms(source.volts))
         end = NetNode(line.ref, "1")
         choices.append(PowerChoice(source.name, source.volts, source.ref, PowerPartPayload(ref=ref, wirings=(
             SupplyWiring(name=source.name, net_class="power", net_id=source.net.id if source.net is not None else None,
@@ -742,7 +742,7 @@ def _lamp_choices(
     return tuple(sorted(choices, key=lambda choice: choice.volts or 0.0))
 
 
-def _lamp_ohms(volts: float) -> str:
+def lamp_ohms(volts: float) -> str:
     """The next resistor sold above the one that gives an LED its 10 mA."""
     ohms = (volts - _LAMP_V) / _LAMP_A
     sold = next(step * scale for scale in (1, 10, 100) for step in _E12 if step * scale >= ohms - 1e-6)
