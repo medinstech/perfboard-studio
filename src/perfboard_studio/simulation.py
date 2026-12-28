@@ -60,6 +60,7 @@ from .model import (
     pin_name_of,
     supply_kind,
 )
+from .siglevel import RISES
 from .simair import air_sensor
 from .simboards import between
 from .simbus import ColourScreen, DotScreen, Lights, Timely, TwoWire
@@ -317,6 +318,7 @@ MESSAGES: dict[str, str] = {
     "chip-i2c": "{ref}'s program uses I2C: the bus works, but nothing on it answers",
     "chip-i2c-address": "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is at 0x{limit:02X}",
     "chip-i2c-channel": "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is there, but on channel {limit} of a multiplexer, which the program has not opened",
+    "output-driven": "{ref}'s {pin} gives a signal, but the program drives that wire itself: two wires may have changed places, or two pin numbers in the program",
     "grounds-apart": "{ref} and {pin} cannot understand each other: their grounds are not joined",
     "i2c-crossed": "{ref}'s SDA and SCL are the wrong way round: swap the two wires",
     "chip-spi-slave": "{ref}'s program waits to be spoken to over SPI: only the other end of SPI is simulated",
@@ -646,6 +648,10 @@ _LED_FED_AMPS = 2e-6
 
 #: And those that do nothing with one of three there.
 _THREE_LEGS = frozenset({"transistor", "mosfet"})
+
+#: How long a program drives a wire before it is no way of asking: a one-wire sensor is asked by
+#: a pull of 18 ms at most.
+_DRIVEN_FOR = 0.05
 
 #: The kinds of part a supply is brought through on its way to what it feeds.
 _PASSES_SUPPLY = frozenset({"switch", "diode", "bridge", "fuse", "regulator", "transistor", "mosfet"})
@@ -1818,6 +1824,7 @@ class Simulation:
             source.on = False
             self._drive_sources[pin.id] = source
             elements.append(source)
+        self._outputs = {ref: list(self._outputs_on(run)) for ref, run in self.chips.items()}
         self._takes_5v = {seat.ref: seat.pins.takes_5v for seat in self._seats}
         self._apart = {ref: self._grounds_apart(run, elements) for ref, run in self.chips.items()}
         # A ground that nothing ties to the zero of the circuit goes up and down with the signals its
@@ -2489,6 +2496,10 @@ class Simulation:
                 self._raise(f"chip-{name}", ref)
             self._chip_gaps[ref] = len(missing)
             port = run.port
+            for pin, other, lead in self._outputs[ref]:
+                if port.states.get(pin, "in") in ("high", "low") and self._lasts(
+                        "output-driven", f"{other}.{lead}", h, _DRIVEN_FOR):
+                    self._raise("output-driven", other, pin=lead)
             supply, ground = v[port.nodes[0]], v[port.nodes[1]]
             for pin, node in run.reached.items():
                 most = max(supply - ground, 0.0) + 0.5
@@ -2508,6 +2519,19 @@ class Simulation:
                     if now > PIN_LIMIT:
                         self._raise("pin-overload", ref, {"amps": now, "limit": PIN_LIMIT},
                                     pin=self._chip_pin_name(ref, pin))
+
+    def _outputs_on(self, run: ChipRun) -> Iterator[tuple[int, str, str]]:
+        """Each output of another part that a chip's pin is on, a resistor between them or not."""
+        pins = {node: pin for pin, node in run.reached.items()}
+        for part in circuit_parts(self._doc):
+            known = catalog_part_of(part.footprint_id, part.value)
+            names = RISES.get(known.id, ()) if known is not None and part.ref in self.models else ()
+            for (ref, number), name in self._pin_names.items():
+                if ref == part.ref and name in names:
+                    node = self._node_of[(ref, number)]
+                    pin = pins.get(node, pins.get(self._past_resistor(node)))
+                    if pin is not None:
+                        yield pin, ref, name
 
     def _chip_pin_name(self, ref: str, pin: int) -> str:
         """An Arduino's own name for a pin, or the datasheet's where the chip stands alone."""

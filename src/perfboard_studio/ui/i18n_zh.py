@@ -4606,6 +4606,9 @@ CHINESE: Mapping[str, str] = {
         "{ref} 的 SIG 只有 {volts:.1f} V，而它的 MOSFET 是按 10 V 设计的：可能几乎无法接通负载。请给它 5 V，或换用逻辑电平 MOSFET 的模块",
     "{ref} and {pin} cannot understand each other: their grounds are not joined": "{ref} 与 {pin} 无法互相识别信号：两者的地没有连在一起",
     "Ticked: slid to ON": "打勾：拨到 ON",
+    "{ref}'s {pin} gives a signal, but the program drives that wire itself: two wires may have changed places, or two pin numbers in the program": (
+        "{ref} 的 {pin} 会输出信号，但程序也在驱动这根线：可能有两根线接反了，或者程序里的两个引脚号写反了"
+    ),
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
