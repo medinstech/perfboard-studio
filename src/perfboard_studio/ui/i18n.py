@@ -8917,6 +8917,9 @@ TURKISH: Mapping[str, str] = {
         "{ref} ile {pin} birbirini anlayamıyor: toprakları birbirine bağlı değil"
     ),
     "Ticked: slid to ON": "İşaretliler ON tarafında",
+    "{ref}'s {pin} gives a signal, but the program drives that wire itself: two wires may have changed places, or two pin numbers in the program": (
+        "{ref} parçasının {pin} pini sinyal verir, ama o kabloyu program da sürüyor: iki kablo ya da programdaki iki pin numarası yer değiştirmiş olabilir"
+    ),
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
