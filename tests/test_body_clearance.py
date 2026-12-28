@@ -375,8 +375,8 @@ def test_the_three_findings_are_said_in_turkish(turkish: None) -> None:
     assert session.set_body_clearance(0.0)["ok"]
     said += [say_finding(m) for m in _overlaps(session.document)]
     assert said == [
-        "Q1 (C3 deliğinde) ile Q2 (C5 deliğinde) arasında 0,89 mm var; bu tasarımın istediği "
-        "1,5 mm gövde aralığından az.",
+        "Q1 (C3 deliğinde) ile Q2 (C5 deliğinde) arasında 0.89 mm var; bu tasarımın istediği "
+        "1.5 mm gövde aralığından az.",
         "Q1 (C3 deliğinde) ile Q2 (C4 deliğinde) parçalarının gövdeleri üst üste biniyor.",
         "R1 parçasının (H7 deliğinde) bir bacağı U1 parçasının (F6 deliğinde) gövdesinin "
         "altında kalıyor.",
@@ -392,6 +392,6 @@ def test_the_undo_steps_are_said_in_turkish(turkish: None) -> None:
         for value in (0.5, None)
     ]
     assert [say(result.description) for result in results] == [
-        "Parçaları gövdelerine göre ölç (0,5 mm aralık)",
+        "Parçaları gövdelerine göre ölç (0.5 mm aralık)",
         "Parçaları güvenlik paylarına göre ölç",
     ]

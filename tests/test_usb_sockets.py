@@ -169,7 +169,7 @@ def test_the_finding_is_said_in_every_language() -> None:
     try:
         set_language("tr")
         assert say_finding(finding.message).startswith(
-            "C1 (11,5 mm boyunda), U1 modülünün alt tarafa bakan USB girişinin önünde duruyor"
+            "C1 (11.5 mm boyunda), U1 modülünün alt tarafa bakan USB girişinin önünde duruyor"
         )
         set_language("zh")
         assert "USB 插口" in say_finding(finding.message)

@@ -567,7 +567,7 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     "{wirekind} {wire} is soldered at {hole}, {ref}'s pin, on the solder side, where {ref_b}'s body sits on the board over the pad: the joint cannot be made. Lay it on the component side.",
     "{wirekind} {wire} is soldered at {hole}, {ref}'s pin, on the solder side, under {ref_b}'s body. Fit {ref_c} with its leads left about {mm} mm long so the iron reaches the pad, or lay it on the component side.",
     "The solder on the fingers {hole} to {hole_b} is joined to no hole of the board, so it carries nothing. Bridge a finger to the hole beside it.",
-    "Solder trace {wire} crosses {mm} mm of bare board between {hole} and {hole_b}, wider than solder spans ({limit} mm). Lay it over a wire spine ('solder-trace-wired').",
+    "Solder trace {wire} crosses {mm} mm of bare board between {hole} and {hole_b}, wider than solder spans ({mm_b} mm). Lay it over a wire spine ('solder-trace-wired').",
     "{ref}'s joint at {hole} is under {ref_b}, on the solder side. Solder {ref_c} before fitting {ref_d}, or the joint cannot be reached or reworked.",
     "{ref}'s joint at {hole} is under {ref_b}, on the component side. Solder {ref_c} before fitting {ref_d}, or the joint cannot be reached or reworked.",
     "{ref} is on the solder side of a single-sided board, so its leads are soldered on the solder side, and its body sits on the board over its joints ({holes}): the iron cannot reach them. Put it on the component side, or use a double-sided board.",
@@ -811,14 +811,16 @@ def net_class_word(net_class: str) -> str:
     )
 
 
-#: Fields that are a measure: "4.5" is "4,5" to a Turkish reader, as the parts' own names have it.
-_MEASURES = frozenset({"amps", "cap", "density", "dia", "drill", "length", "limit", "mm", "mm_b", "volts"})
+#: Fields that are volts or amperes: "4.5" is "4,5" to a Turkish reader, beside the "3,3 V" the sentence
+#: itself says. Millimetres keep the engine's point: the guide, a measured distance and the box a clearance
+#: is typed into all have it.
+_VOLTS_AND_AMPS = frozenset({"amps", "cap", "density", "limit", "volts"})
 _DECIMAL = re.compile(r"-?\d+\.\d+")
 
 
 def _word(field: str, value: str) -> str:
     """A field's value, said in the window's language where it is a word and not a name."""
-    if field in _MEASURES and language() == "tr" and _DECIMAL.fullmatch(value):
+    if field in _VOLTS_AND_AMPS and language() == "tr" and _DECIMAL.fullmatch(value):
         return value.replace(".", ",")
     if field == "kind":
         kind = _KIND_OF_WORD.get(value, value)
