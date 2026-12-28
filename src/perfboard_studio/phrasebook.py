@@ -1241,6 +1241,7 @@ TURKISH: dict[str, str] = {
     ),
     "The board": "Kart",
     "{footprint} · pins {holes}": "{footprint} · pinler {holes}",
+    "Bend the leads to {pitch:.2f} mm (1 hole).": "Bacakları {pitch:.2f} mm'ye bükün (1 delik).",
     "Bend the leads to {pitch:.2f} mm ({holes:.0f} holes).": (
         "Bacakları {pitch:.2f} mm'ye bükün ({holes:.0f} delik)."
     ),

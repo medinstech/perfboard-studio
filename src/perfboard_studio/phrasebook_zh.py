@@ -299,6 +299,7 @@ CHINESE: dict[str, str] = {
     "{temperature} °C, no more than {dwell:g} s on any one pad. {note}": "{temperature} °C，每个焊盘上停留不超过 {dwell:g} s。{note}",
     "The board": "电路板",
     "{footprint} · pins {holes}": "{footprint} · 引脚 {holes}",
+    "Bend the leads to {pitch:.2f} mm (1 hole).": "把引脚弯到 {pitch:.2f} mm（1 个孔）。",
     "Bend the leads to {pitch:.2f} mm ({holes:.0f} holes).": "把引脚弯到 {pitch:.2f} mm（{holes:.0f} 个孔）。",
     "{pads} pads": "{pads} 个焊盘",
     "about {milliohm:.1f} mΩ": "约 {milliohm:.1f} mΩ",

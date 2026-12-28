@@ -962,12 +962,15 @@ def _html_part_step(
     if res_svg:
         bits.append(res_svg)
     if step.bend_template_mm:
+        pitch, apart = step.bend_template_mm, step.bend_template_mm / 2.54
         bits.append(
             '<div class="note">'
-            + say(
-                "Bend the leads to {pitch:.2f} mm ({holes:.0f} holes).",
-                pitch=step.bend_template_mm,
-                holes=step.bend_template_mm / 2.54,
+            + (
+                say("Bend the leads to {pitch:.2f} mm (1 hole).", pitch=pitch)
+                if round(apart) == 1
+                else say(
+                    "Bend the leads to {pitch:.2f} mm ({holes:.0f} holes).", pitch=pitch, holes=apart
+                )
             )
             + "</div>"
         )
