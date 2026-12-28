@@ -124,6 +124,7 @@ def category_label(category: str) -> str:
         "measuring": t("Measurement"),
         "house": t("Around the House"),
         "display": t("Display and Sound"),
+        "guitar": t("Guitar Pedals"),
         "power": t("Power"),
         "piece": t("Building Blocks"),
         "custom": t("Saved Blocks"),

@@ -34,7 +34,7 @@ from .system import circuit_parts, references_in_use
 
 #: What somebody looks for a circuit under, in the order the lists show it. "piece" is what goes
 #: into a bigger circuit and does nothing alone.
-SnippetCategory = Literal["light", "motor", "measuring", "house", "display", "power", "piece", "custom"]
+SnippetCategory = Literal["light", "motor", "measuring", "house", "display", "guitar", "power", "piece", "custom"]
 
 SNIPPET_CATEGORY_ORDER: tuple[SnippetCategory, ...] = (
     "light",
@@ -42,6 +42,7 @@ SNIPPET_CATEGORY_ORDER: tuple[SnippetCategory, ...] = (
     "measuring",
     "house",
     "display",
+    "guitar",
     "power",
     "piece",
     "custom",
@@ -151,6 +152,8 @@ _ALSO_FOUND_BY: Mapping[str, str] = {
     "li-ion-5v": "powerbank taşınabilir",
     "ac-5v": "adaptör",
     "ne555-astable": "zamanlayıcı flaşör",
+    "guitar-booster": "gitar pedal efekt yükseltici ses programsız",
+    "guitar-distortion": "gitar pedal efekt bozucu ses programsız",
 }
 #: A word this short is in the middle of too many others: "su" of "transistorsuz", "ses" of "process".
 _SHORT_WORD = 3
@@ -1425,6 +1428,112 @@ def _build_builtin_snippets() -> tuple[CircuitSnippet, ...]:
                 # Each base waits for the capacitor on the other's collector.
                 SnippetNet("BASE1", "signal", (("R3", "2"), ("Q1", "2"), ("C2", "2"))),
                 SnippetNet("BASE2", "signal", (("R4", "2"), ("Q2", "2"), ("C1", "2"))),
+            ),
+        ),
+        # -- guitar pedals. The footswitch as builders wire it: the input on one common lug, the output on
+        # another, the bypass a wire between their two resting ends, and the LED's ground on the third pole.
+        CircuitSnippet(
+            id="guitar-booster",
+            name="Guitar Booster with True Bypass (J201 + 3PDT footswitch)",
+            category="guitar",
+            summary="One JFET makes a guitar up to twenty times louder and pushes an amplifier into overdrive. Turn RV1 until "
+                    "the transistor's D pin is at 4.5 V, once. The footswitch takes the whole circuit out of the way.",
+            tags=("guitar", "pedal", "booster", "boost", "preamp", "jfet", "j201", "true bypass", "stompbox", "audio", "effect", "9v"),
+            parts=(
+                _cat_part("J1", "dc-jack-pedal"),
+                _cat_part("J2", "jack-6m35-mono", value="Jack 6.35 mm IN"),
+                _cat_part("J3", "jack-6m35-mono", value="Jack 6.35 mm OUT"),
+                _cat_part("SW1", "footswitch-3pdt"),
+                _cat_part("Q1", "j201"),
+                _cat_part("RV1", "bourns-3296w", value="100k"),
+                _cat_part("RV2", "pot-panel", value="A100K"),
+                _cat_part("D1", "1n5819"),
+                _cat_part("D2", "led-5mm", value="Red LED"),
+                _passive("R1", "r-axial-4", "1M"),
+                _passive("R2", "r-axial-4", "2k2"),
+                _passive("R3", "r-axial-4", "4k7"),
+                _passive("C1", "c-disc-p2", "22nF"),
+                _passive("C2", "c-elec-d5-p2", "22uF", pin_names=(("1", "+"), ("2", "-"))),
+                _passive("C3", "c-elec-d5-p2", "1uF", pin_names=(("1", "+"), ("2", "-"))),
+                _passive("C4", "c-elec-d6.3-p2", "100uF", pin_names=(("1", "+"), ("2", "-"))),
+            ),
+            nets=(
+                SnippetNet("9V_IN", "power", (("J1", "2"), ("D1", "2")), voltage_v=9.0),
+                SnippetNet("+9V", "power", (("D1", "1"), ("C4", "1"), ("RV1", "3"), ("RV1", "2"), ("R3", "1")), merge_by_name=True),
+                SnippetNet("IN", "signal", (("J2", "1"), ("SW1", "5"))),
+                SnippetNet("BYPASS", "signal", (("SW1", "4"), ("SW1", "1"))),
+                SnippetNet("FX_IN", "signal", (("SW1", "6"), ("C1", "1"))),
+                SnippetNet("GATE", "signal", (("C1", "2"), ("R1", "1"), ("Q1", "3"))),
+                SnippetNet("SOURCE", "signal", (("Q1", "2"), ("R2", "1"), ("C2", "1"))),
+                SnippetNet("DRAIN", "signal", (("Q1", "1"), ("RV1", "1"), ("C3", "1"))),
+                SnippetNet("LOUD", "signal", (("C3", "2"), ("RV2", "3"))),
+                SnippetNet("FX_OUT", "signal", (("RV2", "2"), ("SW1", "3"))),
+                SnippetNet("OUT", "signal", (("SW1", "2"), ("J3", "1"))),
+                SnippetNet("LED_A", "signal", (("R3", "2"), ("D2", "1"))),
+                SnippetNet("LED_K", "signal", (("D2", "2"), ("SW1", "8"))),
+                SnippetNet("GND", "ground", (("J1", "1"), ("J2", "2"), ("J3", "2"), ("SW1", "9"), ("R1", "2"), ("R2", "2"),
+                                            ("C2", "2"), ("C4", "2"), ("RV2", "1")), merge_by_name=True),
+            ),
+        ),
+        CircuitSnippet(
+            id="guitar-distortion",
+            name="Guitar Distortion with True Bypass (TL071 + two 1N4148)",
+            category="guitar",
+            summary="An op-amp makes the guitar up to two hundred times louder and two diodes cut the tops off: RV1 sets how "
+                    "hard, RV2 how loud. Red LEDs in the diodes' place sound more open and are louder.",
+            tags=("guitar", "pedal", "distortion", "overdrive", "fuzz", "op-amp", "tl071", "diode", "clipping", "true bypass",
+                  "stompbox", "audio", "effect", "9v"),
+            parts=(
+                _cat_part("J1", "dc-jack-pedal"),
+                _cat_part("J2", "jack-6m35-mono", value="Jack 6.35 mm IN"),
+                _cat_part("J3", "jack-6m35-mono", value="Jack 6.35 mm OUT"),
+                _cat_part("SW1", "footswitch-3pdt"),
+                _cat_part("U1", "tl071"),
+                _cat_part("RV1", "pot-panel", value="C500K"),
+                _cat_part("RV2", "pot-panel", value="A100K"),
+                _cat_part("D1", "1n5819"),
+                _cat_part("D2", "1n4148"),
+                _cat_part("D3", "1n4148"),
+                _cat_part("D4", "led-5mm", value="Red LED"),
+                _passive("R1", "r-axial-4", "22k"),
+                _passive("R2", "r-axial-4", "22k"),
+                _passive("R3", "r-axial-4", "1M"),
+                _passive("R4", "r-axial-4", "1M"),
+                _passive("R5", "r-axial-4", "4k7"),
+                _passive("R6", "r-axial-4", "10k"),
+                _passive("R7", "r-axial-4", "4k7"),
+                # Holds the open end of C1 at 0 V while the pedal is bypassed: without it every press pops.
+                _passive("R8", "r-axial-4", "1M"),
+                _passive("C1", "c-disc-p2", "10nF"),
+                _passive("C2", "c-disc-p2", "47nF"),
+                _passive("C3", "c-elec-d5-p2", "10uF", pin_names=(("1", "+"), ("2", "-"))),
+                _passive("C4", "c-elec-d5-p2", "4.7uF", pin_names=(("1", "+"), ("2", "-"))),
+                _passive("C5", "c-disc-p2", "1nF"),
+                _passive("C6", "c-elec-d6.3-p2", "100uF", pin_names=(("1", "+"), ("2", "-"))),
+                _passive("C7", "c-disc-p2", "100nF"),
+            ),
+            nets=(
+                SnippetNet("9V_IN", "power", (("J1", "2"), ("D1", "2")), voltage_v=9.0),
+                SnippetNet("+9V", "power", (("D1", "1"), ("C6", "1"), ("C7", "1"), ("U1", "7"), ("R1", "1"), ("R7", "1")),
+                           merge_by_name=True),
+                SnippetNet("HALF", "signal", (("R1", "2"), ("R2", "1"), ("C3", "1"), ("R3", "1"))),
+                SnippetNet("IN", "signal", (("J2", "1"), ("SW1", "5"))),
+                SnippetNet("BYPASS", "signal", (("SW1", "4"), ("SW1", "1"))),
+                SnippetNet("FX_IN", "signal", (("SW1", "6"), ("C1", "1"), ("R8", "1"))),
+                SnippetNet("PLUS", "signal", (("C1", "2"), ("R3", "2"), ("U1", "3"))),
+                SnippetNet("MINUS", "signal", (("U1", "2"), ("R4", "1"), ("R5", "1"))),
+                SnippetNet("GAIN", "signal", (("R5", "2"), ("RV1", "3"))),
+                SnippetNet("GAIN_C", "signal", (("RV1", "2"), ("RV1", "1"), ("C2", "1"))),
+                SnippetNet("AMP", "signal", (("U1", "6"), ("R4", "2"), ("C4", "1"))),
+                SnippetNet("LOUD", "signal", (("C4", "2"), ("R6", "1"))),
+                SnippetNet("CLIPPED", "signal", (("R6", "2"), ("D2", "1"), ("D3", "2"), ("C5", "1"), ("RV2", "3"))),
+                SnippetNet("FX_OUT", "signal", (("RV2", "2"), ("SW1", "3"))),
+                SnippetNet("OUT", "signal", (("SW1", "2"), ("J3", "1"))),
+                SnippetNet("LED_A", "signal", (("R7", "2"), ("D4", "1"))),
+                SnippetNet("LED_K", "signal", (("D4", "2"), ("SW1", "8"))),
+                SnippetNet("GND", "ground", (("J1", "1"), ("J2", "2"), ("J3", "2"), ("SW1", "9"), ("U1", "4"), ("R2", "2"),
+                                            ("C2", "2"), ("C3", "2"), ("C5", "2"), ("C6", "2"), ("C7", "2"), ("D2", "2"),
+                                            ("D3", "1"), ("RV2", "1"), ("R8", "2")), merge_by_name=True),
             ),
         ),
         CircuitSnippet(

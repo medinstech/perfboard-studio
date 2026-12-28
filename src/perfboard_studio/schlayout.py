@@ -60,6 +60,7 @@ from .schematic import (
     Symbol,
     Wire,
     _collect_symbols,
+    _net_name_box,
     _orient_body,
     _part_labels,
     _part_text_width,
@@ -1033,6 +1034,7 @@ class _Layout:
                 _orient(part, {})
                 part.x, part.y, part.done = _grid(x), _grid(y), True
                 x += part.shape.width + COLUMN_GAP * GRID_MM
+        self.part_the_names()
         self.into_the_corner()
 
     def wrap(self, blocks: Sequence[list[_Part]]) -> None:
@@ -1088,6 +1090,33 @@ class _Layout:
                     part.x, part.y = _grid(part.x + dx), _grid(part.y + dy)
                 x += sizes[index][0] + gap_x
             y += max(sizes[i][1] for i in row) + gap_y
+
+    def part_the_names(self) -> None:
+        """Two parts on one row with a supply's name between them each, moved apart until both read.
+
+        A name goes out of a pin the way the pin does, so a diode and the jack that feeds it say
+        "9V_IN" towards each other, and a name of five letters is longer than half of ``COLUMN_GAP``.
+        Everything from the right-hand part on moves with it, so no column comes apart."""
+        def names(way: PinSide) -> list[tuple[_Part, tuple[float, float, float, float]]]:
+            return [
+                (part, _net_name_box(label))
+                for part in self.parts.values() for pin in part.shape.pins
+                if pin.side == way and self.rail_want(part.ref, pin.number) is not None
+                for label in _rail_names([_rail_at_pin(self.net_of[(part.ref, pin.number)].net,
+                                                       part.anchor(pin.number), pin.side)])
+            ]
+
+        for part, _box in sorted(names("left"), key=lambda one: (one[0].x, one[0].ref)):
+            need = max((
+                GRID_MM / 2 + out[2] - into[0]
+                for other, out in names("right") for mine, into in names("left")
+                if mine is part and other.x + other.shape.width <= part.x
+                and out[1] < into[3] and into[1] < out[3]
+            ), default=0.0)
+            if need > GRID_MM / 2:
+                step = _grid(need + GRID_MM / 2)
+                for moved in [p for p in self.parts.values() if p.x >= part.x]:
+                    moved.x += step
 
     def into_the_corner(self) -> None:
         """Everything moved into the sheet's own corner."""

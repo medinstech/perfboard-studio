@@ -31,6 +31,7 @@ from perfboard_studio.schematic import (
     snap_to_grid,
 )
 from perfboard_studio.schlayout import arrange_sheet, arranged, printed_names
+from perfboard_studio.snippets import BUILTIN_SNIPPETS, plan_insert_snippet
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES_DIR = ROOT / "examples"
@@ -453,3 +454,19 @@ def test_the_wires_are_laid_round_the_glyphs_where_they_are_drawn() -> None:
     drawn = {rail.at: rail.net_name for rail in build_schematic(doc, REGISTRY).rails}
     assert {port.at: port.name for port in arrangement.ports} == drawn
     assert len(drawn) == len(arrangement.ports)
+
+
+@pytest.mark.parametrize("name", ["+9V", "9V_IN", "BATTERY_IN"])
+def test_two_supply_names_between_neighbours_are_read_apart(name: str) -> None:
+    """The jack and the diode it feeds say the supply's name towards each other."""
+    document = persist.create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    bus = CommandBus(document, create_standard_registry(), CommandContext(create_document_id_generator(document)))
+    block = next(one for one in BUILTIN_SNIPPETS if one.id == "guitar-booster")
+    block = dataclasses.replace(block, nets=tuple(
+        dataclasses.replace(net, name=name, merge_by_name=False) if net.name == "9V_IN" else net for net in block.nets))
+    assert bus.dispatch("snippet.insert", plan_insert_snippet(bus.document, block)).ok
+    drawing = build_schematic(bus.document, REGISTRY)
+    boxes = [_net_name_box(label) for label in drawing.labels if label.kind == "rail"]
+    assert len(boxes) >= 6
+    for a, b in itertools.combinations(boxes, 2):
+        assert min(a[2], b[2]) <= max(a[0], b[0]) or min(a[3], b[3]) <= max(a[1], b[1])
