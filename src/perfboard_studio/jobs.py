@@ -806,10 +806,10 @@ void darkLamp(int sensor, int knob, int lamp, int on, int full) {
 _RAINBOW = """\
 // Red into green into blue and round again, along sixty LEDs. A third of what they can do at the most,
 // which a USB socket can still feed: all of them at their whitest take more than three amperes.
-void rainbow(int strip, int knob) {
+void rainbow(int strip, int knob, int full) {
   static int start = 0;
   byte colours[180];
-  int bright = knob < 0 ? 40 : analogRead(knob) / 12;
+  int bright = knob < 0 ? 40 : analogRead(knob) / (full / 85);
   for (byte at = 0; at < 60; at++) {
     int place = (start + at * 32) % 768;
     byte more = (place % 256) * bright >> 8, less = bright - more, third = place / 256;
@@ -1542,7 +1542,8 @@ class _Board:
     def two_parts(self) -> bool:
         """Whether a button and one device are all there is."""
         return self.shared or (len(self.report.devices) <= 1 and len(
-            [pin for pin in self.report.pins if pin.role != "gpio"]) <= 1)
+            # A board that prints SDA on a pin has that said of it, and it is the device's all the same.
+            [pin for pin in self.report.pins if pin.role != "gpio" and not pin.role.startswith("bus-")]) <= 1)
 
     def without(self, job: Job) -> _Board:
         """The same with what ``job`` works taken off the pins."""
@@ -1584,6 +1585,8 @@ class _Board:
         if boards:
             board = boards[0]
             return board.ref, board.constants[0], True, (board,)  # Most of them pull in on a LOW.
+        if (module := self.part("motor", _MODULES)) is not None:
+            return module.ref, module.constants[0], False, (module,)
         pin = self.pin("relay")
         if pin is not None and self.solenoid("solenoid-valve-12v") is pin:
             return None  # What lets water through is no lamp and no lock.
@@ -1760,6 +1763,8 @@ def _remote(board: _Board) -> Job | None:
 
 #: Motors that move water or could, and the ones that move air.
 _PUMPS = frozenset({"water-pump-3v", "dc-motor-130"})
+#: A transistor on a board of its own, for whatever is on its terminals.
+_MODULES = frozenset({"irf520-module"})
 _FANS = frozenset({"fan-5v", "fan-12v"})
 #: What a phone connects to.
 _BLUETOOTH = frozenset({"hc-05", "hc-06"})
@@ -1797,8 +1802,8 @@ def _dark(board: _Board) -> Job | None:
 
 def _rainbow(board: _Board) -> Job | None:
     strip, knob = board.device("strip"), board.part("analog", _KNOBS)
-    if strip is None or board.report.family != "avr-arduino":
-        return None  # An ESP32's core lights the first LED of it, and the Pico's none.
+    if strip is None or board.report.family not in ("avr-arduino", "esp32"):
+        return None  # Its bits are timed for these two.
     if knob is None:
         return Job("rainbow-strip", "rainbow-strip", "rainbow-strip", (("strip", strip.ref),), strip.constants, (), (strip,))
     return Job("rainbow-strip", "rainbow-strip", "rainbow-strip-knob", (("strip", strip.ref), ("knob", knob.ref)),
@@ -2128,7 +2133,7 @@ def _given(job: Job, report: McuReport) -> list[str]:
     if job.way == "warm-fan":
         return [*pins, "HIGH" if job.levels[0] else "LOW", "true" if job.levels[1] else "false"]
     levels = [("true" if level else "false") if job.id in ("thermometer", "temperature-logger", "hot-thermometer") else "HIGH" if level else "LOW" for level in job.levels]
-    full = [str(4095 if report.family == "esp32" else 1023)] if job.way in ("plant-watering", "knob-servo", "dark-lamp", "knob-dimmer") else []
+    full = [str(4095 if report.family == "esp32" else 1023)] if job.way in ("plant-watering", "knob-servo", "dark-lamp", "knob-dimmer", "rainbow-strip") else []
     return [*pins, *levels, *full]
 
 

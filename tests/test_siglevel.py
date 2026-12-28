@@ -6,17 +6,38 @@ import pytest
 
 from perfboard_studio.catalog import CATALOG
 from perfboard_studio.command import CommandBus
-from perfboard_studio.commands import AddNetPayload, ConnectPinsPayload
+from perfboard_studio.commands import AddNetPayload, AddPartPayload, ConnectPinsPayload
 from perfboard_studio.erc import run_erc
 from perfboard_studio.firmware import detect_mcus
+from perfboard_studio.i2caddress import (
+    _ANSWERS,
+    SHIFTERS,
+    answering,
+    holds_its_wires_up,
+    lines_of,
+    other_side,
+)
+from perfboard_studio.jobs import find_job
 from perfboard_studio.leadwiring import GIVERS
 from perfboard_studio.model import NetNode
+from perfboard_studio.powerup import bus_choices
 from perfboard_studio.quickfix import QuickFix, suggest_quick_fixes
-from perfboard_studio.siglevel import RISES, SAFE, TAKES_3V3, fits, supply_volts, too_high
-from perfboard_studio.signalpin import _SIGNALS, signal_choices
+from perfboard_studio.siglevel import (
+    RISES,
+    SAFE,
+    TAKES_3V3,
+    fits,
+    held_too_high,
+    supply_volts,
+    too_high,
+)
+from perfboard_studio.signalpin import _SIGNALS, signal_choices, weak_gates
+from perfboard_studio.simulation import Simulation
+from perfboard_studio.standin import job_program
 from perfboard_studio.system import circuit_parts
 from perfboard_studio.ui.engine_text import say_finding
 
+from .test_jobs import given
 from .test_powerup import LOOKUP, bench, choices, nets, power
 
 LOW = [chip for chip, giver in GIVERS.items() if giver.volts == "+3V3"]
@@ -259,3 +280,151 @@ def test_a_driver_s_signals_go_by_its_logic_supply_and_not_by_its_motor_s() -> N
     assert bus.dispatch("net.add", AddNetPayload(
         name="3V3", net_class="power", nodes=(pin("U1", "pololu-a4988", "VDD"),))).ok
     assert supply_volts(bus.document, LOOKUP, driver) == 3.3
+
+
+# -- a bus held up to 5 V ------------------------------------------------------
+
+
+def on_the_bus(*parts: tuple[str, str, str], chip: str = "esp32-devkitc") -> CommandBus:
+    """Parts on a controller's I2C, each with the supply it is put on."""
+    bus = bench(("U1", chip), *((ref, id_) for ref, id_, _supply in parts))
+    for ref, _id, supply in parts:
+        power(bus, ref, supply)
+        (choice, *_) = bus_choices(bus.document, LOOKUP, ref)
+        assert bus.dispatch("part.power", choice.payload).ok
+    return bus
+
+
+def bus_fix(bus: CommandBus, ref: str) -> QuickFix:
+    (one,) = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="i2c-too-high", refs=(ref, "U1"))
+    return one
+
+
+def held(bus: CommandBus) -> list[str]:
+    return [found.message for found in run_erc(bus.document, LOOKUP) if found.rule == "i2c-too-high"]
+
+
+def test_a_display_of_5_v_goes_behind_a_level_converter() -> None:
+    bus = on_the_bus(("J1", "lcd-1602-i2c", "5V"))
+    (message,) = held(bus)
+    assert message == (
+        "J1 holds SDA and SCL up to the 5 V it runs on, and IO21 and IO22 of U1 take 3.3 V. It often works all the "
+        "same, but the controller's maker does not allow it.")
+    before = bus.document
+    one = bus_fix(bus, "J1")
+    assert one.label_key == "Add a Level Converter"
+    assert bus.dispatch(one.command_type, one.payload).ok
+    assert not [found.rule for found in run_erc(bus.document, LOOKUP) if found.severity in ("error", "warning")]
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    (display,) = report.devices
+    assert (display.ref, display.kind, display.pins) == ("J1", "lcd", (("SDA", "PIN_SDA"), ("SCL", "PIN_SCL")))
+    assert bus.undo() is not None
+    assert bus.document == before
+
+
+def test_what_runs_on_3_3_v_as_well_is_put_on_that() -> None:
+    bus = on_the_bus(("J1", "sparkfun-max30105", "5V"))
+    one = bus_fix(bus, "J1")
+    assert one.label_key == "Power It from 3.3 V"
+    assert bus.dispatch(one.command_type, one.payload).ok
+    assert not held(bus)
+
+
+def test_the_next_one_goes_behind_the_same_converter() -> None:
+    bus = on_the_bus(("J1", "lcd-1602-i2c", "5V"))
+    assert bus.dispatch("part.power", bus_fix(bus, "J1").payload).ok
+    count = len(circuit_parts(bus.document))
+    bus_part = next(one for one in CATALOG if one.id == "ds1307-tiny-rtc")
+    assert bus.dispatch("part.add", AddPartPayload(
+        ref="J2", footprint_id=bus_part.footprint_id, value=bus_part.placed_value, pin_names=bus_part.pin_names,
+        symbol=bus_part.symbol, pin_roles=bus_part.pin_roles)).ok
+    power(bus, "J2", "5V")
+    (choice, *_) = bus_choices(bus.document, LOOKUP, "J2")
+    assert bus.dispatch("part.power", choice.payload).ok
+    assert len(held(bus)) == 1
+    assert bus.dispatch("part.power", bus_fix(bus, "J2").payload).ok
+    assert not held(bus) and len(circuit_parts(bus.document)) == count + 1
+    # And both answer on what is one bus, whichever side of it they are on.
+    assert len({one.bus for one in answering(bus.document, LOOKUP)}) == 1
+
+
+def test_all_of_5_v_goes_across_and_what_is_on_3_3_v_stays() -> None:
+    bus = on_the_bus(("J1", "lcd-1602-i2c", "5V"), ("J2", "ds3231-rtc", "5V"), ("J3", "adafruit-bh1750", "3V3"))
+    assert bus.dispatch("part.power", bus_fix(bus, "J1").payload).ok
+    on = {node.component_ref: net.name for net in bus.document.nets if net.name.startswith("SDA") for node in net.nodes}
+    assert (on["J1"], on["J2"], on["J3"], on["U1"]) == ("SDA_5V", "SDA_5V", "SDA", "SDA")
+    assert not held(bus)
+
+
+def test_a_nano_and_a_bare_chip_are_told_nothing() -> None:
+    assert not held(on_the_bus(("J1", "lcd-1602-i2c", "+5V"), chip="arduino-nano"))
+    assert not held(on_the_bus(("J1", "pcf8574", "5V")))
+
+
+def test_a_converter_has_four_wires_and_each_has_two_ends() -> None:
+    for id_, (low, high) in SHIFTERS.items():
+        names = {name.upper() for part in CATALOG if part.id == id_ for _, name in part.pin_names}
+        for k in "1234":
+            assert other_side(id_, f"{low}{k}") == f"{high}{k}" and other_side(id_, f"{high}{k}") == f"{low}{k}"
+            assert {f"{low}{k}", f"{high}{k}"} <= names
+        assert other_side(id_, low) is None and other_side(id_, "GND") is None
+
+
+@pytest.mark.parametrize("part", list(_ANSWERS))
+def test_what_holds_the_wires_up_is_what_the_simulation_says(part: str) -> None:
+    """To its supply, that is: a GY-521's own resistors go to the 3.3 V it makes."""
+    supply = next((one for one in ("5V", "3V3") if one in {
+        choice.name for choice in choices(bench(("U1", "esp32-devkitc"), ("J1", part)), "J1")}), None)
+    assert supply is not None
+    run = Simulation(on_the_bus(("J1", part, supply)).document, LOOKUP)
+    run.advance(0.05)
+    up = [run.volts[run.node_of("J1", pin("J1", part, name).pin)] > (3.75 if supply == "5V" else 2.5) for name in lines_of(part)]
+    assert up == [holds_its_wires_up(part)] * 2
+
+
+@pytest.mark.parametrize("chip", ["esp32-devkit-v1", "raspberry-pi-pico"])
+@pytest.mark.parametrize("circuit", ["desk-clock", "keypad-lock", "pulse-meter", "reaction-game", "thermostat"])
+def test_a_ready_circuit_puts_no_5_v_on_a_3_3_v_controller(circuit: str, chip: str) -> None:
+    doc = given(circuit, chip).document
+    assert not held_too_high(doc, LOOKUP) and not too_high(doc, LOOKUP)
+    (report,) = detect_mcus(doc, LOOKUP)
+    job = find_job(doc, report)
+    assert job is not None
+    program = job_program(job, report)
+    assert program is not None
+    run = Simulation(doc, LOOKUP, programs={report.ref: program})
+    run.advance(0.4)
+    assert not [one.code for one in run.findings]
+
+
+@pytest.mark.parametrize(("chip", "at"), [("esp32-devkit-v1", "D13"), ("raspberry-pi-pico", "GP2")])
+@pytest.mark.parametrize("over", [False, True])
+def test_a_mosfet_for_10_v_on_a_3_3_v_controller_is_told_and_changed(chip: str, at: str, over: bool) -> None:
+    def asked(chip: str, at: str, part: str = "irf540n", held: bool = False) -> CommandBus:
+        bus = bench(("U1", chip), ("Q1", part))
+        for ref in ("R1", "R2"):
+            assert bus.dispatch("part.add", AddPartPayload(ref=ref, footprint_id="r-axial-4", value="1k")).ok
+        out, gate = pin("U1", chip, at), pin("Q1", part, "SIG" if part == "irf520-module" else "G")
+        for name, kind, nodes in (
+            ("GATE", "signal", (gate, NetNode("R1", "2") if over else out, NetNode("R2", "1"))),
+            ("CTRL", "signal", (out, NetNode("R1", "1")) if over else ()),
+            ("+12V", "power", (NetNode("R2", "2"),)) if held else ("GND", "ground", (NetNode("R2", "2"),)),
+        ):
+            if nodes:
+                assert bus.dispatch("net.add", AddNetPayload(name=name, net_class=kind, nodes=nodes)).ok
+        return bus
+
+    bus = asked(chip, at)
+    (weak,) = weak_gates(bus.document, LOOKUP)
+    assert (weak.ref, weak.controller, weak.pin_name) == ("Q1", "U1", at)
+    (fix,) = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="gate-too-low", refs=("Q1", "U1"))
+    assert bus.dispatch(fix.command_type, fix.payload).ok
+    assert next(part.value for part in circuit_parts(bus.document) if part.ref == "Q1") == "IRLZ44N"
+    assert not weak_gates(bus.document, LOOKUP)
+    # A 5 V pin turns it on far enough, and what holds its gate up to 12 V gives it all it wants.
+    assert not weak_gates(asked("arduino-nano", "D3").document, LOOKUP)
+    assert not weak_gates(asked(chip, at, held=True).document, LOOKUP)
+    # One on a board of its own is told of, and has nothing to be changed for.
+    module = asked(chip, at, "irf520-module").document
+    assert len(weak_gates(module, LOOKUP)) == 1
+    assert not suggest_quick_fixes(module, LOOKUP, group="erc", rule="gate-too-low", refs=("Q1", "U1"))

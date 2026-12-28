@@ -23,6 +23,7 @@ from .simparts import (
     Reading,
     Unmodelled,
     Volts,
+    led_junction,
     node_of,
     photo_transistor,
     pin_of,
@@ -299,6 +300,54 @@ def _relay_board(part: PartView) -> PartModel | Unmodelled:
                      inputs=[(pin, relays[0][1])] if pin is not None else [])
 
 
+#: The gate voltage an IRF520 starts to conduct at, at the least, and one that turns it on well
+#: enough for a few amperes: its maker promises neither below 10 V.
+_GATE_OPENS, _GATE_ENOUGH = 2.0, 4.2
+
+
+def _mosfet_board(part: PartView) -> PartModel | Unmodelled:
+    """An IRF520 whose gate is its input, with a kilohm to ground, and a small LED on the same input.
+    Its VCC goes nowhere. Its load is on its screw terminals, so nothing of that is here."""
+    gate, gnd = node_of(part, "SIG", "S", "IN"), node_of(part, *_MINUS)
+    if gate is None or gnd is None:
+        return Unmodelled("pins-unnamed")
+    middle = part.inner()
+    light = led_junction(middle, gnd, "red")
+    # The highest it has been since it was last low, how long it has been low, and how many times
+    # in a row it came up and not far enough: a dimmed one is up too briefly to be told by one.
+    peak, rest, short = 0.0, 0.0, 0
+    seen = [0.0]
+
+    def hears(v: Volts, h: float) -> None:
+        nonlocal peak, rest, short
+        volts = v[gate] - v[gnd]
+        if volts > _GATE_OPENS:
+            peak, rest = max(peak, volts), 0.0
+            return
+        if peak > 0:
+            short = short + 1 if peak < _GATE_ENOUGH else 0
+        peak, rest = 0.0, rest + h
+        if rest > 0.05:
+            short = 0
+
+    def read(v: Volts) -> Reading:
+        volts = v[gate] - v[gnd]
+        return Reading(volts, None, "conducting" if volts > _GATE_OPENS else "off")
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        volts = v[gate] - v[gnd]
+        if abs(volts) > 20:
+            yield "gate-overvoltage", {"volts": abs(volts), "limit": 20.0}
+        elif _GATE_OPENS < volts < _GATE_ENOUGH:
+            seen[0] = volts
+            yield "gate-too-low", {"volts": volts}
+        elif volts <= _GATE_OPENS and short >= 3:
+            yield "gate-too-low", {"volts": seen[0]}
+
+    return PartModel("driver", [Resistor(gate, gnd, 1e3), Resistor(gate, middle, 1e3), light], read,
+                     notes=["mosfet-board"], alarms=alarms, hears=hears, lamps=[("light", "red", light)])
+
+
 def _joystick(part: PartView) -> PartModel | Unmodelled:
     """Two ten-kilohm tracks across its supply, and a button from SW to ground."""
     found = _pins(part, _PLUS, _MINUS, ("VRX", "HORZ", "X"), ("VRY", "VERT", "Y"),
@@ -347,12 +396,13 @@ _BY_VALUE: tuple[tuple[str, _Maker], ...] = (
     (r"TEMT6000", _ambient_light),
     (r"TCRT5000|CNY70", _reflective),
     (r"SRD0?5VDC|(\d+(CH(ANNEL)?)?)?RELAY(MODULE|BOARD)", _relay_board),
+    (r"(IRF5[234]0N?|MOSFET|IRF5[234]0N?MOSFET)(DRIVER)?(MODULE|BOARD)", _mosfet_board),
     (r"(SPARKFUN)?(THUMB)?JOYSTICK|KY023", _joystick),
     (r"KY[34]PIN", _unknown_board),
 )
 
 #: What only makes sense on pins that say what they are: a relay by itself is an SRD-05VDC too.
-_NEEDS_NAMES = {_relay_board: ("IN", "IN1", "SIG", "S")}
+_NEEDS_NAMES = {_relay_board: ("IN", "IN1", "SIG", "S"), _mosfet_board: ("SIG", "S", "IN")}
 
 
 def sensor_for(part: PartView) -> PartModel | Unmodelled | None:

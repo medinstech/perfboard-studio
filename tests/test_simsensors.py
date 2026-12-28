@@ -7,7 +7,12 @@ from dataclasses import replace
 import pytest
 
 from perfboard_studio.catalog import CATALOG
+from perfboard_studio.firmware import detect_mcus
+from perfboard_studio.jobs import find_job
+from perfboard_studio.model import NetNode
 from perfboard_studio.simulation import Simulation
+from perfboard_studio.standin import job_program
+from tests.test_jobs import given
 from tests.test_simulation import LOOKUP, R, circuit, codes, part, pins_of, run, stock, volts
 
 PLUS = ("VCC", "+", "+5V", "5V")
@@ -183,3 +188,49 @@ def test_a_relay_by_itself_is_still_a_relay() -> None:
 def test_a_plug_called_something_else_is_no_sensor() -> None:
     plug = replace(stock("J1", "power-header-2", "5V"), value="PIRATE")
     assert not run(circuit([plug], GND="J1.2")).controls
+
+
+def mosfet_board(sig: str, value: str = "MOSFET Module") -> Simulation:
+    """An IRF520 module with ``sig`` on its input, and its VCC on nothing."""
+    board = replace(part("U1", value, "hdr-1x3"), pin_names=(("1", "SIG"), ("2", "VCC"), ("3", "GND")))
+    return run(circuit([board, stock("J1", "power-header-2", sig)], IN="U1.1 J1.1", GND="U1.3 J1.2"))
+
+
+def test_a_mosfet_module_is_on_while_its_input_is_high() -> None:
+    simulation = mosfet_board("5V")
+    assert not simulation.findings and not simulation.skipped
+    assert simulation.reading("U1").state == "conducting"
+    [lamp] = simulation.lamps()
+    assert lamp.ref == "U1" and lamp.level > 0.05
+    # A kilohm to ground, and an LED with a kilohm.
+    assert simulation.supply_amps("J1") == pytest.approx(8.1e-3, abs=0.5e-3)
+
+
+def test_a_mosfet_module_on_three_volts_is_told_and_one_that_is_off_is_not() -> None:
+    assert codes(mosfet_board("3.3V")) == {"gate-too-low"}
+    assert codes(mosfet_board("24V", "IRF520 MOSFET Module")) == {"gate-overvoltage"}
+    pins = replace(part("U1", "MOSFET Module", "hdr-1x3"), pin_names=(("1", "SIG"), ("2", "VCC"), ("3", "GND")))
+    off = run(circuit([pins, part("R1", "10k", R)], P5V="U1.2 R1.1", GND="U1.3 R1.2"))
+    assert off.reading("U1").state == "off"
+    assert not codes(off) & {"gate-too-low", "power-pin-open"}
+
+
+@pytest.mark.parametrize(("chip", "told"), [("arduino-nano", set()), ("esp32-devkit-v1", {"gate-too-low"})])
+def test_a_mosfet_module_that_is_dimmed_is_told_only_of_too_little(chip: str, told: set[str]) -> None:
+    """On the pin of a dimmer's LED, whose program switches it five hundred times a second."""
+    doc = given("led-dimmer", chip).document
+    [report] = detect_mcus(doc, LOOKUP)
+    dimmed = next(pin.net_name for pin in report.pins if pin.role == "led")
+    board = replace(part("Q9", "MOSFET Module", "hdr-1x3"), pin_names=(("1", "SIG"), ("2", "VCC"), ("3", "GND")))
+    nets = tuple(
+        replace(net, nodes=(*net.nodes, NetNode("Q9", "1"))) if net.name == dimmed
+        else replace(net, nodes=(*net.nodes, NetNode("Q9", "3"))) if net.net_class == "ground" else net
+        for net in doc.nets)
+    job = find_job(doc, report)
+    assert job is not None
+    simulation = Simulation(replace(doc, parts=(*doc.parts, board), nets=nets), LOOKUP, window=0.5,
+                            programs={report.ref: job_program(job, report)})
+    [knob] = simulation.controls
+    simulation.set_control(knob.key, 0.8)
+    assert simulation.advance(0.3)
+    assert codes(simulation) == told

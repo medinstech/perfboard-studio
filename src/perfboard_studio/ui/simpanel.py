@@ -529,6 +529,10 @@ def messages() -> dict[str, str]:
         "relay-board": t(
             "it pulls in when its input is LOW, as most do; what its screw terminals switch is not on this board"
         ),
+        "mosfet-board": t(
+            "it is on while its SIG is high, which also lights its LED; wha"
+            "t its screw terminals switch is not on this board"
+        ),
         "joystick": t(
             "each of its two knobs is set by itself"
         ),
@@ -620,6 +624,10 @@ def messages() -> dict[str, str]:
             "{ref} has {volts:.0f} V across it and breaks down; it is rated for {limit:.0f} V"
         ),
         "gate-overvoltage": t("{ref} has {volts:.0f} V on its gate; most take {limit:.0f} V"),
+        "gate-too-low": t(
+            "{ref} gets only {volts:.1f} V on its SIG, and its MOSFET is made for 10: it"
+            " may hardly turn its load on. Give it 5 V, or take a module with a logic-level MOSFET"
+        ),
         "regulator-set-high": t(
             "{ref} is set for {output:.1f} V and gets only {volts:.1f} V: set it lower, or feed it {limit:.1f} V or more"
         ),

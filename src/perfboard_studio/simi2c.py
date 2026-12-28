@@ -30,6 +30,7 @@ from .simparts import (
     Unmodelled,
     Volts,
     bus_pins,
+    held_by_its_own,
     light_lux,
     node_of,
     pulled_up,
@@ -510,10 +511,11 @@ def made_on_bus(
     part: PartView, device: TwoWire, controls: list[Control], *, pins: tuple[int, int, int, int],
     kind: str = "sensor", ohms: float | None = 1e4, most: float = 5.5, lowest: float = 2.7,
     idle: float = 1e-3, notes: Sequence[str] = (), more: Sequence[Element] = (),
-    asleep: int | None = None,
+    asleep: int | None = None, own_3v3: bool = False,
 ) -> PartModel:
     """A part of one chip on I2C. ``more`` is what else it does to the circuit, and ``asleep`` a
-    pin its board holds up and that puts it to sleep, and out of mind, when it is held down."""
+    pin its board holds up and that puts it to sleep, and out of mind, when it is held down. The
+    ``ohms`` that hold its wires up go to its supply, or with ``own_3v3`` to its own regulator."""
     vcc, gnd, data, clock = pins
     for control in controls:
         control.apply(control.value)
@@ -532,7 +534,7 @@ def made_on_bus(
     if asleep is not None:
         elements.append(Resistor(vcc, asleep, 1e4))
     if ohms is not None:
-        elements += pulled_up(vcc, data, clock, ohms)
+        elements += held_by_its_own(vcc, gnd, data, clock, ohms) if own_3v3 else pulled_up(vcc, data, clock, ohms)
     return PartModel(
         kind, elements, read, controls, notes=["i2c-bytes", *notes], alarms=alarms,
         wants_volts=3.3 if most < 4 else 5.0, power=(vcc, gnd),
@@ -619,9 +621,10 @@ def i2c_part(part: PartView) -> PartModel | Unmodelled | None:
     if re.match(r"(GY521|MPU60[05]0)", text):
         if pins is None:
             return Unmodelled("pins-unnamed")
+        # The board's schematic: 4.7 kilohms from each wire to what its 3.3 V regulator makes.
         return made_on_bus(part, Mpu6050(0x69 if high("AD0") else 0x68, around),
                      [*tilt_controls(part, around), warmth(part, around)], pins=pins,
-                     idle=4e-3, notes=["stands-still"])
+                     idle=4e-3, notes=["stands-still"], ohms=4.7e3, own_3v3=True)
     if re.match(r"(GY)?SHT3[015]", text):
         if pins is None:
             return Unmodelled("pins-unnamed")

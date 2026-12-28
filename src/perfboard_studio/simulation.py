@@ -246,6 +246,7 @@ MESSAGES: dict[str, str] = {
     "ambient-sensor": "it gives the voltage of the light you set: half is about 100 lux, all of it the sun",
     "reflective-sensor": "it sees as much of its own light as you set: little off black, much off white close by",
     "relay-board": "it pulls in when its input is LOW, as most do; what its screw terminals switch is not on this board",
+    "mosfet-board": "it is on while its SIG is high, which also lights its LED; what its screw terminals switch is not on this board",
     "joystick": "each of its two knobs is set by itself",
     "signal-sensor": "nobody says which sensor it is, so its output is what you set, as a share of its supply",
     "signal-sensor-two": "nobody says which sensor it is, so A0 is what you set, as a share of its supply, and D0 goes high past half of it",
@@ -288,6 +289,7 @@ MESSAGES: dict[str, str] = {
     "capacitor-overvoltage": "{ref} has {volts:.1f} V on it and is rated for {limit:.0f} V",
     "breakdown": "{ref} has {volts:.0f} V across it and breaks down; it is rated for {limit:.0f} V",
     "gate-overvoltage": "{ref} has {volts:.0f} V on its gate; most take {limit:.0f} V",
+    "gate-too-low": "{ref} gets only {volts:.1f} V on its SIG, and its MOSFET is made for 10: it may hardly turn its load on. Give it 5 V, or take a module with a logic-level MOSFET",
     "regulator-set-high": "{ref} is set for {output:.1f} V and gets only {volts:.1f} V: set it lower, or feed it {limit:.1f} V or more",
     "regulator-dropout": "{ref} gets {volts:.1f} V and needs {limit:.1f} V to hold its output",
     "regulator-backwards": "{ref} has the supply on its output and not on its input: check which way round it is",
@@ -2111,13 +2113,40 @@ class Simulation:
         # The port an ATmega328P has for it cannot be told that its two pins are swapped.
         swapped = None if run.kind == "tiny" else (run.node_at(13), run.node_at(12))
         found = [
-            (ref, model.bus) for ref, model in self.models.items()
-            if model.bus is not None and {model.bus.data, model.bus.clock} <= reached
-            and (model.bus.data, model.bus.clock) != swapped
+            (ref, bus) for ref, model in self.models.items()
+            if model.bus is not None and (bus := self._brought(model.bus, reached)) is not None
+            and (bus.data, bus.clock) != swapped
         ]
         for ref, bus in found:  # which grows as it goes: a multiplexer may be behind another
             found += self._behind(ref, bus, {other for other, _ in found})
         return found
+
+    def _brought(self, bus: Bus, ends: Set[int | None]) -> Bus | None:
+        """A part's bus as if on ``ends``, where its two wires are or where level converters take
+        them; None where one of them is not. Nothing gets over a converter that has no power."""
+        if {bus.data, bus.clock} <= ends:
+            return bus
+        over: set[str] = set()
+        wires = []
+        for wire in (bus.data, bus.clock):
+            came: dict[int, tuple[str, ...]] = {wire: ()}
+            look = [wire]
+            while look and wire not in ends:
+                at = look.pop(0)
+                for ref, model in self.models.items():
+                    for node in {end for pair in model.passes if at in pair for end in pair} - came.keys():
+                        came[node] = (*came[at], ref)
+                        look.append(node)
+                wire = next((node for node in came if node in ends), wire)
+            if wire not in ends:
+                return None
+            over |= set(came[wire])
+            wires.append(wire)
+
+        def fed() -> bool:
+            return all(self.models[ref].read(self._solver.v).state == "" for ref in over)
+
+        return replace(bus, data=wires[0], clock=wires[1], awake=lambda: fed() and bus.awake())
 
     def _behind(self, through: str, bus: Bus, known: Set[str]) -> list[tuple[str, Bus]]:
         """Who is on the channels of a multiplexer, as if on the wires of the multiplexer itself
@@ -2125,8 +2154,10 @@ class Simulation:
         found = []
         for k, (data, clock, picked) in enumerate(self.models[through].lanes):
             for ref, model in self.models.items():
-                own = model.bus
-                if own is None or ref in known or (own.data, own.clock) != (data, clock):
+                if model.bus is None or ref in known:
+                    continue
+                own = self._brought(model.bus, {data, clock})
+                if own is None or (own.data, own.clock) != (data, clock):
                     continue
 
                 def is_open(picked: Callable[[], bool] = picked) -> bool:
@@ -2176,8 +2207,8 @@ class Simulation:
         """Whether somebody has its SDA on a chip's SCL and its SCL on the chip's SDA."""
         for ref, model in self.models.items():
             if model.bus is not None and data is not None and data != clock and (
-                (model.bus.clock, model.bus.data) == (data, clock)
-            ):
+                bus := self._brought(model.bus, {data, clock})
+            ) is not None and (bus.clock, bus.data) == (data, clock):
                 self._raise("i2c-crossed", ref)
 
     def _ask_addresses(self, there: Sequence[tuple[str, Bus]]) -> None:

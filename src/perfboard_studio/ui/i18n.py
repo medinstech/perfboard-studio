@@ -1199,6 +1199,14 @@ TURKISH: Mapping[str, str] = {
     "Run the part on 3.3 V if it can, or bring the signal down with 1k in its way and 2k from the controller's pin to ground.": "Parça çalışabiliyorsa 3,3 V ile besleyin; yoksa sinyalin yoluna 1k, denetleyicinin pininden toprağa da 2k koyarak sinyali düşürün.",
     "Power It from 3.3 V": "3,3 V ile Besle",
     "Add Two Resistors": "İki Direnç Ekle",
+    "Take an IRLZ44N": "IRLZ44N Kullan",
+    "Gate voltage too low": "Geyt gerilimi düşük",
+    "{ref} is a MOSFET for 10 V on its gate, and {lead} of {chip} gives it 3.3 V: with a real load it may stay off or get hot.": "{ref}, geytinde 10 V isteyen bir MOSFET; {chip} üzerindeki {lead} ise ona 3,3 V verir: gerçek bir yükle açılmayabilir veya ısınabilir.",
+    "Take a logic-level MOSFET, such as an IRLZ44N, which has the same legs in the same order. For a MOSFET module, use a 5 V controller.": "Bacakları aynı sırada olan IRLZ44N gibi lojik seviyeli bir MOSFET kullanın. MOSFET modülü için 5 V'luk bir denetleyici kullanın.",
+    "Add a Level Converter": "Seviye Dönüştürücü Ekle",
+    "I2C wires at 5 V": "I2C hatları 5 V'ta",
+    "{ref} holds SDA and SCL up to the {volts} V it runs on, and {first} and {second} of {chip} take 3.3 V. It often works all the same, but the controller's maker does not allow it.": "{ref} SDA ve SCL hatlarını beslendiği {volts} V'a çekiyor, {chip} üzerindeki {first} ve {second} ise 3,3 V kaldırır. Çoğu zaman yine de çalışır, ama denetleyicinin üreticisi buna izin vermiyor.",
+    "Run the part on 3.3 V if it can, or put a level converter in its two wires. Two resistors are no help here, since both ends talk on them.": "Parça çalışabiliyorsa 3,3 V ile besleyin; yoksa iki hattın arasına bir seviye dönüştürücü koyun. Burada iki direnç işe yaramaz, çünkü bu hatlarda iki uç da konuşur.",
     "Change One Address": "Birinin Adresini Değiştir",
     "I2C on the wrong pins": "I2C yanlış pinlerde",
     "{ref}'s SDA and SCL go to {first} and {second} of {chip}. The I2C that Wire uses is on its {sda} (SDA) and {scl} (SCL), so Wire does not find it.": "{ref} parçasının SDA ve SCL uçları {chip} üzerinde {first} ve {second} pinlerine gidiyor. Wire'ın kullandığı I2C ise {sda} (SDA) ve {scl} (SCL) pinlerinde, bu yüzden Wire onu bulamaz.",
@@ -3624,11 +3632,15 @@ TURKISH: Mapping[str, str] = {
         "pinden +5V DIN GND"
     ),
     "Its cable goes on the end its arrows point away from, DIN in. Adafruit puts a 300 to 500 "
-    "ohm resistor in DIN and 1000 uF across +5V and GND at the strip. Match each lead to the "
+    "ohm resistor in DIN and 1000 uF across +5V and GND at the strip. On 5 V its sheet asks for "
+    "3.5 V at DIN. Most strips hear a 3.3 V controller all the same; one that flickers needs a "
+    "74AHCT125 in DIN. Match each lead to the "
     "name printed beside the module's pins, not to its place: sellers' boards are not all wired "
     "in the same order.": (
         "Kablo, okların uzaklaştığı uca takılır: DIN girişi. Adafruit DIN'e 300-500 ohm bir "
-        "direnç, şeridin ucunda +5V ile GND arasına 1000 uF koyar. Her kabloyu yerine göre "
+        "direnç, şeridin ucunda +5V ile GND arasına 1000 uF koyar. 5 V ile beslenen şeridin veri sayfası DIN'de "
+        "3,5 V ister. Şeritlerin çoğu 3,3 V'luk denetleyiciyi yine de duyar; titreyen bir şerit "
+        "için DIN hattına bir 74AHCT125 koyun. Her kabloyu yerine göre "
         "değil, modülün pinlerinin yanında yazan ada göre bağlayın: satıcıların kartları aynı "
         "sırayla bağlanmamıştır."
     ),
@@ -4866,6 +4878,9 @@ TURKISH: Mapping[str, str] = {
     "Two Songle SRD-05VDC relays with their drivers on one module. Its cable plugs into this 4-pin header: GND IN1 IN2 VCC from pin 1": "Tek modül üzerinde iki Songle SRD-05VDC rölesi ve sürücüleri. Kablosu bu 4 pinli header'a takılır: 1. pinden GND IN1 IN2 VCC",
     "Four Songle SRD-05VDC relays with their drivers on one module. Its cable plugs into this 6-pin header: GND IN1 IN2 IN3 IN4 VCC from pin 1": "Tek modül üzerinde dört Songle SRD-05VDC rölesi ve sürücüleri. Kablosu bu 6 pinli header'a takılır: 1. pinden GND IN1 IN2 IN3 IN4 VCC",
     "A relay switches on when its IN is pulled LOW. Leave the jumper between VCC and JD-VCC (or RY-VCC) in, or its relays get no power. Each relay that is on takes about 70 mA: more than two are too much for the small regulator on a controller that runs from a battery or an adapter, so give them 5 V of their own there. What the relays switch goes to the module's own screw terminals. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.": "Bir röle, IN girişi LOW'a çekilince çalışır. VCC ile JD-VCC (veya RY-VCC) arasındaki jumper'ı yerinde bırakın, yoksa röleler beslenmez. Çalışan her röle yaklaşık 70 mA çeker: ikiden fazlası, pille veya adaptörle çalışan bir denetleyicinin üzerindeki küçük regülatöre fazla gelir; orada rölelere ayrı bir 5 V verin. Rölelerin anahtarladığı şey modülün kendi vidalı klemenslerine bağlanır. Her kabloyu yerine göre değil, modülün pinlerinin yanında yazan ada göre eşleştirin: satıcıların kartlarında sıra hep aynı değildir.",
+    "IRF520 MOSFET module (on a header)": "IRF520 MOSFET modülü (header üzerinde)",
+    "An N-channel MOSFET that switches what runs on DC, up to 24 V. Its cable plugs into this 3-pin header: SIG VCC GND from pin 1": "DC ile çalışan şeyleri 24 V'a kadar açıp kapatan N kanallı bir MOSFET. Kablosu bu 3 pinli header'a takılır: 1. pinden SIG VCC GND",
+    "What it switches goes on its own screw terminals, away from the board: the supply on VIN and GND, the load on V+ and V-. SIG goes straight to the gate of an IRF520N, which its maker rates at 10 V there: from a 5 V pin it is good for a small motor or a strip of LEDs, and from a 3.3 V pin it may hardly switch on at all. On many of these boards VCC is joined to nothing. A motor, a pump or a solenoid on it needs a diode across it. Match each lead to the name printed beside the module's pins, not to its place: sellers' boards are not all wired in the same order.": "Anahtarladığı şey kartın dışında, modülün kendi vidalı klemenslerine bağlanır: besleme VIN ile GND'ye, yük V+ ile V-'ye. SIG doğrudan bir IRF520N'nin geytine gider; üreticisi orası için 10 V verir: 5 V'luk bir pinle küçük bir motoru veya bir LED şeridi sürmeye yeter, 3,3 V'luk bir pinle ise neredeyse hiç açılmayabilir. Bu kartların çoğunda VCC hiçbir yere bağlı değildir. Üzerindeki motor, pompa veya solenoid, uçları arasında bir diyot ister. Her kabloyu yerine göre değil, modülün pinlerinin yanında yazan ada göre eşleştirin: satıcıların kartlarında sıra hep aynı değildir.",
     "1-channel 5 V relay module (on a header)": (
         "1 kanallı 5 V röle modülü (header üzerinde)"
     ),
@@ -8806,6 +8821,10 @@ TURKISH: Mapping[str, str] = {
         "{ref} bir SH1106, programsa ona SSD1306 gibi, bütün satırlarını tek seferde yazıyor: her satırdan önce sayfa adresini ister; U8g2 ve Adafruit'in SH110X kitaplığı bunu yapar",
     "its own chip is not simulated: an Arduino's runs the same ready program in its place, on the same pins and at its voltage. Its speed and its radio are not shown":
         "kendi işlemcisi simüle edilmiyor: aynı hazır programı, aynı bacaklarda ve kendi geriliminde, yerine bir Arduino işlemcisi çalıştırıyor. Hızı ve kablosuz bağlantısı gösterilmiyor",
+    "it is on while its SIG is high, which also lights its LED; what its screw terminals switch is not on this board":
+        "SIG girişi HIGH olduğu sürece açıktır, bu sırada LED'i de yanar; vidalı klemenslerinin açıp kapattığı şey bu kartta değildir",
+    "{ref} gets only {volts:.1f} V on its SIG, and its MOSFET is made for 10: it may hardly turn its load on. Give it 5 V, or take a module with a logic-level MOSFET":
+        "{ref} SIG girişinde yalnızca {volts:.1f} V alıyor, MOSFET'i ise 10 V için yapılmış: yükünü zar zor açabilir. 5 V verin ya da mantık seviyesinde çalışan MOSFET'li bir modül kullanın",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

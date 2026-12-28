@@ -495,7 +495,7 @@ STANDS_OFF_BOARD: frozenset[str] = frozenset({
     "hc-05", "hc-06", "hc-12", "keypad-4x4", "ky-009-rgb-led", "ky-011-two-colour-led", "ky-016-rgb-led",
     "ky-023-joystick", "ky-040-encoder", "ky-051-level-shifter", "ky-053-ads1115", "l298n-board",
     "lcd-1602-i2c", "max485-module", "max6675-module", "max7219-matrix", "max7219-matrix-4", "micro-sd-module", "mt3608-boost", "nokia-5110",
-    "pca9685-servo-driver", "piezo-disc-7bb", "pot-panel", "rc522-module", "speaker-40mm", "relay-module-1ch",
+    "pca9685-servo-driver", "piezo-disc-7bb", "pot-panel", "rc522-module", "speaker-40mm", "irf520-module", "relay-module-1ch",
     "relay-module-2ch", "relay-module-4ch",
     "sensor-board-3pin", "sensor-board-4pin", "servo-header", "sparkfun-ad8232", "sparkfun-max30105",
     "sparkfun-soil-moisture-cable", "sparkfun-temt6000", "st7735-tft-18", "tm1637-display", "toggle-panel", "tp4056-module",
@@ -600,3 +600,18 @@ def test_a_module_on_a_cable_has_every_pin_on_its_board() -> None:
         assert len({(p.x(), p.y()) for p in lands}) == len(footprint.pins), part.id
         assert all(abs(p.x()) + 1.27 <= w / 2 + 1e-6 and abs(p.y()) <= h / 2 for p in lands), part.id
     assert drawn == len(offboard._DRAWN)
+
+
+def test_an_led_on_a_thing_is_on_the_thing() -> None:
+    """A lamp's light goes where this says, so each is inside the picture and small beside it."""
+    lit = {id_: [*art.lamps.values(), *((art.lamp,) if art.lamp is not None else ())]
+           for id_, art in offboard.BY_CATALOG_ID.items()}
+    assert {id_: len(lamps) for id_, lamps in lit.items() if lamps} == {
+        "irf520-module": 1, "ky-009-rgb-led": 1, "ky-016-rgb-led": 1, "ky-011-two-colour-led": 1,
+        "relay-module-1ch": 1, "relay-module-2ch": 2, "relay-module-4ch": 4}
+    for id_, lamps in lit.items():
+        w, h = offboard.BY_CATALOG_ID[id_].size
+        for x, y, across in lamps:
+            assert abs(x) + across / 2 < w / 2 and abs(y) + across / 2 < h / 2, id_
+            assert across < min(w, h) * 0.4, id_
+        assert len({y for _x, y, _across in lamps}) == len(lamps), id_

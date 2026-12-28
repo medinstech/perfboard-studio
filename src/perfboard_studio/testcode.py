@@ -73,6 +73,8 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "piezo-disc-7bb": ("buzzer", ("Red", "Black")),
     **dict.fromkeys(("dc-motor-130", "vibration-motor", "water-pump-3v"), ("motor", ("A", "B"))),
     **dict.fromkeys(("fan-5v", "fan-12v"), ("motor", ("Black", "Red"))),
+    # A transistor on a board of its own: a HIGH is on.
+    "irf520-module": ("motor", ("SIG",)),
     "servo-header": ("servo", ("PWM",)),
     "relay-module-1ch": ("relay-module", ("IN",)),
     "relay-module-2ch": ("relay-module", ("IN1", "IN2")),
@@ -246,7 +248,7 @@ def devices(
         own = tuple((pin, pins[pin.upper()].constant) for pin in wanted
                     if pin.upper() in pins and (kind != "analog" or pins[pin.upper()].analog))
         first = pins[own[0][0].upper()] if own else None
-        if first is None or (kind == "motor" and first.driver_inverts is None):
+        if first is None or (kind == "motor" and first.driver_inverts is None and id_ != "irf520-module"):
             continue  # a motor with no transistor is more than a pin can turn
         active_low = kind in ("buzzer", "motor") and (
             first.driver_inverts if first.driver_inverts is not None else own[0][0] in ("-", "Black"))
@@ -931,7 +933,7 @@ int readChannel(int cs, byte channel) {
 """
 _STRIP = """\
 // A strip of WS2812B: each LED takes 24 bits, a long HIGH for a one and a short one for a zero, and
-// passes the rest on. Timed by the clock's own cycles, with nothing to interrupt it.
+// passes the rest on. An AVR times them by its clock's cycles, with nothing to interrupt it.
 #if defined(__AVR__)
 #if F_CPU >= 16000000L
 #define SHORT_WAIT "nop\\n nop\\n nop\\n"
@@ -956,9 +958,28 @@ void sendStrip(int pin, const byte *colours, int count) {
   interrupts();
 }
 #else
-void sendStrip(int pin, const byte *colours, int) {
-  // The ESP32 core's own, which lights the first LED.
-  neopixelWrite(pin, colours[1], colours[0], colours[2]);
+// An ESP32 has a part that sends pulses by itself, here in steps of 0.1 microseconds. Its Arduino core
+// calls it another way from version 3 on.
+void sendStrip(int pin, const byte *colours, int count) {
+  static rmt_data_t pulses[180 * 8];
+  int size = min(count, 180) * 8;
+  for (int at = 0; at < size; at++) {
+    bool one = colours[at / 8] >> (7 - at % 8) & 1;
+    pulses[at].level0 = 1;
+    pulses[at].duration0 = one ? 8 : 4;
+    pulses[at].level1 = 0;
+    pulses[at].duration1 = one ? 4 : 8;
+  }
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  if (rmtInit(pin, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1, 10000000)) rmtWrite(pin, pulses, size, RMT_WAIT_FOR_EVER);
+#else
+  static rmt_obj_t *senders[64];
+  if (!senders[pin]) {
+    senders[pin] = rmtInit(pin, RMT_TX_MODE, RMT_MEM_64);
+    if (senders[pin]) rmtSetTick(senders[pin], 100);
+  }
+  if (senders[pin]) rmtWriteBlocking(senders[pin], pulses, size);
+#endif
 }
 #endif
 

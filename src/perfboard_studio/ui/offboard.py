@@ -29,7 +29,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
 
@@ -115,6 +115,10 @@ class Art:
     source: str = ""
     #: What of it lights up, in its frame: the glass of a display, the face of a clock.
     window: QRectF | None = None
+    #: The one small LED on it that a simulation lights, in its frame: where, and how far across.
+    lamp: tuple[float, float, float] | None = None
+    #: The same where it has several, by what the simulation calls each: a relay's number.
+    lamps: Mapping[str, tuple[float, float, float]] = field(default_factory=dict)
 
 
 # --- drawing helpers -----------------------------------------------------------------------
@@ -733,6 +737,10 @@ _COLOUR_LEDS: Mapping[str, tuple[tuple[str, ...], bool]] = {
 }
 
 
+#: Where the LED of one of these is, and how far across.
+_COLOUR_LAMP = (4.6, 0.0, 5.0)
+
+
 def _colour_led(id_: str) -> Art:
     names, flat = _COLOUR_LEDS[id_]
     w, h = 21.0, 15.0
@@ -741,7 +749,7 @@ def _colour_led(id_: str) -> Art:
         _module_board(p, w, h, "#1e1f24", holes=False)
         _side_pins(p, -w / 2, len(names))
         _side_names(p, -w / 2 + 2.8, names)
-        middle = QPointF(4.6, 0.0)
+        middle = QPointF(*_COLOUR_LAMP[:2])
         if flat:
             _box(p, QRectF(middle.x() - 2.5, middle.y() - 2.5, 5.0, 5.0), 0.4, QColor("#eceef0"), QColor("#b8bcc4"), 0.2)
             _knob(p, middle, 1.9, ("#fffdf0", "#efe7c4", "#c9bf95"))
@@ -750,7 +758,7 @@ def _colour_led(id_: str) -> Art:
             _knob(p, middle, 2.4, ("#ffffff", "#eef1f5", "#c2c8d1"))
 
     return Art(id_, (w + 8.0, h), draw, _side_lands(-w / 2, len(names)), facing=(-1.0, 0.0), upright=True,
-               source="the KY sensor boards: about 19 x 15 mm")
+               lamp=_COLOUR_LAMP, source="the KY sensor boards: about 19 x 15 mm")
 
 
 #: How far apart the LEDs of a strip are drawn, 144 to the metre.
@@ -779,6 +787,11 @@ def strip(count: int) -> Art:
                window=QRectF(-w / 2 + 2.8, -2.5, shown * _STRIP_STEP, 5.0), source="a WS2812B strip of 144 to the metre, 10 mm wide")
 
 
+#: A small red LED that nothing feeds.
+_UNLIT_RED = "#a8352e"
+_RELAY_LAMPS = {"1": (-17.0, -7.0, 2.2)}
+
+
 def _draw_relay_module(p: QPainter) -> None:
     w, h = 50.0, 26.0
     _box(p, QRectF(-w / 2, -h / 2, w, h), 0.8, QColor("#1c3f8f"), QColor("#12295e"))
@@ -799,16 +812,48 @@ def _draw_relay_module(p: QPainter) -> None:
         p.drawLine(QPointF(c.x() - 1.2, c.y()), QPointF(c.x() + 1.2, c.y()))
         draw_text(p, QPointF(terminal.left() - 3.0, c.y()), label, 1.5, _INK, bold=True, centre=True)
     _box(p, QRectF(-18.0, 3.5, 3.0, 4.5), 0.3, QColor("#151517"))
-    _disc(p, QPointF(-17.0, -7.0), 1.1, QColor("#ff3b30"))
+    for x, y, across in _RELAY_LAMPS.values():
+        _disc(p, QPointF(x, y), across / 2, QColor(_UNLIT_RED))
     for i in range(3):
         _box(p, QRectF(-w / 2 - 3.5, -2.54 + i * 2.54 - 0.32, 5.5, 0.64), 0.05, _GOLD)
     _box(p, QRectF(-w / 2 + 0.6, -3.9, 2.6, 7.8), 0.2, QColor("#141416"))
+
+
+_MOSFET_LAMP = (-12.6, 8.8, 2.2)
+
+
+def _draw_mosfet_module(p: QPainter) -> None:
+    w, h = 33.5, 25.5
+    _box(p, QRectF(-w / 2, -h / 2, w, h), 0.8, QColor("#1b1c20"), QColor("#050506"))
+    # The transistor stands at the back, its tab away from the terminals.
+    _box(p, QRectF(-7.0, -h / 2 + 1.2, 10.2, 5.2), 0.3, QColor("#b9bec6"), QColor("#7a7f88"))
+    _disc(p, QPointF(-1.9, -h / 2 + 3.4), 1.7, QColor("#1b1c20"), QColor("#7a7f88"), 0.2)
+    _box(p, QRectF(-7.0, -h / 2 + 6.4, 10.2, 7.4), 0.4, QColor("#26272c"), QColor("#101114"))
+    draw_text(p, QPointF(-1.9, -h / 2 + 10.1), "IRF520N", 1.7, _INK, bold=True, centre=True)
+    for k in range(3):
+        _box(p, QRectF(-4.84 + k * 2.54, -h / 2 + 13.8, 0.8, 3.0), 0.1, _GOLD)
+    for k, (first, second) in enumerate((("V+", "V-"), ("VIN", "GND"))):
+        terminal = QRectF(w / 2 - 8.2, -11.2 + k * 11.6, 7.8, 10.6)
+        _box(p, terminal, 0.5, QColor("#2f6fd0"))
+        for i, label in enumerate((first, second)):
+            c = QPointF(terminal.center().x(), terminal.top() + 2.8 + i * 5.0)
+            _disc(p, c, 1.8, QColor("#c9cdd3"), QColor("#6b6f78"), 0.2)
+            p.setPen(QPen(QColor("#4a4e56"), 0.35))
+            p.drawLine(QPointF(c.x() - 1.2, c.y()), QPointF(c.x() + 1.2, c.y()))
+            draw_text(p, QPointF(terminal.left() - 2.0, c.y()), label, 1.5, _INK, bold=True, centre=True)
+    _disc(p, QPointF(*_MOSFET_LAMP[:2]), _MOSFET_LAMP[2] / 2, QColor(_UNLIT_RED))
+    for i, label in enumerate(("SIG", "VCC", "GND")):
+        y = -2.54 + i * 2.54
+        _box(p, QRectF(-w / 2 - 3.5, y - 0.32, 5.5, 0.64), 0.05, _GOLD)
+        draw_text(p, QPointF(-w / 2 + 5.3, y), label, 1.4, _INK, bold=True, centre=True)
+    _box(p, QRectF(-w / 2 + 0.6, -3.9, 2.6, 7.8), 0.2, QColor("#141416"), QColor("#3c3e45"))
 
 
 def _relays(channels: int) -> Art:
     """A module of several relays: its header at the left, each relay with its own terminals at the right."""
     w, h = (50.0, 41.0) if channels == 2 else (52.7, 71.5)
     each = (h - 5.0) / channels
+    lamps = {str(i + 1): (-8.1, -h / 2 + 2.5 + (i + 0.5) * each + 5.0, 1.8) for i in range(channels)}
 
     def draw(p: QPainter) -> None:
         _box(p, QRectF(-w / 2, -h / 2, w, h), 0.8, QColor("#1c3f8f"), QColor("#12295e"))
@@ -830,12 +875,13 @@ def _relays(channels: int) -> Art:
                 p.setPen(QPen(QColor("#4a4e56"), 0.35))
                 p.drawLine(QPointF(c.x() - 1.2, c.y()), QPointF(c.x() + 1.2, c.y()))
             _box(p, QRectF(-9.8, y - 2.3, 3.4, 4.6), 0.2, QColor("#151517"))
-            _disc(p, QPointF(-8.1, y + 5.0), 0.9, QColor("#ff3b30"))
+        for x, y, across in lamps.values():
+            _disc(p, QPointF(x, y), across / 2, QColor(_UNLIT_RED))
         _side_pins(p, -w / 2, channels + 2)
         _side_names(p, -w / 2 + 2.9, ("GND", *(f"IN{i + 1}" for i in range(channels)), "VCC"))
 
     return Art(f"relay-module-{channels}", (w + 8.0, h), draw, _side_lands(-w / 2, channels + 2), facing=(-1.0, 0.0),
-               upright=True, source=f"the common {channels}-channel SRD-05VDC module: {h} x {w} mm")
+               upright=True, lamps=lamps, source=f"the common {channels}-channel SRD-05VDC module: {h} x {w} mm")
 
 
 #: Where a servo's arm turns, in its own frame.
@@ -1493,8 +1539,12 @@ BY_CATALOG_ID: Mapping[str, Art] = {
     "ws2812b-strip": strip(8),
     "relay-module-1ch": Art("relay-module", (57.0, 26.0), _draw_relay_module,
                             lambda n: _cycle([QPointF(-28.5, -2.54 + i * 2.54) for i in range(3)], n),
-                            facing=(-1.0, 0.0), upright=True,
+                            facing=(-1.0, 0.0), upright=True, lamps=_RELAY_LAMPS,
                             source="the common 1-channel SRD-05VDC module: 50 x 26 mm"),
+    "irf520-module": Art("mosfet-module", (40.5, 25.5), _draw_mosfet_module,
+                         lambda n: _cycle([QPointF(-20.25, -2.54 + i * 2.54) for i in range(3)], n),
+                         facing=(-1.0, 0.0), upright=True, lamp=_MOSFET_LAMP,
+                         source="ShillehTek DS-NA078: 33.5 x 25.5 mm; the rest from its picture"),
     "relay-module-2ch": _relays(2),
     "relay-module-4ch": _relays(4),
     "servo-header": Art("servo", (32.2, 22.0), _draw_servo,

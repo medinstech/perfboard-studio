@@ -6,12 +6,13 @@ from __future__ import annotations
 import pytest
 
 from perfboard_studio.boardtester import board_test
+from perfboard_studio.catalog import catalog_part
 from perfboard_studio.command import CommandBus
 from perfboard_studio.commands import AddNetPayload, AddPartPayload, ConnectPinsPayload
 from perfboard_studio.erc import run_erc
 from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.model import NetNode
-from perfboard_studio.powerup import bus_choices, fed, power_choices, power_entry
+from perfboard_studio.powerup import bus_choices, fed, level_converter, power_choices, power_entry
 from perfboard_studio.readycircuit import joined, with_controller
 from perfboard_studio.signalpin import signal_choices, unjoined, waiting
 from perfboard_studio.simulation import Simulation
@@ -42,6 +43,9 @@ def test_it_is_what_the_offers_would_have_made_one_by_one(id_: str, chip: str) -
     for part in payload.parts:
         for one in (*signal_choices(by_hand.document, LOOKUP, part.ref)[:1], *bus_choices(by_hand.document, LOOKUP, part.ref)[:1]):
             assert by_hand.dispatch("part.power", one.payload).ok
+    for part in payload.parts:
+        if (between := level_converter(by_hand.document, LOOKUP, part.ref)) is not None:
+            assert by_hand.dispatch("part.power", between).ok
     assert nets(at_once) == nets(by_hand)
     assert [(part.ref, part.value) for part in at_once.document.parts] == [
         (part.ref, part.value) for part in by_hand.document.parts]
@@ -114,6 +118,21 @@ def test_a_controller_put_in_afterwards_takes_what_waits_for_one(id_: str, chip:
         assert ("+5V" in nets(bus)) == (chip == "arduino-nano") and ("3V3" in nets(bus)) == (chip != "arduino-nano")
     bus.undo()
     assert bus.document == before
+
+
+@pytest.mark.parametrize("chip", ["sparkfun-pro-micro", "seeed-xiao-esp32c3", "seeed-xiao-rp2040", "nodemcu-devkit-1.0"])
+@pytest.mark.parametrize("id_", ["thermometer", "distance-shake", "button-lamp", "plant-watering"])
+def test_a_small_board_with_a_usb_gives_its_supply_and_shares_its_ground(id_: str, chip: str) -> None:
+    bus = bench()
+    put(bus, {"distance-shake": "feel-ahead"}.get(id_, id_))
+    payload = with_controller(bus.document, LOOKUP, chip)
+    assert payload is not None and bus.dispatch("snippet.insert", payload).ok
+    left = {one.rule for one in run_erc(bus.document, LOOKUP)}
+    # A Pro Micro's VCC is 5 V on one and 3.3 V on another, so nobody says it feeds the +5V.
+    assert left <= ({"no-power-entry"} if id_ == "plant-watering" or chip == "sparkfun-pro-micro" else set())
+    grounds = [net for net in bus.document.nets if net.net_class == "ground"]
+    (board,) = (part.ref for part in circuit_parts(bus.document) if part.footprint_id == catalog_part(chip).footprint_id)  # type: ignore[union-attr]
+    assert len(grounds) == 1 and board in {node.component_ref for node in grounds[0].nodes}
 
 
 @pytest.mark.parametrize(("first", "second"), [("parking-sensor", "robot-car"), ("card-gate", "two-motors")])
