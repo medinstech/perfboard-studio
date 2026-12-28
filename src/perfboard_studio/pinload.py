@@ -235,6 +235,20 @@ def transistor(wires: Wires, node: NetNode) -> str:
     return kind if wires.names[node] == {"npn": "B", "pnp": "B", "nmos": "G", "pmos": "G"}.get(kind) else ""
 
 
+def only_from_a_pin(wires: Wires, node: NetNode) -> bool:
+    """Whether a wire called a supply or a ground has nothing on it that is one: parts that take it,
+    and a program's pin. Joining a sensor's VDD to a pin gives the wire that name."""
+    roles = []
+    for one in (node, *wires.others(node)):
+        part = wires.parts[one.component_ref]
+        known = catalog_part_of(part.footprint_id, part.value)
+        role = "" if known is None else dict(known.pin_roles).get(one.pin, "")
+        if role not in ("power", "ground", "io", "in") or (role in ("power", "ground") and wires.kinds[one.component_ref] in GIVERS):
+            return False
+        roles.append(role)
+    return "io" in roles
+
+
 def is_worked(wires: Wires, node: NetNode) -> bool:
     """A lead of what a transistor switches: a motor, a coil, a light, a buzzer."""
     return _is_load(wires, node) or _plain(wires, node)

@@ -197,6 +197,9 @@ def advice(group: str, rule: str) -> str:
             "transistor-reversed": t(
                 "Swap those two wires. Hold the part the way its data sheet draws it before you count its legs: the "
                 "order differs from one type to the next."),
+            "transistor-wrong-kind": t(
+                "Take the one of the other kind. An NPN or an N-MOSFET goes between the load and ground, a PNP or a "
+                "P-MOSFET between the supply and the load."),
             "wires-not-crossed": t(
                 "Swap the two data wires."),
             "supplies-joined": t(

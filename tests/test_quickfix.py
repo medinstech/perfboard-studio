@@ -286,3 +286,14 @@ def test_a_coil_is_given_its_diode_the_right_way_round() -> None:
     (fix,) = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule=wrong.rule, refs=wrong.refs)
     assert bus.dispatch(fix.command_type, fix.payload).ok
     assert not [one for one in run_erc(bus.document, LOOKUP) if one.rule in ("polarity-reversed", "coil-no-diode")]
+
+
+def test_a_supply_pin_alone_on_a_wire_is_not_taken_off_it() -> None:
+    """It would then be a part with no supply, which is no better."""
+    from .test_pinload import wired
+
+    bus = wired({"U1": "arduino-nano", "U2": "dht22"}, {"DATA": ("signal", "U2.VDD"), "D3": ("signal", "U1.D3")})
+    fixes = {net.name: suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="single-pin-net", net_id=net.id)
+             for net in bus.document.nets}
+    assert not fixes["DATA"]
+    assert [fix.id for fix in fixes["D3"]] == ["delete-single-pin-net"]

@@ -122,6 +122,7 @@ and the warnings:
   up to 5 V is let be, as with ``signal-too-high``.
 - ``led-too-bright`` -- a resistor that lets an LED of 3 or 5 mm have more than 35 mA.
 - ``led-too-dim`` -- a resistor that lets it have less than a quarter of a milliampere: 33k for 330 ohms.
+- ``transistor-wrong-kind`` -- a PNP or a P-MOSFET between a load and ground, or an NPN between a supply and one.
 - ``wires-not-crossed`` -- a part's TX on the controller's TX, or its MOSI on the MISO of one whose SPI
   is on fixed pins.
 - ``pin-only-reads`` -- a part to be driven on a pin that is only read: an LED on an ESP32's GPIO34, a
@@ -251,6 +252,7 @@ RULES: tuple[str, ...] = (
     "load-on-pin",
     "base-no-resistor",
     "transistor-reversed",
+    "transistor-wrong-kind",
     "wires-not-crossed",
     "outputs-joined",
     "grounds-apart",
@@ -309,6 +311,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "load-on-pin": "warning",
     "base-no-resistor": "warning",
     "transistor-reversed": "warning",
+    "transistor-wrong-kind": "warning",
     "wires-not-crossed": "warning",
     "outputs-joined": "warning",
     "grounds-apart": "warning",
@@ -745,6 +748,10 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
     return tuple(finding for rule in RULES for finding in circuit.findings[rule])
 
 
+#: What each kind of transistor is called, and the one that would be in its place.
+_KINDS = {"npn": ("NPN", "PNP"), "pnp": ("PNP", "NPN"), "nmos": ("N-MOSFET", "P-MOSFET"), "pmos": ("P-MOSFET", "N-MOSFET")}
+
+
 def _mixed_up(one: Mixup) -> tuple[str, str]:
     """The rule and the words for leads that are the wrong way round."""
     pin = f"{one.pin_name} of {one.controller}"
@@ -752,6 +759,10 @@ def _mixed_up(one: Mixup) -> tuple[str, str]:
         case "transistor":
             return "transistor-reversed", (f"{one.ref} is the wrong way round: its {one.lead} is on {one.nets[0].name}, where "
                                            f"its {one.other} belongs, so it does not switch as it should.")
+        case "other-kind":
+            mine, wanted = _KINDS[one.made]
+            return "transistor-wrong-kind", (f"{one.ref} is {mine}, and its {one.lead} is on {one.nets[0].name}, where "
+                                             f"{wanted} belongs: no pin can switch it there.")
         case "light":
             said = {"A": "anode", "K": "cathode"}
             return "polarity-reversed", (f"{one.ref} is the wrong way round: its {said[one.other]} goes to {pin} and its "

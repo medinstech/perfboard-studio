@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from perfboard_studio.catalog import CATALOG
+from perfboard_studio.catalog import CATALOG, catalog_part
 from perfboard_studio.erc import run_erc
-from perfboard_studio.mixups import mixups
+from perfboard_studio.mixups import COUNTERPART, mixups
 from perfboard_studio.quickfix import suggest_quick_fixes
 
 from .test_pinload import wired
@@ -46,6 +46,9 @@ WRONG = {
         ESP | {"J1": "hc-05"}, RADIO | {"A": (S, "U1.TX J1.TXD")}, "wires-not-crossed", "J1", None),
     "a sensor's supply and its data": (
         NANO | {"U2": "dht22"}, {"+5V": (P, "U1.+5V U2.DATA"), "D2": (S, "U1.D2 U2.VDD"), "GND": (G, "U1.GND U2.GND")},
+        "supply-on-wrong-net", "U2", "swap-leads"),
+    "a sensor's supply and its data, on a wire that took the pin's name": (
+        NANO | {"U2": "dht22"}, {"+5V": (P, "U1.+5V U2.DATA"), "VDD": (P, "U1.D2 U2.VDD"), "GND": (G, "U1.GND U2.GND")},
         "supply-on-wrong-net", "U2", "swap-leads"),
     "a servo's ground and its signal": (
         NANO | {"J1": "servo-header"}, {"+5V": (P, "U1.+5V J1.+"), "D9": (S, "U1.D9 J1.-"), "GND": (G, "U1.GND J1.PWM")},
@@ -90,6 +93,8 @@ RIGHT = {
     # Two pins, either of which can be the high one.
     "an LED between two pins": (
         NANO | {"D1": "led-5mm", "R1": "r 330"}, {"A": (S, "U1.D3 R1.1"), "B": (S, "R1.2 D1.K"), "D4": (S, "U1.D4 D1.A")}),
+    "a sensor that a pin feeds": (
+        NANO | {"U2": "dht22"}, {"VDD": (P, "U1.D2 U2.VDD"), "D3": (S, "U1.D3 U2.DATA"), "GND": (G, "U1.GND U2.GND")}),
     # A coil's diode, whose other end has slipped onto a pin: it is no lamp.
     "a diode from a pin to the supply": (
         NANO | {"D1": "1n4007"}, {"+5V": (P, "U1.+5V D1.K"), "D3": (S, "U1.D3 D1.A")}),
@@ -141,6 +146,16 @@ def test_a_bare_relay_has_its_diode_on_its_coil_and_not_on_its_contacts() -> Non
 
 #: The + and the - of one part changed over, or its two ends: the rule, the part and the fix.
 TURNED = {
+    "a BC557 for a BC547": (LAMP | {"Q1": "bc557"}, SWITCHED | {"K": (S, "D1.K Q1.C"), "GND": (G, "U1.GND Q1.E")},
+                           "transistor-wrong-kind", "Q1", "other-kind"),
+    "a P-MOSFET on the ground's side": (
+        NANO | {"Q1": "irf9540n", "M1": "fan-5v"},
+        {"D3": (S, "U1.D3 Q1.G"), "+5V": (P, "U1.+5V M1.1"), "L": (S, "M1.2 Q1.D"), "GND": (G, "U1.GND Q1.S")},
+        "transistor-wrong-kind", "Q1", "other-kind"),
+    "an NPN on the supply's side": (
+        NANO | {"Q1": "bc547", "D1": "led-5mm", "R1": "r 1k", "R2": "r 330"},
+        {"B": (S, "U1.D3 R1.1"), "BB": (S, "R1.2 Q1.B"), "+5V": (P, "U1.+5V Q1.E"), "C": (S, "Q1.C R2.1"),
+         "L": (S, "R2.2 D1.A"), "GND": (G, "U1.GND D1.K")}, "transistor-wrong-kind", "Q1", "other-kind"),
     "a servo": (NANO | {"J1": "servo-header"}, {"+5V": (P, "U1.+5V J1.-"), "D9": (S, "U1.D9 J1.PWM"), "GND": (G, "U1.GND J1.+")},
                 "polarity-reversed", "J1", "flip-polarity"),
     "a player with two grounds": (
@@ -167,3 +182,11 @@ def test_a_part_with_its_two_ends_changed_over_is_told_of_and_turned(case: str) 
     assert fix.id == fix_id
     assert bus.dispatch(fix.command_type, fix.payload).ok
     assert rule not in {one.rule for one in run_erc(bus.document, LOOKUP)}
+
+
+def test_every_counterpart_is_the_other_kind_with_the_same_legs() -> None:
+    other = {"npn": "pnp", "pnp": "npn", "nmos": "pmos", "pmos": "nmos"}
+    for mine, its in COUNTERPART.items():
+        a, b = catalog_part(mine), catalog_part(its)
+        assert a is not None and b is not None and a.symbol is not None
+        assert (b.symbol, b.footprint_id, b.pin_names) == (other[a.symbol], a.footprint_id, a.pin_names), (mine, its)

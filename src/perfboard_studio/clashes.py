@@ -21,7 +21,7 @@ from .leadwiring import GIVERS, RECIPES
 from .ledcolour import led_colour
 from .mixups import pins_on
 from .model import Net, NetNode, PerfDocument, supply_kind
-from .pinload import READS_ONLY, Wires, presses, wires_of
+from .pinload import READS_ONLY, Wires, only_from_a_pin, presses, wires_of
 from .resistorcode import parse_resistance
 from .siglevel import MOST_V, RISES, TAKES_5V, controller_volts
 from .simparts import led_volts, volts_in
@@ -116,6 +116,8 @@ def _held(wires: Wires, net: Net, nodes: list[NetNode]) -> Iterator[Clash]:
     """One that only reads, or can read a voltage, may be there to look at the supply."""
     gives = {"ground": ("ground",), "power": ("power", "power-out")}.get(net.net_class, ())
     givers = [node for node in nodes if _role(wires, node) in gives]
+    if nodes and only_from_a_pin(wires, nodes[0]):
+        return
     for node in nodes:
         id_ = wires.kinds[node.component_ref]
         if id_ not in GIVERS or _role(wires, node) != "io":
