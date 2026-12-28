@@ -5029,6 +5029,7 @@ CHINESE: Mapping[str, str] = {
     "The simulation lost its way with this sound.": "仿真无法计算这个声音。",
     "Hardly anything comes out of {out}.": "{out} 几乎没有声音输出。",
     "Here both are played equally loud.": "这里两者以相同音量播放。",
+    "The guitar comes out unchanged. Turn {switch} the other way and play it again.": "吉他声原样输出。请把 {switch} 拨到另一边再播放。",
     "It comes out as loud as the guitar.": "输出与吉他一样响。",
     "It comes out {n} times louder than the guitar.": "输出比吉他响 {n} 倍。",
     "It comes out {n} times quieter than the guitar.": "输出比吉他轻 {n} 倍。",

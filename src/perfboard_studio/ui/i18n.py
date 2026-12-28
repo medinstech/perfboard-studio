@@ -9359,6 +9359,7 @@ TURKISH: Mapping[str, str] = {
     "The simulation lost its way with this sound.": "Simülasyon bu sesi hesaplayamadı.",
     "Hardly anything comes out of {out}.": "{out} jakından neredeyse hiç ses çıkmıyor.",
     "Here both are played equally loud.": "Burada ikisi de aynı yükseklikte çalınır.",
+    "The guitar comes out unchanged. Turn {switch} the other way and play it again.": "Gitar değişmeden çıkıyor. {switch} anahtarını öbür konuma alıp yeniden çalın.",
     "It comes out as loud as the guitar.": "Çıkıştaki ses gitarla aynı yükseklikte.",
     "It comes out {n} times louder than the guitar.": "Çıkıştaki ses gitardan {n} kat yüksek.",
     "It comes out {n} times quieter than the guitar.": "Çıkıştaki ses gitardan {n} kat alçak.",

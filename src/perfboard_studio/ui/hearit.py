@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import sys
 from collections.abc import Callable
+from itertools import pairwise
 from pathlib import Path
 from time import perf_counter
 
@@ -30,6 +31,8 @@ _OUT = re.compile(r"(^|[^A-Z])(OUT|OUTPUT|AMP)\d*($|[^A-Z])", re.IGNORECASE)
 #: Quieter than this beside the guitar is a volume pot shut, and played as loud as the guitar it
 #: would be a pedal that works.
 _HARDLY = 0.05
+#: Less than this apart from the guitar, beside it, is a guitar that went past the circuit.
+_UNCHANGED = 0.05
 #: How often the wait looks at its Cancel button, in seconds.
 _LOOK_S = 0.05
 
@@ -176,6 +179,15 @@ class SoundRow(QWidget):
         ratio = loudness(heard) / loudness(samples)
         if ratio < _HARDLY:
             self.note.setText(t("Hardly anything comes out of {out}.").format(out=self._out.ref))
+            return
+        # What is heard is half a sample later than what was played.
+        off = loudness([a - (b + c) / 2 for a, (b, c) in zip(heard, pairwise(samples), strict=False)])
+        switches = [control.ref for control in simulation.controls if control.kind == "throw"]
+        if switches and off < _UNCHANGED * loudness(samples):
+            # A pedal opens with its footswitch up, and would seem to do nothing.
+            self._give(heard, t(
+                "The guitar comes out unchanged. Turn {switch} the other way and play it again."
+            ).format(switch=", ".join(switches)))
             return
         self._give(heard, " ".join((
             times(ratio), t("Here both are played equally loud."),

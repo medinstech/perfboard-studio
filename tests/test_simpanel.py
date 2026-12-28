@@ -1584,7 +1584,7 @@ def test_a_pedal_is_heard_before_it_is_soldered(opened, monkeypatch) -> None:
     # The footswitch is up: the guitar goes past the circuit. Pressed, it goes through.
     at = window.simulation.time
     row.wet.click()
-    assert row.note.text().startswith("It comes out as loud as the guitar.")
+    assert row.note.text() == "The guitar comes out unchanged. Turn SW1 the other way and play it again."
     window._turn("SW1", 1.0)
     window._turn("RV2", 1.0)
     assert "as they are now" in row.note.text()
