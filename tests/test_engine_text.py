@@ -972,6 +972,30 @@ def _circuits() -> list[object]:
             [cat("U1", "arduino-nano"), cat("Q1", "2n2907a"), plain("R1", "r-axial-4"), plain("J1", "hdr-1x4")],
             {"+12V": ("J1.1", "Q1.1"), "D5": ("U1.15", "R1.1"), "BASE": ("R1.2", "Q1.2"), "GND": ("U1.4", "J1.2")},
         ),
+        # only-pulls-down, both ways of it, and led-stays-dark for one and for more
+        circuit(
+            [cat("U1", "a3144"), cat("D1", "led-5mm"), plain("R1", "r-axial-4"), plain("J1", "hdr-1x4")],
+            {"+5V": ("J1.1", "U1.1"), "GND": ("J1.2", "U1.2", "D1.2"), "OUT": ("U1.3", "R1.1"), "LIT": ("R1.2", "D1.1")},
+        ),
+        circuit(
+            [cat("U1", "a3144"), cat("Q1", "2n2222a"), plain("R1", "r-axial-4"), plain("J1", "hdr-1x4")],
+            {"+5V": ("J1.1", "U1.1"), "GND": ("J1.2", "U1.2", "Q1.1"), "OUT": ("U1.3", "R1.1"), "BASE": ("R1.2", "Q1.2")},
+        ),
+        circuit(
+            [dataclasses.replace(cat("D1", "led-5mm"), value="blue"), plain("R1", "r-axial-4"),
+             plain("J1", "hdr-1x4")],
+            {"+2V": ("J1.1", "R1.1"), "LIT": ("R1.2", "D1.1"), "GND": ("J1.2", "D1.2")},
+        ),
+        circuit(
+            [cat("D1", "led-5mm"), cat("D2", "led-5mm"), cat("D3", "led-5mm"), plain("R1", "r-axial-4"), plain("J1", "hdr-1x4")],
+            {"+5V": ("J1.1", "R1.1"), "A": ("R1.2", "D1.1"), "B": ("D1.2", "D2.1"), "C": ("D2.2", "D3.1"),
+             "GND": ("J1.2", "D3.2")},
+        ),
+        # wrong-display
+        circuit([cat("U1", "cd4511"), cat("D1", "sa56-11"), plain("J1", "hdr-1x4")],
+                {"+5V": ("U1.16", "J1.1"), "GND": ("U1.8", "J1.2"), "SEG_A": ("U1.13", "D1.7")}),
+        circuit([cat("U1", "74ls47"), cat("D1", "sc56-11"), plain("J1", "hdr-1x4")],
+                {"+5V": ("U1.16", "J1.1"), "GND": ("U1.8", "J1.2"), "SEG_A": ("U1.13", "D1.7")}),
         # supply-too-high, supply-too-low
         circuit(
             [cat("U1", "arduino-nano"), cat("J1", "servo-header")],

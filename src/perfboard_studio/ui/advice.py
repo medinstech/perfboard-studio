@@ -160,6 +160,14 @@ def advice(group: str, rule: str) -> str:
             "stays-on": t(
                 "Let the pin drive a small NPN, such as a BC547, that pulls the base or gate down, and bring that up "
                 "to the supply with 10k. The load is then on while the pin is HIGH."),
+            "only-pulls-down": t(
+                "Put the load between the supply and that output. A transistor behind it needs a resistor of 10k from "
+                "its base or gate to the supply."),
+            "wrong-display": t(
+                "Take the other kind of the same display. Its common pins then go to ground for a common cathode, and "
+                "to the supply for a common anode."),
+            "led-stays-dark": t(
+                "Put fewer LEDs in one row and give each row its own resistor, or feed them from a higher supply."),
             "supply-too-high": t(
                 "Take it off before you switch anything on. Give it a supply it is made for, or put a regulator or "
                 "a converter between the two; a controller board often has a pin for more: VIN or RAW."),

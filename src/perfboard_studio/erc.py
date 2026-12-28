@@ -92,6 +92,11 @@ and the warnings:
   an ESP32. On the bench it may light an LED, and with a real load it gets hot or stays off.
 - ``stays-on`` -- a PNP or a P-channel MOSFET on a supply that is above what its controller's pin gives, which
   therefore never switches it off (``highside``).
+- ``only-pulls-down`` -- a lamp, a coil or a transistor that waits for an ULN2003, an LM393 or a Hall sensor to
+  bring a wire up, which it never does (``oneway``).
+- ``wrong-display`` -- a CD4511 or a CD4026 on a display with a common anode, or a 74LS47 on one with a common
+  cathode.
+- ``led-stays-dark`` -- LEDs in a row that ask for more volts than their supply or their pin has.
 - ``load-on-pin`` -- a motor, a relay's coil, a fan or a loudspeaker straight on a controller's pin
   (``pinload``), which has a tenth of the current it takes, or less.
 - ``base-no-resistor`` -- a transistor's base straight on a controller's pin: it is a diode to ground,
@@ -173,6 +178,7 @@ from .model import (
     shorts_supplies,
     supply_kind,
 )
+from .oneway import one_way, stays_dark
 from .pinfunctions import FIXED_I2C, I2C_PINS
 from .pinload import PinAsk, pin_asks
 from .siglevel import (
@@ -218,6 +224,9 @@ RULES: tuple[str, ...] = (
     "i2c-too-high",
     "gate-too-low",
     "stays-on",
+    "only-pulls-down",
+    "wrong-display",
+    "led-stays-dark",
     "signal-too-high-for-part",
     "load-on-pin",
     "base-no-resistor",
@@ -265,6 +274,9 @@ SEVERITY: dict[str, ErcSeverity] = {
     "i2c-too-high": "warning",
     "gate-too-low": "warning",
     "stays-on": "warning",
+    "only-pulls-down": "warning",
+    "wrong-display": "warning",
+    "led-stays-dark": "warning",
     "signal-too-high-for-part": "warning",
     "load-on-pin": "warning",
     "base-no-resistor": "warning",
@@ -547,6 +559,29 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
             refs=(on.ref, on.controller),
             pins=(on.control, on.pin),
             nets=(on.net,),
+        )
+    for way in one_way(doc, lookup):
+        chip, load = way.out.component_ref, way.load.component_ref
+        display = way.kind in ("anode", "cathode")
+        what = {
+            "down": f"{chip}'s {way.name} only pulls down and never gives power: {load}, which goes from it to "
+                    f"ground, gets nothing.",
+            "base": f"{chip}'s {way.name} only pulls down, and nothing brings {way.net.name} up, so {load} is never "
+                    f"switched on.",
+            "anode": f"{chip} is made for a display with a common cathode, and {load} has a common anode: it stays "
+                     f"dark or lights the wrong segments.",
+            "cathode": f"{chip} is made for a display with a common anode, and {load} has a common cathode: it stays "
+                       f"dark or lights the wrong segments.",
+        }[way.kind]
+        circuit.report("wrong-display" if display else "only-pulls-down", what, refs=(load, chip),
+                       pins=(way.out, way.load), nets=(way.net,))
+    for dark in stays_dark(doc, lookup):
+        *most, last = dark.leds
+        circuit.report(
+            "led-stays-dark",
+            (f"{', '.join(most)} and {last} in a row need" if most else f"{last} needs")
+            + f" about {dark.needs:.1f} V to light, and {dark.net.name} has {dark.volts:g} V.",
+            refs=dark.leds, nets=(dark.net,),
         )
     for low in too_low_a_part(doc, lookup):
         *most, last = (name for name, _pin, _its, _net in low.pins)
