@@ -89,10 +89,10 @@ _UPRIGHT: frozenset[SymbolKind] = frozenset({"ic", "box", "relay", "switch"})
 
 #: Kinds whose pins stay in a row across the page: turned end over end, or mirrored, so
 #: their pin order can follow the pins they are wired to.
-_LEVEL: frozenset[SymbolKind] = frozenset({"connector", "jack"})
+_LEVEL: frozenset[SymbolKind] = frozenset({"connector", "jack", "audio-jack"})
 
 #: Kinds that sit at the edge of the sheet, where the board meets the world.
-_EDGE: frozenset[SymbolKind] = frozenset({"connector", "jack", "battery"})
+_EDGE: frozenset[SymbolKind] = frozenset({"connector", "jack", "audio-jack", "battery"})
 
 #: Free grid steps between the hub and its first column, between two columns, and between
 #: two parts stacked in one column. Room for the wires, and for the reference and value.

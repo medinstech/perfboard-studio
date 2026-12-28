@@ -119,6 +119,7 @@ from .schsymbols import SymbolKind as SymbolKind
 from .schsymbols import SymbolPin as SymbolPin
 from .schsymbols import SymbolShape as SymbolShape
 from .schsymbols import declared_symbol_kind as declared_symbol_kind
+from .schsymbols import jack_kind as jack_kind
 from .schsymbols import pin_label_width as pin_label_width
 from .schsymbols import sensor_kind as sensor_kind
 from .schsymbols import symbol_kind_for as symbol_kind_for
@@ -1383,6 +1384,7 @@ def _collect_symbols(
         if not specs:
             specs = (PinSpec(number="1", name=None),)
         kind = sensor_kind(value, symbol_kind_for(footprint, len(specs)), len(specs))
+        kind = jack_kind(value, kind, [pin.name for pin in specs])
         if owner is not None and owner.symbol is not None:
             declared, why_not = declared_symbol_kind(owner.symbol, specs, footprint)
             if declared is not None:
@@ -1591,7 +1593,7 @@ def _net_label_at(
 
 #: The symbols where a circuit leaves the board: what is wired to one of these is a name
 #: somebody outside the board -- the cable, the panel, the next board -- goes by.
-_WHERE_THE_BOARD_ENDS: frozenset[SymbolKind] = frozenset({"connector", "jack", "battery"})
+_WHERE_THE_BOARD_ENDS: frozenset[SymbolKind] = frozenset({"connector", "jack", "audio-jack", "battery"})
 
 
 def _worth_naming(net_pins: Sequence[tuple[str, SymbolPin]], symbols: Mapping[str, _Placed]) -> bool:
@@ -3351,8 +3353,8 @@ def _part_labels(ordered: Sequence[_Placed], options: SchematicOptions) -> list[
                         anchor="left",
                     )
                 )
-            if options.show_pin_numbers and placed.kind in _TRANSISTOR_KINDS:
-                labels.extend(_lead_number(placed, pin) for pin in placed.body.pins)
+            if options.show_pin_numbers:
+                labels.extend(_told_apart(placed))
             continue
         top_lead = any(
             pin.side == "top" and abs(pin.at.x - placed.body.width / 2) < GRID_MM
@@ -3446,15 +3448,23 @@ def _part_labels(ordered: Sequence[_Placed], options: SchematicOptions) -> list[
                     )
                 if pin.name and options.show_pin_numbers:
                     labels.append(_lead_number(placed, pin))
-        elif options.show_pin_numbers and (
-            placed.kind in _TRANSISTOR_KINDS or (placed.kind == "switch" and len(placed.body.pins) > 4)
-        ):
-            # The same of a footswitch, whose nine lugs are told apart by their numbers alone.
-            # Which PACKAGE leg is the gate is the question the declaration answered, and
-            # the answer is only useful at the bench if the number is on the sheet: the
-            # symbol says G, the board says pin 1.
-            labels.extend(_lead_number(placed, pin) for pin in placed.body.pins)
+        elif options.show_pin_numbers:
+            labels.extend(_told_apart(placed))
     return labels
+
+
+def _told_apart(placed: _Placed) -> list[Label]:
+    """What is written on the leads of a symbol that is not a box, where the bench needs it.
+
+    Which PACKAGE leg is the gate is the question the declaration answered, and the answer is
+    only useful at the bench if the number is on the sheet: the symbol says G, the board says
+    pin 1. The same of a footswitch, whose nine lugs are told apart by their numbers alone. A
+    jack's lugs are lettered T, R and S on the jack itself, so it says those."""
+    if placed.kind == "audio-jack":
+        return [_lead_number(placed, pin, pin.name) for pin in placed.body.pins]
+    if placed.kind in _TRANSISTOR_KINDS or (placed.kind == "switch" and len(placed.body.pins) > 4):
+        return [_lead_number(placed, pin) for pin in placed.body.pins]
+    return []
 
 
 _TRANSISTOR_KINDS: frozenset[SymbolKind] = frozenset({"npn", "pnp", "nmos", "pmos", "njf"})
@@ -3500,18 +3510,19 @@ def _inside_text(pin: SymbolPin, options: SchematicOptions) -> str | None:
     return pin.number if options.show_pin_numbers else None
 
 
-def _lead_number(placed: _Placed, pin: SymbolPin) -> Label:
-    """A pin's number on its lead, outside the body: below a sideways lead, beside an
+def _lead_number(placed: _Placed, pin: SymbolPin, said: str | None = None) -> Label:
+    """A pin's number, or ``said`` in its place, on its lead, outside the body: below a sideways lead, beside an
     upright one. A grid square in from the end, so it never reaches the wire."""
     along, off = GRID_MM, 0.45 * GRID_MM
+    text = said or pin.number
     x, y = placed.x + pin.at.x, placed.y + pin.at.y
     if pin.side == "left":
-        return Label(text=pin.number, at=_p(x + along, y + off), kind="pin", anchor="centre")
+        return Label(text=text, at=_p(x + along, y + off), kind="pin", anchor="centre")
     if pin.side == "right":
-        return Label(text=pin.number, at=_p(x - along, y + off), kind="pin", anchor="centre")
+        return Label(text=text, at=_p(x - along, y + off), kind="pin", anchor="centre")
     if pin.side == "top":
-        return Label(text=pin.number, at=_p(x + off, y + along), kind="pin", anchor="left")
-    return Label(text=pin.number, at=_p(x + off, y - along), kind="pin", anchor="left")
+        return Label(text=text, at=_p(x + off, y + along), kind="pin", anchor="left")
+    return Label(text=text, at=_p(x + off, y - along), kind="pin", anchor="left")
 
 
 def _sheet_extent(
