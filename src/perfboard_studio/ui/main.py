@@ -16361,16 +16361,17 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         on its old board, when not given), with the copper that ran to it on the old board
         taken off -- one component.moveToBoard, one undo step."""
         system_doc = self.bus.system_document
-        source = next(b for b, c in placed_components(system_doc) if c.id == component_id)
-        old = board_document(system_doc, source)
-        part = next(c for c in old.components if c.id == component_id)
-        copper = conductors_touching(old, component_id, self.lookup)
+        # A part taken off since the menu was opened is on none, and the command's to refuse.
+        source, stood = next(
+            ((b, c.anchor) for b, c in placed_components(system_doc) if c.id == component_id),
+            (self.bus.board_id, HoleCoord(0, 0)))
+        copper = conductors_touching(board_document(system_doc, source), component_id, self.lookup)
         result = self.bus.dispatch(
             "component.moveToBoard",
             MoveToBoardPayload(
                 id=component_id,
                 board=board_id,
-                anchor=anchor if anchor is not None else part.anchor,
+                anchor=anchor if anchor is not None else stood,
                 conductor_ids=copper,
             ),
         )

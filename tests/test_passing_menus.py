@@ -109,6 +109,20 @@ def test_show_goes_when_the_move_is_undone(undos: int) -> None:
         _close(window)
 
 
+def test_a_part_gone_since_the_menu_opened_is_refused_and_raises_nothing() -> None:
+    from perfboard_studio.ui.main import MainWindow
+
+    window = MainWindow(_with_wire_to_r1())
+    try:
+        window.on_add_board()
+        added = window.bus.board_id
+        before = window.bus.system_document
+        assert not window.move_to_board("cmp-99", added).ok
+        assert "cmp-99" in window.statusBar().currentMessage() and window.bus.system_document is before
+    finally:
+        _close(window)
+
+
 def test_a_dialog_goes_once_it_is_answered(monkeypatch: pytest.MonkeyPatch) -> None:
     window = _blank_window()
     try:
