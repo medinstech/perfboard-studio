@@ -1542,7 +1542,8 @@ class _Board:
     def two_parts(self) -> bool:
         """Whether a button and one device are all there is."""
         return self.shared or (len(self.report.devices) <= 1 and len(
-            [pin for pin in self.report.pins if pin.role != "gpio"]) <= 1)
+            # A board that prints SDA on a pin has that said of it, and it is the device's all the same.
+            [pin for pin in self.report.pins if pin.role != "gpio" and not pin.role.startswith("bus-")]) <= 1)
 
     def without(self, job: Job) -> _Board:
         """The same with what ``job`` works taken off the pins."""

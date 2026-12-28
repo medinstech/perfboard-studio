@@ -1023,3 +1023,11 @@ def test_a_button_in_the_panel_is_a_button_to_a_program() -> None:
     bench_.after(0.5)
     bench_.turn("SW1", 1.0)
     assert bench_.after(0.3) == ["switched on"]
+
+
+@pytest.mark.parametrize("chip", ["wemos-d1-mini", "sparkfun-pro-micro", "seeed-xiao-rp2040"])
+def test_a_board_that_prints_sda_on_its_pin_throws_the_dice_too(chip: str) -> None:
+    doc = given("dice", chip).document
+    (report,) = detect_mcus(doc, LOOKUP)
+    job = find_job(doc, report)
+    assert job is not None and job.id == "dice"
