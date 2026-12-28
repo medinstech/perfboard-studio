@@ -297,6 +297,8 @@ MESSAGES: dict[str, str] = {
     "regulator-dropout": "{ref} gets {volts:.1f} V and needs {limit:.1f} V to hold its output",
     "regulator-backwards": "{ref} has the supply on its output and not on its input: check which way round it is",
     "diode-backwards": "{ref} lets no power through to {pin}: check which way round it is",
+    "coil-diode-backwards": "{ref} is in backwards across {pin}: the current runs through it and past {pin}. Its band goes to the plus side",
+    "zener-backwards": "{ref} is in backwards: it holds {volts:.1f} V, as any diode does, and not its own voltage. Its band goes to the plus side",
     "transistor-backwards": "{ref} runs backwards and hardly amplifies: check that its collector and emitter are not swapped",
     "mosfet-backwards": "{ref} conducts while it is off, through the diode inside it: check that its drain and source are not swapped",
     "regulator-pushed": "{ref} makes {limit:.1f} V and has {volts:.1f} V on its output: another supply is joined there",
@@ -784,6 +786,10 @@ class Simulation:
         #: The diodes a part's supply comes through, where they are the right way round: ref,
         #: cathode, anode, and the ref, the supply pin's node and the ground of what they feed.
         self._feeding_diodes: list[tuple[str, int, int, str, int, int]] = []
+        #: The diodes right across a coil or a motor: ref, the diode's own element, and the coil's ref.
+        self._coil_diodes: list[tuple[str, Element, str]] = []
+        #: The Zeners with no other Zener beside them, as two that clamp both ways have.
+        self._lone_zeners: list[tuple[str, Element]] = []
         #: The nodes a supply reaches with nothing but a switch, a diode or the like between.
         self._fed: set[int] = set()
         self._chip_amps: dict[tuple[str, int], float] = {}
@@ -930,6 +936,7 @@ class Simulation:
                 self._raise("regulator-backwards", ref)
         self._fed = self._reached_from_supplies()
         self._find_feeding_diodes()
+        self._find_coil_diodes()
         self._find_led_resistors()
         self._offer_drives(connectors, parts)
         self._name_nodes(uncertain)
@@ -1094,6 +1101,34 @@ class Simulation:
                     look += nodes - reached
                     reached |= nodes
         return reached
+
+    def _find_coil_diodes(self) -> None:
+        diodes = {ref: m.elements[0] for ref, m in self.models.items() if m.kind in ("diode", "zener")}
+        for ref, diode in diodes.items():
+            for coil, model in self.models.items():
+                if model.kind in ("relay", "solenoid", "motor") and set(model.elements[0].nodes[:2]) == set(diode.nodes):
+                    self._coil_diodes.append((ref, diode, coil))
+                    break
+            else:
+                if self.models[ref].kind == "zener" and not any(
+                    other != ref and self.models[other].kind == "zener"
+                    and (set(near.nodes) & set(diode.nodes)) - {0}
+                    for other, near in diodes.items()
+                ):
+                    self._lone_zeners.append((ref, diode))
+
+    def _turned_round(self, v: Sequence[float]) -> Iterator[tuple[str, str, dict[str, float], str]]:
+        """A diode that conducts where it should be stopping. One across a coil does carry the
+        coil's own current for a moment as that is switched off, and no more than that."""
+        for ref, diode, coil in self._coil_diodes:
+            amps = diode.currents(v)[0]
+            if amps > 0.02 and amps > 2 * abs(self.models[coil].read(v).amps or 0.0):
+                yield "coil-diode-backwards", ref, {}, coil
+        for ref, zener in self._lone_zeners:
+            anode, cathode = zener.nodes
+            # With its anode on the ground it is the supply that is the wrong way round.
+            if zener.currents(v)[0] > 1e-3 and v[anode] > 0.3:
+                yield "zener-backwards", ref, {"volts": v[anode] - v[cathode]}, ""
 
     def _find_feeding_diodes(self) -> None:
         """Every diode with its anode on what feeds a part, a switch or a fuse between them or
@@ -2008,7 +2043,7 @@ class Simulation:
             told = any(code == "diode-backwards" and who == ref for code, who, _ in self._raised)
             if self._lasts("diode-backwards", ref, h) and not told:
                 self._raise("diode-backwards", ref, pin=", ".join(dict.fromkeys(feeds)))
-        for code, ref, numbers, others in self._led_alarms(v):
+        for code, ref, numbers, others in (*self._turned_round(v), *self._led_alarms(v)):
             if self._lasts(code, ref, h):
                 self._raise(code, ref, numbers, others)
         for supply in self.supplies:
@@ -2584,6 +2619,9 @@ class Simulation:
         if code in ("buzzer-steady", "speaker-steady"):
             # Slower than this is under 20 Hz, where nobody hears a tone.
             return total > 0.05
+        if code == "coil-diode-backwards":
+            # Said before what it does to the transistor, which is what gives out first.
+            return total > 1e-3
         if code in ("transistor-backwards", "mosfet-backwards"):
             # A coil's current runs on through a transistor that is the right way round, for the
             # few milliseconds it lasts.

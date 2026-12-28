@@ -1005,9 +1005,22 @@ _BJTS: tuple[tuple[str, tuple[int, float, bool, float, float, float, str]], ...]
 )
 
 
+def _its_own(ref: str) -> float:
+    """How far this one is off the type's middle, -1 to 1: the same every time, and well apart
+    for two that are numbered one after the other."""
+    number = int("".join(re.findall(r"\d", ref)) or 0)
+    return 2 * (number * 0.6180339887 % 1) - 1
+
+
+#: How much two transistors of a type differ here in what they carry at one voltage. Real ones
+#: differ by more. Were they alike to the last digit, a flasher made of two equal halves would
+#: stand on its edge for good, both of its LEDs on.
+_SPREAD = 0.03
+
+
 def _transistor(
     c: int, b: int, e: int, sign: int, beta: float, darlington: bool, volts: float,
-    inner: Callable[[], int],
+    inner: Callable[[], int], own: float = 0.0,
 ) -> list[Element]:
     # What lets go when a coil's current has nowhere else to run: the collector breaking down
     # is what a missing flyback diode does to a real one.
@@ -1017,11 +1030,11 @@ def _transistor(
     other_way = (1e-18, VT) if darlington else (5e-3 * math.exp(-7 / 0.05), 0.05)
     guard = Diode(*ends, *other_way, volts * 1.3)
     if not darlington:
-        return [Bjt(c, b, e, sign=sign, beta=beta), guard]
+        return [Bjt(c, b, e, sign=sign, beta=beta, saturation=1e-14 * (1 + _SPREAD * own)), guard]
     middle = inner()
     each = math.sqrt(beta)
     return [
-        Bjt(c, b, middle, sign=sign, beta=each),
+        Bjt(c, b, middle, sign=sign, beta=each, saturation=1e-14 * (1 + _SPREAD * own)),
         Bjt(c, middle, e, sign=sign, beta=each, saturation=1e-13),
         Resistor(middle, e, 8e3),
         guard,
@@ -1044,7 +1057,7 @@ def _bjt(part: PartView) -> PartModel | Unmodelled:
     if found is None:
         return Unmodelled("pins-unnamed")
     c, b, e = found
-    elements = _transistor(c, b, e, sign, beta, darlington, volts, part.inner)
+    elements = _transistor(c, b, e, sign, beta, darlington, volts, part.inner, _its_own(part.ref))
     breakdown = elements[-1]
 
     def collector(v: Volts) -> float:

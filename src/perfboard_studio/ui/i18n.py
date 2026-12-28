@@ -9090,6 +9090,12 @@ TURKISH: Mapping[str, str] = {
         "{ref} üzerinde {volts:.1f} V varken LV bacağı toprağa bağlı, bu onu bozabilir: {limit:.1f} V üstünde LV bacağını boş bırakın",
     "it gives a steady voltage here: the ripple its capacitors leave is not shown":
         "burada sabit bir gerilim verir: kondansatörlerinin bıraktığı dalgalanma gösterilmez",
+    "{ref} is in backwards across {pin}: the current runs through it and past {pin}. Its band goes to the plus side": (
+        "{ref}, {pin} üzerine ters takılmış: akım {pin} yerine diyottan geçiyor. "
+        "Bantlı ucu artı tarafa gelir"),
+    "{ref} is in backwards: it holds {volts:.1f} V, as any diode does, and not its own voltage. Its band goes to the plus side": (
+        "{ref} ters takılmış: kendi gerilimini değil, sıradan bir diyot gibi {volts:.1f} V tutuyor. "
+        "Bantlı ucu artı tarafa gelir"),
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
