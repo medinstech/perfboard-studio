@@ -8791,6 +8791,8 @@ TURKISH: Mapping[str, str] = {
     "pumping": "su pompalıyor",
     "{ref} is an SH1106 and the program writes to it as to an SSD1306, all its rows in one go: it wants the page address before each row, as U8g2 and Adafruit's SH110X library give it":
         "{ref} bir SH1106, programsa ona SSD1306 gibi, bütün satırlarını tek seferde yazıyor: her satırdan önce sayfa adresini ister; U8g2 ve Adafruit'in SH110X kitaplığı bunu yapar",
+    "its own chip is not simulated: an Arduino's runs the same ready program in its place, on the same pins and at its voltage. Its speed and its radio are not shown":
+        "kendi işlemcisi simüle edilmiyor: aynı hazır programı, aynı bacaklarda ve kendi geriliminde, yerine bir Arduino işlemcisi çalıştırıyor. Hızı ve kablosuz bağlantısı gösterilmiyor",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
