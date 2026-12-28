@@ -20,6 +20,8 @@ closed without a bump.
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-29
+
 The guitar pedal release: a pedal can be heard in the simulation before it is soldered, two
 pedals come ready to start from, and the parts they are built from are in the Library. It is all
 simulated; nobody has built either pedal.
@@ -8256,7 +8258,8 @@ was introduced during 0.4.0 development, so they are accurate but were not writt
 release time. Their compare links point at commits rather than tags for the same reason;
 from v0.4.0 onwards every release is tagged.
 
-[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.34.0...HEAD
+[Unreleased]: https://github.com/medinstech/perfboard-studio/compare/v0.35.0...HEAD
+[0.35.0]: https://github.com/medinstech/perfboard-studio/compare/v0.34.0...v0.35.0
 [0.34.0]: https://github.com/medinstech/perfboard-studio/compare/v0.33.1...v0.34.0
 [0.33.1]: https://github.com/medinstech/perfboard-studio/compare/v0.33.0...v0.33.1
 [0.33.0]: https://github.com/medinstech/perfboard-studio/compare/v0.32.0...v0.33.0
