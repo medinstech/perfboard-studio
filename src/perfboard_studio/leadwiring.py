@@ -88,6 +88,11 @@ _ENDS = Recipe("SENSOR", digital=("1",), ground=("2",))
 _RGB_K = Recipe("LED", digital=("RA", "GA", "BA"), ground=("K",), in_line=_IN_LINE, dims=True)
 _RGB_A = Recipe("LED", digital=("RK", "GK", "BK"), supply=("A",), in_line=_IN_LINE, dims=True)
 
+
+def _pins_of(prefix: str, count: int) -> tuple[str, ...]:
+    return tuple(f"{prefix}{number}" for number in range(1, count + 1))
+
+
 _SEGMENTS = ("A", "B", "C", "D", "E", "F", "G", "DP")
 
 #: By catalogue id. Not a motor or a pump: it stalls at more than the controller's own 5 V can give, and what
@@ -104,6 +109,9 @@ RECIPES: Mapping[str, tuple[Recipe, ...]] = {
     # One digit, a resistor to each segment: one on the common pin would dim an 8 beside a 1.
     "sc56-11": (Recipe("DIGIT", digital=_SEGMENTS, ground=("CC",), in_line=_IN_LINE),),
     "sa56-11": (Recipe("DIGIT", digital=_SEGMENTS, supply=("CA",), in_line=_IN_LINE),),
+    "led-bargraph-10": (Recipe("BAR", digital=_pins_of("A", 10), ground=_pins_of("K", 10), in_line=_IN_LINE),),
+    **{f"dip-switch-{ways}": (Recipe("SWITCH", digital=_pins_of("A", ways), ground=_pins_of("B", ways)),)
+       for ways in (4, 8)},
     # Four of its eight data lines, as the Arduino library's first example has it, and told only:
     # with RW low it never drives them, and at 5 V it hears 2.2 V (Hitachi's HD44780U sheet).
     "lcd-1602": (Recipe("LCD", digital=("RS", "E", "D4", "D5", "D6", "D7"), ground=("VSS", "RW", "K"),

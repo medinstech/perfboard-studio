@@ -5519,6 +5519,22 @@ TURKISH: Mapping[str, str] = {
         "kapsül için delikler 8 adım (20,32 mm) arayla durur; bu, her uçta 3,16 mm bacak "
         "bırakır."
     ),
+    "LED bar graph, 10 segments":
+        "LED çubuk gösterge, 10 parçalı",
+    "Ten separate LEDs in one block, for a level or a scale: anodes down one side, cathodes down the other":
+        "Tek gövdede on ayrı LED, seviye ya da ölçek göstermek için: anotlar bir yanda, katotlar öbür yanda",
+    "Each segment needs its own resistor. Unbranded ten-segment bars are usually pinned the same, but which side is the anodes differs: light one segment with a 3 V coin cell before soldering.":
+        "Her LED'e kendi direnci gerekir. Markasız on parçalı çubukların bacakları çoğunlukla aynıdır, ama anotların hangi yanda olduğu değişir: lehimlemeden önce bir parçasını 3 V'luk düğme pille yakın.",
+    "DIP switch, 4 ways":
+        "DIP anahtar, 4'lü",
+    "DIP switch, 8 ways":
+        "DIP anahtar, 8'li",
+    "Four small switches in one block, for a setting that stays: each joins the two pins across from each other":
+        "Tek gövdede dört küçük anahtar, kalıcı ayarlar için: her biri karşılıklı iki bacağı birleştirir",
+    "Eight small switches in one block, for a setting that stays: each joins the two pins across from each other":
+        "Tek gövdede sekiz küçük anahtar, kalıcı ayarlar için: her biri karşılıklı iki bacağı birleştirir",
+    "Slid towards ON, a switch is closed. It is for signals, not for a supply: makers give the contacts some 25 mA. Find pin 1 by the number 1 beside its first switch.":
+        "ON yönüne itilen anahtar kapalıdır, iletir. Besleme için değil sinyal içindir: üreticiler kontaklara 25 mA kadar verir. 1 numaralı bacağı ilk anahtarın yanındaki 1 sayısından bulun.",
     "SS-12D00 slide switch": "SS-12D00 kaydırmalı anahtar",
     "Small slide switch, one pole two positions: the lever joins the middle pin to one end "
     "or the other": (
@@ -8441,6 +8457,16 @@ TURKISH: Mapping[str, str] = {
         "Butonla Aç Kapat",
     "Press {button}: {load} goes on, and off at the next press.":
         "{button} butonuna basın: {load} açılır, bir daha basınca kapanır.",
+    "Show how much with the lights":
+        "Seviyeyi Işıklarla Göster",
+    "Turn {sensor}: the further it is turned, the more of the LEDs light.":
+        "{sensor} düğmesini çevirin: ne kadar çevrilirse o kadar çok LED yanar.",
+    "The more {sensor} senses, the more of the LEDs light.":
+        "{sensor} ne kadar çok algılarsa o kadar çok LED yanar.",
+    "Level Bar (knob + ten LEDs in a bar)":
+        "Seviye Çubuğu (potansiyometre + 10'lu LED çubuk)",
+    "A bar of ten LEDs that shows how far a knob is turned: each gets its own resistor and its own pin when a controller is put in. With a light, heat or soil sensor in the knob's place it shows that.":
+        "Düğmenin ne kadar çevrildiğini gösteren on LED'lik çubuk; denetleyici eklenince her LED kendi direncini ve kendi pinini alır. Potansiyometrenin yerinde ışık, ısı ya da toprak nemi sensörü olursa onu gösterir.",
     "Run the lights":
         "Işıkları Çalıştır",
     "Run the clock":
@@ -8899,6 +8925,10 @@ TURKISH: Mapping[str, str] = {
         "{ref} SIG girişinde yalnızca {volts:.1f} V alıyor, MOSFET'i ise 10 V için yapılmış: yükünü zar zor açabilir. 5 V verin ya da mantık seviyesinde çalışan MOSFET'li bir modül kullanın",
     "{ref} and {pin} cannot understand each other: their grounds are not joined": (
         "{ref} ile {pin} birbirini anlayamıyor: toprakları birbirine bağlı değil"
+    ),
+    "Ticked: slid to ON": "İşaretliler ON tarafında",
+    "{ref}'s {pin} gives a signal, but the program drives that wire itself: two wires may have changed places, or two pin numbers in the program": (
+        "{ref} parçasının {pin} pini sinyal verir, ama o kabloyu program da sürüyor: iki kablo ya da programdaki iki pin numarası yer değiştirmiş olabilir"
     ),
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",

@@ -259,3 +259,13 @@ def test_the_first_letters_of_a_name_still_find_it_while_it_is_typed(typed: str,
     ("kalp atışı", "sparkfun-max30105"), ("mg996", "servo-header"), ("microswitch", "limit-switch"), ("panel button", "push-button-panel")])
 def test_a_word_for_a_part_on_wires_finds_it(typed: str, first: str) -> None:
     assert search_catalog(typed)[0].id == first
+
+
+@pytest.mark.parametrize(("typed", "first"), [
+    ("sigorta", "ptc-radial"), ("fuse", "ptc-radial"), ("dip switch", "dip-switch-4"), ("dip anahtar", "dip-switch-4"),
+    ("bargraph", "led-bargraph-10"), ("seviye göstergesi", "led-bargraph-10"), ("ve kapısı", "74hc08"),
+    ("veya kapısı", "74hc32"), ("seviye dönüştürücü", "sparkfun-logic-level-converter"), ("optik izolatör", "6n137"),
+    ("pil tutucu", "battery-aa-holder"), ("gerilim ölçer", "sensor-board-3pin"), ("voltmetre", "adafruit-ina219"), ("engel sensörü", "tcrt5000"),
+])
+def test_what_a_part_is_called_on_the_bench_finds_it_first(typed: str, first: str) -> None:
+    assert search_catalog(typed)[0].id == first

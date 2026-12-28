@@ -53,7 +53,7 @@ CIRCUITS = {
     "traffic-light": "traffic-light", "keypad-lock": "keypad-lock", "card-gate": "card-gate",
     "plant-watering": "plant-watering", "motion-light": "motion-lamp", "distance-alarm": "distance-alarm",
     "thermometer": "thermometer", "parking-sensor": "parking-aid", "button-lamp": "button-switch",
-    "knob-servo": "knob-servo", "robot-arm": "knob-servos", "running-lights": "running-light",
+    "knob-servo": "knob-servo", "robot-arm": "knob-servos", "running-lights": "running-light", "level-bar": "level-bar",
     "eight-leds": "running-light", "four-digits": "stopwatch", "scrolling-text": "scrolling-text", "warm-fan": "warm-fan", "feel-ahead": "distance-shake", "desk-clock": "clock", "thermostat": "thermostat",
     "dark-lamp": "dark-lamp", "remote-lamp": "remote-lamp", "reaction-game": "reaction-game",
     "rainbow-strip": "rainbow-strip", "two-motors": "robot-drive", "robot-car": "robot-avoid",
@@ -148,7 +148,7 @@ def test_a_sketch_holds_every_function_it_calls(circuit: str) -> None:
 
 def test_every_name_and_hint_is_somebody_s() -> None:
     assert {way.removesuffix("-oled").removesuffix("-lcd").replace("shift-lights", "running-light") for way in WAYS} == set(JOB_NAMES)
-    assert {hint.removesuffix("-button").removesuffix("-knob").removesuffix("-motor") for hint in JOB_HINTS} == set(JOB_NAMES)
+    assert {hint.removesuffix("-button").removesuffix("-knob").removesuffix("-motor").removesuffix("-sensor") for hint in JOB_HINTS} == set(JOB_NAMES)
 
 
 def test_the_window_has_a_word_for_each() -> None:
@@ -1056,3 +1056,43 @@ def test_a_mosfet_s_module_is_worked_as_a_relay_s_is_and_dimmed_as_a_motor() -> 
         found, report = job_of(bus)
         assert found.id == job and "J1" in found.says() and found.levels[0], "a HIGH is on"
         assert next(pin.pin_name for pin in report.pins if pin.macro_name == "PIN_J1_SIG") in PWM["arduino-nano"]
+
+
+def lit_bar(run: Simulation, ref: str = "U1") -> list[int]:
+    return sorted(int(lamp.which[1:]) for lamp in run.lamps() if lamp.ref == ref and lamp.level > 0.3)
+
+
+def test_the_bar_lights_as_far_as_the_knob_is_turned_and_from_its_first_segment() -> None:
+    bench_ = Bench(given("level-bar"))
+    for turned in (0.0, 0.32, 0.5, 1.0):
+        bench_.turn("RV1", turned)
+        said = bench_.after(0.3)
+        many = round(turned * 10)
+        assert lit_bar(bench_.run) == list(range(1, many + 1))
+        assert said[-1] == f"{many} lit"
+    assert bench_.after(0.3) == [], "said once, and not again while nobody turns it"
+
+
+@pytest.mark.parametrize(("sensor", "low", "high"), [("gl5528", 0.0, 1.0), ("ntc-mf52", 0.0, 90.0)])
+def test_the_bar_shows_what_a_sensor_in_the_knob_s_place_senses(sensor: str, low: float, high: float) -> None:
+    bus = bench(("A1", "arduino-nano"), ("U1", "led-bargraph-10"), ("X1", sensor))
+    for ref in ("U1", "X1"):
+        assert bus.dispatch("part.power", signal_choices(bus.document, LOOKUP, ref)[0].payload).ok
+    job, _report = job_of(bus)
+    assert (job.id, job.hint) == ("level-bar", "level-bar-sensor") and "X1" in job.says()
+    bench_ = Bench(bus)
+    key = next(one.key for one in bench_.run.controls if one.ref == "X1")
+    bench_.turn(key, low)
+    bench_.after(0.3)
+    few = lit_bar(bench_.run)
+    bench_.turn(key, high)
+    bench_.after(0.3)
+    assert len(lit_bar(bench_.run)) > len(few) + 4
+
+
+def test_a_dip_switch_is_not_the_button_somebody_is_told_to_hold() -> None:
+    bus = bench(("A1", "arduino-nano"), ("U1", "led-bargraph-10"), ("SW1", "dip-switch-4"))
+    for ref in ("U1", "SW1"):
+        assert bus.dispatch("part.power", signal_choices(bus.document, LOOKUP, ref)[0].payload).ok
+    job, _report = job_of(bus)
+    assert (job.id, job.hint) == ("running-light", "running-light") and "SW1" not in job.says()

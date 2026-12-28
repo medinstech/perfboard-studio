@@ -79,6 +79,7 @@ JOB_NAMES: Mapping[str, str] = {
     "stepper-turn": "Turn the stepper motor",
     "music-player": "Play the music",
     "knob-dimmer": "Set it with the knob",
+    "level-bar": "Show how much with the lights",
     "power-meter": "Run the power meter",
     "hot-thermometer": "Run the oven thermometer",
     "door-alarm": "Run the door alarm",
@@ -106,6 +107,8 @@ JOB_HINTS: Mapping[str, str] = {
     "knob-servos": "Turn {knob}: {servo} turns with it. Every other knob has a servo of its own.",
     "button-switch": "Press {button}: {load} goes on, and off at the next press.",
     "running-light": "The LEDs light one after another.",
+    "level-bar": "Turn {sensor}: the further it is turned, the more of the LEDs light.",
+    "level-bar-sensor": "The more {sensor} senses, the more of the LEDs light.",
     "running-light-button": "The LEDs light one after another. Hold {button} and all of them are on.",
     "scrolling-text": "HELLO runs across {display}. Type other words in the serial monitor and send them.",
     "stopwatch": "The display shows the minutes and the seconds since it started.",
@@ -905,6 +908,21 @@ void runningLight(const int *leds, int count, int on, int button) {
 }
 """
 
+_LEVEL = """\
+// As many of the lights as the sensor's share of the whole scale, from none to all of them.
+void showLevel(int sensor, const int *leds, int count, int on, int full) {
+  static int was = -1;
+  int lit = (analogRead(sensor) * (long)count + full / 2) / full;
+  for (int i = 0; i < count; i++) digitalWrite(leds[i], i < lit ? on : !on);
+  if (lit != was) {
+    Serial.print(lit);
+    Serial.println(F(" lit"));
+  }
+  was = lit;
+  delay(20);
+}
+"""
+
 _SHIFTED = """\
 // One light up the eight outputs of a shift register and down again, and all of them while the button is held.
 void shiftLights(int data, int clock, int latch, int button) {
@@ -1485,10 +1503,14 @@ WAYS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "scrolling-text": ((_SCROLLED,), "scrollWords"),
     "distance-shake": ((_SHAKE,), "shakeNear"),
     "warm-fan": ((_FIGURES, _WARM_FAN), "fanWhenWarm"),
+    "level-bar": ((_LEVEL,), "showLevel"),
 }
 _SOIL = frozenset({"sparkfun-soil-moisture", "sparkfun-soil-moisture-cable"})
 _LIGHT = frozenset({"gl5528"})
 _KNOBS = frozenset({"pot-panel", "bourns-3296w", "rv09-pot"})
+_SET = frozenset({"dip-switch-4", "dip-switch-8"})
+#: What reads higher the more there is of it, wired as ``leadwiring`` and the ready circuits have it.
+_LEVELS = _KNOBS | _SOIL | _LIGHT | {"ntc-mf52"}
 #: One function of a sketch with the comment over it, and what it is called.
 _FUNCTION = re.compile(r"(?:^//[^\n]*\n)*^\w[\w ]*[ *&](\w+)\([^;]*?\) \{\n.*?^\}\n", re.MULTILINE | re.DOTALL)
 
@@ -1567,7 +1589,9 @@ class _Board:
                      if one.kind == kind and one.ref in self.parts and kind_of(self.parts[one.ref]) in ids), None)
 
     def pin(self, role: str) -> PinMapping | None:
-        return next((pin for pin in self.report.pins if pin.role == role and pin.connected_refs), None)
+        # A DIP switch is set and left: none of what is pressed or held here is meant for one.
+        return next((pin for pin in self.report.pins if pin.role == role and pin.connected_refs and not (
+            pin.connected_refs[-1] in self.parts and kind_of(self.parts[pin.connected_refs[-1]]) in _SET)), None)
 
     def led(self, colour: str) -> PinMapping | None:
         return next((pin for pin in self.report.pins if pin.role == "led" and not pin.active_low and any(
@@ -1892,10 +1916,26 @@ def _switch(board: _Board) -> Job | None:
                (button.macro_name, pin, shown), (not low, not dark), more, (pin,) if low else ())
 
 
-def _running(board: _Board) -> Job | None:
+def _row(board: _Board) -> list[PinMapping]:
+    """The LEDs in their order, where there are enough of them to be a row and all light alike."""
     lights = sorted((pin for pin in board.report.pins if pin.role == "led"),
-                    key=lambda pin: (len(pin.connected_refs[-1]), pin.connected_refs[-1]))
-    if not 3 <= len(lights) <= 12 or len({pin.active_low for pin in lights}) > 1 or not board.only("contact"):
+                    key=lambda pin: (len(pin.connected_refs[-1]), pin.connected_refs[-1], len(pin.macro_name), pin.macro_name))
+    return lights if 3 <= len(lights) <= 12 and len({pin.active_low for pin in lights}) == 1 else []
+
+
+def _level(board: _Board) -> Job | None:
+    """A row of lights that says how much of something there is."""
+    lights, sensor = _row(board), board.part("analog", _LEVELS)
+    if not lights or sensor is None or not board.only("analog") or (board.pin("button") is not None and not board.shared):
+        return None
+    turned = board.part("analog", _KNOBS) is sensor
+    return Job("level-bar", "level-bar", "level-bar" if turned else "level-bar-sensor", (("sensor", sensor.ref),),
+               (sensor.constants[0], *(pin.macro_name for pin in lights)), (not lights[0].active_low,), (sensor,))
+
+
+def _running(board: _Board) -> Job | None:
+    lights = _row(board)
+    if not lights or not board.only("contact"):
         return None
     button, low = board.pin("button"), lights[0].active_low
     if button is not None and not button.active_low:
@@ -1999,7 +2039,7 @@ def _power(board: _Board) -> Job | None:
 #: In the order they are looked for: the ones of more parts first.
 _LOOKED_FOR: tuple[Callable[[_Board], Job | None], ...] = (
     _lock, _gate, _traffic, _parking, _water, _motion, _alarm, _shake, _thermostat, _warm, _logger, _thermometer, _hot, _clock, _reaction,
-    _phone, _remote, _dark, _knobs, _knob, _opener, _switch, _rainbow, _running, _shifted, _stopwatch, _scrolled, _robot, _steps, _music,
+    _phone, _remote, _dark, _knobs, _knob, _opener, _switch, _rainbow, _level, _running, _shifted, _stopwatch, _scrolled, _robot, _steps, _music,
     _dimmer, _power, _door, _fill, _bell, _dice, _pulse)
 
 
@@ -2068,7 +2108,7 @@ def job_sketch(job: Job, report: McuReport, doc_name: str = "") -> str:
               for pin in report.pins]
     if arrays := [line for line in state_lines(job.devices) if line.startswith("const")]:
         lines += ["", *arrays]
-    if job.way == "running-light":
+    if job.way in ("running-light", "level-bar"):
         lines += ["", f"const int LEDS[] = {{{', '.join(_leds(job, report))}}};"]
     if job.way == "knob-servos":
         half = len(job.pins) // 2
@@ -2117,6 +2157,9 @@ def _given(job: Job, report: McuReport) -> list[str]:
     if job.way == "running-light":
         lights = _leds(job, report)
         return ["LEDS", str(len(lights)), "HIGH" if job.levels[0] else "LOW", *(job.pins[len(lights):] or ["-1"])]
+    if job.way == "level-bar":
+        return [pins[0], "LEDS", str(len(pins) - 1), "HIGH" if job.levels[0] else "LOW",
+                str(4095 if report.family == "esp32" else 1023)]
     if job.way == "phone-relays":
         return [*pins[:2], "RELAYS", str(len(pins) - 2)]
     if job.way == "knob-servos":

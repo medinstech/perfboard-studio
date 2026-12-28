@@ -84,6 +84,75 @@ class Digits:
         paint_digits(painter, self, face(self.count, box))
 
 
+class Bar:
+    """A row of LEDs in one block, each a segment of its own, from the first at the left."""
+
+    SHARE = (0.98, 0.94)
+    RISE = 0.0
+    ground = _FACE
+
+    def __init__(self, count: int) -> None:
+        self.count = count
+        self.levels = [0.0] * count
+        self.colour = _LIT
+
+    def take(self, now: Mapping[str, float], colour: str) -> None:
+        # Not held on to as a digit's are: each has its own pin, and a light that runs along it
+        # would drag a tail.
+        self.levels = [now.get(f"A{at + 1}", 0.0) for at in range(self.count)]
+        self.colour = QColor(colour).lighter(135)
+
+    @property
+    def text(self) -> str:
+        return f"{sum(level > 0.02 for level in self.levels)}/{self.count}"
+
+    def paint(self, painter: QPainter, box: QRectF) -> None:
+        pitch = box.width() / self.count
+        painter.save()
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(_FACE)
+        painter.drawRoundedRect(box, pitch / 5, pitch / 5)
+        unlit = self.colour.darker(420)
+        for at, level in enumerate(self.levels):
+            segment = QRectF(box.left() + (at + 0.2) * pitch, box.top() + box.height() * 0.22,
+                             pitch * 0.6, box.height() * 0.56)
+            for ink, opacity in ((unlit, 1.0), (self.colour, max(0.3, min(1.0, level) ** 0.3))):
+                if ink is unlit or level > 0.004:
+                    painter.setOpacity(opacity)
+                    painter.setBrush(ink)
+                    painter.drawRoundedRect(segment, pitch * 0.08, pitch * 0.08)
+        painter.restore()
+
+
+class Sliders:
+    """The levers of a block of switches: the closed ones towards the side marked ON, which is
+    the one with the first pins."""
+
+    SHARE = (0.94, 0.46)
+    RISE = 0.0
+    ground = QColor(24, 26, 32)
+    text = ""
+
+    def __init__(self, count: int) -> None:
+        self.count = count
+        self.closed: frozenset[int] = frozenset()
+
+    def paint(self, painter: QPainter, box: QRectF) -> None:
+        pitch = box.width() / self.count
+        painter.save()
+        painter.setPen(Qt.PenStyle.NoPen)
+        for at in range(self.count):
+            slot = QRectF(box.left() + (at + 0.22) * pitch, box.top() + box.height() * 0.06,
+                          pitch * 0.56, box.height() * 0.88)
+            painter.setBrush(QColor(62, 66, 76))
+            painter.drawRect(slot)
+            on = at + 1 in self.closed
+            lever = QRectF(slot.left(), slot.center().y() if on else slot.top(), slot.width(), slot.height() / 2)
+            painter.setBrush(QColor(255, 255, 255) if on else QColor(176, 181, 192))
+            painter.drawRect(lever)
+        painter.restore()
+
+
 def face(count: int, box: QRectF) -> QRectF:
     """The largest face for ``count`` digits that ``box`` holds, in its middle."""
     scale = min(box.width() / (count * _WIDE), box.height() / _TALL)
@@ -445,7 +514,7 @@ def _lay(painter: QPainter, image: QImage, box: QRectF, *, fill: bool = False) -
     painter.restore()
 
 
-type Display = Digits | Glass | Dots | Colours | Lamps
+type Display = Digits | Bar | Sliders | Glass | Dots | Colours | Lamps
 
 
 class DisplayItem(QGraphicsItem):
@@ -507,7 +576,7 @@ def display_over(
     item: ComponentItem, display: Display, thing: OffBoardItem | None = None
 ) -> DisplayItem | None:
     """What a display shows laid over it as it stands on the board. Its pins say which way is
-    up: digits have theirs in two rows, along the bottom from the left and back along the top,
+    up: digits, bars and blocks of switches have theirs in two rows, along the bottom from the left and back along the top,
     and a character display has one row, from the left along its top. ``thing`` is the drawing
     of one at the end of a cable; None where there is no place on either."""
     if thing is not None:
@@ -516,7 +585,8 @@ def display_over(
         return None
     holes = {pin.number: hole for pin, hole in all_pin_holes(item.comp, item.fp)}
     count = len(holes)
-    row = count // 2 if isinstance(display, Digits) else count
+    two_rows = isinstance(display, Digits | Bar | Sliders)
+    row = count // 2 if two_rows else count
     ends = [holes.get(str(number)) for number in (1, row, count)]
     first, along, last = (
         None if hole is None else hole_to_screen(hole, item.board, item.side) for hole in ends
@@ -526,7 +596,7 @@ def display_over(
     outline = item.mapToScene(item._local_outline()).boundingRect()
     middle = outline.center()
     right = along - first
-    down = first - last if isinstance(display, Digits) else middle - first
+    down = first - last if two_rows else middle - first
     wide = math.hypot(right.x(), right.y())
     if not wide:
         return None
@@ -601,6 +671,8 @@ def shape(display: Display) -> tuple[float, float]:
     """How wide and how tall a display is drawn by itself, in pixels."""
     if isinstance(display, Digits):
         return display.count * _WIDE * 3.5, _TALL * 3.5
+    if isinstance(display, Bar | Sliders):
+        return display.count * 20.0, 44.0
     if isinstance(display, Glass):
         rows = len(display.screen.rows) if display.screen is not None else 2
         columns = len(display.screen.rows[0]) if display.screen is not None else 16
@@ -622,6 +694,7 @@ def shape(display: Display) -> tuple[float, float]:
 
 
 __all__ = [
+    "Bar",
     "Colours",
     "Digits",
     "Display",
@@ -630,6 +703,7 @@ __all__ = [
     "Dots",
     "Glass",
     "Lamps",
+    "Sliders",
     "display_over",
     "face",
     "paint_digits",

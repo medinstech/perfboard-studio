@@ -93,7 +93,7 @@ from perfboard_studio.boardtester import HZ as TESTER_HZ
 from perfboard_studio.catalog import stands_off_board
 from perfboard_studio.connectivity import FootprintLookup
 from perfboard_studio.firmware import McuReport, detect_mcus, generate_arduino_smoke_test
-from perfboard_studio.geometry import format_hole
+from perfboard_studio.geometry import all_pin_holes, format_hole
 from perfboard_studio.jobs import Job, find_jobs, job_sketch
 from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.schematic import build_schematic
@@ -139,6 +139,7 @@ from perfboard_studio.system import circuit_parts
 from . import jobwords, motion, theme
 from .bodies import LED_BODY_STYLES
 from .displays import (
+    Bar,
     Colours,
     Digits,
     Display,
@@ -147,13 +148,22 @@ from .displays import (
     Dots,
     Glass,
     Lamps,
+    Sliders,
     display_over,
 )
 from .i18n import counted, language, t
 from .livesheet import SheetPicture, lines_of
 from .numberbox import NumberBox
 from .offboard import OffBoardItem
-from .simlive import LiveCopper, glow_brush, glow_opacity, paint_doing, paint_mark, paint_scale
+from .simlive import (
+    LiveCopper,
+    glow_brush,
+    glow_opacity,
+    paint_doing,
+    paint_mark,
+    paint_scale,
+    way_of,
+)
 from .sketch import (
     TINY_CORE,
     TINY_CORE_URL,
@@ -675,6 +685,10 @@ def messages() -> dict[str, str]:
             "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is there, but "
             "on channel {limit} of a multiplexer, which the program has not opened"
         ),
+        "output-driven": t(
+            "{ref}'s {pin} gives a signal, but the program drives that wire itself: two wires may "
+            "have changed places, or two pin numbers in the program"
+        ),
         "grounds-apart": t("{ref} and {pin} cannot understand each other: their grounds are not joined"),
         "i2c-crossed": t("{ref}'s SDA and SCL are the wrong way round: swap the two wires"),
         "chip-spi-slave": t(
@@ -752,8 +766,9 @@ def _rpm(turns: float) -> str:
 
 
 def _pulled(kind: str, reading: Reading) -> str:
-    """Which relays of a board with several are pulled in, after the word for it."""
-    numbers = [str(number) for number, _, _ in reading.channels] if kind == "relay" else []
+    """Which relays of a board with several are pulled in, or switches of a block closed, after
+    the word for it."""
+    numbers = [str(number) for number, _, _ in reading.channels] if kind in ("relay", "switch") else []
     return " · " + ", ".join(numbers) if numbers else ""
 
 
@@ -901,6 +916,9 @@ class Scope(QWidget):
         self.setMouseTracking(True)
         #: Each display in it, as it is seen.
         self._displays: dict[str, Display] = {}
+        #: The blocks of switches: each one's controls, and its levers drawn on the board.
+        self._blocks: dict[str, list[Control]] = {}
+        self._sliders: dict[str, Sliders] = {}
         self.simulation: Simulation | None = None
         self.lanes: list[Lane] = []
         self._pointer: float | None = None
@@ -1145,6 +1163,8 @@ class BoardPicture(QGraphicsView):
         self.board_scene: BoardScene | None = None
         #: The parts a press does something to.
         self.live: set[str] = set()
+        #: The ones with several switches of their own: each is worked where its pins are.
+        self.blocks: set[str] = set()
         #: The holes there is something to read in: elsewhere the part over a hole is meant.
         self.wired: set[tuple[int, int]] = set()
         #: Reference -> what to put on it: "!" on one in trouble, "?" on one left out.
@@ -1486,6 +1506,16 @@ class BoardPicture(QGraphicsView):
                 for box in (self._outline(item).boundingRect(),)]
         return there[min(size)[1]].comp.ref
 
+    def _switch_at(self, ref: str, event: QMouseEvent) -> str:
+        """What is worked by a press there on that part: it, or one switch of a block."""
+        scene = self.board_scene
+        if scene is None or ref not in self.blocks:
+            return ref
+        item = next(one for one in scene.component_items.values() if one.comp.ref == ref)
+        pins = {int(pin.number): hole_to_screen(hole, item.board, item.side)
+                for pin, hole in all_pin_holes(item.comp, item.fp)}
+        return f"{ref} {way_of(self.mapToScene(event.position().toPoint()), pins)}"
+
     def _read_at(self, event: QMouseEvent) -> tuple[HoleCoord | None, str]:
         """What the pointer means there: a hole, or the part over it. A hole of the circuit
         when it is close to its middle, else the part, else whatever hole is nearest."""
@@ -1544,8 +1574,8 @@ class BoardPicture(QGraphicsView):
             return
         hole, part = self._read_at(event)
         if ref := self._part_at(event, live=True):
-            self._held = ref
-            self.pressed.emit(ref)
+            self._held = self._switch_at(ref, event)
+            self.pressed.emit(self._held)
         elif part:
             self.part_picked.emit(part)
         elif hole is not None:
@@ -2094,13 +2124,17 @@ class SimulationWindow(QDialog):
         self._heard_at.clear()
         self._displays = {
             ref: Digits(model.digits, colon=model.colon) if model.digits
+            else Bar(model.bar) if model.bar
             else _display_for(simulation.screen(ref))
             for ref, model in simulation.models.items()
-            if model.digits or model.screen is not None
+            if model.digits or model.bar or model.screen is not None
         }
+        self._blocks = switch_blocks(simulation)
+        self._sliders = {ref: Sliders(len(keys)) for ref, keys in self._blocks.items()}
+        self.picture.blocks = self.sheet.blocks = set(self._blocks)
         self.picture.live = self.sheet.live = {
             c.key for c in simulation.controls if c.kind in SPRING_BACK | STAY | {"throw", "card"}
-        }
+        } | self.picture.blocks
         self.picture.show_beside(
             {*self._displays, *(lamp.ref for lamp in simulation.lamps()), *self.picture.live,
              *(ref for ref, model in simulation.models.items()
@@ -2399,6 +2433,8 @@ class SimulationWindow(QDialog):
         lamps = self._glow(simulation)
         for ref, display in self._displays.items():
             levels = {lamp.which: lamp.level for lamp in simulation.lamps() if lamp.ref == ref}
+            if isinstance(display, Bar):
+                display.take(levels, LED_BODY_STYLES[simulation.models[ref].lamps[0][1] or "red"].fill)
             lamps.pop(ref, None)
             if isinstance(display, Digits):
                 display.take(levels)
@@ -2412,7 +2448,10 @@ class SimulationWindow(QDialog):
                 display.take(screen)
             if isinstance(display, Lamps) and isinstance(screen, Lights):
                 display.take(screen)
-        self.picture.set_displays(self._displays)
+        for ref, sliders in self._sliders.items():
+            reading = simulation.reading(ref)
+            sliders.closed = frozenset(n for n, _, _ in reading.channels) if reading is not None else frozenset()
+        self.picture.set_displays({**self._displays, **self._sliders})
         on_board = self.shown_in.currentWidget() is self.picture
         self.display_strip.show_displays({
             ref: display for ref, display in self._displays.items()
@@ -2503,7 +2542,7 @@ class SimulationWindow(QDialog):
                 state += f" · {reading.hz:.0f} Hz"
             if reading.track is not None:
                 state += " · " + t("track {number}").format(number=reading.track)
-            for number, turned, up in reading.channels if model.kind != "relay" else ():
+            for number, turned, up in reading.channels if model.kind not in ("relay", "switch") else ():
                 state += f" · {number}: {up:.0%}" if turned is None else f" · {number}: {turned:.0f}°"
             if (display := self._displays.get(ref)) is not None and display.text.strip():
                 state = " · ".join(filter(None, (state, display.text)))
@@ -3401,7 +3440,8 @@ class SimulationWindow(QDialog):
             self._knob_rows.addWidget(_heading(t("Controls")))
             self._knob_rows.addWidget(self._grid(
                 [self._control_row(control) for control in simulation.controls
-                 if control.kind != "key"]
+                 if control.kind != "key" and control.ref not in self._blocks]
+                + [self._block_row(ref) for ref in self._blocks]
                 + [self._keypad_row(ref) for ref in dict.fromkeys(
                     control.ref for control in simulation.controls if control.kind == "key"
                 )]
@@ -3521,6 +3561,29 @@ class SimulationWindow(QDialog):
         self._control_widgets[key] = widget
         return [name, widget]
 
+    def _block_row(self, ref: str) -> list[QWidget]:
+        """A block of switches as it lies on the board: one part, and its levers numbered."""
+        assert self.simulation is not None
+        named = QWidget()
+        lines = QVBoxLayout(named)
+        lines.setContentsMargins(0, 0, 0, 0)
+        lines.setSpacing(0)
+        says = QLabel(t("Ticked: slid to ON"))
+        theme.tone(says, "secondary")
+        lines.addWidget(self._labelled(ref, ref))
+        lines.addWidget(says)
+        holder = QWidget()
+        grid = QGridLayout(holder)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(theme.SPACE["xs"])
+        for at, control in enumerate(self._blocks[ref]):
+            tick = QCheckBox(control.which)
+            tick.setChecked(control.value > 0.5)
+            tick.toggled.connect(lambda on, key=control.key: self._turn(key, float(on)))
+            self._control_widgets[control.key] = tick
+            grid.addWidget(tick, at // 4, at % 4)
+        return [named, holder]
+
     def _named(self, control: Control) -> QLabel:
         """Which part a control is on, by what is written on it too: "U1 · DHT22"."""
         # Where the words beside it say which of its own it is, a "RH" says no more. A switch's are
@@ -3528,9 +3591,11 @@ class SimulationWindow(QDialog):
         said = control.kind in slider_words() or control.by in ("thermocouple", "electrodes")
         alone = self.simulation is not None and sum(
             c.ref == control.ref and c.kind == control.kind for c in self.simulation.controls) == 1
-        name = control.ref if said and alone else control.key
-        value = self._values().get(control.ref, "")
-        whole = f"{name} · {value}" if value and value != control.ref else name
+        return self._labelled(control.ref, control.ref if said and alone else control.key)
+
+    def _labelled(self, ref: str, name: str) -> QLabel:
+        value = self._values().get(ref, "")
+        whole = f"{name} · {value}" if value and value != ref else name
         label = QLabel()
         label.setText(label.fontMetrics().elidedText(
             whole, Qt.TextElideMode.ElideRight, CONTROL_NAME_PX))
@@ -3656,6 +3721,15 @@ def _display_for(screen: LcdScreen | DotScreen | ColourScreen | Lights | None) -
 _PAPER = 200_000
 #: How often a phone's button that is held sends its letter again, in seconds of the run.
 _AGAIN_S = 0.4
+
+
+def switch_blocks(simulation: Simulation) -> dict[str, list[Control]]:
+    """The parts that are several plain switches in one body, and each one's own."""
+    blocks: dict[str, list[Control]] = {}
+    for control in simulation.controls:
+        if control.kind == "contact" and control.which.isdecimal():
+            blocks.setdefault(control.ref, []).append(control)
+    return blocks
 
 
 def contact_words() -> dict[str, str]:

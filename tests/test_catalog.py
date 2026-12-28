@@ -397,15 +397,15 @@ def test_a_number_that_is_a_part_s_is_not_a_resistor_s(typed: str) -> None:
 
 def test_a_name_is_named_from_the_start_of_a_word() -> None:
     """"led" is inside "SSD1306 OLED" and names no display: the LEDs come first, a plain
-    one at their head, then the MAX7219's matrix modules, "LED matrix" in their names, and the
+    one at their head, then ten of them in one bar, the MAX7219's matrix modules, "LED matrix" in their names, and the
     chip, whose alias it is, and the OLEDs only after them. And "voltage regulator" names
     the regulators by their kind, which no 7805's own words say."""
     led = [part.id for part in search_catalog("led")]
     assert led[0] == "led-5mm"
     leds = [part.id for part in CATALOG if part.category == "led"]
     assert led[: len(leds)] == leds
-    assert led[len(leds) : len(leds) + 3] == ["max7219-matrix", "max7219-matrix-4", "max7219"]
-    assert {"ssd1306-i2c-gnd-vcc", "ssd1306-i2c-vcc-gnd"} <= set(led[len(leds) + 3 :])
+    assert led[len(leds) : len(leds) + 4] == ["led-bargraph-10", "max7219-matrix", "max7219-matrix-4", "max7219"]
+    assert {"ssd1306-i2c-gnd-vcc", "ssd1306-i2c-vcc-gnd"} <= set(led[len(leds) + 4 :])
     assert search_catalog("voltage regulator")[0].category == "regulator"
 
 

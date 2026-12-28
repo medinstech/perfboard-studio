@@ -2264,6 +2264,22 @@ CHINESE: Mapping[str, str] = {
     "Reed switch, glass, 14 mm": "干簧管，玻璃封装，14 mm",
     "Glass capsule that closes when a magnet comes near, 14 mm long, legs 20.32 mm apart: no polarity": "磁铁靠近时闭合的玻璃管，长 14 mm，两脚相距 20.32 mm：无极性",
     "Bend the leads at least 2 mm from the glass, and clamp the lead with pliers between the glass and the bend, and again when you solder: Standex-Meder says mechanical and heat stress on the leads must be kept off the glass, and that bending them changes the switch's sensitivity, so test it with the magnet after it is soldered. A drop from more than 30 cm can change it or destroy it. The holes are 8 pitches (20.32 mm) apart for a 14 mm capsule, which leaves 3.16 mm of lead at each end.": "请在离玻璃管至少 2 mm 处弯折引线，并用钳子在玻璃管与弯折处之间夹住引线，焊接时再夹一次：Standex-Meder 说必须让引线上的机械应力和热应力远离玻璃管，而弯折引线会改变开关的灵敏度，所以焊好后请用磁铁测一下。从 30 cm 以上高度跌落可能改变它或把它损坏。对 14 mm 的玻璃管，两个孔相距 8 个间距（20.32 mm），这样每端剩下 3.16 mm 的引线。",
+    "LED bar graph, 10 segments":
+        "LED 条形显示器，10 段",
+    "Ten separate LEDs in one block, for a level or a scale: anodes down one side, cathodes down the other":
+        "一个外壳内十个独立的 LED，用于显示电平或刻度：阳极在一侧，阴极在另一侧",
+    "Each segment needs its own resistor. Unbranded ten-segment bars are usually pinned the same, but which side is the anodes differs: light one segment with a 3 V coin cell before soldering.":
+        "每一段都需要自己的电阻。无品牌的十段条形显示器引脚通常相同，但阳极在哪一侧各有不同：焊接前请用 3 V 纽扣电池点亮其中一段确认。",
+    "DIP switch, 4 ways":
+        "拨码开关，4 位",
+    "DIP switch, 8 ways":
+        "拨码开关，8 位",
+    "Four small switches in one block, for a setting that stays: each joins the two pins across from each other":
+        "一个外壳内四个小开关，用于固定设置：每个开关连接相对的两个引脚",
+    "Eight small switches in one block, for a setting that stays: each joins the two pins across from each other":
+        "一个外壳内八个小开关，用于固定设置：每个开关连接相对的两个引脚",
+    "Slid towards ON, a switch is closed. It is for signals, not for a supply: makers give the contacts some 25 mA. Find pin 1 by the number 1 beside its first switch.":
+        "拨向 ON 时开关闭合。它用于信号，不用于供电：厂家给出的触点电流约为 25 mA。以第一个开关旁的数字 1 确认引脚 1。",
     "SS-12D00 slide switch": "SS-12D00 拨动开关",
     "Small slide switch, one pole two positions: the lever joins the middle pin to one end or the other": "小型拨动开关，单极双位：拨杆把中间引脚接通到其中一端",
     "Measure the lever's height and the body on yours: the lever is not in the height DRC checks, so a lid or a panel above the switch is yours to check, and other makers' SS-12D00s are a little larger than the Vimex drawing. The 2.5 mm pin pitch against 2.54 puts the end pins 0.04 mm off their holes, inside what a 1 mm hole has to spare. Which end the lever's first position joins is not something this part can say: try the switch with a meter before you wire the two ends.": "请测量您手上开关的拨杆高度和本体：拨杆不在高度 DRC 检查范围内，因此开关上方的盖板或面板需由您自行核查；而且其他厂商的 SS-12D00 比 Vimex 的图纸略大一些。引脚间距 2.5 mm 与 2.54 相比，两端的引脚各偏离自己的孔 0.04 mm，仍在 1 mm 孔径的余量之内。拨杆的第一档接通哪一端，本元件无法说明：接线之前请用万用表测一下开关。",
@@ -4122,6 +4138,16 @@ CHINESE: Mapping[str, str] = {
         "用按钮开关",
     "Press {button}: {load} goes on, and off at the next press.":
         "按一下 {button}：{load} 接通，再按一下断开。",
+    "Show how much with the lights":
+        "用灯显示大小",
+    "Turn {sensor}: the further it is turned, the more of the LEDs light.":
+        "转动 {sensor}：转得越多，点亮的 LED 越多。",
+    "The more {sensor} senses, the more of the LEDs light.":
+        "{sensor} 感应到的越多，点亮的 LED 越多。",
+    "Level Bar (knob + ten LEDs in a bar)":
+        "电平条（电位器 + 十段 LED）",
+    "A bar of ten LEDs that shows how far a knob is turned: each gets its own resistor and its own pin when a controller is put in. With a light, heat or soil sensor in the knob's place it shows that.":
+        "十段 LED 条形显示器，显示旋钮转了多少；加入控制器后，每段都会得到自己的电阻和引脚。把旋钮换成光线、温度或土壤传感器，它就显示那个数值。",
     "Run the lights":
         "运行流水灯",
     "Run the clock":
@@ -4579,6 +4605,10 @@ CHINESE: Mapping[str, str] = {
     "{ref} gets only {volts:.1f} V on its SIG, and its MOSFET is made for 10: it may hardly turn its load on. Give it 5 V, or take a module with a logic-level MOSFET":
         "{ref} 的 SIG 只有 {volts:.1f} V，而它的 MOSFET 是按 10 V 设计的：可能几乎无法接通负载。请给它 5 V，或换用逻辑电平 MOSFET 的模块",
     "{ref} and {pin} cannot understand each other: their grounds are not joined": "{ref} 与 {pin} 无法互相识别信号：两者的地没有连在一起",
+    "Ticked: slid to ON": "打勾：拨到 ON",
+    "{ref}'s {pin} gives a signal, but the program drives that wire itself: two wires may have changed places, or two pin numbers in the program": (
+        "{ref} 的 {pin} 会输出信号，但程序也在驱动这根线：可能有两根线接反了，或者程序里的两个引脚号写反了"
+    ),
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

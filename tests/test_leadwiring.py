@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from perfboard_studio.boardtester import board_test
-from perfboard_studio.catalog import CATALOG
+from perfboard_studio.catalog import CATALOG, catalog_part
 from perfboard_studio.command import CommandBus
 from perfboard_studio.commands import (
     AddNetPayload,
@@ -16,6 +16,7 @@ from perfboard_studio.commands import (
 )
 from perfboard_studio.erc import run_erc
 from perfboard_studio.firmware import detect_mcus
+from perfboard_studio.jobs import find_jobs
 from perfboard_studio.leadwiring import GIVERS, RECIPES
 from perfboard_studio.model import HoleCoord, NetNode, pin_name_of
 from perfboard_studio.quickfix import suggest_quick_fixes
@@ -205,7 +206,8 @@ def test_a_colour_goes_to_a_pin_that_can_dim_it_and_each_is_lit_in_turn(part: st
     assert [one.role for one in report(bus).pins] == ["led"] * len(pairs) and not run_erc(bus.document, LOOKUP)
     run = Simulation(bus.document, LOOKUP, window=1.0, programs={"A1": board_test(report(bus))})
     run.advance(1.9)
-    assert run.chips["A1"].take_sent().decode().count("J1: on") == len(pairs)
+    said = [f"J1 {lead}: on" if part != "rgb-led-5mm-cc" else "J1: on" for lead, _pin in pairs]
+    assert run.chips["A1"].take_sent().decode().split("\r\n")[:-1] == said
 
 
 def test_a_strip_gets_its_data_through_a_resistor_and_runs_through_its_colours() -> None:
@@ -348,6 +350,29 @@ def test_a_digit_has_a_resistor_to_each_segment_and_lights_them_one_after_anothe
         assert len(lit) < 2
         seen += [one for one in lit if one not in seen]
     assert sorted(seen) == ["A", "B", "C", "D", "DP", "E", "F", "G"] and not run.findings
+
+
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkitc", "raspberry-pi-pico", "blue-pill"])
+def test_a_bar_of_ten_leds_is_joined_with_a_resistor_to_each_and_runs_from_its_first_to_its_tenth(chip: str) -> None:
+    bus = bench(("A1", chip), ("U1", "led-bargraph-10"))
+    assert [lead for lead, _pin in connect(bus, "U1").pairs] == [f"A{n}" for n in range(1, 11)]
+    assert [one.value for one in circuit_parts(bus.document) if one.ref.startswith("R")] == ["330"] * 10
+    assert not run_erc(bus.document, LOOKUP)
+    (job,) = find_jobs(bus.document, report(bus))
+    assert (job.id, job.pins) == ("running-light", tuple(f"PIN_LED_U1_A{n}" for n in range(1, 11)))
+
+
+@pytest.mark.parametrize(("part", "ways"), [("dip-switch-4", 4), ("dip-switch-8", 8)])
+def test_each_switch_of_a_dip_switch_is_a_pin_held_up_by_the_controller_and_named_by_its_own(part: str, ways: int) -> None:
+    bus = bench(("A1", "arduino-nano"), ("SW1", part))
+    assert connect(bus, "SW1").pairs == tuple((f"A{n}", f"D{n + 1}") for n in range(1, ways + 1))
+    assert not run_erc(bus.document, LOOKUP)
+    pins = [one for one in report(bus).pins if one.role == "button"]
+    assert [one.macro_name for one in pins] == [f"PIN_BTN_SW1_A{n}" for n in range(1, ways + 1)]
+    assert {(one.direction, one.active_low) for one in pins} == {("INPUT_PULLUP", True)}
+    # Across from each other and never along a side: pin 1 and the last one are one switch.
+    named = dict(catalog_part(part).pin_names)
+    assert all(named[str(n)] == f"A{n}" and named[str(2 * ways + 1 - n)] == f"B{n}" for n in range(1, ways + 1))
 
 
 def test_a_controller_whose_ground_is_open_is_told_so_but_where_every_current_comes_back_through_a_pin() -> None:

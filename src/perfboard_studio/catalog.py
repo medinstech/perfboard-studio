@@ -645,7 +645,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "Red is + and black is -. With no colours, measure across it with the "
                     "cells in."
                 ),
-                aliases=(*_POWER_WORDS, "batarya", "AAA", "pil yatağı")),
+                aliases=(*_POWER_WORDS, "batarya", "AAA", "pil yatağı",
+                         "pil tutucu")),
     CatalogPart("battery-18650-holder", "18650 battery holder", "power", "wire-2",
                 "One lithium-ion cell, 3.7 V, on two leads",
                 _legs("+", "-"), value="18650 3.7V", ref_prefix="BT", symbol="battery",
@@ -658,7 +659,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "protection circuit, or put one in its way: shorted, it gives enough to burn "
                     "the wires. Charge it only with a charger for lithium cells."
                 ),
-                aliases=(*_POWER_WORDS, "batarya", "18650", "Li-ion", "lithium", "lityum")),
+                aliases=(*_POWER_WORDS, "batarya", "18650", "Li-ion", "lithium", "lityum",
+                         "pil tutucu")),
     CatalogPart("battery-lipo", "LiPo battery, one cell", "power", "wire-2",
                 "A flat lithium-polymer cell, 3.7 V, on two leads",
                 _legs("+", "-"), value="LiPo 3.7V", ref_prefix="BT", symbol="battery",
@@ -684,7 +686,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "USB-C charger gives nothing, though an old USB-A cable does."
                 ),
                 aliases=(*_POWER_WORDS, "USB", "USB-C", "USB C", "Type-C", "type c", "charger",
-                         "5V", "adaptör")),
+                         "5V", "adaptör",
+                         "Tip C", "USB girişi")),
     CatalogPart("dc-jack-panel", "DC barrel jack 5.5 x 2.1 mm, panel mount", "power", "wire-2",
                 "On the case, wired to the board from its centre pin and its sleeve",
                 _legs("+", "-"), value="DC IN", symbol="jack",
@@ -724,7 +727,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "on the holder before soldering, not to the order here."
                 ),
                 aliases=(*_POWER_WORDS, "CR2032", "coin cell", "button cell", "düğme pil",
-                         "pil yuvası", "pil yatağı")),
+                         "pil yuvası", "pil yatağı",
+                         "pil tutucu")),
     CatalogPart("power-terminal-2", "Power in, 2-way screw terminal", "power",
                 "screw-terminal-2", "Two wires in under screws, named + and -",
                 _legs("+", "-"), value="DC IN",
@@ -952,7 +956,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                 check=(
                     "Its size grows with its hold current: if yours is larger than 8 mm, "
                     "describe it as a disc capacitor of its real size and mark it a fuse."
-                )),
+                ),
+                aliases=("sigorta", "fuse", "polyfuse", "resetlenebilir sigorta")),
     # -- passives ---------------------------------------------------------------------
     CatalogPart("bourns-3296w", "Bourns 3296W trimmer", "passive",
                 "box-3x1-p1-r1-9.53x4.83x11.05",
@@ -967,7 +972,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "Its resistance is printed on it in three digits: 103 is 10 kohm, 502 is "
                     "5 kohm. Put that in the value."
                 ),
-                aliases=("trimmer", "trimpot", "potentiometer", "potansiyometre", "preset")),
+                aliases=("trimmer", "trimpot", "potentiometer", "potansiyometre", "preset",
+                         "ayarlı direnç")),
     # The pot every kit has, on the panel or the box's lid and wired to the board: the pads
     # its three wires land in (``wire-3``), declared a potentiometer so the sheet draws one.
     CatalogPart("pot-panel", "Potentiometer 16 mm, panel mount", "passive", "wire-3",
@@ -985,7 +991,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "linear, A is the log taper a volume control wants."
                 ),
                 aliases=("potentiometer", "pot", "volume", "knob", "WH148", "RV16",
-                         "potansiyometre")),
+                         "potansiyometre",
+                         "ayarlı direnç")),
     # The 9 mm pot of the kits, on the board with its shaft pointing up. Drawn at its LUGS,
     # not its frame: 10.6 mm across, so DRC measures what the board has to make room for.
     CatalogPart("rv09-pot", "RV09 potentiometer, 9 mm", "passive",
@@ -1013,7 +1020,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "or A10K: B is linear, A the log taper of a volume control."
                 ),
                 aliases=("potentiometer", "pot", "RV09", "RK09K", "9 mm pot", "volume",
-                         "potansiyometre")),
+                         "potansiyometre",
+                         "ayarlı direnç")),
     CatalogPart("bourns-78f101j", "Bourns 78F101J axial inductor", "passive",
                 "axial-4h-7.11x2.79",
                 "100 uH RF choke, 165 mA, laid flat like a resistor",
@@ -1118,7 +1126,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                 ),
                 aliases=("TCRT5000L", "reflective sensor", "IR sensor", "line sensor",
                          "line follower", "optical sensor", "kızılötesi sensör",
-                         "çizgi sensörü", "çizgi izleyen robot", "line following robot")),
+                         "çizgi sensörü", "çizgi izleyen robot", "line following robot",
+                         "obstacle sensor", "engel sensörü")),
     CatalogPart("ds18b20", "DS18B20", "sensor", "to92",
                 "Temperature sensor, 1-Wire, needs a 4.7k pull-up on DQ",
                 _legs("GND", "DQ", "VDD"), ref_prefix="U",
@@ -1247,7 +1256,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "position before placing. " + _MODULE_TOP
                 ),
                 aliases=("INA219", "INA219 module", "CJMCU-219", "current sensor", "power monitor",
-                         "akım sensörü")),
+                         "akım sensörü",
+                         "voltmeter", "voltmetre")),
     CatalogPart("adafruit-ina219-stemma-qt", "Adafruit INA219 (STEMMA QT)", "sensor",
                 "mod-6x1-p1-r1-25.4x20.32x8.5-s8.5-o0x-7.62",
                 "Current, voltage and power on I2C, through a 0.1 ohm shunt: up to 26 V and ±3.2 A",
@@ -1265,7 +1275,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "terminal block, which carries the same two. Its address is 0x40 until A0 or A1 "
                     "is bridged on the back, and the two STEMMA QT sockets carry the same I2C. " + _MODULE_TOP
                 ),
-                aliases=("INA219", "current sensor", "power monitor", "STEMMA QT", "Qwiic")),
+                aliases=("INA219", "current sensor", "power monitor", "STEMMA QT", "Qwiic",
+                         "akım sensörü", "voltmeter", "voltmetre")),
     CatalogPart("adafruit-scd4x", "Adafruit SCD-40 / SCD-41 CO2 sensor (STEMMA QT)", "sensor",
                 "mod-5x1-p1-r1-25.4x22.86x6.5-s8.5-o0x-8.89",
                 "True CO2, temperature and humidity on I2C, address 0x62: five pins",
@@ -1426,6 +1437,25 @@ CATALOG: tuple[CatalogPart, ...] = (
                 ),
                 check=_DIGIT_CHECK,
                 aliases=(*_DIGIT_ALIASES, "SC56-11EWA", "SC56-11GWA")),
+    CatalogPart("led-bargraph-10", "LED bar graph, 10 segments", "display",
+                "box-2x10-p3-r1-10.5x26.2x6.1-ccw",
+                "Ten separate LEDs in one block, for a level or a scale: anodes down one side, "
+                "cathodes down the other",
+                _legs(*(f"A{n}" for n in range(1, 11)), *(f"K{n}" for n in range(10, 0, -1))),
+                value="HDSP-4830", ref_prefix="U",
+                source=(
+                    "Hewlett-Packard HLCP-J100/HDSP-48xx technical data: pins 1 to 10 the anodes "
+                    "of segments a to j, 11 to 20 their cathodes from j back to a; 25.4 x 10.16 "
+                    "x 6.1 mm, the rows 7.62 mm apart; 2.1 V at 20 mA, 30 mA at most. Drawn from "
+                    "KiCad's HDSP-4830, and as large as that is with the tongues at its ends"
+                ),
+                check=(
+                    "Each segment needs its own resistor. Unbranded ten-segment bars are usually "
+                    "pinned the same, but which side is the anodes differs: light one segment "
+                    "with a 3 V coin cell before soldering."
+                ),
+                aliases=("bargraph", "bar graph", "LED bar", "level meter", "VU meter", "HDSP-4830",
+                         "LED çubuk", "LED çubuğu", "seviye göstergesi", "bar gösterge")),
     CatalogPart("ca56-12", "CA56-12 4-digit 7-segment (common anode)", "display",
                 _FOUR_DIGITS_FOOTPRINT,
                 "Four 0.56 inch digits, lit in turn: one common anode per digit",
@@ -1514,10 +1544,12 @@ CATALOG: tuple[CatalogPart, ...] = (
     CatalogPart("6n137", "6N137", "ic", "dip-8", "High-speed optocoupler, 10 Mbit/s",
                 _legs("NC", "A", "K", "NC", "GND", "VO", "VE", "VCC"),
                 ref_prefix="U", source="Broadcom 6N137 datasheet",
-                aliases=("opto-isolator",)),
+                aliases=("opto-isolator",
+                         "optokuplör", "optik izolatör")),
     CatalogPart("pc817", "PC817", "ic", "dip-4", "Optocoupler, transistor output",
                 _legs("A", "K", "E", "C"), ref_prefix="U", source="Sharp PC817 datasheet",
-                aliases=("opto-isolator",)),
+                aliases=("opto-isolator",
+                         "optokuplör", "optik izolatör")),
     # The optocoupler of the official Arduino kit: a PC817 with its base brought out.
     CatalogPart("4n35", "4N35", "ic", "dip-6",
                 "Optocoupler with the transistor's base brought out, CTR over 100 %, 5000 V "
@@ -1532,7 +1564,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "Pin 3 is not connected. Pin 6, the base, is brought out for those who "
                     "want it: leave it open if you do not."
                 ),
-                aliases=("opto-isolator", "optocoupler", "optokuplör")),
+                aliases=("opto-isolator", "optocoupler", "optokuplör",
+                         "optik izolatör")),
     CatalogPart("mcp2551", "MCP2551", "ic", "dip-8", "CAN transceiver, 5 V, 1 Mbit/s",
                 _legs("TXD", "VSS", "VDD", "RXD", "VREF", "CANL", "CANH", "RS"),
                 ref_prefix="U", source="Microchip MCP2551 datasheet, PDIP"),
@@ -1680,14 +1713,16 @@ CATALOG: tuple[CatalogPart, ...] = (
                 check=_UNUSED_INPUTS, aliases=("not", "inverter", "logic gate", "mantık kapısı")),
     CatalogPart("74hc08", "74HC08", "ic", "dip-14", "Quad 2-input AND gate",
                 _QUAD_GATE, ref_prefix="U", source="TI SN74HC08 datasheet, N package",
-                check=_UNUSED_INPUTS, aliases=("and", "logic gate", "mantık kapısı")),
+                check=_UNUSED_INPUTS, aliases=("and", "logic gate", "mantık kapısı",
+                         "AND gate", "ve kapısı")),
     CatalogPart("74hc14", "74HC14", "ic", "dip-14",
                 "Hex inverter with Schmitt-trigger inputs: debouncing, slow edges, oscillators",
                 _HEX_INVERTER, ref_prefix="U", source="TI SN74HC14 datasheet, N package",
                 check=_UNUSED_INPUTS, aliases=("schmitt", "inverter", "debounce")),
     CatalogPart("74hc32", "74HC32", "ic", "dip-14", "Quad 2-input OR gate",
                 _QUAD_GATE, ref_prefix="U", source="TI SN74HC32 datasheet, N package",
-                check=_UNUSED_INPUTS, aliases=("or", "logic gate", "mantık kapısı")),
+                check=_UNUSED_INPUTS, aliases=("or", "logic gate", "mantık kapısı",
+                         "OR gate", "veya kapısı")),
     CatalogPart("74hc86", "74HC86", "ic", "dip-14", "Quad 2-input XOR gate",
                 _QUAD_GATE, ref_prefix="U", source="TI SN74HC86 datasheet, N package",
                 check=_UNUSED_INPUTS, aliases=("xor", "logic gate", "mantık kapısı")),
@@ -1991,6 +2026,26 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "hand and measure it first. It carries a signal: a pump needs a transistor or a relay."
                 ),
                 aliases=("float switch", "level switch", "tank level", "şamandıra", "su deposu")),
+    *(CatalogPart(f"dip-switch-{ways}", f"DIP switch, {ways} ways", "switch",
+                  f"box-2x{ways}-p3-r1-9.9x{length}x6.8-ccw",
+                  f"{said} small switches in one block, for a setting that stays: each joins the two "
+                  "pins across from each other",
+                  _legs(*(f"A{n}" for n in range(1, ways + 1)), *(f"B{n}" for n in range(ways, 0, -1))),
+                  value=f"DS-0{ways}", ref_prefix="SW",
+                  source=(
+                      f"KiCad Button_Switch_THT:SW_DIP_SPSTx0{ways}_Slide, which is drawn from CTS's "
+                      f"206/208 series: body 9.78 x {length} mm, 9.9 in its model, rows 7.62 mm apart, numbered as a DIP "
+                      "is, each switch between a pin and the one across from it. The 25 mA is a "
+                      "Multicomp switch's of the same size, 24 V DC"
+                  ),
+                  check=(
+                      "Slid towards ON, a switch is closed. It is for signals, not for a supply: "
+                      "makers give the contacts some 25 mA. Find pin 1 by the number 1 beside its "
+                      "first switch."
+                  ),
+                  aliases=("DIP switch", "DIP anahtar", "DIP svic", "switch block", "ayar anahtarı",
+                           "address switch", "adres anahtarı"))
+      for ways, said, length in ((4, "Four", "12.34"), (8, "Eight", "22.5"))),
     CatalogPart("ss-12d00", "SS-12D00 slide switch", "switch", "box-3x1-p1-r1-8.5x3.5x3.5",
                 "Small slide switch, one pole two positions: the lever joins the middle pin "
                 "to one end or the other",
@@ -3127,7 +3182,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                          "vibration switch module", "sensör modülü", "vibration sensor",
                          "titreşim sensörü",
                          "water level sensor", "water sensor module", "su seviye sensörü", "su seviyesi sensörü", "su sensörü",
-                         "voltage sensor", "gerilim sensörü", "voltaj sensörü", "电压传感器")),
+                         "voltage sensor", "gerilim sensörü", "voltaj sensörü", "gerilim ölçer", "voltaj ölçer", "电压传感器")),
     CatalogPart("sensor-board-4pin", "4-pin sensor board (D0 + - A0), on a header", "sensor", "hdr-1x4",
                 "The four-pin KY boards with a comparator and a sensitivity trimmer: a "
                 "digital and an analog output. Its cable plugs into this 4-pin header: D0 "
@@ -3205,7 +3260,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     + _CABLED_CHECK
                 ),
                 aliases=("KY-051 level shifter", "level converter", "voltage translator",
-                         "seviye çevirici",)),
+                         "seviye çevirici",
+                         "seviye dönüştürücü")),
     # The cheap Bosch sensor boards most people buy, by the name printed on them. The purple
     # six-pin ones have no regulator and run on 3.3 V; the four-pin GY-BME280 has one.
     CatalogPart("gy-bmp280", "GY-BMP280 pressure sensor module (on a header)", "sensor",
@@ -3924,7 +3980,8 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "only as quick as that 10k makes it. " + _MODULE_TOP
                 ),
                 aliases=("level shifter", "level converter", "BOB-12009", "BSS138",
-                         "3.3 V to 5 V", "I2C")),
+                         "3.3 V to 5 V", "I2C",
+                         "seviye çevirici", "seviye dönüştürücü")),
     CatalogPart("raspberry-pi-pico", "Raspberry Pi Pico", "module",
                 "mod-2x20-p7-r1-21x52.3x3.5-s8.5-o0x-0.65",
                 "RP2040 board, 40 pins, rows 17.78 mm apart",
@@ -5224,7 +5281,7 @@ _CATEGORY_WORDS: dict[str, tuple[str, ...]] = {
     "regulator": ("voltage regulator", "voltaj regülatörü", "gerilim regülatörü"),
     # A push button is a "Tact buton" in Turkish and an "anahtar" to somebody looking for
     # one, which is also the word in a switching transistor's Turkish summary.
-    "switch": ("anahtar", "buton", "düğme", "button"),
+    "switch": ("anahtar", "buton", "düğme", "button", "siviç"),
     # What a Turkish beginner types for each kind: "sensör", "röle", "transistör".
     "sensor": ("sensör",),
     "relay": ("röle",),

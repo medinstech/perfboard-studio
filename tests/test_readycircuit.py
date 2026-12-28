@@ -95,7 +95,7 @@ def test_a_board_fed_from_12_volts_still_gives_its_5_to_what_waits_for_it() -> N
 @pytest.mark.parametrize("id_", ["thermometer", "distance-alarm", "mp3-player", "npn-relay-driver", "stepper-a4988",
                                  "light-divider", "debounced-button", "plant-watering", "temperature-logger",
                                  "eight-leds", "four-digits", "scrolling-text", "warm-fan", "feel-ahead", "motion-light", "keypad-lock", "card-gate",
-                                 "traffic-light", "parking-sensor", "button-lamp", "knob-servo", "robot-arm", "running-lights",
+                                 "traffic-light", "parking-sensor", "button-lamp", "knob-servo", "robot-arm", "running-lights", "level-bar",
                                  "desk-clock", "thermostat", "dark-lamp", "remote-lamp", "reaction-game",
                                  "rainbow-strip", "robot-car", "led-dimmer", "motor-speed",
                                  "power-meter", "oven-thermometer", "door-alarm", "tank-filler", "doorbell", "dice", "pulse-meter", "door-opener", "phone-lamp", "phone-relays", "phone-robot"])
@@ -369,7 +369,7 @@ def test_a_circuit_made_to_stand_between_two_others_is_not_told_of_a_wrong_label
 @pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkit-v1", "raspberry-pi-pico", "blue-pill"])
 @pytest.mark.parametrize("part", [
     "sa56-11", "sc56-11", "tcrt5000", "ec11-encoder", "buzzer-passive-12mm", "ky-009-rgb-led", "ky-016-rgb-led",
-    "ky-011-two-colour-led"])
+    "ky-011-two-colour-led", "led-bargraph-10"])
 def test_a_plain_part_that_shows_or_says_nothing_alone_is_joined_whole_to_any_controller(part: str, chip: str) -> None:
     bus = bench(("X1", part))
     assert waiting(bus.document, LOOKUP) == ("X1",)

@@ -37,7 +37,15 @@ from perfboard_studio.schematic import GRID_MM, SchematicDrawing, Symbol
 from perfboard_studio.sheetflow import SheetRun
 
 from . import motion, theme, viewsch
-from .simlive import LiveLines, glow_brush, glow_opacity, paint_doing, paint_mark, paint_scale
+from .simlive import (
+    LiveLines,
+    glow_brush,
+    glow_opacity,
+    paint_doing,
+    paint_mark,
+    paint_scale,
+    way_of,
+)
 
 #: Under the sheet in its picture: the colours' scale and the switch for them, as on a board.
 BAND_PX = 34
@@ -84,6 +92,8 @@ class SheetPicture(QWidget):
         self.drawing = SchematicDrawing()
         #: The parts a press does something to.
         self.live: set[str] = set()
+        #: The ones with several switches of their own: each is worked where its pins are.
+        self.blocks: set[str] = set()
         self.marks: dict[str, str] = {}
         #: Reference -> what it is doing, in a word.
         self.doing: dict[str, str] = {}
@@ -253,6 +263,15 @@ class SheetPicture(QWidget):
         ]
         return min(there)[1] if there else ""
 
+    def _switch_at(self, ref: str, at: QPointF) -> str:
+        """What is worked by a press there on that part: it, or one switch of a block."""
+        if ref not in self.blocks:
+            return ref
+        symbol = next(one for one in self.drawing.symbols if one.ref == ref)
+        pins = {int(pin.number): QPointF(symbol.at.x + pin.at.x, symbol.at.y + pin.at.y)
+                for pin in symbol.pins}
+        return f"{ref} {way_of(self._on_sheet(at), pins)}"
+
     # -- the pointer -------------------------------------------------------
 
     def _point_at(self, net_id: str, part: str) -> None:
@@ -287,8 +306,8 @@ class SheetPicture(QWidget):
             return
         net_id, part = self._read_at(event.position())
         if part in self.live:
-            self._held = part
-            self.pressed.emit(part)
+            self._held = self._switch_at(part, event.position())
+            self.pressed.emit(self._held)
         elif part:
             self.part_picked.emit(part)
         elif net_id:

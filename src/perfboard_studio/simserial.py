@@ -129,8 +129,9 @@ class Max7219:
                            count=min(self.count + 1, 16))
         if self.count < 16:
             return replace(self, count=0)
-        told = replace(self, count=0, understood=True)
         register, value = self.shifted >> 8 & 15, self.shifted & 255
+        # Sixteen noughts are an order to do nothing, and what it hears with CS where DIN belongs.
+        told = replace(self, count=0, understood=self.understood or register > 0)
         if 1 <= register <= 8:
             rows = list(self.rows)
             rows[register - 1] = value
