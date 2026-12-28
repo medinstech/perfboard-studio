@@ -64,6 +64,15 @@ def test_a_transistor_of_the_other_kind_is_changed_for_the_right_one() -> None:
     assert fix is not None
 
 
+def test_a_battery_with_a_lead_off_is_not_given_another_beside_it() -> None:
+    bus = given("plant-watering")
+    cut(bus, "BT1", "1")
+    findings = Simulation(bus.document, LOOKUP).findings
+    assert {f.code for f in findings} == {"battery-open", "rail-unfed"}
+    fixes = fixes_for(bus.document, LOOKUP, findings)
+    assert fixes[[f.code for f in findings].index("rail-unfed")] is None
+
+
 def test_a_circuit_with_nothing_wrong_asks_nobody() -> None:
     bus = given("distance-alarm")
     assert fixes_for(bus.document, LOOKUP, Simulation(bus.document, LOOKUP).findings) == []

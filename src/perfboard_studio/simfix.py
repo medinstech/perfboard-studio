@@ -56,11 +56,13 @@ def fixes_for(
     if not any(finding.code in RULES for finding in findings):
         return [None] * len(findings)
     checked = run_erc(doc, lookup)
+    # A battery with a lead off is what the rail wants, and no second one beside it.
+    has_battery = any(finding.code == "battery-open" for finding in findings)
     names = {net.id: net.name for net in doc.nets}
     found: list[QuickFix | None] = []
     for finding in findings:
         fix = None
-        for rule in RULES.get(finding.code, ()):
+        for rule in () if has_battery and finding.code == "rail-unfed" else RULES.get(finding.code, ()):
             for one in checked:
                 about = finding.ref in one.refs if finding.ref else finding.pin in [
                     names[net_id] for net_id in one.net_ids if net_id in names]
