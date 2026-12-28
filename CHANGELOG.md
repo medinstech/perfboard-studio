@@ -20,6 +20,14 @@ closed without a bump.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The circuit check no longer calls two leads swapped when they are on the same wire**, as on a
+  part fed from a controller's pin with its data line on it; the swap button changed nothing there.
+  A ground connected to a supply is no longer offered a swap of two other pins.
+- ***Move to Board* on a part that has already been removed is refused** instead of ending in an
+  error.
+
 ## [0.34.0] - 2026-12-28
 
 ### Added
