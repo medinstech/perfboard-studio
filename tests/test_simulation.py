@@ -1064,19 +1064,23 @@ def test_a_4066_joins_what_its_control_says() -> None:
         assert state_of(simulation, "U1") == ("closed" if tied == "P5V" else "open")
 
 
-@pytest.mark.parametrize("address", [0, 3, 6])
-def test_a_4051_picks_the_one_its_address_names(address: int) -> None:
-    pins = {name: n for n, name in BY_ID["74hc4051"].pin_names}
+@pytest.mark.parametrize(("id_", "address"), [("74hc4051", 0), ("74hc4051", 3), ("cd4051", 6), ("cd4051", 1)])
+def test_a_4051_picks_the_one_its_address_names(id_: str, address: int) -> None:
+    pins = {name: n for n, name in BY_ID[id_].pin_names}
+    # The older one calls them A, B, C and INH.
+    if id_ == "cd4051":
+        pins |= {"S0": pins["A"], "S1": pins["B"], "S2": pins["C"], "~E": pins["INH"],
+                 "VCC": pins["VDD"], "GND": pins["VSS"]}
     high, low = [f"U1.{pins['VCC']}"], [f"U1.{pins[n]}" for n in ("GND", "VEE", "~E")]
     for k in range(3):
         (high if address >> k & 1 else low).append(f"U1.{pins[f'S{k}']}")
     high.append(f"U1.{pins[f'A{address}']}")
     low.append(f"U1.{pins[f'A{(address + 1) % 8}']}")
     simulation = run(circuit(
-        [stock("J1", "power-header-2", "5V"), stock("U1", "74hc4051"), part("R1", "10k", R)],
+        [stock("J1", "power-header-2", "5V"), stock("U1", id_), part("R1", "10k", R)],
         P5V=" ".join(["J1.1", *high]), GND=" ".join(["J1.2", "R1.2", *low]),
         OUT=f"U1.{pins['COM']} R1.1"))
-    assert volts(simulation, "OUT") == pytest.approx(5.0, abs=0.06)
+    assert volts(simulation, "OUT") == pytest.approx(5.0, abs=0.3 if id_ == "cd4051" else 0.06)
 
 
 def pins_of(catalog_id: str) -> dict[str, str]:
@@ -2034,3 +2038,81 @@ def test_an_ac_supply_can_be_turned_and_stays_ac() -> None:
     simulation.advance(4.0)
     assert simulation.supplies[0].hz == 50.0
     assert _swing(simulation, "VRAW")[1] == pytest.approx(6 * math.sqrt(2) - 1.5, abs=0.4)
+
+
+def pump(supply: str = "5V", load: str = "10k", *, cap: bool = True, low: bool = False) -> Simulation:
+    p = pins_of("icl7660")
+    parts = [stock("J1", "power-header-2", supply), stock("U1", "icl7660"), part("C1", "10uF", CAN),
+             part("C2", "10uF", CAN), part("R1", load, R)]
+    nets = {f"P{supply}": f"J1.1 U1.{p['V+']}", "GND": f"J1.2 U1.{p['GND']} C2.1 R1.1" + f" U1.{p['LV']}" * low,
+            "BELOW": f"U1.{p['VOUT']} C2.2 R1.2"}
+    if cap:
+        nets |= {"TOP": f"U1.{p['CAP+']} C1.1", "BOTTOM": f"U1.{p['CAP-']} C1.2"}
+    return run(circuit(parts, **nets))
+
+
+def test_a_7660_gives_a_voltage_under_ground_that_sags_under_a_load() -> None:
+    """The LMC7660's sheet: -5 V with nothing on it, some -4 at 20 mA and -2.4 at 40."""
+    light = pump()
+    assert volts(light, "BELOW") == pytest.approx(-4.97, abs=0.03) and not light.findings
+    assert volts(pump(load="200"), "BELOW") == pytest.approx(-3.9, abs=0.15)
+    assert volts(pump(load="60"), "BELOW") == pytest.approx(-2.4, abs=0.25)
+    assert not pump("3V", low=True).findings
+    assert volts(pump("9V"), "BELOW") == pytest.approx(-8.97, abs=0.03)
+
+
+def test_a_7660_without_its_capacitor_or_with_lv_on_ground_is_told() -> None:
+    bare = pump(cap=False)
+    assert "pump-cap-missing" in codes(bare) and abs(volts(bare, "BELOW")) < 0.01
+    assert codes(pump("9V", low=True)) == {"pump-lv-grounded"}
+
+
+def test_an_op_amp_on_a_7660_follows_a_signal_below_ground() -> None:
+    p, o = pins_of("icl7660"), pins_of("tl071")
+    simulation = run(circuit(
+        [stock("J1", "power-header-2", "9V"), stock("U1", "icl7660"), stock("U2", "tl071"), part("C1", "10uF", CAN),
+         part("C2", "10uF", CAN), part("R1", "10k", R), part("R2", "20k", R), part("R3", "10k", R), part("R4", "10k", R)],
+        P9V=f"J1.1 U1.{p['V+']} U2.{o['V+']} R3.1",
+        GND=f"J1.2 U1.{p['GND']} C2.1 U2.{o['IN+']} R4.2",
+        BELOW=f"U1.{p['VOUT']} C2.2 U2.{o['V-']}", TOP=f"U1.{p['CAP+']} C1.1", BOTTOM=f"U1.{p['CAP-']} C1.2",
+        MIDDLE="R3.2 R4.1 R1.1", SUM=f"R1.2 R2.1 U2.{o['IN-']}", OUT=f"R2.2 U2.{o['OUT']}",
+    ))
+    # 9 V through 10k over 10k beside 10k to the summing point: 3 V, turned over and doubled.
+    assert volts(simulation, "OUT") == pytest.approx(-6.0, abs=0.05) and not simulation.findings
+
+
+@pytest.mark.parametrize("id_", ["s8050", "s8550", "c945", "c1815", "a1015", "2n5551", "2n5401", "bd139", "bd140"])
+def test_a_transistor_out_of_the_drawer_switches_as_the_type_it_is(id_: str) -> None:
+    p = pins_of(id_)
+    pnp = BY_ID[id_].symbol == "pnp"
+    simulation = run(circuit(
+        [stock("J1", "power-header-2", "9V"), stock("Q1", id_), part("R1", "4.7k", R), part("R2", "470", R)],
+        P9V="J1.1 " + (f"Q1.{p['E']}" if pnp else "R1.1 R2.1"),
+        GND="J1.2 " + ("R1.1 R2.1" if pnp else f"Q1.{p['E']}"),
+        BASE=f"R1.2 Q1.{p['B']}", OUT=f"R2.2 Q1.{p['C']}",
+    ))
+    assert simulation.reading("Q1").state == "saturated" and not simulation.findings
+    assert "generic-transistor" not in simulation.models["Q1"].notes
+
+
+def test_a_uf4007_drops_more_than_a_1n4007() -> None:
+    """Vishay's typical curve at 25 C: about 0.7 V at 20 mA and 1.0 at 200."""
+    for ohms, drop in (("420", 0.75), ("40", 0.93)):
+        simulation = run(circuit(
+            [stock("J1", "power-header-2", "9V"), stock("D1", "uf4007"), part("R1", ohms, R)],
+            P9V="J1.1 D1.2", MID="D1.1 R1.1", GND="J1.2 R1.2"))
+        assert simulation.reading("D1").volts == pytest.approx(drop, abs=0.03)
+        assert "generic-diode" not in simulation.models["D1"].notes
+
+
+def test_an_lm2940_holds_five_volts_from_six() -> None:
+    p = pins_of("lm2940-5")
+
+    def out(supply: str) -> Simulation:
+        return run(circuit(
+            [stock("J1", "power-header-2", supply), stock("U1", "lm2940-5"), part("R1", "50", R)],
+            **{f"P{supply}": f"J1.1 U1.{p['IN']}", "GND": f"J1.2 U1.{p['GND']} R1.2", "OUT": f"U1.{p['OUT']} R1.1"}))
+
+    assert volts(out("6V"), "OUT") == pytest.approx(5.0, abs=0.05)
+    assert volts(out("5V"), "OUT") == pytest.approx(4.5, abs=0.1)
+    assert "over-voltage" in codes(out("30V"))

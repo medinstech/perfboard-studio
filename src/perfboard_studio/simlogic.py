@@ -355,6 +355,16 @@ def _latch() -> Digital:
                    lambda memory, x: x[2:] if x[1] else memory, drive, (False,) * 8)
 
 
+def _row_of_buffers() -> Digital:
+    """74HC541: eight outputs that say what their inputs do while both enables are low."""
+
+    def drive(_memory: Any, x: tuple[bool, ...]) -> Sequence[bool | None]:
+        return [None] * 8 if x[0] or x[1] else x[2:]
+
+    return Digital(("~OE1", "~OE2", *(f"A{k}" for k in range(1, 9))), tuple(f"Y{k}" for k in range(1, 9)),
+                   lambda memory, _x: memory, drive)
+
+
 def _buffers(groups: Mapping[str, Sequence[tuple[str, str]]]) -> Digital:
     """Outputs that say what their inputs do, each group of them while its own enable is low."""
     pairs = [(k, *pair) for k, group in enumerate(groups.values()) for pair in group]
@@ -385,6 +395,7 @@ DIGITAL: tuple[tuple[str, Callable[[], Digital]], ...] = (
         {f"~{g}OE": [(f"{g}A{k}", f"{g}Y{k}") for k in range(1, 5)] for g in (1, 2)})),
     (r"(SN)?74(HC|HCT|AC|ACT)245", _transceiver),
     (r"(SN)?74(HC|HCT|AC|ACT)393", _two_counters),
+    (r"(SN)?74(HC|HCT|AC|ACT)541", _row_of_buffers),
     (r"(SN)?74(HC|HCT|AC|ACT)573", _latch),
     (r"(SN)?74(HC|HCT|AC|ACT)595", _shift_register),
     (r"(SN)?74(LS)?47", _sinking_digit),
