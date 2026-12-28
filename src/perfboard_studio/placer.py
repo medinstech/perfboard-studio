@@ -350,6 +350,11 @@ class PlacementWeights:
     #: Per (part, module) pair where the part is too tall for the module's USB cable to pass
     #: over -- DRC's ``usb-socket-blocked``. A warning's price, like the others.
     usb_blocked: float = 100.0
+    #: Per mm of board between a module's USB socket and the edge it faces: the ``entry`` of a
+    #: cable, and as much a preference. Measured on 68 ready circuits with a controller: the
+    #: cable lay across the board on 50 of them without it, on 13 at 1.0 and on 6 at this, and
+    #: their wiring cost 15100, 15287 and 14186.
+    plug: float = 2.0
     #: Per pair of pins on one strip, in different nets, with no hole between them to
     #: cut. Stripboard only; always zero on a pad-per-hole board.
     #:
@@ -473,6 +478,8 @@ class PlacementCost:
     #: (part, module) pairs where the part is in the way of the module's USB cable, by the
     #: predicate DRC's ``usb-socket-blocked`` uses.
     usb_blocked: int = 0
+    #: The board the modules' USB cables cross to reach the edge each socket faces.
+    plug_mm: float = 0.0
 
     def total(self, weights: PlacementWeights) -> float:
         return (
@@ -499,6 +506,7 @@ class PlacementCost:
             # And after them, by the same argument, for a board with no module.
             + weights.under_module * self.under_module
             + weights.usb_blocked * self.usb_blocked
+            + weights.plug * self.plug_mm
         )
 
     def warning_count(self, rule: str) -> int:
@@ -875,9 +883,11 @@ class _Part:
     headroom: float | None
     rel_raised: tuple[_Box | None, ...]
     #: For a module with a USB socket, how high its cable passes and the room it needs per
-    #: rotation index (``footprints.plug_room``).
+    #: rotation index (``footprints.plug_room``), and which way it goes out: none on a
+    #: breadboard, whose own arrangement is by its rails and its gap.
     plug_clear: float | None
     rel_plug: tuple[_Box, ...]
+    plug_dir: tuple[tuple[float, float], ...]
     rel_headers: tuple[tuple[_Box, ...], ...]
     #: Whether the body is round (``footprints.body_is_round``), for a body clearance.
     round_body: bool
@@ -1018,6 +1028,10 @@ def _build_parts(doc: PerfDocument, lookup: FootprintLookup) -> list[_Part]:
                 plug_clear=None if plug is None else plug.clear,
                 rel_plug=() if plug is None else tuple(
                     _Box(*turned_box(plug.box, rotation, component.mirrored))
+                    for rotation in VALID_ROTATIONS
+                ),
+                plug_dir=() if plug is None or has_breadboard_pattern(board) else tuple(
+                    transform_offset(0.0, 1.0 if plug.box[2] > body[2] else -1.0, rotation, component.mirrored)
                     for rotation in VALID_ROTATIONS
                 ),
                 rel_headers=tuple(headers),
@@ -1714,6 +1728,18 @@ class _Scorer:
             self.edges,
         )
 
+    def plug_run(self, state: _State, position: int) -> float:
+        """How much board this module's USB cable has to cross to the edge its socket faces, mm:
+        :meth:`entry_run` for a plug, and zero for a part without a socket."""
+        part, rot = state.parts[position], state.rot[position]
+        if not part.plug_dir:
+            return 0.0
+        room = part.rel_plug[rot]
+        x = state.col[position] * self.board_pitch
+        y = state.row[position] * self.board_pitch
+        return entry_run_mm(
+            (x + room.min_x, x + room.max_x, y + room.min_y, y + room.max_y), part.plug_dir[rot], self.edges)
+
     def entry_inward(self, state: _State, position: int) -> int:
         """1 if this part is a terminal on an edge with its mouth facing away from it.
 
@@ -2088,7 +2114,7 @@ class _Scorer:
         edge = 0.0
         overhanging = 0
         overhang = 0.0
-        entry_run = 0.0
+        entry_run = plug_run = 0.0
         facing_in = 0
         mount_covered = 0
         mount_reach = 0.0
@@ -2101,6 +2127,7 @@ class _Scorer:
             overhanging += part_over
             overhang += part_overhang
             entry_run += self.entry_run(state, position)
+            plug_run += self.plug_run(state, position)
             facing_in += self.entry_inward(state, position)
             covered, reach = self.mount_terms(state, position)
             mount_covered += covered
@@ -2146,6 +2173,7 @@ class _Scorer:
             mount_mm=mount_reach,
             under_module=under,
             usb_blocked=plugs,
+            plug_mm=plug_run,
         )
 
     def local(self, state: _State, positions: tuple[int, ...]) -> float:
@@ -2188,6 +2216,9 @@ class _Scorer:
                 total += weights.entry * run
             if self.entry_inward(state, position):
                 total += weights.entry_faces_in
+            plug = self.plug_run(state, position)
+            if plug:
+                total += weights.plug * plug
             covered, reach = self.mount_terms(state, position)
             if covered:
                 # Only a part under a head has anything to add, and a board without a
@@ -2426,10 +2457,19 @@ def _propose(
     # the search; a rotation that needs a translation to pay off is reachable as two
     # accepted moves, and coupling them mostly perturbs the sequence that finds the rest.
     if kind == "rotate":
-        rot = (state.rot[position] + rng.choice((1, 2, 3))) % 4
-        if not _in_bounds(part, rot, state.col[position], state.row[position]):
+        turned = rng.choice((1, 2, 3))
+        rot = (state.rot[position] + turned) % 4
+        col, row = state.col[position], state.row[position]
+        if turned == 2 and part.plug_dir:
+            # A half turn of a module is onto its own holes. About its first pin it swings the
+            # whole length of the board, so the one move that brings its USB socket to the
+            # other end was next to never on the board at all.
+            before, after = part.pin_offsets[state.rot[position]], part.pin_offsets[rot]
+            col += min(c for c, _ in before) - min(c for c, _ in after)
+            row += min(r for _, r in before) - min(r for _, r in after)
+        if not _in_bounds(part, rot, col, row):
             return None
-        return (position,), ((state.col[position], state.row[position], rot),)
+        return (position,), ((col, row, rot),)
 
     col = state.col[position] + rng.randint(-radius, radius)
     row = state.row[position] + rng.randint(-radius, radius)
@@ -3611,7 +3651,46 @@ def _restart(
     after, accepted = _anneal(
         run_state, scorer, movable, doc, options, iterations, seed, should_stop
     )
+    if _bring_sockets_out(run_state, scorer, movable, doc.board, options):
+        after = scorer.full(run_state)
     return after, accepted, _changes(doc, run_state)
+
+
+def _bring_sockets_out(
+    state: _State, scorer: _Scorer, movable: list[int], board: Board, options: PlacementOptions
+) -> bool:
+    """The whole layout turned half round, slid, or both, where that brings a module's USB socket
+    to the edge it faces. Whether anything moved.
+
+    Neither changes where one part is from another, so no wire gets longer -- which is why the
+    annealer, moving a part at a time, does not find it: every step on the way costs wire. Only
+    where nothing is locked, and only when the whole cost goes down, so a terminal or a hole
+    that has to be kept clear still has its say. A board with no such module is left alone.
+    """
+    plugs = [position for position, part in enumerate(state.parts) if part.plug_dir]
+    if not plugs or len(movable) != len(state.parts):
+        return False
+    stood = [(state.col[p], state.row[p], state.rot[p]) for p in movable]
+    ways = [stood]
+    if options.allow_rotation:
+        ways.append([(board.cols - 1 - col, board.rows - 1 - row, (rot + 2) % 4) for col, row, rot in stood])
+    best, chosen = scorer.full(state).total(options.weights), stood
+    for way in ways:
+        # Towards the edge the first module's socket faces, a hole at a time.
+        d_col, d_row = state.parts[plugs[0]].plug_dir[way[movable.index(plugs[0])][2]]
+        for by in range(max(board.cols, board.rows)):
+            there = [(col + round(d_col) * by, row + round(d_row) * by, rot) for col, row, rot in way]
+            if not all(_in_bounds(state.parts[p], rot, col, row)
+                       for p, (col, row, rot) in zip(movable, there, strict=True)):
+                break
+            for position, (col, row, rot) in zip(movable, there, strict=True):
+                state.set_placement(position, col, row, rot)
+            total = scorer.full(state).total(options.weights)
+            if total < best - 1e-9:
+                best, chosen = total, there
+    for position, (col, row, rot) in zip(movable, chosen, strict=True):
+        state.set_placement(position, col, row, rot)
+    return chosen is not stood
 
 
 def _run_restart(job: _RestartJob, should_stop: Callable[[], bool] | None) -> _RestartOutcome:
@@ -4467,6 +4546,11 @@ def _judge_build(
     return route.summary.links_unrouted, route.summary.total_cost, RoutedPlacement(doc, route)
 
 
+#: What a millimetre of USB cable over the board counts for beside the cost of the wiring,
+#: when finished arrangements are compared.
+PLUG_IN_WIRE = 0.5
+
+
 def _pick_best(
     candidates: list[PlacementPlan],
     baseline: PlacementPlan,
@@ -4568,7 +4652,7 @@ def _rank(
         else list(mapper(_run_judge, [(plan.document, lookup) for plan in shortlist]))
     )
     scored: list[
-        tuple[tuple[int, int, int, int, float, float], PlacementPlan, RoutedPlacement | None]
+        tuple[tuple[int, int, int, int, float, float], PlacementPlan, RoutedPlacement | None, float]
     ] = []
     for plan, (unfinished, cost, routed) in zip(shortlist, judged, strict=True):
         scored.append(
@@ -4578,33 +4662,35 @@ def _rank(
                     0 if plan.after.is_legal else 1,
                     unfinished,
                     plan.after.physical_warnings,
-                    cost,
+                    # A USB cable over the board is worth some wire to be rid of.
+                    cost + PLUG_IN_WIRE * options.weights.plug * plan.after.plug_mm,
                     plan.after.total(options.weights),  # Deterministic tie-break.
                 ),
                 plan,
                 routed,
+                cost,
             )
         )
     # Sorted on the KEY alone, and stably, so two arrangements that cost the same to build
     # keep the shortlist's own order rather than being compared as objects.
     scored.sort(key=lambda item: item[0])
-    runner_up = scored[1][0][4] if len(scored) > 1 else None
+    runner_up = scored[1][3] if len(scored) > 1 else None
     ranked = [
         (
             replace(
                 plan,
                 routed=routed,
-                route_cost=key[4],
+                route_cost=cost,
                 route_unrouted=key[2],
                 route_runner_up=runner_up if position == 0 else None,
             ),
             plan is baseline,
             (0, *key),
         )
-        for position, (key, plan, routed) in enumerate(scored)
+        for position, (key, plan, routed, cost) in enumerate(scored)
     ]
     # What the shortlist left out follows.
-    judged_plans = {id(plan) for _key, plan, _routed in scored}
+    judged_plans = {id(plan) for _key, plan, _routed, _cost in scored}
     return ranked + [entry for entry in unrouted_order if id(entry[0]) not in judged_plans]
 
 

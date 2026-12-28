@@ -2394,6 +2394,9 @@ def _every_pair_local(scorer, state, positions) -> float:
             total += weights.entry * run
         if scorer.entry_inward(state, position):
             total += weights.entry_faces_in
+        plug = scorer.plug_run(state, position)
+        if plug:
+            total += weights.plug * plug
         covered, reach = scorer.mount_terms(state, position)
         if covered:
             total += weights.mount_part * covered + weights.mount * reach

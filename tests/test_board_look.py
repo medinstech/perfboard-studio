@@ -385,12 +385,12 @@ def test_an_echo_thins_as_the_ruler_does_and_an_editing_zoom_keeps_them_all(
         if alignment & Qt.AlignmentFlag.AlignHCenter
     ]
     assert columns and not [col for col in columns if view2d.ruler_skips(col, step)], columns
-    assert {"U", "V", "X"} <= hidden, "hidden under D2/C2, and thinned out"
-    assert not {"U", "V", "X"} & {text for _a, text, _al, _o in shown}
+    assert {"N", "Q", "R"} <= hidden, "hidden under J2, and thinned out"
+    assert not {"N", "Q", "R"} & {text for _a, text, _al, _o in shown}
 
     editing = QTransform.fromScale(EDITING_ZOOM, EDITING_ZOOM)
     assert view2d.ruler_label_step(pitch, EDITING_ZOOM) == 1
-    assert {"V", "X", "Y"} <= {text for _a, text, _al, _o in echo.shown(editing)}
+    assert {"N", "Q", "R"} <= {text for _a, text, _al, _o in echo.shown(editing)}
     monkeypatch.setattr(scene.legend_item, "reference_plates", lambda _t: [])
     echo._shown = None
     assert sorted(text for _a, text, _al, _o in echo.shown(editing)) == sorted(
