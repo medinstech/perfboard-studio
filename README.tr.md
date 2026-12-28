@@ -3,10 +3,8 @@
 </p>
 
 <p align="center">
-  Devreyi çizdiğiniz, onu plakete — ya da şeritli karta, ya da önce lehimsiz bir<br>
-  breadboard'a — yerleştirdiğiniz, bağlantıları router'a çözdürdüğünüz, kartın şemayla<br>
-  birebir örtüştüğünü kanıtlayan ve ölçüm kontrol noktaları içeren adım adım bir montaj<br>
-  rehberi yazan bir masaüstü uygulaması.
+  <b>Devreyi çizin, ekranda deneyin, adım adım rehberle lehimleyin.</b><br>
+  Delikli plaket, şeritli kart ve breadboard için ücretsiz masaüstü uygulaması.
 </p>
 
 <p align="center">
@@ -14,6 +12,14 @@
   <a href="https://github.com/medinstech/perfboard-studio/releases/latest"><img alt="son sürüm" src="https://img.shields.io/github/v/release/medinstech/perfboard-studio?style=flat-square&color=0d00ff&label=release"></a>
   <a href="./pyproject.toml"><img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-0d00ff?style=flat-square"></a>
   <a href="./LICENSE"><img alt="Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-0d00ff?style=flat-square"></a>
+</p>
+
+![Pencere, çizilmiş bir NE555 devresinden montaj rehberine: sağ üstteki düğme bir kart seçtiriyor, parçaları yerleştiriyor, kabloluyor ve rehberi açıyor](./docs/images/workflow.tr.gif)
+
+<p align="center">
+  Çizilmiş ama henüz kurulmamış 555 flaşör örneği, sağ üstteki düğmeyle<br>
+  montaj rehberine kadar: devrenin denendiği hazır kart boylarından biri seçiliyor,<br>
+  parçalar yerleşiyor, bağlantılar kablolanıp denetleniyor.
 </p>
 
 <p align="center">
@@ -28,14 +34,6 @@
   &nbsp;·&nbsp; <a href="./CHANGELOG.md">Changelog</a>
   &nbsp;·&nbsp; <a href="./README.md">English</a>
   &nbsp;·&nbsp; <a href="./README.zh-CN.md">中文</a>
-</p>
-
-![Pencere, çizilmiş bir NE555 devresinden montaj rehberine: sağ üstteki düğme bir kart seçtiriyor, parçaları yerleştiriyor, kabloluyor ve rehberi açıyor](./docs/images/workflow.tr.gif)
-
-<p align="center">
-  Çizilmiş ama henüz kurulmamış 555 flaşör örneği, sağ üstteki düğmeyle<br>
-  montaj rehberine kadar: devrenin denendiği hazır kart boylarından biri seçiliyor,<br>
-  parçalar yerleşiyor, bağlantılar kablolanıp denetleniyor.
 </p>
 
 Yeni misiniz? [İlk kartınız: Ana Sayfa'dan montaj rehberine](./docs/FIRST_BOARD.md)

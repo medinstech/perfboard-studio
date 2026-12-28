@@ -3,10 +3,8 @@
 </p>
 
 <p align="center">
-  A desktop app where you draw a circuit, lay it out on perfboard — or on stripboard,<br>
-  or on a solderless breadboard first — let the router work out the connections, prove<br>
-  the board matches the schematic, and get a step-by-step build guide with measurement<br>
-  checkpoints.
+  <b>Draw a circuit, try it on screen, and solder it from a step-by-step guide.</b><br>
+  A free desktop app for perfboard, stripboard and breadboard.
 </p>
 
 <p align="center">
@@ -14,6 +12,14 @@
   <a href="https://github.com/medinstech/perfboard-studio/releases/latest"><img alt="latest release" src="https://img.shields.io/github/v/release/medinstech/perfboard-studio?style=flat-square&color=0d00ff&label=release"></a>
   <a href="https://github.com/medinstech/perfboard-studio/blob/main/pyproject.toml"><img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-0d00ff?style=flat-square"></a>
   <a href="https://github.com/medinstech/perfboard-studio/blob/main/LICENSE"><img alt="Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-0d00ff?style=flat-square"></a>
+</p>
+
+![The window, from a drawn NE555 circuit to its build guide: the button at the top right chooses a board, places the parts, wires them and opens the guide](https://raw.githubusercontent.com/medinstech/perfboard-studio/main/docs/images/workflow.gif)
+
+<p align="center">
+  The 555 blinker example, drawn and not yet built, taken to its build guide by the button<br>
+  at the top right: a board picked from every stock size the circuit was tried<br>
+  on, the parts placed, the connections wired and checked.
 </p>
 
 <p align="center">
@@ -28,14 +34,6 @@
   &nbsp;·&nbsp; <a href="https://github.com/medinstech/perfboard-studio/blob/main/CHANGELOG.md">Changelog</a>
   &nbsp;·&nbsp; <a href="https://github.com/medinstech/perfboard-studio/blob/main/README.tr.md">Türkçe</a>
   &nbsp;·&nbsp; <a href="https://github.com/medinstech/perfboard-studio/blob/main/README.zh-CN.md">中文</a>
-</p>
-
-![The window, from a drawn NE555 circuit to its build guide: the button at the top right chooses a board, places the parts, wires them and opens the guide](https://raw.githubusercontent.com/medinstech/perfboard-studio/main/docs/images/workflow.gif)
-
-<p align="center">
-  The 555 blinker example, drawn and not yet built, taken to its build guide by the button<br>
-  at the top right: a board picked from every stock size the circuit was tried<br>
-  on, the parts placed, the connections wired and checked.
 </p>
 
 New here? [Your first board, from Home to the build guide](https://github.com/medinstech/perfboard-studio/blob/main/docs/FIRST_BOARD.md)

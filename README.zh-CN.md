@@ -3,9 +3,8 @@
 </p>
 
 <p align="center">
-  一个桌面应用：画出电路，把它布到洞洞板上——或者条板上，或者先放到免焊面包板上——<br>
-  让布线器算出连接，验证板子与原理图一致，并得到一份带测量检查点的<br>
-  分步搭建指南。
+  <b>画出电路，在屏幕上试一试，再按分步指南焊接。</b><br>
+  一款用于洞洞板、条板和面包板的免费桌面应用。
 </p>
 
 <p align="center">
@@ -13,6 +12,13 @@
   <a href="https://github.com/medinstech/perfboard-studio/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/medinstech/perfboard-studio?style=flat-square&color=0d00ff&label=release"></a>
   <a href="https://github.com/medinstech/perfboard-studio/blob/main/pyproject.toml"><img alt="Python 3.12+" src="https://img.shields.io/badge/python-3.12%2B-0d00ff?style=flat-square"></a>
   <a href="https://github.com/medinstech/perfboard-studio/blob/main/LICENSE"><img alt="Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-0d00ff?style=flat-square"></a>
+</p>
+
+![窗口：从一个画好的 NE555 电路到它的搭建指南；右上角的按钮选择板子、放置元件、接线并打开指南](./docs/images/workflow.gif)
+
+<p align="center">
+  555 闪烁器示例，已经画好但还没搭建；右上角的按钮把它带到搭建指南：<br>
+  从试过的所有成品板尺寸中选一块，放好元件，接好线并检查。
 </p>
 
 <p align="center">
@@ -27,13 +33,6 @@
   &nbsp;·&nbsp; <a href="https://github.com/medinstech/perfboard-studio/blob/main/CHANGELOG.md">更新日志</a>
   &nbsp;·&nbsp; <a href="https://github.com/medinstech/perfboard-studio/blob/main/README.md">English</a>
   &nbsp;·&nbsp; <a href="https://github.com/medinstech/perfboard-studio/blob/main/README.tr.md">Türkçe</a>
-</p>
-
-![窗口：从一个画好的 NE555 电路到它的搭建指南；右上角的按钮选择板子、放置元件、接线并打开指南](./docs/images/workflow.gif)
-
-<p align="center">
-  555 闪烁器示例，已经画好但还没搭建；右上角的按钮把它带到搭建指南：<br>
-  从试过的所有成品板尺寸中选一块，放好元件，接好线并检查。
 </p>
 
 第一次来？[从首页到搭建指南，做你的第一块板](https://github.com/medinstech/perfboard-studio/blob/main/docs/FIRST_BOARD.md)
