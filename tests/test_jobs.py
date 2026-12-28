@@ -106,7 +106,7 @@ class Bench:
 
 
 @pytest.mark.parametrize(("circuit", "job"), CIRCUITS.items())
-@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkitc", "raspberry-pi-pico"])
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico"])
 def test_a_ready_circuit_is_known_for_what_it_does(circuit: str, job: str, chip: str) -> None:
     if circuit == "rainbow-strip" and chip != "arduino-nano":
         # Its bits are timed by an AVR's cycles.
@@ -608,7 +608,7 @@ def test_a_log_goes_on_past_the_end_of_a_block_of_its_card() -> None:
     assert len(held) > 512 and held.decode("ascii").split("\r\n")[1:-1] == lines
 
 
-@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkitc", "raspberry-pi-pico"])
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico"])
 def test_a_clock_s_sketch_sets_it_to_when_it_was_compiled(chip: str) -> None:
     for circuit, there in (("temperature-logger", True), ("desk-clock", True), ("thermostat", False)):
         job, report = job_of(given(circuit, chip))

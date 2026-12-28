@@ -87,7 +87,6 @@ from PySide6.QtWidgets import (
 
 from perfboard_studio.avr import HexError
 from perfboard_studio.boardtester import HZ as TESTER_HZ
-from perfboard_studio.boardtester import board_test, job_program
 from perfboard_studio.catalog import stands_off_board
 from perfboard_studio.connectivity import FootprintLookup
 from perfboard_studio.firmware import McuReport, detect_mcus, generate_arduino_smoke_test
@@ -131,6 +130,7 @@ from perfboard_studio.simulation import (
     Wiring,
     message_fields,
 )
+from perfboard_studio.standin import board_test, job_program
 from perfboard_studio.system import circuit_parts
 
 from . import jobwords, motion, theme
@@ -485,6 +485,10 @@ def messages() -> dict[str, str]:
         ),
         "compass-flat": t(
             "it lies flat with no magnet and no iron near it, and at 0° its X points north"
+        ),
+        "chip-stand-in": t(
+            "its own chip is not simulated: an Arduino's runs the same ready program in its place, "
+            "on the same pins and at its voltage. Its speed and its radio are not shown"
         ),
         "tiny-own-clock": t(
             "it runs on its own 8 MHz, as Tools > Burn Bootloader sets it. A new ATtiny85 is set to 1 MHz until that is done"
@@ -1713,6 +1717,8 @@ class SimulationWindow(QDialog):
         self._since_tables = 0.0
         #: When each part was last heard.
         self._heard_at: dict[str, float] = {}
+        #: The boards whose own chip is not simulated and which have something ready to run.
+        self._standing: list[Programmable] = []
         self._behind = 0.0
         #: Where the clock on the wall says the run should be, in simulated seconds.
         self._due = 0.0
@@ -2033,6 +2039,7 @@ class SimulationWindow(QDialog):
         if kept is not None:
             simulation.restore(kept)
         self.simulation = simulation
+        self._standing = self._stood_in(simulation)
         self._heard_at.clear()
         self._displays = {
             ref: Digits(model.digits, colon=model.colon) if model.digits
@@ -2117,11 +2124,18 @@ class SimulationWindow(QDialog):
         pins = simulation.pins_that_drive(entry.ref)
         return Program.blink("blink", pins, entry.hz, tiny=tiny) if pins else None
 
+    def _stood_in(self, simulation: Simulation) -> list[Programmable]:
+        """The boards whose own chip is not simulated and which have a ready program: there is
+        nothing else they could run here, and one without keeps its pins to be set by hand."""
+        return [entry for entry in simulation.stand_ins
+                if entry.ref in self._programs or self._ready_jobs(entry)
+                or self._ready_test(simulation, entry) is not None]
+
     def _test_again(self, simulation: Simulation) -> bool:
         """Fit the ready tests to the circuit as it is now: a button put on a pin since is not
         to be driven. Whether any changed."""
         changed = False
-        for entry in simulation.programmable:
+        for entry in (*simulation.programmable, *simulation.stand_ins):
             loaded = self._programs.get(entry.ref)
             if loaded is None or loaded.path is not None:
                 continue
@@ -2491,7 +2505,7 @@ class SimulationWindow(QDialog):
         # A circuit with nothing in it is told what to do instead, where its picture would be.
         codes = {finding.code for finding in simulation.findings}
         by_usb = [] if "no-supply" not in codes or self._drawn_supplies else [
-            entry.ref for entry in simulation.programmable
+            entry.ref for entry in (*simulation.programmable, *self._standing)
             if entry.pins.on_a_board and entry.ref not in self._programs]
         for code in () if self._empty else ("lost", "no-supply", "no-ground"):
             if code == "no-supply" and by_usb:
@@ -2809,7 +2823,9 @@ class SimulationWindow(QDialog):
         by_hand = loaded is None or loaded.path is None
         ready_jobs = self._ready_jobs(entry) if by_hand and not building else []
         at_work = loaded.job if loaded is not None else None
-        name = QLabel(f"{ref} · {entry.hz / 1e6:g} MHz")
+        stands_in = entry.pins.kind == "stand-in"
+        name = QLabel(f"{ref} · " + (
+            entry.value if stands_in and entry.value else f"{entry.hz / 1e6:g} MHz"))
         said = ElidingLabel()
         said.setText(
             t("Compiling the sketch…") if building
@@ -2839,14 +2855,15 @@ class SimulationWindow(QDialog):
         if building:
             button(t("Stop Compiling"), "", self._stop_building)
         else:
-            button(
-                t("Load Program…"),
-                t(
-                    "A compiled program (.hex), or an Arduino sketch (.ino), which the Arduino "
-                    "IDE on this computer compiles."
-                ),
-                lambda: self._on_load_program(ref),
-            )
+            if not stands_in:
+                button(
+                    t("Load Program…"),
+                    t(
+                        "A compiled program (.hex), or an Arduino sketch (.ino), which the Arduino "
+                        "IDE on this computer compiles."
+                    ),
+                    lambda: self._on_load_program(ref),
+                )
             ready = self._ready_test(self.simulation, entry) if (
                 loaded is None and self.simulation is not None) else None
             if ready is not None and ready.name != "blink":
@@ -2869,7 +2886,7 @@ class SimulationWindow(QDialog):
                     ),
                     lambda: self.run_test(ref),
                 )
-            if loaded is None or loaded.path is None:
+            if (loaded is None or loaded.path is None) and not stands_in:
                 own = self._own_file()
                 written = own is not None and self._sketch(own.parent, own.stem, ref).is_file()
                 button(
@@ -3012,19 +3029,22 @@ class SimulationWindow(QDialog):
                 self.load_program(ref, path, again=True)
                 return
 
+    def _entry(self, ref: str) -> Programmable | None:
+        if (simulation := self.simulation) is None:
+            return None
+        return next((e for e in (*simulation.programmable, *simulation.stand_ins) if e.ref == ref), None)
+
     def run_test(self, ref: str) -> None:
         """Run what is ready for a chip (``_ready_test``), and show what it says if it speaks."""
         simulation = self.simulation
-        entry = next((e for e in simulation.programmable if e.ref == ref),
-                     None) if simulation is not None else None
+        entry = self._entry(ref)
         ready = self._ready_test(simulation, entry) if simulation is not None and entry else None
         if ready is not None:
             self._run_ready(ref, ready)
 
     def run_job(self, ref: str, job: Job | None = None) -> None:
         """Run what a circuit round a chip is for: ``job``, or the first of them."""
-        entry = next((e for e in self.simulation.programmable if e.ref == ref),
-                     None) if self.simulation is not None else None
+        entry = self._entry(ref)
         for one, ready in self._ready_jobs(entry) if entry is not None else []:
             if job is None or one == job:
                 self._run_ready(ref, ready, one)
@@ -3308,10 +3328,10 @@ class SimulationWindow(QDialog):
         self._supply_marks = {}
         self._control_widgets = {}
         self._holding = None  # The button that was down is gone, and nothing says it was let go.
-        if simulation.programmable:
+        if chips := [*simulation.programmable, *self._standing]:
             self._knob_rows.addWidget(_heading(t("Programs")))
             self._knob_rows.addWidget(self._grid(
-                [row for entry in simulation.programmable for row in self._program_rows(entry)]
+                [row for entry in chips for row in self._program_rows(entry)]
             ))
             if self._program_note:
                 note = QLabel(self._program_note)

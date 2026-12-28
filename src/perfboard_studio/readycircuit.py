@@ -32,7 +32,7 @@ from .signalpin import signal_choices, unjoined, waiting
 from .system import circuit_parts
 
 #: The controllers offered to what waits for one, the usual one first.
-CONTROLLERS = ("arduino-nano", "esp32-devkitc", "raspberry-pi-pico")
+CONTROLLERS = ("arduino-nano", "esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico")
 
 
 def joined(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPayload) -> InsertSnippetPayload:

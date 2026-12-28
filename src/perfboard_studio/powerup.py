@@ -38,6 +38,7 @@ from .model import (
     NetNode,
     PerfDocument,
     SchematicPart,
+    declared_pin_name,
     is_negative_rail,
     pin_name_of,
     supply_kind,
@@ -174,12 +175,13 @@ WAYS_IN: Mapping[str, tuple[tuple[str, float, float], ...]] = {
     "raspberry-pi-pico": (("VSYS", 1.8, 5.5),),
     **dict.fromkeys(("esp32-devkitc", "esp32-s3-devkitc-1", "esp32-c3-devkitm-1", "wemos-d1-mini"),
                     (("5V", 4.7, 5.5),)),
+    # Its USB comes to this pin over a diode, and its regulator is behind it.
+    **dict.fromkeys(("esp32-devkit-v1", "nodemcu-devkit-1.0"), (("VIN", 4.5, 10.0),)),
     "arduino-nano": (("+5V", 4.7, 5.5), ("VIN", 7.0, 12.0)),
 }
 #: A board's pin that is on the same wire as its USB, or a diode away from it.
 _ON_ITS_USB: Mapping[str, str] = {
     **{id_: ways[0][0] for id_, ways in WAYS_IN.items()},
-    "esp32-devkit-v1": "VIN", "nodemcu-devkit-1.0": "VIN",
     "seeed-xiao-esp32c3": "5V", "seeed-xiao-rp2040": "5V",
 }
 #: What to know about a board that has a supply of its own from then on.
@@ -433,7 +435,7 @@ def _board_choices(
         choices.append(PowerChoice(
             wiring.name, source.volts, source.ref,
             PowerPartPayload(ref=part.ref, wirings=(wiring,) if ground is None else (wiring, ground)),
-            TURN_IT_FIRST if turned else "" if way.name == "VIN" else ONE_AT_A_TIME))
+            TURN_IT_FIRST if turned else ONE_AT_A_TIME if way.name == _ON_ITS_USB.get(_catalog_id(part)) else ""))
     choices.sort(key=lambda choice: abs((choice.volts or 0.0) - 5.0))
     choices += given()
     if not choices and bare and any(net.net_class == "ground" and net.nodes for net in doc.nets):
@@ -471,6 +473,8 @@ def power_entry(doc: PerfDocument, lookup: FootprintLookup) -> InsertSnippetPayl
                 _gives_to(doc, lookup, parts, node) for node in net.nodes):
             continue
         volts = net.voltage_v if net.voltage_v is not None else volts_in(net.name)
+        if volts == 5.0 and any(_from_its_usb(parts, node) for node in net.nodes):
+            continue
         if volts is None:
             # What everything on it can run from, 5 V before 9.
             takes = [SUPPLY_V.get(id_, USUAL_V) for node in net.nodes if node.component_ref in parts
@@ -658,6 +662,13 @@ def _gives_to(doc: PerfDocument, lookup: FootprintLookup, parts: Mapping[str, _P
     leads = _leads(doc, lookup, part)
     lead = next((one for one in leads if one.node == node), None)
     return lead is not None and (lead.role == "power-out" or (_gives(lead) and _brings_power(part, lookup, leads)))
+
+
+def _from_its_usb(parts: Mapping[str, _Part], node: NetNode) -> bool:
+    """Whether a controller board's USB gives 5 V at this pin, one that is not marked as giving."""
+    part = parts.get(node.component_ref)
+    pin = USB_5V.get(_catalog_id(part)) if part is not None else None
+    return part is not None and pin is not None and (declared_pin_name(part, node.pin) or "").upper() == pin
 
 
 def _charger_choices(

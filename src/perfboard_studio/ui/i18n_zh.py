@@ -4489,6 +4489,8 @@ CHINESE: Mapping[str, str] = {
     "pumping": "抽水中",
     "{ref} is an SH1106 and the program writes to it as to an SSD1306, all its rows in one go: it wants the page address before each row, as U8g2 and Adafruit's SH110X library give it":
         "{ref} 是 SH1106，而程序把它当作 SSD1306，一次写入所有行：每一行之前都要先给出页地址，U8g2 和 Adafruit 的 SH110X 库就是这样做的",
+    "its own chip is not simulated: an Arduino's runs the same ready program in its place, on the same pins and at its voltage. Its speed and its radio are not shown":
+        "它自己的芯片没有仿真：由一块 Arduino 的芯片代替它，在同样的引脚和它的电压下运行同一个现成程序。它的速度和无线功能不会显示",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

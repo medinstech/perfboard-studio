@@ -20,7 +20,7 @@ from perfboard_studio.system import circuit_parts
 
 from .test_powerup import LOOKUP, bench, nets
 
-CHIPS = ("arduino-nano", "esp32-devkitc", "raspberry-pi-pico")
+CHIPS = ("arduino-nano", "esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico")
 
 
 def put(bus: CommandBus, id_: str) -> None:
@@ -125,7 +125,7 @@ def test_a_motor_driver_beside_another_circuit_takes_the_pins_that_are_left(firs
     assert not unjoined(bus.document, LOOKUP)
 
 
-@pytest.mark.parametrize("chip", ["esp32-devkitc", "raspberry-pi-pico"])
+@pytest.mark.parametrize("chip", ["esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico"])
 @pytest.mark.parametrize(("first", "second"), [("distance-alarm", "eight-leds"), ("distance-alarm", "plant-watering"),
                                                ("phone-robot", "stepper-a4988"), ("door-alarm", "thermometer")])
 def test_what_runs_on_3v3_goes_on_that_beside_a_circuit_that_brought_5_v(first: str, second: str, chip: str) -> None:
