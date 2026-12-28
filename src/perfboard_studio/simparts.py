@@ -86,14 +86,14 @@ class PartView:
 #: ``contact``, ``motion``, ``magnet``, ``partner``, ``sky`` and ``finger`` stay, ``throw`` picks one of ``choices``, and the rest
 #: are a position from 0 to 1.
 type ControlKind = Literal[
-    "button", "contact", "throw", "pot", "light", "temperature", "load", "distance", "touch",
+    "button", "contact", "throw", "pot", "light", "temperature", "load", "distance", "touch", "clap",
     "motion", "magnet", "field", "moisture", "current", "reflection", "signal", "lean", "humidity",
     "turn", "key", "pressure", "tilt", "weight", "loudness", "output",
     "colour", "angle", "heat", "card", "draw",
     "partner", "co2", "sky", "memory", "finger", "pulse",
 ]
 #: The ones that are let go of, and the ones that stay where they are put.
-SPRING_BACK: frozenset[ControlKind] = frozenset({"button", "touch", "key"})
+SPRING_BACK: frozenset[ControlKind] = frozenset({"button", "touch", "key", "clap"})
 STAY: frozenset[ControlKind] = frozenset({"contact", "motion", "magnet", "partner", "sky", "memory", "finger"})
 
 
@@ -236,6 +236,8 @@ class PartModel:
     far: Far | None = None
     #: The nodes it cannot work without: its supply and its ground.
     power: tuple[int, ...] = ()
+    #: Others it wants joined all of them, or none.
+    needs: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -722,7 +724,7 @@ def _bridge(part: PartView) -> PartModel | None:
 
     return PartModel(
         "bridge", [*up, *down], read, notes=[] if known else ["generic-diode"], alarms=alarms,
-        drives=(plus,), takes_ac=(into[0], into[1]),
+        drives=(plus,), takes_ac=(into[0], into[1]), needs=(plus, minus),
     )
 
 
@@ -2733,7 +2735,9 @@ class _Brushed:
 #: by itself is what takes 150 mA of the voltage it makes. 12300 turns running free are Mabuchi's
 #: for the FA-130RA-18100, which also gives the sheet's 9710 at 0.56 A. Up to speed in a tenth of
 #: a second.
-_FA130 = _Brushed("motor", 0.15, 3.0 / 2.1, 0.05, rpm=12300, held=True)
+#: What it stands for long is another matter: the sheet says 3 V, and the yellow gear motors with
+#: one in them are sold for up to 6.
+_FA130 = _Brushed("motor", 0.15, 3.0 / 2.1, 0.05, rpm=12300, most=6.5, held=True)
 #: The 10 mm coin motor: 28 ohm by its sheet (Adafruit 1201), and by Adafruit's own measurements
 #: 40, 60, 80 and 100 mA at 2, 3, 4 and 5 V, which is a straight line. Its weight is a guess that
 #: has it up to speed in some 60 ms.

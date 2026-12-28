@@ -613,10 +613,16 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     "{ref} makes {volts} V, and {net} brings {limit} V to its OUT: that belongs on its IN.",
     "{ref}'s ADJ is straight on {net}: it belongs between two resistors, and the supply on IN.",
     "{ref}'s {name} is on nothing, so nothing empties its capacitor: its output changes once and stays so.",
+    "{ref}'s {name} is on nothing, so once started it never knows when to stop.",
     "{ref}'s {name} is on nothing, so it starts by chance or never.",
     "{name} of {chip} reads nothing useful from {ref} alone: it takes a resistor from that pin to {net} to make a voltage of it.",
     "{ref} has no capacitors to ground: without them the chip may not start, or not each time.",
     "{netlist} all draw from {name} of {ref}, which has about half an ampere to give, and one servo that is held takes more.",
+    "{ref}'s leg {lead} is on nothing, and with only one leg joined no current goes through it.",
+    "{ref}'s leg {lead} is on nothing: it switches only with all three of them joined.",
+    "{ref}'s {lead} is on nothing: it is read over SDA and SCL together.",
+    "{ref}'s leg {lead} is on nothing, so turning it changes nothing: one end goes to the supply, the other to ground.",
+    "{ref}'s {lead} is on nothing, so nobody tells it what to play.",
     "{ref_b} switches the coil of {ref} with no diode across it: when it lets go, the voltage jumps and can kill the transistor. Put a diode across the coil, its banded end on {net}.",
     "{ref_b} holds the MISO wire of {chip} even when nobody asks it, so {ref} is not heard beside it. Use only one of the two, or a card module that lets go of that wire.",
     "{netlist} answer at the same I2C address, {address}, so a program cannot talk to one of them alone.",
@@ -790,6 +796,7 @@ _FIELDS: dict[str, str] = {
     "pin_b": r"[^\s]+",
     "consequence": "|".join(re.escape(said) for said in (
         "so the chip is not powered",
+        "so it has no supply",
         "so the chip has no ground",
         "so the chip has no supply",
         "so what it drives has no supply",
@@ -1046,6 +1053,7 @@ def _finding_word(field: str, value: str) -> str:
     if field == "consequence":
         return {
             "so the chip is not powered": t("so the chip is not powered"),
+            "so it has no supply": t("so it has no supply"),
             "so the chip has no ground": t("so the chip has no ground"),
             "so the chip has no supply": t("so the chip has no supply"),
             "so what it drives has no supply": t("so what it drives has no supply"),

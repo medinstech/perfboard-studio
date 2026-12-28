@@ -68,6 +68,7 @@ from .model import (
     supply_kind,
 )
 from .oneway import com_to_the_supply, to_the_supply
+from .openlegs import the_missing_wire
 from .pinfunctions import I2C_PINS
 from .pinload import by_a_transistor, pin_asks, to_another_pin
 from .powerup import lamp_ohms, level_converter, motor_entry, power_choices, power_entry
@@ -86,6 +87,7 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Add a Driver Transistor",
     "Move It to the Supply",
     "Join COM to the Supply",
+    "Join It to Ground",
     "Add Two Capacitors",
     "Reinforce with Wire Spine",
     "Convert to Insulated Wire",
@@ -766,7 +768,8 @@ def suggest_quick_fixes(
 
     elif group == "erc":
         if rule == "single-pin-net" and net_id is not None:
-            if any(net.id == net_id for net in doc.nets):
+            # Taking the wire off a supply's only pin leaves that pin with no supply, and no better off.
+            if any(net.id == net_id and net.net_class == "signal" for net in doc.nets):
                 fixes.append(
                     QuickFix(
                         id="delete-single-pin-net",
@@ -847,6 +850,13 @@ def suggest_quick_fixes(
             if driver is not None:
                 fixes.append(QuickFix(id="add-driver", label_key="Add a Driver Transistor", command_type="part.power",
                                       payload=driver, scope="design"))
+        elif rule == "leg-open" and refs:
+            wire = the_missing_wire(doc, lookup, refs[0])
+            if wire is not None:
+                down = wire.wirings[0].net_class == "ground"
+                fixes.append(QuickFix(
+                    id="leg-to-ground" if down else "leg-to-supply", label_key="Join It to Ground" if down else "Move It to the Supply",
+                    command_type="part.power", payload=wire, scope="design"))
         elif rule in ("sensor-no-divider", "crystal-no-capacitors") and refs:
             missing = the_missing_part(doc, lookup, refs[0])
             if missing is not None:

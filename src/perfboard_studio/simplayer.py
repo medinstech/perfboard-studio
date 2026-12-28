@@ -455,6 +455,9 @@ def music_player(part: PartView) -> PartModel | Unmodelled | None:
          *(Resistor(node, minus, 0.01) for node in grounds)],
         read, notes=["music-player"], alarms=alarms, wants_volts=5.0, due=player.due,
         power=(plus, minus), drives=(tx,),
+        # With no button on it, what it is told is all that has it play.
+        needs=(rx, minus) if all(
+            pin(name) in part.open_nodes for name in ("IO1", "IO2", "ADKEY1", "ADKEY2")) else (),
     )
 
 

@@ -201,6 +201,27 @@ def test_a_block_saved_under_a_topic_that_is_gone_is_still_under_one(before: str
     assert snippet_from_json(json.dumps(saved)).category == now
 
 
+def test_a_clap_lights_the_led_for_five_seconds_and_silence_does_not() -> None:
+    simulation = Simulation(_fed("clap-light-555").document, LOOKUP)
+    assert not simulation.skipped and not run_erc(_fed("clap-light-555").document, LOOKUP)
+
+    def lit(until: float) -> list[bool]:
+        seen = []
+        while simulation.time < until - 1e-9:
+            assert simulation.advance(min(until, simulation.time + 0.25)), simulation.error
+            seen.append((simulation.models["D1"].read(simulation.volts).amps or 0.0) > 2e-3)
+        return seen
+
+    # A 555 starts itself as the supply comes on, and goes out by itself.
+    assert not any(lit(9.0)[-4:])
+    for clapped_at in (9.0, 17.0):
+        simulation.set_control("MK1 clap", 1.0)
+        assert simulation.advance(clapped_at + 0.1), simulation.error
+        simulation.set_control("MK1 clap", 0.0)
+        assert all(lit(clapped_at + 4.0)) and not any(lit(clapped_at + 8.0)[-6:])
+    assert not simulation.findings
+
+
 def test_the_two_transistors_flash_their_leds_by_turns() -> None:
     simulation = Simulation(_fed("transistor-flasher").document, LOOKUP)
     assert not simulation.skipped and not run_erc(_fed("transistor-flasher").document, LOOKUP)

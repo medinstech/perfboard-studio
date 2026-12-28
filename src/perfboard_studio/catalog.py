@@ -38,6 +38,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from .insteadof import instead_of
 from .ledcolour import LED_COLOUR_WORDS, led_colour
 from .model import (
     ComponentInstance,
@@ -5394,7 +5395,8 @@ NOT_PARTS: tuple[tuple[frozenset[str], NotOffered], ...] = (
 
 def not_offered(query: str) -> NotOffered | None:
     """Why the library has nothing called ``query``, where it deliberately has not: a JST
-    series on another pitch than a perfboard's, or what is not a part (``NOT_PARTS``). ``None``
+    series on another pitch than a perfboard's, what is not a part (``NOT_PARTS``), or a part that
+    one of the library's own does the job of (``insteadof``). ``None``
     for anything else -- "PH" alone, "phone", "photo", or a JST the library does have."""
     typed = " ".join(query.lower().split())
     for called, answer in NOT_PARTS:
@@ -5406,7 +5408,8 @@ def not_offered(query: str) -> NotOffered | None:
             continue
         if "jst" in words or pitch in words or pitch.rstrip("0").rstrip(".") in words:
             return answer
-    return None
+    other = instead_of(query)
+    return NotOffered(*other) if other is not None else None
 
 
 def catalog_part(part_id: str) -> CatalogPart | None:

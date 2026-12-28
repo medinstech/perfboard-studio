@@ -78,7 +78,9 @@ def test_one_board_prints_what_it_always_printed(tmp_path, monkeypatch, capsys) 
     printed = capsys.readouterr().out
     assert code == 0
     sections = [line.split()[0] for line in printed.splitlines() if line.strip()]
-    assert sections == ONE_BOARD_SECTIONS
+    # That board left the 555's RESET open, which its circuit is told of since 0.34.
+    assert [line for line in printed.splitlines() if line.split()[:1] == ["warning:"] and "RESET" in line]
+    assert [one for one in sections if one != "warning:"] == ONE_BOARD_SECTIONS
     assert "boards " not in printed and "===" not in printed and "the system's" not in printed
     # The pinout cards are LF on every platform, like the window's Save SVG.
     pinouts = sorted(out.glob("pinout-*.svg"))

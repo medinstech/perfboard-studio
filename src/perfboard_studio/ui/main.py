@@ -2828,6 +2828,7 @@ def _erc_title(rule: str) -> str:
         "supply-pin-open": t("One power pin left open"),
         "nc-pin-connected": t("“No connect” pin wired"),
         "single-pin-net": t("Net with only one pin"),
+        "leg-open": t("A leg is on nothing"),
         "part-unconnected": t("Part connected to nothing"),
         "part-not-defined": t("Net names a part that isn't there"),
         "value-missing": t("Part with no value"),
@@ -2909,7 +2910,7 @@ def _lvs_title(kind: str) -> str:
 #: in it: a pin connected to nothing, a part with nothing but its supply, and a value not typed
 #: in. Work left while the circuit is drawn (``MainWindow._erc_shown``), and a problem once
 #: somebody goes on without it.
-JOIN_RULES = frozenset({"part-unconnected", "supply-unconnected", "supply-pin-open"})
+JOIN_RULES = frozenset({"part-unconnected", "leg-open", "supply-unconnected", "supply-pin-open"})
 STILL_TO_DO_RULES = JOIN_RULES | {"part-not-joined", "value-missing"}
 
 

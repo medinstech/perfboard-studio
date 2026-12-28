@@ -156,7 +156,8 @@ def placed_components(doc: PerfDocument) -> tuple[tuple[BoardId, ComponentInstan
     return tuple(
         (board_id, component)
         for board_id in board_ids(doc)
-        for component in board_document(doc, board_id).components
+        # Its parts alone: this is asked hundreds of times in one check of the circuit.
+        for component in (doc if board_id == FIRST_BOARD else extra_board(doc, board_id)).components
     )
 
 

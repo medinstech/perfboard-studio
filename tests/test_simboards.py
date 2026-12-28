@@ -10,6 +10,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from perfboard_studio.model import SchematicPart
 from perfboard_studio.simboards import trimmed_volts, weighed_kg
 from perfboard_studio.simulation import Simulation
 from tests.test_jobs import given
@@ -595,3 +596,63 @@ def test_the_plug_of_a_steppers_motor_is_not_left_out() -> None:
     simulation = Simulation(given("stepper-a4988").document, LOOKUP)
     assert "J1" not in {entry.ref for entry in simulation.skipped}
     assert not any(node.uncertain for node in simulation.nodes if node.name.startswith("MOTOR"))
+
+
+# -- a microphone's capsule ------------------------------------------------
+
+
+def _hearing(**more: str) -> tuple[list[SchematicPart], dict[str, str]]:
+    return (
+        [stock("J1", "power-header-2", "5V"), stock("MK1", "electret-mic-9mm"), part("R1", "10k", R)],
+        {"P5V": "J1.1 R1.1", "MIC": "R1.2 MK1.1", "GND": "J1.2 MK1.2", **more})
+
+
+def _swing(simulation: Simulation, name: str) -> float:
+    node = simulation.node_named(name)
+    assert node is not None
+    seen = [v[node.index] for _, v in simulation.trace]
+    return max(seen) - min(seen)
+
+
+def test_a_capsule_rests_in_the_middle_and_moves_with_what_it_hears() -> None:
+    parts, nets = _hearing()
+    simulation = run(circuit(parts, **nets), 0.1, window=0.05)
+    assert volts(simulation, "MIC") == pytest.approx(2.5, abs=0.1) and _swing(simulation, "MIC") < 1e-3
+    assert simulation.reading("MK1").state == "silent" and not simulation.findings
+    # 44 dB under a volt with 2.2 kilohms is 6.3 mV for a pascal, and 10 kilohms make 28.7 of it.
+    simulation.set_control("MK1", 0.5)
+    assert simulation.advance(0.3)
+    assert _swing(simulation, "MIC") == pytest.approx(2 * 0.0287, rel=0.08)
+    simulation.set_control("MK1", 0.0)
+    simulation.set_control("MK1 clap", 1.0)
+    assert simulation.advance(0.33)
+    assert _swing(simulation, "MIC") > 0.4
+    simulation.set_control("MK1 clap", 0.0)
+    assert simulation.advance(0.6)
+    assert _swing(simulation, "MIC") < 1e-3 and simulation.reading("MK1").state == "silent"
+    # And the steps are long again.
+    assert simulation._solver.max_step == pytest.approx(simulation.window / 500)
+
+
+def test_a_clap_lights_an_led_for_a_moment() -> None:
+    """The first circuit people make with one: a transistor held near where it starts to conduct, and
+    another it lets go."""
+    q = pins_of("bc547")
+    parts, nets = _hearing(IN=f"C1.2 R2.2 Q1.{q['B']}", MID=f"Q1.{q['C']} R3.1 Q2.{q['B']}", LED="R4.2 D1.1",
+                           LOW=f"D1.2 Q2.{q['C']}")
+    parts += [part("C1", "100nF", DISC), part("R2", "1M", R), part("R3", "10k", R), part("R4", "330", R),
+              stock("Q1", "bc547"), stock("Q2", "bc547"), stock("D1", "led-5mm", "red")]
+    nets["P5V"] += " R2.1 R3.2 R4.1"
+    nets["MIC"] += " C1.1"
+    nets["GND"] += f" Q1.{q['E']} Q2.{q['E']}"
+    simulation = run(circuit(parts, **nets), 0.5, window=0.1)
+    before = simulation.reading("D1").amps
+    simulation.set_control("MK1 clap", 1.0)
+    assert simulation.advance(0.52)
+    lamp = simulation.models["D1"].elements[0]
+    assert max(lamp.currents(v)[0] for _, v in simulation.trace) > (before or 0.0) + 2e-3
+
+
+def test_a_capsule_the_wrong_way_round_is_told() -> None:
+    parts, nets = _hearing(MIC="R1.2 MK1.2", GND="J1.2 MK1.1")
+    assert "supply-reversed" in codes(run(circuit(parts, **nets), 0.1))

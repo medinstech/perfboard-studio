@@ -458,6 +458,9 @@ def messages() -> dict[str, str]:
         "load-cell": t(
             "it weighs what you set, on a 5 kg load cell that gives 1 mV for each volt of its supply. A program has to scale the number it reads, as with a real one"
         ),
+        "capsule": t(
+            "it hears a hum as loud as you set, and a clap when you press the button"
+        ),
         "microphone": t(
             "it hears a steady hum, as loud as you set"
         ),
@@ -600,6 +603,8 @@ def messages() -> dict[str, str]:
             "{ref} has its LV pin on ground with {volts:.1f} V on it, which can destroy it: leave LV "
             "open above {limit:.1f} V"
         ),
+        "pot-end-open": t(
+            "{ref} gives the same voltage however it is turned: its pin {pin} is joined to nothing"),
         "power-pin-open": t("{ref} cannot work: its pin {pin} is joined to nothing"),
         "battery-backwards": t("{ref} is in backwards: its + is on the ground"),
         "battery-open": t("{ref} gives nothing: its lead {pin} is joined to nothing"),
@@ -669,6 +674,15 @@ def messages() -> dict[str, str]:
         "stays-on": t(
             "{ref} stays on: it switches {volts:.0f} V, and {pin} goes up to {limit:.1f} V only, "
             "which does not turn it off"),
+        "timer-never-empties": t(
+            "{ref} pin {pin} is joined to nothing: it is what empties the capacitor, "
+            "so the timer goes once and stops"),
+        "regulator-legs": t(
+            "{ref} has the supply on its {pin} leg and none on its input: "
+            "its legs may be in another order than you took them for"),
+        "rail-unfed": t(
+            "{pin} is fed by nothing: no battery, connector or regulator is joined to it, "
+            "so what is on it has no power"),
         "transistor-backwards": t(
             "{ref} runs backwards and hardly amplifies: check that its collector and emitter "
             "are not swapped"
@@ -3527,7 +3541,8 @@ class SimulationWindow(QDialog):
         name = self._named(control)
         widget: QWidget
         if control.kind in SPRING_BACK:
-            push = QPushButton(t("Touch") if control.kind == "touch" else t("Hold down"))
+            push = QPushButton(
+                t("Touch") if control.kind == "touch" else t("Clap") if control.kind == "clap" else t("Hold down"))
             push.setAutoDefault(False)
             push.pressed.connect(lambda: self._turn(key, 1.0))
             push.released.connect(lambda: self._turn(key, 0.0))
@@ -3610,7 +3625,7 @@ class SimulationWindow(QDialog):
         """Which part a control is on, by what is written on it too: "U1 · DHT22"."""
         # Where the words beside it say which of its own it is, a "RH" says no more. A switch's are
         # the same for every one, and the name printed at it is what tells it.
-        said = control.kind in slider_words() or control.by in ("thermocouple", "electrodes")
+        said = control.kind in slider_words() or control.kind == "clap" or control.by in ("thermocouple", "electrodes")
         alone = self.simulation is not None and sum(
             c.ref == control.ref and c.kind == control.kind for c in self.simulation.controls) == 1
         return self._labelled(control.ref, control.ref if said and alone else control.key)

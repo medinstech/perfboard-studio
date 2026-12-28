@@ -56,6 +56,8 @@ and the warnings:
   where NC is a normally-closed contact (the relay terminal on ``nano-relay`` is one).
 - ``single-pin-net`` -- a net that reaches one pin and so connects nothing; a label spelled
   differently on the pin it was meant for is the usual cause.
+- ``leg-open`` -- one leg on nothing of a part whose others are wired (``openlegs``): a resistor on one end,
+  a transistor with no gate, SDA with no SCL. A module with no VCC is ``supply-unconnected``.
 - ``part-unconnected`` -- a part no pin of which shares a net with any other pin.
 - ``part-not-defined`` -- a net naming a reference that is neither on the board nor in the
   design. A warning, because a netlist handed to the MCP server is read before its parts
@@ -187,6 +189,7 @@ from .model import (
     supply_kind,
 )
 from .oneway import com_left_open, on_supply, one_way, stays_dark
+from .openlegs import OpenLeg, fed_at, open_legs
 from .pinfunctions import FIXED_I2C, I2C_PINS
 from .pinload import PinAsk, pin_asks
 from .siglevel import (
@@ -220,6 +223,7 @@ RULES: tuple[str, ...] = (
     "no-power-entry",
     "nc-pin-connected",
     "single-pin-net",
+    "leg-open",
     "part-unconnected",
     "part-not-defined",
     "value-missing",
@@ -276,6 +280,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "no-power-entry": "warning",
     "nc-pin-connected": "warning",
     "single-pin-net": "warning",
+    "leg-open": "warning",
     "part-unconnected": "warning",
     "part-not-defined": "warning",
     "value-missing": "warning",
@@ -712,7 +717,7 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
                 )
             continue
         kind = KIND_BY_ARCHETYPE[footprint.body.archetype]
-        if kind == "module" or _cabled(pins):
+        if kind == "module" or _cabled(pins) or (kind == "connector" and len(pins) > 2 and fed_at(part, lookup)):
             _check_module_ground(circuit, ref, pins)
             _check_motor_supply(circuit, ref, part, pins)
         elif kind == "chip":
@@ -728,6 +733,11 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
         if kind != "connector":
             _check_no_connect(circuit, ref, footprint, pins)
 
+    told = {node for one in circuit.findings["supply-unconnected"] for node in one.pins}
+    for leg in open_legs(doc, lookup):
+        if leg.node not in told:
+            circuit.report("supply-unconnected" if leg.kind == "supply" else "leg-open", _leg_said(leg), refs=(leg.ref,),
+                           pins=(leg.node,))
     return tuple(finding for rule in RULES for finding in circuit.findings[rule])
 
 
@@ -1435,6 +1445,24 @@ _FOR_VOLTS = re.compile(r"\d\s*V\b", re.IGNORECASE)
 _COIN_CELL = re.compile(r"\b(?:CR|LIR)\d{4}\b|\bcoin\b", re.IGNORECASE)
 
 
+def _leg_said(leg: OpenLeg) -> str:
+    """The words for a leg nobody has wired."""
+    ref, name = leg.ref, leg.name
+    match leg.kind:
+        case "leg":
+            return f"{ref}'s leg {name} is on nothing, and with only one leg joined no current goes through it."
+        case "transistor":
+            return f"{ref}'s leg {name} is on nothing: it switches only with all three of them joined."
+        case "bus":
+            return f"{ref}'s {name} is on nothing: it is read over SDA and SCL together."
+        case "end":
+            return f"{ref}'s leg {name} is on nothing, so turning it changes nothing: one end goes to the supply, the other to ground."
+        case "told":
+            return f"{ref}'s {name} is on nothing, so nobody tells it what to play."
+        case "supply":
+            return f"{ref} pin {leg.node.pin} ({name}) is connected to nothing, so it has no supply."
+
+
 def _half_said(half: Half) -> tuple[str, str]:
     """The rule and the words for what is one wire or one part short."""
     ref, name, net = half.ref, half.name, half.net.name
@@ -1449,6 +1477,8 @@ def _half_said(half: Half) -> tuple[str, str]:
         case "discharge":
             return "timer-legs", (f"{ref}'s {name} is on nothing, so nothing empties its capacitor: its output changes once "
                                   f"and stays so.")
+        case "threshold":
+            return "timer-legs", f"{ref}'s {name} is on nothing, so once started it never knows when to stop."
         case "trigger":
             return "timer-legs", f"{ref}'s {name} is on nothing, so it starts by chance or never."
         case "divider":

@@ -38,7 +38,7 @@ _CRYSTALS = frozenset({"crystal-hc49us", "crystal-hc49u"})
 #: 0.2 A as it moves and over half an ampere where something holds it.
 _SERVOS = 3
 
-type HalfKind = Literal["swapped", "adj", "discharge", "trigger", "divider", "crystal", "servos"]
+type HalfKind = Literal["swapped", "adj", "discharge", "trigger", "threshold", "divider", "crystal", "servos"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,8 +116,11 @@ def _timer(wires: Wires, ref: str, which: tuple[str, ...]) -> Iterator[Half]:
                 continue  # Nobody has begun with what times it.
             yield Half("trigger", ref, trig, wires.names[trig], driven)
             continue
-        net = wires.nets[trig]
-        if wires.others(dis) or wires.nets.get(thr) is not net or not any(_is(wires, one, "c-") for one in wires.others(trig)):
+        if not wires.others(thr):
+            yield Half("threshold", ref, thr, wires.names[thr], driven)
+            continue
+        net = wires.nets[thr]
+        if wires.others(dis) or not any(_is(wires, one, "c-") for one in wires.others(thr)):
             continue
         # Filled from the supply, and by nothing emptied. An OUT that fills it empties it as well.
         reached = _through(wires, net)
@@ -157,13 +160,13 @@ def _divider(wires: Wires, ref: str) -> Iterator[Half]:
         id_, name = wires.kinds[pin.component_ref], wires.names[pin]
         if id_ not in GIVERS or name not in reads_volts(id_):
             continue
-        to = _side(wires, pin.component_ref, "power" if far.net_class == "ground" else "ground")
+        to = side_of(wires, pin.component_ref, "power" if far.net_class == "ground" else "ground")
         if to is not None:
             yield Half("divider", ref, node, name, wires.nets[node], pin, name, to)
             return
 
 
-def _side(wires: Wires, chip: str, side: Literal["power", "ground"]) -> Net | None:
+def side_of(wires: Wires, chip: str, side: Literal["power", "ground"]) -> Net | None:
     """The ground of a controller, or the supply its own pins work at."""
     volts = {name: value for name in _called(wires, chip) if (value := volts_in(name)) is not None}
     for node in sorted(wires.leads(chip), key=lambda one: volts.get(wires.names[one], 99.0)):
@@ -176,7 +179,7 @@ def _side(wires: Wires, chip: str, side: Literal["power", "ground"]) -> Net | No
 def _crystal(wires: Wires, ref: str, at: tuple[str, str]) -> Iterator[Half]:
     pins = _called(wires, ref)
     first, second = (pins.get(name) for name in at)
-    ground = _side(wires, ref, "ground")
+    ground = side_of(wires, ref, "ground")
     if first is None or second is None or ground is None:
         return
     for node in wires.others(first):
@@ -228,4 +231,4 @@ def the_missing_part(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> Po
         end(one.to, NetNode(first.ref, "2"), NetNode(second.ref, "2"))))
 
 
-__all__ = ["Half", "half_wired", "the_missing_part"]
+__all__ = ["Half", "half_wired", "side_of", "the_missing_part"]
