@@ -8681,6 +8681,10 @@ TURKISH: Mapping[str, str] = {
         "Alkışla Yanan Işık (mikrofon kapsülü + 555)",
     "A clap lights the LED for five seconds, with no program: the capsule hears it, a transistor makes it large and a 555 holds the light on. A larger C2 or R4 keeps it on for longer.":
         "Bir alkış LED'i beş saniye yakar; program gerekmez: sesi kapsül duyar, bir transistör büyütür, 555 de ışığı açık tutar. Daha büyük C2 ya da R4 ışığı daha uzun süre açık tutar.",
+    "Counting Digit (555 + CD4026)":
+        "Kendi Kendine Sayan Rakam (555 + CD4026)",
+    "A digit that counts from 0 to 9 and starts again, once a second and with no program. The button takes it back to 0. A larger C1 makes it slower, and on 9 V it is brighter.":
+        "0'dan 9'a sayan ve baştan başlayan bir rakam: saniyede bir sayar ve program istemez. Buton onu 0'a döndürür. Daha büyük bir C1 yavaşlatır, 9 V ile daha parlak yanar.",
     "Two-Transistor LED Flasher (two BC547)":
         "İki Transistörlü LED Flaşör (iki BC547)",
     "Two LEDs that take turns, with no chip and no program: each transistor switches the other off for as long as its capacitor takes to charge. Larger capacitors make it slower.":

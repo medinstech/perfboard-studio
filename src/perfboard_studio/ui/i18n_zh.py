@@ -4366,6 +4366,10 @@ CHINESE: Mapping[str, str] = {
         "拍手灯（麦克风头 + 555）",
     "A clap lights the LED for five seconds, with no program: the capsule hears it, a transistor makes it large and a 555 holds the light on. A larger C2 or R4 keeps it on for longer.":
         "拍一下手，LED 就亮五秒，无需程序：麦克风头听到声音，晶体管把它放大，555 让灯保持点亮。C2 或 R4 越大，亮得越久。",
+    "Counting Digit (555 + CD4026)":
+        "自动计数的数字（555 + CD4026）",
+    "A digit that counts from 0 to 9 and starts again, once a second and with no program. The button takes it back to 0. A larger C1 makes it slower, and on 9 V it is brighter.":
+        "一位数字从 0 数到 9 再重新开始，每秒一次，不需要程序。按键让它回到 0。C1 越大越慢，用 9 V 供电会更亮。",
     "Two-Transistor LED Flasher (two BC547)":
         "双晶体管 LED 闪烁灯（两个 BC547）",
     "Two LEDs that take turns, with no chip and no program: each transistor switches the other off for as long as its capacitor takes to charge. Larger capacitors make it slower.":
