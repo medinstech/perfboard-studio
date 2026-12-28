@@ -7,7 +7,12 @@ from dataclasses import replace
 import pytest
 
 from perfboard_studio.catalog import CATALOG
+from perfboard_studio.firmware import detect_mcus
+from perfboard_studio.jobs import find_job
+from perfboard_studio.model import NetNode
 from perfboard_studio.simulation import Simulation
+from perfboard_studio.standin import job_program
+from tests.test_jobs import given
 from tests.test_simulation import LOOKUP, R, circuit, codes, part, pins_of, run, stock, volts
 
 PLUS = ("VCC", "+", "+5V", "5V")
@@ -208,3 +213,24 @@ def test_a_mosfet_module_on_three_volts_is_told_and_one_that_is_off_is_not() -> 
     off = run(circuit([pins, part("R1", "10k", R)], P5V="U1.2 R1.1", GND="U1.3 R1.2"))
     assert off.reading("U1").state == "off"
     assert not codes(off) & {"gate-too-low", "power-pin-open"}
+
+
+@pytest.mark.parametrize(("chip", "told"), [("arduino-nano", set()), ("esp32-devkit-v1", {"gate-too-low"})])
+def test_a_mosfet_module_that_is_dimmed_is_told_only_of_too_little(chip: str, told: set[str]) -> None:
+    """On the pin of a dimmer's LED, whose program switches it five hundred times a second."""
+    doc = given("led-dimmer", chip).document
+    [report] = detect_mcus(doc, LOOKUP)
+    dimmed = next(pin.net_name for pin in report.pins if pin.role == "led")
+    board = replace(part("Q9", "MOSFET Module", "hdr-1x3"), pin_names=(("1", "SIG"), ("2", "VCC"), ("3", "GND")))
+    nets = tuple(
+        replace(net, nodes=(*net.nodes, NetNode("Q9", "1"))) if net.name == dimmed
+        else replace(net, nodes=(*net.nodes, NetNode("Q9", "3"))) if net.net_class == "ground" else net
+        for net in doc.nets)
+    job = find_job(doc, report)
+    assert job is not None
+    simulation = Simulation(replace(doc, parts=(*doc.parts, board), nets=nets), LOOKUP, window=0.5,
+                            programs={report.ref: job_program(job, report)})
+    [knob] = simulation.controls
+    simulation.set_control(knob.key, 0.8)
+    assert simulation.advance(0.3)
+    assert codes(simulation) == told

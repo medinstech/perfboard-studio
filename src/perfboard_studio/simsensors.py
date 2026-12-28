@@ -313,6 +313,22 @@ def _mosfet_board(part: PartView) -> PartModel | Unmodelled:
         return Unmodelled("pins-unnamed")
     middle = part.inner()
     light = led_junction(middle, gnd, "red")
+    # The highest it has been since it was last low, how long it has been low, and how many times
+    # in a row it came up and not far enough: a dimmed one is up too briefly to be told by one.
+    peak, rest, short = 0.0, 0.0, 0
+    seen = [0.0]
+
+    def hears(v: Volts, h: float) -> None:
+        nonlocal peak, rest, short
+        volts = v[gate] - v[gnd]
+        if volts > _GATE_OPENS:
+            peak, rest = max(peak, volts), 0.0
+            return
+        if peak > 0:
+            short = short + 1 if peak < _GATE_ENOUGH else 0
+        peak, rest = 0.0, rest + h
+        if rest > 0.05:
+            short = 0
 
     def read(v: Volts) -> Reading:
         volts = v[gate] - v[gnd]
@@ -323,10 +339,13 @@ def _mosfet_board(part: PartView) -> PartModel | Unmodelled:
         if abs(volts) > 20:
             yield "gate-overvoltage", {"volts": abs(volts), "limit": 20.0}
         elif _GATE_OPENS < volts < _GATE_ENOUGH:
+            seen[0] = volts
             yield "gate-too-low", {"volts": volts}
+        elif volts <= _GATE_OPENS and short >= 3:
+            yield "gate-too-low", {"volts": seen[0]}
 
     return PartModel("driver", [Resistor(gate, gnd, 1e3), Resistor(gate, middle, 1e3), light], read,
-                     notes=["mosfet-board"], alarms=alarms, lamps=[("light", "red", light)])
+                     notes=["mosfet-board"], alarms=alarms, hears=hears, lamps=[("light", "red", light)])
 
 
 def _joystick(part: PartView) -> PartModel | Unmodelled:
