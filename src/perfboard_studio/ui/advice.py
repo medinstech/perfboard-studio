@@ -169,6 +169,19 @@ def advice(group: str, rule: str) -> str:
             "wrong-display": t(
                 "Take the other kind of the same display. Its common pins then go to ground for a common cathode, and "
                 "to the supply for a common anode."),
+            "regulator-legs": t(
+                "Hold the part the way its data sheet draws it before you count its legs: an LM317, a 7905 and an LD1117 "
+                "each have them in another order than a 7805."),
+            "timer-legs": t(
+                "In a timer that flashes, DIS goes between the two resistors on the way to the capacitor, and TRIG is "
+                "joined to THR. In one that runs once, DIS is joined to the capacitor, and TRIG goes to the button."),
+            "sensor-no-divider": t(
+                "The sensor is one half of a voltage divider, and 10k is a good other half."),
+            "crystal-no-capacitors": t(
+                "Put 22 pF from each leg of the crystal to ground, as close to the chip as they go."),
+            "too-many-servos": t(
+                "Give the servos 5 V of their own that can bring 1 A for each two of them, and join its - to the "
+                "ground of the controller."),
             "led-stays-dark": t(
                 "Put fewer LEDs in one row and give each row its own resistor, or feed them from a higher supply."),
             "supply-too-high": t(
