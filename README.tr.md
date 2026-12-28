@@ -202,7 +202,7 @@ kartı onlara bakılarak kablolanır. Bütün kart için bir kerede yerleşirler
 dar olan ad daraltılır, hiç yeri olmayan basılmaz ve parçanın araç ipucunda listelenir. Bir
 geliştirme kartı bir **modüldür** — pin başlıklarının üstünde duran kendi kartı — ve iki
 görünümde de üzerinde ne varsa o olarak çizilir, üreticilerin çizimlerinden ve KiCad'in
-modellerinden ölçülerek: bir Nano'nun köşesi üstüne dönmüş çipi, USB soketi ve reset düğmesi;
+modellerinden ölçülerek: bir Nano'nun köşesi üstüne dönmüş çipi, USB soketi ve reset butonu;
 bir ESP32 geliştirme kartının radyo kalkanı ve anteni; yeşil bir Pico. Hangi yönde
 takılacağı resimden belli olur. Ve **kartın üstüne yazılabilir**: onu alan klemensin yanına
 "12V IN" gibi bir etiket iki yüzden birine konur, 1:1 çıktıda ve rehberde basılır.
@@ -265,7 +265,7 @@ zaten ray simgeleri söylüyor, fotokopi ise rengi değil biçimi taşıyor.
 *Devre ▸ Simülasyon…* (`F9`) ya da kartın ve şemanın üstündeki simülasyon düğmesi, devreye ayrı
 bir pencerede güç verir. **Kart, kablolandığı gibi** döşediğiniz bakırı çalıştırır; eksik tel açık
 devre, köprü kısa devre olur. **Devre, çizildiği gibi** şemayı çalıştırır. Kart resminde LED'ler
-akımlarına göre parlar, düğme ve anahtarlara basılır; DC motor, küçük servo, L293D, LM386, 4051,
+akımlarına göre parlar, butonlara ve anahtarlara basılır; DC motor, küçük servo, L293D, LM386, 4051,
 4066, HC-SR04 mesafe sensörü, LM35 gibi sıcaklık sensörleri, yedi parçalı göstergeler, LCD 1602,
 SSD1306 OLED ve DHT11, DHT22, DS18B20 sensörleri, döner enkoderler, 4 x 4 tuş takımı, WS2812B
 şeritler ve bir dizi I2C modülü modellidir. Bir deliğe tıklayıp gerilimini okursunuz, osiloskopa
