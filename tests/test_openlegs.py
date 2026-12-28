@@ -6,9 +6,12 @@ import dataclasses
 
 import pytest
 
+from perfboard_studio.command import CommandBus, CommandContext
+from perfboard_studio.commands import create_document_id_generator, create_standard_registry
 from perfboard_studio.erc import run_erc
 from perfboard_studio.model import NetNode, PerfDocument
 from perfboard_studio.openlegs import open_legs
+from perfboard_studio.quickfix import suggest_quick_fixes
 
 from .test_simulation import CAN, LOOKUP, R, circuit, part, pins_of, stock
 
@@ -49,6 +52,21 @@ def test_one_leg_off_is_told_by_its_name(ref: str, pin: str, kind: str, name: st
     assert told(doc) == [(kind, ref, name)]
     (found,) = [one for one in run_erc(doc, LOOKUP) if one.rule == "leg-open"]
     assert found.refs == (ref,) and found.pins == (NetNode(ref, pin),)
+
+
+@pytest.mark.parametrize(("ref", "pin"), [
+    ("C1", "2"), ("SW1", "2"), ("J1", "2"), ("RV1", "1"), ("RV1", "3"), ("Q1", pins_of("bc547")["E"])])
+def test_the_wire_that_is_missing_is_put_back_in_one_step(ref: str, pin: str) -> None:
+    doc = without(lamp(), ref, pin)
+    (fix,) = suggest_quick_fixes(doc, LOOKUP, group="erc", rule="leg-open", refs=(ref,))
+    bus = CommandBus(doc, create_standard_registry(), CommandContext(create_document_id_generator(doc)))
+    assert bus.dispatch(fix.command_type, fix.payload).ok
+    assert {net.name: set(net.nodes) for net in bus.document.nets} == {net.name: set(net.nodes) for net in lamp().nets}
+
+
+@pytest.mark.parametrize(("ref", "pin"), [("C1", "1"), ("R1", "1"), ("R1", "2"), ("Q1", pins_of("bc547")["B"])])
+def test_nothing_is_guessed_for_a_leg_that_may_go_anywhere(ref: str, pin: str) -> None:
+    assert not suggest_quick_fixes(without(lamp(), ref, pin), LOOKUP, group="erc", rule="leg-open", refs=(ref,))
 
 
 def test_a_leg_alone_on_its_net_is_told_once() -> None:

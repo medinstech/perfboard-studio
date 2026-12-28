@@ -891,6 +891,7 @@ CHINESE: Mapping[str, str] = {
     "Sensor with no resistor beside it": "传感器旁缺少电阻",
     "Crystal with no capacitors": "晶振没有电容",
     "Too many servos on one pin": "一个引脚上舵机过多",
+    "Join It to Ground": "接到地",
     "Add Two Capacitors": "添加两个电容",
     "It is not in the Library, and these do the same job. If you have that one itself, compare its pins with the ones drawn here first.": "元件库里没有它，但这些能做同样的事。如果您手上就是那个元件，请先把它的引脚与这里画的对照。",
     "It is a surface-mount part, too small for this board's holes. These do its job.": "这是表贴元件，对这块板的孔来说太小。这些能做它的工作。",

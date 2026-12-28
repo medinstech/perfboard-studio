@@ -1330,6 +1330,7 @@ TURKISH: Mapping[str, str] = {
     "Sensor with no resistor beside it": "Yanında direnci olmayan sensör",
     "Crystal with no capacitors": "Kondansatörsüz kristal",
     "Too many servos on one pin": "Bir pinde fazla servo",
+    "Join It to Ground": "Toprağa Bağla",
     "Add Two Capacitors": "İki Kondansatör Ekle",
     "It is not in the Library, and these do the same job. If you have that one itself, compare its pins with the ones drawn here first.": "Kütüphanede yok, ama bunlar aynı işi görür. Elinizde o parçanın kendisi varsa önce bacaklarını burada çizilenlerle karşılaştırın.",
     "It is a surface-mount part, too small for this board's holes. These do its job.": "Bu, yüzeye lehimlenen bir parça ve kartın delikleri için çok küçük. Bunlar onun işini görür.",
