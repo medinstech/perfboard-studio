@@ -247,3 +247,26 @@ def test_the_level_meter_needs_no_program_and_lights_all_ten_before_the_knobs_en
         lit.append(sum(each > 4e-3 for each in amps))
         assert max(amps) < 0.012
     assert lit[0] == 0 and lit == sorted(lit) and 2 <= lit[1] <= 4 and lit[3] == 10 and not simulation.findings
+
+
+def test_the_digit_counts_up_by_itself_and_its_button_takes_it_back_to_zero() -> None:
+    from .test_simulation import volts
+
+    simulation = Simulation(_fed("counting-digit").document, LOOKUP)
+    assert not simulation.skipped and not run_erc(_fed("counting-digit").document, LOOKUP)
+    # A CD4026 draws its 6 with the top bar and its 9 with the bottom one.
+    figures = ("abcdef", "bc", "abdeg", "abcdg", "bcfg", "acdfg", "acdefg", "abc", "abcdefg", "abcdfg")
+
+    def shown() -> int:
+        return figures.index("".join(one for one in "abcdefg" if volts(simulation, f"SEG_{one.upper()}") > 1.2))
+
+    counted = []
+    for k in range(1, 131):
+        assert simulation.advance(k * 0.1), simulation.error
+        if not counted or counted[-1] != shown():
+            counted.append(shown())
+    assert counted[:11] == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0] and 12 <= len(counted) <= 14
+    simulation.set_control("SW1", 1.0)
+    assert simulation.advance(14.6) and shown() == 0
+    simulation.set_control("SW1", 0.0)
+    assert simulation.advance(16.2) and shown() in (1, 2) and not simulation.findings
