@@ -317,6 +317,7 @@ MESSAGES: dict[str, str] = {
     "chip-i2c": "{ref}'s program uses I2C: the bus works, but nothing on it answers",
     "chip-i2c-address": "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is at 0x{limit:02X}",
     "chip-i2c-channel": "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is there, but on channel {limit} of a multiplexer, which the program has not opened",
+    "grounds-apart": "{ref} and {pin} cannot understand each other: their grounds are not joined",
     "i2c-crossed": "{ref}'s SDA and SCL are the wrong way round: swap the two wires",
     "chip-spi-slave": "{ref}'s program waits to be spoken to over SPI: only the other end of SPI is simulated",
     "chip-timer-clock-pin": "{ref}'s program counts pulses on a timer's clock pin, which is not simulated",
@@ -347,6 +348,10 @@ _MILLI = ("amps",)
 _MILLI_LIMITS = frozenset({
     "led-over-current", "over-current", "regulator-limit", "pin-overload", "usb-overload",
 })
+
+
+def _never() -> bool:
+    return False
 
 
 def message_fields(finding: SimFinding) -> dict[str, object]:
@@ -1801,12 +1806,21 @@ class Simulation:
             source.on = False
             self._drive_sources[pin.id] = source
             elements.append(source)
+        self._apart = {ref: self._grounds_apart(run, elements) for ref, run in self.chips.items()}
+        # A ground that nothing ties to the zero of the circuit goes up and down with the signals its
+        # part is given, which then see none; and it needs some way there to have a voltage at all.
+        for ref in sorted({ref for refs in self._apart.values() for ref in refs}):
+            ground = self.models[ref].power[-1]
+            elements += [Resistor(node, ground, 1e6) for _, node in self.models[ref].inputs]
+            elements.append(Resistor(ground, 0, 1e8))
         self._solver = Solver(self._count, elements, max_step=self.window / 500)
         self._pace()
         self._solver.breaks.append(self._next_edge)
         if self.chips:
             self._solver.holds.append(self._hold)
-        for run in self.chips.values():
+        for ref, run in self.chips.items():
+            for other in sorted(self._apart[ref]):
+                self._raise("grounds-apart", other, pin=ref)
             self._join_two_wire(run)
             self._join_listeners(run)
         #: Asked when the next thing a program may be timing happens.
@@ -2107,6 +2121,37 @@ class Simulation:
                 soonest = upto if soonest is None else min(soonest, upto)
         return soonest
 
+    def _grounds_apart(self, run: ChipRun, elements: Sequence[Element]) -> frozenset[str]:
+        """The parts on a chip's pins that run on a supply of their own with no way from its ground
+        to the chip's: no current comes back, so neither can tell what the other says."""
+        rails = {end for supply in self.supplies for end in (supply.plus, supply.minus)}
+        # What is joined only over a signal is what this is about, so the way may not go over one;
+        # nor over a capacitor, which many a part has to the zero of the circuit as its own memory.
+        firm = rails.union(*(model.power for model in self.models.values()))
+        signals = {node for one in self.chips.values() for node in one.reached.values()} - firm
+        signals |= {node for node in self._pins_at if self._pins_near(run, node, 22_000)} - firm
+        ways: dict[int, set[int]] = {}
+        for element in elements:
+            ends = set() if isinstance(element, Capacitor) else set(element.nodes) - signals
+            for node in ends:
+                ways.setdefault(node, set()).update(ends)
+
+        def joined_to(node: int) -> set[int]:
+            seen, look = {node}, [node]
+            while look:
+                look += (new := ways.get(look.pop(), set()) - seen)
+                seen |= new
+            return seen
+
+        home = joined_to(run.port.nodes[1])
+        returns = {supply.minus for supply in self.supplies}
+        return frozenset(
+            ref for ref, model in self.models.items()
+            if model.power and home.isdisjoint(model.power) and returns & joined_to(model.power[-1])
+            and any(self._pins_near(run, node, 22_000)
+                    for node, pins in self._pins_at.items() if any(pin[0] == ref for pin in pins))
+        )
+
     def _on_two_wire(self, run: ChipRun) -> list[tuple[str, Bus]]:
         """Who is on two of a chip's pins as SDA and SCL, with power or without."""
         reached = {run.node_at(pin) for pin in range(24)} - {None}
@@ -2117,6 +2162,7 @@ class Simulation:
             if model.bus is not None and (bus := self._brought(model.bus, reached)) is not None
             and (bus.data, bus.clock) != swapped
         ]
+        found = [(ref, replace(bus, awake=_never) if ref in self._apart[run.ref] else bus) for ref, bus in found]
         for ref, bus in found:  # which grows as it goes: a multiplexer may be behind another
             found += self._behind(ref, bus, {other for other, _ in found})
         return found
@@ -2276,12 +2322,13 @@ class Simulation:
 
             return level
 
+        apart = self._apart[run.ref]
         for ref, model in self.models.items():
-            if model.strip is not None:
+            if model.strip is not None and ref not in apart:
                 for pin in self._pins_near(run, model.strip.data, 2200):
                     heard.setdefault(pin, []).append(strip_hears(model.strip))
             if model.spi is not None and not model.spi.ear.direct:
-                spi = model.spi
+                spi = replace(model.spi, awake=_never) if ref in apart else model.spi
                 pins = {which: found[0] for which, node in spi.wires.items()
                         if (found := self._pins_near(run, node, 22_000))}
                 needs = {"clock", "data", "dc", "load"} & set(spi.wires)
@@ -2349,6 +2396,8 @@ class Simulation:
         for ref, model in self.models.items():
             if (talk := model.talk) is None:
                 continue
+            if ref in self._apart[run.ref]:
+                talk = replace(talk, awake=_never)
             on = [self._pins_near(run, node, 22_000)
                   for node in (talk.clock, talk.data, talk.back, talk.select)]
             if not any(on) and len(self.chips) > 1:

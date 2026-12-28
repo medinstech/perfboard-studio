@@ -4578,6 +4578,7 @@ CHINESE: Mapping[str, str] = {
         "SIG 为高电平时导通，板上的 LED 也同时点亮；其螺丝端子所切换的东西不在这块板上",
     "{ref} gets only {volts:.1f} V on its SIG, and its MOSFET is made for 10: it may hardly turn its load on. Give it 5 V, or take a module with a logic-level MOSFET":
         "{ref} 的 SIG 只有 {volts:.1f} V，而它的 MOSFET 是按 10 V 设计的：可能几乎无法接通负载。请给它 5 V，或换用逻辑电平 MOSFET 的模块",
+    "{ref} and {pin} cannot understand each other: their grounds are not joined": "{ref} 与 {pin} 无法互相识别信号：两者的地没有连在一起",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
