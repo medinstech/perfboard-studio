@@ -202,7 +202,7 @@ kartı onlara bakılarak kablolanır. Bütün kart için bir kerede yerleşirler
 dar olan ad daraltılır, hiç yeri olmayan basılmaz ve parçanın araç ipucunda listelenir. Bir
 geliştirme kartı bir **modüldür** — pin başlıklarının üstünde duran kendi kartı — ve iki
 görünümde de üzerinde ne varsa o olarak çizilir, üreticilerin çizimlerinden ve KiCad'in
-modellerinden ölçülerek: bir Nano'nun köşesi üstüne dönmüş çipi, USB soketi ve reset butonu;
+modellerinden ölçülerek: bir Nano'nun köşesi üstüne dönmüş çipi, USB soketi ve reset düğmesi;
 bir ESP32 geliştirme kartının radyo kalkanı ve anteni; yeşil bir Pico. Hangi yönde
 takılacağı resimden belli olur. Ve **kartın üstüne yazılabilir**: onu alan klemensin yanına
 "12V IN" gibi bir etiket iki yüzden birine konur, 1:1 çıktıda ve rehberde basılır.
@@ -244,7 +244,7 @@ Delete onu keser ve hangi pinlerin netten ayrıldığını söyler. Çizilemeyec
 bir net de pindeki ya da teldeki bir etiketle adına göre bağlanır. Toprak ve besleme ray simgesine dönüşür, tel olarak çizilmez: okunabilir bir sayfa
 ile her şeyin üzerinden geçen on bir çizgi arasındaki fark budur. Polarite parça
 kütüphanesinin kendi pin ADLARINDAN okunur; böylece bir LED'in katodu da bir diyotun katodu
-da çizgili uca gelir — bunlar karşıt pinlerdir ve pin 1'e bakarak tahmin eden bir kural
+da bantlı uca gelir — bunlar karşıt pinlerdir ve pin 1'e bakarak tahmin eden bir kural
 ikisinden birini ters çizerdi. Kütüphanenin pin düzenini bilmediği bir parça — örneğin
 TO-92 — etiketli bir kutu olarak çizilir: oraya bir transistör sembolü koymak, hangi bacağın
 beyz olduğunu iddia etmek olurdu.
@@ -262,34 +262,30 @@ zaten ray simgeleri söylüyor, fotokopi ise rengi değil biçimi taşıyor.
 
 ## Lehimlemeden önce çalıştırın
 
-*Devre ▸ Simülasyon…* (`F9`) ya da kartın ve şemanın üstündeki simülasyon düğmesi, devreye ayrı
-bir pencerede güç verir. **Kart, kablolandığı gibi** döşediğiniz bakırı çalıştırır; eksik tel açık
-devre, köprü kısa devre olur. **Devre, çizildiği gibi** şemayı çalıştırır. Kart resminde LED'ler
-akımlarına göre parlar, butonlara ve anahtarlara basılır; DC motor, küçük servo, L293D, LM386, 4051,
-4066, HC-SR04 mesafe sensörü, LM35 gibi sıcaklık sensörleri, yedi parçalı göstergeler, LCD 1602,
-SSD1306 OLED ve DHT11, DHT22, DS18B20 sensörleri, döner enkoderler, 4 x 4 tuş takımı, WS2812B
-şeritler ve bir dizi I2C modülü modellidir. Bir deliğe tıklayıp gerilimini okursunuz, osiloskopa
-iki imleç koyar ve izleri CSV olarak kaydedersiniz. Fazla akım ya da ısı, ters bağlı kondansatör
-ya da besleme, koruma diyodu olmayan röle ve kısa devre gibi durumlarda uyarır.
+*Devre ▸ Simülasyon…* (`F9`) ya da kartın ve şemanın üstündeki simülasyon düğmesi,
+devreye ayrı bir pencerede güç verir. **Kart, kablolandığı gibi**
+döşediğiniz bakırı çalıştırır; eksik tel açık devre, köprü kısa devre olur. **Devre, çizildiği
+gibi** şemayı çalıştırır. Kart resminde LED'ler akımlarına göre parlar, düğme ve anahtarlara
+basılır; DC motor, küçük servo, L293D, LM386, 4051 ve 4066 modellidir. Bir deliğe tıklayıp
+gerilimini okursunuz, osiloskopa iki imleç koyar ve izleri CSV olarak kaydedersiniz. Fazla akım
+ya da ısı, ters bağlı kondansatör ya da besleme, koruma diyodu olmayan röle ve kısa devre gibi
+durumlarda uyarır.
 
 Bu penceredeki kart canlıdır: bakır gerilimine göre renklenir, noktalar akımın yönünde ilerler ve
 bir parçanın üstüne gelince gerilimi, akımı ve gücü okunur.
 
 **Programınızı çalıştırır.** ATmega328P — Nano, Pro Mini, çıplak DIP-28 ya da shield'in altındaki
 Uno — `.hex` dosyasını doğrudan, `.ino` dosyasını ise derlemek için Arduino IDE kuruluysa alır;
-seri port penceresi vardır ve seri hatları bağlı iki kart birbiriyle haberleşir. ATtiny85 de program çalıştırır (seri portu yoktur). Henüz
-programınız yoksa *Tüm Parçaları Dene*, 16 MHz'lik bir ATmega328P'de hazır bir program çalıştırır:
-parçaları dener ve her birinin ne yanıt verdiğini seri port penceresine yazar. Bunun uymadığı
-yerde *Yakıp Söndür*, bir şey açan pinleri yakıp söndürür. Programınız dosyaya
-kaydedilmez: `.perf` yanındaki kartla aynı adlı `.hex` kendiliğinden yüklenir, başkasını her
-seferinde yeniden yüklersiniz.
+seri port penceresi vardır ve seri hatları bağlı iki kart birbiriyle haberleşir. Henüz
+programınız yoksa *Yakıp Söndür*, bir şey açan pinleri yakıp söndürür; kablolamanın çalıştığını
+görürsünüz. Program belgeye
+kaydedilmez, pencereyi her açışta yeniden yüklenir.
 
 Yapmadıkları:
 
-- ESP32, ESP8266, RP2040, Nano Every ve diğer çipler **benzetilmez**, onlar için yazdığınız
-  program çalışmaz; pinlerini elle ayarlarsınız. Yalnızca hazır programlar ESP32 ya da Pico
-  kartında, çipin yerine geçen bir ATmega328P ile çalışır: hız, Wi-Fi ve Bluetooth gösterilmez.
-- I2C'de yalnızca modellediği modüller cevap verir, trafik osiloskopta görünmez. SPI yalnızca
+- ESP32, ESP8266, RP2040, Nano Every ve diğer çipler program **çalıştırmaz**; pinlerini elle
+  ayarlarsınız.
+- I2C'de cevap veren yoktur, bu yüzden ekran ve sensör modülleri simüle edilmez; SPI yalnızca
   master'dır. Analog karşılaştırıcı, pinden saatlenen zamanlayıcı, zamanlayıcıyla başlatılan ADC
   ve flash'a yazma yoktur. Program bunlardan birini kullanınca pencere uyarır.
 - Ölçüldüğü tek bilgisayarda bir Arduino örneği, karta ve bilgisayarda o sırada çalışan diğer
@@ -435,7 +431,7 @@ bu sıradan çıkıyor — bkz. [`tools/screenshots.py`](./tools/screenshots.py)
 
 ### Ya da hazır bir kart açın
 
-[On üç örnek](./examples/README.md) hem netlist hem de bitmiş kart olarak geliyor:
+[Dokuz örnek](./examples/README.md) hem netlist hem de bitmiş kart olarak geliyor:
 
 ```sh
 perfboard-studio examples/lm317-supply.perf
@@ -443,21 +439,17 @@ perfboard-studio examples/lm317-supply.perf
 
 | | neyi göstermek için var |
 |---|---|
-| `two-led-flasher` | ilk proje — sırayla yanan iki LED, iki transistör, entegre yok |
-| `night-light` | ilk proje — karanlıkta yanan bir LED; bir ışık sensörü ve tek transistör |
 | `ne555-astable` | başlangıç noktası — LED yakıp söndüren bir 555 |
 | `lm317-supply` | TO-220 regülatör, yani ısı kuralının ölçecek bir şeyi var |
 | `lpb1-booster` | **FR-2** üzerine kurulu — pedleri kalkan pertinaks kart |
 | `arduino-io-shield` | iki header; bir shield zaten büyük ölçüde budur |
-| `parking-sensor` | bir Nano, mesafe sensörü, üç LED ve buzzer; simüle etmek ya da karta yüklemek için programı yanında |
-| `room-thermometer` | bir Nano, DHT22 ve kabloyla bağlı bir LCD 1602; nem artınca yanan ışık ve programı yanında |
 | `atmega328-relay` | ölçek: yirmi dört parça, ve bütün kurallar bir arada |
 | `nano-relay` | KiCad netlist'inden gerçek parçalar — başlıklarındaki bir Nano, katalogdan BC547 ve 7805, pinlerde adlar, kartta etiketler |
 | `led-heart` | dekoratif bir kart: bir Arduino Nano üzerinde kalp biçiminde on iki mavi LED, KiCad'den otomatik pin yeniden numaralamayla içe aktarılmış |
 | `led-heart-555` | mikrodenetleyicisiz ve pille çalışan: hız potansiyometresi ve sürgülü güç anahtarıyla kalp biçiminde on kırmızı LED'i sırayla yakan 555 + CD4017 |
 | `relay-and-supply` | birden çok kart: röle sürücüsü ve besleme kartı iki kartta, bir kabloyla bağlı, tek sistem olarak denetlenir |
 
-On üçü de eksiksiz kablolanıyor, LVS'te şemalarıyla örtüşüyor ve hiçbir DRC hatası
+Dokuzu da eksiksiz kablolanıyor, LVS'te şemalarıyla örtüşüyor ve hiçbir DRC hatası
 taşımıyor — `tests/test_examples.py` bunu her commit'te doğruluyor.
 
 ### Bir ajandan

@@ -262,37 +262,30 @@ say which rail sinks and which sources, and a photocopier keeps shapes rather th
 
 ## Switch it on before you solder it
 
-*Circuit ▸ Simulate…* (`F9`), or the *Simulate* button on the board and on the schematic, powers
-the circuit up in a window of its own. **The board as it is wired** runs the copper you laid, so a
-missing wire is an open circuit and a bridge is a short; **The circuit as it is drawn** runs the
-schematic. LEDs light by their current on the picture of the board, buttons and switches can be
-pressed, and DC motors, small servos, the L293D, the LM386, the 4051 and 4066 switches, an HC-SR04
-distance sensor, temperature sensors such as the LM35, seven-segment displays, the LCD 1602, the
-SSD1306 OLED, the DHT11, DHT22 and DS18B20 sensors, rotary encoders, a 4 x 4 keypad, WS2812B
-strips and a number of I2C modules are modelled. Click a hole to read its voltage, set two cursors
-on the scope and save the traces as CSV. It warns about too much current or heat, a reversed
-capacitor or supply, a relay with no flyback diode and a short, among others.
+*Circuit ▸ Simulate…* (`F9`), or the *Simulate* button on the board and on the
+schematic, powers the circuit up in a window of its own. **The board as it
+is wired** runs the copper you laid, so a missing wire is an open circuit and a bridge is a
+short; **The circuit as it is drawn** runs the schematic. LEDs light by their current on the
+picture of the board, buttons and switches can be pressed, and DC motors, small servos, the
+L293D, the LM386 and the 4051 and 4066 switches are modelled. Click a hole to read its
+voltage, set two cursors on the scope and save the traces as CSV. It warns about too much
+current or heat, a reversed capacitor or supply, a relay with no flyback diode and a short,
+among others.
 
 The board in that window is live: the copper is coloured by its voltage and dots run along it the
 way the current does, and pointing at a part reads its voltage, current and power.
 
 **It runs your program.** An ATmega328P — a Nano, a Pro Mini, a bare DIP-28 or an Uno under
 its shield — takes a `.hex` directly, or an `.ino` if the Arduino IDE is installed to compile
-it, and has a serial monitor; two boards wired serial to serial talk to each other. An ATtiny85
-runs programs too (it has no serial port). Before there
-is a program, *Try Every Part* runs a ready one on an ATmega328P at 16 MHz, which tries the parts
-and says on the serial monitor what each answers; where it does not fit, *Blink Test* switches
-the pins that turn something on. Your program
-is not saved in the file: a `.hex` with the board's name beside the `.perf` loads by itself, and
-any other you load again each time.
+it, and has a serial monitor; two boards wired serial to serial talk to each other. Before there
+is a program, *Blink Test* switches the pins that turn something on, to see the wiring work. Program it
+again each time you open the window: it is not saved in the file.
 
 What it does not do:
 
-- ESP32, ESP8266, RP2040, Nano Every and other chips are **not** simulated, and your program for
-  one does not run; their pins are set by hand. Only the ready programs run on an ESP32 or a Pico
-  board, with an ATmega328P standing in for its chip: speed, Wi-Fi and Bluetooth are not shown.
-- On I2C only the modules it models answer, and the traffic does not show on the scope. SPI is
-  master only.
+- ESP32, ESP8266, RP2040, Nano Every and other chips do **not** run a program; their pins are
+  set by hand.
+- Nothing answers on I2C, so a display or sensor module is not simulated; SPI is master only.
   There is no analog comparator, no timer clocked from a pin, no timer-triggered ADC and no
   writing to flash. The window warns when a program uses one.
 - On the one machine it was measured on, an Arduino example runs at between about half and three
@@ -438,7 +431,7 @@ sequence the screenshots above come out of — see
 
 ### Or open one that is already built
 
-[Thirteen examples](https://github.com/medinstech/perfboard-studio/blob/main/examples/README.md) ship as both the netlist and the finished board:
+[Nine examples](https://github.com/medinstech/perfboard-studio/blob/main/examples/README.md) ship as both the netlist and the finished board:
 
 ```sh
 perfboard-studio examples/lm317-supply.perf
@@ -446,21 +439,17 @@ perfboard-studio examples/lm317-supply.perf
 
 | | what it is there to show |
 |---|---|
-| `two-led-flasher` | a first project — two LEDs taking turns, two transistors and no chip |
-| `night-light` | a first project — an LED that comes on in the dark, with a light sensor and one transistor |
 | `ne555-astable` | the starting point — a 555 flashing an LED |
 | `lm317-supply` | a TO-220 regulator, so the heat rule has something to measure |
 | `lpb1-booster` | built on **FR-2**, the phenolic board whose pads lift |
 | `arduino-io-shield` | two headers, which is what a shield mostly is |
-| `parking-sensor` | a Nano, a distance sensor, three LEDs and a buzzer, with its program beside it to simulate or upload |
-| `room-thermometer` | a Nano, a DHT22 and an LCD 1602 on a cable, with a light for when it is damp and its program beside it |
 | `atmega328-relay` | scale: twenty-four parts, and every rule at once |
 | `nano-relay` | real parts from a KiCad netlist — a Nano on header strips, the catalog's BC547 and 7805, names on the pins, labels on the board |
 | `led-heart` | a decorative build: twelve blue LEDs in a heart above an Arduino Nano, imported from KiCad with automatic pin renumbering |
 | `led-heart-555` | microcontroller-free and battery-powered: a 555 and CD4017 chasing ten red LEDs in a heart, with a speed pot and slide power switch |
 | `relay-and-supply` | several boards: the relay driver and its supply on two boards, joined by a cable, checked as one system |
 
-All thirteen route to completion, match their schematics under LVS and carry no DRC error —
+All nine route to completion, match their schematics under LVS and carry no DRC error —
 `tests/test_examples.py` asserts it on every commit.
 
 ### From an agent
