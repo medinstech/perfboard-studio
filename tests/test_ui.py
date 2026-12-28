@@ -21356,6 +21356,21 @@ def test_what_is_not_a_part_says_what_to_do_instead(typed, says) -> None:
         _close(window)
 
 
+def test_a_transistor_the_library_lacks_is_answered_with_one_that_does_its_job() -> None:
+    from perfboard_studio.ui.main import ROLE_CATALOG_ID
+
+    window = _window_on(_blank_document())
+    try:
+        window.library_filter.setText("S9013")
+        top = window.library_tree.topLevelItem(0)
+        assert top.text(0) == "Offered instead" and top.child(0).data(0, ROLE_CATALOG_ID) == "s8050"
+        assert not window.library_note.isHidden() and "do the same job" in window.library_note.text()
+        window.library_filter.setText("S8050")
+        assert window.library_note.isHidden()
+    finally:
+        _close(window)
+
+
 def test_the_reason_a_family_is_left_out_is_said_in_turkish() -> None:
     from perfboard_studio.catalog import not_offered
     from perfboard_studio.ui.i18n import language, set_language
