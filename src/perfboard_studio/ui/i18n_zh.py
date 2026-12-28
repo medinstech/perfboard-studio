@@ -4779,6 +4779,7 @@ CHINESE: Mapping[str, str] = {
         "{ref} 接反了：它只像普通二极管那样保持 {volts:.1f} V，而不是自己的稳压值。有色环的一端应接正极"),
     "{ref}'s base takes {amps:.0f} mA: it needs a resistor in front of it, or a larger one": "{ref} 的基极流过 {amps:.0f} mA：前面需要串一只电阻，已有的话请换大一些",
     "{ref} pin {pin} only ever pulls its wire down, and nothing brings it up: join it to the supply through a resistor": "{ref} 引脚 {pin} 只会把线路拉低，没有任何东西把它拉高：请用一只电阻接到电源",
+    "{ref} stays on: it switches {volts:.0f} V, and {pin} goes up to {limit:.1f} V only, which does not turn it off": "{ref} 一直导通：它控制的是 {volts:.0f} V，而 {pin} 最高只有 {limit:.1f} V，不足以让它关断",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
