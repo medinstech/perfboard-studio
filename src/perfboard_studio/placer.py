@@ -351,9 +351,9 @@ class PlacementWeights:
     #: over -- DRC's ``usb-socket-blocked``. A warning's price, like the others.
     usb_blocked: float = 100.0
     #: Per mm of board between a module's USB socket and the edge it faces: the ``entry`` of a
-    #: cable, and as much a preference. Measured on 68 ready circuits with a controller: the
-    #: cable lay across the board on 50 of them without it, on 13 at 1.0 and on 6 at this, and
-    #: their wiring cost 15100, 15287 and 14186.
+    #: cable, and as much a preference. Measured on 68 layouts, 23 ready circuits on two to
+    #: four controllers each: more than half the plug lay over the board on 50 of them without
+    #: it, on 13 at 1.0 and on 6 at this, and their wiring cost 15100, 15287 and 14186.
     plug: float = 2.0
     #: Per pair of pins on one strip, in different nets, with no hole between them to
     #: cut. Stripboard only; always zero on a pad-per-hole board.
