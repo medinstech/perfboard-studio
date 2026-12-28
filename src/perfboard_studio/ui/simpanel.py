@@ -675,6 +675,7 @@ def messages() -> dict[str, str]:
             "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is there, but "
             "on channel {limit} of a multiplexer, which the program has not opened"
         ),
+        "grounds-apart": t("{ref} and {pin} cannot understand each other: their grounds are not joined"),
         "i2c-crossed": t("{ref}'s SDA and SCL are the wrong way round: swap the two wires"),
         "chip-spi-slave": t(
             "{ref}'s program waits to be spoken to over SPI: only the other end of SPI is simulated"

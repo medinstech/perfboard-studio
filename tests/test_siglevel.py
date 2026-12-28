@@ -428,3 +428,14 @@ def test_a_mosfet_for_10_v_on_a_3_3_v_controller_is_told_and_changed(chip: str, 
     module = asked(chip, at, "irf520-module").document
     assert len(weak_gates(module, LOOKUP)) == 1
     assert not suggest_quick_fixes(module, LOOKUP, group="erc", rule="gate-too-low", refs=("Q1", "U1"))
+
+
+@pytest.mark.parametrize(("pin", "told"), [("PA1", True), ("PB12", False)])
+def test_an_stm32_takes_5_volts_on_the_pins_its_maker_says_do(pin: str, told: bool) -> None:
+    from .test_pinload import wired
+
+    doc = wired(
+        {"U1": "blue-pill", "J1": "hc-sr04"},
+        {"5V": ("power", "U1.5V J1.VCC"), "GND": ("ground", "U1.GND J1.GND"), "T": ("signal", "U1.PB13 J1.TRIG"),
+         "E": ("signal", f"U1.{pin} J1.ECHO")}).document
+    assert bool(too_high(doc, LOOKUP)) is told

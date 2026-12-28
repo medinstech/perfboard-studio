@@ -344,6 +344,16 @@ _PICO_RIGHT = (
     "VBUS", "VSYS", "GND", "3V3_EN", "3V3", "ADC_VREF", "GP28", "AGND", "GP27", "GP26",
     "RUN", "GP22", "GND", "GP21", "GP20", "GP19", "GP18", "GND", "GP17", "GP16",
 )  # fmt: skip
+# The Blue Pill with its USB socket at the top, by STM32-base's two header tables and photograph. The
+# board leaves the port's P out of a pin's name and prints G, 3.3, R and VB for the last four here.
+_BLUE_PILL_LEFT = (
+    "PB12", "PB13", "PB14", "PB15", "PA8", "PA9", "PA10", "PA11", "PA12", "PA15",
+    "PB3", "PB4", "PB5", "PB6", "PB7", "PB8", "PB9", "5V", "GND", "3V3",
+)
+_BLUE_PILL_RIGHT = (
+    "GND", "GND", "3V3", "RST", "PB11", "PB10", "PB1", "PB0", "PA7", "PA6",
+    "PA5", "PA4", "PA3", "PA2", "PA1", "PA0", "PC15", "PC14", "PC13", "VB",
+)
 _D1_MINI_LEFT = ("RST", "A0", "D0", "SCK/D5", "MISO/D6", "MOSI/D7", "CS/D8", "3V3")
 _D1_MINI_RIGHT = ("TX", "RX", "SCL/D1", "SDA/D2", "D3", "D4", "GND", "5V")
 # The NodeMCU DevKit 1.0, as its silkscreen and its schematic's IO CONN sheet name the
@@ -3924,6 +3934,24 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "Raspberry Pi Pico datasheet pinout"
                 ),
                 check=_MODULE_TOP),
+    CatalogPart("blue-pill", "Blue Pill (STM32F103C8T6)", "module",
+                "mod-2x20-p6-r1-23x53x10-s8.5",
+                "STM32 board, 40 pins, rows 15.24 mm apart",
+                _two_columns(_BLUE_PILL_LEFT, _BLUE_PILL_RIGHT), ref_prefix="U", value="Blue Pill",
+                source=(
+                    "STM32-base's page of the board (stm32-base.org/boards/STM32F103C8T6-Blue-Pill): both "
+                    "header tables, the 23 x 53 mm size, the regulator and the photograph the parts were "
+                    "measured on; the variant of ST's Arduino core for its I2C and SPI pins"
+                ),
+                check=(
+                    "The board prints A0 for PA0, B12 for PB12 and C13 for PC13, and G, 3.3, R and VB for "
+                    "GND, 3V3, RST and the clock's battery. Its pins give 3.3 V. PA0 to PA7, PB0, PB1, PB5 "
+                    "and PC13 to PC15 take no more than that; the others take 5 V as inputs. PC13 is the "
+                    "board's own LED, lit while the pin is low. The 5V pin is wired straight to the USB: "
+                    "never feed both. A new one takes its program from an ST-Link on its four end pins. "
+                    + _MODULE_TOP
+                ),
+                aliases=("STM32", "STM32F103C8T6", "STM32F103", "BluePill", "ARM", "Cortex-M3")),
     CatalogPart("sparkfun-hx711", "SparkFun HX711 load cell amplifier", "module",
                 "mod-2x5-p11-r1-30.48x22.86x2-s8.5",
                 "24-bit ADC for a load cell, two 1 x 5 headers 27.94 mm apart",
@@ -4452,6 +4480,10 @@ PIN_ROLES: dict[str, str] = {
     # reference may replace), AGND a ground.
     "raspberry-pi-pico": ("io pwr io pwr gnd gnd io in io pwr-out io pas io io gnd gnd io io io io io in io io "
                           "gnd gnd io io io io io io io io gnd gnd io io io io"),
+    # STM32-base's page: "Any +3.3V pin" and "any +5V pin" are among its sources, and both rails come out
+    # of the board, so they follow the Nano's. VB is the clock's battery input, which most leave open.
+    "blue-pill": ("io gnd io gnd io pwr-out io in io io io io io io io io io io io io io io io io io io io io "
+                  "io io io io io io pwr-out io gnd io pwr-out pas"),
     # SparkFun's Pro Mini hookup guide (learn.sparkfun.com/tutorials/using-the-arduino-pro-mini-33v):
     # "RAW is the input voltage that runs into the regulator", the voltage at VCC "is supplied directly
     # to the Pro Mini" -- the regulator's output, which the guide also lets a regulated supply replace, so

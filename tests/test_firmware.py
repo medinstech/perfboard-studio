@@ -22,6 +22,7 @@ from perfboard_studio.firmware import (
     generate_micropython_pins,
     generate_pins_header,
     pin_map_to_tsv,
+    programming_comment,
     sketch_stem,
 )
 from perfboard_studio.footprints import footprint_lookup
@@ -239,7 +240,7 @@ def _only_pin(doc: PerfDocument, net: str) -> PinMapping:
 #: Every catalog part this module should call a microcontroller. The rest of the catalog is
 #: checked against it, because the parts that were wrongly in it were an LCD and an EEPROM.
 MICROCONTROLLERS = {
-    "arduino-nano", "atmega328p", "attiny85", "esp-01", "esp32-c3-devkitm-1", "esp32-cam",
+    "arduino-nano", "atmega328p", "attiny85", "blue-pill", "esp-01", "esp32-c3-devkitm-1", "esp32-cam",
     "esp32-devkit-v1", "esp32-devkitc", "esp32-s3-devkitc-1", "nodemcu-devkit-1.0",
     "raspberry-pi-pico", "seeed-xiao-esp32c3", "seeed-xiao-rp2040", "sparkfun-pro-micro",
     "sparkfun-pro-mini", "wemos-d1-mini",
@@ -272,6 +273,9 @@ def test_only_microcontrollers_are_called_one() -> None:
         ("esp32-devkitc", "TX", "1"),
         ("esp32-c3-devkitm-1", "RX", "20"),
         ("nodemcu-devkit-1.0", "RX", "3"),
+        # ST's Arduino core calls a pin what its chip does.
+        ("blue-pill", "PB12", "PB12"),
+        ("blue-pill", "PA0", "PA0"),
     ],
 )
 def test_a_printed_label_becomes_the_gpio_it_is_wired_to(
@@ -525,3 +529,18 @@ def test_the_pin_map_names_the_part_at_the_end_of_a_line() -> None:
     assert said["PIN_J1_CS"] == "J1 CS (MAX6675)" and said["PIN_SDA"] == "U1 SDA (SSD1306 OLED)"
     assert {pin.summary for pin in job_of(given("desk-clock"))[1].pins} >= {"J1 SDA, J2 SDA", "J1 SCL, J2 SCL"}
     assert "SW1 (Float switch)" in {pin.summary for pin in job_of(given("tank-filler"))[1].pins}
+
+
+def test_a_blue_pill_is_programmed_over_its_own_pins_and_reads_volts_on_its_port_a() -> None:
+    doc = _wired(
+        {"U1": "blue-pill", "RV1": "rv09-pot", "J1": "lcd-1602-i2c"},
+        {"KNOB": ("U1.PA0", "RV1.2"), "SDA": ("U1.PB7", "J1.SDA"), "SCL": ("U1.PB6", "J1.SCL")})
+    (report,) = detect_mcus(doc, LOOKUP)
+    assert (report.family, report.programming.interface) == ("stm32", "swd-pins")
+    assert "ST-Link" in programming_comment(report)
+    # A knob is read as volts there, and on a pin that reads none it is no knob.
+    assert "analog" in {one.kind for one in report.devices}
+    off = _wired({"U1": "blue-pill", "RV1": "rv09-pot"}, {"KNOB": ("U1.PB12", "RV1.2")})
+    assert "analog" not in {one.kind for one in detect_mcus(off, LOOKUP)[0].devices}
+    sketch = generate_arduino_smoke_test(report)
+    assert "Wire.setSDA(PIN_SDA);" in sketch and all(f"= {pin} " in sketch for pin in ("PA0", "PB6", "PB7"))

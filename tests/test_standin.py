@@ -23,7 +23,7 @@ from tests.test_jobs import given
 from tests.test_livesheet import opened  # noqa: F401 -- a fixture
 from tests.test_simulation import LOOKUP, circuit, stock
 
-BOARDS = ("esp32-devkitc", "raspberry-pi-pico")
+BOARDS = ("esp32-devkitc", "raspberry-pi-pico", "blue-pill")
 
 
 def around(circuit_: str, board: str) -> tuple[Simulation, McuReport, Program]:

@@ -274,6 +274,11 @@ class FirmwareDialog(QDialog):
             self.prog_label.setText(
                 t("USB programming built-in — connect via USB and upload directly.")
             )
+        elif prog.interface == "swd-pins":
+            self.prog_banner.setProperty("status", "ok")
+            self.prog_label.setText(
+                t("Programmed over its own four end pins, with an ST-Link. In the Arduino IDE it is ST's STM32 core.")
+            )
         elif prog.interface == "uart-header":
             self.prog_banner.setProperty("status", "ok")
             self.prog_label.setText(

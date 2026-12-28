@@ -3413,6 +3413,7 @@ _USB_SOCKETS: dict[str, tuple[tuple[Mm, ...], int]] = {
     "mod-2x15-p6-r1-17.78x45.72x4-o0x1.27": ((7.62,), 1),  # Arduino Nano
     "mod-2x12-p6-r1-17.78x33.9x2.6-o0x-1.71": ((7.62,), -1),  # SparkFun Pro Micro
     "mod-2x20-p7-r1-21x52.3x3.5-o0x-0.65": ((8.89,), -1),  # Raspberry Pi Pico
+    "mod-2x20-p6-r1-23x53x10": ((7.62,), -1),  # Blue Pill
     "mod-2x19-p10-r1-27.94x54.3x3.5-o0x-3": ((12.7,), 1),  # ESP32-DevKitC
     "mod-2x15-p10-r1-28x51.1x3.2-o-0.3x1.81": ((13.72,), 1),  # ESP32 DEVKIT V1
     "mod-2x15-p9-r1-25.4x44.31x3.5-o0x-2.7": ((11.43,), 1),  # ESP32-C3-DevKitM-1

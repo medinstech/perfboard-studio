@@ -480,7 +480,7 @@ def on(wired: dict[str, set[str]], name: str) -> set[str]:
     return {node for node in wired[name] if node.startswith("U90.")}
 
 
-@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico"])
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico", "blue-pill"])
 @pytest.mark.parametrize("block", BUILTIN_SNIPPETS, ids=lambda one: one.id)
 def test_a_ready_circuit_is_joined_to_the_controller_that_is_there(chip: str, block: CircuitSnippet) -> None:
     wired = with_block(bench(("U90", chip)), block.id)
@@ -550,7 +550,7 @@ def test_a_ready_mp3_player_joined_to_a_nano_plays_in_the_board_s_own_test() -> 
     assert not simulation.findings and not run_erc(bus.document, LOOKUP)
 
 
-@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico"])
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico", "blue-pill"])
 def test_a_sensor_whose_pull_up_is_there_already_still_gets_its_wire(chip: str) -> None:
     """Its data pin was on a net, with the resistor, so nobody offered to take it anywhere."""
     bus = bench(("U90", chip))
