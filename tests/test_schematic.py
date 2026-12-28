@@ -91,6 +91,7 @@ from perfboard_studio.schematic import (
     _text_width,
     build_schematic,
     drawing_after_move,
+    jack_kind,
     pin_at,
     pin_position,
     rail_glyph_bars,
@@ -1248,6 +1249,8 @@ def test_every_symbol_kind_is_reachable_from_the_registry_or_deliberately_is_not
     reachable |= set(get_args(PartSymbol))
     # ...or its value says so, which is all a light sensor and a thermistor have.
     reachable |= {sensor_kind(value, "box", 2) for value in ("GL5528", "NTC", "Speaker 8R", "Piezo disc", "Electret microphone")}
+    # ...or its lugs carry a plug's names.
+    reachable.add(jack_kind("", "box", ["T", "S"]))
     unreachable = set(get_args(SymbolKind)) - reachable
     assert unreachable == set(), f"no footprint in the registry ever draws {sorted(unreachable)}"
 

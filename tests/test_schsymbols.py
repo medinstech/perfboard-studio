@@ -414,6 +414,32 @@ def test_what_makes_a_sound_or_hears_one_is_drawn_as_it() -> None:
         assert len(marked.shapes) == len(bare.shapes) + 2 and [pin.number for pin in marked.pins] == ["2", "1"]
 
 
+def test_an_audio_jack_is_drawn_as_one_with_its_lugs_lettered() -> None:
+    """Three leads named R, S and T are a jack's lugs or a motor's phases: the value settles it."""
+    from perfboard_studio.schematic import build_schematic, pin_position
+
+    from .test_simulation import LOOKUP, circuit, stock
+
+    sheet = build_schematic(circuit([
+        stock("J1", "jack-6m35-mono", "IN"), stock("J2", "jack-6m35-stereo"), stock("J3", "jack-3m5-stereo"),
+        stock("M1", "jack-6m35-stereo", "3 phase motor"),
+    ], GND="J1.2 J2.3 J3.3", IN="J1.1 J2.1 J3.1", ONE="M1.1 J2.2", TWO="M1.2 J3.2"), LOOKUP)
+    drawn = {symbol.ref: symbol for symbol in sheet.symbols}
+    assert {ref: symbol.kind for ref, symbol in drawn.items()} == {
+        "J1": "audio-jack", "J2": "audio-jack", "J3": "audio-jack", "M1": "box"}
+    for ref, lugs in (("J1", {"T", "S"}), ("J2", {"T", "R", "S"})):
+        told = {}
+        for pin in drawn[ref].pins:
+            at = pin_position(sheet, ref, pin.number)
+            assert at is not None
+            said = min((label for label in sheet.labels if label.kind == "pin"),
+                       key=lambda label, at=at: math.dist((label.at.x, label.at.y), (at.x, at.y)))
+            told[said.text] = pin.name
+        assert told == {lug: lug for lug in lugs}
+    for lugs in (("S", "T"), ("R", "S", "T")):
+        assert_on_grid(BUILDERS["audio-jack"](specs(*lugs), None), "audio-jack")
+
+
 def test_a_sensor_the_simulation_knows_is_drawn_as_one() -> None:
     """The sheet and the simulation read the same values: a part that answers to light in one
     and is a box with two numbers in the other is one part told two ways."""

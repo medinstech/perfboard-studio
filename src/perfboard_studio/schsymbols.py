@@ -122,6 +122,8 @@ SymbolKind: TypeAlias = Literal[  # noqa: UP040
     "speaker",
     "piezo",
     "microphone",
+    # Told by its lugs' names, which are the plug's: tip, ring, sleeve (``jack_kind``).
+    "audio-jack",
 ]
 
 
@@ -1765,6 +1767,27 @@ def _microphone_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> 
     return SymbolBody(shapes, (_lead(plus, 0, 1, "left"), _lead(minus, 0, 3, "left")), 6 * GRID_MM, 4 * GRID_MM)
 
 
+def _audio_jack_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> SymbolBody:
+    """A phone jack in section: the barrel a plug goes in by on the right, joined to the sleeve,
+    and a sprung contact for the tip and one for the ring, bent towards the plug between them.
+
+    The tip's spring is the one further in, as the plug's tip is."""
+    tip, ring, sleeve = (_first_called(pins, name) for name in ("T", "R", "S"))
+    assert tip is not None and sleeve is not None  # ``jack_kind`` read the names
+    bottom = 3 if ring is None else 5
+    shapes: tuple[SymbolShape, ...] = (
+        _line(0, 1, 2.2, 1, 2.8, 1.8, 3.4, 1),
+        _line(0, bottom, 5.2, bottom),
+        _rect(5.2, 0.4, 6, bottom + 0.6),
+    )
+    leads = [_lead(tip, 0, 1, "left")]
+    if ring is not None:
+        shapes = (*shapes, _line(0, 3, 3.4, 3, 4, 2.2, 4.6, 3))
+        leads.append(_lead(ring, 0, 3, "left"))
+    leads.append(_lead(sleeve, 0, bottom, "left"))
+    return SymbolBody(shapes, tuple(leads), 6 * GRID_MM, (bottom + 1) * GRID_MM)
+
+
 def _buzzer_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> SymbolBody:
     """A loudspeaker with its sound: a magnet block and a cone, the lead named + on the top with
     its mark. Where neither lead is named so, nothing is marked."""
@@ -2149,6 +2172,7 @@ BUILDERS: dict[
     "speaker": _speaker_body,
     "piezo": _piezo_body,
     "microphone": _microphone_body,
+    "audio-jack": _audio_jack_body,
 }
 
 #: Which symbol an archetype asks for. ``test_schematic`` asserts this covers every member
@@ -2211,6 +2235,20 @@ def sensor_kind(value: str, kind: SymbolKind, pin_count: int) -> SymbolKind:
     said = re.sub(r"[\s\-_]+", "", value.upper())
     known = _SENSORS + _SOUNDS if kind == "box" else _SENSORS
     return next((sensor for pattern, sensor in known if pattern.match(said)), kind)
+
+
+_JACK = re.compile(r"JACK|JAK|TRS|HEADPHONE|AUDIO|AUX", re.IGNORECASE)
+
+
+def jack_kind(value: str, kind: SymbolKind, names: Sequence[str | None]) -> SymbolKind:
+    """``kind``, or an audio jack where a box's lugs carry a jack's names and no others.
+
+    T and S alone are enough. R, S and T are also the three phases of a motor, so three lugs
+    named so are a jack only when the value says one."""
+    lugs = sorted((name or "").upper() for name in names)
+    if kind == "box" and (lugs == ["S", "T"] or (lugs == ["R", "S", "T"] and _JACK.search(value))):
+        return "audio-jack"
+    return kind
 
 
 _TWO_TERMINAL_KINDS: frozenset[SymbolKind] = frozenset(
