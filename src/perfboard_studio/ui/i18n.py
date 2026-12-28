@@ -582,7 +582,7 @@ TURKISH: Mapping[str, str] = {
     "⌀{drill} mm, {head} mm head": "⌀{drill} mm, {head} mm vida başı",
     "Nothing is drilled into a solderless breadboard.": "Lehimsiz bir breadboard'a delik açılmaz.",
     "A breadboard's edges are its rails, not fingers.": "Breadboard'un kenarlarında parmak değil, raylar var.",
-    "cathode is the banded end": "katot, bantlı uçtur",
+    "cathode is the banded end": "katot, çizgili uçtur",
     "TO-92 legs 1-2-3 left to right, flat face towards you, legs down":
         "TO-92 bacakları soldan sağa 1-2-3, düz yüz size dönük, bacaklar aşağıda",
     "TO-220 legs 1-2-3 left to right, printed face towards you, tab behind":
@@ -2296,7 +2296,7 @@ TURKISH: Mapping[str, str] = {
     "Pins per row": "Sıra başına pin",
     "Ways": "Yol sayısı",
     "Wide body (0.6 in)": "Geniş gövde (0,6 inç)",
-    "Polarised (banded end)": "Kutuplu (bantlı uç)",
+    "Polarised (banded end)": "Kutuplu (çizgili uç)",
     "Mounted": "Takılışı",
     "Lying flat": "Yatık",
     "Standing on pin 1": "1. pinin üstünde dik",
@@ -9092,10 +9092,10 @@ TURKISH: Mapping[str, str] = {
         "burada sabit bir gerilim verir: kondansatörlerinin bıraktığı dalgalanma gösterilmez",
     "{ref} is in backwards across {pin}: the current runs through it and past {pin}. Its band goes to the plus side": (
         "{ref}, {pin} üzerine ters takılmış: akım {pin} yerine diyottan geçiyor. "
-        "Bantlı ucu artı tarafa gelir"),
+        "Çizgili ucu artı tarafa gelir"),
     "{ref} is in backwards: it holds {volts:.1f} V, as any diode does, and not its own voltage. Its band goes to the plus side": (
         "{ref} ters takılmış: kendi gerilimini değil, sıradan bir diyot gibi {volts:.1f} V tutuyor. "
-        "Bantlı ucu artı tarafa gelir"),
+        "Çizgili ucu artı tarafa gelir"),
     "{ref}'s base takes {amps:.0f} mA: it needs a resistor in front of it, or a larger one": (
         "{ref} beyzinden {amps:.0f} mA geçiyor: önüne bir direnç gerekiyor, varsa daha büyüğü"),
     "{ref} pin {pin} only ever pulls its wire down, and nothing brings it up: join it to the supply through a resistor": (

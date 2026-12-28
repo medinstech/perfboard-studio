@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 
 from perfboard_studio.command import CommandBus, CommandContext
@@ -88,6 +90,12 @@ def test_one_click_puts_a_small_npn_between_and_the_program_switches_the_load(id
     seen = lit(bus.document)
     assert True in seen and False in seen
     assert bus.undo() is not None and bus.document == doc
+
+
+def test_what_a_battery_gives_is_known_where_its_net_does_not_say() -> None:
+    doc = high_side("irf9540n", supply="9V")
+    nets = tuple(dataclasses.replace(net, name="V+", net_class="power") if net.net_class == "power" else net for net in doc.nets)
+    assert "on 9 V" in told(dataclasses.replace(doc, nets=nets))[0]
 
 
 def test_a_pnp_with_no_resistor_is_not_joined_to_another_transistor() -> None:
