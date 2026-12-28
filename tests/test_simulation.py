@@ -2230,3 +2230,41 @@ def test_a_hall_switch_with_no_resistor_up_is_told() -> None:
     # From the supply down into it, as it is meant to be.
     nets = {"P5V": f"J1.1 U1.{p['VCC']} D1.1", "GND": f"J1.2 U1.{p['GND']}", "OUT": f"U1.{p['OUT']} R1.1", "LED": "R1.2 D1.2"}
     assert not run(circuit(parts, **nets), 0.2).findings
+
+
+@pytest.mark.parametrize(("change", "told"), [
+    ({}, False),
+    ({"DIS": "R1.2 R2.1"}, True),
+    # The one-resistor timer that its own output fills and empties leaves pin 7 alone.
+    ({"DIS": "R1.2", "T": "U1.2 U1.6 R2.2 C1.1", "O": "U1.3 R3.1 R2.1"}, False),
+])
+def test_a_555_with_nothing_on_its_discharge_pin_is_told(change: dict[str, str], told: bool) -> None:
+    nets = {"P9V": "J1.1 U1.8 U1.4 R1.1", "DIS": "U1.7 R1.2 R2.1", "T": "U1.2 U1.6 R2.2 C1.1", "O": "U1.3 R3.1",
+            "LED": "R3.2 D1.1", "GND": "J1.2 U1.1 C1.2 D1.2", **change}
+    simulation = run(circuit(
+        [stock("J1", "power-header-2", "9V"), stock("U1", "ne555"), stock("D1", "led-5mm", "red"),
+         part("R1", "10k", R), part("R2", "10k", R), part("R3", "470", R), part("C1", "1uF", CAN)], **nets), 0.2)
+    found = [(f.ref, f.pin) for f in simulation.findings if f.code == "timer-never-empties"]
+    assert found == ([("U1", "7 (DIS)")] if told else [])
+    assert (len(rises(simulation, "O", 3.0)) > 2) is not told
+
+
+@pytest.mark.parametrize(("id_", "leg"), [("lm317t", "ADJ"), ("ld1117v33", "GND"), ("mcp1700-3302", "GND")])
+def test_a_regulator_wired_like_a_7805_is_told_which_leg_the_supply_is_on(id_: str, leg: str) -> None:
+    """Their legs are ADJ or GND, OUT and IN from the left, or GND, IN and OUT, and a 7805's IN, GND and OUT."""
+    simulation = run(circuit(
+        [stock("J1", "power-header-2", "5V"), stock("U1", id_), part("R1", "1k", R)],
+        P5V="J1.1 U1.1", GND="J1.2 U1.2 R1.2", OUT="U1.3 R1.1"), 0.2)
+    assert [(f.ref, f.pin) for f in simulation.findings if f.code == "regulator-legs"] == [("U1", leg)]
+    right = pins_of(id_)
+    good = run(circuit(
+        [stock("J1", "power-header-2", "5V"), stock("U1", id_), part("R1", "1k", R)],
+        P5V=f"J1.1 U1.{right['IN']}", GND=f"J1.2 U1.{right[leg]} R1.2", OUT=f"U1.{right['OUT']} R1.1"), 0.2)
+    assert "regulator-legs" not in codes(good)
+
+
+@pytest.mark.parametrize(("supply", "told"), [("3V", False), ("6V", False), ("9V", True)])
+def test_a_small_motor_on_a_9_v_battery_is_told(supply: str, told: bool) -> None:
+    simulation = run(circuit([stock("J1", "power-header-2", supply), stock("M1", "dc-motor-130")],
+                             **{f"P{supply}": "J1.1 M1.1", "GND": "J1.2 M1.2"}), 0.5)
+    assert ("over-voltage" in codes(simulation)) is told

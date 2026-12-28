@@ -9123,6 +9123,12 @@ TURKISH: Mapping[str, str] = {
     "{ref} stays on: it switches {volts:.0f} V, and {pin} goes up to {limit:.1f} V only, which does not turn it off": (
         "{ref} hep açık kalıyor: {volts:.0f} V anahtarlıyor, {pin} ise en çok {limit:.1f} V veriyor, "
         "bu onu kapatmaya yetmez"),
+    "{ref} pin {pin} is joined to nothing: it is what empties the capacitor, so the timer goes once and stops": (
+        "{ref} {pin} pini hiçbir yere bağlı değil: kondansatörü boşaltan odur, bu yüzden zamanlayıcı "
+        "bir kez çalışıp durur"),
+    "{ref} has the supply on its {pin} leg and none on its input: its legs may be in another order than you took them for": (
+        "{ref} beslemeyi girişinden değil, {pin} bacağından alıyor: bacak sırası sandığınızdan "
+        "farklı olabilir"),
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

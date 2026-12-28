@@ -4799,6 +4799,8 @@ CHINESE: Mapping[str, str] = {
     "{ref}'s base takes {amps:.0f} mA: it needs a resistor in front of it, or a larger one": "{ref} 的基极流过 {amps:.0f} mA：前面需要串一只电阻，已有的话请换大一些",
     "{ref} pin {pin} only ever pulls its wire down, and nothing brings it up: join it to the supply through a resistor": "{ref} 引脚 {pin} 只会把线路拉低，没有任何东西把它拉高：请用一只电阻接到电源",
     "{ref} stays on: it switches {volts:.0f} V, and {pin} goes up to {limit:.1f} V only, which does not turn it off": "{ref} 一直导通：它控制的是 {volts:.0f} V，而 {pin} 最高只有 {limit:.1f} V，不足以让它关断",
+    "{ref} pin {pin} is joined to nothing: it is what empties the capacitor, so the timer goes once and stops": "{ref} 引脚 {pin} 没有接到任何地方：电容要靠它放电，所以定时器只动作一次就停了",
+    "{ref} has the supply on its {pin} leg and none on its input: its legs may be in another order than you took them for": "{ref} 的电源接在 {pin} 脚上，而不是输入端：它的引脚顺序可能和您以为的不同",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
