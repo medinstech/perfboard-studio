@@ -4330,6 +4330,15 @@ CHINESE: Mapping[str, str] = {
         "它的中断引脚在这里不起作用：程序必须主动去询问它",
     "the keys are the little 21-key remote of the Arduino kits, which speaks NEC":
         "这些按键是 Arduino 套件里那个 21 键小遥控器的，它使用 NEC 编码",
+    "one JFET differs several times over from the next of its type: a middling one stands in here, and yours may want another resistor, or a trimmer, to do the same":
+        "同一型号的 JFET 个体之间可相差数倍：这里用的是中等的一只，您手中的那只可能需要换一个电阻或用微调电位器才能得到同样的结果",
+    "its value says an audio taper: at half a turn its wiper is only 15% of the way along":
+        "它的数值表明是音频（对数）型：转到一半时，滑动端只走了 15%",
+    "its value says a reverse audio taper: at half a turn its wiper is already 85% of the way along":
+        "它的数值表明是反对数型：转到一半时，滑动端已经走了 85%",
+    "Nothing plugged in": "没有插入任何东西",
+    "A guitar's note": "一个吉他音",
+    "Play a guitar's note into the input jack, under Pins you set, and click a hole to see what the board makes of it.": "在“手动设置的引脚”下向输入插孔送入一个吉他音，再点击一个孔，看看电路板把它变成了什么。",
     "its value does not say how many ohms it has: 10 kΩ is assumed":
         "它的数值没有说明阻值：假定为 10 kΩ",
     "Move a slider under Controls and watch the board answer.": "拖动“控制”下的滑块，看看电路板的反应。",

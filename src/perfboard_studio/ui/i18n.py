@@ -8645,6 +8645,15 @@ TURKISH: Mapping[str, str] = {
         "kesme ucu burada bir şey yapmaz: programın ona kendisi sorması gerekir",
     "the keys are the little 21-key remote of the Arduino kits, which speaks NEC":
         "tuşlar, Arduino setlerindeki 21 tuşlu küçük kumandanındır; NEC kodu gönderir",
+    "one JFET differs several times over from the next of its type: a middling one stands in here, and yours may want another resistor, or a trimmer, to do the same":
+        "aynı tip iki JFET birbirinden birkaç kat farklı olabilir: burada ortalama biri var, sizinki aynı sonucu vermek için başka bir direnç ya da bir trimpot isteyebilir",
+    "its value says an audio taper: at half a turn its wiper is only 15% of the way along":
+        "değeri logaritmik (audio) olduğunu söylüyor: yarım turda orta ucu yolun yalnızca %15'inde",
+    "its value says a reverse audio taper: at half a turn its wiper is already 85% of the way along":
+        "değeri ters logaritmik olduğunu söylüyor: yarım turda orta ucu yolun %85'ine gelmiş olur",
+    "Nothing plugged in": "Takılı bir şey yok",
+    "A guitar's note": "Bir gitar notası",
+    "Play a guitar's note into the input jack, under Pins you set, and click a hole to see what the board makes of it.": "Elle ayarlanan pinler bölümünden giriş jakına bir gitar notası verin, kartın onu neye çevirdiğini görmek için bir deliğe tıklayın.",
     "its value does not say how many ohms it has: 10 kΩ is assumed":
         "değeri kaç ohm olduğunu söylemiyor: 10 kΩ varsayıldı",
     "Move a slider under Controls and watch the board answer.": "Kumandalar'daki bir sürgüyü oynatın, kartın karşılığını izleyin.",

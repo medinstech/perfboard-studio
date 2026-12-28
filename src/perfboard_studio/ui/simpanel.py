@@ -123,6 +123,7 @@ from perfboard_studio.simremote import REMOTE
 from perfboard_studio.simsensors import gauss, sensed_amps
 from perfboard_studio.simulation import (
     DRIVE_KINDS,
+    GUITAR,
     Drive,
     DriveKind,
     DrivePin,
@@ -330,6 +331,13 @@ def messages() -> dict[str, str]:
         ),
         "remote": t(
             "the keys are the little 21-key remote of the Arduino kits, which speaks NEC"
+        ),
+        "jfet-spread": t(
+            "one JFET differs several times over from the next of its type: a middling one stands in here, and yours may want another resistor, or a trimmer, to do the same"
+        ),
+        "audio-taper": t("its value says an audio taper: at half a turn its wiper is only 15% of the way along"),
+        "reverse-taper": t(
+            "its value says a reverse audio taper: at half a turn its wiper is already 85% of the way along"
         ),
         "trimmer-assumed": t(
             "its value does not say how many ohms it has: 10 kΩ is assumed"
@@ -2874,6 +2882,9 @@ class SimulationWindow(QDialog):
         if blinks is not None:
             return t("{ref}'s program does not run here: press Blink Test, or set its pins "
                      "yourself, and watch the board answer.").format(ref=blinks)
+        if self.simulation is not None and any(pin.audio for pin in self.simulation.drive_pins):
+            return t("Play a guitar's note into the input jack, under Pins you set, and click a hole "
+                     "to see what the board makes of it.")
         if not controls:
             return ""
         if any(control.kind in slider_words() for control in controls):
@@ -3739,7 +3750,9 @@ class SimulationWindow(QDialog):
         name = QLabel(f"{pin.ref} {pin.name or pin.pin}")
         kind = QComboBox()
         words = drive_kinds()
-        for key in DRIVE_KINDS:
+        if pin.audio:
+            words |= {"open": t("Nothing plugged in"), "sine": t("A guitar's note")}
+        for key in ("open", GUITAR.kind) if pin.audio else DRIVE_KINDS:
             kind.addItem(words[key], key)
         kind.setCurrentIndex(kind.findData(now.kind))
         rate = NumberBox()
@@ -3747,7 +3760,7 @@ class SimulationWindow(QDialog):
         rate.setDecimals(1)
         rate.setSuffix(" Hz")
         rate.setKeyboardTracking(False)
-        rate.setValue(now.hz)
+        rate.setValue(GUITAR.hz if pin.audio and now.kind == "open" else now.hz)
         rate.setVisible(now.kind in ("square", "sine"))
 
         def changed() -> None:

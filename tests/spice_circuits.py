@@ -87,6 +87,17 @@ def _multivibrator() -> Bench:
     ), 0.06, (2, 3), 1e-5, oscillates=True, within=0.0002)
 
 
+def _pedal() -> Bench:
+    """A 2N5457 as a pedal's first stage, a guitar's 200 mV on a gate that a megohm holds down."""
+    source = Source(6, 0, _sine(0.2, 440), 10e3)
+    return Bench((
+        Source(1, 0, 9.0, 0.1), Resistor(1, 2, 2.2e3), Resistor(3, 0, 1e3), Capacitor(3, 0, 10e-6),
+        Capacitor(6, 4, 22e-9), Resistor(4, 0, 1e6), source,
+        Mosfet(2, 4, 3, sign=1, threshold=-2.4, k=2 * 3e-3 / 2.4**2),
+        Diode(4, 2, 1e-14, _VT), Diode(4, 3, 1e-14, _VT),
+    ), 0.02, (2, 3), 1e-5, {source: "SIN(0 0.2 440)"}, within=0.005)
+
+
 def _flyback() -> Bench:
     """A relay's coil switched off by a MOSFET, with the diode that takes its current."""
     gate = Source(4, 0, lambda t: 5.0 if t < 0.02 else 0.0, 100.0)
@@ -122,6 +133,7 @@ BENCHES: dict[str, Bench] = {
     "amplifier": _amplifier(),
     "multivibrator": _multivibrator(),
     "flyback": _flyback(),
+    "pedal": _pedal(),
 }
 
 
@@ -148,6 +160,10 @@ def netlist(name: str, bench: Bench) -> list[str]:
             cards.append(f"Q{k} {on} m{k}")
             models.append(f".model m{k} {'NPN' if e._sign > 0 else 'PNP'}(IS={e._is!r} "
                           f"BF={e._bf!r} BR={e._br!r} NF={e._n / _VT!r} NR={e._n / _VT!r})")
+        elif isinstance(e, Mosfet) and e._vth < 0:
+            # A channel that is open with nothing on its gate is a JFET's; its junctions are beside it.
+            cards.append(f"J{k} {on} m{k}")
+            models.append(f".model m{k} NJF(VTO={e._vth!r} BETA={e._k / 2!r} LAMBDA=0 IS=1e-30)")
         elif isinstance(e, Mosfet):
             cards.append(f"M{k} {on} {e.nodes[2]} m{k} W=1 L=1")
             models.append(f".model m{k} {'NMOS' if e._sign > 0 else 'PMOS'}(LEVEL=1 "

@@ -20,6 +20,25 @@ closed without a bump.
 
 ## [Unreleased]
 
+### Added
+
+- **More parts in the simulator:** N-channel JFETs (J201, 2N5457 to 2N5459, MPF102, 2N3819 and
+  J111 to J113; any other is run as a typical one), the TC1044S / MAX1044 and LT1054 charge pumps,
+  the CD4053, the 1N34A germanium diode, audio and reverse audio pot tapers (A100K, C100K), and
+  DPDT and 3PDT switches that move all their contacts at once. An audio jack can be fed
+  *A guitar's note* (440 Hz, 200 mV). A JFET stage was checked against ngspice's own JFET model;
+  no real pedal was measured.
+
+### Fixed
+
+- **An LM13700 is no longer simulated as a negative voltage regulator.** It is listed as not
+  simulated, and so is the PT2399.
+- **The circuit check no longer calls two leads swapped when they are on the same wire**, as on a
+  part fed from a controller's pin with its data line on it; the swap button changed nothing there.
+  A ground connected to a supply is no longer offered a swap of two other pins.
+- ***Move to Board* on a part that has already been removed is refused** instead of ending in an
+  error.
+
 ## [0.34.0] - 2026-12-28
 
 ### Added

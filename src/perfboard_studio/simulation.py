@@ -185,6 +185,9 @@ MESSAGES: dict[str, str] = {
     "clock-goes": "it goes from the first moment, from 1 January 2000, and says that it has lost its power until a program sets it",
     "no-interrupt-pin": "its interrupt pin does nothing here: a program has to ask it",
     "remote": "the keys are the little 21-key remote of the Arduino kits, which speaks NEC",
+    "jfet-spread": "one JFET differs several times over from the next of its type: a middling one stands in here, and yours may want another resistor, or a trimmer, to do the same",
+    "audio-taper": "its value says an audio taper: at half a turn its wiper is only 15% of the way along",
+    "reverse-taper": "its value says a reverse audio taper: at half a turn its wiper is already 85% of the way along",
     "trimmer-assumed": "its value does not say how many ohms it has: 10 kΩ is assumed",
     "shifter-backwards": "{ref}'s low side gets {volts:.1f} V and its high side only {limit:.1f} V: its two supplies are the wrong way round",
     "only-raises": "{ref} only raises a voltage: {volts:.1f} V goes in, so {limit:.1f} V cannot come out",
@@ -451,6 +454,10 @@ class Drive:
     hz: float = 1.0
 
 
+#: What a guitar gives, near enough: the A above middle C at 200 mV.
+GUITAR = Drive("sine", 0.2, 440.0)
+
+
 @dataclass(frozen=True, slots=True)
 class DrivePin:
     """A pin whose signal comes from outside the simulation, and may be set by hand."""
@@ -462,6 +469,8 @@ class DrivePin:
     node: int
     #: The voltage its high is, by default.
     volts: float
+    #: Whether it is an audio jack's, which gets a guitar's note, ``GUITAR``, and nothing else.
+    audio: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -667,7 +676,7 @@ _TWO_LEGS = frozenset({
 _LED_FED_AMPS = 2e-6
 
 #: And those that do nothing with one of three there.
-_THREE_LEGS = frozenset({"transistor", "mosfet"})
+_THREE_LEGS = frozenset({"transistor", "mosfet", "jfet"})
 
 #: How long a program drives a wire before it is no way of asking: a one-wire sensor is asked by
 #: a pull of 18 ms at most.
@@ -691,10 +700,13 @@ _PASSED_THROUGH = frozenset({
 
 def _ends_at(model: PartModel, node: int) -> tuple[int, ...]:
     """The two ends of a part, or in a block of several switches, which are joined to one another
-    nowhere, of the one that is on ``node``."""
+    nowhere, of the one that is on ``node``. Of a changeover switch it is the way it starts on, and
+    of one with several poles that of the pole ``node`` is on."""
     first = model.elements[0].nodes
     if len(model.controls) > 1 and model.controls[0].kind == "contact":
         return next((element.nodes for element in model.elements if node in element.nodes), first)
+    if model.kind == "switch" and len(model.elements) > 2:
+        return next((pole.nodes for pole in model.elements[::2] if node in pole.nodes), first)
     return first
 
 
@@ -1103,8 +1115,11 @@ class Simulation:
                 code = "leg-open"
                 ways = [set(e.nodes) for e in model.elements if len(set(e.nodes)) == 2]
                 if model.controls and model.controls[0].kind == "throw" and ways:
-                    common = set.intersection(*ways) & alone
-                    open_ = [] if set.union(*ways) <= alone else [*common]
+                    # Two ways to a pole, and a pole nobody uses is no fault.
+                    for one, other_way in zip(model.elements[::2], model.elements[1::2], strict=True):
+                        pole = {*one.nodes, *other_way.nodes}
+                        if len(pole) > 1 and not pole <= alone:
+                            open_ += {*one.nodes} & {*other_way.nodes} & alone
                 else:
                     open_ = [node for way in ways if len(way & alone) == 1 for node in way & alone]
             elif model.kind == "potentiometer":
@@ -1932,6 +1947,7 @@ class Simulation:
             if part.ref not in outside and part.ref not in plugs:
                 continue
             three = _THREE_VOLT.search(re.sub(r"[\s\-_]", "", part.value.upper())) is not None
+            audio = {"T", "S"} <= set(names.values()) or {"TIP", "SLEEVE"} <= set(names.values())
             for number, name in names.items():
                 key = (part.ref, number)
                 node = self._node_of[key]
@@ -1943,7 +1959,7 @@ class Simulation:
                 taken.add(node)
                 self.drive_pins.append(
                     DrivePin(f"{part.ref}.{number}", part.ref, number, name, node,
-                             3.3 if three else 5.0)
+                             GUITAR.volts if audio else 3.3 if three else 5.0, audio)
                 )
 
     def _bridges_of_diodes(self, plugs: Set[str]) -> list[tuple[int, int]]:
@@ -2008,7 +2024,7 @@ class Simulation:
     def _may_hold(self, model: PartModel, key: _PinKey) -> bool:
         """Whether a part may be holding its pin at a voltage itself."""
         name = self._pin_names[key]
-        if model.kind in ("transistor", "mosfet"):
+        if model.kind in _THREE_LEGS:
             return name not in ("B", "BASE", "G", "GATE")
         if model.kind in _TURNED_ON or model.kind == "capacitor":
             return "OUT" in name
