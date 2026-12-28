@@ -102,7 +102,8 @@ def _legs(wires: Wires, ref: str, leads: dict[str, NetNode]) -> Iterator[Mixup]:
 
 
 def _light(wires: Wires, ref: str, leads: dict[str, NetNode]) -> Iterator[Mixup]:
-    if leads.keys() != {"A", "K"} or len(wires.leads(ref)) != 2:
+    # A diode from a pin to a supply is a clamp, or a coil's own: it is never lit.
+    if leads.keys() != {"A", "K"} or len(wires.leads(ref)) != 2 or wires.parts[ref].footprint_id.startswith("d-"):
         return
     for lead, other, wrong in (("A", "K", "ground"), ("K", "A", "power")):
         rail, pins = _rail(wires, leads[lead]), pins_on(wires, leads[other])
@@ -143,7 +144,8 @@ def _crossed(wires: Wires, kind: Literal["serial", "spi"], ref: str, leads: dict
         return
     lead, node, pin = hits[0]
     other = second if lead == first else first
-    both = len(hits) == 2 and all(end in wires.others(one) for _lead, one, end in hits)
+    both = len(hits) == 2 and all(end in wires.others(one) for _lead, one, end in hits) and (
+        wires.nets[hits[0][1]].id != wires.nets[hits[1][1]].id)
     yield Mixup(kind, ref, lead, other, (node, leads.get(other, node)), (wires.nets[node],),
                 pin.component_ref, wires.names[pin], both)
 

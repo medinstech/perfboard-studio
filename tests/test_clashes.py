@@ -72,6 +72,21 @@ def test_two_that_clash_are_told_of_and_parted(case: str) -> None:
         assert not [one for one in run_erc(bus.document, LOOKUP) if one.severity == "error"]
 
 
+def test_the_step_is_for_the_net_that_is_told_of() -> None:
+    """One controller with two pins on its supply and one on ground: each finding's own are taken off."""
+    bus = wired(NANO, {"+5V": (P, "U1.+5V U1.D3 U1.D4"), "GND": (G, "U1.GND U1.D5")})
+    told = next(one for one in run_erc(bus.document, LOOKUP) if one.rule == "pin-on-supply" and "GND" in one.message)
+    (fix,) = suggest_quick_fixes(
+        bus.document, LOOKUP, group="erc", rule="pin-on-supply", refs=told.refs, net_id=told.net_ids[0])
+    assert bus.dispatch(fix.command_type, fix.payload).ok
+    assert {one.net.name for one in clashes(bus.document, LOOKUP)} == {"+5V"}
+    left = next(one for one in run_erc(bus.document, LOOKUP) if one.rule == "pin-on-supply")
+    (fix,) = suggest_quick_fixes(
+        bus.document, LOOKUP, group="erc", rule="pin-on-supply", refs=left.refs, net_id=left.net_ids[0])
+    assert bus.dispatch(fix.command_type, fix.payload).ok
+    assert not clashes(bus.document, LOOKUP)
+
+
 FINE = {
     # A relay's contacts are a circuit of their own, and may well have a ground of their own.
     "a lamp behind a relay module": (

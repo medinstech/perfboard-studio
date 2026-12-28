@@ -143,6 +143,9 @@ def _apart(wires: Wires) -> Iterator[Clash]:
     joined = [{wires.nets[node].id for node in nodes} for ref, nodes in grounds.items() if len(wires.leads(ref)) == 2]
     told = set()
     for ref, nodes in grounds.items():
+        # What only lies between two wires has no ground of its own.
+        if wires.parts[ref].footprint_id.startswith(("r-", "c-", "d-", "l-")):
+            continue
         mine = {wires.nets[node].id for node in nodes}
         for lead in wires.leads(ref):
             net = wires.nets.get(lead)
@@ -255,14 +258,16 @@ def at_its_own_volts(doc: PerfDocument, lookup: FootprintLookup, clash: Clash) -
     if out is None:
         return None
     net = wires.nets.get(out)
-    if net is not None and net.net_class != "power":
+    if net is not None and (net.net_class != "power" or net.id == clash.net.id):
         return None
+    ends = tuple(node for node in wires.leads(clash.node.component_ref)
+                 if (on := wires.nets.get(node)) is not None and on.id == clash.net.id)
     name = net.name if net is not None else wires.names[out]
     if net is None and name.upper() in {one.name.strip().upper() for one in doc.nets}:
         return None
     return PowerPartPayload(ref=clash.node.component_ref, wirings=(
-        SupplyWiring(name, "power", (clash.node,) if net is not None else (out, clash.node), net.id if net is not None else None),),
-        leaving=(clash.node,))
+        SupplyWiring(name, "power", ends if net is not None else (out, *ends), net.id if net is not None else None),),
+        leaving=ends)
 
 
 __all__ = ["Clash", "ClashKind", "at_its_own_volts", "clashes", "on_its_own_pin"]

@@ -570,12 +570,16 @@ def _pin_fix(doc: PerfDocument, lookup: FootprintLookup, rule: str, ref: str) ->
         id="another-pin", label_key="Use Another Pin", command_type="part.power", payload=moved, scope="design")
 
 
-def _clash_fix(doc: PerfDocument, lookup: FootprintLookup, rule: str, refs: Sequence[str]) -> QuickFix | None:
+def _clash_fix(
+    doc: PerfDocument, lookup: FootprintLookup, rule: str, refs: Sequence[str], net_id: str | None,
+) -> QuickFix | None:
     """Two that clash on a wire, parted; or a resistor that holds an LED to what it is made for."""
     kind = {"outputs-joined": "outputs", "supplies-joined": "supplies", "pin-on-supply": "held",
             "too-high-for-pin": "high", "led-too-bright": "bright", "grounds-apart": "apart"}[rule]
-    clash = next((one for one in clashes(doc, lookup) if one.kind == kind and one.node.component_ref == refs[0]
-                  and one.other.component_ref == refs[-1]), None)
+    alike = [one for one in clashes(doc, lookup) if one.kind == kind and one.node.component_ref == refs[0]
+             and one.other.component_ref == refs[-1]]
+    # One part can have two of a kind, each on a net of its own.
+    clash = next((one for one in alike if one.net.id == net_id), next(iter(alike), None))
     if clash is None:
         return None
     if kind in ("outputs", "high"):
@@ -589,16 +593,16 @@ def _clash_fix(doc: PerfDocument, lookup: FootprintLookup, rule: str, refs: Sequ
                         payload=MergeNetsPayload(id=clash.net.id, into=clash.ground.id), scope="design")
     if kind == "bright":
         return _new_value(doc, clash.node.component_ref, lamp_ohms(clash.volts), "bigger-resistor", "Take a Bigger Resistor")
-    off = clash.node
+    off = [one.node for one in alike if one.net.id == clash.net.id]
     if kind == "supplies":
         # The one the net is not called after.
         meant = volts_in(clash.net.name)
         wrong = [node for node, name in ((clash.node, clash.lead), (clash.other, clash.other_lead)) if volts_in(name) != meant]
         if len(wrong) != 1:
             return None
-        off = wrong[0]
+        off = wrong
     return QuickFix(id="take-pin-off", label_key="Take the Pin Off", command_type="net.disconnect",
-                    payload=DisconnectPinsPayload(id=clash.net.id, nodes=(off,)), scope="design")
+                    payload=DisconnectPinsPayload(id=clash.net.id, nodes=tuple(off)), scope="design")
 
 
 def _new_value(doc: PerfDocument, ref: str, value: str, id_: str, label: str) -> QuickFix | None:
@@ -825,7 +829,7 @@ def suggest_quick_fixes(
                     id="swap-leads", label_key="Swap Its Two Leads", command_type="net.swapPins",
                     payload=SwapPinsPayload(ref=mixed.ref, pin_a=mixed.nodes[0].pin, pin_b=mixed.nodes[1].pin), scope="design"))
         elif rule in ("outputs-joined", "supplies-joined", "pin-on-supply", "too-high-for-pin", "led-too-bright", "grounds-apart") and refs:
-            fix = _clash_fix(doc, lookup, rule, refs)
+            fix = _clash_fix(doc, lookup, rule, refs, net_id)
             if fix is not None:
                 fixes.append(fix)
         elif rule in ("supply-too-high", "supply-too-low") and refs:
@@ -841,7 +845,7 @@ def suggest_quick_fixes(
             if fix is not None:
                 fixes.append(fix)
         elif rule == "no-power-entry":
-            entry = power_entry(doc, lookup)
+            entry = power_entry(doc, lookup, net_id)
             if entry is not None:
                 fixes.append(QuickFix(
                     id="bring-power-in",
