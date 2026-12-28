@@ -2862,6 +2862,7 @@ def _erc_title(rule: str) -> str:
         "pin-on-supply": t("Pin straight on a supply"),
         "too-high-for-pin": t("Too many volts for a pin"),
         "led-too-bright": t("Resistor too small for the LED"),
+        "led-too-dim": t("Resistor too big for the LED"),
         "load-on-pin": t("Too much for a pin"),
         "base-no-resistor": t("Transistor with no base resistor"),
         "pin-only-reads": t("Pin that can only be read"),

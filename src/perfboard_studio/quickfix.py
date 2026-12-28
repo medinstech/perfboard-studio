@@ -118,6 +118,8 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Take the Pin Off",
     "Join the Two Grounds",
     "Take a Bigger Resistor",
+    "Take a Smaller Resistor",
+    "Join It to the Supply",
     "Give It Another Supply",
     "Bring the Power In",
 )
@@ -600,7 +602,7 @@ def _clash_fix(
 ) -> QuickFix | None:
     """Two that clash on a wire, parted; or a resistor that holds an LED to what it is made for."""
     kind = {"outputs-joined": "outputs", "supplies-joined": "supplies", "pin-on-supply": "held",
-            "too-high-for-pin": "high", "led-too-bright": "bright", "grounds-apart": "apart"}[rule]
+            "too-high-for-pin": "high", "led-too-bright": "bright", "led-too-dim": "dim", "grounds-apart": "apart"}[rule]
     alike = [one for one in clashes(doc, lookup) if one.kind == kind and one.node.component_ref == refs[0]
              and one.other.component_ref == refs[-1]]
     # One part can have two of a kind, each on a net of its own.
@@ -618,6 +620,8 @@ def _clash_fix(
                         payload=MergeNetsPayload(id=clash.net.id, into=clash.ground.id), scope="design")
     if kind == "bright":
         return _new_value(doc, clash.node.component_ref, lamp_ohms(clash.volts), "bigger-resistor", "Take a Bigger Resistor")
+    if kind == "dim":
+        return _new_value(doc, clash.node.component_ref, lamp_ohms(clash.volts), "smaller-resistor", "Take a Smaller Resistor")
     off = [one.node for one in alike if one.net.id == clash.net.id]
     if kind == "supplies":
         # The one the net is not called after.
@@ -709,6 +713,19 @@ def _level_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix
         payload=PowerPartPayload(ref=ref, wirings=halves[1], signals_of=high.chip.component_ref,
                                  parts=halves[0], leaving=(high.pin,)),
         scope="design")
+
+
+def _supply_turned(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[str, str] | None:
+    """A part's supply pin that is on ground and its ground pin that is on a supply, where there is
+    one of each."""
+    part = next((one for one in circuit_parts(doc) if one.ref == ref), None)
+    footprint = None if part is None else lookup(part.footprint_id)
+    if part is None or footprint is None:
+        return None
+    on = {node.pin: net.net_class for net in doc.nets for node in net.nodes if node.component_ref == ref}
+    ends = [[pin.number for pin in footprint.pins if supply_kind(pin_name_of(part, pin)) == kind and on.get(pin.number) == wrong]
+            for kind, wrong in (("positive", "ground"), ("ground", "power"))]
+    return (ends[0][0], ends[1][0]) if len(ends[0]) == len(ends[1]) == 1 else None
 
 
 def suggest_quick_fixes(
@@ -855,7 +872,7 @@ def suggest_quick_fixes(
             if wire is not None:
                 down = wire.wirings[0].net_class == "ground"
                 fixes.append(QuickFix(
-                    id="leg-to-ground" if down else "leg-to-supply", label_key="Join It to Ground" if down else "Move It to the Supply",
+                    id="leg-to-ground" if down else "leg-to-supply", label_key="Join It to Ground" if down else "Join It to the Supply",
                     command_type="part.power", payload=wire, scope="design"))
         elif rule in ("sensor-no-divider", "crystal-no-capacitors") and refs:
             missing = the_missing_part(doc, lookup, refs[0])
@@ -882,13 +899,19 @@ def suggest_quick_fixes(
             fix = _pin_fix(doc, lookup, rule, refs[0])
             if fix is not None:
                 fixes.append(fix)
-        elif rule in ("transistor-reversed", "wires-not-crossed") and refs:
-            mixed = next((one for one in mixups(doc, lookup) if one.ref == refs[0] and one.swaps and one.kind != "light"), None)
+        elif rule == "supply-on-wrong-net" and refs and (ends := _supply_turned(doc, lookup, refs[0])) is not None:
+            fixes.append(QuickFix(
+                id="swap-leads", label_key="Swap Its Two Leads", command_type="net.swapPins",
+                payload=SwapPinsPayload(ref=refs[0], pin_a=ends[0], pin_b=ends[1]), scope="design"))
+        elif rule in ("transistor-reversed", "wires-not-crossed", "supply-on-wrong-net") and refs:
+            mixed = next((one for one in mixups(doc, lookup) if one.ref == refs[0] and one.swaps and one.kind != "light"
+                          and (one.kind == "fed") == (rule == "supply-on-wrong-net")), None)
             if mixed is not None:
                 fixes.append(QuickFix(
                     id="swap-leads", label_key="Swap Its Two Leads", command_type="net.swapPins",
                     payload=SwapPinsPayload(ref=mixed.ref, pin_a=mixed.nodes[0].pin, pin_b=mixed.nodes[1].pin), scope="design"))
-        elif rule in ("outputs-joined", "supplies-joined", "pin-on-supply", "too-high-for-pin", "led-too-bright", "grounds-apart") and refs:
+        elif rule in ("outputs-joined", "supplies-joined", "pin-on-supply", "too-high-for-pin", "led-too-bright", "led-too-dim",
+                      "grounds-apart") and refs:
             fix = _clash_fix(doc, lookup, rule, refs, net_id)
             if fix is not None:
                 fixes.append(fix)
@@ -950,8 +973,13 @@ def suggest_quick_fixes(
             part = next((p for p in circuit_parts(doc) if p.ref == ref), None)
             if part is not None:
                 fp = lookup(part.footprint_id)
-                if fp is not None and len(fp.pins) == 2:
-                    pin_a, pin_b = fp.pins[0].number, fp.pins[1].number
+                named = {} if fp is None else {
+                    (pin_name_of(part, pin) or "").strip().upper(): pin.number for pin in fp.pins}
+                ends = next(((named[a], named[b]) for a, b in (("+", "-"), ("A", "K")) if a in named and b in named), None)
+                if ends is None and fp is not None and len(fp.pins) == 2:
+                    ends = (fp.pins[0].number, fp.pins[1].number)
+                if ends is not None:
+                    pin_a, pin_b = ends
                     fixes.append(
                         QuickFix(
                             id="flip-polarity",

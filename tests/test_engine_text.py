@@ -851,12 +851,12 @@ def _circuits() -> list[object]:
 
     from tests.test_clashes import CLASHING
     from tests.test_erc import _blinker, cat, circuit, plain
-    from tests.test_mixups import WRONG
+    from tests.test_mixups import TURNED, WRONG
     from tests.test_pinload import wired
 
     return [
         # Leads the wrong way round, and two on one wire that do not agree
-        *(wired(parts, nets).document for parts, nets, *_rest in (*WRONG.values(), *CLASHING.values())),
+        *(wired(parts, nets).document for parts, nets, *_rest in (*WRONG.values(), *TURNED.values(), *CLASHING.values())),
         # a Zener that lets it all through, and one straight from a supply to ground
         circuit([cat("D1", "1n4733a"), plain("R1", "r-axial-4"), plain("J1", "hdr-1x4")],
                 {"+12V": ("J1.1", "R1.1"), "OUT": ("R1.2", "D1.2", "J1.3"), "GND": ("J1.2", "D1.1")}),
