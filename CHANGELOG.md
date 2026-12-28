@@ -436,6 +436,14 @@ closed without a bump.
 - **The circuit check says when a controller has no free pin left**, and suggests chips that add
   pins.
 - **The simulation panel has a button for each circuit's program** on a controller with several.
+- **A 3 V water pump, a vibration motor and 5 V and 12 V fans are in the parts catalog and
+  simulated.** Their figures come from makers' and sellers' sheets; the pump's winding and the
+  spin-up times are estimates.
+- **Two more ready circuits with their programs:** a fan that runs from 28 °C down to 26 °C, and a
+  vibration motor that shakes faster the nearer something is. The second is a hobby project, not a
+  safety device. The plant watering circuit now uses the water pump. Tried in the simulator only,
+  not on real hardware.
+- **Scrolling text shows the Turkish letters** that ASCII lacks.
 
 ### Changed
 
