@@ -72,6 +72,9 @@ WRONG = {
     "a button up to 5 V": ({"U1": "arduino-nano", "SW1": "push-button-panel"},
                            {"B": ("signal", "U1.D3 SW1.1"), "+5V": ("power", "U1.+5V SW1.2"), "GND": GND},
                            "pin-floats", "SW1", "add-pull-down"),
+    "a button up to 5 V, and no ground yet": (
+        {"U1": "arduino-nano", "SW1": "push-button-panel"},
+        {"B": ("signal", "U1.D3 SW1.1"), "+5V": ("power", "U1.+5V SW1.2")}, "pin-floats", "SW1", "add-pull-down"),
     "a knob on D3": ({"U1": "arduino-nano", "RV1": "rv09-pot"},
                      {"W": ("signal", "U1.D3 RV1.W"), "+5V": ("power", "U1.+5V RV1.3"), "GND": ("ground", "U1.GND RV1.1")},
                      "pin-reads-no-volts", "RV1", "another-pin"),

@@ -13,6 +13,7 @@ from typing import Any, Literal
 
 from .catalog import catalog_part, catalog_part_of, free_reference
 from .commands import (
+    AddNetPayload,
     AddPartPayload,
     ConnectPinsPayload,
     DeleteComponentPayload,
@@ -513,18 +514,27 @@ def _base_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix 
 
 
 def _held_down_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
-    """10k from a button's pin to ground, for one that goes up to a supply."""
+    """10k from a button's pin to ground, for one that goes up to a supply. A circuit with no ground
+    yet gets the controller's."""
     ask = next((one for one in pin_asks(doc, lookup) if one.ref == ref and one.kind == "dropped"), None)
     grounds = [net for net in doc.nets if net.net_class == "ground"]
-    if ask is None or len(grounds) != 1:
+    if ask is None or len(grounds) > 1:
+        return None
+    chip = next(part for part in circuit_parts(doc) if part.ref == ask.controller)
+    footprint = lookup(chip.footprint_id)
+    its = next((NetNode(chip.ref, pin.number) for pin in (footprint.pins if footprint is not None else ())
+                if (pin_name_of(chip, pin) or "").upper() == "GND"), None)
+    if not grounds and its is None:
         return None
     resistor = AddPartPayload(ref=free_reference(doc, "R", unwired=True), footprint_id="r-axial-4", value="10k")
     return QuickFix(
         id="add-pull-down", label_key="Add a Pull-down Resistor", command_type="snippet.insert",
         payload=InsertSnippetPayload(
             name=f"{resistor.ref} {resistor.value}", parts=(resistor,),
+            new_nets=() if grounds or its is None else (
+                AddNetPayload(name="GND", net_class="ground", nodes=(its, NetNode(resistor.ref, "2"))),),
             connect_existing=(ConnectPinsPayload(id=ask.net.id, nodes=(NetNode(resistor.ref, "1"),)),
-                              ConnectPinsPayload(id=grounds[0].id, nodes=(NetNode(resistor.ref, "2"),)))),
+                              *(ConnectPinsPayload(id=net.id, nodes=(NetNode(resistor.ref, "2"),)) for net in grounds))),
         scope="design")
 
 
