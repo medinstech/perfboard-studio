@@ -19,13 +19,24 @@ MAINS = ("It works on mains voltage, and that does not belong on a perfboard. A 
 MADE = ("A transformer stays off the board: its low voltage side comes in on a terminal. One of the ready circuits makes "
         "5 V of it.")
 UNO = "An Arduino Uno does not go into a board's holes. A Nano has the same chip and runs the same program."
+DELAYED = ("Its kind of delay chip is no longer made and is often sold as a copy. This one delays too, with a circuit of its "
+           "own: draw that and not the old one's.")
+GERMANIUM = ("Germanium transistors are no longer made, and are sold used and unlike one another. Silicon ones work in their "
+             "place with other resistors, and sound harder.")
+FACED = "Make it yourself: an LED and a photoresistor face to face in a piece of black tubing are one."
 TURNED = "This motor stays off the board. One of these drivers turns it, and its wires go to the driver's pins."
 
 #: (the names somebody types, why not, the catalog ids that do it). A name is letters and digits
 #: only. One with a digit in it is found with the letters a maker puts after it too: "BC546B".
 _TABLE: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     # Transistors.
-    ("bc546", SAME, ("bc547",)),
+    ("bc546 bc107 bc108 bc109", SAME, ("bc547",)),
+    ("ac125 ac126 ac128 ac188 oc44 oc71 oc72 oc75 oc76 oc81 2n404 2n1308 nkt275 germanium germaniumtransistor germanyum "
+     "germanyumtransistor", GERMANIUM, ("2n3906", "2n5088")),
+    ("2n5458 2n5459 2n5484 2n5485 2n5486 2n3819 bf244 bf245 j310 j309 2sk30 2sk117 2sk170 2sk246 k30a k117 k170",
+     SAME, ("2n5457", "mpf102", "j201")),
+    ("j111 j112", SAME, ("j113",)),
+    ("j202", SAME, ("j201", "2n5457")),
     ("bc556 bc559", SAME, ("bc557", "bc558")),
     ("bc639", SAME, ("bc337",)),
     ("s9014 ss9014 c9014 s9018 ss9018", SAME, ("bc547", "2n3904")),
@@ -43,11 +54,12 @@ _TABLE: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("1n4002 1n4003 1n4005 1n4006", SAME, ("1n4007",)),
     ("1n5400 1n5401 1n5402 1n5404 1n5406", SAME, ("1n5408",)),
     ("fr107 fr207", SAME, ("uf4007",)),
-    ("1n914", SAME, ("1n4148",)),
+    ("1n914 ba282 ba283", SAME, ("1n4148",)),
     ("1n5817 1n5818", SAME, ("1n5819",)),
     ("1n5820 1n5821", SAME, ("1n5822",)),
     ("ss34", SMALL, ("1n5822",)),
-    ("bat41 bat42 bat43 bat46 bat48 1n34 1n60 oa90", SAME, ("bat85",)),
+    ("bat41 bat42 bat43 bat46 bat48 1n34 1n60 1n270 oa90 oa91 oa95 aa113 germaniumdiode germanyumdiyot", SAME, ("bat85",)),
+    ("vactrol vtl5c3 vtl5c1 nsl32 nsl32sr3 ldropto", FACED, ("led-5mm", "gl5528")),
     ("bpw34 bpw21 photodiode fotodiyot fototransistor", SAME, ("gl5528", "sparkfun-temt6000")),
     # Supplies.
     ("7806 7815 7818 7824", SAME, ("lm317t",)),
@@ -60,13 +72,15 @@ _TABLE: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("triyak triac diyak diac tristor thyristor bt136 bt137 bta16 moc3021 moc3041 moc3063 varistor ssr solidstaterelay katihalrolesi", MAINS,
      ("relay-module-1ch", "relay-module-2ch")),
     # Chips.
-    ("tl062 lf353 rc4558 jrc4558 ba4558", SAME, ("tl072", "tl082")),
+    ("tl062 lf353 4558 rc4558 jrc4558 njm4558 lm4558 ba4558 4559 rc4559", SAME, ("tl072", "tl082")),
+    ("mn3007 mn3207 mn3005 mn3205 mn3008 mn3101 mn3102 bl3207 bl3102 v3207 v3102 v3205 mn3009 sad1024 bbd",
+     DELAYED, ("pt2399",)),
     ("tl064", SAME, ("tl074",)),
     ("opa2134 opa2604", SAME, ("ne5532", "tl072")),
     ("tda2030 tda2050 lm1875", LARGE, ("lm386", "adafruit-max98357")),
     ("cd4049", SAME, ("cd4069", "74hc04")),
     ("cd4050", SAME, ("sparkfun-logic-level-converter",)),
-    ("lf351 op07 ca3140", SAME, ("tl071", "tl081")),
+    ("lf351 op07 ca3140 lm308 op27 opa134", SAME, ("tl071", "tl081")),
     ("ne5534 lm833", SAME, ("ne5532",)),
     ("lm2904 lm1458 mcp6002 mcp602", SAME, ("lm358",)),
     ("lm2902", SAME, ("lm324",)),

@@ -305,6 +305,20 @@ def test_spice_netlist_keeps_secondary_ground_separate_and_handles_mosfet() -> N
     assert "* .model IRLZ44N NMOS()" in lines
 
 
+def test_a_jfet_is_a_j_card_with_its_leads_in_spices_order() -> None:
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    bus = BoardBus(document, create_standard_registry(), CommandContext(next_id=create_document_id_generator(document)))
+    legs = (("1", "D"), ("2", "S"), ("3", "G"))
+    bus.dispatch("component.place", PlaceComponentPayload(
+        ref="Q1", footprint_id="to92", anchor=HoleCoord(2, 2), value="J201", pin_names=legs, symbol="njf"))
+    bus.dispatch("netlist.import", ImportNetlistPayload(nets=(
+        Net(id="n-gnd", name="GND", nodes=(NetNode("Q1", "2"),), net_class="ground"),
+        Net(id="n-in", name="IN", nodes=(NetNode("Q1", "3"),), net_class="signal"),
+        Net(id="n-out", name="OUT", nodes=(NetNode("Q1", "1"),), net_class="signal"))))
+    lines = export_spice_netlist(bus.system_document, footprint_lookup()).splitlines()
+    assert "J_Q1 OUT IN 0 J201" in lines and "* .model J201 NJF()" in lines
+
+
 def test_a_battery_is_a_source_and_not_a_stub() -> None:
     """Every circuit drawn with its battery came out with no source in it. The voltage is the
     one its value or its net states; nobody's guess is written as if it were known."""

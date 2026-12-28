@@ -448,6 +448,8 @@ def _spice_element_kind(part: _Part) -> str:
         return "Q"
     if sym in ("nmos", "pmos"):
         return "M"
+    if sym == "njf":
+        return "J"
 
     fid = part.footprint_id.lower()
     if fid.startswith("r-axial-"):
@@ -546,6 +548,7 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
     diode_models: dict[str, str] = {}
     bjt_models: dict[str, str] = {}
     mos_models: dict[str, str] = {}
+    jfet_models: dict[str, str] = {}
     subckts: dict[str, list[str]] = {}
     node_names = {node.lower() for node in node_map.values()}
 
@@ -674,6 +677,15 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
             lines.append(f"{_spice_ref(part.ref, 'M')} {nodes_str} {model}")
             continue
 
+        if kind == "J" and len(pins) == 3:
+            legs = [_find_pin_by_names(pins, pin_names, frozenset({name})) for name in ("D", "G", "S")]
+            nodes = [_node_for(leg) for leg in legs if leg is not None]
+            if len(nodes) == 3:
+                model = _sanitize_spice_model(part.value, "J_DEFAULT")
+                jfet_models.setdefault(model, "NJF")
+                lines.append(f"{_spice_ref(part.ref, 'J')} {' '.join(nodes)} {model}")
+                continue
+
         # Subcircuit fallback (ICs, regulators, connectors, switches, relays, modules, crystals).
         subckt = _sanitize_spice_model(part.value or part.footprint_id, "SUBCKT")
         pin_labels = [
@@ -695,7 +707,7 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
         comment = f" ; {' '.join(pin_labels)}" if any("=" in lbl for lbl in pin_labels) else ""
         lines.append(f"{_spice_ref(part.ref, 'X')} {nodes_str} {subckt}{comment}")
 
-    if diode_models or bjt_models or mos_models or subckts:
+    if diode_models or bjt_models or mos_models or jfet_models or subckts:
         lines.append("*")
         lines.append("* Model and subcircuit stubs (replace with .include <library> as needed):")
         for model, mtype in sorted(diode_models.items()):
@@ -703,6 +715,8 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
         for model, mtype in sorted(bjt_models.items()):
             lines.append(f"* .model {model} {mtype}()")
         for model, mtype in sorted(mos_models.items()):
+            lines.append(f"* .model {model} {mtype}()")
+        for model, mtype in sorted(jfet_models.items()):
             lines.append(f"* .model {model} {mtype}()")
         for subckt, pin_labels in sorted(subckts.items()):
             seen_ports: set[str] = set()

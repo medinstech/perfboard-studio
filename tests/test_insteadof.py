@@ -24,6 +24,9 @@ def test_every_name_is_one_the_library_lacks_and_leads_to_parts_it_has(name: str
     ("Arduino Uno R3", "arduino-nano"), ("TRİYAK", "relay-module-1ch"), ("Katı hal rölesi", "relay-module-1ch"),
     ("fototransistör", "gl5528"), ("L9110S", "pololu-drv8833"), ("redüktörlü motor", "dc-motor-130"), ("RA-02", "adafruit-rfm9x-lora"),
     ("LCD 2004", "lcd-1602-i2c"), ("AO3401A", "irf9540n"), ("LM338T", "lm317t"), ("dişli motor", "dc-motor-130"), ("tristör", "relay-module-1ch"),
+    ("4558", "tl072"), ("JRC4558D", "tl072"), ("BC109C", "bc547"), ("2N5458", "2n5457"), ("J112", "j113"),
+    ("AC128", "2n3906"), ("germanium transistor", "2n3906"), ("germanium diode", "bat85"), ("MN3207", "pt2399"),
+    ("BBD", "pt2399"), ("vactrol", "led-5mm"), ("LM308N", "tl071"),
 ])
 def test_a_part_is_known_however_it_is_typed(typed: str, first: str) -> None:
     refused = not_offered(typed)

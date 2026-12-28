@@ -74,7 +74,7 @@ _PAIRS = (
 )
 COUNTERPART: Mapping[str, str] = {
     **dict(_PAIRS), **{p: n for n, p in _PAIRS},
-    "bc549": "bc557", "2n5088": "2n3906", "c945": "a1015", "tip120": "tip127",
+    "bc549": "bc557", "2n5088": "2n3906", "2n5089": "2n3906", "c945": "a1015", "tip120": "tip127",
     **dict.fromkeys(("irf540n", "irfz44n", "irf520n", "irf3205"), "irf9540n"),
     **dict.fromkeys(("irf4905", "irf9z34n"), "irlz44n"),
 }

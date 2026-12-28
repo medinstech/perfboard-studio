@@ -960,6 +960,69 @@ def _draw_toggle(p: QPainter) -> None:
         _box(p, QRectF(x - 0.9, 6.0, 1.8, 3.6), 0.3, QColor("#c9cdd3"), QColor("#7d828b"), 0.2)
 
 
+def _hexagon(p: QPainter, radius: float) -> None:
+    """A nut from the front, in steel."""
+    p.setPen(QPen(QColor("#6b6f78"), 0.25))
+    p.setBrush(_across(-radius, radius, _STEEL))
+    p.drawPolygon([QPointF(radius * math.cos(math.radians(a + 30)), radius * math.sin(math.radians(a + 30)))
+                   for a in range(0, 360, 60)])
+
+
+def _draw_dpdt(p: QPainter) -> None:
+    # The same toggle with two rows of lugs, which show at both ends of its body behind the panel.
+    for y in (-10.0, 6.4):
+        for x in (-4.7, 0.0, 4.7):
+            _box(p, QRectF(x - 1.0, y, 2.0, 3.6), 0.3, QColor("#c9cdd3"), QColor("#7d828b"), 0.2)
+    _box(p, QRectF(-6.6, -6.4, 13.2, 12.8), 0.8, QColor("#2b4c8c"), QColor("#1a2f58"))
+    _hexagon(p, 5.0)
+    _disc(p, QPointF(0, 0), 3.0, _across(-3, 3, _STEEL), QColor("#5d6168"), 0.2)
+    _box(p, QRectF(-1.3, -5.6, 2.6, 5.6), 1.3, _across(-1.3, 1.3, _STEEL), QColor("#5d6168"), 0.2)
+
+
+def _footswitch_lugs() -> list[QPointF]:
+    """Lugs 1 to 9 as the maker's bottom view has them: three columns, each numbered upwards."""
+    return [QPointF((i // 3 - 1) * 5.3, (1 - i % 3) * 4.8) for i in range(9)]
+
+
+def _draw_footswitch(p: QPainter) -> None:
+    # From behind, where it is wired: the blue body, its nine lugs lying flat, each pole a column.
+    _box(p, QRectF(-9.8, -8.5, 19.6, 17.0), 0.8, QColor("#2c5fb0"), QColor("#1a3a70"))
+    _box(p, QRectF(-8.4, -7.1, 16.8, 14.2), 0.5, QColor("#a5402f"))
+    for y in (-2.4, 2.4):
+        _box(p, QRectF(-7.4, y - 0.35, 14.8, 0.7), 0.1, QColor("#7e2c1f"))
+    for i, at in enumerate(_footswitch_lugs()):
+        _box(p, QRectF(at.x() - 1.3, at.y() - 0.6, 2.6, 1.2), 0.5, _across(at.x() - 1.3, at.x() + 1.3, _STEEL),
+             QColor("#6b6f78"), 0.15)
+        draw_text(p, QPointF(at.x(), at.y() - 1.35), str(i + 1), 1.3, _INK, centre=True)
+
+
+def _draw_big_jack(p: QPainter, lugs: Sequence[tuple[float, str]]) -> None:
+    # A 6.35 mm jack from the front: the body behind the panel, a nut 12 mm across, the hole for the plug.
+    for x, _name in lugs:
+        _box(p, QRectF(x - 1.2, 6.6, 2.4, 5.2), 0.5, QColor("#c9cdd3"), QColor("#7d828b"), 0.2)
+        _disc(p, QPointF(x, 10.6), 0.6, QColor("#1b1d24"))
+    _box(p, QRectF(-7.4, -7.4, 14.8, 14.8), 2.4, QColor("#26282d"), QColor("#0f1013"))
+    _hexagon(p, 6.9)
+    _disc(p, QPointF(0, 0), 4.5, _across(-4.5, 4.5, _STEEL), QColor("#5d6168"), 0.2)
+    _disc(p, QPointF(0, 0), 3.2, QColor("#0c0c0e"))
+    for x, name in lugs:
+        draw_text(p, QPointF(x, 8.6), name, 1.7, QColor("#1b1d24"), bold=True, centre=True)
+
+
+def _draw_small_jack(p: QPainter) -> None:
+    # A 3.5 mm jack from the front: an 8 mm barrel under a knurled nut.
+    for x, name in ((-3.0, "T"), (0.0, "S"), (3.0, "R")):
+        _box(p, QRectF(x - 0.9, 3.6, 1.8, 4.6), 0.3, QColor("#c9cdd3"), QColor("#7d828b"), 0.2)
+        draw_text(p, QPointF(x, 6.4), name, 1.4, QColor("#1b1d24"), bold=True, centre=True)
+    _disc(p, QPointF(0, 0), 4.6, _across(-4.6, 4.6, _STEEL), QColor("#6b6f78"), 0.25)
+    p.setPen(QPen(QColor("#8b9099"), 0.25))
+    for a in range(0, 360, 15):
+        turn = QPointF(math.cos(math.radians(a)), math.sin(math.radians(a)))
+        p.drawLine(turn * 3.9, turn * 4.5)
+    _disc(p, QPointF(0, 0), 3.0, _across(-3, 3, _STEEL), QColor("#5d6168"), 0.2)
+    _disc(p, QPointF(0, 0), 1.8, QColor("#0c0c0e"))
+
+
 def _draw_small_button(p: QPainter) -> None:
     # E-Switch PS1024AL from the front: the nut on its M7 thread, and a red cap.
     p.setPen(QPen(QColor("#6b6f78"), 0.25))
@@ -1455,6 +1518,25 @@ BY_CATALOG_ID: Mapping[str, Art] = {
     "dc-jack-panel": Art("dc-jack", (13.0, 20.0), _draw_dc_jack,
                          lambda n: _cycle([QPointF(-3.0, 9.8), QPointF(3.0, 9.8)], n), lettered=False,
                          source="5.5 x 2.1 mm panel jack on an M8 thread"),
+    "dc-jack-pedal": Art("dc-jack", (13.0, 20.0), _draw_dc_jack,
+                         lambda n: _cycle([QPointF(-3.0, 9.8), QPointF(3.0, 9.8)], n), lettered=False,
+                         source="5.5 x 2.1 mm panel jack on an M8 thread"),
+    "footswitch-3pdt": Art("footswitch", (19.6, 17.0), _draw_footswitch,
+                           lambda n: _cycle(_footswitch_lugs(), n), upright=True,
+                           source="Aion FX 3PDT stomp switch: 19.6 x 17 mm, lugs 5.3 x 4.8 mm apart"),
+    "toggle-dpdt": Art("toggle-dpdt", (13.2, 20.0), _draw_dpdt,
+                       lambda n: _cycle([QPointF(x, y) for y in (9.6, -9.6) for x in (-4.7, 0.0, 4.7)], n),
+                       lettered=False, source="NKK M2022: a 13.2 x 12.8 mm body on a 6 mm bushing"),
+    "jack-6m35-mono": Art("jack-6m35-mono", (14.8, 23.6), lambda p: _draw_big_jack(p, ((-3.6, "T"), (3.6, "S"))),
+                          lambda n: _cycle([QPointF(-3.6, 11.4), QPointF(3.6, 11.4)], n),
+                          source="Lumberg KLB 3: 14.8 x 14.75 mm body, M9 thread, its lugs brought to one side"),
+    "jack-6m35-stereo": Art("jack-6m35-stereo", (14.8, 23.6),
+                            lambda p: _draw_big_jack(p, ((-4.8, "T"), (0.0, "R"), (4.8, "S"))),
+                            lambda n: _cycle([QPointF(-4.8, 11.4), QPointF(0.0, 11.4), QPointF(4.8, 11.4)], n),
+                            source="Lumberg KLB 3: 14.8 x 14.75 mm body, M9 thread, its lugs brought to one side"),
+    "jack-3m5-stereo": Art("jack-3m5", (9.2, 16.4), _draw_small_jack,
+                           lambda n: _cycle([QPointF(-3.0, 7.9), QPointF(3.0, 7.9), QPointF(0.0, 7.9)], n),
+                           source="Lumberg KLB 4: 8 mm barrel, its contacts 6.35 mm apart"),
     "pot-panel": Art("pot", (16.0, 23.0), _draw_pot,
                      lambda n: _cycle([QPointF(-5.0, 11.6), QPointF(0.0, 11.6), QPointF(5.0, 11.6)], n),
                      lettered=False, source="Alpha RV16: 16 mm body, M7 bushing, 6 mm shaft"),
