@@ -28,6 +28,7 @@ is building a circuit with one, so an error has to be something nobody does on p
   backwards. A part whose supply pins are tied TOGETHER is exempt, because that is a
   datasheet configuration rather than a mistake (a DS18B20 in parasite mode has its VDD on
   ground).
+  Or the supply and a data line of a part in each other's place (``mixups``).
 - ``polarity-reversed`` -- an electrolytic with its + on ground and its - on a supply, or an
   LED with its anode on ground and its cathode on a supply, or a diode whose band is on the
   wrong end of a switched coil, or an LED between ground and the pin that should light it, turned the
@@ -752,6 +753,10 @@ def _mixed_up(one: Mixup) -> tuple[str, str]:
             said = {"A": "anode", "K": "cathode"}
             return "polarity-reversed", (f"{one.ref} is the wrong way round: its {said[one.other]} goes to {pin} and its "
                                          f"{said[one.lead]} to {one.nets[0].name}, so it never lights.")
+        case "fed" | "control":
+            return "supply-on-wrong-net" if one.kind == "fed" else "transistor-reversed", (
+                f"{one.ref}'s {one.lead} goes to {pin} and its {one.other} to {one.nets[0].name}: "
+                f"the two are the wrong way round.")
         case "serial":
             return "wires-not-crossed", (f"{one.ref}'s {one.lead} goes to {pin}: what one of them says on its TX, the "
                                          f"other hears on its RX.")
@@ -1337,7 +1342,7 @@ def _check_wrong_net(circuit: _Circuit, ref: str, pins: tuple[_Pin, ...]) -> Non
     # -- parasite power, an unused gate held down -- not a part drawn in backwards.
     positive = {net.id for _, kind, net in placed if kind == "positive"}
     other = {net.id for _, kind, net in placed if kind != "positive"}
-    if positive & other:
+    if positive & other and not any(kind == "ground" and net.net_class == "power" for _, kind, net in placed):
         return
     for pin, kind, net in placed:
         if kind == "negative" or not shorts_supplies(_KIND_CLASS[kind], net.net_class):
@@ -1361,7 +1366,7 @@ def _check_polarity(
     """``polarity-reversed``: the positive lead on ground and the negative on a supply.
     Whether it was said."""
     by_name = {_upper(pin.name): pin for pin in pins}
-    if len(pins) == 2 and "+" in by_name and "-" in by_name:
+    if "+" in by_name and "-" in by_name and not by_name.keys() & _AC_LEGS:
         positive, negative = by_name["+"], by_name["-"]
         words = ("+ lead", "- lead", "")
     elif _is_led(part, footprint) and "A" in by_name and "K" in by_name:
@@ -1383,7 +1388,33 @@ def _check_polarity(
             pins=(NetNode(ref, positive.number), NetNode(ref, negative.number)),
             nets=(up, down),
         )
+    elif words[0] == "+ lead" and up.net_class == "signal" and _is_positive_rail(down) and (
+            switch := _joins_to_ground(circuit, up)) is not None:
+        # Fed on its - and switched on its +: nothing sounds, and a capacitor may burst.
+        backwards = True
+        circuit.report(
+            "polarity-reversed",
+            f"{ref} is the wrong way round: its - is on {down.name} and its + on {switch}.",
+            refs=(ref,),
+            pins=(NetNode(ref, positive.number), NetNode(ref, negative.number)),
+            nets=(up, down),
+        )
     return backwards
+
+
+def _joins_to_ground(circuit: _Circuit, net: Net) -> str | None:
+    """The transistor that joins a net to ground when it is on: that net at its collector or its
+    drain, and ground at its other end."""
+    for end in circuit.real_nodes[net.id]:
+        shape = circuit.footprints[end.component_ref]
+        if shape is None or len(shape.pins) != 3 or _pin_said(circuit, end) not in ("D", "C"):
+            continue
+        for pin in shape.pins:
+            other = circuit.joined(end.component_ref, pin.number)
+            if other is not None and other.net_class == "ground" and _pin_said(
+                    circuit, NetNode(end.component_ref, pin.number)) in ("S", "E"):
+                return end.component_ref
+    return None
 
 
 def _check_diode(circuit: _Circuit, ref: str, part: _Part, pins: tuple[_Pin, ...]) -> None:
@@ -1405,6 +1436,12 @@ def _check_diode(circuit: _Circuit, ref: str, part: _Part, pins: tuple[_Pin, ...
             _through_a_resistor(circuit, down, lambda net: net.net_class == "ground") is not None):
         said = (f"current from {up.name} goes straight through it as through an ordinary diode, so it holds "
                 f"no voltage. Its banded end belongs on {up.name}.")
+    elif _is_positive_rail(up) and down.net_class == "signal" and (switch := _joins_to_ground(circuit, down)) is not None and not any(
+            circuit.nets_of(node.component_ref) >= {up.id, down.id}
+            and (_is_coil(circuit.parts[node.component_ref]) or _pin_said(circuit, node) == "COIL")
+            for node in circuit.real_nodes[down.id]):
+        # Across a coil it is told of with the coil.
+        said = f"whenever {switch} is on, it is a short circuit. Its banded end belongs on {up.name}."
     else:
         return
     circuit.report(

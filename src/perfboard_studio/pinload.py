@@ -235,6 +235,11 @@ def transistor(wires: Wires, node: NetNode) -> str:
     return kind if wires.names[node] == {"npn": "B", "pnp": "B", "nmos": "G", "pmos": "G"}.get(kind) else ""
 
 
+def is_worked(wires: Wires, node: NetNode) -> bool:
+    """A lead of what a transistor switches: a motor, a coil, a light, a buzzer."""
+    return _is_load(wires, node) or _plain(wires, node)
+
+
 def _plain(wires: Wires, node: NetNode) -> bool:
     """A lead of something plain that a pin works by itself: a light, a buzzer, a digit."""
     return any(one.word in ("LED", "BUZZER", "DIGIT", "BAR", "LCD") for one in RECIPES.get(wires.kinds[node.component_ref], ()))

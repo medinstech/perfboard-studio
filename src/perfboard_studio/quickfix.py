@@ -711,6 +711,19 @@ def _level_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix
         scope="design")
 
 
+def _supply_turned(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[str, str] | None:
+    """A part's supply pin that is on ground and its ground pin that is on a supply, where there is
+    one of each."""
+    part = next((one for one in circuit_parts(doc) if one.ref == ref), None)
+    footprint = None if part is None else lookup(part.footprint_id)
+    if part is None or footprint is None:
+        return None
+    on = {node.pin: net.net_class for net in doc.nets for node in net.nodes if node.component_ref == ref}
+    ends = [[pin.number for pin in footprint.pins if supply_kind(pin_name_of(part, pin)) == kind and on.get(pin.number) == wrong]
+            for kind, wrong in (("positive", "ground"), ("ground", "power"))]
+    return (ends[0][0], ends[1][0]) if len(ends[0]) == len(ends[1]) == 1 else None
+
+
 def suggest_quick_fixes(
     doc: PerfDocument,
     lookup: FootprintLookup,
@@ -882,8 +895,13 @@ def suggest_quick_fixes(
             fix = _pin_fix(doc, lookup, rule, refs[0])
             if fix is not None:
                 fixes.append(fix)
-        elif rule in ("transistor-reversed", "wires-not-crossed") and refs:
-            mixed = next((one for one in mixups(doc, lookup) if one.ref == refs[0] and one.swaps and one.kind != "light"), None)
+        elif rule == "supply-on-wrong-net" and refs and (ends := _supply_turned(doc, lookup, refs[0])) is not None:
+            fixes.append(QuickFix(
+                id="swap-leads", label_key="Swap Its Two Leads", command_type="net.swapPins",
+                payload=SwapPinsPayload(ref=refs[0], pin_a=ends[0], pin_b=ends[1]), scope="design"))
+        elif rule in ("transistor-reversed", "wires-not-crossed", "supply-on-wrong-net") and refs:
+            mixed = next((one for one in mixups(doc, lookup) if one.ref == refs[0] and one.swaps and one.kind != "light"
+                          and (one.kind == "fed") == (rule == "supply-on-wrong-net")), None)
             if mixed is not None:
                 fixes.append(QuickFix(
                     id="swap-leads", label_key="Swap Its Two Leads", command_type="net.swapPins",
@@ -950,8 +968,13 @@ def suggest_quick_fixes(
             part = next((p for p in circuit_parts(doc) if p.ref == ref), None)
             if part is not None:
                 fp = lookup(part.footprint_id)
-                if fp is not None and len(fp.pins) == 2:
-                    pin_a, pin_b = fp.pins[0].number, fp.pins[1].number
+                named = {} if fp is None else {
+                    (pin_name_of(part, pin) or "").strip().upper(): pin.number for pin in fp.pins}
+                ends = next(((named[a], named[b]) for a, b in (("+", "-"), ("A", "K")) if a in named and b in named), None)
+                if ends is None and fp is not None and len(fp.pins) == 2:
+                    ends = (fp.pins[0].number, fp.pins[1].number)
+                if ends is not None:
+                    pin_a, pin_b = ends
                     fixes.append(
                         QuickFix(
                             id="flip-polarity",
