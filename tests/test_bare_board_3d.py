@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import os
 from pathlib import Path
 
@@ -46,7 +47,9 @@ def test_the_kept_board_is_built_again_only_when_the_board_changes() -> None:
 @requires_offscreen_gl
 def test_a_kept_board_draws_what_a_fresh_one_draws() -> None:
     """One ``BareBoard`` through a run of edits, against the same documents drawn with
-    nothing kept: pixel for pixel the same picture, from both faces."""
+    nothing kept: pixel for pixel the same picture, from both faces, up to how a renderer
+    rounds a shade (macOS's drew three of 115 200 values one step off)."""
+    import numpy as np
     import vtkmodules.all as vtk
     from vtkmodules.util import numpy_support
 
@@ -61,7 +64,7 @@ def test_a_kept_board_draws_what_a_fresh_one_draws() -> None:
         doc,
     ]
 
-    def pictures(bare: view3d.BareBoard | None) -> list[bytes]:
+    def pictures(bare: view3d.BareBoard | None) -> list[np.ndarray]:
         ren, _stats = view3d.build_renderer(doc, lookup)
         win = vtk.vtkRenderWindow()
         win.SetOffScreenRendering(1)
@@ -76,11 +79,16 @@ def test_a_kept_board_draws_what_a_fresh_one_draws() -> None:
             grab.SetInput(win)
             grab.Update()
             scalars = grab.GetOutput().GetPointData().GetScalars()
-            shots.append(numpy_support.vtk_to_numpy(scalars).tobytes())
+            shots.append(numpy_support.vtk_to_numpy(scalars).astype(int))
         ren.ReleaseGraphicsResources(win)
         win.Finalize()
         return shots
 
+    def apart(one: np.ndarray, other: np.ndarray) -> int:
+        return int(np.abs(one - other).max())
+
     fresh = pictures(None)
-    assert len(set(fresh)) == len(documents)  # or the comparison below says little
-    assert pictures(view3d.BareBoard()) == fresh
+    # Or the comparison below says little: one screw hole fewer is far more than a rounding.
+    assert min(apart(a, b) for a, b in itertools.combinations(fresh, 2)) > 40
+    kept = pictures(view3d.BareBoard())
+    assert max(apart(a, b) for a, b in zip(kept, fresh, strict=True)) <= 1
