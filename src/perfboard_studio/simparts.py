@@ -1340,8 +1340,10 @@ class Powered(Discrete):
     """A chip between two supply pins: outputs are switches to one rail or the other, inputs
     draw nothing, and below its lowest supply it does nothing at all."""
 
-    #: (alive, input levels, memory). What the outputs are follows from the last two.
-    state: tuple[bool, tuple[bool, ...], Any]
+    #: (alive, input levels, memory, listening). What the outputs are follows from the second and the
+    #: third. It does not listen in the first step it is alive, when every chip's outputs come up, so
+    #: that the first level of the one is no edge to the next.
+    state: tuple[bool, tuple[bool, ...], Any, bool]
 
     def __init__(
         self,
@@ -1375,7 +1377,7 @@ class Powered(Discrete):
         self._fixed = fixed_levels
         self._g = 1 / ohms(5.0)
         quiet = tuple(False for _ in inputs)
-        self.state = (False, quiet, memory)
+        self.state = (False, quiet, memory, False)
 
     def _thresholds(self, v: Volts) -> tuple[float, float]:
         low = v[self._vss]
@@ -1385,20 +1387,20 @@ class Powered(Discrete):
         return low + self._levels[0] * span, low + self._levels[1] * span
 
     def next_state(self, v: Volts) -> Hashable:
-        alive, levels, memory = self.state
+        alive, levels, memory, _ = self.state
         span = v[self._vdd] - v[self._vss]
         if span < (self._lowest * 0.85 if alive else self._lowest):
-            return (False, tuple(False for _ in levels), self._reset)
+            return (False, tuple(False for _ in levels), self._reset, False)
         falls, rises = self._thresholds(v)
         now = tuple(
             v[node] > (falls if was else rises) for node, was in zip(self._in, levels, strict=True)
         )
-        return (True, now, self._logic(memory, now))
+        return (True, now, self._logic(memory, now) if alive else memory, alive)
 
     def margins(self, v: Volts) -> Sequence[float]:
         falls, rises = self._thresholds(v)
         span = v[self._vdd] - v[self._vss]
-        alive, levels, _ = self.state
+        alive, levels, _, _ = self.state
         out = [span - (self._lowest * 0.85 if alive else self._lowest)]
         for node, was in zip(self._in, levels, strict=True):
             out.append(v[node] - (falls if was else rises))
@@ -1408,7 +1410,7 @@ class Powered(Discrete):
         self._g = 1 / self._ohms(max(v[self._vdd] - v[self._vss], 1.0))
 
     def outputs(self) -> Sequence[bool | None]:
-        alive, levels, memory = self.state
+        alive, levels, memory, _ = self.state
         return self._drive(memory, levels) if alive else [None] * len(self._out)
 
     def stamp(self, a: list[float], b: list[float], v: list[float]) -> None:
@@ -3152,7 +3154,7 @@ class _SignalSwitches(Powered):
         self._count = len(ends)
 
     def closed(self) -> Sequence[bool]:
-        alive, levels, _ = self.state
+        alive, levels, _, _ = self.state
         return self._joined(levels) if alive else [False] * self._count
 
     def stamp(self, a: list[float], b: list[float], v: list[float]) -> None:

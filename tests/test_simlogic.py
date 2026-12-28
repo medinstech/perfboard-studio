@@ -229,3 +229,22 @@ def test_a_half_of_a_556_that_is_not_used_is_not_called_open() -> None:
     run.advance(0.05)
     assert run.reading("U1").state == "high"
     assert [(f.code, f.pin) for f in run.findings] == [("floating-input", p["2THR"])]
+
+
+def test_a_clock_that_is_high_as_the_power_comes_is_not_counted() -> None:
+    """A 555 starts high, and so does the carry of a 4026: two digits began at 11."""
+    c, t = pins_of("cd4026"), pins_of("ne555")
+    run = Simulation(circuit(
+        [stock("J1", "power-header-2", "9V"), stock("U1", "ne555"), stock("U2", "cd4026"), stock("U3", "cd4026"),
+         part("R1", "10k", R), part("R2", "68k", R), part("C1", "1uF", "c-disc-p2")],
+        P9V=f"J1.1 U1.{t['VCC']} U1.{t['RESET']} R1.1 U2.{c['VDD']} U2.{c['DEI']} U3.{c['VDD']} U3.{c['DEI']}",
+        GND=f"J1.2 U1.{t['GND']} C1.2 " + " ".join(f"{u}.{c[n]}" for u in ("U2", "U3") for n in ("VSS", "INH", "RESET")),
+        DIS=f"R1.2 R2.1 U1.{t['DIS']}", CAP=f"R2.2 C1.1 U1.{t['THR']} U1.{t['TRIG']}",
+        CLK=f"U1.{t['OUT']} U2.{c['CLK']}", CARRY=f"U2.{c['COUT']} U3.{c['CLK']}",
+        ONES=f"U2.{c['a']}", TENS=f"U3.{c['a']}",
+    ), LOOKUP)
+    # A nought has its segment a, and a one has not.
+    assert run.advance(0.05) and min(volts(run, "ONES"), volts(run, "TENS")) > 8
+    assert run.advance(0.17) and volts(run, "ONES") < 1 < volts(run, "TENS")
+    # The tenth clock is the first the second one sees.
+    assert run.advance(1.15) and volts(run, "TENS") < 1

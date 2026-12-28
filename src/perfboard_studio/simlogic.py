@@ -20,7 +20,10 @@ type Drive = Callable[[Any, tuple[bool, ...]], Sequence[bool | None]]
 @dataclass(frozen=True, slots=True)
 class Digital:
     """A logic chip by its pins' names: what it reads, what it drives and how. A name that is a number
-    is the pin of that number, for a chip that has an input A and an output a."""
+    is the pin of that number, for a chip that has an input A and an output a.
+
+    What a clock was last is kept in the memory, None before there is any: one that is high already as
+    the power comes has not risen, and is not counted."""
 
     inputs: tuple[str, ...]
     outputs: tuple[str, ...]
@@ -64,14 +67,14 @@ def _decade() -> Digital:
         gated = clock and not inhibit
         if reset:
             return (gated, 0)
-        return (gated, (count + 1) % 10 if gated and not was else count)
+        return (gated, (count + 1) % 10 if gated and was is False else count)
 
     def drive(memory: Any, _x: tuple[bool, ...]) -> Sequence[bool | None]:
         count = memory[1]
         return [*(count == k for k in range(10)), count < 5]
 
     return Digital(("CLK", "INH", "RESET"), (*(f"Q{k}" for k in range(10)), "COUT"),
-                    logic, drive, (False, 0), schmitt=True)
+                    logic, drive, (None, 0), schmitt=True)
 
 
 def _oscillating_counter() -> Digital:
@@ -85,14 +88,14 @@ def _oscillating_counter() -> Digital:
         clock, reset = x
         if reset:
             return (clock, 0)
-        return (clock, (count + (was and not clock)) % (1 << 14))
+        return (clock, (count + bool(was and not clock)) % (1 << 14))
 
     def drive(memory: Any, x: tuple[bool, ...]) -> Sequence[bool | None]:
         runs = x[0] and not x[1]
         return [*(bool(memory[1] >> k - 1 & 1) for k in stages), not runs, runs]
 
     return Digital(("PHI", "RESET"), (*(f"Q{k}" for k in stages), "~PHO", "PHO"),
-                    logic, drive, (False, 0))
+                    logic, drive, (None, 0))
 
 
 def _flip_flops() -> Digital:
@@ -104,7 +107,7 @@ def _flip_flops() -> Digital:
             data, clock, set_, reset = x[k * 4 : k * 4 + 4]
             if set_ or reset:
                 q = set_
-            elif clock and not was:
+            elif clock and was is False:
                 q = data
             out.append((clock, q))
         return tuple(out)
@@ -117,7 +120,7 @@ def _flip_flops() -> Digital:
         return out
 
     return Digital(("D1", "CLK1", "SET1", "RESET1", "D2", "CLK2", "SET2", "RESET2"),
-                    ("Q1", "~Q1", "Q2", "~Q2"), logic, drive, ((False, False), (False, False)))
+                    ("Q1", "~Q1", "Q2", "~Q2"), logic, drive, ((None, False), (None, False)))
 
 
 def _shift_register() -> Digital:
@@ -129,9 +132,9 @@ def _shift_register() -> Digital:
         new = bits
         if not clear_not:
             new = (False,) * 8
-        elif shift and not shift_was:
+        elif shift and shift_was is False:
             new = (serial, *bits[:7])
-        if latch and not latch_was:
+        if latch and latch_was is False:
             latched = bits
         return (shift, latch, new, latched)
 
@@ -143,7 +146,7 @@ def _shift_register() -> Digital:
     empty = (False,) * 8
     return Digital(("SER", "SRCLK", "RCLK", "SRCLR", "OE"),
                     (*(f"Q{c}" for c in "ABCDEFGH"), "QH'"), logic, drive,
-                    (False, False, empty, empty))
+                    (None, None, empty, empty))
 
 
 def _shift_register_in() -> Digital:
@@ -156,10 +159,10 @@ def _shift_register_in() -> Digital:
         gated = clock or inhibit
         if not shift:
             return (gated, tuple(inputs))
-        return (gated, (serial, *bits[:7]) if gated and not was else bits)
+        return (gated, (serial, *bits[:7]) if gated and was is False else bits)
 
     return Digital(("SH/LD", "CLK", "CLKINH", "SER", *"ABCDEFGH"), ("QH", "~QH"), logic,
-                    lambda memory, _x: [memory[1][7], not memory[1][7]], (False, (False,) * 8))
+                    lambda memory, _x: [memory[1][7], not memory[1][7]], (None, (False,) * 8))
 
 
 def _transceiver() -> Digital:
@@ -198,10 +201,10 @@ def _counter(clock: str, clear: str, stages: Sequence[tuple[str, int]], bits: in
     def logic(memory: Any, x: tuple[bool, ...]) -> Hashable:
         was, count = memory
         now, reset = x
-        return (now, 0 if reset else (count + (was and not now)) % (1 << bits))
+        return (now, 0 if reset else (count + bool(was and not now)) % (1 << bits))
 
     return Digital((clock, clear), tuple(name for name, _ in stages), logic,
-                   lambda memory, _x: [bool(memory[1] >> bit & 1) for _, bit in stages], (False, 0),
+                   lambda memory, _x: [bool(memory[1] >> bit & 1) for _, bit in stages], (None, 0),
                    schmitt=True)
 
 
@@ -248,7 +251,7 @@ def _counting_digit() -> Digital:
         return [shows, count < 5, count != 2, *(shows and c in _WITH_TAILS[count] for c in "abcdefg")]
 
     return Digital(("CLK", "INH", "RESET", "DEI"), ("DEO", "COUT", "UCS", *"ABCDEFG"),
-                   lambda memory, x: counts.logic(memory, x[:3]), drive, (False, 0), schmitt=True)
+                   lambda memory, x: counts.logic(memory, x[:3]), drive, (None, 0), schmitt=True)
 
 
 def _latched_digit() -> Digital:
@@ -314,10 +317,10 @@ def _bare_shift_register() -> Digital:
         a, b, clock, clear_not = x
         if not clear_not:
             return (clock, (False,) * 8)
-        return (clock, (a and b, *bits[:7]) if clock and not was else bits)
+        return (clock, (a and b, *bits[:7]) if clock and was is False else bits)
 
     return Digital(("A", "B", "CLK", "~CLR"), tuple(f"Q{c}" for c in "ABCDEFGH"), logic,
-                   lambda memory, _x: memory[1], (False, (False,) * 8))
+                   lambda memory, _x: memory[1], (None, (False,) * 8))
 
 
 def _strobed_shift_register() -> Digital:
@@ -327,7 +330,7 @@ def _strobed_shift_register() -> Digital:
     def logic(memory: Any, x: tuple[bool, ...]) -> Hashable:
         was, bits, latched, late = memory
         data, clock, strobe, _enable = x
-        if clock and not was:
+        if clock and was is False:
             bits = (data, *bits[:7])
         elif was and not clock:
             late = bits[7]
@@ -339,7 +342,7 @@ def _strobed_shift_register() -> Digital:
 
     empty = (False,) * 8
     return Digital(("DATA", "CLK", "STROBE", "OE"), (*(f"Q{k}" for k in range(1, 9)), "QS", "Q'S"),
-                   logic, drive, (False, empty, empty, False))
+                   logic, drive, (None, empty, empty, False))
 
 
 def _latch() -> Digital:

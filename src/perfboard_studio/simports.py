@@ -58,7 +58,7 @@ class Port(Powered):
 
     @property
     def awake(self) -> bool:
-        alive, levels, _ = self.state
+        alive, levels, _, _ = self.state
         return alive and (not self._has_reset or levels[-1])
 
     def heard(self) -> int:
