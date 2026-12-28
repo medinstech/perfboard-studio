@@ -828,6 +828,8 @@ CHINESE: Mapping[str, str] = {
     "Resistor too small for the LED": "LED 的电阻太小",
     "Take the Pin Off": "断开该引脚",
     "Take a Smaller Resistor": "换更小的电阻",
+    "Join It across the Coil": "并到线圈两端",
+    "Join the Two Loose Ends": "连接两个悬空端",
     "Join It to the Supply": "接到电源",
     "Take a Bigger Resistor": "换更大的电阻",
     "{lead} of {chip} is looked at as the board starts, and {ref} holds it high then: it may not start its program.": "{chip} 启动时会读取 {lead}，而 {ref} 此时把它拉高：程序可能无法启动。",

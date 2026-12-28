@@ -1266,6 +1266,8 @@ TURKISH: Mapping[str, str] = {
     "Resistor too small for the LED": "LED direnci çok küçük",
     "Take the Pin Off": "Pini Ayır",
     "Take a Smaller Resistor": "Daha Küçük Direnç Kullan",
+    "Join It across the Coil": "Bobinin Uçlarına Bağla",
+    "Join the Two Loose Ends": "Boştaki İki Ucu Birleştir",
     "Join It to the Supply": "Beslemeye Bağla",
     "Take a Bigger Resistor": "Daha Büyük Direnç Kullan",
     "{lead} of {chip} is looked at as the board starts, and {ref} holds it high then: it may not start its program.": "{chip} açılırken {lead} pinine bakar; {ref} ise onu o anda yüksek tutuyor: kart programını başlatmayabilir.",

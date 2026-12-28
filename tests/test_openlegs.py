@@ -6,6 +6,7 @@ import dataclasses
 
 import pytest
 
+from perfboard_studio.catalog import catalog_part
 from perfboard_studio.command import CommandBus, CommandContext
 from perfboard_studio.commands import create_document_id_generator, create_standard_registry
 from perfboard_studio.erc import run_erc
@@ -13,6 +14,7 @@ from perfboard_studio.model import NetNode, PerfDocument
 from perfboard_studio.openlegs import open_legs
 from perfboard_studio.quickfix import suggest_quick_fixes
 
+from .test_pinload import wired
 from .test_simulation import CAN, LOOKUP, R, circuit, part, pins_of, stock
 
 N = pins_of("arduino-nano")
@@ -55,7 +57,8 @@ def test_one_leg_off_is_told_by_its_name(ref: str, pin: str, kind: str, name: st
 
 
 @pytest.mark.parametrize(("ref", "pin"), [
-    ("C1", "2"), ("SW1", "2"), ("J1", "2"), ("RV1", "1"), ("RV1", "3"), ("Q1", pins_of("bc547")["E"])])
+    ("C1", "2"), ("SW1", "2"), ("J1", "2"), ("RV1", "1"), ("RV1", "3"), ("Q1", pins_of("bc547")["E"]),
+    ("R1", "2"), ("Q1", pins_of("bc547")["B"])])
 def test_the_wire_that_is_missing_is_put_back_in_one_step(ref: str, pin: str) -> None:
     doc = without(lamp(), ref, pin)
     (fix,) = suggest_quick_fixes(doc, LOOKUP, group="erc", rule="leg-open", refs=(ref,))
@@ -64,7 +67,7 @@ def test_the_wire_that_is_missing_is_put_back_in_one_step(ref: str, pin: str) ->
     assert {net.name: set(net.nodes) for net in bus.document.nets} == {net.name: set(net.nodes) for net in lamp().nets}
 
 
-@pytest.mark.parametrize(("ref", "pin"), [("C1", "1"), ("R1", "1"), ("R1", "2"), ("Q1", pins_of("bc547")["B"])])
+@pytest.mark.parametrize(("ref", "pin"), [("C1", "1"), ("R1", "1")])
 def test_nothing_is_guessed_for_a_leg_that_may_go_anywhere(ref: str, pin: str) -> None:
     assert not suggest_quick_fixes(without(lamp(), ref, pin), LOOKUP, group="erc", rule="leg-open", refs=(ref,))
 
@@ -106,3 +109,62 @@ def test_a_player_nobody_tells_what_to_play_is_told() -> None:
     parts = [NANO, stock("J1", "power-header-2", "5V"), stock("U2", "dfplayer-mini"), stock("SW1", "tact-6x6")]
     assert ("told", "U2", "RX") in told(circuit(parts, **nets))
     assert not told(circuit(parts, **nets, PLAY=f"SW1.1 U2.{p['IO1']}"))
+
+
+#: One end off, and what the one-step fix joins it to: the rule, the part, the fix and the lead.
+MENDED = {
+    "a resistor whose far end came off": (
+        {"U1": "arduino-nano", "R1": "r 330", "D1": "led-5mm"},
+        {"RED": ("signal", "U1.D3"), "LED": ("signal", "R1.2 D1.A"), "GND": ("ground", "U1.GND D1.K")},
+        "leg-open", "R1", "join-loose-ends", ("RED", "R1.1")),
+    "the pin that wire came off": (
+        {"U1": "arduino-nano", "U2": "hc-sr04"},
+        {"+5V": ("power", "U1.+5V U2.VCC"), "GND": ("ground", "U1.GND U2.GND"), "TRIG": ("signal", "U1.D3 U2.TRIG"),
+         "ECHO": ("signal", "U1.D4")}, "single-pin-net", "ECHO", "join-loose-ends", ("ECHO", "U2.ECHO")),
+    "the banded end of a motor's diode": (
+        {"U1": "arduino-nano", "M1": "dc-motor-130", "Q1": "irlz44n", "D1": "1n4007"},
+        {"+5V": ("power", "U1.+5V M1.1"), "LOW": ("signal", "M1.2 Q1.D D1.A"), "D3": ("signal", "U1.D3 Q1.G"),
+         "GND": ("ground", "U1.GND Q1.S")}, "leg-open", "D1", "leg-to-supply", ("+5V", "D1.K")),
+    "a battery's plus": (
+        {"BT1": "battery-9v-clip", "U1": "7805", "D1": "led-5mm", "R1": "r 1k"},
+        {"+9V": ("power", "U1.IN"), "+5V": ("power", "U1.OUT R1.1"), "L": ("signal", "R1.2 D1.A"),
+         "GND": ("ground", "BT1.- U1.GND D1.K")}, "leg-open", "BT1", "leg-to-supply", ("+9V", "BT1.+")),
+    "a button above its pull-down": (
+        {"U1": "arduino-nano", "SW1": "tact-6x6", "R1": "r 10k", "U2": "dht22", "R2": "r 10k"},
+        {"+5V": ("power", "U1.+5V U2.VDD"), "BTN": ("signal", "U1.D3 SW1.1 R1.1"), "DATA": ("signal", "U1.D4 U2.DATA"),
+         "GND": ("ground", "U1.GND R1.2 U2.GND")}, "leg-open", "SW1", "leg-to-supply", ("+5V", "SW1.2")),
+}
+
+
+@pytest.mark.parametrize("case", MENDED)
+def test_an_end_that_came_off_goes_back_where_it_was(case: str) -> None:
+    parts, nets, rule, about, fix_id, (net_name, lead) = MENDED[case]
+    bus = wired(parts, nets)
+    net_id = next((net.id for net in bus.document.nets if net.name == about), None)
+    fixes = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule=rule, refs=() if net_id else (about,), net_id=net_id)
+    assert fixes[0].id == fix_id
+    assert bus.dispatch(fixes[0].command_type, fixes[0].payload).ok
+    ref, name = lead.split(".")
+    pins = [] if parts[ref].startswith("r ") else [number for number, called in catalog_part(parts[ref]).pin_names if called == name]
+    net = next(net for net in bus.document.nets if net.name == net_name)
+    assert {(node.component_ref, node.pin) for node in net.nodes} & {(ref, pin) for pin in pins or [name]}
+
+
+@pytest.mark.parametrize(("parts", "nets", "ref"), [
+    # On ground it would sound for ever: it is a transistor that has to switch it.
+    ({"U1": "arduino-nano", "BZ1": "buzzer-active-12mm", "R1": "r 1k", "R2": "r 1k"},
+     {"+5V": ("power", "U1.+5V BZ1.+ R1.1 R2.1"), "GND": ("ground", "U1.GND")}, "BZ1"),
+    # Two loose wires and one leg: which of them it was is not known.
+    ({"U1": "arduino-nano", "R1": "r 330", "D1": "led-5mm"},
+     {"A": ("signal", "U1.D3"), "B": ("signal", "U1.D4"), "LED": ("signal", "R1.2 D1.A"), "GND": ("ground", "U1.GND D1.K")}, "R1"),
+])
+def test_what_could_go_to_two_places_is_not_joined(parts: dict[str, str], nets: dict[str, tuple[str, str]], ref: str) -> None:
+    assert not suggest_quick_fixes(wired(parts, nets).document, LOOKUP, group="erc", rule="leg-open", refs=(ref,))
+
+
+def test_a_battery_with_a_lead_off_is_not_given_a_second_one() -> None:
+    parts, nets, *_rest = MENDED["a battery's plus"]
+    doc = wired(parts, nets).document
+    for one in run_erc(doc, LOOKUP):
+        fixes = suggest_quick_fixes(doc, LOOKUP, group="erc", rule=one.rule, refs=one.refs, net_id=next(iter(one.net_ids), None))
+        assert "bring-power-in" not in [fix.id for fix in fixes]

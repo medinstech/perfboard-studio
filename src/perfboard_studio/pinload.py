@@ -183,8 +183,8 @@ def _asked(
     only_read = name in READS_ONLY.get(id_, ())
     if only_read and alone and (driven := _driven(wires, rest)) is not None:
         return [("driven", driven, None)]
-    if all(_is_load(wires, node) or _stores(wires, node) for node in rest):
-        asks += [("load", node, None) for node in rest if _is_load(wires, node)]
+    if all(is_coil(wires, node) or _stores(wires, node) for node in rest):
+        asks += [("load", node, None) for node in rest if is_coil(wires, node)]
     if not only_read:
         asks += [("base", node, None) for node in rest if transistor(wires, node) in ("npn", "pnp")]
     if alone and all(presses(wires, node) or _stores(wires, node) for node in rest):
@@ -217,7 +217,8 @@ def _starts(wires: Wires, id_: str, name: str, rest: list[NetNode]) -> list[tupl
     return []
 
 
-def _is_load(wires: Wires, node: NetNode) -> bool:
+def is_coil(wires: Wires, node: NetNode) -> bool:
+    """An end of a motor, a fan, a loudspeaker or a relay's coil."""
     id_ = wires.kinds[node.component_ref]
     return id_ in _LOADS or (id_ in _COILS and wires.names[node] == "COIL")
 
@@ -251,7 +252,7 @@ def only_from_a_pin(wires: Wires, node: NetNode) -> bool:
 
 def is_worked(wires: Wires, node: NetNode) -> bool:
     """A lead of what a transistor switches: a motor, a coil, a light, a buzzer."""
-    return _is_load(wires, node) or _plain(wires, node)
+    return is_coil(wires, node) or _plain(wires, node)
 
 
 def _plain(wires: Wires, node: NetNode) -> bool:
@@ -268,7 +269,7 @@ def _driven(wires: Wires, rest: list[NetNode]) -> NetNode | None:
         net = wires.nets.get(far) if far is not None else None
         ends = [node] if far is None else [] if net is None or net.net_class != "signal" else wires.others(far)
         for end in ends:
-            if _is_load(wires, end) or transistor(wires, end) or _plain(wires, end) or _listens(wires, end):
+            if is_coil(wires, end) or transistor(wires, end) or _plain(wires, end) or _listens(wires, end):
                 first = first or end
             elif not _stores(wires, end) and wires.beyond(end) is None:
                 return None

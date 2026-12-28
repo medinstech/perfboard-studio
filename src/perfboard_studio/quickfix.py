@@ -68,7 +68,7 @@ from .model import (
     supply_kind,
 )
 from .oneway import com_to_the_supply, to_the_supply
-from .openlegs import the_missing_wire
+from .openlegs import loose_ends_joined, open_legs, the_missing_wire
 from .pinfunctions import I2C_PINS
 from .pinload import by_a_transistor, pin_asks, to_another_pin
 from .powerup import lamp_ohms, level_converter, motor_entry, power_choices, power_entry
@@ -121,6 +121,8 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Take a Smaller Resistor",
     "Take Its Counterpart",
     "Join It to the Supply",
+    "Join It across the Coil",
+    "Join the Two Loose Ends",
     "Give It Another Supply",
     "Bring the Power In",
 )
@@ -661,6 +663,17 @@ def _holds_a_supply(doc: PerfDocument, lookup: FootprintLookup, net: Net) -> boo
     return False
 
 
+def _is_diode(doc: PerfDocument, ref: str) -> bool:
+    return any(part.ref == ref and part.footprint_id.startswith("d-") for part in circuit_parts(doc))
+
+
+def _is_source(doc: PerfDocument, ref: str) -> bool:
+    """A battery, or a jack or a connector called after a voltage."""
+    part = next((one for one in circuit_parts(doc) if one.ref == ref), None)
+    known = None if part is None else catalog_part_of(part.footprint_id, part.value)
+    return part is not None and (part.symbol in ("battery", "jack") or (known is not None and known.id in ("power-terminal-2", "power-header-2")))
+
+
 def _counterpart_fix(doc: PerfDocument, ref: str) -> QuickFix | None:
     """The transistor of the other kind with its legs in the same order."""
     part = next((one for one in circuit_parts(doc) if one.ref == ref), None)
@@ -811,6 +824,10 @@ def suggest_quick_fixes(
             )
 
     elif group == "erc":
+        if rule in ("single-pin-net", "leg-open") and (joined := loose_ends_joined(doc, lookup)) is not None and (
+                joined.wirings[0].net_id == net_id if rule == "single-pin-net" else joined.ref in refs):
+            fixes.append(QuickFix(
+                id="join-loose-ends", label_key="Join the Two Loose Ends", command_type="part.power", payload=joined, scope="design"))
         if rule == "single-pin-net" and net_id is not None:
             # Taking the wire off a supply's only pin leaves that pin with no supply, and no better off.
             if any(net.id == net_id and net.net_class == "signal" and not _holds_a_supply(doc, lookup, net) for net in doc.nets):
@@ -867,6 +884,9 @@ def suggest_quick_fixes(
             fix = _pull_up_fix(doc, lookup, refs[0])
             if fix is not None:
                 fixes.append(fix)
+        elif rule == "coil-no-diode" and refs and any(
+                leg.kind == "leg" and _is_diode(doc, leg.ref) and the_missing_wire(doc, lookup, leg.ref) for leg in open_legs(doc, lookup)):
+            pass  # It has its diode, with one end off: that is said of the diode, and mended there.
         elif rule == "coil-no-diode" and refs:
             com = com_to_the_supply(doc, lookup, refs[0])
             fix = _diode_fix(doc, lookup, refs[0]) if com is None else QuickFix(
@@ -900,10 +920,12 @@ def suggest_quick_fixes(
                                       payload=driver, scope="design"))
         elif rule == "leg-open" and refs:
             wire = the_missing_wire(doc, lookup, refs[0])
-            if wire is not None:
+            if wire is not None and not fixes:
                 down = wire.wirings[0].net_class == "ground"
                 fixes.append(QuickFix(
-                    id="leg-to-ground" if down else "leg-to-supply", label_key="Join It to Ground" if down else "Join It to the Supply",
+                    id="leg-to-ground" if down else "leg-to-supply" if wire.wirings[0].net_class == "power" else "leg-to-coil",
+                    label_key="Join It to Ground" if down else (
+                        "Join It to the Supply" if wire.wirings[0].net_class == "power" else "Join It across the Coil"),
                     command_type="part.power", payload=wire, scope="design"))
         elif rule in ("sensor-no-divider", "crystal-no-capacitors") and refs:
             missing = the_missing_part(doc, lookup, refs[0])
@@ -959,7 +981,10 @@ def suggest_quick_fixes(
             if fix is not None:
                 fixes.append(fix)
         elif rule == "no-power-entry":
-            entry = power_entry(doc, lookup, net_id)
+            # One that is there with a lead off is joined, and not doubled.
+            sources = [leg.ref for leg in open_legs(doc, lookup) if leg.kind == "leg" and leg.name in ("+", "-")
+                       and _is_source(doc, leg.ref)]
+            entry = power_entry(doc, lookup, net_id) if not sources else None
             if entry is not None:
                 fixes.append(QuickFix(
                     id="bring-power-in",
