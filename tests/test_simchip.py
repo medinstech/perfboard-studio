@@ -581,3 +581,24 @@ def test_a_wire_nobody_hears_does_not_hold_the_run_up(wired: bool) -> None:
     seen = [volts[at] for _, volts in run.trace] + [
         volts for _, low, high in run.folds for volts in (low[at], high[at])]
     assert min(seen) < 0.5 and max(seen) > 4.0
+
+
+@pytest.mark.parametrize(("supply", "id_", "told"), [
+    ("12V", "bc557", True), ("12V", "irf9540n", True), ("5V", "bc557", False),
+])
+def test_a_transistor_on_12_v_that_5_v_does_not_turn_off_is_told(supply: str, id_: str, told: bool) -> None:
+    u, q = ({name: n for n, name in BY_ID[k].pin_names} for k in ("arduino-nano", id_))
+    top, control, bottom = (q[a] for a in (("E", "B", "C") if "E" in q else ("S", "G", "D")))
+    doc = circuit(
+        [stock("J1", "power-header-2", supply), stock("U1", "arduino-nano"), stock("Q1", id_),
+         part("R1", "4.7k", R), part("R2", "1k", R)],
+        **{f"P{supply}": f"J1.1 Q1.{top} U1.{u['VIN' if supply == '12V' else '+5V']}",
+           "GND": f"J1.2 U1.{u['GND']} R2.2", "PIN": f"U1.{u['D13']} R1.1", "BASE": f"R1.2 Q1.{control}",
+           "OUT": f"Q1.{bottom} R2.1"})
+    simulation = Simulation(doc, LOOKUP, programs={"U1": Program.blink("b", (5,), 16_000_000)})
+    assert simulation.advance(1.2), simulation.error
+    found = [f for f in simulation.findings if f.code == "stays-on"]
+    assert [(f.ref, f.pin) for f in found] == ([("Q1", "U1 D13")] if told else [])
+    if told:
+        assert found[0].numbers["volts"] == pytest.approx(12, abs=0.1)
+        assert found[0].numbers["limit"] == pytest.approx(5, abs=0.3)

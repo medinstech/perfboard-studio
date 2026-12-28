@@ -301,6 +301,7 @@ MESSAGES: dict[str, str] = {
     "zener-backwards": "{ref} is in backwards: it holds {volts:.1f} V, as any diode does, and not its own voltage. Its band goes to the plus side",
     "base-over-current": "{ref}'s base takes {amps:.0f} mA: it needs a resistor in front of it, or a larger one",
     "output-needs-pull-up": "{ref} pin {pin} only ever pulls its wire down, and nothing brings it up: join it to the supply through a resistor",
+    "stays-on": "{ref} stays on: it switches {volts:.0f} V, and {pin} goes up to {limit:.1f} V only, which does not turn it off",
     "transistor-backwards": "{ref} runs backwards and hardly amplifies: check that its collector and emitter are not swapped",
     "mosfet-backwards": "{ref} conducts while it is off, through the diode inside it: check that its drain and source are not swapped",
     "regulator-pushed": "{ref} makes {limit:.1f} V and has {volts:.1f} V on its output: another supply is joined there",
@@ -798,6 +799,9 @@ class Simulation:
         #: The diodes a part's supply comes through, where they are the right way round: ref,
         #: cathode, anode, and the ref, the supply pin's node and the ground of what they feed.
         self._feeding_diodes: list[tuple[str, int, int, str, int, int]] = []
+        #: The transistors, by ref: the lead on the supply's or the load's side, and the nodes of the base
+        #: or gate and of the far ends of the resistors there.
+        self._switched_by: dict[str, tuple[int, set[int]]] = {}
         #: The diodes right across a coil or a motor: ref, the diode's own element, and the coil's ref.
         self._coil_diodes: list[tuple[str, Element, str]] = []
         #: The Zeners with no other Zener beside them, as two that clamp both ways have.
@@ -950,6 +954,13 @@ class Simulation:
         self._fed = self._reached_from_supplies()
         self._find_feeding_diodes()
         self._find_coil_diodes()
+        for ref, model in self.models.items():
+            if model.kind in ("transistor", "mosfet"):
+                _, control, upper = model.elements[0].nodes
+                self._switched_by[ref] = upper, {control, *(
+                    node for other in self.models.values()
+                    if other.kind == "resistor" and control in other.elements[0].nodes
+                    for node in other.elements[0].nodes)} - {upper}
         self._find_led_resistors()
         self._offer_drives(connectors, parts)
         self._name_nodes(uncertain)
@@ -2580,6 +2591,15 @@ class Simulation:
                         "output-driven", f"{other}.{lead}", h, _DRIVEN_FOR):
                     self._raise("output-driven", other, pin=lead)
             supply, ground = v[port.nodes[0]], v[port.nodes[1]]
+            for switch, (upper, by) in self._switched_by.items():
+                if v[upper] - ground < supply - ground + 0.6:
+                    continue
+                for pin, node in run.reached.items():
+                    # A PNP's or a P-channel MOSFET's current is the one below nought.
+                    if node in by and port.states.get(pin) == "high" and (
+                        self.models[switch].read(v).amps or 0.0) < -1e-3 and self._lasts("stays-on", switch, h):
+                        self._raise("stays-on", switch, {"volts": v[upper] - ground, "limit": v[node] - ground},
+                                    pin=f"{ref} {self._chip_pin_name(ref, pin)}")
             for pin, node in run.reached.items():
                 most = max(supply - ground, 0.0) + 0.5
                 if self._takes_5v[ref] and self._chip_pin_name(ref, pin) in self._takes_5v[ref]:

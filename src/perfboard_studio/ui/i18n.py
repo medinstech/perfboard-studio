@@ -9120,6 +9120,9 @@ TURKISH: Mapping[str, str] = {
     "{ref} pin {pin} only ever pulls its wire down, and nothing brings it up: join it to the supply through a resistor": (
         "{ref} {pin} pini hattını yalnızca aşağı çeker, yukarı kaldıran bir şey yok: "
         "bir dirençle beslemeye bağlayın"),
+    "{ref} stays on: it switches {volts:.0f} V, and {pin} goes up to {limit:.1f} V only, which does not turn it off": (
+        "{ref} hep açık kalıyor: {volts:.0f} V anahtarlıyor, {pin} ise en çok {limit:.1f} V veriyor, "
+        "bu onu kapatmaya yetmez"),
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
