@@ -461,6 +461,13 @@ closed without a bump.
   Its size comes from a seller's preliminary datasheet. Not tried on real hardware.
 - **A 3.3 V controller switching a MOSFET made for 10 V on its gate is warned of** (IRF520N,
   IRF540N, IRFZ44N, IRF3205 or the module), and a bare one is changed to an IRLZ44N in one click.
+- **The circuit check catches common wiring mistakes, most with a one-click fix:** a motor or coil
+  straight on a controller pin, a transistor base with no resistor, a floating button, something on
+  a read-only or flash pin, a supply too high or too low for a part, a transistor or LED reversed,
+  TX to TX or MOSI and MISO swapped, a button or knob shorting the supply, two outputs joined, 5 V
+  into a 3.3 V pin and an LED resistor that is too small. Checked by tests, not on real hardware.
+- **A relay module's own LEDs light in their places in the simulation**, and a net drawn from a
+  controller's 5V pin is named +5V.
 
 ### Changed
 
