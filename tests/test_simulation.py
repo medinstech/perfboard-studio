@@ -2034,3 +2034,44 @@ def test_an_ac_supply_can_be_turned_and_stays_ac() -> None:
     simulation.advance(4.0)
     assert simulation.supplies[0].hz == 50.0
     assert _swing(simulation, "VRAW")[1] == pytest.approx(6 * math.sqrt(2) - 1.5, abs=0.4)
+
+
+def pump(supply: str = "5V", load: str = "10k", *, cap: bool = True, low: bool = False) -> Simulation:
+    p = pins_of("icl7660")
+    parts = [stock("J1", "power-header-2", supply), stock("U1", "icl7660"), part("C1", "10uF", CAN),
+             part("C2", "10uF", CAN), part("R1", load, R)]
+    nets = {f"P{supply}": f"J1.1 U1.{p['V+']}", "GND": f"J1.2 U1.{p['GND']} C2.1 R1.1" + f" U1.{p['LV']}" * low,
+            "BELOW": f"U1.{p['VOUT']} C2.2 R1.2"}
+    if cap:
+        nets |= {"TOP": f"U1.{p['CAP+']} C1.1", "BOTTOM": f"U1.{p['CAP-']} C1.2"}
+    return run(circuit(parts, **nets))
+
+
+def test_a_7660_gives_a_voltage_under_ground_that_sags_under_a_load() -> None:
+    """The LMC7660's sheet: -5 V with nothing on it, some -4 at 20 mA and -2.4 at 40."""
+    light = pump()
+    assert volts(light, "BELOW") == pytest.approx(-4.97, abs=0.03) and not light.findings
+    assert volts(pump(load="200"), "BELOW") == pytest.approx(-3.9, abs=0.15)
+    assert volts(pump(load="60"), "BELOW") == pytest.approx(-2.4, abs=0.25)
+    assert not pump("3V", low=True).findings
+    assert volts(pump("9V"), "BELOW") == pytest.approx(-8.97, abs=0.03)
+
+
+def test_a_7660_without_its_capacitor_or_with_lv_on_ground_is_told() -> None:
+    bare = pump(cap=False)
+    assert "pump-cap-missing" in codes(bare) and abs(volts(bare, "BELOW")) < 0.01
+    assert codes(pump("9V", low=True)) == {"pump-lv-grounded"}
+
+
+def test_an_op_amp_on_a_7660_follows_a_signal_below_ground() -> None:
+    p, o = pins_of("icl7660"), pins_of("tl071")
+    simulation = run(circuit(
+        [stock("J1", "power-header-2", "9V"), stock("U1", "icl7660"), stock("U2", "tl071"), part("C1", "10uF", CAN),
+         part("C2", "10uF", CAN), part("R1", "10k", R), part("R2", "20k", R), part("R3", "10k", R), part("R4", "10k", R)],
+        P9V=f"J1.1 U1.{p['V+']} U2.{o['V+']} R3.1",
+        GND=f"J1.2 U1.{p['GND']} C2.1 U2.{o['IN+']} R4.2",
+        BELOW=f"U1.{p['VOUT']} C2.2 U2.{o['V-']}", TOP=f"U1.{p['CAP+']} C1.1", BOTTOM=f"U1.{p['CAP-']} C1.2",
+        MIDDLE="R3.2 R4.1 R1.1", SUM=f"R1.2 R2.1 U2.{o['IN-']}", OUT=f"R2.2 U2.{o['OUT']}",
+    ))
+    # 9 V through 10k over 10k beside 10k to the summing point: 3 V, turned over and doubled.
+    assert volts(simulation, "OUT") == pytest.approx(-6.0, abs=0.05) and not simulation.findings

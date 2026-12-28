@@ -339,6 +339,7 @@ def messages() -> dict[str, str]:
         "only-raises": t(
             "{ref} only raises a voltage: {volts:.1f} V goes in, so {limit:.1f} V cannot come out"
         ),
+        "charge-pump": t("it gives a steady voltage here: the ripple its capacitors leave is not shown"),
         "trimmed-output": t(
             "the slider sets its output here. A real one gives whatever its trimmer was left at, so set it with a meter before you join anything to it"
         ),
@@ -591,6 +592,13 @@ def messages() -> dict[str, str]:
         "buzzer-steady": t(
             "{ref} is silent: a passive buzzer needs a tone, and it has a steady "
             "{volts:.1f} V on it"
+        ),
+        "pump-cap-missing": t(
+            "{ref} gives nothing: it needs a capacitor from CAP+ to CAP-, about 10 uF with its + on CAP+"
+        ),
+        "pump-lv-grounded": t(
+            "{ref} has its LV pin on ground with {volts:.1f} V on it, which can destroy it: leave LV "
+            "open above {limit:.1f} V"
         ),
         "power-pin-open": t("{ref} cannot work: its pin {pin} is joined to nothing"),
         "battery-backwards": t("{ref} is in backwards: its + is on the ground"),

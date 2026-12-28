@@ -4685,6 +4685,12 @@ CHINESE: Mapping[str, str] = {
     "{ref}'s {pin} gives a signal, but the program drives that wire itself: two wires may have changed places, or two pin numbers in the program": (
         "{ref} 的 {pin} 会输出信号，但程序也在驱动这根线：可能有两根线接反了，或者程序里的两个引脚号写反了"
     ),
+    "{ref} gives nothing: it needs a capacitor from CAP+ to CAP-, about 10 uF with its + on CAP+":
+        "{ref} 没有输出：CAP+ 与 CAP- 之间需要一个约 10 uF 的电容，正极接 CAP+",
+    "{ref} has its LV pin on ground with {volts:.1f} V on it, which can destroy it: leave LV open above {limit:.1f} V":
+        "{ref} 上有 {volts:.1f} V 而 LV 引脚接地，可能会损坏它：高于 {limit:.1f} V 时请让 LV 悬空",
+    "it gives a steady voltage here: the ripple its capacitors leave is not shown":
+        "此处给出稳定的电压：不显示其电容留下的纹波",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

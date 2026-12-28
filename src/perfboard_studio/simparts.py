@@ -1331,6 +1331,46 @@ def _tl431(part: PartView) -> PartModel | Unmodelled:
     return PartModel("reference", [element], read, max_watts=0.7)
 
 
+def _charge_pump(part: PartView) -> PartModel | Unmodelled:
+    """ICL7660 and its like: as far under ground as its supply is over it, by carrying a capacitor to
+    and fro ten thousand times a second. What comes of that is drawn, and not each trip: 55 ohms at
+    5 V, more on a lower supply, and falling away past some 50 mA, as in the LMC7660's sheet."""
+    names = ("V+", "GND", "VOUT", "CAP+", "CAP-")
+    nodes = [node for name in names if (node := node_of(part, name)) is not None]
+    if len(nodes) < len(names):
+        return Unmodelled("pins-unnamed")
+    plus, gnd, out, top, bottom = nodes
+    pumps = not {top, bottom} & part.open_nodes and top != bottom
+
+    def law(at: Volts) -> Sequence[float]:
+        volts = max(at[0] - at[1], 0.05)
+        most = 0.011 * volts
+        # How far the output has come up from where it would stand with nothing on it.
+        short = _ramp(at[2] - (at[1] - volts), 1e-3)
+        taken = most * math.tanh(short * volts / 275.0 / most) * (0.5 + 0.5 * math.tanh((volts - 1.3) * 10))
+        idle = 1.2e-4 * math.tanh(volts)
+        return (taken + idle, -2 * taken - idle, taken) if pumps else (idle, -idle, 0.0)
+
+    element = Behaviour((plus, gnd, out), law)
+    # The capacitor stands at the supply while it is carried, its plus on CAP+.
+    elements: list[Element] = [element, Resistor(plus, top, 1e3), Resistor(bottom, gnd, 1e3)]
+    low = node_of(part, "LV")
+
+    def read(v: Volts) -> Reading:
+        return Reading(v[out] - v[gnd], element.currents(v)[2], "" if v[plus] - v[gnd] > 1.4 else "unpowered")
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        volts = v[plus] - v[gnd]
+        yield from supply_alarms(volts, True, 10.0)
+        if low == gnd and volts > 3.6:
+            yield "pump-lv-grounded", {"volts": volts, "limit": 3.5}
+        if not pumps and volts > 1.4:
+            yield "pump-cap-missing", {}
+
+    return PartModel("regulator", elements, read, notes=["charge-pump"], max_watts=1.4, alarms=alarms,
+                     drives=(out,) if pumps else (), wants_volts=5.0, power=(plus, gnd))
+
+
 # ---------------------------------------------------------------------------
 # Chips with a state
 # ---------------------------------------------------------------------------
@@ -3235,6 +3275,7 @@ type _Maker = Callable[[PartView], PartModel | Unmodelled]
 _BY_VALUE: tuple[tuple[str, _Maker], ...] = (
     (r"([A-Z]{1,3})?7?55[56](?!\d)", _timer),
     (r"TL431", _tl431),
+    (r"(ICL|LMC|MAX|TC|LTC|SI)?7660", _charge_pump),
     (r"ULN2[08]0[34]", _darlington_array),
     (r"(PC|EL|LTV|TLP)?(817|521)(?!\d)|4N(25|26|27|28|35|36|37)", _optocoupler),
     (r"L293|SN754410", _half_bridges),
