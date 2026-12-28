@@ -21,7 +21,7 @@ from perfboard_studio.simulation import Simulation
 from perfboard_studio.standin import _places, board_test, job_program
 from tests.test_jobs import given
 from tests.test_livesheet import opened  # noqa: F401 -- a fixture
-from tests.test_simulation import LOOKUP, circuit, stock
+from tests.test_simulation import LOOKUP, R, circuit, part, stock
 
 BOARDS = ("esp32-devkitc", "raspberry-pi-pico", "blue-pill")
 
@@ -150,3 +150,22 @@ def test_a_board_with_nothing_ready_has_no_row(opened) -> None:  # noqa: F811
         assert "Try Every Part" not in [b.text() for b in window._knobs.findChildren(QPushButton)]
     finally:
         window.close()
+
+
+@pytest.mark.parametrize(("pin", "volts", "told"), [
+    ("PB7", "5V", False), ("PB7", "9V", True), ("PA5", "5V", True), ("PB5", "5V", True)])
+def test_a_blue_pills_pin_marked_for_five_volts_takes_them(pin: str, volts: str, told: bool) -> None:
+    """Every ready circuit with a 5 V display on its I2C pins was told that it breaks the board."""
+    board = stock("A1", "blue-pill")
+    at = {name: number for number, name in board.pin_names}
+    doc = circuit(
+        [board, stock("J1", "power-header-2", "3.3V"), stock("J2", "power-header-2", volts),
+         part("R1", "10k", R), part("R2", "1k", R), stock("D1", "led-5mm")],
+        P3V3=f"J1.1 A1.{at['3V3']}", GND=f"J1.2 J2.2 D1.2 A1.{at['GND']}", HIGH="J2.1 R1.1", IN=f"R1.2 A1.{at[pin]}",
+        LIT=f"A1.{at['PC13']} R2.1", LED="R2.2 D1.1")
+    (report,) = detect_mcus(doc, LOOKUP)
+    program = board_test(report)
+    assert program is not None
+    run = Simulation(doc, LOOKUP, window=0.5, programs={"A1": program})
+    run.advance(0.5)
+    assert (("pin-overvoltage", pin) in {(f.code, f.pin) for f in run.findings}) is told
