@@ -1476,6 +1476,32 @@ TURKISH: dict[str, str] = {
     "Module, {0}+{1} pins, {2} mm, seated {3} mm up": (
         "Modül, {0}+{1} pin, {2} mm, {3} mm yukarıda"
     ),
+    # The drill template (``enclosure``, ``enclosure_export``).
+    "This version does not know the case. Choose one from the list.": "Bu sürüm bu kutuyu tanımıyor. Listeden birini seçin.",
+    "A hole is for a part that is no longer in the circuit.": "Bir delik, artık devrede olmayan bir parça için.",
+    "{hole} is too close to the edge of its side, or past it.": "{hole} bulunduğu yüzün kenarına çok yakın ya da dışında.",
+    "{hole} has no room behind it: a wall or a screw post is in the way.": "{hole} için arkada yer yok: kutunun duvarı ya da vida yuvası engel oluyor.",
+    "{hole} reaches further in than the lid lets it.": "{hole} kapağın izin verdiğinden daha içeri uzanıyor.",
+    "{hole} and {other} are too close to each other to drill.": "{hole} ile {other} delinemeyecek kadar yakın.",
+    "{hole} and {other} need the same room inside.": "{hole} ile {other} içeride aynı yeri istiyor.",
+    "{hole}: nobody here knows its size. Measure it: only its hole is checked.": "{hole}: ölçüsü bilinmiyor. Parçayı ölçün: yalnızca deliği denetleniyor.",
+    "The board with its parts does not fit beside what is on the panel.": "Kart, üstündeki parçalarla birlikte paneldekilerin yanına sığmıyor.",
+    "A hole": "Bir delik",
+    "Face": "Ön yüz",
+    "Top side": "Üst kenar",
+    "Bottom side": "Alt kenar",
+    "Left side": "Sol kenar",
+    "Right side": "Sağ kenar",
+    "{length} × {width} × {depth} mm case": "{length} × {width} × {depth} mm kutu",
+    "Drill template. Print it at 100 %, with no scaling to fit the page.": "Delme şablonu. Yüzde 100 ölçekle, sayfaya sığdırmadan yazdırın.",
+    "Cut it out, fold it round the case from outside, tape it down and mark every cross with a centre punch.": "Kesip çıkarın, kutuya dıştan sarın, bantlayın ve her artıyı nokta zımbasıyla işaretleyin.",
+    "This line is {length} mm long. Measure it before you drill.": "Bu çizgi {length} mm. Delmeden önce ölçün.",
+    "Drill template": "Delme şablonu",
+    "Side": "Yüz",
+    "Across / down, mm": "Yatay / dikey, mm",
+    "Across is from the middle line. Down is from the middle of the face, and on the other sides from the edge they share with it.": (
+        "Yatay ölçü orta çizgiden, dikey ölçü ön yüzde ortadan, öbür yüzlerde ön yüzle ortak kenardan."
+    ),
     # The pinout card (``pinout_export``): its heading, legend, notes and warnings. Pin
     # names, ports and function labels are the maker's and are never said here.
     "Logic {volts}": "Lojik {volts}",

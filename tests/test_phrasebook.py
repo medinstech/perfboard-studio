@@ -25,8 +25,15 @@ from pathlib import Path
 
 import pytest
 
+from perfboard_studio import (
+    enclosure,
+    enclosure_export,
+    guide_export,
+    model,
+    persist,
+    pinout_export,
+)
 from perfboard_studio import guide as guide_module
-from perfboard_studio import guide_export, model, persist, pinout_export
 from perfboard_studio.footprints import footprint_lookup, standard_footprints
 from perfboard_studio.guide import (
     PHASE_TITLES,
@@ -127,13 +134,16 @@ def said_from_tables() -> set[str]:
         | set(pinout_export.OTHER_WORDS.values())
         | set(pinout_export.WARNING_WORDS.values())
         | set(pinout_export.DOCUMENT_WORDS.values())
+        # The drill template's sides and what is wrong with a layout.
+        | set(enclosure_export.SIDE_WORDS.values())
+        | set(enclosure.PROBLEM_WORDS.values())
     )
 
 
 def said() -> set[str]:
     literals = set().union(
         *(_said_literals(SRC / name) for name in ("guide.py", "guide_export.py", "phrasebook.py", "system.py", "harness.py",
-                       "pinout_export.py"))
+                       "pinout_export.py", "enclosure.py", "enclosure_export.py"))
     )
     return literals | said_from_tables()
 
@@ -446,7 +456,7 @@ def test_each_language_lists_in_its_own_punctuation() -> None:
 
 
 #: The modules that write what a builder reads in the guide's language.
-_GUIDE_WRITERS = ("guide.py", "guide_export.py", "harness.py", "pinout_export.py")
+_GUIDE_WRITERS = ("guide.py", "guide_export.py", "harness.py", "pinout_export.py", "enclosure_export.py")
 _HAND_JOIN = re.compile(r"""["'](?:, |; )["']\.join\(|["'] ["'] \+ """)
 
 

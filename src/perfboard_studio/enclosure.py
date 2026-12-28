@@ -358,7 +358,18 @@ def place_boards(
     boards: Sequence[BoardRoom], case: Case, turned: bool, taken: Sequence[Room]
 ) -> dict[BoardId, Room] | None:
     """Where each board can lie against the lid, or ``None`` when they do not all fit. The
-    boards are in the way of one another too, the largest put first."""
+    boards are in the way of one another too, the largest put first: in the middle, where it
+    looks at home, or against a wall when that leaves no room for the others."""
+    for middle in (True, False):
+        found = _place_boards(boards, case, turned, taken, middle)
+        if found is not None:
+            return found
+    return None
+
+
+def _place_boards(
+    boards: Sequence[BoardRoom], case: Case, turned: bool, taken: Sequence[Room], middle: bool
+) -> dict[BoardId, Room] | None:
     inside = inside_of(case, turned)
     filled = [*taken, *posts_of(case, turned)]
     found: dict[BoardId, Room] = {}
@@ -369,9 +380,9 @@ def place_boards(
             if z0 < 0 or across > inside.x1 - inside.x0 or down > inside.y1 - inside.y0:
                 continue
             # Pushed as far as it goes it touches a wall or another part, so only those
-            # places have to be looked at; the middle first, where it looks at home.
+            # places have to be looked at.
             xs = [-across / 2, inside.x0, inside.x1 - across]
-            ys = [-down / 2, inside.y0, inside.y1 - down]
+            ys = [*([-down / 2] if middle else []), inside.y0, inside.y1 - down]
             for other in filled:
                 xs += [other.x1, other.x0 - across]
                 ys += [other.y1, other.y0 - down]
@@ -433,7 +444,12 @@ def hole_name(hole: PanelHole, doc: PerfDocument, language: GuideLanguage = "en"
     part = next((one for one in circuit_parts(doc) if one.id == hole.part), None) if hole.part else None
     if part is not None:
         return f"{part.ref} {part.value}".strip()
-    return hole.label or phrasebook(language)("A hole")
+    return hole.label or _a_hole(language)
+
+
+def _a_hole(language: GuideLanguage) -> str:
+    say = phrasebook(language)
+    return say("A hole")
 
 
 def _on_the_side(hole: PanelHole, case: Case, turned: bool) -> bool:
