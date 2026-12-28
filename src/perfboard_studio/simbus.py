@@ -1,5 +1,5 @@
 """What answers a program on its I2C wires: the expander on the back of a character display,
-and an SSD1306 graphic display.
+and the graphic displays with an SSD1306 or an SH1106.
 
 A program's bytes come here whole, as the chip's own I2C hardware hands them over, and not as
 edges on the wires: nothing on this bus is a level anybody could see on the scope. What stays
@@ -151,6 +151,8 @@ class Lights:
 #: How many bytes follow each SSD1306 command that has any.
 _FOLLOW = {0x20: 1, 0x21: 2, 0x22: 2, 0x26: 6, 0x27: 6, 0x29: 5, 0x2A: 5, 0x81: 1, 0x8D: 1,
            0xA3: 2, 0xA8: 1, 0xD3: 1, 0xD5: 1, 0xD9: 1, 0xDA: 1, 0xDB: 1}
+#: The same of an SH1106.
+_FOLLOW_SH1106 = {0x81: 1, 0xA8: 1, 0xAD: 1, 0xD3: 1, 0xD5: 1, 0xD9: 1, 0xDA: 1, 0xDB: 1}
 
 _TURNED = bytes(int(f"{k:08b}"[::-1], 2) for k in range(256))
 _OPPOSITE = bytes(255 - k for k in range(256))
@@ -158,6 +160,9 @@ _OPPOSITE = bytes(255 - k for k in range(256))
 
 class Oled:
     """An SSD1306 with 128 by 64 dots. Scrolling by itself is taken and not done."""
+
+    #: How many bytes follow each of its commands that has any.
+    _FOLLOWED_BY = _FOLLOW
 
     def __init__(self, address: int) -> None:
         self.address = address
@@ -210,12 +215,12 @@ class Oled:
             self._page = top if self._page == bottom else self._page + 1 & 7
 
     def _command(self, value: int) -> None:
-        if not self._waiting and value not in _FOLLOW:
+        if not self._waiting and value not in self._FOLLOWED_BY:
             self._told(value)
             return
         self._waiting.append(value)
         command, *after = self._waiting
-        if len(after) < _FOLLOW[command]:
+        if len(after) < self._FOLLOWED_BY[command]:
             return
         self._waiting = []
         if command == 0x20:
@@ -253,15 +258,18 @@ class Oled:
         elif value in (0xC0, 0xC8):
             self._upwards = value == 0xC8
 
+    def _rows(self) -> list[bytes]:
+        """What its memory holds for the glass, page by page."""
+        return [bytes(self._ram[k * 128 : k * 128 + 128]) for k in range(8)]
+
     def screen(self, powered: bool) -> DotScreen:
         """What it shows. Its panel is mounted head down, so upright is both ways turned."""
         if not (powered and self._on and self._charged):
             return DotScreen(128, 64, bytes(1024), 0.0)
-        pages = b"\xff" * 1024 if self._all else bytes(self._ram)
+        rows = [b"\xff" * 128] * 8 if self._all else self._rows()
         if self._inverted and not self._all:
-            pages = pages.translate(_OPPOSITE)
+            rows = [row.translate(_OPPOSITE) for row in rows]
         by = (self._start + self._offset) & 63
-        rows = [pages[k * 128 : k * 128 + 128] for k in range(8)]
         if by:
             whole = by // 8
             rows = rows[whole:] + rows[:whole]
@@ -278,4 +286,47 @@ class Oled:
         return DotScreen(128, 64, b"".join(rows), 0.45 + 0.55 * self._contrast / 255)
 
 
-__all__ = ["Backpack", "DotScreen", "Lights", "Oled", "TwoWire"]
+class Sh1106(Oled):
+    """An SH1106 behind the same 128 by 64 dots, by Sino Wealth's sheet (V2.6). It is spoken to
+    much as an SSD1306 is and holds 132 columns, of which the glass has the middle 128. It is
+    written a page at a time: the column stops after the last, and the page is only what it is
+    told. What an SSD1306 is told its way of moving, its window and its pump with it does not
+    know, and takes the bytes after them for commands of their own; its own pump is on from the
+    start."""
+
+    _FOLLOWED_BY = _FOLLOW_SH1106
+    _WIDE = 132
+
+    def forget(self) -> None:
+        super().forget()
+        self._ram = bytearray(self._WIDE * 8)
+        self._charged = True
+        self._contrast = 0x80
+        self._past = 0
+        #: A whole row and more was sent past the end of one, as an SSD1306 is written all at once.
+        self.overrun = False
+
+    def _draw(self, value: int) -> None:
+        if self._column < self._WIDE:
+            self._ram[self._page * self._WIDE + self._column] = value
+            self._column += 1
+            return
+        self._past += 1
+        self.overrun = self.overrun or self._past >= 128
+
+    def _command(self, value: int) -> None:
+        if not self._waiting and value < 0x20:
+            self._past = 0
+            self._column = (
+                self._column & 0xF0 | value if value < 0x10 else self._column & 0x0F | (value & 15) << 4)
+        elif self._waiting == [0xAD]:
+            self._waiting = []
+            self._charged = value == 0x8B
+        else:
+            super()._command(value)
+
+    def _rows(self) -> list[bytes]:
+        return [bytes(self._ram[k * self._WIDE + 2 : k * self._WIDE + 130]) for k in range(8)]
+
+
+__all__ = ["Backpack", "DotScreen", "Lights", "Oled", "Sh1106", "TwoWire"]

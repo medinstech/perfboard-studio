@@ -267,6 +267,10 @@ def messages() -> dict[str, str]:
         "display-hears-nothing-spi": t(
             "{ref} is sent bytes and stays switched off: look whether its clock, data, D/C and CS are each on the pin the program uses"
         ),
+        "display-other-chip": t(
+            "{ref} is an SH1106 and the program writes to it as to an SSD1306, all its rows in "
+            "one go: it wants the page address before each row, as U8g2 and Adafruit's SH110X library give it"
+        ),
         "display-unlit": t(
             "{ref}'s picture is there and nobody sees it: its backlight pin is not high"
         ),

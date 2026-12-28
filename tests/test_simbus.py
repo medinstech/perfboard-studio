@@ -1,11 +1,11 @@
-"""An SSD1306 by its commands (src/perfboard_studio/simbus.py); the bus itself is tried with a
+"""An SSD1306 and an SH1106 by their commands (src/perfboard_studio/simbus.py); the bus itself is tried with a
 program in test_simchip.py."""
 
 from __future__ import annotations
 
 import pytest
 
-from perfboard_studio.simbus import Oled
+from perfboard_studio.simbus import Oled, Sh1106
 
 
 def tell(oled: Oled, *commands: int) -> None:
@@ -106,4 +106,57 @@ def test_it_forgets_when_its_power_goes() -> None:
     draw(oled, 0xFF)
     oled.forget()
     tell(oled, 0x8D, 0x14, 0xAF)
+    assert not dots(oled)
+
+
+def paged(*more: int) -> Sh1106:
+    """An SH1106 switched on and upright: its pump needs no word."""
+    oled = Sh1106(0x3C)
+    tell(oled, 0xAE, 0xA1, 0xC8, 0xAF, *more)
+    return oled
+
+
+def test_an_sh1106_shows_its_middle_columns_whichever_way_it_is_turned() -> None:
+    oled = paged(0xB1, 0x01, 0x10)
+    draw(oled, 1, 1, 1)
+    assert dots(oled) == {(0, 8), (1, 8)}, "the first of them is beside the glass"
+    tell(oled, 0xB0, 0x01, 0x18)
+    draw(oled, 1, 1)
+    assert dots(oled) == {(0, 8), (1, 8), (127, 0)}
+    tell(oled, 0xA0)
+    assert dots(oled) == {(127, 8), (126, 8), (0, 0)}
+
+
+def test_an_sh1106_stops_at_the_end_of_its_row_and_stays_on_its_page() -> None:
+    oled = paged(0xB2, 0x02, 0x10)
+    draw(oled, *[1] * 200)
+    assert dots(oled) == {(x, 16) for x in range(128)} and not oled.overrun
+    draw(oled, *[1] * 200)
+    assert dots(oled) == {(x, 16) for x in range(128)} and oled.overrun
+
+
+def test_a_row_of_132_and_a_new_address_are_no_overrun() -> None:
+    oled = paged()
+    for page in range(8):
+        tell(oled, 0xB0 | page, 0x00, 0x10)
+        draw(oled, *[0xFF] * 132)
+    assert len(dots(oled)) == 128 * 64 and not oled.overrun
+
+
+def test_an_sh1106_does_not_know_an_ssd1306s_window_pump_and_way_of_moving() -> None:
+    oled = paged(0x8D, 0x14, 0x20, 0x00, 0x21, 0x00, 0x7F)
+    draw(oled, 1)
+    # 0x14 and 0x00 are its column, and 0x7F the row of its memory that comes first.
+    assert dots(oled) == {(0x40 - 2, 1)}
+
+
+def test_an_sh1106s_pump_is_on_until_it_is_told_otherwise() -> None:
+    oled = paged(0x02)
+    draw(oled, 1)
+    assert dots(oled)
+    tell(oled, 0xAE, 0xAD, 0x8A, 0xAF)
+    assert not dots(oled)
+    tell(oled, 0xAE, 0xAD, 0x8B, 0xAF)
+    assert dots(oled)
+    oled.forget()
     assert not dots(oled)

@@ -165,6 +165,7 @@ MESSAGES: dict[str, str] = {
     "display-hears-nothing-clk-dio": "{ref}'s wires move and it understands nothing: look whether CLK and DIO are the wrong way round",
     "display-hears-nothing-din-cs-clk": "{ref}'s wires move and it understands nothing: look whether DIN, CS and CLK are each on the pin the program uses",
     "display-hears-nothing-spi": "{ref} is sent bytes and stays switched off: look whether its clock, data, D/C and CS are each on the pin the program uses",
+    "display-other-chip": "{ref} is an SH1106 and the program writes to it as to an SSD1306, all its rows in one go: it wants the page address before each row, as U8g2 and Adafruit's SH110X library give it",
     "display-unlit": "{ref}'s picture is there and nobody sees it: its backlight pin is not high",
     "display-5110": "its bytes reach it whole, so its wires do not move on the scope. It is made for 3.3 V: a 5 V board wants a resistor in each of its five wires, or a level shifter. Some are lit by a LIGHT pin that is high and some by a low one, so here either does",
     "display-colour": "its bytes reach it whole, so its wires do not move on the scope. Some of these want red and blue the other way round, which the program sets",
