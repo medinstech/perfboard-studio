@@ -526,13 +526,14 @@ def test_a_4000_series_gate_is_not_pinned_like_a_74hc_one() -> None:
     """The mistake a 74HC00 drawn on a CD4011's pins makes: two of its four outputs are on
     the inside of the 4000-series package, pins 4 and 11, where the 74HC has an input."""
     outputs = {}
-    for part_id in ("74hc00", "74hc08", "74hc32", "74hc86", "cd4011", "cd4093"):
+    for part_id in ("74hc00", "74hc08", "74hc32", "74hc86", "cd4001", "cd4011", "cd4071", "cd4081", "cd4093", "74hc02"):
         part = catalog_part(part_id)
         assert part is not None
         outputs[part_id] = {number for number, name in part.pin_names if name.endswith("Y")}
     assert outputs["74hc00"] == outputs["74hc08"] == outputs["74hc32"] == outputs["74hc86"]
     assert outputs["74hc00"] == {"3", "6", "8", "11"}
-    assert outputs["cd4011"] == outputs["cd4093"] == {"3", "4", "10", "11"}
+    assert {"3", "4", "10", "11"} == outputs["cd4011"] == outputs["cd4093"] == outputs["cd4001"] == outputs["cd4071"] == outputs["cd4081"]
+    assert outputs["74hc02"] == {"1", "4", "10", "13"}, "the 74HC02 begins with an output"
 
 
 #: Kingbright's circuit diagrams, segment by segment: which pin lights it.
@@ -1753,7 +1754,7 @@ def test_a_pin_named_for_a_supply_or_a_ground_has_that_role() -> None:
 
 
 def test_a_logic_gates_outputs_are_the_pins_named_y() -> None:
-    for part_id in ("74hc00", "74hc04", "74hc08", "74hc14", "74hc32", "74hc86"):
+    for part_id in ("74hc00", "74hc02", "74hc04", "74hc08", "74hc14", "74hc32", "74hc86", "74hc125"):
         part = catalog_part(part_id)
         assert part is not None
         for (_, name), (_, role) in zip(part.pin_names, part.pin_roles, strict=True):
@@ -1839,3 +1840,30 @@ def test_a_terminal_or_a_header_is_found_by_how_many_pins_it_has() -> None:
     ("yedi segment", "sa56-11"), ("ses amfisi", "lm386"), ("termometre", "dht22")])
 def test_a_part_is_found_by_what_it_is_for(typed: str, found: str) -> None:
     assert found in [part.id for part in search_catalog(typed)[:6]]
+
+
+@pytest.mark.parametrize(("part_id", "pins"), [
+    ("cd4026", {"CLK": 1, "INH": 2, "DEI": 3, "COUT": 5, "a": 10, "b": 12, "c": 13, "d": 9, "e": 11, "f": 6, "g": 7, "RESET": 15}),
+    ("cd4511", {"A": 7, "B": 1, "C": 2, "D": 6, "a": 13, "b": 12, "c": 11, "d": 10, "e": 9, "f": 15, "g": 14}),
+    ("74ls47", {"A": 7, "B": 1, "C": 2, "D": 6, "a": 13, "b": 12, "c": 11, "d": 10, "e": 9, "f": 15, "g": 14}),
+    ("cd4040", {"Q1": 9, "Q2": 7, "Q3": 6, "Q4": 5, "Q5": 3, "Q6": 2, "Q7": 4, "Q8": 13, "Q9": 12, "Q10": 14, "Q11": 15, "Q12": 1}),
+    ("lm3914", {"LED1": 1, "LED2": 18, "LED10": 10, "SIG": 5, "MODE": 9, "V+": 3, "V-": 2}),
+    ("ne556", {"1OUT": 5, "2OUT": 9, "1TRIG": 6, "2TRIG": 8, "1DIS": 1, "2DIS": 13, "GND": 7, "VCC": 14}),
+    ("attiny84", {"VCC": 1, "RESET": 4, "PA0": 13, "PA6": 7, "PA7": 6, "GND": 14}),
+    ("max232", {"T1IN": 11, "T1OUT": 14, "R1IN": 13, "R1OUT": 12, "GND": 15, "VCC": 16}),
+    ("mcp23008", {"SCL": 1, "SDA": 2, "RESET": 6, "GP0": 10, "GP7": 17, "VSS": 9, "VDD": 18}),
+])
+def test_the_classic_chips_are_pinned_as_their_datasheets_draw_them(part_id: str, pins: dict[str, int]) -> None:
+    part = catalog_part(part_id)
+    assert part is not None
+    names = {name: number for number, name in part.pin_names}
+    assert {name: names[name] for name in pins} == {name: str(number) for name, number in pins.items()}
+
+
+@pytest.mark.parametrize(("typed", "found"), [
+    ("mq-135", "sensor-board-4pin"), ("mq7", "sensor-board-4pin"), ("4026", "cd4026"), ("lm3915", "lm3914"), ("556", "ne556"),
+    ("7447", "74ls47"), ("negatif gerilim", "icl7660"), ("seri port", "max232"), ("dijital potansiyometre", "mcp41010"),
+    ("vu metre", "lm3914"), ("sayıcı", "cd4026"), ("34063", "mc34063a"), ("nor", "cd4001"), ("tl084", "tl074"),
+])
+def test_the_classic_chips_are_found_by_what_is_printed_on_them(typed: str, found: str) -> None:
+    assert found in [part.id for part in search_catalog(typed)][:5]

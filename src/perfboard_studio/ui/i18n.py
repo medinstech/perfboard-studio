@@ -5680,6 +5680,82 @@ TURKISH: Mapping[str, str] = {
         "7 numaralı pin QH'nin tersidir. Okunacak çıkış, bir sonrakini zincirleyeceğiniz "
         "çıkış da 9 numaralı pindir."
     ),
+    "Quad 2-input NOR gate, 3 to 18 V": "Dört adet 2 girişli VEYA DEĞİL kapısı, 3 ila 18 V",
+    "Quad 2-input OR gate, 3 to 18 V": "Dört adet 2 girişli VEYA kapısı, 3 ila 18 V",
+    "Quad 2-input AND gate, 3 to 18 V": "Dört adet 2 girişli VE kapısı, 3 ila 18 V",
+    "Hex inverter, unbuffered: oscillators, small amplifiers, 3 to 18 V": "Altılı evirici, tamponsuz: osilatör, küçük yükselteç, 3 ila 18 V",
+    "Decade counter that drives a 7-segment display itself, 3 to 18 V": "7 segment göstergeyi kendisi süren onluk sayıcı, 3 ila 18 V",
+    "DEI high lights the display, and INH and RESET low let it count. It lights a common-cathode digit, one resistor to each segment. COUT is the clock of the next digit.":
+        "DEI yüksekken gösterge yanar; INH ve RESET düşükken sayar. Ortak katotlu bir haneyi yakar, her segmente bir direnç gerekir. COUT bir sonraki hanenin saatidir.",
+    "12-stage binary counter: divides a clock by up to 4096, 3 to 18 V": "12 kademeli ikili sayıcı: bir saati 4096'ya kadar böler, 3 ila 18 V",
+    "It counts as CLK falls. RESET is active high: tie it low to count. The outputs are not in order round the package: Q1 is pin 9.":
+        "CLK düşerken sayar. RESET yüksekken etkindir: sayması için düşüğe bağlayın. Çıkışlar kılıfın çevresinde sırayla değildir: Q1 9. bacaktır.",
+    "8-bit shift register, latched outputs, 3 to 18 V": "8 bitlik kaydırmalı kaydedici, tutuculu çıkışlar, 3 ila 18 V",
+    "OE and STROBE are active high: with OE low every output lets go. QS is the DATA of the next chip.":
+        "OE ve STROBE yüksekken etkindir: OE düşükken bütün çıkışlar boşta kalır. QS bir sonraki çipin DATA girişidir.",
+    "BCD to 7-segment decoder and driver with a latch, for common cathode, 3 to 18 V": "BCD'den 7 segmente çözücü ve sürücü, tutuculu, ortak katot için, 3 ila 18 V",
+    "LT and BL are active low: tie both high, and LE low, and the display follows A to D. A is the ones, D the eights. One resistor to each segment.":
+        "LT ve BL düşükken etkindir: ikisini yükseğe, LE'yi düşüğe bağlayın; gösterge A-D girişlerini izler. A birler, D sekizlerdir. Her segmente bir direnç gerekir.",
+    "Quad 2-input NOR gate": "Dört adet 2 girişli VEYA DEĞİL kapısı",
+    "Pin 1 is an output: the 74HC02 is not pinned like the 74HC00. Tie every unused input to the supply or to ground.":
+        "1. bacak bir çıkıştır: 74HC02'nin bacakları 74HC00'ınki gibi değildir. Kullanılmayan her girişi beslemeye ya da toprağa bağlayın.",
+    "Dual D flip-flop with set and clear": "Kurma ve silme girişli çift D flip-flop",
+    "PRE and CLR are active low: tie both high on a flip-flop that should clock. Wire Q-bar back to D and it divides its clock by two.":
+        "PRE ve CLR düşükken etkindir: saatle çalışacak flip-flop'ta ikisini de yükseğe bağlayın. Q'nun tersini D'ye geri bağlarsanız saatini ikiye böler.",
+    "Quad buffer, each with its own output enable (74HCT125 for 3.3 V in, 5 V out)": "Dörtlü tampon, her birinin kendi çıkış izni var (3,3 V giriş, 5 V çıkış için 74HCT125)",
+    "An output works while its OE is low: tie OE to ground for a buffer that is always on, and the OE and the input of one that is not used to the supply.":
+        "Bir çıkış, OE'si düşükken çalışır: hep açık kalacak tamponun OE'sini toprağa, kullanılmayanın OE'sini ve girişini beslemeye bağlayın.",
+    "8-bit shift register, serial in, parallel out": "8 bitlik kaydırmalı kaydedici, seri giriş, paralel çıkış",
+    "A and B are two inputs of one gate: tie them together, or one of them high. CLR is active low: tie it high. It has no latch, so the outputs move while it shifts.":
+        "A ve B aynı kapının iki girişidir: birbirine bağlayın ya da birini yükseğe alın. CLR düşükken etkindir: yükseğe bağlayın. Tutucusu yoktur, kaydırırken çıkışlar da değişir.",
+    "Octal buffer in two groups of four (74HCT244 for 3.3 V in, 5 V out)": "Dörderli iki grup hâlinde sekizli tampon (3,3 V giriş, 5 V çıkış için 74HCT244)",
+    "Each OE turns on its four outputs while it is low: tie both to ground for buffers that are always on. The two groups run in opposite directions round the package.":
+        "Her OE düşükken kendi dört çıkışını açar: hep açık tamponlar için ikisini de toprağa bağlayın. İki grup kılıfın çevresinde ters yönlerde sıralanır.",
+    "Dual 4-bit binary counter": "Çift 4 bitlik ikili sayıcı",
+    "It counts as CLK falls. CLR is active high: tie it low to count. 1QD into 2CLK makes one counter of eight bits.":
+        "CLK düşerken sayar. CLR yüksekken etkindir: sayması için düşüğe bağlayın. 1QD'yi 2CLK'ye bağlarsanız sekiz bitlik tek sayıcı olur.",
+    "Octal latch, inputs on one side and outputs on the other": "Sekizli tutucu (latch), girişler bir yanda, çıkışlar öbür yanda",
+    "OE low turns the outputs on. While LE is high they follow the inputs, and they keep what was there when it falls.":
+        "OE düşükken çıkışlar açıktır. LE yüksekken girişleri izlerler, düştüğü andaki değeri tutarlar.",
+    "BCD to 7-segment decoder and driver, for common anode, 5 V": "BCD'den 7 segmente çözücü ve sürücü, ortak anot için, 5 V",
+    "Its outputs pull a segment low, so the display is a common-anode one, with a resistor to each segment. LT, BI/RBO and RBI are active low: leave them open or tie them high.":
+        "Çıkışları segmenti toprağa çeker; bu yüzden gösterge ortak anotlu olmalı ve her segmentte bir direnç bulunmalıdır. LT, BI/RBO ve RBI düşükken etkindir: boş bırakın ya da yükseğe bağlayın.",
+    "Two 555 timers in one package": "Tek kılıfta iki 555 zamanlayıcı",
+    "Its pins are not a 555's twice over: timer 1 runs down the left side and timer 2 up the right one. Tie a RESET that is not used to VCC, and put 10 nF from CTRL to GND.":
+        "Bacakları iki ayrı 555'inki gibi dizilmez: 1. zamanlayıcı sol yandan aşağı, 2. zamanlayıcı sağ yandan yukarı gider. Kullanmadığınız RESET'i VCC'ye bağlayın, CTRL ile GND arasına 10 nF koyun.",
+    "CMOS timer: a 555 that runs from 2 V and hardly drains a battery": "CMOS zamanlayıcı: 2 V'tan çalışan, pili neredeyse hiç tüketmeyen 555",
+    "It is pinned like the NE555 and takes 15 V at most. Its output sinks 100 mA and gives only 10 mA.":
+        "Bacakları NE555 gibidir, en çok 15 V alır. Çıkışı toprağa 100 mA çeker, ama yalnızca 10 mA verir.",
+    "JFET-input op-amp, low noise, for a split supply": "JFET girişli op-amp, düşük gürültülü, çift besleme için",
+    "Not a rail-to-rail part: on one low supply its input and its output cannot come near either rail. Leave pins 1, 5 and 8 open.":
+        "Raydan raya çalışmaz: tek ve düşük bir beslemede girişi ve çıkışı iki uca da yaklaşamaz. 1, 5 ve 8. bacakları boş bırakın.",
+    "Quad JFET-input op-amp, low noise, for a split supply": "JFET girişli dörtlü op-amp, düşük gürültülü, çift besleme için",
+    "V+ is pin 4 and V- pin 11, not the corners. On one low supply its inputs and its outputs cannot come near either rail. The LM324 is the single-supply one.":
+        "V+ 4. bacak, V- 11. bacaktır; köşelerde değildir. Tek ve düşük bir beslemede girişleri ve çıkışları iki uca da yaklaşamaz. Tek beslemeyle çalışanı LM324'tür.",
+    "Dot or bar display driver: ten LEDs show how high a voltage is": "Nokta ya da çubuk gösterge sürücüsü: on LED bir gerilimin ne kadar olduğunu gösterir",
+    "The LEDs need no resistors: one from REFOUT to REFADJ sets their current, about 12.5 divided by it. MODE on V+ gives a bar, left open a dot. The LM3915 (decibels) and the LM3916 (VU) are pinned the same.":
+        "LED'lere direnç gerekmez: akımlarını REFOUT ile REFADJ arasındaki tek direnç belirler, yaklaşık 12,5 bölü o direnç. MODE V+'ya bağlıysa çubuk, boştaysa nokta gösterir. LM3915 (desibel) ve LM3916 (VU) aynı bacaklıdır.",
+    "Makes a negative voltage from a positive one with two capacitors, 20 mA or so": "İki kondansatörle artı gerilimden eksi gerilim üretir, 20 mA kadar",
+    "VOUT is as far below ground as V+ is above it. 10 uF from CAP+ to CAP-, and 10 uF from VOUT to GND with its plus on GND. LV goes to GND below 3.5 V and is left open above.":
+        "V+ toprağın ne kadar üstündeyse VOUT o kadar altındadır. CAP+ ile CAP- arasına 10 uF, VOUT ile GND arasına artısı GND'de olacak biçimde 10 uF koyun. LV 3,5 V'un altında GND'ye bağlanır, üstünde boş bırakılır.",
+    "RS-232 to 5 V logic, two channels each way": "RS-232 ile 5 V lojik arasında çevirici, her yönde iki kanal",
+    "It needs four 1 uF capacitors: C1+ to C1-, C2+ to C2-, VS+ to VCC and VS- to GND, whose plus is on GND. The RS-232 side swings well past 5 V: only the T-IN and R-OUT pins go to a controller.":
+        "Dört adet 1 uF kondansatör ister: C1+ ile C1-, C2+ ile C2-, VS+ ile VCC ve artısı GND'de olmak üzere VS- ile GND arasına. RS-232 yanı 5 V'un çok dışına çıkar: denetleyiciye yalnızca T-IN ve R-OUT bacakları gider.",
+    "Switching regulator: boost, buck or inverting, 3 to 40 V": "Anahtarlamalı regülatör: yükseltici, düşürücü ya da evirici, 3 ila 40 V",
+    "It is one chip of a converter: the coil, a fast diode such as a 1N5819, the divider to FB (1.25 V) and the current resistor at IPK come from the datasheet's sums. Keep them close to it.":
+        "Bir çeviricinin yalnızca çipidir: bobin, 1N5819 gibi hızlı bir diyot, FB'ye giden bölücü (1,25 V) ve IPK'deki akım direnci belgesindeki hesaplardan gelir. Hepsini çipe yakın koyun.",
+    "8-bit AVR, 8 kB flash, eleven I/O pins": "8 bitlik AVR, 8 kB flash, on bir G/Ç bacağı",
+    "VCC is pin 1 and GND pin 14: turned round it is powered backwards. It is programmed through PA4 (SCK), PA5 (MISO), PA6 (MOSI) and RESET.":
+        "VCC 1. bacak, GND 14. bacaktır: ters takılırsa ters beslenir. PA4 (SCK), PA5 (MISO), PA6 (MOSI) ve RESET üzerinden programlanır.",
+    "8-channel 12-bit ADC, SPI": "8 kanallı 12 bit ADC, SPI",
+    "It is pinned like the MCP3008 and reads four times as fine, but its program is another: a library for the one does not read the other.":
+        "Bacakları MCP3008 gibidir ve dört kat ince okur, ama programı ayrıdır: birinin kütüphanesi öbürünü okumaz.",
+    "Digital potentiometer, 10 kohm, 256 steps, SPI": "Dijital potansiyometre, 10 kohm, 256 kademe, SPI",
+    "PW0 is the wiper. The voltage on PA0, PW0 and PB0 has to stay between VSS and VDD, and 1 mA is the most through the wiper. It starts in the middle every time.":
+        "PW0 orta uçtur. PA0, PW0 ve PB0'daki gerilim VSS ile VDD arasında kalmalıdır; orta uçtan en çok 1 mA geçer. Her açılışta ortadan başlar.",
+    "8-bit I/O expander, I2C": "8 bitlik G/Ç genişletici, I2C",
+    "RESET has no pull-up of its own: tie it to VDD or the chip stays in reset. A0-A2 set its address, from 0x20.":
+        "RESET'in kendi çekme direnci yoktur: VDD'ye bağlayın, yoksa çip sıfırlamada kalır. A0-A2 adresini belirler, 0x20'den başlar.",
     "Decade counter with ten decoded outputs": "Onluk sayıcı, on çözülmüş çıkışlı",
     "The outputs are not in order round the package: Q0 is pin 3.": (
         "Çıkışlar kılıf etrafında sırayla dizilmez: Q0, 3 numaralı pindir."
