@@ -661,6 +661,23 @@ def test_a_jack_with_its_pins_named_the_other_way_about_keeps_its_letters(monkey
         assert _lug_letters(item, monkeypatch) == list(names)
 
 
+def test_a_nine_volt_block_s_plus_is_by_its_round_stud() -> None:
+    """The round stud is the plus of every 9 V block, and is on the right of the drawing."""
+    _app()
+    base = create_empty_document(DocumentMeta(name="lugs", created="", modified=""))
+    for names in (("+", "-"), ("-", "+")):
+        for rotation in (0, 180):
+            comp = ComponentInstance(
+                id="c", ref="BT1", value="9V", footprint_id="wire-2", anchor=HoleCoord(5, 0), symbol="battery",
+                rotation=rotation, pin_names=tuple(zip(("1", "2"), names, strict=True)),  # type: ignore[arg-type]
+            )
+            doc = dataclasses.replace(base, components=(comp,))
+            (item,) = offboard.things_for(doc, LOOKUP, lambda *_: QColor("red"), {}, QRectF(0, 0, 60, 40))
+            assert item.turn == 0.0 and item.art is BY_CATALOG_ID["battery-9v-clip"]
+            ends = dict(zip(names, item.lands(), strict=True))
+            assert ends["+"].x() > 0 > ends["-"].x()
+
+
 def test_wires_passing_another_thing_go_under_it() -> None:
     """On the ready booster the footswitch's wires ran across the letters on the input jack."""
     _app()

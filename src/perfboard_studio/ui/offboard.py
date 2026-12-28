@@ -110,7 +110,7 @@ class Art:
     #: a jack or a motor has nothing to read, and below the board it is turned over so its
     #: lugs face the board instead of its wires running round it.
     lettered: bool = True
-    #: Nothing on it tells its lugs or its leads apart (a button's two, a battery's two, a DC
+    #: Nothing on it tells its lugs or its leads apart (a button's two, a cell holder's, a DC
     #: jack's): its wires, coloured and named at the board's edge, take them in the order that
     #: keeps them from crossing. On every other thing each wire ends on its own pin's lug,
     #: crossing or not.
@@ -1510,7 +1510,8 @@ HOLDERS: Mapping[int, Art] = {cells: _holder(cells) for cells in range(1, 5)}
 #: one and the common part's otherwise.
 BY_CATALOG_ID: Mapping[str, Art] = {
     "battery-9v-clip": Art("battery-9v", (26.5, 48.5), _draw_battery_9v,
-                           lambda n: _cycle([QPointF(-2.0, 24.0), QPointF(2.0, 24.0)], n), alike=True,
+                           # The plus on the side of the round stud, which is a 9 V block's plus.
+                           lambda n: _cycle([QPointF(2.0, 24.0), QPointF(-2.0, 24.0)], n),
                            source="IEC 6LR61 (PP3): 48.5 x 26.5 x 17.5 mm"),
     # Two to four cells: three where nobody says, which is what the simulation takes it for.
     "battery-aa-holder": HOLDERS[3],
