@@ -24,6 +24,7 @@ import math
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import cache
 from typing import Literal, TypeAlias, get_args
 
 from .geometry import board_size_mm
@@ -263,12 +264,14 @@ def panel_size(case: Case, turned: bool, side: CaseSide) -> tuple[Mm, Mm]:
     return (across if side in ("top", "bottom") else down), case.depth
 
 
+@cache
 def inside_of(case: Case, turned: bool) -> Room:
     across, down = face_size(case, turned)
     x, y = across / 2 - case.wall, down / 2 - case.wall
     return Room(-x, -y, 0.0, x, y, case.inside_depth)
 
 
+@cache
 def posts_of(case: Case, turned: bool) -> tuple[Room, ...]:
     """The four corners a lid's screws go into, from the face to the lid."""
     if not case.post_length or not case.post_width:
@@ -635,7 +638,7 @@ def _lay_out(
                 if not _on_the_side(spot, case, turned) or any(_too_close(spot, other) for other in holes):
                     continue
                 for turn in turns:
-                    hole = replace(spot, turn=turn)
+                    hole = replace(spot, turn=turn) if turn else spot
                     room = room_of(hole, shape, case, turned)
                     if any(_hole_faults(hole, room, case, turned)) or any(room.meets(other, apart) for other in rooms):
                         continue
@@ -671,6 +674,8 @@ def arrange(
     laid = Enclosure(cases[0].id)
     for case in cases:
         across = case.wide if turned is None else turned
+        if case is not cases[-1] and place_boards(boards, case, across, ()) is None:
+            continue
         holes, wrong = _best_layout(parts, boards, case, across)
         laid = Enclosure(case.id, turned=across, holes=holes)
         if not wrong:
