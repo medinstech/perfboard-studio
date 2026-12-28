@@ -108,8 +108,8 @@ class Bench:
 @pytest.mark.parametrize(("circuit", "job"), CIRCUITS.items())
 @pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico"])
 def test_a_ready_circuit_is_known_for_what_it_does(circuit: str, job: str, chip: str) -> None:
-    if circuit == "rainbow-strip" and chip != "arduino-nano":
-        # Its bits are timed by an AVR's cycles.
+    if circuit == "rainbow-strip" and chip == "raspberry-pi-pico":
+        # Its bits are timed for an AVR and for an ESP32.
         bus = given(circuit, chip)
         assert find_job(bus.document, detect_mcus(bus.document, LOOKUP)[0]) is None
         return
@@ -1031,3 +1031,15 @@ def test_a_board_that_prints_sda_on_its_pin_throws_the_dice_too(chip: str) -> No
     (report,) = detect_mcus(doc, LOOKUP)
     job = find_job(doc, report)
     assert job is not None and job.id == "dice"
+
+
+def test_an_esp32_sends_the_strip_all_of_its_lights() -> None:
+    """Its sketch builds the pulses itself: one of 0.8 and 0.4 microseconds for each bit, in the way
+    each of its cores asks for. The knob gives four times as much as an AVR's."""
+    found, report = job_of(given("rainbow-strip", "esp32-devkit-v1"))
+    text = job_sketch(found, report, "x")
+    assert found.id == "rainbow-strip" and "neopixelWrite" not in text and ", 4095);" in text
+    assert "static rmt_data_t pulses[180 * 8];" in text and "sendStrip(strip, colours, 180);" in text
+    newer, older = text.split("#if ESP_ARDUINO_VERSION_MAJOR >= 3")[1].split("#else")[:2]
+    assert "10000000" in newer and "rmtWrite(pin, pulses, size," in newer
+    assert "rmtSetTick(senders[pin], 100)" in older and "rmtWriteBlocking(senders[pin], pulses, size)" in older
