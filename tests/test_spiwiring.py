@@ -113,7 +113,7 @@ def test_a_card_module_that_talks_over_the_reader_is_said_wired_or_not(first: st
 
 
 @pytest.mark.parametrize("id_", ["max6675-module", "adafruit-max31855"])
-@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkitc", "raspberry-pi-pico"])
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico"])
 def test_a_thermocouple_beside_a_card_module_gets_pins_of_its_own(chip: str, id_: str) -> None:
     """Its program moves the wires itself, so it does not need the bus."""
     bus = bench(("U1", chip), ("U2", "micro-sd-module"), ("U3", id_))
@@ -208,7 +208,7 @@ def test_a_reader_is_tried_only_where_the_spi_library_finds_it() -> None:
     def kinds(bus: CommandBus) -> set[str]:
         return {device.kind for device in detect_mcus(bus.document, LOOKUP)[0].devices}
 
-    for chip in ("arduino-nano", "esp32-devkitc", "raspberry-pi-pico"):
+    for chip in ("arduino-nano", "esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico"):
         bus = on_its_spi(chip)
         assert kinds(bus) == {"rfid"}
         sketch = generate_arduino_smoke_test(detect_mcus(bus.document, LOOKUP)[0])
@@ -317,7 +317,7 @@ def test_a_thermocouple_board_is_joined_and_tells_the_heat() -> None:
     assert not simulation.findings
 
 
-@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkitc", "raspberry-pi-pico"])
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico"])
 def test_a_max6675_is_joined_by_its_three_wires(chip: str) -> None:
     bus = bench(("U1", chip), ("X1", "max6675-module"))
     supplied(bus, "X1")
