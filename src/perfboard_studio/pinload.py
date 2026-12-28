@@ -34,8 +34,9 @@ type _Part = ComponentInstance | SchematicPart
 #: current down. ``driven``: a part that waits to be driven by a pin that is only read. ``open``: a
 #: button on such a pin, which has no pull-up inside. ``dropped``: a button up to a supply that nothing
 #: brings down again. ``volts``: a voltage on a pin that knows only high and low. ``memory``: a pin the
-#: chip reads its own program over.
-type AskKind = Literal["load", "base", "driven", "open", "dropped", "volts", "memory"]
+#: chip reads its own program over. ``high`` and ``low``: something that holds a pin so while the chip
+#: starts, where that pin decides how it does.
+type AskKind = Literal["load", "base", "driven", "open", "dropped", "volts", "memory", "high", "low"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +73,19 @@ ON_ITS_MEMORY: Mapping[str, frozenset[str]] = {
     "esp32-devkitc": frozenset({"D0", "D1", "D2", "D3", "CMD", "CLK"}),
     "nodemcu-devkit-1.0": frozenset({"SD0", "SD1", "CMD", "CLK"}),
 }
+#: Pins a chip looks at as it starts. Held high, an ESP32's GPIO12 gives its flash 1.8 V and an ESP8266's
+#: GPIO15 stops it; held low, GPIO0 (and an ESP8266's GPIO2) makes either wait for a program. By
+#: Espressif's page on each chip's boot mode. The board's own small resistors have them right.
+_NOT_HIGH: Mapping[str, frozenset[str]] = {
+    "esp32-devkitc": frozenset({"IO12"}), "esp32-devkit-v1": frozenset({"D12"}),
+    "nodemcu-devkit-1.0": frozenset({"D8"}), "wemos-d1-mini": frozenset({"CS/D8"}),
+}
+_NOT_LOW: Mapping[str, frozenset[str]] = {
+    "esp32-devkitc": frozenset({"IO0"}), **dict.fromkeys(("nodemcu-devkit-1.0", "wemos-d1-mini"), frozenset({"D3", "D4"})),
+    "esp32-s3-devkitc-1": frozenset({"IO0"}), "esp32-c3-devkitm-1": frozenset({"IO9"}),
+}
+#: Outputs that are low until something happens.
+_LOW_AT_REST: Mapping[str, tuple[str, ...]] = {"hc-sr501": ("OUT",), "ttp223-touch": ("SIG",), "hc-sr04": ("ECHO",)}
 #: Pins that read a voltage beyond the ones ``leadwiring`` gives out for it: the I2C's two, an ESP32's
 #: second converter, which stands still while Wi-Fi is on, and a pin that decides how a chip starts.
 _ALSO_READS: Mapping[str, tuple[str, ...]] = {
@@ -181,9 +195,26 @@ def _asked(
                 asks.append(("dropped", node, ways["power"]))
             elif "ground" in ways and "power" not in ways and only_read:
                 asks.append(("open", node, None))
+    asks += _starts(wires, id_, name, rest)
     if alone and name not in reads_volts(id_):
         asks += [("volts", node, None) for node in rest if _gives_volts(wires, node)]
     return asks
+
+
+def _starts(wires: Wires, id_: str, name: str, rest: list[NetNode]) -> list[tuple[AskKind, NetNode, Net | None]]:
+    """A resistor to the wrong side of a pin the chip starts by, a transistor's base behind one, or an
+    output that is low until something happens."""
+    for node in rest:
+        far = wires.beyond(node)
+        there = wires.nets.get(far) if far is not None else None
+        if name in _NOT_HIGH.get(id_, ()) and there is not None and there.net_class == "power":
+            return [("high", node, None)]
+        if name in _NOT_LOW.get(id_, ()) and (
+                (there is not None and there.net_class == "ground")
+                or (far is not None and any(transistor(wires, one) == "npn" for one in wires.others(far)))
+                or wires.names[node] in _LOW_AT_REST.get(wires.kinds[node.component_ref], ())):
+            return [("low", node, None)]
+    return []
 
 
 def _is_load(wires: Wires, node: NetNode) -> bool:
@@ -247,7 +278,7 @@ def _ask(doc: PerfDocument, lookup: FootprintLookup, ref: str, kinds: tuple[AskK
 
 def to_another_pin(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> PowerPartPayload | None:
     """The wire a part has on a pin that cannot do it, on the first free one that can."""
-    ask = _ask(doc, lookup, ref, ("driven", "open", "volts", "memory"))
+    ask = _ask(doc, lookup, ref, ("driven", "open", "volts", "memory", "high", "low"))
     if ask is None:
         return None
     wires = wires_of(doc, lookup)

@@ -105,6 +105,8 @@ and the warnings:
   is on fixed pins.
 - ``pin-only-reads`` -- a part to be driven on a pin that is only read: an LED on an ESP32's GPIO34, a
   servo on a Nano's A6.
+- ``pin-at-start`` -- something that holds a pin the wrong way while the chip starts, where that pin
+  decides how it does: a pull-up on an ESP32's GPIO12.
 - ``pin-floats`` -- a button with nothing to hold its pin while it is open: on one of those pins, which
   have no pull-up inside, or up to a supply on a controller that cannot hold a pin down.
 - ``pin-reads-no-volts`` -- a knob or a sensor that gives a voltage, on a pin that knows high and low.
@@ -222,6 +224,7 @@ RULES: tuple[str, ...] = (
     "pin-floats",
     "pin-reads-no-volts",
     "pin-on-flash",
+    "pin-at-start",
     "coil-no-diode",
     "part-not-joined",
     "no-pin-left",
@@ -266,6 +269,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "pin-floats": "warning",
     "pin-reads-no-volts": "warning",
     "pin-on-flash": "warning",
+    "pin-at-start": "warning",
     "coil-no-diode": "warning",
     "part-not-joined": "warning",
     "no-pin-left": "warning",
@@ -705,6 +709,9 @@ def _asked_of_a_pin(ask: PinAsk) -> tuple[str, str]:
                                   f"nothing brings that pin down while it is open: it reads at random.")
         case "volts":
             return "pin-reads-no-volts", f"{ask.ref} gives a voltage, and {pin} only knows high and low."
+        case "high" | "low":
+            return "pin-at-start", (f"{pin} is looked at as the board starts, and {ask.ref} holds it {ask.kind} then: "
+                                    f"it may not start its program.")
         case "memory":
             return "pin-on-flash", (f"{pin} is one of the wires to the memory its program is in: with {ask.ref} "
                                     f"on it, it may not start.")

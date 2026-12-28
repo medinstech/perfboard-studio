@@ -194,6 +194,9 @@ def advice(group: str, rule: str) -> str:
                 "ground and use the pull-up inside the controller, on a pin that has one."),
             "pin-reads-no-volts": t(
                 "Move that wire to an analog pin: A0 to A3 on a Nano, GP26 to GP28 on a Pico, 32 to 35 on an ESP32."),
+            "pin-at-start": t(
+                "Take another pin for this. The board looks at a few of its pins for an instant as it starts, and "
+                "what is on them then decides what it does."),
             "pin-on-flash": t(
                 "Leave these pins open, and move the wire to another one."),
             "i2c-too-high": t(

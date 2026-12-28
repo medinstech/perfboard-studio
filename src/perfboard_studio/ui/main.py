@@ -2855,6 +2855,7 @@ def _erc_title(rule: str) -> str:
         "pin-only-reads": t("Pin that can only be read"),
         "pin-floats": t("Nothing holds this pin"),
         "pin-reads-no-volts": t("Voltage on a pin that cannot read one"),
+        "pin-at-start": t("Pin that decides how it starts"),
         "pin-on-flash": t("Pin the controller needs itself"),
         "signal-too-high-for-part": t("Signal too high for the part"),
         "part-not-joined": t("Part the controller cannot use yet"),

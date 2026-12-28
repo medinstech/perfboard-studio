@@ -10,14 +10,23 @@ from perfboard_studio.commands import AddNetPayload, AddPartPayload
 from perfboard_studio.erc import RULES, run_erc
 from perfboard_studio.leadwiring import GIVERS
 from perfboard_studio.model import NetNode
-from perfboard_studio.pinload import ON_ITS_MEMORY, READS_ONLY, pin_asks, reads_volts
+from perfboard_studio.pinload import (
+    _LOW_AT_REST,
+    _NOT_HIGH,
+    _NOT_LOW,
+    ON_ITS_MEMORY,
+    READS_ONLY,
+    pin_asks,
+    reads_volts,
+)
 from perfboard_studio.quickfix import suggest_quick_fixes
 from perfboard_studio.signalpin import _HEARD, READ_AS_VOLTS, TOLD
 from perfboard_studio.system import circuit_parts
 
 from .test_powerup import LOOKUP, bench
 
-PIN_RULES = {"load-on-pin", "base-no-resistor", "pin-only-reads", "pin-floats", "pin-reads-no-volts", "pin-on-flash"}
+PIN_RULES = {"load-on-pin", "base-no-resistor", "pin-only-reads", "pin-floats", "pin-reads-no-volts", "pin-on-flash",
+             "pin-at-start"}
 
 
 def wired(parts: dict[str, str], nets: dict[str, tuple[str, str]]) -> CommandBus:
@@ -83,6 +92,16 @@ WRONG = {
                               "pin-reads-no-volts", "R1", "another-pin"),
     "a sensor on the memory": ({"U1": "esp32-devkitc", "J1": "dht22"},
                                {"D": ("signal", "U1.CMD J1.DATA")}, "pin-on-flash", "J1", "another-pin"),
+    "a button's pull-up on GPIO12": (
+        {"U1": "esp32-devkit-v1", "SW1": "push-button-panel", "R1": "r 10k"},
+        {"D": ("signal", "U1.D12 SW1.A R1.1"), "3V3": ("power", "U1.3V3 R1.2"), "GND": ("ground", "U1.GND SW1.B")},
+        "pin-at-start", "R1", "another-pin"),
+    "a transistor on GPIO0": (
+        {"U1": "wemos-d1-mini", "Q1": "bc547", "R1": "r 1k"},
+        {"D": ("signal", "U1.D3 R1.1"), "B": ("signal", "R1.2 Q1.B"), "GND": ("ground", "U1.GND Q1.E")},
+        "pin-at-start", "R1", "another-pin"),
+    "a motion sensor on GPIO0": (
+        {"U1": "esp32-devkitc", "J1": "hc-sr501"}, {"D": ("signal", "U1.IO0 J1.OUT")}, "pin-at-start", "J1", "another-pin"),
 }
 
 
@@ -117,6 +136,11 @@ def test_a_load_moved_behind_a_transistor_keeps_its_pin() -> None:
 
 
 RIGHT = {
+    "a button to ground on GPIO0": ({"U1": "esp32-devkitc", "SW1": "push-button-panel"},
+                                    {"D": ("signal", "U1.IO0 SW1.A"), "GND": ("ground", "U1.GND SW1.B")}),
+    "a transistor on GPIO12": (
+        {"U1": "esp32-devkitc", "Q1": "bc547", "R1": "r 1k"},
+        {"D": ("signal", "U1.IO12 R1.1"), "B": ("signal", "R1.2 Q1.B"), "GND": ("ground", "U1.GND Q1.E")}),
     "an LED on a plain pin": ({"U1": "arduino-nano", **LED},
                               {"L": ("signal", "U1.D3 R1.1"), "A": ("signal", "R1.2 D1.A"), "GND": ("ground", "U1.GND D1.K")}),
     "a knob on A6": ({"U1": "arduino-nano", "RV1": "rv09-pot"},
@@ -162,7 +186,7 @@ def test_what_a_pin_can_do_is_not_told_of(case: str) -> None:
 def test_the_tables_name_pins_there_are() -> None:
     """A name that no pin has is a pin nobody is told of."""
     named = {part.id: {name.upper() for _number, name in part.pin_names or ()} for part in CATALOG}
-    for table in (READS_ONLY, ON_ITS_MEMORY, TOLD, _HEARD, READ_AS_VOLTS):
+    for table in (READS_ONLY, ON_ITS_MEMORY, _NOT_HIGH, _NOT_LOW, _LOW_AT_REST, TOLD, _HEARD, READ_AS_VOLTS):
         for id_, pins in table.items():
             if named[id_]:
                 assert {pin.upper() for pin in pins} <= named[id_], id_

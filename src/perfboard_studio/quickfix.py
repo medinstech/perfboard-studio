@@ -809,7 +809,7 @@ def suggest_quick_fixes(
             if fix is not None:
                 fixes.append(fix)
         elif rule in ("load-on-pin", "base-no-resistor", "pin-only-reads", "pin-floats", "pin-reads-no-volts",
-                      "pin-on-flash") and refs:
+                      "pin-on-flash", "pin-at-start") and refs:
             fix = _pin_fix(doc, lookup, rule, refs[0])
             if fix is not None:
                 fixes.append(fix)
