@@ -19,7 +19,7 @@ from perfboard_studio.commands import (
 from perfboard_studio.erc import run_erc
 from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.model import DocumentMeta, NetNode
-from perfboard_studio.simulation import Simulation
+from perfboard_studio.simulation import Drive, Simulation
 from perfboard_studio.snippets import (
     _ALSO_FOUND_BY,
     BUILTIN_SNIPPETS,
@@ -155,7 +155,7 @@ def test_the_lithium_supply_makes_five_volts_and_its_switch_turns_it_off() -> No
 
 @pytest.mark.parametrize(("typed", "id_"), [
     ("kilit", "keypad-lock"), ("KİLİT", "keypad-lock"), ("trafik isik", "traffic-light"), ("relay lamp", "motion-light"),
-    ("rfid", "card-gate")])
+    ("rfid", "card-gate"), ("gitar", "guitar-booster"), ("pedal", "guitar-distortion"), ("true bypass", "guitar-booster")])
 def test_a_ready_circuit_is_found_by_any_of_its_words(typed: str, id_: str) -> None:
     found = [one.id for one in BUILTIN_SNIPPETS if block_found(one, typed, (TURKISH[one.name], TURKISH[one.summary]))]
     assert id_ in found and len(found) <= 5
@@ -270,3 +270,66 @@ def test_the_digit_counts_up_by_itself_and_its_button_takes_it_back_to_zero() ->
     assert simulation.advance(14.6) and shown() == 0
     simulation.set_control("SW1", 0.0)
     assert simulation.advance(16.2) and shown() in (1, 2) and not simulation.findings
+
+
+# -- guitar pedals ---------------------------------------------------------------------------
+
+
+def _pedal(block_id: str) -> Simulation:
+    bus = _make_bus()
+    block = next(s for s in BUILTIN_SNIPPETS if s.id == block_id)
+    assert bus.dispatch("snippet.insert", plan_insert_snippet(bus.document, block)).ok
+    # Its own jack feeds it: nothing is left to connect, and nothing to say.
+    assert not run_erc(bus.document, LOOKUP)
+    simulation = Simulation(bus.document, LOOKUP)
+    assert not simulation.skipped and [(s.label, s.volts) for s in simulation.supplies] == [("J1", 9.0)]
+    assert simulation.advance(1.0)
+    return simulation
+
+
+def _heard(simulation: Simulation, net: str, peak: float, **knobs: float) -> float:
+    """How large a note of 440 Hz is at ``net``, top to bottom, once it has settled."""
+    for ref, value in knobs.items():
+        simulation.set_control(ref, value)
+    simulation.set_drive("J2.1", Drive("sine", peak, 440.0))
+    assert simulation.advance(simulation.time + 0.5)
+    node = simulation.node_named(net)
+    assert node is not None
+    seen, start = [], simulation.time
+    for k in range(1, 116):
+        assert simulation.advance(start + k * 4e-5)
+        seen.append(simulation.volts[node.index])
+    return max(seen) - min(seen)
+
+
+@pytest.mark.parametrize(("id_", "led"), [("guitar-booster", "D2"), ("guitar-distortion", "D4")])
+def test_a_bypassed_pedal_passes_the_guitar_and_its_led_is_off(id_: str, led: str) -> None:
+    simulation = _pedal(id_)
+    assert _heard(simulation, "OUT", 0.1) == pytest.approx(0.2, rel=0.03)
+    assert abs(simulation.models[led].read(simulation.volts).amps or 0.0) < 1e-6
+    # Both ends of the coupling capacitor wait at ground, or the first press would pop.
+    simulation.set_drive("J2.1", Drive("open"))
+    assert simulation.advance(simulation.time + 1.0)
+    for net in ("FX_IN", "FX_OUT"):
+        node = simulation.node_named(net)
+        assert node is not None and abs(simulation.volts[node.index]) < 0.05
+    simulation.set_control("SW1", 1.0)
+    assert simulation.advance(simulation.time + 0.2)
+    assert abs(simulation.models[led].read(simulation.volts).amps or 0.0) > 1e-3 and not simulation.findings
+
+
+def test_the_booster_is_some_eighteen_times_louder_with_its_drain_at_half_the_supply() -> None:
+    simulation = _pedal("guitar-booster")
+    out = _heard(simulation, "OUT", 0.02, SW1=1.0, RV1=0.3, RV2=1.0)
+    drain = simulation.node_named("DRAIN")
+    assert drain is not None and simulation.volts[drain.index] == pytest.approx(4.5, abs=0.5)
+    assert 15 <= out / 0.04 <= 20
+
+
+def test_the_distortion_cuts_the_tops_off_and_its_gain_knob_goes_up_clockwise() -> None:
+    simulation = _pedal("guitar-distortion")
+    low, half, full = (_heard(simulation, "AMP", 0.005, SW1=1.0, RV1=x, RV2=1.0) for x in (0.0, 0.5, 1.0))
+    assert low * 3 < half and half * 3 < full
+    quiet, loud = (_heard(simulation, "CLIPPED", peak, RV1=1.0) for peak in (0.02, 0.2))
+    # Ten times the guitar and hardly any more out: two diodes, one each way.
+    assert 0.9 < quiet < loud < 1.2 and loud < quiet * 1.1

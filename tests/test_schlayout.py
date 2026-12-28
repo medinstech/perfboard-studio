@@ -20,6 +20,7 @@ from perfboard_studio.commands import (
     MoveSymbolsPayload,
     command_scope,
     create_document_id_generator,
+    create_empty_document,
     create_standard_registry,
 )
 from perfboard_studio.footprints import footprint_lookup
@@ -459,7 +460,7 @@ def test_the_wires_are_laid_round_the_glyphs_where_they_are_drawn() -> None:
 @pytest.mark.parametrize("name", ["+9V", "9V_IN", "BATTERY_IN"])
 def test_two_supply_names_between_neighbours_are_read_apart(name: str) -> None:
     """The jack and the diode it feeds say the supply's name towards each other."""
-    document = persist.create_empty_document(DocumentMeta(name="t", created="", modified=""))
+    document = create_empty_document(DocumentMeta(name="t", created="", modified=""))
     bus = CommandBus(document, create_standard_registry(), CommandContext(create_document_id_generator(document)))
     block = next(one for one in BUILTIN_SNIPPETS if one.id == "guitar-booster")
     block = dataclasses.replace(block, nets=tuple(
