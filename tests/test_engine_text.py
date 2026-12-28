@@ -958,6 +958,11 @@ def _circuits() -> list[object]:
             [cat("U1", "esp32-devkitc"), cat("Q1", "irf540n")],
             {"3V3": ("U1.1",), "GND": ("U1.14", "Q1.3"), "GATE": ("U1.16", "Q1.1")},
         ),
+        # supply-too-high, supply-too-low
+        circuit(
+            [cat("U1", "arduino-nano"), cat("J1", "servo-header")],
+            {"+9V": ("U1.8",), "3V3": ("U1.28", "J1.2"), "GND": ("U1.4", "J1.3")},
+        ),
         # load-on-pin, base-no-resistor, pin-reads-no-volts, and a button up to a supply
         circuit(
             [cat("U1", "arduino-nano"), cat("M1", "dc-motor-130"), cat("Q1", "bc547"), cat("RV1", "rv09-pot"),

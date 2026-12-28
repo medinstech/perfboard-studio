@@ -2840,6 +2840,8 @@ def _erc_title(rule: str) -> str:
         "signal-too-high": t("Signal too high for the controller"),
         "i2c-too-high": t("I2C wires at 5 V"),
         "gate-too-low": t("Gate voltage too low"),
+        "supply-too-high": t("Supply too high for the part"),
+        "supply-too-low": t("Supply too low for the part"),
         "load-on-pin": t("Too much for a pin"),
         "base-no-resistor": t("Transistor with no base resistor"),
         "pin-only-reads": t("Pin that can only be read"),

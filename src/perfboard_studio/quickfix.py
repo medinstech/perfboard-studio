@@ -63,6 +63,7 @@ from .pinload import by_a_transistor, pin_asks, to_another_pin
 from .powerup import level_converter, motor_entry, power_choices, power_entry
 from .siglevel import MOST_V, divided, too_high, too_low_a_part
 from .signalpin import LOGIC_LEVEL, signal_choices
+from .supplyrange import inlets, net_volts, off_range
 from .system import circuit_parts
 from .wiregauge import HEAVIEST_AWG, STOCKED_AWG, fits_hole, minimum_awg_for_current
 
@@ -96,6 +97,7 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Switch It with a Transistor",
     "Add a Pull-down Resistor",
     "Use Another Pin",
+    "Give It Another Supply",
     "Bring the Power In",
 )
 
@@ -554,6 +556,32 @@ def _pin_fix(doc: PerfDocument, lookup: FootprintLookup, rule: str, ref: str) ->
         id="another-pin", label_key="Use Another Pin", command_type="part.power", payload=moved, scope="design")
 
 
+def _supply_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
+    """A part on a voltage it does not run on, moved to one here that it does."""
+    off = [one for one in off_range(doc, lookup) if one.ref == ref]
+    if not off:
+        return None
+    own = tuple(one.pin for one in off)
+    bare = dataclasses.replace(doc, nets=tuple(
+        dataclasses.replace(net, nodes=tuple(node for node in net.nodes if node not in own)) for net in doc.nets))
+    nets = {net.id: net for net in bare.nets}
+    wrong = {(one.net.id, one.pin) for one in off}
+    ends = inlets(next(part for part in circuit_parts(doc) if part.ref == ref), lookup)
+    for choice in power_choices(bare, lookup, ref):
+        lands = {(wiring.net_id, node) for wiring in choice.payload.wirings for node in wiring.nodes}
+        joined = next((nets[wiring.net_id] for wiring in choice.payload.wirings
+                       if wiring.net_class == "power" and wiring.net_id is not None), None)
+        volts = net_volts(bare, lookup, joined) if joined is not None else choice.volts
+        # A net can be called by one voltage and carry another: that one is no way out.
+        # And one that leaves the pin open and wires another of its pins is an answer to something else.
+        if choice.volts is None or lands & wrong or not ends & {node for _net, node in lands} or (volts is not None and abs(volts - choice.volts) > 0.4):
+            continue
+        return QuickFix(
+            id="another-supply", label_key="Give It Another Supply", command_type="part.power",
+            payload=dataclasses.replace(choice.payload, leaving=own), scope="design")
+    return None
+
+
 def _logic_level_fix(doc: PerfDocument, ref: str) -> QuickFix | None:
     """A bare MOSFET that wants 10 V on its gate made the one with the same legs that does not. What
     stands on a module of its own is not changed so."""
@@ -736,6 +764,10 @@ def suggest_quick_fixes(
         elif rule in ("load-on-pin", "base-no-resistor", "pin-only-reads", "pin-floats", "pin-reads-no-volts",
                       "pin-on-flash") and refs:
             fix = _pin_fix(doc, lookup, rule, refs[0])
+            if fix is not None:
+                fixes.append(fix)
+        elif rule in ("supply-too-high", "supply-too-low") and refs:
+            fix = _supply_fix(doc, lookup, refs[0])
             if fix is not None:
                 fixes.append(fix)
         elif rule == "signal-too-high-for-part" and refs:

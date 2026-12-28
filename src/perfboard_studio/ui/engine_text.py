@@ -610,6 +610,8 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     "{ref} cannot be relied on with {netlist} left open: join that to ground, or to a pin a program holds low.",
     "{ref} does nothing with {netlist} left open: join that to ground, or to a pin a program holds low.",
     "{ref} pin {pin_no} ({name}) goes up to the {volts} V it runs on, and {first} of {chip} takes 3.3 V. That can damage the controller.",
+    "{ref} takes at most {limit} V at {lead}, and {net} gives it {volts} V: that can destroy it.",
+    "{ref} asks for at least {limit} V at {lead}, and {net} gives it {volts} V: it may not work.",
     "{ref} is a MOSFET for 10 V on its gate, and {lead} of {chip} gives it 3.3 V: with a real load it may stay off or get hot.",
     "{ref} is straight on {lead} of {chip}: it takes more current than a pin can give, and that can kill the pin.",
     "Nothing between {lead} of {chip} and the base of {ref} holds the current down: it can kill the pin or the transistor.",

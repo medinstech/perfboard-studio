@@ -41,6 +41,9 @@ is building a circuit with one, so an error has to be something nobody does on p
 
 and the warnings:
 
+- ``supply-too-high`` -- a part on more than it takes (``supplyrange``): a 9 V battery on a Nano's 5 V
+  pin. Only where the voltage is known, from the net, its name or the battery on it.
+- ``supply-too-low`` -- a part on less than it asks for: a servo or an HC-SR04 on 3.3 V.
 - ``supply-pin-open`` -- one of several pins of a chip's supply connected to nothing while
   another is: an ATmega328's second GND.
 - ``nc-pin-connected`` -- a pin the part calls NC is wired, which is how a wire meant for
@@ -159,6 +162,7 @@ from .siglevel import (
 from .signalpin import crowded_out, talked_to, unjoined, untold, weak_gates
 from .simparts import volts_in
 from .spiwiring import talked_over
+from .supplyrange import off_range
 from .system import circuit_parts, connector_of
 
 type ErcSeverity = Literal["error", "warning"]
@@ -170,6 +174,8 @@ RULES: tuple[str, ...] = (
     "supply-on-wrong-net",
     "polarity-reversed",
     "pin-not-on-part",
+    "supply-too-high",
+    "supply-too-low",
     "supply-pin-open",
     "no-power-entry",
     "nc-pin-connected",
@@ -204,6 +210,8 @@ SEVERITY: dict[str, ErcSeverity] = {
     "supply-on-wrong-net": "error",
     "polarity-reversed": "error",
     "pin-not-on-part": "error",
+    "supply-too-high": "warning",
+    "supply-too-low": "warning",
     "supply-pin-open": "warning",
     "no-power-entry": "warning",
     "nc-pin-connected": "warning",
@@ -495,6 +503,15 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
             pins=tuple(node for _name, pin, its, _net in low.pins for node in (pin, its)),
             nets=tuple(net for _name, _pin, _its, net in low.pins),
         )
+    for off in off_range(doc, lookup):
+        circuit.report(
+            "supply-too-high" if off.over else "supply-too-low",
+            f"{off.ref} takes at most {off.limit:g} V at {off.pin_name}, and {off.net.name} gives it {off.volts:g} V: "
+            f"that can destroy it." if off.over else
+            f"{off.ref} asks for at least {off.limit:g} V at {off.pin_name}, and {off.net.name} gives it {off.volts:g} V: "
+            f"it may not work.",
+            refs=(off.ref,), pins=(off.pin,), nets=(off.net,),
+        )
     for ask in pin_asks(doc, lookup):
         rule, message = _asked_of_a_pin(ask)
         circuit.report(rule, message, refs=(ask.ref, ask.controller), pins=(ask.lead, ask.pin), nets=(ask.net,))
@@ -523,16 +540,16 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
             pins=tuple(node for _name, node in idle.pins),
         )
 
-    for off in held_off(doc, lookup):
-        *most, last = (name for name, _node in off.pins)
+    for idle_pin in held_off(doc, lookup):
+        *most, last = (name for name, _node in idle_pin.pins)
         circuit.report(
             "pin-holds-it-off",
-            f"{off.ref} {'cannot be relied on' if off.drifts else 'does nothing'} with "
+            f"{idle_pin.ref} {'cannot be relied on' if idle_pin.drifts else 'does nothing'} with "
             f"{f'{", ".join(most)} and {last}' if most else last} left open: "
-            + ("join that to its logic supply, or to a pin a program holds high." if off.high
+            + ("join that to its logic supply, or to a pin a program holds high." if idle_pin.high
                else "join that to ground, or to a pin a program holds low."),
-            refs=(off.ref,),
-            pins=tuple(node for _name, node in off.pins),
+            refs=(idle_pin.ref,),
+            pins=tuple(node for _name, node in idle_pin.pins),
         )
 
     anything_joined = any(len(nodes) >= 2 for nodes in circuit.real_nodes.values())
