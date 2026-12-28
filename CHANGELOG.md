@@ -53,7 +53,8 @@ closed without a bump.
 
 A small fix release for what a first try of 0.33.0 turned up: KiCad files read
 wrongly, a push button drawn wrongly on the sheet, finding a part, opening a KiCad netlist from
-Home, installing from PyPI, and a simulation that could freeze its window.
+Home, installing from PyPI, a simulation that could freeze its window, and sketches that use a
+library of the Arduino IDE's.
 
 ### Fixed
 
@@ -78,6 +79,9 @@ Home, installing from PyPI, and a simulation that could freeze its window.
 - **The simulation window no longer freezes on a 555 whose timing capacitor is not joined**, as
   when C1 of the NE555 example was turned round with the simulation open. It stood still for
   several seconds (13 s measured); it now answers in about 0.2 s and the circuit runs on.
+- **A sketch that uses a library which comes with the Arduino IDE compiles in the simulation
+  window.** With Servo, LiquidCrystal, SD or Stepper it stopped with "No such file or directory",
+  though the IDE compiles it. Tried on Windows with those four.
 - **Searching the library for a kind of part finds that kind first.** *Enter* on "button"
   placed a coin cell holder. A round number from 100 up, such as 220 or 4700, is taken as a
   resistor of that many ohms, and the part gets it as its value. A second part taken from the
