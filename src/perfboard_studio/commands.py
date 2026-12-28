@@ -103,6 +103,7 @@ from .model import (
     ConductorKind,
     DocumentMeta,
     EdgeConnector,
+    Enclosure,
     ExtraBoard,
     FingerShape,
     HoleCoord,
@@ -152,6 +153,7 @@ from .system import (
     board_title,
     cable_problem,
     circuit_parts,
+    enclosure_problem,
     every_component,
     merge_board,
     placed_components,
@@ -6822,6 +6824,7 @@ SYSTEM_COMMANDS = frozenset(
         "cable.update",
         "cable.delete",
         "component.moveToBoard",
+        "enclosure.set",
     }
 )
 
@@ -7222,6 +7225,13 @@ class DeleteCablePayload:
     id: str
 
 
+@dataclass(frozen=True, slots=True)
+class SetEnclosurePayload:
+    """The case the build goes in with every hole in it, or ``None`` to take it out."""
+
+    enclosure: Enclosure | None
+
+
 def _check_cable(doc: PerfDocument, cable: Cable, *, ignoring: str | None = None) -> None:
     """What ``cable.add`` and ``cable.update`` refuse: the cable rule
     (``system.cable_problem``) and a reference somebody else has -- another cable, or a part
@@ -7279,6 +7289,24 @@ class _DeleteCable:
     def describe(self, p: DeleteCablePayload, doc: PerfDocument) -> str:
         ref = next((c.ref for c in doc.cables if c.id == p.id), p.id)
         return f"Remove the cable {ref}"
+
+
+class _SetEnclosure:
+    type = "enclosure.set"
+
+    def apply(self, doc: PerfDocument, p: SetEnclosurePayload, ctx: CommandContext) -> PerfDocument:
+        if p.enclosure is not None:
+            if (problem := enclosure_problem(p.enclosure)) is not None:
+                raise CommandError("invalid-enclosure", problem)
+            ids = {part.id for part in circuit_parts(doc)}
+            if any(hole.part and hole.part not in ids for hole in p.enclosure.holes):
+                raise CommandError("unknown-component", "A hole is for a part this document does not have.")
+        return dataclasses.replace(doc, enclosure=p.enclosure)
+
+    def describe(self, p: SetEnclosurePayload, doc: PerfDocument) -> str:
+        if p.enclosure is None:
+            return "Take away the case"
+        return "Lay out the case" if doc.enclosure is None else "Change the case"
 
 
 # ---------------------------------------------------------------------------
@@ -7375,6 +7403,7 @@ move_to_board: CommandDefinition[MoveToBoardPayload] = _MoveToBoard()
 add_cable: CommandDefinition[AddCablePayload] = _AddCable()
 update_cable: CommandDefinition[UpdateCablePayload] = _UpdateCable()
 delete_cable: CommandDefinition[DeleteCablePayload] = _DeleteCable()
+set_enclosure: CommandDefinition[SetEnclosurePayload] = _SetEnclosure()
 
 # Typed with Any because CommandDefinition's payload is contravariant, so a specific
 # command is deliberately NOT assignable to CommandDefinition[object]. See the note on
@@ -7469,6 +7498,7 @@ _COMMANDS: tuple[CommandDefinition[Any], ...] = (
     add_cable,
     update_cable,
     delete_cable,
+    set_enclosure,
     move_to_board,
 )
 

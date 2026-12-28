@@ -25,6 +25,7 @@ from .model import (
     CableEnd,
     CableWire,
     ComponentInstance,
+    Enclosure,
     ExtraBoard,
     Footprint,
     Mm,
@@ -55,8 +56,8 @@ BOARD_FIELDS: tuple[str, ...] = (
 
 
 #: The fields about the SYSTEM rather than any one board or the design: the other boards,
-#: the cables between them and the case they go in. A board's view holds none of them, and the merge takes
-#: them back from the document, so no board command can change them.
+#: the cables between them and the case they go in. A board's view holds none of them, and
+#: the merge takes them back from the document, so no board command can change them.
 SYSTEM_FIELDS: tuple[str, ...] = ("boards", "cables", "enclosure")
 
 #: The first board's own name, which every other board keeps on ``ExtraBoard.name``: not
@@ -84,12 +85,13 @@ def board_document(doc: PerfDocument, board_id: BoardId = FIRST_BOARD) -> PerfDo
     """Board ``board_id`` as a document of one board: its own fields, the shared design,
     and no other board -- exactly the document every single-board module expects."""
     if board_id == FIRST_BOARD:
-        return replace(doc, boards=(), cables=())
+        return replace(doc, boards=(), cables=(), enclosure=None)
     extra = extra_board(doc, board_id)
     return replace(
         doc,
         boards=(),
         cables=(),
+        enclosure=None,
         board_name=extra.name,
         **{name: getattr(extra, name) for name in BOARD_FIELDS},
     )
@@ -128,13 +130,16 @@ def merge_board(doc: PerfDocument, board_id: BoardId, seen: PerfDocument) -> Per
     if seen.boards or seen.cables:
         raise ValueError("a board's view of the system holds no other board and no cable")
     if board_id == FIRST_BOARD:
-        return replace(seen, boards=doc.boards, cables=doc.cables, board_name=doc.board_name)
+        return replace(
+            seen, boards=doc.boards, cables=doc.cables, enclosure=doc.enclosure, board_name=doc.board_name
+        )
     extra = extra_board(doc, board_id)
     changed = replace(extra, **{name: getattr(seen, name) for name in BOARD_FIELDS})
     return replace(
         seen,
         boards=tuple(changed if other.id == board_id else other for other in doc.boards),
         cables=doc.cables,
+        enclosure=doc.enclosure,
         board_name=doc.board_name,
         **{name: getattr(doc, name) for name in BOARD_FIELDS},
     )
@@ -271,6 +276,39 @@ def _pin_order(pin: str) -> tuple[int, str]:
 
 def _pins(pins: list[str]) -> str:
     return f"pin {pins[0]}" if len(pins) == 1 else "pins " + ", ".join(pins)
+
+
+#: The narrowest and widest hole anybody drills in a case, and the largest case, in mm.
+PANEL_HOLE_RANGE_MM: tuple[Mm, Mm] = (0.5, 80.0)
+LARGEST_CASE_MM: Mm = 1000.0
+
+
+def enclosure_problem(enclosure: Enclosure) -> str | None:
+    """Why ``enclosure`` is not a case a document can hold, or ``None``: a hole with no size,
+    one nowhere near a case, a turn there is none of, two holes for one part. Refused by
+    ``enclosure.set`` and by ``persist`` at load. Whether everything FITS is not asked here:
+    a case being laid out does not fit until it does (``enclosure.problems``)."""
+    size = enclosure.size
+    if (size is not None) != (enclosure.case == "custom"):
+        return "A case of your own needs its size, and a listed one has its own."
+    if size is not None:
+        if not all(0 < side <= LARGEST_CASE_MM for side in (size.length, size.width, size.depth, size.wall)):
+            return f"A case's sizes have to be more than nothing and at most {LARGEST_CASE_MM:g} mm."
+        if 2 * size.wall >= min(size.length, size.width) or size.wall >= size.depth:
+            return "The case's walls are thicker than the case."
+    least, most = PANEL_HOLE_RANGE_MM
+    taken: set[str] = set()
+    for hole in enclosure.holes:
+        if not least <= hole.diameter <= most:
+            return f"A hole {hole.diameter:g} mm wide cannot be drilled in a case: {least:g} to {most:g} mm can."
+        if not (abs(hole.x) <= LARGEST_CASE_MM and abs(hole.y) <= LARGEST_CASE_MM):
+            return "A hole is nowhere near the case."
+        if hole.turn not in (0, 1, 2, 3):
+            return "A part stands in its hole in one of four ways, 0 to 3 quarter turns."
+        if hole.part and hole.part in taken:
+            return "Two holes are for the same part."
+        taken.add(hole.part)
+    return None
 
 
 #: The gauges a cable wire may be given, as American Wire Gauge numbers.

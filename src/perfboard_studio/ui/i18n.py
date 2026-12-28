@@ -994,6 +994,9 @@ TURKISH: Mapping[str, str] = {
     "Add the cable {ref}": "{ref} kablosunu ekle",
     "Change the cable {ref}": "{ref} kablosunu değiştir",
     "Remove the cable {ref}": "{ref} kablosunu çıkar",
+    "Take away the case": "Kutuyu kaldır",
+    "Lay out the case": "Kutuyu yerleştir",
+    "Change the case": "Kutuyu değiştir",
     # Move to Board, in reach's words: the boards in a submenu, so a name stands alone.
     "Move to &Board": "Karta &Taşı",
     "Wire it again: {board}.": "Yeniden kablolayın: {board}.",

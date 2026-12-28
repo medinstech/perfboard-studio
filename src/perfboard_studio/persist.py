@@ -69,10 +69,13 @@ from .model import (
     Cable,
     CableEnd,
     CableWire,
+    CaseSide,
+    CaseSize,
     ComponentInstance,
     Conductor,
     DocumentMeta,
     EdgeConnector,
+    Enclosure,
     ExtraBoard,
     FingerShape,
     HoleCoord,
@@ -87,6 +90,7 @@ from .model import (
     NumberEdges,
     PadAxis,
     PadShape,
+    PanelHole,
     PartSymbol,
     PerfDocument,
     PinNames,
@@ -109,7 +113,7 @@ from .model import (
     normalized_pin_names,
     normalized_pin_roles,
 )
-from .system import FIRST_BOARD, cable_problem
+from .system import FIRST_BOARD, cable_problem, enclosure_problem
 
 #: Re-exported so callers of persist.py don't also need to import model.py.
 CURRENT_FORMAT_VERSION: int = DOCUMENT_FORMAT_VERSION
@@ -247,10 +251,14 @@ DOCUMENT_KEY_ORDER: tuple[str, ...] = (
     "sheetNotes",
     "boards",
     "cables",
+    "enclosure",
 )
 CABLE_KEY_ORDER: tuple[str, ...] = ("id", "ref", "a", "b", "wires", "lengthMm", "note")
 CABLE_END_KEY_ORDER: tuple[str, ...] = ("board", "connector")
 CABLE_WIRE_KEY_ORDER: tuple[str, ...] = ("aPin", "bPin", "colour", "gaugeAwg")
+ENCLOSURE_KEY_ORDER: tuple[str, ...] = ("case", "turned", "size", "holes")
+CASE_SIZE_KEY_ORDER: tuple[str, ...] = ("length", "width", "depth", "wall")
+PANEL_HOLE_KEY_ORDER: tuple[str, ...] = ("side", "x", "y", "diameter", "part", "turn", "label")
 #: One board after the first: an id and a name, then exactly the first board's own keys in
 #: the first board's own order (``system.BOARD_FIELDS``).
 EXTRA_BOARD_KEY_ORDER: tuple[str, ...] = (
@@ -955,6 +963,8 @@ def serialize_document(doc: PerfDocument) -> str:
                 if doc.cables
                 else {}
             ),
+            # The case it goes in, once it has one; and nothing for the same reason.
+            **({"enclosure": _ordered_enclosure(doc.enclosure)} if doc.enclosure is not None else {}),
         },
     )
 
@@ -1021,6 +1031,43 @@ def _ordered_board_fields(source: PerfDocument | ExtraBoard) -> dict[str, JsonVa
             else {}
         ),
     }
+
+
+def _ordered_enclosure(enclosure: Enclosure) -> JsonValue:
+    """The case and its holes, in the order they were put there."""
+    size = enclosure.size
+    return _build_ordered(
+        ENCLOSURE_KEY_ORDER,
+        {
+            "case": enclosure.case,
+            **({"turned": True} if enclosure.turned else {}),
+            **(
+                {
+                    "size": _build_ordered(
+                        CASE_SIZE_KEY_ORDER,
+                        {name: _num(f"enclosure.size.{name}", getattr(size, name)) for name in CASE_SIZE_KEY_ORDER},
+                    )
+                }
+                if size is not None
+                else {}
+            ),
+            "holes": [
+                _build_ordered(
+                    PANEL_HOLE_KEY_ORDER,
+                    {
+                        "side": hole.side,
+                        "x": _num("x", hole.x),
+                        "y": _num("y", hole.y),
+                        "diameter": _num("diameter", hole.diameter),
+                        **({"part": hole.part} if hole.part else {}),
+                        **({"turn": hole.turn} if hole.turn else {}),
+                        **({"label": hole.label} if hole.label else {}),
+                    },
+                )
+                for hole in enclosure.holes
+            ],
+        },
+    )
 
 
 def _ordered_cable(cable: Cable) -> JsonValue:
@@ -2302,6 +2349,49 @@ def _parse_cable(
     )
 
 
+def _parse_enclosure(raw: object, warnings: list[str]) -> Enclosure:
+    """The case and its holes. A hole for a part the file does not have is kept and is said
+    where the holes are shown (``enclosure.problems``), as is a case this version does not
+    know: neither is a reason not to open somebody's board."""
+    path = "enclosure"
+    obj = _expect_object(raw, path)
+    _check_unknown_keys(obj, ENCLOSURE_KEY_ORDER, path, warnings)
+    size: CaseSize | None = None
+    if "size" in obj:
+        size_path = _field_path(path, "size")
+        told = _expect_object(obj["size"], size_path)
+        _check_unknown_keys(told, CASE_SIZE_KEY_ORDER, size_path, warnings)
+        size = CaseSize(
+            *(
+                _expect_number(_require_field(told, name, size_path), _field_path(size_path, name))
+                for name in CASE_SIZE_KEY_ORDER
+            )
+        )
+    holes: list[PanelHole] = []
+    holes_path = _field_path(path, "holes")
+    for index, item in enumerate(_expect_array(_require_field(obj, "holes", path), holes_path)):
+        at = _index_path(holes_path, index)
+        hole = _expect_object(item, at)
+        _check_unknown_keys(hole, PANEL_HOLE_KEY_ORDER, at, warnings)
+        holes.append(
+            PanelHole(
+                side=cast(CaseSide, _expect_enum(_require_field(hole, "side", at), _field_path(at, "side"), get_args(CaseSide))),
+                x=_expect_number(_require_field(hole, "x", at), _field_path(at, "x")),
+                y=_expect_number(_require_field(hole, "y", at), _field_path(at, "y")),
+                diameter=_expect_number(_require_field(hole, "diameter", at), _field_path(at, "diameter")),
+                part=_expect_string(hole.get("part", ""), _field_path(at, "part")),
+                turn=_expect_integer(hole.get("turn", 0), _field_path(at, "turn")),
+                label=_expect_string(hole.get("label", ""), _field_path(at, "label")),
+            )
+        )
+    return Enclosure(
+        case=_expect_string(_require_field(obj, "case", path), _field_path(path, "case")),
+        turned=_expect_boolean(obj.get("turned", False), _field_path(path, "turned")),
+        size=size,
+        holes=tuple(holes),
+    )
+
+
 def _parse_board_fields(
     container: dict[str, object],
     parent: str,
@@ -2638,6 +2728,7 @@ def _parse_document(raw_input: object) -> tuple[PerfDocument, list[str]]:
         sheet_notes=tuple(sheet_notes),
         boards=tuple(boards),
         cables=tuple(cables),
+        enclosure=_parse_enclosure(migrated["enclosure"], warnings) if "enclosure" in migrated else None,
         board_name=board_name,
         **first,
         format_version=CURRENT_FORMAT_VERSION,
@@ -2648,6 +2739,8 @@ def _parse_document(raw_input: object) -> tuple[PerfDocument, list[str]]:
     for index, cable in enumerate(document.cables):
         if (problem := cable_problem(document, cable)) is not None:
             raise ValidationError("invalid-cable", problem, _index_path("cables", index))
+    if document.enclosure is not None and (problem := enclosure_problem(document.enclosure)) is not None:
+        raise ValidationError("invalid-enclosure", problem, "enclosure")
     return document, warnings
 
 
