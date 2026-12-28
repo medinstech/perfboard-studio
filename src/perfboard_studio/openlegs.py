@@ -15,11 +15,14 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Literal
 
+from .commands import PowerPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
+from .halfwired import side_of
 from .leadwiring import GIVERS, kind_of
 from .model import (
     BodyArchetype,
     ComponentInstance,
+    Net,
     NetNode,
     PerfDocument,
     SchematicPart,
@@ -118,9 +121,37 @@ def _open(wires: Wires, lookup: FootprintLookup, ref: str) -> Iterator[OpenLeg]:
         bus = [by_name[name] for name in ("SDA", "SCL") if name in by_name]
         if len(bus) == 2 and len(lone := [node for node in bus if node in nothing]) == 1:
             yield leg("bus", lone[0])
-        if known == "dfplayer-mini" and "RX" in by_name and all(
+        # With none of them wired it waits to be joined at all, which is said of it already.
+        if known == "dfplayer-mini" and "RX" in by_name and by_name["TX"] not in nothing and all(
                 by_name[name] in nothing for name in _TOLD_AT if name in by_name):
             yield leg("told", by_name["RX"])
 
 
-__all__ = ["OpenLeg", "fed_at", "open_legs"]
+def the_missing_wire(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> PowerPartPayload | None:
+    """The one wire to a supply or to ground that an open leg wants, where nothing else is likely: the
+    minus of a part, an LED's cathode, an NPN's emitter, a button's far side, a knob's other end."""
+    legs = [one for one in open_legs(doc, lookup) if one.ref == ref and one.kind in ("leg", "transistor", "end")]
+    if len(legs) != 1:
+        return None
+    (leg,), wires = legs, wires_of(doc, lookup)
+    rest = [net for node in wires.leads(ref) if (net := wires.nets.get(node)) is not None]
+    grounds = {net.id: net for node, net in wires.nets.items() if net.net_class == "ground" and node in wires.names}
+    ground = next(iter(grounds.values())) if len(grounds) == 1 else None
+    to: Net | None = None
+    if leg.kind == "end":
+        wiper = wires.others(wires.leads(ref)[1])
+        side: Literal["power", "ground"] = "power" if any(net.net_class == "ground" for net in rest) else "ground"
+        to = side_of(wires, wiper[0].component_ref, side) if wiper else None
+    elif leg.kind == "transistor":
+        to = ground if (wires.parts[ref].symbol, leg.name) in (("npn", "E"), ("nmos", "S")) else None
+    elif leg.name in ("-", "GND") or (all(net.net_class == "signal" for net in rest) and (leg.name == "K" or (
+            len(wires.leads(ref)) > 2 and wires.parts[ref].symbol != "relay" and any(
+                wires.is_io(one) for node in wires.leads(ref) for one in wires.others(node))))):
+        # An LED or a button with a supply at its other leg is not wired this way.
+        to = ground
+    if to is None or any(net.id == to.id for net in rest):
+        return None
+    return PowerPartPayload(ref=ref, wirings=(SupplyWiring(to.name, to.net_class, (leg.node,), to.id),))
+
+
+__all__ = ["OpenLeg", "fed_at", "open_legs", "the_missing_wire"]
