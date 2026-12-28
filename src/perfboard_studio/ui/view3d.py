@@ -162,7 +162,6 @@ from .moduleart import (
     JST_SH_TAILS_MM,
     MICROSD_LATCH_MM,
     MICROSD_TAILS,
-    OLED_LEDGE_MM,
     PCB_ANTENNA_TRACE_MM,
     SOT23_LEGS,
     TANTALUM_BAND_SHADE,
@@ -178,6 +177,7 @@ from .moduleart import (
     fit_module_art,
     fit_standing_board,
     gull_wing_dot,
+    oled_view,
 )
 from .partmodels import (
     ModelPiece,
@@ -6587,12 +6587,8 @@ def _art_fresnel(s: _ArtSolid) -> list[_Piece]:
 
 def _art_oled(s: _ArtSolid) -> list[_Piece]:
     """An OLED panel: its glass, and the viewing area black on it short of the ledge at the
-    ``facing`` end (``moduleart.OLED_VIEW_MM``)."""
-    # Read here, not imported: an upper-case pair of floats in this module is a material
-    # (``test_a_material_is_metal_or_it_is_not``), and this is a size.
-    from .moduleart import OLED_VIEW_MM
-
-    view_across, view_along = OLED_VIEW_MM
+    ``facing`` end (``moduleart.oled_view``)."""
+    (view_across, view_along), ledge = oled_view(s.length)
     return [
         _Piece(
             source=s.box(s.length, s.width, s.height),
@@ -6603,7 +6599,7 @@ def _art_oled(s: _ArtSolid) -> list[_Piece]:
         _Piece(
             source=s.box(view_along, view_across, 0.02),
             rgb=_hex_rgb(ART_COLOURS["oled-view"], BODY_RGB),
-            position=s.at(-s.facing * OLED_LEDGE_MM / 2, 0.0, s.height + 0.01),
+            position=s.at(-s.facing * ledge / 2, 0.0, s.height + 0.01),
             material=LENS,
         ),
     ]

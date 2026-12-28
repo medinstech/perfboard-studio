@@ -443,6 +443,21 @@ _OLED_CHECK = (
     "stands in its socket is an estimate."
 )
 
+#: The same display a size larger, 1.3 inches over an SH1106: ETT's guide to theirs draws the board,
+#: its holes and its pins, 1.3 mm in from the edge and in the middle of it.
+_OLED13_FOOTPRINT = "mod-4x1-p1-r1-35.5x33.7x2.1-s8.5-o0x15.55"
+_OLED13_SOURCE = (
+    "ETT's drawing of the OLED 1.3 I2C: a 35.5 x 33.7 mm board, its pins 1.3 mm in and centred; "
+    "Allvision's 1.3 inch panel over an SH1106; on its header as a module, the "
+    "12.2 mm it stands an estimate"
+)
+_OLED13_CHECK = (
+    "Read the four names printed on yours: this board is sold with VCC and GND either way "
+    "round, and the wrong way round kills it. Choose the entry with your order. The chip is an "
+    "SH1106 and no SSD1306: a program or a library for the other one shows a scrambled picture. "
+    "How tall it stands in its socket is an estimate."
+)
+
 #: Kingbright's 0.56 inch 7-segment displays: a block over two rows of pins 0.6 inch apart,
 #: numbered as a DIP is (``-ccw``) and centred on the block, as KiCad's
 #: Display_7Segment:CA56-12EWA has the four-digit one.
@@ -1344,6 +1359,14 @@ CATALOG: tuple[CatalogPart, ...] = (
                 _OLED_FOOTPRINT, "128 x 64 OLED on I2C, pins printed VCC, GND, SCL, SDA",
                 _legs("VCC", "GND", "SCL", "SDA"), value="SSD1306 OLED", ref_prefix="U",
                 source=_OLED_SOURCE, check=_OLED_CHECK, aliases=("oled", "display", "screen")),
+    CatalogPart("sh1106-i2c-vcc-gnd", "SH1106 OLED 1.3in I2C (VCC GND SCL SDA)", "display",
+                _OLED13_FOOTPRINT, "128 x 64 OLED on I2C, the larger one, pins printed VCC, GND, SCL, SDA",
+                _legs("VCC", "GND", "SCL", "SDA"), value="SH1106 OLED", ref_prefix="U",
+                source=_OLED13_SOURCE, check=_OLED13_CHECK, aliases=("oled", "display", "screen", "1.3 inch")),
+    CatalogPart("sh1106-i2c-gnd-vcc", "SH1106 OLED 1.3in I2C (GND VCC SCL SDA)", "display",
+                _OLED13_FOOTPRINT, "128 x 64 OLED on I2C, the larger one, pins printed GND, VCC, SCL, SDA",
+                _legs("GND", "VCC", "SCL", "SDA"), value="SH1106 OLED", ref_prefix="U",
+                source=_OLED13_SOURCE, check=_OLED13_CHECK, aliases=("oled", "display", "screen", "1.3 inch")),
     # The classic 16 x 2 on its 1 x 16 header, pin 1 at the left of the top edge, standing
     # on its own pins as KiCad's model of Winstar's WC1602A stands.
     CatalogPart("lcd-1602", "16x2 character LCD (HD44780)", "display",
@@ -4582,6 +4605,8 @@ PIN_ROLES: dict[str, str] = {
     # silkscreen, in the two orders sellers print.
     "ssd1306-i2c-gnd-vcc": "gnd pwr in io",
     "ssd1306-i2c-vcc-gnd": "pwr gnd in io",
+    "sh1106-i2c-gnd-vcc": "gnd pwr in io",
+    "sh1106-i2c-vcc-gnd": "pwr gnd in io",
     # 16x2 character LCD, Hitachi HD44780U sheet: RS, R/W and E are inputs, DB0-DB7 bidirectional
     # tri-state. Winstar's WC1602A sheet (Wincom, the module the footprint is) lists "3 V0 contrast
     # adjust" -- a trimmer's wiper, "passive" -- "15 A power supply for LED BL (+)" and "16 K power
