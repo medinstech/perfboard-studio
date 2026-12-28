@@ -457,6 +457,10 @@ closed without a bump.
   and a level converter is added in one click.
 - **The rainbow LED strip lights whole from an ESP32**, not only its first LED; it is not offered on
   a Pico or ESP8266. Tried in the simulator and compiled only.
+- **An IRF520 MOSFET module is in the parts library**, standing beside the board, and simulated.
+  Its size comes from a seller's preliminary datasheet. Not tried on real hardware.
+- **A 3.3 V controller switching a MOSFET made for 10 V on its gate is warned of** (IRF520N,
+  IRF540N, IRFZ44N, IRF3205 or the module), and a bare one is changed to an IRLZ44N in one click.
 
 ### Changed
 
