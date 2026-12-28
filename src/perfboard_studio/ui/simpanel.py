@@ -689,6 +689,10 @@ def messages() -> dict[str, str]:
             "{ref} has no ground: the ground is on its pin {pin} instead of its ground pin"),
         "control-on-load": t(
             "{ref} cannot switch: what it is to switch is on its {pin}, where the signal should go"),
+        "pnp-for-npn": t(
+            "{ref} is a PNP transistor, and an NPN one is wanted here: its emitter is on the ground"),
+        "pmos-for-nmos": t(
+            "{ref} is a P-channel MOSFET, and an N-channel one is wanted here: its source is on the ground"),
         "control-on-ground": t(
             "{ref} never switches on: its {pin} is joined to the ground, and the signal goes to another of its legs"),
         "transistor-backwards": t(

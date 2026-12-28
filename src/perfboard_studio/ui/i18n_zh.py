@@ -4864,6 +4864,8 @@ CHINESE: Mapping[str, str] = {
     "{ref} has no ground: the ground is on its pin {pin} instead of its ground pin": "{ref} 没有接地：地线没有接在它的地引脚上，而是接在了引脚 {pin} 上",
     "{ref} cannot switch: what it is to switch is on its {pin}, where the signal should go": "{ref} 无法开关：它要控制的负载接在了 {pin} 上，而那里应该接信号",
     "{ref} never switches on: its {pin} is joined to the ground, and the signal goes to another of its legs": "{ref} 永远不会导通：它的 {pin} 接到了地，而信号接到了它的另一只脚上",
+    "{ref} is a PNP transistor, and an NPN one is wanted here: its emitter is on the ground": "{ref} 是 PNP 三极管，而这里需要 NPN：它的发射极接在地上",
+    "{ref} is a P-channel MOSFET, and an N-channel one is wanted here: its source is on the ground": "{ref} 是 P 沟道 MOSFET，而这里需要 N 沟道：它的源极接在地上",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

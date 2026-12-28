@@ -314,3 +314,20 @@ def test_an_led_a_program_lights_through_too_much_is_told(id_: str, ref: str, va
     simulation = Simulation(changed, LOOKUP, window=1.0, programs={report.ref: job_program(job, report)})
     assert simulation.advance(1.5)
     assert [f.pin for f in simulation.findings if f.code == "led-too-little"] == ([ref] if told else [])
+
+
+@pytest.mark.parametrize(("id_", "other", "told"), [
+    ("door-alarm", "bc557", "pnp-for-npn"), ("motor-speed", "irf9540n", "pmos-for-nmos"),
+    ("door-alarm", "bc547", None), ("motor-speed", "irlz44n", None),
+])
+def test_a_transistor_of_the_other_kind_is_told_as_that(id_: str, other: str, told: str | None) -> None:
+    """A BC557 out of the same drawer as the BC547: its legs are where they ought to be, and to look
+    for two that are swapped would lead nowhere."""
+    drawn = given(id_).document
+    changed = replace(drawn, parts=tuple(stock("Q1", other) if p.ref == "Q1" else p for p in drawn.parts))
+    (report,) = detect_mcus(changed, LOOKUP)
+    job = find_job(drawn, report)
+    assert job is not None
+    simulation = Simulation(changed, LOOKUP, window=1.0, programs={report.ref: job_program(job, report)})
+    assert simulation.advance(0.5)
+    assert codes(simulation) == ({told} if told else set())

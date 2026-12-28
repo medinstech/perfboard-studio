@@ -309,6 +309,8 @@ MESSAGES: dict[str, str] = {
     "supply-on-wrong-pin": "{ref} gets no power: the supply is on its pin {pin} instead of its supply pin",
     "ground-on-wrong-pin": "{ref} has no ground: the ground is on its pin {pin} instead of its ground pin",
     "control-on-load": "{ref} cannot switch: what it is to switch is on its {pin}, where the signal should go",
+    "pnp-for-npn": "{ref} is a PNP transistor, and an NPN one is wanted here: its emitter is on the ground",
+    "pmos-for-nmos": "{ref} is a P-channel MOSFET, and an N-channel one is wanted here: its source is on the ground",
     "control-on-ground": "{ref} never switches on: its {pin} is joined to the ground, and the signal goes to another of its legs",
     "transistor-backwards": "{ref} runs backwards and hardly amplifies: check that its collector and emitter are not swapped",
     "mosfet-backwards": "{ref} conducts while it is off, through the diode inside it: check that its drain and source are not swapped",
@@ -678,7 +680,7 @@ _PASSES_SUPPLY = frozenset({"switch", "diode", "bridge", "fuse", "regulator", "t
 #: The findings that others come of.
 _CAUSES = frozenset({
     "coil-diode-backwards", "base-over-current", "supply-on-wrong-pin", "ground-on-wrong-pin", "control-on-load",
-    "control-on-ground"})
+    "control-on-ground", "pnp-for-npn", "pmos-for-nmos"})
 
 #: What a current goes through from one end to the other.
 _PASSED_THROUGH = frozenset({
@@ -819,6 +821,8 @@ class Simulation:
         self._lone_zeners: list[tuple[str, Element]] = []
         #: The nodes a supply reaches with nothing but a switch, a diode or the like between.
         self._fed: set[int] = set()
+        #: The transistors that are a P where an N belongs.
+        self._other_kind: set[str] = set()
         self._chip_amps: dict[tuple[str, int], float] = {}
         self._chip_gaps: dict[str, int] = {}
         self._elements: list[Element] = []
@@ -1265,6 +1269,12 @@ class Simulation:
                     (other := self.models.get(key[0])) is not None
                     and other.kind in ("motor", "solenoid", "relay", "buzzer")
                     for key in self._pins_at.get(control, ()))
+                if isinstance(switch, Bjt | Mosfet) and switch.sign < 0 and (
+                    lower in grounds and upper not in grounds and signalled(control)
+                ):
+                    self._other_kind.add(ref)
+                    self._raise("pnp-for-npn" if model.kind == "transistor" else "pmos-for-nmos", ref)
+                    continue
                 signals = [signalled(node) for node in (upper, lower)]
                 code = ("control-on-load" if load and signals[0]
                         else "control-on-ground" if control in grounds and lower not in grounds and any(signals)
@@ -2241,6 +2251,8 @@ class Simulation:
                 for code, numbers in model.alarms(v, average):
                     still = code
                     if code == "led-backwards" and not self._can_only_be_dark(model):
+                        continue
+                    if code in ("transistor-backwards", "mosfet-backwards") and ref in self._other_kind:
                         continue
                     if code in _DROPS_OUT and not self._is_fed(model, v):
                         continue
