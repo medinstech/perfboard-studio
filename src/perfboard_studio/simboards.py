@@ -868,6 +868,66 @@ def _microphone(part: PartView) -> PartModel | Unmodelled:
     )
 
 
+#: An electret capsule by Same Sky's sheet for the CMA-4544PF-W: 44 dB under a volt for a pascal, with
+#: 2.2 kilohms in front of it. The sheet gives its own current as half a milliampere at most, and half
+#: of that is a usual one.
+_CAPSULE_AMPS, _CAPSULE_HEARS = 2.5e-4, 10 ** (-44 / 20) / 2200
+#: What it hears, in pascals: a voice at the lips with the slider all the way up, and two hands
+#: clapped a step away, gone in a few hundredths of a second. Usual figures, not read ones.
+_LOUD_VOICE, _CLAP, _CLAP_HZ, _CLAP_FADES = 2.0, 12.0, 500.0, 0.012
+
+
+def _capsule(part: PartView) -> PartModel | Unmodelled:
+    """A microphone's capsule on its two legs, a transistor in it with nothing on its gate but what it
+    hears: a steady current that a sound makes more or less of, which a resistor to the supply
+    makes a voltage."""
+    if len(part.pins) != 2:
+        return Unmodelled("pins-unnamed")
+    plus, minus = (pin_of(part, name) for name in "+-")
+    a, b = part.nodes[plus or part.pins[0]], part.nodes[minus or part.pins[1]]
+    heard = part.inner()
+    loud, now, clapped = [0.0], [0.0], [-1.0]
+
+    def turn(value: float) -> None:
+        loud[0] = value
+
+    def clap(value: float) -> None:
+        if value > 0.5:
+            clapped[0] = now[0]
+
+    def fading(t: float) -> bool:
+        return 0 <= clapped[0] <= t < clapped[0] + 6 * _CLAP_FADES
+
+    def sound(t: float) -> float:
+        now[0] = t
+        air = _LOUD_VOICE * loud[0] * math.sin(2 * math.pi * _HUM_HZ * t)
+        if fading(t):
+            since = t - clapped[0]
+            air += _CLAP * math.exp(-since / _CLAP_FADES) * math.sin(2 * math.pi * _CLAP_HZ * since)
+        return air
+
+    def law(at: Volts) -> Sequence[float]:
+        amps = (_CAPSULE_AMPS + _CAPSULE_HEARS * at[2]) * math.tanh((at[0] - at[1]) / 0.4)
+        return (amps, -amps, 0.0)
+
+    element = Behaviour((a, b, heard), law)
+
+    def read(v: Volts) -> Reading:
+        across = v[a] - v[b]
+        return Reading(across, element.currents(v)[0],
+                       "unpowered" if across < 0.5 else "" if loud[0] or fading(now[0]) else "silent")
+
+    def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        yield from supply_alarms(v[a] - v[b], True, 10.0)
+
+    return PartModel(
+        "sensor", [element, Source(heard, 0, sound, 1.0)], read,
+        [Control(part.ref, "loudness", 0.0, turn), Control(part.ref, "clap", 0.0, clap, which="clap")],
+        notes=["capsule"], alarms=alarms,
+        waves=lambda: _CLAP_HZ if fading(now[0]) else _HUM_HZ if loud[0] else 0.0,
+    )
+
+
 # ---------------------------------------------------------------------------
 # RS-485, and an optocoupler that is quick
 # ---------------------------------------------------------------------------
@@ -1213,6 +1273,7 @@ _BY_VALUE: tuple[tuple[str, Callable[[PartView], PartModel | Unmodelled]], ...] 
     (r"(SPARKFUN)?TB6612", _tb6612),
     (r"(SPARKFUN)?HX711", _load_cell),
     (r"(ADAFRUIT)?MAX(4466|9814)", _microphone),
+    (r"ELECTRET|CMA4544|MICROPHONE|MICCAPSULE", _capsule),
     (r"(MAX|SP|ADM)485", _rs485),
     (r"6N137", _quick_optocoupler),
     (r"TP4056", _cell_charger),

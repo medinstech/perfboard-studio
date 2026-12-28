@@ -229,6 +229,7 @@ MESSAGES: dict[str, str] = {
     "motor-supply-low": "{ref} gets {volts:.1f} V for its motor and needs at least {limit:.1f} V",
     "motor-on-its-terminal": "its motor is on its screw terminal, which has no pins here, so its state says which way it would turn",
     "load-cell": "it weighs what you set, on a 5 kg load cell that gives 1 mV for each volt of its supply. A program has to scale the number it reads, as with a real one",
+    "capsule": "it hears a hum as loud as you set, and a clap when you press the button",
     "microphone": "it hears a steady hum, as loud as you set",
     "laser-distance": "it sees up to 1.2 m, as it is set to begin with, and says 8190 for anything further",
     "laser-far": "it sees up to 3.6 m, or 1.4 m set to short, and its GPIO pin is not simulated. Adafruit's library says the distance you set, and Pololu's makes 2 % less of it",
@@ -2023,6 +2024,8 @@ class Simulation:
         charge = [0.0] * len(lamps)
         gap = self.window / 4000
         done = 0
+        if any(model.waves for model in self.models.values()):
+            self._pace()  # A sound may have died away since.
         self._drawn = {}
         self._given = {}
         self._drawn_for = 0.0

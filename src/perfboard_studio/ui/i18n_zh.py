@@ -4811,6 +4811,8 @@ CHINESE: Mapping[str, str] = {
     "{ref} stays on: it switches {volts:.0f} V, and {pin} goes up to {limit:.1f} V only, which does not turn it off": "{ref} 一直导通：它控制的是 {volts:.0f} V，而 {pin} 最高只有 {limit:.1f} V，不足以让它关断",
     "{ref} pin {pin} is joined to nothing: it is what empties the capacitor, so the timer goes once and stops": "{ref} 引脚 {pin} 没有接到任何地方：电容要靠它放电，所以定时器只动作一次就停了",
     "{ref} has the supply on its {pin} leg and none on its input: its legs may be in another order than you took them for": "{ref} 的电源接在 {pin} 脚上，而不是输入端：它的引脚顺序可能和您以为的不同",
+    "it hears a hum as loud as you set, and a clap when you press the button": "它听到的是响度由您设定的嗡嗡声，按下按钮时则听到一次拍手声",
+    "Clap": "拍手",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",
