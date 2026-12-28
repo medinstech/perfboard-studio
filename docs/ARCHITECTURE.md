@@ -4943,6 +4943,14 @@ current along a drawing's wires, as `simflow` does for copper; it sits on `model
 is `simmeter.py`, on `simparts` and `simsolver`. A chip does not listen in the first step it is
 alive, so another chip's first level is no clock edge.
 
+**A pedal is heard from a copy of the run** (`ui/hearit.py`, with the guitar made by
+`simsound.py`). `Simulation.sample` measures nothing on the way (no trace, heat or findings) and
+lets a step be 16 times as far off (`Solver.loose`): about -37 dB of error on the distortion, for
+a third of the time. The sound is run on a copy, so the run in the window is untouched. An output
+under a twentieth of the guitar is not played: made as loud as the guitar, a shut volume pot
+would sound like a working pedal. `tests/test_simsound.py`, `test_simpedal.py` and
+`test_simpanel.py` pin it.
+
 ## A program runs beside the circuit, and each waits for the other
 
 An ATmega328P given a `.hex` runs it: a bare DIP-28, a Nano, a Pro Mini, and a shield that is only

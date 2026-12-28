@@ -22,6 +22,14 @@ closed without a bump.
 
 ### Added
 
+- **Hear a pedal before you solder it:** with two audio jacks, the simulation window has *Play the
+  Guitar* and *Play It Through the Circuit*. A guitar phrase made by the program, not a recording,
+  is run through the simulated circuit with the controls as they are, then played, and the window
+  says how many times louder it comes out. It takes a few seconds of computing, longer for a
+  distortion, and can be cancelled. On macOS and Linux the system's player opens a `.wav`, which
+  has not been tried. It is the model's sound, not a built pedal's.
+- **The scope starts on what goes into and comes out of the audio jacks**, and playing a guitar's
+  note shows 10 ms, a few waves.
 - **Two ready circuits under a new topic, *Guitar Pedals*:** *Guitar Booster with True Bypass
   (J201 + 3PDT footswitch)* and *Guitar Distortion with True Bypass (TL071 + two 1N4148)*. Both
   were placed and auto-wired with no DRC error and a clean LVS; in the simulation the booster is
