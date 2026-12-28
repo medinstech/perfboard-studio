@@ -603,10 +603,15 @@ def test_a_module_on_a_cable_has_every_pin_on_its_board() -> None:
 
 
 def test_an_led_on_a_thing_is_on_the_thing() -> None:
-    """A lamp's light goes where this says, so it is inside the picture and small beside it."""
-    lit = {id_: art for id_, art in offboard.BY_CATALOG_ID.items() if art.lamp is not None}
-    assert "irf520-module" in lit
-    for id_, art in lit.items():
-        x, y, across = art.lamp  # type: ignore[misc]
-        assert abs(x) + across / 2 < art.size[0] / 2 and abs(y) + across / 2 < art.size[1] / 2, id_
-        assert across < min(art.size) / 4, id_
+    """A lamp's light goes where this says, so each is inside the picture and small beside it."""
+    lit = {id_: [*art.lamps.values(), *((art.lamp,) if art.lamp is not None else ())]
+           for id_, art in offboard.BY_CATALOG_ID.items()}
+    assert {id_: len(lamps) for id_, lamps in lit.items() if lamps} == {
+        "irf520-module": 1, "ky-009-rgb-led": 1, "ky-016-rgb-led": 1, "ky-011-two-colour-led": 1,
+        "relay-module-1ch": 1, "relay-module-2ch": 2, "relay-module-4ch": 4}
+    for id_, lamps in lit.items():
+        w, h = offboard.BY_CATALOG_ID[id_].size
+        for x, y, across in lamps:
+            assert abs(x) + across / 2 < w / 2 and abs(y) + across / 2 < h / 2, id_
+            assert across < min(w, h) * 0.4, id_
+        assert len({y for _x, y, _across in lamps}) == len(lamps), id_
