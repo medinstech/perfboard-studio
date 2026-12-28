@@ -948,6 +948,11 @@ def _circuits() -> list[object]:
             [cat("U1", "esp32-devkitc"), cat("J1", "ttp223-touch")],
             {"5V": ("U1.37", "J1.2"), "OUT": ("U1.13", "J1.3"), "GND": ("U1.14", "J1.1")},
         ),
+        # i2c-too-high
+        circuit(
+            [cat("U1", "esp32-devkitc"), cat("J1", "lcd-1602-i2c")],
+            {"5V": ("U1.37", "J1.2"), "GND": ("U1.14", "J1.1"), "SDA": ("U1.16", "J1.3"), "SCL": ("U1.19", "J1.4")},
+        ),
         # signal-too-high-for-part, one pin and several
         circuit(
             [cat("U1", "arduino-nano"), cat("J1", "hc-05"), cat("J2", "nokia-5110")],

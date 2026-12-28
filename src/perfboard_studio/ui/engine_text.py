@@ -610,6 +610,7 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     "{ref} cannot be relied on with {netlist} left open: join that to ground, or to a pin a program holds low.",
     "{ref} does nothing with {netlist} left open: join that to ground, or to a pin a program holds low.",
     "{ref} pin {pin_no} ({name}) goes up to the {volts} V it runs on, and {first} of {chip} takes 3.3 V. That can damage the controller.",
+    "{ref} holds SDA and SCL up to the {volts} V it runs on, and {first} and {second} of {chip} take 3.3 V. It often works all the same, but the controller's maker does not allow it.",
     "{chip} works at {volts} V, and these inputs of {ref} take 3.3 V: {netlist}. That can damage it.",
     "{ref}'s SDA and SCL go to {first} and {second} of {chip}. The I2C that Wire uses is on its {sda} (SDA) and {scl} (SCL), so Wire does not find it.",
     "{ref}'s {line} goes to {first} of {chip}. The I2C that Wire uses is on its {sda} (SDA) and {scl} (SCL), so Wire does not find it.",

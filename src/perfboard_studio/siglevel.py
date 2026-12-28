@@ -5,9 +5,9 @@ or an ESP8266's is much the same. An HC-SR04 runs on 5 V and drives its ECHO to 
 picture most people wire from was drawn for an Uno. Nothing else here would say so: the circuit is
 complete, and the board is the circuit.
 
-Only what DRIVES its wire up is told. A line that is only pulled up to 5 V through a few kilohms --
-a DHT22's DATA, an I2C display's SDA -- lets through less than half a milliamp, and every tutorial
-wires it so; it is not offered with one click either, but nobody is warned of it.
+A line that is only pulled up to 5 V through a few kilohms is told apart (``held_too_high``): an
+LCD's SDA lets through less than half a milliamp and every tutorial wires it so, but a pin of 3.3 V
+is still past what its maker allows for as long as the board is on.
 
 The other way round is a 5 V controller and a part that is 3.3 V inside: an Uno's TX on an HC-05's
 RXD, its SPI on an RC522 (``too_low_a_part``). Such a part often works so for a while, which is why
@@ -26,6 +26,7 @@ from typing import Literal
 from .catalog import catalog_part_of
 from .commands import AddPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
+from .i2caddress import holds_its_wires_up, lines_of
 from .leadwiring import GIVERS
 from .model import (
     ComponentInstance,
@@ -197,6 +198,42 @@ def too_high(doc: PerfDocument, lookup: FootprintLookup) -> tuple[TooHigh, ...]:
     return tuple(found)
 
 
+@dataclass(frozen=True, slots=True)
+class HeldTooHigh:
+    """A part that pulls the two I2C wires of a 3.3 V controller up to its own 5 V."""
+
+    ref: str
+    volts: float
+    controller: str
+    #: SDA and then SCL: the part's pin, the controller's with its name, and the net.
+    lines: tuple[tuple[NetNode, NetNode, str, Net], ...]
+
+
+def held_too_high(doc: PerfDocument, lookup: FootprintLookup) -> tuple[HeldTooHigh, ...]:
+    """Every part that does, on a bus that goes straight to the controller."""
+    parts = {part.ref: part for part in circuit_parts(doc)}
+    low = {ref: {node: name for name, node in _pins(part, lookup)} for ref, part in parts.items()
+           if (volts := controller_volts(doc, lookup, part)) is not None and volts <= MOST_V}
+    if not low:
+        return ()
+    nets = {node: net for net in doc.nets for node in net.nodes}
+    found = []
+    for part in parts.values():
+        id_ = _catalog_id(part)
+        if not holds_its_wires_up(id_) or (volts := supply_volts(doc, lookup, part)) is None or volts <= MOST_V + 0.4:
+            continue
+        mine = {name.upper(): node for name, node in _pins(part, lookup)}
+        lines = []
+        for line in lines_of(id_):
+            net = nets.get(mine[line]) if line in mine else None
+            chip = next((node for node in net.nodes if node.component_ref in low), None) if net is not None else None
+            if net is not None and chip is not None:
+                lines.append((mine[line], chip, low[chip.component_ref].get(chip, ""), net))
+        if len(lines) == 2 and lines[0][1].component_ref == lines[1][1].component_ref:
+            found.append(HeldTooHigh(part.ref, volts, lines[0][1].component_ref, tuple(lines)))
+    return tuple(found)
+
+
 #: The second supply of a driver that has one, and the least and the most of it: a step of its own,
 #: and never from what a controller has left.
 MOTOR_SUPPLY: Mapping[str, tuple[str, float, float]] = {
@@ -320,6 +357,7 @@ def _catalog_id(part: _Part) -> str:
 
 
 __all__ = [
-    "MOST_V", "RISES", "SAFE", "TAKES_3V3", "TooHigh", "TooLowAPart", "controller_volts", "divided", "fits", "supply_net",
+    "MOST_V", "RISES", "SAFE", "TAKES_3V3", "HeldTooHigh", "TooHigh", "TooLowAPart", "controller_volts", "divided", "fits",
+    "held_too_high", "supply_net",
     "too_high", "too_low_a_part",
 ]

@@ -55,7 +55,7 @@ from .model import (
     supply_kind,
 )
 from .pinfunctions import I2C_PINS
-from .powerup import motor_entry, power_choices, power_entry
+from .powerup import level_converter, motor_entry, power_choices, power_entry
 from .siglevel import MOST_V, divided, too_high, too_low_a_part
 from .signalpin import signal_choices
 from .system import circuit_parts
@@ -86,6 +86,7 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Change One Address",
     "Power It from 3.3 V",
     "Add Two Resistors",
+    "Add a Level Converter",
     "Bring the Power In",
 )
 
@@ -475,12 +476,8 @@ def _lowered_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickF
         scope="design")
 
 
-def _level_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
-    """A part that gives more than a 3.3 V controller takes, on 3.3 V itself where it runs on that,
-    and otherwise with that one signal brought down by two resistors."""
-    high = next((one for one in too_high(doc, lookup) if one.pin.component_ref == ref), None)
-    if high is None:
-        return None
+def _on_3v3_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
+    """A part that is on 5 V moved to 3.3 V, where it runs on that as well and there is one."""
     part = next(p for p in circuit_parts(doc) if p.ref == ref)
     footprint = lookup(part.footprint_id)
     own = tuple(node for net in doc.nets if net.net_class == "power" for node in net.nodes
@@ -494,6 +491,27 @@ def _level_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix
         return QuickFix(
             id="power-from-3v3", label_key="Power It from 3.3 V", command_type="part.power",
             payload=dataclasses.replace(lower.payload, leaving=own), scope="design")
+    return None
+
+
+def _bus_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
+    """A part that holds the I2C of a 3.3 V controller up to 5 V, on 3.3 V itself or behind a converter."""
+    if (moved := _on_3v3_fix(doc, lookup, ref)) is not None:
+        return moved
+    between = level_converter(doc, lookup, ref)
+    return None if between is None else QuickFix(
+        id="level-converter", label_key="Add a Level Converter", command_type="part.power",
+        payload=between, scope="design")
+
+
+def _level_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
+    """A part that gives more than a 3.3 V controller takes, on 3.3 V itself where it runs on that,
+    and otherwise with that one signal brought down by two resistors."""
+    high = next((one for one in too_high(doc, lookup) if one.pin.component_ref == ref), None)
+    if high is None:
+        return None
+    if (moved := _on_3v3_fix(doc, lookup, ref)) is not None:
+        return moved
     names = {net.name.strip().upper() for net in doc.nets}
     called = f"{ref}_{high.pin_name}_5V"
     halves = divided(
@@ -629,6 +647,10 @@ def suggest_quick_fixes(
                 fixes.append(fix)
         elif rule == "signal-too-high" and refs:
             fix = _level_fix(doc, lookup, refs[0])
+            if fix is not None:
+                fixes.append(fix)
+        elif rule == "i2c-too-high" and refs:
+            fix = _bus_fix(doc, lookup, refs[0])
             if fix is not None:
                 fixes.append(fix)
         elif rule == "signal-too-high-for-part" and refs:

@@ -29,7 +29,7 @@ from .commands import (
 from .connectivity import FootprintLookup
 from .erc import KIND_BY_ARCHETYPE
 from .firmware import is_ground_net
-from .i2caddress import lines_of, on_i2c
+from .i2caddress import SHIFTERS, lines_of, on_i2c, other_side
 from .leadwiring import GIVERS, USB_5V
 from .model import (
     ComponentInstance,
@@ -45,7 +45,16 @@ from .model import (
     supply_net_class,
 )
 from .pinfunctions import I2C_PINS
-from .siglevel import HELD_DOWN, HELD_HIGH, MOTOR_SUPPLY, ONE_FOR_ITS_MOTOR
+from .siglevel import (
+    HELD_DOWN,
+    HELD_HIGH,
+    MOST_V,
+    MOTOR_SUPPLY,
+    ONE_FOR_ITS_MOTOR,
+    held_too_high,
+    supply_net,
+    supply_volts,
+)
 from .signalpin import HELD_UP
 from .simparts import cell_volts, volts_in
 from .system import circuit_parts
@@ -79,7 +88,9 @@ SUPPLY_V: Mapping[str, tuple[float, float]] = {
     # 5 V parts, which 3.3 V does not start.
     **dict.fromkeys(("hc-sr04", "lcd-1602-i2c", "6n137", "mcp2551", "max485", "max485-module", "ds1307",
                      "relay-module-1ch", "relay-module-2ch", "relay-module-4ch", "ds1307-tiny-rtc", "micro-sd-module", "sparkfun-acs712",
-                     "sparkfun-max30105", "ws2812b-strip"), (4.5, 5.5)),
+                     "ws2812b-strip"), (4.5, 5.5)),
+    # Its pad says 5V, and its maker's readme that the red and infrared light run on 3.3.
+    "sparkfun-max30105": (3.2, 5.5),
     "max6675-module": (3.0, 5.5),
     "servo-header": (4.5, 6.0),
     "hc-05": (3.6, 6.0),
@@ -133,7 +144,7 @@ _HUNGRY = frozenset({"esp-01"})
 _WEAK_3V3 = frozenset({"arduino-nano", "sparkfun-pro-mini", "sparkfun-pro-micro"})
 #: Two knobs and a button, with "+5V" printed beside the pin: what they are given is what comes out,
 #: and a 3.3 V controller has to give them its own.
-_PRINTED_ONLY = frozenset({"ky-023-joystick"})
+_PRINTED_ONLY = frozenset({"ky-023-joystick", "sparkfun-max30105"})
 #: Parts a supply pin of which is not to be put on a supply: a buzzer is switched, and a serial
 #: adapter's VCC gives.
 #: A chip's second supply that is ground in every circuit whose signals stay above that.
@@ -852,6 +863,74 @@ def bus_choices(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[B
     return tuple(choices)
 
 
+#: The level converter that is offered, and its pins in the words of ``SHIFTERS``.
+_CONVERTER = "sparkfun-logic-level-converter"
+
+
+def level_converter(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> PowerPartPayload | None:
+    """The bus ``ref`` holds up to 5 V, taken off a 3.3 V controller's pins and joined to them through
+    a level converter: the one that is on those wires already, or a new one. All that runs on 5 V
+    there goes to its far side. None where nothing is wrong or a supply it wants is not there."""
+    high = next((one for one in held_too_high(doc, lookup) if one.ref == ref), None)
+    known = catalog_part(_CONVERTER)
+    if high is None or known is None:
+        return None
+    parts = {part.ref: part for part in circuit_parts(doc)}
+    supply = supply_net(doc, lookup, parts[ref])
+    if supply is None:
+        return None
+    moved: list[tuple[NetNode, ...]] = []
+    for _mine, _its, _name, net in high.lines:
+        moved.append(tuple(node for node in net.nodes if (part := parts.get(node.component_ref)) is not None and (
+            (on_i2c(_catalog_id(part)) and (supply_volts(doc, lookup, part) or 0.0) > MOST_V + _SAME_V)
+            # What holds the wire up from there as well.
+            or any(NetNode(node.component_ref, other) in supply.nodes for other in ("1", "2") if other != node.pin
+                   and _catalog_id(part) == "" and part.pin_roles == () and part.footprint_id.startswith("r-")))))
+    leaving = tuple(node for nodes in moved for node in nodes)
+    there = [_far_side(doc, lookup, parts, net) for _mine, _its, _name, net in high.lines]
+    if there[0] is not None and there[1] is not None:
+        return PowerPartPayload(ref=ref, signals_of=high.controller, leaving=leaving, wirings=tuple(
+            SupplyWiring(net.name, "signal", nodes, net.id) for net, nodes in zip(there, moved, strict=True) if net is not None))
+    low = sorted((one for one in _sources(doc, lookup, "") if one.volts is not None and abs(one.volts - 3.3) <= _SAME_V),
+                 key=lambda one: one.ref != high.controller)
+    ground = next((net for net in doc.nets if net.net_class == "ground"
+                   and any(node.component_ref == high.controller for node in net.nodes)), None)
+    if not low or ground is None:
+        return None
+    new = free_reference(doc, known.ref_prefix, unwired=True)
+    pin = {name: NetNode(new, number) for number, name in reversed(known.pin_names)}
+    taken = {net.name.strip().upper() for net in doc.nets}
+    wirings = []
+    for k, (line, nodes, (_mine, _its, _name, net)) in enumerate(zip(("SDA", "SCL"), moved, high.lines, strict=True), 1):
+        name = next(one for one in (f"{line}_5V", f"{ref}_{line}_5V", f"{new}_{line}_5V") if one.upper() not in taken)
+        wirings += [SupplyWiring(net.name, net.net_class, (pin[f"LV{k}"],), net.id),
+                    SupplyWiring(name, "signal", (*nodes, pin[f"HV{k}"]))]
+    source = low[0]
+    wirings += [
+        SupplyWiring(supply.name, "power", (pin["HV"],), supply.id),
+        SupplyWiring(source.name, "power", (pin["LV"],) if source.node is None else (source.node, pin["LV"]),
+                     source.net.id if source.net is not None else None),
+        SupplyWiring(ground.name, "ground", tuple(
+            NetNode(new, number) for number, name in known.pin_names if name == "GND"), ground.id)]
+    return PowerPartPayload(ref=ref, signals_of=high.controller, leaving=leaving, wirings=tuple(wirings), parts=(
+        AddPartPayload(ref=new, footprint_id=known.footprint_id, value=known.placed_value, pin_names=known.pin_names,
+                       symbol=known.symbol, pin_roles=known.pin_roles),))
+
+
+def _far_side(doc: PerfDocument, lookup: FootprintLookup, parts: Mapping[str, _Part], net: Net) -> Net | None:
+    """The net on the 5 V side of a level converter that ``net`` is on the 3.3 V side of."""
+    for node in net.nodes:
+        part = parts.get(node.component_ref)
+        if part is None or _catalog_id(part) not in SHIFTERS:
+            continue
+        leads = _leads(doc, lookup, part)
+        name = next((lead.name for lead in leads if lead.node == node), "")
+        over = other_side(_catalog_id(part), name)
+        if over is not None and over.startswith(SHIFTERS[_catalog_id(part)][1]):
+            return next((lead.net for lead in leads if lead.name.upper() == over), None)
+    return None
+
+
 def _is_line(doc: PerfDocument, lookup: FootprintLookup, net: Net, its: NetNode, line: str,
              parts: Mapping[str, _Part]) -> bool:
     """Whether a net is the bus's own already: nothing on it but that line of other parts, and
@@ -859,6 +938,8 @@ def _is_line(doc: PerfDocument, lookup: FootprintLookup, net: Net, its: NetNode,
     for node in net.nodes:
         part = parts.get(node.component_ref)
         if node == its or part is None:
+            continue
+        if _catalog_id(part) in SHIFTERS:
             continue
         lead = next((one for one in _leads(doc, lookup, part) if one.node == node), None)
         footprint = lookup(part.footprint_id)

@@ -80,6 +80,8 @@ and the warnings:
 - ``signal-too-high`` -- a 5 V part's output straight on a pin of a 3.3 V controller, which takes
   0.3 V more than its own supply (``siglevel``): an HC-SR04's ECHO on an ESP32. Only an output that
   drives its wire is reported, never one a few kilohms pull up.
+- ``i2c-too-high`` -- a part on 5 V that holds SDA and SCL of a 3.3 V controller up to it: an LCD on
+  an ESP32. It mostly works, and is past what the controller's maker allows.
 - ``signal-too-high-for-part`` -- the other way round: a 5 V controller's pins straight on a part
   whose inputs take 3.3 V, an Uno's TX on an HC-05's RXD or its SPI on an RC522.
 - ``part-not-joined`` -- a part a controller reads or drives that has its supply and no other wire
@@ -132,7 +134,14 @@ from .model import (
     supply_kind,
 )
 from .pinfunctions import FIXED_I2C, I2C_PINS
-from .siglevel import MOTOR_SUPPLY, ONE_FOR_ITS_MOTOR, held_off, too_high, too_low_a_part
+from .siglevel import (
+    MOTOR_SUPPLY,
+    ONE_FOR_ITS_MOTOR,
+    held_off,
+    held_too_high,
+    too_high,
+    too_low_a_part,
+)
 from .signalpin import crowded_out, talked_to, unjoined, untold
 from .simparts import volts_in
 from .spiwiring import talked_over
@@ -160,6 +169,7 @@ RULES: tuple[str, ...] = (
     "i2c-same-address",
     "spi-held",
     "signal-too-high",
+    "i2c-too-high",
     "signal-too-high-for-part",
     "coil-no-diode",
     "part-not-joined",
@@ -186,6 +196,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "i2c-same-address": "warning",
     "spi-held": "warning",
     "signal-too-high": "warning",
+    "i2c-too-high": "warning",
     "signal-too-high-for-part": "warning",
     "coil-no-diode": "warning",
     "part-not-joined": "warning",
@@ -426,6 +437,16 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
             refs=(pin.component_ref, chip),
             pins=(pin, high.chip),
             nets=(high.net,),
+        )
+    for held in held_too_high(doc, lookup):
+        (_, _, data, _), (_, _, clock, _) = held.lines
+        circuit.report(
+            "i2c-too-high",
+            f"{held.ref} holds SDA and SCL up to the {held.volts:g} V it runs on, and {data} and {clock} of {held.controller} "
+            f"take 3.3 V. It often works all the same, but the controller's maker does not allow it.",
+            refs=(held.ref, held.controller),
+            pins=tuple(node for mine, its, _name, _net in held.lines for node in (mine, its)),
+            nets=tuple(net for _mine, _its, _name, net in held.lines),
         )
     for low in too_low_a_part(doc, lookup):
         *most, last = (name for name, _pin, _its, _net in low.pins)
