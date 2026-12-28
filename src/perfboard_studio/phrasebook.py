@@ -702,6 +702,9 @@ TURKISH: dict[str, str] = {
     "{name} in {hole}": "{name} {hole} deliğinde",
     "{hole} to {lead} — {net}, {colour} wire": "{hole} → {lead} — {net}, {colour} tel",
     "Wire by wire: {pairs}.": "Tel tel: {pairs}.",
+    "{hole} needs no wire: {lead} is not connected to anything.": (
+        "{hole} deliğine tel gerekmez: {lead} hiçbir yere bağlı değil."
+    ),
     "Cut each wire {length:g} mm and strip {strip:g} mm at both ends.": (
         "Her teli {length:g} mm kesin ve iki ucundan {strip:g} mm soyun."
     ),

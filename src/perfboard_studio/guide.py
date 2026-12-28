@@ -1851,7 +1851,9 @@ def _part_step(
         archetype=footprint.body.archetype,
         anchor=component.anchor,
         pin_holes=pin_holes,
-        span=_wires_span(pin_holes, say, board=board) if off_board else _span_of(pin_holes, say, board=board),
+        span=_wires_span(
+            tuple(one for one in pin_holes if one[0] in wires) if wires else pin_holes, say, board=board,
+        ) if off_board else _span_of(pin_holes, say, board=board),
         # Two pads in a row are not two leads to bend: the wires are cut, not formed. A part
         # stood on end is bent back over itself, which its own note says, not to a pitch.
         bend_template_mm=(
@@ -1963,10 +1965,17 @@ def _flying_lead_notes(
         )
     ]
     pairs = []
+    spare = []
     for pin, at in holes:
         lead = lead_end(component.ref, pin.number, pin_name_of(component, pin), say)
         wire = wires.get(pin.number)
-        if wire is None:
+        if wire is None and wires:
+            # A changeover's third lug, a stereo jack's ring: a wire there would go nowhere.
+            spare.append(say(
+                "{hole} needs no wire: {lead} is not connected to anything.",
+                hole=format_hole(at, board), lead=lead,
+            ))
+        elif wire is None:
             pairs.append(say("{hole} to {lead}", hole=format_hole(at, board), lead=lead))
         else:
             pairs.append(say(
@@ -1977,6 +1986,7 @@ def _flying_lead_notes(
                 colour=say(wire[1]),
             ))
     notes.append(say("Wire by wire: {pairs}.", pairs=say.series(pairs)))
+    notes.extend(spare)
     length = flying_lead_length_mm(footprint)
     if length is not None:
         notes.append(say(
@@ -2638,8 +2648,11 @@ def _lead_cuts(
         if footprint is None or footprint.body.archetype != "flying-leads":
             continue
         length = flying_lead_length_mm(footprint)
+        wired = any((component.ref, pin.number) in net_by_pin for pin in footprint.pins)
         for pin, at in all_pin_holes(component, footprint):
             net = net_by_pin.get((component.ref, pin.number))
+            if net is None and wired:
+                continue  # The step says it needs no wire (``_flying_lead_notes``).
             cuts.append(
                 LeadCut(
                     component_id=component.id,
