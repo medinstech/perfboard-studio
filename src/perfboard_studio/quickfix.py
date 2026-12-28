@@ -959,7 +959,9 @@ def suggest_quick_fixes(
                 payload=SwapPinsPayload(ref=refs[0], pin_a=ends[0], pin_b=ends[1]), scope="design"))
         elif rule in ("transistor-reversed", "wires-not-crossed", "supply-on-wrong-net") and refs:
             mixed = next((one for one in mixups(doc, lookup) if one.ref == refs[0] and one.swaps and one.kind != "light"
-                          and (one.kind == "fed") == (rule == "supply-on-wrong-net")), None)
+                          and (one.kind == "fed") == (rule == "supply-on-wrong-net")
+                          # A ground on the supply is told of the part alone: turning two others is no answer to it.
+                          and (one.kind != "fed" or one.controller in refs)), None)
             if mixed is not None:
                 fixes.append(QuickFix(
                     id="swap-leads", label_key="Swap Its Two Leads", command_type="net.swapPins",
