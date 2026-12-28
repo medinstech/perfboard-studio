@@ -2312,6 +2312,18 @@ def pulled_up(vcc: int, data: int, clock_: int, ohms: float) -> list[Element]:
     return [Resistor(vcc, data, ohms), Resistor(vcc, clock_, ohms)]
 
 
+def held_by_its_own(vcc: int, gnd: int, data: int, clock_: int, ohms: float) -> list[Element]:
+    """The same where the resistors go to the 3.3 V a board's own regulator makes of its supply,
+    0.2 V under that where it is less."""
+
+    def law(at: Volts) -> Sequence[float]:
+        rail = 3.3 - _ramp(3.3 - _ramp(at[0] - at[1] - 0.2, 0.01), 0.01)
+        one, other = ((rail - at[k] + at[1]) / ohms for k in (2, 3))
+        return (one + other, 0.0, -one, -other)
+
+    return [Behaviour((vcc, gnd, data, clock_), law)]
+
+
 def _oled(part: PartView) -> PartModel | Unmodelled:
     """An SSD1306 or SH1106 module of 128 by 64 dots. It has a regulator of its own, so what it takes at
     most is its seller's to say."""

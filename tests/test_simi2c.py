@@ -277,3 +277,42 @@ def test_five_volts_is_too_much_for_a_bare_module_and_not_for_one_with_a_regulat
     ), LOOKUP)
     simulation.advance(0.5)
     assert ("over-voltage" in codes(simulation)) is told
+
+
+def over_a_converter(*, low: str = "V", swap: bool = False) -> Simulation:
+    """A GY-521 whose two wires come to a Nano's through a level converter."""
+    p, c = pins_of("gy-521"), pins_of("sparkfun-logic-level-converter")
+    one, two = ("2", "1") if swap else ("1", "2")
+    nets = {
+        "V": f"{on('+5V')} U1.{p['VCC']} U2.{c['HV']}", "GND": f"{on('GND')} U1.{p['GND']} U2.{c['GND']}",
+        "DATA": f"{on('A4')} U2.{c['LV1']}", "CLK": f"{on('A5')} U2.{c['LV2']}",
+        "FAR_DATA": f"U1.{p['SDA']} U2.{c['HV' + one]}", "FAR_CLK": f"U1.{p['SCL']} U2.{c['HV' + two]}",
+    }
+    nets[low] += f" U2.{c['LV']}"
+    simulation = Simulation(
+        circuit([stock("A1", "arduino-nano"), stock("U1", "gy-521"), stock("U2", "sparkfun-logic-level-converter")],
+                **nets), LOOKUP, window=0.1, programs={"A1": program("scan")})
+    assert simulation.advance(0.1)
+    return simulation
+
+
+def test_a_part_behind_a_level_converter_answers_while_that_has_power() -> None:
+    through = over_a_converter()
+    assert [line.split()[0] for line in found(through)] == ["68"] and not codes(through) & {"chip-i2c", "i2c-crossed"}
+    dark = over_a_converter(low="GND")
+    assert found(dark) == []
+
+
+def test_two_wires_crossed_behind_a_converter_are_told() -> None:
+    assert "i2c-crossed" in codes(over_a_converter(swap=True))
+
+
+def test_a_gy_521_holds_its_wires_at_the_voltage_its_own_regulator_makes() -> None:
+    p = pins_of("gy-521")
+    for fed, held in ((5.0, 3.3), (3.3, 3.1)):
+        simulation = Simulation(
+            circuit([stock("J1", "power-header-2", f"{fed}V"), stock("U1", "gy-521")],
+                    V=f"J1.1 U1.{p['VCC']}", GND=f"J1.2 U1.{p['GND']}"),
+            LOOKUP, window=0.1)
+        assert simulation.advance(0.05)
+        assert simulation.volts[simulation.node_of("U1", p["SDA"])] == pytest.approx(held, abs=0.03)
