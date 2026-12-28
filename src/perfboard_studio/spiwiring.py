@@ -72,6 +72,7 @@ _PORTS: Mapping[str, _Port] = {
     "esp32-c3-devkitm-1": _Port("IO4", "IO6", "IO5", ("IO7",)),
     "raspberry-pi-pico": _Port("GP18", "GP19", "GP16", ("GP17", "GP20", "GP21", "GP22")),
     "seeed-xiao-esp32c3": _Port("D8/SCK", "D10/MOSI", "D9/MISO"),
+    "blue-pill": _Port("PA5", "PA7", "PA6", ("PB12", "PB13", "PB14", "PB15")),
     "seeed-xiao-rp2040": _Port("D8/SCK", "D10/MOSI", "D9/MISO"),
     "nodemcu-devkit-1.0": _Port("D5", "D7", "D6", ("D0", "D4", "D3"), only=True),
     "wemos-d1-mini": _Port("SCK/D5", "MOSI/D7", "MISO/D6", ("D0", "D4", "D3"), only=True),

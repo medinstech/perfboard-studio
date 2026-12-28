@@ -53,8 +53,8 @@ from .testcode import (
     watch_lines,
 )
 
-type McuFamily = Literal["avr-arduino", "attiny", "esp32", "esp8266", "rp2040", "generic-mcu"]
-type ProgrammingInterface = Literal["usb-builtin", "uart-header", "icsp-header", "none"]
+type McuFamily = Literal["avr-arduino", "attiny", "esp32", "esp8266", "rp2040", "stm32", "generic-mcu"]
+type ProgrammingInterface = Literal["usb-builtin", "swd-pins", "uart-header", "icsp-header", "none"]
 type PinRoleKind = Literal[
     "led", "relay", "button", "analog", "bus-i2c", "bus-spi", "bus-uart", "header", "gpio"
 ]
@@ -252,6 +252,8 @@ class _McuSpec:
     supports_micropython: bool
     is_bare_chip: bool
     has_usb: bool
+    #: Whether it has pins of its own for a debugger, which is how its program gets in.
+    has_swd: bool = False
     #: What the ``D<n>`` labels mean where they are not the GPIO number itself: a table, or an
     #: empty one where the pins they name are not free to use.
     d_labels: dict[str, str] | None = None
@@ -346,6 +348,16 @@ def _classify_mcu(
             supports_micropython=False,
             is_bare_chip=True,
             has_usb=False,
+        )
+
+    if re.search(r"blue ?pill|stm32f103c", hay) and {"PA0", "PB12", "PC13"} <= all_tokens:
+        return _McuSpec(
+            family="stm32",
+            board_hint="Blue Pill (STM32F103C8)",
+            supports_micropython=False,
+            is_bare_chip=False,
+            has_usb=False,
+            has_swd=True,
         )
 
     # RP2040 boards.
@@ -467,6 +479,8 @@ def _reads_volts(spec: _McuSpec, code_pin: str) -> bool:
     out: they read nothing while Wi-Fi is on."""
     if spec.family in ("avr-arduino", "esp8266", "attiny"):
         return code_pin.startswith("A")
+    if spec.family == "stm32":
+        return re.fullmatch(r"PA[0-7]|PB[01]", code_pin) is not None
     if not code_pin.isdigit():
         return False
     number = int(code_pin)
@@ -613,7 +627,8 @@ def _numbered_pin(spec: _McuSpec, tokens: list[str]) -> tuple[str, str] | None:
             if tok == "A2":
                 return "28", "28"
         return None
-    # Generic MCU: keep first non-skip token verbatim.
+    # An STM32's Arduino core calls a pin what the chip does, and nobody knows of any other: the
+    # first name that is no supply, as it is.
     first = tokens[0]
     return first, first
 
@@ -821,6 +836,14 @@ def _check_programming(
             header_refs=(),
             is_bare_chip=spec.is_bare_chip,
             has_usb=True,
+        )
+
+    if spec.has_swd:
+        return ProgrammingStatus(
+            interface="swd-pins",
+            header_refs=(),
+            is_bare_chip=False,
+            has_usb=False,
         )
 
     uart_rx_headers: set[str] = set()
@@ -1076,6 +1099,8 @@ def programming_comment(report: McuReport) -> str:
     prog = report.programming
     if prog.interface == "usb-builtin":
         return "USB built-in"
+    if prog.interface == "swd-pins":
+        return "ST-Link on the board's own four SWD pins"
     if prog.interface == "uart-header":
         return f"UART/FTDI header ({', '.join(prog.header_refs)})"
     if prog.interface == "icsp-header":
@@ -1223,6 +1248,8 @@ def wire_lines(report: McuReport, found: list[Device]) -> list[str]:
         return [f"Wire.begin({sda}, {scl});"]
     if report.family == "rp2040":
         return ["#ifdef ARDUINO_ARCH_RP2040", f"Wire.setSDA({sda});", f"Wire.setSCL({scl});", "#endif", "Wire.begin();"]
+    if report.family == "stm32":
+        return [f"Wire.setSDA({sda});", f"Wire.setSCL({scl});", "Wire.begin();"]
     return ["Wire.begin();"]
 
 

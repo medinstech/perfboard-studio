@@ -96,6 +96,10 @@ FINE = {
     "two cells in series": (
         NANO | {"J1": "servo-header", "BT1": "battery-lipo", "BT2": "battery-lipo"},
         {"S": (S, "U1.D9 J1.PWM"), "V+": (P, "BT1.+ J1.+"), "N3": (S, "BT1.- BT2.+"), "GND": (G, "U1.GND J1.- BT2.-")}),
+    # Its PB10 is one of those its maker lets 5 V onto.
+    "a knob between 5 V and ground on an STM32's 5 V pin": (
+        {"U1": "blue-pill", "RV1": "rv09-pot"},
+        {"5V": (P, "U1.5V RV1.3"), "GND": (G, "U1.GND RV1.1"), "K": (S, "U1.PB10 RV1.2")}),
     "two grounds joined by a resistor of none": (
         NANO | {"J1": "servo-header", "R1": "r 0"},
         {"S": (S, "U1.D9 J1.PWM"), "GND2": (G, "J1.- R1.1"), "GND": (G, "U1.GND R1.2")}),

@@ -254,14 +254,12 @@ from .moduleart import (
     MICROSD_LATCH_MM,
     MICROSD_TAILS,
     PCB_ANTENNA_TRACE_MM,
+    QUAD_LEGS,
     SOT23_LEGS,
     TANTALUM_BAND_SHADE,
     TERMINAL_MOUTH_MM,
     TERMINAL_SCREW_MM,
     TQFP32_BODY_MM,
-    TQFP32_LEG_MM,
-    TQFP32_LEGS_PER_SIDE,
-    TQFP32_PITCH_MM,
     PlacedArt,
     PlacedStanding,
     board_colour_for,
@@ -6094,23 +6092,29 @@ def _paint_art_part(
             _paint_dimple(painter, QPointF(half_l - dot * 2.2, pin_one * (half_w - dot * 2.2)), dot)
         _paint_art_print(painter, part.text, min(0.55, width * 0.12), length * 0.82, ink)
         _paint_silk_corners(painter, half_l, half_w, min(1.0, length * 0.2))
-    elif kind == "tqfp32":
+    elif kind == "block":
+        top = QRectF(-half_l, -half_w, length, width)
+        painter.setBrush(QBrush(QColor(part.colour)))
+        painter.drawRect(top)
+        look.bevel(painter, top, 0.25, 60)
+    elif kind in QUAD_LEGS:
+        count, pitch, leg = QUAD_LEGS[kind]
         if part.diagonal:
             # A corner along the axis: the chip's own (1, 1) corner, turned onto +x.
             painter.rotate(-45)
         quad = TQFP32_BODY_MM / 2
         offsets = [
-            (index - (TQFP32_LEGS_PER_SIDE - 1) / 2) * TQFP32_PITCH_MM
-            for index in range(TQFP32_LEGS_PER_SIDE)
+            (index - (count - 1) / 2) * pitch
+            for index in range(count)
         ]
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(look.metal(QRectF(-half_l, -half_l, length, length), LEAD))
         for offset in offsets:
             for x0, y0, w, h in (
-                (quad, offset - TQFP32_LEG_MM / 2, half_l - quad, TQFP32_LEG_MM),
-                (-half_l, offset - TQFP32_LEG_MM / 2, half_l - quad, TQFP32_LEG_MM),
-                (offset - TQFP32_LEG_MM / 2, quad, TQFP32_LEG_MM, half_l - quad),
-                (offset - TQFP32_LEG_MM / 2, -half_l, TQFP32_LEG_MM, half_l - quad),
+                (quad, offset - leg / 2, half_l - quad, leg),
+                (-half_l, offset - leg / 2, half_l - quad, leg),
+                (offset - leg / 2, quad, leg, half_l - quad),
+                (offset - leg / 2, -half_l, leg, half_l - quad),
             ):
                 painter.drawRect(QRectF(x0, y0, w, h))
         top = QRectF(-quad, -quad, 2 * quad, 2 * quad)

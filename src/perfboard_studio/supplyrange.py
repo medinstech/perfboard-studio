@@ -104,6 +104,8 @@ WAYS_IN: Mapping[str, tuple[tuple[str, float, float], ...]] = {
     **dict.fromkeys(("esp32-devkit-v1", "nodemcu-devkit-1.0"), (("VIN", 4.5, 10.0),)),
     "arduino-nano": (("+5V", 4.7, 5.5), ("VIN", 7.0, 12.0)),
     "sparkfun-pro-micro": (("RAW", 6.0, 12.0),),
+    # Its regulator's own range (TX6211B, by STM32-base): USB is on the same wire.
+    "blue-pill": (("5V", 3.6, 5.5),),
     **dict.fromkeys(("seeed-xiao-esp32c3", "seeed-xiao-rp2040"), ()),
 }
 

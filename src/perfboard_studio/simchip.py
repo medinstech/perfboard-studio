@@ -246,6 +246,7 @@ _STOOD_IN: Mapping[str, tuple[str, tuple[str, ...], float, float]] = {
                     ("3V3", ("5V", "VIN"), 3.3, 0.05)),
     **dict.fromkeys(("esp32-c3-devkitm-1", "seeed-xiao-esp32c3", "seeed-xiao-rp2040"), ("3V3", ("5V",), 3.3, 0.025)),
     "raspberry-pi-pico": ("3V3", ("VSYS", "VBUS"), 3.3, 0.025),
+    "blue-pill": ("3V3", ("5V",), 3.3, 0.03),
     **dict.fromkeys(("nodemcu-devkit-1.0", "wemos-d1-mini"), ("3V3", ("VIN", "5V"), 3.3, 0.015)),
     "esp-01": ("VCC", (), 3.3, 0.015),
     "sparkfun-pro-micro": ("VCC", ("RAW",), 5.0, 0.03),

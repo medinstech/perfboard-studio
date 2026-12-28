@@ -5842,6 +5842,9 @@ TURKISH: Mapping[str, str] = {
         "üzerindekilerin yüksekliği ve rengi tahmindir; pinler, sıralar ve kart çerçevesi "
         "ölçülmüştür."
     ),
+    "STM32 board, 40 pins, rows 15.24 mm apart": "STM32 kartı, 40 pin, sıralar arası 15,24 mm",
+    "The board prints A0 for PA0, B12 for PB12 and C13 for PC13, and G, 3.3, R and VB for GND, 3V3, RST and the clock's battery. Its pins give 3.3 V. PA0 to PA7, PB0, PB1, PB5 and PC13 to PC15 take no more than that; the others take 5 V as inputs. PC13 is the board's own LED, lit while the pin is low. The 5V pin is wired straight to the USB: never feed both. A new one takes its program from an ST-Link on its four end pins. The height of what is on the board is an estimate, and so is its colour; the pins, the rows and the board outline are measured.": "Kartın üzerinde PA0 yerine A0, PB12 yerine B12, PC13 yerine C13 yazar; GND, 3V3, RST ve saat pili için de G, 3.3, R ve VB. Pinleri 3,3 V verir. PA0–PA7, PB0, PB1, PB5 ve PC13–PC15 bundan fazlasını kaldırmaz; ötekiler giriş olarak 5 V alabilir. PC13 kartın kendi LED'idir, pin düşükken yanar. 5V pini doğrudan USB'ye bağlıdır: ikisini birden beslemeyin. Yeni bir kart programını uçtaki dört pinden, bir ST-Link ile alır. Kartın üzerindekilerin yüksekliği ve rengi tahminidir; pinler, sıralar ve kart ölçüsü ölçülmüştür.",
+    "Programmed over its own four end pins, with an ST-Link. In the Arduino IDE it is ST's STM32 core.": "Programı, uçtaki dört pininden bir ST-Link ile yüklenir. Arduino IDE'de ST'nin STM32 çekirdeği kullanılır.",
     "RP2040 board, 40 pins, rows 17.78 mm apart": "RP2040 kartı, 40 pin, sıralar arası 17,78 mm",
     "ESP8266 board, 16 pins, rows 22.86 mm apart": (
         "ESP8266 kartı, 16 pin, sıralar arası 22,86 mm"

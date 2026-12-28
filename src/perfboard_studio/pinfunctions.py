@@ -387,6 +387,7 @@ I2C_PINS: Mapping[str, tuple[str, str]] = {
     "nodemcu-devkit-1.0": ("D2", "D1"),
     "wemos-d1-mini": ("SDA/D2", "SCL/D1"),
     "raspberry-pi-pico": ("GP4", "GP5"),
+    "blue-pill": ("PB7", "PB6"),
 }
 #: Those whose I2C is on these two pins and no others, being wired to them inside the chip.
 FIXED_I2C: frozenset[str] = frozenset({"atmega328p", "arduino-nano", "sparkfun-pro-micro"})
@@ -404,6 +405,7 @@ _FUNCTIONS_WAITING: dict[str, str] = {
     "wemos-d1-mini": "Espressif ESP8266EX datasheet not read yet",
     "esp-01": "Espressif ESP8266EX datasheet not read yet",
     "raspberry-pi-pico": "RP2040 datasheet GPIO function table not read yet",
+    "blue-pill": "ST STM32F103x8 datasheet pin table not read yet",
     "seeed-xiao-rp2040": "RP2040 datasheet GPIO function table not read yet",
 }
 

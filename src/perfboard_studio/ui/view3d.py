@@ -163,14 +163,12 @@ from .moduleart import (
     MICROSD_LATCH_MM,
     MICROSD_TAILS,
     PCB_ANTENNA_TRACE_MM,
+    QUAD_LEGS,
     SOT23_LEGS,
     TANTALUM_BAND_SHADE,
     TERMINAL_MOUTH_MM,
     TERMINAL_SCREW_MM,
     TQFP32_BODY_MM,
-    TQFP32_LEG_MM,
-    TQFP32_LEGS_PER_SIDE,
-    TQFP32_PITCH_MM,
     PlacedArt,
     PlacedStanding,
     board_colour_for,
@@ -6148,10 +6146,23 @@ def _mesh_box(mesh: _Mesh, centre: tuple[float, float, float], size: tuple[float
         mesh.polygon(ring)
 
 
-def _art_tqfp32(s: _ArtSolid) -> list[_Piece]:
-    """A TQFP-32: the thin body on its stand-off and eight gull-wing legs down each side,
+def _art_block(s: _ArtSolid) -> list[_Piece]:
+    """A moulded block standing on the module: a pin header's plastic, a jumper's cap."""
+    return [
+        _Piece(
+            source=s.box(s.length, s.width, s.height),
+            rgb=_hex_rgb(s.colour, BODY_RGB),
+            position=s.at(0.0, 0.0, s.height / 2),
+            material=MOULDED,
+        )
+    ]
+
+
+def _art_quad(s: _ArtSolid, kind: str) -> list[_Piece]:
+    """A TQFP-32 or an LQFP-48: the thin body on its stand-off and its gull-wing legs down each side,
     turned on its corner when the module has it so (a Nano's ATmega). Built in the chip's
     own frame and turned as one: thirty-two legs are one actor, not ninety-six."""
+    count, pitch, leg = QUAD_LEGS[kind]
     body = TQFP32_BODY_MM
     reach = (s.length - body) / 2
     standoff = 0.1
@@ -6167,21 +6178,21 @@ def _art_tqfp32(s: _ArtSolid) -> list[_Piece]:
     legs = _Mesh()
     shoulder = standoff + body_h * 0.45
     for side in range(4):
-        for index in range(TQFP32_LEGS_PER_SIDE):
-            offset = (index - (TQFP32_LEGS_PER_SIDE - 1) / 2) * TQFP32_PITCH_MM
+        for index in range(count):
+            offset = (index - (count - 1) / 2) * pitch
             for out, length, z, height in (
                 (body / 2 + reach * 0.25, reach * 0.5, shoulder, 0.15),  # out of the body
                 (body / 2 + reach * 0.55, 0.15, (shoulder + 0.05) / 2, shoulder),  # down
                 (body / 2 + reach * 0.8, reach * 0.4, 0.06, 0.12),  # the foot on its pad
             ):
                 if side == 0:
-                    legs_at, size = (out, offset), (length, TQFP32_LEG_MM)
+                    legs_at, size = (out, offset), (length, leg)
                 elif side == 1:
-                    legs_at, size = (-out, offset), (length, TQFP32_LEG_MM)
+                    legs_at, size = (-out, offset), (length, leg)
                 elif side == 2:
-                    legs_at, size = (offset, out), (TQFP32_LEG_MM, length)
+                    legs_at, size = (offset, out), (leg, length)
                 else:
-                    legs_at, size = (offset, -out), (TQFP32_LEG_MM, length)
+                    legs_at, size = (offset, -out), (leg, length)
                 _mesh_box(legs, (legs_at[0], legs_at[1], z), (size[0], size[1], height))
     pieces = [
         _Piece(
@@ -6844,7 +6855,9 @@ _ART_BUILDERS: dict[str, Callable[[_ArtSolid], list[_Piece]]] = {
     "capsule": _art_capsule,
     "plate": _art_plate,
     "qfn": _art_qfn,
-    "tqfp32": _art_tqfp32,
+    "tqfp32": lambda s: _art_quad(s, "tqfp32"),
+    "lqfp48": lambda s: _art_quad(s, "lqfp48"),
+    "block": _art_block,
     "rf-module": _art_rf_module,
     "shield": _art_shield,
     "ufl": _art_ufl,

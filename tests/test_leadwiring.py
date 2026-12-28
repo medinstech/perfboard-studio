@@ -190,7 +190,7 @@ def test_a_character_display_is_told_over_six_wires_and_says_hello_once_its_trim
     assert run.screen("U1").text == ("Hello!", "")
 
 
-@pytest.mark.parametrize("chip", ["esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico"])
+@pytest.mark.parametrize("chip", ["esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico", "blue-pill"])
 def test_the_same_display_runs_on_the_board_s_own_5_v_beside_a_3_3_v_controller(chip: str) -> None:
     bus = bench(("A1", chip), ("U1", "lcd-1602"))
     connect(bus, "U1")
@@ -262,7 +262,7 @@ def test_a_motor_is_not_put_on_a_controller() -> None:
     assert signal_choices(bus.document, LOOKUP, "M1") == ()
 
 
-@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico"])
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico", "blue-pill"])
 def test_a_line_sensor_has_its_two_resistors_and_reads_low_over_white(chip: str) -> None:
     bus = bench(("A1", chip), ("U1", "tcrt5000"))
     ((lead, pin),) = connect(bus, "U1").pairs
@@ -294,7 +294,7 @@ def test_a_12_v_relay_s_coil_goes_to_the_net_that_has_12_v_and_nowhere_without_o
 
 
 @pytest.mark.parametrize(("load", "high", "low"), [("vibration-motor", "2", "1"), ("fan-5v", "1", "2")])
-@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico"])
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico", "blue-pill"])
 def test_a_small_motor_and_a_fan_are_switched_by_a_mosfet_on_5_v(chip: str, load: str, high: str, low: str) -> None:
     bus = bench(("A1", chip), ("M1", load))
     assert len(connect(bus, "M1").pairs) == 1
@@ -312,7 +312,7 @@ def test_a_pump_waits_for_a_supply_of_its_own() -> None:
 
 
 @pytest.mark.parametrize("coil", ["solenoid-lock-12v", "solenoid-valve-12v"])
-@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico"])
+@pytest.mark.parametrize("chip", ["arduino-nano", "esp32-devkit-v1", "esp32-devkitc", "raspberry-pi-pico", "blue-pill"])
 def test_a_solenoid_is_switched_by_a_mosfet_on_the_12_v_there_is(chip: str, coil: str) -> None:
     bus = bench(("A1", chip), ("J1", "dc-jack-panel"), ("SOL1", coil))
     assert signal_choices(bus.document, LOOKUP, "SOL1") == ()

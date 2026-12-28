@@ -91,6 +91,13 @@ TAKES_3V3: Mapping[str, tuple[str, ...]] = {
     "esp-01": ("RXD", "IO0", "IO2", "EN", "RST"),
 }
 
+#: The pins of a 3.3 V controller that take 5 V all the same, as inputs: an STM32F103's marked FT in its
+#: datasheet's pin table, as controllerstech.com/stm32-blue-pill-pinout lists them.
+TAKES_5V: Mapping[str, frozenset[str]] = {
+    "blue-pill": frozenset({
+        *(f"PA{n}" for n in (8, 9, 10, 11, 12, 15)), *(f"PB{n}" for n in (3, 4, *range(6, 16)))}),
+}
+
 #: Supply pins that say nothing of a part's signals where it has another.
 _NOT_THE_SIGNALS = frozenset({"VMOT", "VM", "VCC2", "VBAT", "A"})
 
@@ -192,6 +199,8 @@ def too_high(doc: PerfDocument, lookup: FootprintLookup) -> tuple[TooHigh, ...]:
                 if chip is None or other.component_ref not in low:
                     continue
                 called = next((n for n, its in _pins(chip, lookup) if its == other), "")
+                if called in TAKES_5V.get(_catalog_id(chip), ()):
+                    break
                 if called and supply_kind(called) is None:
                     found.append(TooHigh(node, name, volts, other, called, net))
                     break
@@ -227,7 +236,8 @@ def held_too_high(doc: PerfDocument, lookup: FootprintLookup) -> tuple[HeldTooHi
         for line in lines_of(id_):
             net = nets.get(mine[line]) if line in mine else None
             chip = next((node for node in net.nodes if node.component_ref in low), None) if net is not None else None
-            if net is not None and net.net_class == "signal" and chip is not None:
+            if net is not None and net.net_class == "signal" and chip is not None and low[chip.component_ref].get(
+                    chip) not in TAKES_5V.get(_catalog_id(parts[chip.component_ref]), ()):
                 lines.append((mine[line], chip, low[chip.component_ref].get(chip, ""), net))
         if len(lines) == 2 and lines[0][1].component_ref == lines[1][1].component_ref and lines[0][3].id != lines[1][3].id:
             found.append(HeldTooHigh(part.ref, volts, lines[0][1].component_ref, tuple(lines)))
@@ -357,7 +367,7 @@ def _catalog_id(part: _Part) -> str:
 
 
 __all__ = [
-    "MOST_V", "RISES", "SAFE", "TAKES_3V3", "HeldTooHigh", "TooHigh", "TooLowAPart", "controller_volts", "divided", "fits",
+    "MOST_V", "RISES", "SAFE", "TAKES_3V3", "TAKES_5V", "HeldTooHigh", "TooHigh", "TooLowAPart", "controller_volts", "divided", "fits",
     "held_too_high", "supply_net",
     "too_high", "too_low_a_part",
 ]
