@@ -768,7 +768,8 @@ def suggest_quick_fixes(
 
     elif group == "erc":
         if rule == "single-pin-net" and net_id is not None:
-            if any(net.id == net_id for net in doc.nets):
+            # Taking the wire off a supply's only pin leaves that pin with no supply, and no better off.
+            if any(net.id == net_id and net.net_class == "signal" for net in doc.nets):
                 fixes.append(
                     QuickFix(
                         id="delete-single-pin-net",

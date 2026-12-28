@@ -121,7 +121,8 @@ def _open(wires: Wires, lookup: FootprintLookup, ref: str) -> Iterator[OpenLeg]:
         bus = [by_name[name] for name in ("SDA", "SCL") if name in by_name]
         if len(bus) == 2 and len(lone := [node for node in bus if node in nothing]) == 1:
             yield leg("bus", lone[0])
-        if known == "dfplayer-mini" and "RX" in by_name and all(
+        # With none of them wired it waits to be joined at all, which is said of it already.
+        if known == "dfplayer-mini" and "RX" in by_name and by_name["TX"] not in nothing and all(
                 by_name[name] in nothing for name in _TOLD_AT if name in by_name):
             yield leg("told", by_name["RX"])
 

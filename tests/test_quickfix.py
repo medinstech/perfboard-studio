@@ -101,7 +101,7 @@ def test_erc_and_lvs_quick_fixes_and_swap_pins() -> None:
     assert v5.nodes == (NetNode("D1", "1"),)
 
     # Single-pin net deletion
-    bus.dispatch("net.add", AddNetPayload(name="DANGLING", nodes=(NetNode("D1", "1"),)))
+    assert bus.dispatch("net.add", AddNetPayload(name="DANGLING", nodes=())).ok
     dangling_id = bus.document.nets[-1].id
     sn_fixes = suggest_quick_fixes(
         bus.document, LOOKUP, group="erc", rule="single-pin-net", net_id=dangling_id

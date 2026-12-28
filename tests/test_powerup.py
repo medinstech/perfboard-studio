@@ -923,3 +923,16 @@ def test_a_driver_on_a_battery_already_is_brought_no_second_one() -> None:
     assert fix.label_key == "Connect Its Power"
     assert bus.dispatch(fix.command_type, fix.payload).ok
     assert suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="supply-unconnected", refs=("U1",)) == ()
+
+
+@pytest.mark.parametrize(("supply", "pin"), [("5V", "VCC"), ("9V", "RAW"), ("12V", "RAW")])
+def test_a_pro_mini_takes_its_supply_where_its_maker_says(supply: str, pin: str) -> None:
+    """It has no USB, and was offered nothing at all: a ready circuit on one had no ground either."""
+    from .test_simulation import circuit, pins_of, stock
+
+    u = pins_of("sparkfun-pro-mini")
+    doc = circuit([stock("J1", "power-header-2", supply), stock("U1", "sparkfun-pro-mini"), stock("R1", "gl5528")],
+                  **{f"P{supply}": "J1.1 R1.1"}, GND="J1.2 R1.2")
+    choices = power_choices(doc, LOOKUP, "U1")
+    assert choices[0].payload.wirings[0].nodes == (NetNode("U1", u[pin]),)
+    assert {node.pin for node in choices[0].payload.wirings[1].nodes} >= {u["GND"]}
