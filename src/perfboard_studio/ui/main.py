@@ -2850,6 +2850,7 @@ def _erc_title(rule: str) -> str:
         "timer-legs": t("Timer with a pin left open"),
         "sensor-no-divider": t("Sensor with no resistor beside it"),
         "crystal-no-capacitors": t("Crystal with no capacitors"),
+        "regulator-no-capacitor": t("Regulator with no capacitor on its output"),
         "too-many-servos": t("Too many servos on one pin"),
         "supply-too-high": t("Supply too high for the part"),
         "supply-too-low": t("Supply too low for the part"),
@@ -11887,7 +11888,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             menu.addAction(self.act_side)
             menu.addAction(self.act_lock)
             if len(self.scene.selected_component_ids()) >= 2:
-                menu.addMenu(self.menu_board_align)
+                # Its action, not the menu: PySide's addMenu gives the menu to this popup, and it
+                # was deleted with it, out of the Edit menu too.
+                menu.addAction(self.menu_board_align.menuAction())
             menu.addSeparator()
             menu.addAction(self.act_copy)
             menu.addAction(self.act_duplicate)

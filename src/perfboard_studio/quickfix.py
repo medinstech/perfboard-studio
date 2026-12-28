@@ -88,7 +88,7 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Move It to the Supply",
     "Join COM to the Supply",
     "Join It to Ground",
-    "Add Two Capacitors",
+    "Add Two Capacitors", "Add a Capacitor",
     "Reinforce with Wire Spine",
     "Convert to Insulated Wire",
     "Upgrade Wire Gauge",
@@ -927,12 +927,13 @@ def suggest_quick_fixes(
                     label_key="Join It to Ground" if down else (
                         "Join It to the Supply" if wire.wirings[0].net_class == "power" else "Join It across the Coil"),
                     command_type="part.power", payload=wire, scope="design"))
-        elif rule in ("sensor-no-divider", "crystal-no-capacitors") and refs:
+        elif rule in ("sensor-no-divider", "crystal-no-capacitors", "regulator-no-capacitor") and refs:
             missing = the_missing_part(doc, lookup, refs[0])
             if missing is not None:
-                two = len(missing.parts) > 1
+                two, one = len(missing.parts) > 1, rule == "regulator-no-capacitor"
                 fixes.append(QuickFix(
-                    id="add-capacitors" if two else "add-divider", label_key="Add Two Capacitors" if two else "Add a Resistor",
+                    id="add-capacitors" if two else "add-capacitor" if one else "add-divider",
+                    label_key="Add Two Capacitors" if two else "Add a Capacitor" if one else "Add a Resistor",
                     command_type="part.power", payload=missing, scope="design"))
         elif rule == "regulator-legs" and refs:
             turned = next((one for one in half_wired(doc, lookup) if one.ref == refs[0] and one.kind == "swapped"), None)

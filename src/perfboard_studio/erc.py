@@ -104,6 +104,7 @@ and the warnings:
 - ``regulator-legs`` -- the supply on a regulator's OUT or straight on an LM317's ADJ (``halfwired``).
 - ``timer-legs`` -- a 555 whose DIS or TRIG is on nothing, which does not time anything.
 - ``sensor-no-divider`` -- a light or a heat sensor straight between a supply and a pin that reads volts.
+- ``regulator-no-capacitor`` -- a low-dropout regulator whose output has not the capacitor it is only steady with.
 - ``crystal-no-capacitors`` -- a bare chip's crystal with nothing from it to ground.
 - ``too-many-servos`` -- three servos or more on a controller's own 5 V.
 - ``led-stays-dark`` -- LEDs in a row that ask for more volts than their supply or their pin has.
@@ -247,6 +248,7 @@ RULES: tuple[str, ...] = (
     "timer-legs",
     "sensor-no-divider",
     "crystal-no-capacitors",
+    "regulator-no-capacitor",
     "too-many-servos",
     "signal-too-high-for-part",
     "load-on-pin",
@@ -306,6 +308,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "timer-legs": "warning",
     "sensor-no-divider": "warning",
     "crystal-no-capacitors": "warning",
+    "regulator-no-capacitor": "warning",
     "too-many-servos": "warning",
     "signal-too-high-for-part": "warning",
     "load-on-pin": "warning",
@@ -1542,6 +1545,9 @@ def _half_said(half: Half) -> tuple[str, str]:
         case "crystal":
             return "crystal-no-capacitors", (f"{ref} has no capacitors to ground: without them the chip may not start, or "
                                              f"not each time.")
+        case "steady":
+            return "regulator-no-capacitor", (f"{ref} needs at least {half.least:g} µF from its OUT to ground: without it the "
+                                              f"voltage it makes is not steady.")
         case "servos":
             return "too-many-servos", (f"{_listed(half.refs)} all draw from {name} of {ref}, which has about half an ampere "
                                        f"to give, and one servo that is held takes more.")

@@ -1719,7 +1719,7 @@ def test_two_courtyards_that_meet_edge_to_edge_do_not_overlap_anywhere_on_the_bo
         for at, apart, turn in itertools.product(range(4, 36), range(1, 12), (0, 90)):
             parts = [ComponentInstance(id=f"c{row}", ref="R1", footprint_id=one, value="", anchor=HoleCoord(20, row), rotation=turn)
                      for one, row in (("r-axial-4", at), (other, at + apart))]
-            both = [_aabb_of(_component_courtyard(one, footprint_lookup()(one.footprint_id), board)) for one in parts]
+            both = [_aabb_of(_component_courtyard(one, _GOLDEN_LOOKUP(one.footprint_id), board)) for one in parts]
             into = min(min(one.max_x for one in both) - max(one.min_x for one in both),
                        min(one.max_y for one in both) - max(one.min_y for one in both))
             assert _aabb_overlap(*both) == (into > 0.01), (other, at, apart, turn, into)

@@ -619,6 +619,7 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     "{ref}'s {name} is on nothing, so once started it never knows when to stop.",
     "{ref}'s {name} is on nothing, so it starts by chance or never.",
     "{name} of {chip} reads nothing useful from {ref} alone: it takes a resistor from that pin to {net} to make a voltage of it.",
+    "{ref} needs at least {cap} µF from its OUT to ground: without it the voltage it makes is not steady.",
     "{ref} has no capacitors to ground: without them the chip may not start, or not each time.",
     "{netlist} all draw from {name} of {ref}, which has about half an ampere to give, and one servo that is held takes more.",
     "{ref}'s leg {lead} is on nothing, and with only one leg joined no current goes through it.",

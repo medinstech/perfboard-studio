@@ -117,6 +117,10 @@ SymbolKind: TypeAlias = Literal[  # noqa: UP040
     # axial body are all their packages say, and nothing has to be declared for either.
     "photoresistor",
     "thermistor",
+    # And what makes a sound or hears one: a box with a 1 and a 2 in it otherwise.
+    "speaker",
+    "piezo",
+    "microphone",
 ]
 
 
@@ -1633,20 +1637,60 @@ def _button_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> Symb
     )
 
 
-def _buzzer_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> SymbolBody:
-    """A loudspeaker: a magnet block and a cone, the lead named + on the top with its mark."""
-    plus = _first_called(pins, "+") or pins[0]
-    minus = next(p for p in pins if p is not plus)
+#: The small + over the lead it belongs to, on a symbol whose leads both come in from the left.
+_PLUS_MARK: tuple[SymbolShape, ...] = (_line(1.5, 0.15, 1.5, 0.75), _line(1.2, 0.45, 1.8, 0.45))
+
+
+def _speaker_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> SymbolBody:
+    """A magnet block and a cone. One speaker alone has no polarity, so neither lead is marked."""
     shapes = (
+        _line(0, 1, 2.8, 1), _line(0, 3, 2.8, 3),
+        _rect(2.8, 0.8, 4.1, 3.2), _poly(4.1, 1, 6, 0, 6, 4, 4.1, 3),
+    )
+    return SymbolBody(shapes, (_lead(pins[0], 0, 1, "left"), _lead(pins[1], 0, 3, "left")), 6 * GRID_MM, 4 * GRID_MM)
+
+
+def _piezo_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> SymbolBody:
+    """A speaker with a crystal where the magnet is: IEC's piezo sounder."""
+    shapes = (
+        _line(0, 1, 2.2, 1), _line(0, 3, 2.2, 3),
+        _rect(2.2, 0.8, 4.4, 3.2), _poly(4.4, 1, 6.2, 0, 6.2, 4, 4.4, 3),
+        _line(2.7, 1.3, 2.7, 2.7), _rect(3.05, 1.3, 3.55, 2.7), _line(3.9, 1.3, 3.9, 2.7),
+    )
+    return SymbolBody(shapes, (_lead(pins[0], 0, 1, "left"), _lead(pins[1], 0, 3, "left")), 7 * GRID_MM, 4 * GRID_MM)
+
+
+def _microphone_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> SymbolBody:
+    """A circle with its membrane beside it. A capsule's + is marked where a lead is named so."""
+    named = _first_called(pins, "+")
+    plus = named or pins[0]
+    minus = next(p for p in pins if p is not plus)
+    # Where a lead at a height of 1 or 3 meets a circle of 1.6 about (4, 2).
+    edge = 4 - math.sqrt(1.6**2 - 1)
+    shapes: tuple[SymbolShape, ...] = (
+        _line(0, 1, edge, 1), _line(0, 3, edge, 3), _ring(4, 2, 1.6), _line(5.6, 0.4, 5.6, 3.6),
+    )
+    if named is not None:
+        shapes = (*shapes, *_PLUS_MARK)
+    return SymbolBody(shapes, (_lead(plus, 0, 1, "left"), _lead(minus, 0, 3, "left")), 6 * GRID_MM, 4 * GRID_MM)
+
+
+def _buzzer_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> SymbolBody:
+    """A loudspeaker with its sound: a magnet block and a cone, the lead named + on the top with
+    its mark. Where neither lead is named so, nothing is marked."""
+    named = _first_called(pins, "+")
+    plus = named or pins[0]
+    minus = next(p for p in pins if p is not plus)
+    shapes: tuple[SymbolShape, ...] = (
         _line(0, 1, 2.8, 1),
         _line(0, 3, 2.8, 3),
         _rect(2.8, 0.8, 4.1, 3.2),
         _poly(4.1, 1, 5.7, 0.2, 5.7, 3.8, 4.1, 3),
         _line(6.4, 1.2, 6.8, 2, 6.4, 2.8),
         _line(7.1, 0.8, 7.7, 2, 7.1, 3.2),
-        _line(1.5, 0.15, 1.5, 0.75),
-        _line(1.2, 0.45, 1.8, 0.45),
     )
+    if named is not None:
+        shapes = (*shapes, *_PLUS_MARK)
     return SymbolBody(
         shapes, (_lead(plus, 0, 1, "left"), _lead(minus, 0, 3, "left")), 8 * GRID_MM, 4 * GRID_MM
     )
@@ -2011,6 +2055,9 @@ BUILDERS: dict[
     "optocoupler": _optocoupler_body,
     "photoresistor": _photoresistor_body,
     "thermistor": _thermistor_body,
+    "speaker": _speaker_body,
+    "piezo": _piezo_body,
+    "microphone": _microphone_body,
 }
 
 #: Which symbol an archetype asks for. ``test_schematic`` asserts this covers every member
@@ -2056,15 +2103,23 @@ _SENSORS: tuple[tuple[re.Pattern[str], SymbolKind], ...] = (
     (re.compile(r"GL55\d\d|LDR"), "photoresistor"),
     (re.compile(r"NTC"), "thermistor"),
 )
+#: What makes a sound or hears one, told the same way. Never of a resistor's body.
+_SOUNDS: tuple[tuple[re.Pattern[str], SymbolKind], ...] = (
+    (re.compile(r"PIEZO"), "piezo"),
+    (re.compile(r"(?:ACTIVE|PASSIVE)?BUZZER|CEM1203|TMB12"), "buzzer"),
+    (re.compile(r"(?:LOUD)?SPEAKER"), "speaker"),
+    (re.compile(r"ELECTRET|MICROPHONE|CMA4544"), "microphone"),
+)
 
 
 def sensor_kind(value: str, kind: SymbolKind, pin_count: int) -> SymbolKind:
-    """``kind``, or what the value says a two-legged box or resistor is: a light sensor drawn
-    as a box with a 1 and a 2 in it says nothing of what the circuit does."""
+    """``kind``, or what the value says a two-legged box or resistor is: a light sensor or a
+    buzzer drawn as a box with a 1 and a 2 in it says nothing of what the circuit does."""
     if pin_count != 2 or kind not in ("box", "resistor"):
         return kind
     said = re.sub(r"[\s\-_]+", "", value.upper())
-    return next((sensor for pattern, sensor in _SENSORS if pattern.match(said)), kind)
+    known = _SENSORS + _SOUNDS if kind == "box" else _SENSORS
+    return next((sensor for pattern, sensor in known if pattern.match(said)), kind)
 
 
 _TWO_TERMINAL_KINDS: frozenset[SymbolKind] = frozenset(

@@ -181,6 +181,8 @@ def advice(group: str, rule: str) -> str:
                 "The sensor is one half of a voltage divider, and 10k is a good other half."),
             "crystal-no-capacitors": t(
                 "Put 22 pF from each leg of the crystal to ground, as close to the chip as they go."),
+            "regulator-no-capacitor": t(
+                "Put it close to the regulator, its + on OUT. An electrolytic does it, and a larger one does no harm."),
             "too-many-servos": t(
                 "Give the servos 5 V of their own that can bring 1 A for each two of them, and join its - to the "
                 "ground of the controller."),

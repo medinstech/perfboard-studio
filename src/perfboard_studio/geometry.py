@@ -2143,7 +2143,7 @@ def is_axis_aligned_box(points: Sequence[Point2]) -> bool:
     return len({p.x for p in points}) == 2 and len({p.y for p in points}) == 2
 
 
-def convex_polygons_overlap(a: Sequence[Point2], b: Sequence[Point2]) -> bool:
+def convex_polygons_overlap(a: Sequence[Point2], b: Sequence[Point2], touching_mm: Mm = TOUCHING_MM) -> bool:
     """Whether two convex polygons share any area, by separating axes.
 
     STRICT: two courtyards that touch exactly do not overlap, which is the same
@@ -2166,7 +2166,7 @@ def convex_polygons_overlap(a: Sequence[Point2], b: Sequence[Point2]) -> bool:
             # a projection across another, so there is nothing to be gained by dividing.
             axis_x, axis_y = -(next_point.y - here.y), next_point.x - here.x
             # The axis is as long as the edge, and so is what counts as touching along it.
-            touching = TOUCHING_MM * math.hypot(axis_x, axis_y)
+            touching = touching_mm * math.hypot(axis_x, axis_y)
             subject_projections = [axis_x * p.x + axis_y * p.y for p in subject]
             other_projections = [axis_x * p.x + axis_y * p.y for p in other]
             # One axis they are apart on is all it takes.

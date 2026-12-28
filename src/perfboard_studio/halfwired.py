@@ -13,7 +13,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from .catalog import free_reference
+from .catalog import free_reference, typed_value
 from .commands import AddPartPayload, PowerPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
 from .leadwiring import GIVERS
@@ -27,6 +27,9 @@ from .supplyrange import inlets, net_volts
 _MAKES: Mapping[str, float] = {
     "7805": 5.0, "7808": 8.0, "7809": 9.0, "7812": 12.0, "lm2940-5": 5.0, "78l05": 5.0, "mcp1700-3302": 3.3, "ld1117v33": 3.3,
 }
+#: What a low-dropout regulator asks for from its output to ground to hold its voltage at all, in uF: from
+#: ST's LD1117, TI's LM2940 and Microchip's MCP1700 data sheets. A 7805 is steady without.
+_STEADIED: Mapping[str, float] = {"ld1117v33": 10.0, "lm2940-5": 22.0, "mcp1700-3302": 1.0}
 #: A regulator that is set with two resistors: neither of its supplies belongs on its ADJ.
 _SET = frozenset({"lm317t", "lm337t"})
 #: What stands before the names of a timer's pins, once for each timer in the chip.
@@ -38,7 +41,7 @@ _CRYSTALS = frozenset({"crystal-hc49us", "crystal-hc49u"})
 #: 0.2 A as it moves and over half an ampere where something holds it.
 _SERVOS = 3
 
-type HalfKind = Literal["swapped", "adj", "discharge", "trigger", "threshold", "divider", "crystal", "servos"]
+type HalfKind = Literal["swapped", "adj", "discharge", "trigger", "threshold", "divider", "crystal", "servos", "steady"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +61,8 @@ class Half:
     #: What a regulator makes, and what is on its output instead.
     volts: float = 0.0
     there: float = 0.0
+    #: The least capacitor its output wants, in uF.
+    least: float = 0.0
     #: The servos on one supply.
     refs: tuple[str, ...] = ()
 
@@ -95,13 +100,27 @@ def _regulator(doc: PerfDocument, lookup: FootprintLookup, wires: Wires, ref: st
         return
     out, in_ = pins.get("OUT"), pins.get("IN")
     net = wires.nets.get(out) if out is not None else None
-    if out is None or in_ is None or net is None or net.net_class != "power":
+    if out is None or in_ is None or net is None:
         return
     enters = wires.nets.get(in_)
-    there = net_volts(doc, lookup, net)
+    there = net_volts(doc, lookup, net) if net.net_class == "power" else None
     # A supply that does not say its voltage may well be the one this makes.
     if there is not None and there > _MAKES[id_] + 0.7 and (enters is None or enters.net_class != "power"):
         yield Half("swapped", ref, out, "OUT", net, in_, "IN", volts=_MAKES[id_], there=there)
+        return
+    least, down = _STEADIED.get(id_), pins.get("GND")
+    ground = wires.nets.get(down) if down is not None else None
+    if least is None or ground is None or not all(wires.others(node) for node in (out, in_)):
+        return
+    there_now = [_microfarads(wires.parts[one.component_ref].value) for one in wires.others(out) if _is(wires, one, "c-")]
+    if None not in there_now and sum(one for one in there_now if one is not None) < least * 0.99:
+        yield Half("steady", ref, out, "OUT", net, to=ground, least=least)
+
+
+def _microfarads(value: str) -> float | None:
+    """What a capacitor's value says, or None where it says nothing that can be read."""
+    typed = typed_value(value)
+    return typed[2] * 1e6 if typed is not None and typed[0] == "capacitor" else None
 
 
 def _timer(wires: Wires, ref: str, which: tuple[str, ...]) -> Iterator[Half]:
@@ -209,8 +228,9 @@ def _servos(wires: Wires, lookup: FootprintLookup) -> Iterator[Half]:
 
 
 def the_missing_part(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> PowerPartPayload | None:
-    """The resistor that makes a voltage of what a sensor does, or a crystal's two capacitors."""
-    one = next((it for it in half_wired(doc, lookup) if it.ref == ref and it.kind in ("divider", "crystal")), None)
+    """The resistor that makes a voltage of what a sensor does, a crystal's two capacitors or the one a
+    regulator's output wants."""
+    one = next((it for it in half_wired(doc, lookup) if it.ref == ref and it.kind in ("divider", "crystal", "steady")), None)
     if one is None or one.to is None:
         return None
     def end(net: Net, *nodes: NetNode) -> SupplyWiring:
@@ -219,6 +239,10 @@ def the_missing_part(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> Po
         half = AddPartPayload(ref=free_reference(doc, "R", unwired=True), footprint_id="r-axial-4", value="10k")
         return PowerPartPayload(ref=ref, parts=(half,), wirings=(
             end(one.net, NetNode(half.ref, "1")), end(one.to, NetNode(half.ref, "2"))))
+    if one.kind == "steady":
+        held = AddPartPayload(ref=free_reference(doc, "C", unwired=True), footprint_id="c-elec-d5-p2", value=f"{one.least:g}uF")
+        return PowerPartPayload(ref=ref, parts=(held,), wirings=(
+            end(one.net, NetNode(held.ref, "1")), end(one.to, NetNode(held.ref, "2"))))
     wires = wires_of(doc, lookup)
     if one.other is None:
         return None

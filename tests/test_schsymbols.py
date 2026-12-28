@@ -397,6 +397,23 @@ def test_every_catalog_part_with_pin_roles_draws_a_valid_functional_body(part) -
             assert drawn.side in ("left", "right"), f"{part.id} pin {drawn.number} ({role})"
 
 
+def test_what_makes_a_sound_or_hears_one_is_drawn_as_it() -> None:
+    """Each from the catalogue as it is placed, and the + marked only where a lead is named so."""
+    lookup = footprint_lookup()
+    drawn = {}
+    for id_ in ("buzzer-active-12mm", "buzzer-passive-12mm", "piezo-disc-7bb", "speaker-40mm", "electret-mic-9mm"):
+        entry = catalog_part(id_)
+        assert entry is not None
+        footprint = lookup(entry.footprint_id)
+        assert footprint is not None
+        drawn[id_] = sensor_kind(entry.placed_value, symbol_kind_for(footprint, 2), 2)
+    assert drawn == {"buzzer-active-12mm": "buzzer", "buzzer-passive-12mm": "buzzer", "piezo-disc-7bb": "piezo",
+                     "speaker-40mm": "speaker", "electret-mic-9mm": "microphone"}
+    for kind in ("buzzer", "microphone"):
+        bare, marked = (BUILDERS[kind](specs(*names), None) for names in ((None, None), ("-", "+")))
+        assert len(marked.shapes) == len(bare.shapes) + 2 and [pin.number for pin in marked.pins] == ["2", "1"]
+
+
 def test_a_sensor_the_simulation_knows_is_drawn_as_one() -> None:
     """The sheet and the simulation read the same values: a part that answers to light in one
     and is a box with two numbers in the other is one part told two ways."""
@@ -414,6 +431,7 @@ def test_a_sensor_the_simulation_knows_is_drawn_as_one() -> None:
         assert not isinstance(model, Unmodelled) and model.kind == simulated, value
         assert sensor_kind(value, symbol_kind_for(footprint, 2), 2) == drawn
     # A module of six pins called "LDR module" is no resistor.
+    assert sensor_kind("Passive buzzer", "resistor", 2) == "resistor"
     assert sensor_kind("LDR module", "box", 6) == "box"
 
 
@@ -433,3 +451,19 @@ def test_what_comes_out_of_a_chip_is_on_its_right(part_id: str) -> None:
     body = functional_ic_body([PinSpec(number=number, name=name, role=roles[number]) for number, name in part.pin_names])
     side = {pin.number: pin.side for pin in body.pins}
     assert {name for number, name in part.pin_names if (roles[number] == "out") != (side[number] == "right")} == set()
+
+
+def test_a_part_on_the_supply_alone_stands_clear_of_the_chips_own_supply_mark() -> None:
+    """A buzzer straight on 5 V goes over the chip, whose +5V came up through the cone."""
+    from perfboard_studio.schematic import build_schematic
+
+    from .test_simulation import LOOKUP, circuit, stock
+
+    doc = circuit([stock("J1", "power-header-2", "5V"), stock("BZ1", "buzzer-active-12mm"), stock("U1", "ne555"),
+                   stock("BZ2", "piezo-disc-7bb")],
+                  P5V="J1.1 BZ1.1 U1.8 U1.4", GND="J1.2 BZ1.2 BZ2.2 U1.1", OUT="U1.3 BZ2.1")
+    at = {one.ref: one for one in build_schematic(doc, LOOKUP).symbols}
+    buzzer, chip = at["BZ1"], at["U1"]
+    assert buzzer.kind == "buzzer" and any(pin.side == "top" for pin in chip.pins)
+    # Two squares for the value under it, four for the mark over the chip.
+    assert chip.at.y - (buzzer.at.y + buzzer.height) > 6 * 2.54

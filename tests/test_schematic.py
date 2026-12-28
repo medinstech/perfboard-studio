@@ -1247,7 +1247,7 @@ def test_every_symbol_kind_is_reachable_from_the_registry_or_deliberately_is_not
     # from a part declaring it in ``test_part_pinout.py``, which is the other way in.
     reachable |= set(get_args(PartSymbol))
     # ...or its value says so, which is all a light sensor and a thermistor have.
-    reachable |= {sensor_kind(value, "box", 2) for value in ("GL5528", "NTC")}
+    reachable |= {sensor_kind(value, "box", 2) for value in ("GL5528", "NTC", "Speaker 8R", "Piezo disc", "Electret microphone")}
     unreachable = set(get_args(SymbolKind)) - reachable
     assert unreachable == set(), f"no footprint in the registry ever draws {sorted(unreachable)}"
 

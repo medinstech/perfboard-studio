@@ -865,7 +865,11 @@ class _Layout:
                 x += GLYPH_ROOM * GRID_MM
             _above, below = self.glyph_room(part)
             part.x = _grid(x)
-            part.y = _grid(hub.y - part.shape.height - below - 2 * GRID_MM)
+            gap = below + 2 * GRID_MM
+            if below == 0:
+                # Its value is printed under it, and the chip's own supply mark stands there.
+                gap = max(gap, self.glyph_room(hub)[0] + (CONNECTOR_TEXT_ROOM + 1) * GRID_MM)
+            part.y = _grid(hub.y - part.shape.height - gap)
             part.done = True
             x += part.shape.width + max(2 * GRID_MM, self.side_label_room(part))
 

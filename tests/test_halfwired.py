@@ -13,7 +13,7 @@ from perfboard_studio.simulation import Simulation
 
 from .test_simulation import CAN, LOOKUP, R, circuit, part, pins_of, stock, volts
 
-_RULES = ("regulator-legs", "timer-legs", "sensor-no-divider", "crystal-no-capacitors", "too-many-servos")
+_RULES = ("regulator-no-capacitor", "regulator-legs", "timer-legs", "sensor-no-divider", "crystal-no-capacitors", "too-many-servos")
 J5, J12 = stock("J1", "power-header-2", "5V"), stock("J1", "power-header-2", "12V")
 N = pins_of("arduino-nano")
 
@@ -30,11 +30,34 @@ def mended(doc: PerfDocument) -> PerfDocument:
     return bus.document
 
 
-def regulated(id_: str, *, swapped: bool, supply: str = "12V") -> PerfDocument:
+def regulated(id_: str, *, swapped: bool, supply: str = "12V", held: str = "100uF") -> PerfDocument:
     u = pins_of(id_)
     first, last = ("OUT", "IN") if swapped else ("IN", "OUT")
-    return circuit([stock("J1", "power-header-2", supply), stock("U1", id_), part("R1", "1k", R)], **{
-        f"P{supply}": f"J1.1 U1.{u[first]}", "GND": f"J1.2 U1.{u['GND']} R1.2", "MADE": f"U1.{u[last]} R1.1"})
+    parts = [stock("J1", "power-header-2", supply), stock("U1", id_), part("R1", "1k", R)]
+    kept = [part("C1", held, CAN)] if held else []
+    return circuit(parts + kept, **{
+        f"P{supply}": f"J1.1 U1.{u[first]}", "GND": f"J1.2 U1.{u['GND']} R1.2" + " C1.2" * len(kept),
+        "MADE": f"U1.{u[last]} R1.1" + " C1.1" * len(kept)})
+
+
+@pytest.mark.parametrize(("id_", "least", "short"), [("ld1117v33", "10", "1uF"), ("lm2940-5", "22", "10uF"), ("mcp1700-3302", "1", "100nF")])
+def test_a_low_dropout_regulator_gets_the_capacitor_it_is_steady_with(id_: str, least: str, short: str) -> None:
+    for held in ("", short):
+        doc = regulated(id_, swapped=False, supply="5V", held=held)
+        (found,) = [one for one in run_erc(doc, LOOKUP) if one.rule in _RULES]
+        assert found.message == f"U1 needs at least {least} µF from its OUT to ground: without it the voltage it makes is not steady."
+        assert not told(mended(doc))
+    # As much as it asks for, more, or a value nobody can read; and no regulator that is steady without.
+    for held in (f"{least}uF", f"{least} µF", "470uF", "big"):
+        assert not told(regulated(id_, swapped=False, supply="5V", held=held)), held
+    assert not told(regulated("7805", swapped=False, held=""))
+
+
+def test_a_regulator_nobody_has_wired_through_is_not_told_yet() -> None:
+    u = pins_of("ld1117v33")
+    for nets in ({"P5V": f"J1.1 U1.{u['IN']}", "GND": f"J1.2 U1.{u['GND']}"},
+                 {"GND": f"J1.2 U1.{u['GND']} R1.2", "MADE": f"U1.{u['OUT']} R1.1"}):
+        assert not told(circuit([J5, stock("U1", "ld1117v33"), part("R1", "1k", R)], **nets))
 
 
 @pytest.mark.parametrize("id_", ["7805", "78l05", "ld1117v33", "lm2940-5"])

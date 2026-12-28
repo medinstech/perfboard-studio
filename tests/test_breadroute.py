@@ -428,7 +428,8 @@ SEATED_JUMPERS_AT_MOST: dict[tuple[str, str], int] = {
     ("830", "ne555-astable"): 2,
     ("830", "night-light"): 2,
     ("830", "parking-sensor"): 5,
-    ("830", "room-thermometer"): 0,
+    # Its display stands upright (``footprints.READ_UPRIGHT``); turned round, there were none.
+    ("830", "room-thermometer"): 2,
     ("830", "two-led-flasher"): 0,
     ("400", "arduino-io-shield"): 0,
     ("400", "lm317-supply"): 1,

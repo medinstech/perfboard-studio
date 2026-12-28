@@ -130,7 +130,6 @@ from .footprints import (
     wire_entry,
 )
 from .geometry import (
-    TOUCHING_MM,
     SubstrateEdges,
     all_pin_holes,
     bodies_clash,
@@ -906,12 +905,16 @@ def _rotation_index(rotation: Rotation) -> int:
     return (int(rotation) // 90) % 4
 
 
-def _upright(footprint: Footprint, board: Board, mirrored: bool) -> int | None:
-    """The rotation index a display is read at, where it is read from the side the parts are on.
-    On strips it lies as they let it: a digit upright has five pins in one of them."""
+def upright_rotation(footprint: Footprint, board: Board, mirrored: bool = False) -> Rotation | None:
+    """How a display is turned to be read, where it is read from the side the parts are on; None for
+    any other part. On strips it lies as they let it: a digit upright has five pins in one of them."""
     if mirrored or (board_joins_holes(board) and not has_breadboard_pattern(board)):
         return None
-    turn = READ_UPRIGHT.get(footprint.id)
+    return READ_UPRIGHT.get(footprint.id)
+
+
+def _upright(footprint: Footprint, board: Board, mirrored: bool) -> int | None:
+    turn = upright_rotation(footprint, board, mirrored)
     return None if turn is None else _rotation_index(turn)
 
 
@@ -1972,6 +1975,12 @@ class _Scorer:
         Face-blind on purpose, where rule 1 is not: two courtyards that overlap on two faces
         nearly always put one part's joints under the other's body, which DRC names as
         ``copper-under-body``, so keeping them apart is the cheaper truth.
+
+        Strict to the last digit, where rule 1 lets two bodies that only touch be
+        (``geometry.TOUCHING_MM``): a pair the rounding puts a hair into each other costs the
+        search a hole, and is never a finding. Given rule 1's slack it laid 11 of the 14 examples
+        out differently, no better on the whole, and worse on a breadboard: led-heart's longest
+        jumper from a rail went from 3 columns to 46.
         """
         part_a, part_b = state.parts[a], state.parts[b]
         box_a = part_a.rel_box[state.rot[a]]
@@ -1986,14 +1995,14 @@ class _Scorer:
         if box_a is not None and box_b is not None:
             dx = min(box_a.max_x + ax, box_b.max_x + bx) - max(box_a.min_x + ax, box_b.min_x + bx)
             dy = min(box_a.max_y + ay, box_b.max_y + by) - max(box_a.min_y + ay, box_b.min_y + by)
-            if dx > TOUCHING_MM and dy > TOUCHING_MM:
+            if dx > 0 and dy > 0:
                 poly_a = part_a.rel_poly[state.rot[a]]
                 poly_b = part_b.rel_poly[state.rot[b]]
                 if poly_a is None and poly_b is None:
                     inside = True  # Both boxes ARE their courtyards; the answer is exact.
                 else:
                     inside = convex_polygons_overlap(
-                        _placed(poly_a, box_a, ax, ay), _placed(poly_b, box_b, bx, by)
+                        _placed(poly_a, box_a, ax, ay), _placed(poly_b, box_b, bx, by), 0.0
                     )
                 if inside and (part_a.headroom is not None or part_b.headroom is not None):
                     # In the air over the other, not in its way: rule 1 lets the pair go by
