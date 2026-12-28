@@ -23,6 +23,8 @@ from perfboard_studio.placer import design_entries, recommended_board, suggest_b
 from perfboard_studio.simulation import Simulation
 
 from .test_jobs import given
+from .test_powerup import bench
+from .test_readycircuit import put
 from .test_simulation import BY_ID, LOOKUP, R, circuit, codes, part, stock
 
 #: Far more than any of these takes, and far fewer than one takes that is on and off at each step.
@@ -92,7 +94,14 @@ def test_a_net_in_two_pieces_is_told_by_what_is_cut_off() -> None:
     for k in range(len(board.conductors)):
         short = replace(board, conductors=(*board.conductors[:k], *board.conductors[k + 1:]))
         said |= {(f.code, f.ref, f.pin) for f in Simulation(short, LOOKUP, wiring="board").findings}
-    assert ("net-in-pieces", "D1", "+12V") in said and ("nets-not-wired", "", "BUTTON") in said
+    assert ("net-in-pieces", "D1", "+12V") in said and ("leg-open", "SW1", "1") in said
+    # What gives a voltage misses nothing itself when nobody listens.
+    _, board = built("distance-alarm")
+    (echo,) = (net for net in board.nets if "ECHO" in net.name)
+    left = tuple(one for one in board.conductors if one.net_id != echo.id)
+    short = Simulation(replace(board, conductors=left), LOOKUP, wiring="board")
+    assert ("nets-not-wired", "", echo.name) in {(f.code, f.ref, f.pin) for f in short.findings}
+    _, board = built("door-opener")
     bare = Simulation(replace(board, conductors=()), LOOKUP, wiring="board")
     assert not codes(bare) & {"net-in-pieces", "nets-not-wired"}, "it is all still to be wired"
 
@@ -169,3 +178,69 @@ def test_two_nets_that_touch_on_the_board_are_told_of() -> None:
     bridge = WireConductor(id="w-bridge", kind="insulated-wire", side="bottom", path=(ends[0], ends[1]))
     joined = Simulation(replace(board, conductors=(*board.conductors, bridge)), LOOKUP, wiring="board")
     assert [f.pin for f in joined.findings if f.code == "nets-joined"] == ["BUTTON + LOCK"]
+
+
+# -- one pin left off a ready circuit --------------------------------------------
+
+
+def _off(id_: str, ref: str, pin: str) -> set[tuple[str, str, str]]:
+    """What is told of a ready circuit, with its program, that has one pin off its net."""
+    drawn = given(id_).document
+    (report,) = detect_mcus(drawn, LOOKUP)
+    job = find_job(drawn, report)
+    assert job is not None
+    assert any((node.component_ref, node.pin) == (ref, pin) for net in drawn.nets for node in net.nodes)
+    short = replace(drawn, nets=tuple(
+        replace(net, nodes=tuple(n for n in net.nodes if (n.component_ref, n.pin) != (ref, pin)))
+        for net in drawn.nets))
+    simulation = Simulation(short, LOOKUP, window=1.0, programs={report.ref: job_program(job, report)})
+    assert goes(simulation, 0.3)
+    return {(f.code, f.ref, f.pin) for f in simulation.findings}
+
+
+@pytest.mark.parametrize(("id_", "ref", "pin", "told"), [
+    ("button-lamp", "SW1", "2", ("leg-open", "SW1", "2")),
+    ("knob-servo", "RV1", "1", ("pot-end-open", "RV1", "1")),
+    ("knob-servo", "RV1", "3", ("pot-end-open", "RV1", "3")),
+    ("desk-clock", "J1", "3", ("power-pin-open", "J1", "3 (SDA)")),
+    ("desk-clock", "J1", "4", ("power-pin-open", "J1", "4 (SCL)")),
+    ("mp3-player", "U1", "3", ("power-pin-open", "U1", "3 (RX)")),
+])
+def test_a_pin_left_off_is_told(id_: str, ref: str, pin: str, told: tuple[str, str, str]) -> None:
+    assert told in _off(id_, ref, pin)
+
+
+def test_a_potentiometer_used_as_a_resistor_may_have_an_end_open() -> None:
+    """Between its wiper and one end it is a resistor that turns, and the contrast of a display is
+    set by one too."""
+    bus = [stock("J1", "power-header-2", "5V"), stock("RV1", "rv09-pot", "B10K"), stock("D1", "led-5mm", "red"),
+           part("R1", "330", R)]
+    simulation = Simulation(circuit(
+        bus, P5V="J1.1 RV1.2", A="RV1.1 R1.1", L="R1.2 D1.1", GND="J1.2 D1.2"), LOOKUP)
+    assert not simulation.findings
+
+
+def test_a_rail_nothing_feeds_is_told() -> None:
+    nets = {"+5V": "J1.1 R1.1", "L1": "R1.2 D1.1", "+12V": "R2.1 M1.1", "L2": "R2.2 D2.1", "GND": "J1.2 D1.2 D2.2 M1.2"}
+    parts = [stock("J1", "power-header-2", "5V"), part("R1", "330", R), part("R2", "1k", R),
+             stock("D1", "led-5mm", "red"), stock("D2", "led-5mm", "red"), stock("M1", "dc-motor-130")]
+    simulation = Simulation(circuit(parts, **nets), LOOKUP)
+    assert [(f.code, f.ref, f.pin) for f in simulation.findings] == [("rail-unfed", "", "+12V")]
+    # A connector on it may be where it comes in.
+    fed = Simulation(circuit([*parts, stock("J2", "power-header-2", "12V")], **{
+        **nets, "+12V": "R2.1 M1.1 J2.1", "GND": "J1.2 D1.2 D2.2 M1.2 J2.2"}), LOOKUP)
+    assert "rail-unfed" not in codes(fed)
+
+
+def test_a_rectifier_and_a_charger_miss_their_ground() -> None:
+    for id_, ref, pin in (("ac-5v", "D1", "2"), ("ac-5v", "D1", "1"), ("li-ion-5v", "U1", "4"),
+                          ("level-meter-lm3914", "U1", "7")):
+        bus = bench()
+        put(bus, id_)
+        whole = bus.document
+        short = replace(whole, nets=tuple(
+            replace(net, nodes=tuple(n for n in net.nodes if (n.component_ref, n.pin) != (ref, pin)))
+            for net in whole.nets))
+        assert "power-pin-open" not in codes(Simulation(whole, LOOKUP))
+        told = [f.pin for f in Simulation(short, LOOKUP).findings if f.code == "power-pin-open" and f.ref == ref]
+        assert len(told) == 1 and told[0].split()[0] == pin

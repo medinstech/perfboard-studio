@@ -603,6 +603,8 @@ def messages() -> dict[str, str]:
             "{ref} has its LV pin on ground with {volts:.1f} V on it, which can destroy it: leave LV "
             "open above {limit:.1f} V"
         ),
+        "pot-end-open": t(
+            "{ref} gives the same voltage however it is turned: its pin {pin} is joined to nothing"),
         "power-pin-open": t("{ref} cannot work: its pin {pin} is joined to nothing"),
         "battery-backwards": t("{ref} is in backwards: its + is on the ground"),
         "battery-open": t("{ref} gives nothing: its lead {pin} is joined to nothing"),
@@ -678,6 +680,9 @@ def messages() -> dict[str, str]:
         "regulator-legs": t(
             "{ref} has the supply on its {pin} leg and none on its input: "
             "its legs may be in another order than you took them for"),
+        "rail-unfed": t(
+            "{pin} is fed by nothing: no battery, connector or regulator is joined to it, "
+            "so what is on it has no power"),
         "transistor-backwards": t(
             "{ref} runs backwards and hardly amplifies: check that its collector and emitter "
             "are not swapped"

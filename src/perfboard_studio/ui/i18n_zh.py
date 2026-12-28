@@ -4851,6 +4851,8 @@ CHINESE: Mapping[str, str] = {
     "{ref} has the supply on its {pin} leg and none on its input: its legs may be in another order than you took them for": "{ref} 的电源接在 {pin} 脚上，而不是输入端：它的引脚顺序可能和您以为的不同",
     "it hears a hum as loud as you set, and a clap when you press the button": "它听到的是响度由您设定的嗡嗡声，按下按钮时则听到一次拍手声",
     "Clap": "拍手",
+    "{pin} is fed by nothing: no battery, connector or regulator is joined to it, so what is on it has no power": "没有任何东西给 {pin} 供电：电池、连接器或稳压器都没有接到它，所以上面的元件得不到电",
+    "{ref} gives the same voltage however it is turned: its pin {pin} is joined to nothing": "{ref} 无论怎么转，输出的电压都一样：它的引脚 {pin} 没有接任何东西",
     "Distance": "距离",
     "it measures the distance you set": "它测量您设定的距离",
     "How far away what is in front of it stands.": "它前方物体的距离。",

@@ -199,7 +199,8 @@ def test_two_circuits_on_one_controller_have_a_job_each(first: str, second: str)
             assert program is not None
             run = Simulation(bus.document, LOOKUP, window=0.2, programs={report.ref: program})
             run.advance(0.4)
-            assert not run.lost and not run.findings
+            # The second one's motor has a battery of its own, which is not drawn here.
+            assert not run.lost and {one.code for one in run.findings} <= {"rail-unfed"}
 
 
 def test_a_circuit_by_itself_has_one_job_and_a_part_nothing_knows_leaves_it_that() -> None:

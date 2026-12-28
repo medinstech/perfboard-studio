@@ -9179,6 +9179,10 @@ TURKISH: Mapping[str, str] = {
         "farklı olabilir"),
     "it hears a hum as loud as you set, and a clap when you press the button": "ayarladığınız yükseklikte bir uğultu, düğmeye bastığınızda da bir alkış duyar",
     "Clap": "Alkışla",
+    "{pin} is fed by nothing: no battery, connector or regulator is joined to it, so what is on it has no power": (
+        "{pin} hattını besleyen bir şey yok: ona ne pil, ne konnektör, ne de regülatör bağlı, "
+        "bu yüzden üzerindeki parçalar güç almıyor"),
+    "{ref} gives the same voltage however it is turned: its pin {pin} is joined to nothing": "{ref} nasıl çevrilirse çevrilsin aynı gerilimi verir: {pin} pini hiçbir yere bağlı değil",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",

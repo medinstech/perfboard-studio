@@ -236,6 +236,8 @@ class PartModel:
     far: Far | None = None
     #: The nodes it cannot work without: its supply and its ground.
     power: tuple[int, ...] = ()
+    #: Others it wants joined all of them, or none.
+    needs: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -722,7 +724,7 @@ def _bridge(part: PartView) -> PartModel | None:
 
     return PartModel(
         "bridge", [*up, *down], read, notes=[] if known else ["generic-diode"], alarms=alarms,
-        drives=(plus,), takes_ac=(into[0], into[1]),
+        drives=(plus,), takes_ac=(into[0], into[1]), needs=(plus, minus),
     )
 
 
