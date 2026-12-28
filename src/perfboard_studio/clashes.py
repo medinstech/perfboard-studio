@@ -21,7 +21,7 @@ from .leadwiring import GIVERS, RECIPES
 from .ledcolour import led_colour
 from .mixups import pins_on
 from .model import Net, NetNode, PerfDocument, supply_kind
-from .pinload import READS_ONLY, Wires, presses, wires_of
+from .pinload import READS_ONLY, Wires, only_from_a_pin, presses, wires_of
 from .resistorcode import parse_resistance
 from .siglevel import MOST_V, RISES, TAKES_5V, controller_volts
 from .simparts import led_volts, volts_in
@@ -31,15 +31,15 @@ from .supplyrange import net_volts
 #: ``outputs``: two parts that both drive a wire, or two pins of one controller. ``supplies``: two of a
 #: controller's own voltages on one net. ``held``: a program's pin straight on a supply or on ground.
 #: ``high``: a knob or a switch that brings a 3.3 V controller more. ``bright``: a resistor that lets an
-#: LED have more than it takes. ``apart``: a part a controller talks to, on a ground that is not joined to
+#: LED have more than it takes. ``dim``: one that leaves it nothing to see by. ``apart``: a part a controller talks to, on a ground that is not joined to
 #: the controller's.
-type ClashKind = Literal["outputs", "supplies", "held", "high", "bright", "apart"]
+type ClashKind = Literal["outputs", "supplies", "held", "high", "bright", "dim", "apart"]
 
 
 @dataclass(frozen=True, slots=True)
 class Clash:
     kind: ClashKind
-    #: The two leads, each with its part's name and its own. For ``bright`` the resistor's and the LED's.
+    #: The two leads, each with its part's name and its own. For ``bright`` and ``dim`` the resistor's and the LED's.
     node: NetNode
     lead: str
     other: NetNode
@@ -47,7 +47,7 @@ class Clash:
     net: Net
     #: What the wire has, where that is what is wrong, and what an LED gets in milliamperes.
     volts: float = 0.0
-    milliamps: int = 0
+    milliamps: float = 0
     #: The controller's ground, where that is what is apart: ``node`` and ``other`` are the ground pins
     #: then, and the names those of the signal between the two.
     ground: Net | None = None
@@ -59,6 +59,8 @@ _ALSO_DRIVE = {"hc-sr501": ("OUT",), "lm35": ("VOUT",), "tmp36": ("VOUT",), "ada
 #: 5 % off and nobody measures a supply.
 _LED_MA = 35
 _LEDS = frozenset({"led-5mm", "led-3mm"})
+#: Less than this does not show in a lit room: 15k at 5 V, where 330 ohms were meant.
+_SEEN_MA = 0.25
 #: What a pin of a controller has inside, in ohms: 0.9 V down at 20 mA by the ATmega328P's sheet at most.
 _PIN_OHMS = 25.0
 #: Two supplies further apart than this are not one.
@@ -114,6 +116,8 @@ def _held(wires: Wires, net: Net, nodes: list[NetNode]) -> Iterator[Clash]:
     """One that only reads, or can read a voltage, may be there to look at the supply."""
     gives = {"ground": ("ground",), "power": ("power", "power-out")}.get(net.net_class, ())
     givers = [node for node in nodes if _role(wires, node) in gives]
+    if nodes and only_from_a_pin(wires, nodes[0]):
+        return
     for node in nodes:
         id_ = wires.kinds[node.component_ref]
         if id_ not in GIVERS or _role(wires, node) != "io":
@@ -223,10 +227,11 @@ def _bright(wires: Wires, ref: str, volts: dict[str, float | None], carries: _Ca
         return
     left = across - led_volts(led_colour(wires.parts[ref].value))
     milliamps = 1000 * left / max(ohms + sum(one[1] for one in ends), 0.1)
-    if milliamps > _LED_MA:
+    if milliamps > _LED_MA or (left > _SAME_V and milliamps < _SEEN_MA):
+        bright = milliamps > _LED_MA
         lead = next(node for node in leads if resistor in wires.others(node))
-        yield Clash("bright", resistor, wires.names[resistor], lead, wires.names[lead], wires.nets[lead], volts=across,
-                    milliamps=round(milliamps))
+        yield Clash("bright" if bright else "dim", resistor, wires.names[resistor], lead, wires.names[lead], wires.nets[lead], volts=across,
+                    milliamps=round(milliamps) if bright else round(milliamps, 2))
 
 
 def on_its_own_pin(doc: PerfDocument, lookup: FootprintLookup, clash: Clash) -> PowerPartPayload | None:

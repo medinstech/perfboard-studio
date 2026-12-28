@@ -50,6 +50,9 @@ CLASHING = {
     "ten ohms before an LED": (
         NANO | {"D1": "led-5mm", "R1": "r 10"}, {"D": (S, "U1.D3 R1.1"), "L": (S, "R1.2 D1.A"), "GND": (G, "U1.GND D1.K")},
         "led-too-bright", "bigger-resistor"),
+    "33k before an LED, for 330 ohms": (
+        NANO | {"D1": "led-5mm", "R1": "r 33k"}, {"D": (S, "U1.D3 R1.1"), "L": (S, "R1.2 D1.A"), "GND": (G, "U1.GND D1.K")},
+        "led-too-dim", "smaller-resistor"),
     "an LED's resistor for 5 V on 9 V": (
         NANO | {"D1": "led-5mm", "R1": "r 150", "BT1": "battery-9v-clip"},
         {"+9V": (P, "BT1.+ U1.VIN D1.A"), "L": (S, "R1.1 D1.K"), "GND": (G, "U1.GND BT1.- R1.2")},

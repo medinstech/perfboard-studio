@@ -197,6 +197,9 @@ def advice(group: str, rule: str) -> str:
             "transistor-reversed": t(
                 "Swap those two wires. Hold the part the way its data sheet draws it before you count its legs: the "
                 "order differs from one type to the next."),
+            "transistor-wrong-kind": t(
+                "Take the one of the other kind. An NPN or an N-MOSFET goes between the load and ground, a PNP or a "
+                "P-MOSFET between the supply and the load."),
             "wires-not-crossed": t(
                 "Swap the two data wires."),
             "supplies-joined": t(
@@ -212,6 +215,8 @@ def advice(group: str, rule: str) -> str:
             "too-high-for-pin": t(
                 "Take that end to the 3.3 V of the controller. The knob or the switch works the same there."),
             "led-too-bright": t(
+                "Take 330 ohms at 5 V, 220 at 3.3 V, 1k at 12 V."),
+            "led-too-dim": t(
                 "Take 330 ohms at 5 V, 220 at 3.3 V, 1k at 12 V."),
             "load-on-pin": t(
                 "Let a transistor switch it, with a resistor before the transistor and a diode across the coil, "

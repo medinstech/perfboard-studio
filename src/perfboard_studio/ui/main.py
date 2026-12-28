@@ -2855,6 +2855,7 @@ def _erc_title(rule: str) -> str:
         "supply-too-low": t("Supply too low for the part"),
         "supply-shorted": t("Supply joined to ground"),
         "transistor-reversed": t("Transistor the wrong way round"),
+        "transistor-wrong-kind": t("Transistor of the other kind"),
         "wires-not-crossed": t("Data wires the wrong way round"),
         "supplies-joined": t("Two voltages joined"),
         "outputs-joined": t("Two outputs on one wire"),
@@ -2862,6 +2863,7 @@ def _erc_title(rule: str) -> str:
         "pin-on-supply": t("Pin straight on a supply"),
         "too-high-for-pin": t("Too many volts for a pin"),
         "led-too-bright": t("Resistor too small for the LED"),
+        "led-too-dim": t("Resistor too big for the LED"),
         "load-on-pin": t("Too much for a pin"),
         "base-no-resistor": t("Transistor with no base resistor"),
         "pin-only-reads": t("Pin that can only be read"),
@@ -14632,6 +14634,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
     def on_simulate(self) -> None:
         """Switch the board on, in a window beside this one (``ui/simpanel.py``)."""
+        from ..simfix import fixes_for
         from .simpanel import SimulationWindow
 
         if self._simulation_window is None:
@@ -14649,6 +14652,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 on_select_net=self._select_net,
                 busy=lambda: self._planner_running,
                 on_add_battery=self._add_battery_to_design,
+                fixes=lambda findings: fixes_for(self.bus.document, self.lookup, findings),
+                on_fix=self._apply_quick_fix,
                 own_file=lambda: self.current_path,
             )
         window = self._simulation_window

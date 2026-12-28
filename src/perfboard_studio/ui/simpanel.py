@@ -96,6 +96,7 @@ from perfboard_studio.firmware import McuReport, detect_mcus, generate_arduino_s
 from perfboard_studio.geometry import all_pin_holes, format_hole
 from perfboard_studio.jobs import Job, find_jobs, job_sketch
 from perfboard_studio.model import HoleCoord, PerfDocument
+from perfboard_studio.quickfix import QuickFix
 from perfboard_studio.schematic import build_schematic
 from perfboard_studio.sheetflow import SheetFlow
 from perfboard_studio.simair import co2_ppm
@@ -683,6 +684,18 @@ def messages() -> dict[str, str]:
         "rail-unfed": t(
             "{pin} is fed by nothing: no battery, connector or regulator is joined to it, "
             "so what is on it has no power"),
+        "supply-on-wrong-pin": t(
+            "{ref} gets no power: the supply is on its pin {pin} instead of its supply pin"),
+        "ground-on-wrong-pin": t(
+            "{ref} has no ground: the ground is on its pin {pin} instead of its ground pin"),
+        "control-on-load": t(
+            "{ref} cannot switch: what it is to switch is on its {pin}, where the signal should go"),
+        "pnp-for-npn": t(
+            "{ref} is a PNP transistor, and an NPN one is wanted here: its emitter is on the ground"),
+        "pmos-for-nmos": t(
+            "{ref} is a P-channel MOSFET, and an N-channel one is wanted here: its source is on the ground"),
+        "control-on-ground": t(
+            "{ref} never switches on: its {pin} is joined to the ground, and the signal goes to another of its legs"),
         "transistor-backwards": t(
             "{ref} runs backwards and hardly amplifies: check that its collector and emitter "
             "are not swapped"
@@ -1751,6 +1764,8 @@ class SimulationWindow(QDialog):
         on_select_net: Callable[[str], None],
         busy: Callable[[], bool] = lambda: False,
         on_add_battery: Callable[[], None] | None = None,
+        fixes: Callable[[Sequence[SimFinding]], Sequence[QuickFix | None]] | None = None,
+        on_fix: Callable[[QuickFix], None] | None = None,
         own_file: Callable[[], Path | None] = lambda: None,
     ) -> None:
         super().__init__(parent)
@@ -1855,6 +1870,7 @@ class SimulationWindow(QDialog):
             t("Put three AA cells, 4.5 V, on the schematic, to be joined to the circuit there.")
         )
         self.battery_button.hide()
+        self._fixes, self._on_fix = fixes, on_fix
         self._can_add_battery = on_add_battery is not None
         if on_add_battery is not None:
             self.battery_button.clicked.connect(lambda: on_add_battery())
@@ -2021,7 +2037,7 @@ class SimulationWindow(QDialog):
             lambda: self._select_part_of(self.part_table)
         )
         self.tabs.addTab(self.part_table, t("Parts"))
-        self.warning_table = _table([t("Time"), t("What happens")], 1)
+        self.warning_table = _table([t("Time"), t("What happens"), ""], 1)
         self.warning_table.itemSelectionChanged.connect(
             lambda: self._select_part_of(self.warning_table)
         )
@@ -2610,13 +2626,45 @@ class SimulationWindow(QDialog):
             when = amount_of_time(finding.at) if finding.at else "0 s"
             _put(table, row, 0, when).setData(Qt.ItemDataRole.UserRole, finding.ref)
             _put(table, row, 1, self.say(finding))
-        table.resizeRowsToContents()
+        self._offer_fixes(simulation)
         count = len(simulation.findings)
         self.tabs.setTabText(
             self.tabs.indexOf(table),
             t("Warnings ({n})").format(n=count) if count else t("Warnings"),
         )
         self._show_note(simulation)
+
+    def _offer_fixes(self, simulation: Simulation) -> None:
+        """A button beside each warning that the circuit check knows how to put right."""
+        table = self.warning_table
+        fixes = self._fixes(simulation.findings) if self._fixes is not None else [None] * len(simulation.findings)
+        for row, fix in enumerate(fixes):
+            table.removeCellWidget(row, 2)
+            _put(table, row, 2, "")
+            if fix is None:
+                continue
+            button = QPushButton(t(fix.label_key))
+            button.setAutoDefault(False)
+            button.setToolTip(t("Changes the circuit, and the simulation starts again. Ctrl+Z in the main window takes it back."))
+            # Not at once: what it does fills this table again, and the button goes with it.
+            button.clicked.connect(lambda _c=False, one=fix: QTimer.singleShot(0, self, lambda: self._put_right(one)))
+            table.setCellWidget(row, 2, button)
+        table.setColumnHidden(2, not any(fixes))
+        # Neither a column nor a row makes room for a widget by itself, and it is laid inside the
+        # cell's own padding.
+        buttons = {row: made for row in range(table.rowCount()) if (made := table.cellWidget(row, 2)) is not None}
+        if buttons:
+            for made in buttons.values():
+                made.ensurePolished()
+            table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
+            table.setColumnWidth(2, max(made.sizeHint().width() for made in buttons.values()) + 2 * theme.SPACE["md"])
+        table.resizeRowsToContents()
+        for row, made in buttons.items():
+            table.setRowHeight(row, max(table.rowHeight(row), made.sizeHint().height() + 2 * theme.SPACE["sm"]))
+
+    def _put_right(self, fix: QuickFix) -> None:
+        if self._on_fix is not None and not self._busy():
+            self._on_fix(fix)
 
     def say(self, finding: SimFinding) -> str:
         if finding.code == "no-supply" and self._drawn_supplies:

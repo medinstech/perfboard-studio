@@ -479,7 +479,7 @@ class Bjt(Nonlinear):
         beta_reverse: float = 4.0,
     ) -> None:
         self.nodes = (collector, base, emitter)
-        self._sign = sign
+        self.sign = self._sign = sign
         self._bf = beta
         self._br = beta_reverse
         self._is = saturation
@@ -552,7 +552,7 @@ class Mosfet(Nonlinear):
         self, drain: int, gate: int, source: int, *, sign: int, threshold: float, k: float
     ) -> None:
         self.nodes = (drain, gate, source)
-        self._sign = sign
+        self.sign = self._sign = sign
         self._vth = threshold
         self._k = k
 

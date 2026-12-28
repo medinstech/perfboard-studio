@@ -53,7 +53,7 @@ from .geometry import (
 from .halfwired import half_wired, the_missing_part
 from .highside import by_a_small_npn
 from .i2caddress import Place, address_pins, i2c_address, same_addresses
-from .mixups import mixups
+from .mixups import COUNTERPART, mixups
 from .model import (
     ComponentInstance,
     HoleCoord,
@@ -68,7 +68,7 @@ from .model import (
     supply_kind,
 )
 from .oneway import com_to_the_supply, to_the_supply
-from .openlegs import the_missing_wire
+from .openlegs import loose_ends_joined, open_legs, the_missing_wire
 from .pinfunctions import I2C_PINS
 from .pinload import by_a_transistor, pin_asks, to_another_pin
 from .powerup import lamp_ohms, level_converter, motor_entry, power_choices, power_entry
@@ -118,6 +118,11 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Take the Pin Off",
     "Join the Two Grounds",
     "Take a Bigger Resistor",
+    "Take a Smaller Resistor",
+    "Take Its Counterpart",
+    "Join It to the Supply",
+    "Join It across the Coil",
+    "Join the Two Loose Ends",
     "Give It Another Supply",
     "Bring the Power In",
 )
@@ -600,7 +605,7 @@ def _clash_fix(
 ) -> QuickFix | None:
     """Two that clash on a wire, parted; or a resistor that holds an LED to what it is made for."""
     kind = {"outputs-joined": "outputs", "supplies-joined": "supplies", "pin-on-supply": "held",
-            "too-high-for-pin": "high", "led-too-bright": "bright", "grounds-apart": "apart"}[rule]
+            "too-high-for-pin": "high", "led-too-bright": "bright", "led-too-dim": "dim", "grounds-apart": "apart"}[rule]
     alike = [one for one in clashes(doc, lookup) if one.kind == kind and one.node.component_ref == refs[0]
              and one.other.component_ref == refs[-1]]
     # One part can have two of a kind, each on a net of its own.
@@ -618,6 +623,8 @@ def _clash_fix(
                         payload=MergeNetsPayload(id=clash.net.id, into=clash.ground.id), scope="design")
     if kind == "bright":
         return _new_value(doc, clash.node.component_ref, lamp_ohms(clash.volts), "bigger-resistor", "Take a Bigger Resistor")
+    if kind == "dim":
+        return _new_value(doc, clash.node.component_ref, lamp_ohms(clash.volts), "smaller-resistor", "Take a Smaller Resistor")
     off = [one.node for one in alike if one.net.id == clash.net.id]
     if kind == "supplies":
         # The one the net is not called after.
@@ -641,6 +648,43 @@ def _new_value(doc: PerfDocument, ref: str, value: str, id_: str, label: str) ->
             payload=UpdateComponentPayload(id=part.id, value=value), scope="design")
     return QuickFix(id=id_, label_key=label, command_type="part.update",
                     payload=UpdatePartPayload(id=part.id, value=value), scope="design")
+
+
+def _holds_a_supply(doc: PerfDocument, lookup: FootprintLookup, net: Net) -> bool:
+    """Whether a net has a part's supply or ground pin on it, whatever the net is called."""
+    parts = {part.ref: part for part in circuit_parts(doc)}
+    for node in net.nodes:
+        part = parts.get(node.component_ref)
+        footprint = None if part is None else lookup(part.footprint_id)
+        for pin in footprint.pins if footprint is not None else ():
+            if part is not None and pin.number == node.pin and (name := pin_name_of(part, pin)) is not None and (
+                    supply_kind(name) is not None or volts_in(name)):
+                return True
+    return False
+
+
+def _is_diode(doc: PerfDocument, ref: str) -> bool:
+    return any(part.ref == ref and part.footprint_id.startswith("d-") for part in circuit_parts(doc))
+
+
+def _is_source(doc: PerfDocument, ref: str) -> bool:
+    """A battery, or a jack or a connector called after a voltage."""
+    part = next((one for one in circuit_parts(doc) if one.ref == ref), None)
+    known = None if part is None else catalog_part_of(part.footprint_id, part.value)
+    return part is not None and (part.symbol in ("battery", "jack") or (known is not None and known.id in ("power-terminal-2", "power-header-2")))
+
+
+def _counterpart_fix(doc: PerfDocument, ref: str) -> QuickFix | None:
+    """The transistor of the other kind with its legs in the same order."""
+    part = next((one for one in circuit_parts(doc) if one.ref == ref), None)
+    known = None if part is None else catalog_part_of(part.footprint_id, part.value)
+    new = None if known is None else catalog_part(COUNTERPART.get(known.id, ""))
+    if part is None or new is None or new.footprint_id != part.footprint_id:
+        return None
+    fix = _new_value(doc, ref, new.placed_value, "other-kind", "Take Its Counterpart")
+    if fix is None or not isinstance(fix.payload, UpdateComponentPayload | UpdatePartPayload):
+        return None
+    return dataclasses.replace(fix, payload=dataclasses.replace(fix.payload, symbol=new.symbol))
 
 
 def _supply_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
@@ -711,6 +755,19 @@ def _level_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix
         scope="design")
 
 
+def _supply_turned(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> tuple[str, str] | None:
+    """A part's supply pin that is on ground and its ground pin that is on a supply, where there is
+    one of each."""
+    part = next((one for one in circuit_parts(doc) if one.ref == ref), None)
+    footprint = None if part is None else lookup(part.footprint_id)
+    if part is None or footprint is None:
+        return None
+    on = {node.pin: net.net_class for net in doc.nets for node in net.nodes if node.component_ref == ref}
+    ends = [[pin.number for pin in footprint.pins if supply_kind(pin_name_of(part, pin)) == kind and on.get(pin.number) == wrong]
+            for kind, wrong in (("positive", "ground"), ("ground", "power"))]
+    return (ends[0][0], ends[1][0]) if len(ends[0]) == len(ends[1]) == 1 else None
+
+
 def suggest_quick_fixes(
     doc: PerfDocument,
     lookup: FootprintLookup,
@@ -767,9 +824,13 @@ def suggest_quick_fixes(
             )
 
     elif group == "erc":
+        if rule in ("single-pin-net", "leg-open") and (joined := loose_ends_joined(doc, lookup)) is not None and (
+                joined.wirings[0].net_id == net_id if rule == "single-pin-net" else joined.ref in refs):
+            fixes.append(QuickFix(
+                id="join-loose-ends", label_key="Join the Two Loose Ends", command_type="part.power", payload=joined, scope="design"))
         if rule == "single-pin-net" and net_id is not None:
             # Taking the wire off a supply's only pin leaves that pin with no supply, and no better off.
-            if any(net.id == net_id and net.net_class == "signal" for net in doc.nets):
+            if any(net.id == net_id and net.net_class == "signal" and not _holds_a_supply(doc, lookup, net) for net in doc.nets):
                 fixes.append(
                     QuickFix(
                         id="delete-single-pin-net",
@@ -823,6 +884,9 @@ def suggest_quick_fixes(
             fix = _pull_up_fix(doc, lookup, refs[0])
             if fix is not None:
                 fixes.append(fix)
+        elif rule == "coil-no-diode" and refs and any(
+                leg.kind == "leg" and _is_diode(doc, leg.ref) and the_missing_wire(doc, lookup, leg.ref) for leg in open_legs(doc, lookup)):
+            pass  # It has its diode, with one end off: that is said of the diode, and mended there.
         elif rule == "coil-no-diode" and refs:
             com = com_to_the_supply(doc, lookup, refs[0])
             fix = _diode_fix(doc, lookup, refs[0]) if com is None else QuickFix(
@@ -845,6 +909,10 @@ def suggest_quick_fixes(
             fix = _logic_level_fix(doc, refs[0])
             if fix is not None:
                 fixes.append(fix)
+        elif rule == "transistor-wrong-kind" and refs:
+            fix = _counterpart_fix(doc, refs[0])
+            if fix is not None:
+                fixes.append(fix)
         elif rule == "stays-on" and refs:
             driver = by_a_small_npn(doc, lookup, refs[0])
             if driver is not None:
@@ -852,10 +920,12 @@ def suggest_quick_fixes(
                                       payload=driver, scope="design"))
         elif rule == "leg-open" and refs:
             wire = the_missing_wire(doc, lookup, refs[0])
-            if wire is not None:
+            if wire is not None and not fixes:
                 down = wire.wirings[0].net_class == "ground"
                 fixes.append(QuickFix(
-                    id="leg-to-ground" if down else "leg-to-supply", label_key="Join It to Ground" if down else "Move It to the Supply",
+                    id="leg-to-ground" if down else "leg-to-supply" if wire.wirings[0].net_class == "power" else "leg-to-coil",
+                    label_key="Join It to Ground" if down else (
+                        "Join It to the Supply" if wire.wirings[0].net_class == "power" else "Join It across the Coil"),
                     command_type="part.power", payload=wire, scope="design"))
         elif rule in ("sensor-no-divider", "crystal-no-capacitors") and refs:
             missing = the_missing_part(doc, lookup, refs[0])
@@ -882,13 +952,19 @@ def suggest_quick_fixes(
             fix = _pin_fix(doc, lookup, rule, refs[0])
             if fix is not None:
                 fixes.append(fix)
-        elif rule in ("transistor-reversed", "wires-not-crossed") and refs:
-            mixed = next((one for one in mixups(doc, lookup) if one.ref == refs[0] and one.swaps and one.kind != "light"), None)
+        elif rule == "supply-on-wrong-net" and refs and (ends := _supply_turned(doc, lookup, refs[0])) is not None:
+            fixes.append(QuickFix(
+                id="swap-leads", label_key="Swap Its Two Leads", command_type="net.swapPins",
+                payload=SwapPinsPayload(ref=refs[0], pin_a=ends[0], pin_b=ends[1]), scope="design"))
+        elif rule in ("transistor-reversed", "wires-not-crossed", "supply-on-wrong-net") and refs:
+            mixed = next((one for one in mixups(doc, lookup) if one.ref == refs[0] and one.swaps and one.kind != "light"
+                          and (one.kind == "fed") == (rule == "supply-on-wrong-net")), None)
             if mixed is not None:
                 fixes.append(QuickFix(
                     id="swap-leads", label_key="Swap Its Two Leads", command_type="net.swapPins",
                     payload=SwapPinsPayload(ref=mixed.ref, pin_a=mixed.nodes[0].pin, pin_b=mixed.nodes[1].pin), scope="design"))
-        elif rule in ("outputs-joined", "supplies-joined", "pin-on-supply", "too-high-for-pin", "led-too-bright", "grounds-apart") and refs:
+        elif rule in ("outputs-joined", "supplies-joined", "pin-on-supply", "too-high-for-pin", "led-too-bright", "led-too-dim",
+                      "grounds-apart") and refs:
             fix = _clash_fix(doc, lookup, rule, refs, net_id)
             if fix is not None:
                 fixes.append(fix)
@@ -905,7 +981,10 @@ def suggest_quick_fixes(
             if fix is not None:
                 fixes.append(fix)
         elif rule == "no-power-entry":
-            entry = power_entry(doc, lookup, net_id)
+            # One that is there with a lead off is joined, and not doubled.
+            sources = [leg.ref for leg in open_legs(doc, lookup) if leg.kind == "leg" and leg.name in ("+", "-")
+                       and _is_source(doc, leg.ref)]
+            entry = power_entry(doc, lookup, net_id) if not sources else None
             if entry is not None:
                 fixes.append(QuickFix(
                     id="bring-power-in",
@@ -950,8 +1029,13 @@ def suggest_quick_fixes(
             part = next((p for p in circuit_parts(doc) if p.ref == ref), None)
             if part is not None:
                 fp = lookup(part.footprint_id)
-                if fp is not None and len(fp.pins) == 2:
-                    pin_a, pin_b = fp.pins[0].number, fp.pins[1].number
+                named = {} if fp is None else {
+                    (pin_name_of(part, pin) or "").strip().upper(): pin.number for pin in fp.pins}
+                ends = next(((named[a], named[b]) for a, b in (("+", "-"), ("A", "K")) if a in named and b in named), None)
+                if ends is None and fp is not None and len(fp.pins) == 2:
+                    ends = (fp.pins[0].number, fp.pins[1].number)
+                if ends is not None:
+                    pin_a, pin_b = ends
                     fixes.append(
                         QuickFix(
                             id="flip-polarity",

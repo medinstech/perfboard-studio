@@ -18,14 +18,14 @@ from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.geometry import pin_hole
 from perfboard_studio.jobs import find_job
 from perfboard_studio.lightrow import place_design_in_rows
-from perfboard_studio.model import PerfDocument, WireConductor
+from perfboard_studio.model import NetNode, PerfDocument, WireConductor
 from perfboard_studio.placer import design_entries, recommended_board, suggest_boards
 from perfboard_studio.simulation import Simulation
 
 from .test_jobs import given
 from .test_powerup import bench
 from .test_readycircuit import put
-from .test_simulation import BY_ID, LOOKUP, R, circuit, codes, part, stock
+from .test_simulation import BY_ID, LOOKUP, R, circuit, codes, part, pins_of, stock
 
 #: Far more than any of these takes, and far fewer than one takes that is on and off at each step.
 MOST_STEPS = 4000
@@ -244,3 +244,93 @@ def test_a_rectifier_and_a_charger_miss_their_ground() -> None:
         assert "power-pin-open" not in codes(Simulation(whole, LOOKUP))
         told = [f.pin for f in Simulation(short, LOOKUP).findings if f.code == "power-pin-open" and f.ref == ref]
         assert len(told) == 1 and told[0].split()[0] == pin
+
+
+# -- two pins of one part the other way round ------------------------------------
+
+
+def _swapped(id_: str, ref: str, one: str, other: str) -> list[tuple[str, str, str]]:
+    drawn = given(id_).document
+    (report,) = detect_mcus(drawn, LOOKUP)
+    job = find_job(drawn, report)
+    assert job is not None
+    turned = {one: other, other: one}
+    wrong = replace(drawn, nets=tuple(
+        replace(net, nodes=tuple(
+            replace(n, pin=turned.get(n.pin, n.pin)) if n.component_ref == ref else n for n in net.nodes))
+        for net in drawn.nets))
+    simulation = Simulation(wrong, LOOKUP, window=1.0, programs={report.ref: job_program(job, report)})
+    assert goes(simulation, 0.3)
+    # Nobody has a program for a circuit that is wrong yet, so it is told with none as well.
+    bare = Simulation(wrong, LOOKUP, window=1.0)
+    assert (bare.findings[0].code, bare.findings[0].pin) == (simulation.findings[0].code, simulation.findings[0].pin)
+    return [(f.code, f.ref, f.pin) for f in simulation.findings]
+
+
+@pytest.mark.parametrize(("id_", "ref", "one", "other", "told"), [
+    ("distance-alarm", "U1", "1", "2", ("supply-on-wrong-pin", "U1", "2 (TRIG)")),
+    ("distance-alarm", "U1", "2", "4", ("ground-on-wrong-pin", "U1", "2 (TRIG)")),
+    # Its 5 V comes out of the controller, from a battery.
+    ("robot-car", "U1", "1", "3", ("supply-on-wrong-pin", "U1", "3 (ECHO)")),
+    ("knob-servo", "J1", "1", "2", ("supply-on-wrong-pin", "J1", "1")),
+    ("button-lamp", "J1", "2", "3", ("ground-on-wrong-pin", "J1", "3")),
+    ("plant-watering", "Q1", "1", "2", ("control-on-load", "Q1", "G")),
+    ("door-alarm", "Q1", "1", "2", ("control-on-load", "Q1", "B")),
+    ("motor-speed", "Q1", "1", "3", ("control-on-ground", "Q1", "G")),
+])
+def test_two_pins_swapped_are_told_first(id_: str, ref: str, one: str, other: str, told: tuple[str, str, str]) -> None:
+    code, name, pin = _swapped(id_, ref, one, other)[0]
+    assert (code, name) == told[:2] and pin.startswith(told[2])
+
+
+def test_a_sensor_fed_from_a_pin_of_the_controller_is_no_mistake() -> None:
+    """Many a soil sensor is, so that its fingers do not rust; and its ground may well be one too."""
+    bus = given("plant-watering")
+    drawn = bus.document
+    fed = next(net for net in drawn.nets for n in net.nodes if (n.component_ref, n.pin) == ("J1", "3"))
+    free = NetNode("U1", next(
+        number for name, number in pins_of("arduino-nano").items() if name.startswith("D")
+        and not any((n.component_ref, n.pin) == ("U1", number) for net in drawn.nets for n in net.nodes)))
+    apart = replace(fed, nodes=tuple(n for n in fed.nodes if n.component_ref != "J1"))
+    own = replace(fed, id="net-own", name="SENSOR_ON", net_class="signal", nodes=(NetNode("J1", "3"), free))
+    changed = replace(drawn, nets=(*(apart if net.id == fed.id else net for net in drawn.nets), own))
+    assert not codes(Simulation(changed, LOOKUP)) & {"supply-on-wrong-pin", "ground-on-wrong-pin"}
+
+
+def test_a_p_channel_mosfet_with_its_gate_on_the_ground_is_on_as_it_should_be() -> None:
+    bus = bench()
+    put(bus, "rev-polarity-pfet")
+    assert not codes(Simulation(bus.document, LOOKUP)) & {"control-on-ground", "control-on-load"}
+
+
+@pytest.mark.parametrize(("id_", "ref", "value", "told"), [
+    ("traffic-light", "R1", "33k", True), ("traffic-light", "R1", "3.3k", False),
+    ("eight-leds", "R3", "100k", True), ("led-dimmer", "R1", "33k", True),
+])
+def test_an_led_a_program_lights_through_too_much_is_told(id_: str, ref: str, value: str, told: bool) -> None:
+    """An orange band read as a brown one: 33 kilohms where 330 ohms were meant."""
+    drawn = given(id_).document
+    (report,) = detect_mcus(drawn, LOOKUP)
+    job = find_job(drawn, report)
+    assert job is not None
+    changed = replace(drawn, parts=tuple(replace(p, value=value) if p.ref == ref else p for p in drawn.parts))
+    simulation = Simulation(changed, LOOKUP, window=1.0, programs={report.ref: job_program(job, report)})
+    assert simulation.advance(1.5)
+    assert [f.pin for f in simulation.findings if f.code == "led-too-little"] == ([ref] if told else [])
+
+
+@pytest.mark.parametrize(("id_", "other", "told"), [
+    ("door-alarm", "bc557", "pnp-for-npn"), ("motor-speed", "irf9540n", "pmos-for-nmos"),
+    ("door-alarm", "bc547", None), ("motor-speed", "irlz44n", None),
+])
+def test_a_transistor_of_the_other_kind_is_told_as_that(id_: str, other: str, told: str | None) -> None:
+    """A BC557 out of the same drawer as the BC547: its legs are where they ought to be, and to look
+    for two that are swapped would lead nowhere."""
+    drawn = given(id_).document
+    changed = replace(drawn, parts=tuple(stock("Q1", other) if p.ref == "Q1" else p for p in drawn.parts))
+    (report,) = detect_mcus(changed, LOOKUP)
+    job = find_job(drawn, report)
+    assert job is not None
+    simulation = Simulation(changed, LOOKUP, window=1.0, programs={report.ref: job_program(job, report)})
+    assert simulation.advance(0.5)
+    assert codes(simulation) == ({told} if told else set())

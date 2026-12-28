@@ -383,6 +383,12 @@ def untold(doc: PerfDocument, lookup: FootprintLookup) -> dict[NetNode, tuple[st
             if (inlet := _inlet(doc, lookup, part)) is not None}
 
 
+def asked_lines(id_: str) -> frozenset[str]:
+    """What a part of the library is asked or told at, by the names of its pins in capitals."""
+    digital, analog = {**_UNASKED, **_SIGNALS}.get(id_, (lines_of(id_) if on_i2c(id_) else spi_pins(id_), ()))
+    return frozenset(name.upper() for name in (*digital, *analog))
+
+
 def _idle(doc: PerfDocument, lookup: FootprintLookup, chip: str, *, every: bool = False) -> tuple[Unjoined, ...]:
     """Those that wait for ``chip``; and with ``every`` the ones there is nothing to offer, too."""
     parts = circuit_parts(doc)

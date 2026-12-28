@@ -28,8 +28,10 @@ from .model import (
     SchematicPart,
     pin_name_of,
 )
-from .pinload import Wires, wires_of
-from .supplyrange import inlets
+from .pinload import Wires, is_coil, is_worked, wires_of
+from .signalpin import asked_lines
+from .simparts import cell_volts
+from .supplyrange import inlets, net_volts
 
 #: Bodies with two leads and one thing between them, whatever they are called.
 _TWO_LEADS: frozenset[BodyArchetype] = frozenset({
@@ -43,6 +45,10 @@ _FED = frozenset({"VIN", "VCC", "VDD", "+", "+5V", "5V", "3V3", "3VO", "3V", "2V
 _GIVES = frozenset({"db107", "2w10", "ftdi-basic", "esp32-cam"})
 #: A player that is told what to play at any of these.
 _TOLD_AT = frozenset({"RX", "IO1", "IO2", "IO_1", "IO_2", "ADKEY1", "ADKEY2", "ADKEY_1", "ADKEY_2"})
+
+_SOURCES = frozenset({"battery", "jack"})
+#: Two voltages closer than this are one.
+_SAME_V = 0.4
 
 type _Part = ComponentInstance | SchematicPart
 type LegKind = Literal["leg", "transistor", "bus", "end", "told", "supply"]
@@ -144,14 +150,72 @@ def the_missing_wire(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> Po
         to = side_of(wires, wiper[0].component_ref, side) if wiper else None
     elif leg.kind == "transistor":
         to = ground if (wires.parts[ref].symbol, leg.name) in (("npn", "E"), ("nmos", "S")) else None
+    elif wires.parts[ref].footprint_id.startswith("d-"):
+        to = _across_the_coil(wires, leg)
+    elif leg.name == "+" and wires.parts[ref].symbol in _SOURCES:
+        to = _fed_by_it(doc, lookup, wires, ref)
+    elif leg.name == "-" and len(wires.leads(ref)) == 2 and any(net.net_class == "power" for net in rest):
+        # A battery's or a capacitor's goes to ground. A buzzer's is for what switches it: on ground it never stops.
+        to = None if is_worked(wires, leg.node) else ground
     elif leg.name in ("-", "GND") or (all(net.net_class == "signal" for net in rest) and (leg.name == "K" or (
             len(wires.leads(ref)) > 2 and wires.parts[ref].symbol != "relay" and any(
                 wires.is_io(one) for node in wires.leads(ref) for one in wires.others(node))))):
-        # An LED or a button with a supply at its other leg is not wired this way.
-        to = ground
+        # An LED or a button with a supply at its other leg is not wired this way, nor an LED that is
+        # fed from one over its resistor, nor a capacitor from a transistor's collector to the next.
+        beside = [one for node in wires.leads(ref) for one in wires.others(node)]
+        behind = {net.net_class for one in beside if (far := wires.beyond(one)) is not None and (net := wires.nets.get(far)) is not None}
+        if leg.name == "K" and "power" in behind:
+            return None
+        if leg.name == "-" and any(wires.parts[one.component_ref].symbol in _TRANSISTORS and wires.names[one] in ("C", "D") for one in beside):
+            return None
+        chip = next((one.component_ref for one in beside if wires.is_io(one)), "")
+        # A resistor holds the button's wire down, so the button is what brings it up.
+        to = side_of(wires, chip, "power") if leg.name not in ("K", "-", "GND") and "ground" in behind else ground
     if to is None or any(net.id == to.id for net in rest):
         return None
     return PowerPartPayload(ref=ref, wirings=(SupplyWiring(to.name, to.net_class, (leg.node,), to.id),))
 
 
-__all__ = ["OpenLeg", "fed_at", "open_legs", "the_missing_wire"]
+def _across_the_coil(wires: Wires, leg: OpenLeg) -> Net | None:
+    """The net a diode's open end belongs on, where its other one is at a coil: that of the coil's other end."""
+    there = [one for node in wires.leads(leg.ref) for one in wires.others(node) if is_coil(wires, one)]
+    if len(there) != 1:
+        return None
+    far = [wires.nets.get(node) for node in wires.leads(there[0].component_ref) if node != there[0] and is_coil(wires, node)]
+    to = far[0] if len(far) == 1 else None
+    # Its banded end is the one on the supply.
+    return to if to is not None and to.net_class == ("power" if leg.name == "K" else "signal") else None
+
+
+def _fed_by_it(doc: PerfDocument, lookup: FootprintLookup, wires: Wires, ref: str) -> Net | None:
+    """The one supply that has a battery's voltage."""
+    volts = cell_volts(wires.parts[ref].value)
+    alike = {net.id: net for net in doc.nets if net.net_class == "power" and net.nodes and volts is not None
+             and (its := net_volts(doc, lookup, net)) is not None and abs(its - volts) < _SAME_V}
+    return next(iter(alike.values())) if len(alike) == 1 else None
+
+
+def loose_ends_joined(doc: PerfDocument, lookup: FootprintLookup) -> PowerPartPayload | None:
+    """The one pin that is alone on its wire joined to the one leg that is on nothing, where there
+    is one of each: a wire that came off, or that was never finished."""
+    wires = wires_of(doc, lookup)
+    alone = [(net, ends[0]) for net in doc.nets if net.net_class == "signal"
+             and len(ends := [node for node in net.nodes if node in wires.names]) == 1]
+    if len(alone) != 1:
+        return None
+    (net, end), = alone
+    legs = {leg.node for leg in open_legs(doc, lookup) if leg.kind != "supply"}
+    for ref, id_ in wires.kinds.items():
+        # A module's data lines, once it has its supply.
+        if id_ not in GIVERS and any(node in wires.nets for node in fed_at(wires.parts[ref], lookup)):
+            legs |= {node for node in wires.leads(ref) if wires.names[node] in asked_lines(id_) and node not in wires.nets}
+    if len(legs) != 1:
+        return None
+    leg, = legs
+    ours, its = wires.leads(leg.component_ref), wires.leads(end.component_ref)
+    if leg.component_ref == end.component_ref or (len(ours) == len(its) == 2 and any(one in its for node in ours for one in wires.others(node))):
+        return None  # Two parts in a ring of their own.
+    return PowerPartPayload(ref=leg.component_ref, wirings=(SupplyWiring(net.name, net.net_class, (leg,), net.id),))
+
+
+__all__ = ["OpenLeg", "fed_at", "loose_ends_joined", "open_legs", "the_missing_wire"]

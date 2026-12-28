@@ -124,7 +124,7 @@ from .simscreens import spi_display
 from .simsd import sd_module
 from .simsensors import sensor_for
 from .simserial import clocked_display
-from .simsolver import Capacitor, Element, Resistor, Solver, SolverError, Source
+from .simsolver import Bjt, Capacitor, Element, Mosfet, Resistor, Solver, SolverError, Source
 from .simuart import serial_module
 from .simwire import talks_on_one_wire
 from .system import board_document, board_ids, circuit_parts, every_component
@@ -306,6 +306,12 @@ MESSAGES: dict[str, str] = {
     "timer-never-empties": "{ref} pin {pin} is joined to nothing: it is what empties the capacitor, so the timer goes once and stops",
     "regulator-legs": "{ref} has the supply on its {pin} leg and none on its input: its legs may be in another order than you took them for",
     "rail-unfed": "{pin} is fed by nothing: no battery, connector or regulator is joined to it, so what is on it has no power",
+    "supply-on-wrong-pin": "{ref} gets no power: the supply is on its pin {pin} instead of its supply pin",
+    "ground-on-wrong-pin": "{ref} has no ground: the ground is on its pin {pin} instead of its ground pin",
+    "control-on-load": "{ref} cannot switch: what it is to switch is on its {pin}, where the signal should go",
+    "pnp-for-npn": "{ref} is a PNP transistor, and an NPN one is wanted here: its emitter is on the ground",
+    "pmos-for-nmos": "{ref} is a P-channel MOSFET, and an N-channel one is wanted here: its source is on the ground",
+    "control-on-ground": "{ref} never switches on: its {pin} is joined to the ground, and the signal goes to another of its legs",
     "transistor-backwards": "{ref} runs backwards and hardly amplifies: check that its collector and emitter are not swapped",
     "mosfet-backwards": "{ref} conducts while it is off, through the diode inside it: check that its drain and source are not swapped",
     "regulator-pushed": "{ref} makes {limit:.1f} V and has {volts:.1f} V on its output: another supply is joined there",
@@ -672,7 +678,9 @@ _PASSES_SUPPLY = frozenset({"switch", "diode", "bridge", "fuse", "regulator", "t
 
 
 #: The findings that others come of.
-_CAUSES = frozenset({"coil-diode-backwards", "base-over-current"})
+_CAUSES = frozenset({
+    "coil-diode-backwards", "base-over-current", "supply-on-wrong-pin", "ground-on-wrong-pin", "control-on-load",
+    "control-on-ground", "pnp-for-npn", "pmos-for-nmos"})
 
 #: What a current goes through from one end to the other.
 _PASSED_THROUGH = frozenset({
@@ -813,6 +821,8 @@ class Simulation:
         self._lone_zeners: list[tuple[str, Element]] = []
         #: The nodes a supply reaches with nothing but a switch, a diode or the like between.
         self._fed: set[int] = set()
+        #: The transistors that are a P where an N belongs.
+        self._other_kind: set[str] = set()
         self._chip_amps: dict[tuple[str, int], float] = {}
         self._chip_gaps: dict[str, int] = {}
         self._elements: list[Element] = []
@@ -972,6 +982,7 @@ class Simulation:
         self._fed = self._reached_from_supplies()
         if self.supplies and self.wiring != "board":
             self._find_dead_rails(known, plugged | uncertain)
+        self._find_swapped_pins(uncertain)
         self._find_feeding_diodes()
         self._find_coil_diodes()
         for ref, model in self.models.items():
@@ -1179,11 +1190,11 @@ class Simulation:
                     break
 
     def _find_led_resistors(self) -> None:
-        """What the LEDs that nothing switches have in front of them."""
-        grounds = {0, *(supply.minus for supply in self.supplies)}
+        """The resistor in front of each LED, and the two nodes the pair of them are between: a
+        supply's, a program's pin or a transistor's, which are looked at while the circuit runs."""
         for (row, top, bottom, _, _) in self._led_rows:
             plus, minus = self._past_resistor(top), self._past_resistor(bottom)
-            if plus in self._fed and minus in grounds and (plus, minus) != (top, bottom):
+            if (plus, minus) != (top, bottom):
                 node = top if plus != top else bottom
                 resistor = next(
                     ref for ref, _ in self._pins_at[node]
@@ -1228,6 +1239,74 @@ class Simulation:
         ]
         if ground is not None and limits:
             self._idle_parts.append((part.ref, ground, limits))
+
+    def _find_swapped_pins(self, uncertain: set[int]) -> None:
+        """A part with its supply or its ground on another of its pins, while the pin that wants it is
+        on a signal; and a transistor with its load where its signal should be. A sensor fed from
+        a pin of the controller is neither: nothing else on it is on the supply."""
+        grounds = {0, *(supply.minus for supply in self.supplies)}
+        rails = {
+            self._node_of[pin] for pin, net in self._net_of.items()
+            if pin in self._node_of and (net.net_class != "signal" or is_supply_name(net.name))}
+        chips = {seat.ref for seat in self._seats} | {entry.ref for entry in self.programmable}
+        # With no program yet a controller's pin may be at any voltage, and is no supply for that.
+        signals_on = {
+            node for (ref, number), node in self._node_of.items()
+            if ref in chips and not _is_rail(self._pin_names.get((ref, number), ""))}
+        fed = self._fed | uncertain - signals_on | {node for m in self.models.values() for node in m.drives}
+
+        def signalled(node: int) -> bool:
+            """Whether a pin of a controller is on it, or behind a resistor on it."""
+            if node in rails | grounds:
+                return False
+            near = {node}
+            for key in self._pins_at.get(node, ()):
+                if (other := self.models.get(key[0])) is not None and other.kind == "resistor":
+                    near |= set(other.elements[0].nodes) - rails - grounds
+            return any(key[0] in chips for one in near for key in self._pins_at.get(one, ()))
+
+        for ref, model in self.models.items():
+            if model.kind in ("transistor", "mosfet"):
+                switch = model.elements[0]
+                upper, control, lower = switch.nodes
+                load = any(
+                    (other := self.models.get(key[0])) is not None
+                    and other.kind in ("motor", "solenoid", "relay", "buzzer")
+                    for key in self._pins_at.get(control, ()))
+                if isinstance(switch, Bjt | Mosfet) and switch.sign < 0 and (
+                    lower in grounds and upper not in grounds and signalled(control)
+                ):
+                    self._other_kind.add(ref)
+                    self._raise("pnp-for-npn" if model.kind == "transistor" else "pmos-for-nmos", ref)
+                    continue
+                signals = [signalled(node) for node in (upper, lower)]
+                code = ("control-on-load" if load and signals[0]
+                        else "control-on-ground" if control in grounds and lower not in grounds and any(signals)
+                        and isinstance(switch, Bjt | Mosfet) and switch.sign > 0
+                        else "")
+                if code:
+                    number = self._leads[(ref, control)]
+                    self._raise(code, ref, pin=self._pin_names.get((ref, number)) or number)
+                continue
+            if len(model.power) < 2:
+                continue
+            pins = {number: (self._pin_names.get((ref, number), ""), node)
+                    for (one, number), node in self._node_of.items() if one == ref}
+            plus = {node for name, node in pins.values() if is_supply_name(name)} | set(model.power[:-1])
+            minus = {node for name, node in pins.values() if name in ("GND", "VSS")} | {model.power[-1]}
+            for code, wants, there in (
+                ("supply-on-wrong-pin", plus, (self._fed | rails) - grounds), ("ground-on-wrong-pin", minus, grounds),
+            ):
+                right = there if wants is minus else fed
+                missing = {
+                    node for node in wants - right - rails
+                    if any(key[0] != ref for key in self._pins_at.get(node, ()))}
+                if not missing:
+                    continue
+                for number, (name, node) in pins.items():
+                    if node in there and node not in plus | minus:
+                        self._raise(code, ref, pin=number if name in ("", number) else f"{number} ({name})")
+                        break
 
     def _find_dead_rails(self, known: set[int], perhaps: set[int]) -> None:
         """Every supply net that nothing brings a voltage to, though it has parts to feed. Only where
@@ -2177,6 +2256,8 @@ class Simulation:
                     still = code
                     if code == "led-backwards" and not self._can_only_be_dark(model):
                         continue
+                    if code in ("transistor-backwards", "mosfet-backwards") and ref in self._other_kind:
+                        continue
                     if code in _DROPS_OUT and not self._is_fed(model, v):
                         continue
                     # A motor starting from rest takes a driver over what it can give for long,
@@ -2794,7 +2875,9 @@ class Simulation:
         held = self._alarm_since
         key = (code, ref)
         last, total = held.get(key, (-1.0, 0.0))
-        total = total + h if last >= self.time - h * 1.001 else h
+        # A pin that is dimmed puts its LED on for a thousandth of a second at a time.
+        again = last >= self.time - h * 1.001 or (code == "led-too-little" and last >= 0)
+        total = total + h if again else h
         held[key] = (self.time, total)
         if code in ("buzzer-steady", "speaker-steady"):
             # Slower than this is under 20 Hz, where nobody hears a tone.
