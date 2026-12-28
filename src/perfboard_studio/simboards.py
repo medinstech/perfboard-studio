@@ -924,7 +924,7 @@ def _capsule(part: PartView) -> PartModel | Unmodelled:
         "sensor", [element, Source(heard, 0, sound, 1.0)], read,
         [Control(part.ref, "loudness", 0.0, turn), Control(part.ref, "clap", 0.0, clap, which="clap")],
         notes=["capsule"], alarms=alarms,
-        waves=lambda: _CLAP_HZ if fading(now[0]) else _HUM_HZ if loud[0] else 0.0,
+        waves=lambda: _CLAP_HZ if fading(now[0]) else _HUM_HZ if loud[0] else 0.0, needs=(a, b),
     )
 
 

@@ -10,9 +10,9 @@ A group is three LEDs or more of one size that share a net, each with a resistor
 other lead and nothing else there. Where the row finds no room the parts are placed one by one, as
 they always were.
 
-A board has no way up, but what stands on it may: where a display came out on its head, or a row counts
-backwards, the whole layout is turned half round (``_the_right_way_up``), which leaves every wire as long
-as it was.
+A board has no way up, but a row of LEDs on it may: where one counts backwards, the whole layout is turned
+half round (``_the_right_way_up``), which leaves every wire as long as it was. A display is stood upright by
+the placer itself.
 
 Pure, like the rest of the engine.
 """
@@ -32,8 +32,8 @@ from .commands import (
     place_parts,
 )
 from .connectivity import FootprintLookup
+from .footprints import READ_UPRIGHT
 from .geometry import transform_offset
-from .leadwiring import kind_of
 from .model import (
     Footprint,
     FootprintPin,
@@ -56,9 +56,6 @@ from .stripboard import board_joins_holes
 
 #: Fewer than this are not a row: a power light and a status light belong where they are used.
 LEAST = 3
-#: Displays that stand on the board itself, their figures upright where the part is not turned.
-_READ_FROM_ONE_SIDE = frozenset({
-    "ssd1306-i2c-gnd-vcc", "ssd1306-i2c-vcc-gnd", "sh1106-i2c-gnd-vcc", "sh1106-i2c-vcc-gnd", "sa56-11", "sc56-11", "ca56-12", "cc56-12", "lcd-1602"})
 _PITCH = 2.54
 
 
@@ -224,10 +221,10 @@ def _the_right_way_up(
     board before it stays as it is, and so does one whose board is not the same both ways round."""
     if doc.components or doc.conductors or not placed.placements:
         return placed
+    if any(part.footprint_id in READ_UPRIGHT for part in doc.parts):
+        return placed  # The placer has stood it as it is read, and that counts for more than any row.
     at = {one.id: one for one in placed.placements}
-    # A display counts for more than any row there is room for.
-    turned = sum({0: -100, 180: 100}.get(at[part.id].rotation or 0, 0) for part in doc.parts
-                 if part.id in at and kind_of(part) in _READ_FROM_ONE_SIDE)
+    turned = 0
     for row in rows:
         first, last = (at[row.members[k].part.id].anchor for k in (0, -1))
         turned += 1 if (first.row, first.col) > (last.row, last.col) else -1

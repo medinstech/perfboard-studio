@@ -357,7 +357,7 @@ def _finding_id(rule: str, holes: object, component_ids: object) -> tuple[str, t
 #: PYTHON_ONLY_RULES above: the fixtures prove the port reproduces the original, and that
 #: cannot also mean it may never decide the original was wrong about something.
 #:
-#: Two decisions, eight findings, five distinct physical pairs, all named:
+#: Three decisions, nine findings, six distinct physical pairs, all named:
 #:
 #: `component-body-overlap` compared axis-aligned bounding boxes. A part turns only by a
 #: multiple of 90 degrees, so for a rectangular courtyard the box IS the polygon and the
@@ -367,6 +367,11 @@ def _finding_id(rule: str, holes: object, component_ids: object) -> tuple[str, t
 #: circle was reported as an overlap between two parts that genuinely clear each other,
 #: and reported as an ERROR. 41 findings across the fixtures become 40, and the one that
 #: went is X3 (`r-axial-4`) against X6 (`c-elec-d5-p2`) on random-02.
+#:
+#: The same rule took two courtyards that meet edge to edge for overlapping where the rounding
+#: in a hole's millimetres put them a hair into each other, and let the same two be a few holes
+#: further on. Touching is not overlapping, wherever it is: `cmp-3` against `cmp-4` on random-03,
+#: whose edges are at 44.45 mm and at the float just below it.
 #:
 #: `solder-trace-proximity` named two solder runs lying side by side, and named each pair
 #: TWICE -- once from each run, since both can see the gap. The rule now reports a
@@ -387,6 +392,7 @@ DIVERGES_FROM_TYPESCRIPT: dict[str, frozenset[tuple[str, tuple[str, ...]]]] = {
             ("solder-trace-proximity", ("V18", "V19")),
         }
     ),
+    "random-03": frozenset({("component-body-overlap", ("cmp-3", "cmp-4"))}),
     "random-09": frozenset(
         {
             ("solder-trace-proximity", ("P10", "P11")),
@@ -1649,8 +1655,8 @@ def test_the_sharper_overlap_rule_clears_a_pair_typescript_could_not() -> None:
     their courtyards do not. Asserting only "we no longer report it" would pass just as
     well if the rule had stopped working, which is the failure this exists to catch.
 
-    Nothing else moved: 41 body-overlap findings across the fixtures become 40, and this
-    is the one that went.
+    Two of the 41 body-overlap findings across the fixtures went: this one, and the pair on
+    random-03 that only touches (the test below).
     """
     doc, expected = _load_golden("random-02")
     by_id = {c.id: c for c in doc.components}
@@ -1675,7 +1681,11 @@ def test_the_sharper_overlap_rule_clears_a_pair_typescript_could_not() -> None:
         assert footprint is not None
         yards[component.id] = _component_courtyard(component, footprint, doc.board)
     assert sorted(len(points) for points in yards.values()) == [4, 24]
-    assert _aabb_overlap(_aabb_of(yards["cmp-3"]), _aabb_of(yards["cmp-6"]))
+    # They meet to the last digit of a float, and since touching is told from overlapping
+    # (``geometry.TOUCHING_MM``) the boxes alone would clear this pair too.
+    boxes = [_aabb_of(yards[one]) for one in ("cmp-3", "cmp-6")]
+    assert min(one.max_x for one in boxes) - max(one.min_x for one in boxes) == pytest.approx(0, abs=1e-9)
+    assert min(one.max_y for one in boxes) - max(one.min_y for one in boxes) > 1
     assert not convex_polygons_overlap(yards["cmp-3"], yards["cmp-6"])
 
     total = sum(
@@ -1684,7 +1694,37 @@ def test_the_sharper_overlap_rule_clears_a_pair_typescript_could_not() -> None:
         for v in run_drc(_load_golden(case_name)[0], _GOLDEN_LOOKUP)
         if v.rule == "component-body-overlap"
     )
-    assert total == 40
+    assert total == 39
+
+
+def test_two_courtyards_that_meet_edge_to_edge_do_not_overlap_anywhere_on_the_board() -> None:
+    """Pins the random-03 entry in DIVERGES_FROM_TYPESCRIPT: the two share an edge and no area, and
+    only the rounding said otherwise. A resistor and a chip standing against each other were an
+    error or not by the hole they stood in, and by which way up the board was laid out."""
+    doc, expected = _load_golden("random-03")
+    assert ("component-body-overlap", ("cmp-3", "cmp-4")) in {(v["rule"], tuple(v["componentIds"])) for v in expected}
+    by_id = {c.id: c for c in doc.components}
+    boxes = []
+    for id_ in ("cmp-3", "cmp-4"):
+        footprint = _GOLDEN_LOOKUP(by_id[id_].footprint_id)
+        assert footprint is not None
+        boxes.append(_aabb_of(_component_courtyard(by_id[id_], footprint, doc.board)))
+    across = min(one.max_x for one in boxes) - max(one.min_x for one in boxes)
+    assert 0 < across < 1e-9
+
+    # A resistor above a resistor and above a disc, over the holes between them and every row there is.
+    said = set()
+    board = dataclasses.replace(doc.board, cols=60, rows=60)
+    for other in ("r-axial-4", "c-disc-p2", "dip-16"):
+        for at, apart, turn in itertools.product(range(4, 36), range(1, 12), (0, 90)):
+            parts = [ComponentInstance(id=f"c{row}", ref="R1", footprint_id=one, value="", anchor=HoleCoord(20, row), rotation=turn)
+                     for one, row in (("r-axial-4", at), (other, at + apart))]
+            both = [_aabb_of(_component_courtyard(one, footprint_lookup()(one.footprint_id), board)) for one in parts]
+            into = min(min(one.max_x for one in both) - max(one.min_x for one in both),
+                       min(one.max_y for one in both) - max(one.min_y for one in both))
+            assert _aabb_overlap(*both) == (into > 0.01), (other, at, apart, turn, into)
+            said.add((into > 0, abs(into) < 1e-6))
+    assert said >= {(True, True), (False, True)}, "some touch from either side of nothing"
 
 
 def test_a_run_beside_a_run_is_not_reported_and_a_run_beside_a_pin_still_is() -> None:

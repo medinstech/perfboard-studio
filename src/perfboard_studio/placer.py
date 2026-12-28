@@ -120,6 +120,7 @@ from .commands import (
 )
 from .connectivity import FootprintLookup
 from .footprints import (
+    READ_UPRIGHT,
     body_extent,
     body_is_round,
     edge_box,
@@ -129,6 +130,7 @@ from .footprints import (
     wire_entry,
 )
 from .geometry import (
+    TOUCHING_MM,
     SubstrateEdges,
     all_pin_holes,
     bodies_clash,
@@ -904,6 +906,15 @@ def _rotation_index(rotation: Rotation) -> int:
     return (int(rotation) // 90) % 4
 
 
+def _upright(footprint: Footprint, board: Board, mirrored: bool) -> int | None:
+    """The rotation index a display is read at, where it is read from the side the parts are on.
+    On strips it lies as they let it: a digit upright has five pins in one of them."""
+    if mirrored or (board_joins_holes(board) and not has_breadboard_pattern(board)):
+        return None
+    turn = READ_UPRIGHT.get(footprint.id)
+    return None if turn is None else _rotation_index(turn)
+
+
 def _build_parts(doc: PerfDocument, lookup: FootprintLookup) -> list[_Part]:
     """One ``_Part`` per component with a known footprint, in document order.
 
@@ -999,6 +1010,12 @@ def _build_parts(doc: PerfDocument, lookup: FootprintLookup) -> list[_Part]:
             else:
                 bounds.append((0, board.cols - 1, 0, board.rows - 1))
                 pin_min.append((0, 0))
+
+        upright = _upright(footprint, board, component.mirrored)
+        if upright is not None and bounds[upright] is not None:
+            # Read from one side: it stands upright, or as it stands already.
+            ways = (upright, _rotation_index(component.rotation))
+            bounds = [one if way in ways else None for way, one in enumerate(bounds)]
 
         archetype = footprint.body.archetype
         parts.append(
@@ -1969,7 +1986,7 @@ class _Scorer:
         if box_a is not None and box_b is not None:
             dx = min(box_a.max_x + ax, box_b.max_x + bx) - max(box_a.min_x + ax, box_b.min_x + bx)
             dy = min(box_a.max_y + ay, box_b.max_y + by) - max(box_a.min_y + ay, box_b.min_y + by)
-            if dx > 0 and dy > 0:
+            if dx > TOUCHING_MM and dy > TOUCHING_MM:
                 poly_a = part_a.rel_poly[state.rot[a]]
                 poly_b = part_b.rel_poly[state.rot[b]]
                 if poly_a is None and poly_b is None:
@@ -2616,6 +2633,8 @@ class _Item:
     #: Which way the part's wire entry faces at each rotation index, or ``None`` at every
     #: index for a part without one. See :func:`_edge_rotation`.
     entry: tuple[tuple[float, float] | None, ...] = (None, None, None, None)
+    #: The rotation index a display is read at (:func:`_upright`).
+    upright: int | None = None
 
 
 def _cell_span(low_mm: float, high_mm: float, pitch: float) -> tuple[int, int]:
@@ -2812,6 +2831,7 @@ def arrange(
                 else transform_offset(facing[0], facing[1], rotation, request.mirrored)
                 for rotation in VALID_ROTATIONS
             ),
+            upright=_upright(footprint, board, request.mirrored),
         )
 
     bonds = _adjacency(nets, frozenset(items))
@@ -2848,6 +2868,8 @@ def arrange(
     for ref in [r for r in order if not items[r].edge_seeking] + leftovers:
         item = items[ref]
         rotation = _lying_rotation(item.shapes)
+        if item.upright is not None and item.shapes[item.upright].cols <= board.cols and item.shapes[item.upright].rows <= board.rows:
+            rotation = item.upright
         shape = item.shapes[rotation]
         while True:
             if lane_top + shape.rows > board.rows:
@@ -3070,7 +3092,7 @@ def _breadboard_spots(
                 else:
                     count = max(1, len(pins))
                     found.append(_Spot(rotation, col, row, tuple(clips), (xs / count, ys / count)))
-    return found
+    return [spot for spot in found if spot.rotation == item.upright] or found
 
 
 def _arranged(item: _Item, rotation: int, col: int, row: int) -> ArrangedPart:
@@ -3394,7 +3416,11 @@ def _crowd_in(
     """
     best: tuple[tuple[int, int, int, int, int], HoleCoord, Rotation] | None = None
     shapes = _shapes_of(footprint, board.pitch)
-    for index, rotation in enumerate(VALID_ROTATIONS):
+    upright = _upright(footprint, board, False)
+    # A display stands upright where it goes on the board that way at all, and it is asked first.
+    for index, rotation in sorted(enumerate(VALID_ROTATIONS), key=lambda one: one[0] != upright):
+        if best is not None and upright is not None and index != upright:
+            break
         pins = [
             (int(dc), int(dr))
             for dc, dr in (

@@ -19,6 +19,10 @@ from .simulation import SimFinding
 _TURNED = ("polarity-reversed",)
 _LEGS = ("transistor-reversed", "transistor-wrong-kind")
 
+#: The faults of a leg that is joined to nothing. The wire to it may still be there, with its
+#: other end on a net by itself, and then the two belong together.
+_OPEN = frozenset({"leg-open", "led-open", "pot-end-open", "power-pin-open", "floating-input", "battery-open"})
+
 #: What the circuit check calls each of the faults that show while a circuit runs, the likeliest first.
 RULES: dict[str, tuple[str, ...]] = {
     "led-over-current": ("led-no-resistor", "led-too-bright"),
@@ -35,7 +39,7 @@ RULES: dict[str, tuple[str, ...]] = {
     "control-on-load": _LEGS, "control-on-ground": _LEGS, "transistor-backwards": _LEGS, "mosfet-backwards": _LEGS,
     "pnp-for-npn": ("transistor-wrong-kind",), "pmos-for-nmos": ("transistor-wrong-kind",),
     "leg-open": ("leg-open",), "led-open": ("leg-open",), "pot-end-open": ("leg-open",),
-    "power-pin-open": ("supply-unconnected", "leg-open"),
+    "power-pin-open": ("supply-unconnected", "leg-open"), "battery-open": ("leg-open",),
     "breakdown": ("coil-no-diode",),
     "pin-overload": ("load-on-pin", "led-no-resistor"),
     "gate-too-low": ("gate-too-low",),
@@ -53,15 +57,19 @@ def fixes_for(
     doc: PerfDocument, lookup: FootprintLookup, findings: Sequence[SimFinding]
 ) -> list[QuickFix | None]:
     """For each of ``findings``, the one step that puts it right, or None."""
-    if not any(finding.code in RULES for finding in findings):
+    if not any(finding.code in RULES.keys() | _OPEN for finding in findings):
         return [None] * len(findings)
     checked = run_erc(doc, lookup)
     # A battery with a lead off is what the rail wants, and no second one beside it.
     has_battery = any(finding.code == "battery-open" for finding in findings)
     names = {net.id: net.name for net in doc.nets}
+    loose = next((
+        fix for one in checked if one.rule == "single-pin-net" and one.net_ids
+        for fix in suggest_quick_fixes(doc, lookup, group="erc", rule=one.rule, refs=one.refs, net_id=one.net_ids[0])
+        if fix.id == "join-loose-ends"), None) if any(finding.code in _OPEN for finding in findings) else None
     found: list[QuickFix | None] = []
     for finding in findings:
-        fix = None
+        fix = loose if loose is not None and finding.code in _OPEN and loose.payload.ref == finding.ref else None
         for rule in () if has_battery and finding.code == "rail-unfed" else RULES.get(finding.code, ()):
             for one in checked:
                 about = finding.ref in one.refs if finding.ref else finding.pin in [

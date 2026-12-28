@@ -63,6 +63,7 @@ from .footprints import (
 from .geometry import (
     BODY_OVERHANG_TOLERANCE_MM,
     PLAIN_SOLDER_SPAN_MM,
+    TOUCHING_MM,
     FingerCell,
     all_pin_holes,
     bodies_clash,
@@ -466,7 +467,8 @@ def courtyard_box(
 
 
 def _aabb_overlap(a: _Aabb, b: _Aabb) -> bool:
-    return a.min_x < b.max_x and a.max_x > b.min_x and a.min_y < b.max_y and a.max_y > b.min_y
+    return (min(a.max_x, b.max_x) - max(a.min_x, b.min_x) > TOUCHING_MM
+            and min(a.max_y, b.max_y) - max(a.min_y, b.min_y) > TOUCHING_MM)
 
 
 @dataclass(frozen=True, slots=True)
@@ -499,11 +501,12 @@ def _courtyards_overlap(a: _Courtyard, b: _Courtyard) -> bool:
     `footprints._circle_outline` -- reach the exact test, and only they ever needed it: a
     box is 29% more area than the circle inside it, all of it in the corners, so a
     rectangle clipping the corner of a circle was reported as an overlap where the parts
-    genuinely clear each other. Measured across the 15 golden fixtures: 41 hits, 40 of
-    them real, 1 (`random-02`, X3 against X6) the box alone. That one case is the
-    deliberate, recorded divergence from the TypeScript engine this one is a port of --
-    see `SHARPER_THAN_TYPESCRIPT` in `tests/test_drc.py`, which names it rather than
-    letting it slip past the differential proof unremarked.
+    genuinely clear each other. Measured across the 15 golden fixtures: 41 hits, 39 of
+    them real. The other two (`random-02`, X3 against X6, and a pair on `random-03` that
+    meets edge to edge, see ``geometry.TOUCHING_MM``) are deliberate, recorded divergences
+    from the TypeScript engine this one is a port of -- `DIVERGES_FROM_TYPESCRIPT` in
+    `tests/test_drc.py` names them rather than letting them slip past the differential
+    proof unremarked.
     """
     if not _aabb_overlap(a.box, b.box):
         return False
