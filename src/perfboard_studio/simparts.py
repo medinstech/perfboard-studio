@@ -31,7 +31,7 @@ from typing import Any, Literal, Protocol
 
 from .ledcolour import LedColour, led_colour
 from .model import Footprint, PartSymbol, supply_kind
-from .simbus import Backpack, ColourScreen, DotScreen, Lights, Oled, TwoWire
+from .simbus import Backpack, ColourScreen, DotScreen, Lights, Oled, Sh1106, TwoWire
 from .simlcd import LCD_PINS, READABLE, LcdMemory, LcdScreen, clock, read_out, screen
 from .simsolver import (
     VT,
@@ -2313,13 +2313,14 @@ def pulled_up(vcc: int, data: int, clock_: int, ohms: float) -> list[Element]:
 
 
 def _oled(part: PartView) -> PartModel | Unmodelled:
-    """An SSD1306 module of 128 by 64 dots. It has a regulator of its own, so what it takes at
+    """An SSD1306 or SH1106 module of 128 by 64 dots. It has a regulator of its own, so what it takes at
     most is its seller's to say."""
     pins = bus_pins(part)
     if pins is None:
         return Unmodelled("pins-unnamed")
     vcc, gnd, data, clock_ = pins
-    device = Oled(0x3D if "0X3D" in part.text else 0x3C)
+    chip = Sh1106 if "SH1106" in part.text else Oled
+    device = chip(0x3D if "0X3D" in part.text else 0x3C)
     awake = Awake(vcc, gnd, 2.6, device.forget)
 
     def read(v: Volts) -> Reading:
@@ -2328,6 +2329,8 @@ def _oled(part: PartView) -> PartModel | Unmodelled:
 
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
         yield from supply_alarms(v[vcc] - v[gnd], awake.state[0], math.inf)
+        if isinstance(device, Sh1106) and device.overrun:
+            yield "display-other-chip", {}
 
     return PartModel(
         "display", [awake, Resistor(vcc, gnd, 400.0), *pulled_up(vcc, data, clock_, 1e4)],
@@ -2341,7 +2344,7 @@ def on_two_wires(part: PartView) -> PartModel | Unmodelled | None:
     """The model of a module that is spoken to over I2C, where there is one of it."""
     if not {"SDA", "SCL"} <= set(part.names.values()):
         return None
-    if re.search(r"SSD1306", part.text):
+    if re.search(r"SSD1306|SH1106", part.text):
         return _oled(part)
     if re.search(r"LCD|1602|2004", part.text):
         return _backpack_display(part)

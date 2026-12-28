@@ -8789,6 +8789,8 @@ TURKISH: Mapping[str, str] = {
     "{ref} gets {volts:.1f} V and stands still: it is made for {limit:.1f} V or more": "{ref} {volts:.1f} V alıyor ve dönmüyor: en az {limit:.1f} V için yapılmış",
     "shaking": "titriyor",
     "pumping": "su pompalıyor",
+    "{ref} is an SH1106 and the program writes to it as to an SSD1306, all its rows in one go: it wants the page address before each row, as U8g2 and Adafruit's SH110X library give it":
+        "{ref} bir SH1106, programsa ona SSD1306 gibi, bütün satırlarını tek seferde yazıyor: her satırdan önce sayfa adresini ister; U8g2 ve Adafruit'in SH110X kitaplığı bunu yapar",
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
