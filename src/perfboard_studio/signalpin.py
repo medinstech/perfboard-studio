@@ -104,6 +104,24 @@ _UNASKED: Mapping[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "adafruit-max98357": (("BCLK", "LRC", "DIN"), ()),
     "74hc165": (("SH/LD", "CLK", "QH"), ()),
 }
+#: Digital pins of these that a program only hears, and of what has contacts of its own.
+_HEARD: Mapping[str, tuple[str, ...]] = {
+    "hc-sr04": ("ECHO",), "hc-sr501": ("OUT",), "ttp223-touch": ("SIG",), "sensor-board-3pin": ("S",),
+    "sensor-board-4pin": ("D0",), "a3144": ("OUT",), "tsop38238": ("OUT",), "dfplayer-mini": ("TX",),
+    **dict.fromkeys(("hc-05", "hc-06", "hc-12"), ("TXD",)), "gy-neo6mv2": ("TX",), "sparkfun-hx711": ("DAT",),
+    "sparkfun-ad8232": ("LO+", "LO-"), "max485-module": ("RO",), "74hc165": ("QH",),
+    "keypad-4x4": ("R1", "R2", "R3", "R4", "C1", "C2", "C3", "C4"), "ky-040-encoder": ("CLK", "DT", "SW"),
+    "ky-023-joystick": ("SW",), "sparkfun-thumb-joystick": ("SEL",),
+}
+#: The pins of each part a program drives, in capitals.
+TOLD: Mapping[str, tuple[str, ...]] = {
+    id_: tuple(name.upper() for name in digital if name not in _HEARD.get(id_, ()))
+    for id_, (digital, _analog) in (*_SIGNALS.items(), *_UNASKED.items())}
+#: The ones that give a voltage to be read. A line sensor's is a high or a low as often as not.
+READ_AS_VOLTS: Mapping[str, tuple[str, ...]] = {
+    **{id_: tuple(name.upper() for name in analog) for id_, (_digital, analog) in (*_SIGNALS.items(), *_UNASKED.items()) if analog},
+    **{id_: tuple(name.upper() for one in recipes for name in one.analog)
+       for id_, recipes in RECIPES.items() if id_ != "tcrt5000" and any(one.analog for one in recipes)}}
 #: What goes in a line on the way to an input: Adafruit's 300 to 500 ohm before the first NeoPixel.
 _ON_THE_WAY: Mapping[str, tuple[str, str]] = {"ws2812b-strip": ("DIN", "330")}
 #: Plain by its wiring, every wire at once, and of no use with nothing to tell it what to show.
@@ -149,7 +167,7 @@ HELD_UP: Mapping[str, tuple[str, str]] = {
 
 #: Sensors that are a resistor, read as the voltage between them and another, and what closes and
 #: opens, on two wires.
-_DIVIDES = ("gl5528", "ntc-mf52")
+DIVIDES = ("gl5528", "ntc-mf52")
 _PRESSED = ("tact-6x6", "tact-12x12", "push-button-panel", "reed-switch-glass", "sw-520d", "door-contact", "float-switch")
 #: What ``leadwiring`` calls the parts that are read and not switched.
 _READ = frozenset({"BUTTON", "SWITCH", "SENSOR"})
@@ -518,7 +536,7 @@ def _outlet(doc: PerfDocument, lookup: FootprintLookup, part: ComponentInstance 
     other side, and nothing on the wire between the two but a capacitor, or a second resistor on
     the way to one."""
     id_ = kind_of(part)
-    if id_ not in _DIVIDES and id_ not in _PRESSED:
+    if id_ not in DIVIDES and id_ not in _PRESSED:
         return None
     nets = {node: net for net in doc.nets for node in net.nodes}
     own = {net.id: (net, node) for node, net in nets.items() if node.component_ref == part.ref}
@@ -543,7 +561,7 @@ def _outlet(doc: PerfDocument, lookup: FootprintLookup, part: ComponentInstance 
     if middle.net_class != "signal" or {net.net_class for net in rails} != {"power", "ground"} or len(rails) != 2:
         return None
     supply = next(net for net in rails if net.net_class == "power")
-    return _Outlet(out, node, supply.voltage_v if supply.voltage_v is not None else volts_in(supply.name), id_ in _DIVIDES)
+    return _Outlet(out, node, supply.voltage_v if supply.voltage_v is not None else volts_in(supply.name), id_ in DIVIDES)
 
 
 def _to_ground(doc: PerfDocument, lookup: FootprintLookup, nets: Mapping[NetNode, Net], node: NetNode) -> bool:

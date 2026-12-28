@@ -958,6 +958,18 @@ def _circuits() -> list[object]:
             [cat("U1", "esp32-devkitc"), cat("Q1", "irf540n")],
             {"3V3": ("U1.1",), "GND": ("U1.14", "Q1.3"), "GATE": ("U1.16", "Q1.1")},
         ),
+        # load-on-pin, base-no-resistor, pin-reads-no-volts, and a button up to a supply
+        circuit(
+            [cat("U1", "arduino-nano"), cat("M1", "dc-motor-130"), cat("Q1", "bc547"), cat("RV1", "rv09-pot"),
+             cat("SW1", "push-button-panel")],
+            {"M": ("U1.11", "M1.1"), "B": ("U1.13", "Q1.2"), "W": ("U1.15", "RV1.2"), "S": ("U1.17", "SW1.1"),
+             "+5V": ("U1.8", "SW1.2")},
+        ),
+        # pin-only-reads, pin-on-flash, and a button with no pull-up
+        circuit(
+            [cat("U1", "esp32-devkitc"), cat("J1", "servo-header"), cat("J2", "dht22"), cat("SW1", "push-button-panel")],
+            {"P": ("U1.9", "J1.1"), "D": ("U1.35", "J2.2"), "S": ("U1.11", "SW1.1"), "GND": ("U1.14", "SW1.2")},
+        ),
         # signal-too-high-for-part, one pin and several
         circuit(
             [cat("U1", "arduino-nano"), cat("J1", "hc-05"), cat("J2", "nokia-5110")],

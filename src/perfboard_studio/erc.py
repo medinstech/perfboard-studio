@@ -82,6 +82,17 @@ and the warnings:
   drives its wire is reported, never one a few kilohms pull up.
 - ``gate-too-low`` -- a MOSFET made for 10 V on its gate that a 3.3 V controller switches: an IRF540N on
   an ESP32. On the bench it may light an LED, and with a real load it gets hot or stays off.
+- ``load-on-pin`` -- a motor, a relay's coil, a fan or a loudspeaker straight on a controller's pin
+  (``pinload``), which has a tenth of the current it takes, or less.
+- ``base-no-resistor`` -- a transistor's base straight on a controller's pin: it is a diode to ground,
+  and takes all the pin has.
+- ``pin-only-reads`` -- a part to be driven on a pin that is only read: an LED on an ESP32's GPIO34, a
+  servo on a Nano's A6.
+- ``pin-floats`` -- a button with nothing to hold its pin while it is open: on one of those pins, which
+  have no pull-up inside, or up to a supply on a controller that cannot hold a pin down.
+- ``pin-reads-no-volts`` -- a knob or a sensor that gives a voltage, on a pin that knows high and low.
+- ``pin-on-flash`` -- anything on the pins an ESP32 or an ESP8266 reads its program over. It does not
+  start, and says nothing of why.
 - ``i2c-too-high`` -- a part on 5 V that holds SDA and SCL of a 3.3 V controller up to it: an LCD on
   an ESP32. It mostly works, and is past what the controller's maker allows.
 - ``signal-too-high-for-part`` -- the other way round: a 5 V controller's pins straight on a part
@@ -136,6 +147,7 @@ from .model import (
     supply_kind,
 )
 from .pinfunctions import FIXED_I2C, I2C_PINS
+from .pinload import PinAsk, pin_asks
 from .siglevel import (
     MOTOR_SUPPLY,
     ONE_FOR_ITS_MOTOR,
@@ -174,6 +186,12 @@ RULES: tuple[str, ...] = (
     "i2c-too-high",
     "gate-too-low",
     "signal-too-high-for-part",
+    "load-on-pin",
+    "base-no-resistor",
+    "pin-only-reads",
+    "pin-floats",
+    "pin-reads-no-volts",
+    "pin-on-flash",
     "coil-no-diode",
     "part-not-joined",
     "no-pin-left",
@@ -202,6 +220,12 @@ SEVERITY: dict[str, ErcSeverity] = {
     "i2c-too-high": "warning",
     "gate-too-low": "warning",
     "signal-too-high-for-part": "warning",
+    "load-on-pin": "warning",
+    "base-no-resistor": "warning",
+    "pin-only-reads": "warning",
+    "pin-floats": "warning",
+    "pin-reads-no-volts": "warning",
+    "pin-on-flash": "warning",
     "coil-no-diode": "warning",
     "part-not-joined": "warning",
     "no-pin-left": "warning",
@@ -471,6 +495,9 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
             pins=tuple(node for _name, pin, its, _net in low.pins for node in (pin, its)),
             nets=tuple(net for _name, _pin, _its, net in low.pins),
         )
+    for ask in pin_asks(doc, lookup):
+        rule, message = _asked_of_a_pin(ask)
+        circuit.report(rule, message, refs=(ask.ref, ask.controller), pins=(ask.lead, ask.pin), nets=(ask.net,))
     full, left_out = crowded_out(doc, lookup)
     if left_out:
         *most, last = left_out
@@ -552,6 +579,30 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
             _check_no_connect(circuit, ref, footprint, pins)
 
     return tuple(finding for rule in RULES for finding in circuit.findings[rule])
+
+
+def _asked_of_a_pin(ask: PinAsk) -> tuple[str, str]:
+    """The rule and the words for what a pin cannot do."""
+    pin = f"{ask.pin_name} of {ask.controller}"
+    match ask.kind:
+        case "load":
+            return "load-on-pin", (f"{ask.ref} is straight on {pin}: it takes more current than a pin can give, "
+                                   f"and that can kill the pin.")
+        case "base":
+            return "base-no-resistor", (f"Nothing between {pin} and the base of {ask.ref} holds the current down: "
+                                        f"it can kill the pin or the transistor.")
+        case "driven":
+            return "pin-only-reads", f"{pin} can only be read, so a program cannot drive {ask.ref} with it."
+        case "open":
+            return "pin-floats", f"{pin} has no pull-up inside, so nothing holds it while {ask.ref} is open."
+        case "dropped":
+            return "pin-floats", (f"{ask.ref} joins {pin} to {ask.supply.name if ask.supply else ask.net.name}, and "
+                                  f"nothing brings that pin down while it is open: it reads at random.")
+        case "volts":
+            return "pin-reads-no-volts", f"{ask.ref} gives a voltage, and {pin} only knows high and low."
+        case "memory":
+            return "pin-on-flash", (f"{pin} is one of the wires to the memory its program is in: with {ask.ref} "
+                                    f"on it, it may not start.")
 
 
 #: What the two AC legs of a diode bridge are called.
