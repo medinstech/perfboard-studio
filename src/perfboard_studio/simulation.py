@@ -302,6 +302,8 @@ MESSAGES: dict[str, str] = {
     "base-over-current": "{ref}'s base takes {amps:.0f} mA: it needs a resistor in front of it, or a larger one",
     "output-needs-pull-up": "{ref} pin {pin} only ever pulls its wire down, and nothing brings it up: join it to the supply through a resistor",
     "stays-on": "{ref} stays on: it switches {volts:.0f} V, and {pin} goes up to {limit:.1f} V only, which does not turn it off",
+    "timer-never-empties": "{ref} pin {pin} is joined to nothing: it is what empties the capacitor, so the timer goes once and stops",
+    "regulator-legs": "{ref} has the supply on its {pin} leg and none on its input: its legs may be in another order than you took them for",
     "transistor-backwards": "{ref} runs backwards and hardly amplifies: check that its collector and emitter are not swapped",
     "mosfet-backwards": "{ref} conducts while it is off, through the diode inside it: check that its drain and source are not swapped",
     "regulator-pushed": "{ref} makes {limit:.1f} V and has {volts:.1f} V on its output: another supply is joined there",
@@ -942,6 +944,7 @@ class Simulation:
         self._find_open_inputs(known)
         self._find_open_supplies(connectors, known)
         self._find_unlifted(known)
+        self._find_kept_full(known)
         self._find_led_rows(known)
         for code, ref, ends in loose_legs:
             open_ends = [number for number, node in ends if node not in known]
@@ -951,6 +954,12 @@ class Simulation:
         for ref, model in self.models.items():
             if model.kind == "regulator" and self._fed_backwards(model, plugged | uncertain):
                 self._raise("regulator-backwards", ref)
+            elif model.kind == "regulator" and (model.wants_volts or 0.0) > 0:
+                source, common, _ = model.elements[0].nodes[:3]
+                plus = {supply.plus for supply in self.supplies}
+                if common in plus and source not in plus | uncertain:
+                    number = self._leads[(ref, common)]
+                    self._raise("regulator-legs", ref, pin=self._pin_names.get((ref, number)) or number)
         self._fed = self._reached_from_supplies()
         self._find_feeding_diodes()
         self._find_coil_diodes()
@@ -997,6 +1006,38 @@ class Simulation:
                     self._raise(f"input-needs-pull-{way}", ref, pin=number)
                 else:
                     self._raise("floating-input", ref, pin=number)
+
+    def _joined_through(self, start: int, known: set[int]) -> set[int]:
+        """The nodes a current gets to from ``start`` through resistors, diodes and the like, up to
+        and with the supplies' own."""
+        seen, look = {start}, [start]
+        while look:
+            node = look.pop()
+            for ref, _ in self._pins_at[node] if node not in known else ():
+                other = self.models.get(ref)
+                if other is not None and other.kind in _PASSED_THROUGH:
+                    fresh = {n for e in other.elements if node in e.nodes for n in e.nodes} - seen
+                    seen |= fresh
+                    look += fresh
+        return seen
+
+    def _find_kept_full(self, known: set[int]) -> None:
+        """Every 555 whose capacitor is filled from the supply and has no way to be emptied, since
+        nobody joined the pin that does it."""
+        grounds = {0, *(supply.minus for supply in self.supplies)}
+        for ref, model in self.models.items():
+            for timer in model.elements if model.kind == "timer" else ():
+                _, trigger, out, _, _, threshold, empties, _ = timer.nodes
+                if trigger != threshold or len(self._pins_at[empties]) > 1 or empties in known or not any(
+                    (other := self.models.get(key[0])) is not None and other.kind == "capacitor"
+                    for key in self._pins_at[trigger]
+                ):
+                    continue
+                reached = self._joined_through(trigger, known)
+                if reached & (known - grounds) and not reached & {out, *grounds}:
+                    number = self._leads[(ref, empties)]
+                    name = self._pin_names.get((ref, number), "")
+                    self._raise("timer-never-empties", ref, pin=f"{number} ({name})" if name else number)
 
     def _find_unlifted(self, known: set[int]) -> None:
         """Every output that only pulls down, on a wire that nothing could bring up: neither a

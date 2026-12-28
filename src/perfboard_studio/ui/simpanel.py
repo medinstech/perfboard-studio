@@ -669,6 +669,12 @@ def messages() -> dict[str, str]:
         "stays-on": t(
             "{ref} stays on: it switches {volts:.0f} V, and {pin} goes up to {limit:.1f} V only, "
             "which does not turn it off"),
+        "timer-never-empties": t(
+            "{ref} pin {pin} is joined to nothing: it is what empties the capacitor, "
+            "so the timer goes once and stops"),
+        "regulator-legs": t(
+            "{ref} has the supply on its {pin} leg and none on its input: "
+            "its legs may be in another order than you took them for"),
         "transistor-backwards": t(
             "{ref} runs backwards and hardly amplifies: check that its collector and emitter "
             "are not swapped"
