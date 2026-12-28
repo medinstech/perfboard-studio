@@ -129,6 +129,7 @@ from .footprints import (
     wire_entry,
 )
 from .geometry import (
+    TOUCHING_MM,
     SubstrateEdges,
     all_pin_holes,
     bodies_clash,
@@ -1969,7 +1970,7 @@ class _Scorer:
         if box_a is not None and box_b is not None:
             dx = min(box_a.max_x + ax, box_b.max_x + bx) - max(box_a.min_x + ax, box_b.min_x + bx)
             dy = min(box_a.max_y + ay, box_b.max_y + by) - max(box_a.min_y + ay, box_b.min_y + by)
-            if dx > 0 and dy > 0:
+            if dx > TOUCHING_MM and dy > TOUCHING_MM:
                 poly_a = part_a.rel_poly[state.rot[a]]
                 poly_b = part_b.rel_poly[state.rot[b]]
                 if poly_a is None and poly_b is None:

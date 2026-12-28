@@ -925,12 +925,18 @@ def bodies_clash(
 # board millimetres, for the reason the entry predicates above are shared.
 
 
+#: Two bodies this little into one another touch, and touching is not overlapping. Where two of them
+#: meet edge to edge, the rounding in a hole's millimetres put them a hair into each other in one
+#: place on the board and a hair apart in the next.
+TOUCHING_MM = 1e-6
+
+
 def boxes_overlap(
     a: tuple[float, float, float, float], b: tuple[float, float, float, float]
 ) -> bool:
     """Whether two board-space ``(min_x, max_x, min_y, max_y)`` boxes share any area.
     Strict, like the courtyard overlap: touching is not overlapping."""
-    return min(a[1], b[1]) > max(a[0], b[0]) and min(a[3], b[3]) > max(a[2], b[2])
+    return min(a[1], b[1]) - max(a[0], b[0]) > TOUCHING_MM and min(a[3], b[3]) - max(a[2], b[2]) > TOUCHING_MM
 
 
 def fits_under_raised_board(
@@ -2143,7 +2149,7 @@ def convex_polygons_overlap(a: Sequence[Point2], b: Sequence[Point2]) -> bool:
     STRICT: two courtyards that touch exactly do not overlap, which is the same
     convention as the bounding-box test it refines (`a.min_x < b.max_x`, not `<=`) and
     the one both callers already used. Parts packed until their courtyards meet are
-    correct rather than one ULP inside an error.
+    correct wherever on the board they stand (:data:`TOUCHING_MM`).
 
     Only the edge normals of the two polygons are tested, which is the whole of the
     separating-axis theorem for CONVEX shapes and is why the caller must not pass a
@@ -2159,12 +2165,14 @@ def convex_polygons_overlap(a: Sequence[Point2], b: Sequence[Point2]) -> bool:
             # The outward normal of this edge, unnormalised: scaling an axis cannot move
             # a projection across another, so there is nothing to be gained by dividing.
             axis_x, axis_y = -(next_point.y - here.y), next_point.x - here.x
+            # The axis is as long as the edge, and so is what counts as touching along it.
+            touching = TOUCHING_MM * math.hypot(axis_x, axis_y)
             subject_projections = [axis_x * p.x + axis_y * p.y for p in subject]
             other_projections = [axis_x * p.x + axis_y * p.y for p in other]
             # One axis they are apart on is all it takes.
-            if max(subject_projections) <= min(other_projections):
+            if max(subject_projections) - min(other_projections) <= touching:
                 return False
-            if max(other_projections) <= min(subject_projections):
+            if max(other_projections) - min(subject_projections) <= touching:
                 return False
     return True
 
