@@ -2855,6 +2855,7 @@ def _erc_title(rule: str) -> str:
         "supply-too-low": t("Supply too low for the part"),
         "supply-shorted": t("Supply joined to ground"),
         "transistor-reversed": t("Transistor the wrong way round"),
+        "transistor-wrong-kind": t("Transistor of the other kind"),
         "wires-not-crossed": t("Data wires the wrong way round"),
         "supplies-joined": t("Two voltages joined"),
         "outputs-joined": t("Two outputs on one wire"),

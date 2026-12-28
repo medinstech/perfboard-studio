@@ -53,7 +53,7 @@ from .geometry import (
 from .halfwired import half_wired, the_missing_part
 from .highside import by_a_small_npn
 from .i2caddress import Place, address_pins, i2c_address, same_addresses
-from .mixups import mixups
+from .mixups import COUNTERPART, mixups
 from .model import (
     ComponentInstance,
     HoleCoord,
@@ -119,6 +119,7 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Join the Two Grounds",
     "Take a Bigger Resistor",
     "Take a Smaller Resistor",
+    "Take Its Counterpart",
     "Join It to the Supply",
     "Give It Another Supply",
     "Bring the Power In",
@@ -647,6 +648,19 @@ def _new_value(doc: PerfDocument, ref: str, value: str, id_: str, label: str) ->
                     payload=UpdatePartPayload(id=part.id, value=value), scope="design")
 
 
+def _counterpart_fix(doc: PerfDocument, ref: str) -> QuickFix | None:
+    """The transistor of the other kind with its legs in the same order."""
+    part = next((one for one in circuit_parts(doc) if one.ref == ref), None)
+    known = None if part is None else catalog_part_of(part.footprint_id, part.value)
+    new = None if known is None else catalog_part(COUNTERPART.get(known.id, ""))
+    if part is None or new is None or new.footprint_id != part.footprint_id:
+        return None
+    fix = _new_value(doc, ref, new.placed_value, "other-kind", "Take Its Counterpart")
+    if fix is None or not isinstance(fix.payload, UpdateComponentPayload | UpdatePartPayload):
+        return None
+    return dataclasses.replace(fix, payload=dataclasses.replace(fix.payload, symbol=new.symbol))
+
+
 def _supply_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
     """A part on a voltage it does not run on, moved to one here that it does."""
     off = [one for one in off_range(doc, lookup) if one.ref == ref]
@@ -860,6 +874,10 @@ def suggest_quick_fixes(
                 fixes.append(fix)
         elif rule == "gate-too-low" and refs:
             fix = _logic_level_fix(doc, refs[0])
+            if fix is not None:
+                fixes.append(fix)
+        elif rule == "transistor-wrong-kind" and refs:
+            fix = _counterpart_fix(doc, refs[0])
             if fix is not None:
                 fixes.append(fix)
         elif rule == "stays-on" and refs:
