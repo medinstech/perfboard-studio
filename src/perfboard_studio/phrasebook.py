@@ -729,9 +729,9 @@ TURKISH: dict[str, str] = {
     "Snip off its two pegs and the switch pins D and E flush with the frame before you fit "
     "it: D and E are {out:g} mm from the other pins, {off:g} mm off a row of holes, and the "
     "pegs are as long as the pins. If you want the push switch, wire it by hand.": (
-        "Takmadan önce iki tırnağını ve düğmenin D ile E pinlerini gövdeyle aynı hizada "
+        "Takmadan önce iki tırnağını ve butonun D ile E pinlerini gövdeyle aynı hizada "
         "kesin: D ve E diğer pinlerden {out:g} mm uzaktadır, bir delik sırasından {off:g} mm "
-        "kaçıktır; tırnaklar da pinler kadar uzundur. Basmalı düğmeyi isterseniz elle "
+        "kaçıktır; tırnaklar da pinler kadar uzundur. Basmalı butonu isterseniz elle "
         "kablolayın."
     ),
     "Its leads are {lead:g} mm apart and the holes {pitch:g}: each ends {off:g} mm off its "
@@ -1270,7 +1270,7 @@ TURKISH: dict[str, str] = {
     "DC jack": "DC jak",
     "Potentiometer": "Potansiyometre",
     "Switch": "Anahtar",
-    "Pushbutton": "Basmalı düğme",
+    "Pushbutton": "Basmalı buton",
     "Buzzer": "Buzzer",
     "Motor": "Motor",
     "LED": "LED",
