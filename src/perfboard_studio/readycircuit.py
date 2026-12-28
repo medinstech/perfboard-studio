@@ -27,7 +27,7 @@ from .commands import (
 from .connectivity import FootprintLookup
 from .leadwiring import GIVERS
 from .model import PerfDocument
-from .powerup import bus_choices, could_be_3v3, fed, power_choices
+from .powerup import bus_choices, could_be_3v3, fed, level_converter, power_choices
 from .signalpin import signal_choices, unjoined, waiting
 from .system import circuit_parts
 
@@ -111,6 +111,10 @@ def _wire(copy: CommandBus, lookup: FootprintLookup, refs: Iterable[str], whole:
                 copy.dispatch("part.power", one.payload)
         for bus in bus_choices(copy.document, lookup, ref)[:1]:
             copy.dispatch("part.power", bus.payload)
+    for ref in refs:
+        # A display of 5 V holds the bus up to that, which a 3.3 V controller is not to have on its pins.
+        if (between := level_converter(copy.document, lookup, ref)) is not None:
+            copy.dispatch("part.power", between)
 
 
 def _made(before: PerfDocument, after: PerfDocument, block: InsertSnippetPayload) -> InsertSnippetPayload:

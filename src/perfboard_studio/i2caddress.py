@@ -78,6 +78,30 @@ _ANSWERS: Mapping[str, tuple[int, Mapping[str, Mapping[Place, int]]]] = {
 }
 
 
+#: The parts on a bus with no resistors of their own up to their supply: bare chips, and a GY-521,
+#: whose own go to the 3.3 V it makes for itself.
+_HOLDS_NOTHING_UP: frozenset[str] = frozenset({"ds1307", "24lc256", "mcp23017", "pcf8574", "gy-521"})
+
+#: The level converters, by catalogue id, with what their pins are called on the side of the lower
+#: supply and of the higher: a wire that comes in at one goes on at the other with its number.
+SHIFTERS: Mapping[str, tuple[str, str]] = {
+    "sparkfun-logic-level-converter": ("LV", "HV"), "ky-051-level-shifter": ("A", "B")}
+
+
+def holds_its_wires_up(part_id: str) -> bool:
+    """Whether a part pulls SDA and SCL up to the supply it is on."""
+    return part_id in _ANSWERS and part_id not in _HOLDS_NOTHING_UP
+
+
+def other_side(part_id: str, pin_name: str) -> str | None:
+    """The pin of a level converter that is this one of it at the other level."""
+    for here, there in ((low, high) for one in SHIFTERS.items() if one[0] == part_id for low, high in (one[1], one[1][::-1])):
+        name = pin_name.strip().upper()
+        if name[:-1] == here and name[-1:].isdigit():
+            return there + name[-1]
+    return None
+
+
 def address_pins(part_id: str) -> tuple[str, ...]:
     """The pins of a part that move its address, by name."""
     return tuple(_ANSWERS[part_id][1]) if part_id in _ANSWERS else ()
@@ -128,6 +152,18 @@ def answering(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Answering, ..
     """Every part on a pair of I2C wires whose address can be told. One whose address pin a
     program drives, or something holds through a resistor, is not here."""
     nets = {node: net for net in doc.nets for node in net.nodes}
+    # Both sides of a level converter are one wire: what is on either answers there.
+    same: dict[NetId, NetId] = {}
+    for part in circuit_parts(doc):
+        known, footprint = catalog_part_of(part.footprint_id, part.value), lookup(part.footprint_id)
+        if known is None or known.id not in SHIFTERS or footprint is None:
+            continue
+        by_name = {(pin_name_of(part, pin) or "").strip().upper(): nets.get(NetNode(part.ref, pin.number))
+                   for pin in footprint.pins}
+        for name, net in by_name.items():
+            over = by_name.get(other_side(known.id, name) or "")
+            if name.startswith(SHIFTERS[known.id][1]) and net is not None and over is not None:
+                same[net.id] = over.id
     found = []
     for part in circuit_parts(doc):
         known, footprint = catalog_part_of(part.footprint_id, part.value), lookup(part.footprint_id)
@@ -153,7 +189,7 @@ def answering(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Answering, ..
         else:
             address = i2c_address(known.id, part.value, places)
             if address is not None:
-                found.append(Answering(part.ref, address, (data.id, clock.id)))
+                found.append(Answering(part.ref, address, (same.get(data.id, data.id), same.get(clock.id, clock.id))))
     return tuple(found)
 
 
@@ -167,4 +203,7 @@ def same_addresses(doc: PerfDocument, lookup: FootprintLookup) -> tuple[SameAddr
         for bus in buses.values() for address, refs in bus.items() if len(refs) > 1)
 
 
-__all__ = ["Answering", "Place", "SameAddress", "address_pins", "answering", "i2c_address", "on_i2c", "same_addresses"]
+__all__ = [
+    "SHIFTERS", "Answering", "Place", "SameAddress", "address_pins", "answering", "holds_its_wires_up", "i2c_address",
+    "on_i2c", "other_side", "same_addresses",
+]

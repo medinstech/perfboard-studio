@@ -25,7 +25,7 @@ from typing import Literal
 
 from .catalog import catalog_part_of
 from .connectivity import FootprintLookup
-from .i2caddress import answering
+from .i2caddress import SHIFTERS, answering, other_side
 from .model import (
     ComponentInstance,
     Footprint,
@@ -757,6 +757,14 @@ def _trace_pin(
                         if next_net.id not in visited_nets and not _is_power_or_ground_net(next_net):
                             visited_nets.add(next_net.id)
                             queue.append((next_net, depth + 1, [*path, ref]))
+                continue
+            if (known := catalog_part_of(_part.footprint_id, _part.value)) is not None and known.id in SHIFTERS:
+                # The same wire at another voltage, and four of them in one part.
+                over = other_side(known.id, _pin_label(_part, fp, node.pin))
+                for other_pin, next_net in _other_nets_on_part(ref, node.pin, by_ref, by_pin=by_pin):
+                    if depth < 3 and _pin_label(_part, fp, other_pin).strip().upper() == over and next_net.id not in visited_nets:
+                        visited_nets.add(next_net.id)
+                        queue.append((next_net, depth + 1, path))
                 continue
             if arch == "axial-cylinder" and fp.polarized:
                 # Flyback diode across a relay coil -- don't treat it as the main load.

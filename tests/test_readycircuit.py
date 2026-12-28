@@ -11,7 +11,7 @@ from perfboard_studio.commands import AddNetPayload, AddPartPayload, ConnectPins
 from perfboard_studio.erc import run_erc
 from perfboard_studio.firmware import detect_mcus
 from perfboard_studio.model import NetNode
-from perfboard_studio.powerup import bus_choices, fed, power_choices, power_entry
+from perfboard_studio.powerup import bus_choices, fed, level_converter, power_choices, power_entry
 from perfboard_studio.readycircuit import joined, with_controller
 from perfboard_studio.signalpin import signal_choices, unjoined, waiting
 from perfboard_studio.simulation import Simulation
@@ -42,6 +42,9 @@ def test_it_is_what_the_offers_would_have_made_one_by_one(id_: str, chip: str) -
     for part in payload.parts:
         for one in (*signal_choices(by_hand.document, LOOKUP, part.ref)[:1], *bus_choices(by_hand.document, LOOKUP, part.ref)[:1]):
             assert by_hand.dispatch("part.power", one.payload).ok
+    for part in payload.parts:
+        if (between := level_converter(by_hand.document, LOOKUP, part.ref)) is not None:
+            assert by_hand.dispatch("part.power", between).ok
     assert nets(at_once) == nets(by_hand)
     assert [(part.ref, part.value) for part in at_once.document.parts] == [
         (part.ref, part.value) for part in by_hand.document.parts]
