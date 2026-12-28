@@ -66,6 +66,7 @@ from .model import (
     pin_name_of,
     supply_kind,
 )
+from .oneway import com_to_the_supply, to_the_supply
 from .pinfunctions import I2C_PINS
 from .pinload import by_a_transistor, pin_asks, to_another_pin
 from .powerup import lamp_ohms, level_converter, motor_entry, power_choices, power_entry
@@ -82,6 +83,8 @@ THINNEST_AWG = STOCKED_AWG[0]
 #: Every UI label key a QuickFix may return, so ``tests/test_i18n.py`` verifies coverage.
 QUICKFIX_LABELS: tuple[str, ...] = (
     "Add a Driver Transistor",
+    "Move It to the Supply",
+    "Join COM to the Supply",
     "Reinforce with Wire Spine",
     "Convert to Insulated Wire",
     "Upgrade Wire Gauge",
@@ -348,10 +351,12 @@ def _led_resistor_fix(doc: PerfDocument, lookup: FootprintLookup, refs: Sequence
         return None
     pins = {node.pin: net for net in doc.nets for node in net.nodes if node.component_ref == part.ref}
     ends = [pin for pin in footprint.pins if pin.number in pins]
+    if len(footprint.pins) > 2:  # An optocoupler's: the rest is the other side of it.
+        ends = [pin for pin in ends if (pin_name_of(part, pin) or "").strip().upper() in ("A", "K")]
     if len(ends) != 2:
         return None
     volts = 0.0
-    for net in pins.values():
+    for net in (pins[pin.number] for pin in ends):
         said = net.voltage_v if net.voltage_v is not None else volts_in(net.name)
         if said is None:
             # A pin gives 5 V at most; a supply that does not say may be a car's battery.
@@ -814,7 +819,9 @@ def suggest_quick_fixes(
             if fix is not None:
                 fixes.append(fix)
         elif rule == "coil-no-diode" and refs:
-            fix = _diode_fix(doc, lookup, refs[0])
+            com = com_to_the_supply(doc, lookup, refs[0])
+            fix = _diode_fix(doc, lookup, refs[0]) if com is None else QuickFix(
+                id="join-com", label_key="Join COM to the Supply", command_type="part.power", payload=com, scope="design")
             if fix is not None:
                 fixes.append(fix)
         elif rule == "i2c-same-address":
@@ -838,6 +845,13 @@ def suggest_quick_fixes(
             if driver is not None:
                 fixes.append(QuickFix(id="add-driver", label_key="Add a Driver Transistor", command_type="part.power",
                                       payload=driver, scope="design"))
+        elif rule == "only-pulls-down" and len(refs) > 1:
+            moved = to_the_supply(doc, lookup, refs[0], refs[1])
+            if moved is not None:
+                fixes.append(QuickFix(
+                    id="add-pull-up" if moved.parts else "to-the-supply",
+                    label_key="Add a Pull-up Resistor" if moved.parts else "Move It to the Supply",
+                    command_type="part.power", payload=moved, scope="design"))
         elif rule in ("load-on-pin", "base-no-resistor", "pin-only-reads", "pin-floats", "pin-reads-no-volts",
                       "pin-on-flash", "pin-at-start") and refs:
             fix = _pin_fix(doc, lookup, rule, refs[0])

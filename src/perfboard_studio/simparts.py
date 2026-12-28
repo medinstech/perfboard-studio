@@ -219,6 +219,8 @@ class PartModel:
     shunt: tuple[int, int] | None = None
     #: Pins that do nothing useful left open: a CMOS input, a gate. (pin number, node)
     inputs: list[tuple[str, int]] = field(default_factory=list)
+    #: Outputs that pull down and let go, and never push up. (pin number, node)
+    pulls: list[tuple[str, int]] = field(default_factory=list)
     #: The voltage it needs at its input to do its job, for guessing an unnamed supply.
     wants_volts: float | None = None
     #: Asked while a program runs: how many seconds until the part moves a pin by its own clock,
@@ -1072,7 +1074,13 @@ def _bjt(part: PartView) -> PartModel | Unmodelled:
             state = "saturated" if abs(vce) < (1.1 if darlington else 0.25) else "conducting"
         return Reading(vce, amps, state)
 
+    # What a base stands is a part of what the collector does: a fiftieth in a Darlington.
+    base_limit = max(0.05, limit * (0.02 if darlington else 0.2))
+
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
+        base = abs(elements[0].currents(v)[1])
+        if base > base_limit:
+            yield "base-over-current", {"amps": base}
         amps = abs(collector(v))
         if amps > limit:
             yield "over-current", {"amps": amps, "limit": limit}
@@ -1746,6 +1754,7 @@ def _amplifier(part: PartView) -> PartModel | Unmodelled:
     vee = node_of(part, "GND", "V-", "VS-", "VSS", "VEE")
     channels: list[tuple[str, int, int, int]] = []
     inputs: list[tuple[str, int]] = []
+    outputs: list[tuple[str, int]] = []
     for k in ("", "1", "2", "3", "4"):
         out = pin_of(part, f"OUT{k}") or (pin_of(part, "COL") if not k else None)
         plus = pin_of(part, f"IN{k}+", f"+IN{k}")
@@ -1755,6 +1764,7 @@ def _amplifier(part: PartView) -> PartModel | Unmodelled:
             # An unused half with everything open is common, and is only untidy.
             if part.nodes[out] not in part.open_nodes:
                 inputs += [(plus, part.nodes[plus]), (minus, part.nodes[minus])]
+                outputs.append((out, part.nodes[out]))
     if vcc is None or vee is None or not channels:
         return Unmodelled("pins-unnamed")
     comparator = bandwidth == 0
@@ -1779,7 +1789,7 @@ def _amplifier(part: PartView) -> PartModel | Unmodelled:
         yield from supply_alarms(v[vcc] - v[vee], True, most)
 
     return PartModel("comparator" if comparator else "opamp", elements, read, max_watts=0.6,
-                     alarms=alarms, inputs=inputs, power=(vcc, vee))
+                     alarms=alarms, inputs=inputs, power=(vcc, vee), pulls=outputs if comparator else [])
 
 
 def _op_amp(

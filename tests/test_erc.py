@@ -192,7 +192,7 @@ def test_a_chip_with_its_supply_unwired_cannot_work() -> None:
     assert findings[0].message == "U1 pin 8 (VCC) is connected to nothing, so the chip is not powered."
     assert findings[0].refs == ("U1",)
 
-    powered = circuit(parts, {"OUT": ("U1.3", "R1.1"), "GND": ("U1.1", "C1.2"), "VCC": ("U1.8", "C1.1")})
+    powered = circuit(parts, {"OUT": ("U1.3", "R1.1"), "GND": ("U1.1", "C1.2"), "VCC": ("U1.8", "U1.4", "C1.1")})
     assert checked(powered, LOOKUP) == ()
 
 
@@ -290,7 +290,7 @@ def test_in_is_a_supply_only_on_a_regulator() -> None:
 
 def test_a_chip_drawn_in_backwards_is_on_the_wrong_rails() -> None:
     parts = [cat("U1", "ne555"), plain("C1", "c-disc-p2")]
-    doc = circuit(parts, {"+5V": ("U1.1", "C1.1"), "GND": ("U1.8", "C1.2")})
+    doc = circuit(parts, {"+5V": ("U1.1", "U1.4", "C1.1"), "GND": ("U1.8", "C1.2")})
     assert [f.message for f in checked(doc, LOOKUP)] == [
         "U1 pin 1 (GND) is on +5V, a power net: its ground is connected to a supply.",
         "U1 pin 8 (VCC) is on GND, a ground net: its supply is connected to ground.",
@@ -558,7 +558,7 @@ def test_a_long_list_of_supplies_is_cut_short() -> None:
     doc = circuit(
         [cat("U1", "ne555"), plain("R1", "r-axial-4"), plain("R2", "r-axial-4"),
          plain("R3", "r-axial-4"), plain("R4", "r-axial-4")],
-        {"VCC": ("U1.8", "R1.1"), "GND": ("U1.1", "R1.2"), "+5V": ("R2.1", "R3.1"),
+        {"VCC": ("U1.8", "U1.4", "R1.1"), "GND": ("U1.1", "R1.2"), "+5V": ("R2.1", "R3.1"),
          "+12V": ("R3.2", "R4.1"), "GNDA": ("R4.2", "R2.2")},
     )
     (finding,) = checked(doc, power_entry=True)

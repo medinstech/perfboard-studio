@@ -1288,11 +1288,30 @@ TURKISH: Mapping[str, str] = {
     # -- the circuit's findings, said where they are shown (ui/engine_text.FINDING_TEMPLATES)
     "Coil with no diode": "Diyotsuz bobin",
     "Add a Diode": "Diyot Ekle",
-    "Put a 1N4007 across the coil, its banded end on the supply. Without it the transistor takes the kick each time it lets go.": "Bobinin iki ucuna bir 1N4007 bağlayın, çizgili ucu beslemeye gelsin. O olmadan transistör her bıraktığında bobinin tepmesini yer.",
+    "Put a 1N4007 across the coil, its banded end on the supply. Without it the transistor takes the kick each time it lets go. An ULN2003 has the diodes inside, with COM as their banded end.": "Bobinin iki ucuna bir 1N4007 bağlayın, çizgili ucu beslemeye gelsin. O olmadan transistör her bıraktığında bobinin tepmesini yer. ULN2003 bu diyotları içinde taşır; çizgili uçları COM bacağıdır.",
     "{ref} is the wrong way round: like this it joins {net} to {net_b}, a short circuit. Its banded end belongs on {net_c}.": "{ref} ters bağlı: böyle {net} ile {net_b} netlerini birleştirir, yani kısa devre olur. Çizgili ucu {net_c} netine gelmeli.",
     "{ref} is the wrong way round: current from {net} goes straight through it as through an ordinary diode, so it holds no voltage. Its banded end belongs on {net_b}.": "{ref} ters bağlı: {net} netinden gelen akım içinden sıradan bir diyottaki gibi geçip gider, bu yüzden gerilimi tutmaz. Çizgili ucu {net_b} netine gelmeli.",
     "{ref} stays on whatever the program does: its {lead} is on {volts} V, and {name} of {chip} goes up to {limit} V only, which does not switch it off.": "{ref} program ne yaparsa yapsın açık kalır: {lead} bacağı {volts} V üzerinde, {chip} parçasının {name} pini ise en çok {limit} V verir; bu onu kapatmaya yetmez.",
     "Let the pin drive a small NPN, such as a BC547, that pulls the base or gate down, and bring that up to the supply with 10k. The load is then on while the pin is HIGH.": "Pine BC547 gibi küçük bir NPN sürdürün; beyzi ya da geyti o aşağı çeksin, 10k direnç de beslemeye geri çeksin. O zaman yük, pin HIGH iken çalışır.",
+    "{chip}'s {name} only pulls down and never gives power: {ref}, which goes from it to ground, gets nothing.": "{chip} parçasının {name} çıkışı yalnızca toprağa çeker, hiç güç vermez; {ref} ise ondan toprağa gittiği için hiçbir şey almaz.",
+    "{chip}'s {name} only pulls down, and nothing brings {net} up, so {ref} is never switched on.": "{chip} parçasının {name} çıkışı yalnızca toprağa çeker ve {net} netini yukarı çeken bir şey yok; bu yüzden {ref} hiç açılmaz.",
+    "{chip} is made for a display with a common cathode, and {ref} has a common anode: it stays dark or lights the wrong segments.": "{chip} ortak katotlu göstergeler içindir, {ref} ise ortak anotlu: gösterge karanlık kalır ya da yanlış çizgileri yakar.",
+    "{chip} is made for a display with a common anode, and {ref} has a common cathode: it stays dark or lights the wrong segments.": "{chip} ortak anotlu göstergeler içindir, {ref} ise ortak katotlu: gösterge karanlık kalır ya da yanlış çizgileri yakar.",
+    "{refs} in a row need about {volts} V to light, and {net} has {limit} V.": "Art arda bağlı {refs} yanmak için yaklaşık {volts} V ister, {net} netinde ise {limit} V var.",
+    "{ref} needs about {volts} V to light, and {net} has {limit} V.": "{ref} yanmak için yaklaşık {volts} V ister, {net} netinde ise {limit} V var.",
+    "Put the load between the supply and that output. A transistor behind it needs a resistor of 10k from its base or gate to the supply.": "Yükü besleme ile o çıkışın arasına bağlayın. Arkasında bir transistör varsa beyzinden ya da geytinden beslemeye 10k bir direnç gerekir.",
+    "Take the other kind of the same display. Its common pins then go to ground for a common cathode, and to the supply for a common anode.": "Aynı göstergenin öteki türünü alın. Ortak bacakları ortak katotluda toprağa, ortak anotluda beslemeye gider.",
+    "Put fewer LEDs in one row and give each row its own resistor, or feed them from a higher supply.": "Bir sıraya daha az LED koyup her sıraya kendi direncini verin ya da onları daha yüksek bir beslemeden besleyin.",
+    "Output never gives power": "Çıkış hiç güç vermiyor",
+    "Wrong kind of display": "Yanlış türde gösterge",
+    "Too few volts for the LED": "LED için voltaj yetersiz",
+    "Move It to the Supply": "Beslemeye Taşı",
+    "{chip} lets go of the coil of {ref} with its COM on nothing: the voltage then jumps and can kill the chip. Join COM to {net}.": "{chip}, {ref} bobinini COM bacağı boştayken bırakıyor: o anda voltaj sıçrar ve entegreyi bozabilir. COM bacağını {net} netine bağlayın.",
+    "{chip}'s {name} is straight on {net}: a short circuit whenever it goes low.": "{chip} parçasının {name} çıkışı doğrudan {net} netinde: çıkış her düştüğünde kısa devre olur.",
+    "{chip}'s {name} is straight on {net}: a short circuit whenever it goes high.": "{chip} parçasının {name} çıkışı doğrudan {net} netinde: çıkış her yükseldiğinde kısa devre olur.",
+    "Take that wire off, and put what the output works for between the two. A timer's DIS has its resistor to the supply, and is not on it.": "O kabloyu sökün ve çıkışın çalıştıracağı şeyi ikisinin arasına bağlayın. Zamanlayıcının DIS bacağı beslemeye doğrudan değil, bir dirençle gider.",
+    "Output straight on a supply": "Çıkış doğrudan beslemede",
+    "Join COM to the Supply": "COM Bacağını Beslemeye Bağla",
     "Transistor never switches off": "Transistör hiç kapanmıyor",
     "Add a Driver Transistor": "Sürücü Transistör Ekle",
     "{ref} is across the coil of {ref_b} the wrong way round: whenever {chip} is on, it is a short circuit. Its banded end belongs on {net}.": "{ref}, {ref_b} bobininin uçlarına ters bağlı: {chip} her açıldığında kısa devre olur. Çizgili ucu {net} netine gelmeli.",
@@ -9096,6 +9115,11 @@ TURKISH: Mapping[str, str] = {
     "{ref} is in backwards: it holds {volts:.1f} V, as any diode does, and not its own voltage. Its band goes to the plus side": (
         "{ref} ters takılmış: kendi gerilimini değil, sıradan bir diyot gibi {volts:.1f} V tutuyor. "
         "Çizgili ucu artı tarafa gelir"),
+    "{ref}'s base takes {amps:.0f} mA: it needs a resistor in front of it, or a larger one": (
+        "{ref} beyzinden {amps:.0f} mA geçiyor: önüne bir direnç gerekiyor, varsa daha büyüğü"),
+    "{ref} pin {pin} only ever pulls its wire down, and nothing brings it up: join it to the supply through a resistor": (
+        "{ref} {pin} pini hattını yalnızca aşağı çeker, yukarı kaldıran bir şey yok: "
+        "bir dirençle beslemeye bağlayın"),
     "Distance": "Uzaklık",
     "it measures the distance you set": "ayarladığınız uzaklığı ölçer",
     "How far away what is in front of it stands.": "Önündeki cismin ne kadar uzakta olduğu.",
