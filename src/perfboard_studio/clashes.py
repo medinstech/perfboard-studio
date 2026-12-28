@@ -23,7 +23,7 @@ from .mixups import pins_on
 from .model import Net, NetNode, PerfDocument, supply_kind
 from .pinload import READS_ONLY, Wires, presses, wires_of
 from .resistorcode import parse_resistance
-from .siglevel import MOST_V, RISES, controller_volts
+from .siglevel import MOST_V, RISES, TAKES_5V, controller_volts
 from .simparts import led_volts, volts_in
 from .spiwiring import spi_pins
 from .supplyrange import net_volts
@@ -187,7 +187,8 @@ def _high(wires: Wires, ref: str, volts: dict[str, float | None], carries: _Carr
     for node in leads:
         for pin in wires.others(node) if ends and node not in [end for end, _given in ends] else ():
             takes = volts.get(pin.component_ref)
-            if takes is not None and takes <= MOST_V and wires.is_io(pin):
+            if takes is not None and takes <= MOST_V and wires.is_io(pin) and wires.names[pin] not in TAKES_5V.get(
+                    wires.kinds[pin.component_ref], ()):
                 end, given = ends[0]
                 yield Clash("high", end, wires.names[end], pin, wires.names[pin], wires.nets[end], volts=given)
                 return

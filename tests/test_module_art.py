@@ -144,6 +144,8 @@ def _footprint(footprint_id: str):
         ("ESP32-S3-DevKitC-1", "esp32-s3-devkitc-1"),
         ("Seeed XIAO ESP32C3", "seeed-xiao-esp32c3"),
         ("XIAO-ESP32C3", "seeed-xiao-esp32c3"),
+        ("Blue Pill", "blue-pill"),
+        ("STM32F103C8T6 dev board", "blue-pill"),
         ("Seeed XIAO RP2040", "seeed-xiao-rp2040"),
         ("XIAO RP2040", "seeed-xiao-rp2040"),
         ("GY-521 MPU-6050", "gy-521"),
@@ -847,6 +849,7 @@ def test_a_module_board_is_the_colour_its_maker_makes_it() -> None:
         "arduino-nano": None,
         "raspberry-pi-pico": PICO_MODULE.board_colour,
         "wemos-d1-mini": None,
+        "blue-pill": None,  # blue, as its name says
         "pololu-a4988": PICO_MODULE.board_colour,
         "pololu-drv8825": POLOLU_DRV8825_MODULE.board_colour,
         "seeed-xiao-esp32c3": ESPRESSIF_BLACK,

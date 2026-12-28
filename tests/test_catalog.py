@@ -106,6 +106,8 @@ def test_a_module_is_a_module_and_its_rows_are_where_its_source_measured_them() 
         "esp32-c3-devkitm-1": 22.86,
         "arduino-nano": 15.24,
         "raspberry-pi-pico": 17.78,
+        # By the photograph, against its pins' own pitch.
+        "blue-pill": 15.24,
         "wemos-d1-mini": 22.86,
         "pololu-a4988": 12.7,
         "pololu-drv8825": 12.7,

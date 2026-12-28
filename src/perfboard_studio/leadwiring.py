@@ -172,6 +172,10 @@ GIVERS: Mapping[str, Giver] = {
                                 _pins("IO", 1, 2, 4, 5, 6, 7), "3V3", "+3V3"),
     "esp32-c3-devkitm-1": Giver(_pins("IO", 4, 5, 6, 7, 10, 3, 1, 0), _pins("IO", 0, 1, 3, 4), "3V3", "+3V3"),
     "raspberry-pi-pico": Giver(_pins("GP", 2, 3, *range(6, 23)), _pins("GP", 26, 27, 28), "3V3", "+3V3"),
+    # PC13 is its LED and gives next to nothing, PC14 and PC15 are on the clock's crystal, PA9 to PA12 are
+    # its serial port and its USB, and PA15, PB3 and PB4 belong to the debugger until a program says not.
+    "blue-pill": Giver((*_pins("PB", 12, 13, 14, 15), "PA8", *_pins("PB", 8, 9, 10, 11, 5, 1, 0)),
+                       (*_pins("PA", 0, 1, 2, 3, 4), "PB0", "PB1"), "3V3", "+3V3"),
     "nodemcu-devkit-1.0": Giver(_pins("D", 5, 6, 7), ("A0",), "3V3", "+3V3"),
     "wemos-d1-mini": Giver(("SCK/D5", "MISO/D6", "MOSI/D7"), ("A0",), "3V3", "+3V3"),
     "seeed-xiao-esp32c3": Giver(("D1", "D2", "D3", "D10/MOSI", "D7/RX"), ("D1", "D2"), "3V3", "+3V3"),
@@ -181,11 +185,13 @@ GIVERS: Mapping[str, Giver] = {
 
 
 #: The pins that dim a light or set a motor's speed where not every pin does: these six of an
-#: ATmega328P, and of a Pro Micro's 32U4 the ones on its header.
+#: ATmega328P, of a Pro Micro's 32U4 the ones on its header, and an STM32's with a timer to spare.
 PWM: Mapping[str, tuple[str, ...]] = {
     **dict.fromkeys(("arduino-nano", "sparkfun-pro-mini"), ("D3", "D5", "D6", "D9", "D10", "D11")),
     "sparkfun-pro-micro": ("D5", "D6", "D9", "D10"),
     "atmega328p": ("PD3", "PD5", "PD6", "PB1", "PB2", "MOSI"),
+    # Off the timers its Arduino core moves a servo and makes a tone with.
+    "blue-pill": ("PB8", "PB9", "PA8"),
 }
 
 

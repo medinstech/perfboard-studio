@@ -70,6 +70,9 @@ from .bodies import PIN_NAME_HEIGHT_MM, placement_for
 #:                       the pin-1 dot at the ``facing`` end.
 #:  * ``tqfp32``      -- a 7 mm TQFP-32, eight gull-wing legs a side (``TQFP32_*``). ``length``
 #:                       is leg tip to leg tip; the pin-1 dot is at the ``facing`` end.
+#:  * ``lqfp48``      -- the same body with twelve finer legs a side (``QUAD_LEGS``): an STM32's.
+#:  * ``block``       -- a moulded block standing on the board, a pin header's or a jumper's cap,
+#:                       in ``colour``.
 #:  * ``rf-module``   -- a radio module (WROOM, MINI, ESP-12): its own dark board, the metal
 #:                       shield can, and the printed antenna at the ``facing`` end.
 #:  * ``usb``         -- a USB socket's metal shell, its mouth at the ``facing`` end.
@@ -165,6 +168,8 @@ ArtKind = Literal[
     "plate",
     "qfn",
     "tqfp32",
+    "lqfp48",
+    "block",
     # A 12 mm rotary encoder standing up, shaft and all: an illuminated one's clear shaft.
     "encoder",
     # A push-push micro SD socket, a camera module on its holder, and the FPC connector its
@@ -235,7 +240,7 @@ def gull_wing_dot(body_half: float) -> tuple[float, float, float]:
 
 #: The chips whose builders print a pin-1 dot in a corner: at ``facing`` along the chip's
 #: axis and at ``across`` across it (``ArtPart.across``).
-PIN_ONE_KINDS: frozenset[str] = frozenset({"soic8", "qfn", "tqfp32", *GULL_WING_LEGS})
+PIN_ONE_KINDS: frozenset[str] = frozenset({"soic8", "qfn", "tqfp32", "lqfp48", *GULL_WING_LEGS})
 #: The parts whose ``across`` names the side of a feature that is not a pin 1: a micro SD
 #: socket's latch window, which is on one side of the mouth and says which way round it is.
 SIDED_KINDS: frozenset[str] = frozenset({"microsd"})
@@ -392,6 +397,12 @@ TQFP32_BODY_MM = 7.0
 TQFP32_PITCH_MM = 0.8
 TQFP32_LEG_MM = 0.37
 TQFP32_LEGS_PER_SIDE = 8
+#: The quad packs drawn leg by leg, all with the 7 mm body: legs a side, how far apart, how wide.
+#: The LQFP-48's are ST's drawing's (package 5B, its typical sizes).
+QUAD_LEGS: dict[str, tuple[int, float, float]] = {
+    "tqfp32": (TQFP32_LEGS_PER_SIDE, TQFP32_PITCH_MM, TQFP32_LEG_MM),
+    "lqfp48": (12, 0.5, 0.22),
+}
 
 #: A pin name stops this short of a part standing in its way -- the same gap
 #: ``bodies.pin_labels`` leaves before the block an unrecognised module is drawn as.
@@ -779,6 +790,35 @@ PICO_MODULE = ModuleArt(
         ArtPart("crystal", 9.7, -2.3, 3.2, 2.5, 0.6, along_v=True),
     ),
     source="KiCad RaspberryPi_Pico model (every position and size)",
+)
+
+#: The Blue Pill, its micro-USB socket at the top: the two boot jumpers with their yellow caps and the
+#: RESET button under it, the STM32 on its corner, the 8 MHz crystal in its long can, the clock's
+#: black one, the two LEDs and the four pins for a debugger at the far end, which go on past it. Every
+#: place measured on STM32-base's photograph of one, at 29.9 px/mm by the pins' own 2.54; the heights
+#: are the parts' usual ones. The chip's dot is towards VB, as there. Its names are printed outside the
+#: pins, where the window has no room for them, so they go over the parts.
+BLUE_PILL_MODULE = ModuleArt(
+    key="blue-pill",
+    names=("blue pill", "bluepill", "stm32f103c8"),
+    board=(53.0, 23.0),
+    pins=40,
+    frame="columns",
+    landmark=("VB", 1, 1),
+    names_over_parts=True,
+    parts=(
+        ArtPart("usb", -23.6, 0.0, 5.8, 7.5, 2.5, facing=-1),
+        ArtPart("block", -13.7, 2.9, 5.6, 5.4, 8.4, colour="#e3b341"),
+        ArtPart("block", -9.4, 2.9, 2.6, 5.4, 2.5, colour="#e8cf3a"),
+        ArtPart("button", -11.3, -2.9, 6.6, 4.9, 2.5, colour="#c9a45a"),
+        ArtPart("lqfp48", 0.5, 0.0, 9.0, 9.0, 1.5, facing=1, diagonal=True, text="STM32F103"),
+        ArtPart("hc49", 9.3, -0.2, 10.9, 4.6, 3.6, along_v=True),
+        ArtPart("block", 14.9, -0.3, 8.0, 2.4, 2.4, along_v=True, colour="#1d1e22"),
+        ArtPart("led", 18.6, 3.4, 2.0, 1.25, 0.8, along_v=True, colour="#e0402f"),
+        ArtPart("led", 18.6, -4.0, 2.0, 1.25, 0.8, along_v=True, colour="#3fae49"),
+        ArtPart("block", 23.6, 0.0, 10.2, 2.5, 2.5, along_v=True, colour="#1d1e22"),
+    ),
+    source="STM32-base's photograph of the board (every place); ST's LQFP48 drawing (the chip)",
 )
 
 #: The WEMOS D1 mini as everybody has it -- the v2 and v3 boards and their clones: the
@@ -2241,6 +2281,7 @@ MODULE_ARTS: tuple[ModuleArt, ...] = (
     S3_DEVKITC_MODULE,
     NANO_MODULE,
     PICO_MODULE,
+    BLUE_PILL_MODULE,
     D1_MINI_MODULE,
     NODEMCU_MODULE,
     POLOLU_A4988_MODULE,
@@ -2675,11 +2716,12 @@ def fit_standing_board(
 # -- what a part covers ------------------------------------------------------------------
 
 
-def tqfp32_corner(length: float) -> float:
-    """How much of each corner of a TQFP-32's ``length``-square has no leg in it: a quad
+def quad_corner(kind: str, length: float) -> float:
+    """How much of each corner of a quad pack's ``length``-square has no leg in it: a quad
     pack's legs stop short of its corners, and turned on its corner that is the whole
     difference between the chip and a square."""
-    reach = (TQFP32_LEGS_PER_SIDE - 1) / 2 * TQFP32_PITCH_MM + TQFP32_LEG_MM / 2
+    count, pitch, leg = QUAD_LEGS[kind]
+    reach = (count - 1) / 2 * pitch + leg / 2
     return max(length / 2 - reach, 0.0)
 
 
@@ -2688,7 +2730,7 @@ def outline(part: PlacedArt) -> tuple[tuple[float, float], ...]:
     frame: its rectangle, less the empty corners of a quad pack, turned on its corner if
     it stands that way. What the pin names stop at (``name_room``)."""
     half_x, half_y = part.size_x / 2, part.size_y / 2
-    cut = tqfp32_corner(min(part.size_x, part.size_y)) if part.kind == "tqfp32" else 0.0
+    cut = quad_corner(part.kind, min(part.size_x, part.size_y)) if part.kind in QUAD_LEGS else 0.0
     if cut > 0:
         corners = [
             (half_x, half_y - cut), (half_x - cut, half_y), (-half_x + cut, half_y),

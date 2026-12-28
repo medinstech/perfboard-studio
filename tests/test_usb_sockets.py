@@ -150,7 +150,7 @@ def test_the_sockets_are_where_the_modules_are_drawn_with_them() -> None:
         assert room.box[1] == pytest.approx(max(s.x for s in sockets) + USB_PLUG_WIDTH_MM / 2, abs=0.02)
         ahead = room.box[2] + room.box[3] > 2 * sockets[0].y
         assert ahead is (sockets[0].facing > 0), part.id
-    assert drawn == 10
+    assert drawn == 11
 
 
 def test_no_example_ships_with_its_socket_shut_in() -> None:
