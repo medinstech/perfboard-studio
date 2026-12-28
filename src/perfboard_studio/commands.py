@@ -42,7 +42,7 @@ from .boardfamily import (
     preset_mounting_holes,
 )
 from .breadboard import board_problem, has_breadboard_pattern, is_breadboard, pattern_board
-from .catalog import stands_off_board
+from .catalog import USB_5V, catalog_part_of, stands_off_board
 from .command import (
     CommandContext,
     CommandDefinition,
@@ -3776,7 +3776,10 @@ def _supply_names(doc: PerfDocument, nodes: Sequence[NetNode]) -> dict[str, str]
         name = declared_pin_name(owner, node.pin) if owner is not None else None
         if owner is None or name is None:
             continue
-        if supply_net_class(name) is not None:
+        if _gives_usb_volts(owner, name) and not any(
+                _may_bring_power(owners.get(other.component_ref)) for other in nodes if other.component_ref != owner.ref):
+            given.setdefault("5V", "5V")
+        elif supply_net_class(name) is not None:
             found.setdefault(name.strip().upper(), name.strip())
         elif dict(owner.pin_roles).get(node.pin) == "power-out" and _drawn_net_class(name) == "power":
             given.setdefault(name.strip().upper(), name.strip())
@@ -3786,6 +3789,18 @@ def _supply_names(doc: PerfDocument, nodes: Sequence[NetNode]) -> dict[str, str]
     if not found and _lone_supply_name(doc, nodes) is not None:
         return {}
     return given | {key: name for key, name in found.items() if supply_net_class(name) != "power"}
+
+
+def _gives_usb_volts(owner: ComponentInstance | SchematicPart, name: str) -> bool:
+    known = catalog_part_of(owner.footprint_id, owner.value)
+    return known is not None and USB_5V.get(known.id) == name.strip().upper()
+
+
+def _may_bring_power(part: ComponentInstance | SchematicPart | None) -> bool:
+    """A battery, a jack, or a connector nobody has said the use of: on a pin that is a way in as well,
+    it is what gives."""
+    return part is None or {name for _pin, name in part.pin_names} == {"+", "-"} or (
+        not part.pin_names and part.footprint_id.startswith(("hdr-", "screw-terminal-", "wire-")))
 
 
 def _drawn_net_class(name: str) -> NetClass:

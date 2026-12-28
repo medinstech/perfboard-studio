@@ -4850,6 +4850,11 @@ def catalog_part_of(footprint_id: str, value: str) -> CatalogPart | None:
     return _BY_PACKAGE_AND_VALUE.get((footprint_id, value))
 
 
+#: The pin a board's 5 V comes out of while its USB is in, where the pin is also a way in and so is
+#: not marked as one that gives.
+USB_5V: dict[str, str] = {
+    "raspberry-pi-pico": "VBUS", "esp32-devkit-v1": "VIN", "nodemcu-devkit-1.0": "VIN",
+}
 #: What the catalog says of a module that reaches the board down a cable into a header.
 CABLED = "cable plugs into this"
 #: Cabled, and with nothing on the other end worth drawing: a power lead goes to a bench
