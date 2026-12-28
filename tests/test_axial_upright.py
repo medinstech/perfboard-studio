@@ -295,7 +295,7 @@ def test_the_guide_says_it_in_turkish_too() -> None:
     bus = _bus()
     _place(bus, "D2", DIODE_CATHODE_UP, 4, 12)
     _, step = _part_step(bus.document, "D2", "tr")
-    assert any("bantlı ucu üstte kalacak şekilde dik oturt" in n for n in step.notes), step.notes
+    assert any("çizgili ucu üstte kalacak şekilde dik oturt" in n for n in step.notes), step.notes
     assert step.footprint_name.startswith("Eksenel, 2. pinin üstünde dik")
 
 

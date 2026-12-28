@@ -401,3 +401,50 @@ def test_a_multiplexer_may_be_behind_another() -> None:
     assert not there["U3"].awake()
     tell(there["U1"].device, 1 << 7)
     assert there["U2"].awake() and there["U3"].awake()
+
+
+def test_an_mcp23008_is_one_half_of_an_mcp23017() -> None:
+    chip = Mcp23017(0x20, 1)
+    assert ask(chip, 1, 0x00) == b"\xff"
+    tell(chip, 0x09, 0x5A)
+    assert ask(chip, 2, 0x09) == b"\0\x5a"
+    # Its last register is followed by its first, and told not to go on it stays where it is.
+    assert ask(chip, 2, 0x0A) == b"\x5a\xff"
+    tell(chip, 0x05, 0x20)
+    assert ask(chip, 3, 0x0A) == b"\x5a\x5a\x5a"
+
+
+def eights(*, reset: bool = True) -> Simulation:
+    """GP0 on GP1, half the supply on the ADC's first input and the potentiometer's wiper on its second."""
+    m, s, d = pins_of("mcp23008"), pins_of("mcp3208"), pins_of("mcp41010")
+    simulation = Simulation(circuit(
+        [stock("A1", "arduino-nano"), stock("U1", "mcp23008"), stock("U2", "mcp3208"), stock("U3", "mcp41010"),
+         part("R1", "10k", R), part("R2", "10k", R), part("R3", "4.7k", R), part("R4", "4.7k", R)],
+        P5V=f"{on('+5V')} U1.{m['VDD']} U2.{s['VDD']} U2.{s['VREF']} U3.{d['VDD']} U3.{d['PA0']} R1.1 R3.1 R4.1"
+            + f" U1.{m['RESET']}" * reset,
+        GND=f"{on('GND')} U1.{m['VSS']} U1.{m['A0']} U1.{m['A1']} U1.{m['A2']} U2.{s['DGND']} U2.{s['AGND']} "
+            f"U3.{d['VSS']} U3.{d['PB0']} R2.2",
+        SDA=f"{on('A4')} U1.{m['SDA']} R3.2", SCL=f"{on('A5')} U1.{m['SCL']} R4.2",
+        ONE=f"U1.{m['GP0']} U1.{m['GP1']}", HALF=f"R1.2 R2.1 U2.{s['CH0']}", WIPER=f"U3.{d['PW0']} U2.{s['CH1']}",
+        CS=f"{on('D10')} U2.{s['CS/SHDN']}", CS2=f"{on('D9')} U3.{d['CS']}",
+        MOSI=f"{on('D11')} U2.{s['DIN']} U3.{d['SI']}", MISO=f"{on('D12')} U2.{s['DOUT']}",
+        SCK=f"{on('D13')} U2.{s['CLK']} U3.{d['SCK']}",
+    ), LOOKUP, programs={"A1": program("eights")})
+    simulation.advance(0.05)
+    return simulation
+
+
+def test_a_program_works_the_eight_pins_the_twelve_bits_and_the_potentiometer() -> None:
+    simulation = eights()
+    assert not simulation.skipped and not simulation.findings
+    said = [int(word, 16) for word in simulation.chips["A1"].take_sent().decode("ascii").split()]
+    assert said[:4] == [0xFC, 0xFF, 0xFC, 0xFF]
+    # Half of 4096, and the wiper in the middle as it wakes, at a quarter, and as high as it goes.
+    assert said[4:] == pytest.approx([2048, 2048, 1024, 4080], abs=3)
+    assert simulation.reading("U3").volts == pytest.approx(5 * 255 / 256, abs=0.01)
+
+
+def test_an_mcp23008_with_its_reset_left_open_answers_nobody() -> None:
+    simulation = eights(reset=False)
+    assert simulation.reading("U1").state == "in-reset" and "floating-input" in codes(simulation)
+    assert not simulation.chips["A1"].take_sent().startswith(b"fc")

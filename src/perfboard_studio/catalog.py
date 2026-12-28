@@ -279,6 +279,12 @@ _PMOS_CHECK = ("The tab is the drain. As a high-side switch: source to the suppl
 _CHECK_LEGS = "Check the legs against the datasheet of the part you have before soldering."
 _BRIDGE_WORDS = ("bridge rectifier", "diode bridge", "rectifier bridge", "AC to DC",
                  "köprü diyot", "köprü doğrultucu", "diyot köprüsü", "整流桥", "桥堆", "桥式整流器")
+#: KiCad's TO-126, its three legs in three holes, and a 3 A rectifier's DO-201AD.
+_TO126 = "box-3x1-p1-r1-8x3.25x14-o0x-0.38"
+_DO201 = "axial-5h-9.5x5.3-pol"
+_THICK_LEADS = (
+    "Its leads are 1.3 mm thick and do not go through a 1 mm hole: drill two holes out."
+)
 _DIODE = _legs("K", "A")  # pin 1 is the banded end: the registry's and KiCad's convention
 #: Four two-input gates and six inverters, as TI names a 74HC's pins.
 _QUAD_GATE = _legs("1A", "1B", "1Y", "2A", "2B", "2Y", "GND",
@@ -534,6 +540,58 @@ CATALOG: tuple[CatalogPart, ...] = (
     CatalogPart("2n3906", "2N3906", "transistor", "to92", "PNP, 40 V, 200 mA, general purpose",
                 _legs("E", "B", "C"), "pnp", source=f"onsemi 2N3906/D; {_TO92_ORDER}",
                 check=_CHECK_LEGS),
+    CatalogPart("bc549", "BC549", "transistor", "to92",
+                "NPN, 30 V, 100 mA, low noise",
+                _legs("C", "B", "E"), "npn",
+                source=f"onsemi BC546/D; {_TO92_ORDER}",
+                check=_CHECK_LEGS),
+    CatalogPart("2n2907a", "2N2907A", "transistor", "to92",
+                "PNP, 60 V, 600 mA, switching (plastic TO-92, sold as PN2907A or MPS2907A)",
+                _legs("E", "B", "C"), "pnp",
+                source=f"onsemi MPS2907A/D, PN2907/D; {_TO92_ORDER}",
+                check="The P2N2907A and the metal-can (TO-18) 2N2907 are pinned differently. "
+                      + _CHECK_LEGS,
+                aliases=("2N2907", "PN2907", "MPS2907")),
+    CatalogPart("s8050", "S8050", "transistor", "to92",
+                "NPN, 25 V, 1.5 A, switching",
+                _legs("E", "B", "C"), "npn",
+                source=f"onsemi SS8050/D; {_TO92_ORDER}",
+                check="Sold by many makers, and some give only 500 mA. " + _CHECK_LEGS,
+                aliases=("SS8050", "8050")),
+    CatalogPart("s8550", "S8550", "transistor", "to92",
+                "PNP, 25 V, 1.5 A, switching",
+                _legs("E", "B", "C"), "pnp",
+                source=f"onsemi SS8550/D; {_TO92_ORDER}",
+                check="Sold by many makers, and some give only 500 mA. " + _CHECK_LEGS,
+                aliases=("SS8550", "8550")),
+    CatalogPart("c945", "C945", "transistor", "to92",
+                "NPN, 50 V, 150 mA, general purpose",
+                _legs("E", "C", "B"), "npn",
+                source=f"onsemi KSC945/D, the center collector KSC945C; {_TO92_ORDER}",
+                check="The middle leg is the collector, and some makers' have the base there. " + _CHECK_LEGS,
+                aliases=("2SC945", "KSC945")),
+    CatalogPart("c1815", "C1815", "transistor", "to92",
+                "NPN, 50 V, 150 mA, general purpose",
+                _legs("E", "C", "B"), "npn",
+                source=f"onsemi KSC1815/D; {_TO92_ORDER}",
+                check="The middle leg is the collector, and some makers' have the base there. " + _CHECK_LEGS,
+                aliases=("2SC1815", "KSC1815")),
+    CatalogPart("a1015", "A1015", "transistor", "to92",
+                "PNP, 50 V, 150 mA, general purpose",
+                _legs("E", "C", "B"), "pnp",
+                source=f"onsemi KSA1015/D; {_TO92_ORDER}",
+                check="The middle leg is the collector, and some makers' have the base there. " + _CHECK_LEGS,
+                aliases=("2SA1015", "KSA1015")),
+    CatalogPart("2n5551", "2N5551", "transistor", "to92",
+                "NPN, 160 V, 600 mA, high voltage",
+                _legs("E", "B", "C"), "npn",
+                source=f"onsemi 2N5550/D; {_TO92_ORDER}",
+                check=_CHECK_LEGS),
+    CatalogPart("2n5401", "2N5401", "transistor", "to92",
+                "PNP, 150 V, 600 mA, high voltage",
+                _legs("E", "B", "C"), "pnp",
+                source=f"onsemi 2N5400/D; {_TO92_ORDER}",
+                check=_CHECK_LEGS),
     CatalogPart("tip120", "TIP120", "transistor", "to220", "NPN Darlington, 60 V, 5 A",
                 _legs("B", "C", "E"), "npn", source=f"onsemi TIP120/D; {_TO220_ORDER}",
                 check="The tab is the collector. " + _CHECK_LEGS),
@@ -549,6 +607,30 @@ CATALOG: tuple[CatalogPart, ...] = (
     CatalogPart("tip41c", "TIP41C", "transistor", "to220", "NPN power, 100 V, 6 A",
                 _legs("B", "C", "E"), "npn", source=f"onsemi TIP41A/D; {_TO220_ORDER}",
                 check="The tab is the collector. " + _CHECK_LEGS),
+    CatalogPart("tip32c", "TIP32C", "transistor", "to220",
+                "PNP power, 100 V, 3 A",
+                _legs("B", "C", "E"), "pnp",
+                source=f"onsemi TIP31A/D; {_TO220_ORDER}",
+                check="The tab is the collector. " + _CHECK_LEGS),
+    CatalogPart("tip42c", "TIP42C", "transistor", "to220",
+                "PNP power, 100 V, 6 A",
+                _legs("B", "C", "E"), "pnp",
+                source=f"onsemi TIP41A/D; {_TO220_ORDER}",
+                check="The tab is the collector. " + _CHECK_LEGS),
+    CatalogPart("bd139", "BD139", "transistor", _TO126,
+                "NPN, 80 V, 1.5 A, medium power",
+                _legs("E", "C", "B"), "npn",
+                source="onsemi BD139/D and BD135/D, pin 1 the emitter; printed face towards you, legs down",
+                check="A metal back is the collector: whatever it is screwed to is joined to it. "
+                      + _CHECK_LEGS,
+                aliases=("BD135", "BD137", "TO-126")),
+    CatalogPart("bd140", "BD140", "transistor", _TO126,
+                "PNP, 80 V, 1.5 A, medium power",
+                _legs("E", "C", "B"), "pnp",
+                source="onsemi BD140/D, pin 1 the emitter; printed face towards you, legs down",
+                check="A metal back is the collector: whatever it is screwed to is joined to it. "
+                      + _CHECK_LEGS,
+                aliases=("BD136", "BD138", "TO-126")),
     # -- MOSFETs ----------------------------------------------------------------------
     CatalogPart("2n7000", "2N7000", "mosfet", "to92", "N-channel, 60 V, 200 mA, small signal",
                 _legs("S", "G", "D"), "nmos", source=f"onsemi 2N7000/D; {_TO92_ORDER}",
@@ -586,6 +668,9 @@ CATALOG: tuple[CatalogPart, ...] = (
                 _legs("IN", "GND", "OUT"), ref_prefix="U", symbol="regulator",
                 source=f"ST L78 datasheet; {_TO220_ORDER}",
                 check="The tab is ground. Needs 0.33 uF on the input and 0.1 uF on the output."),
+    CatalogPart("7808", "7808", "regulator", "to220", "Linear regulator, +8 V, 1.5 A",
+                _legs("IN", "GND", "OUT"), ref_prefix="U", symbol="regulator",
+                source=f"ST L78 datasheet; {_TO220_ORDER}", check="The tab is ground."),
     CatalogPart("7809", "7809", "regulator", "to220", "Linear regulator, +9 V, 1.5 A",
                 _legs("IN", "GND", "OUT"), ref_prefix="U", symbol="regulator",
                 source=f"ST L78 datasheet; {_TO220_ORDER}", check="The tab is ground."),
@@ -596,6 +681,19 @@ CATALOG: tuple[CatalogPart, ...] = (
                 _legs("GND", "IN", "OUT"), ref_prefix="U", symbol="regulator",
                 source=f"ST L79 datasheet; {_TO220_ORDER}",
                 check="NOT pinned like a 7805: the tab is the INPUT."),
+    CatalogPart("7912", "7912", "regulator", "to220", "Linear regulator, -12 V, 1.5 A",
+                _legs("GND", "IN", "OUT"), ref_prefix="U", symbol="regulator",
+                source=f"ST L79 datasheet; {_TO220_ORDER}",
+                check="NOT pinned like a 7805: the tab is the INPUT."),
+    CatalogPart("lm2940-5", "LM2940T-5.0", "regulator", "to220",
+                "Low-dropout regulator, +5 V, 1 A, from 6 V up",
+                _legs("IN", "GND", "OUT"), ref_prefix="U", symbol="regulator",
+                source=f"TI LM2940 datasheet, NDE package; {_TO220_ORDER}",
+                check=(
+                    "The tab is ground. It needs 22 uF or more on its output to stay stable, "
+                    "close to the legs."
+                ),
+                aliases=("LM2940", "LDO", "5 V regulator")),
     CatalogPart("lm317t", "LM317T", "regulator", "to220",
                 "Adjustable regulator, +1.25 to +37 V, 1.5 A",
                 _legs("ADJ", "OUT", "IN"), ref_prefix="U", symbol="regulator",
@@ -752,10 +850,24 @@ CATALOG: tuple[CatalogPart, ...] = (
     # -- diodes -----------------------------------------------------------------------
     CatalogPart("1n4148", "1N4148", "diode", "d-do35", "Small-signal diode, 100 V, 200 mA",
                 _DIODE, source="Vishay 1N4148; cathode is the banded end"),
+    CatalogPart("1n4001", "1N4001", "diode", "d-do41", "Rectifier, 50 V, 1 A",
+                _DIODE, source="Vishay 1N4001; cathode is the banded end"),
+    CatalogPart("1n4004", "1N4004", "diode", "d-do41", "Rectifier, 400 V, 1 A",
+                _DIODE, source="Vishay 1N4001; cathode is the banded end"),
     CatalogPart("1n4007", "1N4007", "diode", "d-do41", "Rectifier, 1000 V, 1 A",
                 _DIODE, source="Vishay 1N4001; cathode is the banded end"),
     CatalogPart("1n5819", "1N5819", "diode", "d-do41", "Schottky, 40 V, 1 A",
                 _DIODE, source="Vishay 1N5817; cathode is the banded end"),
+    CatalogPart("uf4007", "UF4007", "diode", "d-do41", "Fast rectifier, 1000 V, 1 A",
+                _DIODE, source="Vishay UF4001; cathode is the banded end"),
+    CatalogPart("1n5408", "1N5408", "diode", _DO201, "Rectifier, 1000 V, 3 A",
+                _DIODE, source="Vishay 1N5400, DO-201AD; cathode is the banded end",
+                check=_THICK_LEADS),
+    CatalogPart("1n5822", "1N5822", "diode", _DO201, "Schottky, 40 V, 3 A",
+                _DIODE, source="Vishay 1N5820, DO-201AD; cathode is the banded end",
+                check=_THICK_LEADS),
+    CatalogPart("bat85", "BAT85", "diode", "d-do35", "Small-signal Schottky, 30 V, 200 mA",
+                _DIODE, source="Vishay BAT85S; cathode is the banded end"),
     CatalogPart("bzx55c3v3", "BZX55C3V3", "diode", "d-do35", "Zener, 3.3 V, 0.5 W",
                 _DIODE, "zener", value="3V3", source="Vishay BZX55; cathode is the banded end"),
     CatalogPart("bzx55c5v1", "BZX55C5V1", "diode", "d-do35", "Zener, 5.1 V, 0.5 W",
@@ -766,6 +878,10 @@ CATALOG: tuple[CatalogPart, ...] = (
     CatalogPart("bzx55c15", "BZX55C15", "diode", "d-do35",
                 "Zener, 15 V, 0.5 W (a MOSFET gate clamp)",
                 _DIODE, "zener", value="15V", source="Vishay BZX55; cathode is the banded end"),
+    CatalogPart("1n4733a", "1N4733A", "diode", "d-do41", "Zener, 5.1 V, 1 W",
+                _DIODE, "zener", value="5V1", source="Vishay 1N4728A; cathode is the banded end"),
+    CatalogPart("1n4742a", "1N4742A", "diode", "d-do41", "Zener, 12 V, 1 W",
+                _DIODE, "zener", value="12V", source="Vishay 1N4728A; cathode is the banded end"),
     # A bridge of four diodes, in the two packages whose legs stand on the 0.1 in grid. The
     # flat one is numbered as a DIP and the round one round its circle, both as KiCad 10 has
     # them (Diode_Bridge_DIP-4_W7.62mm_P5.08mm, Diode_Bridge_Round_D9.8mm).
@@ -1533,7 +1649,8 @@ CATALOG: tuple[CatalogPart, ...] = (
     # -- integrated circuits ------------------------------------------------------------
     CatalogPart("ne555", "NE555", "ic", "dip-8", "Timer",
                 _legs("GND", "TRIG", "OUT", "RESET", "CTRL", "THR", "DIS", "VCC"),
-                ref_prefix="U", source="TI NE555 datasheet, P package"),
+                ref_prefix="U", source="TI NE555 datasheet, P package",
+                aliases=("555", "zamanlayıcı")),
     CatalogPart("lm358", "LM358", "ic", "dip-8", "Dual op-amp, single supply",
                 _legs("OUT1", "IN1-", "IN1+", "GND", "IN2+", "IN2-", "OUT2", "VCC"),
                 ref_prefix="U", source="TI LM358 datasheet, P package",
@@ -1566,6 +1683,17 @@ CATALOG: tuple[CatalogPart, ...] = (
                 ),
                 aliases=("opto-isolator", "optocoupler", "optokuplör",
                          "optik izolatör")),
+    CatalogPart("4n25", "4N25", "ic", "dip-6",
+                "Optocoupler with the transistor's base brought out, CTR over 20 %, 5000 V "
+                "isolation",
+                _legs("A", "K", "NC", "E", "C", "B"), ref_prefix="U",
+                source="Vishay 4N25 to 4N28 datasheet (83725): pinned as the 4N35",
+                check=(
+                    "Pin 3 is not connected. Pin 6, the base, is brought out for those who "
+                    "want it: leave it open if you do not."
+                ),
+                aliases=("4N26", "4N27", "4N28", "opto-isolator",
+                         "optokuplör", "optik izolatör")),
     CatalogPart("mcp2551", "MCP2551", "ic", "dip-8", "CAN transceiver, 5 V, 1 Mbit/s",
                 _legs("TXD", "VSS", "VDD", "RXD", "VREF", "CANL", "CANH", "RS"),
                 ref_prefix="U", source="Microchip MCP2551 datasheet, PDIP"),
@@ -1607,7 +1735,8 @@ CATALOG: tuple[CatalogPart, ...] = (
     CatalogPart("24lc256", "24LC256", "ic", "dip-8", "EEPROM, 256 kbit (32 kB), I2C",
                 _legs("A0", "A1", "A2", "VSS", "SDA", "SCL", "WP", "VCC"),
                 ref_prefix="U", source="Microchip 24AA256/24LC256 datasheet, PDIP",
-                check="WP to VSS lets it be written; A0-A2 set its address."),
+                check="WP to VSS lets it be written; A0-A2 set its address.",
+                aliases=("24C256", "AT24C256")),
     CatalogPart("lm324", "LM324", "ic", "dip-14", "Quad op-amp, single supply",
                 _legs("OUT1", "IN1-", "IN1+", "VCC", "IN2+", "IN2-", "OUT2",
                       "OUT3", "IN3-", "IN3+", "GND", "IN4+", "IN4-", "OUT4"),
@@ -1748,6 +1877,18 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "package: A0 is pin 13."
                 ),
                 aliases=("multiplexer", "mux", "analog")),
+    CatalogPart("cd4051", "CD4051B", "ic", "dip-16",
+                "8-channel analogue multiplexer, 3 to 18 V: one common pin to any of eight",
+                _legs("A4", "A6", "COM", "A7", "A5", "INH", "VEE", "VSS",
+                      "C", "B", "A", "A3", "A0", "A1", "A2", "VDD"),
+                ref_prefix="U",
+                source="TI CD4051B datasheet, N package; its CH0 to CH7 are A0 to A7 here, as on the 74HC4051",
+                check=(
+                    "VEE (pin 7) goes to GND unless the signals swing below ground, and INH (pin "
+                    "6) low turns the switch on. The channels are not in order round the "
+                    "package: A0 is pin 13."
+                ),
+                aliases=("4051", "HEF4051", "multiplexer", "mux", "analog")),
     CatalogPart("cd4011", "CD4011B", "ic", "dip-14", "Quad 2-input NAND gate, 3 to 18 V",
                 _QUAD_GATE_4000, ref_prefix="U",
                 source=f"TI CD4011B datasheet, E package; {_CD4000_NAMES}",
@@ -1923,6 +2064,16 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "the package."
                 ),
                 aliases=("buffer", "line driver", "level shifter", "tampon")),
+    CatalogPart("74hc541", "74HC541", "ic", "dip-20",
+                "Octal buffer, inputs down one side and outputs down the other",
+                _legs("~OE1", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "GND",
+                      "Y8", "Y7", "Y6", "Y5", "Y4", "Y3", "Y2", "Y1", "~OE2", "VCC"), ref_prefix="U",
+                source="TI SN74HC541 datasheet, N package",
+                check=(
+                    "It is on while both OE pins are low: tie them to ground for buffers that are "
+                    "always on. The 74HCT541 takes 3.3 V in and gives 5 V out."
+                ),
+                aliases=("buffer", "line driver", "level shifter", "tampon")),
     CatalogPart("74hc393", "74HC393", "ic", "dip-14",
                 "Dual 4-bit binary counter",
                 _legs("1CLK", "1CLR", "1QA", "1QB", "1QC", "1QD", "GND",
@@ -1999,6 +2150,24 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "its outputs cannot come near either rail. The LM324 is the single-supply one."
                 ),
                 aliases=(*_OP_AMP, "TL084")),
+    CatalogPart("tl081", "TL081", "ic", "dip-8",
+                "JFET-input op-amp for a split supply",
+                _legs("NC", "IN-", "IN+", "V-", "NC", "OUT", "V+", "NC"), ref_prefix="U",
+                source="TI TL08x datasheet, P package: pins 1, 5 and 8 are not to be connected",
+                check=(
+                    "Not a rail-to-rail part: on one low supply its input and its output cannot "
+                    "come near either rail. Leave pins 1, 5 and 8 open."
+                ),
+                aliases=_OP_AMP),
+    CatalogPart("tl082", "TL082", "ic", "dip-8",
+                "Dual JFET-input op-amp for a split supply",
+                _legs("OUT1", "IN1-", "IN1+", "V-", "IN2+", "IN2-", "OUT2", "V+"),
+                ref_prefix="U", source="TI TL08x datasheet, P package",
+                aliases=_OP_AMP,
+                check=(
+                    "Not a rail-to-rail part: on one low supply its inputs and its output cannot "
+                    "come near either rail. The LM358 is the single-supply one."
+                )),
     CatalogPart("lm3914", "LM3914", "ic", "dip-18",
                 "Dot or bar display driver: ten LEDs show how high a voltage is",
                 _legs("LED1", "V-", "V+", "RLO", "SIG", "RHI", "REFOUT", "REFADJ", "MODE",
@@ -2097,7 +2266,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                 "The classic single op-amp, for a split supply",
                 _legs("NULL1", "IN-", "IN+", "V-", "NULL2", "OUT", "V+", "NC"),
                 ref_prefix="U", source="TI LM741 datasheet, P package",
-                aliases=_OP_AMP,
+                aliases=(*_OP_AMP, "UA741", "μA741", "µA741"),
                 check=(
                     "Pins 1 and 5 are for a 10k offset-trim pot and can stay open; pin 8 is "
                     "not connected. It needs a split supply of about +-5 V or more."
@@ -4990,6 +5159,10 @@ PIN_ROLES: dict[str, str] = {
     "ne556": "out in pas in out in gnd in out in pas in out pwr",
     "tlc555": "gnd in out in pas in out pwr",
     "tl071": "nc in in neg nc out pwr nc",
+    "tl081": "nc in in neg nc out pwr nc",
+    "tl082": "out in in neg in in out pwr",
+    "74hc541": "in in in in in in in in in gnd out out out out out out out out in pwr",
+    "cd4051": "pas pas pas pas pas in neg gnd in in in pas pas pas pas pwr",
     "tl074": "out in in pwr in in out out in in neg in in out",
     "lm3914": "out gnd pwr pas in pas out pas in out out out out out out out out out",
     "icl7660": "nc pas gnd pas pwr-out pas pas pwr",

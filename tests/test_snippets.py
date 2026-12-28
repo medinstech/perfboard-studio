@@ -198,3 +198,17 @@ def test_no_topic_is_empty_and_none_holds_most_of_the_circuits() -> None:
 def test_a_block_saved_under_a_topic_that_is_gone_is_still_under_one(before: str, now: str) -> None:
     saved = json.loads(snippet_to_json(BUILTIN_SNIPPETS[0])) | {"category": before}
     assert snippet_from_json(json.dumps(saved)).category == now
+
+
+def test_the_level_meter_needs_no_program_and_lights_all_ten_before_the_knobs_end() -> None:
+    simulation = Simulation(_fed("level-meter-lm3914").document, LOOKUP)
+    assert not simulation.skipped and not run_erc(_fed("level-meter-lm3914").document, LOOKUP)
+    at, lit = 0.0, []
+    for turned in (0.0, 0.3, 0.6, 0.97):
+        simulation.set_control("RV1", turned)
+        at += 0.3
+        assert simulation.advance(at), simulation.error
+        amps = [diode.currents(simulation.volts)[0] for _, _, diode in simulation.models["D1"].lamps]
+        lit.append(sum(each > 4e-3 for each in amps))
+        assert max(amps) < 0.012
+    assert lit[0] == 0 and lit == sorted(lit) and 2 <= lit[1] <= 4 and lit[3] == 10 and not simulation.findings

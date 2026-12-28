@@ -50,6 +50,7 @@ from .geometry import (
     on_edge_reach_mm,
     substrate_edges_mm,
 )
+from .highside import by_a_small_npn
 from .i2caddress import Place, address_pins, i2c_address, same_addresses
 from .mixups import mixups
 from .model import (
@@ -80,6 +81,7 @@ THINNEST_AWG = STOCKED_AWG[0]
 
 #: Every UI label key a QuickFix may return, so ``tests/test_i18n.py`` verifies coverage.
 QUICKFIX_LABELS: tuple[str, ...] = (
+    "Add a Driver Transistor",
     "Reinforce with Wire Spine",
     "Convert to Insulated Wire",
     "Upgrade Wire Gauge",
@@ -831,6 +833,11 @@ def suggest_quick_fixes(
             fix = _logic_level_fix(doc, refs[0])
             if fix is not None:
                 fixes.append(fix)
+        elif rule == "stays-on" and refs:
+            driver = by_a_small_npn(doc, lookup, refs[0])
+            if driver is not None:
+                fixes.append(QuickFix(id="add-driver", label_key="Add a Driver Transistor", command_type="part.power",
+                                      payload=driver, scope="design"))
         elif rule in ("load-on-pin", "base-no-resistor", "pin-only-reads", "pin-floats", "pin-reads-no-volts",
                       "pin-on-flash", "pin-at-start") and refs:
             fix = _pin_fix(doc, lookup, rule, refs[0])

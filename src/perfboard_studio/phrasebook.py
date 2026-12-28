@@ -230,6 +230,8 @@ PACKAGE_NAMES: dict[str, str] = {
     "Custom part, 2x4 pins, 9.9x12.34x6.8 mm, numbered as a DIP": "DIP switch, 4 ways",
     "Custom part, 2x8 pins, 9.9x22.5x6.8 mm, numbered as a DIP": "DIP switch, 8 ways",
     "Custom part, 2x2 pins, 6.6x9.4x3.5 mm, numbered as a DIP": "Bridge rectifier, flat",
+    "Custom part, 3x1 pins, 8x3.25x14 mm, body offset 0, -0.38 mm": "TO-126",
+    "Axial (5-hole span, 9.5x5.3 mm body)": "Diode, DO-201AD",
     "Custom part, 2x2 pins, 9.8x9.8x7.4 mm, numbered as a DIP": "Bridge rectifier, round",
     "Custom part, 2x1 pins, 5.5x5.5x11.9 mm": "Tilt switch",
     "Custom part, 3x1 pins, 12.5x14.5x24.5 mm, body offset 0, -7.25 mm": "Rotary encoder",
@@ -839,7 +841,7 @@ TURKISH: dict[str, str] = {
         "1. pin {hole} deliğine: fiş tek yönde takılır, bu yüzden ters çevrilirse ilk kablosu "
         "son pine gelir"
     ),
-    "Cathode — the banded end — in {hole}": "Katot — bantlı uç — {hole} deliğine",
+    "Cathode — the banded end — in {hole}": "Katot — çizgili uç — {hole} deliğine",
     # An axial part stood on end, over one hole, its top lead bent back down into the next.
     "Stand it on end over {hole} and bend the top lead back over and down into {other}.": (
         "{hole} deliğinin üstüne dik oturtun; üstteki bacağı geri kıvırıp {other} deliğine "
@@ -847,12 +849,12 @@ TURKISH: dict[str, str] = {
     ),
     "Stand it on end over {hole}, the banded end down, and bend the top lead back over "
     "and down into {other}.": (
-        "{hole} deliğinin üstüne bantlı ucu altta kalacak şekilde dik oturtun; üstteki "
+        "{hole} deliğinin üstüne çizgili ucu altta kalacak şekilde dik oturtun; üstteki "
         "bacağı geri kıvırıp {other} deliğine indirin."
     ),
     "Stand it on end over {hole}, the banded end up, and bend the top lead back over and "
     "down into {other}.": (
-        "{hole} deliğinin üstüne bantlı ucu üstte kalacak şekilde dik oturtun; üstteki "
+        "{hole} deliğinin üstüne çizgili ucu üstte kalacak şekilde dik oturtun; üstteki "
         "bacağı geri kıvırıp {other} deliğine indirin."
     ),
     "Pin 1 in {hole}; check the package outline against the board": (
@@ -862,7 +864,7 @@ TURKISH: dict[str, str] = {
     "Positive lead": "Pozitif bacak",
     "Negative lead": "Negatif bacak",
     "Anode": "Anot",
-    "Cathode (the banded end)": "Katot (bantlı uç)",
+    "Cathode (the banded end)": "Katot (çizgili uç)",
     "Negative lead (the side with the printed stripe)": "Negatif bacak (baskılı şeritli taraf)",
     "Anode (long lead)": "Anot (uzun bacak)",
     "Cathode (short lead, flat on the rim)": "Katot (kısa bacak, kenardaki düz taraf)",
@@ -1388,6 +1390,8 @@ TURKISH: dict[str, str] = {
     "Thermistor": "Termistör",
     "Character display, 2 lines of 16": "Karakter ekran, 16 karakterlik 2 satır",
     "LED bar graph, 10 segments": "LED çubuk gösterge, 10 parçalı",
+    "TO-126": "TO-126",
+    "Diode, DO-201AD": "Diyot, DO-201AD",
     "DIP switch, 4 ways": "DIP anahtar, 4'lü",
     "DIP switch, 8 ways": "DIP anahtar, 8'li",
     "7-segment display, 1 digit": "7 segmentli gösterge, 1 hane",

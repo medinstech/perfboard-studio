@@ -128,6 +128,7 @@ DEVICE_PINS: Mapping[str, tuple[DeviceKind, tuple[str, ...]]] = {
     "adafruit-max31855": ("max31855", ("CLK", "DO", "CS")),
     "micro-sd-module": ("sd", ("SCK", "MOSI", "MISO", "CS")),
     "mcp3008": ("channels", ("CLK", "DIN", "DOUT", "CS/SHDN")),
+    "mcp3208": ("channels", ("CLK", "DIN", "DOUT", "CS/SHDN")),
     "74hc595": ("shift", ("SER", "SRCLK", "RCLK")),
     "ws2812b-strip": ("strip", ("DIN",)),
     "lcd-1602": ("letters", ("RS", "E", "D4", "D5", "D6", "D7")),
@@ -205,7 +206,7 @@ _ADDRESSES: Mapping[str, tuple[tuple[int, int], ...]] = {
     "ds3231-rtc": ((0x68, 0x68),),
     "ds1307-tiny-rtc": ((0x68, 0x68),),
     "24lc256": ((0x50, 0x57),),
-    **dict.fromkeys(("mcp23017", "pcf8574", "adafruit-pcf8574-qt"), ((0x20, 0x27),)),
+    **dict.fromkeys(("mcp23017", "mcp23008", "pcf8574", "adafruit-pcf8574-qt"), ((0x20, 0x27),)),
 }
 #: A PCF8574A is the same chip somewhere else.
 _PCF8574A = ((0x38, 0x3F),)
@@ -917,7 +918,8 @@ void tryOutputs(int data, int clock, int latch) {
 }
 """
 _CHANNELS = """\
-// One of an MCP3008's eight inputs, from 0 to 1023, on the controller's own SPI.
+// One of an MCP3008's eight inputs, from 0 to 1023, on the controller's own SPI. An MCP3208 is asked
+// the same way: these are the first ten of its twelve bits.
 int readChannel(int cs, byte channel) {
   SPI.begin();
   SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE0));

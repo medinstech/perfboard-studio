@@ -283,7 +283,7 @@ def test_a_converter_and_two_shift_registers_are_joined_beside_what_else_is_on_t
     assert joined(bus, "U5") == {"SH/LD": "D5", "CLK": "D6", "QH": "D7"}
 
 
-@pytest.mark.parametrize("id_", ["mcp3008", "74hc595", "74hc165"])
+@pytest.mark.parametrize("id_", ["mcp3008", "mcp3208", "74hc595", "74hc165"])
 def test_a_logic_chip_beside_a_3_3_v_controller_runs_on_its_voltage(id_: str) -> None:
     bus = bench(("U1", "esp32-devkitc"), ("U2", id_))
     supplied(bus, "U2")
@@ -292,7 +292,7 @@ def test_a_logic_chip_beside_a_3_3_v_controller_runs_on_its_voltage(id_: str) ->
     assert not [one for one in run_erc(bus.document, LOOKUP) if one.rule == "signal-too-high"]
 
 
-@pytest.mark.parametrize("id_", ["mcp3008", "74hc165"])
+@pytest.mark.parametrize("id_", ["mcp3008", "mcp3208", "74hc165"])
 def test_one_already_on_5_v_is_not_joined_to_a_3_3_v_pin(id_: str) -> None:
     bus = bench(("U1", "esp32-devkitc"), ("U2", id_))
     names = {name: number for number, name in catalog_part(id_).pin_names}
@@ -347,3 +347,26 @@ def test_the_board_s_test_reads_the_heat_and_tells_a_thermocouple_that_is_off(pa
     simulation.advance(7.0)
     assert chip.take_sent().decode().split("\r\n")[-2].endswith(": no thermocouple")
     assert not simulation.findings
+
+
+def test_an_mcp3208_is_read_the_way_an_mcp3008_is() -> None:
+    """The same question gets the first ten of its twelve bits: half the supply is about 512."""
+    bus = bench(("U1", "arduino-nano"), ("U2", "mcp3208"), ("RV1", "rv09-pot"))
+    supplied(bus, "U2")
+    assert set(joined(bus, "U2")) == {"CLK", "DIN", "DOUT", "CS/SHDN"}
+    names = {name: number for number, name in catalog_part("mcp3208").pin_names}
+    (supply,) = [net for net in bus.document.nets if net.net_class == "power"]
+    (ground,) = [net for net in bus.document.nets if net.net_class == "ground"]
+    for net, pin in ((supply, "3"), (ground, "1")):
+        assert bus.dispatch("net.connect", ConnectPinsPayload(id=net.id, nodes=(NetNode("RV1", pin),))).ok
+    assert bus.dispatch("net.add", AddNetPayload(
+        name="HALF", nodes=(NetNode("RV1", "2"), NetNode("U2", names["CH0"])))).ok
+    (report,) = detect_mcus(bus.document, LOOKUP)
+    assert {device.kind for device in report.devices} == {"channels"}
+    program = board_test(report)
+    assert program is not None
+    simulation = Simulation(bus.document, LOOKUP, window=1.0, programs={"U1": program})
+    simulation.advance(1.0)
+    said = simulation.chips["U1"].take_sent().decode()
+    (line,) = [one for one in said.splitlines() if one.startswith("U2 ")]
+    assert 500 <= int(line.split(":")[1].split()[0]) <= 524, said

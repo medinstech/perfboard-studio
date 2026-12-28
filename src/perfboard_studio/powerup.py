@@ -86,7 +86,7 @@ _PRINTED_ONLY = frozenset({"ky-023-joystick", "sparkfun-max30105"})
 #: Parts a supply pin of which is not to be put on a supply: a buzzer is switched, and a serial
 #: adapter's VCC gives.
 #: A chip's second supply that is ground in every circuit whose signals stay above that.
-_BELOW: Mapping[str, str] = {"74hc4051": "VEE"}
+_BELOW: Mapping[str, str] = {"74hc4051": "VEE", "cd4051": "VEE"}
 NOT_POWERED: frozenset[str] = frozenset({"buzzer-active-12mm", "buzzer-passive-12mm", "ftdi-basic"})
 
 
@@ -564,8 +564,8 @@ def fed(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPayload)
 
 #: What runs on 3.3 V as well as on 5, and answers at the height of its supply or hears by it.
 _READ_ON_3V3 = frozenset({
-    "sparkfun-soil-moisture", "sparkfun-soil-moisture-cable", "sparkfun-temt6000", "mcp3008", "74hc595", "74hc165",
-    "max6675-module"})
+    "sparkfun-soil-moisture", "sparkfun-soil-moisture-cable", "sparkfun-temt6000", "mcp3008", "mcp3208", "74hc595",
+    "74hc165", "max6675-module"})
 
 
 def could_be_3v3(doc: PerfDocument, lookup: FootprintLookup, net: Net) -> bool:
