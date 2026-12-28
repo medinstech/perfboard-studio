@@ -37,7 +37,7 @@ from .supplyrange import inlets, net_volts
 _TWO_LEADS: frozenset[BodyArchetype] = frozenset({
     "axial-cylinder", "axial-upright", "radial-electrolytic", "disc-ceramic", "box-film", "led-round", "crystal-hc49",
 })
-_TRANSISTORS = frozenset({"npn", "pnp", "nmos", "pmos"})
+_TRANSISTORS = frozenset({"npn", "pnp", "nmos", "pmos", "njf"})
 #: The names of a supply's pin on the modules whose range nobody has read, with the 3.3 V some of them
 #: may be given in its place.
 _FED = frozenset({"VIN", "VCC", "VDD", "+", "+5V", "5V", "3V3", "3VO", "3V", "2V8"})

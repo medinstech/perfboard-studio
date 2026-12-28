@@ -506,6 +506,13 @@ _POWER_WORDS = ("power", "supply", "battery", "pil", "besleme")
 #: What an op-amp is asked for as; its summary only ever says "op-amp".
 _OP_AMP = ("op amp", "opamp", "operational amplifier")
 
+_JFET = ("JFET", "preamp", "ön yükselteç")
+_JFET_CHECK = (
+    "The gate is the third leg. The first two are D and S from one maker and S and D from "
+    "another, and work either way round. Two of the same name are not alike: put a trimmer "
+    "in the drain resistor's place and set the drain to half the supply."
+)
+
 CATALOG: tuple[CatalogPart, ...] = (
     # -- bipolar transistors ----------------------------------------------------------
     CatalogPart("bc547", "BC547", "transistor", "to92", "NPN, 45 V, 100 mA, general purpose",
@@ -534,6 +541,11 @@ CATALOG: tuple[CatalogPart, ...] = (
                 _legs("E", "B", "C"), "npn",
                 source=f"onsemi 2N5088/D, Central Semiconductor 2N5088 (1 Emitter, 2 Base, "
                        f"3 Collector); {_TO92_ORDER}",
+                check=_CHECK_LEGS),
+    CatalogPart("2n5089", "2N5089", "transistor", "to92",
+                "NPN, 25 V, 50 mA, low noise, gain of 400 or more",
+                _legs("E", "B", "C"), "npn",
+                source=f"Fairchild 2N5088/2N5089 datasheet (E, B, C); {_TO92_ORDER}",
                 check=_CHECK_LEGS),
     CatalogPart("2n3904", "2N3904", "transistor", "to92", "NPN, 40 V, 200 mA, general purpose",
                 _legs("E", "B", "C"), "npn", source=f"onsemi 2N3903/D; {_TO92_ORDER}",
@@ -664,6 +676,27 @@ CATALOG: tuple[CatalogPart, ...] = (
     CatalogPart("irf9z34n", "IRF9Z34N", "mosfet", "to220", "P-channel, -55 V, -19 A",
                 _legs("G", "D", "S"), "pmos", source=f"Infineon IRF9Z34N; {_TO220_ORDER}",
                 check=_PMOS_CHECK),
+    # -- junction FETs: what a guitar's first stage is built round ---------------------
+    CatalogPart("j201", "J201", "transistor", "to92",
+                "N-channel JFET, 40 V, off at -0.3 to -1.5 V, 0.2 to 1 mA with its gate at its source",
+                _legs("D", "S", "G"), "njf",
+                source=f"Fairchild J201/J202 datasheet, TO-92 drawing (D, S, G); {_TO92_ORDER}",
+                check=_JFET_CHECK, aliases=_JFET),
+    CatalogPart("2n5457", "2N5457", "transistor", "to92",
+                "N-channel JFET, 25 V, off at -0.5 to -6 V, 1 to 5 mA with its gate at its source",
+                _legs("D", "S", "G"), "njf",
+                source=f"onsemi 2N5457/D (1 Drain, 2 Source, 3 Gate); {_TO92_ORDER}",
+                check=_JFET_CHECK, aliases=_JFET),
+    CatalogPart("mpf102", "MPF102", "transistor", "to92",
+                "N-channel JFET, 25 V, off at -8 V at most, 2 to 20 mA with its gate at its source",
+                _legs("D", "S", "G"), "njf",
+                source=f"onsemi MPF102/D (1 Drain, 2 Source, 3 Gate); {_TO92_ORDER}",
+                check=_JFET_CHECK, aliases=_JFET),
+    CatalogPart("j113", "J113", "transistor", "to92",
+                "N-channel JFET switch, 35 V, off at -0.5 to -3 V, 100 ohms at most when on",
+                _legs("D", "S", "G"), "njf",
+                source=f"onsemi MMBFJ113/D, TO-92 drawing (D, S, G); {_TO92_ORDER}",
+                check=_JFET_CHECK, aliases=("JFET", "analog switch")),
     # -- regulators and references ----------------------------------------------------
     CatalogPart("7805", "7805", "regulator", "to220", "Linear regulator, +5 V, 1.5 A",
                 _legs("IN", "GND", "OUT"), ref_prefix="U", symbol="regulator",
@@ -800,6 +833,20 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "unconnected here."
                 ),
                 aliases=(*_POWER_WORDS, "jack", "adapter", "adaptör")),
+    CatalogPart("dc-jack-pedal", "DC barrel jack for a guitar pedal, centre negative", "power", "wire-2",
+                "A pedal's 9 V: its centre pin is the minus and its sleeve the plus",
+                _legs("-", "+"), value="9V DC IN", symbol="jack",
+                source=(
+                    "IEC 60130-10 type A plug, 5.5 mm outside and 2.1 mm pin, wired as the makers' "
+                    "pedal supplies are (Boss PSA: 9 V DC, centre negative); the centre pin is pin 1 here"
+                ),
+                check=(
+                    "Look at the drawing on the adapter first: most that are not made for pedals have "
+                    "the plus in the centre. On a metal case take a jack with an insulated thread, "
+                    "or its sleeve puts 9 V on the case."
+                ),
+                aliases=(*_POWER_WORDS, "jack", "adapter", "adaptör", "guitar pedal", "stompbox", "effect",
+                         "centre negative", "center negative", "pedal adaptörü")),
     # Keystone's 20mm thru-hole holders sheet (datasheet.octopart.com/1026-Keystone-datasheet-
     # 10927550.pdf), the VERTICAL COMPACT drawing, Cat. No. 1067.
     CatalogPart("coin-holder-keystone-1067", "CR2032 coin cell holder, Keystone 1067 (vertical)",
@@ -1890,6 +1937,18 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "package: A0 is pin 13."
                 ),
                 aliases=("4051", "HEF4051", "multiplexer", "mux", "analog")),
+    CatalogPart("cd4053", "CD4053B", "ic", "dip-16",
+                "Three analogue changeover switches, 3 to 18 V, each with a select pin of its own",
+                _legs("BY", "BX", "CY", "CCOM", "CX", "INH", "VEE", "VSS",
+                      "C", "B", "A", "AX", "AY", "ACOM", "BCOM", "VDD"),
+                ref_prefix="U",
+                source="TI CD4053B datasheet, table 4-3; its common OUT/IN pins are ACOM, BCOM and CCOM here",
+                check=(
+                    "A low joins ACOM to AX and a high joins it to AY; B and C do the same with theirs. "
+                    "INH (pin 6) goes to GND, and VEE (pin 7) too unless the signals swing below ground."
+                ),
+                aliases=("4053", "HEF4053", "multiplexer", "mux", "analog switch", "SPDT",
+                         "bypass", "analog anahtar")),
     CatalogPart("cd4011", "CD4011B", "ic", "dip-14", "Quad 2-input NAND gate, 3 to 18 V",
                 _QUAD_GATE_4000, ref_prefix="U",
                 source=f"TI CD4011B datasheet, E package; {_CD4000_NAMES}",
@@ -2190,6 +2249,49 @@ CATALOG: tuple[CatalogPart, ...] = (
                     "left open above."
                 ),
                 aliases=("LMC7660", "7660", "charge pump", "negative voltage", "voltage inverter", "negatif gerilim", "simetrik besleme")),
+    CatalogPart("tc1044s", "TC1044S", "ic", "dip-8",
+                "Makes -9 V or 18 V from a pedal's 9 V with two capacitors, 20 mA, 12 V at most",
+                _legs("BOOST", "CAP+", "GND", "CAP-", "VOUT", "LV", "OSC", "V+"), ref_prefix="U",
+                source="Microchip TC1044S datasheet DS21348, 8-pin plastic DIP; the MAX1044 has the same pins",
+                check=(
+                    "13 V ends it, and an unloaded 9 V adapter may give more. BOOST on V+ moves its "
+                    "whistle above what you hear. 10 uF from CAP+ to CAP-, and 10 uF from VOUT to GND "
+                    "with its plus on GND. A MAX1044 takes 10 V at most."
+                ),
+                aliases=("MAX1044", "LTC1044", "TC1044", "1044", "charge pump", "voltage doubler",
+                         "negative voltage", "voltage inverter", "negatif gerilim", "gerilim katlayıcı")),
+    CatalogPart("lt1054", "LT1054", "ic", "dip-8",
+                "Makes a negative voltage or twice the supply with two capacitors, 100 mA, 3.5 to 15 V",
+                _legs("FB/SD", "CAP+", "GND", "CAP-", "VOUT", "VREF", "OSC", "VCC"), ref_prefix="U",
+                source="TI LT1054 datasheet, P package",
+                check=(
+                    "Its first and sixth pins are not the 7660's: one wired for a TC1044S needs pin 1 "
+                    "and pin 6 left open for this. VOUT must never go above ground at the start: its "
+                    "datasheet puts a transistor there where the load is on the plus supply as well."
+                ),
+                aliases=("LT1054CP", "charge pump", "voltage doubler", "negative voltage",
+                         "voltage inverter", "negatif gerilim", "gerilim katlayıcı")),
+    CatalogPart("pt2399", "PT2399", "ic", "dip-16",
+                "Echo and delay for audio, 30 to 340 ms, set by one resistor; 5 V only",
+                _legs("VCC", "REF", "AGND", "DGND", "CLK_O", "VCO", "CC1", "CC0",
+                      "OP1-OUT", "OP1-IN", "OP2-IN", "OP2-OUT", "LPF2-IN", "LPF2-OUT", "LPF1-OUT", "LPF1-IN"),
+                ref_prefix="U", source="Princeton Technology PT2399 datasheet, 16 pins, DIP",
+                check=(
+                    "It takes 4.5 to 5.5 V, so a pedal's 9 V goes through a 78L05 first. The resistor "
+                    "from VCO to ground sets the delay. AGND and DGND meet at one point."
+                ),
+                aliases=("delay", "echo", "reverb", "delay chip", "guitar pedal", "yankı", "eko", "gecikme")),
+    CatalogPart("lm13700", "LM13700", "ic", "dip-16",
+                "Two transconductance amplifiers whose gain a current sets, each with a buffer",
+                _legs("BIAS1", "DIODE1", "IN1+", "IN1-", "OUT1", "V-", "BUF1IN", "BUF1OUT",
+                      "BUF2OUT", "BUF2IN", "V+", "OUT2", "IN2-", "IN2+", "DIODE2", "BIAS2"),
+                ref_prefix="U", source="TI LM13700 datasheet SNOSBW2F, 16-pin PDIP",
+                check=(
+                    "V+ is pin 11 and V- is pin 6, not the corners. No more than 2 mA into BIAS1 or "
+                    "BIAS2: each has a resistor in series, always."
+                ),
+                aliases=("OTA", "LM13600", "NE5517", "CA3080", "transconductance", "compressor", "phaser",
+                         "VCA", "VCF", "synth", "kompresör")),
     CatalogPart("max232", "MAX232", "ic", "dip-16",
                 "RS-232 to 5 V logic, two channels each way",
                 _legs("C1+", "VS+OUT", "C1-", "C2+", "C2-", "VS-OUT", "T2OUT", "R2IN",
@@ -2427,6 +2529,34 @@ CATALOG: tuple[CatalogPart, ...] = (
                 ),
                 aliases=("toggle", "SPDT", "SPST", "on off switch", "power switch",
                          "aç kapa anahtarı", "mini anahtar", "toggle anahtar", "şalter")),
+    CatalogPart("footswitch-3pdt", "Footswitch 3PDT, latching", "switch", "wire-9",
+                "A guitar pedal's stomp switch: each press moves its three middle lugs over, all together",
+                _legs("A1", "COM1", "B1", "A2", "COM2", "B2", "A3", "COM3", "B3"), "switch",
+                value="3PDT footswitch", ref_prefix="SW",
+                source=(
+                    "Aion FX 3PDT stomp switch datasheet: latching, 1 A at 9 V DC, M12 thread in a "
+                    "12.5 mm hole; lugs 2, 5 and 8 join 1, 4 and 7 one way and 3, 6 and 9 the other"
+                ),
+                check=(
+                    "The lugs lie flat like lines on a page: with the flat sides level, 1 to 3 run up the "
+                    "left column. Turned a quarter, it joins the wrong ones, so measure it first. "
+                    "Solder quickly: the heat loosens the lugs inside."
+                ),
+                aliases=("stomp switch", "foot switch", "true bypass", "bypass switch", "guitar pedal", "3PDT",
+                         "stompbox", "ayak anahtarı", "ayak pedalı", "pedal anahtarı", "bas geç")),
+    CatalogPart("toggle-dpdt", "Toggle switch DPDT, panel mount", "switch", "wire-6",
+                "A miniature toggle with two poles: the lever moves both middle lugs over together",
+                _legs("A1", "COM1", "B1", "A2", "COM2", "B2"), "switch", value="DPDT toggle", ref_prefix="SW",
+                source=(
+                    "NKK series M miniature toggles, M2022 (mouser.com/datasheet/2/295/"
+                    "MtogglesAnglePC-1663562.pdf): two poles, on-none-on, terminals 2 and 5 common"
+                ),
+                check=(
+                    "Which end is joined with the lever up depends on how it stands in the panel: measure "
+                    "it. One with a middle position joins nothing there."
+                ),
+                aliases=("toggle", "DPDT", "2 pole switch", "polarity switch", "reversing switch",
+                         "çift kutuplu anahtar", "çift devreli anahtar", "yön anahtarı", "toggle anahtar")),
     CatalogPart("push-button-panel", "Push button, panel mount", "switch", "wire-2",
                 "A round push button in the panel on its two wires: they are joined while it is held down",
                 _legs("A", "B"), "button", value="Push button", ref_prefix="SW",
@@ -2692,6 +2822,40 @@ CATALOG: tuple[CatalogPart, ...] = (
                 ),
                 aliases=("servo", "SG90", "MG90S", "MG995", "MG996R", "motor")),
     # The motor in the Arduino starter kit and every toy: two wires to a part off the board.
+    # -- audio jacks on the case. A maker letters a jack's lugs T, R and S: tip, ring, sleeve.
+    CatalogPart("jack-6m35-mono", "Audio jack 6.35 mm, mono, panel mount", "connector", "wire-2",
+                "A guitar's or a pedal's jack on the case: T is the signal and S the ground",
+                _legs("T", "S"), value="Jack 6.35 mm mono",
+                source=(
+                    "Lumberg series 15 jack KLB 3 without its ring contact, for size; the usual open "
+                    "frame Switchcraft 11 has the same two lugs in a 3/8 in (9.5 mm) hole"
+                ),
+                check=(
+                    "S is the lug that touches the thread, so it joins a metal case to ground: measure "
+                    "which one is which with a cable in it."
+                ),
+                aliases=("1/4 jack", "1/4 inch", "quarter inch", "6.3 mm", "6.35mm", "guitar jack", "phone jack",
+                         "input jack", "output jack", "TS", "guitar pedal", "jak", "gitar jakı", "ses jakı")),
+    CatalogPart("jack-6m35-stereo", "Audio jack 6.35 mm, stereo, panel mount", "connector", "wire-3",
+                "Tip, ring and sleeve: for headphones, or to switch a pedal's battery on as it is plugged in",
+                _legs("T", "R", "S"), value="Jack 6.35 mm stereo",
+                source="Lumberg series 15 jack KLB 3 datasheet: M9 thread in a 9.2 mm hole, lugs T, R and S",
+                check=(
+                    "A pedal's input takes this one: the battery's minus goes to R, and the mono plug joins "
+                    "it to S, which is ground. Take the plug out and the battery rests."
+                ),
+                aliases=("1/4 jack", "1/4 inch", "quarter inch", "6.3 mm", "6.35mm", "TRS", "headphone jack",
+                         "guitar jack", "input jack", "phone jack", "guitar pedal", "jak", "kulaklık jakı", "ses jakı")),
+    CatalogPart("jack-3m5-stereo", "Audio jack 3.5 mm, stereo, panel mount", "connector", "wire-3",
+                "A phone's or a player's size: tip left, ring right, sleeve ground",
+                _legs("T", "R", "S"), value="Jack 3.5 mm stereo",
+                source="Lumberg series 15 jack KLB 4 datasheet: 8 mm body, contacts 1 tip, 2 ring, 3 sleeve",
+                check=(
+                    "Measure which lug is which with a cable in it: makers order them differently, and one "
+                    "more lug or two are switches that open as the plug goes in."
+                ),
+                aliases=("3.5mm", "headphone jack", "aux", "TRS", "mini jack", "minijack", "earphone", "audio in",
+                         "line in", "PJ-392", "PJ-320", "jak", "kulaklık jakı", "ses jakı", "ses girişi")),
     CatalogPart("dc-motor-130", "DC motor, 130 size, on two wires", "connector", "wire-2",
                 "Small brushed motor off the board on two wires: swap them and it turns the "
                 "other way",
@@ -5180,6 +5344,15 @@ PIN_ROLES: dict[str, str] = {
     "tl074": "out in in pwr in in out out in in neg in in out",
     "lm3914": "out gnd pwr pas in pas out pas in out out out out out out out out out",
     "icl7660": "nc pas gnd pas pwr-out pas pas pwr",
+    # The same with a pin 1 that quickens it (TC1044S), and one with a reference of its own (LT1054).
+    "tc1044s": "pas pas gnd pas pwr-out pas pas pwr",
+    "lt1054": "pas pas gnd pas pwr-out out pas pwr",
+    # Princeton's PT2399 pin table: its two op-amps and two low pass filters each have an input and an
+    # output; REF is half the supply on a capacitor, VCO takes a resistor, CC0 and CC1 capacitors.
+    "pt2399": "pwr pas gnd gnd out pas pas pas out in in out in out out in",
+    # TI LM13700 pin functions: the bias inputs take a current through a resistor.
+    "lm13700": "pas pas in in out neg in out out in pwr out in in pas pas",
+    "cd4053": "pas pas pas pas pas in neg gnd in in in pas pas pas pas pwr",
     "max232": "pas pas pas pas pas pas out in out in in out in out gnd pwr",
     "mc34063a": "pas pas pas gnd in pwr in pas",
     "attiny84": "pwr io io in io io io io io io io io io gnd",
@@ -5652,7 +5825,7 @@ def typed_value(text: str) -> tuple[str, str, float] | None:
 class SearchedValue:
     """How much of what a search asks for: "10k resistor" is a resistor, of 10k."""
 
-    #: "resistor", "capacitor" or "inductor" (``typed_value``), "colour", "volts" or "amps".
+    #: "resistor", "capacitor" or "inductor" (``typed_value``), "colour", "taper", "volts" or "amps".
     kind: str
     #: As it goes on the part.
     value: str
@@ -5679,12 +5852,42 @@ def _said_simply(text: str) -> str:
     return _COUNTED.sub(r"\1", _WATTS.sub(" ", text)).strip()
 
 
+#: "A100K", "b10k pot", "C1M": how a pot's turn goes, then its ohms, as they are printed on it.
+_TAPERED = re.compile(r"(?<!\S)(?P<taper>[ABCW])\s?(?P<ohms>\d+(?:[.,]\d+)?\s?[kKM]\d?)(?!\w)", re.IGNORECASE)
+#: The same in words, beside "pot": an audio taper is an A.
+_TAPER_WORDS = {"audio": "A", "log": "A", "logarithmic": "A", "logaritmik": "A", "linear": "B", "lineer": "B"}
+_POT_WORDS = frozenset({"pot", "pots", "potentiometer", "potansiyometre"})
+
+
+def _tapered(text: str) -> SearchedValue | None:
+    """A pot asked for with its taper: "A100K", "100k audio pot", "log pot" (10k, as pots are)."""
+    printed = _TAPERED.search(text)
+    if printed is not None:
+        ohms = typed_value(printed["ohms"])
+        if ohms is not None:
+            rest = " ".join((text[: printed.start()] + " " + text[printed.end() :]).split())
+            return SearchedValue("taper", printed["taper"].upper() + ohms[1].upper(), rest)
+    words = text.split()
+    plain = [plain_letters(word).lower() for word in words]
+    said = next((_TAPER_WORDS[word] for word in plain if word in _TAPER_WORDS), None)
+    if said is None or not _POT_WORDS.intersection(plain):
+        return None
+    rest = " ".join(word for word, bare in zip(words, plain, strict=True) if bare not in _TAPER_WORDS and bare != "taper")
+    left = searched_value(rest)
+    if left is not None and left.kind == "resistor":
+        return SearchedValue("taper", said + left.value.upper(), left.rest)
+    return SearchedValue("taper", said + "10K", rest)
+
+
 def searched_value(text: str) -> SearchedValue | None:
     """The value in a search, wherever in it it stands: "10k resistor", "kondansatör 100 nF",
-    "white LED", "4.5V battery", "3 AA battery". None where there is none."""
+    "white LED", "4.5V battery", "3 AA battery", "A100K". None where there is none."""
     whole = typed_value(text)
     if whole is not None:
         return SearchedValue(whole[0], whole[1], "")
+    pot = _tapered(text)
+    if pot is not None:
+        return pot
     words = text.split()
     colour = led_colour(text)
     # An infrared one is a part of its own and not a colour the others are sold in.
@@ -5725,6 +5928,9 @@ def _sold_in(part: CatalogPart, kind: str) -> bool:
         return part.symbol == "fuse"
     if kind == "colour":
         return _one_colour(part)
+    if kind == "taper":
+        # A trimmer is linear and says so nowhere: a pot with a letter ahead of its ohms is sold with others.
+        return part.symbol == "potentiometer" and re.match(r"[ABCW]\d", part.placed_value) is not None
     if kind == "resistor" and part.symbol == "potentiometer":
         return True
     called = plain_letters(" ".join((part.name, *part.aliases))).lower()
@@ -6073,6 +6279,8 @@ def part_rank(
             left = part_rank(part, asked, names=names, said=said, fold=fold)
             return None if left is None else RANK_SAID
     wanted = searched_value(text)
+    if wanted is not None and wanted.kind == "taper" and not wanted.rest and _sold_in(part, "taper"):
+        return RANK_NAMED
     if wanted is not None and wanted.kind == "colour":
         own = led_colour(part.placed_value)
         if own is not None and own != led_colour(wanted.value):

@@ -303,6 +303,7 @@ def _declared_doc(footprint: str, names, declared: str, value: str = "") -> Perf
         ("pnp", CBE, "B", "E", "C"),
         ("nmos", GDS, "G", "D", "S"),
         ("pmos", GDS, "G", "S", "D"),
+        ("njf", GDS, "G", "D", "S"),
     ],
 )
 def test_a_declared_transistor_puts_each_named_lead_where_the_symbol_says(

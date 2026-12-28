@@ -500,6 +500,7 @@ STANDS_OFF_BOARD: frozenset[str] = frozenset({
     "sensor-board-3pin", "sensor-board-4pin", "servo-header", "sparkfun-ad8232", "sparkfun-max30105",
     "sparkfun-soil-moisture-cable", "sparkfun-temt6000", "st7735-tft-18", "tm1637-display", "toggle-panel", "tp4056-module",
     "ttp223-touch", "uln2003-board", "ws2812b-strip", "xl6009-boost",
+    "dc-jack-pedal", "footswitch-3pdt", "toggle-dpdt", "jack-6m35-mono", "jack-6m35-stereo", "jack-3m5-stereo",
 })
 
 

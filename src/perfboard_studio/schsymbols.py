@@ -106,6 +106,7 @@ SymbolKind: TypeAlias = Literal[  # noqa: UP040
     "pnp",
     "nmos",
     "pmos",
+    "njf",
     # The same claim, for parts whose leads the part's own NAMES settle.
     "regulator",
     "button",
@@ -892,6 +893,7 @@ DECLARED_SYMBOL_PINS: dict[PartSymbol, frozenset[str]] = {
     "pnp": frozenset({"B", "C", "E"}),
     "nmos": frozenset({"G", "D", "S"}),
     "pmos": frozenset({"G", "D", "S"}),
+    "njf": frozenset({"G", "D", "S"}),
     "zener": frozenset(),
     "fuse": frozenset(),
     # Three lugs, the middle one the wiper, as ``_potentiometer_body`` already assumes of
@@ -953,7 +955,28 @@ def _switch_rule(pins: tuple[PinSpec, ...]) -> str | None:
         return None
     if len(pins) == 3 and _first_called(pins, "COM", "C") is not None:
         return None
-    return "declared switch, but a switch has two leads, or three with the common one named COM"
+    if _switch_sets(pins) is not None:
+        return None
+    return (
+        "declared switch, but a switch has two leads, or three with the common one named COM, "
+        "or three to a pole named A1, COM1, B1, A2 and so on"
+    )
+
+
+def _switch_sets(pins: Sequence[PinSpec]) -> list[tuple[PinSpec, PinSpec, PinSpec]] | None:
+    """The poles of a switch with several, each as (COM, one end, the other), or None.
+
+    A footswitch's nine lugs are three changeovers moved by one plunger. Which lugs are one
+    pole is in their names, A1 COM1 B1, because its numbers mean nothing on another maker's."""
+    poles: dict[str, dict[str, PinSpec]] = {}
+    for pin in pins:
+        told = re.fullmatch(r"(COM|A|B)(\d)", (pin.name or "").upper())
+        if told is None or told[1] in poles.setdefault(told[2], {}):
+            return None
+        poles[told[2]][told[1]] = pin
+    if len(poles) < 2 or any(len(ends) != 3 for ends in poles.values()):
+        return None
+    return [(ends["COM"], ends["A"], ends["B"]) for _number, ends in sorted(poles.items())]
 
 
 @_rule("button")
@@ -1143,8 +1166,16 @@ def _jack_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> Symbol
     with the plus on the pin side and the minus on the sleeve side. The marks over the
     leads say so on the sheet, because which way a jack is wired is the board's business
     and a reader should not have to find it in a table.
+
+    Pin 1 is the centre contact. A guitar pedal's jack has its minus there, and then the bar
+    comes in from the minus side: the plus stays on the left, where a supply is looked for.
     """
     positive = _positive_pin_number(pins, True)
+    centre_negative = bool(pins) and pins[0].name == "-"
+
+    def across(x: Mm) -> Mm:
+        return _TWO_W - x if centre_negative else x
+
     half = 1.5 * GRID_MM
     pin_half = 0.18 * GRID_MM
     centre_x, radius = 4.6 * GRID_MM, 1.0 * GRID_MM
@@ -1152,12 +1183,12 @@ def _jack_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> Symbol
     steps = 8
     for index in range(steps + 1):
         angle = -math.pi / 2 + math.pi * index / steps
-        cup.append(_p(centre_x + radius * math.cos(angle), _AXIS + radius * math.sin(angle)))
+        cup.append(_p(across(centre_x + radius * math.cos(angle)), _AXIS + radius * math.sin(angle)))
     arm = 0.35 * GRID_MM
     mark_y = _AXIS - 0.9 * GRID_MM
     plus_x, minus_x = 0.9 * GRID_MM, 7.1 * GRID_MM
     shapes = (
-        SymbolShape(kind="polyline", points=(_p(0.0, _AXIS), _p(2 * GRID_MM, _AXIS))),
+        SymbolShape(kind="polyline", points=(_p(across(0.0), _AXIS), _p(across(2 * GRID_MM), _AXIS))),
         SymbolShape(
             kind="polygon",
             points=(
@@ -1170,16 +1201,16 @@ def _jack_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> Symbol
         SymbolShape(
             kind="polygon",
             points=(
-                _p(2 * GRID_MM, _AXIS - pin_half),
-                _p(4.4 * GRID_MM, _AXIS - pin_half),
-                _p(4.4 * GRID_MM, _AXIS + pin_half),
-                _p(2 * GRID_MM, _AXIS + pin_half),
+                _p(across(2 * GRID_MM), _AXIS - pin_half),
+                _p(across(4.4 * GRID_MM), _AXIS - pin_half),
+                _p(across(4.4 * GRID_MM), _AXIS + pin_half),
+                _p(across(2 * GRID_MM), _AXIS + pin_half),
             ),
             filled=True,
         ),
         SymbolShape(kind="polyline", points=tuple(cup)),
         SymbolShape(
-            kind="polyline", points=(_p(centre_x + radius, _AXIS), _p(_TWO_W, _AXIS))
+            kind="polyline", points=(_p(across(centre_x + radius), _AXIS), _p(across(_TWO_W), _AXIS))
         ),
         SymbolShape(
             kind="polyline", points=(_p(plus_x - arm, mark_y), _p(plus_x + arm, mark_y))
@@ -1385,6 +1416,35 @@ def _nmos_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> Symbol
 
 def _pmos_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> SymbolBody:
     return _mosfet_body(pins, p_channel=True)
+
+
+def _njf_body(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> SymbolBody:
+    """An N-channel junction FET: one unbroken channel, and the gate's arrow pointing into it.
+
+    The channel is whole because it conducts with nothing on the gate; a MOSFET's is broken
+    because it does not. The gate touches the channel: there is no oxide between them.
+    """
+    channel_x, lead_x = 3.5 * GRID_MM, 5.4 * GRID_MM
+    upper_y, lower_y = 2.1 * GRID_MM, 3.9 * GRID_MM
+    shapes = (
+        _envelope(),
+        SymbolShape(kind="polyline", points=(_p(0.0, _TRANSISTOR_AXIS), _p(channel_x, _TRANSISTOR_AXIS))),
+        SymbolShape(kind="polyline", points=(_p(channel_x, 1.7 * GRID_MM), _p(channel_x, 4.3 * GRID_MM))),
+        _arrowhead(_p(channel_x, _TRANSISTOR_AXIS), 1.0, 0.0),
+        *(
+            SymbolShape(
+                kind="polyline",
+                points=(_p(channel_x, inner), _p(lead_x, inner), _p(lead_x, outer), _p(_TWO_W, outer)),
+            )
+            for inner, outer in ((upper_y, _TRANSISTOR_TOP), (lower_y, _TRANSISTOR_BOTTOM))
+        ),
+    )
+    return SymbolBody(
+        shapes=shapes,
+        pins=_transistor_pins(_named(pins, "G"), _named(pins, "D"), _named(pins, "S")),
+        width=_TWO_W,
+        height=_TRANSISTOR_H,
+    )
 
 
 # -- bodies that find their leads by NAME ---------------------------------------------------
@@ -1606,10 +1666,40 @@ def _switch_spdt(com: PinSpec, up: PinSpec, down: PinSpec) -> SymbolBody:
     return SymbolBody(shapes, drawn, 8 * GRID_MM, 6 * GRID_MM)
 
 
+#: How far apart the poles of one switch are drawn, in grid steps.
+_POLE_STEP = 6
+
+
+def _switch_ganged(poles: list[tuple[PinSpec, PinSpec, PinSpec]]) -> SymbolBody:
+    """Several changeovers one lever moves: each drawn as one alone is, and a broken line down
+    their blades, which is how a sheet says that they move together."""
+    shapes: list[SymbolShape] = []
+    drawn: list[SymbolPin] = []
+    for row, pole in enumerate(poles):
+        one = _switch_spdt(*pole)
+        down = row * _POLE_STEP * GRID_MM
+        shapes += [
+            replace(shape, points=tuple(_p(at.x, at.y + down) for at in shape.points))
+            for shape in one.shapes
+        ]
+        drawn += [replace(pin, at=_p(pin.at.x, pin.at.y + down)) for pin in one.pins]
+    # The blade is at 2.15 where the link crosses it; the strokes start and end short of both.
+    top, bottom = 2.5, (len(poles) - 1) * _POLE_STEP + 2.15
+    at = top
+    while at < bottom - 0.2:
+        shapes.append(_line(3.9, at, 3.9, min(at + 0.5, bottom)))
+        at += 0.9
+    return SymbolBody(
+        tuple(shapes), tuple(drawn), 8 * GRID_MM, len(poles) * _POLE_STEP * GRID_MM
+    )
+
+
 def _switch_dispatch(pins: tuple[PinSpec, ...], footprint: Footprint | None) -> SymbolBody:
     """A four-legged tactile package keeps the bonded-pair pushbutton it always drew; two leads
     are a switch with one throw and three a changeover, the COM named and the blade resting on
-    the contact named NC (or the first one when nothing is)."""
+    the contact named NC (or the first one when nothing is). More are poles of three each."""
+    if (sets := _switch_sets(pins)) is not None:
+        return _switch_ganged(sets)
     if len(pins) == 4 and _switch_poles(footprint) is not None:
         return _switch_body(pins, footprint)
     if len(pins) == 2:
@@ -2047,6 +2137,7 @@ BUILDERS: dict[
     "pnp": _pnp_body,
     "nmos": _nmos_body,
     "pmos": _pmos_body,
+    "njf": _njf_body,
     "regulator": _regulator_body,
     "button": _button_body,
     "buzzer": _buzzer_body,

@@ -3446,7 +3446,10 @@ def _part_labels(ordered: Sequence[_Placed], options: SchematicOptions) -> list[
                     )
                 if pin.name and options.show_pin_numbers:
                     labels.append(_lead_number(placed, pin))
-        elif options.show_pin_numbers and placed.kind in _TRANSISTOR_KINDS:
+        elif options.show_pin_numbers and (
+            placed.kind in _TRANSISTOR_KINDS or (placed.kind == "switch" and len(placed.body.pins) > 4)
+        ):
+            # The same of a footswitch, whose nine lugs are told apart by their numbers alone.
             # Which PACKAGE leg is the gate is the question the declaration answered, and
             # the answer is only useful at the bench if the number is on the sheet: the
             # symbol says G, the board says pin 1.
@@ -3454,7 +3457,7 @@ def _part_labels(ordered: Sequence[_Placed], options: SchematicOptions) -> list[
     return labels
 
 
-_TRANSISTOR_KINDS: frozenset[SymbolKind] = frozenset({"npn", "pnp", "nmos", "pmos"})
+_TRANSISTOR_KINDS: frozenset[SymbolKind] = frozenset({"npn", "pnp", "nmos", "pmos", "njf"})
 
 #: How far a value moved aside keeps from the lead it was moved off: clear of the ground
 #: glyph on the lead's end as well, which is wider than the lead.

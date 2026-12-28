@@ -695,8 +695,11 @@ def _guessed_two_lead(component: ImportedComponent) -> PartSuggestion | None:
 _POLARITY: tuple[tuple[re.Pattern[str], frozenset[str], PartSymbol], ...] = (
     (re.compile(r"(?<![A-Z])NPN(?![A-Z])", re.IGNORECASE), frozenset("CBE"), "npn"),
     (re.compile(r"(?<![A-Z])PNP(?![A-Z])", re.IGNORECASE), frozenset("CBE"), "pnp"),
-    (re.compile(r"(?<![A-Z])N(?:-?MOS|[- ]channel)", re.IGNORECASE), frozenset("GDS"), "nmos"),
-    (re.compile(r"(?<![A-Z])P(?:-?MOS|[- ]channel)", re.IGNORECASE), frozenset("GDS"), "pmos"),
+    # A junction FET is "N-Channel" too, and its description says which: "N-JFET transistor". There is
+    # no symbol for a P-channel one, which stays the box it is.
+    (re.compile(r"(?<![A-Z])N(?:-?JFET|[- ]channel(?=.*J-?FET|.*junction))", re.IGNORECASE), frozenset("GDS"), "njf"),
+    (re.compile(r"(?<![A-Z])N(?:-?MOS|[- ]channel(?!.*J-?FET|.*junction))", re.IGNORECASE), frozenset("GDS"), "nmos"),
+    (re.compile(r"(?<![A-Z])P(?:-?MOS|[- ]channel(?!.*J-?FET|.*junction))", re.IGNORECASE), frozenset("GDS"), "pmos"),
 )
 #: The same from the part number, for a library that says nothing: the Japanese ones by their
 #: letter, and the families sold in pairs.
@@ -711,6 +714,8 @@ _POLARITY_BY_NUMBER: tuple[tuple[re.Pattern[str], frozenset[str], PartSymbol], .
         re.IGNORECASE), frozenset("CBE"), "pnp"),
     (re.compile(r"\b(?:Q(?=2N))?(?:2SK\d|2N700[02]|BS170|BSS138)", re.IGNORECASE), frozenset("GDS"), "nmos"),
     (re.compile(r"\b(?:Q(?=2N))?(?:2SJ\d|BS250|BSS84)", re.IGNORECASE), frozenset("GDS"), "pmos"),
+    (re.compile(r"\b(?:[QJ](?=2N))?(?:J20[1-4]|J11[1-3]|J30[89]|J310|2N54(?:5[7-9]|8[4-6])|2N3819|MPF102|BF24[45])",
+                re.IGNORECASE), frozenset("GDS"), "njf"),
 )
 
 

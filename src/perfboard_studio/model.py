@@ -597,6 +597,9 @@ type ComponentId = str
 #: declaring itself a potentiometer -- or an LED, once its leads are named A and K -- is
 #: what keeps its symbol on the sheet.
 #:
+#: ``njf`` is an N-channel junction FET. A JFET conducts until its gate is taken below its
+#: source, so it is no kind of ``nmos``, whose gate has to be driven up.
+#:
 #: The last eight are claims whose leads the part's own NAMES settle, never a package's pin
 #: numbers: a 7805 is IN GND OUT, an LM317 ADJ OUT IN and an LD1117 GND OUT IN, all in the
 #: same TO-220; a relay's coil is the two pins called COIL wherever the footprint puts them;
@@ -610,6 +613,7 @@ PartSymbol: TypeAlias = Literal[  # noqa: UP040
     "pnp",
     "nmos",
     "pmos",
+    "njf",
     "zener",
     "fuse",
     "potentiometer",

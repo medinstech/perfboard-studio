@@ -424,11 +424,13 @@ def test_the_window_can_hand_the_search_its_own_words_and_its_own_letters() -> N
 
 def test_power_comes_in_on_a_plus_and_a_minus_and_a_battery_is_off_the_board() -> None:
     """Every way in is named + and -, in that order, so the guide's polarity note and the
-    net colours have something to read; a battery and a panel jack are the pads their leads
+    net colours have something to read -- but for a pedal's jack, whose centre pin, always
+    pin 1, is the minus; a battery and a panel jack are the pads their leads
     land in (``footprints.off_board_mount``), and a battery is BT, not J."""
     for part in CATALOG:
         if part.category == "power":
-            assert part.pin_names == (("1", "+"), ("2", "-")), part.id
+            first, second = ("-", "+") if part.id == "dc-jack-pedal" else ("+", "-")
+            assert part.pin_names == (("1", first), ("2", second)), part.id
     for part_id in ("battery-9v-clip", "battery-aa-holder", "dc-jack-panel"):
         part = catalog_part(part_id)
         assert part is not None and part.footprint_id.startswith("wire-")
@@ -438,6 +440,30 @@ def test_power_comes_in_on_a_plus_and_a_minus_and_a_battery_is_off_the_board() -
     assert session.add_part("", "", part="battery-9v-clip")["ok"]
     assert session.add_part("", "", part="buzzer-active-12mm")["ok"]
     assert [part.ref for part in session.document.parts] == ["BT1", "BZ1"]
+
+
+def test_the_parts_of_a_guitar_pedal_are_pinned_as_their_datasheets_say() -> None:
+    def legs(part_id: str) -> str:
+        part = catalog_part(part_id)
+        assert part is not None
+        return " ".join(name for _number, name in part.pin_names)
+
+    for jfet in ("j201", "2n5457", "mpf102", "j113"):
+        assert legs(jfet) == "D S G", jfet
+    assert legs("2n5089") == legs("2n5088") == "E B C"
+    # The lugs of a footswitch: 2, 5 and 8 are the common ones, 2-1 5-4 8-7 one way and 2-3 5-6 8-9 the other.
+    assert legs("footswitch-3pdt") == "A1 COM1 B1 A2 COM2 B2 A3 COM3 B3"
+    assert legs("toggle-dpdt") == "A1 COM1 B1 A2 COM2 B2"
+    # A TC1044S goes where a 7660 does, and an LT1054 does not.
+    assert legs("tc1044s").split()[1:] == legs("icl7660").split()[1:]
+    assert legs("lt1054") == "FB/SD CAP+ GND CAP- VOUT VREF OSC VCC"
+    assert legs("pt2399").split()[:4] == ["VCC", "REF", "AGND", "DGND"]
+    ota = legs("lm13700").split()
+    assert (ota[5], ota[10]) == ("V-", "V+")
+    # The two halves of an LM13700 mirror each other: pin n is pin 17 - n of the other one.
+    assert [name.replace("1", "2") for name in ota[:5]] == ota[:10:-1]
+    mux = legs("cd4053").split()
+    assert (mux[13], mux[11], mux[12], mux[10]) == ("ACOM", "AX", "AY", "A")
 
 
 def test_a_servo_header_has_its_plus_in_the_middle() -> None:

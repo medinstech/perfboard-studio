@@ -467,3 +467,55 @@ def test_a_part_on_the_supply_alone_stands_clear_of_the_chips_own_supply_mark() 
     assert buzzer.kind == "buzzer" and any(pin.side == "top" for pin in chip.pins)
     # Two squares for the value under it, four for the mark over the chip.
     assert chip.at.y - (buzzer.at.y + buzzer.height) > 6 * 2.54
+
+
+# -- a guitar pedal's switch, jack and first transistor ------------------------------------
+
+
+@pytest.mark.parametrize(("part_id", "poles"), [("toggle-dpdt", 2), ("footswitch-3pdt", 3)])
+def test_a_switch_of_several_poles_is_as_many_changeovers_on_one_link(part_id: str, poles: int) -> None:
+    pins = catalog_specs(part_id)
+    footprint = footprint_lookup()(catalog_part(part_id).footprint_id)
+    kind, why_not = declared_symbol_kind("switch", pins, footprint)
+    assert (kind, why_not) == ("switch", None)
+    body = BUILDERS["switch"](pins, footprint)
+    assert_on_grid(body, part_id)
+    assert len(body.pins) == 3 * poles
+    commons = [pin for pin in body.pins if pin.side == "left"]
+    assert [pin.name for pin in commons] == [f"COM{i + 1}" for i in range(poles)]
+    # Each pole keeps its own two ends beside its common, the first of them above it.
+    by_name = {pin.name: pin.at.y for pin in body.pins}
+    for i in range(1, poles + 1):
+        assert by_name[f"A{i}"] < by_name[f"COM{i}"] < by_name[f"B{i}"]
+        assert i == poles or by_name[f"B{i}"] < by_name[f"A{i + 1}"]
+
+
+@pytest.mark.parametrize("names", [
+    ("A1", "COM1", "B1", "A2", "COM2"), ("A1", "COM1", "B1", "A1", "COM2", "B2"), ("A1", "COM1", "B1", "X", "Y", "Z"),
+    ("A1", "COM1", "B1", None, None, None), ("A1", "A2", "A3", "COM1", "COM2", "COM3")])
+def test_a_switch_whose_poles_cannot_be_told_says_how_to_name_them(names: tuple[str | None, ...]) -> None:
+    kind, why_not = declared_symbol_kind("switch", specs(*names), None)
+    assert kind is None and why_not is not None and "A1, COM1, B1" in why_not
+
+
+def test_a_pedals_jack_has_its_bar_on_the_minus_and_its_plus_on_the_left() -> None:
+    usual, pedal = (BUILDERS["jack"](catalog_specs(cid), None) for cid in ("dc-jack-panel", "dc-jack-pedal"))
+    for body in (usual, pedal):
+        assert {pin.name: pin.side for pin in body.pins} == {"+": "left", "-": "right"}
+    bars = [next(shape for shape in body.shapes if shape.filled) for body in (usual, pedal)]
+    middle = usual.width / 2
+    # The bar, the centre contact, comes in from the side of the lead it is.
+    assert min(at.x for at in bars[0].points) + max(at.x for at in bars[0].points) < 2 * middle
+    assert min(at.x for at in bars[1].points) + max(at.x for at in bars[1].points) > 2 * middle
+
+
+def test_a_jfets_channel_is_whole_and_a_mosfets_is_not() -> None:
+    """The one difference a reader has to see: a JFET conducts until its gate stops it."""
+    def uprights(kind: str) -> int:
+        body = BUILDERS[kind](specs("D", "S", "G"), None)
+        x = 3.5 * GRID_MM
+        return sum(1 for shape in body.shapes if shape.kind == "polyline" and len(shape.points) == 2
+                   and all(math.isclose(at.x, x) for at in shape.points))
+
+    assert (uprights("njf"), uprights("nmos")) == (1, 3)
+    assert_on_grid(BUILDERS["njf"](specs("D", "S", "G"), None), "njf")

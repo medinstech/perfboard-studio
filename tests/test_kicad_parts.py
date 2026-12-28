@@ -837,6 +837,10 @@ def test_a_guessed_coil_or_source_says_what_it_is(
         ("IRF540N", "33A Id, 100V Vds, N-Channel HEXFET Power MOSFET, TO-220", "GDS", "nmos"),
         ("Q_PMOS_GDS", "P-MOSFET transistor, gate/drain/source", "GDS", "pmos"),
         ("X", "Complementary N-Channel and P-Channel pair", "GDS", None),
+        ("Q_NJFET_DSG", "N-JFET transistor, drain/source/gate", "DSG", "njf"),
+        ("BF244A", "20mA Id, 25V Vgs, N-Channel JFET Transistor, TO-92", "DSG", "njf"),
+        ("Q_PJFET_DSG", "P-JFET transistor, drain/source/gate", "DSG", None),
+        ("X", "10mA min, 30V, P-Channel JFET, TO-92", "DSG", None),
         ("LM317", "NPN pass element", "AOI", None),  # not a transistor's legs
     ],
 )
@@ -930,6 +934,7 @@ def test_an_led_numbered_with_the_diodes_is_an_led(
         ("MPSA42", "EBC", "npn"), ("Q2N2222", "CBE", "npn"),
         ("MPSA92", "EBC", "pnp"), ("2SC2240", "ECB", "npn"),
         ("2SA970", "ECB", "pnp"), ("BC307", "CBE", "pnp"), ("BS250", "DGS", "pmos"),
+        ("2N3819", "DGS", "njf"), ("J201", "DSG", "njf"), ("MPF102", "DSG", "njf"), ("J2N3819", "DGS", "njf"),
         ("BSS138LT1G", "GSD", "nmos"), ("MYSTERY1", "EBC", None), ("BC307", "GDS", None),
     ],
 )
