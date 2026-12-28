@@ -4,6 +4,7 @@ once it is answered, and the status bar's Show when its message is no longer the
 from __future__ import annotations
 
 import pytest
+import shiboken6
 from PySide6.QtCore import QEvent, QPoint, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QMenu, QMessageBox
@@ -59,6 +60,28 @@ def test_a_right_click_menu_goes_when_it_closes() -> None:
         assert len(shown) == 12
         _let_go()
         assert len(window.findChildren(QMenu)) == before
+    finally:
+        _close(window)
+
+
+def test_the_edit_menus_align_outlives_the_right_click_that_showed_it() -> None:
+    """Closed once with two parts selected, it was gone from the Edit menu too, and the next
+    right-click raised."""
+    window = _blank_window()
+    try:
+        for ref, row in (("R1", 5), ("R2", 10)):
+            assert window.bus.dispatch("component.place", PlaceComponentPayload(
+                ref=ref, value="1k", footprint_id="r-axial-3", anchor=HoleCoord(10, row))).ok
+        window.show()
+        window.scene.select_components([c.id for c in window.bus.document.components])
+        for _ in range(3):
+            window._on_selection_more()
+            popup = QApplication.activePopupWidget()
+            assert isinstance(popup, QMenu)
+            assert window.menu_board_align.menuAction() in popup.actions()
+            popup.close()
+            _let_go()
+            assert shiboken6.isValid(window.menu_board_align) and window.menu_board_align.actions()
     finally:
         _close(window)
 
