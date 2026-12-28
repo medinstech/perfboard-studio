@@ -157,6 +157,9 @@ def advice(group: str, rule: str) -> str:
             "gate-too-low": t(
                 "Take a logic-level MOSFET, such as an IRLZ44N, which has the same legs in the same order. "
                 "For a MOSFET module, use a 5 V controller."),
+            "stays-on": t(
+                "Let the pin drive a small NPN, such as a BC547, that pulls the base or gate down, and bring that up "
+                "to the supply with 10k. The load is then on while the pin is HIGH."),
             "supply-too-high": t(
                 "Take it off before you switch anything on. Give it a supply it is made for, or put a regulator or "
                 "a converter between the two; a controller board often has a pin for more: VIN or RAW."),

@@ -90,6 +90,8 @@ and the warnings:
   drives its wire is reported, never one a few kilohms pull up.
 - ``gate-too-low`` -- a MOSFET made for 10 V on its gate that a 3.3 V controller switches: an IRF540N on
   an ESP32. On the bench it may light an LED, and with a real load it gets hot or stays off.
+- ``stays-on`` -- a PNP or a P-channel MOSFET on a supply that is above what its controller's pin gives, which
+  therefore never switches it off (``highside``).
 - ``load-on-pin`` -- a motor, a relay's coil, a fan or a loudspeaker straight on a controller's pin
   (``pinload``), which has a tenth of the current it takes, or less.
 - ``base-no-resistor`` -- a transistor's base straight on a controller's pin: it is a diode to ground,
@@ -149,6 +151,7 @@ from typing import Literal
 from .catalog import catalog_part_of
 from .clashes import Clash, clashes
 from .connectivity import FootprintLookup
+from .highside import stay_on
 from .i2caddress import same_addresses
 from .leadwiring import GIVERS
 from .mixups import Mixup, mixups
@@ -214,6 +217,7 @@ RULES: tuple[str, ...] = (
     "signal-too-high",
     "i2c-too-high",
     "gate-too-low",
+    "stays-on",
     "signal-too-high-for-part",
     "load-on-pin",
     "base-no-resistor",
@@ -260,6 +264,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "signal-too-high": "warning",
     "i2c-too-high": "warning",
     "gate-too-low": "warning",
+    "stays-on": "warning",
     "signal-too-high-for-part": "warning",
     "load-on-pin": "warning",
     "base-no-resistor": "warning",
@@ -533,6 +538,15 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
             refs=(weak.ref, weak.controller),
             pins=(weak.gate, weak.pin),
             nets=(weak.net,),
+        )
+    for on in stay_on(doc, lookup):
+        circuit.report(
+            "stays-on",
+            f"{on.ref} stays on whatever the program does: its {on.lead} is on {on.volts:g} V, and {on.pin_name} of "
+            f"{on.controller} goes up to {on.high:g} V only, which does not switch it off.",
+            refs=(on.ref, on.controller),
+            pins=(on.control, on.pin),
+            nets=(on.net,),
         )
     for low in too_low_a_part(doc, lookup):
         *most, last = (name for name, _pin, _its, _net in low.pins)

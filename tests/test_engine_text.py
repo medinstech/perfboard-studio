@@ -967,6 +967,11 @@ def _circuits() -> list[object]:
             [cat("U1", "esp32-devkitc"), cat("Q1", "irf540n")],
             {"3V3": ("U1.1",), "GND": ("U1.14", "Q1.3"), "GATE": ("U1.16", "Q1.1")},
         ),
+        # stays-on
+        circuit(
+            [cat("U1", "arduino-nano"), cat("Q1", "2n2907a"), plain("R1", "r-axial-4"), plain("J1", "hdr-1x4")],
+            {"+12V": ("J1.1", "Q1.1"), "D5": ("U1.15", "R1.1"), "BASE": ("R1.2", "Q1.2"), "GND": ("U1.4", "J1.2")},
+        ),
         # supply-too-high, supply-too-low
         circuit(
             [cat("U1", "arduino-nano"), cat("J1", "servo-header")],
