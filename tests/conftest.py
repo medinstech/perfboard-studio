@@ -149,6 +149,31 @@ def _windows_are_freed_after_each_test():
 
 
 @pytest.fixture(autouse=True)
+def _no_mouse_button_stays_down():
+    """Let go of a mouse button a test pressed and never released.
+
+    ``QTest.mousePress`` alone leaves Qt holding the button for the rest of the process, and
+    the window rightly waits while one is down: a fitted board is not fitted again under a
+    drag. The 0.34.0 dry run failed on that in a test that never touched the mouse, on the
+    one worker where another had pressed before it."""
+    yield
+    import sys
+
+    if "PySide6.QtWidgets" not in sys.modules:
+        return
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QWidget
+
+    if QApplication.instance() is None or QApplication.mouseButtons() == Qt.MouseButton.NoButton:
+        return
+    nobody = QWidget()  # what the test pressed on may be gone, or act on the release
+    for button in (Qt.MouseButton.LeftButton, Qt.MouseButton.MiddleButton, Qt.MouseButton.RightButton):
+        if QApplication.mouseButtons() & button:
+            QTest.mouseRelease(nobody, button)
+
+
+@pytest.fixture(autouse=True)
 def _recovery_in_a_temp_dir(tmp_path, monkeypatch):
     """Keep autosave records out of the real user data directory.
 
