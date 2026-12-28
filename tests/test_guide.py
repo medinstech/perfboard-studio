@@ -1002,6 +1002,13 @@ def test_a_guide_on_a_phone_gives_its_width_to_the_words_and_the_pictures() -> N
     assert ".shot { width: calc(100% + 1.95rem);" in phone
 
 
+def test_html_says_one_hole_for_leads_one_hole_apart() -> None:
+    """An LED's step said to bend its leads to "2.54 mm (1 holes)"."""
+    guide = build_guide(_example("led-heart-555"), REGISTRY)
+    html = guide_to_html(guide)
+    assert "(1 hole)." in html and "(1 holes)" not in html and " holes)." in html
+
+
 def test_html_escapes_document_content() -> None:
     doc = make_doc(
         components=(component("<script>x</script>", "r-axial-4", hole(2, 2)),),
