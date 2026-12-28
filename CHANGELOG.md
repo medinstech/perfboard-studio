@@ -22,6 +22,17 @@ closed without a bump.
 
 ### Added
 
+- **Two ready circuits under a new topic, *Guitar Pedals*:** *Guitar Booster with True Bypass
+  (J201 + 3PDT footswitch)* and *Guitar Distortion with True Bypass (TL071 + two 1N4148)*. Both
+  were placed and auto-wired with no DRC error and a clean LVS; in the simulation the booster is
+  about 18 times louder with 4.5 V on the drain and the distortion clips near 1 V peak to peak.
+  Nobody has built either.
+- **Parts for guitar pedals in the Library:** the J201, 2N5457, MPF102 and J113 JFETs with their
+  own symbol, the 2N5089, PT2399, LM13700, TC1044S, LT1054 and CD4053B, a 3PDT footswitch, a DPDT
+  toggle, 6.35 mm mono and stereo jacks, a 3.5 mm stereo jack and a centre-negative DC jack.
+- **The Library search reads a pot's taper** (*A100K*, *100k audio pot*, *log pot*), and answers
+  some parts it does not have with one that does the job, such as the 4558, the BC108, germanium
+  transistors and the MN3207.
 - **More parts in the simulator:** N-channel JFETs (J201, 2N5457 to 2N5459, MPF102, 2N3819 and
   J111 to J113; any other is run as a typical one), the TC1044S / MAX1044 and LT1054 charge pumps,
   the CD4053, the 1N34A germanium diode, audio and reverse audio pot tapers (A100K, C100K), and
@@ -31,6 +42,9 @@ closed without a bump.
 
 ### Fixed
 
+- **An N-channel JFET imported from KiCad is no longer drawn as a MOSFET.**
+- **On a sheet the app draws by itself, two supply names between neighbouring parts no longer lie
+  on each other.**
 - **An LM13700 is no longer simulated as a negative voltage regulator.** It is listed as not
   simulated, and so is the PT2399.
 - **The circuit check no longer calls two leads swapped when they are on the same wire**, as on a
