@@ -4317,6 +4317,16 @@ CHINESE: Mapping[str, str] = {
         "转动 {sensor}：转得越多，点亮的 LED 越多。",
     "The more {sensor} senses, the more of the LEDs light.":
         "{sensor} 感应到的越多，点亮的 LED 越多。",
+    "Two-Transistor LED Flasher (two BC547)":
+        "双晶体管 LED 闪烁灯（两个 BC547）",
+    "Two LEDs that take turns, with no chip and no program: each transistor switches the other off for as long as its capacitor takes to charge. Larger capacitors make it slower.":
+        "两个 LED 轮流点亮，无需芯片也无需程序：每个晶体管在其电容充电期间让另一个保持关断。电容越大闪得越慢。",
+    "Electret microphone 9.7 mm":
+        "驻极体麦克风 9.7 mm",
+    "A bare microphone capsule: it needs a resistor to the supply, and an amplifier behind it":
+        "裸麦克风头：需要一个接到电源的电阻，后级还需放大器",
+    "The leg joined to the metal can is the - and goes to ground: look at the back, or measure it. Give the + 2.2k to 10k to the supply and take the sound from there through a capacitor.":
+        "与金属外壳相连的引脚是 -，接地：看背面或用表测量。+ 端经 2.2k 至 10k 接电源，并从该处通过电容取出声音。",
     "Level Meter without a Program (LM3914 + ten LEDs in a bar)":
         "无需程序的电平表（LM3914 + 十段 LED）",
     "Ten LEDs in a bar that rise with a knob, and no program: the LM3914 compares the voltage with ten steps of its own and gives each LED its current. Put a sensor's output on SIG in the knob's place, up to 2.7 V, to see that.":

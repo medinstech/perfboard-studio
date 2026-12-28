@@ -9931,6 +9931,7 @@ def _unpowered_555() -> PerfDocument:
             id="n2", name="GND", nodes=(NetNode("U1", "1"), NetNode("C1", "2"), NetNode("J1", "2")),
             net_class="ground",
         ),
+        Net(id="n3", name="HOLD", nodes=(NetNode("U1", "4"), NetNode("R1", "2"))),
     )
     blank = create_empty_document(DocumentMeta(name="t", created="", modified=""))
     return dataclasses.replace(blank, parts=parts, nets=nets)

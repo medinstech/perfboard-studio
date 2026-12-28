@@ -470,6 +470,7 @@ CHINESE: dict[str, str] = {
     "Rotary encoder": "旋转编码器",
     "Slide switch": "拨动开关",
     "Buzzer, 12 mm": "蜂鸣器，12 mm",
+    "Microphone capsule, 9.7 mm": "麦克风头，9.7 mm",
     "Custom part, {0} pins, {1} mm, body offset {2} mm, numbered as a DIP": "自定义元件，{0} 个引脚，{1} mm，本体偏移 {2} mm，按 DIP 编号",
     "Custom part, {0} pins, {1} mm, numbered as a DIP": "自定义元件，{0} 个引脚，{1} mm，按 DIP 编号",
     "Custom part, {0} pins, {1} mm, body offset {2} mm": "自定义元件，{0} 个引脚，{1} mm，本体偏移 {2} mm",

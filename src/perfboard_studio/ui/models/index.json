@@ -1000,6 +1000,90 @@
   ],
   "source": "OptoDevice/R_LDR_5.0x4.1mm_P3mm_Vertical"
  },
+ "box-2x1-p1-r1-9.7x9.7x4.5-o0x-2": {
+  "parts": [
+   {
+    "bounds": [
+     -0.45,
+     -0.4487,
+     -0.0,
+     2.35,
+     0.4487,
+     0.24
+    ],
+    "color": "#b58136",
+    "material": "plated",
+    "mesh": "box-2x1-p1-r1-9.7x9.7x4.5-o0x-2.0.ply"
+   },
+   {
+    "bounds": [
+     -3.58,
+     -2.85,
+     0.2477,
+     6.12,
+     6.85,
+     4.14
+    ],
+    "color": "#b9bcc0",
+    "material": "steel",
+    "mesh": "box-2x1-p1-r1-9.7x9.7x4.5-o0x-2.1.ply",
+    "role": "body"
+   },
+   {
+    "bounds": [
+     -1.2245,
+     -0.5825,
+     0.4246,
+     3.7575,
+     1.3401,
+     0.5131
+    ],
+    "color": "#021303",
+    "material": "moulded",
+    "mesh": "box-2x1-p1-r1-9.7x9.7x4.5-o0x-2.2.ply"
+   },
+   {
+    "bounds": [
+     -2.6504,
+     -1.9204,
+     0.4246,
+     5.1904,
+     5.9204,
+     0.6015
+    ],
+    "color": "#c6c4a0",
+    "material": "moulded",
+    "mesh": "box-2x1-p1-r1-9.7x9.7x4.5-o0x-2.3.ply"
+   },
+   {
+    "bounds": [
+     -0.225,
+     -0.2244,
+     -0.05,
+     2.7685,
+     0.2244,
+     0.0
+    ],
+    "color": "#aaaaaa",
+    "material": "tinned",
+    "mesh": "box-2x1-p1-r1-9.7x9.7x4.5-o0x-2.4.ply"
+   },
+   {
+    "bounds": [
+     -3.1758,
+     -2.4458,
+     4.14,
+     5.7158,
+     6.4458,
+     4.4938
+    ],
+    "color": "#050505",
+    "material": "moulded",
+    "mesh": "box-2x1-p1-r1-9.7x9.7x4.5-o0x-2.5.ply"
+   }
+  ],
+  "source": "Sensor_Audio/POM-2244P-C3310-2-R"
+ },
  "box-2x1-p3-r1-12x12x8.5": {
   "parts": [
    {
