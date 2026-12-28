@@ -56,9 +56,12 @@ from .stripboard import board_joins_holes
 
 #: Fewer than this are not a row: a power light and a status light belong where they are used.
 LEAST = 3
-#: Displays that stand on the board itself, their figures upright where the part is not turned.
-_READ_FROM_ONE_SIDE = frozenset({
-    "ssd1306-i2c-gnd-vcc", "ssd1306-i2c-vcc-gnd", "sh1106-i2c-gnd-vcc", "sh1106-i2c-vcc-gnd", "sa56-11", "sc56-11", "ca56-12", "cc56-12", "lcd-1602"})
+#: Displays that stand on the board itself, and how each is turned where its figures are upright. A digit
+#: has its pins along its top and its bottom, and its footprint, as every ``-ccw`` one, down its two sides:
+#: it reads upright where pin 1 is at the bottom left.
+_UPRIGHT: dict[str, Rotation] = {
+    "ssd1306-i2c-gnd-vcc": 0, "ssd1306-i2c-vcc-gnd": 0, "sh1106-i2c-gnd-vcc": 0, "sh1106-i2c-vcc-gnd": 0, "lcd-1602": 0,
+    "sa56-11": 270, "sc56-11": 270, "ca56-12": 270, "cc56-12": 270}
 _PITCH = 2.54
 
 
@@ -226,8 +229,8 @@ def _the_right_way_up(
         return placed
     at = {one.id: one for one in placed.placements}
     # A display counts for more than any row there is room for.
-    turned = sum({0: -100, 180: 100}.get(at[part.id].rotation or 0, 0) for part in doc.parts
-                 if part.id in at and kind_of(part) in _READ_FROM_ONE_SIDE)
+    turned = sum({0: -100, 180: 100}.get(((at[part.id].rotation or 0) - _UPRIGHT[kind]) % 360, 0) for part in doc.parts
+                 if part.id in at and (kind := kind_of(part)) in _UPRIGHT)
     for row in rows:
         first, last = (at[row.members[k].part.id].anchor for k in (0, -1))
         turned += 1 if (first.row, first.col) > (last.row, last.col) else -1

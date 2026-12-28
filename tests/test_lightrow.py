@@ -96,15 +96,18 @@ def turned_half_round(doc: PerfDocument, was: PerfDocument) -> bool:
 def test_a_display_does_not_come_out_on_its_head() -> None:
     """The placer has no reason to care, and half a turn of everything costs no wire a hole."""
     seen = set()
-    for circuit, display in (("oven-thermometer", "U1"), ("thermometer", "U2"), ("power-meter", "U2"), ("dice", "U1")):
+    for circuit, display in (("oven-thermometer", "U1"), ("thermometer", "U2"), ("power-meter", "U2"), ("dice", "U1"),
+                             ("counting-digit", "DS1"), ("four-digits", "U2")):
+        # A digit has its pins along its top and its bottom, and its footprint down its two sides.
+        upright = 270 if "digit" in circuit else 0
         for seed in (1, 2, 3):
             bus = bench(("U90", "arduino-nano"))
             put(bus, circuit)
             options = replace(FAST, seed=seed)
             placed, was = (how(bus.document, LOOKUP, options) for how in (place_design_in_rows, place_design))
             stands = {one.ref: one.rotation or 0 for one in placed.document.components}[display]
-            assert stands != 180, (circuit, seed)
-            on_its_head = {one.ref: one.rotation or 0 for one in was.document.components}[display] == 180
+            assert (stands - upright) % 360 != 180, (circuit, seed)
+            on_its_head = {one.ref: one.rotation or 0 for one in was.document.components}[display] == (upright + 180) % 360
             assert turned_half_round(placed.document, was.document) if on_its_head else placed.placements == was.placements
             assert not [one for one in run_drc(placed.document, LOOKUP) if one.severity == "error" and one.rule != "unrouted"]
             seen.add(on_its_head)
