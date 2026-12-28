@@ -610,7 +610,16 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     "{ref} cannot be relied on with {netlist} left open: join that to ground, or to a pin a program holds low.",
     "{ref} does nothing with {netlist} left open: join that to ground, or to a pin a program holds low.",
     "{ref} pin {pin_no} ({name}) goes up to the {volts} V it runs on, and {first} of {chip} takes 3.3 V. That can damage the controller.",
+    "{ref} takes at most {limit} V at {lead}, and {net} gives it {volts} V: that can destroy it.",
+    "{ref} asks for at least {limit} V at {lead}, and {net} gives it {volts} V: it may not work.",
     "{ref} is a MOSFET for 10 V on its gate, and {lead} of {chip} gives it 3.3 V: with a real load it may stay off or get hot.",
+    "{ref} is straight on {lead} of {chip}: it takes more current than a pin can give, and that can kill the pin.",
+    "Nothing between {lead} of {chip} and the base of {ref} holds the current down: it can kill the pin or the transistor.",
+    "{lead} of {chip} can only be read, so a program cannot drive {ref} with it.",
+    "{lead} of {chip} has no pull-up inside, so nothing holds it while {ref} is open.",
+    "{ref} joins {lead} of {chip} to {net}, and nothing brings that pin down while it is open: it reads at random.",
+    "{ref} gives a voltage, and {lead} of {chip} only knows high and low.",
+    "{lead} of {chip} is one of the wires to the memory its program is in: with {ref} on it, it may not start.",
     "{ref} holds SDA and SCL up to the {volts} V it runs on, and {first} and {second} of {chip} take 3.3 V. It often works all the same, but the controller's maker does not allow it.",
     "{chip} works at {volts} V, and these inputs of {ref} take 3.3 V: {netlist}. That can damage it.",
     "{ref}'s SDA and SCL go to {first} and {second} of {chip}. The I2C that Wire uses is on its {sda} (SDA) and {scl} (SCL), so Wire does not find it.",
@@ -789,8 +798,15 @@ def net_class_word(net_class: str) -> str:
     )
 
 
+#: Fields that are a measure: "4.5" is "4,5" to a Turkish reader, as the parts' own names have it.
+_MEASURES = frozenset({"amps", "cap", "density", "dia", "drill", "length", "limit", "mm", "mm_b", "volts"})
+_DECIMAL = re.compile(r"-?\d+\.\d+")
+
+
 def _word(field: str, value: str) -> str:
     """A field's value, said in the window's language where it is a word and not a name."""
+    if field in _MEASURES and language() == "tr" and _DECIMAL.fullmatch(value):
+        return value.replace(".", ",")
     if field == "kind":
         kind = _KIND_OF_WORD.get(value, value)
         return conductor_word(kind, guide_language(language()))  # type: ignore[arg-type]

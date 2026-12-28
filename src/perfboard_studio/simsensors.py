@@ -15,6 +15,7 @@ import re
 from collections.abc import Callable, Iterator, Sequence
 
 from .simparts import (
+    LED_FULL_AMPS,
     Alarm,
     Control,
     ControlKind,
@@ -290,13 +291,18 @@ def _relay_board(part: PartView) -> PartModel | Unmodelled:
             "unpowered" if not alive else "energised" if pulled else "released",
             channels=tuple((n, None, 1.0) for n in pulled) if len(relays) > 1 else ())
 
+    def glows(v: Volts) -> dict[str, float]:
+        """The LED beside each relay, which its input lights as it pulls the relay in."""
+        return {str(n): -element.currents(v)[1] / LED_FULL_AMPS if -element.currents(v)[2] > 0.03 else 0.0
+                for n, element in elements}
+
     def alarms(v: Volts, _watts: float) -> Iterator[Alarm]:
         yield from supply_alarms(v[supply] - v[gnd], True, 6.0)
 
     # An input left open leaves its relay off, and on a board with several that is a spare.
     pin = pin_of(part, "IN", "IN1", "SIG", "S") if len(relays) == 1 else None
     return PartModel("relay", [element for _, element in elements], read, notes=["relay-board"],
-                     alarms=alarms, wants_volts=5.0, power=(supply, gnd),
+                     alarms=alarms, glows=glows, wants_volts=5.0, power=(supply, gnd),
                      inputs=[(pin, relays[0][1])] if pin is not None else [])
 
 

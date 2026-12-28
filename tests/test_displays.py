@@ -11,7 +11,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QStyleOptionGraphicsItem
@@ -573,5 +573,42 @@ def test_a_fans_blades_go_round_beside_the_board_while_it_runs(monkeypatch) -> N
         simulation.advance(6.3)
         window._show()
         assert simulation.reading("M1").state == "still" and fan._degrees == stood is not None
+    finally:
+        window.close()
+
+
+@pytest.mark.parametrize(("module", "wired"), [
+    ("irf520-module", {"SIG": "1", "GND": "2"}), ("ky-016-rgb-led", {"R": "1", "GND": "2"}),
+])
+def test_a_module_beside_the_board_shines_there_and_not_at_its_pins(module: str, wired: dict[str, str]) -> None:
+    pins = pins_of(module)
+    window = beside(circuit(
+        [stock("J1", "power-header-2", "5V"), stock("J2", module)],
+        **{f"N{end}": f"J1.{end} J2.{pins[name]}" for name, end in wired.items()}))
+    try:
+        assert window.simulation is not None and window.simulation.advance(0.1)
+        window._show()
+        glow, thing = window.picture.glows["J2"], things(window)["J2"]
+        assert glow.isVisible()
+        middle = glow.sceneBoundingRect().center()
+        assert thing.mapToScene(thing.shape().boundingRect()).boundingRect().contains(middle)
+        if thing.art.lamp is not None:
+            assert middle - thing.pos() == QPointF(*thing.art.lamp[:2])
+    finally:
+        window.close()
+
+
+def test_the_led_beside_a_relay_is_lit_while_that_one_is_pulled_in() -> None:
+    pins = pins_of("relay-module-2ch")
+    window = beside(circuit(
+        [stock("J1", "power-header-2", "5V"), stock("J2", "relay-module-2ch")],
+        V=f"J1.1 J2.{pins['VCC']} J2.{pins['IN1']}", GND=f"J1.2 J2.{pins['GND']} J2.{pins['IN2']}"))
+    try:
+        assert window.simulation is not None and window.simulation.advance(0.1)
+        window._show()
+        thing = things(window)["J2"]
+        lit = {key: glow for key, glow in window.picture.glows.items() if key.startswith("J2")}
+        assert {key: glow.isVisible() for key, glow in lit.items()} == {"J2 1": False, "J2 2": True}
+        assert lit["J2 2"].sceneBoundingRect().center() - thing.pos() == QPointF(*thing.art.lamps["2"][:2])
     finally:
         window.close()

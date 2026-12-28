@@ -157,6 +157,26 @@ def advice(group: str, rule: str) -> str:
             "gate-too-low": t(
                 "Take a logic-level MOSFET, such as an IRLZ44N, which has the same legs in the same order. "
                 "For a MOSFET module, use a 5 V controller."),
+            "supply-too-high": t(
+                "Take it off before you switch anything on. Give it a supply it is made for, or put a regulator or "
+                "a converter between the two; a controller board often has a pin for more: VIN or RAW."),
+            "supply-too-low": t(
+                "Move it to the 5 V of the controller, or to a supply that gives what it asks for."),
+            "load-on-pin": t(
+                "Let a transistor switch it, with a resistor before the transistor and a diode across the coil, "
+                "or use a driver board. The pin then only says when."),
+            "base-no-resistor": t(
+                "Put about 1k between the pin and the base."),
+            "pin-only-reads": t(
+                "Move that wire to another pin. The ones that can only be read are good for sensors that drive "
+                "their own wire."),
+            "pin-floats": t(
+                "Put about 10k from the pin to ground for a button that goes up to the supply, or wire the button to "
+                "ground and use the pull-up inside the controller, on a pin that has one."),
+            "pin-reads-no-volts": t(
+                "Move that wire to an analog pin: A0 to A3 on a Nano, GP26 to GP28 on a Pico, 32 to 35 on an ESP32."),
+            "pin-on-flash": t(
+                "Leave these pins open, and move the wire to another one."),
             "i2c-too-high": t(
                 "Run the part on 3.3 V if it can, or put a level converter in its two wires. Two resistors "
                 "are no help here, since both ends talk on them."),

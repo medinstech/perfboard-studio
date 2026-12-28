@@ -57,6 +57,7 @@ from .siglevel import (
 )
 from .signalpin import HELD_UP
 from .simparts import cell_volts, volts_in
+from .supplyrange import SUPPLY_V, USUAL_V, WAYS_IN
 from .system import circuit_parts
 
 type _Part = ComponentInstance | SchematicPart
@@ -73,69 +74,6 @@ _LOW_V = 3.6
 #: more than a 3.3 V controller gives.
 _HEARS_ITS_OWN = frozenset({"pololu-a4988", "sparkfun-tb6612fng", "adafruit-tmc2209"})
 
-#: What a part is taken to run on where nothing below says: any supply a small board has, and
-#: never a battery's or an adapter's own voltage.
-USUAL_V = (2.7, 5.5)
-
-#: What each part runs on, least and most, where that is not ``USUAL_V``: by catalog id, from
-#: its maker's data. Wrong on the high side it is a dead module, so a part is offered no supply
-#: outside these, and the test holds the simulator's own limits against them.
-SUPPLY_V: Mapping[str, tuple[float, float]] = {
-    # 3.3 V parts. 5 V is the end of them.
-    **dict.fromkeys(("nrf24l01", "esp-01", "gy-bmp280", "gy-bme280-3v3", "nokia-5110",
-                     "rc522-module"), (2.7, 3.6)),
-    "sparkfun-ad8232": (2.7, 3.5),
-    # 5 V parts, which 3.3 V does not start.
-    **dict.fromkeys(("hc-sr04", "lcd-1602-i2c", "6n137", "mcp2551", "max485", "max485-module", "ds1307",
-                     "relay-module-1ch", "relay-module-2ch", "relay-module-4ch", "ds1307-tiny-rtc", "micro-sd-module", "sparkfun-acs712",
-                     "ws2812b-strip"), (4.5, 5.5)),
-    # Its pad says 5V, and its maker's readme that the red and infrared light run on 3.3.
-    "sparkfun-max30105": (3.2, 5.5),
-    "max6675-module": (3.0, 5.5),
-    "servo-header": (4.5, 6.0),
-    "hc-05": (3.6, 6.0),
-    "hc-06": (3.6, 6.0),
-    "max7219": (4.0, 5.5),
-    "max7219-matrix": (4.0, 5.5),
-    "max7219-matrix-4": (4.0, 5.5),
-    # What a battery may be put on.
-    "lm35": (4.0, 30.0),
-    "a3144": (4.5, 24.0),
-    "hc-sr501": (4.5, 20.0),
-    "ne555": (4.5, 16.0),
-    "lm386": (4.0, 12.0),
-    "lm358": (3.0, 32.0),
-    "lm324": (3.0, 32.0),
-    "lm393": (2.0, 36.0),
-    "lm339": (2.0, 36.0),
-    **dict.fromkeys(("cd4011", "cd4013", "cd4017", "cd4060", "cd4066", "cd4093"), (3.0, 18.0)),
-    "uln2003-board": (5.0, 12.0),
-    "ams1117-33-module": (4.75, 12.0),
-    # From the least that keeps their output up to what their sheets run them at.
-    "7805": (7.0, 25.0),
-    "78l05": (7.0, 20.0),
-    "7809": (11.5, 25.0),
-    "7812": (14.5, 27.0),
-    "mcp1700-3302": (3.7, 6.0),
-    "ld1117v33": (4.75, 15.0),
-    # Converters, from their chips' sheets: what goes in, whatever is trimmed to come out.
-    "mt3608-boost": (2.0, 24.0),
-    "xl6009-boost": (5.0, 32.0),
-    "lm2596-module": (4.5, 40.0),
-    # A board with its regulator behind this pin.
-    "sparkfun-pro-mini": (6.0, 12.0),
-    "sparkfun-pro-micro": (6.0, 12.0),
-    "nodemcu-devkit-1.0": (4.5, 10.0),
-    "esp32-devkit-v1": (4.5, 10.0),
-    # The logic's; the motor's is in ``MOTOR_SUPPLY``.
-    "pololu-a4988": (3.0, 5.5),
-    "l293d": (4.5, 7.0),
-    # What holds it awake, which is all the logic supply it has.
-    "pololu-drv8825": (2.2, 5.25),
-    # A motor driver's one supply is the motor's.
-    "pololu-drv8833": (2.7, 10.8),
-    "adafruit-drv8871": (6.5, 45.0),
-}
 #: Drivers whose maker asks for a large capacitor beside the motor's supply: the wire to it and
 #: the board's own small ones ring higher than the chip stands.
 _RINGS = frozenset({"pololu-a4988", "pololu-drv8825"})
@@ -179,19 +117,6 @@ _REGULATORS: Mapping[str, tuple[float, str, str]] = {
     "ld1117v33": (3.3, "100nF", "10uF"),
 }
 
-#: Where a supply goes INTO a controller board that has its own USB: the pin, and the least and the
-#: most it takes there. From the makers' own pages; on most of them it is the pin their 5 V comes
-#: out of as well. A XIAO has none: its maker asks for a diode in that wire.
-WAYS_IN: Mapping[str, tuple[tuple[str, float, float], ...]] = {
-    "raspberry-pi-pico": (("VSYS", 1.8, 5.5),),
-    **dict.fromkeys(("esp32-devkitc", "esp32-s3-devkitc-1", "esp32-c3-devkitm-1", "wemos-d1-mini"),
-                    (("5V", 4.7, 5.5),)),
-    # Its USB comes to this pin over a diode, and its regulator is behind it.
-    **dict.fromkeys(("esp32-devkit-v1", "nodemcu-devkit-1.0"), (("VIN", 4.5, 10.0),)),
-    "arduino-nano": (("+5V", 4.7, 5.5), ("VIN", 7.0, 12.0)),
-    "sparkfun-pro-micro": (("RAW", 6.0, 12.0),),
-    **dict.fromkeys(("seeed-xiao-esp32c3", "seeed-xiao-rp2040"), ()),
-}
 #: A board's pin that is on the same wire as its USB, or a diode away from it.
 _ON_ITS_USB: Mapping[str, str] = {
     **{id_: ways[0][0] for id_, ways in WAYS_IN.items() if ways and id_ != "sparkfun-pro-micro"},

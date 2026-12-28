@@ -13,6 +13,7 @@ from typing import Any, Literal
 
 from .catalog import catalog_part, catalog_part_of, free_reference
 from .commands import (
+    AddNetPayload,
     AddPartPayload,
     ConnectPinsPayload,
     DeleteComponentPayload,
@@ -58,9 +59,11 @@ from .model import (
     supply_kind,
 )
 from .pinfunctions import I2C_PINS
+from .pinload import by_a_transistor, pin_asks, to_another_pin
 from .powerup import level_converter, motor_entry, power_choices, power_entry
 from .siglevel import MOST_V, divided, too_high, too_low_a_part
 from .signalpin import LOGIC_LEVEL, signal_choices
+from .supplyrange import inlets, net_volts, off_range
 from .system import circuit_parts
 from .wiregauge import HEAVIEST_AWG, STOCKED_AWG, fits_hole, minimum_awg_for_current
 
@@ -91,6 +94,10 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Add Two Resistors",
     "Add a Level Converter",
     "Take an IRLZ44N",
+    "Switch It with a Transistor",
+    "Add a Pull-down Resistor",
+    "Use Another Pin",
+    "Give It Another Supply",
     "Bring the Power In",
 )
 
@@ -498,6 +505,83 @@ def _on_3v3_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFi
     return None
 
 
+def _base_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
+    """1k before a transistor's base: 2 to 4 mA of it, enough for a tenth of an ampere behind."""
+    ask = next((one for one in pin_asks(doc, lookup) if one.ref == ref and one.kind == "base"), None)
+    return None if ask is None else QuickFix(
+        id="add-base-resistor", label_key="Add a Resistor", command_type="part.insertInLine",
+        payload=InsertInLinePayload(pin=ask.lead, part=AddPartPayload(
+            ref=free_reference(doc, "R", unwired=True), footprint_id="r-axial-4", value="1k")),
+        scope="design")
+
+
+def _held_down_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
+    """10k from a button's pin to ground, for one that goes up to a supply. A circuit with no ground
+    yet gets the controller's."""
+    ask = next((one for one in pin_asks(doc, lookup) if one.ref == ref and one.kind == "dropped"), None)
+    grounds = [net for net in doc.nets if net.net_class == "ground"]
+    if ask is None or len(grounds) > 1:
+        return None
+    chip = next(part for part in circuit_parts(doc) if part.ref == ask.controller)
+    footprint = lookup(chip.footprint_id)
+    its = next((NetNode(chip.ref, pin.number) for pin in (footprint.pins if footprint is not None else ())
+                if (pin_name_of(chip, pin) or "").upper() == "GND"), None)
+    if not grounds and its is None:
+        return None
+    resistor = AddPartPayload(ref=free_reference(doc, "R", unwired=True), footprint_id="r-axial-4", value="10k")
+    return QuickFix(
+        id="add-pull-down", label_key="Add a Pull-down Resistor", command_type="snippet.insert",
+        payload=InsertSnippetPayload(
+            name=f"{resistor.ref} {resistor.value}", parts=(resistor,),
+            new_nets=() if grounds or its is None else (
+                AddNetPayload(name="GND", net_class="ground", nodes=(its, NetNode(resistor.ref, "2"))),),
+            connect_existing=(ConnectPinsPayload(id=ask.net.id, nodes=(NetNode(resistor.ref, "1"),)),
+                              *(ConnectPinsPayload(id=net.id, nodes=(NetNode(resistor.ref, "2"),)) for net in grounds))),
+        scope="design")
+
+
+def _pin_fix(doc: PerfDocument, lookup: FootprintLookup, rule: str, ref: str) -> QuickFix | None:
+    """What a controller's pin cannot do, done another way."""
+    if rule == "base-no-resistor":
+        return _base_fix(doc, lookup, ref)
+    if rule == "load-on-pin":
+        switched = by_a_transistor(doc, lookup, ref)
+        return None if switched is None else QuickFix(
+            id="by-a-transistor", label_key="Switch It with a Transistor", command_type="part.power",
+            payload=switched, scope="design")
+    if rule == "pin-floats" and (down := _held_down_fix(doc, lookup, ref)) is not None:
+        return down
+    moved = to_another_pin(doc, lookup, ref)
+    return None if moved is None else QuickFix(
+        id="another-pin", label_key="Use Another Pin", command_type="part.power", payload=moved, scope="design")
+
+
+def _supply_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
+    """A part on a voltage it does not run on, moved to one here that it does."""
+    off = [one for one in off_range(doc, lookup) if one.ref == ref]
+    if not off:
+        return None
+    own = tuple(one.pin for one in off)
+    bare = dataclasses.replace(doc, nets=tuple(
+        dataclasses.replace(net, nodes=tuple(node for node in net.nodes if node not in own)) for net in doc.nets))
+    nets = {net.id: net for net in bare.nets}
+    wrong = {(one.net.id, one.pin) for one in off}
+    ends = inlets(next(part for part in circuit_parts(doc) if part.ref == ref), lookup)
+    for choice in power_choices(bare, lookup, ref):
+        lands = {(wiring.net_id, node) for wiring in choice.payload.wirings for node in wiring.nodes}
+        joined = next((nets[wiring.net_id] for wiring in choice.payload.wirings
+                       if wiring.net_class == "power" and wiring.net_id is not None), None)
+        volts = net_volts(bare, lookup, joined) if joined is not None else choice.volts
+        # A net can be called by one voltage and carry another: that one is no way out.
+        # And one that leaves the pin open and wires another of its pins is an answer to something else.
+        if choice.volts is None or lands & wrong or not ends & {node for _net, node in lands} or (volts is not None and abs(volts - choice.volts) > 0.4):
+            continue
+        return QuickFix(
+            id="another-supply", label_key="Give It Another Supply", command_type="part.power",
+            payload=dataclasses.replace(choice.payload, leaving=own), scope="design")
+    return None
+
+
 def _logic_level_fix(doc: PerfDocument, ref: str) -> QuickFix | None:
     """A bare MOSFET that wants 10 V on its gate made the one with the same legs that does not. What
     stands on a module of its own is not changed so."""
@@ -675,6 +759,15 @@ def suggest_quick_fixes(
                 fixes.append(fix)
         elif rule == "gate-too-low" and refs:
             fix = _logic_level_fix(doc, refs[0])
+            if fix is not None:
+                fixes.append(fix)
+        elif rule in ("load-on-pin", "base-no-resistor", "pin-only-reads", "pin-floats", "pin-reads-no-volts",
+                      "pin-on-flash") and refs:
+            fix = _pin_fix(doc, lookup, rule, refs[0])
+            if fix is not None:
+                fixes.append(fix)
+        elif rule in ("supply-too-high", "supply-too-low") and refs:
+            fix = _supply_fix(doc, lookup, refs[0])
             if fix is not None:
                 fixes.append(fix)
         elif rule == "signal-too-high-for-part" and refs:
