@@ -694,6 +694,8 @@ class Solver:
         self._discrete = [e for e in self.elements if isinstance(e, Discrete)]
         self._sources = [e for e in self.elements if isinstance(e, Source)]
         self.max_step = max_step
+        #: How many times as far off as usual a step may be: for a run nobody measures.
+        self.loose = 1.0
         self.t = 0.0
         self.v = [0.0] * count
         #: The steps taken since the last jump, newest first; none is an Euler step next.
@@ -1050,7 +1052,7 @@ class Solver:
             allowed = _LTE_REL * max(abs(x), abs(x0)) + _LTE_ABS
             if isinstance(storage, Inductor):
                 allowed = _LTE_REL * 5 * max(abs(x), abs(x0), storage.carried) + 1e-5
-            miss = share * abs(x - guess) / (allowed * storage.slack)
+            miss = share * abs(x - guess) / (allowed * storage.slack * self.loose)
             if miss > worst:
                 worst = miss
         return worst

@@ -1549,3 +1549,92 @@ def test_the_scope_begins_with_what_goes_in_and_out_of_a_pedal(opened) -> None:
     # Nobody plays, so both are still, and they stay all the same.
     run(window, 1.0)
     assert set(window._showing[:2]) == {"IN", "OUT"}
+
+
+def heard(window) -> list:
+    """What the window plays from now on, in place of playing it."""
+    import io
+    import wave
+
+    sounds: list[int] = []
+
+    def speaker(data: bytes) -> bool:
+        with wave.open(io.BytesIO(data)) as file:
+            sounds.append(file.getnframes())
+        return True
+
+    window.sound.speaker = speaker
+    return sounds
+
+
+def test_a_pedal_is_heard_before_it_is_soldered(opened, monkeypatch) -> None:
+    from perfboard_studio.simsound import guitar
+    from perfboard_studio.ui import hearit
+
+    bus = _make_bus()
+    block = next(block for block in BUILTIN_SNIPPETS if block.id == "guitar-booster")
+    assert bus.dispatch("snippet.insert", plan_insert_snippet(bus.document, block)).ok
+    window = opened(bus.document)
+    short = guitar()[:2000]
+    monkeypatch.setattr(hearit, "guitar", lambda: short)
+    sounds, row = heard(window), window.sound
+    assert "into J2 and heard at J3" in row.note.text()
+    row.dry.click()
+    assert sounds == [2000] and row.note.text() == "This is the guitar by itself."
+    # The footswitch is up: the guitar goes past the circuit. Pressed, it goes through.
+    at = window.simulation.time
+    row.wet.click()
+    assert row.note.text().startswith("It comes out as loud as the guitar.")
+    window._turn("SW1", 1.0)
+    window._turn("RV2", 1.0)
+    assert "as they are now" in row.note.text()
+    row.wet.click()
+    assert sounds == [2000] * 3 and "times louder than the guitar" in row.note.text()
+    # A copy was played: the run in the window is where it was, and so is what drives it.
+    assert window.simulation.time == at and window.simulation.drive("J2.1").kind == "open"
+    # Next to nothing with the volume shut, and it is not made loud to be heard.
+    window._turn("RV2", 0.0)
+    row.wet.click()
+    assert row.note.text() == "Hardly anything comes out of J3." and len(sounds) == 3
+    # The jack a note is played on is the one the guitar goes into.
+    out = next(pin for pin in window.simulation.drive_pins if pin.ref == "J3")
+    window._drive_row(out)[1].setCurrentIndex(1)
+    assert "into J3 and heard at J2" in window.sound.note.text()
+
+
+def test_the_wait_for_a_sound_can_be_stopped(opened, monkeypatch) -> None:
+    from perfboard_studio.ui import hearit
+
+    bus = _make_bus()
+    block = next(block for block in BUILTIN_SNIPPETS if block.id == "guitar-booster")
+    assert bus.dispatch("snippet.insert", plan_insert_snippet(bus.document, block)).ok
+    window = opened(bus.document)
+    sounds, row = heard(window), window.sound
+    said = row.note.text()
+    shown = []
+
+    class Card(hearit.PlannerCard):
+        def setValue(self, value: int) -> None:
+            shown.append(value)
+            super().setValue(value)
+            self.cancel()
+
+    monkeypatch.setattr(hearit, "PlannerCard", Card)
+    row.wet.click()
+    assert shown and shown[0] < 100 and not sounds and row.note.text() == said
+
+
+def test_a_circuit_with_one_jack_offers_no_sound(opened) -> None:
+    jack = pins_of("jack-6m35-mono")
+    window = opened(circuit(
+        [stock("J1", "dc-jack-pedal"), stock("J2", "jack-6m35-mono"), part("R1", "1M", R)],
+        P9V="J1.2", GND=f"J1.1 J2.{jack['S']} R1.2", IN=f"J2.{jack['T']} R1.1"))
+    assert window.sound is None
+
+
+@pytest.mark.parametrize(("ratio", "said"), [
+    (1.0, "as loud as"), (17.7, "18 times louder"), (1.5, "1.5 times louder"), (0.25, "4.0 times quieter")])
+def test_how_much_louder_is_said_in_a_round_number(ratio: float, said: str) -> None:
+    from perfboard_studio.ui.hearit import times
+
+    assert said in times(ratio)

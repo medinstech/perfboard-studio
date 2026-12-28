@@ -457,6 +457,9 @@ class Drive:
 #: What a guitar gives, near enough: the A above middle C at 200 mV.
 GUITAR = Drive("sine", 0.2, 440.0)
 
+#: How much further off a step may be while a circuit is only listened to.
+_LOOSE = 16.0
+
 
 @dataclass(frozen=True, slots=True)
 class DrivePin:
@@ -810,6 +813,8 @@ class Simulation:
 
         self._drives: dict[str, Drive] = {}
         self._drive_sources: dict[str, Source] = {}
+        #: The longest step each pin playing a wave of somebody's own allows.
+        self._played: dict[str, float] = {}
         self._supply_sources: dict[str, Source] = {}
         self._raised: set[tuple[str, str, str]] = set()
         #: Alarm -> when it was last on, and for how long without a break.
@@ -2952,7 +2957,9 @@ class Simulation:
         # A capacitor behind a bridge is filled in a fifth of a half wave, so that is to be met.
         sines += [2 * supply.hz for supply in self.supplies if supply.hz]
         sines += [hz for model in self.models.values() if model.waves and (hz := model.waves())]
-        self._solver.max_step = min([self.window / 500, *(1 / (20 * hz) for hz in sines)])
+        self._solver.max_step = min(
+            [self.window / 500, *(1 / (20 * hz) for hz in sines), *self._played.values()]
+        )
 
     def frequency(self, node: int) -> float | None:
         """How often a node goes up and down, over the trace: hertz, or None for one that
@@ -3131,6 +3138,7 @@ class Simulation:
         if source is None:
             return
         self._drives[pin_id] = drive
+        self._played.pop(pin_id, None)
         source.on = drive.kind != "open"
         source.ohms = _PULLUP_OHMS if drive.kind == "pullup" else _DRIVE_OHMS
         if drive.kind == "square":
@@ -3146,6 +3154,59 @@ class Simulation:
             source.set_wave(drive.volts if drive.kind in ("high", "pullup") else 0.0)
         self._pace()
         self._solver.restart()
+
+    def play_wave(
+        self, pin_id: str, wave: Callable[[float], float], longest_step: float
+    ) -> None:
+        """Drive a pin with ``wave``, its volts at a simulated second, until it is driven some
+        other way. No step is longer than ``longest_step``: nothing says how fast a wave moves,
+        and one jumped over would be another."""
+        source = self._drive_sources.get(pin_id)
+        if source is None:
+            return
+        self._drives[pin_id] = Drive("low")
+        self._played[pin_id] = longest_step
+        source.on = True
+        source.ohms = _DRIVE_OHMS
+        source.set_wave(wave, self._solver.t)
+        self._pace()
+        self._solver.restart()
+
+    def sample(
+        self, node: int, seconds: float, rate: float,
+        keep_going: Callable[[], bool] | None = None,
+    ) -> list[float] | None:
+        """Run on for ``seconds`` and give a node's volts ``rate`` times in each, evenly, the
+        first one sample after now. ``keep_going`` is asked every few steps, and False from
+        it stops. None when it was stopped or the circuit has no answer.
+
+        Nothing is measured on the way -- no trace, no heat, no findings: this is for hearing a
+        circuit, and what is measured beside a step costs as much as the step. A step may be
+        further off as well: a distortion then takes a third of the time, and what comes out is
+        a hundredth off."""
+        solver = self._solver
+        began, count = solver.t, round(seconds * rate)
+        volts: list[float] = []
+        done = 0
+        solver.loose = _LOOSE
+        while len(volts) < count and not self.lost:
+            before, low = solver.t, solver.v[node]
+            try:
+                solver.step()
+            except (SolverError, OverflowError, ZeroDivisionError):
+                self.lost = True
+                self._raise("lost")
+                break
+            h, high = solver.t - before, solver.v[node]
+            if self.chips:
+                self._ask_chips(solver.v, h)
+            while len(volts) < count and (at := began + (len(volts) + 1) / rate) <= solver.t:
+                volts.append(low + (high - low) * (at - before) / h)
+            done += 1
+            if keep_going is not None and done % 32 == 0 and not keep_going():
+                break
+        solver.loose = 1.0
+        return volts if len(volts) == count else None
 
     def _next_edge(self, t: float) -> float | None:
         """When a driven pin next jumps."""

@@ -153,6 +153,7 @@ from .displays import (
     Sliders,
     display_over,
 )
+from .hearit import SoundRow, jacks
 from .i18n import counted, language, t
 from .livesheet import SheetPicture, lines_of
 from .numberbox import NumberBox
@@ -1806,6 +1807,8 @@ class SimulationWindow(QDialog):
         self._wiring_chosen = False
         self._filling = False
         self._listed = (-1, -1)
+        #: What plays a guitar through the circuit, where it has two audio jacks.
+        self.sound: SoundRow | None = None
         self._supply_amps: dict[str, QLabel] = {}
         self._supply_marks: dict[str, QLabel] = {}
         self._control_widgets: dict[str, QWidget] = {}
@@ -2241,6 +2244,14 @@ class SimulationWindow(QDialog):
             programs={ref: loaded.program for ref, loaded in self._programs.items()},
             starts=datetime.now(),
         )
+
+    def _copied(self) -> Simulation | None:
+        """The run as it is set now, begun again, to do with as one likes."""
+        if self.simulation is None or self._system is None:
+            return None
+        copy = self._simulated(self._system, self.simulation.wiring)
+        copy.restore(self.simulation.settings())
+        return copy
 
     def _report(self, ref: str) -> McuReport | None:
         """What is on a controller's pins."""
@@ -3551,6 +3562,11 @@ class SimulationWindow(QDialog):
                  if (pins := simulation.drives_that_turn_on(ref))]
                 + [self._drive_row(pin) for pin in simulation.drive_pins]
             ))
+        self.sound = None
+        if ends := jacks(simulation):
+            self._knob_rows.addWidget(_heading(t("Sound")))
+            self.sound = SoundRow(self._copied, *ends)
+            self._knob_rows.addWidget(self.sound)
         self._knob_rows.addStretch(1)
 
     @staticmethod
@@ -3590,6 +3606,7 @@ class SimulationWindow(QDialog):
         def turned() -> None:
             if self.simulation is not None:
                 self.simulation.set_supply(supply.id, box.value(), on.isChecked())
+                self._not_heard()
                 self._top = 0.0
                 mark.setText("")
 
@@ -3773,6 +3790,7 @@ class SimulationWindow(QDialog):
                 return
             starts = self.simulation.drive(pin.id).kind != chosen
             self.simulation.set_drive(pin.id, Drive(chosen, pin.volts, rate.value()))
+            self._not_heard()
             if starts and pin.audio and chosen == GUITAR.kind and self.window_box.currentData() > _NOTE_WINDOW:
                 # On any longer one a note is a solid band.
                 self.window_box.setCurrentIndex(WINDOWS.index(_NOTE_WINDOW))
@@ -3785,6 +3803,11 @@ class SimulationWindow(QDialog):
         self._has_turned = True
         if self.simulation is not None:
             self.simulation.set_control(key, value)
+            self._not_heard()
+
+    def _not_heard(self) -> None:
+        if self.sound is not None and self.simulation is not None and (ends := jacks(self.simulation)):
+            self.sound.explain(*ends)
 
     def _on_part_pressed(self, ref: str) -> None:
         """A press on the board turns the same knob the list does, and the list shows it."""

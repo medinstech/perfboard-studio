@@ -3,11 +3,13 @@ footswitch that moves three contacts at once, a germanium diode and a pump that 
 
 from __future__ import annotations
 
+import math
+
 import pytest
 
 from perfboard_studio.model import PerfDocument, SchematicPart
 from perfboard_studio.simparts import _along, pot_ohms, pot_taper
-from perfboard_studio.simulation import GUITAR, Simulation
+from perfboard_studio.simulation import GUITAR, Drive, Simulation
 from tests.test_simulation import DISC, LOOKUP, R, circuit, codes, part, pins_of, run, stock, volts
 
 POLES = {1: ("A1", "COM1", "B1"), 2: ("A2", "COM2", "B2"), 3: ("A3", "COM3", "B3")}
@@ -253,3 +255,34 @@ def test_a_plug_that_is_no_audio_jack_keeps_its_pins() -> None:
     simulation = Simulation(circuit([stock("J1", "power-header-2", "5V"), named("J2", "SIG", "hdr-1x2", "A", "B"),
                                      part("R1", "1k", R)], P5V="J1.1", GND="J1.2 J2.2 R1.2", X="J2.1 R1.1"), LOOKUP)
     assert [(pin.audio, pin.volts) for pin in simulation.drive_pins] == [(False, 5.0)]
+
+
+def divider() -> Simulation:
+    jack = pins_of("jack-6m35-mono")
+    simulation = Simulation(circuit(
+        [stock("J1", "jack-6m35-mono"), part("R1", "10k", R), part("R2", "10k", R),
+         stock("J2", "power-header-2", "9V"), part("R3", "10k", R)],
+        IN=f"J1.{jack['T']} R1.1", HALF="R1.2 R2.1", GND=f"R2.2 J1.{jack['S']} J2.2 R3.2", P9V="J2.1 R3.1"), LOOKUP)
+    assert simulation.advance(0.01)
+    return simulation
+
+
+def test_a_wave_of_ones_own_is_played_and_sampled_evenly() -> None:
+    simulation = divider()
+    (pin,), node, began = simulation.drive_pins, simulation.node_named("HALF"), simulation.time
+    assert node is not None
+    said: list[float] = []
+
+    def wave(t: float) -> float:
+        return 0.2 * math.sin(6283.0 * t) + 0.05 * math.sin(20000.0 * t)
+
+    simulation.play_wave(pin.id, wave, 1 / 44100)
+    heard = simulation.sample(node.index, 0.02, 22050, lambda: said.append(simulation.time) or True)
+    assert heard is not None and len(heard) == 441 and simulation.time == pytest.approx(began + 0.02, abs=1e-4)
+    for k, volts_ in enumerate(heard, 1):
+        assert volts_ == pytest.approx(wave(began + k / 22050) / 2, abs=2e-3)
+    assert said == sorted(said) and said[0] > began and simulation._solver.loose == 1
+    # Told to stop, it has nothing; and another drive takes the wave and its short steps away.
+    assert simulation.sample(node.index, 0.02, 22050, lambda: False) is None
+    simulation.set_drive(pin.id, Drive("open"))
+    assert simulation._solver.max_step == pytest.approx(simulation.window / 500)
