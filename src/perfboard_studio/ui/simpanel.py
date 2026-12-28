@@ -26,8 +26,10 @@ import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from time import perf_counter
+from types import MappingProxyType
 
 from PySide6.QtCore import (
     QEvent,
@@ -1360,8 +1362,11 @@ class BoardPicture(QGraphicsView):
             old.deleteLater()
         self._fit()
 
-    def set_lamps(self, lamps: dict[str, tuple[float, str]]) -> None:
-        """Reference -> how brightly it glows, and in what colour."""
+    def set_lamps(
+        self, lamps: dict[str, tuple[float, str]], each: Mapping[str, Mapping[str, float]] = MappingProxyType({}),
+    ) -> None:
+        """Reference -> how brightly it glows, and in what colour. ``each`` is how brightly every
+        lamp of one with several does, by its name, for a drawing that says where they are."""
         scene = self.board_scene
         if scene is None:
             return
@@ -1370,31 +1375,46 @@ class BoardPicture(QGraphicsView):
             if lamp is None:
                 continue
             level, colour = lamp
-            glow = self.glows.get(item.comp.ref)
-            if glow is None:
-                thing = scene.off_board_items.get(item.comp.id)
-                if thing is None:
-                    body = self._outline(item).boundingRect()
-                    centre, across = body.center(), min(body.width(), body.height())
-                elif thing.art.lamp is None:
-                    centre, across = thing.pos(), min(thing.art.size)
-                else:
-                    x, y, across = thing.art.lamp
-                    centre = QTransform().rotate(thing.turn).map(QPointF(x, y)) + thing.pos()
-                reach = max(4.0, across * 1.1)
-                glow = QGraphicsEllipseItem(
-                    centre.x() - reach, centre.y() - reach, 2 * reach, 2 * reach
-                )
-                glow.setPen(QPen(Qt.PenStyle.NoPen))
-                glow.setZValue(1000)
-                scene.addItem(glow)
-                self.glows[item.comp.ref] = glow
-            glow.setVisible(level > 0.004)
-            glow.setOpacity(glow_opacity(level))
-            if glow.data(0) != colour:
-                glow.setData(0, colour)
-                rect = glow.rect()
-                glow.setBrush(glow_brush(rect.center(), rect.width() / 2, colour))
+            thing = scene.off_board_items.get(item.comp.id)
+            if thing is not None and thing.art.lamps:
+                for name, place in thing.art.lamps.items():
+                    self._glow(f"{item.comp.ref} {name}", each.get(item.comp.ref, {}).get(name, 0.0), colour,
+                               partial(self._lamp_of, thing, place))
+            elif thing is not None:
+                self._glow(item.comp.ref, level, colour, partial(self._lamp_of, thing, thing.art.lamp))
+            else:
+                self._glow(item.comp.ref, level, colour, partial(self._middle_of, item))
+
+    def _middle_of(self, item: ComponentItem) -> tuple[QPointF, float]:
+        body = self._outline(item).boundingRect()
+        return body.center(), min(body.width(), body.height())
+
+    @staticmethod
+    def _lamp_of(thing: OffBoardItem, place: tuple[float, float, float] | None) -> tuple[QPointF, float]:
+        """Where a lamp of a thing beside the board is, and how far across: all of it where its
+        drawing does not say."""
+        if place is None:
+            return thing.pos(), min(thing.art.size)
+        x, y, across = place
+        return QTransform().rotate(thing.turn).map(QPointF(x, y)) + thing.pos(), across
+
+    def _glow(self, key: str, level: float, colour: str, place: Callable[[], tuple[QPointF, float]]) -> None:
+        glow = self.glows.get(key)
+        if glow is None:
+            assert self.board_scene is not None
+            centre, across = place()
+            reach = max(4.0, across * 1.1)
+            glow = QGraphicsEllipseItem(centre.x() - reach, centre.y() - reach, 2 * reach, 2 * reach)
+            glow.setPen(QPen(Qt.PenStyle.NoPen))
+            glow.setZValue(1000)
+            self.board_scene.addItem(glow)
+            self.glows[key] = glow
+        glow.setVisible(level > 0.004)
+        glow.setOpacity(glow_opacity(level))
+        if glow.data(0) != colour:
+            glow.setData(0, colour)
+            rect = glow.rect()
+            glow.setBrush(glow_brush(rect.center(), rect.width() / 2, colour))
 
     def set_displays(self, displays: dict[str, Display]) -> None:
         """Reference -> what it shows."""
@@ -2383,7 +2403,10 @@ class SimulationWindow(QDialog):
             ref: display for ref, display in self._displays.items()
             if not (on_board and ref in self.picture.displays and self.picture.displays[ref].whole)
         })
-        self.picture.set_lamps(lamps)
+        each: dict[str, dict[str, float]] = {}
+        for lamp in simulation.lamps():
+            each.setdefault(lamp.ref, {})[lamp.which] = lamp.level
+        self.picture.set_lamps(lamps, each)
         self.picture.set_turned(simulation)
         self.sheet.set_lamps(lamps)
         doing = self._doing(simulation)

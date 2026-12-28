@@ -596,3 +596,19 @@ def test_a_module_beside_the_board_shines_there_and_not_at_its_pins(module: str,
             assert middle - thing.pos() == QPointF(*thing.art.lamp[:2])
     finally:
         window.close()
+
+
+def test_the_led_beside_a_relay_is_lit_while_that_one_is_pulled_in() -> None:
+    pins = pins_of("relay-module-2ch")
+    window = beside(circuit(
+        [stock("J1", "power-header-2", "5V"), stock("J2", "relay-module-2ch")],
+        V=f"J1.1 J2.{pins['VCC']} J2.{pins['IN1']}", GND=f"J1.2 J2.{pins['GND']} J2.{pins['IN2']}"))
+    try:
+        assert window.simulation is not None and window.simulation.advance(0.1)
+        window._show()
+        thing = things(window)["J2"]
+        lit = {key: glow for key, glow in window.picture.glows.items() if key.startswith("J2")}
+        assert {key: glow.isVisible() for key, glow in lit.items()} == {"J2 1": False, "J2 2": True}
+        assert lit["J2 2"].sceneBoundingRect().center() - thing.pos() == QPointF(*thing.art.lamps["2"][:2])
+    finally:
+        window.close()
