@@ -485,7 +485,7 @@ def test_an_agent_is_told_its_circuit_is_wrong_before_anything_is_placed(
     }
     assert session.get_status()["erc"] == {"errors": 1, "warnings": 1}
 
-    session.create_net("+9V", "power", ["U1.8", "C1.1"])
+    session.create_net("+9V", "power", ["U1.8", "U1.4", "C1.1"])
     erc = session.run_erc()
     assert erc["errors"] == 0
     assert [f["rule"] for f in erc["findings"]] == ["no-power-entry"]
