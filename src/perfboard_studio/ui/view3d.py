@@ -82,6 +82,7 @@ from perfboard_studio.geometry import (
     flying_lead_routes,
     hole_key,
     holeless_positions,
+    holes_in_bores,
     holes_without_grid_pad,
     legend_ink_width_mm,
     legend_layout,
@@ -93,6 +94,7 @@ from perfboard_studio.geometry import (
     surviving_finger_holes,
     transform_offset,
     undrilled_holes,
+    unusable_holes,
 )
 from perfboard_studio.guide import (
     Guide,
@@ -373,18 +375,21 @@ def _rects_without(rects: list[_Rect], holes: list[_Rect]) -> list[_Rect]:
 class _Bore:
     """A hole wider than the grid's own, with the patch of plate it is punched in.
 
-    ``covers`` is the set of tile squares the bore reaches into. They are taken out of the
-    tiled surface and this one patch is laid over the lot -- the outer boundary of their
-    union, with the bore taken out of the middle. A bore that lands on a hole reaches into
-    that tile and its four orthogonal neighbours and no further, which is exactly the set
-    ``geometry.consumed_holes`` reports the copper gone from: one bore, one answer, in the
-    renderer and in DRC.
+    ``covers`` is the ground this one patch is laid over -- the tile squares whose own hole
+    the bore opened (``geometry.holes_in_bores``) and what it reaches of the printed border --
+    the outer boundary of their union, with the bore taken out of the middle.
+
+    ``bites`` are the tiles it reaches into and leaves the hole of: an M3 bore on the grid
+    reaches a third of a millimetre into its four neighbours. Each is drawn as itself, with
+    its hole, less the bite (``_bitten_tile``). They were part of the patch, which is solid,
+    so every screw on the grid stood among four blind holes.
     """
 
     x: float
     y: float
     radius: float
     covers: tuple[_Rect, ...]
+    bites: tuple[HoleCoord, ...] = ()
 
 
 def _tile_rect(board: Board, col: int, row: int) -> _Rect:
@@ -436,52 +441,32 @@ def _bores(board: Board, mounting_holes: tuple[MountingHole, ...]) -> list[_Bore
         centre = mounting_hole_centre_mm(mount, board)
         x, y = centre.x, -centre.y
         radius = mount.diameter / 2
-        covers = [
-            _tile_rect(board, col, row)
-            for col in range(board.cols)
-            for row in range(board.rows)
-            if _overlaps(_tile_rect(board, col, row), x, y, radius)
-        ]
+        covers: list[_Rect] = []
+        bites: list[HoleCoord] = []
+        for col in range(board.cols):
+            for row in range(board.rows):
+                tile = _tile_rect(board, col, row)
+                if not _overlaps(tile, x, y, radius):
+                    continue
+                hx, hy = _xy(board, HoleCoord(col, row))
+                if math.hypot(hx - x, hy - y) < radius + board.drill_diameter / 2:
+                    covers.append(tile)
+                else:
+                    bites.append(HoleCoord(col, row))
         # Whatever of the bore lies OUTSIDE the tiled grid -- a corner hole in the printed
         # border is entirely outside it -- is patched as a rectangle of its own, clipped so
         # it cannot reach a tile the bore never touched. Growing it to whole tiles instead
         # was the first attempt, and it swallowed the neighbouring hole: the pad was still
         # drawn, over solid board, so the board came out with a blind hole beside every
-        # screw.
-        margin = radius * 0.2
-        covers.extend(
-            _rect_without(
-                (x - radius - margin, y - radius - margin, x + radius + margin, y + radius + margin),
-                _tile_grid_rect(board),
-            )
-        )
-        bores.append(_Bore(x=x, y=y, radius=radius, covers=tuple(covers)))
+        # screw. Clipped at the board's edge too: a bore that breaks out of it left a tab of
+        # board standing in the air beside it.
+        reach = radius * 1.2
+        x0, y0, x1, y1 = board_outline_rect(board)
+        around = (max(x - reach, x0), max(y - reach, y0), min(x + reach, x1), min(y + reach, y1))
+        if around[0] < around[2] and around[1] < around[3]:
+            covers.extend(_rect_without(around, _tile_grid_rect(board)))
+        bores.append(_Bore(x=x, y=y, radius=radius, covers=tuple(covers), bites=tuple(bites)))
     return bores
-
-
-def patched_holes(doc: PerfDocument) -> frozenset[str]:
-    """Grid positions a mounting bore's patch has taken over, as ``hole_key`` strings.
-
-    The plate has no hole at these -- the patch is solid board from its outer edge to the
-    bore -- so nothing may drill one either, or a tube stands in a place with nothing
-    around it. A superset of ``geometry.consumed_holes`` and usually the same set: a bore
-    that ate a pad necessarily reaches into that tile.
-    """
-    return _patched(doc.board, doc.mounting_holes)
-
-
-@lru_cache(maxsize=8)
-def _patched(board: Board, mounting_holes: tuple[MountingHole, ...]) -> frozenset[str]:
-    """Asked twice each time the board is drawn, and every tile is measured against every
-    bore; the answer moves only with the board and its screw holes."""
-    rects = [rect for bore in _bores(board, mounting_holes) for rect in bore.covers]
-    return frozenset(
-        hole_key(HoleCoord(col, row))
-        for col in range(board.cols)
-        for row in range(board.rows)
-        for x, y in (_xy(board, HoleCoord(col, row)),)
-        if any(x0 <= x <= x1 and y0 <= y <= y1 for x0, y0, x1, y1 in rects)
-    )
 
 
 def _overlaps(rect: _Rect, x: float, y: float, radius: float) -> bool:
@@ -552,6 +537,95 @@ def _patch(mesh: _Mesh, bore: _Bore, z: float) -> None:
                 (*inner[index], z),
             ]
         )
+
+
+def _bitten_tile(
+    mesh: _Mesh, board: Board, hole: HoleCoord, radius: float, bores: list[_Bore], z: float
+) -> None:
+    """One tile with its own hole (none at ``radius`` 0) and less what ``bores`` reach of it.
+
+    Walked round the tile's own hole: along each ray the board runs from the hole to the
+    tile's edge, but for the stretch inside a bore. The rays go through every point where
+    that changes -- the tile's corners, each bore's facets, its crossings of the tile's sides
+    and its two tangents -- so between two of them every stretch is one quad."""
+    cx, cy = _xy(board, hole)
+    x0, y0, x1, y1 = _tile_rect(board, hole.col, hole.row)
+    points = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    turns = {math.pi / 4 + 2 * math.pi * index / TILE_SIDES for index in range(TILE_SIDES)}
+    for bore in bores:
+        for index in range(TILE_SIDES):
+            angle = 2 * math.pi * index / TILE_SIDES
+            points.append((bore.x + bore.radius * math.cos(angle), bore.y + bore.radius * math.sin(angle)))
+        for side, middle_of, across in (
+            (x0, bore.x, True), (x1, bore.x, True), (y0, bore.y, False), (y1, bore.y, False)
+        ):
+            if abs(side - middle_of) < bore.radius:
+                half = math.sqrt(bore.radius**2 - (side - middle_of) ** 2)
+                points += (
+                    [(side, bore.y - half), (side, bore.y + half)] if across
+                    else [(bore.x - half, side), (bore.x + half, side)]
+                )
+        away = math.hypot(bore.x - cx, bore.y - cy)
+        middle, spread = math.atan2(bore.y - cy, bore.x - cx), math.asin(min(1.0, bore.radius / away))
+        turns |= {middle - spread, middle + spread}
+    turns |= {
+        math.atan2(py - cy, px - cx) for px, py in points
+        if x0 - 1e-9 <= px <= x1 + 1e-9 and y0 - 1e-9 <= py <= y1 + 1e-9
+    }
+    angles = sorted({round(turn % (2 * math.pi), 7) for turn in turns})
+
+    def stretches(angle: float) -> list[tuple[float, float]]:
+        dx, dy = math.cos(angle), math.sin(angle)
+        edge = board.pitch / 2 / max(abs(dx), abs(dy))
+        gaps: list[tuple[float, float]] = []
+        for bore in bores:
+            along = (bore.x - cx) * dx + (bore.y - cy) * dy
+            under = bore.radius**2 - ((bore.x - cx) ** 2 + (bore.y - cy) ** 2 - along**2)
+            if along > 0 and under > 0:
+                gaps.append((along - math.sqrt(under), along + math.sqrt(under)))
+        found: list[tuple[float, float]] = []
+        start = radius
+        for near, far in sorted(gaps):
+            found.append((start, max(start, min(near, edge))))
+            start = max(start, min(far, edge))
+        return [*found, (start, edge)]
+
+    def at(angle: float, distance: float) -> tuple[float, float, float]:
+        return (cx + distance * math.cos(angle), cy + distance * math.sin(angle), z)
+
+    for a, b in pairwise([*angles, angles[0] + 2 * math.pi]):
+        # A hair inside the two rays, where both see the same bores.
+        hair = min(1e-6, (b - a) / 4)
+        for (near_a, far_a), (near_b, far_b) in zip(stretches(a + hair), stretches(b - hair), strict=True):
+            if far_a - near_a > 1e-6 or far_b - near_b > 1e-6:
+                mesh.polygon([at(a, near_a), at(a, far_a), at(b, far_b), at(b, near_b)])
+
+
+def _side_without(
+    a: tuple[float, float], b: tuple[float, float], bores: list[_Bore]
+) -> list[tuple[tuple[float, float], tuple[float, float]]]:
+    """One side of the board, less where a bore breaks out through it."""
+    length = math.dist(a, b)
+    dx, dy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+    left: list[tuple[float, float]] = []
+    start = 0.0
+    for near, far in sorted(
+        (along - half, along + half)
+        for bore in bores
+        for along in ((bore.x - a[0]) * dx + (bore.y - a[1]) * dy,)
+        for off in (abs((bore.x - a[0]) * dy - (bore.y - a[1]) * dx),)
+        if off < bore.radius
+        for half in (math.sqrt(bore.radius**2 - off**2),)
+    ):
+        if near > start:
+            left.append((start, min(near, length)))
+        start = max(start, far)
+    if start < length:
+        left.append((start, length))
+    return [
+        ((a[0] + near * dx, a[1] + near * dy), (a[0] + far * dx, a[1] + far * dy))
+        for near, far in left
+    ]
 
 
 #: Facets round a hole punched in the board itself, and round the bore's wall. A multiple
@@ -629,12 +703,18 @@ def build_substrate(doc: PerfDocument) -> list[vtk.vtkActor]:
     # A breadboard pattern's positions with no hole are solid board, as a finger is: empty
     # everywhere but on a solderable breadboard (the solderless one is build_breadboard).
     undrilled = undrilled_holes(doc) | holeless_positions(board)
+    bitten: dict[HoleCoord, list[_Bore]] = {}
+    for bore in bores:
+        for hole in bore.bites:
+            bitten.setdefault(hole, []).append(bore)
 
     drilled_at = vtk.vtkPoints()
     solid_at = vtk.vtkPoints()
     for col in range(board.cols):
         for row in range(board.rows):
             x, y = _xy(board, HoleCoord(col, row))
+            if HoleCoord(col, row) in bitten:
+                continue  # Drawn as itself, less the bite, with the patches below.
             if any(x0 <= x <= x1 and y0 <= y <= y1 for x0, y0, x1, y1 in patched):
                 continue  # A bore took this tile; its patch covers the ground instead.
             target = solid_at if hole_key(HoleCoord(col, row)) in undrilled else drilled_at
@@ -647,6 +727,9 @@ def build_substrate(doc: PerfDocument) -> list[vtk.vtkActor]:
             mesh.rectangle(rect, z)
         for bore in bores:
             _patch(mesh, bore, z)
+        for hole, near in bitten.items():
+            own = 0.0 if hole_key(hole) in undrilled else board.drill_diameter / 2
+            _bitten_tile(mesh, board, hole, own, near, z)
     side_mesh = _Mesh()
     x0, y0, x1, y1 = board_outline_rect(board)
     for (ax, ay), (bx, by) in (
@@ -655,7 +738,8 @@ def build_substrate(doc: PerfDocument) -> list[vtk.vtkActor]:
         ((x1, y1), (x0, y1)),
         ((x0, y1), (x0, y0)),
     ):
-        side_mesh.polygon([(ax, ay, top), (bx, by, top), (bx, by, bottom), (ax, ay, bottom)])
+        for (fx, fy), (tx, ty) in _side_without((ax, ay), (bx, by), bores):
+            side_mesh.polygon([(fx, fy, top), (tx, ty, top), (tx, ty, bottom), (fx, fy, bottom)])
 
     rgb = scheme_for(board).rgb
     actors: list[vtk.vtkActor] = []
@@ -1441,6 +1525,25 @@ def _hole_wall(board: Board, radius: float) -> vtk.vtkPolyData:
     return turn.GetOutput()
 
 
+def _notch_wall(board: Board, bore: _Bore) -> vtk.vtkPolyData | None:
+    """The wall of a bore that breaks out of the board's edge: what is left of the tube
+    inside the board, or None for a bore that is whole."""
+    x0, y0, x1, y1 = board_outline_rect(board)
+    r = bore.radius
+    if x0 <= bore.x - r and bore.x + r <= x1 and y0 <= bore.y - r and bore.y + r <= y1:
+        return None
+    mesh = _Mesh()
+    ring = [
+        (r * math.cos(angle), r * math.sin(angle))
+        for angle in (2 * math.pi * index / (BORE_SIDES * 4) for index in range(BORE_SIDES * 4))
+    ]
+    half = board.thickness / 2
+    for (ax, ay), (bx, by) in pairwise([*ring, ring[0]]):
+        if all(x0 <= bore.x + x <= x1 and y0 <= bore.y + y <= y1 for x, y in ((ax, ay), (bx, by))):
+            mesh.polygon([(ax, ay, half), (bx, by, half), (bx, by, -half), (ax, ay, -half)])
+    return mesh.data()
+
+
 def build_drills(board: Board, consumed: frozenset[str] = frozenset()) -> vtk.vtkActor:
     """Every hole's wall, in one instanced actor.
 
@@ -1633,7 +1736,7 @@ def build_mounting_holes(doc: PerfDocument) -> list[vtk.vtkActor]:
     for bore in _mounting_bores(doc):
         points = vtk.vtkPoints()
         points.InsertNextPoint(bore.x, bore.y, -board.thickness / 2)
-        actor = _glyphed(points, _hole_wall(board, bore.radius))
+        actor = _glyphed(points, _notch_wall(board, bore) or _hole_wall(board, bore.radius))
         prop = actor.GetProperty()
         prop.SetColor(*(channel * 0.70 for channel in laminate_edge_rgb(board)))
         _finish(prop, LAMINATE)
@@ -8160,7 +8263,7 @@ def build_joints(
     report, and a joint drawn on it would say it had been made.
     """
     board = doc.board
-    dead = patched_holes(doc) | undrilled_holes(doc) | holeless_positions(board)
+    dead = unusable_holes(doc)
     z = pad_z(board, "bottom")
     points = vtk.vtkPoints()
     radius = LEAD_RADIUS_MM
@@ -8547,12 +8650,12 @@ def _bare_board_actors(doc: PerfDocument, notes: bool) -> list[vtk.vtkActor]:
                 holes_without_grid_pad(doc, face) | cut_holes(doc) | holeless_positions(board),
             )
         )
-    # A finger has no bore, so it gets no wall either -- and neither does a position a
-    # mounting bore's patch has taken over, where the plate is solid.
+    # A finger has no bore, so it gets no wall either -- and neither does a hole a mounting
+    # bore has opened into itself.
     if not breadboard:
         made.append(
             build_drills(
-                board, patched_holes(doc) | undrilled_holes(doc) | holeless_positions(board)
+                board, holes_in_bores(doc) | undrilled_holes(doc) | holeless_positions(board)
             )
         )
     for actor in () if breadboard else (*build_legend(doc), *build_board_text(doc)):

@@ -18,7 +18,7 @@ from __future__ import annotations
 import functools
 import math
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
 from typing import Literal, get_args
@@ -1396,9 +1396,30 @@ def consumed_holes(doc: PerfDocument) -> frozenset[str]:
     Computed once and passed around rather than re-derived per hole: the renderer asks
     this of every hole on the board on every paint.
     """
+    return _holes_near_bores(doc, mounting_bore_consumes)
+
+
+def holes_in_bores(doc: PerfDocument) -> frozenset[str]:
+    """Every hole a mounting bore has opened into itself, as :func:`hole_key` strings.
+
+    Fewer than :func:`consumed_holes`: an M3 bore on the grid takes the copper of the four
+    holes beside it and leaves the holes, 0.4 mm of board away. Nothing can be soldered in
+    them, and they are still there to be seen -- both views drew solid board in their place.
+    """
+    return _holes_near_bores(doc, _bore_opens)
+
+
+def _bore_opens(mount: MountingHole, hole: HoleCoord, board: Board) -> bool:
+    centre, at = mounting_hole_centre_mm(mount, board), hole_to_mm(hole, board)
+    return math.hypot(at.x - centre.x, at.y - centre.y) < (mount.diameter + board.drill_diameter) / 2
+
+
+def _holes_near_bores(
+    doc: PerfDocument, taken: Callable[[MountingHole, HoleCoord, Board], bool]
+) -> frozenset[str]:
     if not doc.mounting_holes:
         return frozenset()
-    consumed: set[str] = set()
+    found: set[str] = set()
     for mount in doc.mounting_holes:
         # Only the immediate neighbourhood can be reached, so this stays O(mounting
         # holes) rather than O(holes) -- 3 pitches is comfortably past any plausible bore.
@@ -1407,9 +1428,9 @@ def consumed_holes(doc: PerfDocument) -> frozenset[str]:
         for near_col in range(max(0, col - span), min(doc.board.cols, col + span + 1)):
             for near_row in range(max(0, row - span), min(doc.board.rows, row + span + 1)):
                 hole = HoleCoord(near_col, near_row)
-                if mounting_bore_consumes(mount, hole, doc.board):
-                    consumed.add(hole_key(hole))
-    return frozenset(consumed)
+                if taken(mount, hole, doc.board):
+                    found.add(hole_key(hole))
+    return frozenset(found)
 
 
 def _surviving_outside_fingers(

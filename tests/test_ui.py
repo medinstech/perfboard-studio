@@ -14159,11 +14159,11 @@ def test_a_mounting_bore_is_drawn_where_its_offset_puts_it() -> None:
     assert bore.radius == pytest.approx(mount.diameter / 2)
 
 
-def test_a_bore_takes_exactly_the_tiles_whose_copper_it_ate() -> None:
-    """One bore, one answer. The patch of plate laid over the hole covers the tiles the
-    bore reaches into, and those are the holes ``consumed_holes`` reports the copper gone
-    from -- so the renderer and DRC cannot disagree about which pads a screw destroyed."""
-    from perfboard_studio.geometry import consumed_holes
+def test_a_bore_leaves_the_holes_beside_it() -> None:
+    """An M3 bore on the grid takes the copper of its four neighbours and not their holes,
+    0.4 mm of board away. The patch of plate laid over the tiles it reaches into was solid,
+    so every such screw stood among four blind holes."""
+    from perfboard_studio.geometry import consumed_holes, hole_key, holes_in_bores
     from perfboard_studio.model import MountingHole
     from perfboard_studio.ui import view3d
 
@@ -14172,7 +14172,68 @@ def test_a_bore_takes_exactly_the_tiles_whose_copper_it_ate() -> None:
         document, mounting_holes=(MountingHole(id="mh-1", at=HoleCoord(4, 4), diameter=3.2),)
     )
 
-    assert view3d.patched_holes(document) == consumed_holes(document)
+    (bore,) = view3d._mounting_bores(document)
+    beside = {hole_key(hole) for hole in bore.bites}
+    assert holes_in_bores(document) == {hole_key(HoleCoord(4, 4))}
+    assert beside == {hole_key(HoleCoord(c, r)) for c, r in ((3, 4), (5, 4), (4, 3), (4, 5))}
+    assert beside | holes_in_bores(document) == consumed_holes(document)
+    # In the 2D view they are holes with no copper round them.
+    if QApplication.instance() is None:
+        QApplication(["perfboard-studio-tests"])
+    assert BoardScene(document, footprint_lookup(), side="top").pad_grid.bare == beside
+
+
+@pytest.mark.parametrize(
+    ("col", "row", "offset", "diameter"),
+    [(4, 4, 0.0, 3.2), (4, 4, 1.27, 2.4), (4, 4, 0.6, 4.2), (0, 4, 0.0, 3.2), (0, 0, -0.4, 3.2)],
+)
+def test_the_plate_round_a_bore_is_all_there_and_nothing_more(col, row, offset, diameter) -> None:
+    """The tiles a bore reaches into are drawn by hand, round their own hole: what is drawn
+    of the board has the area of the board less its holes, on the grid, between four holes
+    and where the bore breaks out of the edge."""
+    import math
+
+    from perfboard_studio.model import MountingHole
+    from perfboard_studio.ui import view3d
+
+    mount = MountingHole(
+        id="mh-1", at=HoleCoord(col, row), offset_x_mm=offset, offset_y_mm=offset, diameter=diameter
+    )
+    document = dataclasses.replace(_load_dense(), mounting_holes=(mount,), edge_connectors=())
+    board = document.board
+    (bore,) = view3d._mounting_bores(document)
+    mesh = view3d._Mesh()
+    view3d._patch(mesh, bore, 0.0)
+    for hole in bore.bites:
+        view3d._bitten_tile(mesh, board, hole, board.drill_diameter / 2, [bore], 0.0)
+    data = mesh.data()
+    drawn = 0.0
+    for index in range(data.GetNumberOfCells()):
+        points = data.GetCell(index).GetPoints()
+        ring = [points.GetPoint(i)[:2] for i in range(points.GetNumberOfPoints())]
+        drawn += abs(sum(ax * by - bx * ay for (ax, ay), (bx, by) in zip(ring, ring[1:] + ring[:1], strict=True))) / 2
+    # Counted instead on a fine grid of points: inside what the patch stands on, and in no hole.
+    ground = (*bore.covers, *(view3d._tile_rect(board, hole.col, hole.row) for hole in bore.bites))
+    holes = [view3d._xy(board, hole) for hole in bore.bites]
+    step = 0.02
+    x0, y0 = min(r[0] for r in ground), min(r[1] for r in ground)
+    x1, y1 = max(r[2] for r in ground), max(r[3] for r in ground)
+    counted = 0
+    for i in range(int((x1 - x0) / step)):
+        for j in range(int((y1 - y0) / step)):
+            x, y = x0 + (i + 0.5) * step, y0 + (j + 0.5) * step
+            counted += (
+                math.hypot(x - bore.x, y - bore.y) > bore.radius
+                and any(a <= x <= c and b <= y <= d for a, b, c, d in ground)
+                and all(math.hypot(x - hx, y - hy) > board.drill_diameter / 2 for hx, hy in holes)
+            )
+    # A bore is drawn with facets: 0.09 mm² of an M3's circle stays board.
+    assert drawn == pytest.approx(counted * step * step, rel=0.02, abs=0.12)
+    outline = view3d.board_outline_rect(board)
+    assert all(
+        outline[0] - 1e-9 <= a and outline[1] - 1e-9 <= b and c <= outline[2] + 1e-9 and d <= outline[3] + 1e-9
+        for a, b, c, d in bore.covers
+    ), "no tab of board past its edge"
 
 
 def test_taking_a_rectangle_out_of_another_leaves_the_rest_of_it() -> None:
@@ -14398,7 +14459,7 @@ def test_a_bore_in_the_border_leaves_the_holes_beside_it_alone() -> None:
     it OUT to tile edges -- so a corner hole sitting in the border swallowed the tile
     beside it, and the board came out with a blind hole next to every screw: pad drawn,
     no hole through it."""
-    from perfboard_studio.geometry import consumed_holes
+    from perfboard_studio.geometry import consumed_holes, holes_in_bores
     from perfboard_studio.model import MountingHole
     from perfboard_studio.ui import view3d
 
@@ -14409,7 +14470,9 @@ def test_a_bore_in_the_border_leaves_the_holes_beside_it_alone() -> None:
     document = dataclasses.replace(document, mounting_holes=(corner,))
 
     assert consumed_holes(document) == frozenset(), "it eats no copper, so it eats no tile"
-    assert view3d.patched_holes(document) == frozenset()
+    assert holes_in_bores(document) == frozenset()
+    (bore,) = view3d._mounting_bores(document)
+    assert not any(a <= 0 <= c and b <= 0 <= d for a, b, c, d in bore.covers), "A1's tile is its own"
 
 
 @requires_offscreen_gl

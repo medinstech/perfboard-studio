@@ -143,6 +143,7 @@ from perfboard_studio.geometry import (
     hole_key,
     hole_span_mm,
     holeless_positions,
+    holes_in_bores,
     holes_without_grid_pad,
     is_inside_board,
     legend_ink_width_mm,
@@ -964,6 +965,7 @@ class PadGridItem(QGraphicsItem):
         side: BoardSide,
         consumed: frozenset[str] = frozenset(),
         copper: bool = True,
+        bare: frozenset[str] = frozenset(),
     ) -> None:
         super().__init__()
         self.board = board
@@ -978,15 +980,18 @@ class PadGridItem(QGraphicsItem):
         #: because it is a property of the whole document and this is a paint path: it
         #: must not walk the mounting holes once per hole.
         self.consumed = consumed
+        #: Those of ``consumed`` that are still a hole: a mounting bore beside them took the
+        #: copper and not the hole.
+        self.bare = bare
         self.drawn = 0
-        #: Long side in px -> the pad rasterised that way.
-        self._pads: dict[int, QPixmap] = {}
+        #: Long side in px, and with copper or without -> the pad rasterised that way.
+        self._pads: dict[tuple[int, bool], QPixmap] = {}
         self.setZValue(-90)
 
     def boundingRect(self) -> QRectF:
         return _outline_rect(self.board)
 
-    def _pad_for(self, long_px: float) -> QPixmap:
+    def _pad_for(self, long_px: float, copper: bool) -> QPixmap:
         """A pad rasterised for roughly this on-screen size, cached between frames.
 
         Not necessarily square. An oblong pad is a stadium -- a rectangle capped with a
@@ -1001,7 +1006,7 @@ class PadGridItem(QGraphicsItem):
         # Rendered at twice the on-screen size so the downscale stays crisp when the zoom
         # sits between two buckets, and capped so a deep zoom cannot ask for a huge one.
         long_side = min(256, max(6, bucket * 2))
-        cached = self._pads.get(long_side)
+        cached = self._pads.get((long_side, copper))
         if cached is not None:
             return cached
 
@@ -1014,7 +1019,7 @@ class PadGridItem(QGraphicsItem):
         pixmap.fill(QColor(0, 0, 0, 0))
         painter = QPainter(pixmap)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        if not self.copper:
+        if not copper:
             drill_only = long_side * (self.board.drill_diameter / longest)
             drill_rect = QRectF(
                 (width - drill_only) / 2, (height - drill_only) / 2, drill_only, drill_only
@@ -1047,7 +1052,7 @@ class PadGridItem(QGraphicsItem):
             painter.setBrush(QBrush(bore_grad))
             painter.drawEllipse(drill_rect)
             painter.end()
-            self._pads[long_side] = pixmap
+            self._pads[long_side, copper] = pixmap
             return pixmap
 
         scheme = scheme_for(self.board)
@@ -1139,7 +1144,7 @@ class PadGridItem(QGraphicsItem):
         painter.drawEllipse(drill_rect)
         painter.end()
 
-        self._pads[long_side] = pixmap
+        self._pads[long_side, copper] = pixmap
         return pixmap
 
     def paint(self, painter: QPainter, option: Any, widget: Any = None) -> None:
@@ -1156,7 +1161,8 @@ class PadGridItem(QGraphicsItem):
         t = painter.transform()
         px_per_mm = math.hypot(t.m11(), t.m12()) or 1.0
         long_px = max(extent_x, extent_y) * px_per_mm
-        pixmap = self._pad_for(long_px)
+        pixmap = self._pad_for(long_px, self.copper)
+        hole_only = self._pad_for(long_px, False) if self.bare else pixmap
         source = QRectF(0, 0, pixmap.width(), pixmap.height())
 
         count = 0
@@ -1165,13 +1171,17 @@ class PadGridItem(QGraphicsItem):
                 # A mounting bore removed this pad. Drawing it anyway would show copper
                 # to solder to where there is a hole, which is the one thing the DRC rule
                 # for it exists to prevent somebody discovering with an iron in hand.
-                if self.consumed and hole_key(HoleCoord(col, row)) in self.consumed:
+                key = hole_key(HoleCoord(col, row)) if self.consumed else ""
+                bare = key in self.bare
+                if not bare and key in self.consumed:
                     continue
                 p = hole_to_screen(HoleCoord(col, row), b, self.side)
                 painter.drawPixmap(
-                    QRectF(p.x() - half_x, p.y() - half_y, extent_x, extent_y), pixmap, source
+                    QRectF(p.x() - half_x, p.y() - half_y, extent_x, extent_y),
+                    hole_only if bare else pixmap,
+                    source,
                 )
-                count += 1
+                count += not bare
         self.drawn = count
 
 
@@ -9288,14 +9298,15 @@ class BoardScene(QGraphicsScene):
             # ``holeless_positions`` is empty on every board but a breadboard's pattern,
             # where it is the channel, the strips beside the rails and the columns a rail
             # leaves out: no hole there, so no pad either.
+            never_drilled = undrilled_holes(self.document) | holeless_positions(board)
             self.pad_grid = PadGridItem(
                 board,
                 self.side,
                 holes_without_grid_pad(self.document, self.side)
-                | undrilled_holes(self.document)
                 | cut_holes(self.document)
-                | holeless_positions(board),
+                | never_drilled,
                 copper=not (board.single_sided and self.side == "top"),
+                bare=(consumed_holes(self.document) - holes_in_bores(self.document) - never_drilled),
             )
             self.addItem(self.pad_grid)
         for cut in self.document.cuts:

@@ -919,9 +919,14 @@ hole taken out (`view3d._tile_with_hole`) — glyphed at every hole, so both fac
 945-hole board cost one source and two actors where a boolean subtraction per hole would
 be nearly two thousand. Tiles are exactly a pitch across so neighbours share an edge; the
 strip left over is the printed border, as rectangles, and a mounting bore is cut out of
-whichever of the two it lands in. The tiles a bore takes are exactly the holes
-`consumed_holes` reports the copper gone from — one bore, one answer, for the renderer and
-for DRC — and its centre comes from `mounting_hole_centre_mm`, never from `mount.at`.
+whichever of the two it lands in. A bore has two answers and they are not one: the holes it
+OPENED into itself (`geometry.holes_in_bores`), whose tiles are its patch, and the holes whose
+COPPER it took (`consumed_holes`), which is DRC's and more of them. An M3 bore on the grid takes
+the copper of its four neighbours and leaves their holes, so each of those is drawn as itself
+less the bite (`view3d._bitten_tile`), and in 2D as a hole with no pad (`PadGridItem.bare`).
+The patch used to cover all five, solid, and every such screw stood among four blind holes.
+Its centre comes from `mounting_hole_centre_mm`, never from `mount.at`, and one that breaks out
+of the board's edge leaves a notch there (`_side_without`, `_notch_wall`).
 Every lead is drawn through its hole and trimmed just past the far copper
 (`view3d._through_hole_pieces`), which is the only evidence the solder side has that
 anything came through it. The board's own copper -- a stripboard's strips, a solderable
