@@ -77,6 +77,7 @@ from perfboard_studio.model import (
     NetClass,
     NetNode,
     PerfDocument,
+    SchematicPart,
     SolderTraceConductor,
     SpineSpec,
     WireConductor,
@@ -187,6 +188,21 @@ def test_a_part_with_an_unknown_footprint_is_named_rather_than_skipped_silently(
     codes = {warning.code for warning in guide.warnings}
     assert "unknown-footprint" in codes
     assert any("X9" in warning.message for warning in guide.warnings)
+
+
+def test_a_part_still_waiting_in_the_design_is_named_in_the_guide() -> None:
+    """A 555 circuit whose 555 was not placed made a guide that looked finished: the chip was in no
+    step and not in the parts list, and LVS asks only after the pins that are on the board."""
+    doc = routed_ne555()
+    assert "not-placed" not in {warning.code for warning in build_guide(doc, REGISTRY).warnings}
+    chip = next(c for c in doc.components if c.ref == "U1")
+    waiting = SchematicPart(id=chip.id, ref="U1", value=chip.value, footprint_id=chip.footprint_id)
+    doc = dataclasses.replace(
+        doc, components=tuple(c for c in doc.components if c is not chip), parts=(waiting,))
+    guide = build_guide(doc, REGISTRY)
+    (said,) = [warning.message for warning in guide.warnings if warning.code == "not-placed"]
+    assert "U1" in said
+    assert "U1" not in bom_to_csv(guide)
 
 
 def test_building_the_same_board_twice_gives_the_same_guide() -> None:

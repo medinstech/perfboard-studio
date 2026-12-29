@@ -1187,6 +1187,12 @@ TURKISH: dict[str, str] = {
         "Henüz hiçbir şey kablolanmadı, bu yüzden bu rehber yalnızca parçaların "
         "takılmasını kapsıyor."
     ),
+    "Not on a board yet, so not in the parts list or in any step below: {parts}. Place them "
+    "first, or what you build is the circuit without them.": (
+        "Henüz bir kartta olmadığı için parça listesinde ve aşağıdaki adımlarda yer almayanlar: "
+        "{parts}. Önce bunları yerleştirin; yoksa kuracağınız devrede bunlar olmaz."
+    ),
+    "not-placed": "yerleştirilmemiş parça",
     "unknown-footprint": "bilinmeyen kılıf",
     "edge-connector": "kenar konnektörü",
     "no-netlist": "netlist yok",

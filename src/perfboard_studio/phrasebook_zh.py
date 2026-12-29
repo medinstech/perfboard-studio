@@ -261,6 +261,8 @@ CHINESE: dict[str, str] = {
     "{count} error(s) in the circuit itself ({parts}) — a chip or a module with its supply or ground on nothing, a part drawn the wrong way round, or a pin the part does not have. This guide builds the circuit as drawn, those included: fix the circuit first.": "电路本身有 {count} 处错误（{parts}）——某颗芯片或模块的电源或地悬空、元件画反了方向，或者出现该元件根本没有的引脚。本指南按图搭建电路，这些错误也在内：请先修正电路。",
     "{count} DRC error(s) on this board — overlapping parts, crossing conductors or pins sharing a hole. The steps below describe it anyway; some of them will not be physically possible.": "这块板上有 {count} 处 DRC 错误——元件重叠、导体交叉，或引脚共用同一个孔。下面的步骤仍照此描述；其中有些在物理上无法完成。",
     "Nothing is routed yet, so this guide covers fitting the parts and nothing else.": "目前还没有任何布线，所以本指南只讲装元件，别的不涉及。",
+    "Not on a board yet, so not in the parts list or in any step below: {parts}. Place them first, or what you build is the circuit without them.": "尚未放到任何板上，因此不在元件清单和下面的步骤中：{parts}。请先放置它们，否则搭出来的电路会缺少这些元件。",
+    "not-placed": "未放置的元件",
     "unknown-footprint": "未知封装",
     "edge-connector": "边缘连接器",
     "no-netlist": "无网络表",

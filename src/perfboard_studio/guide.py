@@ -3610,6 +3610,20 @@ def _warnings(
             )
         )
 
+    if doc.parts:
+        # Nothing further on can tell: LVS asks after the pins that are on the board, so a 555 circuit
+        # without its 555 made a guide, a parts list and checks that all looked finished.
+        warnings.append(
+            GuideWarning(
+                code="not-placed",
+                message=say(
+                    "Not on a board yet, so not in the parts list or in any step below: {parts}. "
+                    "Place them first, or what you build is the circuit without them.",
+                    parts=say.items(part.ref for part in doc.parts),
+                ),
+            )
+        )
+
     if not doc.nets:
         warnings.append(
             GuideWarning(
