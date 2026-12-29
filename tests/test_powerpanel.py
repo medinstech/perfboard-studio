@@ -138,6 +138,12 @@ def test_a_rail_with_no_supply_drawn_says_what_to_draw() -> None:
     assert words == "Nothing feeds +12V: draw the battery or the connector it comes from." and tone == "warning"
 
 
+def test_a_negative_supply_is_not_an_adapter_anybody_sells() -> None:
+    below = _rail(net="VNEG", giver="J2", giver_kind="connector", volts=-15.0, limit=None, left=None, peak=0.006)
+    ((words, _tone, _tip),) = answers(PowerBudget((below,)))
+    assert words.startswith("J2 needs -15 V too, at least 6.0 mA of it: from a supply with a negative output")
+
+
 def test_a_supply_is_asked_for_what_is_plugged_in_further_on_too() -> None:
     """The adjustable supply's output comes out on a connector, and "at least 7.6 mA" was said of
     the adapter that has to carry whatever is plugged in there."""
@@ -145,7 +151,7 @@ def test_a_supply_is_asked_for_what_is_plugged_in_further_on_too() -> None:
     into = _rail(net="VIN", giver="J1", giver_kind="connector", volts=12.0, limit=None, left=None, peak=0.0076,
                  at_least=True, draws=(Draw("U1", 0.0076, 0.0076, "datasheet", "", feeds="VOUT", at_least=True),))
     said = [words for words, _tone, _tip in answers(PowerBudget((into, output)))]
-    assert "J1 needs a supply of 12 V that can give 7.6 mA and what J2 takes on top." in said
+    assert "J1 needs a supply of 12 V that can give 7.6 mA, plus what goes through J2." in said
 
 
 @pytest.mark.parametrize(("life", "said"), [

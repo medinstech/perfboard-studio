@@ -126,9 +126,12 @@ def messages(run: Simulation, whole: bool) -> list[Line]:
     for lost, group in groupby(rest, key=lambda each: not whole and each[1].bus == "i2c" and not each[1].acked):
         ones = list(group)
         k, first = ones[0]
-        addresses = {one.address for _k, one in ones}
+        addresses = sorted({one.address for _k, one in ones if one.address is not None})
         if lost and len(addresses) > 1:
-            found.append((k, ((f"{first.at:.4f} s", f"{address_of(first.address)} … {address_of(ones[-1][1].address)}",
+            # Two far apart are two, and only a scanner's are from the one to the other.
+            where = (", ".join(map(address_of, addresses)) if len(addresses) <= _NAMED
+                     else f"{address_of(addresses[0])} … {address_of(addresses[-1])}")
+            found.append((k, ((f"{first.at:.4f} s", where,
                                t("nobody answers at any of these {n} addresses").format(n=len(addresses))), "", True)))
         elif lost:
             found.append((k, ((f"{first.at:.4f} s", _to(first),
@@ -183,7 +186,7 @@ class TrafficPanel(QWidget):
         line.addWidget(self.missing, 1)
         self.whole = QCheckBox(t("Every message, in bytes"))
         self.whole.setToolTip(t("Each message as it went by, instead of what it meant to the part."))
-        self.whole.toggled.connect(lambda _on: self.write())
+        self.whole.toggled.connect(self._on_whole)
         line.addWidget(self.whole, 0, Qt.AlignmentFlag.AlignTop)
         rows.addLayout(line)
         self.list = _list([t("Time"), t("To whom"), t("What it is told")])
@@ -259,10 +262,26 @@ class TrafficPanel(QWidget):
     def refresh_theme(self) -> None:
         self.write()
 
+    def _on_whole(self, _on: bool) -> None:
+        """The other way of writing the same messages: whoever was reading in the middle of them
+        is left at the same moment."""
+        bar, top = self.list.verticalScrollBar(), self.list.itemAt(0, 0)
+        moment = None if top is None or bar.value() == bar.maximum() else _moment(top)
+        self.write()
+        if moment is not None:
+            rows = (self.list.topLevelItem(row) for row in range(self.list.topLevelItemCount()))
+            there = next((item for item in rows if item is not None and _moment(item) >= moment), None)
+            if there is not None:
+                self.list.scrollToItem(there, QAbstractItemView.ScrollHint.PositionAtTop)
+
     def _on_clicked(self, item: QTreeWidgetItem, _column: int) -> None:
         ref = item.data(0, _ROLE_REF)
         if ref:
             self.pointed.emit(str(ref))
+
+
+def _moment(item: QTreeWidgetItem) -> float:
+    return float(item.text(0).split()[0])
 
 
 def _fill(tree: QTreeWidget, lines: Sequence[Line]) -> None:

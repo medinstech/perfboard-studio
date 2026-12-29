@@ -146,7 +146,7 @@ def _warmth(heat: Heat) -> tuple[str, Tone] | None:
 def _until(life: Life) -> str:
     """Where its figures are from, and what it is counted down to: an alkaline 9 V with half of its
     hours left is a dead one to a regulator that wants 7 V."""
-    source = say_source(life.source)
+    source = _capital(say_source(life.source))
     if life.ends_at is None or not life.ends_for or life.why == "too-low":
         return source
     down = t("Counted down to {volts} V, where {part} stops.").format(volts=f"{life.ends_at:.3g}", part=life.ends_for)
@@ -200,15 +200,21 @@ def answers(budget: PowerBudget) -> Iterator[tuple[str, Tone, str]]:
     by_name = {rail.net: rail for rail in budget.rails}
     for rail in budget.rails:
         everything = t("With everything on at the same moment.")
-        if rail.giver_kind == "usb" and rail.limit is not None and rail.left is not None and rail.left >= 0:
+        if (rail.giver_kind == "usb" and rail.limit is not None and rail.left is not None and rail.left >= 0
+                and amps(rail.peak) != amps(0.0)):  # All it feeds is unknown, and that is said below.
             yield (t("With everything on it takes {peak} of the {limit} a USB port gives.").format(
                 peak=amps(rail.peak, rail.at_least), limit=amps(rail.limit)), "text", say_source(rail.limit_source))
         if rail.giver_kind != "connector" or rail.limit is not None or not rail.volts or rail.peak <= 0:
             continue
         beside = list(dict.fromkeys(_not_known(rail, by_name)))
-        words = (
-            t("{part} needs a supply of {volts} V that can give {peak} and what {others} takes on top.")
-            if beside else t("{part} needs a supply of {volts} V that can give at least {peak}."))
+        if rail.volts < 0:
+            # Nobody sells an adapter of -15 V.
+            words = t("{part} needs {volts} V too, at least {peak} of it: from a supply with a negative output, "
+                      "or a second one with its plus on ground.")
+        elif beside:
+            words = t("{part} needs a supply of {volts} V that can give {peak}, plus what goes through {others}.")
+        else:
+            words = t("{part} needs a supply of {volts} V that can give at least {peak}.")
         yield (words.format(part=rail.giver, volts=f"{rail.volts:.3g}", peak=amps(rail.peak), others=", ".join(beside)),
                "text", everything)
     for life in budget.lives:

@@ -10,6 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from PySide6.QtTest import QTest
@@ -22,7 +23,7 @@ from perfboard_studio.simtraffic import Called, Transfer
 from perfboard_studio.ui import i18n
 from perfboard_studio.ui.main import MainWindow
 from perfboard_studio.ui.simpanel import LoadedProgram, SimulationWindow
-from perfboard_studio.ui.trafficpanel import became, in_bytes, waiting
+from perfboard_studio.ui.trafficpanel import became, in_bytes, messages, waiting
 
 from .test_simchip import on_the_bus, program
 
@@ -134,6 +135,30 @@ def test_somebody_who_scrolled_up_is_left_to_read(simulated) -> None:
     panel._written = 0.0
     panel.follow()
     assert panel._written == 0.0 and panel.list.verticalScrollBar().value() == 0
+
+
+def test_the_other_way_of_writing_them_is_at_the_same_moment(simulated) -> None:
+    simulation = simulated(on_the_bus(), "bus")
+    panel = simulation.traffic
+    simulation.tabs.setCurrentWidget(panel)
+    panel.whole.setChecked(True)
+    assert _in_time(lambda: panel.list.verticalScrollBar().maximum() > 3)
+    simulation.set_running(False)
+    panel.list.verticalScrollBar().setValue(panel.list.verticalScrollBar().maximum() // 2)
+    top = float(panel.list.itemAt(0, 0).text(0).split()[0])
+    panel.whole.setChecked(False)
+    panel.whole.setChecked(True)
+    assert abs(float(panel.list.itemAt(0, 0).text(0).split()[0]) - top) < 0.02
+
+
+@pytest.mark.parametrize(("addresses", "whom"), [
+    ((0x27, 0x27), "0x27"), ((0x27, 0x50), "0x27, 0x50"), (tuple(range(3, 0x78)), "0x03 … 0x77"),
+])
+def test_unanswered_calls_one_after_the_other_are_one_line(addresses: tuple[int, ...], whom: str) -> None:
+    calls = tuple(Transfer(0.1, "A1", "i2c", address, False, b"", 0, False, "") for address in addresses)
+    run = SimpleNamespace(traffic=calls, traffic_said=())
+    ((cells, _ref, wrong),) = messages(run, False)  # type: ignore[arg-type]
+    assert cells[1] == whom and wrong
 
 
 def _called(address: int, **more: object) -> Called:
