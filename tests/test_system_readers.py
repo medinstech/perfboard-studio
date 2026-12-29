@@ -339,6 +339,7 @@ BOARD_READERS: dict[str, str] = {
     "ui/main.py::MainWindow.on_quick_autoplace": "places onto or rearranges the board shown",
     "ui/main.py::MainWindow._current_wiring_prefs": "live wiring preferences for the board shown",
     "ui/view2d.py::BoardView._landing_of": "what lands on the board shown",
+    "rework.py::as_it_was": "a picture of the board the thing comes out of",
 }
 
 _BOARD_OWN = {"components", "conductors", "cuts", "mounting_holes", "edge_connectors", "board_notes", "board"}

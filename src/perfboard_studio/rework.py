@@ -513,11 +513,9 @@ def _stood(was: Fitted, now: ComponentInstance | None, focus: str) -> ComponentI
     """The part a record is of, as it stood."""
     anchor, rotation, mirrored = _placed(was, now)
     like = now if now is not None and now.footprint_id == was.package else None
-    return ComponentInstance(
-        focus, now.ref if now is not None else was.name, was.what, was.package, anchor, rotation, mirrored,
-        pin_names=like.pin_names if like is not None else (), symbol=was.symbol, side=was.side,
-        pin_roles=like.pin_roles if like is not None else (),
-        off_board_at=like.off_board_at if like is not None else None)
+    part = like if like is not None else ComponentInstance(focus, "", "", was.package, anchor)
+    return replace(part, ref=now.ref if now is not None else was.name, value=was.what, anchor=anchor,
+                   rotation=rotation, mirrored=mirrored, symbol=was.symbol, side=was.side, locked=False, note="")
 
 
 def _placed(was: Fitted, now: ComponentInstance | None) -> tuple[HoleCoord, Rotation, bool]:
