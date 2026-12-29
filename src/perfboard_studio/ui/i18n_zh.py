@@ -3657,6 +3657,7 @@ CHINESE: Mapping[str, str] = {
     "{net} is on {ref} pins {numbers} and {ref_b} pins {others}: which goes to which is yours to say.": "{net} 在 {ref} 的引脚 {numbers} 和 {ref_b} 的引脚 {others} 上：哪个接哪个由您决定。",
     "The list is not readable JSON.": "列表不是可读取的 JSON。",
     "The first row has to name the columns: value, case, quantity, note.": "第一行必须写明各列名称：值、封装、数量、备注。",
+    "Row {row} has more cells than the row of headings, and was left out: a value with a comma in it goes in quotes, as \"4,7k\".": "第 {row} 行的单元格比标题行多，已跳过：含逗号的值要加引号，例如 \"4,7k\"。",
     "Row {row} is not readable, and the list was read up to it.": "第 {row} 行无法读取，列表只读到该行之前。",
     "Row {row} names no part, and was left out.": "第 {row} 行没有写元件，已跳过。",
     "Row {row} says no number of parts, and was left out.": "第 {row} 行没有写数量，已跳过。",

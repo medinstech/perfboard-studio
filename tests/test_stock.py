@@ -16,6 +16,7 @@ from perfboard_studio.persist import parse_document_or_throw, serialize_document
 from perfboard_studio.stock import (
     StockItem,
     StockLine,
+    StockList,
     StockReport,
     compare_stock,
     read_stock,
@@ -196,6 +197,41 @@ def test_a_list_is_read_however_it_was_saved(text: str) -> None:
     assert read_stock(text).problems == ()
 
 
+PASTED = (StockItem("4,7k", "DIP-8", 10), StockItem("NE555", "DIP-8", 3))
+
+
+@pytest.mark.parametrize("text", [
+    "Adet\tDeğer\tKılıf\r\n10\t4,7k\tDIP-8\r\n3\tNE555\tDIP-8\r\n",
+    "Stok listem, Aralık\t\t\n\t\t\nMİKTAR (ad.)\tMalzeme:\tKılıfı\n10\t4,7k\tDIP-8\n3 adet\tNE555\tDIP-8\n",
+    # Two columns could be the value, and "Değer" is the surer of them.
+    "Parça\tDeğer\tKılıf\tStok\nDirenç\t4,7k\tDIP-8\t10\nEntegre\tNE555\tDIP-8\tx3\n",
+    "Sıra;Parça Adı;Mevcut;Paket;Raf\n1;4,7k;10;DIP-8;A3\n2;NE555;3;DIP-8;B1\n",
+    # Only the cells, without the row of headings.
+    "10\t4,7k\tDIP-8\n3\tNE555\tDIP-8\n",
+    "4,7k\tDIP-8\t10 adet\nNE555\tDIP-8\t3 adet\n",
+])
+def test_cells_pasted_out_of_a_turkish_spreadsheet_are_a_list(text: str) -> None:
+    assert read_stock(text) == StockList(PASTED)
+
+
+def test_a_comma_nobody_quoted_is_not_read_as_another_part() -> None:
+    """ "10,4,7k" came in as ten parts called "4", and nothing was said."""
+    read = read_stock('Adet,Değer\n10,4,7k\n3,"2,2k"\n5,1k,,\n')
+    assert read.items == (StockItem("2,2k", "", 3), StockItem("1k", "", 5))
+    assert len(read.problems) == 1 and read.problems[0].startswith("Row 2 ")
+
+
+@pytest.mark.parametrize("text", ["330\t10\n470\t5\n", "10k\nNE555\n", "10,4,7k\n5,2,2k\n", "Direnç\tBeş\n4,7k\t10\n"])
+def test_a_list_that_could_be_read_two_ways_asks_for_its_headings(text: str) -> None:
+    read = read_stock(text)
+    assert read.items == () and "has to name the columns" in read.problems[0]
+
+
+def test_a_value_is_not_a_number_of_parts() -> None:
+    read = read_stock("value,quantity\n1k,10k\n2k,100 nF\n3k,5V\n4k,25 pcs\n5k,25 Stück\n6k,25个\n")
+    assert [item.value for item in read.items] == ["4k", "5k", "6k"]
+
+
 def test_a_note_of_two_lines_survives_the_file() -> None:
     items = (StockItem('1" standoff; brass', "", 1000, "first\nsecond, \"third\""), StockItem("", "hdr-1x4", 0))
     for as_json in (False, True):
@@ -214,9 +250,9 @@ def test_what_cannot_be_read_is_named_by_its_row(translated: str) -> None:
     read = read_stock("value,case,quantity\n10k,,x\n,,4\n1k,,\n47k,somewhere,2\n22k,1/4W,-3\n1M,1/4W,2\n")
     assert [item.value for item in read.items] == ["47k", "1M"]
     assert [problem.split(":")[0].split(" ")[1] for problem in read.problems] == ["2", "3", "4", "5", "6"]
-    said = [*read.problems, *read_stock("10k,25\n").problems, *read_stock("[{").problems,
-            *read_stock("value,quantity\n1k," + "9" * 140_000).problems]
-    assert len(said) == 8
+    said = [*read.problems, *read_stock("330,25\n").problems, *read_stock("[{").problems,
+            *read_stock("value,quantity\n1k," + "9" * 140_000).problems, *read_stock("value,quantity\n4,7k,2\n").problems]
+    assert len(said) == 9
     assert [line for line in said if say(line) == line] == []
 
 

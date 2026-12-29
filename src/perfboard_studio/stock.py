@@ -131,15 +131,22 @@ class StockReport:
 
 type _Column = Literal["value", "case", "quantity", "note"]
 
-#: What a column may be called, folded. The bill of materials' own headings are among them in every
+#: What a column may be called, folded, the surest name first: where "Parça" says "Direnç" and
+#: "Değer" says "4,7k", the value is the second. The bill of materials' own headings are among them in every
 #: language, so an exported one with the quantities put right is a list too.
 _NAMES: tuple[tuple[_Column, str], ...] = (
-    ("value", "value|part|part number|name|deger|parca|parca no|parca adi|ad|值|数值|零件|型号|名称"),
-    ("case", "case|package|footprint|kilif|paket|封装"),
-    ("quantity", "quantity|qty|count|pieces|adet|miktar|sayi|stok|数量"),
+    ("value", "value|deger|值|数值|part number|part no|parca no|parca numarasi|型号|part|part name|component|item|name|"
+     "parca|parca adi|malzeme|malzeme adi|komponent|bilesen|eleman|urun|urun adi|ad|adi|零件|名称"),
+    ("case", "case|package|footprint|kilif|kilifi|paket|封装"),
+    ("quantity", "quantity|qty|count|pieces|pcs|stock|in stock|on hand|adet|adedi|miktar|miktari|sayi|stok|stok adedi|"
+     "stok miktari|elde|eldeki|mevcut|数量"),
     ("note", "note|notes|comment|not|notlar|aciklama|备注|说明"),
 )
 _HEADINGS: dict[str, _Column] = {name: column for column, names in _NAMES for name in names.split("|")}
+#: Which of two columns of one kind is read, the lower first.
+_SURER: dict[str, int] = {name: rank for rank, name in enumerate(_HEADINGS)}
+#: How far down a sheet its headings are looked for, under a title and a date.
+_HEADING_ROWS = 10
 _COLUMNS: tuple[_Column, ...] = ("value", "case", "quantity", "note")
 _FOLD = str.maketrans("ıİğĞüÜşŞöÖçÇ×", "iigguussoocc" + "x")
 
@@ -148,16 +155,22 @@ def _folded(text: str) -> str:
     return re.sub(r"\s+", " ", text.translate(_FOLD).lower()).strip()
 
 
+#: What makes a number a value and not a number of parts: "10k", "100 nF", "5 V".
+_A_UNIT = re.compile(r"[pnuµμmkg]?(?:ohms?|[ωΩrfhvwa]|hz)?", re.IGNORECASE)
+
+
 def _count(text: str) -> int | None:
-    """"25", "25.0", "1,000" and "25 pcs"."""
-    match = re.fullmatch(r"(\d{1,3}(?:[ .,]\d{3})+|\d+)(?:[.,]0+)?(?:\s*[^\W\d]+\.?)?", text.strip())
+    """"25", "25.0", "1,000", "25 pcs" and "x25"."""
+    match = re.fullmatch(r"(?:[x×]\s*)?(\d{1,3}(?:[ .,]\d{3})+|\d+)(?:[.,]0+)?(?:\s*([^\W\d]+)\.?)?", text.strip(), re.IGNORECASE)
+    if match and match[2] and _A_UNIT.fullmatch(match[2]):
+        return None
     # A drawer does not hold what a longer number says; it is a part number in the wrong column.
     return int(re.sub(r"\D", "", match[1])) if match and len(match[1]) <= 9 else None
 
 
 def read_stock(text: str) -> StockList:
-    """The list in ``text``: a CSV with a row of headings, parted by commas, semicolons or tabs, or
-    JSON as ``write_stock`` writes it. Never raises: a row it cannot read is left out and named."""
+    """The list in ``text``: a CSV with a row of headings, parted by commas, semicolons or tabs --
+    cells copied out of a spreadsheet are the last -- or JSON as ``write_stock`` writes it. Never raises: a row it cannot read is left out and named."""
     text = text.removeprefix("\ufeff")
     if not text.strip():
         return StockList(())
@@ -184,36 +197,88 @@ def _read_json(text: str) -> StockList:
     return _items(rows)
 
 
+def _heading(cell: str) -> str:
+    """A heading as ``_HEADINGS`` has it: "Değer (ohm)" and "Adet:" are "deger" and "adet"."""
+    return _folded(re.sub(r"\(.*?\)|\[.*?\]|[:*.]", " ", cell))
+
+
+def _columns(cells: Sequence[str]) -> list[_Column | None] | None:
+    """What each cell of a row of headings is over, or None where it is not one."""
+    names = [_heading(cell) for cell in cells]
+    found: list[_Column | None] = [None] * len(names)
+    for column in _COLUMNS:
+        over = [index for index, name in enumerate(names) if _HEADINGS.get(name) == column]
+        if over:
+            found[min(over, key=lambda index: _SURER[names[index]])] = column
+    return found if "value" in found and "quantity" in found else None
+
+
+def _guessed(rows: Sequence[Sequence[str]]) -> list[_Column | None] | None:
+    """The columns of cells copied without their headings: the one that is a number of parts in
+    every row, then the others as they come. None where two could be it, as "330" and "10"."""
+    width = max((len(cells) for cells in rows), default=0)
+    counts = [
+        index for index in range(width)
+        if all(index < len(cells) and _count(cells[index]) is not None for cells in rows)
+    ]
+    if width < 2 or len(counts) != 1:
+        return None
+    others: list[_Column | None] = ["value", "case", "note"]
+    found = [*others, *[None] * width][: width - 1]
+    found.insert(counts[0], "quantity")
+    return found
+
+
 def _read_csv(text: str) -> StockList:
-    first, _, rest = text.lstrip().partition("\n")
-    told = re.fullmatch(r"sep=(.)", first.strip(), re.IGNORECASE)
-    skipped = 0
-    if told:  # what Excel puts first in a file of its own
-        text, skipped = rest, 1
-        first = rest.partition("\n")[0]
-    separator = told[1] if told else max(",;\t", key=first.count)
+    told = re.match(r"\s*sep=(.)[ \t]*\r?\n", text, re.IGNORECASE)  # what Excel puts first in a file of its own
+    skipped = told[0].count("\n") if told else 0
+    text = text[told.end():] if told else text
+    # Tabs first: nothing else in a list has one, while a comma may stand in any cell.
+    parted = [(separator, *_cells(text, separator)) for separator in ([told[1]] if told else "\t;,")]
+    for separator, rows, broken in parted:
+        for at, (_number, cells) in enumerate(rows[:_HEADING_ROWS]):
+            columns = _columns(cells)
+            if columns is not None:
+                return _listed(rows[at + 1:], columns, separator, broken, skipped)
+    for separator, rows, broken in parted:
+        columns = _guessed([cells for _number, cells in rows])
+        if columns is not None:
+            return _listed(rows, columns, separator, broken, skipped)
+    return StockList((), ("The first row has to name the columns: value, case, quantity, note.",))
+
+
+def _cells(text: str, separator: str) -> tuple[list[tuple[int, list[str]]], int | None]:
+    """The rows with something in them, each with its number, and the row that could not be read."""
     reader = csv.reader(io.StringIO(text, newline=""), delimiter=separator)
-    rows: list[tuple[int, dict[_Column, str]]] = []
-    columns: list[_Column | None] | None = None
+    rows: list[tuple[int, list[str]]] = []
     try:
         for cells in reader:
-            if not any(cell.strip() for cell in cells):
-                continue
-            if columns is None:
-                columns = [_HEADINGS.get(_folded(cell)) for cell in cells]
-                if "value" not in columns or "quantity" not in columns:
-                    return StockList((), ("The first row has to name the columns: value, case, quantity, note.",))
-                continue
-            fields: dict[_Column, str] = {}
-            for column, cell in zip(columns, cells, strict=False):
-                if column is not None:
-                    fields.setdefault(column, cell)
-            rows.append((reader.line_num + skipped, fields))
+            if any(cell.strip() for cell in cells):
+                rows.append((reader.line_num, cells))
     except csv.Error:
-        read = _items(rows)
-        return StockList(read.items, (
-            *read.problems, f"Row {reader.line_num + skipped} is not readable, and the list was read up to it."))
-    return _items(rows)
+        return rows, reader.line_num
+    return rows, None
+
+
+def _listed(
+    rows: Sequence[tuple[int, list[str]]], columns: Sequence[_Column | None], separator: str,
+    broken: int | None, skipped: int,
+) -> StockList:
+    read: list[tuple[int, dict[_Column, str]]] = []
+    problems: list[str] = []
+    for number, cells in rows:
+        if separator == "," and any(cell.strip() for cell in cells[len(columns):]):
+            # "10,4,7k" is ten parts called "4" to a reader that takes the cells as they come.
+            problems.append(
+                f"Row {number + skipped} has more cells than the row of headings, and was left out: a value "
+                f'with a comma in it goes in quotes, as "4,7k".')
+            continue
+        read.append((number + skipped, {
+            column: cell for column, cell in zip(columns, cells, strict=False) if column is not None}))
+    found = _items(read)
+    if broken is not None:
+        problems.append(f"Row {broken + skipped} is not readable, and the list was read up to it.")
+    return StockList(found.items, (*found.problems, *problems))
 
 
 def _items(rows: list[tuple[int, dict[_Column, str]]]) -> StockList:

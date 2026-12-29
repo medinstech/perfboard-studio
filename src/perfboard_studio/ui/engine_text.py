@@ -597,6 +597,7 @@ TEMPLATES: tuple[str, ...] = (
     # The parts in the drawer (``stock``).
     "The list is not readable JSON.",
     "The first row has to name the columns: value, case, quantity, note.",
+    "Row {row} has more cells than the row of headings, and was left out: a value with a comma in it goes in quotes, as \"4,7k\".",
     "Row {row} is not readable, and the list was read up to it.",
     "Row {row} names no part, and was left out.",
     "Row {row} says no number of parts, and was left out.",

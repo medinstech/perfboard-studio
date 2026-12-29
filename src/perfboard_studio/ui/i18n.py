@@ -7857,6 +7857,7 @@ TURKISH: Mapping[str, str] = {
     "{net} is on {ref} pins {numbers} and {ref_b} pins {others}: which goes to which is yours to say.": "{net}, {ref} parçasının {numbers} pinlerinde ve {ref_b} parçasının {others} pinlerinde: hangisinin hangisine gideceğini siz seçin.",
     "The list is not readable JSON.": "Liste okunabilir bir JSON değil.",
     "The first row has to name the columns: value, case, quantity, note.": "İlk satır sütunların adını vermeli: değer, kılıf, adet, not.",
+    "Row {row} has more cells than the row of headings, and was left out: a value with a comma in it goes in quotes, as \"4,7k\".": "{row}. satırda başlık satırından çok hücre var, satır alınmadı: içinde virgül olan bir değer tırnak içine yazılır, \"4,7k\" gibi.",
     "Row {row} is not readable, and the list was read up to it.": "{row}. satır okunamadı; liste oraya kadar okundu.",
     "Row {row} names no part, and was left out.": "{row}. satırda parça adı yok, satır alınmadı.",
     "Row {row} says no number of parts, and was left out.": "{row}. satırda adet yok, satır alınmadı.",
