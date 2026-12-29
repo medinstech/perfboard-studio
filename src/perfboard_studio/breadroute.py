@@ -87,6 +87,7 @@ from .striproute import (
     plan_stripboard,
     straight_router,
     take_join,
+    taken_holes,
     under_cost,
     wanted_nets,
 )
@@ -199,11 +200,7 @@ def plan_breadboard(
         for pin in island.pins:
             island_of[(pin.component_ref, pin.pin)] = island.id
 
-    # One lead to a hole: a pin fills its own, and so does each end of a conductor.
-    used: set[str] = set(pins)
-    for conductor in doc.conductors:
-        if conductor.path:
-            used.update((hole_key(conductor.path[0]), hole_key(conductor.path[-1])))
+    used = taken_holes(doc, pins)
 
     on_board = {(ref.component_ref, ref.pin) for ref, _ in pins.values()}
     rails = _assign_rails(doc, island_of, island_holes, net_of, on_board)
@@ -691,7 +688,8 @@ def _nearest_first(
                 if found is not None and (choice is None or found[0] < choice[0]):
                     choice = (found[0], i, j, found[1])
         if choice is None:
-            problems.append(_unreachable(net, groups[-1], doc))
+            stuck = [group for group in groups if not free_holes(group, used)]
+            problems.append(_unreachable(net, (stuck or groups)[-1], doc))
             break
         _, i, j, join = choice
         joins.append(take_join(join, used))

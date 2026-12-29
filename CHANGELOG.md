@@ -31,6 +31,9 @@ closed without a bump.
 - **Turning the board over in 3D is one turn**, without the bare copper flashing white on the way.
 - **A screw hole drilled through a strip parts it**, on stripboard and on a solderable breadboard.
   The strip used to count as whole, so a board that is open on the bench passed the check.
+- **Auto-wire on stripboard and solderable breadboards** no longer ends a link in a hole whose
+  copper a screw hole or an edge contact took, and says so when a strip has no hole left that a
+  link can be soldered into.
 - **The simulation runs with a potentiometer whose two ends are joined** instead of stopping.
 - **Moving or aligning schematic symbols can no longer save a file that will not open**, and
   neither can a number too large to be read back.

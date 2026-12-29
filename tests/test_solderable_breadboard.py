@@ -205,6 +205,19 @@ def test_a_screw_hole_parts_the_copper_it_goes_through() -> None:
     assert len({run.id for run in segments(bored)}) == len(segments(bored))
 
 
+def test_a_jumper_never_ends_in_a_screw_hole() -> None:
+    doc = layout_on_a_solderable_breadboard(_working_breadboard(), META)
+    bare = dataclasses.replace(doc, conductors=())
+    end = plan_breadboard(bare, LOOKUP).conductors[0].path[0]
+    bored = dataclasses.replace(
+        bare, mounting_holes=(MountingHole(id="m", at=end, diameter=1.6),)
+    )
+    plan = plan_breadboard(bored, LOOKUP)
+    assert plan.problems == ()
+    assert not [end for c in plan.conductors if end in (c.path[0], c.path[-1])]
+    assert run_lvs(plan.document, LOOKUP).ok
+
+
 def test_a_rail_and_a_clip_a_screw_hole_parts_are_wired_as_two() -> None:
     """The ordinary place for a screw hole is through the rails. The planner used each rail
     as one, so half of what it dropped onto it was joined to nothing."""

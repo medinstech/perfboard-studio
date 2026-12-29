@@ -3208,7 +3208,10 @@ of each strip**, chosen by length plus `UNDER_BODY_COST` for every part it would
 under: the one search breadroute jumpers a clip by, which lives here because breadroute
 is above this module. Linked pin to pin, as it first was, 103 of 128 links on the
 examples made into stripboard ran under a part and every end shared a hole with a
-lead; a strip with no free hole left is still linked at a pin. Both halves commit as one
+lead; a strip with no free hole left is still linked at a pin, unless a seated body covers
+the joint there, and then the island is left unlinked and named (`strip-full`): a link drawn
+where no iron reaches made the board look finished. A hole whose copper a bore or a finger
+took is never an end (`striproute.taken_holes`, which breadroute asks too). Both halves commit as one
 command (`stripboard.apply`), because separately one Ctrl+Z leaves the board cut apart
 with nothing linking it, or linked with nothing cut, which is a short. Pairs it cannot
 separate (adjacent pins, no hole between them to drill) are reported, never routed around:

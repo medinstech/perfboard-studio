@@ -53,8 +53,15 @@ from .commands import (
     create_document_id_generator,
 )
 from .connectivity import FootprintLookup, PhysicalPinRef, extract_physical_nets
-from .geometry import all_pin_holes, format_hole, hole_key, holes_under_line, manhattan
-from .model import ComponentId, HoleCoord, NetId, PerfDocument, TrackCut
+from .geometry import (
+    all_pin_holes,
+    format_hole,
+    hole_key,
+    holes_under_line,
+    manhattan,
+    unusable_holes,
+)
+from .model import ComponentId, HoleCoord, Net, NetId, PerfDocument, TrackCut
 from .occupancy import OccupancyIndex, build_occupancy
 from .stripboard import (
     cut_between,
@@ -363,6 +370,17 @@ type Cover = tuple[dict[int, list[tuple[int, ComponentId]]], dict[int, list[tupl
 type Router = Callable[[HoleCoord, HoleCoord], tuple[int, JumperRoute]]
 
 
+def taken_holes(doc: PerfDocument, pins: Iterable[str]) -> set[str]:
+    """Every hole a link or a jumper may not end in. One lead to a hole: a pin fills its own,
+    and so does each end of a conductor. And a hole with no copper is no place for one: a
+    screw hole's bore took it, or a connector finger stands there undrilled."""
+    taken = set(pins) | unusable_holes(doc)
+    for conductor in doc.conductors:
+        if conductor.path:
+            taken.update((hole_key(conductor.path[0]), hole_key(conductor.path[-1])))
+    return taken
+
+
 def free_holes(holes: Iterable[HoleCoord], used: set[str]) -> list[HoleCoord]:
     """The holes a link end could go into: nothing in them yet. A hole under a part's body
     counts -- the link goes in first and the part over it, which is ordinary practice and
@@ -519,8 +537,9 @@ def _plan_links(
     filled; from free holes it is 30 (34 warnings), 19 ends of 256 beside a lead, and a
     sixth less wire.
 
-    A strip with no free hole left is linked at a pin's own hole, beside its lead, so no
-    island is left unjoined for want of a hole.
+    A strip with no free hole left is linked at a pin's own hole, beside its lead -- unless
+    a seated body covers it or a bore took its copper, where no joint can be made. An island
+    with nothing else is left unlinked and named, rather than given a link nobody can solder.
     """
     island_of: dict[tuple[str, str], str] = {}
     island_holes: dict[str, list[HoleCoord]] = {}
@@ -532,11 +551,15 @@ def _plan_links(
     hole_of = {(ref.component_ref, ref.pin): hole for ref, hole in pins.values()}
     occupancy = build_occupancy(doc, lookup)
     route = straight_router(occupancy, cover_of(doc, occupancy))
-    # One lead to a hole: a pin fills its own, and so does each end of a conductor.
-    used: set[str] = set(pins)
-    for conductor in doc.conductors:
-        if conductor.path:
-            used.update((hole_key(conductor.path[0]), hole_key(conductor.path[-1])))
+    used = taken_holes(doc, pins)
+    # A pin's own hole a link can still be soldered in, where its strip has no other: there
+    # is copper at it, and no body sits on the board over it (DRC's copper-at-covered-pin).
+    bare = unusable_holes(doc)
+    beside_a_lead: set[str] = set()
+    for pin_hole, (_, hole) in pins.items():
+        covered = occupancy.covered_pin(hole, "top")
+        if pin_hole not in bare and not (covered is not None and covered[1]):
+            beside_a_lead.add(pin_hole)
 
     conductors: list[NewConductor] = []
     links: list[PlannedLink] = []
@@ -574,8 +597,12 @@ def _plan_links(
         # first means a later one is never made redundant by an earlier one.
         groups = [_on_its_strips(doc, island_holes[island]) for island in sorted(islands)]
         while len(groups) > 1:
-            choice = _nearest(groups, used, route) or _nearest(groups, used - set(pins), route)
-            if choice is None:  # pragma: no cover - every island has a pin, and a pin a hole
+            choice = _nearest(groups, used, route) or _nearest(
+                groups, used - beside_a_lead, route
+            )
+            if choice is None:
+                stuck = [group for group in groups if not free_holes(group, used - beside_a_lead)]
+                problems.append(_no_hole_left(net, (stuck or groups)[-1], doc))
                 break
             i, j, (a, b) = choice
             take_join((a, b), used)
@@ -605,6 +632,19 @@ def _plan_links(
             del groups[j]
 
     return conductors, links, problems
+
+
+def _no_hole_left(net: Net, holes: list[HoleCoord], doc: PerfDocument) -> StripProblem:
+    first = sorted(holes, key=lambda h: (h.row, h.col))[:3]
+    return StripProblem(
+        code="strip-full",
+        message=(
+            f"Part of {net.name} (at {', '.join(format_hole(h, doc.board) for h in first)}) cannot "
+            f"be reached: its strip has no hole left that a link can be soldered into. Move a "
+            f"part so the strip has a free hole."
+        ),
+        holes=tuple(first),
+    )
 
 
 def _on_its_strips(doc: PerfDocument, holes: list[HoleCoord]) -> list[HoleCoord]:

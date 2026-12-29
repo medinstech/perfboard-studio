@@ -402,6 +402,7 @@ TEMPLATES: tuple[str, ...] = (
     "{pin} is in the {edge} {sign} rail at {hole}, which is for {netclass}, and this is a pin no net declares. Move the part off the rail.",
     "{pin} is in the {edge} {sign} rail at {hole}, which is for {netclass}, and this is a {netclass_b} net. Move the part off the rail.",
     "Part of {net} (at {holes}) cannot be reached: every hole of its clip already has a lead in it. Move a part so its clip has a hole free for a jumper.",
+    "Part of {net} (at {holes}) cannot be reached: its strip has no hole left that a link can be soldered into. Move a part so the strip has a free hole.",
     "No route found from {hole} to {to}. No wire is allowed by the current crossing policy, so only a solder trace was tried.",
     "No route found from {hole} to {to}. Every strategy was blocked — try moving a part, or allow a top jumper.",
     "{hole} has no pad to solder to — a mounting bore or an edge-connector finger is there. Move the part.",

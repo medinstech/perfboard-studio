@@ -3330,6 +3330,7 @@ CHINESE: Mapping[str, str] = {
     "{pin} is in the {edge} {sign} rail at {hole}, which is for {netclass}, and this is a pin no net declares. Move the part off the rail.": "{pin} 位于 {hole} 处 {edge} {sign} 电源轨上，该电源轨用于 {netclass}，而这是一个没有任何网络声明的引脚。请把元件移出电源轨。",
     "{pin} is in the {edge} {sign} rail at {hole}, which is for {netclass}, and this is a {netclass_b} net. Move the part off the rail.": "{pin} 位于 {hole} 处 {edge} {sign} 电源轨上，该电源轨用于 {netclass}，而这是一个 {netclass_b} 网络。请把元件移出电源轨。",
     "Part of {net} (at {holes}) cannot be reached: every hole of its clip already has a lead in it. Move a part so its clip has a hole free for a jumper.": "{net} 的一部分（位于 {holes}）无法到达：其夹组的每个孔里都已经插了引脚。请移动某个元件，让它的夹组空出一个孔来放跳线。",
+    "Part of {net} (at {holes}) cannot be reached: its strip has no hole left that a link can be soldered into. Move a part so the strip has a free hole.": "{net} 的一部分（位于 {holes}）无法到达：其铜箔条上已没有可供焊接连接线的孔。请移动一个元件，使该铜箔条空出一个孔。",
     "No route found from {hole} to {to}. No wire is allowed by the current crossing policy, so only a solder trace was tried.": "未能找到从 {hole} 到 {to} 的布线路径。当前交叉策略不允许使用导线，因此只尝试了焊锡走线。",
     "No route found from {hole} to {to}. Every strategy was blocked — try moving a part, or allow a top jumper.": "未能找到从 {hole} 到 {to} 的布线路径。所有策略都被阻断 —— 请尝试移动元件，或允许使用顶层跳线。",
     "{hole} has no pad to solder to — a mounting bore or an edge-connector finger is there. Move the part.": "{hole} 处没有可焊接的焊盘 —— 那里是安装孔或边缘连接器的金手指。请移动元件。",

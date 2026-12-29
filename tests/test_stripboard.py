@@ -23,6 +23,7 @@ from perfboard_studio.commands import (
     create_standard_registry,
 )
 from perfboard_studio.connectivity import (
+    FootprintLookup,
     PhysicalPinRef,
     are_pins_connected,
     extract_physical_nets,
@@ -487,6 +488,61 @@ def test_a_link_goes_round_a_part_when_a_free_hole_lets_it() -> None:
     assert start.col == end.col == 7, (start, end)
     assert not [v for v in run_drc(plan.document, lookup) if v.rule == "jumper-under-body"]
     assert are_pins_connected(plan.document, lookup, PhysicalPinRef("R1", "1"), PhysicalPinRef("R2", "1"))
+
+
+def test_a_link_never_ends_in_a_hole_without_copper() -> None:
+    """The cheapest column to link strips 1 and 4 down is the pins' neighbour, and a screw
+    hole has taken a pad there. The plan ended a link in the bore and said nothing; DRC
+    called it a mounting-hole-conflict."""
+    doc = dataclasses.replace(
+        _doc(),
+        components=(_pin("R1", HoleCoord(1, 1)), _pin("R2", HoleCoord(1, 4))),
+        nets=(_net("n1", "IN", ("R1", "1"), ("R2", "1")),),
+    )
+    (link,) = plan_stripboard(doc, LOOKUP).conductors
+    end = link.path[1]
+    # Narrower than the track, so the strip is whole and only the pad is gone.
+    bored = dataclasses.replace(doc, mounting_holes=(_screw(end.col, end.row, diameter=1.8),))
+
+    plan = plan_stripboard(bored, LOOKUP)
+
+    assert plan.problems == () and len(plan.conductors) == 1
+    assert end not in plan.conductors[0].path
+    assert not [v for v in run_drc(plan.document, LOOKUP) if v.rule == "mounting-hole-conflict"]
+    assert run_lvs(plan.document, LOOKUP).ok
+
+
+def _pin_on_a_full_strip(archetype: str) -> tuple[PerfDocument, FootprintLookup]:
+    """R1 alone on a piece of strip one hole long, under its own body, and R2 elsewhere."""
+    body = dataclasses.replace(
+        generic_box_footprint(cols=1, rows=1, width_mm=2.5, depth_mm=2.5, height_mm=5, id="covered"),
+    )
+    body = dataclasses.replace(body, body=dataclasses.replace(body.body, archetype=archetype))
+    doc = dataclasses.replace(
+        _doc(),
+        components=(
+            dataclasses.replace(_pin("R1", HoleCoord(0, 1)), footprint_id="covered"),
+            _pin("R2", HoleCoord(5, 4)),
+        ),
+        nets=(_net("n1", "IN", ("R1", "1"), ("R2", "1")),),
+        cuts=(TrackCut(id="cut-1", at=HoleCoord(1, 1)),),
+    )
+    return doc, {PIN.id: PIN, "covered": body}.get
+
+
+def test_a_link_nobody_could_solder_is_reported_rather_than_laid() -> None:
+    """With no free hole left on its strip a link may end at a pin, beside the lead. Under a
+    body seated on the board there is no reaching that joint, so the plan says so. A part
+    standing on its leads clears it, and is still linked."""
+    seated, lookup = _pin_on_a_full_strip("dip")
+    plan = plan_stripboard(seated, lookup)
+    assert plan.conductors == ()
+    assert [problem.code for problem in plan.problems] == ["strip-full"]
+    assert "IN" in plan.problems[0].message and "A2" in plan.problems[0].message
+
+    on_leads, lookup = _pin_on_a_full_strip("axial")
+    plan = plan_stripboard(on_leads, lookup)
+    assert plan.problems == () and len(plan.conductors) == 1
 
 
 def test_pins_it_cannot_separate_are_reported_rather_than_routed_around() -> None:
