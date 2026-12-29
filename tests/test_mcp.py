@@ -207,6 +207,17 @@ def test_an_invalid_rotation_is_rejected(session: BoardSession) -> None:
         session.rotate_component("R1", 45)
 
 
+@pytest.mark.parametrize("entry", ["R1", {"ref": "R1", "at": "C7", "rotation": "a quarter"},
+                                   {"ref": "R1", "at": "C7", "rotation": 90.9},
+                                   {"ref": "R1", "at": "C7", "rotation": None}])
+def test_a_placement_that_is_not_one_says_what_one_looks_like(session: BoardSession, entry: object) -> None:
+    """The placements are plain objects no schema checks, so what is in them is looked at here:
+    a rotation in words came back as Python's own complaint about int(), and 90.9 as 90."""
+    assert session.add_part("R1", "r-axial-5")["ok"]
+    with pytest.raises(SessionError, match=r"placement needs|Rotation must be"):
+        session.place_parts([entry])  # type: ignore[list-item]
+
+
 def test_naming_a_net_that_does_not_exist_lists_the_ones_that_do(loaded: BoardSession) -> None:
     with pytest.raises(SessionError) as err:
         loaded.add_wire("C3", "C7", net="NOT_A_NET")

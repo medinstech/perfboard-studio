@@ -1303,8 +1303,8 @@ class BoardSession:
             raise SessionError("place_parts needs at least one placement.")
         specs: list[PartPlacement] = []
         for entry in placements:
-            ref = entry.get("ref")
-            at = entry.get("at")
+            ref = entry.get("ref") if isinstance(entry, dict) else None
+            at = entry.get("at") if isinstance(entry, dict) else None
             if not isinstance(ref, str) or not isinstance(at, str):
                 raise SessionError(
                     'Each placement needs a "ref" and an "at", e.g. {"ref": "R1", "at": "C7"}.'
@@ -1313,7 +1313,7 @@ class BoardSession:
                 PartPlacement(
                     id=self._require_part(ref).id,
                     anchor=_hole(at, self.document.board),
-                    rotation=_rotation(int(entry.get("rotation", 0))),
+                    rotation=_rotation(entry.get("rotation", 0)),
                     mirrored=_mirrored(entry.get("mirrored", False)),
                     side=_side(entry.get("side", "top")),
                 )
@@ -3279,7 +3279,7 @@ def _side(value: object) -> BoardSide | None:
 def _rotation(value: int) -> Rotation:
     if value not in (0, 90, 180, 270):
         raise SessionError(f"Rotation must be 0, 90, 180 or 270 degrees, not {value}.")
-    return value  # type: ignore[return-value]
+    return int(value)  # type: ignore[return-value]
 
 
 def _ensure_qt_application() -> None:
