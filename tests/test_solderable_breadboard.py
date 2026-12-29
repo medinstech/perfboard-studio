@@ -48,13 +48,14 @@ from perfboard_studio.lvs import run_lvs
 from perfboard_studio.model import (
     DocumentMeta,
     HoleCoord,
+    MountingHole,
     PerfDocument,
     SchematicPart,
     SolderTraceConductor,
 )
 from perfboard_studio.persist import deserialize_document, serialize_document
 from perfboard_studio.placer import place_design
-from perfboard_studio.stripboard import segments
+from perfboard_studio.stripboard import joined_by_board, segment_of, segments
 
 REPO = Path(__file__).resolve().parents[1]
 LOOKUP = footprint_lookup()
@@ -187,6 +188,51 @@ def test_it_takes_a_mounting_hole_and_no_fingers() -> None:
     assert not refused.ok and refused.code == "breadboard"
     plastic = _bus(_blank(breadboard("830")))
     assert not plastic.dispatch("mounting-hole.add", AddMountingHolePayload(at=HoleCoord(30, 2))).ok
+
+
+def test_a_screw_hole_parts_the_copper_it_goes_through() -> None:
+    """Its strips are tracks, so a bore wider than one leaves two. Only the clip it is in:
+    the column's other half and the rails are as they were."""
+    doc = _blank(solderable_breadboard("400"))
+    whole = [run for run in segments(doc) if run.holes[0].col == 10 and len(run.holes) == 5]
+    first, second = whole
+    bored = dataclasses.replace(doc, mounting_holes=(MountingHole(id="m", at=first.holes[2]),))
+    pieces = [run.holes for run in segments(bored) if set(run.holes) <= {*first.holes, *second.holes}]
+    assert sorted(len(holes) for holes in pieces) == [2, 2, 5]
+    assert segment_of(bored, first.holes[2]) is None
+    assert not joined_by_board(bored, first.holes[0], first.holes[4])
+    assert joined_by_board(bored, second.holes[0], second.holes[4])
+    assert len({run.id for run in segments(bored)}) == len(segments(bored))
+
+
+def test_a_rail_and_a_clip_a_screw_hole_parts_are_wired_as_two() -> None:
+    """The ordinary place for a screw hole is through the rails. The planner used each rail
+    as one, so half of what it dropped onto it was joined to nothing."""
+    doc = dataclasses.replace(
+        layout_on_a_solderable_breadboard(_working_breadboard(), META), conductors=()
+    )
+    rails = [run for run in segments(doc) if len(run.holes) > 5]
+    middle = [min(rail.holes, key=lambda hole: abs(hole.col - 15)) for rail in rails]
+    bored = dataclasses.replace(
+        doc,
+        mounting_holes=tuple(
+            MountingHole(id=f"m{i}", at=hole, diameter=1.8) for i, hole in enumerate(middle)
+        ),
+    )
+    plan = plan_breadboard(bored, LOOKUP)
+    assert plan.problems == ()
+    assert run_lvs(plan.document, LOOKUP).ok
+    # Wired already, there is nothing left to do.
+    assert plan_breadboard(plan.document, LOOKUP).conductors == ()
+
+    # A pin whose clip was bored beside it: reached on its own piece, or named.
+    beside = next(c.anchor for c in doc.components if c.ref == "R1")
+    row = beside.row + (1 if joined_by_board(doc, beside, HoleCoord(beside.col, beside.row + 1)) else -1)
+    alone = dataclasses.replace(
+        doc, mounting_holes=(MountingHole(id="m", at=HoleCoord(beside.col, row), diameter=1.8),)
+    )
+    plan = plan_breadboard(alone, LOOKUP)
+    assert run_lvs(plan.document, LOOKUP).ok or [p.code for p in plan.problems] == ["clip-full"]
 
 
 def test_it_saves_and_opens() -> None:

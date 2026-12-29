@@ -49,8 +49,6 @@ from itertools import pairwise
 from .breadboard import (
     RAIL_CLASS,
     Rail,
-    clip_holes,
-    clip_of,
     has_breadboard_pattern,
     has_hole,
     rail_of,
@@ -70,6 +68,7 @@ from .geometry import format_hole, hole_key, manhattan
 from .model import SEATED_ARCHETYPES, HoleCoord, Net, NetClass, NetId, PerfDocument
 from .occupancy import OccupancyIndex, build_occupancy
 from .router import WirePath
+from .stripboard import segment_holes, segment_of
 from .striproute import (
     UNDER_BODY_COST,
     Cover,
@@ -212,6 +211,7 @@ def plan_breadboard(
     # one this planner fitted last time. Every island counts, a bare bridge with no pin on
     # it included, which is why this is not read off the net's own islands below.
     joined = [_reach(doc, holes)[0] for holes in island_holes.values()]
+    broken = _BrokenRails(doc, island_of, island_holes, net_of) if doc.mounting_holes else None
     conductors: list[NewConductor] = []
     links: list[PlannedLink] = []
     lanes: set[Step] = set()
@@ -249,7 +249,7 @@ def plan_breadboard(
             )
         own_rails = sorted(rail for rail, owner in rails.items() if owner == net.id)
         joins = (
-            _to_rails(net, islands, own_rails, doc, used, route, problems, joined)
+            _to_rails(net, islands, own_rails, doc, used, route, problems, joined, broken)
             if own_rails
             else _nearest_first(net, islands, doc, used, route, problems)
         )
@@ -324,7 +324,7 @@ def _shorts(
     placer prices exactly these pairs (``placer._build_strips``)."""
     by_clip: dict[tuple[int, int], list[tuple[PhysicalPinRef, HoleCoord]]] = {}
     for pin_ref, hole in pins.values():
-        clip = clip_of(doc.board, hole)
+        clip = segment_of(doc, hole)
         if clip is not None:
             by_clip.setdefault(clip, []).append((pin_ref, hole))
 
@@ -397,6 +397,42 @@ def _rail_holes(doc: PerfDocument, rail: Rail) -> list[HoleCoord]:
     return []
 
 
+class _BrokenRails:
+    """The rails of a board with screw holes in it, piece by piece: a bore through a rail
+    leaves two, and each is a clip of its own (``stripboard.segment_of``)."""
+
+    def __init__(
+        self,
+        doc: PerfDocument,
+        island_of: dict[tuple[str, str], str],
+        island_holes: dict[str, list[HoleCoord]],
+        net_of: dict[tuple[str, str], NetId],
+    ) -> None:
+        self._doc = doc
+        self._islands = [
+            {segment_of(doc, hole) for hole in holes} for holes in island_holes.values()
+        ]
+        on = dict(zip(island_holes, self._islands, strict=True))
+        #: What each piece already carries; None is a pin no net declares.
+        self._nets: dict[tuple[int, int] | None, set[NetId | None]] = {}
+        for pin, island in island_of.items():
+            for segment in on[island]:
+                self._nets.setdefault(segment, set()).add(net_of.get(pin))
+
+    def pieces(self, rail: Rail, net_id: NetId) -> list[list[HoleCoord]]:
+        """The pieces of a rail this net may use, left to right: not one carrying another."""
+        found: dict[tuple[int, int], list[HoleCoord]] = {}
+        for hole in _rail_holes(self._doc, rail):
+            segment = segment_of(self._doc, hole)
+            if segment is not None and self._nets.get(segment, set()) <= {net_id}:
+                found.setdefault(segment, []).append(hole)
+        return list(found.values())
+
+    def are_joined(self, left: list[HoleCoord], right: list[HoleCoord]) -> bool:
+        both = {segment_of(self._doc, left[0]), segment_of(self._doc, right[0])}
+        return any(both <= island for island in self._islands)
+
+
 def _assign_rails(
     doc: PerfDocument,
     island_of: dict[tuple[str, str], str],
@@ -464,7 +500,7 @@ def _islands(
 
 def _reach(doc: PerfDocument, holes: Iterable[HoleCoord]) -> tuple[set[Rail], list[HoleCoord]]:
     """The rails an island already touches, and every hole of every clip it is in -- which
-    is where a jumper can reach it."""
+    is where a jumper can reach it. Of a clip a screw hole has parted, only its own piece."""
     rails: set[Rail] = set()
     reach: dict[str, HoleCoord] = {}
     for hole in holes:
@@ -473,8 +509,9 @@ def _reach(doc: PerfDocument, holes: Iterable[HoleCoord]) -> tuple[set[Rail], li
         rail = rail_of(doc.board, hole.row)
         if rail is not None:
             rails.add(rail)
-        for other in clip_holes(doc.board, hole):
-            reach.setdefault(hole_key(other), other)
+        if hole_key(hole) not in reach:
+            for other in segment_holes(doc, hole):
+                reach.setdefault(hole_key(other), other)
     return rails, list(reach.values())
 
 
@@ -672,13 +709,21 @@ def _to_rails(
     route: Router,
     problems: list[StripProblem],
     joined: list[set[Rail]],
+    broken: _BrokenRails | None = None,
 ) -> list[Join]:
     """Drop a jumper from every island of a supply net to its nearer rail, then bridge the
     two rails of the pair if both ended up carrying it -- unless something on the board
     (``joined``) already joins them. An island touching both rails through a bridge already
     fitted reaches both, and read as needing a bridge it is standing on.
+
+    A rail a screw hole has parted (``broken``) is bridged over the hole first: it is used
+    as one rail, so it has to be one.
     """
-    rail_holes = {rail: _rail_holes(doc, rail) for rail in own_rails}
+    pieces = {
+        rail: broken.pieces(rail, net.id) if broken is not None else [_rail_holes(doc, rail)]
+        for rail in own_rails
+    }
+    rail_holes = {rail: [hole for piece in pieces[rail] for hole in piece] for rail in own_rails}
     joins: list[Join] = []
     reached: set[Rail] = set()
     for holes in islands:
@@ -696,6 +741,16 @@ def _to_rails(
             continue
         joins.append(take_join(choice[2], used))
         reached.add(choice[1])
+
+    for rail in sorted(reached):
+        for left, right in pairwise(pieces[rail]):
+            if broken is None or broken.are_joined(left, right):
+                continue
+            over = cheapest_join(left, right, used, route)
+            if over is None:
+                problems.append(_unreachable(net, right, doc))
+            else:
+                joins.append(take_join(over[1], used))
 
     if len(reached) == 2 and not any(reached <= rails for rails in joined):
         top, bottom = sorted(reached, key=lambda rail: not rail.startswith("top"))

@@ -29,6 +29,13 @@ closed without a bump.
 - **Auto-place keeps the parts on the board out from under the wires** that run to jacks, pots and
   switches off it. Such a board takes a little longer to place.
 - **Turning the board over in 3D is one turn**, without the bare copper flashing white on the way.
+- **A screw hole drilled through a strip parts it**, on stripboard and on a solderable breadboard.
+  The strip used to count as whole, so a board that is open on the bench passed the check.
+- **The simulation runs with a potentiometer whose two ends are joined** instead of stopping.
+- **Moving or aligning schematic symbols can no longer save a file that will not open**, and
+  neither can a number too large to be read back.
+- **MCP:** `place_parts` answers a malformed entry or a rotation that is not a quarter turn with
+  what it expects, instead of failing or rounding it.
 
 ## [0.35.0] - 2026-12-29
 

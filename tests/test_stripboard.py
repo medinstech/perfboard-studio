@@ -22,7 +22,11 @@ from perfboard_studio.commands import (
     create_document_id_generator,
     create_standard_registry,
 )
-from perfboard_studio.connectivity import PhysicalPinRef, are_pins_connected, extract_physical_nets
+from perfboard_studio.connectivity import (
+    PhysicalPinRef,
+    are_pins_connected,
+    extract_physical_nets,
+)
 from perfboard_studio.drc import run_drc
 from perfboard_studio.footprints import generic_box_footprint
 from perfboard_studio.guide import build_guide
@@ -36,6 +40,7 @@ from perfboard_studio.model import (
     Footprint,
     FootprintPin,
     HoleCoord,
+    MountingHole,
     Net,
     NetNode,
     PerfDocument,
@@ -238,6 +243,58 @@ def test_two_pins_on_one_strip_are_connected_by_the_board_itself() -> None:
     )
 
     assert are_pins_connected(doc, LOOKUP, PhysicalPinRef("R1", "1"), PhysicalPinRef("R2", "1"))
+
+
+def _screw(col: int, row: int, diameter: float = 3.2, dx: float = 0.0, dy: float = 0.0) -> MountingHole:
+    return MountingHole(id=f"mh-{col}-{row}", at=HoleCoord(col, row), diameter=diameter, offset_x_mm=dx, offset_y_mm=dy)
+
+
+def _two_pins_on_a_strip(axis: str, *screws: MountingHole) -> PerfDocument:
+    """R1 and R2 on one net at the two ends of strip 2, with nothing but the board between."""
+    across = axis == "horizontal"
+    a, b = (HoleCoord(0, 2), HoleCoord(5, 2)) if across else (HoleCoord(2, 0), HoleCoord(2, 5))
+    return dataclasses.replace(
+        _doc(),
+        board=dataclasses.replace(STRIPBOARD, strip_axis=axis),
+        components=(_pin("R1", a), _pin("R2", b)),
+        nets=(_net("n1", "IN", ("R1", "1"), ("R2", "1")),),
+        mounting_holes=screws,
+    )
+
+
+@pytest.mark.parametrize("axis", ["horizontal", "vertical"])
+def test_a_screw_hole_through_a_strip_parts_it(axis: str) -> None:
+    """An M3 bore is wider than the track, so what it is drilled through is two tracks. The
+    board joined them all the same: LVS called a board matched that is open on the bench."""
+    at = (3, 2) if axis == "horizontal" else (2, 3)
+    assert run_lvs(_two_pins_on_a_strip(axis), LOOKUP).ok
+    bored = _two_pins_on_a_strip(axis, _screw(*at))
+    assert [issue.kind for issue in run_lvs(bored, LOOKUP).issues] == ["unrouted-net"]
+    assert segment_of(bored, HoleCoord(*at)) is None
+    # The planner links over it, and the strip is drawn in two.
+    assert run_lvs(plan_stripboard(bored, LOOKUP).document, LOOKUP).ok
+    assert len([run for run in segments(bored) if run.index == 2]) == 2
+
+
+@pytest.mark.parametrize(
+    ("screw", "whole"),
+    [
+        (_screw(3, 2, diameter=1.8), True),  # narrower than the track: copper either side of it
+        (_screw(3, 3), True),  # on the next strip, which only nicks this one
+        (_screw(3, 2, diameter=2.2, dx=1.27), False),  # between two holes, taking neither
+        (_screw(3, 3, diameter=7.2), False),  # wide enough for the strips beside its own
+    ],
+)
+def test_a_bore_parts_the_strips_it_is_wider_than_and_no_other(screw: MountingHole, whole: bool) -> None:
+    doc = _two_pins_on_a_strip("horizontal", screw)
+    assert joined_by_board(doc, HoleCoord(0, 2), HoleCoord(5, 2)) is whole
+    # Every way of asking says the same.
+    by_hole = {hole: (run.index, run.ordinal) for run in segments(doc) for hole in run.holes}
+    for col in range(STRIPBOARD.cols):
+        for row in range(STRIPBOARD.rows):
+            hole = HoleCoord(col, row)
+            assert segment_of(doc, hole) == by_hole.get(hole)
+            assert segment_holes(doc, hole) == tuple(h for h in by_hole if by_hole[h] == by_hole.get(hole))
 
 
 def test_two_pins_on_different_strips_are_not() -> None:

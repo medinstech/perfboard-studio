@@ -21,6 +21,11 @@ THE PHYSICAL MODEL, and the one decision everything here rests on:
   A pin in a cut hole is therefore soldered to nothing -- which is a physical
   impossibility DRC reports, exactly as it reports a pin in a mounting bore.
 
+  A SCREW HOLE CUTS A TRACK TOO, when its bore is wider than the track and takes all of it:
+  an M3 hole on a strip leaves two strips, and nobody made a cut there. A bore that only
+  nicks the track leaves it whole. Unlike a cut, a bore need not be on a hole
+  (``MountingHole.offset_x_mm``), and it may take several with it.
+
 WHAT A SEGMENT IS. One run of copper: the holes of one strip between two cuts, or between
 a cut and the edge of the board. Two pins on the same segment are connected, and the
 board did it, not the user. That is the whole of stripboard connectivity, and
@@ -40,12 +45,14 @@ Pure and deterministic, like everything above ``ui/``.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Literal
 
 from .breadboard import clip_holes, clip_of, has_breadboard_pattern, is_solderable_breadboard
-from .geometry import hole_key, is_inside_board
-from .model import Board, HoleCoord, PerfDocument
+from .geometry import hole_key, is_inside_board, mounting_hole_centre_mm, pad_extent_mm
+from .model import Board, HoleCoord, MountingHole, PerfDocument, TrackCut
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,38 +142,114 @@ def _hole_at(board: Board, index: int, position: int) -> HoleCoord:
     return HoleCoord(index, position)
 
 
+@dataclass(frozen=True, slots=True)
+class _Bored:
+    """A line of copper that a mounting bore has gone right through, in holes along it."""
+
+    at: float
+    #: How far to either side of that the bore reaches: a hole nearer than this has no copper.
+    reach: float
+
+
+@lru_cache(maxsize=64)
+def _bored(
+    board: Board, mounts: tuple[MountingHole, ...], axis: Literal["horizontal", "vertical"]
+) -> dict[int, tuple[_Bored, ...]]:
+    """Where bores part the lines of copper running along ``axis``, by row (or column), in
+    order along each. A line is as wide as the pads on it, which is what both views draw."""
+    across_x = axis == "vertical"
+    half_width = pad_extent_mm(board)[0 if across_x else 1] / 2
+    lines = board.cols if across_x else board.rows
+    found: dict[int, list[_Bored]] = {}
+    for mount in mounts:
+        centre = mounting_hole_centre_mm(mount, board)
+        across, along = (centre.x, centre.y) if across_x else (centre.y, centre.x)
+        radius = mount.diameter / 2
+        for line in range(lines):
+            if abs(line * board.pitch - across) + half_width <= radius + 1e-9:
+                found.setdefault(line, []).append(_Bored(along / board.pitch, radius / board.pitch))
+    return {line: tuple(sorted(bores, key=lambda bore: bore.at)) for line, bores in found.items()}
+
+
+def _piece(bores: tuple[_Bored, ...], position: int) -> int | None:
+    """Which piece of a bored line a hole is on, counted from its start; None in a bore."""
+    if any(abs(position - bore.at) < bore.reach for bore in bores):
+        return None
+    return sum(bore.at < position for bore in bores)
+
+
+#: What a further piece of one bored clip adds to its id, to stay clear of every clip's own.
+_NEXT_PIECE = 1000
+
+
+def _clip_piece(doc: PerfDocument, hole: HoleCoord) -> tuple[int, int] | None:
+    """The clip a hole is over on a board of a breadboard's pattern, and which piece of it
+    where a bore has parted the copper of one that is soldered."""
+    clip = clip_of(doc.board, hole)
+    if clip is None or not doc.mounting_holes or not is_solderable_breadboard(doc.board):
+        return clip
+    rail = clip[1] == -1
+    line, position = (hole.row, hole.col) if rail else (hole.col, hole.row)
+    bores = _bored(doc.board, doc.mounting_holes, "horizontal" if rail else "vertical").get(line)
+    if not bores:
+        return clip
+    if not rail:
+        # A column is two clips, and a bore in one of them is not on the way in the other.
+        first = min(other.row for other in clip_holes(doc.board, hole))
+        bores = tuple(bore for bore in bores if bore.at + bore.reach > first)
+    piece = _piece(bores, position)
+    return None if piece is None else (clip[0], clip[1] + piece * _NEXT_PIECE)
+
+
 def segment_of(doc: PerfDocument, hole: HoleCoord) -> tuple[int, int] | None:
     """The segment a hole belongs to, or None if it belongs to none.
 
     None means one of three things and they are all "this hole is not joined to anything
     by the board": the board is not stripboard, the hole is off it, or the copper there
-    has been cut away.
+    has been cut away -- by a cut, or by a screw hole.
 
-    The ordinal is the number of cuts before this hole along its own strip, which makes
+    The ordinal is the number of those before this hole along its own strip, which makes
     it stable under adding a cut somewhere else on the board -- and cheap, since it never
     walks the strip.
 
     On a breadboard it is the clip under the hole, and None where there is no hole.
     """
     if has_breadboard_pattern(doc.board):
-        return clip_of(doc.board, hole)
+        return _clip_piece(doc, hole)
     if not is_stripboard(doc.board) or not is_inside_board(hole, doc.board):
         return None
-    cuts = cut_holes(doc)
-    if hole_key(hole) in cuts:
-        return None
+    index = strip_index(doc.board, hole)
+    ordinal = _parted(doc, index)(position_along(doc.board, hole))
+    return None if ordinal is None else (index, ordinal)
 
-    board = doc.board
-    index = strip_index(board, hole)
-    position = position_along(board, hole)
-    before = sum(
-        1
-        for cut in doc.cuts
-        if is_inside_board(cut.at, board)
-        and strip_index(board, cut.at) == index
-        and position_along(board, cut.at) < position
+
+@lru_cache(maxsize=64)
+def _cuts_along(board: Board, cuts: tuple[TrackCut, ...]) -> dict[int, tuple[int, ...]]:
+    """How far along each strip it is cut, in order."""
+    found: dict[int, set[int]] = {}
+    for cut in cuts:
+        if is_inside_board(cut.at, board):
+            found.setdefault(strip_index(board, cut.at), set()).add(position_along(board, cut.at))
+    return {index: tuple(sorted(places)) for index, places in found.items()}
+
+
+def _parted(doc: PerfDocument, index: int) -> Callable[[int], int | None]:
+    """What tells a hole's position along a strip its piece of it: how many cuts and bores
+    are before it, or None in one."""
+    cuts = _cuts_along(doc.board, doc.cuts).get(index, ())
+    bores = (
+        _bored(doc.board, doc.mounting_holes, strip_axis(doc.board)).get(index, ())
+        if doc.mounting_holes
+        else ()
     )
-    return (index, before)
+
+    def ordinal(position: int) -> int | None:
+        piece = _piece(bores, position) if bores else 0
+        if piece is None or position in cuts:
+            return None
+        return piece + sum(cut < position for cut in cuts)
+
+    return ordinal
 
 
 def segments(doc: PerfDocument) -> tuple[StripSegment, ...]:
@@ -185,7 +268,7 @@ def segments(doc: PerfDocument) -> tuple[StripSegment, ...]:
         runs: dict[tuple[int, int], list[HoleCoord]] = {}
         for col in range(doc.board.cols):
             for row in range(doc.board.rows):
-                clip = clip_of(doc.board, HoleCoord(col, row))
+                clip = _clip_piece(doc, HoleCoord(col, row))
                 if clip is not None:
                     runs.setdefault(clip, []).append(HoleCoord(col, row))
         return tuple(
@@ -195,26 +278,15 @@ def segments(doc: PerfDocument) -> tuple[StripSegment, ...]:
     if not is_stripboard(doc.board):
         return ()
 
-    board = doc.board
-    cuts = cut_holes(doc)
     out: list[StripSegment] = []
-    for index in range(_strip_count(board)):
-        ordinal = 0
-        run: list[HoleCoord] = []
-        for position in range(_strip_length(board)):
-            hole = _hole_at(board, index, position)
-            if hole_key(hole) in cuts:
-                if run:
-                    out.append(StripSegment(index, ordinal, tuple(run)))
-                    run = []
-                # A cut ends a segment whether or not one had started, so the ordinal
-                # counts cuts rather than segments -- which is what segment_of computes
-                # without walking, and the two have to agree.
-                ordinal += 1
-                continue
-            run.append(hole)
-        if run:
-            out.append(StripSegment(index, ordinal, tuple(run)))
+    for index in range(_strip_count(doc.board)):
+        ordinal_at = _parted(doc, index)
+        runs_of: dict[int, list[HoleCoord]] = {}
+        for position in range(_strip_length(doc.board)):
+            ordinal = ordinal_at(position)
+            if ordinal is not None:
+                runs_of.setdefault(ordinal, []).append(_hole_at(doc.board, index, position))
+        out.extend(StripSegment(index, ordinal, tuple(run)) for ordinal, run in runs_of.items())
     return tuple(out)
 
 
@@ -223,24 +295,19 @@ def segment_holes(doc: PerfDocument, hole: HoleCoord) -> tuple[HoleCoord, ...]:
 
     Empty when the hole is cut, off the board, or the board has no strips.
     """
-    if has_breadboard_pattern(doc.board):
-        return clip_holes(doc.board, hole)
     id_ = segment_of(doc, hole)
     if id_ is None:
         return ()
+    if has_breadboard_pattern(doc.board):
+        return tuple(h for h in clip_holes(doc.board, hole) if segment_of(doc, h) == id_)
     board = doc.board
-    cuts = cut_holes(doc)
     index = strip_index(board, hole)
-    position = position_along(board, hole)
-
-    first = position
-    while first - 1 >= 0 and hole_key(_hole_at(board, index, first - 1)) not in cuts:
-        first -= 1
-    last = position
-    length = _strip_length(board)
-    while last + 1 < length and hole_key(_hole_at(board, index, last + 1)) not in cuts:
-        last += 1
-    return tuple(_hole_at(board, index, p) for p in range(first, last + 1))
+    ordinal_at = _parted(doc, index)
+    return tuple(
+        _hole_at(board, index, position)
+        for position in range(_strip_length(board))
+        if ordinal_at(position) == id_[1]
+    )
 
 
 def joined_by_board(doc: PerfDocument, a: HoleCoord, b: HoleCoord) -> bool:

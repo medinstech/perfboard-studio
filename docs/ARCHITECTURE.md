@@ -3193,7 +3193,13 @@ TypeScript engine joined them only through a pin, which is recorded as
 `stripboard.py` owns the geometry, and one decision governs it: **a cut destroys the
 copper AT a hole** (`TrackCut.at`), because that is how a track is broken — a drill turned
 by hand, which takes the pad with it. A pin left in a cut hole is soldered to nothing,
-which is DRC's `cut-track-conflict`, the twin of `mounting-hole-conflict`.
+which is DRC's `cut-track-conflict`, the twin of `mounting-hole-conflict`. **A screw hole
+cuts a track too, when its bore is wider than the track** (`stripboard._bored`): an M3 hole on
+a strip leaves two strips nobody cut. The bore used to take the pad and leave the strip
+joined, so LVS passed a board that is open on the bench. Everything that asks goes through
+`segment_of`, so the ratsnest, both planners, the views and the Gerber see the two pieces; a
+solderable breadboard's clips and rails part the same way, and breadroute bridges a rail over
+the hole (`breadroute._BrokenRails`).
 
 `striproute.py` is that board's router and it subtracts before it adds: cuts first, then
 links over the COMPONENT side — the solder side is one sheet of parallel copper, and a
