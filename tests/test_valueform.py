@@ -8,7 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from perfboard_studio.footprints import get_footprint
+from perfboard_studio.catalog import CATALOG
+from perfboard_studio.footprints import get_footprint, offered_footprints
 from perfboard_studio.guide import GuideOptions, build_guide
 from perfboard_studio.guide_export import guide_to_html, guide_to_json
 from perfboard_studio.persist import deserialize_document, serialize_document
@@ -43,6 +44,9 @@ def test_a_value_in_the_letter_code(kind: ValueKind, value: str, letters: str) -
     ("resistor", "A100K"), ("resistor", "R_LOAD"), ("resistor", ""), ("resistor", "1k-10k"),
     ("resistor", "10k NTC 3950"), ("resistor", "1k/2k2"), ("resistor", "100nF"),
     ("capacitor", "4k7"), ("capacitor", "C1 104"), ("electrolytic", "470"),  # microfarads, not 47 pF
+    # A ceramic's code with its tolerance after it.
+    ("capacitor", "104M"), ("capacitor", "104K"), ("capacitor", "223J"), ("capacitor", "104Z 50V"),
+    ("capacitor", "104 K"), ("capacitor", "10J"), ("electrolytic", "1F"), ("capacitor", "1N4148"),
     ("other", "NE555"), ("other", "GL5528"), ("other", "330"),
 ])
 def test_what_is_not_plainly_one_value_is_left_as_it_is(kind: ValueKind, value: str) -> None:
@@ -67,10 +71,33 @@ def test_what_a_value_is_of_is_read_off_the_part() -> None:
 
     assert kind("330", "r-axial-3") == kind("10k", "pot-3") == kind("10k", "wire-3", "potentiometer") == "resistor"
     assert kind("100nF", "r-axial-3") == kind("104", "c-disc-p2") == "capacitor"
+    # A capacitor may lie down like a resistor; a megohm is no millifarad.
+    assert {kind(value, "r-axial-3") for value in ("1n", "4n7", "100n", "22p", "1u", "4.7 nF")} == {"capacitor"}
+    assert {kind(value, "r-axial-3") for value in ("1M", "10M", "2M2", "4m7", "104")} == {"resistor"}
     assert kind("10uF", "c-elec-d5-p2") == "electrolytic"
     assert {kind("100uH", "r-axial-3", "inductor"), kind("10k NTC", "r-axial-3"), kind("NE555", "dip-8"),
             kind("1A", "r-axial-3", "fuse"), kind("330", "screw-terminal-2")} == {"other"}
     assert value_kind("10k", None) == "other"
+
+
+def test_no_parts_name_is_taken_for_a_value() -> None:
+    """Every name the library knows, in every package there is. One that begins as a bare number,
+    a 7805 or an 18650, is ohms in a resistor's body and nowhere else."""
+    names = {name for part in CATALOG
+             for name in (part.id.upper(), part.value, part.placed_value) if name}
+    names |= {f"1N{number}" for number in (*range(21, 1000), *range(4000, 6000))} | {"1n4007", "1N4007-T", "1N5817 1A"}
+    assert {"1N4148", "BC547", "LM317T", "7805"} <= names
+    wrong = {
+        (name, footprint.id, said) for footprint in offered_footprints().values() for name in names
+        if (said := shown(name, value_kind(name, footprint), "letter")) != name and not name.split()[0].isdecimal()
+    }
+    assert wrong == set()
+    own = {(part.id, said) for part in CATALOG
+           if part.category in ("transistor", "mosfet", "regulator", "diode", "led", "ic", "relay", "module")
+           and (footprint := get_footprint(part.footprint_id)) is not None
+           for name in (part.value, part.placed_value, part.id.upper())
+           if (said := shown(name, value_kind(name, footprint, part.symbol), "letter")) != name}
+    assert own == set()
 
 
 @pytest.mark.parametrize("path", EXAMPLES, ids=lambda path: path.stem)

@@ -33,6 +33,11 @@ _HEADS = (
 _RATING = re.compile(
     r"±?\s*\d+(?:[.,]\d+)?\s*%|\d+/\d+\s*W\b|\d+(?:[.,]\d+)?\s*(?:W|V(?:DC|AC)?|A|mm|°?C)\b|[XYZC]\d[A-Z]\b|[^\W\d_]{2,}",
     re.IGNORECASE)
+#: 1N4148, 1N60, 4N35: a semiconductor's number, and not 1.4148 nF. A capacitance has one digit
+#: there, and the few with more are left as they were typed, which is no harm.
+_A_NAME = re.compile(r"\dN\d{2}", re.IGNORECASE)
+#: 104K, 223J, 104M: a printed code or a number of picofarads, and the letter is its tolerance.
+_WITH_TOLERANCE = re.compile(r"\d+\s?[BCDFGJKMZ](?![A-Z\d])", re.IGNORECASE)
 _NOT_A_RESISTANCE = re.compile(r"ntc|ptc|ldr|varist|\bmov\b", re.IGNORECASE)
 
 
@@ -46,7 +51,10 @@ def value_kind(value: str, footprint: Footprint | None, symbol: PartSymbol | Non
     if archetype in ("disc-ceramic", "box-film"):
         return "capacitor"
     if archetype in ("axial-cylinder", "axial-upright"):
-        if quantity(value, "farads") is not None and not value.strip().isdecimal():
+        if footprint.id.startswith("d-") or _A_NAME.match(value.strip()):
+            return "other"
+        # What reads as both is ohms: 1M here is a megohm.
+        if quantity(value, "farads") is not None and quantity(value, "ohms") is None:
             return "capacitor"
         return "other" if _NOT_A_RESISTANCE.search(value) else "resistor"
     return "resistor" if archetype == "potentiometer" or symbol == "potentiometer" else "other"
@@ -58,6 +66,8 @@ def shown(value: str, kind: ValueKind, style: ValueStyle) -> str:
         return value
     what: Quantity = "ohms" if kind == "resistor" else "farads"
     text = value.strip()
+    if _A_NAME.match(text) or (what == "farads" and _WITH_TOLERANCE.match(text)):
+        return value
     number = quantity(text, what)
     if number is None:
         return value
