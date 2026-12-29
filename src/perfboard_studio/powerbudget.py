@@ -105,9 +105,10 @@ class Rail:
     declared: float | None
     #: Whose ``limit`` it is: the giver's own, or that of the USB port the giver is plugged into.
     limit_by: Literal["giver", "usb-port"] = "giver"
-    #: Whether anything feeds it. A regulator with nothing on its input gives a rail that is not:
-    #: ``volts`` is None then, and what the simulation would have had to measure is missing from the
-    #: sums, which say ``at_least``.
+    #: Whether anything in the circuit feeds it. Where nothing does but its name says how much is on it,
+    #: "+12V", it is added up as if that came: ``volts`` is that, and the sums are whole. Else, as behind a
+    #: regulator with nothing on its input, ``volts`` is None, and what the simulation would have had to
+    #: measure is missing from the sums, which say ``at_least``.
     fed: bool = True
 
 
@@ -147,7 +148,8 @@ class Life:
     #: How long it lasts with everything on at once. ``at_most`` is of this one where nothing is on now.
     hours_at_peak: float | None = None
     #: The voltage under which something it feeds stops, and the part that does; None where that is
-    #: not known, and the battery is counted down to where its sheet stops.
+    #: not known, and the battery is counted down to where its sheet stops. It is the battery itself
+    #: where a lithium cell may go no further though what it feeds would.
     ends_at: float | None = None
     ends_for: str = ""
 
@@ -361,6 +363,9 @@ _COIN_SAYS = "Energizer CR2032, at 0.19 mA down to 2 V"
 #: Where the other sheets stop, for a cell, in volts; and how far down the capacity written on a pack
 #: goes, as a share of what it is called by: 3 V for a lithium cell and 1 V for a NiMH one.
 _AA_ENDS, _COIN_ENDS, _WRITTEN_ENDS = 0.8, 2.0, 0.8
+#: Where the maker of a lithium cell has it stop, whatever would go on under that: 2.5 V for a round one
+#: (Samsung INR18650-25R; Panasonic's NCR18650 too), 3 V for a flat one (Unionfortune E503562, by Adafruit).
+_ROUND_LITHIUM_ENDS, _FLAT_LITHIUM_ENDS = 2.5, 3.0
 #: A new battery is over what is printed on it, and most parts start a little under what they ask.
 _FRESH = 0.3
 
@@ -1100,26 +1105,27 @@ class _Sum:
             taker = next((at[0] for at in self.at.get(rail.node, ()) if at[0] != rail.giver), rail.giver)
             rail.draws = [Draw(taker, amps, amps, "simulated", "in the simulation, averaged", at_least=loose)]
         typical, peak, at_least = self.total(rail)
-        fed = self.is_fed(rail)
+        counted = self.is_fed(rail)
         nets = [net for node, net in self.nets.items() if self.find(node) == rail.node]
         done[id(rail)] = made = Rail(
             net=rail.name, net_id=rail.net.id if rail.net is not None else None,
-            volts=rail.volts if fed else None,
+            volts=rail.volts if counted else None,
             giver=rail.giver, giver_kind=rail.kind,
             draws=tuple(sorted(rail.draws, key=lambda draw: (
                 draw.typical is None and draw.peak is None, -(draw.peak or draw.typical or 0.0), draw.ref))),
-            typical=typical, peak=peak, at_least=at_least or not fed, limit=rail.limit, limit_source=rail.limit_source,
+            typical=typical, peak=peak, at_least=at_least or not counted, limit=rail.limit, limit_source=rail.limit_source,
             left=None if rail.limit is None else rail.limit - peak,
             declared=max((net.current_a for net in nets if net.current_a is not None), default=None),
-            limit_by="usb-port" if rail.limit_source == _USB_SAYS else "giver", fed=fed,
+            limit_by="usb-port" if rail.limit_source == _USB_SAYS else "giver", fed=self.is_fed(rail, by_name=False),
         )
         return made
 
-    def is_fed(self, rail: _Rail) -> bool:
-        """Whether anything brings it in. A supply somebody has only given a name is taken for one."""
+    def is_fed(self, rail: _Rail, by_name: bool = True) -> bool:
+        """Whether anything brings it in. ``by_name`` a supply somebody has only given a name is taken for
+        one, as the run does."""
         if rail.kind == "unfed":
-            return abs(rail.volts) >= 0.5
-        return all(self.is_fed(other) for other in self.rails.values()
+            return by_name and abs(rail.volts) >= 0.5
+        return all(self.is_fed(other, by_name) for other in self.rails.values()
                    if any(feed.rail is rail and feed.ref == rail.giver for feed in other.feeds))
 
     def _handed_on(self, rail: _Rail, feed: _Feed, behind: Rail) -> Draw:
@@ -1266,6 +1272,10 @@ class _Sum:
         own = next((abs(supply.volts) for supply in self.run.supplies if supply.label == rail.giver), abs(made.volts))
         ends, stops = self.stops_at(made)
         ends *= own / abs(made.volts) if made.volts else 1.0
+        cell = (_FLAT_LITHIUM_ENDS if re.search(r"LI-?PO", text) else _ROUND_LITHIUM_ENDS if re.search(
+            r"LI-?ION|18650|14500|21700", text) else 0.0) * max(round(own / 3.7), 1)
+        if 0 < ends < cell:
+            ends, stops = cell, rail.giver
         written = stated_mah(value)
         curve: Sequence[tuple[float, float]] = ()
         source, sheet_ends = "its capacity is not written on it, and differs from one to the next", 0.0

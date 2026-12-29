@@ -5140,7 +5140,8 @@ distance sensor turned away, a parking sensor's program never lit an LED in the 
 watched, and "at most" was the board asleep. **A battery ends where the circuit does**, which
 `stops_at` asks of everything on its rail (`supplyrange`, a regulator's dropout, the diode before it): a
 9 V block is at 7 V, where a 7805 lets go, with half of its charge still in it. The two loads its sheet
-draws a curve for say how much is out by then, and past those the hours are `at_most`. No part on a
+draws a curve for say how much is out by then, and past those the hours are `at_most`. A lithium cell ends where its maker stops, 2.5 V for a round one and 3 V for a flat one,
+even where a boost converter would go on to 2. No part on a
 rail is passed over in silence: `test_every_part_in_the_catalogue_is_counted_or_said` puts each of them
 on 5 V and looks for its line.
 

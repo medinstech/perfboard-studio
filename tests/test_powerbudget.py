@@ -362,6 +362,32 @@ def test_a_usb_ports_limit_is_not_the_boards() -> None:
     assert jack.limit_by == "giver"
 
 
+def test_a_supply_that_is_only_a_name_is_added_up_and_said_to_be_fed_by_nothing() -> None:
+    """The list said that nothing feeds it, and ``fed`` that something does."""
+    parts = [stock("U9", "7805"), part("R1", "470", R)]
+    nets = {"GND": "U9.2 R1.2", "P5V": "U9.3 R1.1"}
+    found = budget(circuit(parts, P12V="U9.1", **nets))
+    into, five = rail(found, "+12V"), rail(found, "+5V")
+    assert (into.giver_kind, into.giver, into.fed, into.volts) == ("unfed", "", False, 12)
+    assert not five.fed and five.volts == pytest.approx(5, abs=0.1)
+    assert into.typical == pytest.approx(5 / 470 + 4e-3, rel=0.15) and not into.at_least
+    joined = budget(circuit([*parts, stock("J1", JACK, "12V 2A")], P12V="U9.1 J1.1", **{**nets, "GND": "U9.2 R1.2 J1.2"}))
+    assert rail(joined, "+12V").fed and rail(joined, "+5V").fed
+
+
+def test_a_lithium_cell_is_not_counted_down_past_where_its_maker_stops() -> None:
+    """Behind an MT3608 it was "down to 2 V", which is where the converter stops and the cell is long gone."""
+    def ends(value: str) -> tuple[float | None, str]:
+        doc = circuit([stock("BT1", "battery-9v-clip", value), stock("U1", "mt3608-boost"), part("R1", "100", R)],
+                      P3V7="BT1.1 U1.1", GND="BT1.2 U1.2 U1.4 R1.2", P5V="U1.3 R1.1")
+        (life,) = budget(doc).lives
+        return life.ends_at, life.ends_for
+    assert ends("18650 3.7V 2600mAh") == (2.5, "BT1")
+    assert ends("LiPo 3.7V 2000mAh") == (3.0, "BT1")
+    volts, part_ = ends("4.5V 2000mAh")
+    assert part_ == "U1" and volts == pytest.approx(2.0, abs=0.1)
+
+
 def test_a_regulator_with_nothing_on_its_input_gives_a_rail_that_is_not_fed() -> None:
     for nets in ({"VIN": "U9.1"}, {}):
         found = budget(circuit([stock("U9", "7805"), part("R1", "470", R), stock("U2", "hc-sr04")],
