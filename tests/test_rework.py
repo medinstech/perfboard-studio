@@ -14,11 +14,13 @@ from perfboard_studio.autoroute import plan_autoroute
 from perfboard_studio.command import CommandBus, CommandContext
 from perfboard_studio.commands import create_document_id_generator, create_standard_registry
 from perfboard_studio.footprints import footprint_lookup
-from perfboard_studio.guide import GuideOptions, all_steps, build_guide, step_focus
+from perfboard_studio.geometry import all_pin_holes
+from perfboard_studio.guide import WIRE_INK, GuideOptions, all_steps, build_guide, step_focus
 from perfboard_studio.model import (
     ComponentInstance,
     Conductor,
     HoleCoord,
+    LeadBendConductor,
     PerfDocument,
     SolderTraceConductor,
     SpineSpec,
@@ -26,8 +28,20 @@ from perfboard_studio.model import (
     WireConductor,
 )
 from perfboard_studio.phrasebook import GuideLanguage
-from perfboard_studio.rework import Change, Fitted, carried, changes, cut_focus, dump, fitted, load
+from perfboard_studio.rework import (
+    Change,
+    Fitted,
+    as_it_was,
+    carried,
+    changes,
+    cut_focus,
+    dump,
+    fitted,
+    load,
+    soldered_at,
+)
 
+from .test_gl import requires_offscreen_gl
 from .test_guide import BOARD, component, hole, make_doc
 
 LOOKUP = footprint_lookup()
@@ -127,8 +141,6 @@ def test_a_part_taken_out_of_the_design_comes_out_and_nothing_goes_in() -> None:
 
 
 def test_a_led_turned_round_says_which_lead_goes_where() -> None:
-    from perfboard_studio.geometry import all_pin_holes
-
     led = next(one for one in bench().components if one.ref == "LED1")
     footprint = LOOKUP(LED)
     assert footprint is not None
@@ -349,6 +361,8 @@ def _spoilt(change: Callable[[dict[str, list[object]]], object]) -> str:
     _spoilt(lambda built: built["w1"].__setitem__(3, "string")),
     _spoilt(lambda built: built["cmp-R1"].__setitem__(12, 9)),
     _spoilt(lambda built: built["cmp-R1"].__setitem__(5, "left")),
+    _spoilt(lambda built: built["cmp-R1"].__setitem__(13, 45)),
+    _spoilt(lambda built: built["cmp-R1"].append(1)),
 ])
 def test_what_cannot_be_read_is_nothing_kept(text: str) -> None:
     assert load(text) == {}
@@ -364,3 +378,110 @@ def test_a_renamed_part_that_changed_is_called_what_it_is_called_now() -> None:
     [one] = after(bench(), part(bench(), "R1", ref="R7", value="1M"))
     assert one.was.name == "R1" and one.take_out.startswith("Take out: R7 10k")
     assert isinstance(bench().components[0], ComponentInstance)
+
+
+# -- where it is soldered, and how it stood ------------------------------------
+
+
+def test_a_wire_is_soldered_at_its_ends_and_a_trace_all_along() -> None:
+    kept = built_of(wired(strips((4, 6)), wire(), trace(), wire("round", (8, 2), (8, 4), (8, 2))))
+    assert soldered_at(kept["w1"]) == (hole(2, 11), hole(6, 14))
+    assert soldered_at(kept["t1"]) == trace().path and soldered_at(kept["round"]) == (hole(8, 2),)
+    assert soldered_at(kept["cmp-R1"]) == kept["cmp-R1"].holes and soldered_at(kept["cut:4,6"]) == ()
+
+
+#: A module, whose row of pins is in the same holes with its board on either side of them.
+OLED = "mod-4x1-p1-r1-27.3x27.8x2.1-s8.5-o0x12.45"
+
+
+@pytest.mark.parametrize("package", [R, LED, "dip-8", "to92", OLED])
+@pytest.mark.parametrize("way", [(turn, over) for turn in (0, 90, 180, 270) for over in (False, True)])
+@pytest.mark.parametrize("new", [{"anchor": hole(3, 3)}, {"value": "another"}, {"footprint_id": "r-axial-3"}, None])
+def test_the_picture_has_the_part_as_it_was_soldered_in(package, way, new) -> None:  # type: ignore[no-untyped-def]
+    turn, over = way
+    one = replace(component("X1", package, hole(12, 10), "as it was"), rotation=turn, mirrored=over)
+    was = replace(bench(), components=(*bench().components, one))
+    now = without(was, one.id) if new is None else part(was, "X1", **new)
+    found = [change for change in after(was, now) if change.focus == one.id]
+    if not found:
+        return  # The very package it is changed to.
+    shown = as_it_was(now, found[0])
+    assert next(part for part in shown.components if part.id == one.id) == one
+    assert [part for part in shown.components if part.id != one.id] == list(bench().components)
+    # From before the way it stood was kept, its pins still say where it was.
+    old = as_it_was(now, replace(found[0], was=replace(found[0].was, rotation=None, mirrored=None)))
+    [stood] = [part for part in old.components if part.id == one.id]
+    footprint = LOOKUP(package)
+    assert footprint is not None
+    assert {pin.number: at for pin, at in all_pin_holes(stood, footprint)} == {
+        pin.number: at for pin, at in all_pin_holes(one, footprint)}
+
+
+def test_the_picture_has_the_wire_as_it_was_laid() -> None:
+    was = wired(bench(), wire(color="red", gauge_awg=22), trace())
+    now = wired(bench(), wire("w1", (2, 11), (9, 11), color="green"))
+    route, solder = sorted(after(was, now), key=lambda one: one.focus)[::-1]
+    [laid] = as_it_was(now, route).conductors
+    assert (laid.id, laid.path, laid.gauge_awg) == ("w1", wire().path, 22)
+    assert laid.color == WIRE_INK["red"]
+    assert as_it_was(now, solder).conductors == (*now.conductors, trace())
+    spine = SpineSpec(material="tinned-copper", gauge=0.8)
+    thick = trace(kind="solder-trace-wired", spine=spine)
+    [gone] = after(wired(bench(), thick), wired(bench()))
+    assert as_it_was(wired(bench()), gone).conductors == (thick,)
+
+
+def test_a_part_on_a_board_that_got_a_column_is_drawn_where_it_is_now() -> None:
+    now = part(moved(bench(), 2), "R1", value="1M")
+    [one] = after(bench(), now)
+    [drawn] = [part for part in as_it_was(now, one).components if part.id == "cmp-R1"]
+    assert (drawn.value, drawn.anchor) == ("10k", hole(4, 6))
+
+
+def test_a_cut_leaves_the_picture_alone() -> None:
+    [one] = after(strips((4, 6)), strips())
+    assert as_it_was(strips(), one) is not None and as_it_was(strips(), one) == strips()
+
+
+def test_a_record_from_before_the_way_a_part_stood_was_kept_is_read() -> None:
+    built = built_of(wired(bench(), wire()))
+    data = json.loads(dump(built))
+    data["built"] = {focus: row[:13] for focus, row in data["built"].items()}
+    old = load(json.dumps(data))
+    assert old == {focus: replace(one, rotation=None, mirrored=None, colour=None, net=None)
+                   for focus, one in built.items()}
+    assert changes(wired(bench(), wire()), guide_of(wired(bench(), wire())), old) == ()
+
+
+def _pictured() -> list[PerfDocument]:
+    """Boards with something on them the document would refuse: two of one name, in the same holes,
+    a lead of no part, and what is past the edge."""
+    was = wired(bench(), wire(color="red"), trace(), LeadBendConductor(
+        "bend", (hole(2, 6), hole(2, 7)), component_id="cmp-R1", pin_number="1"))
+    bare = replace(wired(was), components=(component("R9", R, hole(2, 6), "1M"), component("R1", R, hole(1, 1))),
+                   board=replace(BOARD, cols=8, rows=8))
+    found = after(was, bare)
+    assert len(found) == 7
+    return [as_it_was(bare, one) for one in found]
+
+
+def test_every_picture_is_drawn_in_2d(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    from perfboard_studio.ui.view2d import BoardScene
+
+    app = QApplication.instance() or QApplication(["perfboard-studio-tests"])
+    assert app is not None
+    for doc in _pictured():
+        for side in ("top", "bottom"):
+            assert BoardScene(doc, LOOKUP, side=side).items()
+
+
+@requires_offscreen_gl
+def test_every_picture_is_drawn_in_3d(tmp_path: Path) -> None:
+    from perfboard_studio.ui.view3d import render_offscreen
+
+    for number, doc in enumerate(_pictured()):
+        render_offscreen(doc, LOOKUP, tmp_path / f"{number}.png", 200, 140)
+        assert (tmp_path / f"{number}.png").stat().st_size > 0

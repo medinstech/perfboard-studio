@@ -37,15 +37,43 @@ from .footprints import (
     get_footprint,
     wire_entry,
 )
-from .geometry import format_hole, is_inside_board
-from .guide import ConductorStep, Guide, GuideStep, PartStep, all_steps, conductor_word, step_focus
-from .model import BoardSide, ConductorKind, HoleCoord, PartSymbol, PerfDocument
+from .geometry import format_hole, is_inside_board, transform_pin_offset
+from .guide import (
+    WIRE_INK,
+    ConductorStep,
+    Guide,
+    GuideStep,
+    PartStep,
+    all_steps,
+    conductor_word,
+    step_focus,
+)
+from .model import (
+    BoardSide,
+    ComponentInstance,
+    Conductor,
+    ConductorKind,
+    HoleCoord,
+    LeadBendConductor,
+    PartSymbol,
+    PerfDocument,
+    Rotation,
+    SolderTraceConductor,
+    SpineSpec,
+    StripConductor,
+    WireConductor,
+    contacts_every_path_hole,
+)
 from .phrasebook import Phrasebook, phrasebook
 from .stripboard import strip_axis
 from .valueform import shown, value_kind
 
 type FittedKind = Literal["part", "conductor", "cut"]
 type Why = Literal["gone", "moved", "value", "package", "turned", "side", "kind", "route", "gauge"]
+
+_TURNS: tuple[Rotation, ...] = (0, 90, 180, 270)
+#: How thick the wire along a trace is drawn where its record does not say.
+_SPINE_MM = 0.6
 
 #: Where each thing of the design was, by what its step is about.
 type Layout = tuple[tuple[str, HoleCoord], ...]
@@ -73,6 +101,13 @@ class Fitted:
     #: How far into the build it was: what went on last comes off first.
     order: int = 0
     layout: Layout = ()
+    #: How a part stood. Its pins do not say: a row of them is in the same holes with the module
+    #: on either side. None in a record from before these were kept.
+    rotation: Rotation | None = None
+    mirrored: bool | None = None
+    #: A wire's insulation, by the name the cut list has for it, and the net it was on.
+    colour: str | None = None
+    net: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,17 +148,21 @@ def _layout(guide: Guide) -> Layout:
 
 def _of_step(doc: PerfDocument, step: GuideStep, order: int, layout: Layout) -> Fitted:
     if isinstance(step, ConductorStep):
+        laid = next((one for one in doc.conductors if one.id == step.conductor_id), None)
         return Fitted(
             step.conductor_id, "conductor", "", step.conductor_kind, step.path, step.side,
             awg=step.cut.awg if step.cut is not None else None,
             spine_mm=step.spine.gauge_mm if step.spine is not None else None,
-            order=order, layout=layout)
+            order=order, layout=layout,
+            colour=step.cut.colour if step.cut is not None and step.cut.insulated else None,
+            net=laid.net_id if laid is not None else None)
     component = next((one for one in doc.components if one.id == step.component_id), None)
     return Fitted(
         step.component_id, "part", step.ref, step.value, tuple(at for _, at in step.pin_holes), step.side,
         pins=tuple(number for number, _ in step.pin_holes),
         package=component.footprint_id if component is not None else "",
-        symbol=component.symbol if component is not None else None, order=order, layout=layout)
+        symbol=component.symbol if component is not None else None, order=order, layout=layout,
+        rotation=step.rotation, mirrored=step.mirrored)
 
 
 def _everything(doc: PerfDocument, guide: Guide) -> dict[str, tuple[Fitted, GuideStep | None]]:
@@ -406,10 +445,113 @@ def changes(doc: PerfDocument, guide: Guide, built: Mapping[str, Fitted]) -> tup
 
 
 # ---------------------------------------------------------------------------
+# To look at
+# ---------------------------------------------------------------------------
+
+
+def soldered_at(one: Fitted) -> tuple[HoleCoord, ...]:
+    """The holes a thing is soldered in: every one a trace crosses, and only the two ends of a
+    wire, which lies over the holes it bends at. None for a cut."""
+    if one.kind == "part":
+        return one.holes
+    if one.kind == "cut":
+        return ()
+    if contacts_every_path_hole(_laid(one, None)):
+        return one.holes
+    return tuple(dict.fromkeys((*one.holes[:1], *one.holes[-1:])))
+
+
+def as_it_was(doc: PerfDocument, change: Change) -> PerfDocument:
+    """The board with the thing that comes out drawn as it is there, under ``change.focus``: a part
+    with the value, package and place it was soldered in with, and back again where the design has
+    none. For a picture and nothing else: it may stand in the same holes as what the design has
+    there now, or be called what another part is called. A cut leaves the board as it is."""
+    was, focus = change.was, change.focus
+    if was.kind == "cut":
+        return doc
+    if was.kind == "conductor":
+        there = next((one for one in doc.conductors if one.id == focus), None)
+        wire = _laid(replace(was, focus=focus), there)
+        if was.net not in {net.id for net in doc.nets}:
+            wire = replace(wire, net_id=there.net_id if there is not None else None)
+        if (isinstance(there, WireConductor) and isinstance(wire, WireConductor)
+                and (was.colour is None or (change.now is not None and change.now.colour == was.colour))):
+            wire = replace(wire, color=there.color)
+        return replace(doc, conductors=tuple(wire if one is there else one for one in doc.conductors)
+                       if there is not None else (*doc.conductors, wire))
+    now = next((one for one in doc.components if one.id == focus), None)
+    part = _stood(was, now, focus)
+    return replace(
+        doc, parts=tuple(one for one in doc.parts if one.id != focus),
+        components=tuple(part if one is now else one for one in doc.components)
+        if now is not None else (*doc.components, part))
+
+
+def _laid(was: Fitted, there: Conductor | None) -> Conductor:
+    """The conductor a record is of. What the record has not got is as on the one there now, if
+    that is of the same kind."""
+    kind, layer = cast(ConductorKind, was.what), there.layer_z if there is not None else 0
+    if kind == "solder-trace" or kind == "solder-trace-wired":
+        spine = None
+        if kind == "solder-trace-wired":
+            made_of = there.spine.material if isinstance(there, SolderTraceConductor) and there.spine else "tinned-copper"
+            spine = SpineSpec(material=made_of, gauge=was.spine_mm or _SPINE_MM)
+        return SolderTraceConductor(
+            was.focus, was.holes, there.buildup if isinstance(there, SolderTraceConductor) else "normal", spine,
+            was.net, layer, kind, was.side)
+    if kind == "bare-wire" or kind == "insulated-wire" or kind == "top-jumper":
+        return WireConductor(was.focus, was.holes, kind, was.side, was.awg,
+                             WIRE_INK.get(was.colour, was.colour) if was.colour is not None else None, was.net, layer)
+    if kind == "lead-bend":
+        lead = there if isinstance(there, LeadBendConductor) else None
+        return LeadBendConductor(was.focus, was.holes, lead.component_id if lead is not None else "",
+                                 lead.pin_number if lead is not None else "", was.net, layer)
+    return StripConductor(was.focus, was.holes, was.net, layer, side=was.side)
+
+
+def _stood(was: Fitted, now: ComponentInstance | None, focus: str) -> ComponentInstance:
+    """The part a record is of, as it stood."""
+    anchor, rotation, mirrored = _placed(was, now)
+    like = now if now is not None and now.footprint_id == was.package else None
+    return ComponentInstance(
+        focus, now.ref if now is not None else was.name, was.what, was.package, anchor, rotation, mirrored,
+        pin_names=like.pin_names if like is not None else (), symbol=was.symbol, side=was.side,
+        pin_roles=like.pin_roles if like is not None else (),
+        off_board_at=like.off_board_at if like is not None else None)
+
+
+def _placed(was: Fitted, now: ComponentInstance | None) -> tuple[HoleCoord, Rotation, bool]:
+    """Where a part's anchor was and which way it stood. A record that does not say is asked which
+    ways put its pins in its holes, and where there are several, the way it stands now is the
+    likeliest."""
+    pins = {pin.number: pin for pin in footprint.pins} if (footprint := get_footprint(was.package)) else {}
+    ways: list[tuple[Rotation, bool]] = [
+        (turn, over) for over in ((True, False) if was.side == "bottom" else (False, True)) for turn in _TURNS]
+    if now is not None and now.side == was.side:
+        ways.insert(0, (now.rotation, now.mirrored))
+    if was.rotation is not None and was.mirrored is not None:
+        ways.insert(0, (was.rotation, was.mirrored))
+    for rotation, mirrored in ways:
+        anchors = set()
+        for number, at in zip(was.pins, was.holes, strict=True):
+            if (pin := pins.get(number)) is None:
+                break
+            col, row = transform_pin_offset(pin.d_col, pin.d_row, rotation, mirrored)
+            anchors.add(HoleCoord(at.col - col, at.row - row))
+        else:
+            if len(anchors) == 1:
+                return anchors.pop(), rotation, mirrored
+    rotation, mirrored = ways[0]
+    return was.holes[0] if was.holes else HoleCoord(0, 0), rotation, mirrored
+
+
+# ---------------------------------------------------------------------------
 # To keep
 # ---------------------------------------------------------------------------
 
 _FORMAT = 1
+#: How long a row was before it said how a part stood and what colour a wire was.
+_FIRST_ROW = 13
 
 
 def dump(built: Mapping[str, Fitted]) -> str:
@@ -420,7 +562,8 @@ def dump(built: Mapping[str, Fitted]) -> str:
     for focus, one in built.items():
         where = layouts.setdefault(one.layout, len(layouts))
         kept[focus] = [one.focus, one.kind, one.name, one.what, [[at.col, at.row] for at in one.holes], one.side,
-                       list(one.pins), one.package, one.symbol, one.awg, one.spine_mm, one.order, where]
+                       list(one.pins), one.package, one.symbol, one.awg, one.spine_mm, one.order, where,
+                       one.rotation, one.mirrored, one.colour, one.net]
     return json.dumps({
         "format": _FORMAT, "built": kept,
         "layouts": [[[focus, at.col, at.row] for focus, at in layout] for layout in layouts],
@@ -436,7 +579,7 @@ def load(text: str) -> dict[str, Fitted]:
             return {}
         layouts = [tuple((_text(focus), _hole(col, row)) for focus, col, row in layout) for layout in data["layouts"]]
         return {_text(key): _read(row, layouts) for key, row in data["built"].items()}
-    except (ValueError, TypeError, KeyError, IndexError, AttributeError, RecursionError):
+    except (ValueError, TypeError, KeyError, IndexError, AttributeError, StopIteration, RecursionError):
         return {}
 
 
@@ -457,7 +600,13 @@ def _hole(col: object, row: object) -> HoleCoord:
 
 
 def _read(row: list[object], layouts: list[Layout]) -> Fitted:
-    focus, kind, name, what, holes, side, pins, package, symbol, awg, spine, order, layout = row
+    if len(row) == _FIRST_ROW:
+        row = [*row, None, None, None, None]
+    focus, kind, name, what, holes, side, pins, package, symbol, awg, spine, order, layout, *how = row
+    rotation, mirrored, colour, net = how
+    turn = None if rotation is None else next(one for one in _TURNS if one == _whole(rotation))
+    if not isinstance(mirrored, bool | None):
+        raise TypeError(row)
     if kind not in get_args(FittedKind.__value__) or side not in ("top", "bottom"):
         raise ValueError(kind)
     if not isinstance(holes, list) or not isinstance(pins, list) or not isinstance(spine, int | float | None):
@@ -475,7 +624,9 @@ def _read(row: list[object], layouts: list[Layout]) -> Fitted:
         tuple(_text(pin) for pin in pins), _text(package),
         None if symbol is None else cast(PartSymbol, _text(symbol)),
         None if awg is None else _whole(awg), None if spine is None else float(spine), _whole(order),
-        layouts[_whole(layout)])
+        layouts[_whole(layout)], turn, mirrored,
+        None if colour is None else _text(colour), None if net is None else _text(net))
 
 
-__all__ = ["Change", "Fitted", "FittedKind", "Layout", "Why", "carried", "changes", "cut_focus", "dump", "fitted", "load"]
+__all__ = ["Change", "Fitted", "FittedKind", "Layout", "Why", "as_it_was", "carried", "changes",
+           "cut_focus", "dump", "fitted", "load", "soldered_at"]
