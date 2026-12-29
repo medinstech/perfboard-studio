@@ -36,6 +36,7 @@ import pytest
 
 from perfboard_studio import persist
 from perfboard_studio.autoroute import plan_autoroute
+from perfboard_studio.catalog import catalog_part
 from perfboard_studio.command import CommandBus, CommandContext
 from perfboard_studio.commands import create_document_id_generator, create_standard_registry
 from perfboard_studio.connectivity import FootprintLookup, PhysicalPinRef
@@ -344,6 +345,17 @@ def test_only_a_part_on_two_wires_is_bent_to_a_pitch() -> None:
     assert {archetype for archetype, said in bent.items() if True in said} == {
         "axial-cylinder", "crystal-hc49", "disc-ceramic", "box-film", "radial-electrolytic", "led-round"}
     assert {"pin-header", "screw-terminal"} <= {archetype for archetype, said in bent.items() if said == {False}}
+
+
+def test_a_photoresistor_and_a_thermistor_are_bent_and_a_tilt_switch_goes_in_as_it_is() -> None:
+    bent = {}
+    for known in ("gl5528", "ntc-mf52", "sw-520d"):
+        found = catalog_part(known)
+        assert found is not None
+        doc = make_doc(components=(component("X1", found.footprint_id, hole(4, 4)),))
+        (step,) = [s for s in all_steps(build_guide(doc, REGISTRY)) if isinstance(s, PartStep)]
+        bent[known] = step.bend_template_mm
+    assert bent == {"gl5528": pytest.approx(BOARD.pitch), "ntc-mf52": pytest.approx(BOARD.pitch), "sw-520d": None}
 
 
 def test_a_multi_pin_part_has_nothing_to_bend_to() -> None:

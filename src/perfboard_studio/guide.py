@@ -1874,7 +1874,7 @@ def _part_step(
         # Two pads in a row are not two leads to bend: the wires are cut, not formed. A part
         # stood on end is bent back over itself, which its own note says, not to a pitch.
         bend_template_mm=(
-            None if off_board or stood is not None or footprint.body.archetype not in _LEADS_BEND
+            None if off_board or stood is not None or not _leads_bend(footprint)
             else _bend_template(pin_holes, board)
         ),
         rotation=component.rotation,
@@ -2160,6 +2160,13 @@ def _standing_note(
 _LEADS_BEND: frozenset[BodyArchetype] = frozenset({
     "axial-cylinder", "crystal-hc49", "disc-ceramic", "box-film", "radial-electrolytic", "led-round",
 })
+#: And those drawn as a plain box, which a buzzer is too: a photoresistor (GL5528) and a bead thermistor
+#: (MF52). A tilt switch's leads go in as they are.
+_BOXES_THAT_BEND: frozenset[str] = frozenset({"box-2x1-p1-r1-5x4.1x4", "box-2x1-p1-r1-3.8x2.5x9.5"})
+
+
+def _leads_bend(footprint: Footprint) -> bool:
+    return footprint.body.archetype in _LEADS_BEND or footprint.id in _BOXES_THAT_BEND
 
 
 def _bend_template(pin_holes: tuple[tuple[str, HoleCoord], ...], board: Board) -> Mm | None:
