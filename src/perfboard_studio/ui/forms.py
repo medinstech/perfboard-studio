@@ -17,7 +17,7 @@ from __future__ import annotations
 from typing import Any
 
 from PySide6.QtCore import QRect, QSize, Qt
-from PySide6.QtGui import QIcon, QPaintEvent
+from PySide6.QtGui import QFont, QFontMetrics, QIcon, QPaintEvent
 from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFormLayout,
@@ -86,9 +86,21 @@ def segments() -> tuple[QFrame, QHBoxLayout]:
     return frame, row
 
 
+class _Segment(QToolButton):
+    """One answer, which may be squeezed to its word. Qt keeps two spaces beside a tool button's
+    words, and three answers' worth of them made Properties grow, and the board beside it move,
+    when a net was picked in a wide font such as DejaVu Sans."""
+
+    def minimumSizeHint(self) -> QSize:
+        hint = super().minimumSizeHint()
+        font = self.font()
+        font.setWeight(QFont.Weight.DemiBold)  # as the chosen one is drawn
+        return QSize(min(hint.width(), QFontMetrics(font).horizontalAdvance(self.text()) + 2), hint.height())
+
+
 def segment(text: str, tip: str = "", parent: QWidget | None = None) -> QToolButton:
     """One answer of a row of them: the theme marks the chosen one (``segment``)."""
-    button = QToolButton(parent)
+    button = _Segment(parent)
     button.setText(text)
     if tip:
         button.setToolTip(tip)
