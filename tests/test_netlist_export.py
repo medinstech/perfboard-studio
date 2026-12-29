@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import dataclasses
+from pathlib import Path
 
 import pytest
 
 from perfboard_studio.boardbus import BoardBus
+from perfboard_studio.catalog import CATALOG
 from perfboard_studio.command import CommandContext
 from perfboard_studio.commands import (
     AddBoardPayload,
@@ -17,7 +19,7 @@ from perfboard_studio.commands import (
     create_empty_document,
     create_standard_registry,
 )
-from perfboard_studio.footprints import footprint_lookup
+from perfboard_studio.footprints import footprint_lookup, get_footprint, standard_footprints
 from perfboard_studio.model import (
     ComponentInstance,
     DocumentMeta,
@@ -35,8 +37,10 @@ from perfboard_studio.netlist_export import (
     spice_value,
 )
 from perfboard_studio.parsers.kicad import parse_kicad_netlist
-from perfboard_studio.parsers.kicad_parts import plan_import
+from perfboard_studio.parsers.kicad_parts import kicad_footprint_ids, plan_import
 from perfboard_studio.system import FIRST_BOARD
+
+KICAD = Path("C:/Program Files/KiCad/10.0/share/kicad/footprints")
 
 
 def _sample_circuit() -> PerfDocument:
@@ -285,9 +289,54 @@ def test_kicad_footprint_name_maps_common_packages() -> None:
     )
     assert (
         kicad_footprint_name("axial-1h-4x2-pol-v")
-        == "Diode_THT:D_DO-35_P2.54mm_Vertical_AnodeUp"
+        == "Diode_THT:D_DO-35_SOD27_P2.54mm_Vertical_AnodeUp"
     )
     assert kicad_footprint_name("mod-custom") == "PerfboardStudio:mod-custom"
+
+
+@pytest.mark.parametrize(("ours", "kicad"), [
+    ("r-axial-3", "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal"),
+    ("r-axial-5", "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal"),
+    ("axial-1h-6.3x2.5-v", "Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P2.54mm_Vertical"),
+    ("axial-4h-5.2x2.7-pol", "Diode_THT:D_DO-41_SOD81_P10.16mm_Horizontal"),
+    ("c-elec-d5-p2", "Capacitor_THT:CP_Radial_D5.0mm_P2.50mm"),
+    ("c-elec-d10-p3", "Capacitor_THT:CP_Radial_D10.0mm_P7.50mm"),
+    ("c-disc-p2", "Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P5.00mm"),
+    ("c-film-p2", "Capacitor_THT:C_Rect_L7.2mm_W3.5mm_P5.00mm"),
+    ("wire-3", "Connector_Wire:SolderWire-0.5sqmm_1x03_P4.6mm_D0.9mm_OD2.1mm"),
+])
+def test_a_package_goes_by_a_name_kicads_library_has(ours: str, kicad: str) -> None:
+    """The name was put together from this board's own spacing and body, and no resistor, can or disc
+    of an exported netlist was found in KiCad."""
+    assert kicad_footprint_name(ours, get_footprint(ours)) == kicad
+
+
+def test_every_package_handed_to_kicad_comes_back_as_one_with_its_pins() -> None:
+    for id_ in {*standard_footprints(), *(part.footprint_id for part in CATALOG)}:
+        ours = get_footprint(id_)
+        assert ours is not None
+        name = kicad_footprint_name(id_, ours)
+        if name.startswith("PerfboardStudio:"):
+            continue
+        back = [get_footprint(candidate) for candidate in kicad_footprint_ids(name)[0]]
+        found = next((footprint for footprint in back if footprint is not None), None)
+        assert found is not None, (id_, name)
+        assert (id_, len(found.pins), found.body.archetype) == (id_, len(ours.pins), ours.body.archetype)
+
+
+@pytest.mark.skipif(not KICAD.is_dir(), reason="KiCad's own library is not on this machine")
+def test_kicad_has_every_name_in_the_tables() -> None:
+    ids = [*(f"axial-{h}h-{b}{e}" for b in ("3.6x1.6", "6.5x2.5", "9x3.6", "11.9x4.5", "14.3x5.7", "17x6")
+             for h, e in ((1, "-v"), (2, "-v"), (3, ""), (5, ""), (7, ""), (10, ""))),
+           *(f"axial-{h}h-{b}-pol{e}" for b in ("4x2", "5.2x2.7", "7.6x3.6", "9.5x5.3", "9.1x9.1")
+             for h, e in ((1, "-v"), (2, "-v2"), (4, ""), (6, ""))),
+           *(f"c-elec-d{d}-p{p}" for d in (4, 5, 6.3, 8, 10, 12.5, 16, 18) for p in (1, 2, 3)),
+           *(f"c-disc-d{d}-p{p}-t{t}" for d in (3, 4, 5, 6, 8, 10, 12, 16) for p in (1, 2, 3, 4) for t in (2, 5)),
+           *(f"c-film-{long}x{thick}x9-p{p}" for long in (5, 7, 10, 13, 18) for thick in (2, 4, 7) for p in range(1, 7)),
+           *(f"wire-{n}" for n in range(2, 7))]
+    for id_ in ids:
+        library, name = kicad_footprint_name(id_).split(":")
+        assert (KICAD / f"{library}.pretty" / f"{name}.kicad_mod").is_file(), (id_, name)
 
 
 def test_spice_value_normalises_rkm_units_and_megaohms() -> None:

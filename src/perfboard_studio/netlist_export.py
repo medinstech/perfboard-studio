@@ -17,7 +17,6 @@ import re
 from collections.abc import Sequence
 
 from .connectivity import FootprintLookup
-from .footprints import AXIAL_RESISTOR_BODIES
 from .model import (
     ComponentInstance,
     Footprint,
@@ -61,20 +60,52 @@ _TERM_RE = re.compile(r"^screw-terminal-(?P<ways>\d+)(?P<vert>-v)?$")
 _LED_RE = re.compile(r"^led-(?P<d>3|5|10)mm$")
 _WIRE_RE = re.compile(r"^wire-(?P<wires>\d+)(?:-p(?P<step>\d+))?$")
 
-#: Reverse table from axial diode body ``(length_mm, diameter_mm)`` to KiCad JEDEC package name.
-_DIODE_PACKAGE_BY_BODY: dict[tuple[float, float], str] = {
-    (4.0, 2.0): "DO-35",
-    (5.2, 2.7): "DO-41",
-    (7.6, 3.6): "DO-15",
-    (9.5, 5.3): "DO-201",
-    (9.1, 9.1): "P600",
-}
+# What KiCad 10's own library has, for the packages whose name there is their size. A name put
+# together from this board's hole spacing and body ("R_Axial_DIN0207_L6.5mm...", a capacitor on
+# 5.08 mm) is one KiCad does not have, and every resistor came up as a missing footprint. The
+# nearest that is there is the part as it is made; its legs were bent to reach these holes.
 
-#: Reverse table from axial resistor body ``(length_mm, diameter_mm)`` to DIN code.
-_DIN_BY_BODY: dict[tuple[float, float], str] = {
-    (round(length, 2), round(diameter, 2)): din
-    for din, (length, diameter) in AXIAL_RESISTOR_BODIES.items()
-}
+#: Resistors: DIN size, length, diameter, and the lead spacings lying down and standing up.
+_KICAD_RESISTORS: tuple[tuple[str, float, float, tuple[float, ...], tuple[float, ...]], ...] = (
+    ("0204", 3.6, 1.6, (5.08, 7.62), (2.54, 5.08)),
+    ("0207", 6.3, 2.5, (7.62, 10.16, 15.24), (2.54, 5.08)),
+    ("0309", 9.0, 3.2, (12.70, 15.24, 20.32, 25.40), (2.54, 5.08)),
+    ("0411", 9.9, 3.6, (12.70, 15.24, 20.32, 25.40), (5.08, 7.62)),
+    ("0414", 11.9, 4.5, (15.24, 20.32, 25.40), (5.08, 7.62)),
+    ("0614", 14.3, 5.7, (15.24, 20.32, 25.40), (5.08, 7.62)),
+    ("0617", 17.0, 6.0, (20.32, 25.40, 30.48), (5.08, 7.62)),
+)
+#: Diodes: the name, length, diameter, and the spacings as above.
+_KICAD_DIODES: tuple[tuple[str, float, float, tuple[float, ...], tuple[float, ...]], ...] = (
+    ("DO-35_SOD27", 4.0, 2.0, (7.62, 10.16, 12.70), (2.54, 5.08)),
+    ("DO-41_SOD81", 5.2, 2.7, (7.62, 10.16, 12.70), (2.54, 5.08)),
+    ("DO-15", 7.6, 3.6, (10.16, 12.70, 15.24), (2.54, 5.08)),
+    ("DO-201", 9.5, 5.3, (12.70, 15.24), (5.08,)),
+    ("P600_R-6", 9.1, 9.1, (12.70, 20.00), (7.62,)),
+)
+#: Radial electrolytics: diameter, lead spacings.
+_KICAD_CANS: tuple[tuple[float, tuple[float, ...]], ...] = (
+    (4.0, (2.0,)), (5.0, (2.5,)), (6.3, (2.5,)), (7.5, (2.5,)), (8.0, (2.5, 3.5, 5.0)), (10.0, (2.5, 5.0, 7.5)),
+    (12.5, (2.5, 5.0, 7.5)), (14.0, (5.0, 7.5)), (16.0, (7.5,)), (18.0, (7.5,)),
+)
+#: Ceramic discs: diameter, thickness, spacing.
+_KICAD_DISCS: tuple[tuple[float, float, float], ...] = (
+    (3.0, 1.6, 2.5), (3.8, 2.6, 2.5), (5.0, 2.5, 2.5), (5.0, 2.5, 5.0), (6.0, 2.5, 5.0), (6.0, 4.4, 5.0),
+    (7.5, 2.5, 5.0), (7.5, 5.0, 7.5), (8.0, 2.5, 5.0), (9.0, 2.5, 5.0), (9.0, 5.0, 7.5), (10.0, 2.5, 5.0),
+    (10.5, 5.0, 7.5), (12.5, 5.0, 7.5), (12.5, 5.0, 10.0), (16.0, 5.0, 10.0),
+)
+#: Film boxes: length, width, spacing, and the maker's series the name ends in.
+_KICAD_BOXES: tuple[tuple[float, float, float, str], ...] = (
+    (4.6, 2.0, 2.5, "_MKS02_FKP02"), (4.6, 3.0, 2.5, "_MKS02_FKP02"), (7.2, 2.5, 5.0, ""), (7.2, 3.5, 5.0, ""),
+    (7.2, 4.5, 5.0, ""), (7.2, 6.0, 5.0, ""), (7.2, 7.2, 5.0, ""), (10.0, 2.5, 7.5, "_MKS4"),
+    (10.0, 3.0, 7.5, "_MKS4"), (10.0, 4.0, 7.5, "_MKS4"), (10.3, 5.0, 7.5, "_MKS4"), (10.3, 7.2, 7.5, "_MKS4"),
+    (13.0, 4.0, 10.0, "_FKS3_FKP3_MKS4"), (13.0, 6.0, 10.0, "_FKS3_FKP3_MKS4"),
+    (13.0, 8.0, 10.0, "_FKS3_FKP3_MKS4"), (18.0, 6.0, 15.0, "_FKS3_FKP3"), (18.0, 9.0, 15.0, "_FKS3_FKP3"),
+)
+
+
+def _nearest(options: Sequence[float], wanted: float) -> float:
+    return min(options, key=lambda option: (round(abs(option - wanted), 3), option))
 
 
 # ---------------------------------------------------------------------------
@@ -147,10 +178,6 @@ def _sexpr_quote(text: str) -> str:
     return f'"{escaped}"'
 
 
-def _pitch_str(holes: int) -> str:
-    return f"{holes * _PITCH_MM:.2f}"
-
-
 def kicad_footprint_name(footprint_id: str, fp: Footprint | None = None) -> str:
     """Map a Perfboard Studio footprint id to a standard KiCad through-hole footprint name.
 
@@ -177,61 +204,45 @@ def kicad_footprint_name(footprint_id: str, fp: Footprint | None = None) -> str:
     if footprint_id == "relay-srd":
         return "Relay_THT:Relay_SPDT_SANYOU_SRD_Series_Form_C"
 
-    if m := _R_AXIAL_RE.match(footprint_id):
-        holes = int(m["holes"])
-        length = float(fp.body.dims.get("length", 6.3)) if fp is not None else 6.3
-        diameter = float(fp.body.dims.get("diameter", 2.5)) if fp is not None else 2.5
-        din = _DIN_BY_BODY.get((round(length, 2), round(diameter, 2)), "0207")
-        return (
-            f"Resistor_THT:R_Axial_DIN{din}_L{length:g}mm_D{diameter:g}mm_"
-            f"P{_pitch_str(holes)}mm_Horizontal"
-        )
-
-    if m := _AXIAL_RE.match(footprint_id):
-        holes = int(m["holes"])
-        length = float(m["length"])
-        diameter = float(m["diameter"])
-        vert = m["vert"]
-        if m["pol"]:
-            pkg = _DIODE_PACKAGE_BY_BODY.get((round(length, 2), round(diameter, 2)))
-            if pkg is not None:
-                if vert == "-v":
-                    return f"Diode_THT:D_{pkg}_P{_pitch_str(holes)}mm_Vertical_AnodeUp"
-                if vert == "-v2":
-                    return f"Diode_THT:D_{pkg}_P{_pitch_str(holes)}mm_Vertical_CathodeUp"
-                return f"Diode_THT:D_{pkg}_P{_pitch_str(holes)}mm_Horizontal"
-        else:
-            din = _DIN_BY_BODY.get((round(length, 2), round(diameter, 2)), "0207")
-            orient = "Vertical" if vert else "Horizontal"
-            return (
-                f"Resistor_THT:R_Axial_DIN{din}_L{length:g}mm_D{diameter:g}mm_"
-                f"P{_pitch_str(holes)}mm_{orient}"
-            )
+    if m := _R_AXIAL_RE.match(footprint_id) or _AXIAL_RE.match(footprint_id):
+        found = m.groupdict()
+        pitch = int(found["holes"]) * _PITCH_MM
+        dims = fp.body.dims if fp is not None else {}
+        length = float(found.get("length") or dims.get("length", 6.3))
+        diameter = float(found.get("diameter") or dims.get("diameter", 2.5))
+        diode, standing = found.get("pol") is not None, found.get("vert")
+        name, long, thick, lying, upright = min(
+            _KICAD_DIODES if diode else _KICAD_RESISTORS,
+            key=lambda body: abs(body[1] - length) + abs(body[2] - diameter))
+        pitch = _nearest(upright if standing else lying, pitch)
+        way = "Vertical" if standing else "Horizontal"
+        if diode:
+            up = {"-v": "_AnodeUp", "-v2": "_CathodeUp"}.get(standing or "", "")
+            return f"Diode_THT:D_{name}_P{pitch:.2f}mm_{way}{up}"
+        return f"Resistor_THT:R_Axial_DIN{name}_L{long:.1f}mm_D{thick:.1f}mm_P{pitch:.2f}mm_{way}"
 
     if m := _C_ELEC_RE.match(footprint_id):
-        diameter = float(m["diameter"])
-        holes = int(m["holes"])
-        return f"Capacitor_THT:CP_Radial_D{diameter:g}mm_P{_pitch_str(holes)}mm"
+        across = float(m["diameter"])
+        diameter, spacings = min(_KICAD_CANS, key=lambda can: abs(can[0] - across))
+        pitch = _nearest(spacings, int(m["holes"]) * _PITCH_MM)
+        return f"Capacitor_THT:CP_Radial_D{diameter:.1f}mm_P{pitch:.2f}mm"
 
-    if m := _C_DISC_EXACT_RE.match(footprint_id):
-        diameter = float(m["diameter"])
-        width = float(m["width"])
-        holes = int(m["holes"])
-        return f"Capacitor_THT:C_Disc_D{diameter:g}mm_W{width:g}mm_P{_pitch_str(holes)}mm"
+    if m := _C_DISC_EXACT_RE.match(footprint_id) or _C_DISC_SIMPLE_RE.match(footprint_id):
+        found = m.groupdict()
+        across, thick, pitch = (
+            float(found.get("diameter") or 5.0), float(found.get("width") or 2.5), int(found["holes"]) * _PITCH_MM)
+        disc = min(_KICAD_DISCS, key=lambda d: abs(d[0] - across) + abs(d[1] - thick) + abs(d[2] - pitch))
+        return f"Capacitor_THT:C_Disc_D{disc[0]:.1f}mm_W{disc[1]:.1f}mm_P{disc[2]:.2f}mm"
 
-    if m := _C_DISC_SIMPLE_RE.match(footprint_id):
-        holes = int(m["holes"])
-        return f"Capacitor_THT:C_Disc_D5.0mm_W2.5mm_P{_pitch_str(holes)}mm"
-
-    if m := _C_FILM_EXACT_RE.match(footprint_id):
-        length = float(m["length"])
-        width = float(m["width"])
-        holes = int(m["holes"])
-        return f"Capacitor_THT:C_Rect_L{length:g}mm_W{width:g}mm_P{_pitch_str(holes)}mm"
-
-    if m := _C_FILM_SIMPLE_RE.match(footprint_id):
-        holes = int(m["holes"])
-        return f"Capacitor_THT:C_Rect_L7.2mm_W2.5mm_P{_pitch_str(holes)}mm"
+    if m := _C_FILM_EXACT_RE.match(footprint_id) or _C_FILM_SIMPLE_RE.match(footprint_id):
+        found = m.groupdict()
+        dims = fp.body.dims if fp is not None else {}
+        length = float(found.get("length") or dims.get("length", 7.2))
+        thick = float(found.get("width") or dims.get("width", 2.5))
+        pitch = int(found["holes"]) * _PITCH_MM
+        # Where its legs go comes first: a box's are stiff.
+        box = min(_KICAD_BOXES, key=lambda b: (round(abs(b[2] - pitch), 1), abs(b[0] - length) + abs(b[1] - thick)))
+        return f"Capacitor_THT:C_Rect_L{box[0]:.1f}mm_W{box[1]:.1f}mm_P{box[2]:.2f}mm{box[3]}"
 
     if m := _DIP_RE.match(footprint_id):
         row = "15.24" if m["wide"] else "7.62"
@@ -260,8 +271,8 @@ def kicad_footprint_name(footprint_id: str, fp: Footprint | None = None) -> str:
 
     if m := _WIRE_RE.match(footprint_id):
         wires = int(m["wires"])
-        step = int(m["step"]) if m["step"] else 1
-        return f"Connector_Wire:SolderWire-0.5sqmm_1x{wires:02d}_P{_pitch_str(step)}mm"
+        if 2 <= wires <= 6:
+            return f"Connector_Wire:SolderWire-0.5sqmm_1x{wires:02d}_P4.6mm_D0.9mm_OD2.1mm"
 
     return f"PerfboardStudio:{footprint_id}"
 
