@@ -4948,6 +4948,15 @@ frame.
 current along a drawing's wires, as `simflow` does for copper; it sits on `model`,
 `schematic` and `simflow`, with no Qt, and `ui/livesheet.py` draws it.
 
+**A board that does not work is looked at by breaking the circuit on purpose**
+(`faultfinder.py`, on `simulation`, no Qt). Each fault that soldering makes -- a joint, a run
+that does not reach, a bridge, a part turned round, one resistor misread or two swapped -- is put
+in a copy, the copy is run, and those that read what the meter read are the suspects; the net on
+which they differ most is what to measure next. One fault at a time: two would explain nearly any
+reading. The caller makes each run (`runs`), so the supplies, switches and programs are the
+bench's, and a supply read a little low is taken as a tired battery and not as a fault.
+`tests/test_faultfinder.py` breaks the examples and follows the questions to the fault.
+
 **Logic chips are tables** (`simlogic.py`, hangs off nothing, read by `simparts`), and the LM3914
 is `simmeter.py`, on `simparts` and `simsolver`. A chip does not listen in the first step it is
 alive, so another chip's first level is no clock edge.
