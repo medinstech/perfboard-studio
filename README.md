@@ -300,8 +300,10 @@ What it does not do:
 - On the one machine it was measured on, an Arduino example runs at between about half and three
   quarters of real time, depending on the board and on what else the computer is doing, and a motor
   driven with PWM much slower; the window says which speed it is at.
-- Models are typical parts, with no tolerances, board parasitics or logic delay. A part with no
-  model is listed with the reason and the nets it touches show "?". The motor is one small 3 V
+- Models are typical parts, with no board parasitics or logic delay. The Tolerance tab runs the
+  circuit again with every resistor and capacitor off by its tolerance; chips and transistors
+  stay typical in it, and a circuit with a program in it is not tried. A part with
+  no model is listed with the reason and the nets it touches show "?". The motor is one small 3 V
   motor and a servo's current is an assumption.
 - The solver's arithmetic is checked against ngspice on twelve circuits. That is not a
   measurement: **nothing here has been compared with a real board.**

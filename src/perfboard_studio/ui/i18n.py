@@ -1015,6 +1015,46 @@ TURKISH: Mapping[str, str] = {
     "Find a Fault…": "Arıza Bul…",
     "For a board that is soldered and does not work: says where to measure with a multimeter, and lists what would make it read so.": "Lehimlenmiş ama çalışmayan bir kart için: multimetreyle nereyi ölçeceğinizi söyler ve ölçtüğünüz değere yol açabilecek arızaları sıralar.",
     "debug, troubleshoot, multimeter, does not work, broken": "hata ayıklama, sorun giderme, multimetre, çalışmıyor, bozuk",
+    "Tolerance": "Tolerans",
+    "No resistor or capacitor is exactly what is printed on it. This runs the circuit many times, each part somewhere inside its tolerance, and shows how far every net goes.": (
+        "Hiçbir direnç ya da kondansatör tam üstünde yazan değerde değildir. Burada devre defalarca çalıştırılır; her parça toleransının içinde bir yerdedir. Sonuç, her netin nereye kadar gittiğini gösterir."
+    ),
+    "A part with its own written in its value, like 10k 1%, keeps that.": (
+        "Değerinde kendi toleransı yazan parça (10k 1% gibi) onu korur."
+    ),
+    "Resistors": "Dirençler",
+    "Capacitors": "Kondansatörler",
+    "Try Tolerances": "Toleransı Dene",
+    "As drawn": "Çizimde",
+    "Usually": "Genelde",
+    "Mostly from": "Nedeni",
+    "at rest": "salınmıyor",
+    "At worst, with every part off the way that hurts: {range}.": (
+        "En kötüsü, bütün parçalar birden kötü yöne saptığında: {range}."
+    ),
+    "Nothing here can be tried yet: draw the circuit first.": (
+        "Burada denenecek bir şey yok: önce devreyi çizin."
+    ),
+    "Trying…": "Deneniyor…",
+    "A program runs on this circuit, and its pins go where the program puts them: tolerance cannot be tried on it.": (
+        "Bu devrede bir program çalışıyor ve pinleri program sürüyor: tolerans burada denenemez."
+    ),
+    "There is no resistor or capacitor here whose value can be read.": (
+        "Burada değeri okunabilen direnç ya da kondansatör yok."
+    ),
+    "The simulation finds no answer for this circuit, so there is nothing to compare with.": (
+        "Simülasyon bu devre için bir sonuç bulamıyor, bu yüzden karşılaştıracak bir şey yok."
+    ),
+    "Nothing moves: every net stays where the drawing says.": (
+        "Hiçbir şey oynamıyor: her net çizimdeki değerinde kalıyor."
+    ),
+    "{net} goes furthest: {range} at worst. {part} moves it most.": (
+        "En çok {net} oynuyor: en kötü {range}. Onu en çok {part} oynatıyor."
+    ),
+    "In {count} of {samples} tries {net} did not start at all.": (
+        "{samples} denemenin {count} tanesinde {net} hiç salınıma başlamadı."
+    ),
+    "At worst {net} does not start at all.": "En kötüsünde {net} hiç salınıma başlamıyor.",
     "Find a Fault": "Arıza Bul",
     "For a board that is soldered and does not work. Switch the real board on, hold the meter's black probe on ground, and type what the red one reads.": "Lehimlenmiş ama çalışmayan bir kart için. Gerçek karta güç verin, ölçü aletinin siyah ucunu toprakta tutun ve kırmızı ucun gösterdiği değeri yazın.",
     "Measure at": "Ölçüm yeri",

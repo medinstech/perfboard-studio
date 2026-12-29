@@ -5092,6 +5092,13 @@ by the document, the seed and its own number, so a `placer.Mapper` may run them 
 and never timed: a slower machine has to find the same circuit. A part's factor goes on the
 model's own element, not into its value as text, and a test holds the two to the same volts.
 
+In the window it is a tab beside Find a Fault (`ui/spreadpanel.py`), run by a button and not by
+opening the tab: it is a third of a second on one board and most of a minute on another, and
+nothing says which beforehand. The runs go to the planner's workers when there are any. The
+ranges are drawn on one scale for the whole table, a voltage against the highest supply and a
+frequency against itself, so the widest mark is the net that goes furthest; nets that swing
+together are one line, since every net of a 555 has the 555's own frequency.
+
 ## A program runs beside the circuit, and each waits for the other
 
 An ATmega328P given a `.hex` runs it: a bare DIP-28, a Nano, a Pro Mini, and a shield that is only

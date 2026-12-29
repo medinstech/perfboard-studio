@@ -297,7 +297,9 @@ Yapmadıkları:
 - Ölçüldüğü tek bilgisayarda bir Arduino örneği, karta ve bilgisayarda o sırada çalışan diğer
   işlere göre gerçek zamanın yaklaşık yarısı ile dörtte üçü arasında bir hızda, PWM'li
   motor ise çok daha yavaş çalışır; pencere hızı yazar.
-- Modeller tipik parçalardır; tolerans, kart parazitleri ve lojik gecikmesi yoktur. Modeli olmayan
+- Modeller tipik parçalardır; kart parazitleri ve lojik gecikmesi yoktur. Tolerans sekmesi devreyi
+  her direnç ve kondansatör toleransı kadar şaşmışken yeniden çalıştırır; entegre ve
+  transistörler orada da tipik kalır, içinde program olan devre denenmez. Modeli olmayan
   parça nedeniyle listelenir ve dokunduğu netler "?" gösterir. Motor tek bir küçük 3 V motordur,
   servo akımı varsayımdır.
 - Çözücünün hesabı on iki devrede ngspice ile denetlendi. Bu bir ölçüm değildir: **buradaki

@@ -122,6 +122,7 @@ from perfboard_studio.simparts import (
 from perfboard_studio.simpulse import beats_a_minute
 from perfboard_studio.simremote import REMOTE
 from perfboard_studio.simsensors import gauss, sensed_amps
+from perfboard_studio.simspread import SpreadReport, tolerance_spread
 from perfboard_studio.simulation import (
     DRIVE_KINDS,
     GUITAR,
@@ -139,7 +140,7 @@ from perfboard_studio.simulation import (
 from perfboard_studio.standin import board_test, job_program
 from perfboard_studio.system import circuit_parts
 
-from . import jobwords, motion, theme
+from . import jobwords, motion, planner_pool, theme
 from .bodies import LED_BODY_STYLES
 from .displays import (
     Bar,
@@ -178,6 +179,7 @@ from .sketch import (
     saved_at,
     sketch_of,
 )
+from .spreadpanel import Drawer, SpreadPanel
 from .spreadsheet import write_csv
 from .updater import ElidingLabel
 from .valuestyle import as_shown, said
@@ -2100,6 +2102,10 @@ class SimulationWindow(QDialog):
         self.faults.looking.connect(self._on_looking)
         self.faults.probe_at.connect(lambda _pin: self._ring_places())
         self.tabs.addTab(self.faults, t("Find a Fault"))
+        self.spread = SpreadPanel()
+        self.spread.looking.connect(self._on_looking)
+        self.spread.pointed.connect(lambda ref: self._on_select_refs((ref,)) if ref else None)
+        self.tabs.addTab(self.spread, t("Tolerance"))
         self.tabs.currentChanged.connect(self._on_tab)
         self.tabs.addTab(self._build_serial(), t("Serial"))
         self.tabs.addTab(self._build_files(), t("Memory Card"))
@@ -2275,6 +2281,7 @@ class SimulationWindow(QDialog):
         self._take_copper()
         self.picture.wired = set(self._holes)
         self.faults.set_bench(self._bench(simulation))
+        self.spread.set_drawer(self._drawer(simulation))
         # The first instant, so that the window opens on a live board rather than on nought --
         # as much of it as there is time for. A 555 whose timing capacitor is not joined yet
         # runs at megahertz, and all of its first instant was 13 seconds of a frozen window.
@@ -2342,6 +2349,34 @@ class SimulationWindow(QDialog):
             points=places, say_pin=say_pin, say_hole=say_hole,
             values=self._values(), look=look,
         )
+
+    def _drawer(self, simulation: Simulation) -> Drawer | None:
+        """The circuit as the tolerance panel runs it: wired as it is here, with the supplies,
+        knobs and programs of this run."""
+        system = self._system
+        if system is None or not simulation.supplies:
+            return None
+        wiring: Wiring = "board" if self.wiring_box.currentData() == "board" else "circuit"
+
+        def run(
+            resistor: float, capacitor: float, going: Callable[[int, int], bool]
+        ) -> SpreadReport | None:
+            assert self.simulation is not None
+            last = (0, 1)
+
+            def counted(done: int, total: int) -> bool:
+                nonlocal last
+                last = (done, total)
+                return going(done, total)
+
+            return tolerance_spread(
+                system, self._lookup, wiring=wiring, settings=self.simulation.settings(),
+                programs={ref: loaded.program for ref, loaded in self._programs.items()},
+                resistor=resistor, capacitor=capacitor, keep_going=counted,
+                mapper=planner_pool.mapper_for(lambda: not going(*last)),
+            )
+
+        return Drawer(rail=max(abs(supply.volts) for supply in simulation.supplies), run=run)
 
     def _on_tab(self, _index: int) -> None:
         looking = self.tabs.currentWidget() is self.faults
@@ -2607,6 +2642,7 @@ class SimulationWindow(QDialog):
     def hideEvent(self, event: QHideEvent) -> None:
         # Nothing runs behind a closed window, and a button is not left held down in one.
         self.faults.stop()
+        self.spread.stop()
         self.timer.stop()
         self._saved_timer.stop()
         self.picture.let_go()
@@ -2859,8 +2895,8 @@ class SimulationWindow(QDialog):
         simulation = self.simulation
         table = self.limits_table
         table.clearContents()
-        rows = [(s.ref, s.value, s.reason, True) for s in simulation.skipped]
         values = self._values()
+        rows = [(s.ref, values.get(s.ref, s.value), s.reason, True) for s in simulation.skipped]
         rows += [(ref, values.get(ref, ""), code, False) for ref, code in simulation.notes]
         table.setRowCount(len(rows))
         for row, (ref, value, code, left_out) in enumerate(rows):
@@ -2876,6 +2912,8 @@ class SimulationWindow(QDialog):
             self.tabs.indexOf(table),
             t("Not Simulated ({n})").format(n=count) if count else t("Not Simulated"),
         )
+        # With nothing in it, it pushed the tabs after it off the end of the row.
+        self.tabs.setTabVisible(self.tabs.indexOf(table), bool(rows))
         self._show_note(simulation)
 
     def _values(self) -> dict[str, str]:
