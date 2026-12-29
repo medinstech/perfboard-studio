@@ -143,7 +143,7 @@ def said_from_tables() -> set[str]:
 def said() -> set[str]:
     literals = set().union(
         *(_said_literals(SRC / name) for name in ("guide.py", "guide_export.py", "phrasebook.py", "system.py", "harness.py",
-                       "pinout_export.py", "enclosure.py", "enclosure_export.py"))
+                       "pinout_export.py", "enclosure.py", "enclosure_export.py", "rework.py"))
     )
     return literals | said_from_tables()
 

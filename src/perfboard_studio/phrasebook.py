@@ -1228,6 +1228,18 @@ TURKISH: dict[str, str] = {
     " of ": " / ",
     " done": " tamam",
     "Reset progress": "İlerlemeyi sıfırla",
+    # -- what is taken out again, and what goes in instead (``rework.py``)
+    "{what}, AWG {awg}": "{what}, AWG {awg}",
+    "{what}, {gauge:g} mm wire": "{what}, {gauge:g} mm tel",
+    "The cut at {hole} is not wanted any more. The copper does not come back: bridge {a} to {b} with a piece of wire.": "{hole} deliğindeki kesik artık istenmiyor. Bakır geri gelmez: {a} ile {b} arasını bir parça telle köprüleyin.",
+    "Take the solder off: {where}": "Lehimi al: {where}",
+    "Take out: {what}, {where}": "Sök: {what}, {where}",
+    "Make: {what}, {where}": "Yap: {what}, {where}",
+    "Fit: {what}, {where}": "Tak: {what}, {where}",
+    "Fit on the solder side: {what}, {where}": "Lehim yüzüne tak: {what}, {where}",
+    "Fit on the component side: {what}, {where}": "Parça yüzüne tak: {what}, {where}",
+    "{said}. {how}.": "{said}. {how}.",
+    "Pin {number} in {hole}": "{number}. pin {hole} deliğine",
     "Cut these tracks first": "Önce bu şeritleri kesin",
     "{count} cut(s), made from the copper side with a spot-face cutter or a 3 mm drill "
     "turned by hand. Each one takes the pad with it, so the hole it is made in has nothing "
