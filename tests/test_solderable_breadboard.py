@@ -55,6 +55,7 @@ from perfboard_studio.model import (
 )
 from perfboard_studio.persist import deserialize_document, serialize_document
 from perfboard_studio.placer import place_design
+from perfboard_studio.router import WirePath
 from perfboard_studio.stripboard import joined_by_board, segment_of, segments
 
 REPO = Path(__file__).resolve().parents[1]
@@ -246,6 +247,21 @@ def test_a_rail_and_a_clip_a_screw_hole_parts_are_wired_as_two() -> None:
     )
     plan = plan_breadboard(alone, LOOKUP)
     assert run_lvs(plan.document, LOOKUP).ok or [p.code for p in plan.problems] == ["clip-full"]
+
+
+@pytest.mark.parametrize("wire_path", ["straight", "l-bend", "grid"])
+def test_a_jumper_goes_round_a_screw_and_not_over_it(wire_path: WirePath) -> None:
+    """A rail bored in two has the screw between its halves, so the straight jumper joining
+    them lay right across the hole. And any other jumper may have a screw in its way."""
+    doc = dataclasses.replace(
+        layout_on_a_solderable_breadboard(_working_breadboard(), META), conductors=()
+    )
+    for at in (HoleCoord(15, 0), HoleCoord(1, 0), HoleCoord(7, 2), HoleCoord(25, 8)):
+        bored = dataclasses.replace(doc, mounting_holes=(MountingHole(id="m", at=at),))
+        plan = plan_breadboard(bored, LOOKUP, wire_path=wire_path)
+        assert plan.problems == () and run_lvs(plan.document, LOOKUP).ok
+        under = [v for v in run_drc(plan.document, LOOKUP) if v.rule == "mounting-hole-clearance"]
+        assert not [v.message for v in under if v.conductor_ids], at
 
 
 def test_it_saves_and_opens() -> None:

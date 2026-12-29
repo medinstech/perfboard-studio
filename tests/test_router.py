@@ -42,6 +42,7 @@ from perfboard_studio.geometry import (
     hole_key,
     hole_ref_to_coord,
     holes_under_line,
+    mounting_head_covers_run,
     segments_touch,
     validate_orthogonal_chain,
 )
@@ -55,6 +56,7 @@ from perfboard_studio.model import (
     FootprintPin,
     HoleCoord,
     LeadBendConductor,
+    MountingHole,
     PerfDocument,
     Point2,
     SolderTraceConductor,
@@ -67,12 +69,14 @@ from perfboard_studio.router import (
     DEFAULT_ROUTER_COSTS,
     RouteRequest,
     RouterOptions,
+    WirePath,
     _dead_hole_keys,
     _fold_end_steps,
     _grid_path_cost,
     _loop_holes,
     _route_context,
     _Step,
+    costs_for_style,
     relay_grid_wire,
     route_connection,
 )
@@ -902,6 +906,24 @@ def test_l_bend_mode_never_exceeds_one_bend_even_around_obstacles() -> None:
         l_bend,
     )
     assert _wire(aligned, "insulated-wire").path == (h(2, 2), h(8, 2))
+
+
+@pytest.mark.parametrize("wire_path", ["straight", "l-bend", "grid"])
+def test_no_wire_is_laid_under_a_screw_head_while_there_is_a_way_round(wire_path: WirePath) -> None:
+    """A straight wire was laid right across the bore, and an L-bent one fell back to it."""
+    board = dataclasses.replace(
+        doc((comp("a", "A", h(2, 4)), comp("b", "B", h(10, 4)))),
+        mounting_holes=(MountingHole(id="m", at=h(6, 4)),),
+    )
+    options = RouterOptions(wire_path=wire_path, costs=costs_for_style("wire"), prefer="wire")
+    wire = route_connection(board, _lookup, RouteRequest(from_=h(2, 4), to=h(10, 4)), options).best
+    assert wire is not None
+    for conductor in wire.conductors:
+        assert not mounting_head_covers_run(board.mounting_holes[0], conductor.path, board.board)
+
+    # A pin that is itself under a wide washer is wired all the same.
+    wide = dataclasses.replace(board, mounting_holes=(MountingHole(id="m", at=h(4, 4), head_diameter=12.0),))
+    assert route_connection(wide, _lookup, RouteRequest(from_=h(2, 4), to=h(10, 4)), options).best is not None
 
 
 def test_a_bare_wire_on_the_grid_goes_round_a_foreign_pin() -> None:

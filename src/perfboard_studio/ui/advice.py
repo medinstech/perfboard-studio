@@ -60,7 +60,7 @@ def advice(group: str, rule: str) -> str:
             "lead-bend-too-long": t(
                 "Bend the leg across fewer holes, and use a wire for the rest of the way."),
             "mounting-hole-clearance": t(
-                "Move the part out from under the screw head."),
+                "Move the part or the wire out from under the screw head."),
             "mounting-hole-conflict": t(
                 "Move the part so that no pin lands on the mounting hole."),
             "no-copper-on-face": t(

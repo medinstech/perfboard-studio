@@ -21,6 +21,7 @@ import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cache
+from itertools import pairwise
 from typing import Literal, get_args
 
 from .breadboard import has_breadboard_pattern, hole_name, missing_holes, parse_hole_name
@@ -1577,6 +1578,48 @@ def mounting_head_covers(hole_mount: MountingHole, point: Point2, board: Board) 
     """Whether a screw head or washer would sit over this point on the component side."""
     centre = mounting_hole_centre_mm(hole_mount, board)
     return math.hypot(point.x - centre.x, point.y - centre.y) < hole_mount.head_diameter / 2
+
+
+def mounting_head_covers_run(hole_mount: MountingHole, path: Sequence[HoleCoord], board: Board) -> bool:
+    """Whether a wire laid along ``path`` would lie under a screw head, its ends included.
+
+    THE verdict for a wire, as :func:`mounting_head_covers_box` is for a part: ``drc`` reports
+    by it and the planners lay wires round the screw by it.
+    """
+    return _path_reaches(mounting_hole_centre_mm(hole_mount, board), hole_mount.head_diameter / 2, path, board)
+
+
+def mounting_bore_crosses_run(hole_mount: MountingHole, path: Sequence[HoleCoord], board: Board) -> bool:
+    """Whether a wire laid along ``path`` would lie across the bore itself, where the screw goes."""
+    return _path_reaches(mounting_hole_centre_mm(hole_mount, board), hole_mount.diameter / 2, path, board)
+
+
+def _path_reaches(centre: Point2, radius: float, path: Sequence[HoleCoord], board: Board) -> bool:
+    for start, stop in pairwise(path):
+        a, b = hole_to_mm(start, board), hole_to_mm(stop, board)
+        if (min(a.x, b.x) - centre.x >= radius or centre.x - max(a.x, b.x) >= radius
+                or min(a.y, b.y) - centre.y >= radius or centre.y - max(a.y, b.y) >= radius):
+            continue
+        dx, dy = b.x - a.x, b.y - a.y
+        length = dx * dx + dy * dy
+        along = min(max(((centre.x - a.x) * dx + (centre.y - a.y) * dy) / length, 0.0), 1.0) if length else 0.0
+        if math.hypot(a.x + along * dx - centre.x, a.y + along * dy - centre.y) < radius:
+            return True
+    return False
+
+
+def holes_under_heads(doc: PerfDocument) -> frozenset[HoleCoord]:
+    """Every hole a screw head would cover."""
+    found: set[HoleCoord] = set()
+    for mount in doc.mounting_holes:
+        centre, reach = mounting_hole_centre_mm(mount, doc.board), mount.head_diameter / 2
+        pitch = doc.board.pitch
+        for col in range(max(0, math.floor((centre.x - reach) / pitch)), min(doc.board.cols, math.ceil((centre.x + reach) / pitch) + 1)):
+            for row in range(max(0, math.floor((centre.y - reach) / pitch)), min(doc.board.rows, math.ceil((centre.y + reach) / pitch) + 1)):
+                hole = HoleCoord(col, row)
+                if mounting_head_covers(mount, hole_to_mm(hole, doc.board), doc.board):
+                    found.add(hole)
+    return frozenset(found)
 
 
 def mounting_head_nearest(

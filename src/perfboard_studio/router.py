@@ -90,9 +90,11 @@ from .geometry import (
     finger_cells,
     format_hole,
     hole_to_mm,
+    holes_under_heads,
     holes_under_line,
     is_inside_board,
     manhattan,
+    mounting_head_covers_run,
     neighbors4,
     path_length_mm,
     same_hole,
@@ -750,6 +752,12 @@ def _candidates(
             )
         if options.allow_top_jumper:
             found.append(_straight_wire_candidate(ctx, from_, to, "top-jumper"))
+        if options.wire_path != "grid" and any(c is not None and _is_under_a_head(ctx, c) for c in found):
+            # No straight wire and no L clears the screw, so one laid along the grid is let in.
+            round_it = _route_context(
+                doc, lookup, request, dataclasses.replace(options, wire_path="grid"), dead | avoided)
+            found += [_grid_wire_candidate(round_it, from_, to, "bare-wire"),
+                      _grid_wire_candidate(round_it, from_, to, "insulated-wire")]
         return usable(*found)
 
     def traces(ceiling: float) -> list[RouteCandidate]:
@@ -1042,6 +1050,7 @@ def _route_context(
         swept_blocked_holes=_trace_blocked_holes(doc),
         wire_joint_holes=_wire_joint_holes(doc),
         unusable_holes=dead,
+        under_heads=frozenset(_key(hole) for hole in holes_under_heads(doc)),
         opts_from_pin=request.from_pin,
         wire_gauge_awg=_declared_wire_gauge(doc, request.net_id),
         segment_cells=(
@@ -1107,6 +1116,8 @@ class _RouteContext:
     #: an edge-connector finger is solid copper with no bore. See geometry.unusable_holes,
     #: which is the same set drc.py reports a run on as an error.
     unusable_holes: frozenset[tuple[int, int]] = frozenset()
+    #: The holes a screw head covers: :data:`UNDER_HEAD_COST`.
+    under_heads: frozenset[tuple[int, int]] = frozenset()
     #: Physical net ids those declared holes already sit in -- precomputed here rather
     #: than rediscovered per neighbour, since the set is fixed for the whole search.
     declared_own_nets: frozenset[str] = frozenset()
@@ -1178,6 +1189,20 @@ class _RouteContext:
     wire_face: BoardSide = "bottom"
     swept_any_face: frozenset[tuple[int, int]] = frozenset()
     face_traversable: dict[tuple[int, int, int], bool] = field(default_factory=dict)
+
+
+#: What a wire pays to lie under a screw head, and along the grid for each hole it does so at:
+#: more than any way round. A price and not a refusal, because a pin under a wide washer has
+#: to be wired all the same, and DRC's ``mounting-hole-clearance`` says what it costs.
+UNDER_HEAD_COST: float = 1000
+
+
+def _runs_under_a_head(ctx: _RouteContext, path: tuple[HoleCoord, ...]) -> bool:
+    return any(mounting_head_covers_run(mount, path, ctx.doc.board) for mount in ctx.doc.mounting_holes)
+
+
+def _is_under_a_head(ctx: _RouteContext, candidate: RouteCandidate) -> bool:
+    return any(_runs_under_a_head(ctx, conductor.path) for conductor in candidate.conductors)
 
 
 def _dead_hole_keys(doc: PerfDocument) -> frozenset[tuple[int, int]]:
@@ -2672,7 +2697,8 @@ def _straight_wire_candidate(
     return RouteCandidate(
         strategy=kind,
         conductors=(conductor,),
-        cost=fixed + length_mm * per_mm,
+        cost=fixed + length_mm * per_mm + (
+            UNDER_HEAD_COST if _runs_under_a_head(ctx, conductor.path) else 0),
         explanation=explanation,
         risk_holes=(),
     )
@@ -2741,7 +2767,8 @@ def _l_bend_wire_candidate(
 
     Matches stiff solid-core hookup wire or pre-cut jumpers. If both orthogonal L-corners are
     blocked (e.g. by a mounting bore), bare wire declines and insulated wire falls back to a
-    straight 0-bend run rather than introducing a zigzag.
+    straight 0-bend run rather than introducing a zigzag. Only a screw is worth more bends than
+    that: ``_candidates`` adds a grid wire where this one would lie under its head.
     """
     if kind == "top-jumper":
         return _straight_wire_candidate(ctx, from_, to, kind)
@@ -2901,6 +2928,8 @@ def _find_grid_wire_path(
                     joint = 1
                 if nxt in ctx.loop_holes:
                     extras.append(into_loop)
+                if nxt in ctx.under_heads:
+                    extras.append(UNDER_HEAD_COST)
             if (min(here, nxt), max(here, nxt)) in ctx.covered_steps:
                 extras.append(along)
             found.append((turn, nxt[1] * cols + nxt[0], tuple(extras), joint, estimate(*nxt)))
@@ -2989,6 +3018,8 @@ def _grid_path_cost(
                     total += costs.wire_over_joint + costs.wire_over_stack * ctx.end_levels.get(nxt, 0)
                 if nxt in ctx.loop_holes:
                     total += costs.wire_into_loop
+                if nxt in ctx.under_heads:
+                    total += UNDER_HEAD_COST
             if (min(here, nxt), max(here, nxt)) in ctx.covered_steps:
                 total += costs.wire_along_copper
             heading = turn

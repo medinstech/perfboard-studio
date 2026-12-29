@@ -1208,7 +1208,7 @@ CHINESE: Mapping[str, str] = {
     "Move the part back to the component side, where its joints can be reached.": "把元件移回元件面，那里的焊点可以够到。",
     "Fit the jumper before the part, or take it round the part.": "先装跳线再装元件，或让跳线绕过该元件。",
     "Bend the leg across fewer holes, and use a wire for the rest of the way.": "让引脚少跨几个孔，剩下的路程用导线连接。",
-    "Move the part out from under the screw head.": "把元件从螺钉头下方移出。",
+    "Move the part or the wire out from under the screw head.": "把元件或导线从螺钉头下方移出。",
     "Move the part so that no pin lands on the mounting hole.": "移动元件，使没有引脚落在安装孔上。",
     "Lay it on the solder side, where the pads are.": "把它铺在焊接面，焊盘就在那里。",
     "Move the part onto the breadboard's holes.": "把元件移到面包板的孔位上。",
@@ -3511,6 +3511,8 @@ CHINESE: Mapping[str, str] = {
     "{ref} ({mm} mm tall) stands in front of the USB socket of {ref_b}, which faces the {side}: a cable passes only over what is lower than {mm_b} mm there. Turn {ref_c} so that its socket faces a board edge, or move {ref_d}.":
         "{ref}（高 {mm} mm）挡在 {ref_b} 的 USB 插口前，该插口朝向{side}：那里的线缆只能从低于 {mm_b} mm 的元件上方通过。请转动 {ref_c}，使其插口朝向板边，或移动 {ref_d}。",
     "{ref} ({mm} mm tall) sits under {ref_b}, whose board is {mm_b} mm up: fit it first; it cannot be reached afterwards without lifting the module.": "{ref}（高 {mm} mm）位于 {ref_b} 下方，而它的板面高出 {mm_b} mm：请先装它；之后若不移开该模块就无法触及。",
+    "Conductor {wire} ({hole} to {hole_b}) lies across mounting hole {mount} at {hole_c}, where the screw goes through. Lay it round the screw.": "导体 {wire}（{hole} 到 {hole_b}）横跨 {hole_c} 处的安装孔 {mount}，螺钉正好从那里穿过。请让导线绕开螺钉。",
+    "Conductor {wire} ({hole} to {hole_b}) lies under the {mm} mm screw head or nut of mounting hole {mount} at {hole_c}. The screw cannot be fitted without pressing on the wire. Lay it round the screw.": "导体 {wire}（{hole} 到 {hole_b}）位于 {hole_c} 处安装孔 {mount} 的 {mm} mm 螺钉头或螺母下方。不压住导线就无法装入螺钉。请让导线绕开螺钉。",
     "{ref} extends under the {mm} mm screw head of mounting hole {mount} at {hole}. The screw cannot be fitted without pressing on the part.": "{ref} 伸到了 {hole} 处安装孔 {mount} 的 {mm} mm 螺钉头下方。不压住该元件就无法装入螺钉。",
     "Pin {pin_no} of {ref} (net '{net}') is not connected to anything: no conductor touches it and it shares no hole with another pin.": "{ref} 的引脚 {pin_no}（网络“{net}”）没有连接到任何东西：没有导体接触它，它也不与其他引脚共用任何孔。",
     "{ref} pin {pin_no} sits at {hole}, where mounting hole {mount} has removed the pad. There is nothing there to solder to — move the part, or move the mounting hole.": "{ref} 的引脚 {pin_no} 位于 {hole}，而安装孔 {mount} 已在该处去掉焊盘。那里没有可焊接的东西 —— 请移动元件，或移动安装孔。",

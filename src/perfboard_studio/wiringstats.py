@@ -37,7 +37,13 @@ from typing import Literal
 
 from .commands import NewConductor, NewWireConductor, ReplaceConductorsPayload
 from .connectivity import FootprintLookup
-from .geometry import hole_key, holes_under_line, path_length_mm, same_hole
+from .geometry import (
+    hole_key,
+    holes_under_line,
+    mounting_head_covers_run,
+    path_length_mm,
+    same_hole,
+)
 from .model import (
     BoardSide,
     Conductor,
@@ -289,6 +295,10 @@ def plan_straighten_wires(
         if same_hole(start, end):
             continue
         straight = (start, end)
+        if any(mounting_head_covers_run(mount, straight, doc.board)
+               and not mounting_head_covers_run(mount, conductor.path, doc.board)
+               for mount in doc.mounting_holes):
+            continue  # it is bent to go round the screw
         new_kind: Literal["bare-wire", "insulated-wire", "top-jumper"] = conductor.kind
         new_layer_z = conductor.layer_z
 

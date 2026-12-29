@@ -30,6 +30,7 @@ from perfboard_studio.connectivity import (
 )
 from perfboard_studio.drc import run_drc
 from perfboard_studio.footprints import generic_box_footprint
+from perfboard_studio.geometry import path_length_mm
 from perfboard_studio.guide import build_guide
 from perfboard_studio.guide_export import guide_to_html
 from perfboard_studio.lvs import run_lvs
@@ -272,8 +273,12 @@ def test_a_screw_hole_through_a_strip_parts_it(axis: str) -> None:
     bored = _two_pins_on_a_strip(axis, _screw(*at))
     assert [issue.kind for issue in run_lvs(bored, LOOKUP).issues] == ["unrouted-net"]
     assert segment_of(bored, HoleCoord(*at)) is None
-    # The planner links over it, and the strip is drawn in two.
-    assert run_lvs(plan_stripboard(bored, LOOKUP).document, LOOKUP).ok
+    # The planner links the halves, round the screw and not over it, and the strip is drawn in two.
+    linked = plan_stripboard(bored, LOOKUP)
+    assert run_lvs(linked.document, LOOKUP).ok
+    assert not [v for v in run_drc(linked.document, LOOKUP) if v.rule == "mounting-hole-clearance"]
+    ((link,), (told,)) = linked.conductors, linked.links
+    assert len(link.path) == 4 and told.holes == path_length_mm(link.path, bored.board) / bored.board.pitch
     assert len([run for run in segments(bored) if run.index == 2]) == 2
 
 

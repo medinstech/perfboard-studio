@@ -63,7 +63,9 @@ from perfboard_studio.model import (
     MountingHole,
     PerfDocument,
     SolderTraceConductor,
+    WireConductor,
 )
+from perfboard_studio.wiringstats import plan_straighten_wires
 
 META = DocumentMeta(name="features", created="2026-01-01", modified="2026-01-01")
 LOOKUP = footprint_lookup()
@@ -289,6 +291,47 @@ def test_a_screw_head_that_does_not_reach_the_part_says_nothing() -> None:
         mounting_holes=(MountingHole(id="mh-1", at=HoleCoord(5, 5)),),
     )
     assert not [v for v in run_drc(doc, LOOKUP) if v.rule.startswith("mounting-hole")]
+
+
+def _wire(kind: str, *path: tuple[int, int], side: str = "top") -> WireConductor:
+    return WireConductor(id="w1", path=tuple(HoleCoord(*at) for at in path), kind=kind, side=side)
+
+
+@pytest.mark.parametrize(("kind", "side"), [("top-jumper", "top"), ("insulated-wire", "bottom"), ("bare-wire", "bottom")])
+def test_a_wire_under_the_screw_head_is_a_warning(kind: str, side: str) -> None:
+    """Straight over the bore, nothing was said: the check looked at parts alone."""
+    screw = MountingHole(id="mh-1", at=HoleCoord(6, 6))
+    found = {}
+    for name, path in {
+        "across": ((3, 6), (9, 6)),
+        "under": ((7, 3), (7, 9)),  # 2.54 mm from the middle of a 6 mm head
+        "slanted": ((3, 5), (9, 8)),
+        "round": ((3, 6), (3, 8), (9, 8), (9, 6)),
+        "beside": ((8, 3), (8, 9)),
+    }.items():
+        doc = _doc(conductors=(_wire(kind, *path, side=side),), mounting_holes=(screw,))
+        found[name] = [v for v in run_drc(doc, LOOKUP) if v.rule == "mounting-hole-clearance"]
+    assert {name: len(said) for name, said in found.items()} == {
+        "across": 1, "under": 1, "slanted": 1, "round": 0, "beside": 0}
+    assert all(v.severity == "warning" and v.conductor_ids == ("w1",) for said in found.values() for v in said)
+    assert "lies across mounting hole mh-1 at G7" in found["across"][0].message
+    assert "lies under the 6.0 mm screw head" in found["under"][0].message
+
+
+def test_straightening_wires_leaves_one_bent_round_a_screw() -> None:
+    round_it = _wire("insulated-wire", (3, 6), (3, 8), (9, 8), (9, 6), side="bottom")
+    other = dataclasses.replace(_wire("insulated-wire", (0, 0), (0, 2), (2, 2), side="bottom"), id="w2")
+    doc = _doc(conductors=(round_it, other), mounting_holes=(MountingHole(id="mh-1", at=HoleCoord(6, 6)),))
+    assert plan_straighten_wires(doc, LOOKUP).straightened == ("w2",)
+    assert len(plan_straighten_wires(dataclasses.replace(doc, mounting_holes=()), LOOKUP).straightened) == 2
+
+
+def test_a_wire_soldered_at_the_bore_is_said_once() -> None:
+    doc = _doc(
+        conductors=(_wire("insulated-wire", (6, 6), (9, 6), side="bottom"),),
+        mounting_holes=(MountingHole(id="mh-1", at=HoleCoord(6, 6)),),
+    )
+    assert [v.rule for v in run_drc(doc, LOOKUP) if v.rule.startswith("mounting-hole")] == ["mounting-hole-conflict"]
 
 
 def test_the_guide_says_to_drill_before_anything_is_soldered() -> None:

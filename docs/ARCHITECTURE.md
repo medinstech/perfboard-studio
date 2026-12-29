@@ -249,6 +249,13 @@ Four consumers, one fact:
   from the offset centre, which only agree while the offset is zero.
   `test_the_placer_and_drc_agree_on_every_body_under_every_screw_head` walks all 61
   footprints at every rotation towards a screw on the grid and one off it.
+- **`mounting-hole-clearance` covers wires too**, on either face -- a nut or a standoff is as wide
+  as the head -- by `geometry.mounting_head_covers_run`, which the three planners price by
+  (`UNDER_HEAD_COST` in `striproute` and in `router`). A price and not a refusal: a pin that is
+  itself under a washer has to be wired all the same, and the finding says so. Two halves of a
+  rail or a strip a bore has parted have the screw between them whichever holes are joined, so
+  the straight and the one-bend styles take a grid path there and only there. A rail's end that
+  is all under the head, with nothing in it, is not joined at all.
 - **`arrange._edge_rotation`** breaks the narrow/flat tie toward the rotation whose mouth
   faces out of the edge; a part without an entry breaks it exactly as before.
 

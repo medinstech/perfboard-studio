@@ -661,6 +661,8 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     '{ref} ({mm} mm tall) stands in front of the USB socket of {ref_b}, which faces the {side}: a cable passes only over what is lower than {mm_b} mm there. Turn {ref_c} so that its socket faces a board edge, or move {ref_d}.',
     '{ref} ({mm} mm tall) sits under {ref_b}, whose board is {mm_b} mm up: fit it first; it cannot be reached afterwards without lifting the module.',
     '{ref} extends under the {mm} mm screw head of mounting hole {mount} at {hole}. The screw cannot be fitted without pressing on the part.',
+    "Conductor {wire} ({hole} to {hole_b}) lies across mounting hole {mount} at {hole_c}, where the screw goes through. Lay it round the screw.",
+    "Conductor {wire} ({hole} to {hole_b}) lies under the {mm} mm screw head or nut of mounting hole {mount} at {hole_c}. The screw cannot be fitted without pressing on the wire. Lay it round the screw.",
     "Pin {pin_no} of {ref} (net '{net}') is not connected to anything: no conductor touches it and it shares no hole with another pin.",
     '{ref} pin {pin_no} sits at {hole}, where mounting hole {mount} has removed the pad. There is nothing there to solder to — move the part, or move the mounting hole.',
     '{ref} pin {pin_no} sits at {hole}, which is part of edge connector {connector}. A finger is solid copper with no hole through it, so the lead cannot be fitted there — move the part, or shorten the connector.',

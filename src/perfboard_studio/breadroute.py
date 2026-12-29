@@ -64,7 +64,7 @@ from .commands import (
     create_document_id_generator,
 )
 from .connectivity import FootprintLookup, PhysicalPinRef, extract_physical_nets
-from .geometry import format_hole, hole_key, manhattan
+from .geometry import format_hole, hole_key, holes_under_heads, manhattan
 from .model import SEATED_ARCHETYPES, HoleCoord, Net, NetClass, NetId, PerfDocument
 from .occupancy import OccupancyIndex, build_occupancy
 from .router import WirePath
@@ -653,6 +653,11 @@ def _grid_path(
         if best is None or key < best[0]:
             best = (key, path)
     assert best is not None  # a board has a row
+    if max_bends is not None and cover.screws and cover.heads_over(best[1]):
+        # Neither L clears the screw -- between two holes of one rail there is no L at all.
+        cost, path = _grid_path(a, b, doc, occupancy, lanes, cover, price)
+        if cost < best[0][0]:
+            return cost, path
     return best[0][0], best[1]
 
 
@@ -740,8 +745,14 @@ def _to_rails(
         joins.append(take_join(choice[2], used))
         reached.add(choice[1])
 
+    under_head = holes_under_heads(doc)
     for rail in sorted(reached):
-        for left, right in pairwise(pieces[rail]):
+        # An end of a rail that is all under the screw's head, with nothing in it, is left alone.
+        worth = [
+            piece for piece in pieces[rail]
+            if not under_head.issuperset(piece) or any(hole_key(hole) in used for hole in piece)
+        ]
+        for left, right in pairwise(worth):
             if broken is None or broken.are_joined(left, right):
                 continue
             over = cheapest_join(left, right, used, route)

@@ -40,6 +40,7 @@ import dataclasses
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from itertools import pairwise
+from typing import NamedTuple
 
 from .breadboard import has_breadboard_pattern
 from .command import CommandContext, CommandError
@@ -59,9 +60,11 @@ from .geometry import (
     hole_key,
     holes_under_line,
     manhattan,
+    mounting_bore_crosses_run,
+    mounting_head_covers_run,
     unusable_holes,
 )
-from .model import ComponentId, HoleCoord, Net, NetId, PerfDocument, TrackCut
+from .model import Board, ComponentId, HoleCoord, MountingHole, Net, NetId, PerfDocument, TrackCut
 from .occupancy import OccupancyIndex, build_occupancy
 from .stripboard import (
     cut_between,
@@ -355,15 +358,36 @@ def _plan_cuts(
 #: the chip. ``jumper-under-body`` still warns about it, and the guide fits it first.
 UNDER_BODY_COST = 100
 
+#: What a link or a jumper passing under a screw head costs, in holes of extra length. Twice a
+#: part's: a wire under a part is fitted first, and one under a screw keeps the screw out.
+#: ``mounting-hole-clearance`` warns of one no way round was found for.
+UNDER_HEAD_COST = 200
+
 #: A link or a jumper: its two ends.
 type Join = tuple[HoleCoord, HoleCoord]
 
 #: The holes it runs through, ends and corners: two of them for a straight one.
 type JumperRoute = tuple[HoleCoord, ...]
 
-#: The parts standing over each row and each column of the board, as (position, part) in
-#: order along it: :func:`cover_of`.
-type Cover = tuple[dict[int, list[tuple[int, ComponentId]]], dict[int, list[tuple[int, ComponentId]]]]
+
+class Cover(NamedTuple):
+    """What a wire on the component side may have to pass under: :func:`cover_of`."""
+
+    #: The parts standing over each row and each column of the board, as (position, part) in
+    #: order along it.
+    by_row: dict[int, list[tuple[int, ComponentId]]]
+    by_col: dict[int, list[tuple[int, ComponentId]]]
+    board: Board
+    screws: tuple[MountingHole, ...]
+
+    def heads_over(self, path: JumperRoute) -> int:
+        """How many screw heads a wire along ``path`` would lie under, one it would cross the
+        very hole of counted twice."""
+        return sum(
+            1 + mounting_bore_crosses_run(screw, path, self.board)
+            for screw in self.screws if mounting_head_covers_run(screw, path, self.board)
+        )
+
 
 #: How a link between two holes is laid, and what that costs: :func:`straight_router`, or
 #: breadroute's along the grid.
@@ -403,7 +427,7 @@ def cover_of(doc: PerfDocument, occupancy: OccupancyIndex) -> Cover:
             if part is not None:
                 by_row.setdefault(row, []).append((col, part))
                 by_col.setdefault(col, []).append((row, part))
-    return by_row, by_col
+    return Cover(by_row, by_col, doc.board, doc.mounting_holes)
 
 
 def parts_under(path: JumperRoute, occupancy: OccupancyIndex, cover: Cover | None = None) -> int:
@@ -427,11 +451,13 @@ def under_cost(
     price: UnderPrice | None = None,
 ) -> int:
     """What the parts a link along ``path`` passes under add to its cost: each part's
-    ``price``, or :data:`UNDER_BODY_COST` apiece without one."""
+    ``price``, or :data:`UNDER_BODY_COST` apiece without one. And :data:`UNDER_HEAD_COST` for
+    each screw head, twice where it would cross the screw's own hole."""
     crossed = _crossed(path, occupancy, cover)
+    heads = UNDER_HEAD_COST * cover.heads_over(path) if cover is not None and cover.screws else 0
     if price is None:
-        return UNDER_BODY_COST * len(crossed)
-    return sum(price(part) for part in crossed)
+        return heads + UNDER_BODY_COST * len(crossed)
+    return heads + sum(price(part) for part in crossed)
 
 
 def _crossed(path: JumperRoute, occupancy: OccupancyIndex, cover: Cover | None) -> set[ComponentId]:
@@ -442,12 +468,12 @@ def _crossed(path: JumperRoute, occupancy: OccupancyIndex, cover: Cover | None) 
         if cover is not None and p.row == q.row:
             low, high = sorted((p.col, q.col))
             crossed.update(
-                part for col, part in cover[0].get(p.row, ()) if low <= col <= high and (col, p.row) not in ends
+                part for col, part in cover.by_row.get(p.row, ()) if low <= col <= high and (col, p.row) not in ends
             )
         elif cover is not None and p.col == q.col:
             low, high = sorted((p.row, q.row))
             crossed.update(
-                part for row, part in cover[1].get(p.col, ()) if low <= row <= high and (p.col, row) not in ends
+                part for row, part in cover.by_col.get(p.col, ()) if low <= row <= high and (p.col, row) not in ends
             )
         else:
             crossed.update(
@@ -463,7 +489,11 @@ def straight_router(
     """A straight link between two holes, with its cost: its length in holes, plus what
     every part it runs under costs (``price``, or :data:`UNDER_BODY_COST` apiece) and
     :data:`UNDER_BODY_COST` for each end that goes in under one. Remembered per pair,
-    because a planner asks again for the link it chose."""
+    because a planner asks again for the link it chose.
+
+    One that would lie under a screw head goes round the screw where that is the cheaper: the
+    two halves of a strip a bore has parted have the screw between them whichever holes are
+    linked."""
     seen: dict[tuple[str, str], tuple[int, JumperRoute]] = {}
 
     def route(a: HoleCoord, b: HoleCoord) -> tuple[int, JumperRoute]:
@@ -471,12 +501,30 @@ def straight_router(
         found = seen.get(key)
         if found is None:
             covered = sum(occupancy.body_covers(end) is not None for end in (a, b))
-            path = (a, b)
+            path: JumperRoute = (a, b)
             cost = manhattan(a, b) + under_cost(path, occupancy, cover, price)
+            if cover.screws and cover.heads_over(path):
+                cost, _, path = min((cost, 0, path), *(
+                    (sum(manhattan(p, q) for p, q in pairwise(way)) + len(way) - 2
+                     + under_cost(way, occupancy, cover, price), len(way), way)
+                    for way in ways_round(a, b, cover.board)))
             found = seen[key] = (cost + UNDER_BODY_COST * covered, path)
         return found
 
     return route
+
+
+def ways_round(a: HoleCoord, b: HoleCoord, board: Board) -> list[JumperRoute]:
+    """Every way from a to b along the grid with two bends, by a row or a column of the board
+    neither end is in."""
+    across: list[JumperRoute] = [
+        (a, HoleCoord(a.col, row), HoleCoord(b.col, row), b)
+        for row in range(board.rows) if row not in (a.row, b.row) and a.col != b.col
+    ]
+    return across + [
+        (a, HoleCoord(col, a.row), HoleCoord(col, b.row), b)
+        for col in range(board.cols) if col not in (a.col, b.col) and a.row != b.row
+    ]
 
 
 def cheapest_join(
@@ -608,7 +656,7 @@ def _plan_links(
             take_join((a, b), used)
             conductors.append(
                 NewWireConductor(
-                    path=(a, b),
+                    path=route(a, b)[1],
                     # A link goes over the COMPONENT side. The solder side of a stripboard
                     # is one sheet of parallel copper, so a wire laid there shorts every
                     # strip it crosses -- which is the one mistake this planner must never
@@ -625,7 +673,8 @@ def _plan_links(
             )
             links.append(
                 PlannedLink(
-                    net_id=net.id, net_name=net.name, from_hole=a, to_hole=b, holes=manhattan(a, b)
+                    net_id=net.id, net_name=net.name, from_hole=a, to_hole=b,
+                    holes=sum(manhattan(p, q) for p, q in pairwise(route(a, b)[1])),
                 )
             )
             groups[i] = groups[i] + groups[j]

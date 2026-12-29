@@ -91,7 +91,10 @@ from .geometry import (
     is_axis_aligned_box,
     is_inside_board,
     manhattan,
+    mounting_bore_consumes,
+    mounting_bore_crosses_run,
     mounting_head_covers_box,
+    mounting_head_covers_run,
     neighbors4,
     neighbour_axis,
     on_edge_reach_mm,
@@ -2084,7 +2087,7 @@ def _check_cut_track_conflicts(doc: PerfDocument, lookup: FootprintLookup) -> li
 def _check_mounting_hole_clearance(
     doc: PerfDocument, lookup: FootprintLookup
 ) -> list[DrcViolation]:
-    """Component bodies sitting under a screw head.
+    """Component bodies, and wires, under a screw head.
 
     A warning, not an error: the board is buildable, the screw just cannot be
     fitted afterwards without pressing on a part -- or the part has to come off to
@@ -2121,6 +2124,35 @@ def _check_mounting_hole_clearance(
                     ),
                     holes=(mount.at, component.anchor),
                     component_ids=(component.id,),
+                )
+            )
+
+    # A wire is in the screw's way as a part is: on the component side under its head, on the
+    # solder side under the nut or the standoff, which is as wide.
+    for conductor in doc.conductors:
+        if conductor.kind in ("solder-trace", "solder-trace-wired") or len(conductor.path) < 2:
+            continue
+        ends = (conductor.path[0], conductor.path[-1])
+        for mount in doc.mounting_holes:
+            # Soldered where the bore took the pad: mounting-hole-conflict has said so.
+            if any(mounting_bore_consumes(mount, end, doc.board) for end in ends) or not mounting_head_covers_run(
+                mount, conductor.path, doc.board
+            ):
+                continue
+            named = f"Conductor {conductor.id} {_conductor_ends(conductor.path, board=doc.board)}"
+            where = f"mounting hole {mount.id} at {_safe_hole(mount.at, doc.board)}"
+            violations.append(
+                DrcViolation(
+                    rule="mounting-hole-clearance",
+                    severity="warning",
+                    message=(
+                        f"{named} lies across {where}, where the screw goes through. Lay it round the screw."
+                        if mounting_bore_crosses_run(mount, conductor.path, doc.board)
+                        else f"{named} lies under the {mount.head_diameter} mm screw head or nut of {where}. "
+                        f"The screw cannot be fitted without pressing on the wire. Lay it round the screw."
+                    ),
+                    holes=(mount.at,),
+                    conductor_ids=(conductor.id,),
                 )
             )
     return violations
