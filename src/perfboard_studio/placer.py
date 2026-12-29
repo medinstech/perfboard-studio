@@ -4864,9 +4864,9 @@ def _rank(
 
 
 #: What :attr:`PlacementWeights.wire_over` is when wires over parts are minded. Measured on
-#: the two ready pedals, three boards, eight seeds each, on the straight part of each wire:
-#: some lay over a part on 9 of the 24 layouts at zero, 6 at 4.0 and none at this, for the same
-#: wiring cost (534 against 528). At 16.0 the small board got stuck with some again, on 4.
+#: the two ready pedals, three boards, eight seeds each: some wire lay over a part on 8 of the
+#: 24 layouts without the second try and on none with it, for about 3 % more wiring cost. In an
+#: earlier trial, on the straight part of each wire, 4.0 left some and so did 16.0.
 WIRE_OVER = 8.0
 
 #: A wire over a part against wire laid on the board, when routed boards are compared.
