@@ -291,7 +291,7 @@ def _load(path: Path) -> model.PerfDocument:
 _NOT_PROSE = frozenset(
     {"kind", "archetype", "conductor_kind", "net_class", "code", "colour", "material",
      "component_id", "conductor_id", "net_name", "ref", "value", "document_name",
-     "footprint_name",
+     "footprint_name", "value_style",
      # The face a conductor lies on, "top" or "bottom" -- the model's BoardSide, which is
      # what picks the way round its wire template is drawn.
      "side",

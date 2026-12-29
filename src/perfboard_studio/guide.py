@@ -123,6 +123,7 @@ from .occupancy import build_occupancy, stacking_layers
 from .phrasebook import ENGLISH, GuideLanguage, Phrasebook, clause_separator, phrasebook
 from .powerup import fed_beside_usb
 from .stripboard import is_stripboard, strip_axis
+from .valueform import ValueStyle, shown, value_kind
 
 # The wire-colour convention lives under LVS now (``wirecolour``), which names a cable's wire
 # by it; re-exported here for everything that has always asked the guide.
@@ -469,6 +470,9 @@ class GuideOptions:
     #: default, and English is the guide it always was, word for word -- which is what the
     #: guide golden holds it to.
     language: GuideLanguage = "en"
+    #: How the values of resistors and capacitors are written (``valueform``). As they were typed
+    #: by default, which is every guide written before there was a choice.
+    value_style: ValueStyle = "as-written"
 
 
 DEFAULT_GUIDE_OPTIONS = GuideOptions()
@@ -783,6 +787,8 @@ class Guide:
     #: every board's guide ends with the same harness. Empty on a document with no cable,
     #: and left out of every export then, so no single board's guide moves.
     harness: tuple[HarnessCable, ...] = ()
+    #: How its values are written; in the JSON only when it is not as they were typed.
+    value_style: ValueStyle = "as-written"
 
     @property
     def total_steps(self) -> int:
@@ -808,6 +814,16 @@ def build_guide(
     """
     say = phrasebook(options.language)
     violations = run_drc(doc, lookup, options.drc)
+    if options.value_style != "as-written":
+        # One place, so that a step, the parts list and a check call a part the same thing.
+        doc = dataclasses.replace(doc, components=tuple(
+            dataclasses.replace(component, value=shown(
+                component.value,
+                value_kind(component.value, lookup(component.footprint_id), component.symbol),
+                options.value_style,
+            ))
+            for component in doc.components
+        ))
     nets_by_id: dict[str, Net] = {net.id: net for net in doc.nets}
     color_by_net = net_colours(doc)
 
@@ -917,6 +933,7 @@ def build_guide(
         checkpoint_count=all_checks,
         language=options.language,
         lead_list=tuple(lead_list),
+        value_style=options.value_style,
     )
 
 

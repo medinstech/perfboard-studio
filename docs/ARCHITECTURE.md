@@ -1725,6 +1725,14 @@ Two parts the library gives one value and one package cannot be told apart: an R
 common anode and one with a common cathode, or two OLED modules whose pins come in another order.
 `tests/test_stock.py` covers every board in the repository with its own parts.
 
+**A value is rewritten only where it is shown** (`valueform.py`). "4.7k", "4k7" and "4700" are
+one resistor, and `shown(value, kind, "letter")` says all three as 4K7; the document, the netlists
+and the MCP server keep what was typed. `value_kind` reads off the part what its value is of, so
+330 on a terminal stays 330. Whatever does not read back as the same number, or has a word on it
+nobody expects there, is left as it is. The guide takes it as `GuideOptions.value_style` and does
+the rewriting once, on its own copy of the document, so a step, the parts list and a check agree;
+its JSON says so only when it is not "as-written", as with the language.
+
 In the window the drawer is a tab of BOM and Wires (`ui/stockpanel.py`), because its answer is
 one word beside each part there: yes, another value instead, or how many are missing. The column
 stands only once the list holds something. The list is kept in the settings (`stock/items`), as

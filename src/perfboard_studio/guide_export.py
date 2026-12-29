@@ -93,6 +93,8 @@ def guide_to_json(guide: Guide, indent: int = 2) -> str:
     # finds no language knows it is reading English.
     if guide.language != "en":
         head["language"] = guide.language
+    if guide.value_style != "as-written":
+        head["value_style"] = guide.value_style
     return json.dumps(
         {
             **head,
