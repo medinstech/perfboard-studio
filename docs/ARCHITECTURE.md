@@ -5123,6 +5123,12 @@ A linear regulator hands on its output's current and what it keeps, so unknowns 
 by themselves. Its temperature is only given where the sheet has a figure for no heatsink: several
 print 23 C/W for a TO-220 with one on, which would call a regulator cool that burns a finger. The run
 in the window is never advanced: its settings and programs go into one of the budget's own.
+In the window it is a tab beside Tolerance (`ui/powerpanel.py`, Circuit > Power Budget), and
+unlike that one it runs by itself, when the tab comes to the front and once a knob has settled: it
+takes a fraction of a second. The answers come first, in sentences and what is wrong before what is
+not, because how long the battery lasts is the question and the table is how it was reached. A cool
+regulator is said on its own line and not over the table, and where a figure is from is said under
+the table for the line picked: in a column of its own it was cut to two words.
 `tests/test_powerbudget.py` holds a circuit the run knows all of to what its supply gives.
 
 ## A program runs beside the circuit, and each waits for the other

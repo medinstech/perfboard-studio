@@ -6653,6 +6653,17 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             PALETTE_ALSO, t("debug, troubleshoot, multimeter, does not work, broken")
         )
         self.act_find_a_fault.triggered.connect(self.on_find_a_fault)
+        self.act_power_budget = schematic_menu.addAction(t("Power Budget…"))
+        self.act_power_budget.setToolTip(
+            t(
+                "Adds up what every supply has to give: what each part draws, how long the battery "
+                "lasts, how strong an adapter it needs and how hot a regulator gets."
+            )
+        )
+        self.act_power_budget.setProperty(
+            PALETTE_ALSO, t("current, mA, battery life, adapter, heat, regulator, consumption")
+        )
+        self.act_power_budget.triggered.connect(self.on_power_budget)
         schematic_menu.addSeparator()
         schematic_menu.addAction(self.act_sch_auto)
         schematic_menu.addAction(self.act_sch_fit)
@@ -14950,6 +14961,12 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.on_simulate()
         if self._simulation_window is not None:
             self._simulation_window.show_fault_finder()
+
+    def on_power_budget(self) -> None:
+        """What each supply is asked for, and how long the battery lasts (``ui/powerpanel.py``)."""
+        self.on_simulate()
+        if self._simulation_window is not None:
+            self._simulation_window.show_power_budget()
 
     def on_simulate(self) -> None:
         """Switch the board on, in a window beside this one (``ui/simpanel.py``)."""

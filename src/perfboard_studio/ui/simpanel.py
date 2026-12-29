@@ -97,6 +97,7 @@ from perfboard_studio.firmware import McuReport, detect_mcus, generate_arduino_s
 from perfboard_studio.geometry import all_pin_holes, format_hole
 from perfboard_studio.jobs import Job, find_jobs, job_sketch
 from perfboard_studio.model import HoleCoord, PerfDocument
+from perfboard_studio.powerbudget import PowerBudget, power_budget
 from perfboard_studio.quickfix import QuickFix
 from perfboard_studio.schematic import build_schematic
 from perfboard_studio.sheetflow import SheetFlow
@@ -161,6 +162,7 @@ from .i18n import counted, language, t
 from .livesheet import SheetPicture, lines_of
 from .numberbox import NumberBox
 from .offboard import OffBoardItem
+from .powerpanel import PowerPanel
 from .simlive import (
     LiveCopper,
     glow_brush,
@@ -2106,6 +2108,9 @@ class SimulationWindow(QDialog):
         self.spread.looking.connect(self._on_looking)
         self.spread.pointed.connect(lambda ref: self._on_select_refs((ref,)) if ref else None)
         self.tabs.addTab(self.spread, t("Tolerance"))
+        self.power = PowerPanel()
+        self.power.pointed.connect(lambda ref: self._on_select_refs((ref,)) if ref else None)
+        self.tabs.addTab(self.power, t("Power"))
         self.tabs.currentChanged.connect(self._on_tab)
         self.tabs.addTab(self._build_serial(), t("Serial"))
         self.tabs.addTab(self._build_files(), t("Memory Card"))
@@ -2282,6 +2287,7 @@ class SimulationWindow(QDialog):
         self.picture.wired = set(self._holes)
         self.faults.set_bench(self._bench(simulation))
         self.spread.set_drawer(self._drawer(simulation))
+        self.power.set_meter(None if self._empty else self._budget, self._values())
         # The first instant, so that the window opens on a live board rather than on nought --
         # as much of it as there is time for. A 555 whose timing capacitor is not joined yet
         # runs at megahertz, and all of its first instant was 13 seconds of a frozen window.
@@ -2305,9 +2311,12 @@ class SimulationWindow(QDialog):
     def show_fault_finder(self) -> None:
         self.tabs.setCurrentWidget(self.faults)
 
+    def show_power_budget(self) -> None:
+        self.tabs.setCurrentWidget(self.power)
+
     def leave_fault_finder(self) -> None:
-        """Simulate was asked for, not Find a Fault, which covers the traces."""
-        if self.tabs.currentWidget() is self.faults:
+        """Simulate was asked for, not what covers the traces: Find a Fault or the budget."""
+        if self.tabs.currentWidget() in (self.faults, self.power):
             self.tabs.setCurrentIndex(0)
 
     def _bench(self, simulation: Simulation) -> Bench | None:
@@ -2378,13 +2387,21 @@ class SimulationWindow(QDialog):
 
         return Drawer(rail=max(abs(supply.volts) for supply in simulation.supplies), run=run)
 
+    def _budget(self) -> PowerBudget:
+        """What the supplies are asked for, as the circuit is set now. A run of its own: the one
+        on the screen is neither advanced nor changed."""
+        assert self._system is not None
+        return power_budget(self._system, self._lookup, run=self.simulation)
+
     def _on_tab(self, _index: int) -> None:
         looking = self.tabs.currentWidget() is self.faults
         if looking:
             self.faults.begin()
         self._ring_places()
         # The traces are of the board as it should be; the room is for what is measured.
-        self.scope.setVisible(not looking)
+        covered = looking or self.tabs.currentWidget() is self.power
+        self.scope.setVisible(not covered)
+        self.save_button.setVisible(not covered)
 
     def _ring_places(self) -> None:
         """On the board: where to look for the fault that is picked, and where the probe goes."""
@@ -3778,6 +3795,7 @@ class SimulationWindow(QDialog):
         def turned() -> None:
             if self.simulation is not None:
                 self.simulation.set_supply(supply.id, box.value(), on.isChecked())
+                self.power.changed()
                 self._not_heard()
                 self._top = 0.0
                 mark.setText("")
@@ -3933,6 +3951,7 @@ class SimulationWindow(QDialog):
         volts = {pin.id: pin.volts for pin in self.simulation.drive_pins}
         for pin in self.simulation.drives_that_turn_on(ref):
             self.simulation.set_drive(pin, Drive("square" if on else "open", volts[pin], 1.0))
+        self.power.changed()
         self._fill_knobs()
 
     def _drive_row(self, pin: DrivePin) -> list[QWidget]:
@@ -3962,6 +3981,7 @@ class SimulationWindow(QDialog):
                 return
             starts = self.simulation.drive(pin.id).kind != chosen
             self.simulation.set_drive(pin.id, Drive(chosen, pin.volts, rate.value()))
+            self.power.changed()
             self._not_heard()
             if starts and pin.audio and chosen == GUITAR.kind and self.window_box.currentData() > _NOTE_WINDOW:
                 # On any longer one a note is a solid band.
@@ -3975,6 +3995,7 @@ class SimulationWindow(QDialog):
         self._has_turned = True
         if self.simulation is not None:
             self.simulation.set_control(key, value)
+            self.power.changed()
             self._not_heard()
 
     def _not_heard(self) -> None:
@@ -4006,6 +4027,7 @@ class SimulationWindow(QDialog):
             self._fill_parts(self.simulation)
             self._fill_knobs()
             self.faults.say_values(self._values())
+            self.power.say_values(self._values())
         self.refresh_theme()
 
     def refresh_theme(self) -> None:
@@ -4017,6 +4039,7 @@ class SimulationWindow(QDialog):
             self._fill_limits()
             self._show_tables()
             self._show()
+        self.power.refresh_theme()
 
 
 def _display_for(screen: LcdScreen | DotScreen | ColourScreen | Lights | None) -> Display:

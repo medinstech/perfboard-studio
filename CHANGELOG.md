@@ -38,6 +38,11 @@ closed without a bump.
   value will do instead, and what to buy. When the board is built, one button takes its parts out
   of the list.
 
+- **Power Budget** (Circuit ▸ Power Budget…, a tab of the simulation). What every part draws from
+  each supply, now and with everything on, and what comes of it: how long the battery lasts, how
+  strong an adapter the board needs, whether a regulator or a USB port is asked for too much, and
+  which regulator gets too hot to hold. Chips and modules are counted by their data sheets, each
+  line says where its figure is from, and what nobody knows is listed and not guessed.
 - **Tolerance** (a tab of the simulation). A 10k resistor is 9.5k to 10.5k and an electrolytic is
   20% either way: this runs the circuit dozens of times with every part somewhere inside its
   tolerance and shows how far each net goes, usually and at worst, which part takes it there,
