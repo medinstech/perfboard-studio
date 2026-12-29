@@ -1874,7 +1874,8 @@ def _part_step(
         # Two pads in a row are not two leads to bend: the wires are cut, not formed. A part
         # stood on end is bent back over itself, which its own note says, not to a pitch.
         bend_template_mm=(
-            None if off_board or stood is not None else _bend_template(pin_holes, board)
+            None if off_board or stood is not None or footprint.body.archetype not in _LEADS_BEND
+            else _bend_template(pin_holes, board)
         ),
         rotation=component.rotation,
         mirrored=component.mirrored,
@@ -2154,8 +2155,15 @@ def _standing_note(
     )
 
 
+#: The bodies on two wires that can be bent to a pitch. A header, a terminal, a button, a relay and a
+#: buzzer stand on pins as stiff as the holes are apart.
+_LEADS_BEND: frozenset[BodyArchetype] = frozenset({
+    "axial-cylinder", "crystal-hc49", "disc-ceramic", "box-film", "radial-electrolytic", "led-round",
+})
+
+
 def _bend_template(pin_holes: tuple[tuple[str, HoleCoord], ...], board: Board) -> Mm | None:
-    """The pitch to bend an axial part's leads to, in mm.
+    """The pitch to bend a part's leads to, in mm.
 
     Only for two-lead parts in a straight line -- the case where "bend the leads to
     10.16 mm" is a thing you can do with a pair of pliers and a ruler. A three-pin

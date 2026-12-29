@@ -40,7 +40,7 @@ from perfboard_studio.command import CommandBus, CommandContext
 from perfboard_studio.commands import create_document_id_generator, create_standard_registry
 from perfboard_studio.connectivity import FootprintLookup, PhysicalPinRef
 from perfboard_studio.drc import run_drc, trace_electrical
-from perfboard_studio.footprints import footprint_lookup
+from perfboard_studio.footprints import footprint_lookup, standard_footprints
 from perfboard_studio.geometry import all_pin_holes, format_hole
 from perfboard_studio.guide import (
     BARE_WIRE_COLOUR,
@@ -330,6 +330,20 @@ def test_an_axial_part_gets_a_lead_bend_template() -> None:
 
     assert step.bend_template_mm == pytest.approx(4 * BOARD.pitch)
     assert "4 holes apart" in step.span
+
+
+def test_only_a_part_on_two_wires_is_bent_to_a_pitch() -> None:
+    """A two-pin header and a screw terminal were told to have their legs bent to the pitch they come in."""
+    bent: dict[str, set[bool]] = {}
+    for one in standard_footprints().values():
+        if len(one.pins) == 2:
+            doc = make_doc(components=(component("X1", one.id, hole(12, 12)),))
+            for step in all_steps(build_guide(doc, REGISTRY)):
+                if isinstance(step, PartStep):
+                    bent.setdefault(one.body.archetype, set()).add(step.bend_template_mm is not None)
+    assert {archetype for archetype, said in bent.items() if True in said} == {
+        "axial-cylinder", "crystal-hc49", "disc-ceramic", "box-film", "radial-electrolytic", "led-round"}
+    assert {"pin-header", "screw-terminal"} <= {archetype for archetype, said in bent.items() if said == {False}}
 
 
 def test_a_multi_pin_part_has_nothing_to_bend_to() -> None:

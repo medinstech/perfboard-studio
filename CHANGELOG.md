@@ -79,6 +79,8 @@ closed without a bump.
   program calls 0x27 and nobody answers, and that the display is at 0x27.
 - A program that calls a display at the wrong address is told so in the simulation when another part
   on the same wires answers. It was told only when nobody answered at all.
+- The build guide no longer asks for the legs of a pin header, a screw terminal, a button or a buzzer to
+  be bent.
 - The circuit check knows an LCD or OLED whose value says its address, such as "LCD1602 I2C 0x3F".
 - The circuit check says when SDA and SCL have only bare chips on them and no resistor holds them up, and
   one click adds the resistors.
