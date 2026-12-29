@@ -201,11 +201,13 @@ _DRAWS: Mapping[str, _Row] = {
     "nodemcu-devkit-1.0": _ESP8266,
     "wemos-d1-mini": _ESP8266,
     "esp-01": _ESP8266,
-    "arduino-nano": _row(19, 19, "Arduino's store page: 19 mA for the board; a copy differs, typical"),
+    "arduino-nano": _row(19, 19, "Arduino's store page: 19 mA for the board; its manual gives no figure, and a copy differs"),
     "sparkfun-pro-mini": _row(9.2, 14, "Atmel ATmega328P at 16 MHz and 5 V: the chip alone, not the board's LED"),
     "sparkfun-pro-micro": _row(10, 15, "Atmel ATmega32U4 at 8 MHz and 5 V: the chip alone, and it runs at 16"),
-    "raspberry-pi-pico": _row(86.5, 91.6, "Raspberry Pi Pico data sheet at 5 V: playing video from a card, "
-                                          "the board that shows it included; 9 mA waiting on USB"),
+    # The chip's sheet has 28.5 mA for both cores working at 125 MHz (figure 171) and 1.4 for the rest of
+    # it, at 3.3 V. Waiting on USB, 10.4 there are 8.7 on the board's own 5 V by the board's sheet.
+    "raspberry-pi-pico": _row(25, 91.6, "Raspberry Pi RP2040 and Pico data sheets at 5 V: both cores busy at 125 MHz; "
+                                        "at most, playing video, with the board that shows it"),
     "blue-pill": _row(36, 50, "ST STM32F103x8 at 72 MHz with everything in it on: the chip alone"),
     "atmega328p": _row(9.2, 14, "Atmel ATmega328P: active at 16 MHz and 5 V"),
     "attiny85": _row(5, 8, "Atmel ATtiny85: active at 8 MHz and 5 V"),
@@ -215,7 +217,10 @@ _DRAWS: Mapping[str, _Row] = {
     "gy-neo6mv2": _row(39, 67, "u-blox NEO-6: tracking at 3 V, and the most it takes; the module alone"),
     # Sensors.
     "hc-sr04": _row(15, 15, "HC-SR04 data sheet: working current"),
-    "hc-sr501": _row(0.05, 0.05, "HC-SR501 data sheet: under 50 uA at rest"),
+    # Sellers' copies of its sheet also say "power consumption: 65 mA". Everything on it but a transistor
+    # is behind the HT7133-1 in the same sheet's schematic, which gives 30 (Holtek).
+    "hc-sr501": _row(0.05, 0.05, "HC-SR501 data sheet: under 50 uA at rest; the 65 mA in some copies is more than "
+                                 "its regulator gives"),
     "dht11": _row(1, 1.5, "Aosong DHT11: measuring"),
     "dht22": _row(1, 1.5, "Aosong AM2302: measuring"),
     "ds18b20": _row(1, 1.5, "Maxim DS18B20: converting; nothing to speak of between"),
@@ -246,8 +251,8 @@ _DRAWS: Mapping[str, _Row] = {
     # Displays.
     "ssd1306-i2c-gnd-vcc": _OLED,
     "ssd1306-i2c-vcc-gnd": _OLED,
-    "lcd-1602-i2c": _row(30, 30, "Waveshare's page for the module: about 30 mA with its light on; "
-                                 "modules with a stronger light take more, typical"),
+    "lcd-1602-i2c": _row(26, 41.5, "Waveshare's page for the module: 26 mA at 5 V with its light on; Winstar WH1602B: "
+                                   "41.5 mA at most, 40 of them its white light"),
     "lcd-1602": _row(1.5, 4, "Xiamen Ocular GDM1602K: the display without its light", outputs=True),
     "max7219-matrix": _row(None, 330, "Maxim MAX7219: every LED on at 40 mA a segment"),
     "max7219-matrix-4": _row(None, 1320, "Maxim MAX7219, four of them: every LED on at 40 mA a segment"),

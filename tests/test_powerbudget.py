@@ -96,7 +96,7 @@ def test_a_boards_own_supply_pin_and_its_usb() -> None:
     assert three.typical == pytest.approx(13.5e-3)
     relay = draw(usb, "K1")
     assert (relay.off, relay.typical, relay.peak) == (True, 0.0, pytest.approx(71.4e-3))
-    assert usb.typical == pytest.approx(86.5e-3 + 13.5e-3)
+    assert usb.typical == pytest.approx(25e-3 + 13.5e-3)
     assert usb.peak == pytest.approx(91.6e-3 + 13.5e-3 + 71.4e-3)
     # With its 5 V on no net, the cable is a rail all the same.
     found = budget(circuit([stock("A1", "esp32-devkitc"), stock("U2", "nrf24l01")], P3V3="A1.1 U2.2", GND="A1.2 U2.1"))
