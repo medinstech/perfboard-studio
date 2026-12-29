@@ -1020,6 +1020,8 @@ class Home(QWidget):
         column.setSpacing(theme.SPACE["sm"])
         self.new_button = QPushButton(t("New Circuit"))
         self.new_button.setObjectName("homeDoor")
+        self.new_button.setIcon(icons.icon("new-circuit", on_accent=True))
+        self.new_button.setIconSize(QSize(16, 16))
         self.new_button.setCursor(Qt.CursorShape.PointingHandCursor)
         theme.variant(self.new_button, "primary")
         self.new_button.setToolTip(

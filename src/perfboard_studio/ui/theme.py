@@ -691,6 +691,13 @@ QPushButton:default:pressed, QPushButton[variant="primary"]:pressed {{
     padding-top: {s["sm"] + 1}px;
     padding-bottom: {s["sm"] - 1}px;
 }}
+/* With nothing to do it is as quiet as any other: it kept its blue, and an empty
+   simulation offered a bright Pause that no click answered. */
+QPushButton:default:disabled, QPushButton[variant="primary"]:disabled {{
+    background: {k.bg_surface};
+    color: {k.text_tertiary};
+    border-color: {k.border_strong};
+}}
 /* A destructive answer (mark_destructive): outlined in the danger colour, never filled,
    so the safe default beside it keeps the one accent. */
 QPushButton[variant="danger"] {{

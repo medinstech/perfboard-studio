@@ -1014,15 +1014,21 @@ class _ThemedIconEngine(QIconEngine):
     """Paints a named icon from ``theme.ACTIVE`` so live theme switches recolour every
     action, button and menu without rebuilding them."""
 
-    def __init__(self, name: str, draw: Callable[[QPainter], None]) -> None:
+    def __init__(
+        self, name: str, draw: Callable[[QPainter], None], *, on_accent: bool = False
+    ) -> None:
         super().__init__()
         self._name = name
         self._draw = draw
+        self._on_accent = on_accent
 
     def _base(self, mode: QIcon.Mode, state: QIcon.State) -> QPixmap:
         tokens = theme.ACTIVE
         norm_mode, norm_state, lines, accent = _state_inks(tokens, mode, state)
-        key = (tokens.name, self._name, norm_mode, norm_state)
+        if self._on_accent and norm_mode != QIcon.Mode.Disabled:
+            lines = accent = tokens.text_on_accent
+        name = f"{self._name}@accent" if self._on_accent else self._name
+        key = (tokens.name, name, norm_mode, norm_state)
         cached = _pixmap_cache.get(key)
         if cached is not None:
             return cached
@@ -1057,16 +1063,18 @@ class _ThemedIconEngine(QIconEngine):
         painter.drawPixmap(rect, self._base(mode, state))
 
     def clone(self) -> QIconEngine:
-        return _ThemedIconEngine(self._name, self._draw)
+        return _ThemedIconEngine(self._name, self._draw, on_accent=self._on_accent)
 
 
-def icon(name: str) -> QIcon:
-    """The named icon, backed by a live theme engine and cached per name.
+def icon(name: str, *, on_accent: bool = False) -> QIcon:
+    """The named icon, backed by a live theme engine and cached per name; in the one ink of
+    the words beside it on a button filled with the accent (``on_accent``).
 
     An unknown name gives an empty icon rather than raising: a missing picture is a
     cosmetic fault, and taking the window down over one would not be.
     """
-    cached = _cache.get(name)
+    key = f"{name}@accent" if on_accent else name
+    cached = _cache.get(key)
     if cached is not None:
         return cached
 
@@ -1074,8 +1082,8 @@ def icon(name: str) -> QIcon:
     if draw is None:
         return QIcon()
 
-    built = QIcon(_ThemedIconEngine(name, draw))
-    _cache[name] = built
+    built = QIcon(_ThemedIconEngine(name, draw, on_accent=on_accent))
+    _cache[key] = built
     return built
 
 

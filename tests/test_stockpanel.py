@@ -183,3 +183,27 @@ def test_each_tab_is_asked_for_by_its_name(dialog) -> None:
         assert dialog.tabs.currentIndex() == TABS.index(name)
     dialog.open_tab("stock")
     assert dialog.tabs.currentWidget() is dialog.stock_panel and dialog.search.isHidden()
+
+
+def test_the_tabs_stay_put_and_close_is_beside_each_tabs_buttons(dialog) -> None:
+    dialog.resize(900, 620)
+    dialog.show()
+    tops, rows = set(), set()
+    for name in TABS:
+        dialog.open_tab(name)
+        QApplication.processEvents()
+        tops.add(dialog.tabs.mapTo(dialog, dialog.tabs.rect().topLeft()).y())
+        rows.add(dialog.button_rows.currentIndex())
+        close = dialog.btn_close.geometry()
+        assert dialog.button_rows.geometry().center().y() == pytest.approx(close.center().y(), abs=2)
+        assert dialog.button_rows.geometry().right() < close.left()
+    assert len(tops) == 1 and rows == {0, 1, 2, 3}
+
+
+def test_a_wires_colour_is_said_as_the_guide_says_it(dialog, monkeypatch) -> None:
+    from perfboard_studio.ui import bomsummary
+
+    monkeypatch.setattr(bomsummary, "language", lambda: "tr")
+    dialog.refresh(_example("ne555-astable"))
+    said = {dialog.wire_table.item(row, 5).text() for row in range(dialog.wire_table.rowCount())}
+    assert "kalaylı bakır" in said and not said & {"tinned copper", "red", "yellow"}

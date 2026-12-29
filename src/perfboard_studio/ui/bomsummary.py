@@ -24,6 +24,8 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QSizePolicy,
+    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
@@ -36,7 +38,7 @@ from perfboard_studio.geometry import format_hole
 from perfboard_studio.guide import Guide, GuideOptions, build_guide
 from perfboard_studio.guide_export import bom_to_csv, cut_list_to_csv
 from perfboard_studio.model import ConductorId, PerfDocument, WireConductor
-from perfboard_studio.phrasebook import guide_language
+from perfboard_studio.phrasebook import guide_language, phrasebook
 from perfboard_studio.stock import StockReport
 from perfboard_studio.wiringstats import wiring_stats
 
@@ -110,6 +112,14 @@ def _bends_label(bends: int) -> str:
     return t("{count} (Zigzag)").format(count=bends)
 
 
+def _action_row() -> tuple[QWidget, QHBoxLayout]:
+    """A tab's own buttons, for the row Close is on."""
+    row = QWidget()
+    layout = QHBoxLayout(row)
+    layout.setContentsMargins(0, 0, 0, 0)
+    return row, layout
+
+
 class BomSummaryDialog(QDialog):
     """Modeless BOM and Wire Cut List viewer synced with the board canvas."""
 
@@ -164,6 +174,11 @@ class BomSummaryDialog(QDialog):
         self.search.setMinimumWidth(asks + 32)
         self.search.setMaximumWidth(max(260, asks + 32))
         self.search.textChanged.connect(self._apply_filters)
+        # Its room stays with it gone: the tabs moved up under the pointer on the two
+        # tabs that have nothing to filter.
+        room = self.search.sizePolicy()
+        room.setRetainSizeWhenHidden(True)
+        self.search.setSizePolicy(room)
         top.addWidget(self.search)
         root.addLayout(top)
 
@@ -192,7 +207,7 @@ class BomSummaryDialog(QDialog):
         self.bom_table.itemSelectionChanged.connect(self._on_bom_selected)
         bom_layout.addWidget(self.bom_table, 1)
 
-        bom_buttons = QHBoxLayout()
+        bom_actions, bom_buttons = _action_row()
         bom_buttons.addStretch(1)
         self.btn_copy_missing = QPushButton(t("Copy What to Buy"))
         self.btn_copy_missing.setAutoDefault(False)
@@ -208,7 +223,6 @@ class BomSummaryDialog(QDialog):
         self.btn_export_bom.setAutoDefault(False)
         self.btn_export_bom.clicked.connect(self._on_export_bom)
         bom_buttons.addWidget(self.btn_export_bom)
-        bom_layout.addLayout(bom_buttons)
 
         self.tabs.addTab(bom_page, t("Bill of Materials"))
 
@@ -263,7 +277,7 @@ class BomSummaryDialog(QDialog):
         self.wire_table.itemSelectionChanged.connect(self._on_wire_selected)
         wire_layout.addWidget(self.wire_table, 1)
 
-        wire_buttons = QHBoxLayout()
+        wire_actions, wire_buttons = _action_row()
         self.btn_straighten_selected = QPushButton(t("Straighten Selected"))
         self.btn_straighten_selected.setAutoDefault(False)
         self.btn_straighten_selected.clicked.connect(self._on_straighten_selected)
@@ -281,7 +295,6 @@ class BomSummaryDialog(QDialog):
         self.btn_export_wires.setAutoDefault(False)
         self.btn_export_wires.clicked.connect(self._on_export_wires)
         wire_buttons.addWidget(self.btn_export_wires)
-        wire_layout.addLayout(wire_buttons)
 
         self.tabs.addTab(wire_page, t("Wires and Cut List"))
 
@@ -297,8 +310,15 @@ class BomSummaryDialog(QDialog):
             lambda idx: self.search.setVisible(self.tabs.widget(idx) in (bom_page, wire_page))
         )
 
+        # The tab's own buttons and Close on one row: Close had a row to itself under them.
+        self.button_rows = QStackedWidget()
+        for page in (bom_actions, self.stock_panel.button_row, wire_actions, QWidget()):
+            self.button_rows.addWidget(page)
+        self.button_rows.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.tabs.currentChanged.connect(self.button_rows.setCurrentIndex)
         footer = QHBoxLayout()
-        footer.addStretch(1)
+        footer.setSpacing(theme.SPACE["sm"])
+        footer.addWidget(self.button_rows, 1)
         self.btn_close = QPushButton(t("Close"))
         self.btn_close.setAutoDefault(False)
         self.btn_close.clicked.connect(self.close)
@@ -461,6 +481,7 @@ class BomSummaryDialog(QDialog):
         table = self.wire_table
         table.setSortingEnabled(False)
         table.setRowCount(len(rows))
+        colour_word = phrasebook(guide_language(language()))  # As the guide says it.
         warn_tint = QColor(235, 160, 40, 45)
         for row, item in enumerate(rows):
             net_item = QTableWidgetItem(item.net_name or "—")
@@ -471,7 +492,7 @@ class BomSummaryDialog(QDialog):
             table.setItem(row, 2, QTableWidgetItem(item.route_label))
             table.setItem(row, 3, _NumericItem(f"{item.cut_mm:.1f}", item.cut_mm))
             table.setItem(row, 4, _NumericItem(str(item.awg), float(item.awg)))
-            colour_item = QTableWidgetItem(item.colour)
+            colour_item = QTableWidgetItem(colour_word(item.colour))
             icon = _colour_swatch(item.colour)
             if not icon.isNull():
                 colour_item.setIcon(icon)

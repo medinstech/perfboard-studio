@@ -1920,6 +1920,7 @@ class SchematicView(QGraphicsView):
         #: Where a shape tool started.
         self._shape_from: QPointF | None = None
         self.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        self.setFrameShape(QGraphicsView.Shape.NoFrame)  # The panel it is in has its edge.
         self.setDragMode(QGraphicsView.DragMode.NoDrag)
         self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
         self._show_scroll_bars(True)

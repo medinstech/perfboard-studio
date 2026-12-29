@@ -252,7 +252,10 @@ class StockPanel(QWidget):
         self.problems.hide()
         layout.addWidget(self.problems)
 
-        row = QHBoxLayout()
+        #: The list's buttons, which the dialog stands beside its own Close.
+        self.button_row = QWidget()
+        row = QHBoxLayout(self.button_row)
+        row.setContentsMargins(0, 0, 0, 0)
         self.remove_button = self._button(t("Remove"), self.remove_selected)
         self.build_button = self._button(t("Take Out This Design's Parts"), self.take_out)
         self.build_button.setToolTip(t("When the board is built: what went into it leaves the list."))
@@ -263,7 +266,7 @@ class StockPanel(QWidget):
         row.addStretch(1)
         row.addWidget(self.import_button)
         row.addWidget(self.export_button)
-        layout.addLayout(row)
+        layout.addWidget(self.button_row)
 
         for keys, run in (
             (QKeySequence.StandardKey.Paste, self.paste),

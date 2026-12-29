@@ -14,13 +14,13 @@ from collections.abc import Iterator
 
 import pytest
 from PySide6.QtCore import QPoint, QPointF, QRect
-from PySide6.QtGui import QFontDatabase
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtGui import QColor, QFontDatabase
+from PySide6.QtWidgets import QApplication, QPushButton, QWidget
 
 from perfboard_studio.commands import create_starter_document
 from perfboard_studio.model import DocumentMeta, PerfDocument
 from perfboard_studio.persist import parse_document_or_throw
-from perfboard_studio.ui import inspector, viewsch, workflow
+from perfboard_studio.ui import inspector, theme, viewsch, workflow
 from perfboard_studio.ui.main import MainWindow
 
 EXAMPLES = pathlib.Path(__file__).resolve().parent.parent / "examples"
@@ -241,6 +241,17 @@ def test_a_package_is_not_named_twice() -> None:
     assert inspector._package_id("dip-8", "DIP-8") == "DIP-8"
     assert inspector._package_id("to92", "TO-92") == "TO-92"
     assert inspector._package_id("r-axial-10", "Axial, 10 mm").replace("\u200b", "") == "r-axial-10"
+
+
+def test_a_main_button_with_nothing_to_do_does_not_keep_the_accent(opened) -> None:
+    opened(_example("ne555-astable"))
+    button = QPushButton("Run")
+    theme.variant(button, "primary")
+    button.resize(120, 34)
+    accent = QColor(theme.ACTIVE.accent)
+    assert button.grab().toImage().pixelColor(12, 17) == accent
+    button.setEnabled(False)
+    assert button.grab().toImage().pixelColor(12, 17) != accent
 
 
 # -- tools and the sheet -------------------------------------------------------------------------

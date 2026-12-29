@@ -66,6 +66,8 @@ closed without a bump.
 - A selected wire's line leaves the status bar with the selection.
 - A new board's header shows Auto-Place and Auto-Wire as pictures; it had them in words.
 - An empty build guide no longer offers Next Step to Do.
+- A button with nothing to do looks it: an empty simulation offered a bright Pause.
+- The wire list says its colours in the window's language, and its tabs stay where they are.
 - A screw hole between two strips is a hole from underneath in 3D too; the copper closed over it.
 - Every dialog has its answers in the order your computer's own dialogs do; three had them the other
   way round.
