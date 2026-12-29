@@ -7,7 +7,8 @@ noise.
 
 What is said is not what is written. A hole is two or three sounds ("A A 4", not "aa-four"), a
 resistor is its ohms and the colours to look for, and what is only worth a glance -- the height,
-the list of joints -- is left on the screen.
+the list of joints, what every bare wire is warned of -- is left on the screen. A part's own notes
+are read, and before what to do: that a socket goes in here and not the chip.
 """
 
 from __future__ import annotations
@@ -33,8 +34,17 @@ _SIDE_BY_SIDE = re.compile(r"</b>\s+<b>")
 _ADDRESS = re.compile(r"(?<![\w.])([A-Z]{1,2}|[a-j])(\d{1,3})(?![\w.]*\w)")
 _MILLIMETRES = re.compile(r"(\d+(?:[.,]\d+)?)\s*mm\b")
 _DECIMAL = re.compile(r"(?<=\d)\.(?=\d)")
-#: "0.01uF", "100n", "4u7": what a capacitor or a coil says.
-_FARADS = re.compile(r"^(\d+(?:[.,]\d+)?)\s*([pnuµμ])(\d*)\s*F?(?=\s|$)")
+#: "0.01uF", "100n", "4u7": what a capacitor says, and what a coil does.
+_FARADS = re.compile(r"^(\d+(?:[.,]\d+)?)\s*([pnuµμ])(\d*)\s*F?(?=[\s/]|$)")
+_HENRIES = re.compile(r"^(\d+(?:[.,]\d+)?)\s*([uµμm])H(?=[\s/]|$)")
+#: An ohm's own letter in a value: a potentiometer has no bands to tell it by, and a bare 330 or
+#: 7805 may be anything.
+_OHMS = re.compile(r"^\d+(?:[.,]\d+)?\s*[kKRMΩ]\d*(?=[\s/]|$)")
+#: "X6/B", an edge finger; "T-7", a hole of a breadboard's rail; "U1.8", a part's pin.
+_FINGER = re.compile(r"\b([A-Z]{1,2}\d{1,3})/([LRTB])\b")
+_RAIL = re.compile(r"\b([TB])([+-])(\d{1,2})\b")
+_PIN = re.compile(r"\b([A-Z]{1,4}\d{1,3})\.(\w+)")
+_SIZE = re.compile(r"(?<=\d)\s*[x×]\s*(?=\d)")
 
 _LANGUAGES = {
     "en": QLocale.Language.English, "tr": QLocale.Language.Turkish, "zh": QLocale.Language.Chinese,
@@ -50,10 +60,14 @@ def _value_said(value: str) -> str:
     ohms = parse_resistance(value)
     if ohms is not None and ohms > 0:
         if ohms >= 1e6:
-            return t("{n} megohms").format(n=_number(ohms / 1e6))
+            return (t("{n} megohm") if ohms == 1e6 else t("{n} megohms")).format(n=_number(ohms / 1e6))
         if ohms >= 1e3:
-            return t("{n} kilohms").format(n=_number(ohms / 1e3))
+            return (t("{n} kilohm") if ohms == 1e3 else t("{n} kilohms")).format(n=_number(ohms / 1e3))
         return t("{n} ohms").format(n=_number(ohms))
+    coil = _HENRIES.match(value)
+    if coil is not None:
+        henries = t("{n} millihenries") if coil[2] == "m" else t("{n} microhenries")
+        return henries.format(n=coil[1]) + value[coil.end():]
     match = _FARADS.match(value)
     if match is None:
         return value
@@ -62,12 +76,18 @@ def _value_said(value: str) -> str:
     said = {
         "p": t("{n} picofarads"), "n": t("{n} nanofarads"),
     }.get(prefix, t("{n} microfarads")).format(n=amount)
-    return said + value[match.end():]
+    # "/25V" is what it stands, after a breath.
+    return said + value[match.end():].replace("/", ", ", 1)
 
 
 def in_sounds(text: str) -> str:
     """Text as a voice should be given it."""
     plain = html.unescape(_TAG.sub("", _SIDE_BY_SIDE.sub(", ", text)))
+    edges = {"L": t("left edge"), "R": t("right edge"), "T": t("top edge"), "B": t("bottom edge")}
+    plain = _FINGER.sub(lambda m: f"{m[1]} {edges[m[2]]}", plain)
+    plain = _RAIL.sub(lambda m: f"{m[1]} {t('plus') if m[2] == '+' else t('minus')} {m[3]}", plain)
+    plain = _PIN.sub(lambda m: t("{part} pin {pin}").format(part=m[1], pin=m[2]), plain)
+    plain = _SIZE.sub(f" {t('by')} ", plain).replace("_", " ")
     plain = _MILLIMETRES.sub(lambda m: t("{n} millimetres").format(n=m[1]), plain)
     for sign, pause in (("→", ","), (" · ", ", "), (" — ", ", "), ("×", f" {t('by')} "), ("≈", "")):
         plain = plain.replace(sign, pause)
@@ -81,7 +101,7 @@ def spoken(item: BenchItem, colour_name: Callable[[str], str]) -> str:
     """One step of the guide, as it is read: what it is, how to know it, and what to do."""
     said: list[str] = []
     if item.kind == "part" and item.ref and item.value:
-        ohms = bool(item.resistor_bands)
+        ohms = bool(item.resistor_bands) or _OHMS.match(item.value) is not None
         value = _value_said(item.value) if ohms or parse_resistance(item.value) is None else item.value
         said.append(f"{item.ref}, {value}")
     else:
@@ -99,7 +119,7 @@ def spoken(item: BenchItem, colour_name: Callable[[str], str]) -> str:
         ))
     if item.polarity:
         said.append(item.polarity)
-    said += [item.said, *item.how, item.expected]
+    said += [*item.notes_aloud, item.said, *(item.how_aloud or item.how), item.expected]
     if item.blocking:
         said.append(t("Do not power the board until this is right."))
     # Its own full stop, or one: the voice draws breath at it.

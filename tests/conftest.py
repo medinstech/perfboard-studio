@@ -75,6 +75,25 @@ def _settings_in_a_temp_file(tmp_path, tmp_path_factory, monkeypatch):
         motion.reset()
 
 
+class _NoVoices:
+    """Qt's text to speech on a computer with no voice in it."""
+
+    @staticmethod
+    def availableEngines() -> list[str]:
+        return []
+
+
+@pytest.fixture(autouse=True)
+def _nobody_is_spoken_to(monkeypatch):
+    """R in the build guide reads its step aloud, and a test that presses it would say it out of
+    the speakers of whoever runs the suite."""
+    try:
+        import PySide6.QtTextToSpeech  # noqa: F401
+    except ImportError:
+        return
+    monkeypatch.setattr("PySide6.QtTextToSpeech.QTextToSpeech", _NoVoices)
+
+
 @pytest.fixture(autouse=True)
 def _the_language_a_test_picks_is_its_own():
     """Give the interface back the language it had. A test that leaves it in Turkish fails others

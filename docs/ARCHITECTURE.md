@@ -2750,12 +2750,17 @@ order and the checks are the guide's. THE TICKS ARE ONE STORE (`_done_steps`, pe
 the settings): Done-next ticks the list's row, a row ticked in the list is done on the
 bench, and a check ticked on the bench is kept beside the steps (`check_key`).
 
-A key pressed at the bench is the bench's (`BenchView.event` takes the shortcut override): the
-step's part is selected on the board behind, and the board's one-letter tools turned, mirrored
-and locked it with nobody looking. Read aloud (`ui/readaloud.py`) says a step in the window's
+A key pressed in the guide is the guide's (`KeepsItsKeys` takes the shortcut override for both of
+its pages): the step's part is selected on the board behind, and the board's one-letter tools
+turned, mirrored and locked it with nobody looking. That was half of it. Coming to the guide by its
+tab left the focus on the board, which never asked the guide, so the guide takes it whenever it
+comes to the front (`MainWindow._take_hands_to_guide`), and never from somebody typing; a test
+that gave it the focus by hand had passed. Read aloud (`ui/readaloud.py`) says a step in the window's
 language with the computer's own voice, through Qt, and says nothing where there is no voice for
 that language. What is said is not what is written: a hole is spelt, a resistor is its ohms and
-its bands, and heights, joints and notes are left on the screen. It starts off every time, since
+its bands, and heights, joints and what every bare wire is warned of are left on the screen. A
+part's own notes are read, and before what to do: without them the voice had a module soldered
+where its sockets go. It starts off every time, since
 a guide that opened talking would be a fright, and it stops when another view comes in front:
 a dock behind another is not hidden, so the widget's own `hideEvent` never came.
 

@@ -1756,8 +1756,8 @@ TURKISH: Mapping[str, str] = {
     # The bench's assembly mode (ui/benchguide.py): the instruction, said from the step's facts.
     "Which way round": "Takma yönü",
     "Measure before power": "Güç vermeden önce ölçün",
-    "With no power on the board, measure each pair below and tick it when it reads what it should.": (
-        "Kartta güç yokken aşağıdaki her çifti ölçün ve beklenen değeri okuyunca işaretleyin."
+    "With no power on the board, measure each pair on the list and tick it when it reads what it should.": (
+        "Kartta güç yokken listedeki her çifti ölçün ve beklenen değeri okuyunca işaretleyin."
     ),
     "Do not power the board until this is right.": "Bu doğru olmadan karta güç vermeyin.",
     "What you should see": "Görmeniz gereken",
@@ -1766,6 +1766,20 @@ TURKISH: Mapping[str, str] = {
     "Read every step out loud as it comes. R reads this one again.": (
         "Her adımı sırası gelince sesli okur. R tuşu bu adımı yeniden okur."
     ),
+    "Press it in with pin {pin} in {hole}, {count} pins in all.": "{pin}. pini {hole} deliğine gelecek şekilde takın; toplam {count} pin.",
+    "Fit it from the solder side with pin {pin} in {hole}, {count} pins in all.": "Lehim yüzünden, {pin}. pini {hole} deliğine gelecek şekilde takın; toplam {count} pin.",
+    "Fit it from the component side with pin {pin} in {hole}, {count} pins in all.": "Parça yüzünden, {pin}. pini {hole} deliğine gelecek şekilde takın; toplam {count} pin.",
+    "{n} megohm": "{n} mega ohm",
+    "{n} kilohm": "{n} kilo ohm",
+    "{n} microhenries": "{n} mikro henri",
+    "{n} millihenries": "{n} mili henri",
+    "left edge": "sol kenar",
+    "right edge": "sağ kenar",
+    "top edge": "üst kenar",
+    "bottom edge": "alt kenar",
+    "plus": "artı",
+    "minus": "eksi",
+    "{part} pin {pin}": "{part}, {pin}. pin",
     "{n} megohms": "{n} mega ohm",
     "{n} kilohms": "{n} kilo ohm",
     "{n} ohms": "{n} ohm",
@@ -1789,7 +1803,8 @@ TURKISH: Mapping[str, str] = {
         "Her bacağı parça yüzünde lehimleyin ve artığını kesin."
     ),
     "Press it into {holes}.": "{holes} deliklerine bastırarak takın.",
-    "Bring each lead to its hole, as listed below.": "Her ucu, aşağıda yazan deliğine getirin.",
+    "Put its wires into {holes}, each in its own.": "Tellerini {holes} deliklerine, her birini kendi deliğine takın.",
+    "Solder each wire on the other side and trim it.": "Her teli öbür yüzden lehimleyin ve artığını kesin.",
     "Cut {length} mm of AWG {awg} wire, {colour}, and strip {strip} mm off each end.": (
         "{length} mm AWG {awg} tel kesin ({colour}) ve iki ucundan {strip} mm soyun."
     ),

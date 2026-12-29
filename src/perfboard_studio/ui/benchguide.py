@@ -59,6 +59,7 @@ from typing import Literal
 from PySide6.QtCore import (
     QByteArray,
     QEvent,
+    QObject,
     QPoint,
     QPointF,
     QRect,
@@ -241,6 +242,9 @@ class BenchItem:
     phase_position: tuple[int, int] = (0, 0)
     next_step_preview: str = ""
     electrical_summary: str = ""
+    #: What the voice says in place of ``how``, and which of the notes it reads (``readaloud``).
+    how_aloud: tuple[str, ...] = ()
+    notes_aloud: tuple[str, ...] = ()
 
     @property
     def heading(self) -> str:
@@ -401,7 +405,7 @@ def _measure_item(phase: GuidePhase, board: Board) -> BenchItem:
         key=f"measure:{phase.number}", phase=phase, title=t("Measure before power"),
         step_index=None, holes=(), solder_side=False, polarity=None, facts=(), notes=(),
         built=True, kind="measure",
-        said=t("With no power on the board, measure each pair below and tick it when it reads "
+        said=t("With no power on the board, measure each pair on the list and tick it when it reads "
                "what it should."),
         blocking=True, board=board,
     )
@@ -477,6 +481,19 @@ def _cable_item(
     )
 
 
+def _notes_aloud(step: PartStep, say: Phrasebook) -> tuple[str, ...]:
+    """A part's notes, all but how tall it is: that a socket goes in here and not the chip, which
+    way a terminal's mouth looks, which wire is which. A step read without them had the module
+    itself soldered to the board."""
+    tall = {say(template, height=step.height_mm) for template in (
+        "{height:.0f} mm tall — check it clears anything meant to go over the board "
+        "before you push it in.",
+        "{height:.0f} mm tall — check it clears anything meant to go over the board "
+        "before you solder it down.",
+    )}
+    return tuple(note for note in step.notes if note not in tall)
+
+
 def _step_item(
     step: GuideStep,
     phase: GuidePhase,
@@ -522,7 +539,8 @@ def _step_item(
             headline=f"{step.ref}  {step.value}".strip(), subline=step.footprint_name,
             how=_part_how(step, board), ref=step.ref, pin_holes=step.pin_holes, board=board,
             resistor_bands=bands, value=step.value, total_pins=len(step.pin_holes),
-            pin_connections=tuple(conns),
+            pin_connections=tuple(conns), how_aloud=_part_how(step, board, aloud=True),
+            notes_aloud=_notes_aloud(step, say),
         )
     assert isinstance(step, ConductorStep)
     facts = ((t("Holes"), step.span),)
@@ -572,21 +590,41 @@ def _conductor_word(step: ConductorStep, say: Phrasebook) -> str:
     return say(CONDUCTOR_WORDS[step.conductor_kind])
 
 
-def _part_how(step: PartStep, board: Board) -> tuple[str, ...]:
-    """A part's step, in the order the hands do it: bend, fit, solder."""
-    holes = _holes_said([hole for _pin, hole in step.pin_holes], board)
+#: A part's holes are shown as far as this many, and said as far: past it, where pin 1 goes.
+_HOLES_NAMED = 4
+
+
+def _part_how(step: PartStep, board: Board, aloud: bool = False) -> tuple[str, ...]:
+    """A part's step, in the order the hands do it: bend, fit, solder. ``aloud`` is for the
+    voice, which cannot say "…"."""
+    holes = _holes_said([hole for _pin, hole in step.pin_holes], board, _HOLES_NAMED)
+    if step.archetype == "flying-leads" and not is_breadboard(board):
+        # Nothing is fitted: the part is on the panel, and these are the ends of its wires.
+        return (
+            t("Put its wires into {holes}, each in its own.").format(holes=holes),
+            t("Solder each wire on the other side and trim it."),
+        )
+    if aloud and len(step.pin_holes) > _HOLES_NAMED:
+        pin, first = step.pin_holes[0]
+        fields = {"pin": pin, "hole": _bold(format_hole(first, board)), "count": len(step.pin_holes)}
+        if is_breadboard(board):
+            return (t("Press it in with pin {pin} in {hole}, {count} pins in all.").format(**fields),)
+        turned = step.side == "bottom"
+        return (
+            (t("Fit it from the solder side with pin {pin} in {hole}, {count} pins in all.") if turned
+             else t("Fit it from the component side with pin {pin} in {hole}, {count} pins in all.")).format(**fields),
+            t("Solder each leg on the component side and trim it.") if turned
+            else t("Turn the board over, solder each leg and trim it."),
+        )
     if is_breadboard(board):
         return (t("Press it into {holes}.").format(holes=holes),)
     how: list[str] = []
-    if step.cabled:
-        how.append(t("Bring each lead to its hole, as listed below."))
+    if step.bend_template_mm:
+        how.append(t("Bend the legs to {mm} mm apart.").format(mm=f"{step.bend_template_mm:.1f}"))
+    if step.side == "bottom":
+        how.append(t("Fit it from the solder side into {holes}.").format(holes=holes))
     else:
-        if step.bend_template_mm:
-            how.append(t("Bend the legs to {mm} mm apart.").format(mm=f"{step.bend_template_mm:.1f}"))
-        if step.side == "bottom":
-            how.append(t("Fit it from the solder side into {holes}.").format(holes=holes))
-        else:
-            how.append(t("Fit it from the component side into {holes}.").format(holes=holes))
+        how.append(t("Fit it from the component side into {holes}.").format(holes=holes))
     if step.side == "bottom":
         how.append(t("Solder each leg on the component side and trim it."))
     else:
@@ -1495,6 +1533,25 @@ def _tallest(line: Sequence[QLayoutItem]) -> int:
 
 #: What a step row in the rail keeps: its index into the items.
 ROLE_ITEM = Qt.ItemDataRole.UserRole + 1
+
+
+class KeepsItsKeys(QObject):
+    """A key pressed in the guide is the guide's, whichever of its pages or buttons has it.
+
+    The board's tools have keys of one letter, and the step in front has its part selected on
+    the board behind: R turned it, M mirrored it and L locked it with nobody looking, and C, J, T
+    or W left the guide for a tool. Escape, the F keys and whatever is held with Ctrl or Alt stay
+    the window's."""
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() != QEvent.Type.ShortcutOverride or not isinstance(event, QKeyEvent):
+            return False
+        held = event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier)
+        letter = bool(event.text()) and event.text().isprintable()
+        if held or not (letter or event.key() == Qt.Key.Key_Delete):
+            return False
+        event.accept()
+        return True
 
 
 class BenchView(QWidget):
@@ -2424,21 +2481,6 @@ class BenchView(QWidget):
             self.checks.addWidget(self._check_row(key, check, probes))
 
     # -- walking the build --
-
-    def event(self, event: QEvent) -> bool:
-        # A KEY PRESSED HERE IS THE BENCH'S. The board's tools have keys of one letter, and the
-        # step in front has its part selected on the board behind: R turned it, M mirrored it
-        # and L locked it with nobody looking, and C, J, T or W left the guide for a tool.
-        # Escape, the F keys and whatever is held with Ctrl or Alt stay the window's.
-        if (
-            event.type() == QEvent.Type.ShortcutOverride
-            and isinstance(event, QKeyEvent)
-            and not event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier)
-            and ((event.text().isprintable() and event.text()) or event.key() == Qt.Key.Key_Delete)
-        ):
-            event.accept()
-            return True
-        return super().event(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """Space (or Enter) is Done; the arrows step without ticking; R reads the step."""

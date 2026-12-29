@@ -90,6 +90,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QAbstractSpinBox,
     QApplication,
     QBoxLayout,
     QCheckBox,
@@ -120,6 +121,7 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QStatusBar,
     QTabWidget,
+    QTextEdit,
     QToolBar,
     QToolButton,
     QTreeWidget,
@@ -458,6 +460,7 @@ from .benchguide import (
     AssemblyMode,
     BenchItem,
     BenchView,
+    KeepsItsKeys,
     bench_items,
     bench_phases,
     pin_names,
@@ -11022,6 +11025,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             part_icon=self._bench_part_icon,
         )
         self._guide_pages_widget = QStackedWidget()
+        self._guide_keys = KeepsItsKeys(self)
+        self._guide_pages_widget.installEventFilter(self._guide_keys)
         back = QToolButton()
         back.setText(t("◀  Step by step"))
         back.setAutoRaise(True)
@@ -11074,6 +11079,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             self._note_in_front(self.dock_guide)
             # On screen is the last moment for the panel to be made (``_build_guide_dock``).
             self._guide_panel()
+            # Once the click that brought it is over: the tab, or a button, takes the focus last.
+            QTimer.singleShot(0, self, self._take_hands_to_guide)
         else:
             self._in_front.discard(self.dock_guide)
             if self.guide_built:
@@ -11353,9 +11360,27 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
     def _show_bench(self) -> None:
         self.guide_pages.setCurrentWidget(self.bench)
+        self._take_hands_to_guide()
 
     def _show_guide_overview(self) -> None:
         self.guide_pages.setCurrentWidget(self.guide_overview)
+        self._take_hands_to_guide()
+
+    def _take_hands_to_guide(self) -> None:
+        """The guide came to the front, so the keys are its own. Its tab was clicked, and the
+        board behind it went on answering: the arrow for the next step moved the step's part
+        one hole over, and Space did nothing."""
+        now = QApplication.focusWidget()
+        if (
+            self._guide_pages_widget is None
+            or not self._guide_pages_widget.isVisible()
+            or isinstance(now, QLineEdit | QAbstractSpinBox | QPlainTextEdit | QTextEdit)
+            or QApplication.activePopupWidget() is not None
+        ):
+            return
+        front = self._guide_pages_widget.currentWidget()
+        (self.guide_tree if front is self.guide_overview else self.bench).setFocus(
+            Qt.FocusReason.OtherFocusReason)
 
     def _on_bench_ticked(self, key: str, on: bool) -> None:
         """A step, a cut or a check ticked on the bench: the same store the list keeps,
