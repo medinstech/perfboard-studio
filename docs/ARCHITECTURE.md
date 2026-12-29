@@ -1680,6 +1680,17 @@ re-exports what the window, the exporter and the tests have always read from it.
 split is a seam, so the bodies can be redrawn without touching the layout, and it moved
 nothing: both schematic goldens kept every byte.
 
+**What is in the drawer is the builder's and not a board's** (`stock.py`, on `catalog`,
+`simparts` and `system`, no Qt), so nothing of it goes into a document: the caller keeps the list
+and its file, and `read_stock` and `write_stock` turn text into rows and back. `compare_stock`
+counts every board's parts and those not placed yet against one drawer, says which rows each part
+comes from and never counts one twice: the parts themselves are given out first, and what does in
+place of another after them, the closest first. What makes two parts one is the part and not its
+drawing: a resistor on a three hole span is the one on a four hole span, and "LOAD" on a terminal
+is no part number. What the list does not say (a case, a voltage, an LED's colour) is counted and
+said; another transistor or chip is never offered, because its pins may come in another order.
+`tests/test_stock.py` covers every board in the repository with its own parts.
+
 ## Two kinds of sheet, and the document decides which
 
 **The sheet used to be a picture you could look at and not draw**, and the reason given for
