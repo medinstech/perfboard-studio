@@ -11086,6 +11086,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             if self.guide_built:
                 # As a tab gone behind another it is not hidden, and it went on reading.
                 self._bench_widget.voice.stop()
+                QTimer.singleShot(0, self, self._take_hands_from_guide)
         if visible and self._guide_stale:
             self._refresh_guide_panel()
         self._assembly.follow(visible)
@@ -11365,6 +11366,21 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
     def _show_guide_overview(self) -> None:
         self.guide_pages.setCurrentWidget(self.guide_overview)
         self._take_hands_to_guide()
+
+    def _take_hands_from_guide(self) -> None:
+        """The guide went behind another view, and that one has the keys. A widget behind
+        another tab keeps the focus: R read a step out of sight, and Space ticked it."""
+        now = self.focusWidget()
+        guide = self._guide_pages_widget
+        if now is None or guide is None or self._is_in_front(self.dock_guide):
+            return
+        if now is guide or guide.isAncestorOf(now):
+            views = ((self.dock_board, self.view), (self.dock_schematic, self.schematic_view))
+            front = next((view for dock, view in views if self._is_in_front(dock)), None)
+            if front is not None:
+                front.setFocus(Qt.FocusReason.OtherFocusReason)
+            else:
+                now.clearFocus()
 
     def _take_hands_to_guide(self) -> None:
         """The guide came to the front, so the keys are its own. Its tab was clicked, and the
