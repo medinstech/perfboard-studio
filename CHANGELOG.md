@@ -42,7 +42,8 @@ closed without a bump.
 - **KiCad finds the packages of an exported netlist.** Resistors, diodes, capacitors and wire pads
   carried names KiCad's library does not have, and are now called by the nearest one it has.
 - **The build guide names the parts that are not on the board yet.** They were missing from its parts
-  list and its steps without a word.
+  list and its steps without a word. The female header strips a module plugs into are on the list of
+  what to have ready.
 - **SPICE netlists read values as the app's own simulation does.** "10 kΩ" came out as 10 ohms and
   "100 nF" as 100 farads. Nets that differ only by capitals stay apart, and a transistor whose leads
   have no names is left as a stub that says so.

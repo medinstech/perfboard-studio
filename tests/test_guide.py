@@ -84,6 +84,7 @@ from perfboard_studio.model import (
 )
 
 GOLDEN_DIR = Path(__file__).resolve().parents[1] / "tools" / "diffcheck" / "golden"
+EXAMPLES = Path(__file__).parent.parent / "examples"
 REGISTRY: FootprintLookup = footprint_lookup()
 
 BOARD = Board(
@@ -203,6 +204,15 @@ def test_a_part_still_waiting_in_the_design_is_named_in_the_guide() -> None:
     (said,) = [warning.message for warning in guide.warnings if warning.code == "not-placed"]
     assert "U1" in said
     assert "U1" not in bom_to_csv(guide)
+
+
+@pytest.mark.parametrize(("board", "strips"), [
+    ("nano-relay", "2 × 1x15"), ("ne555-astable", None),
+])
+def test_the_strips_a_module_plugs_into_are_on_the_list_of_what_to_have(board: str, strips: str | None) -> None:
+    doc = persist.parse_document_or_throw((EXAMPLES / f"{board}.perf").read_text(encoding="utf-8"))
+    said = [tool for tool in build_guide(doc, REGISTRY).tools if tool.startswith("Female header strips")]
+    assert said == ([f"Female header strips for the modules to plug into: {strips}"] if strips else [])
 
 
 def test_building_the_same_board_twice_gives_the_same_guide() -> None:

@@ -910,7 +910,7 @@ def build_guide(
         spine_list=tuple(spine_list),
         track_cuts=track_cuts,
         iron=None if iron is None else dataclasses.replace(iron, note=say(iron.note)),
-        tools=_tools(doc, cut_list, spine_list, say, lead_list, adapters),
+        tools=_tools(doc, lookup, cut_list, spine_list, say, lead_list, adapters),
         warnings=_warnings(doc, lookup, violations, say),
         part_steps=len(part_steps),
         conductor_steps=len(conductor_steps),
@@ -3440,8 +3440,36 @@ def _gauges(cuts: list[WireCut], say: Phrasebook) -> str:
     return say.items(str(awg) for awg in sorted({cut.awg for cut in cuts}))
 
 
+def _module_strips(doc: PerfDocument, lookup: FootprintLookup) -> list[tuple[int, int]]:
+    """The female strips the modules stand on, as (pins, how many), longest first. The step that
+    solders them is the only other place they are named, and by then the shopping is done."""
+    needed: dict[int, int] = {}
+    for component in doc.components:
+        footprint = lookup(component.footprint_id)
+        if (
+            footprint is None or footprint.body.archetype != "module-board"
+            or footprint.body.dims.get("seat", 0.0) < HEADER_SEAT_MM
+        ):
+            continue
+        cells = {(pin.d_col, pin.d_row) for pin in footprint.pins}
+        ways: list[list[int]] = []
+        for across, down in ((1, 0), (0, 1)):
+            runs = []
+            for col, row in cells:
+                if (col - across, row - down) not in cells:
+                    length = 1
+                    while (col + across * length, row + down * length) in cells:
+                        length += 1
+                    runs.append(length)
+            ways.append(runs)
+        for length in min(ways, key=len):
+            needed[length] = needed.get(length, 0) + 1
+    return sorted(needed.items(), reverse=True)
+
+
 def _tools(
     doc: PerfDocument,
+    lookup: FootprintLookup,
     cuts: list[WireCut],
     spines: list[SpineCut],
     say: Phrasebook,
@@ -3468,6 +3496,12 @@ def _tools(
         say("Side cutters and small pliers"),
         say("A multimeter with a continuity buzzer (every checkpoint below uses it)"),
     ]
+    strips = [] if breadboard else _module_strips(doc, lookup)
+    if strips:
+        tools.append(say(
+            "Female header strips for the modules to plug into: {strips}",
+            strips=say.items(f"{count} × 1x{pins}" for pins, count in strips),
+        ))
     # Two reels, two lines: hookup wire comes in colours and bare wire is the metal, so one
     # line listing "black, tinned copper" sends nobody to the right drawer.
     hookup = [cut for cut in cuts if cut.insulated]

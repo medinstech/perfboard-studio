@@ -1089,6 +1089,7 @@ TURKISH: dict[str, str] = {
         "Çıplak kalaylı bakır tel, AWG {gauges} — toplam yaklaşık {metres:.2f} m"
     ),
     "Wire strippers": "Tel sıyırıcı",
+    "Female header strips for the modules to plug into: {strips}": "Modüllerin takılacağı dişi pin başlığı şeritleri: {strips}",
     "For the chips on adapters: the adapter boards, {pins} male header pins (2.54 mm), and a "
     "magnifier to check the chips' legs for bridges": (
         "Adaptör üzerindeki çipler için: adaptör kartları, {pins} erkek pin (2.54 mm) ve "

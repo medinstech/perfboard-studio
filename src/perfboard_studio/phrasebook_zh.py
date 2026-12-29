@@ -244,6 +244,7 @@ CHINESE: dict[str, str] = {
     "Hookup wire, AWG {gauges} in {colours} — about {metres:.2f} m, plus the wires to the parts off the board, cut to fit": "连接导线，AWG {gauges}，颜色 {colours}——合计约 {metres:.2f} m，另加通往板外元件的导线，长度按需裁剪",
     "Bare tinned copper wire, AWG {gauges} — about {metres:.2f} m in total": "镀锡裸铜线，AWG {gauges}——合计约 {metres:.2f} m",
     "Wire strippers": "剥线钳",
+    "Female header strips for the modules to plug into: {strips}": "供模块插接的排母条：{strips}",
     "For the chips on adapters: the adapter boards, {pins} male header pins (2.54 mm), and a magnifier to check the chips' legs for bridges": "装在转接板上的芯片另需：转接板、{pins} 根 2.54 mm 公排针，以及一只放大镜，用来检查芯片引脚有没有桥接",
     "A drill and {sizes} bits for the mounting holes, plus a deburring tool or a larger bit turned by hand": "一把手电钻和钻安装孔用的 {sizes} 钻头，外加去毛刺刀具，或用手转动的更大一号钻头",
     "A drill and {sizes} bit for the mounting holes, plus a deburring tool or a larger bit turned by hand": "一把手电钻和钻安装孔用的 {sizes} 钻头，外加去毛刺刀具，或用手转动的更大一号钻头",
