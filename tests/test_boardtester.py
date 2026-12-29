@@ -115,6 +115,13 @@ def test_two_displays_of_a_kind_are_each_tried_at_their_own_address() -> None:
     assert all(one != other for one, other in zip(*pictures, strict=True))
 
 
+def test_a_display_where_nobody_looks_for_one_is_tried_there() -> None:
+    doc = on_the_bus(lcd="LCD1602 I2C 0x22")
+    assert 'tryLcd("Hello!", 0x22)' in generate_arduino_smoke_test(detect_mcus(doc, LOOKUP)[0])
+    letters = tried(doc, 1.0)[0].screen("J1")
+    assert isinstance(letters, LcdScreen) and letters.text == ("Hello!", "")
+
+
 @pytest.mark.parametrize("id_", sorted(testcode._ADDRESSES))
 def test_every_part_with_an_address_answers_once_the_menu_has_wired_it(id_: str) -> None:
     """The supply, the two data wires, the address asked and the simulator's own model of the

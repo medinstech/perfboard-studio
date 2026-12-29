@@ -17,17 +17,21 @@ from typing import Literal
 from .catalog import catalog_part_placed_as
 from .connectivity import FootprintLookup
 from .model import NetId, NetNode, PerfDocument, pin_name_of
-from .pinfunctions import I2C_PINS
+from .pinfunctions import FIXED_I2C, I2C_PINS
 from .system import circuit_parts
 
 #: Where an address pin is: on the supply; on ground, or on nothing, which a board holds down
 #: itself; or on one of the two wires, which a few chips tell apart.
 type Place = Literal["up", "down", "SDA", "SCL"]
 
+#: Where a PCF8574 may be and where a PCF8574A, by NXP's sheet of the two (tables 4 and 5).
+_PCF8574, _PCF8574A = tuple(range(0x20, 0x28)), tuple(range(0x38, 0x40))
+
 #: The parts whose address is moved by solder on their back, and where that may be: what somebody has
-#: written of it in the value, "LCD1602 I2C 0x3F", is what it is.
+#: written of it in the value, "LCD1602 I2C 0x3F", is what it is. A display's backpack has either of
+#: the two chips, and three pads that pull its address down from the highest it has.
 _SOLDERED: Mapping[str, tuple[int, ...]] = {
-    "lcd-1602-i2c": (0x27, 0x3F),
+    "lcd-1602-i2c": (*_PCF8574, *_PCF8574A),
     **dict.fromkeys(("ssd1306-i2c-gnd-vcc", "ssd1306-i2c-vcc-gnd", "sh1106-i2c-gnd-vcc", "sh1106-i2c-vcc-gnd"),
                     (0x3C, 0x3D)),
 }
@@ -90,6 +94,22 @@ _ANSWERS: Mapping[str, tuple[int, Mapping[str, Mapping[Place, int]]]] = {
 }
 
 
+#: Where else a part may be than its pins say here: by a jumper on its back, on another maker's board
+#: with the same chip, or for one a program can move, anywhere (None).
+_ELSEWHERE: Mapping[str, tuple[int, ...] | None] = {
+    "gy-bme280": (0x76, 0x77),
+    **dict.fromkeys(("adafruit-ina219", "adafruit-ina219-stemma-qt"), tuple(range(0x40, 0x50))),
+    "pca9685-servo-driver": tuple(range(0x40, 0x80)),
+    "adafruit-bno055": (0x28, 0x29),
+    "adafruit-ccs811": (0x5A, 0x5B),
+    "adafruit-mcp4725": tuple(range(0x60, 0x68)),
+    "pcf8574": (*_PCF8574, *_PCF8574A),
+    "adafruit-pcf8574-qt": _PCF8574,
+    "adafruit-vl53l0x": None,
+    "adafruit-vl53l1x": None,
+}
+
+
 #: The parts on a bus with no resistors of their own up to their supply: bare chips, and a GY-521,
 #: whose own go to the 3.3 V it makes for itself.
 BARE_CHIPS: frozenset[str] = frozenset({"ds1307", "24lc256", "mcp23017", "mcp23008", "pcf8574"})
@@ -130,6 +150,38 @@ def lines_of(part_id: str) -> tuple[str, str]:
     return _LINES.get(part_id, ("SDA", "SCL"))
 
 
+def _may_say(part_id: str, value: str) -> tuple[int, ...]:
+    if part_id == "lcd-1602-i2c" and "8574A" in value.upper():
+        return _PCF8574A
+    return _SOLDERED.get(part_id, ())
+
+
+def impossible_address(part_id: str, value: str) -> int | None:
+    """The address a value gives a part that has it soldered on its back, where it cannot be there:
+    it is then taken to be where it is sold."""
+    typed = _TYPED.search(value)
+    if typed is None or not (may := _may_say(part_id, value)) or int(typed[1], 16) in may:
+        return None
+    return int(typed[1], 16)
+
+
+def could_answer(part_id: str, address: int) -> bool:
+    """Whether a part could be at an address, however its address pins or jumpers are: where it
+    could not, a program that calls that one wants another part. True where nobody has said."""
+    if part_id in _SOLDERED:
+        return address in _SOLDERED[part_id]
+    if part_id not in _ANSWERS:
+        return True
+    if part_id in _ELSEWHERE:
+        elsewhere = _ELSEWHERE[part_id]
+        return elsewhere is None or address in elsewhere
+    base, pins = _ANSWERS[part_id]
+    at = {base}
+    for adds in pins.values():
+        at |= {one + more for one in at for more in adds.values()}
+    return address in at
+
+
 def i2c_address(part_id: str, value: str, places: Mapping[str, Place]) -> int | None:
     """Where the part answers, its address pins being where ``places`` says; one it does not
     name is on nothing. None for a part this has no address for."""
@@ -139,7 +191,7 @@ def i2c_address(part_id: str, value: str, places: Mapping[str, Place]) -> int | 
     if "8574A" in value.upper():
         base = 0x3F if part_id == "lcd-1602-i2c" else 0x38
     typed = _TYPED.search(value)
-    if typed is not None and int(typed[1], 16) in _SOLDERED.get(part_id, ()):
+    if typed is not None and int(typed[1], 16) in _may_say(part_id, value):
         base = int(typed[1], 16)
     return base + sum(adds.get(places[name], 0) for name, adds in pins.items() if name in places)
 
@@ -225,13 +277,16 @@ class Wired:
     controller: str
     data_pin: str
     clock_pin: str
+    #: Its SDA is on the controller's SCL and its SCL on the SDA. Only said of a controller whose
+    #: program cannot choose the two pins.
+    swapped: bool = False
 
 
 def wired_addresses(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Wired, ...]:
     """Where every part on I2C is and what its wires go to, one for each controller on them. What
     can be said before any program runs, and of a board whose program is not run here."""
     over = _joined(doc, lookup)
-    pins: list[tuple[str, dict[NetId, str]]] = []
+    pins: list[tuple[str, dict[NetId, str], tuple[str, str] | None]] = []
     for part in circuit_parts(doc):
         known, footprint = catalog_part_placed_as(part), lookup(part.footprint_id)
         if known is None or known.id not in I2C_PINS or footprint is None:
@@ -239,12 +294,14 @@ def wired_addresses(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Wired, 
         names = {pin.number: (pin_name_of(part, pin) or pin.number).strip() for pin in footprint.pins}
         pins.append((part.ref, {
             over.get(net.id, net.id): names[node.pin] for net in doc.nets for node in net.nodes
-            if node.component_ref == part.ref and node.pin in names}))
+            if node.component_ref == part.ref and node.pin in names},
+            I2C_PINS[known.id] if known.id in FIXED_I2C else None))
     found = []
     for one in answering(doc, lookup):
         data, clock = one.bus
-        on = [(ref, at[data], at[clock]) for ref, at in pins if data in at and clock in at]
-        found += [Wired(one.ref, one.address, *each) for each in on or [("", "", "")]]
+        on = [Wired(one.ref, one.address, ref, at[data], at[clock], own == (at[clock], at[data]))
+              for ref, at, own in pins if data in at and clock in at]
+        found += on or [Wired(one.ref, one.address, "", "", "")]
     return tuple(found)
 
 
@@ -306,6 +363,6 @@ def same_addresses(doc: PerfDocument, lookup: FootprintLookup) -> tuple[SameAddr
 
 
 __all__ = [
-    "BARE_CHIPS", "SHIFTERS", "Answering", "Place", "SameAddress", "Unheld", "Wired", "address_pins", "answering", "holds_its_wires_up",
-    "i2c_address",    "on_i2c", "other_side", "same_addresses", "unheld", "wired_addresses",
+    "BARE_CHIPS", "SHIFTERS", "Answering", "Place", "SameAddress", "Unheld", "Wired", "address_pins", "answering",
+    "could_answer", "holds_its_wires_up", "i2c_address", "impossible_address", "lines_of", "on_i2c", "other_side", "same_addresses", "unheld", "wired_addresses",
 ]

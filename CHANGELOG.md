@@ -88,6 +88,12 @@ closed without a bump.
 - The circuit check knows an LCD or OLED whose value says its address, such as "LCD1602 I2C 0x3F".
 - *Try all the parts* and the Arduino test sketch leave out no display whose value says its address, and
   two of a kind on the same wires are each tried at their own.
+- An LCD on I2C can be told any address its backpack can have, 0x20 to 0x27 or 0x38 to 0x3F. One it cannot
+  have was taken for 0x27 without a word, and the circuit check now says so.
+- A part that does not answer a program is told why: SDA and SCL swapped, one of them on nothing, no power, a
+  RESET pin that keeps it off, a level converter with no power. It was mostly told that nothing is there.
+- The same for SPI: a card reader or display that hears nothing says whether it has no power, is on the wrong
+  pins or is never selected. Nothing was said of it.
 - The circuit check says when SDA and SCL have only bare chips on them and no resistor holds them up, and
   one click adds the resistors.
 - The library's heading "Pins" no longer stands over a count of parts.

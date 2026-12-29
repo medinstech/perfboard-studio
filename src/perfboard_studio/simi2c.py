@@ -32,6 +32,7 @@ from .simparts import (
     bus_pins,
     held_by_its_own,
     light_lux,
+    name_of,
     node_of,
     pulled_up,
     supply_alarms,
@@ -540,6 +541,7 @@ def made_on_bus(
         wants_volts=3.3 if most < 4 else 5.0, power=(vcc, gnd),
         bus=Bus(data, clock, device, lambda: awake.state[0],
                 asleep is not None and asleep not in part.open_nodes),
+        off_pin="" if asleep is None else name_of(part, "XSHUT", "SHDN", "RST", "RESET"),
     )
 
 

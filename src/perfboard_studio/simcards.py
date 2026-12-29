@@ -355,7 +355,7 @@ def card_reader(part: PartView) -> PartModel | Unmodelled | None:
         read, [Control(part.ref, "card", 0.0, lambda value: reader.hold(round(value)),
                        choices=("", *CARDS))],
         notes=["card-reader"], alarms=alarms, wants_volts=3.3, power=(plus, minus),
-        talk=Talk(clock, data, back, select, reader, awake),
+        talk=Talk(clock, data, back, select, reader, awake), off_pin="RST",
     )
 
 

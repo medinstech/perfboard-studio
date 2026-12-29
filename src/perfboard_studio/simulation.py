@@ -46,7 +46,7 @@ from .attiny import ATtiny85
 from .catalog import catalog_part_of, catalog_part_placed_as
 from .connectivity import FootprintLookup, extract_physical_nets
 from .geometry import all_pin_holes
-from .i2caddress import answering
+from .i2caddress import answering, could_answer
 from .leadwiring import GIVERS, USB_5V
 from .ledcolour import LedColour
 from .model import (
@@ -65,7 +65,7 @@ from .model import (
 from .siglevel import RISES
 from .simair import air_sensor
 from .simboards import between
-from .simbus import ColourScreen, DotScreen, Lights, Timely, TwoWire
+from .simbus import Backpack, ColourScreen, DotScreen, Lights, Oled, Timely, TwoWire
 from .simcards import card_reader
 from .simchip import (
     PIN_LIMIT,
@@ -127,7 +127,7 @@ from .simsd import sd_module
 from .simsensors import sensor_for
 from .simserial import clocked_display
 from .simsolver import Bjt, Capacitor, Element, Mosfet, Resistor, Solver, SolverError, Source
-from .simtraffic import Called, ChipTap, Log, Said, Transfer, Why, in_words
+from .simtraffic import Called, ChipTap, Log, Said, Selected, SpiWhy, Transfer, Why, in_words
 from .simuart import serial_module
 from .simwire import talks_on_one_wire
 from .system import board_document, board_ids, circuit_parts, every_component
@@ -158,6 +158,7 @@ MESSAGES: dict[str, str] = {
     "starts-cleared": "starts from zero; a real one may wake up in any state",
     "light-sensor": "its resistance follows the light you set",
     "i2c-bytes": "the program's bytes reach it whole, so its SDA and SCL do not move on the scope",
+    "address-not-possible": "the I2C address in its value is not one it can have, so it is taken to be where it is as sold",
     "distance-sensor": "it measures the distance you set",
     "humidity-sensor": "it answers as often as it is asked, with what you set; a real DHT11 wants a second between two readings and a DHT22 two",
     "wire-thermometer": "it measures the temperature you set, and says 85 degrees until it has been asked to measure, as a real one does",
@@ -344,10 +345,22 @@ MESSAGES: dict[str, str] = {
     "chip-i2c": "{ref}'s program uses I2C: the bus works, but nothing on it answers",
     "chip-i2c-address": "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is at 0x{limit:02X}",
     "chip-i2c-pins": "{ref}'s program uses I2C and nobody answers: {pin}'s SDA and SCL are not on the two pins the program uses",
+    "chip-i2c-nobody": "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: no part on these wires can be there",
     "chip-i2c-channel": "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is there, but on channel {limit} of a multiplexer, which the program has not opened",
     "output-driven": "{ref}'s {pin} gives a signal, but the program drives that wire itself: two wires may have changed places, or two pin numbers in the program",
     "grounds-apart": "{ref} and {pin} cannot understand each other: their grounds are not joined",
     "i2c-crossed": "{ref}'s SDA and SCL are the wrong way round: swap the two wires",
+    "i2c-wire-missing": "{ref} does not answer on I2C: its {pin} goes to no pin of the chip",
+    "i2c-no-power": "{ref} does not answer on I2C: it has no power",
+    "i2c-low-supply": "{ref} does not answer on I2C: its supply is too low for it",
+    "i2c-converter-off": "{ref} does not answer on I2C: {pin}, which its wires go through, has no power",
+    "i2c-held-off": "{ref} does not answer on I2C: its {pin} pin keeps it off",
+    "spi-wire-missing": "{ref} hears nothing on SPI: its {pin} goes to no pin of the chip",
+    "spi-wrong-pins": "{ref} hears nothing on SPI: the chip's SPI is on other pins ({pin})",
+    "spi-no-power": "{ref} hears nothing on SPI: it has no power",
+    "spi-low-supply": "{ref} hears nothing on SPI: its supply is too low for it",
+    "spi-held-off": "{ref} hears nothing on SPI: its {pin} pin keeps it off",
+    "spi-never-selected": "{ref} hears nothing on SPI: the program never pulls its {pin} low",
     "chip-spi-slave": "{ref}'s program waits to be spoken to over SPI: only the other end of SPI is simulated",
     "chip-timer-clock-pin": "{ref}'s program counts pulses on a timer's clock pin, which is not simulated",
     "chip-timer-fast-clock": "{ref}'s program runs a timer from the chip's 64 MHz clock, which is not simulated: it counts slower here",
@@ -382,6 +395,28 @@ _MILLI_LIMITS = frozenset({
 #: How long a program may leave a part on its I2C wires uncalled while it calls an address nobody
 #: is at, in seconds.
 _CALLS_ON = 0.5
+#: How many bytes on SPI that nobody heard are a program after somebody: a card is sent ten to wake it.
+_FOR_NOBODY = 20
+#: What of ``simtraffic.Why`` the wiring is at fault for, and the finding that says it.
+_AT_FAULT: Mapping[Why, str] = {
+    "wires-swapped": "i2c-crossed", "wire-missing": "i2c-wire-missing", "no-power": "i2c-no-power",
+    "low-supply": "i2c-low-supply", "converter-off": "i2c-converter-off", "held-off": "i2c-held-off"}
+
+
+class _OnSpi:
+    """What becomes of a part on the SPI of one chip."""
+
+    __slots__ = ("at", "count", "edges", "pin", "select", "talk", "times", "why", "wires")
+
+    def __init__(self, wires: Mapping[str, int], talk: Talk | None = None) -> None:
+        #: Its nodes, by what they are to it.
+        self.wires = wires
+        self.talk = talk
+        self.times = self.count = self.edges = 0
+        #: The chip's pin that selects it, and what the wiring alone says against it.
+        self.select: int | None = None
+        self.why: SpiWhy = ""
+        self.pin = self.at = ""
 
 
 def _time_of(chip: ATmega328P) -> float:
@@ -398,7 +433,7 @@ def message_fields(finding: SimFinding) -> dict[str, object]:
     for name, number in finding.numbers.items():
         milli = name in _MILLI or (name == "limit" and finding.code in _MILLI_LIMITS)
         fields[name] = number * 1000 if milli else number
-        if finding.code in ("chip-i2c-address", "chip-i2c-channel", "i2c-same-address"):
+        if finding.code in ("chip-i2c-address", "chip-i2c-nobody", "chip-i2c-channel", "i2c-same-address"):
             fields[name] = int(number)
     return fields
 
@@ -819,6 +854,9 @@ class Simulation:
         #: When a chip's calls are next looked at, and since when (chip, address called, part not
         #: called) has been so.
         self._look_again: dict[str, float] = {}
+        self._look_at_spi: dict[str, float] = {}
+        #: The parts on each chip's SPI, by the chip's reference and by theirs.
+        self._on_spi: dict[str, dict[str, _OnSpi]] = {}
         self._uncalled: dict[tuple[str, int, str], float] = {}
         #: Pins one part joins inside itself, and (reference, node) -> the pin that stands for
         #: all of that part's pins on the node.
@@ -2168,6 +2206,7 @@ class Simulation:
         self._solver.breaks.append(self._next_edge)
         if self.chips:
             self._solver.holds.append(self._hold)
+        self._on_spi = {ref: {} for ref in self.chips}
         for ref, run in self.chips.items():
             for other in sorted(self._apart[ref]):
                 self._raise("grounds-apart", other, pin=ref)
@@ -2256,6 +2295,58 @@ class Simulation:
         return tuple(ref for ref, run in self.chips.items() if run.chip.sent_by_bits)
 
     @property
+    def selected(self) -> tuple[Selected, ...]:
+        """Every part on the SPI of a chip whose program has sent something there, recorded or not,
+        and whether it hears any of it."""
+        return tuple(self._spi_row(run, who, one) for ref, run in self.chips.items() if run.chip.sent_spi
+                     for who, one in self._on_spi[ref].items())
+
+    def _spi_row(self, run: ChipRun, who: str, one: _OnSpi) -> Selected:
+        def row(why: SpiWhy, pin: str = "", at: str = "") -> Selected:
+            return Selected(run.ref, who, one.times, one.count, why, pin, at)
+
+        model, level = self.models[who], None if one.select is None else run.chip.pin_state(one.select)
+        if who in self._apart[run.ref]:
+            return row("grounds-apart")
+        if one.why and not (one.why == "wrong-pins" and one.edges):  # or the program does it by hand
+            return row(one.why, one.pin, one.at)
+        off = self._why_off(model, model.read(self._solver.v).state)
+        if off:
+            return row(off, model.off_pin if off == "held-off" else "")
+        reset = one.wires.get("reset")
+        ground = self._solver.v[run.port.nodes[1]]
+        if reset is not None and self._solver.v[reset] - ground < 0.8:
+            return row("held-off", self._pin_on(who, reset))
+        if one.select is not None and not one.times and level != "low":
+            node = run.node_at(one.select)
+            assert node is not None
+            return row("never-selected", self._pin_on(who, one.wires.get("cs", one.wires.get("load", node))),
+                       self._printed(run.ref, one.select))
+        by = next((f.pin for f in self.findings if (f.code, f.ref) == ("spi-held", who)), "")
+        return row("talked-over", at=by) if by else row("")
+
+    def _why_off(self, model: PartModel, state: str) -> Literal["", "no-power", "low-supply", "held-off"]:
+        """What keeps a part from hearing anybody, going by its own supply and what it says of itself."""
+        if state == "unpowered":
+            # One whose supply pin is on nothing has a volt or two from its own data wires.
+            fed = bool(model.power) and (any(model.power[0] == supply.plus for supply in self.supplies)
+                                         or any(model.power[0] in one.drives for one in self.models.values()))
+            has = self._solver.v[model.power[0]] - self._solver.v[model.power[-1]] if fed else 0.0
+            return "no-power" if has < 1.0 else "low-supply"
+        return "held-off" if model.off_pin and state in ("in-reset", "off") else ""
+
+    def _pin_on(self, ref: str, node: int) -> str:
+        """What a part calls its pin on a node."""
+        number = next((pin[1] for pin in self._pins_at.get(node, ()) if pin[0] == ref), "")
+        return self._pin_names.get((ref, number), "") or number
+
+    def _printed(self, ref: str, pin: int) -> str:
+        """What is printed beside a chip's pin, or what its maker calls it."""
+        pins = next(seat.pins for seat in self._seats if seat.ref == ref)
+        number = pins.pins.get(pin, "")
+        return pins.said.get(number, "") or self._pin_names.get((ref, number), "") or number
+
+    @property
     def called(self) -> tuple[Called, ...]:
         """Every address the programs have called, recorded or not, and what became of it."""
         return tuple(one for ref, run in self.chips.items() for one in self._called_by(ref, run))
@@ -2265,9 +2356,14 @@ class Simulation:
 
     def _called_by(self, ref: str, run: ChipRun) -> list[Called]:
         everyone = self._on_two_wire(run)
+        astray: dict[tuple[int | None, int | None], list[tuple[str, int, Why, str]]] = {}
         found = []
         for (data, clock, address), (times, answered) in sorted(run.chip.calls.items()):
             wires = (run.node_at(data), run.node_at(clock))
+            if wires not in astray:
+                astray[wires] = self._astray(run, *wires)
+            asked = {at for one, two, at in run.chip.calls if (one, two) == (data, clock)}
+            pin = ""
             here = [(other, bus) for other, bus in everyone if (bus.data, bus.clock) == wires]
             other, bus = next(((other, bus) for other, bus in here if address in (bus.device.address, bus.also)),
                               ("", None))
@@ -2277,22 +2373,72 @@ class Simulation:
                 pass
             elif bus is not None:
                 nearby = [(other, address)]
-                why = ("grounds-apart" if other in self._apart[ref] else "channel-closed" if not bus.open()
-                       else "busy" if bus.awake() else "no-power")
+                why, pin = self._why_deaf(run, other, bus)
+            elif lost := next((one for one in astray[wires] if one[1] == address), None):
+                nearby, why, pin = [lost[:2]], lost[2], lost[3]
             elif left_out := [(one, at) for one, at in self._unanswering if at in (None, address)]:
                 nearby = [(one, address) for one, at in left_out if at is not None]
                 why = "not-simulated" if nearby else "not-here"
-            elif here:
-                asked = {at for one, two, at in run.chip.calls if (one, two) == (data, clock)}
-                nearby = [(other, bus.device.address) for other, bus in here
-                          if not {bus.device.address, bus.also} & asked]
-                why = "other-address" if nearby else "not-here"
+            elif nearby := [(other, bus.device.address) for other, bus in here
+                            if not {bus.device.address, bus.also} & asked and self._could_be_at(other, address)]:
+                why = "other-address"
+            elif lost := next((one for one in astray[wires] if one[1] not in asked
+                               and self._could_be_at(one[0], address)), None):
+                nearby, why, pin = [lost[:2]], lost[2], lost[3]
+            elif here or astray[wires]:
+                why = "not-here"
             elif everyone:
                 nearby = [(other, bus.device.address) for other, bus in everyone]
                 why = "other-pins"
             else:
                 why = "nobody-there"
-            found.append(Called(ref, address, times, bool(answered), other if answered else "", why, tuple(nearby)))
+            found.append(Called(ref, address, times, bool(answered), other if answered else "", why, tuple(nearby), pin))
+        return found
+
+    def _why_deaf(self, run: ChipRun, ref: str, bus: Bus) -> tuple[Why, str]:
+        """Why a part does not answer a call to its own address on its own wires, and which pin that
+        is about."""
+        if ref in self._apart[run.ref]:
+            return "grounds-apart", ""
+        if not bus.open():
+            return "channel-closed", ""
+        if bus.awake():
+            return "busy", ""
+        off = [one for one in bus.over if self.models[one].read(self._solver.v).state]
+        if off:
+            return "converter-off", off[0]
+        model = self.models[ref]
+        why = self._why_off(model, model.read(self._solver.v).state) or ("held-off" if model.off_pin else "no-power")
+        return why, model.off_pin if why == "held-off" else ""
+
+    def _could_be_at(self, ref: str, address: int) -> bool:
+        """Whether a part could be made to answer there, or has only been given another value."""
+        bus = self.models[ref].bus
+        if bus is not None and isinstance(bus.device, Backpack | Oled):
+            return could_answer("lcd-1602-i2c" if isinstance(bus.device, Backpack) else "ssd1306-i2c-gnd-vcc", address)
+        return could_answer(self._catalog_ids.get(ref, ""), address)
+
+    @cached_property
+    def _catalog_ids(self) -> dict[str, str]:
+        return {part.ref: known.id for part in circuit_parts(self._doc)
+                if (known := catalog_part_placed_as(part)) is not None}
+
+    def _astray(self, run: ChipRun, data: int | None, clock: int | None) -> list[tuple[str, int, Why, str]]:
+        """Who is on the two wires a program uses the wrong way round, or on one wire of the chip's
+        and with the other on none: its reference, its address, which of the two, and its pin."""
+        reached = {run.node_at(pin) for pin in range(24)} - {None}
+        found: list[tuple[str, int, Why, str]] = []
+        for ref, model in self.models.items():
+            if (bus := model.bus) is None or data is None or clock is None or data == clock:
+                continue
+            across = self._brought(bus, {data, clock})
+            if across is not None and (across.data, across.clock) == (clock, data):
+                found.append((ref, bus.device.address, "wires-swapped", ""))
+                continue
+            ends = [self._carried(wire, reached) for wire in (bus.data, bus.clock)]
+            if (ends[0] is None) != (ends[1] is None):
+                found.append((ref, bus.device.address, "wire-missing",
+                              self._pin_on(ref, bus.data if ends[0] is None else bus.clock)))
         return found
 
     @cached_property
@@ -2627,27 +2773,28 @@ class Simulation:
         them; None where one of them is not. Nothing gets over a converter that has no power."""
         if {bus.data, bus.clock} <= ends:
             return bus
-        over: set[str] = set()
-        wires = []
-        for wire in (bus.data, bus.clock):
-            came: dict[int, tuple[str, ...]] = {wire: ()}
-            look = [wire]
-            while look and wire not in ends:
-                at = look.pop(0)
-                for ref, model in self.models.items():
-                    for node in {end for pair in model.passes if at in pair for end in pair} - came.keys():
-                        came[node] = (*came[at], ref)
-                        look.append(node)
-                wire = next((node for node in came if node in ends), wire)
-            if wire not in ends:
-                return None
-            over |= set(came[wire])
-            wires.append(wire)
+        data, clock = self._carried(bus.data, ends), self._carried(bus.clock, ends)
+        if data is None or clock is None:
+            return None
+        over = tuple(dict.fromkeys((*data[1], *clock[1])))
 
         def fed() -> bool:
             return all(self.models[ref].read(self._solver.v).state == "" for ref in over)
 
-        return replace(bus, data=wires[0], clock=wires[1], awake=lambda: fed() and bus.awake())
+        return replace(bus, data=data[0], clock=clock[0], awake=lambda: fed() and bus.awake(), over=over)
+
+    def _carried(self, wire: int, ends: Set[int | None]) -> tuple[int, tuple[str, ...]] | None:
+        """Which of ``ends`` a wire is, or comes to through level converters, and through which."""
+        came: dict[int, tuple[str, ...]] = {wire: ()}
+        look = [wire]
+        while look and wire not in ends:
+            at = look.pop(0)
+            for ref, model in self.models.items():
+                for node in {end for pair in model.passes if at in pair for end in pair} - came.keys():
+                    came[node] = (*came[at], ref)
+                    look.append(node)
+            wire = next((node for node in came if node in ends), wire)
+        return (wire, came[wire]) if wire in ends else None
 
     def _behind(self, through: str, bus: Bus, known: Set[str]) -> list[tuple[str, Bus]]:
         """Who is on the channels of a multiplexer, as if on the wires of the multiplexer itself
@@ -2761,14 +2908,16 @@ class Simulation:
 
             return pulse
 
-        def display_hears(spi: Spi, which: str) -> Callable[[float, bool], None]:
+        def display_hears(spi: Spi, which: str, record: _OnSpi) -> Callable[[float, bool], None]:
             def pulse(_seconds: float, high: bool) -> None:
+                record.edges += which == "clock"
                 if spi.awake():
                     spi.ear.edge(which, high)
 
             def ends(seconds: float, high: bool) -> None:
                 if run.chip.tap is not None:
                     run.chip.tap.over()
+                record.times += not high
                 pulse(seconds, high)
 
             return ends if which in ("cs", "load") else pulse
@@ -2796,13 +2945,18 @@ class Simulation:
                 spi = replace(model.spi, awake=_never) if ref in apart else model.spi
                 pins = {which: found[0] for which, node in spi.wires.items()
                         if (found := self._pins_near(run, node, 22_000))}
+                record = _OnSpi(spi.wires)
+                record.select = pins.get("cs", pins.get("load"))
+                if pins or len(self.chips) == 1:
+                    self._on_spi[run.ref][ref] = record
+                    self._ask_spi_pins(run, ref, record, {"clock": 5, "data": 3}, pins)
                 needs = {"clock", "data", "dc", "load"} & set(spi.wires)
                 if not needs <= set(pins) or len(set(pins.values())) < len(pins):
                     continue
                 spi.ear.level = level_of(spi, pins)
                 spi.ear.direct = True
                 for which, pin in pins.items():
-                    heard.setdefault(pin, []).append(display_hears(spi, which))
+                    heard.setdefault(pin, []).append(display_hears(spi, which, record))
                     told.setdefault(pin, set()).add(ref)
                 if (pins["clock"], pins["data"]) == (5, 3):
                     on_port.append((ref, spi))
@@ -2818,8 +2972,9 @@ class Simulation:
                 if run.chip.tap is not None:
                     ref, wires = next(((ref, spi.wires) for ref, spi in on_port if listens(spi)), ("", {}))
                     run.chip.tap.exchanged(ref, value, selected="cs" in wires or "load" in wires)
-                for _, spi in on_port:
+                for ref, spi in on_port:
                     if spi.awake():
+                        self._on_spi[run.ref][ref].count += listens(spi)
                         spi.ear.byte(value)
 
             run.chip.on_byte = byte
@@ -2828,8 +2983,15 @@ class Simulation:
             # One that is made deaf is another object of the same part.
             loud = [(talk, ref) for ref, model in self.models.items()
                     if (talk := model.talk) is not None and talk.holds and any(talk is one for one, _ in talkers)]
+            #: The ones whose select nothing but the chip moves: while that does not, it hangs in the air.
+            loose = {select for talk, select in talkers if not self._others_on(
+                run.node_at(select), {refs[id(model.talk)] for model in self.models.values() if model.talk is not None
+                                      and model.talk.select == talk.select}, run.ref)}
+
             def exchange(value: int) -> int | None:
                 for talk, select in talkers:
+                    if select in loose and run.chip.pin_state(select) == "in":
+                        continue
                     if not run.chip.puts_out(select) and talk.awake():
                         talk.device.now = run.chip.seconds(run.chip.cycle)
                         said = talk.device.byte(value)
@@ -2838,8 +3000,9 @@ class Simulation:
                                 self._raise("spi-held", refs[id(talk)], pin=ref)
                                 said = 0xFF
                                 break
+                        self._on_spi[run.ref][refs[id(talk)]].count += 1
                         if run.chip.tap is not None:
-                            run.chip.tap.exchanged(refs.get(id(talk), ""), value, said, selected=True)
+                            run.chip.tap.exchanged(refs[id(talk)], value, said, selected=True)
                         return said
                 return None
 
@@ -2854,8 +3017,9 @@ class Simulation:
         joined = []
         deaf = set(run.chip.lonely)
 
-        def selected(talk: Talk) -> Callable[[float, bool], None]:
+        def selected(talk: Talk, record: _OnSpi) -> Callable[[float, bool], None]:
             def pulse(seconds: float, high: bool) -> None:
+                record.times += not high
                 talk.device.now = seconds
                 if run.chip.tap is not None:
                     run.chip.tap.over()
@@ -2877,6 +3041,13 @@ class Simulation:
                 continue  # another chip's
             port = run.kind != "tiny" and 5 in on[0] and 3 in on[1] and 4 in on[2]
             pin = next((pin for pin in on[3] if pin not in (3, 4, 5)), None)
+            record = self._on_spi[run.ref][ref] = _OnSpi(
+                {"clock": talk.clock, "data": talk.data, "back": talk.back, "cs": talk.select}, talk)
+            record.select = pin
+            self._ask_spi_pins(run, ref, record, {"clock": 5, "data": 3, "back": 4}, {
+                which: next((one for one in there if one == right), there[0])
+                for (which, right), there in zip((("clock", 5), ("data", 3), ("back", 4), ("cs", pin)), on, strict=True)
+                if there})
             if not port or pin is None:
                 self._raise("spi-not-on-port", ref)
                 # It hears nothing there, and the circuit need not be solved for each bit.
@@ -2886,7 +3057,7 @@ class Simulation:
                     told.setdefault(pin, set()).add(ref)
                 continue
             joined.append((talk, pin))
-            heard.setdefault(pin, []).append(selected(talk))
+            heard.setdefault(pin, []).append(selected(talk, record))
             told.setdefault(pin, set()).add(ref)
             for node, hears in talk.others:
                 for other in self._pins_near(run, node, 22_000):
@@ -2895,6 +3066,21 @@ class Simulation:
                     hears(0.0, False)
         run.chip.unheard = deaf >= {3, 5}
         return joined
+
+    def _ask_spi_pins(self, run: ChipRun, ref: str, record: _OnSpi, port: Mapping[str, int],
+                      pins: Mapping[str, int]) -> None:
+        """What the wiring says against a part on SPI: a wire that goes nowhere, or one of the port's
+        that is on another pin. ``pins`` is the chip's pin each of its wires is on."""
+        for which in ("clock", "data", "back", "cs", "load", "dc"):
+            if which in record.wires and which not in pins:
+                record.why, record.pin = "wire-missing", self._pin_on(ref, record.wires[which])
+                return
+        if run.kind == "tiny":
+            return  # That one has no such port.
+        wrong = [f"{self._pin_on(ref, record.wires[which])}: {self._printed(run.ref, pins[which])} → "
+                 f"{self._printed(run.ref, right)}" for which, right in port.items() if pins[which] != right]
+        if wrong:
+            record.why, record.at = "wrong-pins", ", ".join(wrong)
 
     def _others_on(self, node: int | None, refs: set[str], chip: str) -> bool:
         """Whether a node of ``chip`` reaches anything but the parts called ``refs``, a resistor
@@ -2921,22 +3107,45 @@ class Simulation:
         two at the wrong address is a program looking for who there is."""
         everyone = self._on_two_wire(run)
         there = [(other, bus) for other, bus in everyone if bus.awake()]
-        if not there:
-            self._raise("chip-i2c", ref)
-            return
         used = {(run.node_at(data), run.node_at(clock)) for data, clock, _ in run.chip.calls}
-        if not any((bus.data, bus.clock) in used for _, bus in everyone):
-            self._raise("chip-i2c-pins", ref, pin=there[0][0])
-            return
-        address, times = max(run.chip.unanswered.items(), key=lambda called: called[1])
-        if times >= 5:
+        here = [(other, bus) for other, bus in everyone if (bus.data, bus.clock) in used]
+        if there and here:
+            address, times = max(run.chip.unanswered.items(), key=lambda called: called[1])
+            if times < 5:
+                return
             for other, bus in everyone:
                 if bus.device.address == address and not bus.open():
                     self._raise("chip-i2c-channel", ref, {"address": address, "limit": bus.behind[-1][1]}, pin=other)
                     return
-            other, bus = there[0]
-            self._raise("chip-i2c-address", ref,
-                        {"address": address, "limit": bus.device.address}, pin=other)
+            for one in sorted(self._called_by(ref, run), key=lambda one: -one.times):
+                if one.times >= 5 and self._tell(ref, one):
+                    return
+            if any((one.address, one.why) == (address, "not-here") for one in self._called_by(ref, run)):
+                self._raise("chip-i2c-nobody", ref, {"address": address})
+            return
+        # Nobody who could answer. One that is there and cannot is what to say, whoever is called.
+        reasons = [(other, *self._why_deaf(run, other, bus)) for other, bus in here if bus.open()]
+        reasons += [(other, why, pin) for wires in sorted(used, key=str) for other, _at, why, pin in self._astray(run, *wires)]
+        for other, why, pin in reasons:
+            if why in _AT_FAULT:
+                self._raise(_AT_FAULT[why], other, pin=pin)
+        if reasons:
+            return
+        if everyone:
+            self._raise("chip-i2c-pins", ref, pin=(there or everyone)[0][0])
+        else:
+            self._raise("chip-i2c", ref)
+
+    def _tell(self, ref: str, one: Called) -> bool:
+        """Say of an address nobody answers at what there is to say about it, if anything."""
+        other, at = one.nearby[0] if one.nearby else ("", 0)
+        if one.why in _AT_FAULT:
+            self._raise(_AT_FAULT[one.why], other, pin=one.pin)
+        elif one.why == "other-address" and not self._unanswering:
+            self._raise("chip-i2c-address", ref, {"address": one.address, "limit": at}, pin=other)
+        else:
+            return False
+        return True
 
     def _ask_the_rest(self, ref: str, run: ChipRun) -> None:
         """Somebody answers, and another is called at an address it is not at: a display at 0x3F
@@ -2949,12 +3158,28 @@ class Simulation:
             return
         waiting = {other for other, bus in self._on_two_wire(run) if bus.awake()}
         for one in self._called_by(ref, run):
-            other, at = next(((other, at) for other, at in one.nearby if other in waiting), ("", 0))
-            key = (ref, one.address, other)
-            if one.why != "other-address" or one.times < 5 or not other or self._unanswering:
+            nearby = tuple(near for near in one.nearby if one.why in _AT_FAULT or near[0] in waiting)
+            key = (ref, one.address, one.why)
+            if not nearby or one.times < 5:
                 self._uncalled.pop(key, None)
             elif self.time - self._uncalled.setdefault(key, self.time) >= _CALLS_ON:
-                self._raise("chip-i2c-address", ref, {"address": one.address, "limit": at}, pin=other)
+                self._tell(ref, replace(one, nearby=nearby))
+
+    def _ask_spi(self, ref: str, run: ChipRun) -> None:
+        """A program that goes on sending on SPI, and a part there that hears none of it."""
+        if self.time < self._look_at_spi.get(ref, 0.0):
+            return
+        self._look_at_spi[ref] = self.time + _CALLS_ON / 5
+        rows = [(who, one, self._spi_row(run, who, one)) for who, one in self._on_spi[ref].items()]
+        lost = run.chip.sent_spi - sum(one.count for _, one, _ in rows)
+        for who, one, row in rows:
+            key = (ref, -1, who)
+            wanted = one.times >= 5 if one.times else lost >= _FOR_NOBODY
+            if row.why in ("", "grounds-apart", "talked-over") or not wanted or ("spi-not-on-port", who, "") in self._raised:
+                self._uncalled.pop(key, None)
+            elif self.time - self._uncalled.setdefault(key, self.time) >= _CALLS_ON:
+                pin = {"wrong-pins": row.at, "never-selected": f"{row.pin} ({row.at})"}.get(row.why, row.pin)
+                self._raise(f"spi-{row.why}", who, pin=pin)
 
     def _ask_chips(self, v: Sequence[float], h: float) -> None:
         """What the chips' pins carry, and what their programs asked for in vain."""
@@ -2967,6 +3192,8 @@ class Simulation:
                     self._ask_the_rest(ref, run)
                 else:
                     self._ask_two_wire(ref, run)
+            if run.chip.sent_spi and self._on_spi[ref]:
+                self._ask_spi(ref, run)
             if isinstance(run.chip, ATtiny85) and run.chip.wires_by_usi:
                 self._ask_crossed(run.node_at(0), run.node_at(2))
             missing = run.chip.missing

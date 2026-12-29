@@ -482,6 +482,8 @@ class ATmega328P:
         self.tap: Tap | None = None
         #: Whether the SPI port has sent a byte bit by bit, which no ``tap`` hears of.
         self.sent_by_bits = False
+        #: How many bytes the program has sent on SPI.
+        self.sent_spi = 0
         self.eeprom = bytearray(b"\xff" * self.eeprom_bytes)
         self.volts: list[float] = [0.0] * 24
         self.analog_only: list[float] = [0.0, 0.0]  # ADC6 and ADC7
@@ -1258,6 +1260,7 @@ class ATmega328P:
             return
         if d[_SPCR] & 0x50 != 0x50:
             return
+        self.sent_spi += 1
         d[_SPSR] &= ~0x80 & 255
         bit = (4, 16, 64, 128)[d[_SPCR] & 3] >> (d[_SPSR] & 1)
         rest, late = bool(d[_SPCR] & 8), bool(d[_SPCR] & 4)

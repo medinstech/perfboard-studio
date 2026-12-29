@@ -86,6 +86,8 @@ and the warnings:
 - ``i2c-pins`` -- a part whose SDA or SCL is on a pin of an AVR that is not its SDA or SCL.
   Its I2C is on two pins inside the chip, so ``Wire`` finds nothing there. A controller whose
   program chooses the pins, an ESP32 or a Pico, is not reported.
+- ``i2c-address-impossible`` -- a display whose value gives it an address its chip has not got, and
+  which is taken to be at the one it is sold with.
 - ``i2c-same-address`` -- two parts on one pair of I2C wires that answer at one address
   (``i2caddress``). One whose address pin a program drives is not judged.
 - ``spi-held`` -- a part on SPI beside a card module that drives MISO when nobody asks it, so that
@@ -173,7 +175,7 @@ from .clashes import Clash, clashes
 from .connectivity import FootprintLookup
 from .halfwired import Half, half_wired
 from .highside import stay_on
-from .i2caddress import same_addresses, unheld
+from .i2caddress import i2c_address, impossible_address, same_addresses, unheld
 from .leadwiring import GIVERS
 from .mixups import Mixup, mixups
 from .model import (
@@ -236,6 +238,7 @@ RULES: tuple[str, ...] = (
     "led-no-resistor",
     "no-pull-up",
     "i2c-pins",
+    "i2c-address-impossible",
     "i2c-same-address",
     "spi-held",
     "signal-too-high",
@@ -296,6 +299,7 @@ SEVERITY: dict[str, ErcSeverity] = {
     "led-no-resistor": "warning",
     "no-pull-up": "warning",
     "i2c-pins": "warning",
+    "i2c-address-impossible": "warning",
     "i2c-same-address": "warning",
     "spi-held": "warning",
     "signal-too-high": "warning",
@@ -545,6 +549,19 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
     _check_cables(circuit, doc)
     _check_i2c_pins(circuit)
     _check_i2c_pull_ups(circuit, doc, lookup)
+    for ref, part in circuit.parts.items():
+        known = catalog_part_placed_as(part)
+        wrong = None if known is None else impossible_address(known.id, part.value)
+        if known is None or wrong is None:
+            continue
+        its = ("one with a PCF8574 on its back is at 0x20 to 0x27, and one with a PCF8574A at 0x38 to 0x3F"
+               if known.id == "lcd-1602-i2c" else "it is at 0x3C or 0x3D")
+        circuit.report(
+            "i2c-address-impossible",
+            f"{ref} is said to be at I2C address 0x{wrong:02X}, where a display like this cannot be: {its}. It is taken "
+            f"to be at 0x{i2c_address(known.id, part.value, {}):02X}.",
+            refs=(ref,),
+        )
     for clash in same_addresses(doc, lookup):
         circuit.report(
             "i2c-same-address",

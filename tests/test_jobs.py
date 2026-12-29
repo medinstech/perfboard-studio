@@ -839,7 +839,7 @@ def test_the_same_circuit_drawn_by_hand_is_known_too() -> None:
     assert abs(turned[1] - turned[0]) > 160
 
 
-UNPOWERED = frozenset({"power-pin-open", "chip-i2c"})
+UNPOWERED = frozenset({"power-pin-open", "i2c-no-power"})
 
 
 def cut(bus: CommandBus, ref: str, pin: str) -> None:

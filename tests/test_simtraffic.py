@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from perfboard_studio.i2caddress import Wired, same_addresses, wired_addresses
+from perfboard_studio.i2caddress import Wired, could_answer, same_addresses, wired_addresses
 from perfboard_studio.model import NetNode, PerfDocument
 from perfboard_studio.persist import parse_document_or_throw
 from perfboard_studio.simbus import Backpack, Oled
@@ -17,6 +17,7 @@ from perfboard_studio.simtraffic import (
     CALLED_TEMPLATES,
     MOST_KEPT,
     SAID_TEMPLATES,
+    SELECTED_TEMPLATES,
     ChipTap,
     Log,
     in_words,
@@ -25,7 +26,7 @@ from perfboard_studio.simulation import Simulation
 from perfboard_studio.ui import i18n
 from perfboard_studio.ui.engine_text import say_traffic
 
-from . import test_simcards, test_simi2c, test_simsd
+from . import test_simcards, test_simi2c, test_simports, test_simscreens, test_simsd
 from .test_simchip import on, on_the_bus, program
 from .test_simulation import LOOKUP, circuit, pins_of, stock
 
@@ -166,7 +167,133 @@ def test_why_nobody_answers() -> None:
     assert became(recorded(dark))[0x27] == ("no-power", "nobody answers: J1 (0x27) is there and has no power")
 
 
+def wired(*, without: tuple[str, ...] = (), lcd: str = "", **pins: str) -> PerfDocument:
+    """A display alone on a Nano: which of its wires are left out, and which of the Nano's pins they go to."""
+    back = pins_of("lcd-1602-i2c")
+    at = {"VCC": "+5V", "GND": "GND", "SDA": "A4", "SCL": "A5", **pins}
+    return circuit([stock("A1", "arduino-nano"), stock("J1", "lcd-1602-i2c", lcd or None)], **{
+        {"VCC": "P5V"}.get(name, name): f"{on(pin)} J1.{back[name]}" for name, pin in at.items() if name not in without})
+
+
+def warned(run: Simulation) -> set[tuple[str, str, str]]:
+    return {(one.code, one.ref, one.pin) for one in run.findings if "i2c" in one.code or "spi" in one.code}
+
+
+def test_a_part_that_is_wired_wrongly_is_not_said_to_be_missing() -> None:
+    """The list said that nothing is on the two wires, beside a warning that they are swapped."""
+    turned = recorded(wired(SDA="A5", SCL="A4"), seconds=1.0)
+    assert became(turned)[0x27] == (
+        "wires-swapped", "nobody answers: J1 (0x27) is there, with its SDA and SCL the wrong way round")
+    assert became(turned)[0x3C][0] == "not-here" and warned(turned) == {("i2c-crossed", "J1", "")}
+    for gone in ("SDA", "SCL"):
+        run = recorded(wired(without=(gone,)), seconds=1.0)
+        assert became(run)[0x27] == (
+            "wire-missing", f"nobody answers: J1 (0x27) is there, but its {gone} goes to no pin of the chip")
+        assert warned(run) == {("i2c-wire-missing", "J1", gone)}
+    # Beside a part that answers it is told all the same, once the program has gone on calling.
+    both = on_the_bus()
+    clock = pins_of("lcd-1602-i2c")["SCL"]
+    half = replace(both, nets=tuple(
+        replace(net, nodes=tuple(n for n in net.nodes if (n.component_ref, n.pin) != ("J1", clock))) for net in both.nets))
+    run = recorded(half, seconds=1.0)
+    assert became(run)[0x27][0] == "wire-missing" and became(run)[0x3C][0] == ""
+    assert warned(run) == {("i2c-wire-missing", "J1", "SCL")}
+
+
+def test_a_display_with_no_power_is_what_is_wrong_and_not_the_bus() -> None:
+    for lcd in ("", "LCD1602 I2C 0x3F"):  # called or not
+        run = recorded(wired(without=("VCC",), lcd=lcd), seconds=1.0)
+        assert warned(run) == {("i2c-no-power", "J1", "")}
+    weak = replace(wired(VCC="3V3"), parts=tuple(
+        replace(part, value="LCD1602 I2C") for part in wired().parts))
+    assert not warned(recorded(weak, seconds=1.0))
+
+
+def test_a_part_its_own_pin_keeps_off_has_its_power() -> None:
+    """An MCP23008 with nothing on its RESET was said to have none."""
+    run = test_simports.eights(reset=False)
+    assert became(run)[0x20] == ("held-off", "nobody answers: U1 (0x20) has power, but its RESET pin keeps it off")
+    assert warned(run) == {("i2c-held-off", "U1", "RESET")}
+
+
+def test_a_part_behind_a_converter_with_no_power_is_not_said_to_have_none() -> None:
+    run = test_simi2c.over_a_converter(low="GND")
+    assert became(run)[0x68] == ("converter-off", "nobody answers: U1 (0x68) is behind U2, which has no power")
+    assert ("i2c-converter-off", "U1", "U2") in warned(run)
+
+
+def test_a_part_is_only_named_for_an_address_it_can_have() -> None:
+    """A call to 0x50 was answered with the display at 0x3F, which can never be there."""
+    run = recorded(on_the_bus(lcd="LCD1602 I2C 0x3F"), seconds=1.0)
+    assert became(run)[0x50] == ("not-here", "nobody answers: nothing on these wires has this address")
+    assert became(run)[0x27][0] == "other-address"
+    for id_, can, cannot in (
+            ("lcd-1602-i2c", (0x20, 0x27, 0x38, 0x3F), (0x28, 0x50)), ("gy-521", (0x68, 0x69), (0x6A,)),
+            ("24lc256", (0x50, 0x57), (0x58,)), ("gy-bme280", (0x76, 0x77), (0x75,)),
+            ("adafruit-ads1115", (0x48, 0x4B), (0x4C,)), ("adafruit-adxl345", (0x53, 0x1D), (0x1E,)),
+            ("adafruit-vl53l0x", (0x29, 0x30), ()), ("nobody-knows", (0x50,), ())):
+        assert all(could_answer(id_, at) for at in can) and not any(could_answer(id_, at) for at in cannot), id_
+
+
+# -- and on SPI ----------------------------------------------------------------
+
+
+def heard(run: Simulation) -> list[tuple[str, str, str]]:
+    return [(one.why, one.pin, one.at) for one in run.selected]
+
+
+def test_a_part_on_spi_that_answers_says_how_often_it_was_selected() -> None:
+    run = test_simcards.reading()
+    assert run.selected == ()
+    run.advance(1.0)
+    [one] = run.selected
+    assert (one.chip, one.who, one.why, one.text) == ("A1", "J1", "", "hears what the program sends")
+    assert one.times > 100 and one.count == run.chips["A1"].chip.sent_spi and not warned(run)
+
+
+@pytest.mark.parametrize(("wiring", "why", "text", "finding"), [
+    ({"supply": "D2"}, ("no-power", "", ""), "hears nothing: it has no power", ("spi-no-power", "J1", "")),
+    ({"SDA": "D8"}, ("never-selected", "SDA", "D8"),
+     "is never selected: the program does not pull its SDA low, which is on D8",
+     ("spi-never-selected", "J1", "SDA (D8)")),
+    ({"MISO": "D11", "MOSI": "D12"}, ("wrong-pins", "", "MOSI: D12 → D11, MISO: D11 → D12"),
+     "hears nothing: the chip's SPI is on other pins (MOSI: D12 → D11, MISO: D11 → D12)", ("spi-not-on-port", "J1", "")),
+    ({"RST": "GND"}, ("held-off", "RST", ""), "hears nothing: its RST pin keeps it off", ("spi-held-off", "J1", "RST")),
+])
+def test_why_a_part_on_spi_hears_nothing(
+    wiring: dict[str, str], why: tuple[str, str, str], text: str, finding: tuple[str, str, str],
+) -> None:
+    """The tab showed bytes going by and the warnings were empty."""
+    run = test_simcards.reading(**wiring)
+    run.record_traffic = True
+    run.advance(1.5)
+    assert heard(run) == [why] and run.selected[0].text == text and run.selected[0].count == 0
+    assert warned(run) == {finding}
+    assert {one.who for one in run.traffic} == {""}
+
+
+def test_a_part_on_spi_with_a_wire_that_goes_nowhere_or_a_neighbour_that_is_loud() -> None:
+    whole = test_simcards.reading()._doc
+    legs = pins_of("rc522-module")
+    cut = replace(whole, nets=tuple(net for net in whole.nets if ("J1", legs["MISO"]) not in {
+        (node.component_ref, node.pin) for node in net.nodes}))
+    run = Simulation(cut, LOOKUP, window=0.5, programs={"A1": program("cards")})
+    run.advance(0.1)
+    assert heard(run) == [("wire-missing", "MISO", "")]
+    loud = test_simcards.beside_a_card_module("+5V")
+    loud.advance(0.12)
+    assert {one.who: (one.why, one.at) for one in loud.selected}["J1"] == ("talked-over", "J2")
+
+
+def test_a_display_on_spi_is_in_the_list_with_the_rest() -> None:
+    run = test_simscreens.drawn("st7735-tft-18")
+    [one] = run.selected
+    assert (one.who, one.why) == ("J1", "") and one.count > 100 and one.times
+
+
 def test_what_the_wiring_says_before_any_program() -> None:
+    assert [one.swapped for one in wired_addresses(wired(SDA="A5", SCL="A4"), LOOKUP)] == [True]
+    assert [one.swapped for one in wired_addresses(wired(SDA="A5", SCL="D4"), LOOKUP)] == [False]
     assert wired_addresses(on_the_bus(lcd="LCD1602 I2C 0x3F"), LOOKUP) == (
         Wired("U1", 0x3C, "A1", "A4", "A5"), Wired("J1", 0x3F, "A1", "A4", "A5"))
     lcd, esp = pins_of("lcd-1602-i2c"), pins_of("esp32-devkitc")
@@ -181,12 +308,15 @@ def test_what_the_wiring_says_before_any_program() -> None:
 
 def test_an_address_written_in_a_value_is_where_the_part_is() -> None:
     """The simulator read it and the check did not, so two displays at one address went unsaid."""
-    for value, at in (("LCD1602 I2C", 0x27), ("LCD1602 I2C 0x3F", 0x3F), ("LCD1602 I2C 0x3c", 0x27)):
+    for value, at in (("LCD1602 I2C", 0x27), ("LCD1602 I2C 0x3F", 0x3F), ("LCD1602 I2C 0x3c", 0x3C),
+                      ("LCD1602 I2C 0x20", 0x20), ("LCD1602 I2C 0x45", 0x27), ("LCD1602 I2C PCF8574A", 0x3F),
+                      ("LCD1602 I2C PCF8574A 0x39", 0x39)):
         doc = on_the_bus(lcd=value)
         assert {one.address for one in wired_addresses(doc, LOOKUP) if one.ref == "J1"} == {at}
         run = Simulation(doc, LOOKUP)
         model = run.models["J1"].bus
         assert model is not None and model.device.address == at
+        assert (("J1", "address-not-possible") in run.notes) == ("0x45" in value)
     doc = on_the_bus()
     doc = replace(doc, parts=(*doc.parts, replace(stock("U2", "ssd1306-i2c-gnd-vcc"), value="SSD1306 OLED 0x3D")))
     oled = pins_of("ssd1306-i2c-gnd-vcc")
@@ -279,8 +409,9 @@ def test_every_sentence_is_said_in_the_windows_language(language: str) -> None:
     try:
         i18n.set_language(language)
         fields = {"who": "J1", "others": "J1 (0x3F), U2 (0x76)", "text": 'a "b": c', "row": 2, "column": 11,
-                  "count": 128, "register": "0xF7", "value": "0x27", "purpose": "what it measures"}
-        for template in (*CALLED_TEMPLATES.values(), *SAID_TEMPLATES):
+                  "count": 128, "register": "0xF7", "value": "0x27", "purpose": "what it measures",
+                  "lead": "RESET", "at": "D8"}
+        for template in (*CALLED_TEMPLATES.values(), *SELECTED_TEMPLATES.values(), *SAID_TEMPLATES):
             english = template.format(**fields)
             said = say_traffic(english)
             assert said == i18n.t(template).format(**{**fields, "purpose": i18n.t("what it measures")}), english

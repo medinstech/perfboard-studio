@@ -30,6 +30,7 @@ from datetime import datetime
 from functools import partial
 from typing import Any, Literal, Protocol
 
+from .i2caddress import i2c_address, impossible_address
 from .ledcolour import LedColour, led_colour
 from .model import Footprint, PartSymbol, supply_kind
 from .simbus import Backpack, ColourScreen, DotScreen, Lights, Oled, Sh1106, TwoWire
@@ -238,6 +239,8 @@ class PartModel:
     power: tuple[int, ...] = ()
     #: Others it wants joined all of them, or none.
     needs: tuple[int, ...] = ()
+    #: What its pin is called that keeps it off, with power and all: "RESET".
+    off_pin: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -257,6 +260,8 @@ class Bus:
     #: of them has that channel open.
     behind: tuple[tuple[str, int], ...] = ()
     open: Callable[[], bool] = lambda: True
+    #: The level converters its wires come through.
+    over: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -510,6 +515,12 @@ def pin_of(part: PartView, *names: str) -> str | None:
 def node_of(part: PartView, *names: str) -> int | None:
     number = pin_of(part, *names)
     return None if number is None else part.nodes[number]
+
+
+def name_of(part: PartView, *names: str) -> str:
+    """What the first pin called one of ``names`` is called, or ""."""
+    number = pin_of(part, *names)
+    return "" if number is None else part.names[number]
 
 
 def _unnamed(part: PartView) -> bool:
@@ -2413,7 +2424,7 @@ def _backpack_display(part: PartView) -> PartModel | Unmodelled:
     middle = part.inner()
     feed = Resistor(vcc, middle, 150.0)
     device = Backpack(
-        0x3F if re.search(r"8574A|0X3F", part.text) else 0x27,
+        i2c_address("lcd-1602-i2c", part.value, {}) or 0x27,
         lambda on: feed.set_ohms(150.0 if on else _OPEN_OHMS),
     )
     awake = Awake(vcc, gnd, 2.7, device.forget)
@@ -2438,9 +2449,14 @@ def _backpack_display(part: PartView) -> PartModel | Unmodelled:
         "display",
         [awake, Resistor(vcc, gnd, 4e3), feed, light, *pulled_up(vcc, data, clock_, 4.7e3)],
         read, alarms=alarms, lamps=[("light", "blue", light)], wants_volts=5.0,
-        power=(vcc, gnd), screen=shows, notes=["i2c-bytes"],
+        power=(vcc, gnd), screen=shows, notes=["i2c-bytes", *_said_wrongly("lcd-1602-i2c", part)],
         bus=Bus(data, clock_, device, lambda: awake.state[0]),
     )
+
+
+def _said_wrongly(part_id: str, part: PartView) -> tuple[str, ...]:
+    """What to tell of a value with an address in it that a part like this cannot have."""
+    return () if impossible_address(part_id, part.value) is None else ("address-not-possible",)
 
 
 def pulled_up(vcc: int, data: int, clock_: int, ohms: float) -> list[Element]:
@@ -2467,7 +2483,7 @@ def _oled(part: PartView) -> PartModel | Unmodelled:
         return Unmodelled("pins-unnamed")
     vcc, gnd, data, clock_ = pins
     chip = Sh1106 if "SH1106" in part.text else Oled
-    device = chip(0x3D if "0X3D" in part.text else 0x3C)
+    device = chip(i2c_address("ssd1306-i2c-gnd-vcc", part.value, {}) or 0x3C)
     awake = Awake(vcc, gnd, 2.6, device.forget)
 
     def read(v: Volts) -> Reading:
@@ -2482,7 +2498,8 @@ def _oled(part: PartView) -> PartModel | Unmodelled:
     return PartModel(
         "display", [awake, Resistor(vcc, gnd, 400.0), *pulled_up(vcc, data, clock_, 1e4)],
         read, alarms=alarms, wants_volts=5.0, power=(vcc, gnd),
-        screen=lambda _v: device.screen(awake.state[0]), notes=["i2c-bytes"],
+        screen=lambda _v: device.screen(awake.state[0]),
+        notes=["i2c-bytes", *_said_wrongly("ssd1306-i2c-gnd-vcc", part)],
         bus=Bus(data, clock_, device, lambda: awake.state[0]),
     )
 

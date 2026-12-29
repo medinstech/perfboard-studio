@@ -1587,7 +1587,8 @@ not known, so neither is reported.
 the chip's I2C is on two fixed pins, so `Wire` finds nothing elsewhere. A controller whose program
 chooses the pins (ESP32, Pico) is not reported. `i2c-same-address` is a warning for two parts on
 one pair of I2C wires that answer at one address (`i2caddress.py`); one whose address pin a
-program drives is not judged. Each offers the fix where there is one.
+program drives is not judged. `i2c-address-impossible` is a display whose value gives it an address its
+chip has not got: it is taken to be at the one it is sold with, and that is said. Each offers the fix where there is one.
 
 `signal-too-high` is a warning on a 5 V output wired straight to a pin of a 3.3 V controller
 (`siglevel.py`, which sits on `leadwiring` and under `erc`, `quickfix` and `signalpin`). Only what
@@ -5201,7 +5202,8 @@ bytes, and nine clocks to each byte would have been that many steps of the solve
 nobody reads off the wire. What is still taken from the circuit is whether the device can hear:
 `Simulation._join_two_wire` matches the nodes of its SDA and SCL to the chip's own, and a device
 without power does not acknowledge and forgets what it held. Swapped wires are `i2c-crossed`,
-an empty bus is `chip-i2c`, and `chip-i2c-address` waits for five calls with none ever answered,
+an empty bus is `chip-i2c`, a part that is there and cannot answer is said to be what is wrong and not the
+bus (`i2c-no-power`, `i2c-held-off`, `i2c-wire-missing`...), and `chip-i2c-address` waits for five calls with none ever answered,
 so that a scanner is not told off for scanning. A part whose SDA and SCL are on other pins than the
 program uses is `chip-i2c-pins`: it was told as being at the very address nobody answers at. A display draws on its own glass on the board
 (`ui/displays.display_over`); one at the end of a cable, and every one on the sheet, is in the
@@ -5218,6 +5220,15 @@ hundreds of times for each card and filled the whole log in ten milliseconds. `S
 there without recording: `chip-i2c-address` used to be silent once anybody at all had answered, which
 left the blank display beside a working sensor unsaid. What the circuit carries bit by bit is not seen,
 and `unseen_spi` says so. `i2caddress.wired_addresses` is what can be said before any program runs.
+
+**The list and the warnings give one reason, and only one that is known.** `Called.why` and the findings
+come from one place (`_called_by`, `_AT_FAULT`): they were worked out apart, and one said "nothing is on
+these wires" beside a warning that a part there is swapped. A part is named for an address nobody answers
+at only where it could be there (`i2caddress.could_answer`), since a call to 0x50 is no reason to look at an
+LCD. SPI has no addresses and nobody says that they are there, so `Simulation.selected` goes by what is
+measured: how often the select pin went low, how many bytes the part heard, and whether it has power. A
+select pin the program never made an output hangs in the air, and a part on it hears nothing; the run took
+it for low, and had the part hear every byte.
 
 The window records every run that has a program in it, from its first moment and not from when the
 tab is opened: a display goes wrong in what it is told first. `ui/trafficpanel.py` puts the

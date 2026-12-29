@@ -379,7 +379,7 @@ def test_a_multiplexers_channels_are_buses_of_their_own() -> None:
     simulation = _two_dacs(rst=f" U1.{pins_of('adafruit-tca9548a')['RST']}")
     simulation.advance(0.1)
     assert _volts(simulation, "ONE") == pytest.approx(2.5, abs=0.1)
-    assert "chip-i2c" in codes(simulation)
+    assert codes(simulation) == {"i2c-held-off"}
 
 
 def test_a_multiplexer_may_be_behind_another() -> None:

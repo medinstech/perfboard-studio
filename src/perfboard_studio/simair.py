@@ -29,6 +29,7 @@ from .simparts import (
     Unmodelled,
     Volts,
     bus_pins,
+    name_of,
     node_of,
 )
 from .simsolver import Resistor
@@ -253,7 +254,7 @@ def air_sensor(part: PartView) -> PartModel | Unmodelled | None:
         if never and up.state[0]:
             yield "wake-not-low", {}
 
-    return replace(made, read=read, alarms=alarms,
+    return replace(made, read=read, alarms=alarms, off_pin=name_of(part, "!WAKE", "WAKE", "WAK", "NWAKE"),
                    bus=Bus(data, clock, device, lambda: up.called, wake != gnd))
 
 

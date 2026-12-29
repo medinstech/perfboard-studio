@@ -41,7 +41,7 @@ from perfboard_studio.guide import conductor_word
 from perfboard_studio.model import CONDUCTOR_WORDS, PerfDocument
 from perfboard_studio.phrasebook import clause_separator, guide_language, sentence_separator
 from perfboard_studio.powerbudget import SOURCES
-from perfboard_studio.simtraffic import CALLED_TEMPLATES, SAID_TEMPLATES
+from perfboard_studio.simtraffic import CALLED_TEMPLATES, SAID_TEMPLATES, SELECTED_TEMPLATES
 from perfboard_studio.snippets import BUILTIN_SNIPPETS
 
 from .i18n import language, t
@@ -758,6 +758,8 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     "{ref}'s {lead} is on nothing, so nobody tells it what to play.",
     "{ref_b} switches the coil of {ref} with no diode across it: when it lets go, the voltage jumps and can kill the transistor. Put a diode across the coil, its banded end on {net}.",
     "{ref_b} holds the MISO wire of {chip} even when nobody asks it, so {ref} is not heard beside it. Use only one of the two, or a card module that lets go of that wire.",
+    "{ref} is said to be at I2C address {address}, where a display like this cannot be: one with a PCF8574 on its back is at 0x20 to 0x27, and one with a PCF8574A at 0x38 to 0x3F. It is taken to be at {at}.",
+    "{ref} is said to be at I2C address {address}, where a display like this cannot be: it is at 0x3C or 0x3D. It is taken to be at {at}.",
     "{netlist} answer at the same I2C address, {address}, so a program cannot talk to one of them alone.",
     "{ref} has its supply, but {chip} cannot use it yet: {netlist} still to be joined.",
     "{chip} has no free pin left for {netlist}.",
@@ -875,7 +877,7 @@ BUDGET_TEMPLATES: tuple[str, ...] = (
 #: What a part was told on its wires, and what became of an address (``simtraffic``). The ones with a
 #: purpose at their end first, or a register would take it with it, and a count before any value.
 TRAFFIC_TEMPLATES: tuple[str, ...] = (
-    *CALLED_TEMPLATES.values(), *sorted(SAID_TEMPLATES, key=lambda one: ("{purpose}" not in one, "{count}" not in one)))
+    *CALLED_TEMPLATES.values(), *SELECTED_TEMPLATES.values(), *sorted(SAID_TEMPLATES, key=lambda one: ("{purpose}" not in one, "{count}" not in one)))
 
 #: What each field may be. Anything not named here is any text at all, shortest first.
 _FIELDS: dict[str, str] = {

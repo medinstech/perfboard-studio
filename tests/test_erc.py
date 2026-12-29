@@ -10,6 +10,7 @@ the pin names these rules read come from in practice.
 from __future__ import annotations
 
 import dataclasses
+from dataclasses import replace
 from pathlib import Path
 from typing import get_args
 
@@ -695,6 +696,19 @@ def test_an_led_that_is_held_down_or_needs_nothing_is_not_reported() -> None:
     for cell, value in (("12V", "Red 12 V"), ("CR2032", "Red")):
         parts = [dataclasses.replace(plain("BT1", "wire-2"), value=cell), dataclasses.replace(led, value=value)]
         assert _leds(circuit(parts, across)) == []
+
+
+def test_a_display_said_to_be_at_an_address_it_cannot_have_is_told() -> None:
+    """It was taken to be at 0x27 without a word, whatever its value said."""
+    said = {}
+    for id_, value in (("lcd-1602-i2c", "LCD1602 I2C 0x45"), ("lcd-1602-i2c", "LCD1602 I2C 0x20"),
+                       ("lcd-1602-i2c", "LCD1602 I2C PCF8574A 0x27"), ("ssd1306-i2c-gnd-vcc", "SSD1306 OLED 0x27")):
+        found = checked(circuit([replace(cat("J1", id_), value=value)], {}))
+        said[value] = [f.message for f in found if f.rule == "i2c-address-impossible"]
+    assert [len(one) for one in said.values()] == [1, 0, 1, 1]
+    assert "0x45" in said["LCD1602 I2C 0x45"][0] and said["LCD1602 I2C 0x45"][0].endswith("taken to be at 0x27.")
+    assert said["LCD1602 I2C PCF8574A 0x27"][0].endswith("at 0x3F.")
+    assert said["SSD1306 OLED 0x27"][0].endswith("at 0x3C.")
 
 
 def _unheard(parts: list[SchematicPart], nets: dict[str, tuple[str, ...]]) -> list[tuple[str, ...]]:

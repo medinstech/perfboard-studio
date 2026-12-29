@@ -58,8 +58,8 @@ class Transfer:
 
 
 type Why = Literal[
-    "", "nobody-there", "not-here", "other-address", "other-pins", "no-power", "grounds-apart",
-    "channel-closed", "busy", "not-simulated",
+    "", "nobody-there", "not-here", "other-address", "other-pins", "wires-swapped", "wire-missing", "no-power",
+    "low-supply", "converter-off", "held-off", "grounds-apart", "channel-closed", "busy", "not-simulated",
 ]
 
 #: What :attr:`Called.text` says, by :attr:`Called.why`.
@@ -69,7 +69,12 @@ CALLED_TEMPLATES: Mapping[Why, str] = {
     "not-here": "nobody answers: nothing on these wires has this address",
     "other-address": "nobody answers, and the program never calls {others}",
     "other-pins": "nobody answers: on other pins than the program uses there is {others}",
+    "wires-swapped": "nobody answers: {others} is there, with its SDA and SCL the wrong way round",
+    "wire-missing": "nobody answers: {others} is there, but its {lead} goes to no pin of the chip",
     "no-power": "nobody answers: {others} is there and has no power",
+    "low-supply": "nobody answers: {others} is there, but its supply is too low for it",
+    "converter-off": "nobody answers: {others} is behind {lead}, which has no power",
+    "held-off": "nobody answers: {others} has power, but its {lead} pin keeps it off",
     "grounds-apart": "nobody answers: {others} is there, but its ground is not joined to the chip's",
     "channel-closed": "nobody answers: {others} is behind a channel of a multiplexer that the program has not opened",
     "busy": "nobody answers: {others} is there, and was busy each time",
@@ -92,11 +97,55 @@ class Called:
     #: Whom that is about, each with its address: the parts nobody has called, or the one that is
     #: at this address and cannot hear.
     nearby: tuple[tuple[str, int], ...] = ()
+    #: That one's pin the reason is about, or the level converter in front of it.
+    pin: str = ""
 
     @property
     def text(self) -> str:
         others = ", ".join(f"{ref} (0x{address:02X})" for ref, address in self.nearby)
-        return CALLED_TEMPLATES[self.why].format(who=self.who, others=others)
+        return CALLED_TEMPLATES[self.why].format(who=self.who, others=others, lead=self.pin)
+
+
+type SpiWhy = Literal[
+    "", "never-selected", "wrong-pins", "wire-missing", "no-power", "low-supply", "held-off", "grounds-apart", "talked-over",
+]
+
+#: What :attr:`Selected.text` says, by :attr:`Selected.why`.
+SELECTED_TEMPLATES: Mapping[SpiWhy, str] = {
+    "": "hears what the program sends",
+    "never-selected": "is never selected: the program does not pull its {lead} low, which is on {at}",
+    "wrong-pins": "hears nothing: the chip's SPI is on other pins ({at})",
+    "wire-missing": "hears nothing: its {lead} goes to no pin of the chip",
+    "no-power": "hears nothing: it has no power",
+    "low-supply": "hears nothing: its supply is too low for it",
+    "held-off": "hears nothing: its {lead} pin keeps it off",
+    "grounds-apart": "hears nothing: its ground is not joined to the chip's",
+    "talked-over": "is not heard: {at} holds the MISO wire",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Selected:
+    """A part on SPI, for a chip whose program has sent something there: SPI has no addresses, and
+    nobody says that they are there."""
+
+    chip: str
+    who: str
+    #: How often its select pin was pulled low. Nought for one that has none, or none that moves.
+    times: int
+    #: How many bytes it has heard.
+    count: int
+    #: Why it is no use to the program, and "" where nothing is known against it.
+    why: SpiWhy
+    #: The pin of the part that is about, by name.
+    pin: str = ""
+    #: The chip's pin that one is on; for "wrong-pins" each wire with where it is and where it should
+    #: be, "MOSI: D12 → D11"; and for "talked-over" who does it.
+    at: str = ""
+
+    @property
+    def text(self) -> str:
+        return SELECTED_TEMPLATES[self.why].format(lead=self.pin, at=self.at)
 
 
 @dataclass(frozen=True, slots=True)
@@ -442,6 +491,6 @@ def _registers(
 
 
 __all__ = [
-    "CALLED_TEMPLATES", "MOST_BYTES", "MOST_KEPT", "PURPOSES", "SAID_TEMPLATES", "Called", "ChipTap", "Log", "Said",
-    "Transfer", "Why", "in_words",
+    "CALLED_TEMPLATES", "MOST_BYTES", "MOST_KEPT", "PURPOSES", "SAID_TEMPLATES", "SELECTED_TEMPLATES", "Called",
+    "ChipTap", "Log", "Said", "Selected", "SpiWhy", "Transfer", "Why", "in_words",
 ]

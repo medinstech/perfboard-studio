@@ -208,7 +208,7 @@ def test_an_sh1106_written_as_an_ssd1306_is_told(chip: str) -> None:
 
 def test_sda_and_scl_the_wrong_way_round_are_told() -> None:
     run = switched_on(on_the_bus("A5", "A4"), "bus", 0.1)
-    assert {("i2c-crossed", "J1"), ("i2c-crossed", "U1"), ("chip-i2c", "A1")} == {
+    assert {("i2c-crossed", "J1"), ("i2c-crossed", "U1")} == {
         (finding.code, finding.ref) for finding in run.findings
     }
     screen = run.screen("J1")

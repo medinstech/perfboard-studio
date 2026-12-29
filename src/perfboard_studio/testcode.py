@@ -209,7 +209,7 @@ _ADDRESSES: Mapping[str, tuple[tuple[int, int], ...]] = {
     **dict.fromkeys(("mcp23017", "mcp23008", "pcf8574", "adafruit-pcf8574-qt"), ((0x20, 0x27),)),
 }
 #: Where the code of a display looks for it. It is told the one address only where something else is
-#: at the other: two of them on the same wires.
+#: at the other, two of them on the same wires, or where its value says that it is at neither.
 _LOOKS_AT: Mapping[DeviceKind, tuple[tuple[int, int], ...]] = {
     "lcd": ((0x27, 0x27), (0x3F, 0x3F)), "oled": ((0x3C, 0x3D),)}
 #: A PCF8574A is the same chip somewhere else.
@@ -262,7 +262,11 @@ def devices(
         if len(own) == len(wanted) or kind in _ANY_PIN:
             runs = _PCF8574A if id_ == "pcf8574" and "8574A" in part.value.upper() else _ADDRESSES.get(id_, ())
             looks_at = _LOOKS_AT.get(kind, runs)
-            told = _told_apart(ref, looks_at, on_wires)
+            mine = next((one.address for one in on_wires if one.ref == ref), None)
+            if kind in _LOOKS_AT and mine is not None and not any(first <= mine <= last for first, last in looks_at):
+                told: tuple[tuple[int, int], ...] = ((mine, mine),)  # where nobody would look for it
+            else:
+                told = _told_apart(ref, looks_at, on_wires)
             found.append(Device(kind, ref, name, own, told if kind not in _LOOKS_AT or told != looks_at else (), active_low))
     return tuple(found)
 

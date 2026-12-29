@@ -251,6 +251,8 @@ def messages() -> dict[str, str]:
         ),
         "starts-cleared": t("starts from zero; a real one may wake up in any state"),
         "light-sensor": t("its resistance follows the light you set"),
+        "address-not-possible": t(
+            "the I2C address in its value is not one it can have, so it is taken to be where it is as sold"),
         "i2c-bytes": t(
             "the program's bytes reach it whole, so its SDA and SCL do not move on the scope"
         ),
@@ -747,6 +749,30 @@ def messages() -> dict[str, str]:
             "{ref} pin {pin} has {volts:.1f} V on it; it takes {limit:.1f} V at most"
         ),
         "chip-i2c": t("{ref}'s program uses I2C: the bus works, but nothing on it answers"),
+        "chip-i2c-nobody": t(
+            "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: no part on these wires can be there"),
+        "i2c-wire-missing": t(
+            "{ref} does not answer on I2C: its {pin} goes to no pin of the chip"),
+        "i2c-no-power": t(
+            "{ref} does not answer on I2C: it has no power"),
+        "i2c-low-supply": t(
+            "{ref} does not answer on I2C: its supply is too low for it"),
+        "i2c-converter-off": t(
+            "{ref} does not answer on I2C: {pin}, which its wires go through, has no power"),
+        "i2c-held-off": t(
+            "{ref} does not answer on I2C: its {pin} pin keeps it off"),
+        "spi-wire-missing": t(
+            "{ref} hears nothing on SPI: its {pin} goes to no pin of the chip"),
+        "spi-wrong-pins": t(
+            "{ref} hears nothing on SPI: the chip's SPI is on other pins ({pin})"),
+        "spi-no-power": t(
+            "{ref} hears nothing on SPI: it has no power"),
+        "spi-low-supply": t(
+            "{ref} hears nothing on SPI: its supply is too low for it"),
+        "spi-held-off": t(
+            "{ref} hears nothing on SPI: its {pin} pin keeps it off"),
+        "spi-never-selected": t(
+            "{ref} hears nothing on SPI: the program never pulls its {pin} low"),
         "chip-i2c-address": t(
             "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is at "
             "0x{limit:02X}"

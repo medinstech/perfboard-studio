@@ -30,6 +30,7 @@ from .simparts import (
     Unmodelled,
     Volts,
     bus_pins,
+    name_of,
     node_of,
     pulled_up,
     supply_alarms,
@@ -236,7 +237,7 @@ def _expander(
     return PartModel(
         "logic", elements, read, notes=notes, alarms=alarms, wants_volts=5.0, power=(vdd, vss),
         inputs=[(pin, part.nodes[pin]) for pin, name in part.names.items() if name in inputs],
-        bus=Bus(data, clock, device, lambda: port.awake),
+        bus=Bus(data, clock, device, lambda: port.awake), off_pin=name_of(part, "RESET", "RST"),
     )
 
 
@@ -939,7 +940,7 @@ def _multiplexer(part: PartView, address: int) -> PartModel | Unmodelled:
     return PartModel(
         "logic", [port, Resistor(vdd, vss, 1e5), *held_up, *pulled_up(vdd, data, clock, 1e4)], read,
         notes=["i2c-bytes"], alarms=alarms, power=(vdd, vss), bus=Bus(data, clock, device, lambda: port.awake),
-        lanes=tuple(
+        off_pin=name_of(part, "RESET", "RST"), lanes=tuple(
             (sda, scl, joined(k))
             for k, (sda, scl) in enumerate(pairs) if sda is not None and scl is not None
         ),

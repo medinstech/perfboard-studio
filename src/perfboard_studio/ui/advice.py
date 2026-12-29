@@ -152,6 +152,9 @@ def advice(group: str, rule: str) -> str:
                 "takes the kick each time it lets go. An ULN2003 has the diodes inside, with COM as their banded end."),
             "spi-held": t(
                 "Take one of the two off this controller, or fit a card module whose maker says it can share the SPI wires."),
+            "i2c-address-impossible": t(
+                "Write the address your module has in its value, such as LCD1602 I2C 0x3F. A sketch that scans the "
+                "I2C wires prints it."),
             "i2c-same-address": t(
                 "Put the address pin of one of them on its supply, or change its address jumper."),
             "signal-too-high": t(

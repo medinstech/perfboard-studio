@@ -12,6 +12,7 @@ import ast
 import dataclasses
 import re
 from collections.abc import Iterator
+from dataclasses import replace
 from itertools import product
 from pathlib import Path
 
@@ -1136,6 +1137,9 @@ def _circuits() -> list[object]:
             [cat("U1", "gy-521"), cat("U2", "ds3231-rtc"), cat("U3", "gy-521")],
             {"SDA": ("U1.4", "U2.3", "U3.4"), "SCL": ("U1.3", "U2.4", "U3.3")},
         ),
+        # i2c-address-impossible, of a character display and of an OLED
+        circuit([replace(cat("J1", "lcd-1602-i2c"), value="LCD1602 I2C 0x45"),
+                 replace(cat("U1", "ssd1306-i2c-gnd-vcc"), value="SSD1306 OLED 0x27")], {}),
         # spi-held
         circuit(
             [cat("U1", "arduino-nano"), cat("J1", "micro-sd-module"), cat("J2", "rc522-module")],

@@ -45,6 +45,7 @@ RULES: dict[str, tuple[str, ...]] = {
     "breakdown": ("coil-no-diode",),
     "pin-overload": ("load-on-pin", "led-no-resistor"),
     "gate-too-low": ("gate-too-low",),
+    "i2c-no-power": ("supply-unconnected", "leg-open"), "spi-no-power": ("supply-unconnected", "leg-open"),
     "i2c-crossed": ("i2c-pins",), "i2c-same-address": ("i2c-same-address",),
     "grounds-apart": ("grounds-apart",),
     "pin-overvoltage": ("signal-too-high", "too-high-for-pin", "i2c-too-high"),
