@@ -220,6 +220,18 @@ def test_a_potentiometer_used_as_a_resistor_may_have_an_end_open() -> None:
     assert not simulation.findings
 
 
+@pytest.mark.parametrize("feeds", [True, False])
+def test_a_potentiometer_with_its_two_ends_joined_is_run(feeds: bool) -> None:
+    """Solder or a wire between its two ends leaves two elements with both of their nodes in
+    common, and looking for the wiper by what they share found two and raised."""
+    bus = [stock("J1", "power-header-2", "5V"), stock("RV1", "rv09-pot", "B10K"), stock("D1", "led-5mm", "red"),
+           part("R1", "330", R)]
+    nets = {"P5V": "J1.1 RV1.1 RV1.3", "A": "RV1.2 R1.1"} if feeds else {"P5V": "J1.1 RV1.2", "A": "RV1.1 RV1.3 R1.1"}
+    simulation = Simulation(circuit(bus, **nets, L="R1.2 D1.1", GND="J1.2 D1.2"), LOOKUP)
+    assert "pot-end-open" not in codes(simulation)
+    assert goes(simulation, 0.01)
+
+
 def test_a_rail_nothing_feeds_is_told() -> None:
     nets = {"+5V": "J1.1 R1.1", "L1": "R1.2 D1.1", "+12V": "R2.1 M1.1", "L2": "R2.2 D2.1", "GND": "J1.2 D1.2 D2.2 M1.2"}
     parts = [stock("J1", "power-header-2", "5V"), part("R1", "330", R), part("R2", "1k", R),

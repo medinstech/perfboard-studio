@@ -1130,7 +1130,10 @@ class Simulation:
             elif model.kind == "potentiometer":
                 code = "pot-end-open"
                 below, above = model.elements
-                (wiper,) = set(below.nodes) & set(above.nodes) or {0}
+                shared = set(below.nodes) & set(above.nodes) or {0}
+                if len(shared) == 2:
+                    continue  # its two ends are joined, so neither is open by itself
+                (wiper,) = shared
                 ends = (set(below.nodes) | set(above.nodes)) - {wiper}
                 others = [key for key in self._pins_at.get(wiper, ()) if key[0] != ref]
                 heard = [key for key in others if key in listens or key[0] in chips]
