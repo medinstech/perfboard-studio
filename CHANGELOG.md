@@ -75,6 +75,8 @@ closed without a bump.
 - **A key pressed in the build guide no longer changes the board behind it.** R turned the part
   the step was about, M mirrored it and L locked it, and C, J, T or W left the guide.
 - Home counts the last board's parts and nets in the window's language.
+- An I2C part wired to other pins than the program uses is told so in the simulation. It said the
+  program calls 0x27 and nobody answers, and that the display is at 0x27.
 - The library's heading "Pins" no longer stands over a count of parts.
 - A value on the schematic is not printed on another part's body.
 - A start no longer shows Split 2D + 3D pressed and "Export the Guide" with no guide in front.

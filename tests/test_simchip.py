@@ -228,6 +228,17 @@ def test_nobody_on_the_bus_is_told_and_the_wrong_address_too() -> None:
     assert "0x27" in finding.message and "0x3F" in finding.message
 
 
+def test_a_part_on_other_pins_than_the_programs_is_not_called_absent_from_its_own_address() -> None:
+    # It was told that 0x27 is called and nobody answers, and that J1 is at 0x27.
+    pins = {name: number for number, name in BY_ID["lcd-1602-i2c"].pin_names}
+    doc = circuit([stock("A1", "arduino-nano"), stock("J1", "lcd-1602-i2c")],
+                  V=f"{on('+5V')} J1.{pins['VCC']}", GND=f"{on('GND')} J1.{pins['GND']}",
+                  DATA=f"{on('A3')} J1.{pins['SDA']}", CLK=f"{on('A5')} J1.{pins['SCL']}")
+    run = switched_on(doc, "bus", 0.1)
+    [finding] = run.findings
+    assert (finding.code, finding.ref, finding.pin) == ("chip-i2c-pins", "A1", "J1")
+
+
 @pytest.mark.parametrize("window", [0.05, 5.0])
 def test_a_program_times_the_echo_of_a_distance_sensor(window: float) -> None:
     pins = {name: number for number, name in BY_ID["hc-sr04"].pin_names}

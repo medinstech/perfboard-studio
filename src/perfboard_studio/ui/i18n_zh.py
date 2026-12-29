@@ -5179,6 +5179,8 @@ CHINESE: Mapping[str, str] = {
     "Something pushes it": "有东西压着它",
     "Let go: joined to {pin}": "松开：接到 {pin}",
     "Pushed: joined to {pin}": "压下：接到 {pin}",
+    "{ref}'s program uses I2C and nobody answers: {pin}'s SDA and SCL are not on the two pins the program uses":
+        "{ref} 的程序使用 I2C，但没有器件应答：{pin} 的 SDA 和 SCL 不在程序所用的两个引脚上",
     "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is there, but on channel {limit} of a multiplexer, which the program has not opened":
         "{ref} 的程序呼叫 I2C 地址 0x{address:02X}，无人应答：{pin} 就在该地址，但接在多路复用器的通道 {limit} 上，而程序没有打开这个通道",
     "it sees up to 3.6 m, or 1.4 m set to short, and its GPIO pin is not simulated. Adafruit's library says the distance you set, and Pololu's makes 2 % less of it":

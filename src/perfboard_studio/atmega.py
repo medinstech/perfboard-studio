@@ -475,6 +475,9 @@ class ATmega328P:
         #: The addresses nobody answered at, each with how often, and whether anybody ever did.
         self.unanswered: dict[int, int] = {}
         self.answered = False
+        #: Every address called, after the two pins it was called over, SDA and SCL: how often,
+        #: and how often somebody answered.
+        self.calls: dict[tuple[int, int, int], list[int]] = {}
         self.eeprom = bytearray(b"\xff" * self.eeprom_bytes)
         self.volts: list[float] = [0.0] * 24
         self.analog_only: list[float] = [0.0, 0.0]  # ADC6 and ADC7
@@ -794,7 +797,7 @@ class ATmega328P:
     def follow(self, data: int, clock: int, find: Callable[[int], TwoWire | None]) -> None:
         """Have somebody follow the I2C a program does by itself on these two pins, where
         ``find`` says who is at an address."""
-        ear = WireEar(lambda address: self._calls(address, find), self._told_two_wire)
+        ear = WireEar(lambda address: self._calls(address, find, (data, clock)), self._told_two_wire)
         self.ears[data] = self.ears[clock] = (ear, (data, clock))
 
     def _wires_moved(self, pin: int) -> None:
@@ -1304,14 +1307,19 @@ class ATmega328P:
     def _call_two_wire(self, said: int) -> int:
         """Call an address, and answer with what the status register then says."""
         reading = said & 1
-        self._spoken_to = found = self._calls(said >> 1, self.on_two_wire)
+        self._spoken_to = found = self._calls(said >> 1, self.on_two_wire, (12, 13))
         if found is None:
             return 0x48 if reading else 0x20
         found.begin()
         return 0x40 if reading else 0x18
 
-    def _calls(self, address: int, find: Callable[[int], TwoWire | None]) -> TwoWire | None:
+    def _calls(
+        self, address: int, find: Callable[[int], TwoWire | None], wires: tuple[int, int],
+    ) -> TwoWire | None:
         found = find(address)
+        count = self.calls.setdefault((*wires, address), [0, 0])
+        count[0] += 1
+        count[1] += found is not None
         if found is None:
             self.unanswered[address] = self.unanswered.get(address, 0) + 1
         else:

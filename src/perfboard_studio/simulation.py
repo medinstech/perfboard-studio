@@ -340,6 +340,7 @@ MESSAGES: dict[str, str] = {
     # What a program asked of its chip that the simulated one has not got.
     "chip-i2c": "{ref}'s program uses I2C: the bus works, but nothing on it answers",
     "chip-i2c-address": "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is at 0x{limit:02X}",
+    "chip-i2c-pins": "{ref}'s program uses I2C and nobody answers: {pin}'s SDA and SCL are not on the two pins the program uses",
     "chip-i2c-channel": "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is there, but on channel {limit} of a multiplexer, which the program has not opened",
     "output-driven": "{ref}'s {pin} gives a signal, but the program drives that wire itself: two wires may have changed places, or two pin numbers in the program",
     "grounds-apart": "{ref} and {pin} cannot understand each other: their grounds are not joined",
@@ -2790,6 +2791,10 @@ class Simulation:
         there = [(other, bus) for other, bus in everyone if bus.awake()]
         if not there:
             self._raise("chip-i2c", ref)
+            return
+        used = {(run.node_at(data), run.node_at(clock)) for data, clock, _ in run.chip.calls}
+        if not any((bus.data, bus.clock) in used for _, bus in everyone):
+            self._raise("chip-i2c-pins", ref, pin=there[0][0])
             return
         address, times = max(run.chip.unanswered.items(), key=lambda called: called[1])
         if times >= 5:

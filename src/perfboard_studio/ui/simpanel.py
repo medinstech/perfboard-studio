@@ -749,6 +749,10 @@ def messages() -> dict[str, str]:
             "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is at "
             "0x{limit:02X}"
         ),
+        "chip-i2c-pins": t(
+            "{ref}'s program uses I2C and nobody answers: {pin}'s SDA and SCL are not on the two pins the "
+            "program uses"
+        ),
         "chip-i2c-channel": t(
             "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is there, but "
             "on channel {limit} of a multiplexer, which the program has not opened"

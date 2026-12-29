@@ -9635,6 +9635,8 @@ TURKISH: Mapping[str, str] = {
     "Something pushes it": "Bir şey ona basıyor",
     "Let go: joined to {pin}": "Serbest: {pin} pinine bağlı",
     "Pushed: joined to {pin}": "Basılı: {pin} pinine bağlı",
+    "{ref}'s program uses I2C and nobody answers: {pin}'s SDA and SCL are not on the two pins the program uses":
+        "{ref} parçasının programı I2C kullanıyor ama kimse cevap vermiyor: {pin} parçasının SDA ve SCL'si programın kullandığı iki pinde değil",
     "{ref}'s program calls I2C address 0x{address:02X} and nobody answers: {pin} is there, but on channel {limit} of a multiplexer, which the program has not opened":
         "{ref} programı 0x{address:02X} I2C adresini çağırıyor ve yanıt veren yok: {pin} o adreste, ama bir çoklayıcının {limit} numaralı kanalında ve program o kanalı açmadı",
     "it sees up to 3.6 m, or 1.4 m set to short, and its GPIO pin is not simulated. Adafruit's library says the distance you set, and Pololu's makes 2 % less of it":
