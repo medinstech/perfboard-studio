@@ -1853,6 +1853,10 @@ CHINESE: Mapping[str, str] = {
     "{count} names": "{count} 个名称",
     "Sho&w Pin Names": "显示引脚名称(&W)",
     "No room to print:": "没有空间印刷：",
+    "Show Problem Mar&ks": "显示问题标记(&K)",
+    "A small mark on each part, or beside each hole, the board check finds fault with. Rest the pointer on one to read what is wrong; click it to go to its row.": (
+        "在电路板检查发现问题的每个元件上或孔位旁显示小标记。将指针停在上面可查看问题，单击可转到对应行。"
+    ),
     "Show Labels on &the Board": "在电路板上显示标签(&T)",
     "Show the labels written on the board, on the board and in 3D.": "在电路板上和 3D 视图中显示印在板上的标签。",
     "Add La&bel…": "添加标签(&B)…",

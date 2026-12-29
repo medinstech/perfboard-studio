@@ -28,6 +28,7 @@ import itertools
 import math
 from collections import Counter
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from typing import Any, NamedTuple, cast
@@ -242,6 +243,7 @@ from .bodies import (
 )
 from .canvasinput import wheel_intent
 from .drawcheck import DrawCheck, DrawProblem, check_drawn, drawn_as
+from .findingmarks import FindingMark, FindingMarksItem
 from .i18n import counted, t
 from .i18n import language as current_language
 from .moduleart import (
@@ -7155,6 +7157,8 @@ class ComponentItem(QGraphicsItem):
         self._hit_shape: QPainterPath | None = None
         #: The same with the printed reference taken in, for the zoom it was worked out at:
         #: the label holds a pixel size, so its share of the scene changes with every zoom.
+        #: Where a press by its mark holds it, for the length of that press (``held_at``).
+        self._held_at: QRectF | None = None
         self._hit_with_label: tuple[tuple[float, str, float, float, float], QPainterPath] | None = None
         self._sync_position()
 
@@ -7180,6 +7184,28 @@ class ComponentItem(QGraphicsItem):
         xs = [x for x, _ in corners]
         ys = [y for _, y in corners]
         return QRectF(QPointF(min(xs), min(ys)), QPointF(max(xs), max(ys)))
+
+    def mark_rect(self) -> QRectF:
+        """What a finding's mark stands on a corner of: the body, or the holes of a part that
+        has none on the board."""
+        return self._local_outline().boundingRect() if self.fp.body.archetype == "flying-leads" else (
+            self._local_body_rect()
+        )
+
+    def has_pin_at(self, hole: HoleCoord) -> bool:
+        return any(at == hole for _pin, at in all_pin_holes(self.comp, self.fp))
+
+    def what_a_mark_may_not_cover(self, transform: QTransform) -> list[QRectF]:
+        """This part's own holes and pin names, in device pixels."""
+        half = self.board.drill_diameter / 2
+        holes = []
+        for pin in self.fp.pins:
+            dx, dy = _local_offset(pin.d_col, pin.d_row, self.comp, self.side)
+            at = QPointF(dx * self.board.pitch, dy * self.board.pitch)
+            holes.append(transform.mapRect(self.mapRectToScene(
+                QRectF(at.x() - half, at.y() - half, 2 * half, 2 * half)
+            )))
+        return [*holes, *self._pin_name_ink_on_screen(transform)]
 
     def _local_outline(self) -> QPolygonF:
         poly = QPolygonF()
@@ -7416,7 +7442,26 @@ class ComponentItem(QGraphicsItem):
         body = self._local_outline().boundingRect().adjusted(-1.5, -top, 1.5, 3.0)
         if not self._leads_rect.isNull():
             body = body.united(self._leads_rect)
+        if self._held_at is not None:
+            body = body.united(self._held_at)
         return body.united(self._names_rect) if not self._names_rect.isNull() else body
+
+    @contextmanager
+    def held_at(self, pos: QPointF) -> Iterator[None]:
+        """For the length of one press, this part is what is at ``pos`` (scene) whatever is
+        drawn over it there: its finding's mark, which stands on its corner or just off it
+        and may stand on the part it was put down over."""
+        at = self.mapFromScene(pos)
+        self.prepareGeometryChange()
+        self._held_at = QRectF(at.x() - 0.5, at.y() - 0.5, 1.0, 1.0)
+        usual = self.zValue()
+        self.setZValue(usual + 1000.0)
+        try:
+            yield
+        finally:
+            self.setZValue(usual)
+            self.prepareGeometryChange()
+            self._held_at = None
 
     def shape(self) -> QPainterPath:
         """What a click on this part is: its BODY and the pads its pins stand in.
@@ -7440,6 +7485,10 @@ class ComponentItem(QGraphicsItem):
         the view is -- and kept inside the bounding rect, which is what the scene's index
         finds an item by.
         """
+        if self._held_at is not None:
+            held = QPainterPath()
+            held.addRect(self._held_at)
+            return held
         if self._hit_shape is None:
             path = QPainterPath()
             path.addRect(self._local_body_rect())
@@ -8523,6 +8572,7 @@ class BoardScene(QGraphicsScene):
         #: by ringed hole, and by the id of a part drawn in error.
         self._finding_holes: dict[tuple[int, int], str] = {}
         self._finding_parts: dict[str, str] = {}
+        self._marked_parts: dict[str, str] = {}
         self.component_items: dict[str, ComponentItem] = {}
         #: ``reference_placements``' last answer and what it was worked out from.
         self._reference_cache: tuple[object, dict[str, tuple[QPointF, QPointF] | None]] | None = None
@@ -8538,6 +8588,12 @@ class BoardScene(QGraphicsScene):
         self.finger_cells: dict[str, FingerCell] = {}
         #: Every part's reference, over every part -- see ``ReferenceLayerItem``.
         self.reference_layer: ReferenceLayerItem | None = None
+        #: What is wrong and where (``ui/findingmarks.py``), as the window last said it.
+        self.finding_marks: tuple[FindingMark, ...] = ()
+        self.show_finding_marks = True
+        self.marks_layer: FindingMarksItem | None = None
+        #: The mark a press landed on and where, until the release says click or drag.
+        self._pressed_mark: tuple[FindingMark, QPoint] | None = None
         #: The solder side's lead ends, over the copper; None on the component side.
         self.lead_ends_layer: LeadEndsLayerItem | None = None
         self.board_note_items: dict[str, BoardNoteItem] = {}
@@ -8921,8 +8977,9 @@ class BoardScene(QGraphicsScene):
         self.show_values = show
         for item in self.component_items.values():
             item.prepareGeometryChange()
-        if self.reference_layer is not None:
-            self.reference_layer.update()
+        for layer in (self.reference_layer, self.marks_layer):
+            if layer is not None:
+                layer.update()
         self.update()
 
     def set_show_net_names(self, show: bool) -> None:
@@ -9184,6 +9241,7 @@ class BoardScene(QGraphicsScene):
         # Dropped with the dict, for the same reason: a part selected while clear() runs
         # tells the layer to repaint, and the layer is one of the items being destroyed.
         self.reference_layer = None
+        self.marks_layer = None
         self.wire_trace_layer = None
         self.lead_ends_layer = None
         self.net_name_layer = None
@@ -9386,6 +9444,9 @@ class BoardScene(QGraphicsScene):
         names = lay_out_pin_names(self.document, self.lookup, pin_name_width_mm)
         self.reference_layer = ReferenceLayerItem(self)
         self.addItem(self.reference_layer)
+        self.marks_layer = FindingMarksItem(self)
+        self.marks_layer.setVisible(self.show_finding_marks)
+        self.addItem(self.marks_layer)
         if self.side == "bottom":
             self.lead_ends_layer = LeadEndsLayerItem(self)
             self.addItem(self.lead_ends_layer)
@@ -9634,16 +9695,39 @@ class BoardScene(QGraphicsScene):
         self._finding_holes = {(hole.col, hole.row): note for hole, note in holes.items()}
         self._finding_parts = dict(parts)
 
+    def set_finding_marks(self, marks: Sequence[FindingMark]) -> None:
+        """Where something is wrong with the board in view, one mark to a part or a hole."""
+        self.finding_marks = tuple(marks)
+        self._marked_parts = {
+            mark.component_id: mark.note for mark in marks if mark.component_id is not None
+        }
+        if self.marks_layer is not None:
+            self.marks_layer.update()
+
+    def set_show_finding_marks(self, show: bool) -> None:
+        self.show_finding_marks = show
+        if self.marks_layer is not None:
+            self.marks_layer.setVisible(show)
+
+    def finding_mark_at(self, pos: QPointF) -> FindingMark | None:
+        views = self.views()
+        if self.marks_layer is None or not self.marks_layer.isVisible() or not views:
+            return None
+        return self.marks_layer.mark_at(pos, views[0].transform())
+
     def _finding_part_at(self, pos: QPointF) -> ComponentItem | None:
-        """The part under ``pos`` that a finding draws in error -- the topmost part only,
-        so a finding about the part underneath is not said over another one."""
+        """The part under ``pos`` that a finding marks or draws in error -- the topmost part
+        only, so a finding about the part underneath is not said over another one."""
         for item in self.items(pos):
             if isinstance(item, ComponentItem):
-                return item if item.comp.id in self._finding_parts else None
+                known = item.comp.id in self._finding_parts or item.comp.id in self._marked_parts
+                return item if known else None
         return None
 
     def finding_tip_at(self, pos: QPointF) -> str:
         """The tooltip a finding gives at ``pos``, or ``""`` where none is marked."""
+        if (mark := self.finding_mark_at(pos)) is not None:
+            return mark.note
         at = screen_to_hole(pos, self.document.board, self.side)
         note = self._finding_holes.get((at.col, at.row))
         if note:
@@ -9652,7 +9736,9 @@ class BoardScene(QGraphicsScene):
         if part is None:
             return ""
         own = html.escape(part.toolTip()).replace("\n", "<br>")
-        return f"{self._finding_parts[part.comp.id]}<hr>{own}"
+        # The mark's says everything wrong with the part, its warnings too.
+        note = self._marked_parts.get(part.comp.id) or self._finding_parts[part.comp.id]
+        return f"{note}<hr>{own}"
 
     def helpEvent(self, event: Any) -> None:
         tip = self.finding_tip_at(event.scenePos())
@@ -9666,7 +9752,8 @@ class BoardScene(QGraphicsScene):
         """Say which finding a plain click at ``pos`` landed on (``findingPicked``):
         ``"ring"`` for a ringed hole, whose click is the finding's -- the window selects
         what its row selects, and the press goes no further -- ``"part"`` for a part drawn
-        in error, whose click goes on to select or drag the part, or ``""``."""
+        in error, whose click goes on to select or drag the part, or ``""``. A mark's click
+        is told on the release (``mousePressEvent``)."""
         at = screen_to_hole(pos, self.document.board, self.side)
         if (at.col, at.row) in self._finding_holes:
             self.findingPicked.emit(at)
@@ -11264,9 +11351,20 @@ class BoardScene(QGraphicsScene):
             if index is not None and self.begin_reshape(index):
                 event.accept()
                 return
+            # A mark's click is its finding's too, but only once it IS a click: it stands on
+            # the corner of a part, often one just put down in the wrong place, and pulling
+            # that part away by it moved nothing. So a part's mark is a hold on that part,
+            # and a press on a hole's goes on to what is under it.
+            mark = self.finding_mark_at(event.scenePos())
+            self._pressed_mark = (mark, event.screenPos()) if mark is not None else None
+            marked = self.component_items.get(mark.component_id or "") if mark is not None else None
+            if marked is not None:
+                with marked.held_at(event.scenePos()):
+                    super().mousePressEvent(event)
+                return
             # A ring's click is its finding's, as a click on its row; a handle of the copper
             # that click selected, on the same hole, still takes the next press.
-            if self.pick_finding_at(event.scenePos()) == "ring":
+            if mark is None and self.pick_finding_at(event.scenePos()) == "ring":
                 event.accept()
                 return
             if self.grab_copper(event.scenePos()):
@@ -11397,6 +11495,14 @@ class BoardScene(QGraphicsScene):
         return result
 
     def mouseReleaseEvent(self, event: Any) -> None:
+        pressed, self._pressed_mark = self._pressed_mark, None
+        self._release(event)
+        if pressed is not None and event.button() == Qt.MouseButton.LeftButton:
+            mark, at = pressed
+            if (event.screenPos() - at).manhattanLength() < QApplication.startDragDistance():
+                self.findingPicked.emit(mark)
+
+    def _release(self, event: Any) -> None:
         if self._draw_drag is not None and event.button() == Qt.MouseButton.LeftButton:
             self.draw_release(screen_to_hole(event.scenePos(), self.document.board, self.side))
             event.accept()

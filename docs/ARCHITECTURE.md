@@ -3020,6 +3020,15 @@ Eight things follow, and each has a test:
   LED1's dome and read as an "8"; `tests/test_bench_rings.py` holds the dome clear, on
   that board as it shipped up to 0.25 (`tests/board_fixtures/`), since the example has wired
   with no gap to check since its 555's RESET was tied to VCC.
+  **What the badge counts is marked on the board too** (`ui/findingmarks.py`, View > Show >
+  Show Problem Marks). An error drew its part's outline red and a warning drew nothing, so a
+  board with three warnings looked finished. `MainWindow._finding_marks` takes the board
+  check's findings by the badge's own rules -- no work left, no bench check, and no
+  `solder-trace-proximity`, which has its rings -- and makes ONE mark to a part or a hole,
+  saying all of them. It is drawn in pixels on a corner of the body, and just off the body only
+  where a name or the part's own holes would be covered, since a mark standing apart is read as
+  its neighbour's. The window gives the marks to its own scene, so a print, a picture and the
+  guide's drawings have none; no shipped example has one, and a test says so.
 - **`_apply_default_sizes` caps and lets go**, from `showEvent` and through two turns of the
   event loop, because `resizeDocks` does nothing useful here — it divides the room the
   window HAS, and a window that is not on screen yet has none. A maximum is honoured at any

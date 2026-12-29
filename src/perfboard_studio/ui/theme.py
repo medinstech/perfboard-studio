@@ -258,6 +258,10 @@ CANVAS_ERROR = "#e5484d"
 CANVAS_GHOST_INVALID = CANVAS_ERROR
 #: Something allowed that deserves a look before the click: a wire drawn along another.
 CANVAS_WARNING = "#e5a840"
+#: A finding's mark (``findingmarks``): the edge that keeps it off whatever it stands on, and
+#: the sign in a red one. An amber one's sign is the edge's colour.
+CANVAS_MARK_EDGE = "#12151b"
+CANVAS_MARK_SIGN = "#ffffff"
 #: How heavy those marks are: COSMETIC pixels, the same on screen at every zoom. In
 #: millimetres a 0.22 mm outline was 0.4 px zoomed out and 6 px zoomed in, and never the
 #: same weight twice. Hover is the lighter of the two, so the two never read alike.

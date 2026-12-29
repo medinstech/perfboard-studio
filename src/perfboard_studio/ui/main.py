@@ -484,6 +484,7 @@ from .export_image import export_png
 from .export_pdf import export_pdf
 from .export_schematic import SchematicRenderError, svg_to_pdf, svg_to_png
 from .export_step import export_step
+from .findingmarks import FindingMark
 from .header import HeaderBar, QuickAction
 from .historydialog import HistoryDialog
 from .home import WALKTHROUGH, Home, HomeExample, LastBoard, UpdateStatus
@@ -1062,6 +1063,7 @@ OFF_BOARD_KEY = "session/showOffBoard"
 VALUES_KEY = "session/showValues"
 PIN_NAMES_KEY = "session/showPinNames"
 BOARD_LABELS_KEY = "session/showBoardLabels"
+PROBLEM_MARKS_KEY = "session/showProblemMarks"
 #: Whether the canvas wheel pans rather than zooms (View > Mouse Wheel).
 WHEEL_SCROLLS_KEY = "session/wheelScrolls"
 ROUTING_STYLE_KEY = "session/routingStyle"
@@ -7086,6 +7088,16 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             t("Show the labels written on the board, on the board and in 3D.")
         )
         self.act_board_labels.toggled.connect(self._on_toggle_board_labels)
+        self.act_problem_marks = shown_menu.addAction(t("Show Problem Mar&ks"))
+        self.act_problem_marks.setCheckable(True)
+        self.act_problem_marks.setChecked(True)
+        self.act_problem_marks.setToolTip(
+            t(
+                "A small mark on each part, or beside each hole, the board check finds fault "
+                "with. Rest the pointer on one to read what is wrong; click it to go to its row."
+            )
+        )
+        self.act_problem_marks.toggled.connect(self.scene.set_show_finding_marks)
         # ON by default: Auto-wire lays its wires on the solder side, and from the
         # component side, where the window opens, a board with them hidden looks the same
         # before and after it -- the newcomer walkthrough's first stall. Drawn dimmed with a
@@ -13293,9 +13305,14 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
     def _on_finding_picked(self, what: object) -> None:
         """A click on a ringed hole or a part drawn in error picks its finding's row: the
         first that names the hole, or the part. A ring is nothing but the finding, so it
-        opens the drawer to it and selects what the row's click selects; a part is clicked
-        for its own sake as often -- to select it, to drag it -- so its row is picked only
-        where the drawer is already open, and the click goes on to the part."""
+        opens the drawer to it and selects what the row's click selects, and so is a mark
+        (``findingmarks``); a part is clicked for its own sake as often -- to select it, to
+        drag it -- so its row is picked only where the drawer is already open, and the click
+        goes on to the part."""
+        only_the_finding = isinstance(what, (HoleCoord, FindingMark))
+        row = what.row if isinstance(what, FindingMark) else ""
+        if isinstance(what, FindingMark):
+            what = what.component_id or what.conductor_id or what.hole
         leaves: list[QTreeWidgetItem] = []
 
         def walk(item: QTreeWidgetItem) -> None:
@@ -13309,6 +13326,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                     what in (child.data(0, ROLE_HOLES) or ())
                     if isinstance(what, HoleCoord)
                     else what in (child.data(0, ROLE_COMPONENT_IDS) or ())
+                    or what in (child.data(0, ROLE_CONDUCTOR_IDS) or ())
                 ):
                     leaves.append(child)
 
@@ -13328,8 +13346,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
         # What the board marked is DRC's -- the rings and the red tint are drawn from it --
         # though an LVS row may name the same pin and the circuit's row the same part.
-        leaves.sort(key=lambda leaf: not under_the_board_check(leaf))
-        if isinstance(what, HoleCoord):
+        # And a mark knows its own row among those that name its hole or its part.
+        leaves.sort(key=lambda leaf: (not under_the_board_check(leaf), leaf.text(1) != row))
+        if only_the_finding:
             if not self.problems_bar.expanded:
                 self.set_problems_open(True)
         elif not self.problems_bar.expanded:
@@ -13341,9 +13360,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             parent = parent.parent()
         tree.setCurrentItem(leaf)
         self._reveal_finding_row(leaf)
-        if isinstance(what, HoleCoord):
+        if only_the_finding:
             # As the row's click: the copper or the parts it is about, selected, and in
-            # Properties. The ring took the click, so nothing else under it did.
+            # Properties. The ring or the mark took the click, so nothing else under it did.
             self._select_what_a_finding_names(leaf)
 
     def _finding_notes(
@@ -13369,6 +13388,51 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             {hole: findings_tip(said) for hole, said in by_hole.items()},
             {part: findings_tip(said) for part, said in by_part.items()},
         )
+
+    def _finding_marks(self) -> list[FindingMark]:
+        """One mark to each place the board check found something wrong at, of what the
+        Problems bar counts: a part, or the hole or the copper of a finding that names no
+        part. Never a gap the guide checks at the bench or a pin still waiting for its wire;
+        and a solder gap that is wrong is ringed already. Not a short between two nets
+        either: that is a whole net's copper, and no one place on it is where to look."""
+        waiting = self._work_left()
+        paths = {c.id: c.path for c in self.bus.document.conductors}
+        found: dict[object, list[tuple[bool, tuple[str, str], HoleCoord | None, str | None]]] = {}
+        for violation in self._last_violations:
+            error = violation.severity == "error"
+            if violation.rule == "solder-trace-proximity" or (
+                not error and (violation.severity != "warning" or violation.rule in waiting)
+            ):
+                continue
+            said = (
+                self._finding_text(violation.message, violation.conductor_ids),
+                advice("drc", violation.rule),
+            )
+            if violation.component_ids:
+                for component_id in violation.component_ids:
+                    found.setdefault(component_id, []).append((error, said, None, None))
+                continue
+            wire = next((cid for cid in violation.conductor_ids if paths.get(cid)), None)
+            if violation.holes:
+                at = violation.holes[0]
+            elif wire is not None:
+                at = paths[wire][len(paths[wire]) // 2]
+            else:
+                continue
+            found.setdefault(at, []).append((error, said, at, None if violation.holes else wire))
+        for here in found.values():
+            here.sort(key=lambda finding: not finding[0])  # The worst is what a click goes to.
+        return [
+            FindingMark(
+                severity="error" if here[0][0] else "warning",
+                note=findings_tip([said for _error, said, _at, _wire in here]),
+                row=here[0][1][0],
+                component_id=where if isinstance(where, str) else None,
+                hole=here[0][2],
+                conductor_id=here[0][3],
+            )
+            for where, here in found.items()
+        ]
 
     def _go_to_next_problem(self) -> bool:
         """The next finding in the drawer after the one chosen -- what is wrong, never the
@@ -13809,6 +13873,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             nets = s.schematic_nets
             if self.bus.document.components:
                 matched = s.matched_nets
+        # The board marks what is counted here and is on it.
+        self.scene.set_finding_marks(() if self._arrangement_previewing else self._finding_marks())
         self.problems_bar.set_counts(
             errors=erc_errors + drc_errors + lvs_wrong,
             warnings=erc_warns + drc_warns + stray,
@@ -14569,6 +14635,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.scene.set_document(document)
         self.scene.set_violations(())
         self.scene.set_finding_notes({}, {})
+        self.scene.set_finding_marks(())
         self.view.setInteractive(False)
         self.view.set_preview_frame(QColor(theme.ACTIVE.accent))
         self._arrangement_previewing = True
@@ -14585,6 +14652,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             self.scene.set_document(self.bus.document)
             self.scene.set_violations(self._last_violations)
             self.scene.set_finding_notes(*self._finding_notes(self._last_violations))
+            self.scene.set_finding_marks(self._finding_marks())
 
     def close_arrangements(self) -> None:
         """Put the cards away, keeping them: Rearrange on the same board brings them back."""
@@ -19280,6 +19348,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         settings.setValue(VALUES_KEY, self.act_values.isChecked())
         settings.setValue(PIN_NAMES_KEY, self.act_pin_names.isChecked())
         settings.setValue(BOARD_LABELS_KEY, self.act_board_labels.isChecked())
+        settings.setValue(PROBLEM_MARKS_KEY, self.act_problem_marks.isChecked())
         settings.setValue(WHEEL_SCROLLS_KEY, self.view.wheel_scrolls)
         settings.setValue(ROUTING_STYLE_KEY, self._routing_style)
         settings.setValue(WIRE_PATH_KEY, self._wire_path)
@@ -19337,6 +19406,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.act_values.setChecked(_stored_bool(settings, VALUES_KEY, False))
         self.act_pin_names.setChecked(_stored_bool(settings, PIN_NAMES_KEY, True))
         self.act_board_labels.setChecked(_stored_bool(settings, BOARD_LABELS_KEY, True))
+        self.act_problem_marks.setChecked(_stored_bool(settings, PROBLEM_MARKS_KEY, True))
         self.on_wheel_scrolls(_stored_bool(settings, WHEEL_SCROLLS_KEY, False))
         # The precedence motion.reduced() itself uses -- the environment variable, then an
         # offscreen platform, then the stored choice. Installing the stored choice alone beat
@@ -20740,6 +20810,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             (self.act_pin_names, self.act_pin_names.toolTip()),
             (self.act_values, self.act_values.toolTip()),
             (self.act_board_labels, self.act_board_labels.toolTip()),
+            (self.act_problem_marks, self.act_problem_marks.toolTip()),
             (self.act_far_side, self.act_far_side.toolTip()),
             (self.act_net_names, self.act_net_names.toolTip()),
             (self.act_off_board, self.act_off_board.toolTip()),

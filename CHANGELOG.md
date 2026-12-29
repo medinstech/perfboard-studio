@@ -29,7 +29,10 @@ closed without a bump.
 - **Case and Drill Template** (Board menu). Choose the box, see where the holes for its knobs,
   jacks and switches go and whether the board fits too, drag them where you want them, and
   save a page at true size to tape on the case and drill through.
-
+- **Problems are marked on the board.** Each part, or hole, the board check finds fault with
+  carries a small mark: a disc for an error, a triangle for a warning, which nothing on the
+  board showed before. Rest the pointer on one to read what is wrong and what to do; click it
+  to go to its row. Off under Show, and never on a print or an exported picture.
 - **Parts on Hand** (View menu, and a tab of BOM and Wires). Write down the parts you have once, or
   paste them from a spreadsheet: every design's parts list then says which of them you have, which
   value will do instead, and what to buy. When the board is built, one button takes its parts out
@@ -63,6 +66,7 @@ closed without a bump.
 - A selected wire's line leaves the status bar with the selection.
 - A new board's header shows Auto-Place and Auto-Wire as pictures; it had them in words.
 - An empty build guide no longer offers Next Step to Do.
+- A screw hole between two strips is a hole from underneath in 3D too; the copper closed over it.
 - Every dialog has its answers in the order your computer's own dialogs do; three had them the other
   way round.
 - The chosen tab of a dialog has one line under it, not one above and one below.

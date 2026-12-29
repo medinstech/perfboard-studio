@@ -2994,6 +2994,10 @@ TURKISH: Mapping[str, str] = {
     "{count} names": "{count} ad",
     "Sho&w Pin Names": "P&in Adlarını Göster",
     "No room to print:": "Basacak yer yok:",
+    "Show Problem Mar&ks": "So&run İşaretlerini Göster",
+    "A small mark on each part, or beside each hole, the board check finds fault with. Rest the pointer on one to read what is wrong; click it to go to its row.": (
+        "Kart denetiminin kusur bulduğu her parçanın üstünde ya da deliğin yanında küçük bir işaret. Ne olduğunu okumak için üzerine gelin, satırına gitmek için tıklayın."
+    ),
     "Show Labels on &the Board": "Karttaki &Etiketleri Göster",
     "Show the labels written on the board, on the board and in 3D.": (
         "Karta yazılmış etiketleri kartta ve 3D'de gösterir."
