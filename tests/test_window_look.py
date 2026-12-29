@@ -14,6 +14,7 @@ from collections.abc import Iterator
 
 import pytest
 from PySide6.QtCore import QPoint, QPointF, QRect
+from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication, QWidget
 
 from perfboard_studio.commands import create_starter_document
@@ -389,3 +390,38 @@ def test_picking_a_net_does_not_widen_properties(opened) -> None:
         window._select_net(net.id)
         settle()
         assert window.properties.scroller.minimumWidth() <= wide
+
+
+def test_a_low_window_keeps_its_tools_when_problems_open(opened) -> None:
+    """At 720 px the drawer's taller height came off Measure, the last tool beside the board."""
+    window = opened(_example("ne555-astable"), 1280, 720)
+    window.set_problems_open(True)
+    settle()
+    assert window.dock_drc.height() <= window.LAYOUT_DRC_LEAST + 2
+    window.resize(1280, 900)
+    window._give_the_drawer_its_height(slid=True)
+    settle()
+    assert window.dock_drc.height() >= window.LAYOUT_DRC_HEIGHT - 2
+
+
+def test_a_wire_on_a_net_with_a_long_name_keeps_the_panel_its_width(opened) -> None:
+    from dataclasses import replace
+
+    document = _example("ne555-astable")
+    wire = next(c for c in document.conductors if c.net_id)
+    name = "SENSOR_INPUT_FILTERED_AND_BUFFERED"
+    document = replace(
+        document, nets=tuple(replace(n, name=name) if n.id == wire.net_id else n for n in document.nets)
+    )
+    window = opened(document, 1280, 720)
+    before = window.properties.scroller.width()
+    window._bom_select_conductors((wire.id,))
+    settle()
+    shown = window.inspector.shown
+    assert isinstance(shown, inspector._ConductorEditor)
+    if QFontDatabase.families():
+        assert window.properties.scroller.width() == before
+    # It may break after an underscore, and is copied without what lets it.
+    shown.net.setSelection(0, len(shown.net.text()))
+    shown.net._copy()
+    assert QApplication.clipboard().text() == name

@@ -5482,6 +5482,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
     LAYOUT_LEFT_WIDTH = 328
     LAYOUT_RIGHT_WIDTH = 460
     LAYOUT_DRC_HEIGHT = 232
+    #: The least it is given, in a window too low for that and the board's tools both.
+    LAYOUT_DRC_LEAST = 200
     #: How long the Problems drawer takes to slide open or fold, when motion is on.
     DRAWER_MS = 200
 
@@ -13232,22 +13234,24 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if not self.problems_bar.expanded:
             return
         dock = self.dock_drc
+        # In a 720 px window every pixel of it past 200 came off the last tool beside the board.
+        height = max(self.LAYOUT_DRC_LEAST, min(self.LAYOUT_DRC_HEIGHT, self.height() - 520))
         if (
             not slid
             and self._drawer_motion is None
             and motion.enabled()
             and dock.isVisible()
-            and dock.height() < self.LAYOUT_DRC_HEIGHT
+            and dock.height() < height
         ):
             # Slid open from the bar, and given its height exactly as it lands: what was
             # gone to while it slid is framed again at the height it is shown at.
             self._slide_the_drawer(
                 dock.height(),
-                self.LAYOUT_DRC_HEIGHT,
+                height,
                 lambda: self._give_the_drawer_its_height(slid=True),
             )
             return
-        self.resizeDocks([self.dock_drc], [self.LAYOUT_DRC_HEIGHT], Qt.Orientation.Vertical)
+        self.resizeDocks([self.dock_drc], [height], Qt.Orientation.Vertical)
         # Laid out now rather than on the next layout pass, so what runs after it in this
         # turn of the loop -- going to the first problem -- scrolls the list at the height
         # it is shown at. Scrolled while still squeezed to nothing, the row gone to stood
@@ -14865,6 +14869,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 own_file=lambda: self.current_path,
             )
         window = self._simulation_window
+        window.leave_fault_finder()
         window.refresh(self.bus.system_document, self.bus.document, self._board_file)
         window.show()
         window.raise_()

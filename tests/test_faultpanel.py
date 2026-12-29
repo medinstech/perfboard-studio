@@ -49,6 +49,15 @@ def window(monkeypatch: pytest.MonkeyPatch) -> Iterator[SimulationWindow]:
     made.deleteLater()
 
 
+def test_simulate_shows_the_traces_after_find_a_fault(window) -> None:
+    assert window.tabs.currentWidget() is window.faults
+    window.leave_fault_finder()
+    assert window.tabs.currentWidget() is window.net_table
+    window.tabs.setCurrentWidget(window.part_table)
+    window.leave_fault_finder()
+    assert window.tabs.currentWidget() is window.part_table, "a tab somebody chose stays"
+
+
 def _read(window: SimulationWindow, net: str, volts: float) -> None:
     panel = window.faults
     assert panel._bench is not None

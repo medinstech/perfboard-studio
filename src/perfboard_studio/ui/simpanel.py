@@ -2297,6 +2297,11 @@ class SimulationWindow(QDialog):
     def show_fault_finder(self) -> None:
         self.tabs.setCurrentWidget(self.faults)
 
+    def leave_fault_finder(self) -> None:
+        """Simulate was asked for, not Find a Fault, which covers the traces."""
+        if self.tabs.currentWidget() is self.faults:
+            self.tabs.setCurrentIndex(0)
+
     def _bench(self, simulation: Simulation) -> Bench | None:
         """The board as the fault finder is told of it: where a meter goes, how its pins and
         holes are said, and a run of any circuit with the supplies, switches and programs of

@@ -68,6 +68,9 @@ closed without a bump.
 - **Auto-place keeps the parts on the board out from under the wires** that run to jacks, pots and
   switches off it. Such a board takes a little longer to place.
 - **Turning the board over in 3D is one turn**, without the bare copper flashing white on the way.
+- The holes beside a screw hole are drawn as holes, in 2D and in 3D; they were filled in. One
+  drilled over the board's edge leaves a notch in the 3D view, not a tab in the air.
+- Simulation opens on its readings again after Find a Fault was used.
 - **A screw hole drilled through a strip parts it**, on stripboard and on a solderable breadboard.
   The strip used to count as whole, so a board that is open on the bench passed the check.
 - **Auto-wire on stripboard and solderable breadboards** no longer ends a link in a hole whose

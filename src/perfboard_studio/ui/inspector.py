@@ -34,8 +34,10 @@ from PySide6.QtCore import QEvent, QObject, QSize, Qt
 from PySide6.QtGui import (
     QAction,
     QColor,
+    QContextMenuEvent,
     QIcon,
     QKeyEvent,
+    QKeySequence,
     QPainter,
     QPaintEvent,
     QPen,
@@ -43,6 +45,7 @@ from PySide6.QtGui import (
     QResizeEvent,
 )
 from PySide6.QtWidgets import (
+    QApplication,
     QBoxLayout,
     QButtonGroup,
     QCheckBox,
@@ -444,8 +447,30 @@ def _add_field(form: QFormLayout, label: str, field: QWidget, problem: _Problem)
     return holder
 
 
+class _Fact(QLabel):
+    """A row's fact, which can be selected and copied: without the zero-width spaces a long
+    name is given to break at, which nobody sees and no filter finds."""
+
+    def _copy(self) -> None:
+        QApplication.clipboard().setText(self.selectedText().replace("\u200b", ""))
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.matches(QKeySequence.StandardKey.Copy) and self.hasSelectedText():
+            self._copy()
+        else:
+            super().keyPressEvent(event)
+
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:
+        menu = QMenu(self)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        copy = menu.addAction(t("Copy"))
+        copy.setEnabled(self.hasSelectedText())
+        copy.triggered.connect(self._copy)
+        menu.popup(event.globalPos())
+
+
 def _fact(text: str = "") -> QLabel:
-    shown = QLabel(text)
+    shown = _Fact(text)
     shown.setWordWrap(True)
     shown.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     theme.tone(shown, "secondary")
@@ -3224,7 +3249,7 @@ class _ConductorEditor(QWidget):
             else "—"
         )
         net = next((n for n in document.nets if n.id == conductor.net_id), None)
-        self.net.setText(net.name if net is not None else "—")
+        self.net.setText(net.name.replace("_", "_\u200b") if net is not None else "—")
         self._net_id = net.id if net is not None else None
         self.net_buttons.setVisible(net is not None)
         if net is not None:

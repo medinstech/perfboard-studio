@@ -1390,8 +1390,9 @@ def _aside(
     """How far a part's reference or value moves to stand on no line, and with
     ``from_labels`` on no label drawn already: nowhere if it stands on none, or if nothing
     within ``PART_TEXT_NUDGE_PX`` is clear -- a name over a wire is still the part's name,
-    and out from under another label it may take a wire (``over_wires``), never a symbol's
-    own lines (``drawn``). A value does not: it waits for a closer zoom.
+    and out from under another label it may take a wire (``over_wires``), and a symbol's own
+    lines (``drawn``) only where there is nothing else: SW1 between a switch and its
+    neighbour's value went without a name. A value takes neither: it waits for a closer zoom.
     Measured on the text, a plate's padding inside its plate."""
     text = plate.adjusted(3, 1, -3, -1)
     reach = PART_TEXT_NUDGE_PX
@@ -1401,7 +1402,7 @@ def _aside(
         return QPointF()
     # Under another label a name is not drawn at all, so where every clear spot has a wire
     # through it, it takes the nearest of those.
-    for keep_off in (near, drawn) if covered and over_wires else (near,):
+    for keep_off in (near, drawn, ()) if covered and over_wires else (near,):
         for move in _PART_TEXT_MOVES:
             there = text.translated(move)
             if any(there.intersects(line) for line in keep_off):

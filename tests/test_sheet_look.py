@@ -343,6 +343,12 @@ def test_a_part_s_name_moves_off_a_wire_and_no_further_than_it_may() -> None:
     assert up.y() < 0
     assert viewsch._aside(plate, [above], [below], QRectF(0, 98, 500, 500)) == QPointF()
     assert viewsch._aside(plate, [QRectF(0, 0, 500, 500)], [], None) == QPointF()
+    # Under another label and among a symbol's own lines wherever it goes: on one of them
+    # rather than nowhere, or the part has no name (SW1 on the relay board).
+    everywhere = [QRectF(0, 0, 500, 500)]
+    other = QRectF(100, 113, 40, 16)
+    beside = viewsch._aside(plate, everywhere, [other], None, from_labels=True, drawn=everywhere)
+    assert beside != QPointF() and not plate.translated(beside).intersects(other)
 
 
 def test_a_part_s_name_makes_way_for_another_part_s_and_is_not_dropped() -> None:
