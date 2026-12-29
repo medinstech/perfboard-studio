@@ -610,6 +610,12 @@ TEMPLATES: tuple[str, ...] = (
     "Check that it has no plus and minus side.",
     "Its colour is not on the list: check it against {wanted}.",
     "{value} is another version of {wanted}: compare their datasheets.",
+    # Why a package was replaced (``footprints.SUPERSEDED_FOOTPRINTS``).
+    "is numbered as the mirror image of a real two-row header: a ribbon cable, a programmer or a module plugged onto it has its odd and even pins swapped",
+    "draws a GY-521's board on the wrong side of its header, the mirror image of the real one: a module laid over it puts each pin in its mirror's hole, VCC in INT's",
+    "is a solid block where the SSD1306 module is a board standing 8.5 mm up on its header: it is drawn as a grey slab, and a short part beside the header cannot go under it",
+    "says the tallest thing on an nRF24L01+ module stands 2 mm, where its crystal, an HC-49/US can, stands up to 3.8 mm (YXC's drawing): a part that fits under 2 mm of room may not fit under the module",
+    "puts an HC-SR04's body 2.75 mm behind its pins, where nothing stands, and stops it 3.9 mm short of where its transducers reach in front: a part placed there stands where the cans are, and nothing says so",
     # What a board made in a factory leaves out (``gerber_export``).
     "There is no room for a track from {hole} to {hole_b}: join them with a wire on the finished board.",
     "The connection from {hole} to {hole_b} leaves the board and was left out.",
@@ -632,6 +638,8 @@ TEMPLATES: tuple[str, ...] = (
 #: it by. A rule added to drc.py or lvs.py without a line here is shown in English,
 #: which ``test_engine_text`` notices across every board in the repository.
 FINDING_TEMPLATES: tuple[str, ...] = (
+    "{ref}'s package \"{package}\" {older}. Put it on \"{package_b}\" with Use the Current Package in Properties, then draw its wires again: it stays in the same holes, but each pin is in another one.",
+    "{ref}'s package \"{package}\" {older}. Choose the part again under Properties' Change… -- one step, its pins stay where they are -- or from the Library: it is \"{package_b}\" now.",
     '{ref} uses footprint "{footprint_id}", which is not in the library and cannot be generated, so it cannot be drawn or built.',
     'Component {ref} (anchored at {hole}) and {ref_b} (anchored at {hole_b}) have overlapping body outlines.',
     'Component {ref} (anchored at {hole}) and {ref_b} (anchored at {hole_b}) have overlapping bodies.',
@@ -891,6 +899,8 @@ _FIELDS: dict[str, str] = {
     # saying in another language.
     "plated": r"[A-Za-z]+\d+(?:, [A-Za-z]+\d+)*",
     "advice": r".+",
+    "package": r"[^\"]+",
+    "package_b": r"[^\"]+",
     "reason": r".+",
     "groups": r".+",
     "buildup": r"light|normal|heavy",
@@ -1160,6 +1170,8 @@ def _finding_word(field: str, value: str) -> str:
     if field == "gauge_advice":
         said = _match(value.strip(), _compiled_findings()) if value else None
         return " " + said if said is not None else value
+    if field == "older":
+        return _one(value) or value
     if field == "advice":
         return _match(value, _compiled_findings()) or value
     if field == "netlist":

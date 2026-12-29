@@ -276,6 +276,7 @@ from perfboard_studio.footprints import (
     led_footprint,
     module_footprint,
     off_board_mount,
+    offered_footprints,
     pin_header_footprint,
     radial_electrolytic_footprint,
     screw_terminal_footprint,
@@ -2190,7 +2191,7 @@ class PackagePicker(QDialog):
         """Start on this package. Its own row, never a catalog part in it: a DIP-8 being
         changed is not thereby an NE555. A package the library does not have is put in
         first, or the row highlighted would be whatever came first -- a resistor."""
-        if footprint_id not in self._custom and footprint_id not in standard_footprints():
+        if footprint_id not in self._custom and footprint_id not in offered_footprints():
             found = get_footprint(footprint_id)
             if found is not None:
                 self._custom[footprint_id] = found
@@ -12981,8 +12982,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         )
 
     def _use_current_packages(self, component_ids: Sequence[str]) -> None:
-        """Each part on the package that replaced its own: the same pins on the same holes
-        (``SUPERSEDED_FOOTPRINTS``' promise, tested by parts), one undo step for them all."""
+        """Each part on the package that replaced its own, in the same holes and in one undo step
+        for them all. A two-row header's pins are numbered the other way round in them, so its
+        wires have to be drawn again (``footprints.replacement_moves_pins``), and DRC says so."""
         by_id = {c.id: c for c in self.bus.document.components}
         updates = tuple(
             UpdateComponentPayload(

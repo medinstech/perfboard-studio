@@ -3860,7 +3860,7 @@ CATALOG: tuple[CatalogPart, ...] = (
                     + _CABLED_CHECK
                 ),
                 aliases=("KY-053 ADS1115", "ADS1115 module", "16 bit ADC", "ADC module",)),
-    CatalogPart("ky-051-level-shifter", "KY-051 level shifter module (on a header)", "ic", "hdr-2x6",
+    CatalogPart("ky-051-level-shifter", "KY-051 level shifter module (on a header)", "ic", "hdr-2x6-std",
                 "Four-channel voltage translator board with two supply sides, A and B. "
                 "Its cable plugs into this 12-pin header: VCCb VCCa B1 A1 B2 A2 B3 A3 B4 "
                 "A4 OE GND from pin 1",

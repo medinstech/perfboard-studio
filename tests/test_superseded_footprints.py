@@ -17,7 +17,12 @@ import pytest
 from perfboard_studio.catalog import CATALOG, catalog_part
 from perfboard_studio.commands import DEFAULT_BOARD
 from perfboard_studio.drc import run_drc
-from perfboard_studio.footprints import SUPERSEDED_FOOTPRINTS, footprint_lookup, get_footprint
+from perfboard_studio.footprints import (
+    SUPERSEDED_FOOTPRINTS,
+    footprint_lookup,
+    get_footprint,
+    replacement_moves_pins,
+)
 from perfboard_studio.model import ComponentInstance, DocumentMeta, HoleCoord, PerfDocument
 from perfboard_studio.persist import parse_document_or_throw, serialize_document
 
@@ -81,10 +86,13 @@ def test_every_superseded_id_has_a_footprint_that_replaces_it(old_id: str) -> No
     assert new_id not in SUPERSEDED_FOOTPRINTS, "a replacement that is replaced itself"
     assert why and not why.endswith(".")  # the end of a sentence the rule finishes
     # The swap is the footprint id and nothing else: the same pins, numbered the same, in
-    # the same holes, so the anchor and the pin names stay as the builder left them.
+    # the same holes, so the anchor and the pin names stay as the builder left them. A two-row
+    # header is the exception: its numbering is what was wrong with it.
     old, new = get_footprint(old_id), get_footprint(new_id)
     assert old is not None and new is not None
-    assert [(p.number, p.d_col, p.d_row) for p in old.pins] == [(p.number, p.d_col, p.d_row) for p in new.pins]
+    same = [(p.number, p.d_col, p.d_row) for p in old.pins] == [(p.number, p.d_col, p.d_row) for p in new.pins]
+    assert same != old_id.startswith(("hdr-2x", "idc-2x"))
+    assert replacement_moves_pins(old_id) == (not same)
 
 
 def test_nothing_the_catalog_places_is_superseded() -> None:
@@ -104,6 +112,6 @@ def test_no_fixture_or_example_names_a_superseded_footprint() -> None:
         (path.relative_to(ROOT).as_posix(), old_id)
         for path in documents
         for old_id in SUPERSEDED_FOOTPRINTS
-        if old_id in path.read_text(encoding="utf-8")
+        if f'"{old_id}"' in path.read_text(encoding="utf-8")
     ]
     assert named == []

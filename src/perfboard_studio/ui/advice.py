@@ -85,7 +85,8 @@ def advice(group: str, rule: str) -> str:
             "solder-trace-too-long": t(
                 "Use a wire for part of the run, or put a wire under the solder."),
             "superseded-footprint": t(
-                "Choose the part again under Properties ▸ Change…; its pins stay where they are."),
+                "Choose the part again under Properties ▸ Change…, and draw its wires again if "
+                "the finding says so."),
             "terminal-entry-blocked": t(
                 "Turn the terminal, or move what stands in front of its wire entries."),
             "terminal-entry-faces-in": t(

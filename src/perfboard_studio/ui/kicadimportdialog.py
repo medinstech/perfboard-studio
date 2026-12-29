@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from perfboard_studio.connectivity import FootprintLookup
-from perfboard_studio.footprints import standard_footprints
+from perfboard_studio.footprints import offered_footprints
 from perfboard_studio.parsers.kicad import ImportedComponent, KicadNetlistImport
 from perfboard_studio.parsers.kicad_parts import NetlistPlan, PartSuggestion, import_notes
 
@@ -73,7 +73,7 @@ class KicadImportDialog(QDialog):
         self._syncing = False
 
         self._packages: list[tuple[str, str]] = sorted(
-            ((footprint_label(fp.name), fp.id) for fp in standard_footprints().values()),
+            ((footprint_label(fp.name), fp.id) for fp in offered_footprints().values()),
             key=lambda pair: pair[0].casefold(),
         )
         known_ids = {fp_id for _label, fp_id in self._packages}

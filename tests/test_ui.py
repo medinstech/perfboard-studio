@@ -12412,6 +12412,27 @@ def test_editing_a_custom_part_does_not_turn_it_into_a_resistor() -> None:
     dialog.deleteLater()
 
 
+def test_a_header_with_the_old_numbering_is_its_own_row_in_the_package_picker() -> None:
+    """``hdr-2x5`` is not offered any more, but a board saved with it is still changed from it:
+    the picker opened on the first row it had, and two rows go by the header's one name."""
+    from perfboard_studio.model import ComponentInstance
+    from perfboard_studio.ui.main import ROLE_FOOTPRINT_ID, PackagePicker
+
+    header = ComponentInstance(id="j", ref="J1", value="", footprint_id="hdr-2x5", anchor=HoleCoord(8, 8))
+    dialog = PackagePicker(dataclasses.replace(_load_dense(), components=(header,)))
+    names = {
+        leaf.data(0, ROLE_FOOTPRINT_ID): leaf.text(0)
+        for leaf in dialog._leaves()
+        if leaf.data(0, ROLE_FOOTPRINT_ID).startswith("hdr-2x5")
+    }
+    assert "hdr-2x5" not in names and names["hdr-2x5-std"] == "Pin header, 2x5"
+    dialog.select_footprint("hdr-2x5")
+    row = dialog.tree.currentItem()
+    assert dialog.chosen_footprint_id() == "hdr-2x5"
+    assert row is not None and row.text(0) == "Pin header, 2x5 (old numbering)"
+    dialog.deleteLater()
+
+
 def test_work_left_to_do_is_not_shown_as_wrong() -> None:
     """A part still in the design and a net not wired yet are the steps ahead, and the step
     bar says so -- while the findings put the first in red under the Circuit step and the
@@ -15814,7 +15835,7 @@ def test_the_custom_part_dialog_writes_a_body_offset_and_an_idc_header() -> None
 
     idc = next(i for i in range(dialog.family.count()) if "IDC" in dialog.family.itemText(i))
     dialog.family.setCurrentIndex(idc)
-    assert dialog.identifier.text() == "idc-2x8"
+    assert dialog.identifier.text() == "idc-2x8-std"
     dialog.deleteLater()
 
 

@@ -1028,6 +1028,7 @@ def pin_header_footprint(
     *,
     rows: int,
     cols: int,
+    mirror_image: bool = False,
     lead_diameter_mm: Mm | None = None,
     id: str | None = None,
     name: str | None = None,
@@ -1035,16 +1036,20 @@ def pin_header_footprint(
     """Pin header, single or dual row, 2.54 mm pitch. Pin 1 is the anchor at (0,0).
 
     1xN: pins run left to right, 1, 2, 3, ... N.
-    2xN: the standard zig-zag numbering used by IDC/box headers (e.g. Raspberry
-    Pi GPIO): column-major, so pin 1 and pin 2 are the top/bottom pair in the
-    first column, pin 3 and pin 4 the next column, and so on.
+    2xN: zig-zag, odd pins along row 0 and each even pin across from the odd one before it.
+    Numbered as every cable, programmer and Raspberry Pi has it (``hdr-2xN-std``).
+    ``mirror_image`` runs the row the other way, which is what ``hdr-2xN`` always was and, for
+    the boards saved with it, stays (``SUPERSEDED_FOOTPRINTS``).
     """
+    if not mirror_image and rows not in (1, 2):
+        raise ValueError(f"pin_header_footprint: a header strip is 1 or 2 rows (got {rows}).")
     if not isinstance(cols, int) or cols < 1:
         raise ValueError(f"pin_header_footprint: cols must be a positive integer (got {cols}).")
     lead_diameter = 0.64 if lead_diameter_mm is None else lead_diameter_mm
-    pins_t = _header_pins(rows, cols)
+    standard = _numbered_as_made(rows, cols, mirror_image)
+    pins_t = _standard_header_pins(cols) if standard else _header_pins(rows, cols)
     outline = _rect_outline(_to_mm(pins_t), 0, 0, COURTYARD_MARGIN_MM)
-    fp_id = id if id is not None else f"hdr-{rows}x{cols}"
+    fp_id = id if id is not None else f"hdr-{rows}x{cols}{STANDARD_NUMBERING if standard else ''}"
     fp_name = name if name is not None else f"Pin header, {rows}x{cols}"
     return Footprint(
         id=fp_id,
@@ -1078,6 +1083,24 @@ def _header_pins(rows: int, cols: int) -> tuple[FootprintPin, ...]:
     return tuple(pins)
 
 
+#: What the id of a two-row header numbered as the real part ends in.
+STANDARD_NUMBERING = "-std"
+
+
+def _numbered_as_made(rows: int, cols: int, mirror_image: bool) -> bool:
+    """Whether a header has the ``-std`` numbering: one row, or a single pair, is its own
+    mirror image and keeps the id it has."""
+    return rows == 2 and cols >= 2 and not mirror_image
+
+
+def _standard_header_pins(cols: int) -> tuple[FootprintPin, ...]:
+    """A two-row header's pins as made: looking from pin 1 to pin 3, pin 2 is on the LEFT
+    (KiCad's PinHeader_2xNN and IDC-Header_2xNN, the Raspberry Pi's, Microchip's 6-pin ISP
+    drawing in AVR042). The row runs towards -col from pin 1, which keeps pin 1 at the anchor,
+    the odd pins on row 0 and everything lying off the last row where it was."""
+    return tuple(_make_pin(pin.number, -pin.d_col, pin.d_row) for pin in _header_pins(2, cols))
+
+
 def _one_or_two_rows(rows: int, cols: int, caller: str) -> None:
     if rows not in (1, 2):
         raise ValueError(f"{caller}: a header strip is 1 or 2 rows (got {rows}).")
@@ -1100,8 +1123,8 @@ def pin_socket_footprint(
 ) -> Footprint:
     """Female header ("pin socket"), single or dual row, 2.54 mm pitch, standing up.
 
-    Pins and numbering exactly as :func:`pin_header_footprint`'s, so a header and the
-    socket it goes into name the same pin the same way. The moulding is one pitch per hole,
+    A strip of two rows is numbered as KiCad's PinSocket_2xNN is, which is the mirror image
+    of the header's: a socket is looked into, a header looked down on. The moulding is one pitch per hole,
     as a header's is, and :data:`PIN_SOCKET_HEIGHT_MM` tall.
     """
     _one_or_two_rows(rows, cols, "pin_socket_footprint")
@@ -1141,6 +1164,7 @@ def right_angle_header_footprint(
     rows: int,
     cols: int,
     female: bool = False,
+    mirror_image: bool = False,
     lead_diameter_mm: Mm | None = None,
     id: str | None = None,
     name: str | None = None,
@@ -1158,13 +1182,17 @@ def right_angle_header_footprint(
     body_from, body_to, pin_reach = RIGHT_ANGLE_REACH_MM[archetype]
     pitch = STANDARD_PITCH_MM
     half = pitch / 2
-    pins_t = _header_pins(rows, cols)
-    min_x, max_x = -half, (cols - 1) * pitch + half
+    standard = not female and _numbered_as_made(rows, cols, mirror_image)
+    pins_t = _standard_header_pins(cols) if standard else _header_pins(rows, cols)
+    first_x = -(cols - 1) * pitch if standard else 0.0
+    min_x, max_x = first_x - half, first_x + (cols - 1) * pitch + half
     min_y, max_y = -half, (rows - 1) * pitch + pin_reach
     height = rows * pitch
     strip = "Female header" if female else "Pin header"
     return Footprint(
-        id=id if id is not None else f"{'skt' if female else 'hdr'}-{rows}x{cols}-ra",
+        id=id if id is not None else (
+            f"{'skt' if female else 'hdr'}-{rows}x{cols}-ra{STANDARD_NUMBERING if standard else ''}"
+        ),
         name=name if name is not None else f"{strip}, {rows}x{cols}, right angle",
         pins=pins_t,
         body_outline=(
@@ -1221,15 +1249,17 @@ _IDC_MAX_PER_ROW = 32
 def box_header_footprint(
     *,
     pins_per_row: int,
+    mirror_image: bool = False,
     lead_diameter_mm: Mm | None = None,
     id: str | None = None,
     name: str | None = None,
 ) -> Footprint:
     """A 2xN IDC box header, 2.54 mm pitch. Pin 1 is the anchor at (0,0).
 
-    Numbered EXACTLY as ``hdr-2xN`` is -- pin 1 and pin 2 are the pair in the first column,
-    odd pins along row 0 -- because that is the IDC numbering, and a straight ribbon cable
-    with both ends keyed joins pin N to pin N. The key slot is in the long wall on the
+    Numbered EXACTLY as the pin header is, ``mirror_image`` or not -- pin 1 and pin 2 are the pair
+    in the first column, odd pins along row 0 -- because a straight ribbon cable with both
+    ends keyed joins pin N to pin N. ``idc-2xN-std`` is the part as made; on its
+    ``mirror_image``, ``idc-2xN``, a keyed cable puts every pin on its neighbour's. The key slot is in the long wall on the
     ODD-pin side (local -y), which is where Wurth draws it: next to the row pin 1 is in.
     """
     if not isinstance(pins_per_row, int) or not (
@@ -1240,14 +1270,11 @@ def box_header_footprint(
             f"{_IDC_MAX_PER_ROW} (got {pins_per_row})."
         )
     lead_diameter = 0.64 if lead_diameter_mm is None else lead_diameter_mm
-    pins: list[FootprintPin] = []
-    for i in range(pins_per_row):
-        pins.append(_make_pin(str(2 * i + 1), i, 0))
-        pins.append(_make_pin(str(2 * i + 2), i, 1))
-    pins_t = tuple(pins)
+    standard = not mirror_image
+    pins_t = _standard_header_pins(pins_per_row) if standard else _header_pins(2, pins_per_row)
     length_mm = (pins_per_row - 1) * STANDARD_PITCH_MM + IDC_LENGTH_OVER_SPAN_MM
     outline = _rect_outline(_to_mm(pins_t), length_mm, IDC_WIDTH_MM, COURTYARD_MARGIN_MM)
-    fp_id = id if id is not None else f"idc-2x{pins_per_row}"
+    fp_id = id if id is not None else f"idc-2x{pins_per_row}{STANDARD_NUMBERING if standard else ''}"
     fp_name = name if name is not None else f"IDC box header, 2x{pins_per_row}"
     return Footprint(
         id=fp_id,
@@ -2601,7 +2628,9 @@ def _build_standard_footprints() -> dict[str, Footprint]:
             pin_header_footprint(rows=1, cols=n, id=f"hdr-1x{n}", name=f"Pin header, 1x{n}")
         )
         footprint_list.append(
-            pin_header_footprint(rows=2, cols=n, id=f"hdr-2x{n}", name=f"Pin header, 2x{n}")
+            pin_header_footprint(
+                rows=2, cols=n, mirror_image=True, id=f"hdr-2x{n}", name=f"Pin header, 2x{n}"
+            )
         )
 
     # Screw terminals, 5.08 mm pitch.
@@ -2682,10 +2711,15 @@ most two decimals and are written without units.
                                                         DIP is, down one and up the other
   dip-<pins>[-wide]                                     a DIP of any pin count
   to92-s                                                staggered TO-92 (middle leg one row back)
-  hdr-<rows>x<cols>                                     a pin header
+  hdr-1x<cols> | hdr-2x<cols>-std                       a pin header; -std numbers two rows as
+                                                        a ribbon cable, a programmer and a
+                                                        Raspberry Pi do. hdr-2x<cols> without
+                                                        it is the mirror image, kept for the
+                                                        boards saved with it
   skt-<rows>x<cols>                                     a female header (pin socket), 1 or
-                                                        2 rows, numbered as hdr- is
-  hdr-<rows>x<cols>-ra | skt-<rows>x<cols>-ra           a right-angle pin or female header:
+                                                        2 rows
+  hdr-1x<cols>-ra | hdr-2x<cols>-ra-std | skt-<rows>x<cols>-ra
+                                                        a right-angle pin or female header:
                                                         its pins lie flat past the last row,
                                                         pointing off the board
   mod-<cols>x<rows>-p<colStep>-r<rowStep>-<W>x<D>x<T>-s<S>[-o<X>x<Y>]
@@ -2700,7 +2734,8 @@ most two decimals and are written without units.
                                                         holes apart, the shorter centred along
                                                         the longer (so the counts differ by an
                                                         even number); numbered row by row
-  idc-2x<n>                                             an IDC box header, 2 rows of n
+  idc-2x<n>-std                                         an IDC box header, 2 rows of n; not
+                                                        idc-2x<n>, the mirror image
   adp-<package>-<pins>[-r<rowStep>]                     a surface-mount chip on a DIP
                                                         adapter: soic, ssop, tssop or msop;
                                                         numbered as the DIP, rows 0.3 inch
@@ -2743,8 +2778,8 @@ runs along an edge: its body sits 6 mm down the rows from the pins' centre. The 
 signed, left out when it is zero, and moves the body on the part as it is turned.
 mod-2x19-p10-r1-27.94x54.3x3.5-s8.5-o0x-3 is an ESP32-DevKitC in female headers: two
 columns of 19 pins ten holes apart, its 27.94 x 54.3 mm board 8.5 mm up. mod2-6x10-r5-25.4x17.78x3-s8.5-o0x-2.5 is a board with a 6-pin and a 10-pin header 12.7 mm
-apart, the six standing at columns 2 to 7 of the ten. idc-2x8
-is a 16-pin box header, numbered like hdr-2x8 with the key slot on the pin-1 row.
+apart, the six standing at columns 2 to 7 of the ten. idc-2x8-std
+is a 16-pin box header, numbered like hdr-2x8-std with the key slot on the pin-1 row.
 wire-3-l150 is a panel pot's three wires, 150 mm each, landing in three pads side by side;
 give the part its value and pin names, and declare it a potentiometer.
 axial-1h-6.3x2.5-v is a quarter-watt resistor stood on end over pin 1, one hole from
@@ -2856,8 +2891,8 @@ _GENERATED: tuple[tuple[re.Pattern[str], Callable[[re.Match[str]], Footprint]], 
         lambda m: wire_to_board_footprint(family="kk254", pins=_grid(m[1])),
     ),
     (
-        re.compile(r"^idc-2x(\d+)$"),
-        lambda m: box_header_footprint(pins_per_row=_grid(m[1])),
+        re.compile(r"^idc-2x(\d+)(-std)?$"),
+        lambda m: box_header_footprint(pins_per_row=_grid(m[1]), mirror_image=m[2] is None),
     ),
     (
         _ADAPTER_ID,
@@ -2878,16 +2913,20 @@ _GENERATED: tuple[tuple[re.Pattern[str], Callable[[re.Match[str]], Footprint]], 
         lambda _m: to92_footprint(staggered=True),
     ),
     (
-        re.compile(r"^hdr-(\d+)x(\d+)$"),
-        lambda m: pin_header_footprint(rows=_grid(m[1]), cols=_grid(m[2])),
+        re.compile(r"^hdr-(\d+)x(\d+)(-std)?$"),
+        lambda m: pin_header_footprint(
+            rows=_grid(m[1]), cols=_grid(m[2]), mirror_image=m[3] is None
+        ),
     ),
     (
         re.compile(r"^skt-(\d+)x(\d+)$"),
         lambda m: pin_socket_footprint(rows=_grid(m[1]), cols=_grid(m[2])),
     ),
     (
-        re.compile(r"^hdr-(\d+)x(\d+)-ra$"),
-        lambda m: right_angle_header_footprint(rows=_grid(m[1]), cols=_grid(m[2])),
+        re.compile(r"^hdr-(\d+)x(\d+)-ra(-std)?$"),
+        lambda m: right_angle_header_footprint(
+            rows=_grid(m[1]), cols=_grid(m[2]), mirror_image=m[3] is None
+        ),
     ),
     (
         re.compile(r"^skt-(\d+)x(\d+)-ra$"),
@@ -3008,6 +3047,17 @@ def get_footprint(id: str) -> Footprint | None:
 #: another one behind their back would move its pins. So the fix is SAID, in the Problems
 #: drawer, where it stays until the part is chosen again.
 SUPERSEDED_FOOTPRINTS: dict[str, tuple[str, str]] = {
+    **{
+        old: (
+            f"{old}{STANDARD_NUMBERING}",
+            "is numbered as the mirror image of a real two-row header: a ribbon cable, a "
+            "programmer or a module plugged onto it has its odd and even pins swapped",
+        )
+        for old in (
+            *(f"hdr-2x{n}{angle}" for angle in ("", "-ra") for n in range(2, _MAX_GRID_SPAN + 1)),
+            *(f"idc-2x{n}" for n in range(_IDC_MIN_PER_ROW, _IDC_MAX_PER_ROW + 1)),
+        )
+    },
     "mod-8x1-p1-r1-21.2x16.4x1.5-s8.5-o0x6.7": (
         "mod-8x1-p1-r1-21.2x16.4x1.5-s8.5-o0x-6.7",
         "draws a GY-521's board on the wrong side of its header, the mirror image of the "
@@ -3032,6 +3082,39 @@ SUPERSEDED_FOOTPRINTS: dict[str, tuple[str, str]] = {
         "where the cans are, and nothing says so",
     ),
 }
+
+
+def replacement_moves_pins(footprint_id: str) -> bool:
+    """Whether the footprint that replaced this one numbers its holes differently, so that the
+    wires drawn to the old one end at the wrong pins."""
+    entry = SUPERSEDED_FOOTPRINTS.get(footprint_id)
+    old, new = get_footprint(footprint_id), get_footprint(entry[0]) if entry else None
+    return old is not None and new is not None and [
+        (pin.number, pin.d_col, pin.d_row) for pin in old.pins
+    ] != [(pin.number, pin.d_col, pin.d_row) for pin in new.pins]
+
+
+def replacement_shift(old_id: str, new_id: str) -> tuple[int, int]:
+    """How far, in the part's own steps, the anchor goes when a superseded footprint gives way
+    to its replacement: the same part stands in the same holes, whichever of them is pin 1."""
+    if SUPERSEDED_FOOTPRINTS.get(old_id, ("",))[0] != new_id:
+        return 0, 0
+    old, new = get_footprint(old_id), get_footprint(new_id)
+    if old is None or new is None:
+        return 0, 0
+    return (
+        min(pin.d_col for pin in old.pins) - min(pin.d_col for pin in new.pins),
+        min(pin.d_row for pin in old.pins) - min(pin.d_row for pin in new.pins),
+    )
+
+
+def offered_footprints() -> dict[str, Footprint]:
+    """The library as a new part is chosen from it: :func:`standard_footprints`, with what
+    replaced a superseded one standing in its place."""
+    offered = (
+        get_footprint(SUPERSEDED_FOOTPRINTS.get(id_, (id_,))[0]) for id_ in standard_footprints()
+    )
+    return {footprint.id: footprint for footprint in offered if footprint is not None}
 
 
 def footprint_lookup() -> Callable[[str], Footprint | None]:

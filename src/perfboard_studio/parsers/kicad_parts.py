@@ -336,8 +336,8 @@ _KICAD_NAMES: tuple[tuple[re.Pattern[str], Callable[[re.Match[str]], list[str]]]
     ),
     (re.compile(r"^DIP-(?P<pins>\d+)_W(?P<row>[\d.]+)mm"), _dip),
     # KiCad counts columns first ("2x08" is two columns of eight), this library rows first
-    # ("hdr-2x8" is two rows of eight); both number pin 2 across from pin 1. A PinSocket is
-    # a female header (skt-) and a _Horizontal one is right-angle (-ra).
+    # ("hdr-2x8" is two rows of eight). A PinSocket is a female header (skt-), a _Horizontal
+    # one is right-angle (-ra), and two rows of pins are numbered as KiCad's are (-std).
     (
         re.compile(
             r"^Pin(?P<kind>Header|Socket)_(?P<a>\d+)x(?P<b>\d+)_P2\.54mm(?P<ra>_Horizontal)?"
@@ -345,11 +345,12 @@ _KICAD_NAMES: tuple[tuple[re.Pattern[str], Callable[[re.Match[str]], list[str]]]
         lambda m: [
             f"{'skt' if m['kind'] == 'Socket' else 'hdr'}-{int(m['a'])}x{int(m['b'])}"
             + ("-ra" if m["ra"] else "")
+            + ("-std" if m["kind"] == "Header" and int(m["a"]) == 2 and int(m["b"]) > 1 else "")
         ],
     ),
     (
         re.compile(r"^IDC-Header_2x(?P<n>\d+)_P2\.54mm_Vertical"),
-        lambda m: [f"idc-2x{int(m['n'])}"],
+        lambda m: [f"idc-2x{int(m['n'])}-std"],
     ),
     (
         re.compile(
@@ -760,14 +761,14 @@ def guess_footprint_id(ref: str, pin_count: int) -> str:
         return f"wire-{max(pin_count, 1)}"
     if letters in ("J", "JP", "P", "CN"):
         # Past a stick's worth a connector has two rows.
-        return f"hdr-1x{max(pin_count, 1)}" if pin_count <= 16 else f"hdr-2x{(pin_count + 1) // 2}"
+        return f"hdr-1x{max(pin_count, 1)}" if pin_count <= 16 else f"hdr-2x{(pin_count + 1) // 2}-std"
     if letters in ("U", "IC") or pin_count > 4:
         # An IC, sized to what the netlist actually uses, rounded up to a real DIP.
         for pins in (8, 14, 16, 18, 20, 24, 28, 40):
             if pin_count <= pins:
                 return f"dip-{pins}"
         # Nobody makes it as a DIP. A stand-in with too few pins could not be wired at all.
-        return f"hdr-2x{(pin_count + 1) // 2}"
+        return f"hdr-2x{(pin_count + 1) // 2}-std"
     if letters == "C" and pin_count == 2:
         return "c-disc-p2"
     return _GUESS_BY_PREFIX.get(letters, "r-axial-3")

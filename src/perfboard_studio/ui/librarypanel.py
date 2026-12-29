@@ -32,7 +32,7 @@ from perfboard_studio.catalog import (
     value_to_place,
 )
 from perfboard_studio.erc import VALUE_ARCHETYPES
-from perfboard_studio.footprints import get_footprint, standard_footprints
+from perfboard_studio.footprints import get_footprint, offered_footprints, replacement_moves_pins
 from perfboard_studio.model import BodyArchetype, Footprint
 
 from . import icons, theme
@@ -227,7 +227,7 @@ def populate_part_tree(
     order = list(families)
     by_archetype: dict[BodyArchetype, list[tuple[int, int, QTreeWidgetItem]]] = {}
     for index, footprint in enumerate(
-        sorted(standard_footprints().values(), key=lambda f: _m()._natural_key(f.name))
+        sorted(offered_footprints().values(), key=lambda f: _m()._natural_key(f.name))
     ):
         archetype = footprint.body.archetype
         rank = package_rank(footprint, families.get(archetype, ""))
@@ -296,7 +296,11 @@ def _group_item(title: str) -> QTreeWidgetItem:
 
 
 def _package_leaf(footprint: Footprint) -> QTreeWidgetItem:
-    leaf = QTreeWidgetItem([footprint_label(footprint.name), str(len(footprint.pins))])
+    name = footprint_label(footprint.name)
+    if replacement_moves_pins(footprint.id):
+        # The header that replaced it goes by the same name, and the two can stand in one list.
+        name = t("{name} (old numbering)").format(name=name)
+    leaf = QTreeWidgetItem([name, str(len(footprint.pins))])
     leaf.setData(0, _m().ROLE_FOOTPRINT_ID, footprint.id)
     leaf.setTextAlignment(1, PINS_ALIGNMENT)
     # In the colours the board draws it in, so finding the part you picked is
@@ -307,7 +311,7 @@ def _package_leaf(footprint: Footprint) -> QTreeWidgetItem:
     # alone was no help at all with that.
     leaf.setToolTip(
         0,
-        f"{footprint_label(footprint.name)}\n{footprint.id} — "
+        f"{name}\n{footprint.id} — "
         + _m().counted(len(footprint.pins), t("{count} pin"), t("{count} pins")),
     )
     return leaf
@@ -319,7 +323,7 @@ def _leaf_for_key(key: str, custom: dict[str, Footprint]) -> QTreeWidgetItem | N
         return catalog_leaf(part) if part is not None else None
     if key.startswith("fp:"):
         fp_id = key[3:]
-        fp = standard_footprints().get(fp_id) or custom.get(fp_id)
+        fp = offered_footprints().get(fp_id) or custom.get(fp_id)
         return _package_leaf(fp) if fp is not None else None
     return None
 

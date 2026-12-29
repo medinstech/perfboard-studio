@@ -52,7 +52,7 @@ from .command import (
     create_id_generator,
 )
 from .connectivity import FootprintLookup
-from .footprints import footprint_lookup, get_footprint
+from .footprints import footprint_lookup, get_footprint, replacement_shift
 from .geometry import (
     OUTSIDE_FINGER_MIN_MM,
     FingerCell,
@@ -2494,6 +2494,9 @@ class _UpdateComponent:
             if existing.locked:
                 # A new package moves the pins, which is what a lock is there to prevent.
                 raise CommandError("component-locked", f"{existing.ref} is locked.")
+        d_col, d_row = transform_pin_offset(
+            *replacement_shift(existing.footprint_id, footprint_id), existing.rotation, existing.mirrored
+        )
         # The rename carries the wiring; `rename_in_nets` says why, and refuses rather
         # than merging two parts when the new reference is already wired.
         nets = rename_in_nets(doc, existing.ref, ref)
@@ -2508,6 +2511,7 @@ class _UpdateComponent:
                 note=note,
                 pin_roles=pin_roles,
                 footprint_id=footprint_id,
+                anchor=HoleCoord(c.anchor.col + d_col, c.anchor.row + d_row),
             )
             if c.id == p.id
             else c

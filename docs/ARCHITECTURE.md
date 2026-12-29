@@ -461,7 +461,7 @@ Three things hold it together:
     `_offset_rect_outline` makes the courtyard the union of the pins and the shifted body.
     With a zero offset that helper IS `_rect_outline`, float for float; keep it that way or
     every existing `box-` courtyard moves in the last place.
-- **`idc-2x<n>` is the box header**, archetype `box-header`: numbered as `hdr-2xN` (odd pins
+- **`idc-2x<n>-std` is the box header**, archetype `box-header`: numbered as `hdr-2xN-std` (odd pins
   row 0), shroud from Wurth WR-BHD, key slot in the wall on the pin-1 row (local -y). It is
   generated rather than registered on purpose -- the registry's 61 are frozen in a golden --
   and a new archetype rather than a `pin-header` variant because the key is the whole point
@@ -515,6 +515,16 @@ the left: the mirror image of the real module. `tests/test_superseded_footprints
 that the old id still opens with the same pins, that nothing the catalog places is
 superseded, and that no golden fixture or example names one -- the day one does, that is a
 recorded divergence, not a quiet one.
+
+**Two-row headers are the one replacement that moves pins.** `hdr-2xN`, `hdr-2xN-ra` and
+`idc-2xN` were the mirror image of the real header, which no turning mends, so a ribbon cable
+put odd pins on even ones. The parts as made are the `-std` ids. The builders make those, and
+`mirror_image=True` is for the registry (its 61 are a golden) and for ids already saved. A new
+part comes from `offered_footprints()`, never `standard_footprints()`, which still holds the old
+ones. `component.update` shifts the anchor (`replacement_shift`) so that the part stays in its
+holes, but each pin number is in another one, so DRC asks for the wires to be drawn again.
+`skt-2xN` matches KiCad's socket and was right: a socket is looked into, a header looked down on.
+`tests/test_two_row_headers.py` holds the pins to Microchip's ISP drawing and KiCad's files.
 
 ## Four rules only the third dimension can see
 

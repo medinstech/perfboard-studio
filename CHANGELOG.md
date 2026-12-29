@@ -36,6 +36,14 @@ closed without a bump.
   link can be soldered into.
 - **Two quick fixes**: Add a Pull-down Resistor is no longer offered where it would be refused, and
   a potentiometer whose middle leg is on a supply is not joined to ground, which shorted it.
+- **Two-row pin headers are numbered as the real part is.** `hdr-2xN` (since 0.4.0), its right-angle
+  version (since 0.26.0) and the IDC box header `idc-2xN` (since 0.13.0) were the mirror image of it:
+  looking from pin 1 to pin 3, pin 2 was on the wrong side. A ribbon cable, a programmer or a module
+  plugged onto one had its odd and even pins swapped. New parts are right, the KY-051 level shifter
+  among them. Female headers and modules were not affected. A saved board opens as it was, and
+  Problems names its old headers: a header whose wires go to single pins by the build guide works as
+  it is, so put it on the current package, and draw its wires again, only if a cable, a programmer or
+  a module plugs onto it.
 - **KiCad netlists turn LEDs the right way round.** KiCad counts an LED's legs from the other end, so
   a board laid out from the netlist had every LED in backwards. What was wired to a push button's
   third and fourth leg was lost, and now lands on its two pads.

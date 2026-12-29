@@ -28,7 +28,7 @@ from typing import Literal
 
 from .catalog import CABLED, CATALOG, NOT_A_THING, catalog_part_of
 from .connectivity import FootprintLookup
-from .footprints import get_footprint, standard_footprints
+from .footprints import get_footprint, offered_footprints
 from .ledcolour import LedColour, led_colour
 from .model import BodyArchetype, ComponentInstance, Footprint, PerfDocument, SchematicPart
 from .phrasebook import GUIDE_LANGUAGES, phrasebook
@@ -253,7 +253,7 @@ def write_stock(items: Sequence[StockItem], *, as_json: bool = False) -> str:
 @cache
 def _cases() -> dict[str, str]:
     """Every name a package goes by, folded, to its id. A name two packages share is the first's."""
-    ids = [*standard_footprints(), *dict.fromkeys(part.footprint_id for part in CATALOG)]
+    ids = [*offered_footprints(), *dict.fromkeys(part.footprint_id for part in CATALOG)]
     named = [(id_, footprint) for id_ in ids if (footprint := get_footprint(id_)) is not None]
     found: dict[str, str] = {}
     for id_, _footprint in named:

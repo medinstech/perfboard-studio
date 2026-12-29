@@ -130,7 +130,7 @@ from perfboard_studio.footprints import (
     GENERATED_ID_GRAMMAR,
     footprint_lookup,
     off_board_mount,
-    standard_footprints,
+    offered_footprints,
 )
 from perfboard_studio.geometry import (
     all_pin_holes,
@@ -804,7 +804,7 @@ class BoardSession:
         """The parts library. Free text matches the id, the name or the body type."""
         needle = search.strip().lower()
         out: list[dict[str, Any]] = []
-        for footprint in standard_footprints().values():
+        for footprint in offered_footprints().values():
             haystack = f"{footprint.id} {footprint.name} {footprint.body.archetype}".lower()
             if needle and needle not in haystack:
                 continue

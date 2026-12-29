@@ -72,8 +72,8 @@ def _first(kicad_footprint: str) -> str | None:
         ("Connector_PinSocket_2.54mm:PinSocket_2x08_P2.54mm_Vertical", "skt-2x8"),
         ("Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Horizontal", "hdr-1x4-ra"),
         ("Connector_PinSocket_2.54mm:PinSocket_1x06_P2.54mm_Horizontal", "skt-1x6-ra"),
-        ("Connector_PinHeader_2.54mm:PinHeader_2x05_P2.54mm_Horizontal", "hdr-2x5-ra"),
-        ("Connector_IDC:IDC-Header_2x05_P2.54mm_Vertical", "idc-2x5"),
+        ("Connector_PinHeader_2.54mm:PinHeader_2x05_P2.54mm_Horizontal", "hdr-2x5-ra-std"),
+        ("Connector_IDC:IDC-Header_2x05_P2.54mm_Vertical", "idc-2x5-std"),
         (
             "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",
             "screw-terminal-2",
@@ -696,7 +696,7 @@ def test_a_mounting_hole_is_not_a_part_to_connect() -> None:
         ("U1", ("1", "20"), "dip-20"),  # two of its pins are wired, and it was a DIP-8
         ("U2", ("1", "2", "3"), "dip-8"),
         ("J1", ("1", "2", "3", "4", "5", "6"), "hdr-1x6"),  # was a DIP-8 too
-        ("P3", ("11", "12", "40"), "hdr-2x20"),
+        ("P3", ("11", "12", "40"), "hdr-2x20-std"),
         ("R1", ("1", "2"), "r-axial-3"),
         ("A1", ("1", "2", "3", "4"), "dip-8"),  # was a resistor, short of two pins
         ("D1", ("1", "2", "3"), "dip-8"),

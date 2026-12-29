@@ -58,6 +58,7 @@ from .footprints import (
     entry_corridor,
     plug_room,
     raised_board,
+    replacement_moves_pins,
     wire_entry,
 )
 from .geometry import (
@@ -1013,6 +1014,10 @@ def _check_superseded_footprints(doc: PerfDocument) -> list[DrcViolation]:
                 rule="superseded-footprint",
                 severity="warning",
                 message=(
+                    f"{component.ref}'s package \"{component.footprint_id}\" {why}. Put "
+                    f"it on \"{replacement}\" with Use the Current Package in Properties, then draw "
+                    f"its wires again: it stays in the same holes, but each pin is in another one."
+                ) if replacement_moves_pins(component.footprint_id) else (
                     f"{component.ref}'s package \"{component.footprint_id}\" {why}. Choose "
                     f"the part again under Properties' Change… -- one step, its pins stay "
                     f"where they are -- or from the Library: it is \"{replacement}\" now."
