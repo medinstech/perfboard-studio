@@ -18,11 +18,11 @@ from .simbus import TwoWire
 
 
 class WireEar:
-    """The far end of two wires. ``call`` finds who is at an address, and ``told`` hears of every
-    byte somebody has been given or asked for."""
+    """The far end of two wires. ``call`` finds who is at an address, to be read or not, and
+    ``told`` hears of every byte somebody has been given or asked for."""
 
     def __init__(
-        self, call: Callable[[int], TwoWire | None], told: Callable[[TwoWire], None],
+        self, call: Callable[[int, bool], TwoWire | None], told: Callable[[TwoWire, int], None],
     ) -> None:
         self._call = call
         self._told = told
@@ -88,19 +88,19 @@ class WireEar:
         """A whole byte has come: an address, or something for whoever was called."""
         if not self._called:
             self._called, self._reading = True, bool(self._value & 1)
-            self._found = self._call(self._value >> 1)
+            self._found = self._call(self._value >> 1, self._reading)
             if self._found is not None:
                 self._found.begin()
         elif self._found is not None:
             self._found.write(self._value)
-            self._told(self._found)
+            self._told(self._found, self._value)
         self.pulls = self._found is not None
         self._phase = "ours" if self.pulls else "idle"
 
     def _give(self) -> None:
         assert self._found is not None
         self._value, self._bits, self._phase = self._found.read() & 255, 0, "out"
-        self._told(self._found)
+        self._told(self._found, self._value)
         self.pulls = not self._value >> 7
 
 

@@ -9,18 +9,29 @@ two to one answer.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from .catalog import catalog_part_of
+from .catalog import catalog_part_placed_as
 from .connectivity import FootprintLookup
 from .model import NetId, NetNode, PerfDocument, pin_name_of
+from .pinfunctions import I2C_PINS
 from .system import circuit_parts
 
 #: Where an address pin is: on the supply; on ground, or on nothing, which a board holds down
 #: itself; or on one of the two wires, which a few chips tell apart.
 type Place = Literal["up", "down", "SDA", "SCL"]
+
+#: The parts whose address is moved by solder on their back, and where that may be: what somebody has
+#: written of it in the value, "LCD1602 I2C 0x3F", is what it is.
+_SOLDERED: Mapping[str, tuple[int, ...]] = {
+    "lcd-1602-i2c": (0x27, 0x3F),
+    **dict.fromkeys(("ssd1306-i2c-gnd-vcc", "ssd1306-i2c-vcc-gnd", "sh1106-i2c-gnd-vcc", "sh1106-i2c-vcc-gnd"),
+                    (0x3C, 0x3D)),
+}
+_TYPED = re.compile(r"\b0[xX]([0-9A-Fa-f]{2})\b")
 
 #: What the two wires are called on a board that prints its chip's SPI names, SDA and then SCL.
 _LINES: Mapping[str, tuple[str, str]] = dict.fromkeys(
@@ -127,6 +138,9 @@ def i2c_address(part_id: str, value: str, places: Mapping[str, Place]) -> int | 
     base, pins = _ANSWERS[part_id]
     if "8574A" in value.upper():
         base = 0x3F if part_id == "lcd-1602-i2c" else 0x38
+    typed = _TYPED.search(value)
+    if typed is not None and int(typed[1], 16) in _SOLDERED.get(part_id, ()):
+        base = int(typed[1], 16)
     return base + sum(adds.get(places[name], 0) for name, adds in pins.items() if name in places)
 
 
@@ -150,14 +164,12 @@ class SameAddress:
     taken: frozenset[int]
 
 
-def answering(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Answering, ...]:
-    """Every part on a pair of I2C wires whose address can be told. One whose address pin a
-    program drives, or something holds through a resistor, is not here."""
+def _joined(doc: PerfDocument, lookup: FootprintLookup) -> dict[NetId, NetId]:
+    """Both sides of a level converter are one wire: what is on either answers there."""
     nets = {node: net for net in doc.nets for node in net.nodes}
-    # Both sides of a level converter are one wire: what is on either answers there.
     same: dict[NetId, NetId] = {}
     for part in circuit_parts(doc):
-        known, footprint = catalog_part_of(part.footprint_id, part.value), lookup(part.footprint_id)
+        known, footprint = catalog_part_placed_as(part), lookup(part.footprint_id)
         if known is None or known.id not in SHIFTERS or footprint is None:
             continue
         by_name = {(pin_name_of(part, pin) or "").strip().upper(): nets.get(NetNode(part.ref, pin.number))
@@ -166,9 +178,17 @@ def answering(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Answering, ..
             over = by_name.get(other_side(known.id, name) or "")
             if name.startswith(SHIFTERS[known.id][1]) and net is not None and over is not None:
                 same[net.id] = over.id
+    return same
+
+
+def answering(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Answering, ...]:
+    """Every part on a pair of I2C wires whose address can be told. One whose address pin a
+    program drives, or something holds through a resistor, is not here."""
+    nets = {node: net for net in doc.nets for node in net.nodes}
+    same = _joined(doc, lookup)
     found = []
     for part in circuit_parts(doc):
-        known, footprint = catalog_part_of(part.footprint_id, part.value), lookup(part.footprint_id)
+        known, footprint = catalog_part_placed_as(part), lookup(part.footprint_id)
         if known is None or known.id not in _ANSWERS or footprint is None:
             continue
         on = {(pin_name_of(part, pin) or "").strip().upper(): nets.get(NetNode(part.ref, pin.number))
@@ -195,6 +215,39 @@ def answering(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Answering, ..
     return tuple(found)
 
 
+@dataclass(frozen=True, slots=True)
+class Wired:
+    """A part on the I2C wires as it is wired: where it answers, and which of whose pins it is on."""
+
+    ref: str
+    address: int
+    #: The controller on both of its wires, and its two pins there by name: "" where there is none.
+    controller: str
+    data_pin: str
+    clock_pin: str
+
+
+def wired_addresses(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Wired, ...]:
+    """Where every part on I2C is and what its wires go to, one for each controller on them. What
+    can be said before any program runs, and of a board whose program is not run here."""
+    over = _joined(doc, lookup)
+    pins: list[tuple[str, dict[NetId, str]]] = []
+    for part in circuit_parts(doc):
+        known, footprint = catalog_part_placed_as(part), lookup(part.footprint_id)
+        if known is None or known.id not in I2C_PINS or footprint is None:
+            continue
+        names = {pin.number: (pin_name_of(part, pin) or pin.number).strip() for pin in footprint.pins}
+        pins.append((part.ref, {
+            over.get(net.id, net.id): names[node.pin] for net in doc.nets for node in net.nodes
+            if node.component_ref == part.ref and node.pin in names}))
+    found = []
+    for one in answering(doc, lookup):
+        data, clock = one.bus
+        on = [(ref, at[data], at[clock]) for ref, at in pins if data in at and clock in at]
+        found += [Wired(one.ref, one.address, *each) for each in on or [("", "", "")]]
+    return tuple(found)
+
+
 def same_addresses(doc: PerfDocument, lookup: FootprintLookup) -> tuple[SameAddress, ...]:
     """The parts that cannot be told apart, for every pair of wires in the system."""
     buses: dict[tuple[NetId, NetId], dict[int, list[str]]] = {}
@@ -206,6 +259,6 @@ def same_addresses(doc: PerfDocument, lookup: FootprintLookup) -> tuple[SameAddr
 
 
 __all__ = [
-    "SHIFTERS", "Answering", "Place", "SameAddress", "address_pins", "answering", "holds_its_wires_up", "i2c_address",
-    "on_i2c", "other_side", "same_addresses",
+    "SHIFTERS", "Answering", "Place", "SameAddress", "Wired", "address_pins", "answering", "holds_its_wires_up", "i2c_address",
+    "on_i2c", "other_side", "same_addresses", "wired_addresses",
 ]

@@ -77,6 +77,9 @@ closed without a bump.
 - Home counts the last board's parts and nets in the window's language.
 - An I2C part wired to other pins than the program uses is told so in the simulation. It said the
   program calls 0x27 and nobody answers, and that the display is at 0x27.
+- A program that calls a display at the wrong address is told so in the simulation when another part
+  on the same wires answers. It was told only when nobody answered at all.
+- The circuit check knows an LCD or OLED whose value says its address, such as "LCD1602 I2C 0x3F".
 - The library's heading "Pins" no longer stands over a count of parts.
 - A value on the schematic is not printed on another part's body.
 - A start no longer shows Split 2D + 3D pressed and "Export the Guide" with no guide in front.

@@ -5206,6 +5206,18 @@ program uses is `chip-i2c-pins`: it was told as being at the very address nobody
 (`ui/displays.display_over`); one at the end of a cable, and every one on the sheet, is in the
 strip under the picture, because inside a schematic symbol the letters were too small to read.
 
+**What is said on those wires is written down only while somebody wants it** (`simtraffic.py`,
+`Simulation.record_traffic`). A chip asks one question for each byte, whether it has a `tap`, and the
+runs measured with and without it came out within the noise of each other. A message is kept as
+it went by, and is put into words when it is asked for (`traffic_said`): a letter on an LCD is four
+messages, so no message has a sentence of its own. Each is kept with what its part was in the middle
+of (`Backpack.before`), or the letters after the oldest one was let go of would be read half a byte
+off. The same message over and over is one with a count, because an RC522 is asked whether it is done
+hundreds of times for each card and filled the whole log in ten milliseconds. `Simulation.called` is
+there without recording: `chip-i2c-address` used to be silent once anybody at all had answered, which
+left the blank display beside a working sensor unsaid. What the circuit carries bit by bit is not seen,
+and `unseen_spi` says so. `i2caddress.wired_addresses` is what can be said before any program runs.
+
 **A one-wire sensor goes by edges, unlike I2C** (`simwire.py`: DHT11, DHT22, DS18B20). The
 wire runs in the circuit itself: without the resistor holding it up nothing is heard, and the
 program's own timing decides whether a bit is read right. A protocol there is a function of what

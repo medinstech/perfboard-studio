@@ -37,14 +37,16 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence, Set
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
-from functools import partial
+from functools import cached_property, partial
 from itertools import combinations, pairwise
 from typing import Literal
 
+from .atmega import ATmega328P
 from .attiny import ATtiny85
 from .catalog import catalog_part_of
 from .connectivity import FootprintLookup, extract_physical_nets
 from .geometry import all_pin_holes
+from .i2caddress import answering
 from .leadwiring import GIVERS, USB_5V
 from .ledcolour import LedColour
 from .model import (
@@ -125,6 +127,7 @@ from .simsd import sd_module
 from .simsensors import sensor_for
 from .simserial import clocked_display
 from .simsolver import Bjt, Capacitor, Element, Mosfet, Resistor, Solver, SolverError, Source
+from .simtraffic import Called, ChipTap, Log, Said, Transfer, Why, in_words
 from .simuart import serial_module
 from .simwire import talks_on_one_wire
 from .system import board_document, board_ids, circuit_parts, every_component
@@ -374,6 +377,15 @@ _MILLI = ("amps",)
 _MILLI_LIMITS = frozenset({
     "led-over-current", "over-current", "regulator-limit", "pin-overload", "usb-overload",
 })
+
+
+#: How long a program may leave a part on its I2C wires uncalled while it calls an address nobody
+#: is at, in seconds.
+_CALLS_ON = 0.5
+
+
+def _time_of(chip: ATmega328P) -> float:
+    return chip.seconds(chip.cycle)
 
 
 def _never() -> bool:
@@ -800,8 +812,14 @@ class Simulation:
         self.lost = False
 
         self._doc = doc
+        self._lookup = lookup
         #: Set by whoever will ask for ``pin_amps``, which nobody pays for otherwise.
         self.watch_currents = False
+        self._log: Log | None = None
+        #: When a chip's calls are next looked at, and since when (chip, address called, part not
+        #: called) has been so.
+        self._look_again: dict[str, float] = {}
+        self._uncalled: dict[tuple[str, int, str], float] = {}
         #: Pins one part joins inside itself, and (reference, node) -> the pin that stands for
         #: all of that part's pins on the node.
         self.bonds: list[tuple[_PinKey, _PinKey]] = []
@@ -2195,6 +2213,102 @@ class Simulation:
         """Every node's voltage now, by index."""
         return self._solver.v
 
+    # -- what is said on the wires -----------------------------------------
+
+    @property
+    def record_traffic(self) -> bool:
+        """Set by whoever will show what the programs say on I2C and SPI. What was said before that
+        is not known, except which addresses were called."""
+        return self._log is not None
+
+    @record_traffic.setter
+    def record_traffic(self, on: bool) -> None:
+        if on is self.record_traffic:
+            return
+        self._log = Log() if on else None
+        names = {id(device): ref for ref, device in self._devices().items()}
+        for ref, run in self.chips.items():
+            run.chip.tap = None if self._log is None else ChipTap(
+                self._log, ref, partial(_time_of, run.chip), names)
+
+    @property
+    def traffic(self) -> tuple[Transfer, ...]:
+        """The last messages, the oldest first."""
+        return self._log.transfers() if self._log is not None else ()
+
+    @property
+    def traffic_dropped(self) -> int:
+        """How many older ones are no longer kept."""
+        return self._log.dropped if self._log is not None else 0
+
+    @property
+    def traffic_said(self) -> tuple[Said, ...]:
+        """In words, what of ``traffic`` can be put into them. Worked out anew each time."""
+        if self._log is None:
+            return ()
+        sizes = {ref: (len(seen.rows[0]), len(seen.rows)) for ref, model in self.models.items()
+                 if model.bus is not None and isinstance(seen := self.screen(ref), LcdScreen) and seen.rows}
+        return in_words(self._log.transfers(), self._log.before(), self._devices(), sizes)
+
+    @property
+    def unseen_spi(self) -> tuple[str, ...]:
+        """The chips whose SPI port has sent bytes bit by bit into the circuit: not in ``traffic``."""
+        return tuple(ref for ref, run in self.chips.items() if run.chip.sent_by_bits)
+
+    @property
+    def called(self) -> tuple[Called, ...]:
+        """Every address the programs have called, recorded or not, and what became of it."""
+        return tuple(one for ref, run in self.chips.items() for one in self._called_by(ref, run))
+
+    def _devices(self) -> dict[str, TwoWire]:
+        return {ref: model.bus.device for ref, model in self.models.items() if model.bus is not None}
+
+    def _called_by(self, ref: str, run: ChipRun) -> list[Called]:
+        everyone = self._on_two_wire(run)
+        found = []
+        for (data, clock, address), (times, answered) in sorted(run.chip.calls.items()):
+            wires = (run.node_at(data), run.node_at(clock))
+            here = [(other, bus) for other, bus in everyone if (bus.data, bus.clock) == wires]
+            other, bus = next(((other, bus) for other, bus in here if address in (bus.device.address, bus.also)),
+                              ("", None))
+            nearby: list[tuple[str, int]] = []
+            why: Why = ""
+            if answered:
+                pass
+            elif bus is not None:
+                nearby = [(other, address)]
+                why = ("grounds-apart" if other in self._apart[ref] else "channel-closed" if not bus.open()
+                       else "busy" if bus.awake() else "no-power")
+            elif left_out := [(one, at) for one, at in self._unanswering if at in (None, address)]:
+                nearby = [(one, address) for one, at in left_out if at is not None]
+                why = "not-simulated" if nearby else "not-here"
+            elif here:
+                asked = {at for one, two, at in run.chip.calls if (one, two) == (data, clock)}
+                nearby = [(other, bus.device.address) for other, bus in here
+                          if not {bus.device.address, bus.also} & asked]
+                why = "other-address" if nearby else "not-here"
+            elif everyone:
+                nearby = [(other, bus.device.address) for other, bus in everyone]
+                why = "other-pins"
+            else:
+                why = "nobody-there"
+            found.append(Called(ref, address, times, bool(answered), other if answered else "", why, tuple(nearby)))
+        return found
+
+    @cached_property
+    def _unanswering(self) -> tuple[tuple[str, int | None], ...]:
+        """The parts on I2C with no model, and their addresses where those are known."""
+        known = {one.ref: one.address for one in answering(self._doc, self._lookup)}
+        skipped = {one.ref for one in self.skipped} - self.chips.keys() - {one.ref for one in self.programmable}
+        found: list[tuple[str, int | None]] = []
+        for part in circuit_parts(self._doc):
+            footprint = self._lookup(part.footprint_id)
+            if part.ref not in skipped or footprint is None:
+                continue
+            if part.ref in known or {"SDA", "SCL"} <= {(pin_name_of(part, pin) or "").upper() for pin in footprint.pins}:
+                found.append((part.ref, known.get(part.ref)))
+        return tuple(found)
+
     def advance(self, until: float, keep_going: Callable[[], bool] | None = None) -> bool:
         """Run to ``until`` simulated seconds. ``keep_going`` is asked every few steps, and
         False from it stops short, which is how a window keeps answering while a fast circuit
@@ -2637,7 +2751,7 @@ class Simulation:
         # Two of its own pins on one wire hear each other.
         run.chip.lonely |= {pin for pin, node in enumerate(ends)
                             if node is not None and node not in taken and ends.count(node) == 1}
-        on_port: list[Spi] = []
+        on_port: list[tuple[str, Spi]] = []
         told: dict[int, set[str]] = {}
 
         def strip_hears(strip: Strip) -> Callable[[float, bool], None]:
@@ -2652,7 +2766,17 @@ class Simulation:
                 if spi.awake():
                     spi.ear.edge(which, high)
 
-            return pulse
+            def ends(seconds: float, high: bool) -> None:
+                if run.chip.tap is not None:
+                    run.chip.tap.over()
+                pulse(seconds, high)
+
+            return ends if which in ("cs", "load") else pulse
+
+        def listens(spi: Spi) -> bool:
+            level = spi.ear.level
+            return spi.awake() and not ("cs" in spi.wires and level("cs")) and (
+                "reset" not in spi.wires or level("reset"))
 
         def level_of(spi: Spi, pins: dict[str, int]) -> Callable[[str], bool]:
             in_circuit, up = spi.ear.level, run.chip.puts_out
@@ -2681,7 +2805,7 @@ class Simulation:
                     heard.setdefault(pin, []).append(display_hears(spi, which))
                     told.setdefault(pin, set()).add(ref)
                 if (pins["clock"], pins["data"]) == (5, 3):
-                    on_port.append(spi)
+                    on_port.append((ref, spi))
         talkers = self._join_talkers(run, heard, told)
         run.chip.shared = frozenset(
             pin for pin, refs in told.items() if self._others_on(run.node_at(pin), refs, run.ref)
@@ -2691,16 +2815,19 @@ class Simulation:
         # one the circuit need not be solved for.
         if (on_port or talkers) and not run.chip.shared & {3, 5}:
             def byte(value: int) -> None:
-                for spi in on_port:
+                if run.chip.tap is not None:
+                    ref, wires = next(((ref, spi.wires) for ref, spi in on_port if listens(spi)), ("", {}))
+                    run.chip.tap.exchanged(ref, value, selected="cs" in wires or "load" in wires)
+                for _, spi in on_port:
                     if spi.awake():
                         spi.ear.byte(value)
 
             run.chip.on_byte = byte
         if talkers:
+            refs = {id(model.talk): ref for ref, model in self.models.items()}
+            # One that is made deaf is another object of the same part.
             loud = [(talk, ref) for ref, model in self.models.items()
                     if (talk := model.talk) is not None and talk.holds and any(talk is one for one, _ in talkers)]
-            refs = {id(model.talk): ref for ref, model in self.models.items()}
-
             def exchange(value: int) -> int | None:
                 for talk, select in talkers:
                     if not run.chip.puts_out(select) and talk.awake():
@@ -2709,7 +2836,10 @@ class Simulation:
                         for other, ref in loud:
                             if other is not talk and other.awake():
                                 self._raise("spi-held", refs[id(talk)], pin=ref)
-                                return 0xFF
+                                said = 0xFF
+                                break
+                        if run.chip.tap is not None:
+                            run.chip.tap.exchanged(refs.get(id(talk), ""), value, said, selected=True)
                         return said
                 return None
 
@@ -2727,6 +2857,8 @@ class Simulation:
         def selected(talk: Talk) -> Callable[[float, bool], None]:
             def pulse(seconds: float, high: bool) -> None:
                 talk.device.now = seconds
+                if run.chip.tap is not None:
+                    run.chip.tap.over()
                 if high:
                     talk.device.release()
                 else:
@@ -2806,14 +2938,35 @@ class Simulation:
             self._raise("chip-i2c-address", ref,
                         {"address": address, "limit": bus.device.address}, pin=other)
 
+    def _ask_the_rest(self, ref: str, run: ChipRun) -> None:
+        """Somebody answers, and another is called at an address it is not at: a display at 0x3F
+        and a program for one at 0x27 beside a clock that goes. Only while a part on the same
+        wires is called by nobody, and that for half a second: the program may get to it yet."""
+        if self.time < self._look_again.get(ref, 0.0):
+            return
+        self._look_again[ref] = self.time + _CALLS_ON / 5
+        if not any(times >= 5 and not answered for times, answered in run.chip.calls.values()):
+            return
+        waiting = {other for other, bus in self._on_two_wire(run) if bus.awake()}
+        for one in self._called_by(ref, run):
+            other, at = next(((other, at) for other, at in one.nearby if other in waiting), ("", 0))
+            key = (ref, one.address, other)
+            if one.why != "other-address" or one.times < 5 or not other or self._unanswering:
+                self._uncalled.pop(key, None)
+            elif self.time - self._uncalled.setdefault(key, self.time) >= _CALLS_ON:
+                self._raise("chip-i2c-address", ref, {"address": one.address, "limit": at}, pin=other)
+
     def _ask_chips(self, v: Sequence[float], h: float) -> None:
         """What the chips' pins carry, and what their programs asked for in vain."""
         share = 1.0 - math.exp(-h / (self.window / 10))
         for ref, run in self.chips.items():
             if run.fault is not None:
                 self._raise(run.fault.code, ref)
-            if run.chip.unanswered and not run.chip.answered:
-                self._ask_two_wire(ref, run)
+            if run.chip.unanswered:
+                if run.chip.answered:
+                    self._ask_the_rest(ref, run)
+                else:
+                    self._ask_two_wire(ref, run)
             if isinstance(run.chip, ATtiny85) and run.chip.wires_by_usi:
                 self._ask_crossed(run.node_at(0), run.node_at(2))
             missing = run.chip.missing

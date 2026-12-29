@@ -48,6 +48,7 @@ from .model import (
     PinNames,
     PinRole,
     PinRoles,
+    SchematicPart,
 )
 from .system import references_in_use
 
@@ -5597,7 +5598,7 @@ for _part in CATALOG:
     _BY_PACKAGE_AND_VALUE.setdefault((_part.footprint_id, _part.placed_value), _part)
 
 
-def catalog_part_placed_as(component: ComponentInstance) -> CatalogPart | None:
+def catalog_part_placed_as(component: ComponentInstance | SchematicPart) -> CatalogPart | None:
     """The catalog part ``component`` was placed from, as far as the board can tell: the one
     with its package and its value. A value edited by hand is a part the catalog does not
     know, and None -- but a module on a cable that has only been told more about, "WS2812B x8"

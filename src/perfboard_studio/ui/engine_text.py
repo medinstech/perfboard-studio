@@ -41,6 +41,7 @@ from perfboard_studio.guide import conductor_word
 from perfboard_studio.model import CONDUCTOR_WORDS, PerfDocument
 from perfboard_studio.phrasebook import clause_separator, guide_language, sentence_separator
 from perfboard_studio.powerbudget import SOURCES
+from perfboard_studio.simtraffic import CALLED_TEMPLATES, SAID_TEMPLATES
 from perfboard_studio.snippets import BUILTIN_SNIPPETS
 
 from .i18n import language, t
@@ -869,6 +870,11 @@ BUDGET_TEMPLATES: tuple[str, ...] = (
     *SOURCES,
 )
 
+#: What a part was told on its wires, and what became of an address (``simtraffic``). The ones with a
+#: purpose at their end first, or a register would take it with it, and a count before any value.
+TRAFFIC_TEMPLATES: tuple[str, ...] = (
+    *CALLED_TEMPLATES.values(), *sorted(SAID_TEMPLATES, key=lambda one: ("{purpose}" not in one, "{count}" not in one)))
+
 #: What each field may be. Anything not named here is any text at all, shortest first.
 _FIELDS: dict[str, str] = {
     **{
@@ -979,6 +985,11 @@ def _compiled_budget() -> tuple[tuple[str, re.Pattern[str]], ...]:
     return _compile(BUDGET_TEMPLATES)
 
 
+@cache
+def _compiled_traffic() -> tuple[tuple[str, re.Pattern[str]], ...]:
+    return _compile(TRAFFIC_TEMPLATES)
+
+
 def _compile(templates: tuple[str, ...]) -> tuple[tuple[str, re.Pattern[str]], ...]:
     """Each template as a pattern: the literal parts escaped, each field its own named
     group."""
@@ -1054,6 +1065,8 @@ def _word(field: str, value: str) -> str:
         return {"Paste": t("paste"), "Duplicate": t("duplicate")}[value]
     if field.startswith("faceside"):
         return {"component": t("component"), "solder": t("solder")}[value]
+    if field == "purpose":
+        return t(value)
     if field == "refs":
         # The parts whose bodies cover a net's pins: Turkish says body or bodies on the
         # word after the list ("J2 gövdesinin", "J4, C6 ve RV1 gövdelerinin").
@@ -1337,6 +1350,14 @@ def say_finding(text: str) -> str:
                 board=_word("board", on["board"]), finding=_capitalised(finding)
             )
     return _capitalised(whole) if whole is not None else text
+
+
+def say_traffic(text: str) -> str:
+    """What a part was told over I2C, or what became of an address (``simtraffic``), in the window's
+    language."""
+    if language() == "en" or not text:
+        return text
+    return _match(text, _compiled_traffic()) or text
 
 
 def say_source(text: str) -> str:

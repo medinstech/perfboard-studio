@@ -169,7 +169,7 @@ class _Hand:
 
 def test_the_far_end_of_two_wires_answers_whom_it_is_called_by() -> None:
     kept, told = _Kept(), []
-    hand = _Hand(WireEar(lambda address: kept if address == 0x3C else None, told.append))
+    hand = _Hand(WireEar(lambda address, _reading: kept if address == 0x3C else None, lambda _who, value: told.append(value)))
     hand.start()
     assert hand.give(0x3C << 1) and hand.give(0x00) and hand.give(0xFF) and hand.give(0x5A)
     # A start with no stop before it, and it is asked instead.
@@ -178,7 +178,7 @@ def test_the_far_end_of_two_wires_answers_whom_it_is_called_by() -> None:
     assert [hand.take(more=True), hand.take(more=True), hand.take(more=False)] == [0xA5, 0xA6, 0xA7]
     assert not hand.ear.pulls
     hand.stop()
-    assert kept.given == [0x00, 0xFF, 0x5A] and kept.begun == 2 and len(told) == 6
+    assert kept.given == [0x00, 0xFF, 0x5A] and kept.begun == 2 and told == [0x00, 0xFF, 0x5A, 0xA5, 0xA6, 0xA7]
     hand.start()
     assert not hand.give(0x20 << 1) and not hand.give(0x11)
     hand.stop()

@@ -8,7 +8,7 @@ true is who is on which wires, whether it has power, and what address it answers
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -31,6 +31,22 @@ class TwoWire(Protocol):
 
     def forget(self) -> None:
         """Its power went."""
+
+
+class Tap(Protocol):
+    """Who writes down what goes by on a chip's wires (``simtraffic``), while anybody wants it."""
+
+    def called(self, address: int, reading: bool, found: TwoWire | None) -> None:
+        """An address on I2C, and who answered: a new message."""
+
+    def passed(self, value: int) -> None:
+        """A byte of that message, either way."""
+
+    def exchanged(self, who: str, told: int, came: int | None = None, selected: bool = False) -> None:
+        """A byte on SPI."""
+
+    def over(self) -> None:
+        """A select on SPI has moved."""
 
 
 class Timely:
@@ -76,6 +92,11 @@ class Backpack:
         self._light = light
         self.port = 0xFF
         self.memory = LcdMemory()
+
+    @property
+    def before(self) -> LcdMemory:
+        """What the next byte comes after: it may be the second half of a letter."""
+        return self.memory
 
     def begin(self) -> None:
         """Every byte stands by itself."""
@@ -180,6 +201,15 @@ class Oled:
         self._start = self._offset = 0
         self._waiting: list[int] = []
         self._control: int | None = None
+
+    @property
+    def before(self) -> tuple[int, ...]:
+        """What the next byte comes after: a command that waits for its numbers."""
+        return tuple(self._waiting)
+
+    @property
+    def followed_by(self) -> Mapping[int, int]:
+        return self._FOLLOWED_BY
 
     def begin(self) -> None:
         self._control = None

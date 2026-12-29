@@ -26,7 +26,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Literal
 
 from .avr import CYCLES, FLAG_I, PENDING, RAM, RAM_END, STOP, Cpu, Fault
-from .simbus import OnPins, TwoWire
+from .simbus import OnPins, Tap, TwoWire
 from .simline import WireEar
 
 #: What a pin does to its net: nothing, holds it at one rail or the other, or a weak pull-up.
@@ -478,6 +478,10 @@ class ATmega328P:
         #: Every address called, after the two pins it was called over, SDA and SCL: how often,
         #: and how often somebody answered.
         self.calls: dict[tuple[int, int, int], list[int]] = {}
+        #: Who writes down what is said on I2C and SPI, while anybody wants it.
+        self.tap: Tap | None = None
+        #: Whether the SPI port has sent a byte bit by bit, which no ``tap`` hears of.
+        self.sent_by_bits = False
         self.eeprom = bytearray(b"\xff" * self.eeprom_bytes)
         self.volts: list[float] = [0.0] * 24
         self.analog_only: list[float] = [0.0, 0.0]  # ADC6 and ADC7
@@ -797,7 +801,8 @@ class ATmega328P:
     def follow(self, data: int, clock: int, find: Callable[[int], TwoWire | None]) -> None:
         """Have somebody follow the I2C a program does by itself on these two pins, where
         ``find`` says who is at an address."""
-        ear = WireEar(lambda address: self._calls(address, find, (data, clock)), self._told_two_wire)
+        ear = WireEar(lambda address, reading: self._calls(address, reading, find, (data, clock)),
+                      self._told_two_wire)
         self.ears[data] = self.ears[clock] = (ear, (data, clock))
 
     def _wires_moved(self, pin: int) -> None:
@@ -1274,6 +1279,8 @@ class ATmega328P:
             self.at(cycle + 8 * bit + 1, lambda c: self.raise_flag(_SPSR, 7))
             return
         if self.unheard:
+            if self.tap is not None:
+                self.tap.exchanged("", turned(value))
             self._spi_in = 255 if self._level(4) else 0
             self._put(3, bool(value >> order[0] & 1), cycle)
             self._put(5, not rest, cycle)
@@ -1284,6 +1291,7 @@ class ATmega328P:
 
             self.at(cycle + 8 * bit + 1, over)
             return
+        self.sent_by_bits = True
         self._spi_in = 0
         for k, which in enumerate(order):
             start = cycle + k * bit
@@ -1307,16 +1315,18 @@ class ATmega328P:
     def _call_two_wire(self, said: int) -> int:
         """Call an address, and answer with what the status register then says."""
         reading = said & 1
-        self._spoken_to = found = self._calls(said >> 1, self.on_two_wire, (12, 13))
+        self._spoken_to = found = self._calls(said >> 1, bool(reading), self.on_two_wire, (12, 13))
         if found is None:
             return 0x48 if reading else 0x20
         found.begin()
         return 0x40 if reading else 0x18
 
     def _calls(
-        self, address: int, find: Callable[[int], TwoWire | None], wires: tuple[int, int],
+        self, address: int, reading: bool, find: Callable[[int], TwoWire | None], wires: tuple[int, int],
     ) -> TwoWire | None:
         found = find(address)
+        if self.tap is not None:
+            self.tap.called(address, reading, found)
         count = self.calls.setdefault((*wires, address), [0, 0])
         count[0] += 1
         count[1] += found is not None
@@ -1326,8 +1336,10 @@ class ATmega328P:
             self.answered = True
         return found
 
-    def _told_two_wire(self, found: TwoWire) -> None:
+    def _told_two_wire(self, found: TwoWire, value: int) -> None:
         """What a byte changes on the circuit, where the program worked the wires by itself."""
+        if self.tap is not None:
+            self.tap.passed(value)
         if isinstance(found, OnPins) and (act := found.act()) is not None:
             self.moves.append((self.cycle, -1, act))
             self.soon()
@@ -1366,9 +1378,13 @@ class ATmega328P:
                 asked = self._spoken_to
             else:
                 came = self._spoken_to.read() & 255
+                if self.tap is not None:
+                    self.tap.passed(came)
             answer = 0x50 if value & 0x40 else 0x58
         else:
             self._spoken_to.write(d[_TWDR])
+            if self.tap is not None:
+                self.tap.passed(d[_TWDR])
             if isinstance(self._spoken_to, OnPins):
                 told = self._spoken_to
             answer = 0x28
@@ -1382,6 +1398,8 @@ class ATmega328P:
                 return
             if asked is not None:
                 came = asked.read() & 255
+                if self.tap is not None:
+                    self.tap.passed(came)
                 if (act := asked.act()) is not None:
                     self.moves.append((at, -1, act))
                     self.soon()
