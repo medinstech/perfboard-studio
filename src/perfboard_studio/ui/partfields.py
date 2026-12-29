@@ -75,6 +75,7 @@ class PinTable(QTableWidget):
         super().__init__(rows, columns)
         self.asked = self.WANTED_ROWS
         self._area: QScrollArea | None = None
+        self._fitting = False
 
     def sizeHint(self) -> QSize:
         rows = min(max(self.rowCount(), 1), self.asked)
@@ -103,12 +104,21 @@ class PinTable(QTableWidget):
         return bool(super().eventFilter(watched, event))
 
     def fit_the_panel(self) -> None:
-        """Ask for as many rows as leave the rest of the panel in sight."""
+        """Ask for as many rows as leave the rest of the panel in sight.
+
+        What the panel needs is read off its layouts, and each of those hears of a change a
+        turn of the event loop after the one inside it: read in between, the height was the
+        one for the rows asked for LAST time, the answer was wrong the other way, and in a
+        window 750 to 860 px tall the table went on growing and shrinking for as long as a
+        chip was selected, and at some heights each turn began inside the last until the
+        stack ran out and the application with it. So a change is carried up to the panel at
+        once, and what that sets off here is not a new question (``_fitting``)."""
         held = self._area.widget() if self._area is not None else None
         layout = held.layout() if held is not None else None
-        if self._area is None or layout is None or not self.isVisible():
+        if self._fitting or self._area is None or layout is None or not self.isVisible():
             return
-        room = self._area.viewport().size()
+        # As if no scroll bar stood there: whether one does depends on the answer.
+        room = self._area.maximumViewportSize()
         needs = (
             layout.totalHeightForWidth(room.width())
             if layout.hasHeightForWidth() else layout.totalSizeHint().height()
@@ -116,9 +126,20 @@ class PinTable(QTableWidget):
         now = min(max(self.rowCount(), 1), self.asked)
         spare = (room.height() - needs) // self.verticalHeader().defaultSectionSize()
         asked = max(self.LEAST_ROWS, min(self.WANTED_ROWS, now + spare))
-        if asked != self.asked:
+        if asked == self.asked:
+            return
+        self._fitting = True
+        try:
             self.asked = asked
             self.updateGeometry()
+            above = self.parentWidget()
+            while above is not None and above is not held:
+                if (inside := above.layout()) is not None:
+                    inside.activate()
+                above = above.parentWidget()
+            layout.activate()
+        finally:
+            self._fitting = False
 
 
 class PinoutEditor(QWidget):

@@ -208,6 +208,34 @@ def test_a_chips_pins_are_whole_where_there_is_room_and_never_push_delete_away(o
     assert table.LEAST_ROWS <= table.asked <= table.WANTED_ROWS
 
 
+def test_the_pin_list_comes_to_rest_at_every_height(opened, monkeypatch) -> None:
+    """Between 750 and 860 px the list grew and shrank for as long as the chip was selected,
+    each answer read before the last one had reached the panel's layout, and at some of those
+    heights the turns nested until the stack ran out and took the application down."""
+    from perfboard_studio.ui.partfields import PinTable
+
+    turns: list[int] = []
+    fit = PinTable.fit_the_panel
+    monkeypatch.setattr(PinTable, "fit_the_panel", lambda self: (turns.append(self.asked), fit(self))[1])
+    window = opened(_example("ne555-astable"), 1536, 700)
+    window.setMinimumSize(0, 0)
+    window._bom_select_refs(["U1"])
+    asked = []
+    for height in range(700, 960, 10):
+        turns.clear()
+        window.resize(1536, height)
+        settle()
+        table = window.inspector.shown.pinout.table
+        asked.append(table.asked)
+        assert len(turns) < 60, f"{len(turns)} turns to settle at {height} px"
+        turns.clear()
+        for _ in range(30):
+            QApplication.processEvents()
+        assert not turns, f"still turning at {height} px"
+        assert table.height() == table.sizeHint().height()
+    assert asked == sorted(asked), "a taller window never shows fewer pins"
+
+
 def test_a_package_is_not_named_twice() -> None:
     assert inspector._package_id("dip-8", "DIP-8") == "DIP-8"
     assert inspector._package_id("r-axial-10", "Axial, 10 mm").replace("\u200b", "") == "r-axial-10"
