@@ -5108,6 +5108,23 @@ ranges are drawn on one scale for the whole table, a voltage against the highest
 frequency against itself, so the widest mark is the net that goes furthest; nets that swing
 together are one line, since every net of a 555 has the 555's own frequency.
 
+**A power budget takes a chip's current from its sheet and not from the run** (`powerbudget.py`, on
+`simulation`, `catalog` and `leadwiring`, no Qt). The models are right at their pins and were never
+meant as ammeters: an NE555 runs there on 0.3 mA where TI gives 3, a TL072 on a twentieth of its
+own. So `power_budget` reads the run for the parts physics settles (`_OF_ITSELF`), and `_DRAWS` for
+chips and modules, a row for each with the sheet and what the part was doing; what a chip's outputs
+give comes on top. A part that is in neither is listed as unknown and every sum above it, the
+battery's hours too, is marked `at_least` / `at_most`. A row is added from a sheet somebody read and
+never from memory. An LED on a pin has a line of its own beside the board's, because the board's
+figure is for nothing on its pins. Peaks are 10 ms averages, added up as if everything happened at
+once; what is off is turned on to find its peak, by pins held high and low and by buttons and sensors
+at both ends (`_held`), and never by a potentiometer, whose end stop burns an LED in many a circuit.
+A linear regulator hands on its output's current and what it keeps, so unknowns climb to the battery
+by themselves. Its temperature is only given where the sheet has a figure for no heatsink: several
+print 23 C/W for a TO-220 with one on, which would call a regulator cool that burns a finger. The run
+in the window is never advanced: its settings and programs go into one of the budget's own.
+`tests/test_powerbudget.py` holds a circuit the run knows all of to what its supply gives.
+
 ## A program runs beside the circuit, and each waits for the other
 
 An ATmega328P given a `.hex` runs it: a bare DIP-28, a Nano, a Pro Mini, and a shield that is only

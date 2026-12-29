@@ -2181,6 +2181,11 @@ class Simulation:
         self.folds: deque[tuple[float, tuple[float, ...], tuple[float, ...]]] = deque()
 
     @property
+    def programs(self) -> Mapping[str, Program]:
+        """What runs in the microcontrollers, by reference, as it was given."""
+        return self._programs
+
+    @property
     def time(self) -> float:
         return self._solver.t
 

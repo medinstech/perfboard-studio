@@ -1299,6 +1299,13 @@ def _regulator_type(text: str, package: str) -> _Regulator | None:
     return None
 
 
+def linear_regulator(value: str, package: str) -> tuple[float, float] | None:
+    """The most a linear regulator gives and what it keeps for itself, in amperes, by its value and
+    its body; None for a type that is not known, and for a converter that switches."""
+    kind = _regulator_type(re.sub(r"[\s\-_]+", "", value.upper()), package)
+    return None if kind is None else (kind.limit, kind.quiescent)
+
+
 def _regulator(part: PartView) -> PartModel | Unmodelled:
     kind = _regulator_type(part.text, part.footprint.body.archetype)
     if kind is None:
