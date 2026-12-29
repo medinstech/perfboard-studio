@@ -1799,6 +1799,10 @@ class LoadedProgram:
     job: Job | None = None
 
 
+#: As wide as this, the simulation's top row has room for "Save Traces…" beside its icon.
+_ROOM_FOR_WORDS_PX = 1000
+
+
 class SimulationWindow(QDialog):
     """Modeless: the run, its board, its scope and everything there is to turn."""
 
@@ -1950,6 +1954,13 @@ class SimulationWindow(QDialog):
 
     # -- building ----------------------------------------------------------
 
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        # Its words where there is room for them, and never at the cost of a narrow window.
+        roomy = event.size().width() >= _ROOM_FOR_WORDS_PX
+        self.save_button.setToolButtonStyle(
+            Qt.ToolButtonStyle.ToolButtonTextBesideIcon if roomy else Qt.ToolButtonStyle.ToolButtonIconOnly)
+
     def _build_bar(self) -> QHBoxLayout:
         bar = QHBoxLayout()
         bar.setSpacing(theme.SPACE["md"])
@@ -1999,10 +2010,11 @@ class SimulationWindow(QDialog):
         # their own names: Tolerance and Power were behind an arrow.
         self.save_button = QToolButton()
         self.save_button.setIcon(icons.icon("export"))
+        self.save_button.setText(t("Save Traces…"))
+        self.save_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         self.save_button.setToolTip(
             t("Save what the scope shows as a table (CSV): the time and each net's voltage.")
         )
-        self.save_button.setAccessibleName(t("Save Traces…"))
         self.save_button.clicked.connect(self._on_save_traces)
         bar.addWidget(self.save_button)
         # It gives way to the window rather than the window to it: the speed appearing in it
@@ -2406,7 +2418,7 @@ class SimulationWindow(QDialog):
         # The traces are of the board as it should be; the room is for what is measured.
         covered = looking or self.tabs.currentWidget() is self.power
         self.scope.setVisible(not covered)
-        self.save_button.setEnabled(not covered)
+        self.save_button.setVisible(not covered)
 
     def _ring_places(self) -> None:
         """On the board: where to look for the fault that is picked, and where the probe goes."""

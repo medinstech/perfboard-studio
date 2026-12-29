@@ -91,6 +91,8 @@ def giver_of(rail: Rail) -> str:
     """What a rail comes out of, beside its name."""
     if rail.giver_kind == "unfed" or (not rail.giver and rail.giver_kind != "usb"):
         return t("nothing feeds it")
+    if rail.giver_kind == "usb" and rail.giver:
+        return t("from the USB of {part}").format(part=rail.giver)
     return t("from {part}").format(part=rail.giver or "USB")
 
 
@@ -115,8 +117,10 @@ def _warmth(heat: Heat) -> tuple[str, Tone] | None:
             part=heat.ref, watts=f"{heat.peak_watts:.1f}"), "secondary"
     fields = {"part": heat.ref, "degrees": round(hot), "limit": round(heat.limit)}
     if heat.too_hot:
-        return t("{part} would get to {degrees} °C inside with everything on, and may get to {limit} °C: "
-                 "it needs a heatsink, or less voltage coming in.").format(**fields), "danger"
+        # Not how hot the sum comes to: it shuts itself off at its limit, and 474 °C is no temperature.
+        return t("{part} turns {watts} W into heat with everything on and would pass the {limit} °C it may "
+                 "get to inside: it needs a heatsink, or less voltage coming in.").format(
+            watts=f"{heat.peak_watts:.1f}", **fields), "danger"
     if heat.at_least:
         return t("{part} gets to {degrees} °C inside or more with everything on, and may get to "
                  "{limit} °C.").format(**fields), "text"
@@ -124,14 +128,29 @@ def _warmth(heat: Heat) -> tuple[str, Tone] | None:
         **fields), "text"
 
 
+def _not_known(rail: Rail, rails: Mapping[str, Rail]) -> Iterator[str]:
+    """What is on it, or on a rail it feeds, that nobody has a figure for."""
+    for draw in rail.draws:
+        if draw.basis == "unknown":
+            yield draw.ref
+        fed = rails.get(draw.feeds)
+        if fed is not None and fed is not rail:
+            yield from _not_known(fed, {name: one for name, one in rails.items() if one is not rail})
+
+
 def answers(budget: PowerBudget) -> Iterator[tuple[str, Tone, str]]:
     """What the sums come to, in sentences, what is wrong first: each with how it is said and
     where it is from."""
     for rail in budget.rails:
-        if rail.limit is not None and rail.left is not None and rail.left < 0:
-            yield (t("{part} can give {limit} and is asked for {peak} with everything on.").format(
-                part=rail.giver or "USB", limit=amps(rail.limit), peak=amps(rail.peak, rail.at_least)),
-                "danger", say_source(rail.limit_source))
+        if rail.limit is None or rail.left is None or rail.left >= 0:
+            continue
+        # What gives it is the port and not the board in it.
+        words = (
+            t("A USB port gives {limit} and is asked for {peak} with everything on.")
+            if rail.giver_kind == "usb" else
+            t("{part} can give {limit} and is asked for {peak} with everything on."))
+        yield (words.format(part=rail.giver, limit=amps(rail.limit), peak=amps(rail.peak, rail.at_least)),
+               "danger", say_source(rail.limit_source))
     still = t("In air at 25 °C, with no heatsink.")
     warmths = [
         (said, heat) for heat in budget.heats
@@ -147,10 +166,24 @@ def answers(budget: PowerBudget) -> Iterator[tuple[str, Tone, str]]:
                      "the smaller of the two.").format(
                 net=rail.net, declared=amps(rail.declared), peak=amps(rail.peak, rail.at_least)), "warning", "")
     for rail in budget.rails:
-        if rail.giver_kind == "connector" and rail.limit is None and (rail.volts or 0.0) > 0 and rail.peak > 0:
-            yield (t("{part} needs a supply of {volts} V that can give at least {peak}.").format(
-                part=rail.giver, volts=f"{rail.volts:.3g}", peak=amps(rail.peak)), "text",
-                t("With everything on at the same moment."))
+        if rail.giver_kind == "unfed" and rail.peak > 0:
+            yield (t("Nothing feeds {net}, and with everything on it is asked for {peak}: draw the battery or "
+                     "the connector it comes from.").format(
+                net=rail.net, peak=amps(rail.peak, rail.at_least)), "warning", "")
+    by_name = {rail.net: rail for rail in budget.rails}
+    for rail in budget.rails:
+        everything = t("With everything on at the same moment.")
+        if rail.giver_kind == "usb" and rail.limit is not None and rail.left is not None and rail.left >= 0:
+            yield (t("With everything on it takes {peak} of the {limit} a USB port gives.").format(
+                peak=amps(rail.peak, rail.at_least), limit=amps(rail.limit)), "text", say_source(rail.limit_source))
+        if rail.giver_kind != "connector" or rail.limit is not None or (rail.volts or 0.0) <= 0 or rail.peak <= 0:
+            continue
+        beside = list(dict.fromkeys(_not_known(rail, by_name)))
+        words = (
+            t("{part} needs a supply of {volts} V that can give {peak} and what {others} takes on top.")
+            if beside else t("{part} needs a supply of {volts} V that can give at least {peak}."))
+        yield (words.format(part=rail.giver, volts=f"{rail.volts:.3g}", peak=amps(rail.peak), others=", ".join(beside)),
+               "text", everything)
     for life in budget.lives:
         sentence, tone = _lasts(life)
         yield sentence, tone, say_source(life.source)

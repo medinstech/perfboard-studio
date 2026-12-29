@@ -12,6 +12,8 @@ from collections.abc import Callable, Iterator
 from dataclasses import replace
 
 import pytest
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QResizeEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -88,7 +90,9 @@ def test_what_is_wrong_is_said_first() -> None:
                                     (cool, hot), (dead_by_morning,))))
     assert [tone for _words, tone, _tip in said] == ["danger", "danger", "text"]
     assert said[0][0] == "U1 can give 1 A and is asked for 1.4 A with everything on."
-    assert said[1][0].startswith("U1 would get to 285 °C")
+    # It shuts itself off at its limit, so how hot the sum comes to is no temperature of it.
+    assert said[1][0].startswith("U1 turns 4.0 W into heat") and "would pass the 150 °C" in said[1][0]
+    assert "285" not in said[1][0]
     assert said[2][0].startswith("BT1 lasts about 7 hours")
     assert not any("U2" in words for words, _tone, _tip in said)  # A cool one is no news.
 
@@ -107,6 +111,30 @@ def test_what_nobody_knows_is_named_and_not_left_out() -> None:
     top.child(1).setSelected(True)
     assert panel.source.text() == "J3: No sheet"
     panel.hide()
+
+
+def test_what_usb_gives_is_said_when_it_is_enough_too() -> None:
+    cable = _rail(giver="A1", giver_kind="usb", limit=0.5)
+    assert [words for words, _tone, _tip in answers(PowerBudget((replace(cable, peak=0.021, left=0.479),)))] == [
+        "With everything on it takes 21 mA of the 500 mA a USB port gives."]
+    ((words, tone, _tip),) = answers(PowerBudget((replace(cable, peak=0.552, left=-0.052),)))
+    assert words == "A USB port gives 500 mA and is asked for 552 mA with everything on." and tone == "danger"
+
+
+def test_a_rail_with_no_supply_drawn_says_what_to_draw() -> None:
+    ((words, tone, _tip),) = answers(PowerBudget((
+        _rail(net="+12V", giver="", giver_kind="unfed", limit=None, left=None, peak=0.009),)))
+    assert words.startswith("Nothing feeds +12V") and "9.0 mA" in words and tone == "warning"
+
+
+def test_a_supply_is_asked_for_what_is_plugged_in_further_on_too() -> None:
+    """The adjustable supply's output comes out on a connector, and "at least 7.6 mA" was said of
+    the adapter that has to carry whatever is plugged in there."""
+    output = _rail(net="VOUT", limit=None, left=None, draws=(Draw("J2", None, None, "unknown", ""),))
+    into = _rail(net="VIN", giver="J1", giver_kind="connector", volts=12.0, limit=None, left=None, peak=0.0076,
+                 at_least=True, draws=(Draw("U1", 0.0076, 0.0076, "datasheet", "", feeds="VOUT", at_least=True),))
+    said = [words for words, _tone, _tip in answers(PowerBudget((into, output)))]
+    assert "J1 needs a supply of 12 V that can give 7.6 mA and what J2 takes on top." in said
 
 
 def test_the_wires_of_a_net_that_may_carry_more_than_was_written_down() -> None:
@@ -159,3 +187,14 @@ def test_nothing_is_added_up_behind_another_tab(opened, monkeypatch) -> None:
     assert not asked
     simulation.show_power_budget()
     assert _waited(lambda: bool(asked), 2_000)
+
+
+def test_save_traces_has_its_words_where_there_is_room_and_is_away_with_the_traces(opened) -> None:
+    simulation = opened("ne555-astable")._simulation_window
+    assert not simulation.save_button.isVisible()  # Power is in front, and no trace is.
+    simulation.tabs.setCurrentIndex(0)
+    assert simulation.save_button.isVisible()
+    # The event and not the size: with no fonts the window is never narrow enough.
+    for width, style in ((1160, Qt.ToolButtonStyle.ToolButtonTextBesideIcon), (806, Qt.ToolButtonStyle.ToolButtonIconOnly)):
+        simulation.resizeEvent(QResizeEvent(QSize(width, 700), simulation.size()))
+        assert simulation.save_button.toolButtonStyle() == style
