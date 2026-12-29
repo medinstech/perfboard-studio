@@ -84,6 +84,7 @@ from PySide6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QTabWidget,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -141,7 +142,7 @@ from perfboard_studio.simulation import (
 from perfboard_studio.standin import board_test, job_program
 from perfboard_studio.system import circuit_parts
 
-from . import jobwords, motion, planner_pool, theme
+from . import icons, jobwords, motion, planner_pool, theme
 from .bodies import LED_BODY_STYLES
 from .displays import (
     Bar,
@@ -1994,6 +1995,16 @@ class SimulationWindow(QDialog):
         )
         self.window_box.currentIndexChanged.connect(self._on_window_chosen)
         bar.addWidget(self.window_box)
+        # Beside the time the traces cover, and not at the end of the tabs, which had no room for
+        # their own names: Tolerance and Power were behind an arrow.
+        self.save_button = QToolButton()
+        self.save_button.setIcon(icons.icon("export"))
+        self.save_button.setToolTip(
+            t("Save what the scope shows as a table (CSV): the time and each net's voltage.")
+        )
+        self.save_button.setAccessibleName(t("Save Traces…"))
+        self.save_button.clicked.connect(self._on_save_traces)
+        bar.addWidget(self.save_button)
         # It gives way to the window rather than the window to it: the speed appearing in it
         # used to push a narrow window wider by itself.
         self.time_label = ElidingLabel()
@@ -2078,6 +2089,7 @@ class SimulationWindow(QDialog):
         self.scope = Scope()
         side.addWidget(self.scope)
         self.tabs = QTabWidget()
+        self.tabs.setObjectName("simulationTabs")
         self.net_table = _table([t("Net"), t("Voltage")], 0)
         self.net_table.itemChanged.connect(self._on_net_ticked)
         self.net_table.itemSelectionChanged.connect(self._on_net_selected)
@@ -2120,13 +2132,6 @@ class SimulationWindow(QDialog):
         self.compiler_text.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         self.tabs.addTab(self.compiler_text, t("Compiler"))
         self.tabs.setTabVisible(self.tabs.indexOf(self.compiler_text), False)
-        self.save_button = QPushButton(t("Save Traces…"))
-        self.save_button.setAutoDefault(False)
-        self.save_button.setToolTip(
-            t("Save what the scope shows as a table (CSV): the time and each net's voltage.")
-        )
-        self.save_button.clicked.connect(self._on_save_traces)
-        self.tabs.setCornerWidget(self.save_button)
         side.addWidget(self.tabs)
         side.setSizes([330, 300])
         return side
@@ -2401,7 +2406,7 @@ class SimulationWindow(QDialog):
         # The traces are of the board as it should be; the room is for what is measured.
         covered = looking or self.tabs.currentWidget() is self.power
         self.scope.setVisible(not covered)
-        self.save_button.setVisible(not covered)
+        self.save_button.setEnabled(not covered)
 
     def _ring_places(self) -> None:
         """On the board: where to look for the fault that is picked, and where the probe goes."""
@@ -4025,12 +4030,17 @@ class SimulationWindow(QDialog):
         self._sheet_due = True
         if self.simulation is not None:
             self._fill_parts(self.simulation)
+            # A button held down is made anew and never told that it was let go.
+            for key, widget in self._control_widgets.items():
+                if isinstance(widget, QPushButton) and widget.isDown():
+                    self._turn(key, 0.0)
             self._fill_knobs()
             self.faults.say_values(self._values())
             self.power.say_values(self._values())
         self.refresh_theme()
 
     def refresh_theme(self) -> None:
+        self.save_button.setIcon(icons.icon("export"))
         if self._shown is not None:
             self.picture.show_board(self._shown, self._lookup)
             self._take_copper()

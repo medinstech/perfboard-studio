@@ -1268,6 +1268,8 @@ QDialog QTabBar::tab {{
     padding: 8px 16px;
     margin-right: 4px;
 }}
+/* As many as nine of them over half the window. */
+QTabWidget#simulationTabs QTabBar::tab {{ padding: 8px 11px; margin-right: 0; }}
 QDialog QTabBar::tab:hover:!selected {{
     color: {k.text};
 }}
