@@ -326,7 +326,7 @@ BOARD_READERS: dict[str, str] = {
     "ui/inspector.py::Inspector._show": "the selection, which is on the board shown",
     "ui/properties.py::describe": "the selection, which is on the board shown",
     "ui/main.py::MainWindow.on_choose_board": "which board the shown board is",
-    "ui/main.py::MainWindow._refresh_empty_hint": "whether the board shown is empty",
+    "ui/main.py::MainWindow._refresh_board_hint": "whether the board shown is empty",
     "ui/main.py::MainWindow._on_part_dropped": "lands on the board shown; another board's part is said first",
     "ui/main.py::MainWindow._on_schematic_part_activated": "Properties of the board shown; another board's part is said first",
     "ui/main.py::MainWindow.mount_off_board": "a part of the board shown",

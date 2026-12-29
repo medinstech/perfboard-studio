@@ -19,8 +19,8 @@ from __future__ import annotations
 from html import escape
 from typing import Protocol
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFrame, QLabel, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 
 from perfboard_studio.model import PerfDocument
 
@@ -99,8 +99,41 @@ def describe(selection: Selection, document: PerfDocument) -> tuple[str, str]:
     return document.meta.name, t("{cols} × {rows} holes").format(cols=board.cols, rows=board.rows)
 
 
+class PropertiesCaption(QWidget):
+    """The panel's name, over its card: the dock's title bar.
+
+    The other two columns have a row of tabs over their cards. This one has nothing to choose
+    between, and its card began level with their TABS, half a row above the cards beside it.
+    ``set_height`` gives this row theirs, so the three cards start on one line.
+    """
+
+    #: Until the window has been laid out, about what a row of tabs is.
+    HEIGHT = 40
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("propertiesCaption")
+        self._height = self.HEIGHT
+        row = QHBoxLayout(self)
+        row.setContentsMargins(theme.SPACE["lg"], 0, theme.SPACE["lg"], 0)
+        self.label = QLabel(t("Properties"))
+        self.label.setProperty("role", "caption")
+        row.addWidget(self.label)
+
+    def set_height(self, height: int) -> None:
+        if height != self._height:
+            self._height = height
+            self.updateGeometry()
+
+    def sizeHint(self) -> QSize:
+        return QSize(super().sizeHint().width(), self._height)
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(0, self._height)
+
+
 class PropertiesPanel(QWidget):
-    """The caption, and the content in a scroll area under it."""
+    """The caption, which the dock wears over the card, and the content in a scroll area."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -109,10 +142,7 @@ class PropertiesPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        self.caption = QLabel(t("Properties"))
-        self.caption.setProperty("role", "caption")
-        self.caption.setContentsMargins(theme.SPACE["xl"], theme.SPACE["lg"], theme.SPACE["xl"], 0)
-        layout.addWidget(self.caption)
+        self.caption = PropertiesCaption()
         self.scroller = QScrollArea()
         self.scroller.setWidgetResizable(True)
         self.scroller.setFrameShape(QFrame.Shape.NoFrame)
@@ -121,7 +151,7 @@ class PropertiesPanel(QWidget):
         self._holder = QVBoxLayout(holder)
         # The content draws no outer margins of its own: these are the panel's.
         self._holder.setContentsMargins(
-            theme.SPACE["xl"], theme.SPACE["md"], theme.SPACE["xl"], theme.SPACE["lg"]
+            theme.SPACE["xl"], theme.SPACE["md"], theme.SPACE["xl"], theme.SPACE["md"]
         )
         self._holder.setSpacing(0)
         self.scroller.setWidget(holder)

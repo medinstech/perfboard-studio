@@ -448,6 +448,8 @@ class SheetItem(QGraphicsItem):
         self._places: tuple[
             tuple[float, float, float, float], dict[int, tuple[QPointF, Qt.AlignmentFlag]]
         ] | None = None
+        #: The pin labels inside a body (``_in_bodies``).
+        self._inside: frozenset[int] | None = None
         #: The same for the names only a lit net shows, with the nets lit (``quiet_places``).
         self._quiet: tuple[
             tuple[tuple[float, float, float, float], frozenset[str]],
@@ -1082,15 +1084,29 @@ class SheetItem(QGraphicsItem):
         slid = QPointF(transform.dx(), transform.dy())
         return [(device + slid, alignment, text) for device, alignment, text in self._quiet[1]]
 
+    def _in_bodies(self) -> frozenset[int]:
+        """The pin labels that stand inside a symbol's body, by index into the labels."""
+        if self._inside is None:
+            boxes = [
+                outline.boundingRect()
+                for path in body_lines(self.drawing)
+                if path[0] == path[-1] and _is_body(outline := QPolygonF([_point(p) for p in path]))
+            ]
+            self._inside = frozenset(
+                index for index, label in enumerate(self.drawing.labels)
+                if label.kind == "pin" and any(box.contains(_point(label.at)) for box in boxes)
+            )
+        return self._inside
+
     def _labels(self, painter: QPainter) -> None:
         # Pixels per millimetre of sheet, from the painter rather than the view: the same
         # item is painted into the panel and, through ``QGraphicsScene.render``, into a
         # picture at another scale.
         scale = math.hypot(painter.transform().m11(), painter.transform().m12())
         sizes = label_sizes(painter.transform())
-        pins_fit = pin_text_fits(scale, sizes["pin"])
+        pin_px = pin_text_px(scale, sizes["pin"])
         places = self.places(painter.transform())
-        crowded = edge_names(self.drawing, scale, sizes["pin"])
+        crowded = edge_names(self.drawing, scale, pin_px) if pin_px else {}
         back = painter.transform().inverted()[0]
         rail_classes = {rail.net_name: rail.net_class for rail in self.drawing.rails}
         for index, label in enumerate(self.drawing.labels):
@@ -1104,6 +1120,7 @@ class SheetItem(QGraphicsItem):
                     bold=True, colour=QColor(_class_colour(net_class)), halo=QColor(TEXT_HALO),
                 )
                 continue
+            halo = TEXT_HALO
             if label.kind == "ref":
                 colour, size, bold = INK, sizes["ref"], True
             elif label.kind == "value":
@@ -1111,15 +1128,19 @@ class SheetItem(QGraphicsItem):
             elif label.kind in ("net", "rail"):
                 colour, size, bold = SIGNAL, sizes["net"], False
             else:
-                if not pins_fit:
+                if not pin_px:
                     continue
-                colour, size, bold = INK_DIM, sizes["pin"], False
+                # In a body a name is read against the body: in the sheet's dim ink, outlined
+                # in the paper's black, it was a smudge on it.
+                inside = index in self._in_bodies()
+                colour, size, bold = INK if inside else INK_DIM, pin_px, False
+                halo = BODY_FILL if inside else TEXT_HALO
                 if index in crowded:
                     at, size = crowded[index]
                     if at is not None:
                         draw_outlined_label(
                             painter, at, label.text, size, label_alignment(label),
-                            bold=bold, colour=QColor(colour), halo=QColor(TEXT_HALO),
+                            bold=bold, colour=QColor(colour), halo=QColor(halo),
                         )
                     continue
             if label.kind == "net":
@@ -1134,7 +1155,7 @@ class SheetItem(QGraphicsItem):
             )
             draw_outlined_label(
                 painter, back.map(device), label.text, size, alignment,
-                bold=bold, colour=QColor(colour), halo=QColor(TEXT_HALO),
+                bold=bold, colour=QColor(colour), halo=QColor(halo),
             )
         # A wired net's name the sheet does not print (``schematic._worth_naming``), shown
         # while the net is lit: clicking a wire, or a part on it, says what it is called.
@@ -1222,9 +1243,14 @@ _PART_TEXT_MOVES = _part_text_moves()
 
 def body_lines(drawing: SchematicDrawing) -> list[tuple[Point2, ...]]:
     """What the symbols themselves are drawn with, in sheet millimetres: with the wires,
-    what a part's reference and value are kept off on screen."""
+    what a part's reference and value are kept off on screen. A polygon's last side is in
+    it: its points do not say the first one again, and a body without that side is no body
+    to ``label_places``."""
     return [
-        tuple(Point2(x=symbol.at.x + p.x, y=symbol.at.y + p.y) for p in shape.points)
+        tuple(
+            Point2(x=symbol.at.x + p.x, y=symbol.at.y + p.y)
+            for p in (*shape.points, *(shape.points[:1] if shape.kind == "polygon" else ()))
+        )
         for symbol in drawing.symbols
         for shape in symbol.shapes
         if len(shape.points) > 1
@@ -1296,10 +1322,16 @@ def label_places(
         for owner, path in lines
         for p, q in itertools.pairwise(path)
     ]
-    solid = [run for _owner, run in runs] + [
+    drawn = [
         transform.mapRect(QRectF(_point(p), _point(q)).normalized()).adjusted(-1, -1, 1, 1)
         for path in bodies
         for p, q in itertools.pairwise(path)
+    ]
+    solid = [run for _owner, run in runs] + drawn
+    boxes = [
+        transform.mapRect(outline.boundingRect())
+        for path in bodies
+        if path[0] == path[-1] and _is_body(outline := QPolygonF([_point(p) for p in path]))
     ]
     edge = transform.mapRect(bounds) if bounds is not None else None
     kept: dict[int, tuple[QPointF, Qt.AlignmentFlag]] = {}
@@ -1330,8 +1362,19 @@ def label_places(
             ):
                 continue
             if label.kind in ("ref", "value"):
-                aside = _aside(rect, solid, taken, edge, from_labels=label.kind == "ref")
+                aside = _aside(
+                    rect, solid, taken, edge, from_labels=True,
+                    over_wires=label.kind == "ref", drawn=drawn,
+                )
                 device, rect = device + aside, rect.translated(aside)
+                # A value on another part's body is read as that part's value: a 1k with
+                # "330" across it. Better none, until the view is closer.
+                anchor = transform.map(_point(label.at))
+                if label.kind == "value" and any(
+                    box.intersects(rect.adjusted(3, 1, -3, -1)) and not box.contains(anchor)
+                    for box in boxes
+                ):
+                    continue
             if any(rect.intersects(other) for other in taken):
                 continue
             kept[index] = (device, alignment)
@@ -1342,11 +1385,13 @@ def label_places(
 
 def _aside(
     plate: QRectF, lines: Sequence[QRectF], taken: Sequence[QRectF], edge: QRectF | None,
-    *, from_labels: bool = False,
+    *, from_labels: bool = False, over_wires: bool = True, drawn: Sequence[QRectF] = (),
 ) -> QPointF:
     """How far a part's reference or value moves to stand on no line, and with
     ``from_labels`` on no label drawn already: nowhere if it stands on none, or if nothing
-    within ``PART_TEXT_NUDGE_PX`` is clear -- a name over a wire is still the part's name.
+    within ``PART_TEXT_NUDGE_PX`` is clear -- a name over a wire is still the part's name,
+    and out from under another label it may take a wire (``over_wires``), never a symbol's
+    own lines (``drawn``). A value does not: it waits for a closer zoom.
     Measured on the text, a plate's padding inside its plate."""
     text = plate.adjusted(3, 1, -3, -1)
     reach = PART_TEXT_NUDGE_PX
@@ -1356,7 +1401,7 @@ def _aside(
         return QPointF()
     # Under another label a name is not drawn at all, so where every clear spot has a wire
     # through it, it takes the nearest of those.
-    for keep_off in (near, ()) if covered else (near,):
+    for keep_off in (near, drawn) if covered and over_wires else (near,):
         for move in _PART_TEXT_MOVES:
             there = text.translated(move)
             if any(there.intersects(line) for line in keep_off):
@@ -1560,6 +1605,16 @@ def pin_text_fits(px_per_mm: float, pin_px: int) -> bool:
     return PIN_PITCH_MM * px_per_mm >= height * PIN_TEXT_ROOM
 
 
+def pin_text_px(px_per_mm: float, pin_px: int) -> int:
+    """How large pin text is drawn at this zoom: ``pin_px``, or smaller where only that fits,
+    down to ``EDGE_NAME_PX``, or 0 where nothing does. A sheet fitted into a 1280 px window
+    stands at about 60%, and a chip there was an empty box with wires into it."""
+    return next(
+        (px for px in range(pin_px, min(pin_px, EDGE_NAME_PX) - 1, -1) if pin_text_fits(px_per_mm, px)),
+        0,
+    )
+
+
 #: How much more than one line of pin text a pin's pitch on screen has to be.
 PIN_TEXT_ROOM = 1.1
 
@@ -1742,6 +1797,8 @@ class SchematicView(QGraphicsView):
         super().__init__(parent)
         self._scene = QGraphicsScene(self)
         self.setScene(self._scene)
+        # A new sheet is empty, and nothing fits an empty one: at 100% from the start.
+        self.scale(self.ZOOM_BASE_SCALE, self.ZOOM_BASE_SCALE)
         self.item: SheetItem | None = None
         self._fitted = False
         #: Whether somebody has chosen the view -- zoomed or panned -- since it was last
@@ -2601,6 +2658,11 @@ class SchematicView(QGraphicsView):
             return
         sheet = QRectF(0.0, 0.0, self.item.drawing.width, self.item.drawing.height)
         if sheet.isEmpty():
+            # An empty sheet has no size to fit. At 100%, where a first part is read, and not
+            # at the 22% a view nobody has scaled stands at.
+            self.resetTransform()
+            self.scale(self.ZOOM_BASE_SCALE, self.ZOOM_BASE_SCALE)
+            self.zoomChanged.emit(self.zoom_percent())
             return
         # NO SCROLL BARS ON A FITTED SHEET. The scene is the sheet plus BOUNDS_PAD_MM, so a
         # fit of the sheet leaves the scene overflowing by the pad; an as-needed bar comes

@@ -126,12 +126,12 @@ def test_text_reads_on_every_panel_surface(tokens: Tokens) -> None:
             assert ratio >= 4.5, f"{tokens.name}: {role} on {surface} is {ratio:.2f}:1"
     # Placeholders, column headers, what is disabled: quieter, still legible.
     for surface in surfaces:
-        assert _contrast(tokens.text_tertiary, getattr(tokens, surface)) >= 3.0
+        assert _contrast(tokens.text_tertiary, getattr(tokens, surface)) >= 4.2
     # A badge and the Next button with a problem: text on a status fill.
     for fill in (tokens.danger, tokens.warning):
         assert _contrast(tokens.text_on_status, fill) >= 4.5, fill
     assert _contrast(tokens.sheet_ink, tokens.sheet_paper) >= 4.5
-    assert _contrast(tokens.sheet_ink_dim, tokens.sheet_paper) >= 3.0
+    assert _contrast(tokens.sheet_ink_dim, tokens.sheet_paper) >= 4.5
     assert _contrast(tokens.canvas_ruler_major, tokens.canvas) >= 4.5
 
 

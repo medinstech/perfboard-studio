@@ -801,7 +801,11 @@ def _render(
             max(p.x() for p in points) - min(p.x() for p in points),
             max(p.y() for p in points) - min(p.y() for p in points),
         ).adjusted(-pad, -pad, pad, pad)
-        if not focus.contains(target):
+        # The board itself is what a job on the whole of it is about: dimmed round its holes,
+        # its screw holes and edge pads were cut through the middle by the edge of the light.
+        ends = {HoleCoord(0, 0), HoleCoord(board.cols - 1, board.rows - 1)}
+        about_the_board = item.kind == "task" and ends <= set(item.holes)
+        if not focus.contains(target) and not about_the_board:
             everything = QPainterPath()
             everything.addRect(target)
             hole_ = QPainterPath()
@@ -810,13 +814,14 @@ def _render(
             shade.setAlpha(150 if tokens.name == "dark" else 120)
             painter.fillPath(everything.subtracted(hole_), shade)
         # Sleek 4-corner technical reticle brackets around the step focus area.
-        arm = max(8.0, min(18.0, min(focus.width(), focus.height()) * 0.22))
-        painter.setPen(QPen(accent, 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        for cx, sx in ((focus.left(), 1.0), (focus.right(), -1.0)):
-            for cy, sy in ((focus.top(), 1.0), (focus.bottom(), -1.0)):
-                painter.drawLine(QPointF(cx, cy), QPointF(cx + sx * arm, cy))
-                painter.drawLine(QPointF(cx, cy), QPointF(cx, cy + sy * arm))
+        if not about_the_board:
+            arm = max(8.0, min(18.0, min(focus.width(), focus.height()) * 0.22))
+            painter.setPen(QPen(accent, 2.0, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            for cx, sx in ((focus.left(), 1.0), (focus.right(), -1.0)):
+                for cy, sy in ((focus.top(), 1.0), (focus.bottom(), -1.0)):
+                    painter.drawLine(QPointF(cx, cy), QPointF(cx + sx * arm, cy))
+                    painter.drawLine(QPointF(cx, cy), QPointF(cx, cy + sy * arm))
         # Subtle directional flow cue along conductor steps.
         if item.kind == "conductor" and len(points) >= 2 and not whole:
             _draw_step_direction(painter, points, accent)

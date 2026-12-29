@@ -241,6 +241,8 @@ class EmptyOverlay(QObject):
             self._place()
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        if event.type() == QEvent.Type.Resize and self.state.isVisible():
+        # Shown as well as resized: a view first shown behind another tab got its size while
+        # the words were not visible, and they stayed laid out for the size it had before.
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.Show) and not self.state.isHidden():
             self._place()
         return False

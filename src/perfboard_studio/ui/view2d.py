@@ -12204,6 +12204,7 @@ class BoardView(QGraphicsView):
         # not drift under a scrollbar when one appears.
         self.mode_banner = ViewOverlay(self.viewport(), "modeBanner")
         self.empty_hint = ViewOverlay(self.viewport(), "emptyHint")
+        self.zoomChanged.connect(lambda _percent: self._place_empty_hint())
         #: Where a dragged part is going and what is in the way. Styled as the mode banner,
         #: and under it when a mode is up too.
         self.drag_banner = ViewOverlay(self.viewport(), "modeBanner")
@@ -12510,13 +12511,52 @@ class BoardView(QGraphicsView):
                 top = drag.geometry().bottom() + self.BANNER_MARGIN_PX // 2
             trace.move(area.center().x() - trace.width() // 2, top)
 
+        self._place_empty_hint()
+
+    #: The least width the guidance is worth reading at beside the board.
+    HINT_LEAST_PX = 180
+
+    def _place_empty_hint(self) -> None:
+        """The guidance where the board is not: under it, else beside it, as plain words on
+        the canvas. In the middle of an empty board it was a box over the holes it was
+        asking somebody to put a part in. Where the board fills the view there is nowhere
+        else, and there it keeps its box."""
         hint = self.empty_hint
-        if not hint.isHidden():
-            hint.setFixedWidth(min(self.HINT_WIDTH_PX, max(area.width() - 80, 160)))
-            hint.adjustSize()
-            hint.move(
-                area.center().x() - hint.width() // 2, area.center().y() - hint.height() // 2
+        if hint.isHidden():
+            return
+        area = self.viewport().rect()
+        across, down = self._overlay_room(area)
+        gap = self.BANNER_MARGIN_PX
+        shown = self.mapFromScene(_outline_rect(self.board_scene.document.board)).boundingRect()
+        wide = min(self.HINT_WIDTH_PX, max(area.width() - 2 * across - 2 * gap, 160))
+        beside = min(area.right() - gap - (shown.right() + gap), self.HINT_WIDTH_PX)
+
+        def tall(width: int, *, over: bool = False) -> int:
+            """How tall the words are at a width; ``adjustSize`` does not ask it."""
+            if hint.property("over") != over:
+                hint.setProperty("over", over)
+                theme.restyle(hint)
+            return hint.heightForWidth(width)
+
+        under = tall(wide)
+        if shown.bottom() + gap + under <= area.bottom() - down:
+            hint.setGeometry(shown.center().x() - wide // 2, shown.bottom() + gap, wide, under)
+        elif (
+            beside >= self.HINT_LEAST_PX
+            and (height := tall(beside)) <= area.height() - down - 2 * gap
+        ):
+            hint.setGeometry(shown.right() + gap, max(gap, shown.top()), beside, height)
+        else:
+            height = tall(wide, over=True)
+            hint.setGeometry(
+                area.center().x() - wide // 2, area.center().y() - height // 2, wide, height
             )
+
+    def scrollContentsBy(self, dx: int, dy: int) -> None:
+        super().scrollContentsBy(dx, dy)
+        # Qt scrolls a view while it is still being made, before it has its overlays.
+        if hasattr(self, "empty_hint"):
+            self._place_empty_hint()
 
     def eventFilter(self, watched: Any, event: Any) -> bool:
         """Re-place the overlays whenever the area under them changes size.

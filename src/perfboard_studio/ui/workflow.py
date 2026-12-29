@@ -20,6 +20,7 @@ the last one at which the size is still free (``boardfit.choose_board``).
 
 from __future__ import annotations
 
+import itertools
 from dataclasses import dataclass
 from typing import Literal
 
@@ -518,8 +519,8 @@ def next_step(steps: tuple[StepState, ...]) -> StepKey:
 # ---------------------------------------------------------------------------
 
 #: How much the step bar says, fullest first (``WorkflowBar._fit``).
-type FitMode = Literal["full", "compact", "current", "tiny"]
-FIT_MODES: tuple[FitMode, ...] = ("full", "compact", "current", "tiny")
+type FitMode = Literal["full", "compact", "names", "current", "tiny"]
+FIT_MODES: tuple[FitMode, ...] = ("full", "compact", "names", "current", "tiny")
 
 
 def step_dot(number: int, status: StepStatus) -> QIcon:
@@ -580,13 +581,30 @@ class _StepConnector(QWidget):
 
     Draws a muted track and fills left-to-right in ``theme.ACTIVE.success`` as the preceding
     step completes. Under Reduce Motion (or before the bar is visible) it snaps immediately.
+
+    A step by name has room round its words and the one in the pill has none, so a dash
+    halfway between two buttons touched the pill: beside it, it stands ``LEAN`` px away.
     """
+
+    WIDTH, DASH, LEAN = 14, 8, 3
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setFixedSize(10, 12)
+        self.setFixedSize(self.WIDTH, 12)
         self._progress: float = 0.0
+        self._lean = 0
         self._anim: QPropertyAnimation | None = None
+
+    def lean(self, towards: int) -> None:
+        """Stand off the pill: -1 where it follows, 1 where it comes before, 0 elsewhere."""
+        if self._lean != towards:
+            self._lean = towards
+            self.update()
+
+    def dash(self) -> tuple[float, float]:
+        """Where the track begins and ends, across the connector."""
+        start = (self.width() - self.DASH) / 2.0 + self._lean * self.LEAN
+        return start, start + self.DASH
 
     def _get_progress(self) -> float:
         return self._progress
@@ -629,8 +647,7 @@ class _StepConnector(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         tokens = theme.ACTIVE
         y = self.height() / 2.0
-        x0 = 1.0
-        x1 = float(self.width() - 1)
+        x0, x1 = self.dash()
         track_pen = QPen(QColor(tokens.border_strong), 2.0)
         track_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         painter.setPen(track_pen)
@@ -667,14 +684,16 @@ class WorkflowBar(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 2, 0, 2)
-        layout.setSpacing(2)
+        # The connectors carry the room between two steps.
+        layout.setSpacing(0)
         # The bar decides how much it says from the width it is GIVEN (``_fit``), so the
         # layout must not turn the width of its fullest wording into a minimum for the
         # whole window: with it, a 1100 px window could not be made.
         layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
         layout.addStretch(1)
-        #: How much each step says: the step to do with its line, every step by name, the
-        #: step to do by name and the others as dots, or only the dots.
+        #: How much each step says: the step to do with its line, every step by name, those
+        #: with no dash between them, the step to do by name and the others as dots, or only
+        #: the dots.
         self._mode: FitMode = "full"
         self._fitting = False
         self.buttons: dict[StepKey, QToolButton] = {}
@@ -732,12 +751,17 @@ class WorkflowBar(QWidget):
     def _write_labels(self, mode: str) -> None:
         for step in self.steps:
             self.buttons[step.key].setText(self._label(step, mode))
+        # The dashes between the steps go before any name does: a name says where a click
+        # goes, and five bare ticks in a row said nothing.
+        for connector in self._connectors:
+            connector.setVisible(mode != "names")
 
     def _fit(self) -> None:
         """Say as much as the width allows: the step to do in full, then names only, then
-        the step to do's name alone, then the dots alone.
+        the names without the dashes between them, then the step to do's name alone, then
+        the dots alone.
 
-        The third is for a 1280 x 720 laptop, where every name did not fit and the bar went
+        The fourth is for a 1280 x 720 laptop, where every name did not fit and the bar went
         straight to six numbered dots (the release walkthrough): which step you are on is
         the one word the bar is for.
 
@@ -778,6 +802,10 @@ class WorkflowBar(QWidget):
         prev_key = self._pill_key
         self._pill_key = key
         self._pill_status = status
+        for (before, after), connector in zip(
+            itertools.pairwise(STEP_ORDER), self._connectors, strict=True
+        ):
+            connector.lean(-1 if after == key else 1 if before == key else 0)
         if target.isEmpty():
             if self._pill_anim is not None:
                 self._pill_anim.stop()

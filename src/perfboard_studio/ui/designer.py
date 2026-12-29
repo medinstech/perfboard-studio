@@ -26,7 +26,7 @@ import dataclasses
 from collections.abc import Callable
 
 from PySide6.QtCore import QSettings, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QPainter, QPixmap, QResizeEvent
+from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap, QResizeEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -102,6 +102,7 @@ from perfboard_studio.model import (
 from . import theme
 from .boardpreview import render_board
 from .engine_text import say
+from .forms import answers
 from .i18n import t
 from .numberbox import NumberBox
 
@@ -510,6 +511,8 @@ class BoardDesigner(QDialog):
         left.addWidget(self._heading(t("Board families")))
         self.families = QListWidget()
         self.families.setFixedWidth(240)
+        # The chosen one ringed: a wash behind a board is one more colour on the board.
+        self.families.setObjectName("boardChoices")
         self.families.setIconSize(THUMB)
         self.families.setWordWrap(True)
         # The name UNDER its picture: beside a picture 180 px wide, "Green double-sided
@@ -573,11 +576,10 @@ class BoardDesigner(QDialog):
         cancel = QPushButton(t("Cancel"))
         cancel.setAutoDefault(False)
         cancel.clicked.connect(self.reject)
-        buttons.addWidget(cancel)
         self.use = QPushButton(t("Use This Board"))
         theme.variant(self.use, "primary")
         self.use.clicked.connect(self._use)
-        buttons.addWidget(self.use)
+        buttons.addWidget(answers(self.use, cancel))
         root.addLayout(buttons)
 
         # Open on the board that is open: the catalogue family and size that make it
@@ -1011,7 +1013,11 @@ class BoardDesigner(QDialog):
         for family in self._everything():
             item = QListWidgetItem(family_name(family))
             item.setToolTip(family_name(family))
-            item.setIcon(self._thumb(family))
+            board = self._thumb(family)
+            picture = QIcon(board)
+            # Said for the chosen one too, or Qt washes it in the highlight's colour.
+            picture.addPixmap(board, QIcon.Mode.Selected)
+            item.setIcon(picture)
             item.setSizeHint(QSize(214, THUMB.height() + 48))
             self.families.addItem(item)
 

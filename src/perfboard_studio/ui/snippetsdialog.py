@@ -57,6 +57,7 @@ from perfboard_studio.snippets import (
 )
 
 from . import theme, viewsch
+from .forms import answers
 from .i18n import counted, language, t
 from .partnames import footprint_label
 from .scenetext import draw_flag_label
@@ -479,13 +480,12 @@ class SnippetsDialog(QDialog):
         self.btn_cancel = QPushButton(t("Cancel"))
         self.btn_cancel.setAutoDefault(False)
         self.btn_cancel.clicked.connect(self.reject)
-        footer.addWidget(self.btn_cancel)
 
         self.btn_insert = QPushButton(t("Start with This Circuit") if starting else t("Insert Block"))
         theme.variant(self.btn_insert, "primary")
         self.btn_insert.setDefault(True)
         self.btn_insert.clicked.connect(self._accept_current)
-        footer.addWidget(self.btn_insert)
+        footer.addWidget(answers(self.btn_insert, self.btn_cancel))
         preview_layout.addLayout(footer)
 
         body.addWidget(preview, 1)

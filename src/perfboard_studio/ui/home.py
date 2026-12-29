@@ -874,10 +874,10 @@ class Home(QWidget):
             chips.append(preset.name if preset is not None else hole_grid(board.cols, board.rows))
         parts = len(circuit_parts(document))
         if parts > 0:
-            chips.append(counted(parts, "{count} part", "{count} parts"))
+            chips.append(counted(parts, t("{count} part"), t("{count} parts")))
         nets = len(document.nets)
         if nets > 0:
-            chips.append(counted(nets, "{count} net", "{count} nets"))
+            chips.append(counted(nets, t("{count} net"), t("{count} nets")))
         for text in chips:
             badge = QLabel(text)
             badge.setObjectName("homeMetaChip")

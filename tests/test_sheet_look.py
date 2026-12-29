@@ -16,7 +16,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import QPointF, QRectF
+from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import (
     QColor,
     QFontDatabase,
@@ -69,7 +69,7 @@ def test_pin_text_is_drawn_only_where_it_fits() -> None:
     assert viewsch.pin_text_fits(9.0, viewsch.PIN_PX)
 
 
-@pytest.mark.parametrize("px_per_mm, expect_pins", [(2.0, False), (9.0, True)])
+@pytest.mark.parametrize("px_per_mm, expect_pins", [(1.5, False), (9.0, True)])
 def test_the_sheet_says_each_label_its_own_way(monkeypatch, px_per_mm, expect_pins) -> None:  # type: ignore[no-untyped-def]
     flagged: list[str] = []
     outlined: list[str] = []
@@ -125,17 +125,18 @@ def _sizes(px_per_mm: float) -> dict[str, int]:
     }
 
 
-def _rects(drawing: SchematicDrawing, kept: list[int], px_per_mm: float) -> list[QRectF]:
-    transform = QTransform.fromScale(px_per_mm, px_per_mm)
+def _rects(
+    drawing: SchematicDrawing, places: dict[int, tuple[QPointF, Qt.AlignmentFlag]], px_per_mm: float
+) -> list[QRectF]:
+    """The plate of each label where it is drawn, which is not always where it was laid out."""
     sizes = _sizes(px_per_mm)
     rects = []
-    for index in kept:
+    for index, (device, alignment) in sorted(places.items()):
         label = drawing.labels[index]
         size = sizes["net"] if label.kind in ("net", "rail") else sizes[label.kind]
         rects.append(
             label_plate_rect(
-                transform.map(viewsch._point(label.at)), label.text, size,
-                viewsch.label_alignment(label), bold=label.kind in ("ref", "net"),
+                device, label.text, size, alignment, bold=label.kind in ("ref", "net"),
             )
         )
     return rects
@@ -148,8 +149,9 @@ def test_zoomed_out_no_label_prints_over_another(name: str) -> None:
     leaves out what would land on something already drawn."""
     drawing = _drawing(name)
     px = 2.5
-    kept = viewsch.visible_labels(drawing.labels, QTransform.fromScale(px, px), _sizes(px))
-    rects = _rects(drawing, kept, px)
+    places = viewsch.label_places(drawing.labels, QTransform.fromScale(px, px), _sizes(px))
+    kept = sorted(places)
+    rects = _rects(drawing, places, px)
     for first in range(len(rects)):
         for second in range(first + 1, len(rects)):
             assert not rects[first].intersects(rects[second]), (

@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QEvent, QObject, QSize, Qt
+from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QComboBox,
-    QFormLayout,
     QHeaderView,
     QLabel,
     QPlainTextEdit,
+    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
     QWidget,
@@ -25,6 +26,7 @@ from perfboard_studio.model import Footprint, PartSymbol, PinNames, normalized_p
 from perfboard_studio.parsers.kicad_parts import catalog_part_for
 
 from . import theme
+from .forms import Form
 from .i18n import t
 
 
@@ -56,26 +58,67 @@ def pinout_for_retyped_value(
 
 
 class PinTable(QTableWidget):
-    """The pin names: asks for a few rows' height, and takes whatever more it is given.
+    """The pin names: asks for a DIP-8's rows, and gives them up before the panel scrolls.
 
     Qt's table asks for 192 px whatever it holds, and Properties is a scroll area that
-    makes its content as tall as that content ASKS to be at its width -- so in a 1280 x 720
+    makes its content as tall as that content has to be at its width -- so in a 1280 x 720
     window a resistor's editor was 19 px taller than the panel, and its Auto-wire and
-    Delete row sat half under the status bar (the release walkthrough). Asking for three
-    rows, the editor fits; the table still expands into the room the panel has, and a
-    40-pin module's scrolls inside it rather than pushing the panel's last row away."""
+    Delete row sat half under the status bar (the release walkthrough). It asked for three
+    rows after that and got three, so a 555's pins scrolled in a strip over an empty half of
+    the panel. It asks for eight now, and for fewer where eight would push the panel's last
+    row away (``fit_the_panel``)."""
 
-    #: The rows it asks room for. A 2-pin part asks for two.
-    WANTED_ROWS = 3
+    #: The most rows it asks room for, and the fewest. A 2-pin part asks for two.
+    WANTED_ROWS, LEAST_ROWS = 8, 3
+
+    def __init__(self, rows: int, columns: int) -> None:
+        super().__init__(rows, columns)
+        self.asked = self.WANTED_ROWS
+        self._area: QScrollArea | None = None
 
     def sizeHint(self) -> QSize:
-        rows = min(max(self.rowCount(), 1), self.WANTED_ROWS)
+        rows = min(max(self.rowCount(), 1), self.asked)
         height = (
             self.horizontalHeader().sizeHint().height()
             + rows * self.verticalHeader().defaultSectionSize()
             + 2 * self.frameWidth()
         )
         return QSize(super().sizeHint().width(), height)
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        above: QWidget | None = self.parentWidget()
+        while above is not None and not isinstance(above, QScrollArea):
+            above = above.parentWidget()
+        if above is not self._area and above is not None:
+            self._area = above
+            for part in (above.viewport(), above.widget()):
+                if part is not None:
+                    part.installEventFilter(self)
+        self.fit_the_panel()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.LayoutRequest):
+            self.fit_the_panel()
+        return bool(super().eventFilter(watched, event))
+
+    def fit_the_panel(self) -> None:
+        """Ask for as many rows as leave the rest of the panel in sight."""
+        held = self._area.widget() if self._area is not None else None
+        layout = held.layout() if held is not None else None
+        if self._area is None or layout is None or not self.isVisible():
+            return
+        room = self._area.viewport().size()
+        needs = (
+            layout.totalHeightForWidth(room.width())
+            if layout.hasHeightForWidth() else layout.totalSizeHint().height()
+        )
+        now = min(max(self.rowCount(), 1), self.asked)
+        spare = (room.height() - needs) // self.verticalHeader().defaultSectionSize()
+        asked = max(self.LEAST_ROWS, min(self.WANTED_ROWS, now + spare))
+        if asked != self.asked:
+            self.asked = asked
+            self.updateGeometry()
 
 
 class PinoutEditor(QWidget):
@@ -130,6 +173,9 @@ class PinoutEditor(QWidget):
         )
         self.table = PinTable(0, 2)
         self.table.setHorizontalHeaderLabels([t("Pin"), t("Name")])
+        self.table.horizontalHeader().setDefaultAlignment(
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        )
         self.table.verticalHeader().setVisible(False)
         # As wide as its heading: at Qt's default width the Turkish "Pin no" was cut to "Pin nc".
         self.table.horizontalHeader().setSectionResizeMode(
@@ -148,8 +194,8 @@ class PinoutEditor(QWidget):
         self.note = QLabel()
         self.note.setWordWrap(True)
         theme.tone(self.note, "warning")
-        form = QFormLayout()
-        form.setContentsMargins(0, 0, 0, 0)
+        form = Form()
+        form.setVerticalSpacing(theme.SPACE["xs"])
         form.addRow(t("Symbol"), self.symbol)
         form.addRow(t("Pin names"), self.table)
         form.addRow("", self.note)

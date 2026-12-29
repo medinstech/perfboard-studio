@@ -92,6 +92,7 @@ from perfboard_studio.avr import HexError
 from perfboard_studio.boardtester import HZ as TESTER_HZ
 from perfboard_studio.catalog import stands_off_board
 from perfboard_studio.connectivity import FootprintLookup
+from perfboard_studio.faultfinder import Findings, Measured, find_faults, points
 from perfboard_studio.firmware import McuReport, detect_mcus, generate_arduino_smoke_test
 from perfboard_studio.geometry import all_pin_holes, format_hole
 from perfboard_studio.jobs import Job, find_jobs, job_sketch
@@ -153,6 +154,7 @@ from .displays import (
     Sliders,
     display_over,
 )
+from .faultpanel import Bench, FaultPanel
 from .hearit import SoundRow, jacks
 from .i18n import counted, language, t
 from .livesheet import SheetPicture, lines_of
@@ -1231,6 +1233,10 @@ class BoardPicture(QGraphicsView):
         self.marks: dict[str, str] = {}
         #: Reference -> what it is doing, in a word.
         self.doing: dict[str, str] = {}
+        #: Holes ringed for somebody to look at on the real board.
+        self.places: tuple[HoleCoord, ...] = ()
+        #: The hole the meter's red probe goes on.
+        self.probe: HoleCoord | None = None
         #: The parts drawn beside the board where they are not on it.
         self._beside: set[str] = set()
         self._drawn_from: tuple[PerfDocument, FootprintLookup] | None = None
@@ -1360,6 +1366,7 @@ class BoardPicture(QGraphicsView):
             if item is not None and item.isVisible():
                 self._paint_item(painter, item)
         self._paint_marks(painter)
+        self._paint_places(painter)
         if live is not None and live.highest > 0:
             port = self.viewport().rect()
             band = QRectF(port.left(), port.bottom() - BAND_PX, port.width(), BAND_PX)
@@ -1423,6 +1430,29 @@ class BoardPicture(QGraphicsView):
                 paint_doing(painter, word, box, port, self.font(), taken)
             if mark:
                 paint_mark(painter, mark, box, port, self.font())
+
+    def look_at(self, holes: Sequence[HoleCoord], probe: HoleCoord | None = None) -> None:
+        """Ring these holes in red, and in the selection's blue where a probe goes."""
+        if (tuple(holes), probe) != (self.places, self.probe):
+            self.places, self.probe = tuple(holes), probe
+            self.viewport().update()
+
+    def _paint_places(self, painter: QPainter) -> None:
+        scene = self.board_scene
+        if scene is None:
+            return
+        ringed = [(hole, theme.CANVAS_ERROR) for hole in self.places]
+        if self.probe is not None and self.probe not in self.places:
+            ringed.insert(0, (self.probe, theme.CANVAS_SELECTED))
+        board = scene.document.board
+        # Never smaller than can be seen on a board of forty rows.
+        reach = max(7.0, board.pitch * 0.75 * self.transform().m11())
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        for hole, colour in ringed:
+            middle = QPointF(self.mapFromScene(hole_to_screen(hole, board, scene.side)))
+            for width, ink in ((5.0, QColor(0, 0, 0, 150)), (2.5, QColor(colour))):
+                painter.setPen(QPen(ink, width))
+                painter.drawEllipse(middle, reach, reach)
 
     def set_marks(self, marks: dict[str, str]) -> None:
         if marks != self.marks:
@@ -1801,6 +1831,9 @@ class SimulationWindow(QDialog):
         self.running = True
         #: The nets on the scope, by name so that they outlive a rebuild; None until somebody
         #: ticks one, while the window chooses.
+        #: Where the fault picked in the fault finder is to be looked for.
+        self._fault_holes: tuple[HoleCoord, ...] = ()
+        self._pin_at: dict[tuple[str, str], HoleCoord] = {}
         self._chosen: list[str] | None = None
         #: The lanes are this window's own pick and have not been looked at in motion yet.
         self._lanes_untried = False
@@ -1896,7 +1929,8 @@ class SimulationWindow(QDialog):
         across.setChildrenCollapsible(False)
         across.setHandleWidth(theme.SPACE["lg"])
         across.addWidget(self._build_board_side())
-        across.addWidget(self._build_scope_side())
+        self._scope_side = self._build_scope_side()
+        across.addWidget(self._scope_side)
         across.setStretchFactor(0, 2)
         across.setStretchFactor(1, 3)
         across.setSizes([440, 700])
@@ -2060,6 +2094,12 @@ class SimulationWindow(QDialog):
             lambda: self._select_part_of(self.limits_table)
         )
         self.tabs.addTab(self.limits_table, t("Not Simulated"))
+        self.faults = FaultPanel()
+        self.faults.pointed.connect(self._on_fault_pointed)
+        self.faults.looking.connect(self._on_looking)
+        self.faults.probe_at.connect(lambda _pin: self._ring_places())
+        self.tabs.addTab(self.faults, t("Find a Fault"))
+        self.tabs.currentChanged.connect(self._on_tab)
         self.tabs.addTab(self._build_serial(), t("Serial"))
         self.tabs.addTab(self._build_files(), t("Memory Card"))
         self.compiler_text = QPlainTextEdit()
@@ -2157,6 +2197,12 @@ class SimulationWindow(QDialog):
         self.picture.show_board(shown, self._lookup)
         self._sheet_due = True
         self._empty = not circuit_parts(system)
+        # With nothing to run there is nothing to pause, trace or list: the words alone.
+        self._scope_side.setVisible(not self._empty)
+        self._knob_scroll.setVisible(not self._empty)
+        for idle in (self.restart_button, self.wiring_box, self.window_box):
+            idle.setEnabled(not self._empty)
+        self._update_run_button()
         self._rebuild()
         self._look_beside()
 
@@ -2227,6 +2273,7 @@ class SimulationWindow(QDialog):
         self._fill_files()
         self._take_copper()
         self.picture.wired = set(self._holes)
+        self.faults.set_bench(self._bench(simulation))
         # The first instant, so that the window opens on a live board rather than on nought --
         # as much of it as there is time for. A 555 whose timing capacitor is not joined yet
         # runs at megahertz, and all of its first instant was 13 seconds of a frozen window.
@@ -2244,6 +2291,80 @@ class SimulationWindow(QDialog):
             programs={ref: loaded.program for ref, loaded in self._programs.items()},
             starts=datetime.now(),
         )
+
+    # -- the fault finder --------------------------------------------------
+
+    def show_fault_finder(self) -> None:
+        self.tabs.setCurrentWidget(self.faults)
+
+    def _bench(self, simulation: Simulation) -> Bench | None:
+        """The board as the fault finder is told of it: where a meter goes, how its pins and
+        holes are said, and a run of any circuit with the supplies, switches and programs of
+        this one."""
+        system, shown = self._system, self._shown
+        places = points(simulation)
+        if system is None or shown is None or not places:
+            return None
+        at = self._pin_at = {
+            (component.ref, pin.number): hole
+            for component in shown.components
+            if (footprint := self._lookup(component.footprint_id)) is not None
+            for pin, hole in all_pin_holes(component, footprint)
+        }
+
+        def say_hole(hole: HoleCoord) -> str:
+            return format_hole(hole, shown.board)
+
+        def say_pin(pin: tuple[str, str]) -> str:
+            hole = at.get(pin)
+            return f"{pin[0]}.{pin[1]}" + (f" ({say_hole(hole)})" if hole is not None else "")
+
+        def look(
+            readings: Sequence[Measured], going: Callable[[float], bool]
+        ) -> Findings | None:
+            assert self.simulation is not None
+            kept = self.simulation.settings()
+
+            def runs(circuit: PerfDocument, wiring: Wiring) -> Simulation:
+                made = self._simulated(circuit, wiring)
+                made.restore(kept)
+                return made
+
+            return find_faults(system, self._lookup, readings, runs=runs, keep_going=going)
+
+        return Bench(
+            points=places, say_pin=say_pin, say_hole=say_hole,
+            values={part.ref: part.value for part in circuit_parts(system)}, look=look,
+        )
+
+    def _on_tab(self, _index: int) -> None:
+        looking = self.tabs.currentWidget() is self.faults
+        if looking:
+            self.faults.begin()
+        self._ring_places()
+        # The traces are of the board as it should be; the room is for what is measured.
+        self.scope.setVisible(not looking)
+
+    def _ring_places(self) -> None:
+        """On the board: where to look for the fault that is picked, and where the probe goes."""
+        if self.tabs.currentWidget() is not self.faults:
+            self.picture.look_at(())
+            return
+        self.picture.look_at(self._fault_holes, self._pin_at.get(self.faults.where.currentData()))
+
+    def _on_looking(self, on: bool) -> None:
+        """The run stands still while faults are tried: both want the whole of the machine."""
+        if on:
+            self.timer.stop()
+        elif self.isVisible():
+            self._last_tick = 0.0
+            self.timer.start()
+
+    def _on_fault_pointed(self, refs: list[str], holes: list[HoleCoord]) -> None:
+        self._fault_holes = tuple(holes)
+        self._ring_places()
+        if refs:
+            self._on_select_refs(tuple(refs))
 
     def _copied(self) -> Simulation | None:
         """The run as it is set now, begun again, to do with as one likes."""
@@ -2411,7 +2532,7 @@ class SimulationWindow(QDialog):
     def _update_run_button(self) -> None:
         self.run_button.setText(t("Pause") if self.running else t("Run"))
         lost = self.simulation is not None and self.simulation.lost
-        self.run_button.setEnabled(not lost)
+        self.run_button.setEnabled(not lost and not self._empty)
 
     def _on_timer(self) -> None:
         now = perf_counter()
@@ -2479,6 +2600,7 @@ class SimulationWindow(QDialog):
 
     def hideEvent(self, event: QHideEvent) -> None:
         # Nothing runs behind a closed window, and a button is not left held down in one.
+        self.faults.stop()
         self.timer.stop()
         self._saved_timer.stop()
         self.picture.let_go()

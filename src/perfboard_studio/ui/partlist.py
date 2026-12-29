@@ -144,7 +144,7 @@ class PartListPanel(QWidget):
         font.setPixelSize(theme.CAPTION_PX)
         fm = QFontMetrics(font)
         # Horizontal section padding (2 * 6 px) + Fusion header margin + sort arrow room.
-        extra = 28 if self.tree.sortColumn() == column else 18
+        extra = 32 if self.tree.sortColumn() == column else 22
         return fm.horizontalAdvance(label) + extra
 
     def _content_width(self, column: int) -> int:

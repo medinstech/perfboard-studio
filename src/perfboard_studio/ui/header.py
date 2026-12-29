@@ -157,6 +157,9 @@ class HeaderBar(QWidget):
         layout.addWidget(self.app_icon)
         self.app_name = QLabel("Perfboard Studio")
         self.app_name.setObjectName("headerAppName")
+        # Home's (``set_home``): a window opened on a board never was there, and kept the
+        # name in the room its steps' names need.
+        self.app_name.hide()
         layout.addWidget(self.app_name)
         layout.addSpacing(6)
 
@@ -442,7 +445,7 @@ class HeaderBar(QWidget):
         layout.setGeometry(self.rect())
 
     def _fit_search(self) -> None:
-        """The search's words go before the current step's name does.
+        """The search's words go before any step's name does.
 
         The step bar sheds its words as the header narrows (``WorkflowBar._fit``), and its
         last is the name of the step you are on -- the only place the bar says where you
@@ -468,7 +471,7 @@ class HeaderBar(QWidget):
                 button.setVisible(True)
             self._narrow_search(False)
             layout.setGeometry(self.rect())
-            if self.steps.fit_mode == "tiny":
+            if self.steps.fit_mode in ("current", "tiny"):
                 self._narrow_search(True)
                 layout.setGeometry(self.rect())
             for button in optional:

@@ -80,6 +80,7 @@ class Viewport3DMixin:
         # The camera and exploded-view items follow the panel: live only while it is.
         self._sync_split_2d_3d_action()
         self._refresh_status()
+        QTimer.singleShot(0, cast(QObject, self), self._say_what_is_in_front)
 
     def _create_3d_widget(self) -> None:
         # Typed Any, not QWidget | None: the real runtime type is a

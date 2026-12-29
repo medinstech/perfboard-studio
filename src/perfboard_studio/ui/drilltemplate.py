@@ -30,7 +30,6 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFileDialog,
-    QFormLayout,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -55,6 +54,7 @@ from perfboard_studio.system import LARGEST_CASE_MM, PANEL_HOLE_RANGE_MM
 
 from . import theme
 from .export_schematic import svg_to_pdf
+from .forms import Form
 from .i18n import t
 from .loadproblem import reason
 from .numberbox import NumberBox
@@ -62,6 +62,8 @@ from .numberbox import NumberBox
 #: What a dragged hole keeps to, in millimetres.
 SNAP_MM = 0.5
 _MARGIN_PX = 14.0
+#: The column of names beside the case: "Depth without the lid" on two lines at most.
+_NAMES_PX = 104
 #: What each size of a case of one's own may be: no walls thicker than the case.
 _SIZE_RANGES: dict[str, tuple[float, float]] = {
     "length": (25.0, LARGEST_CASE_MM), "width": (25.0, LARGEST_CASE_MM), "depth": (12.0, 300.0), "wall": (0.5, 10.0),
@@ -259,10 +261,10 @@ class CaseView(QWidget):
         # The boards against the lid, seen through the face.
         for room in (self._fit.boards or {}).values():
             box = QRectF(self.to_view("face", room.x0, room.y0), self.to_view("face", room.x1, room.y1))
-            board = QColor("#2e8b57")
+            board = QColor(theme.colour("success"))
             board.setAlpha(46)
             painter.setBrush(board)
-            painter.setPen(QPen(QColor("#2e8b57"), 1.2, Qt.PenStyle.DashLine))
+            painter.setPen(QPen(QColor(theme.colour("success")), 1.2, Qt.PenStyle.DashLine))
             painter.drawRect(box)
         wrong = {index for problem in self._fit.problems if problem.kind != "size" for index in problem.holes}
         for index, hole in enumerate(self._enclosure.holes):
@@ -308,9 +310,10 @@ class DrillTemplateDialog(QDialog):
         self._doc, self._lookup, self._language, self._folder = doc, lookup, language, folder
         self._parts = enc.panel_parts(doc, lookup)
         self._by_id = {one.part.id: one for one in self._parts}
-        self._selected = -1
         self._filling = False
         self.enclosure = self._without_the_gone(doc.enclosure) if doc.enclosure is not None else enc.arrange(doc, lookup)
+        # Opened on the first hole, or the fields below stand grey with nothing said about why.
+        self._selected = 0 if self.enclosure.holes else -1
 
         self.view = CaseView(language, self)
         self.case = QComboBox(self)
@@ -322,8 +325,8 @@ class DrillTemplateDialog(QDialog):
         self.turned = QCheckBox(t("Long side across"), self)
         self.sizes = {name: self._number(*limits) for name, limits in _SIZE_RANGES.items()}
         self.own = QWidget(self)
-        own = QFormLayout(self.own)
-        own.setContentsMargins(0, 0, 0, 0)
+        own = Form(_NAMES_PX)
+        self.own.setLayout(own)
         for name, said in (("length", t("Length")), ("width", t("Width")), ("depth", t("Depth without the lid")),
                            ("wall", t("Wall thickness"))):
             own.addRow(said, self.sizes[name])
@@ -341,8 +344,8 @@ class DrillTemplateDialog(QDialog):
         self.turn.setToolTip(t("Turns the part a quarter in its hole, so its lugs point another way (R)."))
         self.turn.setAutoDefault(False)
         self.hole = QWidget(self)
-        place = QFormLayout(self.hole)
-        place.setContentsMargins(0, 0, 0, 0)
+        place = Form(_NAMES_PX)
+        self.hole.setLayout(place)
         place.addRow(t("On"), self.side)
         place.addRow(t("Across"), self.across)
         place.addRow(t("Down"), self.down)
@@ -359,31 +362,42 @@ class DrillTemplateDialog(QDialog):
         self.verdict.setAlignment(Qt.AlignmentFlag.AlignTop)
 
         side_panel = QVBoxLayout()
-        form = QFormLayout()
+        side_panel.setContentsMargins(0, 0, 0, 0)
+        side_panel.setSpacing(theme.SPACE["md"])
+        form = Form(_NAMES_PX)
         form.addRow(t("Case"), self.case)
         form.addRow("", self.turned)
         side_panel.addLayout(form)
         side_panel.addWidget(self.own)
-        side_panel.addWidget(self.again)
+        side_panel.addSpacing(theme.SPACE["sm"])
+        side_panel.addWidget(QLabel(f"<b>{t('Parts that get a hole')}</b>"))
         side_panel.addWidget(self.parts, 1)
+        side_panel.addWidget(self.again)
+        side_panel.addSpacing(theme.SPACE["sm"])
         side_panel.addWidget(self.hole)
         side_panel.addWidget(self.verdict)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, parent=self
         )
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(t("Keep the Case"))
+        keep = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        keep.setText(t("Keep the Case"))
+        theme.variant(keep, "primary")
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(t("Cancel"))
         self.save = QPushButton(t("Save the Template…"), self)
         self.save.setToolTip(t("Saves a PDF at true size, to tape on the case and drill through."))
         self.save.setAutoDefault(False)
         buttons.addButton(self.save, QDialogButtonBox.ButtonRole.ActionRole)
         body = QHBoxLayout()
+        body.setSpacing(theme.SPACE["lg"])
         body.addWidget(self.view, 1)
         holder = QWidget(self)
         holder.setLayout(side_panel)
         holder.setFixedWidth(max(300, self.fontMetrics().averageCharWidth() * 46))
         body.addWidget(holder)
         layout = QVBoxLayout(self)
+        edge = theme.SPACE["lg"]
+        layout.setContentsMargins(edge, edge, edge, edge)
+        layout.setSpacing(edge)
         layout.addLayout(body, 1)
         layout.addWidget(buttons)
 
@@ -550,7 +564,12 @@ class DrillTemplateDialog(QDialog):
         self.view.show_case(enclosure, found, bodies, names, self._selected)
         self.save.setEnabled(enc.case_of(enclosure) is not None)
         waiting = [one.part.ref for one in self._parts if one.part.id not in having]
-        if found.problems:
+        if not self._parts:
+            self.verdict.setText(t(
+                "No part of this circuit goes through a panel yet. Right-click a knob, a jack or a "
+                "switch on the schematic and choose Mount on the Panel."
+            ))
+        elif found.problems:
             self.verdict.setText("\n".join(dict.fromkeys(problem.text(self._language) for problem in found.problems)))
         elif waiting:
             self.verdict.setText(

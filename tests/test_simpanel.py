@@ -1638,3 +1638,19 @@ def test_how_much_louder_is_said_in_a_round_number(ratio: float, said: str) -> N
     from perfboard_studio.ui.hearit import times
 
     assert said in times(ratio)
+
+
+def test_with_nothing_to_run_there_is_nothing_to_press(opened) -> None:
+    """A blank board's simulation had a scope with no lanes, knobs for nothing and a Run
+    button: the words that say what is missing are all it has."""
+    from perfboard_studio.commands import create_starter_document
+    from perfboard_studio.model import DocumentMeta
+
+    stamp = "2026-01-01T00:00:00.000Z"
+    window = opened(create_starter_document(DocumentMeta(name="t", created=stamp, modified=stamp)))
+    assert window._scope_side.isHidden() and window._knob_scroll.isHidden()
+    assert not window.restart_button.isEnabled() and not window.window_box.isEnabled()
+    circuit = example("ne555-astable.perf")
+    window.refresh(circuit, circuit)
+    assert not window._scope_side.isHidden() and not window._knob_scroll.isHidden()
+    assert window.restart_button.isEnabled() and window.window_box.isEnabled()

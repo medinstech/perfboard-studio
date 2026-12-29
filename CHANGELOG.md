@@ -20,8 +20,47 @@ closed without a bump.
 
 ## [Unreleased]
 
+### Added
+
+- **Find a Fault** (Circuit menu, and a tab of the simulation). For a board that is soldered and
+  does not work: it says where to put a multimeter's probe, takes what the meter shows, and
+  lists what would make the board read so -- a joint that does not hold, solder between two
+  holes, a part the wrong way round, a misread resistor -- with the place ringed on the board.
+- **Case and Drill Template** (Board menu). Choose the box, see where the holes for its knobs,
+  jacks and switches go and whether the board fits too, drag them where you want them, and
+  save a page at true size to tape on the case and drill through.
+
+### Changed
+
+- **Properties is one column of names and one of fields.** Which side a part is on, its
+  rotation and a net's class are each one control with the answer lit, not a row of boxes to
+  tick; a chip's eight pins are listed without scrolling; and the panel starts level with the
+  ones beside it.
+- **The keys that work now are in the status bar**: for a selected part, or for looking around.
+- **The words on an empty board stand under it or beside it**, not over its holes.
+- **Which board is this going on?** shows its boards in even rows, and the chosen one is
+  outlined instead of tinted.
+- **Pin names on the schematic can be read**: in the sheet's own ink inside a chip, and smaller
+  rather than gone when it is zoomed out, down to about 55%.
+- Step names stay on screen in a 1280 px window.
+- **The quietest text is easier to read**, in both themes: counts, headings of columns,
+  disabled buttons.
+
 ### Fixed
 
+- Home counts the last board's parts and nets in the window's language.
+- The library's heading "Pins" no longer stands over a count of parts.
+- A value on the schematic is not printed on another part's body.
+- A start no longer shows Split 2D + 3D pressed and "Export the Guide" with no guide in front.
+- Add Label with the board scrolled out of view puts the label on the board; nothing happened.
+- Align and Distribute on the schematic are off until enough symbols are selected.
+- The build guide's first step shows the whole board, screw holes included.
+- A selected wire's line leaves the status bar with the selection.
+- A new board's header shows Auto-Place and Auto-Wire as pictures; it had them in words.
+- An empty build guide no longer offers Next Step to Do.
+- Every dialog has its answers in the order your computer's own dialogs do; three had them the other
+  way round.
+- The chosen tab of a dialog has one line under it, not one above and one below.
 - **Hole addresses are not left floating beside the board**: those a part hides are said outside
   the board only for three or more in a row, and never where a wire leaves it.
 - **Part names keep off each other better**: a name moves off another part's body where there is

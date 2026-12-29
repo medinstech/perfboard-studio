@@ -411,7 +411,7 @@ TURKISH: Mapping[str, str] = {
     # -- view ----------------------------------------------------------------
     "Flip Board (component side / solder side)": "Kartı Çevir (parça yüzü / lehim yüzü)",
     "&Fit Board": "Karta &Sığdır",
-    "Zoom &In": "&Yakınlaştır",
+    "&Zoom In": "&Yakınlaştır",
     "Zoom &Out": "&Uzaklaştır",
     "Show &Missing Connections": "Eksik &Bağlantıları Göster",
     "Show Hole &Addresses": "Delik &Adreslerini Göster",
@@ -589,6 +589,10 @@ TURKISH: Mapping[str, str] = {
         "TO-220 bacakları soldan sağa 1-2-3, yazılı yüz size dönük, metal sırt arkada",
     "Middle-drag": "Orta tuşla sürükle",
     "Pan the board": "Kartı kaydır",
+    # The status bar's line of keys: a verb each.
+    "Pan": "Kaydır",
+    "Zoom": "Yakınlaştır",
+    "Nudge": "Bir delik kaydır",
     "Select &All": "Tü&münü Seç",
     "Every part on the board, or every symbol on the sheet when the sheet has the keyboard.":
         "Karttaki bütün parçalar; klavye şemadaysa şemadaki bütün semboller.",
@@ -606,7 +610,7 @@ TURKISH: Mapping[str, str] = {
     "Drag a part": "Bir parçayı sürükle",
     "Shift- or Ctrl-click": "Shift ya da Ctrl ile tıkla",
     "Add to the selection, or take out of it": "Seçime ekle ya da seçimden çıkar",
-    "Move it, snapping to the nearest hole": "Taşır, en yakın deliğe oturtur",
+    "Move it, snapping to the nearest hole": "Taşı, en yakın deliğe oturt",
     "Arrow keys": "Ok tuşları",
     "Nudge the selected part one hole (Shift: five)": "Seçili parçayı bir delik kaydır (Shift: beş)",
     "Right-click": "Sağ tık",
@@ -617,7 +621,7 @@ TURKISH: Mapping[str, str] = {
     "Leave the current mode": "Geçerli kipten çık",
     "Double-click a net": "Bir nete çift tıkla",
     "Wire just that net": "Yalnızca o neti kablola",
-    "Click a problem": "Bir soruna tıklayın",
+    "Click a problem": "Bir soruna tıkla",
     "Zoom to the holes it names": "Andığı deliklere yakınlaş",
     "Undo": "Geri Al",
     "Nothing to undo": "Geri alınacak bir şey yok",
@@ -995,6 +999,40 @@ TURKISH: Mapping[str, str] = {
     "Change the cable {ref}": "{ref} kablosunu değiştir",
     "Remove the cable {ref}": "{ref} kablosunu çıkar",
     "Take away the case": "Kutuyu kaldır",
+    "Cas&e and Drill Template…": "Kutu ve Delme &Şablonu…",
+    "The box a finished build goes in: which holes to drill for its knobs, jacks and switches, whether it all fits, and a page at true size to drill by.": "Biten devrenin gireceği kutu: potansiyometreleri, jakları ve anahtarları için hangi delikler açılacak, hepsi sığıyor mu, ve üzerinden delinecek gerçek boyutlu bir sayfa.",
+    "enclosure, box, pedal, 1590B, drilling": "kutu, muhafaza, pedal, 1590B, delme",
+    "No part of this circuit goes through a panel yet. Right-click a knob, a jack or a switch on the schematic and choose Mount on the Panel.": "Bu devrede henüz panelden geçen bir parça yok. Şemada bir potansiyometreye, jaka ya da anahtara sağ tıklayıp Panele Monte Et'i seçin.",
+    "Find a Fault…": "Arıza Bul…",
+    "For a board that is soldered and does not work: says where to measure with a multimeter, and lists what would make it read so.": "Lehimlenmiş ama çalışmayan bir kart için: multimetreyle nereyi ölçeceğinizi söyler ve ölçtüğünüz değere yol açabilecek arızaları sıralar.",
+    "debug, troubleshoot, multimeter, does not work, broken": "hata ayıklama, sorun giderme, multimetre, çalışmıyor, bozuk",
+    "Find a Fault": "Arıza Bul",
+    "For a board that is soldered and does not work. Switch the real board on, hold the meter's black probe on ground, and type what the red one reads.": "Lehimlenmiş ama çalışmayan bir kart için. Gerçek karta güç verin, ölçü aletinin siyah ucunu toprakta tutun ve kırmızı ucun gösterdiği değeri yazın.",
+    "Measure at": "Ölçüm yeri",
+    "What the meter shows": "Ölçü aletinin gösterdiği",
+    "Add Reading": "Ölçümü Ekle",
+    "Measured at": "Ölçülen yer",
+    "Meter": "Ölçü aleti",
+    "Delete takes the picked reading out.": "Delete, seçili ölçümü çıkarır.",
+    "What it may be": "Olası arıza",
+    "Would read": "Okunacak değer",
+    "Start Over": "Baştan Başla",
+    "Forget the readings, for another board.": "Başka bir kart için ölçümleri siler.",
+    "A joint of {ref} does not hold: solder {pins} again.": "{ref} parçasının bir lehimi tutmuyor: {pins} yeniden lehimlenmeli.",
+    "A run of {net} does not reach: check it from {a} to {b}.": "{net} netinde bir hat kopuk: {a} ile {b} arasını kontrol edin.",
+    "Solder joins {a} and {b}: look between {holes}.": "Lehim {a} ile {b} netlerini birleştirmiş: şu deliklerin arasına bakın: {holes}.",
+    "{ref} is in the wrong way round.": "{ref} ters takılmış.",
+    "{ref} is {value} where {meant} belongs: read its bands again.": "{ref} yerine {meant} değil {value} takılmış: renk bantlarını yeniden okuyun.",
+    "{a} and {b} are in each other's places.": "{a} ile {b} birbirinin yerine takılmış.",
+    "Nothing here can be measured yet: draw the circuit first.": "Burada henüz ölçülecek bir şey yok: önce devreyi çizin.",
+    "Measure {net} first, at {pin}.": "Önce {net} netini ölçün, yeri: {pin}.",
+    "Stopped. Add a reading to look again.": "Durduruldu. Yeniden aramak için bir ölçüm ekleyin.",
+    "Looking…": "Aranıyor…",
+    "Measure {net} next, at {pin}.": "Sırada {net} neti var, yeri: {pin}.",
+    "No single fault reads like this. Measure again, or look for two at once.": "Tek bir arıza bu değerleri vermez. Yeniden ölçün ya da aynı anda iki arıza arayın.",
+    "So far the board reads as it should.": "Kart şimdiye kadar olması gerektiği gibi ölçülüyor.",
+    "One fault reads like this:": "Bu değerleri tek bir arıza veriyor:",
+    "{count} faults read like this, the likeliest first.": "Bu değerleri {count} arıza verebilir, en olasısı başta.",
     "Case and Drill Template": "Kutu ve Delme Şablonu",
     "The case folded out flat": "Kutunun açılmış hali",
     "My own size": "Kendi ölçüm",
@@ -1495,7 +1533,7 @@ TURKISH: Mapping[str, str] = {
     "Proper&ties…": "Ö&zellikler…",
     "Note": "Not",
     "Why this part is here, for whoever builds or mends it later": (
-        "Bu parça neden burada: sonra onu kuracak ya da onaracak kişi için"
+        "Neden burada? Kuracak ya da onaracak kişi için."
     ),
     "Saved with the board, shown when the pointer rests on the part, and printed at its "
     "step in the build guide.": (
@@ -2968,8 +3006,8 @@ TURKISH: Mapping[str, str] = {
     ),
     "Board Label": "Kart Etiketi",
     "What to write on the board: MOTOR 24V, CAN →…": "Karta ne yazılacak: MOTOR 24V, CAN →…",
-    "Component side (top)": "Parça yüzü (üst)",
-    "Solder side (bottom)": "Lehim yüzü (alt)",
+    "Component": "Parça",
+    "Solder": "Lehim",
     "A label on the solder side is written where the wiring is checked, and reads "
     "the right way round from underneath.": (
         "Lehim yüzündeki etiket, bağlantıların kontrol edildiği yere yazılır ve alttan "
@@ -8205,8 +8243,7 @@ TURKISH: Mapping[str, str] = {
     "Straightened {count} wires ({bends} bends removed).": "{count} tel düzleştirildi ({bends} kıvrım kaldırıldı).",
     "{count} bare wire upgraded to insulated to avoid a crossing.": "Çakışmayı önlemek için {count} çıplak tel izole tele yükseltildi.",
     "{count} bare wires upgraded to insulated to avoid crossings.": "Çakışmayı önlemek için {count} çıplak tel izole tele yükseltildi.",
-    "BOM and Wire Summar&y…": "Malzeme Listesi ve &Tel Özeti…",
-    "BOM and Wire Summary": "Malzeme Listesi ve Tel Özeti",
+    "BOM and Wires": "Malzeme Listesi ve Teller",
     "Inspect parts and wire cut lengths side by side, highlight items on the board, straighten bent wires, and copy or export CSV.": (
         "Parça listesini ve tel kesim uzunluklarını yan yana inceleyin, öğeleri kartta vurgulayın, kıvrımlı telleri düzleştirin ve CSV olarak kopyalayın veya dışa aktarın."
     ),
@@ -8277,7 +8314,8 @@ TURKISH: Mapping[str, str] = {
     "Allow Auto-wire to route on the component side on double-sided boards.": (
         "Çift yüzlü kartlarda otomatik kablolamanın parça yüzünde de yol çekmesine izin verir."
     ),
-    "BOM and Wires…": "BOM ve Teller…",
+    "BOM and Wires…": "Malzeme Listesi ve Teller…",
+    "BOM and W&ires…": "Malzeme Listesi ve &Teller…",
     "Open the interactive Bill of Materials and Wire Cut List.": (
         "İnteraktif Malzeme Listesi ve Tel Kesim Listesi penceresini açar."
     ),
@@ -8378,7 +8416,7 @@ TURKISH: Mapping[str, str] = {
     "OK": "Tamam",
     "Copy Markdown Summary": "Markdown Özeti Kopyala",
     "Copied design summary as Markdown.": "Tasarım özeti Markdown olarak kopyalandı.",
-    "Wor&kspace Layout": "Çalışma Alanı Düzeni (&W)",
+    "Wor&kspace Layout": "Çalışma Alanı Düz&eni",
     "&Single View (Tabbed)": "&Tek Görünüm (Sekmeli)",
     "All four views tabbed in the main area.": "Dört görünümün tamamı ana alanda sekmeli açılır.",
     "Schematic + &Board": "Şema + &Kart",
@@ -9694,6 +9732,13 @@ def t(text: str) -> str:
 #: The access key a Chinese label carries behind its words, "删除(&D)": none of its own
 #: characters is a key on the keyboard, so the letter is added rather than marked.
 _ADDED_KEY = re.compile(r"\s*\(&\w\)")
+
+
+def capitals(text: str) -> str:
+    """``text`` in capitals, in the window's language: Turkish i is İ, and "Git" was "GIT"."""
+    if _language == "tr":
+        text = text.replace("i", "İ").replace("ı", "I")
+    return text.upper()
 
 
 def bare(label: str) -> str:

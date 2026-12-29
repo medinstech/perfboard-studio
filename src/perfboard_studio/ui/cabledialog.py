@@ -36,6 +36,7 @@ from perfboard_studio.system import (
     pair_by_net,
 )
 
+from .engine_text import say
 from .i18n import counted, language, t
 from .numberbox import NumberBox
 
@@ -162,6 +163,6 @@ class CableDialog(QDialog):
         ]
         if pairing.unpaired:
             lines.append(t("Not paired:"))
-            lines += [f"  {why}" for why in pairing.unpaired]
+            lines += [f"  {say(why)}" for why in pairing.unpaired]
         self.preview.setText("\n".join(lines))
         self.ok.setEnabled(bool(pairing.wires) and bool(self.reference.text().strip()))

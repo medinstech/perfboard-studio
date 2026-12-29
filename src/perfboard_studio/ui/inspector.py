@@ -142,6 +142,7 @@ from perfboard_studio.wiringstats import plan_straighten_wires
 from . import hover, theme
 from .boardfeatures import FeatureEditor, FeaturesGroup
 from .engine_text import say
+from .forms import ROW_HEIGHT, ActionButton, Form, segment, segments
 from .i18n import bare, counted, hole_grid, language, t
 from .numberbox import NumberBox
 from .partfields import PinoutEditor, note_editor, pinout_for_retyped_value
@@ -403,14 +404,14 @@ class CommitLine(QLineEdit):
         super().keyPressEvent(event)
 
 
-def _form() -> QFormLayout:
-    form = QFormLayout()
-    form.setContentsMargins(0, 0, 0, 0)
-    form.setHorizontalSpacing(theme.SPACE["md"])
-    form.setVerticalSpacing(theme.SPACE["sm"])
-    form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
-    form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-    return form
+def _form() -> Form:
+    return Form()
+
+
+def _faces() -> tuple[tuple[BoardSide, str], ...]:
+    """The two faces something can stand on, in one word each: they are the two halves of
+    one control, under a name that says "Face"."""
+    return (("top", t("Component")), ("bottom", t("Solder")))
 
 
 def value_placeholder(ref: str) -> str:
@@ -448,6 +449,23 @@ def _fact(text: str = "") -> QLabel:
     shown.setWordWrap(True)
     shown.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     theme.tone(shown, "secondary")
+    return shown
+
+
+def _package_id(footprint_id: str, name: str) -> str:
+    """What the Package row says: the id, or the name where the two are one word, which is
+    then not said again under the title ("DIP-8" and "dip-8")."""
+    if footprint_id.casefold() == name.casefold():
+        return name
+    # A long id may break after a hyphen: it is one word to the layout.
+    return footprint_id.replace("-", "-\u200b")
+
+
+def _row_fact() -> QLabel:
+    """A fact standing in a form's row, level with the name beside it."""
+    shown = _fact()
+    shown.setMinimumHeight(ROW_HEIGHT)
+    theme.tone(shown, "text")
     return shown
 
 
@@ -495,7 +513,7 @@ def _action_button(action: QAction, short: str = "") -> QToolButton:
     elif (said := bare(action.text())) != action.iconText():
         # Qt takes the "&" of an access key out, and leaves Chinese its letter: "删除(D)".
         action.setIconText(said)
-    button = QToolButton()
+    button = ActionButton()
     button.setDefaultAction(action)
     button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
     button.setProperty("boxed", True)
@@ -1419,24 +1437,21 @@ class _ResistorSizeControls:
         self.toggle.setToolTip(t("Body wattage and lead span — click to change."))
         self.toggle.toggled.connect(self._on_toggled)
 
-        self.body_widget = QWidget(parent)
-        body_row = QHBoxLayout(self.body_widget)
-        body_row.setContentsMargins(0, 0, 0, 0)
-        body_row.setSpacing(2)
+        self.body_widget, body_row = segments()
+        self.body_widget.setParent(parent)
         self.body_group = QButtonGroup(parent)
         self.body_group.setExclusive(True)
         self.body_buttons: dict[AxialResistorBody, QToolButton] = {}
         for index, code in enumerate(self.BODIES):
-            button = QToolButton(self.body_widget)
             # The fraction alone, so the row fits beside its label: "1/4" on a resistor's
             # body is read as watts, and the tooltip says so in full.
             watts = AXIAL_RESISTOR_WATTS[code]
-            button.setText(watts.removesuffix(" W"))
             length, diameter = AXIAL_RESISTOR_BODIES[code]
-            button.setToolTip(f"{watts} · DIN {code} · {length:g} × {diameter:g} mm")
-            button.setCheckable(True)
-            button.setProperty("segment", True)
-            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            button = segment(
+                watts.removesuffix(" W"),
+                f"{watts} · DIN {code} · {length:g} × {diameter:g} mm",
+                self.body_widget,
+            )
             self.body_group.addButton(button, index)
             body_row.addWidget(button)
             self.body_buttons[code] = button
@@ -1575,20 +1590,13 @@ class _SegmentedPackageToggle:
         self._footprint_id = ""
         self._loading = False
 
-        self.widget = QWidget(parent)
-        row = QHBoxLayout(self.widget)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(2)
+        self.widget, row = segments()
+        self.widget.setParent(parent)
         self.group = QButtonGroup(parent)
         self.group.setExclusive(True)
         self.buttons: dict[bool, QToolButton] = {}
         for value, text, btn_id in ((False, first_text, 0), (True, second_text, 1)):
-            button = QToolButton(self.widget)
-            button.setText(text)
-            button.setToolTip(tooltip)
-            button.setCheckable(True)
-            button.setProperty("segment", True)
-            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            button = segment(text, tooltip, self.widget)
             self.group.addButton(button, btn_id)
             row.addWidget(button)
             self.buttons[value] = button
@@ -1671,6 +1679,11 @@ class _PartEditor(QWidget):
         part_title_row.addWidget(self.title)
         part_title_row.addStretch(1)
         layout.addLayout(part_title_row)
+        # What the part is, under what it is called and across the whole panel: beside its
+        # own button it had two thirds of a column, and "Electrolytic capacitor, 5 mm" took
+        # four lines of the tallest editor.
+        self.package = _fact()
+        layout.addWidget(self.package)
 
         form = _form()
         # Closer than the other forms: this is the tallest editor, and in a 720 px window it
@@ -1703,14 +1716,16 @@ class _PartEditor(QWidget):
         package_column.setSpacing(2)
         package_row = QHBoxLayout()
         package_row.setContentsMargins(0, 0, 0, 0)
-        self.package = _fact()
+        self.package_id = _row_fact()
+        self.package_id.setFont(theme.mono_font(self.package_id.font()))
         self.change_part = QPushButton(t("Change…"))
+        self.change_part.setProperty("compact", True)
         self.change_part.setToolTip(
             t("Another package or another part from the library, on the same holes and the "
               "same nets.")
         )
         self.change_part.clicked.connect(self._on_change_part)
-        package_row.addWidget(self.package, 1)
+        package_row.addWidget(self.package_id, 1)
         package_row.addWidget(self.change_part, 0, Qt.AlignmentFlag.AlignTop)
         package_column.addLayout(package_row)
         self.locked_note = QLabel(t("Locked: a new package would move its pins. Unlock it first."))
@@ -1768,19 +1783,11 @@ class _PartEditor(QWidget):
         self.pin1.setToolTip(t("The hole pin 1 is in. Type another to move the part there."))
         _add_field(form, t("Pin 1 at"), self.pin1, self.pin1.problem)
 
-        turns = QWidget()
-        turn_row = QHBoxLayout(turns)
-        turn_row.setContentsMargins(0, 0, 0, 0)
-        turn_row.setSpacing(2)
+        turns, turn_row = segments()
         self.rotation = QButtonGroup(self)
         self.rotation.setExclusive(True)
         for degrees in self.ROTATIONS:
-            button = QToolButton()
-            button.setText(f"{degrees}°")
-            button.setCheckable(True)
-            # One of a row of choices: the theme marks the chosen one (``segment``).
-            button.setProperty("segment", True)
-            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            button = segment(f"{degrees}°")
             self.rotation.addButton(button, degrees)
             turn_row.addWidget(button)
         self.rotation_problem = _Problem()
@@ -1789,19 +1796,16 @@ class _PartEditor(QWidget):
 
         # Which face it stands on, in the words a label's face is chosen in: a part under
         # the board is put in from underneath, turned over (Shift+M does the same).
-        faces = QWidget()
-        face_column = QVBoxLayout(faces)
-        face_column.setContentsMargins(0, 0, 0, 0)
-        face_column.setSpacing(2)
+        faces, face_row = segments()
         self.face = QButtonGroup(self)
         self.face.setExclusive(True)
-        self.face_buttons: dict[BoardSide, QCheckBox] = {}
-        for value, label in _BoardNoteEditor.FACES:
-            face_button = QCheckBox(t(label))
+        self.face_buttons: dict[BoardSide, QToolButton] = {}
+        for value, label in _faces():
+            face_button = segment(label)
             self.face.addButton(face_button)
             self.face_buttons[value] = face_button
             face_button.clicked.connect(lambda _checked=False, v=value: self._commit_face(v))
-            face_column.addWidget(face_button)
+            face_row.addWidget(face_button)
         faces.setToolTip(
             t("A part on the solder side is put in from underneath, turned over, so it is "
               "mirrored; its leads are soldered on the component side.")
@@ -1819,12 +1823,17 @@ class _PartEditor(QWidget):
         flag_column = QVBoxLayout(flags)
         flag_column.setContentsMargins(0, 0, 0, 0)
         flag_column.setSpacing(2)
-        flag_column.addWidget(self.mirrored)
-        flag_column.addWidget(self.locked)
+        flag_row = QHBoxLayout()
+        flag_row.setContentsMargins(0, 0, 0, 0)
+        flag_row.setSpacing(theme.SPACE["lg"])
+        flag_row.addWidget(self.mirrored)
+        flag_row.addWidget(self.locked)
+        flag_row.addStretch(1)
+        flag_column.addLayout(flag_row)
         flag_column.addWidget(self.flags_problem)
         form.addRow("", flags)
 
-        self.facts = _fact()
+        self.facts = _row_fact()
         form.addRow(t("Height"), self.facts)
         layout.addLayout(form)
 
@@ -1891,7 +1900,9 @@ class _PartEditor(QWidget):
             self.value.setPlaceholderText(value_placeholder(component.ref))
             self.value.show_value(component.value)
             name = footprint_label(footprint.name) if footprint is not None else component.footprint_id
-            self.package.setText(f"{name}  ({component.footprint_id})")
+            self.package.setText(name)
+            self.package.setVisible(name.casefold() != component.footprint_id.casefold())
+            self.package_id.setText(_package_id(component.footprint_id, name))
             self.resistor_size.load(
                 component.footprint_id, enabled=not component.locked, clear_problem=another
             )
@@ -2105,7 +2116,9 @@ class _DesignPartEditor(QWidget):
         layout.setSpacing(theme.SPACE["sm"])
         self.title = QLabel()
         self.title.setTextFormat(Qt.TextFormat.RichText)
+        self.package = _fact()
         self.where = _fact(t("In the design, not on the board yet."))
+        theme.tone(self.where, "tertiary")
         heading = QVBoxLayout()
         heading.setSpacing(2)
         design_title_row = QHBoxLayout()
@@ -2114,6 +2127,7 @@ class _DesignPartEditor(QWidget):
         design_title_row.addWidget(self.title)
         design_title_row.addStretch(1)
         heading.addLayout(design_title_row)
+        heading.addWidget(self.package)
         heading.addWidget(self.where)
         layout.addLayout(heading)
 
@@ -2127,14 +2141,16 @@ class _DesignPartEditor(QWidget):
         package = QWidget()
         package_row = QHBoxLayout(package)
         package_row.setContentsMargins(0, 0, 0, 0)
-        self.package = _fact()
+        self.package_id = _row_fact()
+        self.package_id.setFont(theme.mono_font(self.package_id.font()))
         self.change_part = QPushButton(t("Change…"))
+        self.change_part.setProperty("compact", True)
         self.change_part.setToolTip(
             t("Another package or another part from the library, on the same holes and the "
               "same nets.")
         )
         self.change_part.clicked.connect(self._on_change_part)
-        package_row.addWidget(self.package, 1)
+        package_row.addWidget(self.package_id, 1)
         package_row.addWidget(self.change_part, 0, Qt.AlignmentFlag.AlignTop)
         form.addRow(t("Package"), package)
         self._form = form
@@ -2203,7 +2219,9 @@ class _DesignPartEditor(QWidget):
             self.value.setPlaceholderText(value_placeholder(part.ref))
             self.value.show_value(part.value)
             name = footprint_label(footprint.name) if footprint is not None else part.footprint_id
-            self.package.setText(f"{name}  ({part.footprint_id})")
+            self.package.setText(name)
+            self.package.setVisible(name.casefold() != part.footprint_id.casefold())
+            self.package_id.setText(_package_id(part.footprint_id, name))
             self.resistor_size.load(part.footprint_id, enabled=True, clear_problem=another)
             self.axial_mount.load(part.footprint_id, enabled=True, clear_problem=another)
             self.to92_leads.load(part.footprint_id, enabled=True, clear_problem=another)
@@ -2498,21 +2516,12 @@ class _NetEditor(QWidget):
         self.name.setPlaceholderText("GND, +5V, OUT…")
         _add_field(form, t("Name"), self.name, self.name.problem)
 
-        classes = QWidget()
-        class_row = QHBoxLayout(classes)
-        class_row.setContentsMargins(0, 0, 0, 0)
-        class_row.setSpacing(2)
+        classes, class_row = segments()
         self.net_class = QButtonGroup(self)
         self.net_class.setExclusive(True)
         self._class_buttons: dict[NetClass, QToolButton] = {}
         for value, description, label in NET_CLASSES:
-            button = QToolButton()
-            button.setText(bare(t(label)))
-            button.setToolTip(t(description))
-            button.setCheckable(True)
-            # One of a row of choices: the theme marks the chosen one (``segment``).
-            button.setProperty("segment", True)
-            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            button = segment(bare(t(label)), t(description))
             button.clicked.connect(lambda _checked=False, v=value: self._commit_class(v))
             self.net_class.addButton(button)
             self._class_buttons[value] = button
@@ -2526,21 +2535,16 @@ class _NetEditor(QWidget):
         face_column = QVBoxLayout(faces)
         face_column.setContentsMargins(0, 0, 0, 0)
         face_column.setSpacing(4)
-        face_row = QHBoxLayout()
-        face_row.setContentsMargins(0, 0, 0, 0)
-        face_row.setSpacing(2)
-        face_column.addLayout(face_row)
+        face_frame, face_row = segments()
+        face_column.addWidget(face_frame)
         self.net_face = QButtonGroup(self)
         self.net_face.setExclusive(True)
         self._face_buttons: dict[BoardSide | None, QToolButton] = {}
+        # The part's own words for a face (``_faces``): the menu's "Component Side" and
+        # "Solder Side" were wider than the panel, which grew by them and moved the board.
+        short = dict(_faces())
         for side, label, _accelerated, description in NET_FACES:
-            button = QToolButton()
-            button.setText(t(label))
-            button.setToolTip(t(description))
-            button.setCheckable(True)
-            # One of a row of choices: the theme marks the chosen one (``segment``).
-            button.setProperty("segment", True)
-            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            button = segment(t(label) if side is None else short[side], t(description))
             button.clicked.connect(lambda _checked=False, v=side: self._commit_face(v))
             self.net_face.addButton(button)
             self._face_buttons[side] = button
@@ -2580,8 +2584,11 @@ class _NetEditor(QWidget):
 
         # A -12 V rail is an ordinary value, which is why a voltage needs its own tick.
         voltage = QWidget()
-        voltage_row = QHBoxLayout(voltage)
-        voltage_row.setContentsMargins(0, 0, 0, 0)
+        # The value under its tick, and only once it is ticked: beside it the two were wider
+        # than the panel.
+        voltage_column = QVBoxLayout(voltage)
+        voltage_column.setContentsMargins(0, 0, 0, 0)
+        voltage_column.setSpacing(theme.SPACE["sm"])
         self.voltage_stated = QCheckBox(t("state a voltage"))
         self.voltage = NumberBox()
         self.voltage.setRange(-1000.0, 1000.0)
@@ -2595,8 +2602,9 @@ class _NetEditor(QWidget):
         )
         self.voltage_stated.toggled.connect(self._commit_voltage)
         self.voltage.editingFinished.connect(self._commit_voltage)
-        voltage_row.addWidget(self.voltage_stated)
-        voltage_row.addWidget(self.voltage, 1)
+        self.voltage_stated.setMinimumHeight(ROW_HEIGHT)
+        voltage_column.addWidget(self.voltage_stated)
+        voltage_column.addWidget(self.voltage)
         self.voltage_problem = _Problem()
         _add_field(form, t("Voltage"), voltage, self.voltage_problem)
 
@@ -2627,7 +2635,7 @@ class _NetEditor(QWidget):
             if not self.current.hasFocus():
                 self.current.setValue(net.current_a if net.current_a is not None else 0.0)
             self.voltage_stated.setChecked(net.voltage_v is not None)
-            self.voltage.setEnabled(net.voltage_v is not None)
+            self.voltage.setVisible(net.voltage_v is not None)
             if net.voltage_v is not None and not self.voltage.hasFocus():
                 self.voltage.setValue(net.voltage_v)
             self.pins.setText(
@@ -2688,7 +2696,7 @@ class _NetEditor(QWidget):
         if self._loading or net is None:
             return
         stated = self.voltage_stated.isChecked()
-        self.voltage.setEnabled(stated)
+        self.voltage.setVisible(stated)
         wanted = self.voltage.value() if stated else None
         if wanted == net.voltage_v:
             return
@@ -2708,11 +2716,6 @@ class _BoardNoteEditor(QWidget):
     """A label written on the board: what it says, how tall, which way and on which face.
     Replaces the Board Label dialog, and Add Label Here writes one and puts the keyboard in
     its text."""
-
-    FACES: tuple[tuple[BoardSide, str], ...] = (
-        ("top", "Component side (top)"),
-        ("bottom", "Solder side (bottom)"),
-    )
 
     def __init__(self, inspector: Inspector, actions: InspectorActions) -> None:
         super().__init__()
@@ -2739,38 +2742,27 @@ class _BoardNoteEditor(QWidget):
         self.size_problem = _Problem()
         _add_field(form, t("Height"), self.text_height, self.size_problem)
 
-        turns = QWidget()
-        turn_row = QHBoxLayout(turns)
-        turn_row.setContentsMargins(0, 0, 0, 0)
-        turn_row.setSpacing(2)
+        turns, turn_row = segments()
         self.rotation = QButtonGroup(self)
         self.rotation.setExclusive(True)
         for degrees in (0, 90, 180, 270):
-            button = QToolButton()
-            button.setText(f"{degrees}°")
-            button.setCheckable(True)
-            # One of a row of choices: the theme marks the chosen one (``segment``).
-            button.setProperty("segment", True)
-            button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            button = segment(f"{degrees}°")
             self.rotation.addButton(button, degrees)
             turn_row.addWidget(button)
         self.rotation.idClicked.connect(self._commit_rotation)
         self.rotation_problem = _Problem()
         _add_field(form, t("Rotation"), turns, self.rotation_problem)
 
-        faces = QWidget()
-        face_column = QVBoxLayout(faces)
-        face_column.setContentsMargins(0, 0, 0, 0)
-        face_column.setSpacing(2)
+        faces, face_row = segments()
         self.face = QButtonGroup(self)
         self.face.setExclusive(True)
-        self._face_buttons: dict[BoardSide, QCheckBox] = {}
-        for value, label in self.FACES:
-            face_button = QCheckBox(t(label))
+        self._face_buttons: dict[BoardSide, QToolButton] = {}
+        for value, label in _faces():
+            face_button = segment(label)
             self.face.addButton(face_button)
             self._face_buttons[value] = face_button
             face_button.clicked.connect(lambda _checked=False, v=value: self._commit_face(v))
-            face_column.addWidget(face_button)
+            face_row.addWidget(face_button)
         faces.setToolTip(
             t("A label on the solder side is written where the wiring is checked, and reads "
               "the right way round from underneath.")

@@ -57,7 +57,7 @@ from PySide6.QtWidgets import (
 )
 
 from perfboard_studio.ui import icons, motion, theme
-from perfboard_studio.ui.i18n import CATALOGUES, bare, t
+from perfboard_studio.ui.i18n import CATALOGUES, bare, capitals, t
 
 SHORTCUT = "Ctrl+,"
 #: Where the results of a search are shown: not a category, and never in the list.
@@ -195,7 +195,7 @@ def section(menu: QMenu, title: str) -> QWidgetAction:
     over, and it has no text, so nothing that walks the menus for commands -- the
     palette, the shortcut card -- mistakes it for one.
     """
-    label = QLabel(title.upper())
+    label = QLabel(capitals(title))
     label.setObjectName("menuSection")
     action = QWidgetAction(menu)
     action.setDefaultWidget(label)
@@ -660,7 +660,7 @@ class SettingsDialog(QDialog):
         grid.setVerticalSpacing(s["2xs"])
         line = 0
         if caption:
-            over = QLabel(caption.upper())
+            over = QLabel(capitals(caption))
             over.setObjectName("settingsCaption")
             grid.addWidget(over, line, 0)
             line += 1

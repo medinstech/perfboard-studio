@@ -306,6 +306,14 @@ Four things carry it, each with a test in `tests/test_flying_leads.py`:
   wire. The JSON emits `lead_list` only when it is not empty (the `language` rule), the CSV and
   HTML add rows only when there are any, so every guide golden is byte for byte what it was.
 
+**The case they go through is in the document** (`enclosure.py`, `Enclosure`, one
+`enclosure.set` for the whole of it, on the document and never on a board). `CASES` and the room
+each part takes behind its panel are read off makers' drawings; `arrange` lays the holes out and
+`fit` says what does not fit, boards and lid included. `enclosure_export` draws the page to drill
+by at its true size: a PDF up to A3, only an SVG past it, since a PDF would be scaled to its
+paper. The window (`ui/drilltemplate.py`, Board > Case and Drill Template) works on a copy and
+imports nothing of the main window, which dispatches what was kept.
+
 **On the screen, the thing at the other end is drawn too** (`ui/offboard.py`, View > Parts
 Off the Board), and it is the one place this part has a document field:
 `ComponentInstance.off_board_at`, `offBoardAt` in the file, set by `component.placeOffBoard`
@@ -2413,9 +2421,9 @@ about the document. Four things about it:
 - **A toolbar row, not a dock.** A top-area dock made the top area take a third of the
   window's height, empty, for the reason DRC is split under the board (see below): with the
   central widget capped to nothing, spare height goes to whichever dock area can take it.
-  The stepper sheds the step-to-do's line, then the names, on a narrow window
-  (`WorkflowBar._fit`), and the header claims no minimum width, so neither sets the
-  window's.
+  The stepper sheds the step-to-do's line, then the dashes between the steps, then the
+  names, on a narrow window (`WorkflowBar._fit`), and the header claims no minimum width, so
+  neither sets the window's.
 - **Choosing the board is a step**, because a perfboard is bought before it is populated.
   `on_choose_board` asks the stock-board question when the design has parts and the board
   has none (`_offer_a_board_size`, `always=True` so it is never silent), the board
@@ -2502,8 +2510,10 @@ menu entry and a Ctrl+K entry always. Each button IS its menu action, so a key, 
 button cannot disagree about what is armed, and `act_select_tool` -- the pointer -- is lit
 exactly when `scene.in_a_mode` is not (`_sync_select_tool`, from `_refresh_mode_banner`).
 The bars are children of the board's own view, so they go wherever the board goes: behind
-a tab, floated, closed. The row they replaced was fifteen buttons wider than a laptop screen
-that shed its words to fit and came and went with the board panel (`_sync_toolbars_to_view`,
+a tab, floated, closed. **The status bar says the keys that work now** (`MainWindow._refresh_keys`): with a part
+selected the arrows, R, M, L and Del, with nothing selected how to pan and zoom, from the
+actions' own shortcuts, so a changed key is said changed. The row the bars replaced was
+fifteen buttons wider than a laptop screen that shed its words to fit and came and went with the board panel (`_sync_toolbars_to_view`,
 `_fit_toolbar`, both gone).
 
 **Properties stand down the right, always open** (`ui/properties.py`, `dockProperties`, no
@@ -3158,6 +3168,17 @@ making the `qt_qmainwindow_extended_splitter` handle widgets it makes for a hair
 is why `test_no_dock_separator_is_left_lying_over_the_problems_list` now asserts there are
 no such widgets rather than that both kinds exist.
 
+**The cards of the three columns start on one line.** The left and the middle one have a row of
+tabs over them; Properties has its name there, as the dock's title bar
+(`properties.PropertiesCaption`), and `_LevelCaption` gives that the height the others' tabs
+have, which comes from the font and the screen's scale and so is asked, not written down.
+
+**What is in front is asked again once Qt has laid the panels out**
+(`MainWindow._say_what_is_in_front`). While it does, a panel stacked behind the board has no
+tab group and reads as standing beside it, and the 3D panel announces itself in that moment:
+a start opened with Split 2D + 3D lit over the board alone and "Export the Guide" as the next
+step, with no guide in front.
+
 **A window made bigger gives the room to the views** (`ui/main.py`, `_SideWidths`). Qt
 shares a window's growth between its docks in proportion, so a window maximised from 1100 px
 to 1920 gave the parts list most of the new width and the board very little. The side
@@ -3676,6 +3697,12 @@ themed at all. Four things hold it together, each pinned in `tests/test_theme.py
   `theme.ink(text, role)` colours part of a rich-text label, and `theme.colour(role)` is
   for what Qt paints from a QColor. The old names (`TEXT`, `TEXT_DIM`, `ACCENT`, …) still
   point at the active theme while their call sites move.
+
+**Every form is one** (`ui/forms.py`): `Form` gives each name the same column and the same
+quiet ink, `segments()` and `segment()` make a choice of two to four answers a row of them
+rather than a box to open, and `ActionButton` keeps its picture beside its words however wide
+it is stretched. The inspector's editors, the board's features and the note fields use it, so
+a new field is `form.addRow(t("Name"), field)` and nothing about how it looks.
 
 ## Parsers, the headless run and the clipboard
 
@@ -4983,6 +5010,13 @@ which they differ most is what to measure next. One fault at a time: two would e
 reading. The caller makes each run (`runs`), so the supplies, switches and programs are the
 bench's, and a supply read a little low is taken as a tired battery and not as a fault.
 `tests/test_faultfinder.py` breaks the examples and follows the questions to the fault.
+
+It is a tab of the simulation window (`ui/faultpanel.py`, Circuit > Find a Fault) and says its
+questions in the window's language. The first place to measure is a supply, said without
+looking; the looking is in the window's own thread, with the run stopped and Cancel heard
+between two faults. While every reading is as it should be the suspects are not listed --
+thirty faults that would read so too are no news -- only what to measure next. The probe's hole
+is ringed on the board in blue and the holes of the picked fault in red.
 
 **Logic chips are tables** (`simlogic.py`, hangs off nothing, read by `simparts`), and the LM3914
 is `simmeter.py`, on `simparts` and `simsolver`. A chip does not listen in the first step it is

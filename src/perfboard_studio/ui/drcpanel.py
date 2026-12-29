@@ -648,7 +648,6 @@ class DrcPanelMixin:
         )
         root.setData(0, _m().ROLE_FINDING_KEY, "wiring")
         root.setData(0, _m().ROLE_CONDUCTOR_IDS, tuple(sorted(wires)))
-        root.setForeground(0, QColor(theme.colour("warning")))
         self.drc_tree.addTopLevelItem(root)
         for note in notes:
             row = QTreeWidgetItem(["", note.title])

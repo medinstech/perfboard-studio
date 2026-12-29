@@ -114,6 +114,26 @@ def test_a_state_may_carry_its_panels_icon_over_the_title() -> None:
     assert EmptyState("A", "a").badge is None
 
 
+def test_the_words_are_laid_out_for_the_view_as_it_is_when_it_is_shown() -> None:
+    """A view behind another tab is sized while its words cannot be seen: the sheet's stood in
+    the corner of a wider sheet until the window was next resized."""
+    from PySide6.QtWidgets import QTabWidget
+
+    tabs = QTabWidget()
+    tree = QTreeWidget()
+    overlay = EmptyOverlay.over_view(tree, EmptyState("No nets yet", "Join two pins."))
+    tabs.addTab(QTreeWidget(), "front")
+    tabs.addTab(tree, "behind")
+    tabs.resize(300, 200)
+    tabs.show()
+    tabs.resize(700, 500)
+    QApplication.processEvents()
+    tabs.setCurrentIndex(1)
+    QApplication.processEvents()
+    assert overlay.state.geometry() == tree.viewport().rect()
+    tabs.close()
+
+
 def test_a_panel_that_empties_on_screen_has_its_words_arrive() -> None:
     from PySide6.QtWidgets import QGraphicsOpacityEffect
 

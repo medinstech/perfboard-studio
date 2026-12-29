@@ -151,7 +151,7 @@ DARK = Tokens(
     border_strong="#363c4a",
     text="#e4e7ee",
     text_secondary="#a0a8b8",
-    text_tertiary="#6b7387",
+    text_tertiary="#818a9f",
     text_on_accent="#ffffff",
     accent="#4c9dff",
     accent_hover="#66abff",
@@ -199,7 +199,7 @@ LIGHT = Tokens(
     border_strong="#d3d3d9",
     text="#18181b",
     text_secondary="#5a5a66",
-    text_tertiary="#80808c",
+    text_tertiary="#6f6f7a",
     text_on_accent="#ffffff",
     accent="#2563eb",
     accent_hover="#1d55d6",
@@ -217,7 +217,7 @@ LIGHT = Tokens(
     canvas_ruler_major="#3b3f4a",
     sheet_paper="#fdfdfc",
     sheet_ink="#2a2c33",
-    sheet_ink_dim="#7b7f8b",
+    sheet_ink_dim="#666a76",
     sheet_grid_major="#d8dce5",
     sheet_body="#edf1f7",
     sheet_selected="#111114",
@@ -290,6 +290,8 @@ SPACE = {"2xs": 2, "xs": 4, "sm": 6, "md": 8, "lg": 12, "xl": 16, "2xl": 24}
 #: A docked panel is a card on the window's gutter (``card``): this much gutter round
 #: it, and this round a corner.
 CARD_GUTTER = SPACE["md"]
+#: The picture on a view's tab, and so what is inside every tab over a card.
+TAB_PX = 16
 RADIUS_CARD = 10
 
 
@@ -594,6 +596,8 @@ QMainWindow > QTabBar::tab {{
     color: {k.text_secondary};
     border: 1px solid transparent;
     border-radius: {RADIUS_MD}px;
+    /* As tall with a picture on it as without: the cards under two rows start on one line. */
+    min-height: {TAB_PX}px;
     padding: {s["xs"] + 1}px {s["lg"]}px;
     margin: {s["sm"]}px {s["2xs"]}px {s["sm"]}px 0px;
 }}
@@ -1067,7 +1071,8 @@ QFrame#stepStatusCard, QFrame#stepControlsCard {{
 QFrame#stepStatusCard QLabel, QFrame#stepControlsCard QLabel {{
     background: transparent;
 }}
-QLabel#stepBadge {{
+/* Named with its card, or the card's own rule for labels takes the badge's ground away. */
+QFrame#stepStatusCard QLabel#stepBadge {{
     background: {k.accent_subtle};
     color: {k.accent_text};
     border-radius: 9px;
@@ -1102,6 +1107,31 @@ QLabel#libraryPlaceHint[armed="true"] {{
     color: {k.text};
     border-color: {k.accent};
 }}
+/* The answers stand in one frame, sunk like a field: it is one control (ui/forms.py). */
+QFrame[segments="true"] {{
+    background: {k.bg_input};
+    border: 1px solid {k.border_strong};
+    border-radius: {RADIUS_MD}px;
+}}
+/* Narrow at the sides: three answers in a row have to fit the panel it opens at. */
+QFrame[segments="true"] QToolButton[segment="true"] {{ min-height: 18px; padding-left: 1px; padding-right: 1px; }}
+QToolButton#sectionToggle {{
+    background: transparent;
+    border: none;
+    color: {k.text};
+    font-weight: {SEMIBOLD};
+    padding: {s["xs"]}px 0;
+    text-align: left;
+}}
+QToolButton#sectionToggle:hover {{ color: {k.accent_text}; }}
+QLabel#statusKeys {{ color: {k.text_tertiary}; }}
+QTableView {{ gridline-color: {k.border}; }}
+QListView#boardChoices::item {{
+    border: 2px solid transparent;
+    border-radius: {RADIUS_LG}px;
+    padding: {s["sm"]}px;
+}}
+QListView#boardChoices::item:selected {{ background: transparent; border-color: {k.accent}; color: {k.text}; }}
 /* The panel's title, the first thing on its card. */
 QLabel[role="caption"] {{
     color: {k.text};
@@ -1233,6 +1263,7 @@ QDialog QTabBar::tab:hover:!selected {{
 QDialog QTabBar::tab:selected {{
     background: transparent;
     color: {k.text};
+    border-top: none;
     border-bottom: 2px solid {k.accent};
     font-weight: {SEMIBOLD};
 }}

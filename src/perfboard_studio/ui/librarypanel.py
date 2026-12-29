@@ -99,7 +99,8 @@ class PartNameDelegate(QStyledItemDelegate):
         small.setPixelSize(theme.CAPTION_PX)
         under = QFontMetricsF(small)
         first, second = name_lines(name, area.width(), metrics.horizontalAdvance)
-        if not second or opt_any.rect.height() < metrics.height() + under.height():
+        # Two lines set close: what is lost at the edges is the fonts' own leading.
+        if not second or opt_any.rect.height() < metrics.height() + under.height() - 4:
             super().paint(painter, option, index)
             return
         opt_any.text = ""
@@ -109,11 +110,11 @@ class PartNameDelegate(QStyledItemDelegate):
         painter.save()
         painter.setFont(opt_any.font)
         painter.setPen(QColor(theme.ACTIVE.text))
-        painter.drawText(QRectF(area.x(), top, area.width(), metrics.height()), left, first)
+        painter.drawText(QRectF(area.x(), top + 1, area.width(), metrics.height()), left, first)
         painter.setFont(small)
         painter.setPen(QColor(theme.ACTIVE.text_secondary))
         painter.drawText(
-            QRectF(area.x(), top + metrics.height(), area.width(), under.height()),
+            QRectF(area.x(), top + metrics.height() - 1, area.width(), under.height()),
             left,
             under.elidedText(second, Qt.TextElideMode.ElideRight, area.width()),
         )
@@ -303,6 +304,7 @@ def _package_leaf(footprint: Footprint) -> QTreeWidgetItem:
     leaf = QTreeWidgetItem([name, str(len(footprint.pins))])
     leaf.setData(0, _m().ROLE_FOOTPRINT_ID, footprint.id)
     leaf.setTextAlignment(1, PINS_ALIGNMENT)
+    leaf.setForeground(1, QColor(theme.ACTIVE.text_tertiary))
     # In the colours the board draws it in, so finding the part you picked is
     # recognition rather than reading -- see the note in icons.py.
     leaf.setIcon(0, icons.part_icon(footprint))
@@ -415,6 +417,7 @@ def catalog_leaf(part: CatalogPart) -> QTreeWidgetItem:
     leaf.setData(0, _m().ROLE_FOOTPRINT_ID, part.footprint_id)
     leaf.setData(0, _m().ROLE_CATALOG_ID, part.id)
     leaf.setTextAlignment(1, PINS_ALIGNMENT)
+    leaf.setForeground(1, QColor(theme.ACTIVE.text_tertiary))
     if packaged is not None:
         leaf.setIcon(0, icons.catalog_icon(part, packaged))
     leaf.setToolTip(0, _m()._catalog_tooltip(part))

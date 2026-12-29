@@ -128,7 +128,7 @@ class BomSummaryDialog(QDialog):
         self._wire_rows: list[_WireRow] = []
         self._populating = False
 
-        self.setWindowTitle(t("BOM and Wire Summary"))
+        self.setWindowTitle(t("BOM and Wires"))
         self.resize(840, 600)
 
         root = QVBoxLayout(self)

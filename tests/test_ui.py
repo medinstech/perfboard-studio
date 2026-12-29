@@ -2339,6 +2339,14 @@ def test_sheet_night_ink_align_renumber_menus_and_framed_export(tmp_path, monkey
             "left", "right", "top", "bottom", "distribute-h", "distribute-v",
         }
         assert window.act_sheet_renumber.shortcut().toString() == "Ctrl+Alt+N"
+        # Off until there is something to line up.
+        assert not any(action.isEnabled() for action in window.act_sheet_align.values())
+        window.schematic_view.set_selection(["R1", "R2"])
+        window._refresh_schematic_actions()
+        assert window.act_sheet_align["left"].isEnabled()
+        assert not window.act_sheet_align["distribute-h"].isEnabled(), "two are always even"
+        window.schematic_view.set_selection(["R1", "R2", "C1"])
+        window._refresh_schematic_actions()
         entries = {entry.label: entry for entry in window._palette_entries()}
         assert "Align Left" in entries and entries["Align Left"].keys
         assert "Distribute Horizontally" in entries and entries["Distribute Horizontally"].keys
@@ -13844,7 +13852,7 @@ def test_straighten_wire_removes_bends_upgrades_crossing_bare_wire_and_undoes_in
 def test_bom_and_wire_summary_dialog_highlights_filters_straightens_and_exports_csv(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """View > BOM and Wire Summary shows BOM + cut list, highlights on click, filters bent wires,
+    """View > BOM and Wires shows BOM + cut list, highlights on click, filters bent wires,
     straightens them live, and exports CSV."""
     from perfboard_studio.commands import (
         AddConductorPayload,

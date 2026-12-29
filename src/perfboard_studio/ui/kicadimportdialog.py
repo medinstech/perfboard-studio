@@ -29,6 +29,7 @@ from perfboard_studio.parsers.kicad import ImportedComponent, KicadNetlistImport
 from perfboard_studio.parsers.kicad_parts import NetlistPlan, PartSuggestion, import_notes
 
 from . import theme
+from .forms import answers
 from .i18n import counted, t
 from .partnames import footprint_label
 
@@ -225,13 +226,12 @@ class KicadImportDialog(QDialog):
         self.btn_cancel = QPushButton(t("Cancel"))
         self.btn_cancel.setAutoDefault(False)
         self.btn_cancel.clicked.connect(self.reject)
-        footer.addWidget(self.btn_cancel)
 
         self.btn_import = QPushButton(t("Import Parts"))
         theme.variant(self.btn_import, "primary")
         self.btn_import.setDefault(True)
         self.btn_import.clicked.connect(self.accept)
-        footer.addWidget(self.btn_import)
+        footer.addWidget(answers(self.btn_import, self.btn_cancel))
         root.addLayout(footer)
 
     def _signature_of(self, ref: str) -> tuple[str, str, str]:

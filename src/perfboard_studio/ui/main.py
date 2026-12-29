@@ -80,8 +80,10 @@ from PySide6.QtGui import (
     QCursor,
     QDesktopServices,
     QDrag,
+    QFont,
     QIcon,
     QKeySequence,
+    QPainter,
     QPixmap,
     QResizeEvent,
     QShowEvent,
@@ -528,7 +530,7 @@ from .problems import BAR_HEIGHT as PROBLEMS_BAR_HEIGHT
 from .problems import ProblemsBar, advice, findings_tip
 from .project import write_project
 from .properties import PANEL_WIDTH as PROPERTIES_WIDTH
-from .properties import PropertiesPanel
+from .properties import PropertiesCaption, PropertiesPanel
 from .raildialog import RailDialog, rail_refusal
 from .selection import NOTHING, Selection, SelectionKind
 from .settings import SHORTCUT as SETTINGS_SHORTCUT
@@ -2272,14 +2274,23 @@ class ShortcutsDialog(QDialog):
         # h…" (reach's walkthrough).
         header.setStretchLastSection(False)
 
+        # A group's name in the weight a heading has: at the rows' own weight only its
+        # indent told it from one more command.
+        heading = QFont(self.font())
+        heading.setWeight(QFont.Weight.DemiBold)
         gestures = QTreeWidgetItem([t("On the board"), ""])
+        gestures.setFont(0, heading)
         tree.addTopLevelItem(gestures)
+        ways: dict[str, list[str]] = {}
         for gesture, what in self.board_gestures():
-            gestures.addChild(QTreeWidgetItem([what, gesture]))
+            ways.setdefault(what, []).append(gesture)
+        for what, each in ways.items():
+            gestures.addChild(QTreeWidgetItem([what, " · ".join(each)]))
         gestures.setExpanded(True)
 
         for menu_title, rows in self.menu_shortcuts(menus):
             group = QTreeWidgetItem([menu_title, ""])
+            group.setFont(0, heading)
             tree.addTopLevelItem(group)
             for label, keys in rows:
                 group.addChild(QTreeWidgetItem([label, keys]))
@@ -2287,7 +2298,8 @@ class ShortcutsDialog(QDialog):
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
-        buttons.accepted.connect(self.accept)
+        # Not the primary button: closing a card that was read is no answer to anything.
+        buttons.button(QDialogButtonBox.StandardButton.Close).setAutoDefault(False)
 
         layout = QVBoxLayout()
         layout.addWidget(tree)
@@ -2423,7 +2435,9 @@ class BoardSizeDialog(QDialog):
     #: How big each board's picture is. Big enough that the parts on it can be told apart
     #: -- which is the point, since what separates two sizes is how the circuit sits on
     #: them -- and small enough that the usual seven fit on a laptop screen in two rows.
-    THUMBNAIL = QSize(180, 180)
+    #: Wider than tall, as most of the boards lie, and every picture is this size with its
+    #: board on the foot of it, so the words under a row of boards are on one line.
+    THUMBNAIL = QSize(196, 136)
 
     def __init__(
         self,
@@ -2469,6 +2483,7 @@ class BoardSizeDialog(QDialog):
         # always were, which is what a caller with only suggestions to hand gets.
         pictures = document is not None and lookup is not None
         self.choices = QListWidget()
+        self.choices.setObjectName("boardChoices" if pictures else "boardRows")
         if pictures:
             self.choices.setViewMode(QListWidget.ViewMode.IconMode)
             self.choices.setIconSize(self.THUMBNAIL)
@@ -2476,8 +2491,8 @@ class BoardSizeDialog(QDialog):
             self.choices.setMovement(QListWidget.Movement.Static)
             self.choices.setSpacing(8)
             self.choices.setWordWrap(True)
-            self.choices.setGridSize(QSize(self.THUMBNAIL.width() + 40, self.THUMBNAIL.height() + 64))
-            self.choices.setMinimumHeight(2 * (self.THUMBNAIL.height() + 64) + 24)
+            self.choices.setGridSize(QSize(self.THUMBNAIL.width() + 28, self.THUMBNAIL.height() + 72))
+            self.choices.setMinimumHeight(2 * (self.THUMBNAIL.height() + 72) + 24)
         else:
             self.choices.setAlternatingRowColors(True)
         self.choices.itemDoubleClicked.connect(lambda _item: self.accept())
@@ -2485,7 +2500,18 @@ class BoardSizeDialog(QDialog):
 
         def picture(board_document: PerfDocument) -> QIcon:
             assert lookup is not None
-            return QIcon(render_board(board_document, lookup, self.THUMBNAIL))
+            board = render_board(board_document, lookup, self.THUMBNAIL)
+            standing = QPixmap(self.THUMBNAIL)
+            standing.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(standing)
+            painter.drawPixmap(
+                (standing.width() - board.width()) // 2, standing.height() - board.height(), board
+            )
+            painter.end()
+            icon = QIcon(standing)
+            # The same picture when it is the one chosen: Qt's own is a blue wash over it.
+            icon.addPixmap(standing, QIcon.Mode.Selected)
+            return icon
 
         keep_text = t("Keep the board I have  ·  {size}").format(
             size=hole_grid(current.cols, current.rows)
@@ -2589,7 +2615,7 @@ class BoardSizeDialog(QDialog):
         self.other_board.clicked.connect(lambda: self.done(self.OTHER_BOARD))
         layout.addWidget(buttons)
         if pictures:
-            self.resize(4 * (self.THUMBNAIL.width() + 40) + 60, 2 * (self.THUMBNAIL.height() + 64) + 160)
+            self.resize(4 * (self.THUMBNAIL.width() + 28) + 60, 3 * (self.THUMBNAIL.height() + 72) + 120)
 
     #: What ``exec`` returns when Other Board was pressed: a breadboard, a stripboard or a
     #: size cut by hand, which Board Setup asks about. New Project used to ask it up front.
@@ -3236,6 +3262,35 @@ class _SideWidths(QObject):
             if layout is not None:
                 layout.activate()
         self._at = self._window.width()
+
+
+class _LevelCaption(QObject):
+    """Holds the Properties caption to the height of the row of tabs over the other columns,
+    so the cards of all three start on one line. Asked on every move of a panel: how tall
+    that row is comes from the font and the screen's scale, and Qt lays it out late."""
+
+    def __init__(
+        self, dock: QDockWidget, caption: PropertiesCaption, beside: Sequence[QDockWidget]
+    ) -> None:
+        super().__init__(dock)
+        self._dock = dock
+        self._caption = caption
+        self._beside = tuple(beside)
+        for other in (dock, *beside):
+            other.installEventFilter(self)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() in (QEvent.Type.Resize, QEvent.Type.Move, QEvent.Type.Show):
+            tops = [
+                other.y() - self._dock.y() for other in self._beside
+                if not other.isFloating() and not other.visibleRegion().isEmpty()
+            ]
+            # A column whose panel has no tabs starts level with the caption, and one under
+            # another panel far below it: neither says how tall a row of tabs is.
+            rows = [top for top in tops if 0 < top <= 2 * PropertiesCaption.HEIGHT]
+            if rows:
+                self._caption.set_height(min(rows))
+        return False
 
 
 def _word_beside(button: QToolButton, on: bool) -> None:
@@ -3894,6 +3949,10 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self._side_widths = _SideWidths(
             self, (*self._side_docks(), self.dock_properties), self._view_docks()
         )
+        self._level_caption = _LevelCaption(
+            self.dock_properties, self.properties.caption,
+            (*self._view_docks(), *self._side_docks()),
+        )
         for dock in (*self._view_docks(), *self._side_docks(), self.dock_drc, self.dock_properties):
             theme.card(dock)
             dock.toggleViewAction().toggled.connect(
@@ -4243,12 +4302,15 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         # Its key closes it again: a palette is put away the way it was called.
         self.act_palette.triggered.connect(lambda _checked=False: self.command_palette.toggle())
         self.addAction(self.act_palette)
-        self.act_quick_autoplace = QAction(t("Auto-Place"), self)
+        # The picture is on the ACTION: a tool button takes its action's picture again at
+        # every change, so one set on the button alone was gone the first time the action
+        # greyed, and a new board's header spelled the two out in words.
+        self.act_quick_autoplace = QAction(icons.icon("autoplace"), t("Auto-Place"), self)
         self.act_quick_autoplace.setToolTip(
             t("Auto-place or rearrange parts on the board (can be run repeatedly).")
         )
         self.act_quick_autoplace.triggered.connect(self.on_quick_autoplace)
-        self.act_quick_autoroute = QAction(t("Auto-Wire"), self)
+        self.act_quick_autoroute = QAction(icons.icon("autoroute"), t("Auto-Wire"), self)
         self.act_quick_autoroute.setToolTip(
             t(
                 "Auto-wire missing connections, or redo all wiring with current preferences "
@@ -5266,6 +5328,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if getattr(self, "_home", None) is not None and self.home_is_showing():
             # Home is the whole window, and none of the panels are open behind it.
             hint.setMaximumSize(self.UNCAPPED, self.UNCAPPED)
+            hint.show()
             return
         panels = (
             getattr(self, "dock_board", None),
@@ -5286,6 +5349,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             hint.setMaximumSize(0, self.UNCAPPED)
         else:
             hint.setMaximumSize(self.UNCAPPED, self.UNCAPPED)
+        # And no groove of its own: shown at no width it still had a separator either side,
+        # and the gap left of the board was twice the one right of it.
+        hint.setVisible(not anything_open)
 
     def _build_board_dock(self) -> None:
         """The board, in a panel of its own.
@@ -5415,7 +5481,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
     #: live together in one place.
     LAYOUT_LEFT_WIDTH = 328
     LAYOUT_RIGHT_WIDTH = 460
-    LAYOUT_DRC_HEIGHT = 200
+    LAYOUT_DRC_HEIGHT = 232
     #: How long the Problems drawer takes to slide open or fold, when motion is on.
     DRAWER_MS = 200
 
@@ -5651,6 +5717,16 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             # Home checks it as it goes (``leave_home``): under it, the panels are hidden.
             self._check_side_widths()
 
+    def _say_what_is_in_front(self) -> None:
+        """The split button and the next step, asked again once the panels are in place.
+
+        While Qt lays its docks out, a panel stacked behind the board has no tab group: asked
+        then, as ``_on_3d_visibility_changed`` is, it stands beside the board. A start opened
+        with Split 2D + 3D lit over the board alone, and "Export the Guide" as the next step
+        with no guide in front."""
+        self._sync_split_2d_3d_action()
+        self._refresh_workflow()
+
     #: The most of the window's width a side panel -- the library's column or Properties --
     #: is let keep when a saved layout comes back. Past it the opening proportions are
     #: applied instead: see ``_check_side_widths``. It was 0.45, which put the same bad
@@ -5770,7 +5846,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         where = (
             scene_pos
             if scene_pos is not None
-            else self.view.mapToScene(self.view.viewport().rect().center())
+            else self._nearest_on_board(
+                self.view.mapToScene(self.view.viewport().rect().center())
+            )
         )
         before = {note.id for note in self.bus.document.board_notes}
         if not self.add_board_label(t("Label"), where, side=self.side).ok:
@@ -5778,6 +5856,12 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         new = [n.id for n in self.bus.document.board_notes if n.id not in before]
         if new:
             self.on_edit_board_label(new[0])
+
+    def _nearest_on_board(self, at: QPointF) -> QPointF:
+        """``at``, or the nearest point of the board to it: the middle of a view panned off
+        the board is no place for a label, and the command refused one there."""
+        span_w, span_h = hole_span_mm(self.bus.document.board)
+        return QPointF(min(max(at.x(), 0.0), span_w), min(max(at.y(), 0.0), span_h))
 
     def add_board_label(
         self,
@@ -6020,6 +6104,15 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             )
         )
         act_features.triggered.connect(self.on_board_features)
+        self.act_case = board_menu.addAction(t("Cas&e and Drill Template…"))
+        self.act_case.setToolTip(
+            t(
+                "The box a finished build goes in: which holes to drill for its knobs, jacks and "
+                "switches, whether it all fits, and a page at true size to drill by."
+            )
+        )
+        self.act_case.setProperty(PALETTE_ALSO, t("enclosure, box, pedal, 1590B, drilling"))
+        self.act_case.triggered.connect(self.on_case)
         act_rename = board_menu.addAction(t("Rena&me Board…"))
         act_rename.setToolTip(
             t(
@@ -6539,6 +6632,17 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             )
         )
         self.act_simulate.triggered.connect(self.on_simulate)
+        self.act_find_a_fault = schematic_menu.addAction(t("Find a Fault…"))
+        self.act_find_a_fault.setToolTip(
+            t(
+                "For a board that is soldered and does not work: says where to measure with a "
+                "multimeter, and lists what would make it read so."
+            )
+        )
+        self.act_find_a_fault.setProperty(
+            PALETTE_ALSO, t("debug, troubleshoot, multimeter, does not work, broken")
+        )
+        self.act_find_a_fault.triggered.connect(self.on_find_a_fault)
         schematic_menu.addSeparator()
         schematic_menu.addAction(self.act_sch_auto)
         schematic_menu.addAction(self.act_sch_fit)
@@ -6842,7 +6946,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.act_part_list_panel.setText(t("Show P&arts"))
         self.act_part_list_panel.setShortcut(QKeySequence("Ctrl+8"))
         view_menu.addAction(self.act_part_list_panel)
-        self.act_bom_summary = view_menu.addAction(t("BOM and Wire Summar&y…"))
+        self.act_bom_summary = view_menu.addAction(t("BOM and W&ires…"))
         self.act_bom_summary.setToolTip(
             t(
                 "Inspect parts and wire cut lengths side by side, highlight items on the "
@@ -6899,7 +7003,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.act_fit = act_fit
         act_fit.setShortcut(QKeySequence("Ctrl+0"))
         act_fit.triggered.connect(self.on_fit)
-        self.act_zoom_in = view_menu.addAction(t("Zoom &In"))
+        self.act_zoom_in = view_menu.addAction(t("&Zoom In"))
         self.act_zoom_in.setShortcut(QKeySequence.StandardKey.ZoomIn)
         self.act_zoom_in.triggered.connect(lambda: self.on_zoom(1.25))
         self.act_zoom_out = view_menu.addAction(t("Zoom &Out"))
@@ -7651,7 +7755,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         """
         panel = QWidget()
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(6, 6, 6, 6)
+        layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(6)
 
         self.library_filter = QLineEdit()
@@ -7683,6 +7787,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         # Rows on tiles are told apart by the tiles; stripes under them were noise.
         self.library_tree.setAlternatingRowColors(False)
         header = self.library_tree.header()
+        # Two columns that say what they are: a name, and a number after it. The heading
+        # over a group's count of PARTS said "Pins".
+        self.library_tree.setHeaderHidden(True)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         # Not the last section too: Qt stretches it by default, and the two split the
@@ -7799,6 +7906,13 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                     tree.setCurrentItem(leaf)
                     return
 
+    def _show_place_hint(self) -> None:
+        """How a part is put in, under the library: while one is in hand, and until the
+        design has its first. After that it was two lines saying a thing already done."""
+        self.label_place_hint.setVisible(
+            bool(self.scene.armed_footprint_id) or not circuit_parts(self.bus.system_document)
+        )
+
     def _on_placement_armed(self, footprint_id: str) -> None:
         # Properties shows a LIBRARY part armed for placing; a design part in hand is
         # already a part, and Properties goes on showing whatever it showed.
@@ -7816,6 +7930,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             )
             self.label_place_hint.setProperty("armed", False)
             theme.restyle(self.label_place_hint)
+            self._show_place_hint()
             self.view.viewport().unsetCursor()
             self.library_tree.clearSelection()
             self._refresh_mode_banner()
@@ -7843,6 +7958,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.label_place_hint.setText(said)
         self.label_place_hint.setProperty("armed", True)
         theme.restyle(self.label_place_hint)
+        self._show_place_hint()
         self.view.viewport().setCursor(Qt.CursorShape.CrossCursor)
         self._refresh_mode_banner()
 
@@ -7869,6 +7985,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         text = self._mode_text()
         self.view.show_mode(text)
         self._sync_select_tool()
+        self._refresh_keys()
         self._place_selection_bar()
         face_bar = getattr(self, "draw_face_bar", None)
         if face_bar is not None:
@@ -8074,6 +8191,10 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             self.show_schematic()
 
     def _refresh_empty_hint(self) -> None:
+        self._show_place_hint()
+        self._refresh_board_hint()
+
+    def _refresh_board_hint(self) -> None:
         """Tell a blank board what to do with itself, the first time round.
 
         The application opens on an empty 5 x 7 board, and every route, check and export
@@ -8198,7 +8319,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         """
         panel = QWidget()
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(6, 6, 6, 6)
+        # The Library's own edges: the two are tabs of one card, and its first field moved
+        # two pixels from one to the other.
+        layout.setContentsMargins(8, 8, 8, 8)
         layout.setSpacing(6)
 
         # The same escape hatch the parts library has, for the same reason: a netlist of
@@ -8747,6 +8870,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self._sheet_empty.refresh()
         if not drawing.symbols:
             self.schematic_summary.setText("")
+            self.schematic_summary.hide()
             return
         summary = (
             counted(parts, t("{count} part"), t("{count} parts"))
@@ -8774,6 +8898,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             if len(drawing.notes) > 4:
                 summary += "\n• " + t("…and {count} more").format(count=len(drawing.notes) - 4)
         self.schematic_summary.setText(summary)
+        # Shown while it says something to do or to know: a count of a finished sheet's
+        # parts was a band across the top of it for good.
+        self.schematic_summary.setVisible(bool(waiting or drawing.notes))
 
     #: The document the arrange hint last measured (``_consider_arrange_hint``).
     _arrange_measured: PerfDocument | None = None
@@ -8870,6 +8997,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         document = self.bus.system_document
         defined = ref is not None and any(p.ref == ref for p in circuit_parts(document))
         self.act_sch_delete.setEnabled(defined)
+        picked = len(self.schematic_view.selected_refs) + len(self.schematic_view.selected_ports)
+        for mode, action in self.act_sheet_align.items():
+            action.setEnabled(picked >= (3 if mode.startswith("distribute") else 2))
         self.act_sch_place.setEnabled(bool(document.parts))
 
     def _on_schematic_cleared(self) -> None:
@@ -9055,6 +9185,18 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             label=t("Keep the symbols where they are"),
             wires=self._sheet_wires_after(placements),
         )
+
+    def _sheet_freeze_of(self, ids: Sequence[str]) -> MoveSymbolsPayload | None:
+        """Where these symbols are drawn, for a command that reads their positions from the
+        document: on a sheet drawn by hand, one still left to the layout (a single symbol
+        arranged again) has none, and Align refused it by an id nobody has seen. None when
+        every one of them has its own."""
+        placed = {pl.id for pl in self.bus.system_document.sheet}
+        wanted = {pid for pid in ids if pid not in placed}
+        found = tuple(pl for pl in self._sheet_placements({}) if pl.id in wanted)
+        if not found:
+            return None
+        return MoveSymbolsPayload(placements=found, label=t("Keep the symbols where they are"))
 
     def _say_on_sheet(self, said: str, freeze: MoveSymbolsPayload | None, ms: int) -> None:
         """The status line after a change to a wire, saying once -- on the change that
@@ -9264,7 +9406,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             if sym.ref in self.schematic_view.selected_refs
             and (pid := self._id_of(sym.ref)) is not None
         )
-        freeze = self._sheet_freeze()
+        whole = self._sheet_freeze()
+        freeze = whole or self._sheet_freeze_of(sym_ids)
         probe_payload = AlignSheetPayload(
             mode=mode, ids=sym_ids, port_ids=port_ids, sizes=sizes, freeze=freeze
         )
@@ -9279,7 +9422,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 CommandContext(next_id=create_document_id_generator(self.bus.system_document)),
             )
         except CommandError as err:
-            self.statusBar().showMessage(str(err), 6000)
+            self.statusBar().showMessage(say(str(err)), 6000)
             return
         moved_ids = set(sym_ids)
         moved_placements = tuple(pl for pl in aligned_doc.sheet if pl.id in moved_ids)
@@ -9295,7 +9438,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if not result.ok:
             self.statusBar().showMessage(refused(result), 8000)
             return
-        self._say_on_sheet(did(result.description), freeze, 6000)
+        self._say_on_sheet(did(result.description), whole, 6000)
 
     def on_sheet_renumber(self) -> None:
         """Renumber references left-to-right, top-to-bottom on the sheet in one undo step."""
@@ -10825,6 +10968,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         back.setAutoRaise(True)
         back.clicked.connect(self._show_bench)
         layout.insertWidget(0, back, 0, Qt.AlignmentFlag.AlignLeft)
+        self._guide_back = back
         self._bench_widget.moved.connect(self._on_bench_moved)
         self._bench_widget.ticked.connect(self._on_bench_ticked)
         self._bench_widget.overview_wanted.connect(self._show_guide_overview)
@@ -10906,7 +11050,11 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         if empty.button is not None:
             empty.button.setVisible(bool(self.bus.document.parts))
         self._guide_empty.refresh()
-        if not self.bus.document.components:
+        # With no step there is nothing to go to, clear or export, and no bench to go back to.
+        some = bool(self.bus.document.components)
+        self.guide_tools.setVisible(some)
+        self._guide_back.setVisible(some)
+        if not some:
             # Nothing placed is nothing to solder: an empty board's closing checks were the
             # only rows, and they read as a guide. The tree stays empty and the empty state
             # says how it fills.
@@ -11610,7 +11758,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
     def _build_properties_dock(self) -> None:
         """The Properties panel (``ui/properties.py``): always open, down the right.
 
-        Not closable, and with no title bar of its own -- the panel carries its caption --
+        Not closable, and with its name for a title bar (``properties.PropertiesCaption``),
         because a panel that shows "the board" when nothing is selected has nothing to be
         closed for. What it shows is the inspector's, put in by ``set_content``; the window
         tells it what is selected (``_refresh_properties``) and what the document is now.
@@ -11619,7 +11767,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         dock = QDockWidget(t("Properties"), self)
         dock.setObjectName("dockProperties")
         dock.setWidget(self.properties)
-        dock.setTitleBarWidget(QWidget(dock))
+        dock.setTitleBarWidget(self.properties.caption)
         dock.setFeatures(QDockWidget.DockWidgetFeature.NoDockWidgetFeatures)
         dock.setMinimumWidth(self.SIDE_PANEL_MIN_WIDTH)
         self.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea, dock)
@@ -13276,6 +13424,36 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             f"{len(lines)} {t("problems copied to the clipboard")}", 4000
         )
 
+    def _refresh_keys(self) -> None:
+        """The keys that do something to what is in front, at the bottom of the window.
+
+        Read off the actions, name and key both, so the line cannot name a key that moved.
+        Nothing while a tool is armed: the banner over the board says its keys. Nor with
+        neither the board nor the sheet in front: the guide says its own.
+        """
+        label = getattr(self, "label_keys", None)
+        if label is None or not hasattr(self, "act_connect"):
+            return
+        hold: list[tuple[str, str]] = []
+        acts: list[QAction]
+        sheet = hasattr(self, "schematic_view") and self.schematic_is_showing()
+        if self.scene.in_a_mode or not (sheet or self.board_is_showing()):
+            acts = []
+        elif self._selected_components() and not sheet:
+            acts = [self.act_rotate_cw, self.act_mirror, self.act_lock, self.act_edit_delete]
+            hold = [("← ↑ → ↓", t("Nudge"))]
+        else:
+            acts = [self.act_connect, self.act_palette]
+            hold = [(t("Space+drag"), t("Pan")), (t("Wheel"), t("Zoom"))]
+        keys = [
+            (act.shortcut().toString(QKeySequence.SequenceFormat.NativeText),
+             bare(act.text()).rstrip("….")) for act in acts
+        ]
+        label.setText("&nbsp;&nbsp;&nbsp;&nbsp;".join(
+            f"<b>{escape(key)}</b>&nbsp; {escape(word)}"
+            for key, word in (*hold, *keys) if key
+        ))
+
     def _build_status_bar(self) -> None:
         """Separate labelled fields rather than one long sentence.
 
@@ -13286,6 +13464,13 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         """
         bar = QStatusBar()
         self.setStatusBar(bar)
+        # What the keys and the mouse do right now, while there is no message to show: the
+        # bar stood empty most of the time. An ordinary widget, which a message covers.
+        self.label_keys = QLabel()
+        self.label_keys.setObjectName("statusKeys")
+        self.label_keys.setTextFormat(Qt.TextFormat.RichText)
+        self.label_keys.setMinimumWidth(1)
+        bar.addWidget(self.label_keys, 1)
         # The whole message on hover. The fields on the right take their room first, so at
         # 1366 px an autoroute report lost its last clause -- the pads to measure -- to them.
         bar.messageChanged.connect(bar.setToolTip)
@@ -13832,6 +14017,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         views never disagree about what is selected."""
         if getattr(self, "_putting_board_selection_down", False):
             # The panel's pick put the board's selection down; the panel keeps its net.
+            self._forget_wire_said()
             return
         # The board's selection changed, so it is the one Properties describes now.
         self._selection_from = "board"
@@ -13843,6 +14029,15 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 item.setSelected(item.data(0, ROLE_NET_ID) in wanted)
         self.nets_tree.blockSignals(False)
         self._refresh_selection_state()
+
+    #: What the status bar was last told about a selected wire.
+    _wire_said = ""
+
+    def _forget_wire_said(self) -> None:
+        """Take that line away: the wire it is about is not what is selected any more."""
+        if self._wire_said and self.statusBar().currentMessage() == self._wire_said:
+            self.statusBar().clearMessage()
+        self._wire_said = ""
 
     def _refresh_selection_state(self) -> None:
         """Describe the selection, and enable the actions that need one.
@@ -13858,26 +14053,23 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         components = self._selected_components()
         self._sync_schematic_highlight()
         selected_cids = self.scene.selected_conductor_ids()
+        self._forget_wire_said()
         if len(selected_cids) == 1 and not components:
             from .view2d import describe_conductor_trace
 
             info = describe_conductor_trace(self.bus.document, self.lookup, selected_cids[0])
             if info is not None:
                 net_name, start_label, end_label, length_mm = info
-                if net_name:
-                    self.statusBar().showMessage(
-                        t("Wire: {net} · {start} → {end} · {length:.0f} mm").format(
-                            net=net_name, start=start_label, end=end_label, length=length_mm
-                        ),
-                        6000,
+                self._wire_said = (
+                    t("Wire: {net} · {start} → {end} · {length:.0f} mm").format(
+                        net=net_name, start=start_label, end=end_label, length=length_mm
                     )
-                else:
-                    self.statusBar().showMessage(
-                        t("Wire: {start} → {end} · {length:.0f} mm").format(
-                            start=start_label, end=end_label, length=length_mm
-                        ),
-                        6000,
+                    if net_name
+                    else t("Wire: {start} → {end} · {length:.0f} mm").format(
+                        start=start_label, end=end_label, length=length_mm
                     )
+                )
+                self.statusBar().showMessage(self._wire_said, 6000)
         self._show_selection_in_3d()
         if self._part_list_showing:
             self.part_list.show_selected(c.id for c in components)
@@ -13923,6 +14115,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         deletable = copyable or bool(self.scene.selected_board_note_ids())
         self.act_delete.setEnabled(deletable)
         self.act_edit_delete.setEnabled(deletable or sheet)
+        self._refresh_keys()
 
     # -- running a planner without freezing the window ----------------------
 
@@ -14639,6 +14832,13 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self._bom_dialog.show()
         self._bom_dialog.raise_()
         self._bom_dialog.activateWindow()
+
+    def on_find_a_fault(self) -> None:
+        """The simulation at its fault finder: a soldered board that does not work, a meter,
+        and where to put its probe (``ui/faultpanel.py``)."""
+        self.on_simulate()
+        if self._simulation_window is not None:
+            self._simulation_window.show_fault_finder()
 
     def on_simulate(self) -> None:
         """Switch the board on, in a window beside this one (``ui/simpanel.py``)."""
@@ -17422,6 +17622,21 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.properties.scroller.ensureWidgetVisible(features.heading, 0, 0)
         features.mount_diameter.setFocus(Qt.FocusReason.ShortcutFocusReason)
 
+    def on_case(self) -> None:
+        """The case and its holes (``ui/drilltemplate.py``), kept as one ``enclosure.set``."""
+        from ..commands import SetEnclosurePayload
+        from .drilltemplate import DrillTemplateDialog
+
+        document = self.bus.system_document
+        folder = self.current_path.parent if self.current_path is not None else None
+        dialog = DrillTemplateDialog(document, self.lookup, self._guide_language(), folder, self)
+        if _answer(dialog) != QDialog.DialogCode.Accepted or dialog.enclosure == document.enclosure:
+            return
+        result = self.bus.dispatch("enclosure.set", SetEnclosurePayload(dialog.enclosure))
+        self.statusBar().showMessage(
+            did(result.description) if result.ok else refused(result), 8000
+        )
+
     # -- the files you were last working on -----------------------------------
 
     #: How many to keep. Eight is one screenful of menu and about as far back as anyone
@@ -19525,7 +19740,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 t("Wrote {path}, with {count} warning(s):\n\n{details}").format(
                     path=out.name,
                     count=len(pkg.board.warnings),
-                    details="\n".join(f"• {w}" for w in pkg.board.warnings),
+                    details="\n".join(f"• {say(w)}" for w in pkg.board.warnings),
                 ),
             )
         self.statusBar().showMessage(t("Exported {path}").format(path=out), 8000)
@@ -20106,11 +20321,11 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         # name. And both licences: the meshes are KiCad's and CC-BY-SA, which "Apache-2.0"
         # alone said they were not.
         self.about_text = QLabel(
-            f"{describe_version()}\n\n"
-            + t("Perfboard layout design, verification and a soldering guide.")
+            t("Perfboard layout design, verification and a soldering guide.")
             + "\n"
             + t("Code: Apache-2.0 · 3D part models: CC-BY-SA 4.0, from KiCad")
             + "\ngithub.com/medinstech/perfboard-studio"
+            + f"\n\n{describe_version()}"
         )
         self.about_text.setTextFormat(Qt.TextFormat.PlainText)
         self.about_text.setWordWrap(True)
@@ -20120,7 +20335,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         top.addLayout(words, 1)
         column.addLayout(top)
         rule = QFrame()
-        rule.setFrameShape(QFrame.Shape.HLine)
+        rule.setObjectName("ruleRow")
+        rule.setFixedHeight(1)
         column.addWidget(rule)
         maker = QHBoxLayout()
         maker.setContentsMargins(0, 2, 0, 2)
@@ -20135,8 +20351,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         theme.size(site, theme.CAPTION_PX)
         maker.addWidget(site)
         column.addLayout(maker)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
-        buttons.accepted.connect(dialog.accept)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(dialog.reject)
+        buttons.button(QDialogButtonBox.StandardButton.Close).setAutoDefault(False)
         column.addWidget(buttons)
         dialog.adjustSize()
         return dialog

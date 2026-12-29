@@ -14,6 +14,7 @@ from perfboard_studio.commands import (
     AddSheetNotePayload,
     AddSheetPortPayload,
     AlignSheetPayload,
+    AutoSymbolsPayload,
     DrawSheetWirePayload,
     MoveSymbolsPayload,
     PasteSheetPart,
@@ -623,5 +624,25 @@ def test_ui_label_drag_align_and_renumber() -> None:
         window.on_sheet_renumber()
         QApplication.processEvents()
         assert {p.ref for p in window.bus.document.parts} == {"R1", "R2"}
+    finally:
+        _close_window(window)
+
+
+def test_a_symbol_left_to_the_layout_can_still_be_aligned() -> None:
+    """One symbol arranged again has no position of its own on a sheet drawn by hand, and
+    Align refused it by its id. It is aligned from where it is drawn."""
+    window = _sheet_window()
+    view = window.schematic_view
+    try:
+        loose = window._id_of("R2")
+        assert window.bus.dispatch("symbol.auto", AutoSymbolsPayload(ids=(loose,))).ok
+        window._refresh_schematic_panel()
+        assert loose not in {pl.id for pl in window.bus.system_document.sheet}
+        view.set_selection(["R2", "R7"])
+        window.on_sheet_align("top")
+        placed = {pl.id: pl.at.y for pl in window.bus.system_document.sheet}
+        assert loose in placed
+        assert len(set(placed.values())) == 1
+        assert "drawn by hand" not in window.statusBar().currentMessage()
     finally:
         _close_window(window)
