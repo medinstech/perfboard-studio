@@ -315,6 +315,7 @@ BOARD_READERS: dict[str, str] = {
     "commands.py::_PlaceParts.apply": "moves parts between the design and THIS board",
     "commands.py::_RenumberParts.apply": "renames across doc.components, doc.boards and doc.parts together",
     "commands.py::_UnplaceComponent.apply": "moves a part between THIS board and the design",
+    "ui/valuestyle.py::as_shown": "rewrites the values on doc.components, doc.boards and doc.parts together",
     "schlayout.py::_arrange_subset": "filters doc.components, doc.boards and doc.parts into the sub-document",
     "placer.py::_taken_cells": "the design arranged onto this board",
     "placer.py::design_entries": "the design arranged onto this board",

@@ -956,7 +956,9 @@ def test_physical_warnings_are_the_warnings_drc_gives_a_placement() -> None:
     for field_name, rule in PHYSICAL_WARNING_RULES:
         assert field_name in fields
         raised = re.findall(rf'rule="{re.escape(rule)}",\s*severity="(\w+)"', source)
-        assert raised == ["warning"], f"{rule} is raised as {raised}"
+        # In two places for a screw's head: over a part, which is the placer's to count, and over
+        # a wire, which is the router's to lay round it.
+        assert set(raised) == {"warning"}, f"{rule} is raised as {raised}"
         one = dataclasses.replace(_zero_cost(), **{field_name: 1})
         assert one.physical_warnings == 1
         assert one.warning_count(rule) == 1
