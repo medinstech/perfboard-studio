@@ -63,6 +63,17 @@ def _waited(ready: Callable[[], bool], most_ms: int) -> bool:
     return ready()
 
 
+class _Sums:
+    """Sums already done, and how often they were taken on."""
+
+    def __init__(self, budget: PowerBudget, pieces: int = 1) -> None:
+        self.budget, self.pieces, self.taken = budget, pieces, 0
+
+    def advance(self, _keep_going: object = None) -> bool:
+        self.taken += 1
+        return self.taken >= self.pieces
+
+
 def _rail(**more: object) -> Rail:
     whole = Rail("+5V", None, 5.0, "U1", "regulator", (), 0.1, 0.4, False, 1.0, "", 0.6, None)
     return replace(whole, **more)  # type: ignore[arg-type]
@@ -100,7 +111,7 @@ def test_what_is_wrong_is_said_first() -> None:
 def test_what_nobody_knows_is_named_and_not_left_out() -> None:
     panel = PowerPanel()
     draws = (Draw("R1", 0.01, 0.02, "simulated", "in the simulation"), Draw("J3", None, None, "unknown", "no sheet"))
-    panel.set_meter(lambda: PowerBudget((_rail(draws=draws, at_least=True),)), {"R1": "330", "J3": "Servo"})
+    panel.set_meter(lambda: _Sums(PowerBudget((_rail(draws=draws, at_least=True),))), {"R1": "330", "J3": "Servo"})
     panel.show()
     assert _waited(lambda: panel.budget is not None, 2_000)
     assert "What these take is not known: J3. A sum marked ≥ may be more." in panel.said()
@@ -114,7 +125,7 @@ def test_what_nobody_knows_is_named_and_not_left_out() -> None:
 
 
 def test_what_usb_gives_is_said_when_it_is_enough_too() -> None:
-    cable = _rail(giver="A1", giver_kind="usb", limit=0.5)
+    cable = _rail(giver="A1", giver_kind="usb", limit=0.5, limit_by="usb-port")
     assert [words for words, _tone, _tip in answers(PowerBudget((replace(cable, peak=0.021, left=0.479),)))] == [
         "With everything on it takes 21 mA of the 500 mA a USB port gives."]
     ((words, tone, _tip),) = answers(PowerBudget((replace(cable, peak=0.552, left=-0.052),)))
@@ -123,8 +134,8 @@ def test_what_usb_gives_is_said_when_it_is_enough_too() -> None:
 
 def test_a_rail_with_no_supply_drawn_says_what_to_draw() -> None:
     ((words, tone, _tip),) = answers(PowerBudget((
-        _rail(net="+12V", giver="", giver_kind="unfed", limit=None, left=None, peak=0.009),)))
-    assert words.startswith("Nothing feeds +12V") and "9.0 mA" in words and tone == "warning"
+        _rail(net="+12V", giver="", giver_kind="unfed", limit=None, left=None, peak=0.009, fed=False),)))
+    assert words == "Nothing feeds +12V: draw the battery or the connector it comes from." and tone == "warning"
 
 
 def test_a_supply_is_asked_for_what_is_plugged_in_further_on_too() -> None:
@@ -135,6 +146,68 @@ def test_a_supply_is_asked_for_what_is_plugged_in_further_on_too() -> None:
                  at_least=True, draws=(Draw("U1", 0.0076, 0.0076, "datasheet", "", feeds="VOUT", at_least=True),))
     said = [words for words, _tone, _tip in answers(PowerBudget((into, output)))]
     assert "J1 needs a supply of 12 V that can give 7.6 mA and what J2 takes on top." in said
+
+
+@pytest.mark.parametrize(("life", "said"), [
+    ({"why": "no-draw", "hours_at_peak": 60.0},
+     "Nothing takes current from BT1 as it is now. With everything on it lasts about 2 days."),
+    ({"why": "no-draw", "hours_at_peak": 6.0, "at_most": True},
+     "Nothing takes current from BT1 as it is now. With everything on it lasts 6 hours at the most."),
+    ({"why": "no-draw"}, "Nothing takes current from BT1 as it is now."),
+    ({"why": "no-capacity"}, "How long BT1 lasts is not known: write its capacity in its value, as in 2000mAh."),
+    ({"why": "too-low", "ends_at": 7.0, "ends_for": "U1"}, "BT1 is too low from the start: U1 stops under 7 V."),
+])
+def test_a_life_nobody_can_count_says_why_and_what_to_do(life: dict[str, object], said: str) -> None:
+    """The data sheet its figures would have been from was given as the reason."""
+    none = replace(Life("BT1", 500.0, True, None, False, "Energizer 522"), **life)  # type: ignore[arg-type]
+    ((words, tone, _tip),) = answers(PowerBudget((), (), (none,)))
+    assert words == said and tone == ("danger" if none.why == "too-low" else "secondary" if none.why == "no-capacity" else "text")
+
+
+def test_what_a_battery_is_counted_down_to_is_told() -> None:
+    life = Life("BT1", 500.0, True, 28.5, False, "Energizer 522", ends_at=7.0, ends_for="U1")
+    ((_words, _tone, tip),) = answers(PowerBudget((), (), (life,)))
+    assert tip.startswith("Counted down to 7 V, where U1 stops.")
+
+
+def test_the_window_answers_while_the_sums_are_done() -> None:
+    panel = PowerPanel()
+    sums = _Sums(PowerBudget((_rail(),)), pieces=5)
+    panel.set_meter(lambda: sums, {})
+    panel.show()
+    assert panel.budget is None and panel.said() == ["Adding up…"]
+    assert _waited(lambda: panel.budget is not None, 2_000) and sums.taken == 5
+    # A knob turned half way through: those are of a circuit that is no more.
+    halfway, after = _Sums(PowerBudget((_rail(net="old"),)), pieces=10**9), _Sums(PowerBudget((_rail(net="new"),)))
+    waiting = [halfway, after]
+    panel._meter = lambda: waiting.pop(0)
+    panel.changed()
+    assert _waited(lambda: halfway.taken > 1, 2_000)
+    panel.changed()
+    assert _waited(lambda: panel.budget is after.budget, 2_000)
+    panel.hide()
+
+
+def test_sums_nobody_waits_for_are_let_go_and_done_when_it_is_looked_at_again() -> None:
+    panel = PowerPanel()
+    waiting = [_Sums(PowerBudget(), pieces=10**9), _Sums(PowerBudget((_rail(),)))]
+    panel.set_meter(lambda: waiting.pop(0), {})
+    panel.show()
+    assert _waited(lambda: len(waiting) == 1, 2_000)
+    panel.hide()
+    assert not panel._works.isActive()
+    panel.show()
+    assert _waited(lambda: panel.budget is not None and bool(panel.budget.rails), 2_000)
+    panel.hide()
+
+
+def test_a_circuit_with_its_supplies_off_is_not_told_to_get_a_battery() -> None:
+    panel = PowerPanel()
+    panel.set_meter(lambda: _Sums(PowerBudget(reason="switched-off")), {})
+    panel.show()
+    assert _waited(lambda: panel.budget is not None, 2_000)
+    assert panel.said()[0].startswith("Everything that feeds this circuit is switched off")
+    panel.hide()
 
 
 def test_the_wires_of_a_net_that_may_carry_more_than_was_written_down() -> None:
@@ -181,7 +254,7 @@ def test_nothing_is_added_up_behind_another_tab(opened, monkeypatch) -> None:
     simulation = window._simulation_window
     simulation.tabs.setCurrentIndex(0)
     asked = []
-    simulation.power._meter = lambda: asked.append(1) or PowerBudget()
+    simulation.power._meter = lambda: asked.append(1) or _Sums(PowerBudget())
     simulation.power.changed()
     QTest.qWait(600)
     assert not asked

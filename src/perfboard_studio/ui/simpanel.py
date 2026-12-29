@@ -98,7 +98,7 @@ from perfboard_studio.firmware import McuReport, detect_mcus, generate_arduino_s
 from perfboard_studio.geometry import all_pin_holes, format_hole
 from perfboard_studio.jobs import Job, find_jobs, job_sketch
 from perfboard_studio.model import HoleCoord, PerfDocument
-from perfboard_studio.powerbudget import PowerBudget, power_budget
+from perfboard_studio.powerbudget import Budgeting
 from perfboard_studio.quickfix import QuickFix
 from perfboard_studio.schematic import build_schematic
 from perfboard_studio.sheetflow import SheetFlow
@@ -2404,11 +2404,11 @@ class SimulationWindow(QDialog):
 
         return Drawer(rail=max(abs(supply.volts) for supply in simulation.supplies), run=run)
 
-    def _budget(self) -> PowerBudget:
+    def _budget(self) -> Budgeting:
         """What the supplies are asked for, as the circuit is set now. A run of its own: the one
         on the screen is neither advanced nor changed."""
         assert self._system is not None
-        return power_budget(self._system, self._lookup, run=self.simulation)
+        return Budgeting(self._system, self._lookup, run=self.simulation)
 
     def _on_tab(self, _index: int) -> None:
         looking = self.tabs.currentWidget() is self.faults

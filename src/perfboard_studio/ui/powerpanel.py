@@ -13,11 +13,12 @@ left out of the count.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Iterator, Mapping
 from typing import Literal
 
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QPainter, QShowEvent
+from PySide6.QtGui import QBrush, QColor, QHideEvent, QPainter, QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHeaderView,
@@ -30,7 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from perfboard_studio.powerbudget import Draw, Heat, Life, PowerBudget, Rail
+from perfboard_studio.powerbudget import Budgeting, Draw, Heat, Life, PowerBudget, Rail
 
 from . import theme
 from .engine_text import say_source
@@ -42,6 +43,9 @@ _SETTLES_MS = 400
 #: heat of. A cool one is said under the table, on its own line.
 _TOO_HOT_TO_HOLD_C = 60
 _WORTH_SAYING_W = 0.5
+#: The sums are taken on for this long at a time. With a program in the circuit they come to a second
+#: and a half, and the window stood still for as long at every turn of a knob.
+_SLICE_S = 0.012
 _BAR_PX = 90
 #: A part's value beside its name, cut where it would push the figures off the panel.
 _VALUE_CHARS = 16
@@ -51,7 +55,7 @@ _ROLE_REF = Qt.ItemDataRole.UserRole + 2
 _ROLE_FROM = Qt.ItemDataRole.UserRole + 3
 
 type Tone = Literal["text", "secondary", "danger", "warning"]
-type Meter = Callable[[], PowerBudget]
+type Meter = Callable[[], Budgeting]
 
 
 def amps(value: float, least: bool = False) -> str:
@@ -97,9 +101,20 @@ def giver_of(rail: Rail) -> str:
 
 
 def _lasts(life: Life) -> tuple[str, Tone]:
+    if life.why == "too-low":
+        return t("{part} is too low from the start: {other} stops under {volts} V.").format(
+            part=life.ref, other=life.ends_for, volts=f"{life.ends_at or 0.0:.3g}"), "danger"
+    if life.why == "no-capacity":
+        return t("How long {part} lasts is not known: write its capacity in its value, as in 2000mAh.").format(
+            part=life.ref), "secondary"
     if life.hours is None:
-        why = say_source(life.source)
-        return t("How long {part} lasts is not known: {why}.").format(part=life.ref, why=why), "secondary"
+        if life.hours_at_peak is None:
+            return t("Nothing takes current from {part} as it is now.").format(part=life.ref), "text"
+        words = (
+            t("Nothing takes current from {part} as it is now. With everything on it lasts {long} at the most.")
+            if life.at_most else
+            t("Nothing takes current from {part} as it is now. With everything on it lasts about {long}."))
+        return words.format(part=life.ref, long=how_long(life.hours_at_peak)), "text"
     long = how_long(life.hours)
     if life.hours >= _A_YEAR and not life.at_most:
         return t("{part} lasts more than a year, with everything as it is now.").format(part=life.ref), "text"
@@ -128,6 +143,16 @@ def _warmth(heat: Heat) -> tuple[str, Tone] | None:
         **fields), "text"
 
 
+def _until(life: Life) -> str:
+    """Where its figures are from, and what it is counted down to: an alkaline 9 V with half of its
+    hours left is a dead one to a regulator that wants 7 V."""
+    source = say_source(life.source)
+    if life.ends_at is None or not life.ends_for or life.why == "too-low":
+        return source
+    down = t("Counted down to {volts} V, where {part} stops.").format(volts=f"{life.ends_at:.3g}", part=life.ends_for)
+    return f"{down} {source}"
+
+
 def _not_known(rail: Rail, rails: Mapping[str, Rail]) -> Iterator[str]:
     """What is on it, or on a rail it feeds, that nobody has a figure for."""
     for draw in rail.draws:
@@ -147,10 +172,13 @@ def answers(budget: PowerBudget) -> Iterator[tuple[str, Tone, str]]:
         # What gives it is the port and not the board in it.
         words = (
             t("A USB port gives {limit} and is asked for {peak} with everything on.")
-            if rail.giver_kind == "usb" else
+            if rail.limit_by == "usb-port" else
             t("{part} can give {limit} and is asked for {peak} with everything on."))
         yield (words.format(part=rail.giver, limit=amps(rail.limit), peak=amps(rail.peak, rail.at_least)),
                "danger", say_source(rail.limit_source))
+    for life in budget.lives:
+        if life.why == "too-low":
+            yield (*_lasts(life), _until(life))
     still = t("In air at 25 °C, with no heatsink.")
     warmths = [
         (said, heat) for heat in budget.heats
@@ -166,17 +194,16 @@ def answers(budget: PowerBudget) -> Iterator[tuple[str, Tone, str]]:
                      "the smaller of the two.").format(
                 net=rail.net, declared=amps(rail.declared), peak=amps(rail.peak, rail.at_least)), "warning", "")
     for rail in budget.rails:
-        if rail.giver_kind == "unfed" and rail.peak > 0:
-            yield (t("Nothing feeds {net}, and with everything on it is asked for {peak}: draw the battery or "
-                     "the connector it comes from.").format(
-                net=rail.net, peak=amps(rail.peak, rail.at_least)), "warning", "")
+        if rail.giver_kind == "unfed" and not rail.fed:
+            yield (t("Nothing feeds {net}: draw the battery or the connector it comes from.").format(net=rail.net),
+                   "warning", "")
     by_name = {rail.net: rail for rail in budget.rails}
     for rail in budget.rails:
         everything = t("With everything on at the same moment.")
         if rail.giver_kind == "usb" and rail.limit is not None and rail.left is not None and rail.left >= 0:
             yield (t("With everything on it takes {peak} of the {limit} a USB port gives.").format(
                 peak=amps(rail.peak, rail.at_least), limit=amps(rail.limit)), "text", say_source(rail.limit_source))
-        if rail.giver_kind != "connector" or rail.limit is not None or (rail.volts or 0.0) <= 0 or rail.peak <= 0:
+        if rail.giver_kind != "connector" or rail.limit is not None or not rail.volts or rail.peak <= 0:
             continue
         beside = list(dict.fromkeys(_not_known(rail, by_name)))
         words = (
@@ -185,8 +212,8 @@ def answers(budget: PowerBudget) -> Iterator[tuple[str, Tone, str]]:
         yield (words.format(part=rail.giver, volts=f"{rail.volts:.3g}", peak=amps(rail.peak), others=", ".join(beside)),
                "text", everything)
     for life in budget.lives:
-        sentence, tone = _lasts(life)
-        yield sentence, tone, say_source(life.source)
+        if life.why != "too-low":
+            yield (*_lasts(life), _until(life))
     unknown = list(dict.fromkeys(
         draw.ref for rail in budget.rails for draw in rail.draws if draw.basis == "unknown"))
     if unknown:
@@ -235,6 +262,10 @@ class PowerPanel(QWidget):
         self._settles = QTimer(self)
         self._settles.setSingleShot(True)
         self._settles.timeout.connect(self.begin)
+        self._sums: Budgeting | None = None
+        self._works = QTimer(self)
+        self._works.setInterval(0)
+        self._works.timeout.connect(self._take_on)
         s = theme.SPACE
         rows = QVBoxLayout(self)
         rows.setContentsMargins(0, s["md"], 0, 0)
@@ -276,6 +307,7 @@ class PowerPanel(QWidget):
         """Another circuit, or this one changed. ``values`` is what each part is, as shown."""
         self._meter, self._values = meter, values
         self.budget = None
+        self._let_go()
         self._show()
         self._again(0)
 
@@ -289,21 +321,47 @@ class PowerPanel(QWidget):
 
     def _again(self, after_ms: int) -> None:
         self._stale = True
+        self._let_go()
         if self.isVisible():
             self._settles.start(after_ms)
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
-        # The words stand first: the sums take up to half a second.
+        # The words stand first: the sums take a while.
         self._settles.start(0)
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        super().hideEvent(event)
+        if self._sums is not None:  # Nobody is waiting for them.
+            self._stale = True
+            self._let_go()
+
+    def _let_go(self) -> None:
+        self._works.stop()
+        self._sums = None
 
     def begin(self) -> None:
         """The sums, if they are not done and there is somebody to read them."""
         if not self._stale or not self.isVisible():
             return
         self._stale = False
-        self.budget = self._meter() if self._meter is not None else None
-        self._show()
+        if self._meter is None:
+            self.budget = None
+            self._show()
+            return
+        self._sums = self._meter()
+        self._works.start()
+
+    def _take_on(self) -> None:
+        """A piece of the sums, and the window answers before the next one."""
+        if self._sums is None:
+            self._works.stop()
+            return
+        until = time.perf_counter() + _SLICE_S
+        if self._sums.advance(lambda: time.perf_counter() < until):
+            self.budget = self._sums.budget
+            self._let_go()
+            self._show()
 
     # -- what is shown ----------------------------------------------------------------------
 
@@ -340,6 +398,9 @@ class PowerPanel(QWidget):
         elif budget.reason == "no-supply":
             self._say(t("Nothing feeds this circuit, so there is nothing to add up. It needs a battery, "
                         "a USB board or a connector its power comes in by."), "secondary")
+        elif budget.reason == "switched-off":
+            self._say(t("Everything that feeds this circuit is switched off, so nothing runs in it. "
+                        "Switch a supply on to add up what it gives."), "secondary")
         elif budget.reason == "unsolved":
             self._say(t("The simulation finds no answer for this circuit, so what runs in it is not known."),
                       "secondary")
