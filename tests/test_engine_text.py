@@ -8,9 +8,11 @@ fails -- the same drift ``test_i18n`` guards against for the interface's own str
 
 from __future__ import annotations
 
+import ast
 import dataclasses
 import re
 from collections.abc import Iterator
+from itertools import product
 from pathlib import Path
 
 import pytest
@@ -19,6 +21,7 @@ from perfboard_studio import persist
 from perfboard_studio.autoroute import describe as describe_route
 from perfboard_studio.autoroute import describe_reroute, plan_autoroute, plan_reroute
 from perfboard_studio.boardfamily import STANDARD_PRESETS, board_from_preset
+from perfboard_studio.breadboard import breadboard
 from perfboard_studio.command import CommandBus, CommandContext
 from perfboard_studio.commands import (
     AddBoardNotePayload,
@@ -30,12 +33,14 @@ from perfboard_studio.commands import (
     AddPartsPayload,
     AddSheetNotePayload,
     AddSheetPortPayload,
+    AlignSheetPayload,
     ApplyBoardPresetPayload,
     ArrangeSheetPayload,
     AutoSymbolsPayload,
     ConnectPinsPayload,
     CutSheetWiresPayload,
     DeleteBoardNotesPayload,
+    DeleteComponentPayload,
     DeleteConductorPayload,
     DeleteConductorsPayload,
     DeleteNetPayload,
@@ -78,6 +83,7 @@ from perfboard_studio.footprints import footprint_lookup, off_board_mount
 from perfboard_studio.model import (
     HoleCoord,
     NetNode,
+    PerfDocument,
     Point2,
     PortLink,
     SheetWire,
@@ -616,6 +622,184 @@ def test_the_refusals_a_person_meets_are_translated(translated: str) -> None:
     for refusal in refusals:
         assert not refusal.ok
         assert say(refusal.message) != refusal.message, refusal.message
+
+
+def _variants(node: ast.AST) -> list[str]:
+    """Every sentence an expression can build, with ``{}`` where a value goes."""
+    if isinstance(node, ast.Constant):
+        return [str(node.value)]
+    if isinstance(node, ast.IfExp):
+        return _variants(node.body) + _variants(node.orelse)
+    if isinstance(node, ast.BinOp):
+        return [a + b for a, b in product(_variants(node.left), _variants(node.right))]
+    if isinstance(node, ast.FormattedValue) and isinstance(node.value, ast.IfExp):
+        return _variants(node.value)
+    if isinstance(node, ast.JoinedStr):
+        return ["".join(parts) for parts in product(*(_variants(value) for value in node.values))]
+    return ["{}"]
+
+
+def _skeleton(sentence: str) -> str:
+    # "{ref}.{pin}" in the engine is one field, "{pin}", in a template.
+    return re.sub(r"\{\w*\}", "{}", sentence).replace("{}.{}", "{}")
+
+
+#: What a command refuses only from a journal, a script or an agent: an id nothing has, an
+#: empty batch, a payload of the wrong kind. The window builds every payload from what is on
+#: the screen, so a person never meets one.
+AGENTS_CODES = {
+    "component-not-found", "conductor-not-found", "cut-not-found", "duplicate-component",
+    "duplicate-id", "duplicate-net-id", "edge-connector-not-found", "empty-batch",
+    "id-count-mismatch", "invalid-conductor-kind", "invalid-hole", "invalid-net-class",
+    "invalid-note", "invalid-payload", "invalid-pin", "invalid-pin-names", "invalid-pin-roles",
+    "invalid-rotation", "invalid-side", "invalid-symbol", "invalid-value", "invalid-voltage",
+    "invalid-wire", "loose-wire-two-ends", "loose-wire-two-starts", "diagonal-wire",
+    "mounting-hole-not-found", "net-not-found", "not-an-end", "nothing-to-add",
+    "nothing-to-apply", "nothing-to-delete", "nothing-to-move", "nothing-to-place",
+    "offset-count-mismatch", "part-not-found", "path-too-short", "unknown-board",
+    "unknown-cable", "unknown-command", "unknown-component", "unknown-conductor",
+    "unknown-kind", "unknown-label", "unknown-loose-wire", "unknown-note", "unknown-part",
+    "unknown-port", "unknown-ref", "empty-footprint", "repeated-hole", "not-stripboard",
+}
+#: And single sentences of the codes a person does meet: either an agent's too, or put
+#: together from another function's sentence, which has its own template.
+AGENTS_SENTENCES = {
+    "{}",
+    "{} Take {} off it first.",
+    "{}{} would fall outside a {}x{} board.",
+    "{} {} is outside the {}x{} board.",
+    "A breadboard has no {}.",
+    "A component with ref \"{}\" is {}.",
+    "\"{}\" would name two things in the system: {}.",
+    "\"{}\" is a schematic part waiting to be placed. Use part.place to put that one on the board "
+    "rather than creating a second part with its name.",
+    "A port is wired to each pin once.",
+    "{} is listed twice in the same request.",
+    "A printed row label cannot be narrower than one digit.",
+    "Board must have at least 1 column and 1 row.",
+    "{} is not a pad finish. Use one of: {}.",
+    "{} is not a solder mask. Use one of: {}.",
+    "{} is not a finger shape. Use one of: {}.",
+    "outside is true or false.",
+    "A body clearance is a number of millimetres or null; got {}.",
+    "conductor.replace needs something to remove or something to add.",
+    "part.deleteMany needs at least one part.",
+    "part.refreshMany needs at least one part; an empty batch would put a no-op on the undo stack.",
+    "{} needs at least one part; an empty group would put a no-op on the undo stack.",
+    "{} is a {} net, so it is not {}: put a label with its name there instead.",
+    "{} is on {}, a {} net: a {} called {} would make it something else. Take the pin off {} first.",
+    # The grammar of one and of several, crossed by the reader below.
+    "{} reach this board; take it off first.",
+    "{} reaches this board; take them off first.",
+}
+
+
+def test_every_refusal_a_person_can_meet_has_a_template() -> None:
+    """Read out of the source, so a new refusal is either given a template or said to be an
+    agent's. 222 of 267 had none, and pressing Align with nothing selected answered a Turkish
+    window in English."""
+    from perfboard_studio import commands
+
+    known = {_skeleton(template) for template in TEMPLATES}
+    tree = ast.parse(Path(commands.__file__).read_text(encoding="utf-8"))
+    said = {
+        (node.args[0].value if isinstance(node.args[0], ast.Constant) else "", _skeleton(sentence))
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "CommandError"
+        for sentence in _variants(node.args[1])
+    }
+    assert len(said) > 200
+    missing = sorted(
+        sentence
+        for code, sentence in said
+        if sentence not in known and code not in AGENTS_CODES and sentence not in AGENTS_SENTENCES
+    )
+    assert missing == []
+    # ...and nothing stays excused once it is gone or has a template.
+    assert {code for code, _ in said} >= AGENTS_CODES
+    assert {sentence for _, sentence in said} - known >= AGENTS_SENTENCES
+
+
+def test_refusals_put_together_from_facts_are_translated(translated: str) -> None:
+    """The ones a comparison of the sources cannot vouch for: a field may hold something its
+    pattern does not take. From the real commands, on the boards that refuse them."""
+    doc = persist.deserialize_document(EXAMPLE.read_text(encoding="utf-8")).document
+    said: list[str] = []
+
+    def refuse(document: PerfDocument, type_: str, payload: object) -> None:
+        bus = CommandBus(
+            document,
+            create_standard_registry(),
+            CommandContext(next_id=create_document_id_generator(document)),
+        )
+        result = bus.dispatch(type_, payload)
+        assert not result.ok, type_
+        said.append(result.message)
+
+    for mode in ("left", "right", "top", "bottom", "distribute-h", "distribute-v"):
+        refuse(doc, "sheet.align", AlignSheetPayload(mode=mode))  # type: ignore[arg-type]
+    sheetless = dataclasses.replace(doc, components=(), parts=(), nets=(), conductors=())
+    refuse(sheetless, "sheet.arrange", ArrangeSheetPayload())
+    note = AddBoardNotePayload(text="IN", at=HoleCoord(0, 0), offset_x_mm=-20.0, offset_y_mm=1.5)
+    refuse(doc, "board.note.add", note)
+    refuse(doc, "board.note.add", dataclasses.replace(note, at=HoleCoord(500, 0)))
+    refuse(doc, "height-limit.set", SetHeightLimitPayload(height_limit_mm=0.0))
+    refuse(doc, "mounting-hole.add", AddMountingHolePayload(at=HoleCoord(1, 1), head_diameter=1.0))
+    plain = dataclasses.replace(sheetless, edge_connectors=(), mounting_holes=())
+    finger = AddEdgeConnectorPayload(edge="left", start=0, count=3)
+    refuse(plain, "edge-connector.add", dataclasses.replace(finger, count=500))
+    refuse(plain, "edge-connector.add", dataclasses.replace(finger, finger_width=9.0))
+    refuse(plain, "edge-connector.add", dataclasses.replace(finger, finger_length=90.0))
+    flush = dataclasses.replace(
+        plain, board=dataclasses.replace(plain.board, border_x_mm=0.0, border_y_mm=0.0)
+    )
+    refuse(flush, "edge-connector.add", dataclasses.replace(finger, outside=True))
+    plastic = dataclasses.replace(plain, board=breadboard("400"))
+    refuse(plastic, "mounting-hole.add", AddMountingHolePayload(at=HoleCoord(1, 1)))
+    refuse(plastic, "edge-connector.add", finger)
+    refuse(doc, "board.set", SetBoardPayload(board=dataclasses.replace(doc.board, cols=3, rows=3)))
+
+    assert [line for line in said if say(line) == line] == []
+
+
+def test_what_a_cable_could_not_pair_is_translated(translated: str) -> None:
+    """The cable window lists each pin its nets leave open, and why."""
+    from perfboard_studio.model import Cable, CableEnd, CableWire, ComponentInstance, Net, NetNode
+    from perfboard_studio.system import FIRST_BOARD, pair_by_net
+
+    doc = persist.deserialize_document(EXAMPLE.read_text(encoding="utf-8")).document
+
+    def header(id_: str, ref: str, col: int) -> ComponentInstance:
+        return ComponentInstance(
+            id=id_, ref=ref, value="", footprint_id="header-1x4", anchor=HoleCoord(col, 1), rotation=0
+        )
+
+    def net(name: str, *pins: str) -> Net:
+        nodes = tuple(NetNode(*pin.split(".")) for pin in pins)
+        return Net(id=name, name=name, nodes=nodes)
+
+    doc = dataclasses.replace(
+        doc,
+        components=(header("a", "J1", 1), header("b", "J101", 9)),
+        nets=(
+            net("+12V", "J1.1"), net("SDA", "J1.2", "J1.3"), net("SCL", "J101.4"),
+            net("GND", "J1.4", "J101.1", "J101.2"),
+        ),
+    )
+    ends = CableEnd(FIRST_BOARD, "a"), CableEnd(FIRST_BOARD, "b")
+    said = pair_by_net(doc, *ends).unpaired + pair_by_net(doc, *reversed(ends)).unpaired
+    assert len(said) == 8
+    assert [line for line in said if say(line) == line] == []
+
+    # A part a cable is on cannot leave its board: two sentences, each said.
+    cable = Cable(id="w", ref="W1", a=ends[0], b=ends[1], wires=(CableWire(a_pin="4", b_pin="1"),))
+    cabled = dataclasses.replace(doc, cables=(cable,))
+    bus = CommandBus(
+        cabled, create_standard_registry(), CommandContext(next_id=create_document_id_generator(cabled))
+    )
+    refused = bus.dispatch("component.delete", DeleteComponentPayload(id="a"))
+    assert not refused.ok and refused.code == "cable-end"
+    assert "Take" not in say(refused.message) and "W1" in say(refused.message)
 
 
 def test_what_a_file_said_on_the_way_in_is_translated(translated: str) -> None:

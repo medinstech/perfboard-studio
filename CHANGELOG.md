@@ -37,6 +37,9 @@ closed without a bump.
 - **The simulation runs with a potentiometer whose two ends are joined** instead of stopping.
 - **Moving or aligning schematic symbols can no longer save a file that will not open**, and
   neither can a number too large to be read back.
+- **What a command says when it cannot be done is in the window's language**: about eighty more
+  such messages have Turkish and Chinese. Align and Distribute on the schematic also say what to
+  select in a whole sentence.
 - **MCP:** `place_parts` answers a malformed entry or a rotation that is not a quarter turn with
   what it expects, instead of failing or rounding it.
 

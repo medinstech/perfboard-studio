@@ -5360,7 +5360,8 @@ class _AlignSheet:
         if len(items) < min_items:
             raise CommandError(
                 "too-few-items",
-                f"Select at least {min_items} items on the sheet to {p.mode.replace('-', ' ')}.",
+                f"Select at least {min_items} items on the sheet to "
+                f"{'distribute' if p.mode.startswith('distribute') else 'align'} them.",
             )
 
         new_pos: dict[tuple[str, str], Point2] = {}

@@ -342,6 +342,10 @@ def test_sheet_align_edges_and_distribute_in_one_undo_step() -> None:
         AlignSheetPayload(mode="distribute-v", ids=(ids["R2"], ids["R7"])),
     )
     assert not bad.ok and bad.code == "too-few-items"
+    # A sentence, not the mode's own name: it read "to distribute v", and "to left".
+    assert bad.message == "Select at least 3 items on the sheet to distribute them."
+    bad = bus.dispatch("sheet.align", AlignSheetPayload(mode="left", ids=(ids["R2"],)))
+    assert not bad.ok and bad.message == "Select at least 2 items on the sheet to align them."
 
 
 # ---------------------------------------------------------------------------
