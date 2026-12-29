@@ -33,6 +33,10 @@ EXAMPLES = sorted((REPO / "examples").glob("**/*.perf"))
     ("capacitor", "0.5pF", "0p5"), ("capacitor", "100nF X7R 50V", "100n X7R 50V"),
     ("electrolytic", "4.7uF 50V", "4u7 50V"), ("electrolytic", "2200uF/25V", "2200u/25V"),
     ("electrolytic", "1000uF 25V 105°C", "1000u 25V 105°C"), ("electrolytic", "1mF", "1000u"),
+    # What a ceramic is made of, what mains it may stand across, and its volts in thousands.
+    ("capacitor", "82pF NP0", "82p NP0"), ("capacitor", "82pF C0G", "82p C0G"), ("capacitor", "2.2nF 1kV", "2n2 1kV"),
+    ("capacitor", "4.7nF Y2", "4n7 Y2"), ("capacitor", "4.7nF X1/Y2", "4n7 X1/Y2"),
+    ("capacitor", "0.1uF X2 275VAC", "100n X2 275VAC"),
 ])
 def test_a_value_in_the_letter_code(kind: ValueKind, value: str, letters: str) -> None:
     assert shown(value, kind, "letter") == letters
@@ -46,7 +50,7 @@ def test_a_value_in_the_letter_code(kind: ValueKind, value: str, letters: str) -
     ("capacitor", "4k7"), ("capacitor", "C1 104"), ("electrolytic", "470"),  # microfarads, not 47 pF
     # A ceramic's code with its tolerance after it.
     ("capacitor", "104M"), ("capacitor", "104K"), ("capacitor", "223J"), ("capacitor", "104Z 50V"),
-    ("capacitor", "104 K"), ("capacitor", "10J"), ("electrolytic", "1F"), ("capacitor", "1N4148"),
+    ("capacitor", "104 K"), ("capacitor", "4.7nF Y2 10nF"), ("capacitor", "4.7nF X9"), ("capacitor", "10J"), ("electrolytic", "1F"), ("capacitor", "1N4148"),
     ("other", "NE555"), ("other", "GL5528"), ("other", "330"),
 ])
 def test_what_is_not_plainly_one_value_is_left_as_it_is(kind: ValueKind, value: str) -> None:

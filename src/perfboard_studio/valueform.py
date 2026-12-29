@@ -29,9 +29,11 @@ _HEADS = (
     re.compile(r"[1-9]\d{0,2}(?:([ ,.])\d{3}(?:\1\d{3})*)(?![\d.,])(?:\s*[KMG](?![A-Z]))?" + _UNIT, re.IGNORECASE),
     re.compile(r"(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:\s*(?:meg|[pnuµμmkgr])\d*)?" + _UNIT, re.IGNORECASE),
 )
-#: What may follow and is not a second value: "1%", "±5 %", "1/4W", "50 V", "X7R", "seramik".
+#: What may follow and is not a second value: "1%", "±5 %", "1/4W", "50 V", "1kV", "X7R", "NP0",
+#: "Y2", "X1/Y2", "seramik".
 _RATING = re.compile(
-    r"±?\s*\d+(?:[.,]\d+)?\s*%|\d+/\d+\s*W\b|\d+(?:[.,]\d+)?\s*(?:W|V(?:DC|AC)?|A|mm|°?C)\b|[XYZC]\d[A-Z]\b|[^\W\d_]{2,}",
+    r"±?\s*\d+(?:[.,]\d+)?\s*%|\d+/\d+\s*W\b|\d+(?:[.,]\d+)?\s*(?:W|k?V(?:DC|AC)?|A|mm|°?C)\b|"
+    r"[XYZC]\d[A-Z]\b|\bNP0\b|\b(?:[XY][123]){1,2}\b|[^\W\d_]{2,}",
     re.IGNORECASE)
 #: 1N4148, 1N60, 4N35: a semiconductor's number, and not 1.4148 nF. A capacitance has one digit
 #: there, and the few with more are left as they were typed, which is no harm.
