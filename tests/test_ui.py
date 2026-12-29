@@ -4012,21 +4012,21 @@ def test_the_pad_grid_reuses_one_rasterised_pad() -> None:
     doc = _load_dense()
     grid = view2d.PadGridItem(doc.board, "top")
 
-    first = grid._pad_for(12.0)
+    first = grid._pad_for(12.0, True)
     assert isinstance(first, QPixmap)
     assert first.width() > 0
     # Same zoom, same pixmap object: no re-rasterising between frames.
-    assert grid._pad_for(12.0) is first
+    assert grid._pad_for(12.0, True) is first
     # A nearby zoom falls in the same bucket, so a smooth zoom does not thrash the cache.
-    assert grid._pad_for(13.0) is first
+    assert grid._pad_for(13.0, True) is first
     # A very different zoom does get its own.
-    assert grid._pad_for(60.0) is not first
+    assert grid._pad_for(60.0, True) is not first
 
 
 def test_the_pad_pixmap_is_bounded_however_far_you_zoom() -> None:
     doc = _load_dense()
     grid = view2d.PadGridItem(doc.board, "top")
-    assert grid._pad_for(100000.0).width() <= 256
+    assert grid._pad_for(100000.0, True).width() <= 256
 
 
 def test_a_planner_runs_off_the_ui_thread_and_can_be_cancelled() -> None:
