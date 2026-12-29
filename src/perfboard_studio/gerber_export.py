@@ -61,6 +61,7 @@ from .geometry import (
     edge_finger_rect,
     finger_cell_mm,
     finger_cells,
+    format_hole,
     hole_key,
     hole_to_mm,
     is_inside_board,
@@ -430,6 +431,15 @@ class _HalfGridBoard:
                         return False
         return True
 
+    def is_path_clear(self, nodes: list[_GridNode], layer: _LayerIdx, net_key: str) -> bool:
+        """Whether a single-layer orthogonal polyline crosses nothing of another net and no bore."""
+        expanded = _expand_orthogonal_grid(nodes) if len(nodes) >= 2 else None
+        if expanded is None or not all(self.can_use_node(node, layer, net_key) for node in expanded):
+            return False
+        return all(
+            self.edges[layer].get(self._edge_key(a, b), net_key) == net_key for a, b in pairwise(expanded)
+        )
+
     def try_commit_orthogonal_path(
         self,
         nodes: list[_GridNode],
@@ -437,20 +447,10 @@ class _HalfGridBoard:
         net_key: str,
     ) -> bool:
         """Check and commit a single-layer orthogonal half-grid polyline if clear."""
-        if len(nodes) < 2:
+        if not self.is_path_clear(nodes, layer, net_key):
             return False
         expanded = _expand_orthogonal_grid(nodes)
-        if expanded is None:
-            return False
-        for node in expanded:
-            if not self.can_use_node(node, layer, net_key):
-                return False
-        for a, b in pairwise(expanded):
-            ek = self._edge_key(a, b)
-            owner = self.edges[layer].get(ek)
-            if owner is not None and owner != net_key:
-                return False
-        # Commit
+        assert expanded is not None
         for node in expanded:
             self.copper[layer][node] = net_key
         for a, b in pairwise(expanded):
@@ -743,6 +743,10 @@ def _net_widths(
     return (options.signal_track_mm, options.channel_track_mm)
 
 
+def _node_name(node: _GridNode, board: Board) -> str:
+    return format_hole(HoleCoord(node[0] // 2, node[1] // 2), board)
+
+
 def build_fab_board(
     doc: PerfDocument,
     lookup: FootprintLookup,
@@ -892,6 +896,7 @@ def build_fab_board(
 
     # 6) Built-in board copper segments on stripboard / breadboard / solderable-breadboard.
     tracks: list[FabTrack] = []
+    pending_requests: list[_RouteRequest] = []
     if board_joins_holes(board):
         seg_holes: dict[tuple[int, int], list[HoleCoord]] = defaultdict(list)
         # Active holes: pins and conductor endpoints on the board.
@@ -910,12 +915,33 @@ def build_fab_board(
             holes.sort(key=lambda c: (c.row, c.col))
             nkey = net_by_hole.get(hole_key(holes[0]), f"strip:{holes[0].col}:{holes[0].row}")
             fw, cw = net_widths_map.get(nkey, (opts.signal_track_mm, opts.channel_track_mm))
-            run_nodes = [(2 * holes[0].col, 2 * holes[0].row), (2 * holes[-1].col, 2 * holes[-1].row)]
-            if grid.try_commit_orthogonal_path(run_nodes, 0, nkey):
-                pts = tuple(grid.node_to_gerber(n) for n in run_nodes)
-                tracks.append(
-                    FabTrack(layer="bottom", width=round(fw, 3), points=pts, net_key=nkey, source_id="strip")
-                )
+            nodes = [(2 * hole.col, 2 * hole.row) for hole in holes]
+            # In one piece where it can be. Copper that is wide enough to pass a screw hole on the
+            # board can lie too near it for a track down its middle: then hole by hole, and the
+            # stretch at the screw goes round it like any wire.
+            runs = [(nodes[0], nodes[-1])]
+            if not grid.is_path_clear([nodes[0], nodes[-1]], 0, nkey):
+                runs = list(pairwise(nodes))
+            for start, end in runs:
+                if grid.try_commit_orthogonal_path([start, end], 0, nkey):
+                    pts = tuple(grid.node_to_gerber(n) for n in (start, end))
+                    tracks.append(
+                        FabTrack(layer="bottom", width=round(fw, 3), points=pts, net_key=nkey, source_id="strip")
+                    )
+                else:
+                    pending_requests.append(
+                        _RouteRequest(
+                            source_id=f"strip:{start[0] // 2}:{start[1] // 2}",
+                            net_key=nkey,
+                            start=start,
+                            end=end,
+                            preferred_layer=0,
+                            full_width=fw,
+                            channel_width=cw,
+                            orig_points=(start, end),
+                            exact_allowed=False,
+                        )
+                    )
 
     # 7) Separate outside-finger rail conductors (drawn directly via path_point_mm) from grid conductors.
     direct_count = 0
@@ -962,12 +988,14 @@ def build_fab_board(
     sorted_conductors = sorted(grid_conductors, key=_conductor_priority)
 
     # Split into direct-committed vs needing 2-layer A* routing.
-    pending_requests: list[_RouteRequest] = []
     for cond in sorted_conductors:
         nkey = net_by_conductor.get(cond.id, f"cond:{cond.id}")
         fw, cw = net_widths_map.get(nkey, (opts.signal_track_mm, opts.channel_track_mm))
         if not all(is_inside_board(h, board) for h in cond.path):
-            warnings.append(f"Skipped off-board conductor {cond.id}.")
+            warnings.append(
+                f"The connection from {format_hole(cond.path[0], board)} to "
+                f"{format_hole(cond.path[-1], board)} leaves the board and was left out."
+            )
             unrouted_count += 1
             continue
 
@@ -1093,8 +1121,8 @@ def build_fab_board(
         unrouted_count += len(failed_source_ids)
         for req in failed_reqs:
             warnings.append(
-                f"Could not route conductor {req.source_id or '?'} cleanly on 2 layers "
-                f"without violating clearance."
+                f"There is no room for a track from {_node_name(req.start, board)} to "
+                f"{_node_name(req.end, board)}: join them with a wire on the finished board."
             )
 
     # 10) Ensure any pinless hole where copper of the same net meets on BOTH F_Cu and B_Cu

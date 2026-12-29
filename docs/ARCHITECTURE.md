@@ -4846,7 +4846,11 @@ then routes only the remaining colliding or over-pin connections with a 2-layer 
 a half-pitch (`1.27 mm`) grid with plated vias (`0.80 mm` pad / `0.40 mm` drill) and exact
 pad/via/mounting-bore clearance checks (`>= 0.16 mm`). Component pad diameters are clamped to
 leave a clean half-pitch routing channel (`1.80 mm` at `2.54 mm` pitch, `>= 0.25 mm` annular
-ring). `tests/test_gerber_export.py` checks geometric clearances, Gerber X2 / Excellon syntax
+ring). A strip of a stripboard or a clip of a solderable breadboard is one straight track
+where it can be; where a screw hole the copper itself passes comes too near for that, it goes hole by
+hole, and the stretch at the screw to the same router. What finds no way is named by its two holes
+in the warnings and counted, a strip like a wire: one that was dropped in silence was an open
+circuit on a board somebody had paid for. `tests/test_gerber_export.py` checks geometric clearances, Gerber X2 / Excellon syntax
 and full electrical netlist equivalence against `connectivity.extract_physical_nets` across
 all example boards.
 

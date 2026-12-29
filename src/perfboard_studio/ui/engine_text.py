@@ -594,6 +594,10 @@ TEMPLATES: tuple[str, ...] = (
     "{net} is on {ref} pin {pin_no} and {ref_b} pins {numbers}: which goes to which is yours to say.",
     "{net} is on {ref} pins {numbers} and {ref_b} pin {pin_no}: which goes to which is yours to say.",
     "{net} is on {ref} pins {numbers} and {ref_b} pins {others}: which goes to which is yours to say.",
+    # What a board made in a factory leaves out (``gerber_export``).
+    "There is no room for a track from {hole} to {hole_b}: join them with a wire on the finished board.",
+    "The connection from {hole} to {hole_b} leaves the board and was left out.",
+    "Skipped unknown footprint '{footprint_id}' on {ref}.",
     # -- a board's own printed numbering (geometry.parse_legend_runs), as Board Setup
     # says why OK is held off
     "A printed legend needs at least one run, such as A-Z or 1-60.",

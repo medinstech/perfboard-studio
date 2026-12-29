@@ -36,6 +36,9 @@ closed without a bump.
   link can be soldered into.
 - **Two quick fixes**: Add a Pull-down Resistor is no longer offered where it would be refused, and
   a potentiometer whose middle leg is on a supply is not joined to ground, which shorted it.
+- **Gerber files of stripboard and solderable breadboards** keep a strip whole where it passes a
+  screw hole. The strip was left out without a word, and the made board was open there. A track
+  there is no room for is now named by its two holes.
 - **The simulation runs with a potentiometer whose two ends are joined** instead of stopping.
 - **Moving or aligning schematic symbols can no longer save a file that will not open**, and
   neither can a number too large to be read back.

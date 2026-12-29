@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from perfboard_studio import persist
+from perfboard_studio import gerber_export, persist
 from perfboard_studio.connectivity import extract_physical_nets
 from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.geometry import (
@@ -451,6 +451,41 @@ def test_stripboard_active_strips_become_bottom_copper_tracks() -> None:
     assert fab.stats.component_pads == 6
     assert fab.stats.bottom_tracks >= 2
     _assert_clean_fab_and_lvs(doc, fab)
+
+
+def _strip_beside_a_screw(*, bore: float, rows: int = 8, between: int = 0) -> PerfDocument:
+    """R1 and R2 on one strip, and a screw hole just above it that leaves the strip whole but
+    comes too near for a straight track down the middle of it."""
+    return _doc(
+        cols=12,
+        rows=rows,
+        board_type="stripboard",
+        components=(
+            ComponentInstance(id="c1", ref="R1", value="1k", footprint_id="r-axial-3", anchor=HoleCoord(1, 2), rotation=90),
+            ComponentInstance(id="c2", ref="R2", value="1k", footprint_id="r-axial-3", anchor=HoleCoord(10, 2), rotation=90),
+        ),
+        mounting_holes=(
+            MountingHole(id="mh-1", at=HoleCoord(6, 2), offset_y_mm=-1.27, diameter=bore, head_diameter=6.0),
+        ),
+    )
+
+
+def test_a_strip_that_passes_a_screw_hole_is_led_round_it() -> None:
+    lookup = footprint_lookup()
+    doc = _strip_beside_a_screw(bore=2.2)
+    joined = [net for net in extract_physical_nets(doc, lookup) if len(net.pins) == 2]
+    assert len(joined) == 2, "the strips are whole on the board"
+    fab = build_fab_board(doc, lookup)
+    assert fab.stats.unrouted_conductors == 0 and fab.warnings == ()
+    _assert_clean_fab_and_lvs(doc, fab)
+
+
+def test_a_strip_with_no_way_past_a_screw_hole_is_said(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gerber_export._HalfGridBoard, "astar_route", lambda self, request: None)
+    fab = build_fab_board(_strip_beside_a_screw(bore=2.2), footprint_lookup())
+    assert fab.stats.unrouted_conductors == 1
+    assert fab.warnings == (
+        "There is no room for a track from B3 to K3: join them with a wire on the finished board.",)
 
 
 def test_mounting_holes_emit_npth_drill_and_stay_clear_of_tracks() -> None:

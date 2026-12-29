@@ -1492,3 +1492,22 @@ def test_a_measure_has_its_decimal_comma_in_turkish_and_a_name_keeps_its_point()
         assert "4.5 V" in say_finding(text)
     finally:
         set_language(was)
+
+
+def test_what_a_gerber_export_left_out_is_translated(translated: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from perfboard_studio import gerber_export
+    from perfboard_studio.model import WireConductor
+
+    monkeypatch.setattr(gerber_export._HalfGridBoard, "astar_route", lambda self, request: None)
+    doc = persist.deserialize_document(EXAMPLE.read_text(encoding="utf-8")).document
+    doc = dataclasses.replace(
+        doc,
+        components=(*doc.components[1:], dataclasses.replace(doc.components[0], footprint_id="nothing-9")),
+        conductors=(
+            WireConductor(id="w1", kind="insulated-wire", side="bottom", path=(HoleCoord(2, 2), HoleCoord(5, 7))),
+            WireConductor(id="w2", kind="insulated-wire", side="bottom", path=(HoleCoord(2, 2), HoleCoord(500, 7))),
+        ),
+    )
+    said = gerber_export.build_fab_board(doc, footprint_lookup()).warnings
+    assert len(said) == 3
+    assert [line for line in said if say(line) == line] == []
