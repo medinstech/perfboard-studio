@@ -39,6 +39,11 @@ STANDARD_PITCH_MM: Mm = 2.54
 #: pitch or more would ask for more room than the default already does.
 BODY_CLEARANCE_LIMIT_MM: Mm = STANDARD_PITCH_MM
 
+#: The largest number a document holds, either side of zero: no board has a use for one, and
+#: squared it is past what a float is. Loading refuses a larger one (``persist``), so a
+#: command does too (``command.CommandBus``).
+LARGEST_NUMBER = 1e12
+
 # ---------------------------------------------------------------------------
 # Geometry
 # ---------------------------------------------------------------------------

@@ -50,6 +50,7 @@ from .model import (
     DEFAULT_BOARD_NOTE_SIZE_MM,
     DEFAULT_NOTE_SIZE_MM,
     DOCUMENT_FORMAT_VERSION,
+    LARGEST_NUMBER,
     SHEET_NOTE_KINDS,
     SHEET_PORT_KINDS,
     VALID_ROTATIONS,
@@ -1247,8 +1248,7 @@ def _expect_boolean(value: object, path: str) -> bool:
 def _expect_number(value: object, path: str) -> int | float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValidationError("invalid-type", f'Expected a number at "{path}", got {_describe_type(value)}.', path)
-    # A number no board has any use for, as well as no number: squared, it is past a float.
-    if not math.isfinite(value) or abs(value) > 1e12:
+    if not math.isfinite(value) or abs(value) > LARGEST_NUMBER:
         raise ValidationError("invalid-value", f'Expected a finite number at "{path}", got {value}.', path)
     return value
 

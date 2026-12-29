@@ -34,7 +34,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, fields, is_dataclass
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar, runtime_checkable
 
-from .model import with_honest_ports
+from .model import LARGEST_NUMBER, with_honest_ports
 
 if TYPE_CHECKING:
     from .model import PerfDocument
@@ -211,17 +211,19 @@ class HistoryEntry:
 BusListener = Callable[["PerfDocument", "HistoryEntry | None"], None]
 
 
-def _non_finite(value: Any, name: str = "a value") -> str | None:
-    """The name of the first field in a payload holding NaN or infinity, or None."""
-    if isinstance(value, float):
-        return None if math.isfinite(value) else name
+def _unsaveable_number(value: Any, name: str = "a value") -> str | None:
+    """What is wrong with the first number in a payload that no file can hold, or None."""
+    if isinstance(value, (float, int)):
+        if not math.isfinite(value):
+            return f"{name} is not a finite number"
+        return f"{name} is too large a number" if abs(value) > LARGEST_NUMBER else None
     if isinstance(value, (tuple, list)):
         for item in value:
-            if (found := _non_finite(item, name)) is not None:
+            if (found := _unsaveable_number(item, name)) is not None:
                 return found
     elif is_dataclass(value) and not isinstance(value, type):
         for field in fields(value):
-            if (found := _non_finite(getattr(value, field.name), field.name)) is not None:
+            if (found := _unsaveable_number(getattr(value, field.name), field.name)) is not None:
                 return found
     return None
 
@@ -276,9 +278,10 @@ class CommandBus:
             description = definition.describe(payload, before)
         except CommandError as err:
             return DispatchResult(ok=False, code=err.code, message=err.message)
-        except (AttributeError, TypeError, KeyError) as err:
+        except (AttributeError, TypeError, ValueError, LookupError, ArithmeticError) as err:
             # A payload of the wrong shape -- a dict where a dataclass was expected, a
-            # tuple where a HoleCoord was -- surfaces inside the command as one of these.
+            # tuple where a HoleCoord was, a pair with one thing in it -- surfaces inside the
+            # command as one of these.
             # The contract here is "never raises; callers branch on ok", and an agent
             # driving the bus through the MCP server needs the refusal, not a traceback
             # in somebody else's process.
@@ -287,17 +290,18 @@ class CommandBus:
                 code="invalid-payload",
                 message=f"Invalid payload for {type_}: {type(err).__name__}: {err}",
             )
-        where = _non_finite(payload)
-        if where is not None:
+        problem = _unsaveable_number(payload)
+        if problem is not None:
             # NaN fails every comparison a command makes ("wider than its pad?", "above
             # zero?") and infinity passes most, so either could be stored -- in a document
-            # that then could not be saved (``persist._num`` refuses to write one). Asked
+            # that then could not be saved (``persist._num`` refuses to write one). One past
+            # ``LARGEST_NUMBER`` is saved and then refused at load, which is worse. Asked
             # once here rather than of every number in every command, and after the command,
             # so that one with its own words for it keeps them.
             return DispatchResult(
                 ok=False,
                 code="invalid-payload",
-                message=f"Invalid payload for {type_}: {where} is not a finite number.",
+                message=f"Invalid payload for {type_}: {problem}.",
             )
         entry = HistoryEntry(
             record=CommandRecord(type=type_, payload=payload),

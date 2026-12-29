@@ -58,6 +58,7 @@ from perfboard_studio.commands import (
     PartPlacement,
     PlaceComponentPayload,
     PlacePartsPayload,
+    RenumberPartsPayload,
     ReplaceConductorsPayload,
     RotateComponentPayload,
     SetBoardPayload,
@@ -71,6 +72,7 @@ from perfboard_studio.commands import (
     create_standard_registry,
 )
 from perfboard_studio.model import (
+    LARGEST_NUMBER,
     DocumentMeta,
     HoleCoord,
     Net,
@@ -80,7 +82,11 @@ from perfboard_studio.model import (
     SolderTraceConductor,
     SpineSpec,
 )
-from perfboard_studio.persist import parse_document_or_throw, serialize_document
+from perfboard_studio.persist import (
+    deserialize_document,
+    parse_document_or_throw,
+    serialize_document,
+)
 
 META = DocumentMeta(
     name="test",
@@ -1831,6 +1837,43 @@ def test_a_number_that_cannot_be_saved_is_refused(bad: float):
         assert serialize_document(bus.document)
     refused = bus.dispatch("height-limit.set", SetHeightLimitPayload(height_limit_mm=float("inf")))
     assert "height_limit_mm is not a finite number" in refused.message
+
+
+@pytest.mark.parametrize(
+    ("type_", "payload"),
+    [
+        ("part.renumber", RenumberPartsPayload(mapping=((),))),
+        ("mounting-hole.addMany", AddMountingHolesPayload(ats=(HoleCoord(0, 0),), offsets=((),))),
+    ],
+)
+def test_a_payload_short_of_an_element_is_refused_rather_than_raised(type_: str, payload: object):
+    """A pair with nothing in it is unpacked or indexed inside the command, which is a
+    ValueError or an IndexError: neither was among what the bus turns into a refusal."""
+    bus = new_bus()
+    before = bus.document
+    result = bus.dispatch(type_, payload)
+    assert result.ok is False
+    assert result.code == "invalid-payload"
+    assert bus.document is before
+
+
+@pytest.mark.parametrize("big", [1e30, -1e30, 10**30])
+def test_a_number_the_file_would_be_refused_over_is_refused_first(big: float):
+    """Loading refuses a number no board has a use for, and the bus let one through: the
+    save went well, and the file it wrote could not be opened again."""
+    bus = new_bus()
+    before = bus.document
+    for type_, payload in (
+        ("height-limit.set", SetHeightLimitPayload(height_limit_mm=abs(big))),
+        ("net.add", AddNetPayload(name="VIN", current_a=abs(big))),
+        ("mounting-hole.addMany", AddMountingHolesPayload(ats=(HoleCoord(0, 0),), offsets=((0.0, big),))),
+        ("sheet.port.add", AddSheetPortPayload(kind="label", name="OUT", at=Point2(big, 0.0))),
+    ):
+        result = bus.dispatch(type_, payload)
+        assert result.ok is False, type_
+        assert bus.document is before, type_
+    assert bus.dispatch("height-limit.set", SetHeightLimitPayload(height_limit_mm=LARGEST_NUMBER)).ok
+    assert deserialize_document(serialize_document(bus.document)).ok
 
 
 def test_a_shrink_names_every_stranded_part_at_once():
