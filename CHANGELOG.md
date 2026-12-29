@@ -34,6 +34,8 @@ closed without a bump.
 - **Auto-wire on stripboard and solderable breadboards** no longer ends a link in a hole whose
   copper a screw hole or an edge contact took, and says so when a strip has no hole left that a
   link can be soldered into.
+- **Two quick fixes**: Add a Pull-down Resistor is no longer offered where it would be refused, and
+  a potentiometer whose middle leg is on a supply is not joined to ground, which shorted it.
 - **The simulation runs with a potentiometer whose two ends are joined** instead of stopping.
 - **Moving or aligning schematic symbols can no longer save a file that will not open**, and
   neither can a number too large to be read back.

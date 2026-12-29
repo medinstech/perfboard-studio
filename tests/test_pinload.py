@@ -6,7 +6,7 @@ import pytest
 
 from perfboard_studio.catalog import CATALOG, catalog_part
 from perfboard_studio.command import CommandBus
-from perfboard_studio.commands import AddNetPayload, AddPartPayload
+from perfboard_studio.commands import AddNetPayload, AddPartPayload, ConnectPinsPayload
 from perfboard_studio.erc import RULES, run_erc
 from perfboard_studio.leadwiring import GIVERS
 from perfboard_studio.model import NetNode
@@ -122,6 +122,30 @@ def test_what_a_pin_cannot_do_is_told_and_put_right(case: str) -> None:
         assert {one.rule for one in run_erc(bus.document, LOOKUP)} <= {one.rule for one in run_erc(before, LOOKUP)}
         bus.undo()
         assert bus.document.nets == before.nets
+
+
+def test_a_pull_down_takes_a_ground_pin_that_is_free() -> None:
+    """The controller's own ground on a supply is told of itself; a pull-down cannot be hung on it."""
+    nets = {"B": ("signal", "U1.D3 SW1.1"), "+5V": ("power", "U1.+5V SW1.2")}
+    grounds = pins_of_the_nano("GND")
+    assert len(grounds) == 2
+    for taken in (1, 2):
+        bus = wired({"U1": "arduino-nano", "SW1": "push-button-panel"}, nets)
+        supply = next(net for net in bus.document.nets if net.name == "+5V")
+        assert bus.dispatch("net.connect", ConnectPinsPayload(
+            id=supply.id, nodes=tuple(NetNode("U1", pin) for pin in grounds[:taken]))).ok
+        offered = suggest_quick_fixes(bus.document, LOOKUP, group="erc", rule="pin-floats", refs=("SW1", "U1"))
+        assert [fix.id for fix in offered if fix.id == "add-pull-down"] == ["add-pull-down"][:2 - taken]
+        for fix in offered:
+            result = bus.dispatch(fix.command_type, fix.payload)
+            assert result.ok, result
+            bus.undo()
+
+
+def pins_of_the_nano(called: str) -> list[str]:
+    part = catalog_part("arduino-nano")
+    assert part is not None
+    return [number for number, name in part.pin_names or () if name == called]
 
 
 def test_a_load_moved_behind_a_transistor_keeps_its_pin() -> None:

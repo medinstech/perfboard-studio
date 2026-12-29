@@ -561,15 +561,16 @@ def _base_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix 
 
 def _held_down_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
     """10k from a button's pin to ground, for one that goes up to a supply. A circuit with no ground
-    yet gets the controller's."""
+    yet gets the controller's, on a pin of it that no other net has."""
     ask = next((one for one in pin_asks(doc, lookup) if one.ref == ref and one.kind == "dropped"), None)
     grounds = [net for net in doc.nets if net.net_class == "ground"]
     if ask is None or len(grounds) > 1:
         return None
     chip = next(part for part in circuit_parts(doc) if part.ref == ask.controller)
     footprint = lookup(chip.footprint_id)
-    its = next((NetNode(chip.ref, pin.number) for pin in (footprint.pins if footprint is not None else ())
-                if (pin_name_of(chip, pin) or "").upper() == "GND"), None)
+    taken = {node for net in doc.nets for node in net.nodes}
+    its = next((node for pin in (footprint.pins if footprint is not None else ())
+                if (pin_name_of(chip, pin) or "").upper() == "GND" and (node := NetNode(chip.ref, pin.number)) not in taken), None)
     if not grounds and its is None:
         return None
     resistor = AddPartPayload(ref=free_reference(doc, "R", unwired=True), footprint_id="r-axial-4", value="10k")

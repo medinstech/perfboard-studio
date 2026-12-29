@@ -72,6 +72,15 @@ def test_nothing_is_guessed_for_a_leg_that_may_go_anywhere(ref: str, pin: str) -
     assert not suggest_quick_fixes(without(lamp(), ref, pin), LOOKUP, group="erc", rule="leg-open", refs=(ref,))
 
 
+def test_a_knob_turned_from_a_supply_is_not_joined_to_ground() -> None:
+    """Its wiper is on the supply: with an end on ground, one end of its turn is a short circuit."""
+    doc = without(lamp(), "RV1", "3")
+    doc = dataclasses.replace(doc, nets=tuple(
+        dataclasses.replace(net, name="+9V", net_class="power") if net.name == "A0" else net for net in doc.nets))
+    assert ("end", "RV1", "3") in told(doc)
+    assert not suggest_quick_fixes(doc, LOOKUP, group="erc", rule="leg-open", refs=("RV1",))
+
+
 def test_a_leg_alone_on_its_net_is_told_once() -> None:
     doc = circuit([NANO, stock("D1", "led-5mm"), stock("J1", "power-header-2", "5V")],
                   P5V=f"J1.1 U1.{N['+5V']}", GND=f"J1.2 U1.{N['GND']} D1.2", LONE="D1.1")

@@ -145,6 +145,9 @@ def the_missing_wire(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> Po
     ground = next(iter(grounds.values())) if len(grounds) == 1 else None
     to: Net | None = None
     if leg.kind == "end":
+        middle = wires.nets.get(wires.leads(ref)[1])
+        if middle is not None and middle.net_class != "signal":
+            return None  # Turned to that end, it would join the two nets with nothing between them.
         wiper = wires.others(wires.leads(ref)[1])
         side: Literal["power", "ground"] = "power" if any(net.net_class == "ground" for net in rest) else "ground"
         to = side_of(wires, wiper[0].component_ref, side) if wiper else None
