@@ -1306,6 +1306,12 @@ def linear_regulator(value: str, package: str) -> tuple[float, float] | None:
     return None if kind is None else (kind.limit, kind.quiescent)
 
 
+def linear_dropout(value: str, package: str) -> float | None:
+    """How far over its output a linear regulator's input has to stay, in volts; None as above."""
+    kind = _regulator_type(re.sub(r"[\s\-_]+", "", value.upper()), package)
+    return None if kind is None else kind.dropout
+
+
 def _regulator(part: PartView) -> PartModel | Unmodelled:
     kind = _regulator_type(part.text, part.footprint.body.archetype)
     if kind is None:

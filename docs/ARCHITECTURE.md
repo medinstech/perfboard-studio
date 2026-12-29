@@ -5125,12 +5125,29 @@ figure is for nothing on its pins. Peaks are 10 ms averages, added up as if ever
 once; what is off is turned on to find its peak, by pins held high and low and by buttons and sensors
 at both ends (`_held`), and never by a potentiometer, whose end stop burns an LED in many a circuit.
 A linear regulator hands on its output's current and what it keeps, so unknowns climb to the battery
-by themselves. Its temperature is only given where the sheet has a figure for no heatsink: several
+by themselves. A converter that switches hands on power and not current, so its input is the output's
+watts over its sheet's efficiency and the input's volts (`_CONVERTERS`): the run knew its output's load
+only as far as it was physics. Its temperature is only given where the sheet has a figure for no heatsink: several
 print 23 C/W for a TO-220 with one on, which would call a regulator cool that burns a finger. The run
 in the window is never advanced: its settings and programs go into one of the budget's own.
+
+Which end of a supply feeds something is worked out from ground up (`_stand_supplies`), through the
+switches and fuses on the way: a battery with its plus on ground is the rail at its minus, and one that
+stands on another's plus has the lower one carry its current too. Taking the plus for the rail gave the
+second battery of a pair 0 mA and an amplifier's negative supply to nobody. **A program does not say
+what the most is.** It is run as it stands for what is on now, and taken out for `_held`: with a
+distance sensor turned away, a parking sensor's program never lit an LED in the three seconds it was
+watched, and "at most" was the board asleep. **A battery ends where the circuit does**, which
+`stops_at` asks of everything on its rail (`supplyrange`, a regulator's dropout, the diode before it): a
+9 V block is at 7 V, where a 7805 lets go, with half of its charge still in it. The two loads its sheet
+draws a curve for say how much is out by then, and past those the hours are `at_most`. No part on a
+rail is passed over in silence: `test_every_part_in_the_catalogue_is_counted_or_said` puts each of them
+on 5 V and looks for its line.
+
 In the window it is a tab beside Tolerance (`ui/powerpanel.py`, Circuit > Power Budget), and
 unlike that one it runs by itself, when the tab comes to the front and once a knob has settled: it
-takes a fraction of a second. The answers come first, in sentences and what is wrong before what is
+takes a fraction of a second, or one and a half with a program in it, which `Budgeting` hands out in
+pieces of some milliseconds with the same result in however many. The answers come first, in sentences and what is wrong before what is
 not, because how long the battery lasts is the question and the table is how it was reached. A cool
 regulator is said on its own line and not over the table, and where a figure is from is said under
 the table for the line picked: in a column of its own it was cut to two words.

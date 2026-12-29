@@ -150,7 +150,7 @@ def test_the_menu_opens_it_and_a_line_picks_its_part(opened) -> None:
     simulation = window._simulation_window
     panel = simulation.power
     assert simulation.tabs.currentWidget() is panel and not simulation.scope.isVisible()
-    assert any(words.startswith("BT1 lasts about") for words in panel.said())
+    assert any(words.startswith("BT1 lasts ") for words in panel.said())
     supply = panel.tree.topLevelItem(1)
     lamp = next(supply.child(row) for row in range(supply.childCount()) if supply.child(row).text(PART)[:4] == "LED1")
     lamp.setSelected(True)
