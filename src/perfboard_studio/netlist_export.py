@@ -266,6 +266,26 @@ def kicad_footprint_name(footprint_id: str, fp: Footprint | None = None) -> str:
     return f"PerfboardStudio:{footprint_id}"
 
 
+#: The names a cathode goes by.
+_CATHODE_NAMES = frozenset({"K", "C", "-", "CATHODE", "KATHODE"})
+
+
+def _kicad_pads(part: _Part, fp: Footprint | None, kicad_name: str) -> dict[str, str]:
+    """This part's pin numbers to the pads of ``kicad_name``, where the two are numbered apart.
+
+    KiCad's LED is pad 1 = cathode and this library's is pin 1 = anode: handed over by number, every
+    LED came out of KiCad soldered in backwards. Its push button has two pads called 1 and two called
+    2, the legs that are one piece of metal; here those are pins 1 and 3, and 2 and 4.
+    """
+    if kicad_name.startswith("LED_THT:LED_D"):
+        cathode = next(
+            (pin for pin in ("1", "2") if _resolved_pin_name(part, fp, pin).upper() in _CATHODE_NAMES), "2")
+        return {cathode: "1", "2" if cathode == "1" else "1": "2"}
+    if kicad_name.startswith("Button_Switch_THT:SW_PUSH"):
+        return {"1": "1", "3": "1", "2": "2", "4": "2"}
+    return {}
+
+
 def export_kicad_netlist(
     doc: PerfDocument,
     lookup: FootprintLookup,
@@ -280,6 +300,20 @@ def export_kicad_netlist(
     part_by_ref: dict[str, _Part] = {p.ref: p for p in parts}
     fp_by_ref: dict[str, Footprint | None] = {p.ref: lookup(p.footprint_id) for p in parts}
 
+    # What each part is called in KiCad, and which pad each of its pins is there.
+    names = {p.ref: kicad_footprint_name(p.footprint_id, fp_by_ref[p.ref]) for p in parts}
+    pads = {p.ref: _kicad_pads(p, fp_by_ref[p.ref], names[p.ref]) for p in parts}
+    nets = sorted((n for n in doc.nets if n.nodes), key=_net_sort_key)
+    net_of_pad: dict[tuple[str, str], str] = {}
+    for net in nets:
+        for node in net.nodes:
+            ref = node.component_ref
+            pad = pads.get(ref, {}).get(node.pin, node.pin)
+            if net_of_pad.setdefault((ref, pad), net.id) != net.id and pads[ref]:
+                # A button's two joined legs on two nets: KiCad would keep one of them and drop the
+                # other without a word, so it is asked for by a name KiCad has to be given.
+                names[ref], pads[ref] = f"PerfboardStudio:{part_by_ref[ref].footprint_id}", {}
+
     lines: list[str] = [
         '(export (version "E")',
         "  (design",
@@ -288,26 +322,28 @@ def export_kicad_netlist(
         "  (components",
     ]
     for part in parts:
-        fp = fp_by_ref[part.ref]
-        fp_name = kicad_footprint_name(part.footprint_id, fp)
         lib_part = part.value.strip() or part.footprint_id
         lines.append(f"    (comp (ref {_sexpr_quote(part.ref)})")
         lines.append(f"      (value {_sexpr_quote(part.value)})")
-        lines.append(f"      (footprint {_sexpr_quote(fp_name)})")
+        lines.append(f"      (footprint {_sexpr_quote(names[part.ref])})")
         lines.append(
             f'      (libsource (lib "PerfboardStudio") (part {_sexpr_quote(lib_part)})))'
         )
     lines.append("  )")
 
     lines.append("  (nets")
-    nets = sorted((n for n in doc.nets if n.nodes), key=_net_sort_key)
     for code, net in enumerate(nets, start=1):
         lines.append(f'    (net (code "{code}") (name {_sexpr_quote(net.name)})')
         sorted_nodes = sorted(
             net.nodes,
             key=lambda nd: (_ref_sort_key(nd.component_ref), pin_number_sort_key(nd.pin)),
         )
+        written: set[tuple[str, str]] = set()
         for node in sorted_nodes:
+            pad = pads.get(node.component_ref, {}).get(node.pin, node.pin)
+            if (node.component_ref, pad) in written:
+                continue
+            written.add((node.component_ref, pad))
             part_opt = part_by_ref.get(node.component_ref)
             fp_opt = fp_by_ref.get(node.component_ref)
             pin_fn: str | None = None
@@ -318,13 +354,13 @@ def export_kicad_netlist(
             if pin_fn is not None:
                 lines.append(
                     f"      (node (ref {_sexpr_quote(node.component_ref)}) "
-                    f"(pin {_sexpr_quote(node.pin)}) "
+                    f"(pin {_sexpr_quote(pad)}) "
                     f"(pinfunction {_sexpr_quote(pin_fn)}))"
                 )
             else:
                 lines.append(
                     f"      (node (ref {_sexpr_quote(node.component_ref)}) "
-                    f"(pin {_sexpr_quote(node.pin)}))"
+                    f"(pin {_sexpr_quote(pad)}))"
                 )
         lines.append("    )")
     lines.append("  )")

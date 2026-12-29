@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import dataclasses
+
+import pytest
+
 from perfboard_studio.boardbus import BoardBus
 from perfboard_studio.command import CommandContext
 from perfboard_studio.commands import (
@@ -14,7 +18,15 @@ from perfboard_studio.commands import (
     create_standard_registry,
 )
 from perfboard_studio.footprints import footprint_lookup
-from perfboard_studio.model import DocumentMeta, HoleCoord, Net, NetNode, PerfDocument
+from perfboard_studio.model import (
+    ComponentInstance,
+    DocumentMeta,
+    HoleCoord,
+    Net,
+    NetNode,
+    PerfDocument,
+    PinNames,
+)
 from perfboard_studio.netlist_export import (
     export_kicad_netlist,
     export_spice_netlist,
@@ -198,6 +210,63 @@ def test_kicad_netlist_round_trips_all_boards_parts_footprints_and_nets() -> Non
     assert plan.suggestions["D1"].footprint_id == "d-do41"
     assert plan.suggestions["U1"].footprint_id == "dip-8"
     assert plan.suggestions["LED1"].footprint_id == "led-5mm"
+
+
+def _pads_of(text: str, ref: str) -> dict[str, str]:
+    """Each pad of ``ref`` in an exported netlist, and the net on it."""
+    return {
+        node.pin: net.name
+        for net in parse_kicad_netlist(text).nets for node in net.nodes if node.component_ref == ref
+    }
+
+
+@pytest.mark.parametrize("names", [(), (("1", "K"), ("2", "A"))])
+def test_an_led_reaches_kicad_with_its_cathode_on_pad_1(names: PinNames) -> None:
+    """KiCad's LED is pad 1 = cathode, the square pad; the library's is pin 1 = anode. Its pads were
+    given the pins' numbers, so a board laid out from the netlist had every LED in backwards."""
+    doc = dataclasses.replace(
+        _sample_circuit(),
+        components=(_led(names),), parts=(),
+        nets=(
+            Net(id="n1", name="ANODE", net_class="signal", nodes=(NetNode("LED1", "2" if names else "1"),)),
+            Net(id="n2", name="GND", net_class="ground", nodes=(NetNode("LED1", "1" if names else "2"),)),
+        ),
+    )
+    text = export_kicad_netlist(doc, footprint_lookup())
+    assert '(footprint "LED_THT:LED_D5.0mm")' in text
+    assert _pads_of(text, "LED1") == {"1": "GND", "2": "ANODE"}
+    # And back: whatever its leads are called, the anode is on the anode's net.
+    plan = plan_import(
+        parse_kicad_netlist(text),
+        create_empty_document(DocumentMeta(name="Empty", created="", modified="")), footprint_lookup())
+    assert {(net.name, node.pin) for net in plan.nets for node in net.nodes} == {("ANODE", "1"), ("GND", "2")}
+
+
+def _led(names: PinNames) -> ComponentInstance:
+    return ComponentInstance(
+        id="c1", ref="LED1", footprint_id="led-5mm", anchor=HoleCoord(2, 2), value="RED", pin_names=names)
+
+
+def test_a_buttons_joined_legs_are_one_pad_in_kicad() -> None:
+    """KiCad's push button has two pads 1 and two pads 2; pins 3 and 4 named pads it does not have, and
+    what was wired to them was left out of the layout."""
+    button = ComponentInstance(
+        id="c1", ref="SW1", footprint_id="sw-tactile-6x6", anchor=HoleCoord(2, 2), value="RESET")
+
+    def exported(*nets: tuple[str, ...]) -> str:
+        return export_kicad_netlist(dataclasses.replace(
+            _sample_circuit(), components=(button,), parts=(), nets=tuple(
+                Net(id=f"n{n}", name=f"N{n}", net_class="signal", nodes=tuple(NetNode("SW1", p) for p in pins))
+                for n, pins in enumerate(nets, 1))), footprint_lookup())
+
+    assert _pads_of(exported(("1",), ("4",)), "SW1") == {"1": "N1", "2": "N2"}
+    both = exported(("1", "3"), ("2", "4"))
+    assert _pads_of(both, "SW1") == {"1": "N1", "2": "N2"}
+    assert both.count('(node (ref "SW1")') == 2
+    # Its joined legs on two nets cannot be said with KiCad's pads, and nothing is dropped.
+    apart = exported(("1",), ("3",))
+    assert _pads_of(apart, "SW1") == {"1": "N1", "3": "N2"}
+    assert "PerfboardStudio:sw-tactile-6x6" in apart
 
 
 def test_kicad_footprint_name_maps_common_packages() -> None:
