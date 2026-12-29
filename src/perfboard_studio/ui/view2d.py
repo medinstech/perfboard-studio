@@ -271,7 +271,7 @@ from .moduleart import (
     oled_view,
 )
 from .moduleart import outline as art_outline
-from .offboard import OffBoardItem, things_for
+from .offboard import OffBoardItem, stands_off_board, things_for
 from .partart2d import BESPOKE_ARCHETYPES, paint_bespoke_2d, writes_svg
 from .partnames import footprint_label
 from .scenetext import (
@@ -1282,12 +1282,31 @@ class HoleRulerItem(QGraphicsItem):
             )
 
 
+#: How many addresses in a row must be hidden before they are said again outside the
+#: board. One or two are read from the ones on either side of them.
+ECHO_RUN_MIN = 3
+
+
+def _runs_in_a_row(
+    labels: list[tuple[int, QPointF, str, float]],
+) -> Iterator[list[tuple[int, QPointF, str, float]]]:
+    """Labels along one edge, split where the column or row they name skips one."""
+    run: list[tuple[int, QPointF, str, float]] = []
+    for label in sorted(labels, key=lambda label: label[0]):
+        if run and label[0] > run[-1][0] + 1:
+            yield run
+            run = []
+        run.append(label)
+    if run:
+        yield run
+
+
 class LegendEchoItem(QGraphicsItem):
     """A printed address something stands on, said again just outside the board.
 
     The legend is ink on the substrate, so a part standing on it hides it, as it does on
     the real board -- a terminal on the first column took the row numbers beside it, a
-    pin name or a reference the letter under it -- and the ruler that would name those
+    pin name the letter under it -- and the ruler that would name those
     holes stands down while the board prints its own (``BoardScene._build``). So each
     address hidden there is drawn where the ruler would draw it, in the ruler's style and
     at its pixel size, and only that one: the rest the board says itself. Outside the
@@ -1302,6 +1321,13 @@ class LegendEchoItem(QGraphicsItem):
     of a run anybody reads from its neighbours: the rule ``covered_labels`` already keeps
     for the printed letter under a reference. At an editing zoom neither rule removes
     anything, and the picture there did not move.
+
+    And a gap anybody reads across is not said at all (2026-12-29): one or two letters
+    hidden stood far outside the board by themselves -- a lone "A" over
+    led-heart-555, "J" and "T" with nothing between -- and read as something loose on the
+    canvas. So only ``ECHO_RUN_MIN`` or more in a row are said again, and never a single one
+    of them, which is what thinning left of a short run. A letter under a reference is not
+    said either: a reference holds its size on screen, so zooming in uncovers the letter.
     """
 
     def __init__(self, scene: BoardScene, legend: BoardLegendItem) -> None:
@@ -1322,22 +1348,28 @@ class LegendEchoItem(QGraphicsItem):
         pad = RULER_MARGIN_MM + 30
         return _outline_rect(self.board).adjusted(-pad, -pad, pad, pad)
 
-    def hidden(self, transform: QTransform) -> list[tuple[QPointF, str, float]]:
-        """Each printed address something stands on at this zoom: (centre, text,
-        rotation), in scene millimetres."""
-        covers: list[QRectF] = []
+    def hidden(self) -> list[tuple[QPointF, str, float]]:
+        """Each printed address something stands on: (centre, text, rotation), in scene
+        millimetres."""
+        covers: list[QPainterPath] = []
         for item in self._scene.component_items.values():
             if not item.isVisible() or not item.faces_the_viewer():
                 continue
-            covers.append(item.mapRectToScene(item._local_body_rect()))
-            covers.extend(item.mapRectToScene(rect) for rect in item.pin_name_rects())
-        under_references = self.legend.covered_labels(transform)
+            # A buzzer in the corner of its square: the letters by the corners still show.
+            round_body = placement_for(item.fp, self.board.pitch).silhouette == "circle"
+            for rect, is_round in (
+                (item._local_body_rect(), round_body),
+                *((rect, False) for rect in item.pin_name_rects()),
+            ):
+                cover = QPainterPath()
+                (cover.addEllipse if is_round else cover.addRect)(item.mapRectToScene(rect))
+                covers.append(cover)
         return [
             (centre, text, rotation)
-            for index, ((centre, text, _height, _wide, rotation, _ink), rect) in enumerate(
-                zip(self.legend._printed(), self.legend.label_rects(), strict=True)
+            for (centre, text, _height, _wide, rotation, _ink), rect in zip(
+                self.legend._printed(), self.legend.label_rects(), strict=True
             )
-            if index in under_references or any(rect.intersects(cover) for cover in covers)
+            if any(cover.intersects(rect) for cover in covers)
         ]
 
     def shown(self, transform: QTransform) -> list[tuple[QPointF, str, Qt.AlignmentFlag, QPointF]]:
@@ -1351,12 +1383,36 @@ class LegendEchoItem(QGraphicsItem):
         xs = [hole_to_screen(HoleCoord(col, 0), board, self.side).x() for col in range(board.cols)]
         ys = [hole_to_screen(HoleCoord(0, row), board, self.side).y() for row in range(board.rows)]
         plates = self.legend.reference_plates(transform)
-        echoes: list[tuple[QPointF, str, Qt.AlignmentFlag, QPointF]] = []
-        for centre, text, rotation in self.hidden(transform):
-            # Which column or row it names: the hole its centre lines up with.
+        # Which edge each is printed along, and which column or row it names: the hole its
+        # centre lines up with.
+        edges: dict[tuple[bool, bool], list[tuple[int, QPointF, str, float]]] = {}
+        for centre, text, rotation in self.hidden():
             line, at = (ys, centre.y()) if rotation else (xs, centre.x())
-            if ruler_skips(min(range(len(line)), key=lambda k: abs(line[k] - at)), step):
-                continue
+            index = min(range(len(line)), key=lambda k: abs(line[k] - at))
+            middle = outline.center()
+            near = centre.x() < middle.x() if rotation else centre.y() < middle.y()
+            edges.setdefault((bool(rotation), near), []).append((index, centre, text, rotation))
+        echoes: list[tuple[QPointF, str, Qt.AlignmentFlag, QPointF]] = []
+        for labels in edges.values():
+            for run in _runs_in_a_row(labels):
+                if len(run) < ECHO_RUN_MIN:
+                    continue
+                kept = [label[1:] for label in run if not ruler_skips(label[0], step)]
+                said = self._outside(kept, outline, plates, transform)
+                if len(said) > 1:
+                    echoes.extend(said)
+        return echoes
+
+    @staticmethod
+    def _outside(
+        labels: list[tuple[QPointF, str, float]],
+        outline: QRectF,
+        plates: list[QRectF],
+        transform: QTransform,
+    ) -> list[tuple[QPointF, str, Qt.AlignmentFlag, QPointF]]:
+        """Where each of these goes outside the board, without those that meet a name."""
+        echoes: list[tuple[QPointF, str, Qt.AlignmentFlag, QPointF]] = []
+        for centre, text, rotation in labels:
             # ``draw_label`` aligns inside a box centred on the anchor, so AlignLeft sits
             # left of the anchor and AlignTop above it (opposite of Qt's usual reading).
             if rotation:  # a row number, beside the edge it is printed along
@@ -7722,7 +7778,8 @@ class ComponentItem(QGraphicsItem):
     ) -> list[tuple[QPointF, QPointF]]:
         """Every place this part's reference may go, in the order it is tried when the
         place its own board gives it is taken: over the body, under it, left of it,
-        right of it. As (scene anchor, device offset), like ``reference_placement``.
+        right of it, then its corners. As (scene anchor, device offset), like
+        ``reference_placement``.
 
         Left and right are measured on the body as it is SEEN, whichever way the part is
         turned, and the label stands centred on the body's middle row, clear of it."""
@@ -7743,6 +7800,10 @@ class ComponentItem(QGraphicsItem):
         gap = 2.0
         sides.append((centre, QPointF(seen.left() - gap - width / 2 - middle.x(), bottom)))
         sides.append((centre, QPointF(seen.right() + gap + width / 2 - middle.x(), bottom)))
+        # A ring of LEDs leaves none of the four free and the way out of the ring open.
+        for y in (seen.top() - gap, seen.bottom() + gap + height):
+            for x in (seen.left() - width / 2, seen.right() + width / 2):
+                sides.append((centre, QPointF(x - middle.x(), y - middle.y())))
         return sides
 
     def _own_reference_placement(
@@ -7880,6 +7941,10 @@ def _reference_order(ref: str) -> tuple[str, int, str]:
     return letters, int(digits) if digits else 0, ref
 
 
+#: How much of a name may lie on another part's body before it is looked for another place.
+REF_ON_A_BODY_MAX = 0.3
+
+
 def settle_reference_placements(
     items: list[ComponentItem], transform: QTransform
 ) -> dict[str, tuple[QPointF, QPointF] | None]:
@@ -7899,6 +7964,12 @@ def settle_reference_placements(
     where no two names share a place, so such a board prints as it always did -- and the
     order is the references', so the same board prints the same way every time.
 
+    A name on ANOTHER part's body reads as that part's, so one printed there moves too,
+    but only to a side clear of everything: ne555-astable's C1 was printed on J1 and J1 on
+    C1. And a part drawn beside the board (``leads_carry_on``) has its name under it there,
+    so on the board it is settled last and left out where no place is clear: on
+    room-thermometer the battery's was one name too many between R1, A1 and J1.
+
     A pin name's ROOM keeps a moved reference off it but does not move one: it is wider
     than the name, and asked of every reference it moved R2 on ne555-astable off a place
     nothing was printed on. The name's INK does move one: on atmega328-relay K1's
@@ -7917,10 +7988,23 @@ def settle_reference_placements(
     def hits(rect: QRectF, rects: list[QRectF]) -> bool:
         return any(rect.intersects(other) for other in rects)
 
-    def rank(item: ComponentItem) -> tuple[int, tuple[str, int, str]]:
+    def covered(rect: QRectF, by: list[QRectF]) -> float:
+        """How much of a name the others lie on, as a fraction of it."""
+        shared = (rect.intersected(other) for other in by if rect.intersects(other))
+        return sum(part.width() * part.height() for part in shared) / (
+            rect.width() * rect.height() or 1.0
+        )
+
+    def rank(item: ComponentItem) -> tuple[bool, int, tuple[str, int, str]]:
         where = own[item.comp.id]
         first = 0 if where is not None and where[1] == REF_LABEL_OFFSET else 1
-        return first, _reference_order(item.comp.ref)
+        return item.leads_carry_on, first, _reference_order(item.comp.ref)
+
+    bodies = {
+        item.comp.id: transform.mapRect(item.mapRectToScene(item._local_body_rect()))
+        for item in items
+        if not stands_off_board(item.comp, item.fp)
+    }
 
     every_pin = [rect for rects in pins.values() for rect in rects]
     settled: list[QRectF] = []
@@ -7931,15 +8015,33 @@ def settle_reference_placements(
             placed[item.comp.id] = None
             continue
         here = plate(item, where)
-        if not hits(here, settled + ink):
+        others = [body for comp_id, body in bodies.items() if comp_id != item.comp.id]
+        shares = hits(here, settled + ink)
+        if not shares and covered(here, others) <= REF_ON_A_BODY_MAX:
             placed[item.comp.id] = where
             settled.append(here)
             continue
         taken = settled + every_pin + notes
-        sides = [side for side in item.reference_sides(transform) if side != where]
+        sides = [
+            (side, plate(item, side))
+            for side in item.reference_sides(transform)
+            if side != where
+        ]
+        clear = [(side, rect) for side, rect in sides if not hits(rect, taken)]
         choice = next(
-            (side for side in sides if not hits(plate(item, side), taken + legend)), None
-        ) or next((side for side in sides if not hits(plate(item, side), taken)), None)
+            (side for side, rect in clear if not hits(rect, legend + others)), None
+        )
+        if choice is None and item.leads_carry_on:
+            placed[item.comp.id] = None
+            continue
+        if choice is None and shares:
+            # Beside a name is better than on a body, where it would name the wrong part.
+            clear = [
+                (side, rect) for side, rect in clear if covered(rect, others) <= REF_ON_A_BODY_MAX
+            ]
+            choice = next(
+                (side for side, rect in clear if not hits(rect, legend)), None
+            ) or next((side for side, _rect in clear), None)
         placed[item.comp.id] = choice or where
         settled.append(plate(item, choice or where))
     return placed

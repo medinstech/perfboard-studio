@@ -210,7 +210,7 @@ def test_an_address_a_part_stands_on_is_said_again_outside_the_board() -> None:
     doc = _example("atmega328-relay")
     scene = view2d.BoardScene(doc, LOOKUP, side="top")
     assert scene.legend_echo is not None
-    hidden = scene.legend_echo.hidden(QTransform())
+    hidden = scene.legend_echo.hidden()
     rows = [text for _centre, text, rotation in hidden if rotation]
     assert {"05", "06", "07", "08"} <= set(rows), rows
     assert "A" not in {text for _centre, text, rotation in hidden if not rotation}
@@ -337,7 +337,12 @@ def test_an_echo_gives_way_to_a_reference_in_the_small_board_panel(monkeypatch) 
     monkeypatch.setattr(view2d.BoardLegendItem, "reference_plates", lambda _self, _t: [*plates, over])
     after = echo.shown(panel)
     assert first not in after
-    assert after == [kept for kept in shown if not plate(panel, *kept).intersects(over)]
+    clear = [kept for kept in shown if not plate(panel, *kept).intersects(over)]
+    # With the one left of the pair on that edge, which by itself would say nothing.
+    assert set(kept[1:3] for kept in clear) - set(kept[1:3] for kept in after) <= {
+        kept[1:3] for kept in shown if kept[2] == first[2]
+    }
+    assert all(kept in clear for kept in after)
     # Below the zoom the references are printed at there is nothing to give way to.
     monkeypatch.undo()
     assert legend.reference_plates(QTransform.fromScale(2.0, 2.0)) == []
@@ -361,7 +366,8 @@ def test_an_echo_thins_as_the_ruler_does_and_an_editing_zoom_keeps_them_all(
     """The echo stands in for the ruler, so it thins by the ruler's step: in the small panel
     (under 11 px a hole) one column or row in five and the long marks, where every hidden
     letter was said and ran together. At an editing zoom the ruler labels every hole, so
-    every hidden address clear of a reference is said there.
+    every hidden address clear of a reference is said there, but for the one or two in a row
+    that are read from their neighbours.
 
     The panel is asked with no reference plates: how wide a font draws them decides which
     letters give way, and in the Linux runner's every column left had."""
@@ -370,7 +376,6 @@ def test_an_echo_thins_as_the_ruler_does_and_an_editing_zoom_keeps_them_all(
     echo = scene.legend_echo
     assert echo is not None
     pitch = doc.board.pitch
-    xs = [view2d.hole_to_screen(view2d.HoleCoord(col, 0), doc.board, "top").x() for col in range(doc.board.cols)]
     panel = QTransform.fromScale(PANEL_ZOOM, PANEL_ZOOM)
     step = view2d.ruler_label_step(pitch, PANEL_ZOOM)
     assert step == 5
@@ -378,13 +383,11 @@ def test_an_echo_thins_as_the_ruler_does_and_an_editing_zoom_keeps_them_all(
     with monkeypatch.context() as bare:
         bare.setattr(scene.legend_item, "reference_plates", lambda _t: [])
         shown = echo.shown(panel)
-        hidden = {text for _centre, text, _rotation in echo.hidden(panel)}
-    columns = [
-        min(range(len(xs)), key=lambda k: abs(xs[k] - anchor.x()))
-        for anchor, _text, alignment, _offset in shown
-        if alignment & Qt.AlignmentFlag.AlignHCenter
+        hidden = {text for _centre, text, _rotation in echo.hidden()}
+    rows = [
+        int(text) - 1 for _a, text, alignment, _o in shown if not alignment & Qt.AlignmentFlag.AlignHCenter
     ]
-    assert columns and not [col for col in columns if view2d.ruler_skips(col, step)], columns
+    assert rows and not [row for row in rows if view2d.ruler_skips(row, step)], rows
     assert {"N", "Q", "R"} <= hidden, "hidden under J2, and thinned out"
     assert not {"N", "Q", "R"} & {text for _a, text, _al, _o in shown}
 
@@ -394,7 +397,7 @@ def test_an_echo_thins_as_the_ruler_does_and_an_editing_zoom_keeps_them_all(
     monkeypatch.setattr(scene.legend_item, "reference_plates", lambda _t: [])
     echo._shown = None
     assert sorted(text for _a, text, _al, _o in echo.shown(editing)) == sorted(
-        text for _c, text, _r in echo.hidden(editing)
+        text for _c, text, _r in echo.hidden()
     )
 
 
@@ -417,8 +420,75 @@ def test_a_name_with_nowhere_else_to_go_still_crosses_the_legend() -> None:
     j1 = next(item for item in scene.component_items.values() if item.comp.ref == "J1")
     assert {label.name for label in j1.pin_names} == {"+12V", "GND"}
     assert scene.legend_echo is not None
-    rows = {text for _centre, text, rotation in scene.legend_echo.hidden(QTransform()) if rotation}
+    rows = {text for _centre, text, rotation in scene.legend_echo.hidden() if rotation}
     assert {"16", "18"} <= rows, rows
+
+
+@pytest.mark.parametrize("zoom", [3.0, 4.4, 6.2, 9.5, 12.0])
+def test_one_or_two_hidden_addresses_are_read_from_their_neighbours(zoom: float) -> None:
+    """A lone "A" stood over led-heart-555 and "07" beside room-thermometer, loose on the
+    canvas: what is said outside the board is part of three or more hidden in a row."""
+    for name in ("led-heart-555", "room-thermometer", "parking-sensor", "night-light"):
+        scene = view2d.BoardScene(_example(name), LOOKUP, side="top", show_off_board=True)
+        echo = scene.legend_echo
+        assert echo is not None
+        hidden = {text for _centre, text, _rotation in echo.hidden()}
+        edges: dict[object, list[str]] = {}
+        for _anchor, text, alignment, _offset in echo.shown(QTransform.fromScale(zoom, zoom)):
+            edges.setdefault(alignment, []).append(text)
+        for texts in edges.values():
+            assert len(texts) > 1, (name, texts)
+            assert set(texts) <= hidden, (name, texts)
+    led_heart = view2d.BoardScene(_example("led-heart-555"), LOOKUP, side="top")
+    assert led_heart.legend_echo is not None
+    assert led_heart.legend_echo.shown(QTransform.fromScale(zoom, zoom)) == []
+
+
+def test_a_part_drawn_beside_the_board_gives_its_place_on_it_to_the_others() -> None:
+    """The battery's name is under the battery. On room-thermometer it was one name too many
+    on the board as well, printed across R2's and on the Nano: it is printed there only where
+    it meets no other name and no part."""
+    for name in ("room-thermometer", "led-heart-555", "two-led-flasher", "parking-sensor"):
+        scene = view2d.BoardScene(_example(name), LOOKUP, side="top", show_off_board=True)
+        items = scene.component_items
+        for scale in (3.0, 3.3, 3.8, 4.4, 5.2, 6.2, 7.5):
+            zoom = QTransform.fromScale(scale, scale)
+            plates = {
+                comp_id: items[comp_id].reference_rect(zoom.map(where[0]), where[1])
+                for comp_id, where in scene.reference_placements(zoom).items()
+                if where is not None
+            }
+            for comp_id in scene.off_board_items.keys() & plates.keys():
+                others = [plate for other, plate in plates.items() if other != comp_id]
+                met = [plate for plate in others if plate.intersects(plates[comp_id])]
+                assert met == [], (name, scale, items[comp_id].comp.ref)
+
+
+def test_a_name_is_not_printed_on_the_part_beside_it_where_it_has_another_place() -> None:
+    """A resistor right over a capacitor: the capacitor's name, over its body, was on the
+    resistor, and read as the resistor's."""
+    example = _example("ne555-astable")
+    r1 = next(c for c in example.components if c.ref == "R1")
+    c1 = next(c for c in example.components if c.ref == "C1")
+    doc = dataclasses.replace(
+        example,
+        components=(
+            dataclasses.replace(r1, anchor=HoleCoord(6, 6), rotation=0),
+            dataclasses.replace(c1, anchor=HoleCoord(7, 7), rotation=0),
+        ),
+        conductors=(),
+        board_notes=(),
+    )
+    scene = view2d.BoardScene(doc, LOOKUP, side="top")
+    zoom = QTransform.fromScale(5.0, 5.0)
+    for own, other in ((c1, r1), (r1, c1)):
+        item, beside = scene.component_items[own.id], scene.component_items[other.id]
+        where = scene.reference_placements(zoom)[own.id]
+        assert where is not None
+        plate = item.reference_rect(zoom.map(where[0]), where[1])
+        body = zoom.mapRect(beside.mapRectToScene(beside._local_body_rect()))
+        shared = plate.intersected(body) if plate.intersects(body) else QRectF()
+        assert shared.width() * shared.height() <= 0.3 * plate.width() * plate.height(), own.ref
 
 
 def test_a_relay_is_a_case_with_square_shoulders() -> None:
