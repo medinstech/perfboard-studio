@@ -838,6 +838,47 @@ def test_in_3d_every_hole_on_a_strip_is_still_a_hole() -> None:
     assert view3d.pad_z(STRIPBOARD, "bottom") < placed[0][2] < -STRIPBOARD.thickness
 
 
+@pytest.mark.parametrize(("offset", "diameter"), [(1.27, 2.4), (1.27, 3.2)])
+def test_in_3d_a_screw_between_two_strips_is_seen_through_both(offset, diameter) -> None:
+    """It takes the edge of both and parts neither, so both runs are drawn whole; the copper
+    closed over the hole from underneath, and only the gap between the strips showed it."""
+    import math
+
+    from perfboard_studio.model import MountingHole
+    from perfboard_studio.ui import view3d
+
+    mount = MountingHole(
+        id="m", at=HoleCoord(4, 2), offset_x_mm=offset, offset_y_mm=offset, diameter=diameter
+    )
+
+    def copper(doc: PerfDocument) -> tuple[float, list[tuple[float, float]]]:
+        """The strips' area, and the middle of every piece of them near the screw."""
+        area, middles = 0.0, []
+        for actor in view3d.build_strips(doc):
+            mapper = actor.GetMapper()
+            glyphed = mapper.IsA("vtkGlyph3DMapper")
+            piece = mapper.GetSource() if glyphed else mapper.GetInput()
+            at = (
+                [mapper.GetInput().GetPoint(i) for i in range(mapper.GetInput().GetNumberOfPoints())]
+                if glyphed else [(0.0, 0.0, 0.0)]
+            )
+            for index in range(piece.GetNumberOfCells()):
+                points = piece.GetCell(index).GetPoints()
+                ring = [points.GetPoint(i)[:2] for i in range(points.GetNumberOfPoints())]
+                turned = zip(ring, ring[1:] + ring[:1], strict=True)
+                area += len(at) * abs(sum(ax * by - bx * ay for (ax, ay), (bx, by) in turned)) / 2
+                x = sum(p[0] for p in ring) / len(ring)
+                y = sum(p[1] for p in ring) / len(ring)
+                middles += [(x + px, y + py) for px, py, _z in at]
+        return area, middles
+
+    whole, _middles = copper(_doc())
+    drilled, middles = copper(dataclasses.replace(_doc(), mounting_holes=(mount,)))
+    (bore,) = view3d._mounting_bores(dataclasses.replace(_doc(), mounting_holes=(mount,)))
+    assert whole - drilled > 0.5
+    assert all(math.hypot(x - bore.x, y - bore.y) > bore.radius * 0.98 for x, y in middles)
+
+
 def test_a_piece_of_strip_has_its_hole_taken_out_and_its_corners_kept() -> None:
     """Its area is the rectangle less the hole. A piece whose outline cut its corners off
     would leave a pinhole where two pieces meet, and come out short by those corners."""

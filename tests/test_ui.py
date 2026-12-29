@@ -14205,7 +14205,10 @@ def test_the_plate_round_a_bore_is_all_there_and_nothing_more(col, row, offset, 
     mesh = view3d._Mesh()
     view3d._patch(mesh, bore, 0.0)
     for hole in bore.bites:
-        view3d._bitten_tile(mesh, board, hole, board.drill_diameter / 2, [bore], 0.0)
+        view3d._bitten_tile(
+            mesh, view3d._xy(board, hole), view3d._tile_rect(board, hole.col, hole.row),
+            board.drill_diameter / 2, [bore], 0.0,
+        )
     data = mesh.data()
     drawn = 0.0
     for index in range(data.GetNumberOfCells()):

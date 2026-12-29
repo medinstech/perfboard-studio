@@ -540,17 +540,18 @@ def _patch(mesh: _Mesh, bore: _Bore, z: float) -> None:
 
 
 def _bitten_tile(
-    mesh: _Mesh, board: Board, hole: HoleCoord, radius: float, bores: list[_Bore], z: float
+    mesh: _Mesh, middle: tuple[float, float], rect: _Rect, radius: float, bores: list[_Bore], z: float
 ) -> None:
-    """One tile with its own hole (none at ``radius`` 0) and less what ``bores`` reach of it.
+    """One tile, ``rect`` round the hole at ``middle``, with that hole (none at ``radius`` 0)
+    and less what ``bores`` reach of it: a square of board, or a hole's piece of a strip.
 
-    Walked round the tile's own hole: along each ray the board runs from the hole to the
-    tile's edge, but for the stretch inside a bore. The rays go through every point where
+    Walked round the tile's own hole: along each ray the tile runs from the hole to its
+    edge, but for the stretch inside a bore. The rays go through every point where
     that changes -- the tile's corners, each bore's facets, its crossings of the tile's sides
     and its two tangents -- so between two of them every stretch is one quad."""
-    cx, cy = _xy(board, hole)
-    x0, y0, x1, y1 = _tile_rect(board, hole.col, hole.row)
-    points = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    cx, cy = middle
+    x0, y0, x1, y1 = rect
+    points: list[tuple[float, float]] = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
     turns = {math.pi / 4 + 2 * math.pi * index / TILE_SIDES for index in range(TILE_SIDES)}
     for bore in bores:
         for index in range(TILE_SIDES):
@@ -565,9 +566,9 @@ def _bitten_tile(
                     [(side, bore.y - half), (side, bore.y + half)] if across
                     else [(bore.x - half, side), (bore.x + half, side)]
                 )
-        away = math.hypot(bore.x - cx, bore.y - cy)
-        middle, spread = math.atan2(bore.y - cy, bore.x - cx), math.asin(min(1.0, bore.radius / away))
-        turns |= {middle - spread, middle + spread}
+        away = max(math.hypot(bore.x - cx, bore.y - cy), 1e-9)
+        towards, spread = math.atan2(bore.y - cy, bore.x - cx), math.asin(min(1.0, bore.radius / away))
+        turns |= {towards - spread, towards + spread}
     turns |= {
         math.atan2(py - cy, px - cx) for px, py in points
         if x0 - 1e-9 <= px <= x1 + 1e-9 and y0 - 1e-9 <= py <= y1 + 1e-9
@@ -576,12 +577,15 @@ def _bitten_tile(
 
     def stretches(angle: float) -> list[tuple[float, float]]:
         dx, dy = math.cos(angle), math.sin(angle)
-        edge = board.pitch / 2 / max(abs(dx), abs(dy))
+        edge = min(
+            ((x1 if dx > 0 else x0) - cx) / dx if abs(dx) > 1e-12 else math.inf,
+            ((y1 if dy > 0 else y0) - cy) / dy if abs(dy) > 1e-12 else math.inf,
+        )
         gaps: list[tuple[float, float]] = []
         for bore in bores:
             along = (bore.x - cx) * dx + (bore.y - cy) * dy
             under = bore.radius**2 - ((bore.x - cx) ** 2 + (bore.y - cy) ** 2 - along**2)
-            if along > 0 and under > 0:
+            if under > 0 and along + math.sqrt(under) > 0:
                 gaps.append((along - math.sqrt(under), along + math.sqrt(under)))
         found: list[tuple[float, float]] = []
         start = radius
@@ -729,7 +733,7 @@ def build_substrate(doc: PerfDocument) -> list[vtk.vtkActor]:
             _patch(mesh, bore, z)
         for hole, near in bitten.items():
             own = 0.0 if hole_key(hole) in undrilled else board.drill_diameter / 2
-            _bitten_tile(mesh, board, hole, own, near, z)
+            _bitten_tile(mesh, _xy(board, hole), _tile_rect(board, hole.col, hole.row), own, near, z)
     side_mesh = _Mesh()
     x0, y0, x1, y1 = board_outline_rect(board)
     for (ax, ay), (bx, by) in (
@@ -1663,6 +1667,9 @@ def build_strips(doc: PerfDocument) -> list[vtk.vtkActor]:
     pieces cost a handful of sources however long the board is -- and the end pieces stop
     as far past their hole as the pad does. Where a run skips a position, as a breadboard's
     rail skips every sixth column, the copper carries on across it, because the strip does.
+
+    LESS WHAT A SCREW TAKES OF IT. A bore between two strips takes the edge of both and parts
+    neither, so their runs are whole: drawn whole, they closed over the hole from underneath.
     """
     runs = segments(doc)
     if not runs:
@@ -1674,6 +1681,11 @@ def build_strips(doc: PerfDocument) -> list[vtk.vtkActor]:
     z = pad_z(board, "bottom") + STRIP_UNDER_PAD_MM
     pieces: dict[tuple[bool, float, float], vtk.vtkPoints] = {}
     bridges = _Mesh()
+    bores = _mounting_bores(doc)
+
+    def bitten_by(rect: _Rect) -> list[_Bore]:
+        return [bore for bore in bores if _overlaps(rect, bore.x, bore.y, bore.radius)]
+
     for run in runs:
         along_x = len({hole.row for hole in run.holes}) == 1
         at = [_xy(board, hole) for hole in run.holes]
@@ -1685,18 +1697,30 @@ def build_strips(doc: PerfDocument) -> list[vtk.vtkActor]:
             position = x if along_x else y
             low = -half_pitch if position > first + 1e-9 else -along / 2
             high = half_pitch if position < last - 1e-9 else along / 2
+            piece = (
+                (x + low, y - half_width, x + high, y + half_width)
+                if along_x
+                else (x - half_width, y + low, x + half_width, y + high)
+            )
+            if near := bitten_by(piece):
+                _bitten_tile(bridges, (x, y), piece, radius, near, z)
+                continue
             key = (along_x, round(low, 6), round(high, 6))
             pieces.setdefault(key, vtk.vtkPoints()).InsertNextPoint(x, y, z)
         across = at[0][1] if along_x else at[0][0]
         for a, b in pairwise(positions):
             if b - a > board.pitch + 1e-9:
                 start, end = a + half_pitch, b - half_pitch
-                bridges.rectangle(
+                bridge_rect = (
                     (start, across - half_width, end, across + half_width)
                     if along_x
-                    else (across - half_width, start, across + half_width, end),
-                    z,
+                    else (across - half_width, start, across + half_width, end)
                 )
+                if near := bitten_by(bridge_rect):
+                    middle = ((start + end) / 2, across) if along_x else (across, (start + end) / 2)
+                    _bitten_tile(bridges, middle, bridge_rect, 0.0, near, z)
+                else:
+                    bridges.rectangle(bridge_rect, z)
 
     actors = [
         _glyphed(points, _strip_tile(low, high, _strip_half_width(board, along_x), radius, along_x))
