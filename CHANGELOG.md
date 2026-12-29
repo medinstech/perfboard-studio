@@ -26,6 +26,8 @@ closed without a bump.
   the board only for three or more in a row, and never where a wire leaves it.
 - **Part names keep off each other better**: a name moves off another part's body where there is
   room, and long names beside the board go on two lines. At the smallest zoom some still touch.
+- **Auto-place keeps the parts on the board out from under the wires** that run to jacks, pots and
+  switches off it. Such a board takes a little longer to place.
 - **Turning the board over in 3D is one turn**, without the bare copper flashing white on the way.
 
 ## [0.35.0] - 2026-12-29
