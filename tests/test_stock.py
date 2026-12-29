@@ -227,6 +227,20 @@ def test_a_list_that_could_be_read_two_ways_asks_for_its_headings(text: str) -> 
     assert read.items == () and "has to name the columns" in read.problems[0]
 
 
+@pytest.mark.parametrize("row", ["104\t5\tdisk\t", "104\t5\t\tseramik", "104 seramik\t5", "seramik 100nF\t5\t\t"])
+def test_a_capacitors_printed_code_is_read_beside_a_word_for_one(row: str) -> None:
+    """ "104" with "seramik" beside it was no 100 nF, and did for a 100 ohm resistor."""
+    (item,) = read_stock(f"Değer\tAdet\tKılıf\tNot\n{row}\n").items
+    assert line(("100nF", "c-disc-p2"), item).status == "enough"
+    assert line(("100", "r-axial-3"), item).status == "none"
+
+
+def test_a_word_for_a_capacitor_is_no_word_for_every_capacitor() -> None:
+    assert line(("100", "r-axial-3"), StockItem("100", note="seramik direnç 5W")).status == "enough"
+    assert line(("100nF", "c-disc-p2"), StockItem("100nF elektrolitik")).status == "none"
+    assert line(("10uF", "c-elec-d5-p2"), StockItem("10uF elektrolitik")).status == "enough"
+
+
 def test_a_value_is_not_a_number_of_parts() -> None:
     read = read_stock("value,quantity\n1k,10k\n2k,100 nF\n3k,5V\n4k,25 pcs\n5k,25 Stück\n6k,25个\n")
     assert [item.value for item in read.items] == ["4k", "5k", "6k"]

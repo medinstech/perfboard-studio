@@ -363,6 +363,13 @@ _LABELLED: frozenset[BodyArchetype] = frozenset({
 #: A value that reads as a resistance on something that is not a plain resistor.
 _NOT_A_RESISTOR = re.compile(r"pot|trim|ntc|ptc|ldr|thermist|termist|varist|array|network|dizi|电位|热敏|排阻", re.IGNORECASE)
 _A_POT = re.compile(r"pot|trim|电位", re.IGNORECASE)
+#: Words that make "104" a capacitor's printed code and not 104 ohms, but beside "direnç": there is
+#: a ceramic resistor.
+_A_CAPACITOR = re.compile(
+    r"[^\W\d]*(?:kapas|kondan|capac|seram|ceram|\bdis[ck]\b|mylar|polyester|mlcc|ele[kc]trol|tantal|电容|瓷片)[^\W\d]*",
+    re.IGNORECASE)
+_POLARISED = re.compile(r"ele[kc]trol|tantal|电解|钽", re.IGNORECASE)
+_A_RESISTOR = re.compile(r"diren|resist|电阻", re.IGNORECASE)
 _WATTS = re.compile(r"(?<![\w.,/])(?:(\d+)/(\d+)|(\d+(?:[.,]\d+)?))\s*W(?![A-Z])", re.IGNORECASE)
 _HERTZ = re.compile(r"(\d+(?:[.,]\d+)?)\s*([kM]?)Hz", re.IGNORECASE)
 
@@ -492,6 +499,10 @@ def _does_for(want: _Wanted, item: StockItem, tolerance: float, capacitor_tolera
             whys.append(f"{value} instead of {want.value}: {percent}% {way}.")
         return True
 
+    words = f"{said} {item.note}"
+    a_capacitor = archetype in _CAPACITORS or (
+        have is None and _A_CAPACITOR.search(words) is not None and _A_RESISTOR.search(words) is None)
+
     def rated(needs: tuple[float, str] | None, has: float | None) -> bool:
         if needs is not None and has is None:
             whys.append(f"Check that it is rated for {needs[1]}.")
@@ -506,7 +517,7 @@ def _does_for(want: _Wanted, item: StockItem, tolerance: float, capacitor_tolera
             whys.append(OTHER_CASE)
         return _Match(0.0, tuple(whys), exact=not whys, sure=True)
     if want.kind == "resistor":
-        if (have is not None and archetype not in _AXIAL) or _NOT_A_RESISTOR.search(f"{said} {item.note}"):
+        if (have is not None and archetype not in _AXIAL) or a_capacitor or _NOT_A_RESISTOR.search(words):
             return None
         watts = _rating(said, _WATTS)
         if not number_is_near(_ohms(value, pot=False), tolerance):
@@ -517,7 +528,7 @@ def _does_for(want: _Wanted, item: StockItem, tolerance: float, capacitor_tolera
         small = watts is not None and watts[0] <= 0.25
     elif want.kind == "potentiometer":
         if archetype not in ("potentiometer", "flying-leads", "generic-box") and (
-                have is not None or not _A_POT.search(f"{said} {item.note}")):
+                have is not None or not _A_POT.search(words)):
             return None
         if not number_is_near(_ohms(value, pot=True), tolerance):
             return None
@@ -525,9 +536,9 @@ def _does_for(want: _Wanted, item: StockItem, tolerance: float, capacitor_tolera
         if have is not None and archetype not in _CAPACITORS and archetype not in _AXIAL:
             return None
         unpolarised = want.footprint is not None and want.footprint.body.archetype in _UNPOLARISED
-        if unpolarised and archetype == "radial-electrolytic":
+        if unpolarised and (archetype == "radial-electrolytic" or (have is None and _POLARISED.search(words))):
             return None
-        if not number_is_near(_farads(value, archetype in _CAPACITORS), capacitor_tolerance):
+        if not number_is_near(_farads(_A_CAPACITOR.sub("", value).strip() if a_capacitor else value, a_capacitor), capacitor_tolerance):
             return None
         # From a microfarad up, one with a plus and a minus is the likelier find.
         if unpolarised and have is None and (want.number or 0.0) >= 1e-6 * (1 - 1e-6):
