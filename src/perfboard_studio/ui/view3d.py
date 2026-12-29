@@ -9756,22 +9756,54 @@ def _mix(a: Vec3, b: Vec3, wa: float, wb: float) -> Vec3:
     return (wa * a[0] + wb * b[0], wa * a[1] + wb * b[1], wa * a[2] + wb * b[2])
 
 
-def _slerp(a: Vec3, b: Vec3, t: float, *, across: Vec3) -> Vec3:
-    """The unit vector ``t`` of the way round the great circle from ``a`` to ``b``.
+def _cross(a: Vec3, b: Vec3) -> Vec3:
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
 
-    Two opposite vectors have no one circle between them, so the turn goes through
-    ``across`` (perpendicular to ``a``): turning a board over then tumbles it over the top
-    of the screen rather than passing the eye through it.
+
+def _spun(v: Vec3, axis: Vec3, angle: float) -> Vec3:
+    """``v`` turned by ``angle`` about the unit ``axis``, by the right-hand rule."""
+    cos, sin = math.cos(angle), math.sin(angle)
+    along = _dot(axis, v) * (1.0 - cos)
+    return _mix(_mix(v, _cross(axis, v), cos, sin), axis, 1.0, along)
+
+
+def _turn_between(start: CameraPose, end: CameraPose) -> tuple[Vec3, float]:
+    """The one turn, as (unit axis, angle), that takes the start's view to the end's:
+    direction and up together, as a thing held in the hand is turned.
+
+    Eased apart, the two disagreed halfway through turning the board over. The two views of
+    a flip look from opposite sides with the SAME up, so the eye went over the top while up
+    stayed where it was, and the picture spun half round in one frame as they passed -- after
+    a pass straight under the lamp, where every pad and the mask flashed white (8.5 % of the
+    board, 0.2 % now). One turn about their common up has neither.
+
+    A half turn may go either way round: over the top of the screen where it tumbles, and
+    otherwise to the right.
     """
-    cos = max(-1.0, min(1.0, _dot(a, b)))
-    if cos > 0.9995:
-        return _unit(_mix(a, b, 1.0 - t, t))
-    if cos < -0.9995:
-        angle = math.pi * t
-        return _unit(_mix(a, across, math.cos(angle), math.sin(angle)))
-    angle = math.acos(cos)
-    sin = math.sin(angle)
-    return _unit(_mix(a, b, math.sin((1.0 - t) * angle) / sin, math.sin(t * angle) / sin))
+    frames = []
+    for pose in (start, end):
+        up = _unit(_mix(pose.view_up, pose.direction, 1.0, -_dot(pose.view_up, pose.direction)))
+        frames.append((_cross(up, pose.direction), up, pose.direction))
+    before, after = frames
+    # The rotation matrix, row by row: each axis of the first frame carried to the second's.
+    m = [[sum(after[k][r] * before[k][c] for k in range(3)) for c in range(3)] for r in range(3)]
+    cos = max(-1.0, min(1.0, (m[0][0] + m[1][1] + m[2][2] - 1.0) / 2.0))
+    if cos > 1.0 - 1e-12:
+        return (0.0, 0.0, 1.0), 0.0
+    if cos > -0.999999:
+        axis = _unit((m[2][1] - m[1][2], m[0][2] - m[2][0], m[1][0] - m[0][1]))
+        return axis, math.acos(cos)
+    # Half a turn: the matrix is symmetric and its axis is the longest column of m + 1.
+    columns: list[Vec3] = [
+        (m[0][c] + (c == 0), m[1][c] + (c == 1), m[2][c] + (c == 2)) for c in range(3)
+    ]
+    axis = _unit(max(columns, key=lambda column: _dot(column, column)))
+    right, up, direction = before
+    halfway = _spun(direction, axis, math.pi / 2)
+    over = _dot(halfway, up)
+    if (over if abs(over) > 1e-6 else _dot(halfway, right)) < 0.0:
+        axis = _mix(axis, axis, -1.0, 0.0)
+    return axis, math.pi
 
 
 def _vec3(values: Sequence[float]) -> Vec3:
@@ -9801,15 +9833,16 @@ def set_camera_pose(cam: vtk.vtkCamera, pose: CameraPose) -> None:
 
 def pose_between(start: CameraPose, end: CameraPose, t: float) -> CameraPose:
     """The camera ``t`` (0..1) of the way from ``start`` to ``end``: round the subject, not
-    through it. The focal point slides, the eye swings on a sphere about it, the distance
-    changes by the same ratio every frame (so a zoom feels even), and up turns with the
-    view. ``t`` = 0 and 1 are the two poses exactly."""
+    through it. The focal point slides, the eye swings on a sphere about it and up turns with
+    it (``_turn_between``), and the distance changes by the same ratio every frame, so a
+    zoom feels even. ``t`` = 0 and 1 are the two poses exactly."""
     if t <= 0.0:
         return start
     if t >= 1.0:
         return end
-    direction = _slerp(start.direction, end.direction, t, across=start.view_up)
-    up = _slerp(start.view_up, end.view_up, t, across=start.direction)
+    axis, angle = _turn_between(start, end)
+    direction = _unit(_spun(start.direction, axis, angle * t))
+    up = _spun(start.view_up, axis, angle * t)
     # Up stays perpendicular to the line of sight, as vtkCamera keeps it.
     up = _unit(_mix(up, direction, 1.0, -_dot(up, direction)))
     if start.distance > 1e-9 and end.distance > 1e-9:

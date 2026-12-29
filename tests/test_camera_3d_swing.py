@@ -7,6 +7,7 @@ window is stood in for, so these run on every machine."""
 from __future__ import annotations
 
 import math
+from itertools import pairwise
 
 import pytest
 from PySide6.QtWidgets import QApplication
@@ -87,6 +88,54 @@ def test_turning_the_board_over_tumbles_it_over_the_top() -> None:
         pose = view3d.pose_between(start, end, step / 10)
         assert pose.distance == pytest.approx(100.0)
         assert math.sqrt(_dot(pose.direction, pose.direction)) == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("presets", [("iso", "flip"), ("iso", "top"), ("top", "bottom"), ("front", "side")])
+def test_no_frame_of_a_swing_jumps(presets: tuple[str, str]) -> None:
+    """Turning the board over spun the picture half round between two frames: the eye went
+    over the top while up stayed where it was. Every frame is as far from the last as the
+    one before it, up included, and the last is where the swing was going."""
+    from vtkmodules.vtkRenderingCore import vtkRenderer
+
+    from perfboard_studio.ui import view3d
+
+    poses = []
+    for preset in presets:
+        renderer = vtkRenderer()
+        if preset in ("iso", "flip"):
+            view3d.apply_default_camera(renderer, flipped=preset == "flip")
+        else:
+            view3d.apply_camera_preset(renderer, preset)  # type: ignore[arg-type]
+        poses.append(view3d.camera_pose(renderer.GetActiveCamera()))
+    start, end = poses
+    steps = 60
+    frames = [view3d.pose_between(start, end, k / steps) for k in range(steps + 1)]
+    most = math.cos(math.radians(180 / steps + 0.5))
+    for before, after in pairwise(frames):
+        assert _dot(before.direction, after.direction) >= most
+        assert _dot(before.view_up, after.view_up) >= most
+    nearly = view3d.pose_between(start, end, 1.0 - 1e-9)
+    assert nearly.direction == pytest.approx(end.direction, abs=1e-6)
+    assert nearly.view_up == pytest.approx(end.view_up, abs=1e-6)
+
+
+def test_turning_the_board_over_keeps_its_up_and_the_eye_off_the_lamp() -> None:
+    """The standard view and its flip look from opposite sides with one up, so the board
+    turns about it like a page -- and the eye never passes straight over the board, where
+    it reflected the lamp and flashed white."""
+    from vtkmodules.vtkRenderingCore import vtkRenderer
+
+    from perfboard_studio.ui import view3d
+
+    front, back = vtkRenderer(), vtkRenderer()
+    view3d.apply_default_camera(front, flipped=False)
+    view3d.apply_default_camera(back, flipped=True)
+    start = view3d.camera_pose(front.GetActiveCamera())
+    end = view3d.camera_pose(back.GetActiveCamera())
+    for k in range(41):
+        pose = view3d.pose_between(start, end, k / 40)
+        assert pose.view_up == pytest.approx(start.view_up, abs=1e-6)
+        assert pose.direction[2] <= start.direction[2] + 0.06
 
 
 def test_a_pose_read_off_a_camera_puts_it_back_where_it_was() -> None:

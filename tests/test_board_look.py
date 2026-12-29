@@ -444,6 +444,21 @@ def test_one_or_two_hidden_addresses_are_read_from_their_neighbours(zoom: float)
     assert led_heart.legend_echo.shown(QTransform.fromScale(zoom, zoom)) == []
 
 
+def test_no_address_is_said_where_a_wire_leaves_the_board(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The battery's wires leave room-thermometer over rows 06 and 08, and "07" was left
+    standing between them."""
+    scene = view2d.BoardScene(_example("room-thermometer"), LOOKUP, side="top", show_off_board=True)
+    echo = scene.legend_echo
+    assert echo is not None
+    rows = {text for _centre, text, rotation in echo.hidden() if rotation}
+    assert {"06", "07", "08"} <= rows
+    editing = QTransform.fromScale(EDITING_ZOOM, EDITING_ZOOM)
+    assert not rows & {text for _a, text, _al, _o in echo.shown(editing)}
+    # It is the wires: with none leaving there, the three are said.
+    monkeypatch.setattr(view2d.ComponentItem, "_lead_markers", lambda _self: [])
+    assert {"06", "07", "08"} <= {text for _a, text, _al, _o in echo.shown(editing)}
+
+
 def test_a_part_drawn_beside_the_board_gives_its_place_on_it_to_the_others() -> None:
     """The battery's name is under the battery. On room-thermometer it was one name too many
     on the board as well, printed across R2's and on the Nano: it is printed there only where

@@ -678,6 +678,34 @@ def test_a_nine_volt_block_s_plus_is_by_its_round_stud() -> None:
             assert ends["+"].x() > 0 > ends["-"].x()
 
 
+def test_two_jacks_side_by_side_keep_their_names_apart() -> None:
+    """On the ready distortion "J3  Jack 6.35 mm OUT" ran into "J2  Jack 6.35 mm IN" beside
+    it: a name wider than its thing goes on to another line, and says all it said."""
+    _app()
+    base = create_empty_document(DocumentMeta(name="names", created="", modified=""))
+    jack = catalog_part("jack-6m35-mono")
+    assert jack is not None
+    doc = dataclasses.replace(base, components=tuple(
+        ComponentInstance(id=ref, ref=ref, value=value, footprint_id="wire-2",
+                          anchor=HoleCoord(col, 0), pin_names=jack.pin_names or ())
+        for ref, value, col in (("J2", "Jack 6.35 mm IN", 5), ("J3", "Jack 6.35 mm OUT", 9))
+    ))
+    things = offboard.things_for(doc, LOOKUP, lambda *_: QColor("red"), {}, QRectF(0, 0, 60, 40))
+    names = []
+    for item in things:
+        lines = offboard.tag_lines(item.comp, item._body.width())
+        assert " ".join(lines).split() == [item.comp.ref, *item.comp.value.split()]
+        wide, tall = offboard.tag_size(lines)
+        at = item.mapToScene(item._tag_centre())
+        names.append(QRectF(at.x() - wide / 2, at.y() - tall / 2, wide, tall))
+        assert item.boundingRect().contains(item.mapRectFromScene(names[-1]))
+        assert not item._body.intersects(item.mapRectFromScene(names[-1]))
+    first, second = names
+    assert not first.intersects(second)
+    assert offboard.tag_lines(ComponentInstance(id="b", ref="BT1", value="9V", footprint_id="wire-2",
+                                                anchor=HoleCoord(1, 1)), 30.0) == ["BT1  9V"]
+
+
 def test_wires_passing_another_thing_go_under_it() -> None:
     """On the ready booster the footswitch's wires ran across the letters on the input jack."""
     _app()

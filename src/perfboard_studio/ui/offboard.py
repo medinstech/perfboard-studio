@@ -2130,6 +2130,10 @@ DUPONT_MM = 2.4
 #: The name under a thing, millimetres high.
 TAG_MM = 2.4
 TAG_GAP_MM = 2.0
+#: From one line of a name to the next.
+TAG_LINE_MM = 3.2
+#: How far a name may run past its thing on each side before it goes on to another line.
+TAG_PAST_MM = 1.0
 #: On the canvas, not on the thing: the theme's, as the ruler is, so it reads on the light
 #: canvas too -- a fixed pale grey was white on white there.
 TAG_INK = QColor(THEME_TOKENS.canvas_ruler_major)
@@ -2146,6 +2150,33 @@ class Cable:
     colour: QColor
     #: Which of the thing's landings it ends on (``lugs_of``).
     lug: int
+
+
+def tag_lines(comp: ComponentInstance, width: float) -> list[str]:
+    """The name under a thing ``width`` wide, broken between words where it would run into
+    the name of the thing beside it: a pedal's two jacks read "OJ2 Jack" where "Jack 6.35
+    mm OUT" met "J2"."""
+    room = width + 2 * TAG_PAST_MM
+    whole = f"{comp.ref}  {comp.value}".strip() if comp.value else comp.ref
+    if text_width_mm(whole, TAG_MM, bold=True) <= room:
+        return [whole]
+    lines = [comp.ref]
+    for word in comp.value.split():
+        gap = "  " if lines == [comp.ref] else " "
+        longer = f"{lines[-1]}{gap}{word}"
+        if text_width_mm(longer, TAG_MM, bold=True) <= room:
+            lines[-1] = longer
+        else:
+            lines.append(word)
+    return lines
+
+
+def tag_size(lines: Sequence[str]) -> tuple[float, float]:
+    """How wide and how tall a name of these lines is."""
+    return (
+        max(text_width_mm(line, TAG_MM, bold=True) for line in lines),
+        TAG_MM + (len(lines) - 1) * TAG_LINE_MM,
+    )
 
 
 class OffBoardItem(QGraphicsItem):
@@ -2193,7 +2224,7 @@ class OffBoardItem(QGraphicsItem):
         self._degrees: float | None = None
         w, h = turned_size(art, turn)
         self._body = QRectF(-w / 2, -h / 2, w, h)
-        self._tag = f"{comp.ref}  {comp.value}".strip() if comp.value else comp.ref
+        self._tag = tag_lines(comp, w)
 
     def set_degrees(self, degrees: float | None) -> None:
         """How far its arm is turned while the circuit runs, 0 to 180 and the other way round from a
@@ -2266,14 +2297,15 @@ class OffBoardItem(QGraphicsItem):
         # Not where its cable comes in.
         cable = self._land_normal().y()
         above = cable > 0.9 if abs(cable) > 0.9 and not self.art.round_lands else self.side == (0.0, -1.0)
-        y = self._body.top() - TAG_GAP_MM - TAG_MM / 2 if above else self._body.bottom() + TAG_GAP_MM + TAG_MM / 2
-        return QPointF(0.0, y)
+        half = TAG_GAP_MM + tag_size(self._tag)[1] / 2
+        return QPointF(0.0, self._body.top() - half if above else self._body.bottom() + half)
 
     def boundingRect(self) -> QRectF:
         rect = self._body.adjusted(-1.0, -1.0, 1.0, 1.0)
-        half = text_width_mm(self._tag, TAG_MM, bold=True) / 2 + 1.0
+        wide, tall = tag_size(self._tag)
+        half, high = wide / 2 + 1.0, (tall + TAG_MM) / 2
         tag = self._tag_centre()
-        rect = rect.united(QRectF(tag.x() - half, tag.y() - TAG_MM, 2 * half, 2 * TAG_MM))
+        rect = rect.united(QRectF(tag.x() - half, tag.y() - high, 2 * half, 2 * high))
         for _path, _colour, points in self._paths():
             for p in points:
                 rect = rect.united(QRectF(p.x() - 2.0, p.y() - 2.0, 4.0, 4.0))
@@ -2323,7 +2355,10 @@ class OffBoardItem(QGraphicsItem):
             painter.setPen(pen)
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawRoundedRect(self._body.adjusted(-1.2, -1.2, 1.2, 1.2), 1.5, 1.5)
-        draw_text(painter, self._tag_centre(), self._tag, TAG_MM, TAG_INK, bold=True, centre=True)
+        tag = self._tag_centre()
+        for k, line in enumerate(self._tag):
+            down = (k - (len(self._tag) - 1) / 2) * TAG_LINE_MM
+            draw_text(painter, QPointF(tag.x(), tag.y() + down), line, TAG_MM, TAG_INK, bold=True, centre=True)
 
     # -- dragging -------------------------------------------------------------------------
 
@@ -2412,8 +2447,9 @@ def things_for(
         lands, _normal = lands_of(art, turn, side, len(cables))
         centre = (sum(p.x() for p in lands) / len(lands), sum(p.y() for p in lands) / len(lands))
         # Its name stands above or below it: room for it is part of the room it takes.
+        wide, tall = tag_size(tag_lines(comp, w))
         wanted.append(
-            Wanted(comp.id, (w, h + 2 * (TAG_GAP_MM + TAG_MM)), tuple(c.end for c in cables), side, centre)
+            Wanted(comp.id, (max(w, wide), h + 2 * (TAG_GAP_MM + tall)), tuple(c.end for c in cables), side, centre)
         )
     kept = {
         comp.id: QPointF(comp.off_board_at.x, comp.off_board_at.y)

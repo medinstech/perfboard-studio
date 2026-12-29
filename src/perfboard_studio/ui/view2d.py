@@ -98,6 +98,7 @@ from perfboard_studio.breadboard import (
     rail_of,
     strip_letter,
 )
+from perfboard_studio.catalog import stands_off_board
 from perfboard_studio.command import CommandBus, DispatchResult
 from perfboard_studio.commands import (
     AddConductorPayload,
@@ -271,7 +272,7 @@ from .moduleart import (
     oled_view,
 )
 from .moduleart import outline as art_outline
-from .offboard import OffBoardItem, stands_off_board, things_for
+from .offboard import OffBoardItem, things_for
 from .partart2d import BESPOKE_ARCHETYPES, paint_bespoke_2d, writes_svg
 from .partnames import footprint_label
 from .scenetext import (
@@ -1383,6 +1384,14 @@ class LegendEchoItem(QGraphicsItem):
         xs = [hole_to_screen(HoleCoord(col, 0), board, self.side).x() for col in range(board.cols)]
         ys = [hole_to_screen(HoleCoord(0, row), board, self.side).y() for row in range(board.rows)]
         plates = self.legend.reference_plates(transform)
+        # Where wires leave the board: a letter said there is under one, and its neighbour
+        # by itself.
+        leaving = [
+            item.mapToScene(centre)
+            for item in self._scene.component_items.values()
+            if item.isVisible()
+            for _text, centre, _across, _direction in item._lead_markers()
+        ]
         # Which edge each is printed along, and which column or row it names: the hole its
         # centre lines up with.
         edges: dict[tuple[bool, bool], list[tuple[int, QPointF, str, float]]] = {}
@@ -1398,10 +1407,28 @@ class LegendEchoItem(QGraphicsItem):
                 if len(run) < ECHO_RUN_MIN:
                     continue
                 kept = [label[1:] for label in run if not ruler_skips(label[0], step)]
-                said = self._outside(kept, outline, plates, transform)
+                said = [
+                    echo
+                    for echo in self._outside(kept, outline, plates, transform)
+                    if not any(self._under(echo, wire, outline) for wire in leaving)
+                ]
                 if len(said) > 1:
                     echoes.extend(said)
         return echoes
+
+    def _under(
+        self, echo: tuple[QPointF, str, Qt.AlignmentFlag, QPointF], wire: QPointF, outline: QRectF
+    ) -> bool:
+        """Whether a wire leaving the board past ``wire`` runs over this echo."""
+        anchor, _text, alignment, _offset = echo
+        near = self.board.pitch / 2
+        if alignment & Qt.AlignmentFlag.AlignHCenter:
+            above = anchor.y() < outline.center().y()
+            beyond = wire.y() < outline.top() if above else wire.y() > outline.bottom()
+            return beyond and abs(wire.x() - anchor.x()) < near
+        left = anchor.x() < outline.center().x()
+        beyond = wire.x() < outline.left() if left else wire.x() > outline.right()
+        return beyond and abs(wire.y() - anchor.y()) < near
 
     @staticmethod
     def _outside(
