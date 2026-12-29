@@ -666,16 +666,22 @@ def test_mounting_holes_are_written_in_a_stable_order() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_a_printed_legend_is_not_shadowed_by_the_editors_own_ruler() -> None:
-    """Two sets of the same twenty-four letters, a few millimetres apart and in two
-    different styles, reads as a rendering fault rather than as two features. The ruler
-    exists for boards that carry no addresses; this board carries them."""
+@pytest.fixture(scope="module")
+def qt_app() -> object:
+    """Every test that builds a scene asks for it: without one Qt ends the process, and only the
+    first of the three used to make it."""
     import os
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
 
-    QApplication.instance() or QApplication(["perfboard-studio-tests"])
+    return QApplication.instance() or QApplication(["perfboard-studio-tests"])
+
+
+def test_a_printed_legend_is_not_shadowed_by_the_editors_own_ruler(qt_app: object) -> None:
+    """Two sets of the same twenty-four letters, a few millimetres apart and in two
+    different styles, reads as a rendering fault rather than as two features. The ruler
+    exists for boards that carry no addresses; this board carries them."""
     from perfboard_studio.ui.view2d import BoardLegendItem, BoardScene, HoleRulerItem
 
     printed = _doc(dataclasses.replace(BOARD, border_x_mm=2.0, border_y_mm=2.0, labels=BoardLabels()))
@@ -686,7 +692,7 @@ def test_a_printed_legend_is_not_shadowed_by_the_editors_own_ruler() -> None:
     assert scene.legend_is_readable()
 
 
-def test_the_ruler_comes_back_when_the_legend_is_on_the_far_face() -> None:
+def test_the_ruler_comes_back_when_the_legend_is_on_the_far_face(qt_app: object) -> None:
     """Seen through the board the legend is a dim ghost, not something to read an address
     off — so the thing that can be read has to be there."""
     from perfboard_studio.ui.view2d import BoardScene, HoleRulerItem
@@ -697,7 +703,7 @@ def test_the_ruler_comes_back_when_the_legend_is_on_the_far_face() -> None:
     assert HoleRulerItem in {type(item) for item in scene.items()}
 
 
-def test_a_board_with_no_legend_keeps_its_ruler() -> None:
+def test_a_board_with_no_legend_keeps_its_ruler(qt_app: object) -> None:
     from perfboard_studio.ui.view2d import BoardScene, HoleRulerItem
 
     scene = BoardScene(_doc(), LOOKUP, side="top", show_rulers=True)
