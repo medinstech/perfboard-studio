@@ -42,6 +42,9 @@ closed without a bump.
   20% either way: this runs the circuit dozens of times with every part somewhere inside its
   tolerance and shows how far each net goes, usually and at worst, which part takes it there,
   and whether an oscillator may not start.
+- **The build guide reads aloud** (Read aloud, under Done; R says a step again). For hands
+  that hold a board and an iron: each step is said as it comes, with the colours of a
+  resistor's bands, in the window's language and the computer's own voice.
 - **Values written 4K7 and 2n2** (Settings, Appearance: Component Values). If that is how you
   read them, the board, the schematic, the lists, the build guide and what you export write
   them so. The file and the fields you type in keep what you typed.
@@ -64,6 +67,8 @@ closed without a bump.
 
 ### Fixed
 
+- **A key pressed in the build guide no longer changes the board behind it.** R turned the part
+  the step was about, M mirrored it and L locked it, and C, J, T or W left the guide.
 - Home counts the last board's parts and nets in the window's language.
 - The library's heading "Pins" no longer stands over a count of parts.
 - A value on the schematic is not printed on another part's body.

@@ -2750,6 +2750,15 @@ order and the checks are the guide's. THE TICKS ARE ONE STORE (`_done_steps`, pe
 the settings): Done-next ticks the list's row, a row ticked in the list is done on the
 bench, and a check ticked on the bench is kept beside the steps (`check_key`).
 
+A key pressed at the bench is the bench's (`BenchView.event` takes the shortcut override): the
+step's part is selected on the board behind, and the board's one-letter tools turned, mirrored
+and locked it with nobody looking. Read aloud (`ui/readaloud.py`) says a step in the window's
+language with the computer's own voice, through Qt, and says nothing where there is no voice for
+that language. What is said is not what is written: a hole is spelt, a resistor is its ohms and
+its bands, and heights, joints and notes are left on the screen. It starts off every time, since
+a guide that opened talking would be a fright, and it stops when another view comes in front:
+a dock behind another is not hidden, so the widget's own `hideEvent` never came.
+
 **A board is designed from a board somebody can buy** (`ui/designer.py`, Board ▸ Design the
 Board…, and Properties' Change… on the board). Three columns, chosen from two rendered
 candidates: the families on the left -- parts' catalogue (`boardfamily.FAMILIES`) and the

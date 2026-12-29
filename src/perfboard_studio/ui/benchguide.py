@@ -56,7 +56,18 @@ from dataclasses import dataclass, replace
 from html import escape
 from typing import Literal
 
-from PySide6.QtCore import QByteArray, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import (
+    QByteArray,
+    QEvent,
+    QPoint,
+    QPointF,
+    QRect,
+    QRectF,
+    QSize,
+    Qt,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -128,6 +139,7 @@ from .bodies import (
     resistance_bands,
 )
 from .i18n import t
+from .readaloud import Voice, no_voice, spoken
 from .view2d import (
     CONDUCTOR_STYLE,
     LEAD,
@@ -1502,6 +1514,8 @@ class BenchView(QWidget):
     save_wanted = Signal()
     firmware_wanted = Signal()
     open_on_board_wanted = Signal(int)
+    #: It was asked to read aloud and there is no voice for it: why, and where to get one.
+    silent = Signal(str)
 
     #: The picture's size before the bench has been laid out, and the whole board's.
     PICTURE = QSize(560, 400)
@@ -1532,6 +1546,7 @@ class BenchView(QWidget):
         self._drawn: tuple[str, int, int, str, str, bool] | None = None
         self.view_mode: Literal["2d", "3d"] = "2d"
         self.flip_override = False
+        self.voice = Voice(self)
         # Its look is the theme's rules for these names (``theme.stylesheet``, "the build
         # guide's bench"), so a live switch of the theme recolours it with the rest.
         self.setObjectName("bench")
@@ -1725,6 +1740,21 @@ class BenchView(QWidget):
             if callable(reset_fn):
                 reset_fn()
 
+    def read_aloud(self) -> None:
+        """Say the step in front, from its beginning."""
+        if not self.items or self.pages.currentWidget() is not self.card:
+            return
+        if not self.voice.say(spoken(self.items[self.current], _band_colour_name)):
+            self.aloud_btn.setChecked(False)
+            self.silent.emit(no_voice())
+
+    def _on_aloud_toggled(self, on: bool) -> None:
+        if on:
+            self.voice.look_again()
+            self.read_aloud()
+        else:
+            self.voice.stop()
+
     def _on_flip_toggled(self, on: bool) -> None:
         self.flip_override = on
         self._drawn = None
@@ -1893,10 +1923,21 @@ class BenchView(QWidget):
         buttons.addWidget(self.back, 1)
         buttons.addWidget(self.next, 2)
         outer.addLayout(buttons)
+        # Under the buttons and not over the picture: on a 1280 px screen one more button up
+        # there broke that row in two.
+        foot = QHBoxLayout()
         self.hint = QLabel(t("Space: done  ·  ← →: steps"))
         self.hint.setObjectName("benchHint")
-        self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        outer.addWidget(self.hint)
+        foot.addWidget(self.hint, 1)
+        self.aloud_btn = QToolButton()
+        self.aloud_btn.setObjectName("benchViewToggle")
+        self.aloud_btn.setText(t("Read aloud"))
+        self.aloud_btn.setToolTip(t("Read every step out loud as it comes. R reads this one again."))
+        self.aloud_btn.setCheckable(True)
+        self.aloud_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.aloud_btn.toggled.connect(self._on_aloud_toggled)
+        foot.addWidget(self.aloud_btn)
+        outer.addLayout(foot)
         return pane
 
     def _build_ending(self) -> QWidget:
@@ -2069,6 +2110,8 @@ class BenchView(QWidget):
         self.next.setVisible(True)
         last = index == len(self.items) - 1
         self.next.setText(t("Done  ✓") if last else t("Done, next  ▶"))
+        if self.aloud_btn.isChecked() and self.isVisible():
+            self.read_aloud()
         self.moved.emit(index)
 
     def refresh_theme(self) -> None:
@@ -2091,6 +2134,7 @@ class BenchView(QWidget):
 
     def hideEvent(self, event: QHideEvent) -> None:
         self._redraw.stop()
+        self.voice.stop()
         super().hideEvent(event)
 
     def _redraw_soon(self) -> None:
@@ -2381,8 +2425,23 @@ class BenchView(QWidget):
 
     # -- walking the build --
 
+    def event(self, event: QEvent) -> bool:
+        # A KEY PRESSED HERE IS THE BENCH'S. The board's tools have keys of one letter, and the
+        # step in front has its part selected on the board behind: R turned it, M mirrored it
+        # and L locked it with nobody looking, and C, J, T or W left the guide for a tool.
+        # Escape, the F keys and whatever is held with Ctrl or Alt stay the window's.
+        if (
+            event.type() == QEvent.Type.ShortcutOverride
+            and isinstance(event, QKeyEvent)
+            and not event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.AltModifier)
+            and ((event.text().isprintable() and event.text()) or event.key() == Qt.Key.Key_Delete)
+        ):
+            event.accept()
+            return True
+        return super().event(event)
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        """Space (or Enter) is Done; the arrows step without ticking."""
+        """Space (or Enter) is Done; the arrows step without ticking; R reads the step."""
         key = event.key()
         if key in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter):
             if self.pages.currentWidget() is self.card:
@@ -2392,6 +2451,8 @@ class BenchView(QWidget):
         elif key == Qt.Key.Key_Right:
             if self.pages.currentWidget() is self.card and self.current + 1 < len(self.items):
                 self.show_item(self.current + 1)
+        elif key == Qt.Key.Key_R and event.modifiers() == Qt.KeyboardModifier.NoModifier:
+            self.read_aloud()
         else:
             super().keyPressEvent(event)
             return

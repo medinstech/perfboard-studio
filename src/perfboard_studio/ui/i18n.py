@@ -1627,6 +1627,22 @@ TURKISH: Mapping[str, str] = {
     "Do not power the board until this is right.": "Bu doğru olmadan karta güç vermeyin.",
     "What you should see": "Görmeniz gereken",
     "Space: done  ·  ← →: steps": "Boşluk: yapıldı  ·  ← →: adımlar",
+    "Read aloud": "Sesli oku",
+    "Read every step out loud as it comes. R reads this one again.": (
+        "Her adımı sırası gelince sesli okur. R tuşu bu adımı yeniden okur."
+    ),
+    "{n} megohms": "{n} mega ohm",
+    "{n} kilohms": "{n} kilo ohm",
+    "{n} ohms": "{n} ohm",
+    "{n} picofarads": "{n} piko farad",
+    "{n} nanofarads": "{n} nano farad",
+    "{n} microfarads": "{n} mikro farad",
+    "{n} millimetres": "{n} milimetre",
+    "by": "çarpı",
+    "Bands: {colours}": "Bantları: {colours}",
+    "This computer has no voice for this language. On Windows, add one under Settings, Time and language, Speech.": (
+        "Bu bilgisayarda Türkçe ses yok. Windows'ta Ayarlar, Zaman ve dil, Konuşma bölümünden ekleyebilirsiniz."
+    ),
     "Solder side — turn the board over": "Lehim yüzü — kartı çevirin",
     "Bend the legs to {mm} mm apart.": "Bacakları {mm} mm aralıkla bükün.",
     "Fit it from the component side into {holes}.": "Parça yüzünden {holes} deliklerine takın.",

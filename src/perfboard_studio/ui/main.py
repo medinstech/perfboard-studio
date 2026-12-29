@@ -11024,6 +11024,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self._bench_widget.save_wanted.connect(lambda: self.on_save())
         self._bench_widget.firmware_wanted.connect(self.on_export_firmware)
         self._bench_widget.open_on_board_wanted.connect(self._open_bench_step_on_board)
+        self._bench_widget.silent.connect(lambda why: self.statusBar().showMessage(why, 12000))
         self._guide_pages_widget.addWidget(self._bench_widget)
         self._guide_pages_widget.addWidget(panel)
         self._guide_pages_widget.setCurrentWidget(self._bench_widget)
@@ -11062,6 +11063,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             self._guide_panel()
         else:
             self._in_front.discard(self.dock_guide)
+            if self.guide_built:
+                # As a tab gone behind another it is not hidden, and it went on reading.
+                self._bench_widget.voice.stop()
         if visible and self._guide_stale:
             self._refresh_guide_panel()
         self._assembly.follow(visible)
