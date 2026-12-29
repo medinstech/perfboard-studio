@@ -28,7 +28,7 @@ from .model import (
     pin_name_of,
     pin_number_sort_key,
 )
-from .simparts import quantity, volts_in
+from .simparts import Quantity, quantity, volts_in
 from .system import circuit_parts
 from .version import __version__
 
@@ -375,16 +375,6 @@ def export_kicad_netlist(
 _SPICE_IDENT_BAD = re.compile(r"[^A-Za-z0-9_+-]+")
 _SPICE_MODEL_BAD = re.compile(r"[^A-Za-z0-9_.-]+")
 
-#: European RKM shorthand (e.g. ``4k7``, ``2R2``, ``1M5``, ``4u7``, ``3p3``).
-_RKM_RE = re.compile(
-    r"^(?P<whole>\d+)(?P<unit>[rRkKmMuUµμnNpPfF])(?P<frac>\d+)(?:[Ωω]|ohm|ohms|F|H)?$"
-)
-#: Standard value with SI prefix + optional physical unit (e.g. ``10kΩ``, ``100nF``, ``1M``).
-_VAL_UNIT_RE = re.compile(
-    r"^(?P<num>\d+(?:\.\d+)?)\s*(?P<prefix>meg|Meg|MEG|[GMkKmMuUµμnNpPfFrR])?\s*"
-    r"(?P<unit>Ω|ω|ohm|ohms|F|f|H|h)?$"
-)
-
 _PRIMARY_GROUND_NAMES = frozenset({"GND", "0"})
 
 
@@ -416,60 +406,28 @@ def _spice_ref(ref: str, prefix: str) -> str:
     return f"{prefix.upper()}_{cleaned}"
 
 
-def spice_value(raw: str, kind: str) -> str:
-    """Normalise a human schematic value (``4k7``, ``100µF``, ``1MΩ``) into SPICE syntax.
+#: SPICE's suffixes, largest first. It reads capitals as small letters, so a million is ``meg``.
+_SPICE_SUFFIXES: tuple[tuple[str, float], ...] = (
+    ("g", 1e9), ("meg", 1e6), ("k", 1e3), ("", 1.0), ("m", 1e-3), ("u", 1e-6), ("n", 1e-9), ("p", 1e-12))
+_QUANTITY_OF: dict[str, Quantity] = {"R": "ohms", "C": "farads", "L": "henries"}
+#: What stands in for a part nobody has given a value; the file says so beside it.
+_NO_VALUE = {"R": "1k", "C": "100n", "L": "10u"}
 
-    Crucially maps resistor ``M`` / ``MΩ`` to ``meg`` (because SPICE reads bare ``1M`` as
-    ``1e-3``, i.e. milliohms).
+
+def spice_value(raw: str, kind: str) -> str | None:
+    """A schematic value (``4k7``, ``100 nF``, ``1MΩ``) in SPICE syntax, or None for one that is not
+    the value of a resistor, a capacitor or a coil (``kind``).
+
+    Read by ``simparts.quantity``, as the app's own simulation reads it. The first word of it used to
+    be taken as it stood, which made ten ohms of "10 kΩ" and a hundred farads of "100 nF".
     """
-    token = raw.strip().split()[0] if raw.strip() else ""
-    if not token:
-        return {"R": "1k", "C": "100n", "L": "10u"}.get(kind, "1")
-
-    if m := _RKM_RE.match(token):
-        whole, unit, frac = m["whole"], m["unit"], m["frac"]
-        num = f"{whole}.{frac}"
-        if unit in ("r", "R"):
-            return num
-        if unit == "M" and kind == "R":
-            return f"{num}meg"
-        if unit in ("µ", "μ", "u", "U"):
-            return f"{num}u"
-        if unit in ("k", "K"):
-            return f"{num}k"
-        return f"{num}{unit.lower()}"
-
-    if m := _VAL_UNIT_RE.match(token):
-        num = m["num"]
-        prefix = m["prefix"] or ""
-        unit = m["unit"] or ""
-        # Handle bare "100F" or "10m" where a single letter fell into prefix or unit.
-        if prefix in ("r", "R"):
-            return num
-        if prefix.lower() == "meg":
-            return f"{num}meg"
-        if prefix == "M":
-            return f"{num}meg" if kind == "R" else f"{num}m"
-        if prefix == "m":
-            return f"{num}m"
-        if prefix in ("µ", "μ", "u", "U"):
-            return f"{num}u"
-        if prefix in ("k", "K"):
-            return f"{num}k"
-        if prefix == "G":
-            return f"{num}g"
-        if prefix in ("n", "N"):
-            return f"{num}n"
-        if prefix in ("p", "P"):
-            return f"{num}p"
-        if prefix in ("f", "F"):
-            # "10F" on a capacitor is 10 Farads (no prefix), not 10 femtofarads!
-            if kind == "C" and not unit and prefix == "F":
-                return num
-            return f"{num}f"
-        return num
-
-    return _SPICE_MODEL_BAD.sub("_", token)
+    if not raw.strip():
+        return _NO_VALUE[kind]
+    number = quantity(raw, _QUANTITY_OF[kind])
+    if number is None:
+        return None
+    suffix, factor = next(((s, f) for s, f in _SPICE_SUFFIXES if number >= f * (1 - 1e-9)), ("p", 1e-12))
+    return f"{number / factor:.6g}{suffix}" if number else "0"
 
 
 def _spice_element_kind(part: _Part) -> str:
@@ -486,6 +444,8 @@ def _spice_element_kind(part: _Part) -> str:
         return "M"
     if sym == "njf":
         return "J"
+    if sym is not None:
+        return "X"
 
     fid = part.footprint_id.lower()
     if fid.startswith("r-axial-"):
@@ -540,7 +500,9 @@ def _build_spice_node_map(doc: PerfDocument) -> tuple[dict[tuple[str, str], str]
         if zero_net_id is None:
             zero_net_id = ground_nets[0].id
 
-    used_names: set[str] = {"0"}
+    # SPICE tells no capitals from small letters, and to ngspice "gnd" is node 0 itself: "Out" and
+    # "OUT", or a signal somebody called GND, would each have been one net with another.
+    used_names: set[str] = {"0", "gnd"}
     node_map: dict[tuple[str, str], str] = {}
     notes: list[str] = []
 
@@ -552,14 +514,18 @@ def _build_spice_node_map(doc: PerfDocument) -> tuple[dict[tuple[str, str], str]
             base = _sanitize_spice_node(net.name)
             spice_name = base
             suffix = 2
-            while spice_name in used_names:
+            while spice_name.lower() in used_names:
                 spice_name = f"{base}_{suffix}"
                 suffix += 1
-            used_names.add(spice_name)
+            used_names.add(spice_name.lower())
         for node in net.nodes:
             node_map[(node.component_ref, node.pin)] = spice_name
 
     return node_map, notes
+
+
+#: A transistor's leads come in every order there is, so an order nobody gave is not made up.
+_LEADS_UNSAID = "* {ref}: nobody has said which lead is which, so it is a stub. Name its pins to have it here."
 
 
 def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
@@ -587,6 +553,16 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
     jfet_models: dict[str, str] = {}
     subckts: dict[str, list[str]] = {}
     node_names = {node.lower() for node in node_map.values()}
+    taken: set[str] = set()
+
+    def _named(ref: str, prefix: str) -> str:
+        """The element's name, no two alike: SPICE has one namespace for each letter."""
+        base = _spice_ref(ref, prefix)
+        name, n = base, 2
+        while name.lower() in taken:
+            name, n = f"{base}_{n}", n + 1
+        taken.add(name.lower())
+        return name
 
     for part in parts:
         fp = lookup(part.footprint_id)
@@ -598,7 +574,15 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
         pin_names: dict[str, str] = {p: _resolved_pin_name(part, fp, p) for p in pins}
 
         def _node_for(pin: str, ref: str = part.ref) -> str:
-            return node_map.get((ref, pin), f"NC_{_sanitize_spice_node(ref)}_{pin}")
+            known = node_map.get((ref, pin))
+            if known is None:
+                base = known = f"NC_{_sanitize_spice_node(ref)}_{_sanitize_spice_node(pin)}"
+                n = 2
+                while known.lower() in node_names:
+                    known, n = f"{base}_{n}", n + 1
+                node_names.add(known.lower())
+                node_map[(ref, pin)] = known
+            return known
 
         if part.symbol in ("battery", "jack") and len(pins) == 2:
             # Where the power comes in. Left as a stub like any other part, every circuit
@@ -606,12 +590,15 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
             plus = _find_pin_by_names(pins, pin_names, frozenset({"+", "POS", "ANODE"}))
             minus = _find_pin_by_names(pins, pin_names, frozenset({"-", "NEG", "CATHODE"}))
             if plus is not None and minus is not None and plus != minus:
-                volts = net_volts.get((part.ref, plus))
+                volts, under = net_volts.get((part.ref, plus)), net_volts.get((part.ref, minus))
+                if volts is not None and _node_for(minus) != "0":
+                    # What it stands on may not be ground: the upper of two in series.
+                    volts = volts - under if under is not None else None
                 if volts is None:
                     volts = volts_in(part.value)
                 if volts is not None:
                     lines.append(
-                        f"{_spice_ref(part.ref, 'V')} {_node_for(plus)} {_node_for(minus)} DC {volts:g}"
+                        f"{_named(part.ref, 'V')} {_node_for(plus)} {_node_for(minus)} DC {volts:g}"
                     )
                     continue
                 lines.append(
@@ -629,8 +616,9 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
             if ohms is not None and ohms > 0 and len(pins) == 3:
                 wiper = _find_pin_by_names(pins, pin_names, frozenset({"W", "WIPER"})) or pins[1]
                 first, last = (_node_for(p) for p in pins if p != wiper)
-                name = _spice_ref(part.ref, "R")
-                turn = f"turn_{_sanitize_spice_node(part.ref)}".replace("-", "_").replace("+", "_")
+                name = _named(part.ref, "R")
+                taken.update((f"{name}_1".lower(), f"{name}_2".lower()))
+                turn = f"turn_{name}".replace("-", "_").replace("+", "_")
                 lines.append(f"* {part.ref} is turned halfway: set {turn} between 0.01 and 0.99.")
                 lines.append(f".param {turn}=0.5")
                 lines.append(f"{name}_1 {first} {_node_for(wiper)} {{{ohms:g}*{turn}}}")
@@ -647,10 +635,14 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
                 neg = _find_pin_by_names(pins, pin_names, frozenset({"-", "NEG", "CATHODE"}))
                 if pos is not None and neg is not None and pos != neg:
                     ordered = [pos, neg]
-            n1, n2 = _node_for(ordered[0]), _node_for(ordered[1])
             val = spice_value(part.value, kind)
-            lines.append(f"{_spice_ref(part.ref, kind)} {n1} {n2} {val}")
-            continue
+            if val is not None:
+                if not part.value.strip():
+                    lines.append(f"* {part.ref} has no value: {val} stands in for it.")
+                n1, n2 = _node_for(ordered[0]), _node_for(ordered[1])
+                lines.append(f"{_named(part.ref, kind)} {n1} {n2} {val}")
+                continue
+            lines.append(f"* {part.ref}: its value is not one SPICE has a number for, so it is a stub.")
 
         if kind == "D" and len(pins) == 2:
             anode = _find_pin_by_names(pins, pin_names, frozenset({"A", "+", "ANODE"}))
@@ -666,7 +658,7 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
             model = _sanitize_spice_model(part.value, "D_DEFAULT")
             diode_models.setdefault(model, "D")
             lines.append(
-                f"{_spice_ref(part.ref, 'D')} {_node_for(ordered[0])} {_node_for(ordered[1])} {model}"
+                f"{_named(part.ref, 'D')} {_node_for(ordered[0])} {_node_for(ordered[1])} {model}"
             )
             continue
 
@@ -680,15 +672,13 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
                 and e_pin is not None
                 and len({c_pin, b_pin, e_pin}) == 3
             ):
-                ordered = [c_pin, b_pin, e_pin]
-            else:
-                ordered = list(pins)
-            model = _sanitize_spice_model(part.value, "Q_DEFAULT")
-            bjt_type = "PNP" if part.symbol == "pnp" else "NPN"
-            bjt_models.setdefault(model, bjt_type)
-            nodes_str = " ".join(_node_for(p) for p in ordered)
-            lines.append(f"{_spice_ref(part.ref, 'Q')} {nodes_str} {model}")
-            continue
+                model = _sanitize_spice_model(part.value, "Q_DEFAULT")
+                bjt_type = "PNP" if part.symbol == "pnp" else "NPN"
+                bjt_models.setdefault(model, bjt_type)
+                nodes_str = " ".join(_node_for(p) for p in (c_pin, b_pin, e_pin))
+                lines.append(f"{_named(part.ref, 'Q')} {nodes_str} {model}")
+                continue
+            lines.append(_LEADS_UNSAID.format(ref=part.ref))
 
         if kind == "M" and len(pins) in (3, 4):
             d_pin = _find_pin_by_names(pins, pin_names, frozenset({"D", "DRAIN"}))
@@ -700,18 +690,14 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
                 and s_pin is not None
                 and len({d_pin, g_pin, s_pin}) == 3
             ):
-                b_node = _node_for(pins[3]) if len(pins) == 4 else _node_for(s_pin)
-                nodes_str = f"{_node_for(d_pin)} {_node_for(g_pin)} {_node_for(s_pin)} {b_node}"
-            else:
-                nodes = [_node_for(p) for p in pins]
-                if len(nodes) == 3:
-                    nodes.append(nodes[2])
-                nodes_str = " ".join(nodes)
-            model = _sanitize_spice_model(part.value, "M_DEFAULT")
-            mos_type = "PMOS" if part.symbol == "pmos" else "NMOS"
-            mos_models.setdefault(model, mos_type)
-            lines.append(f"{_spice_ref(part.ref, 'M')} {nodes_str} {model}")
-            continue
+                bulk = next((p for p in pins if p not in (d_pin, g_pin, s_pin)), s_pin)
+                nodes_str = " ".join(_node_for(p) for p in (d_pin, g_pin, s_pin, bulk))
+                model = _sanitize_spice_model(part.value, "M_DEFAULT")
+                mos_type = "PMOS" if part.symbol == "pmos" else "NMOS"
+                mos_models.setdefault(model, mos_type)
+                lines.append(f"{_named(part.ref, 'M')} {nodes_str} {model}")
+                continue
+            lines.append(_LEADS_UNSAID.format(ref=part.ref))
 
         if kind == "J" and len(pins) == 3:
             legs = [_find_pin_by_names(pins, pin_names, frozenset({name})) for name in ("D", "G", "S")]
@@ -719,8 +705,9 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
             if len(nodes) == 3:
                 model = _sanitize_spice_model(part.value, "J_DEFAULT")
                 jfet_models.setdefault(model, "NJF")
-                lines.append(f"{_spice_ref(part.ref, 'J')} {' '.join(nodes)} {model}")
+                lines.append(f"{_named(part.ref, 'J')} {' '.join(nodes)} {model}")
                 continue
+            lines.append(_LEADS_UNSAID.format(ref=part.ref))
 
         # Subcircuit fallback (ICs, regulators, connectors, switches, relays, modules, crystals).
         subckt = _sanitize_spice_model(part.value or part.footprint_id, "SUBCKT")
@@ -741,7 +728,7 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
         subckts.setdefault(subckt, pin_labels)
         nodes_str = " ".join(_node_for(p) for p in pins)
         comment = f" ; {' '.join(pin_labels)}" if any("=" in lbl for lbl in pin_labels) else ""
-        lines.append(f"{_spice_ref(part.ref, 'X')} {nodes_str} {subckt}{comment}")
+        lines.append(f"{_named(part.ref, 'X')} {nodes_str} {subckt}{comment}")
 
     if diode_models or bjt_models or mos_models or jfet_models or subckts:
         lines.append("*")
@@ -761,10 +748,10 @@ def export_spice_netlist(doc: PerfDocument, lookup: FootprintLookup) -> str:
                 base = _sanitize_spice_node(lbl.split("=", 1)[-1])
                 pname = base
                 n = 2
-                while pname in seen_ports:
+                while pname.lower() in seen_ports:
                     pname = f"{base}_{n}"
                     n += 1
-                seen_ports.add(pname)
+                seen_ports.add(pname.lower())
                 ports.append(pname)
             lines.append(f"* .subckt {subckt} {' '.join(ports)}")
             lines.append(f"* .ends {subckt}")

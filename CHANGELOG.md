@@ -36,6 +36,12 @@ closed without a bump.
   link can be soldered into.
 - **Two quick fixes**: Add a Pull-down Resistor is no longer offered where it would be refused, and
   a potentiometer whose middle leg is on a supply is not joined to ground, which shorted it.
+- **KiCad netlists turn LEDs the right way round.** KiCad counts an LED's legs from the other end, so
+  a board laid out from the netlist had every LED in backwards. What was wired to a push button's
+  third and fourth leg was lost, and now lands on its two pads.
+- **SPICE netlists read values as the app's own simulation does.** "10 kΩ" came out as 10 ohms and
+  "100 nF" as 100 farads. Nets that differ only by capitals stay apart, and a transistor whose leads
+  have no names is left as a stub that says so.
 - **Gerber files of stripboard and solderable breadboards** keep a strip whole where it passes a
   screw hole. The strip was left out without a word, and the made board was open there. A track
   there is no room for is now named by its two holes.

@@ -24,6 +24,7 @@ from perfboard_studio.model import (
     HoleCoord,
     Net,
     NetNode,
+    PartSymbol,
     PerfDocument,
     PinNames,
 )
@@ -474,3 +475,69 @@ def test_a_stub_has_one_number_of_pins_and_no_nets_name() -> None:
     assert [line for line in lines if line.startswith("* .subckt ")] == [
         "* .subckt POWER 1 2", "* .subckt POWER_3pin 1 2 3", "* .subckt RESET_2pin 1 2",
     ]
+
+
+@pytest.mark.parametrize(("value", "kind", "said"), [
+    ("10 kΩ", "R", "10k"), ("1 M", "R", "1meg"), ("4,7k", "R", "4.7k"), ("4m7", "R", "4.7meg"), ("10 000", "R", "10k"),
+    ("10k 1%", "R", "10k"), ("0R1", "R", "100m"), ("0", "R", "0"),
+    ("100 nF", "C", "100n"), ("104", "C", "100n"), ("470 µF 16V", "C", "470u"), ("0,1uF", "C", "100n"),
+    ("100 µH", "L", "100u"),
+    ("100uH", "R", None), ("1N4148", "R", None), ("500mA", "R", None), ("22", "C", None),
+])
+def test_a_value_is_what_the_apps_own_simulation_reads(value: str, kind: str, said: str | None) -> None:
+    """The first word was taken as it stood: ten ohms for "10 kΩ", a hundred farads for "100 nF"."""
+    assert spice_value(value, kind) == said
+
+
+def test_a_part_with_no_value_or_not_a_number_says_so_in_the_file() -> None:
+    lines = _circuit_of([
+        AddPartPayload(ref="R1", footprint_id="r-axial-3", value=""),
+        AddPartPayload(ref="R2", footprint_id="r-axial-3", value="NTC 10k"),
+    ], {"A": (NetNode("R1", "1"), NetNode("R2", "1"))})
+    assert "* R1 has no value: 1k stands in for it." in lines and "R1 A NC_R1_2 1k" in lines
+    assert "* R2: its value is not one SPICE has a number for, so it is a stub." in lines
+    assert "X_R2 A NC_R2_2 NTC_10k" in lines
+
+
+def test_nets_that_differ_by_their_capitals_stay_apart_and_no_signal_is_ground() -> None:
+    """SPICE tells no capitals from small letters, and ngspice reads "gnd" as node 0."""
+    parts = [AddPartPayload(ref=f"R{n}", footprint_id="r-axial-3", value="1k") for n in (1, 2)]
+    lines = _circuit_of(parts, {
+        "Out": (NetNode("R1", "1"),), "OUT": (NetNode("R1", "2"),),
+        "gnd": (NetNode("R2", "1"),), "NC_R2_2": (),
+    })
+    nodes = [node.lower() for line in lines if line.startswith("R") for node in line.split()[1:3]]
+    assert len(set(nodes)) == 4 and not {"0", "gnd"} & set(nodes)
+
+
+def test_two_references_spice_would_call_one_get_two_names() -> None:
+    lines = _circuit_of([
+        AddPartPayload(ref=ref, footprint_id="r-axial-3", value="1k") for ref in ("R1", "r1", "R_1", "R 1")
+    ], {"A": (NetNode("R1", "1"),)})
+    names = [line.split()[0].lower() for line in lines if line[:1] in "Rr"]
+    assert len(names) == len(set(names)) == 4
+
+
+@pytest.mark.parametrize("symbol", ["npn", "nmos", "njf"])
+def test_a_transistor_nobody_named_the_leads_of_is_left_a_stub(symbol: PartSymbol) -> None:
+    """Taken in pin order it was a collector, a base and an emitter: right for a BC547 and wrong for a
+    2N3904, without a word."""
+    lines = _circuit_of(
+        [AddPartPayload(ref="Q1", footprint_id="to92", value="X1", symbol=symbol)], {"A": (NetNode("Q1", "1"),)})
+    assert "X_Q1 A NC_Q1_2 NC_Q1_3 X1" in lines
+    assert any(line.startswith("* Q1: nobody has said which lead is which") for line in lines)
+
+
+def test_two_batteries_in_series_each_give_their_own_voltage() -> None:
+    """The upper one's plus is at 3 V and it gives 1.5: the net's voltage is not the cell's."""
+    doc = create_empty_document(DocumentMeta(name="Two", created="", modified=""))
+    bus = BoardBus(doc, create_standard_registry(), CommandContext(next_id=create_document_id_generator(doc)))
+    for ref in ("BT1", "BT2"):
+        assert bus.dispatch("part.add", AddPartPayload(
+            ref=ref, footprint_id="wire-2", value="1.5V", symbol="battery", pin_names=(("1", "+"), ("2", "-")))).ok
+    assert bus.dispatch("netlist.import", ImportNetlistPayload(nets=(
+        Net(id="a", name="V3", nodes=(NetNode("BT1", "1"),), net_class="power", voltage_v=3.0),
+        Net(id="b", name="MID", nodes=(NetNode("BT1", "2"), NetNode("BT2", "1"))),
+        Net(id="c", name="GND", nodes=(NetNode("BT2", "2"),), net_class="ground")))).ok
+    lines = export_spice_netlist(bus.system_document, footprint_lookup()).splitlines()
+    assert "V_BT1 V3 MID DC 1.5" in lines and "V_BT2 MID 0 DC 1.5" in lines
