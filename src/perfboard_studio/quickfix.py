@@ -9,6 +9,7 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import count
 from typing import Any, Literal
 
 from .catalog import catalog_part, catalog_part_of, free_reference
@@ -52,7 +53,7 @@ from .geometry import (
 )
 from .halfwired import half_wired, the_missing_part
 from .highside import by_a_small_npn
-from .i2caddress import Place, address_pins, i2c_address, same_addresses
+from .i2caddress import Place, address_pins, i2c_address, same_addresses, unheld
 from .mixups import COUNTERPART, mixups
 from .model import (
     ComponentInstance,
@@ -76,7 +77,7 @@ from .siglevel import MOST_V, divided, too_high, too_low_a_part
 from .signalpin import LOGIC_LEVEL, signal_choices
 from .simparts import volts_in
 from .supplyrange import inlets, net_volts, off_range
-from .system import circuit_parts
+from .system import circuit_parts, references_in_use
 from .wiregauge import HEAVIEST_AWG, STOCKED_AWG, fits_hole, minimum_awg_for_current
 
 DEFAULT_SPINE_GAUGE_MM = 0.6
@@ -102,7 +103,7 @@ QUICKFIX_LABELS: tuple[str, ...] = (
     "Add a Resistor",
     "Connect Its Power",
     "Switch It On",
-    "Add a Pull-up Resistor",
+    "Add a Pull-up Resistor", "Add Two Pull-up Resistors",
     "Add a Diode",
     "Connect It to a Free Pin",
     "Swap SDA and SCL",
@@ -388,28 +389,35 @@ def _led_resistor_fix(doc: PerfDocument, lookup: FootprintLookup, refs: Sequence
 
 
 def _pull_up_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> QuickFix | None:
-    """4.7k from a one-wire sensor's data to the supply it runs on."""
+    """4.7k from a one-wire sensor's data to the supply it runs on, or from each I2C wire nothing holds
+    up to the chip's."""
     part = next((p for p in circuit_parts(doc) if p.ref == ref), None)
     footprint = lookup(part.footprint_id) if part is not None else None
     if part is None or footprint is None:
         return None
     nets = {node.pin: net for net in doc.nets for node in net.nodes if node.component_ref == ref}
-    data = next((nets.get(p.number) for p in footprint.pins if (pin_name_of(part, p) or "").upper() == "DQ"), None)
+    loose = next(([net for _name, _pin, net in one.lines] for one in unheld(doc, lookup) if ref in one.refs), [])
+    if not loose:
+        loose = [nets[p.number].id for p in footprint.pins
+                 if (pin_name_of(part, p) or "").upper() == "DQ" and p.number in nets]
     supply = next((nets[p.number] for p in footprint.pins if supply_kind(pin_name_of(part, p)) == "positive"
                    and p.number in nets and nets[p.number].net_class == "power"), None)
-    if data is None or supply is None:
+    if not loose or supply is None:
         return None
-    resistor = AddPartPayload(ref=free_reference(doc, "R", unwired=True), footprint_id="r-axial-4", value="4.7k")
+    used = references_in_use(doc) | {node.component_ref for net in doc.nets for node in net.nodes}
+    free = (f"R{k}" for k in count(1) if f"R{k}" not in used)
+    resistors = tuple(AddPartPayload(ref=next(free), footprint_id="r-axial-4", value="4.7k") for _ in loose)
     return QuickFix(
         id="add-pull-up",
-        label_key="Add a Pull-up Resistor",
+        label_key="Add a Pull-up Resistor" if len(resistors) == 1 else "Add Two Pull-up Resistors",
         command_type="snippet.insert",
         payload=InsertSnippetPayload(
-            name=f"{resistor.ref} {resistor.value}",
-            parts=(resistor,),
+            name=", ".join(f"{resistor.ref} {resistor.value}" for resistor in resistors),
+            parts=resistors,
             connect_existing=(
-                ConnectPinsPayload(id=supply.id, nodes=(NetNode(resistor.ref, "1"),)),
-                ConnectPinsPayload(id=data.id, nodes=(NetNode(resistor.ref, "2"),)),
+                ConnectPinsPayload(id=supply.id, nodes=tuple(NetNode(resistor.ref, "1") for resistor in resistors)),
+                *(ConnectPinsPayload(id=net, nodes=(NetNode(resistor.ref, "2"),))
+                  for resistor, net in zip(resistors, loose, strict=True)),
             ),
         ),
         scope="design",

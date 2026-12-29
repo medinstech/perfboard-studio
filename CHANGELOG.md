@@ -80,6 +80,8 @@ closed without a bump.
 - A program that calls a display at the wrong address is told so in the simulation when another part
   on the same wires answers. It was told only when nobody answered at all.
 - The circuit check knows an LCD or OLED whose value says its address, such as "LCD1602 I2C 0x3F".
+- The circuit check says when SDA and SCL have only bare chips on them and no resistor holds them up, and
+  one click adds the resistors.
 - The library's heading "Pins" no longer stands over a count of parts.
 - A value on the schematic is not printed on another part's body.
 - A start no longer shows Split 2D + 3D pressed and "Export the Guide" with no guide in front.

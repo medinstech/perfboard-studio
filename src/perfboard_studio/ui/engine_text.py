@@ -801,6 +801,8 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     "{ref}'s SDA and SCL go to {first} and {second} of {chip}. The I2C that Wire uses is on its {sda} (SDA) and {scl} (SCL), so Wire does not find it.",
     "{ref}'s {line} goes to {first} of {chip}. The I2C that Wire uses is on its {sda} (SDA) and {scl} (SCL), so Wire does not find it.",
     "{ref} pin {pin_no} (DQ) has no resistor up to its supply, so nothing on {net} is heard. It takes one of about 4.7k, whatever the number of sensors on it.",
+    "{ref}'s SDA and SCL have no resistor up to its supply, so I2C may not work, or stop working on a longer wire: the pull-ups inside the controller are weak. It takes about 4.7k on each wire, whatever the number of chips.",
+    "{ref}'s {line} has no resistor up to its supply, so I2C may not work, or stop working on a longer wire: the pull-ups inside the controller are weak. It takes about 4.7k on each wire, whatever the number of chips.",
     "{ref} has roles for {covered} of {count} pins, so it is drawn as a numbered box.",
     "{ref} has a role for pin {pin_no}, which the package does not have, so it is drawn as a numbered box.",
     "{ref} has a role for pins {pinlist}, which the package does not have, so it is drawn as a numbered box.",

@@ -81,7 +81,8 @@ and the warnings:
 - ``no-pull-up`` -- a one-wire sensor's bare DQ (a DS18B20) that reaches a chip or a module
   with no resistor up to a supply. The part only ever pulls that wire down, so without one it
   is never heard, whatever the program does. A module on a cable has its own, and what is
-  past a connector is not known, so neither is reported.
+  past a connector is not known, so neither is reported. The same of SDA and SCL where only
+  bare chips are on them (``i2caddress.unheld``), which may work all the same.
 - ``i2c-pins`` -- a part whose SDA or SCL is on a pin of an AVR that is not its SDA or SCL.
   Its I2C is on two pins inside the chip, so ``Wire`` finds nothing there. A controller whose
   program chooses the pins, an ESP32 or a Pico, is not reported.
@@ -172,7 +173,7 @@ from .clashes import Clash, clashes
 from .connectivity import FootprintLookup
 from .halfwired import Half, half_wired
 from .highside import stay_on
-from .i2caddress import same_addresses
+from .i2caddress import same_addresses, unheld
 from .leadwiring import GIVERS
 from .mixups import Mixup, mixups
 from .model import (
@@ -543,6 +544,7 @@ def run_erc(doc: PerfDocument, lookup: FootprintLookup) -> tuple[ErcFinding, ...
         _check_pull_up(circuit, net)
     _check_cables(circuit, doc)
     _check_i2c_pins(circuit)
+    _check_i2c_pull_ups(circuit, doc, lookup)
     for clash in same_addresses(doc, lookup):
         circuit.report(
             "i2c-same-address",
@@ -1645,6 +1647,22 @@ def _check_i2c_pins(circuit: _Circuit) -> None:
                 refs=(ref, chip),
                 pins=tuple(NetNode(ref, lines[line]) for line, _pin in wrong),
             )
+
+
+def _check_i2c_pull_ups(circuit: _Circuit, doc: PerfDocument, lookup: FootprintLookup) -> None:
+    """``no-pull-up`` for two I2C wires with bare chips on them, once for the pair."""
+    named = {net.id: net for net in doc.nets}
+    for one in unheld(doc, lookup):
+        what = " and ".join(name for name, _pin, _net in one.lines)
+        circuit.report(
+            "no-pull-up",
+            f"{one.refs[0]}'s {what} {'have' if len(one.lines) == 2 else 'has'} no resistor up to its supply, "
+            f"so I2C may not work, or stop working on a longer wire: the pull-ups inside the controller are "
+            f"weak. It takes about 4.7k on each wire, whatever the number of chips.",
+            refs=one.refs,
+            pins=tuple(pin for _name, pin, _net in one.lines),
+            nets=tuple(named[net] for _name, _pin, net in one.lines),
+        )
 
 
 def _check_pull_up(circuit: _Circuit, net: Net) -> None:

@@ -725,6 +725,36 @@ def test_a_one_wire_sensor_held_up_or_not_joined_yet_is_not_reported() -> None:
     assert _unheard([nano, cat("U2", "dht22")], humid) == []
 
 
+def test_i2c_wires_with_bare_chips_alone_on_them_are_told_once_for_the_pair() -> None:
+    nano, clock, memory = cat("A1", "arduino-nano"), cat("U1", "ds1307"), cat("U2", "24lc256")
+    rails = {"+5V": ("A1.8", "U1.8", "U2.8"), "GND": ("A1.7", "U1.4", "U2.4")}
+    bus = {"SDA": ("A1.14", "U1.5", "U2.5"), "SCL": ("A1.15", "U1.6", "U2.6")}
+    found = [f for f in checked(circuit([nano, clock, memory], {**rails, **bus})) if f.rule == "no-pull-up"]
+    assert [(f.refs, f.severity, [p.pin for p in f.pins]) for f in found] == [(("U1", "U2"), "warning", ["5", "6"])]
+    assert "SDA and SCL have no resistor" in found[0].message
+    # One of the two is held, and the other is told by its name.
+    r1, r2 = plain("R1", "r-axial-4"), plain("R2", "r-axial-4")
+    one = {**rails, "+5V": (*rails["+5V"], "R1.1"), "SDA": (*bus["SDA"], "R1.2"), "SCL": bus["SCL"]}
+    [half] = [f for f in checked(circuit([nano, clock, memory, r1], one)) if f.rule == "no-pull-up"]
+    assert "U1's SCL has no resistor" in half.message
+    both = {**one, "+5V": (*one["+5V"], "R2.1"), "SCL": (*bus["SCL"], "R2.2")}
+    assert _unheard([nano, clock, memory, r1, r2], both) == []
+
+
+@pytest.mark.parametrize("other", ["ds3231-rtc", "gy-521", "lcd-1602-i2c", "sparkfun-logic-level-converter", ""])
+def test_i2c_wires_that_something_else_holds_or_may_hold_are_let_be(other: str) -> None:
+    """A module has resistors of its own, a level converter too, and nobody knows what is past a plug."""
+    nano, clock = cat("A1", "arduino-nano"), cat("U1", "ds1307")
+    rest = plain("J1", "hdr-1x4") if not other else cat("J1", other)
+    names = {name: number for number, name in rest.pin_names or ()}
+    data, line = (names.get("SDA") or names.get("LV1") or "1"), (names.get("SCL") or names.get("LV2") or "2")
+    nets = {"+5V": ("A1.8", "U1.8"), "GND": ("A1.7", "U1.4"),
+            "SDA": ("A1.14", "U1.5", f"J1.{data}"), "SCL": ("A1.15", "U1.6", f"J1.{line}")}
+    assert _unheard([nano, clock, rest], nets) == []
+    # With no controller on them yet there is nobody to hear.
+    assert _unheard([clock], {"SDA": ("U1.5",), "SCL": ("U1.6",)}) == []
+
+
 def _astray(parts: list[SchematicPart], nets: dict[str, tuple[str, ...]]) -> list[str]:
     return [f.message for f in checked(circuit(parts, nets)) if f.rule == "i2c-pins"]
 

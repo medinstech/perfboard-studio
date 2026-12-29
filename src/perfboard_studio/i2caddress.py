@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from .catalog import catalog_part_placed_as
@@ -92,8 +92,8 @@ _ANSWERS: Mapping[str, tuple[int, Mapping[str, Mapping[Place, int]]]] = {
 
 #: The parts on a bus with no resistors of their own up to their supply: bare chips, and a GY-521,
 #: whose own go to the 3.3 V it makes for itself.
-_HOLDS_NOTHING_UP: frozenset[str] = frozenset(
-    {"ds1307", "24lc256", "mcp23017", "mcp23008", "pcf8574", "gy-521"})
+BARE_CHIPS: frozenset[str] = frozenset({"ds1307", "24lc256", "mcp23017", "mcp23008", "pcf8574"})
+_HOLDS_NOTHING_UP: frozenset[str] = BARE_CHIPS | {"gy-521"}
 
 #: The level converters, by catalogue id, with what their pins are called on the side of the lower
 #: supply and of the higher: a wire that comes in at one goes on at the other with its number.
@@ -248,6 +248,53 @@ def wired_addresses(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Wired, 
     return tuple(found)
 
 
+@dataclass(frozen=True, slots=True)
+class Unheld:
+    """Bare chips on a controller's I2C wires, one or both of which nothing holds up."""
+
+    refs: tuple[str, ...]
+    #: Each of the wires nothing holds, by the first chip's name for it: that chip's pin, and the net.
+    lines: tuple[tuple[str, NetNode, NetId], ...]
+
+
+def unheld(doc: PerfDocument, lookup: FootprintLookup) -> tuple[Unheld, ...]:
+    """Every pair of I2C wires a controller and nothing but bare chips are on. Those only ever pull a
+    wire down. A module has resistors of its own, or may have; so has whatever is past a plug, and any
+    resistor may be the one; so a wire with one of these on it is let be."""
+    parts = {part.ref: catalog_part_placed_as(part) for part in circuit_parts(doc)}
+    names = {(part.ref, pin.number): (pin_name_of(part, pin) or "").strip().upper()
+             for part in circuit_parts(doc) if (footprint := lookup(part.footprint_id)) is not None
+             for pin in footprint.pins}
+    bare: set[NetId] = set()
+    for net in doc.nets:
+        controlled, other = False, net.net_class != "signal"
+        for node in net.nodes:
+            known = parts.get(node.component_ref)
+            name = names.get((node.component_ref, node.pin), "")
+            if known is not None and known.id in I2C_PINS:
+                controlled = True
+            elif known is None or known.id not in BARE_CHIPS or name not in ("SDA", "SCL"):
+                other = True
+        if controlled and not other:
+            bare.add(net.id)
+    of_part: dict[str, dict[str, NetNode]] = {}
+    nets = {node: net.id for net in doc.nets for node in net.nodes}
+    for (ref, number), name in names.items():
+        known = parts[ref]
+        if known is not None and known.id in BARE_CHIPS and name in ("SDA", "SCL"):
+            of_part.setdefault(ref, {})[name] = NetNode(ref, number)
+    found: dict[tuple[NetId | None, NetId | None], Unheld] = {}
+    for ref, pins in of_part.items():
+        pair = (nets.get(pins["SDA"]), nets.get(pins["SCL"])) if len(pins) == 2 else (None, None)
+        lines = tuple((name, pins[name], net) for name, net in zip(("SDA", "SCL"), pair, strict=True)
+                      if net is not None and net in bare)
+        if None in pair or pair[0] == pair[1] or not lines:
+            continue  # One that is not joined yet is told that first.
+        had = found.get(pair)
+        found[pair] = Unheld((ref,), lines) if had is None else replace(had, refs=(*had.refs, ref))
+    return tuple(found.values())
+
+
 def same_addresses(doc: PerfDocument, lookup: FootprintLookup) -> tuple[SameAddress, ...]:
     """The parts that cannot be told apart, for every pair of wires in the system."""
     buses: dict[tuple[NetId, NetId], dict[int, list[str]]] = {}
@@ -259,6 +306,6 @@ def same_addresses(doc: PerfDocument, lookup: FootprintLookup) -> tuple[SameAddr
 
 
 __all__ = [
-    "SHIFTERS", "Answering", "Place", "SameAddress", "Wired", "address_pins", "answering", "holds_its_wires_up", "i2c_address",
-    "on_i2c", "other_side", "same_addresses", "wired_addresses",
+    "BARE_CHIPS", "SHIFTERS", "Answering", "Place", "SameAddress", "Unheld", "Wired", "address_pins", "answering", "holds_its_wires_up",
+    "i2c_address",    "on_i2c", "other_side", "same_addresses", "unheld", "wired_addresses",
 ]
