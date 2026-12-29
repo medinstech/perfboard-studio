@@ -5218,6 +5218,13 @@ there without recording: `chip-i2c-address` used to be silent once anybody at al
 left the blank display beside a working sensor unsaid. What the circuit carries bit by bit is not seen,
 and `unseen_spi` says so. `i2caddress.wired_addresses` is what can be said before any program runs.
 
+The window records every run that has a program in it, from its first moment and not from when the
+tab is opened: a display goes wrong in what it is told first. `ui/trafficpanel.py` puts the
+addresses over the messages, the unanswered ones first, because a blank display is mostly one that
+was never called; an address scanner calls 127 of them, so those with the same thing to say are one
+line. The tab is there once it has something in it. A reader who has scrolled up is left where they
+are, or the list would run away from them twice a second.
+
 **A one-wire sensor goes by edges, unlike I2C** (`simwire.py`: DHT11, DHT22, DS18B20). The
 wire runs in the circuit itself: without the resistor holding it up nothing is heard, and the
 program's own timing decides whether a bit is read right. A protocol there is a function of what

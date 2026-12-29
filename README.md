@@ -298,8 +298,8 @@ What it does not do:
 - ESP32, ESP8266, RP2040, Nano Every and other chips are **not** simulated, and your program for
   one does not run; their pins are set by hand. Only the ready programs run on an ESP32 or a Pico
   board, with an ATmega328P standing in for its chip: speed, Wi-Fi and Bluetooth are not shown.
-- On I2C only the modules it models answer, and the traffic does not show on the scope. SPI is
-  master only.
+- On I2C only the modules it models answer. The traffic does not show on the scope: a tab of its
+  own lists who the program called and what it said to them. SPI is master only.
   There is no analog comparator, no timer clocked from a pin, no timer-triggered ADC and no
   writing to flash. The window warns when a program uses one.
 - On the one machine it was measured on, an Arduino example runs at between about half and three

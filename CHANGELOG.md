@@ -43,6 +43,10 @@ closed without a bump.
   strong an adapter the board needs, whether a regulator or a USB port is asked for too much, and
   which regulator gets too hot to hold. Chips and modules are counted by their data sheets, each
   line says where its figure is from, and what nobody knows is listed and not guessed.
+- **I2C / SPI** (a tab of the simulation). Who the program called and what became of it, so that a
+  blank display says why: "0x27: nobody answers, and the program never calls J1 (0x3F)". Under it
+  what each part was told, in words (switches the display on, writes "Hello") or in bytes. With no
+  program it lists the addresses one has to call and the pins they are on.
 - **Tolerance** (a tab of the simulation). A 10k resistor is 9.5k to 10.5k and an electrolytic is
   20% either way: this runs the circuit dozens of times with every part somewhere inside its
   tolerance and shows how far each net goes, usually and at worst, which part takes it there,

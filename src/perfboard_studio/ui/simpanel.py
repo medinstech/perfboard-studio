@@ -96,6 +96,7 @@ from perfboard_studio.connectivity import FootprintLookup
 from perfboard_studio.faultfinder import Findings, Measured, find_faults, points
 from perfboard_studio.firmware import McuReport, detect_mcus, generate_arduino_smoke_test
 from perfboard_studio.geometry import all_pin_holes, format_hole
+from perfboard_studio.i2caddress import wired_addresses
 from perfboard_studio.jobs import Job, find_jobs, job_sketch
 from perfboard_studio.model import HoleCoord, PerfDocument
 from perfboard_studio.powerbudget import Budgeting
@@ -184,6 +185,7 @@ from .sketch import (
 )
 from .spreadpanel import Drawer, SpreadPanel
 from .spreadsheet import write_csv
+from .trafficpanel import TrafficPanel
 from .updater import ElidingLabel
 from .valuestyle import as_shown, said
 from .view2d import BoardScene, ComponentItem, hole_to_screen, screen_to_hole
@@ -2139,6 +2141,9 @@ class SimulationWindow(QDialog):
         self.power = PowerPanel()
         self.power.pointed.connect(lambda ref: self._on_select_refs((ref,)) if ref else None)
         self.tabs.addTab(self.power, t("Power"))
+        self.traffic = TrafficPanel()
+        self.traffic.pointed.connect(lambda ref: self._on_select_refs((ref,)))
+        self.tabs.addTab(self.traffic, t("I2C / SPI"))
         self.tabs.currentChanged.connect(self._on_tab)
         self.tabs.addTab(self._build_serial(), t("Serial"))
         self.tabs.addTab(self._build_files(), t("Memory Card"))
@@ -2309,6 +2314,8 @@ class SimulationWindow(QDialog):
         self.faults.set_bench(self._bench(simulation))
         self.spread.set_drawer(self._drawer(simulation))
         self.power.set_meter(None if self._empty else self._budget, self._values())
+        self.traffic.set_run(simulation, wired_addresses(self._system, self._lookup))
+        self._look_at_traffic()
         # The first instant, so that the window opens on a live board rather than on nought --
         # as much of it as there is time for. A 555 whose timing capacitor is not joined yet
         # runs at megahertz, and all of its first instant was 13 seconds of a frozen window.
@@ -2800,6 +2807,7 @@ class SimulationWindow(QDialog):
         if simulation is None:
             return
         self._look_at_files()
+        self._look_at_traffic()
         self._filling = True
         volts = simulation.volts
         for row, node in enumerate(self._rows):
@@ -2836,6 +2844,13 @@ class SimulationWindow(QDialog):
                 label.setText(amount(simulation.supply_amps(supply.id), "A"))
         self._show_findings(simulation)
         self._filling = False
+
+    def _look_at_traffic(self) -> None:
+        """Its tab is there once there is anything in it, and is not taken away under a reader."""
+        at = self.tabs.indexOf(self.traffic)
+        if not self.tabs.isTabVisible(at) or self.tabs.currentWidget() is not self.traffic:
+            self.tabs.setTabVisible(at, self.traffic.has_any)
+        self.traffic.follow()
 
     def _show_findings(self, simulation: Simulation) -> None:
         listed = (len(simulation.findings), len(simulation.skipped))
@@ -4066,6 +4081,7 @@ class SimulationWindow(QDialog):
             self._show_tables()
             self._show()
         self.power.refresh_theme()
+        self.traffic.refresh_theme()
 
 
 def _display_for(screen: LcdScreen | DotScreen | ColourScreen | Lights | None) -> Display:

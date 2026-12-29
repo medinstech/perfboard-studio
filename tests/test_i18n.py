@@ -399,10 +399,10 @@ def test_every_catalogue_translates_to_something_different() -> None:
     #: other entry equal to its English is a translation not yet made.
     same_on_purpose = {
         "tr": [
-            "3D", "3D &Model (STEP)…", "LED", "Via", "{count} jumper", "{count} net",
+            "3D", "3D &Model (STEP)…", "I2C / SPI", "LED", "Via", "{count} jumper", "{count} net",
             "{count} pin", "{count} via",
         ],
-        "zh": ["3D", "LED", "{percent}%"],
+        "zh": ["3D", "I2C / SPI", "LED", "{percent}%"],
     }
     for code, catalogue in CATALOGUES.items():
         same = sorted(key for key, value in catalogue.items() if key == value)
