@@ -278,6 +278,11 @@ way the current does, and pointing at a part reads its voltage, current and powe
 Circuit* runs a guitar phrase made by the program through the simulated circuit and plays what
 comes out. It is the model's sound, not a built pedal's.
 
+**It says what power the board needs.** *Circuit ▸ Power Budget…* adds up what every part draws,
+now and with everything on: how long the battery lasts, how strong an adapter it takes and which
+regulator gets too hot. Chips and modules are counted by their data sheets, and a part whose
+current nobody knows is listed as unknown.
+
 **It runs your program.** An ATmega328P — a Nano, a Pro Mini, a bare DIP-28 or an Uno under
 its shield — takes a `.hex` directly, or an `.ino` if the Arduino IDE is installed to compile
 it, and has a serial monitor; two boards wired serial to serial talk to each other. An ATtiny85

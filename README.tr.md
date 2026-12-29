@@ -277,6 +277,11 @@ bir parçanın üstüne gelince gerilimi, akımı ve gücü okunur.
 programın ürettiği bir gitar cümlesini simüle edilen devreden geçirir ve çıkanı çalar. Duyduğunuz
 modelin sesidir, lehimlenmiş bir pedalın değil.
 
+**Kartın ne kadar güç istediğini söyler.** *Devre ▸ Güç Bütçesi…* her parçanın şu an ve her şey
+açıkken ne kadar akım çektiğini toplar: pil ne kadar dayanır, nasıl bir adaptör gerekir, hangi
+regülatör fazla ısınır. Entegreler ve modüller veri sayfalarına göre sayılır; akımı bilinmeyen
+parça bilinmiyor diye yazılır.
+
 **Programınızı çalıştırır.** ATmega328P — Nano, Pro Mini, çıplak DIP-28 ya da shield'in
 altındaki Uno — `.hex` dosyasını doğrudan, `.ino` dosyasını ise derlemek için Arduino IDE
 kuruluysa alır; seri port penceresi vardır ve seri hatları bağlı iki kart birbiriyle haberleşir.
