@@ -8,6 +8,7 @@ it as it was typed, and so do the file, the undo list and every netlist.
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 
 from ..connectivity import FootprintLookup
@@ -61,3 +62,14 @@ def as_shown(document: PerfDocument, lookup: FootprintLookup) -> PerfDocument:
 
 
 __all__ = ["as_shown", "said", "set_value_style", "value_style"]
+
+
+_LETTER_CODE = re.compile(r"^(\d+)([RKMpnum])(\d+)(?!\w)")
+
+
+def spellings(value: str, footprint: Footprint | None, symbol: PartSymbol | None = None) -> str:
+    """Every way a value may be looked for: as typed, as 4K7 and as 4.7k, whichever of them the
+    window happens to be showing. Whoever typed 4.7k looks for 4.7k."""
+    letters = shown(value, value_kind(value, footprint, symbol), "letter")
+    pointed = _LETTER_CODE.sub(lambda m: f"{m[1]}.{m[3]}{m[2]}", letters)
+    return " ".join(dict.fromkeys((value, letters, pointed)))

@@ -8,8 +8,9 @@ using the exact same format the Build Guide exports.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import Literal
 
 from PySide6.QtCore import QSettings, Qt
@@ -46,7 +47,8 @@ from . import theme
 from .analyticsdialog import AnalyticsPanel
 from .i18n import counted, language, t
 from .stockpanel import StockPanel, by_reference, compared, on_hand, to_buy_csv
-from .valuestyle import value_style
+from .valuestyle import said as as_written
+from .valuestyle import spellings, value_style
 from .view2d import explicit_colour, named_insulation
 
 type BomTab = Literal["bom", "stock", "wires", "summary"]
@@ -56,6 +58,8 @@ TABS: tuple[BomTab, ...] = ("bom", "stock", "wires", "summary")
 
 #: The bill of materials' last column.
 _ON_HAND = 4
+#: Every way a row's value may be typed into the search (``valuestyle.spellings``).
+_LOOKED_FOR = Qt.ItemDataRole.UserRole + 2
 
 
 class _NumericItem(QTableWidgetItem):
@@ -402,7 +406,10 @@ class BomSummaryDialog(QDialog):
 
         self._populating = True
         try:
-            self._populate_bom(guide)
+            self._populate_bom(guide, {
+                c.ref: spellings(c.value, self._lookup(c.footprint_id), c.symbol)
+                for c in doc.components
+            })
             self._populate_wires(rows)
         finally:
             self._populating = False
@@ -431,6 +438,7 @@ class BomSummaryDialog(QDialog):
         self.stock_panel.show_report(report)
         table = self.bom_table
         where = by_reference(report) if report is not None else {}
+        made_as = {part.ref: self._lookup(part.footprint_id) for part in document.components}
         table.setSortingEnabled(False)
         for row in range(table.rowCount()):
             first = table.item(row, 0)
@@ -438,7 +446,8 @@ class BomSummaryDialog(QDialog):
             if report is None:
                 table.setItem(row, _ON_HAND, QTableWidgetItem(""))
                 continue
-            has = on_hand(refs, where)
+            package = made_as.get(refs[0]) if refs else None
+            has = on_hand(refs, where, partial(as_written, footprint=package))
             cell = _NumericItem(has.said, float(has.missing))
             cell.setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             cell.setForeground(QColor(theme.colour(has.role)))
@@ -465,13 +474,14 @@ class BomSummaryDialog(QDialog):
         if self._document is not None:
             self.refresh(self._document, self._system)
 
-    def _populate_bom(self, guide: Guide) -> None:
+    def _populate_bom(self, guide: Guide, looked_for: Mapping[str, str]) -> None:
         table = self.bom_table
         table.setSortingEnabled(False)
         table.setRowCount(len(guide.bom))
         for row, line in enumerate(guide.bom):
             qty_item = _NumericItem(str(line.quantity), float(line.quantity))
             qty_item.setData(Qt.ItemDataRole.UserRole, line.ref_designators)
+            qty_item.setData(_LOOKED_FOR, " ".join(looked_for.get(ref, "") for ref in line.ref_designators[:1]))
             table.setItem(row, 0, qty_item)
             table.setItem(row, 1, QTableWidgetItem(line.value or "—"))
             table.setItem(row, 2, QTableWidgetItem(line.footprint_name))
@@ -519,7 +529,9 @@ class BomSummaryDialog(QDialog):
             if not needle:
                 self.bom_table.setRowHidden(row, False)
                 continue
-            haystack = self._row_text(self.bom_table, row, 5)
+            first = self.bom_table.item(row, 0)
+            other = str(first.data(_LOOKED_FOR) or "").casefold() if first is not None else ""
+            haystack = f"{self._row_text(self.bom_table, row, 5)} {other}"
             self.bom_table.setRowHidden(row, needle not in haystack)
 
         bent_only = self.bent_only.isChecked()

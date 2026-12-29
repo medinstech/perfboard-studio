@@ -61,6 +61,7 @@ from .forms import answers
 from .i18n import counted, language, t
 from .partnames import footprint_label
 from .scenetext import draw_flag_label
+from .valuestyle import said
 
 USER_SNIPPETS_KEY = "snippets/user"
 _ROLE_SNIPPET = Qt.ItemDataRole.UserRole
@@ -620,7 +621,8 @@ class SnippetsDialog(QDialog):
         for row, part in enumerate(snippet.parts):
             ref_it = QTableWidgetItem(part.local_ref)
             self.parts_table.setItem(row, 0, ref_it)
-            self.parts_table.setItem(row, 1, QTableWidgetItem(part.value))
+            value = said(part.value, footprint_lookup()(part.footprint_id))
+            self.parts_table.setItem(row, 1, QTableWidgetItem(value))
             self.parts_table.setItem(
                 row, 2, QTableWidgetItem(_package_display_name(part.footprint_id))
             )

@@ -15099,7 +15099,7 @@ def test_the_search_gives_up_its_words_before_the_step_bar_gives_up_the_step(mon
     try:
         header = window.header
         seen: list[tuple[bool, str]] = []
-        for width in range(1900, 760, -20):
+        for width in range(2300, 760, -20):
             window.resize(width, 900)
             _settle_events(QApplication)
             narrow = bool(header.search.property("narrow"))
@@ -15109,7 +15109,7 @@ def test_the_search_gives_up_its_words_before_the_step_bar_gives_up_the_step(mon
         assert all(mode != "tiny" for narrow, mode in seen if not narrow)
         assert (True, "current") in seen, "the search gave way and the step kept its name"
 
-        window.resize(1900, 900)
+        window.resize(2300, 900)
         _settle_events(QApplication)
         assert not header.search.property("narrow")
         assert header.search.text() == "Search or run a command…"

@@ -556,7 +556,7 @@ from .systemview import SystemView
 from .toast import ToastCard, ToastHost, ToastKind
 from .tour import Spotlight, Tour
 from .tour import Stop as TourStop
-from .valuestyle import as_shown, set_value_style, value_style
+from .valuestyle import as_shown, set_value_style, spellings, value_style
 from .valuestyle import said as said_value
 from .view2d import (
     FOOTPRINT_MIME,
@@ -4636,6 +4636,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             entries.append(
                 Entry(
                     label=f"{component.ref}  {self._value_of(component)}".strip(),
+                    also=self._spellings_of(component),
                     where=f"{on}  ·  {package(component.footprint_id)}",
                     keys="",
                     run=partial(self._from_home, partial(self._palette_go_to_component,
@@ -4647,6 +4648,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             entries.append(
                 Entry(
                     label=f"{part.ref}  {self._value_of(part)}".strip(),
+                    also=self._spellings_of(part),
                     where=f"{t('Part in the design')}  ·  {package(part.footprint_id)}",
                     keys="",
                     run=partial(self._from_home, partial(self._on_part_list_design_part,
@@ -19964,6 +19966,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
     def _value_of(self, part: ComponentInstance | SchematicPart) -> str:
         return said_value(part.value, self.lookup(part.footprint_id), part.symbol)
 
+    def _spellings_of(self, part: ComponentInstance | SchematicPart) -> str:
+        return spellings(part.value, self.lookup(part.footprint_id), part.symbol)
+
     def on_value_style(self, style: str) -> None:
         """Write every value as typed, or as 4K7, wherever one is shown."""
         before = value_style()
@@ -19976,6 +19981,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         # sheet, the lists, the guide and the windows open beside this one.
         self._assembly_doc = None
         self._redraw_for(self.bus.system_document, None)
+        if self._simulation_window is not None:
+            self._simulation_window.refresh_values()
 
     def on_wheel_scrolls(self, scrolls: bool) -> None:
         """Make the wheel pan both canvases (Ctrl+wheel zooms), or zoom them."""

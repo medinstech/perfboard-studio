@@ -12,7 +12,7 @@ two on a small board and twenty on a big one.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from time import perf_counter
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
@@ -216,6 +216,12 @@ class FaultPanel(QWidget):
         self._show()
         if self.isVisible():
             QTimer.singleShot(0, self, self.begin)
+
+    def say_values(self, values: Mapping[str, str]) -> None:
+        """The same board with its values written another way: what was found stands."""
+        if self._bench is not None:
+            self._bench = replace(self._bench, values=values)
+            self._show()
 
     def begin(self) -> None:
         """The tab came to the front, or the board under it changed: what the readings that

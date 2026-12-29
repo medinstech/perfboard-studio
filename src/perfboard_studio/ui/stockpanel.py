@@ -51,6 +51,7 @@ from . import theme
 from .engine_text import say
 from .i18n import counted, t
 from .partnames import footprint_label
+from .valuestyle import said as as_written
 
 #: Where the list is kept, as the JSON ``stock.write_stock`` writes.
 STOCK_KEY = "stock/items"
@@ -134,7 +135,10 @@ def by_reference(report: StockReport) -> dict[str, StockUse | None]:
     return found
 
 
-def on_hand(refs: Sequence[str], where: dict[str, StockUse | None]) -> OnHand:
+def on_hand(
+    refs: Sequence[str], where: dict[str, StockUse | None], written: Callable[[str], str] = str
+) -> OnHand:
+    """What the drawer has for ``refs``; ``written`` is how the window writes their value."""
     uses = [where.get(ref) for ref in refs]
     missing = sum(use is None for use in uses)
     given = list(dict.fromkeys(use for use in uses if use is not None))
@@ -142,7 +146,7 @@ def on_hand(refs: Sequence[str], where: dict[str, StockUse | None]) -> OnHand:
     if missing:
         said = t("none") if missing == len(uses) else t("{count} missing").format(count=missing)
         return OnHand(said, "danger", why, missing)
-    instead = [use.item.value for use in given if not use.exact]
+    instead = [written(use.item.value) for use in given if not use.exact]
     if instead:
         return OnHand(t("{value} instead").format(value=", ".join(dict.fromkeys(instead))), "warning", why, 0)
     return OnHand(t("yes, check") if why else t("yes"), "success", why, 0)
@@ -157,7 +161,8 @@ def to_buy_csv(lines: Sequence[StockLine], lookup: FootprintLookup) -> str:
         if line.missing:
             footprint = lookup(line.footprint_id)
             package = footprint_label(footprint.name) if footprint is not None else line.footprint_id
-            writer.writerow([line.missing, line.value, package, ", ".join(line.refs[-line.missing:])])
+            value = as_written(line.value, footprint)
+            writer.writerow([line.missing, value, package, ", ".join(line.refs[-line.missing:])])
     return out.getvalue()
 
 

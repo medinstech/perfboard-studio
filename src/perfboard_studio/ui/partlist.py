@@ -37,7 +37,7 @@ from perfboard_studio.system import board_document, board_ids, board_title
 from . import theme
 from .i18n import language, t
 from .partnames import footprint_label
-from .valuestyle import said
+from .valuestyle import said, spellings
 
 #: Where each column is. The order a person reads a part in: what it is called, what it
 #: is, what it looks like, where it is, and anything unusual about how it stands.
@@ -49,6 +49,8 @@ PLACED, IN_DESIGN = "placed", "design"
 _ID = Qt.ItemDataRole.UserRole
 _KIND = Qt.ItemDataRole.UserRole + 1
 _SORT = Qt.ItemDataRole.UserRole + 2
+#: The value every way it may be typed into the filter (``valuestyle.spellings``).
+_LOOKED_FOR = Qt.ItemDataRole.UserRole + 3
 
 _NUMBER = re.compile(r"(\d+)")
 
@@ -275,7 +277,7 @@ class PartListPanel(QWidget):
     ) -> _Row:
         anchor = component.anchor
         hole = format_hole(anchor, document.board)
-        return self._row(
+        row = self._row(
             component.id,
             PLACED,
             component.ref,
@@ -288,12 +290,17 @@ class PartListPanel(QWidget):
             (0, order * 1_000_000 + anchor.row, anchor.col),
             _state_words(component),
         )
+        row.setData(REF, _LOOKED_FOR, spellings(
+            component.value, lookup(component.footprint_id), component.symbol))
+        return row
 
     def _design_row(self, part: SchematicPart, lookup: FootprintLookup) -> _Row:
         row = self._row(
             part.id, IN_DESIGN, part.ref, said(part.value, lookup(part.footprint_id), part.symbol),
             part.footprint_id, lookup, "—", (1, 0, 0), "",
         )
+        row.setData(REF, _LOOKED_FOR, spellings(
+            part.value, lookup(part.footprint_id), part.symbol))
         dim = QBrush(QColor(theme.colour("secondary")))
         for column in range(self.tree.columnCount()):
             row.setForeground(column, dim)
@@ -372,6 +379,7 @@ class PartListPanel(QWidget):
                 continue
             said = [item.text(column) for column in range(self.tree.columnCount())]
             said.append(str(item.data(FOOTPRINT, _ID) or ""))
+            said.append(str(item.data(REF, _LOOKED_FOR) or ""))
             item.setHidden(bool(needle) and not any(needle in text.casefold() for text in said))
         self._fit_columns()
 

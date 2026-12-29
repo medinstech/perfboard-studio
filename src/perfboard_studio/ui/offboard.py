@@ -29,7 +29,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import Any
 
@@ -59,6 +59,7 @@ from perfboard_studio.schsymbols import jack_kind
 from perfboard_studio.simparts import cell_volts
 from perfboard_studio.simpixels import leds_in
 from perfboard_studio.ui.theme import ACTIVE as THEME_TOKENS
+from perfboard_studio.ui.valuestyle import said
 
 #: How far past the board's edge a wire's run on the board ends: where the 2D view's flying
 #: leads end, so a thing's cable carries on from the very point the part's wire stopped.
@@ -2450,7 +2451,10 @@ def things_for(
             )
             for (number, points), lug in zip(routes, lugs_of(comp, fp, art), strict=True)
         ]
-        found.append((comp, art, turn_for(art, side), side, cables))
+        # Its name and its tip say the value as the rest of the board does.
+        value = said(comp.value, fp, comp.symbol)
+        named = replace(comp, value=value) if value != comp.value else comp
+        found.append((named, art, turn_for(art, side), side, cables))
     wanted = []
     for comp, art, turn, side, cables in found:
         w, h = turned_size(art, turn)

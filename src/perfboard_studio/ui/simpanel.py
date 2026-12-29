@@ -2949,14 +2949,17 @@ class SimulationWindow(QDialog):
                 item.setToolTip(
                     t("A part that is not simulated is on this net, so its voltage may differ.")
                 )
+        self._fill_parts(simulation)
+        self._filling = False
+        self._set_lanes()
+
+    def _fill_parts(self, simulation: Simulation) -> None:
         self.part_table.clearContents()
         self.part_table.setRowCount(len(simulation.models))
         values = self._values()
         for row, ref in enumerate(simulation.models):
             _put(self.part_table, row, 0, ref).setData(Qt.ItemDataRole.UserRole, ref)
             _put(self.part_table, row, 1, values.get(ref, ""))
-        self._filling = False
-        self._set_lanes()
 
     def _set_lanes(self) -> None:
         by_name = {node.name: node for node in self._rows}
@@ -3994,6 +3997,16 @@ class SimulationWindow(QDialog):
         if isinstance(widget, QPushButton):
             widget.setDown(False)
             self._turn(ref, 0.0)
+
+    def refresh_values(self) -> None:
+        """Values are written another way now: every one of them again, and the run goes on. A
+        circuit started over because of how 4.7k is spelt would lose what it was doing."""
+        self._sheet_due = True
+        if self.simulation is not None:
+            self._fill_parts(self.simulation)
+            self._fill_knobs()
+            self.faults.say_values(self._values())
+        self.refresh_theme()
 
     def refresh_theme(self) -> None:
         if self._shown is not None:
