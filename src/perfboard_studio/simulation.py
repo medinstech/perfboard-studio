@@ -2988,21 +2988,24 @@ class Simulation:
                 run.node_at(select), {refs[id(model.talk)] for model in self.models.values() if model.talk is not None
                                       and model.talk.select == talk.select}, run.ref)}
 
+            named = [(talk, select, ref, record) for talk, select in talkers
+                     for ref, record in self._on_spi[run.ref].items() if record.talk is talk]
+
             def exchange(value: int) -> int | None:
-                for talk, select in talkers:
-                    if select in loose and run.chip.pin_state(select) == "in":
-                        continue
+                for talk, select, who, record in named:
                     if not run.chip.puts_out(select) and talk.awake():
+                        if not record.times and select in loose and run.chip.pin_state(select) == "in":
+                            continue
                         talk.device.now = run.chip.seconds(run.chip.cycle)
                         said = talk.device.byte(value)
                         for other, ref in loud:
                             if other is not talk and other.awake():
-                                self._raise("spi-held", refs[id(talk)], pin=ref)
+                                self._raise("spi-held", who, pin=ref)
                                 said = 0xFF
                                 break
-                        self._on_spi[run.ref][refs[id(talk)]].count += 1
+                        record.count += 1
                         if run.chip.tap is not None:
-                            run.chip.tap.exchanged(refs[id(talk)], value, said, selected=True)
+                            run.chip.tap.exchanged(who, value, said, selected=True)
                         return said
                 return None
 
@@ -3105,6 +3108,9 @@ class Simulation:
     def _ask_two_wire(self, ref: str, run: ChipRun) -> None:
         """A program whose calls nobody has answered yet: is anybody there at all? One call or
         two at the wrong address is a program looking for who there is."""
+        if self.time < self._look_again.get(ref, 0.0):
+            return
+        self._look_again[ref] = self.time + _CALLS_ON / 50
         everyone = self._on_two_wire(run)
         there = [(other, bus) for other, bus in everyone if bus.awake()]
         used = {(run.node_at(data), run.node_at(clock)) for data, clock, _ in run.chip.calls}
