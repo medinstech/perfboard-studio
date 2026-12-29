@@ -695,15 +695,42 @@ def test_two_jacks_side_by_side_keep_their_names_apart() -> None:
     for item in things:
         lines = offboard.tag_lines(item.comp, item._body.width())
         assert " ".join(lines).split() == [item.comp.ref, *item.comp.value.split()]
-        wide, tall = offboard.tag_size(lines)
-        at = item.mapToScene(item._tag_centre())
-        names.append(QRectF(at.x() - wide / 2, at.y() - tall / 2, wide, tall))
+        names.append(item.mapRectToScene(item.name_rect()))
         assert item.boundingRect().contains(item.mapRectFromScene(names[-1]))
         assert not item._body.intersects(item.mapRectFromScene(names[-1]))
     first, second = names
     assert not first.intersects(second)
     assert offboard.tag_lines(ComponentInstance(id="b", ref="BT1", value="9V", footprint_id="wire-2",
                                                 anchor=HoleCoord(1, 1)), 30.0) == ["BT1  9V"]
+
+
+def test_a_name_with_wires_over_it_goes_to_the_other_side() -> None:
+    """Beside the distortion the footswitch's nine wires came in over its own name."""
+    _app()
+    base = create_empty_document(DocumentMeta(name="names", created="", modified=""))
+    switch = catalog_part("footswitch-3pdt")
+    assert switch is not None
+    doc = dataclasses.replace(base, components=(
+        ComponentInstance(id="s", ref="SW1", value=switch.placed_value, footprint_id=switch.footprint_id,
+                          anchor=HoleCoord(20, 3), rotation=90, pin_names=switch.pin_names or ()),
+    ))
+    (item,) = offboard.things_for(doc, LOOKUP, lambda *_: QColor("red"), {}, QRectF(0, 0, 60, 40))
+
+    def wired_over() -> bool:
+        return any(
+            item.name_rect().contains(path.pointAtPercent(step / 60))
+            for path, _colour, _points in item._paths() for step in range(61)
+        )
+
+    end = item.cables[4].end
+    for down in (-40.0, 40.0):
+        item.setPos(end.x() + 20.0, end.y() + down)
+        for over in (False, True):
+            if item._tag_over is not over:
+                item.turn_name_over()
+            offboard.stack([item])
+            assert not wired_over(), (down, over)
+            assert item.boundingRect().contains(item.name_rect())
 
 
 def test_wires_passing_another_thing_go_under_it() -> None:

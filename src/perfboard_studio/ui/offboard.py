@@ -2225,6 +2225,8 @@ class OffBoardItem(QGraphicsItem):
         w, h = turned_size(art, turn)
         self._body = QRectF(-w / 2, -h / 2, w, h)
         self._tag = tag_lines(comp, w)
+        #: Its name is on the other side from where it goes first (:func:`stack`).
+        self._tag_over = False
 
     def set_degrees(self, degrees: float | None) -> None:
         """How far its arm is turned while the circuit runs, 0 to 180 and the other way round from a
@@ -2293,19 +2295,27 @@ class OffBoardItem(QGraphicsItem):
             for step in range(41)
         )
 
+    def turn_name_over(self) -> None:
+        """Put its name on its other side."""
+        self.prepareGeometryChange()
+        self._tag_over = not self._tag_over
+
+    def name_rect(self) -> QRectF:
+        """Where its name is printed, in item coordinates."""
+        wide, tall = tag_size(self._tag)
+        at = self._tag_centre()
+        return QRectF(at.x() - wide / 2, at.y() - tall / 2, wide, tall)
+
     def _tag_centre(self) -> QPointF:
         # Not where its cable comes in.
         cable = self._land_normal().y()
         above = cable > 0.9 if abs(cable) > 0.9 and not self.art.round_lands else self.side == (0.0, -1.0)
         half = TAG_GAP_MM + tag_size(self._tag)[1] / 2
-        return QPointF(0.0, self._body.top() - half if above else self._body.bottom() + half)
+        return QPointF(0.0, self._body.top() - half if above != self._tag_over else self._body.bottom() + half)
 
     def boundingRect(self) -> QRectF:
         rect = self._body.adjusted(-1.0, -1.0, 1.0, 1.0)
-        wide, tall = tag_size(self._tag)
-        half, high = wide / 2 + 1.0, (tall + TAG_MM) / 2
-        tag = self._tag_centre()
-        rect = rect.united(QRectF(tag.x() - half, tag.y() - high, 2 * half, 2 * high))
+        rect = rect.united(self.name_rect().adjusted(-1.0, -TAG_MM / 2, 1.0, TAG_MM / 2))
         for _path, _colour, points in self._paths():
             for p in points:
                 rect = rect.united(QRectF(p.x() - 2.0, p.y() - 2.0, 4.0, 4.0))
@@ -2473,3 +2483,23 @@ def stack(items: Sequence[OffBoardItem]) -> None:
     for item in items:
         passing = sum(other.passes(item) for other in items if other is not item)
         item.setZValue(OffBoardItem.LEVEL + passing * 0.001)
+    # A name with wires over it goes to the thing's other side, where there are none: the
+    # footswitch's own nine ran over its name beside the distortion, and over the jack's.
+    wires = [
+        item.mapToScene(path.pointAtPercent(step / 60))
+        for item in items
+        for path, _colour, _points in item._paths()
+        for step in range(61)
+    ]
+
+    def covered(item: OffBoardItem) -> bool:
+        name = item.mapRectToScene(item.name_rect().adjusted(-CABLE_MM / 2, 0.0, CABLE_MM / 2, 0.0))
+        return any(name.contains(at) for at in wires) or any(
+            name.intersects(other.mapRectToScene(other._body)) for other in items if other is not item
+        )
+
+    for item in items:
+        if covered(item):
+            item.turn_name_over()
+            if covered(item):
+                item.turn_name_over()

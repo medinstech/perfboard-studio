@@ -28,7 +28,9 @@ and pay for the full default run.
 from __future__ import annotations
 
 import dataclasses
+import math
 import random
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -46,6 +48,7 @@ from perfboard_studio.commands import (
     ComponentPlacement,
     MoveComponentsPayload,
     create_document_id_generator,
+    create_empty_document,
     create_standard_registry,
 )
 from perfboard_studio.connectivity import FootprintLookup
@@ -57,7 +60,13 @@ from perfboard_studio.drc import (
     run_drc,
 )
 from perfboard_studio.footprints import footprint_lookup, standard_footprints
-from perfboard_studio.geometry import all_pin_holes, is_inside_board
+from perfboard_studio.geometry import (
+    FLYING_LEAD_LANE_MM,
+    all_pin_holes,
+    convex_polygons_overlap,
+    flying_lead_routes,
+    is_inside_board,
+)
 from perfboard_studio.model import (
     HEAT_SOURCE_ARCHETYPES,
     Board,
@@ -77,9 +86,11 @@ from perfboard_studio.model import (
     SchematicPart,
     TrackCut,
 )
+from perfboard_studio.occupancy import placed_body_box
 from perfboard_studio.placer import (
     DEFAULT_PLACEMENT_OPTIONS,
     PHYSICAL_WARNING_RULES,
+    WIRE_OVER,
     PlacementCost,
     PlacementOptions,
     PlacementWeights,
@@ -110,6 +121,7 @@ from perfboard_studio.placer import (
     summarize_changes,
 )
 from perfboard_studio.router import DEFAULT_ROUTER_COSTS
+from perfboard_studio.snippets import BUILTIN_SNIPPETS, plan_insert_snippet
 from perfboard_studio.striproute import plan_stripboard
 
 # ---------------------------------------------------------------------------
@@ -2424,10 +2436,18 @@ def _every_pair_local(scorer, state, positions) -> float:
             plugs = scorer.plug_pair(state, a, b)
             if plugs:
                 total += weights.usb_blocked * plugs
+    # And the wires of the parts off the board after those.
+    for a in positions:
+        for b in range(len(state.parts)):
+            if b == a or (b in moved and b < a):
+                continue
+            wires = scorer.wires_pair(state, a, b)
+            if wires and weights.wire_over:
+                total += weights.wire_over * wires
     return total
 
 
-@pytest.mark.parametrize("name", ["atmega328-relay", "nano-relay", "lm317-supply"])
+@pytest.mark.parametrize("name", ["atmega328-relay", "nano-relay", "lm317-supply", "led-heart-555"])
 def test_a_move_is_scored_exactly_as_asking_every_pair_would_score_it(name: str) -> None:
     """``local`` does not ask about a pair whose courtyards are apart, that is no heat pair
     and that has no wire entry, because every term of such a pair is exactly zero -- and
@@ -2445,7 +2465,7 @@ def test_a_move_is_scored_exactly_as_asking_every_pair_would_score_it(name: str)
     state = _initial_state(doc, parts, strips)
     scorer = _make_scorer(
         doc.board,
-        DEFAULT_PLACEMENT_OPTIONS.weights,
+        dataclasses.replace(DEFAULT_PLACEMENT_OPTIONS.weights, wire_over=WIRE_OVER),
         nets,
         nets_of,
         strips,
@@ -2468,6 +2488,91 @@ def test_a_move_is_scored_exactly_as_asking_every_pair_would_score_it(name: str)
         assert scorer.local(state, positions) == _every_pair_local(scorer, state, positions)
         checked += 1
     assert checked > 300
+
+
+def _wires_over_parts(doc: PerfDocument) -> int:
+    """The (wire, part) pairs where a wire to a part off the board lies over another part,
+    counted on the wires both views draw."""
+    lookup = footprint_lookup()
+    bodies = []
+    for comp in doc.components:
+        footprint = lookup(comp.footprint_id)
+        assert footprint is not None
+        if footprint.body.archetype != "flying-leads":
+            bodies.append(placed_body_box(comp, footprint, doc.board))
+    over = 0
+    for comp in doc.components:
+        footprint = lookup(comp.footprint_id)
+        assert footprint is not None
+        if footprint.body.archetype != "flying-leads":
+            continue
+        for _pin, points in flying_lead_routes(comp, footprint, doc.board, 6.0):
+            bands = []
+            for start, end in pairwise(points[:-1]):
+                run = math.hypot(end.x - start.x, end.y - start.y)
+                aside = FLYING_LEAD_LANE_MM / 2 / run
+                off_x, off_y = (end.y - start.y) * aside, (start.x - end.x) * aside
+                bands.append([
+                    Point2(start.x + off_x, start.y + off_y), Point2(end.x + off_x, end.y + off_y),
+                    Point2(end.x - off_x, end.y - off_y), Point2(start.x - off_x, start.y - off_y),
+                ])
+            for x0, x1, y0, y1 in bodies:
+                body = [Point2(x0, y0), Point2(x1, y0), Point2(x1, y1), Point2(x0, y1)]
+                over += any(convex_polygons_overlap(band, body, 0.0) for band in bands)
+    return over
+
+
+def _ready_circuit(circuit: str, cols: int, rows: int) -> PerfDocument:
+    doc = create_empty_document(DocumentMeta(name="Pedal", created="", modified=""))
+    doc = dataclasses.replace(doc, board=dataclasses.replace(doc.board, cols=cols, rows=rows))
+    bus = CommandBus(doc, create_standard_registry(), CommandContext(create_document_id_generator(doc)))
+    snippet = next(s for s in BUILTIN_SNIPPETS if s.id == circuit)
+    assert bus.dispatch("snippet.insert", plan_insert_snippet(doc, snippet)).ok
+    return bus.document
+
+
+def test_the_wires_counted_over_parts_are_the_ones_drawn() -> None:
+    """Over moves of the booster's parts and turns of its jacks, whose wires step aside for
+    one another where a row of pads points at its edge."""
+    lookup = footprint_lookup()
+    doc = place_design(
+        _ready_circuit("guitar-booster", 24, 18), lookup,
+        dataclasses.replace(DEFAULT_PLACEMENT_OPTIONS, iterations=300, restarts=1),
+    ).document
+    parts = _build_parts(doc, lookup)
+    nets, nets_of, _pins = _build_nets(doc, parts)
+    scorer = _make_scorer(doc.board, DEFAULT_PLACEMENT_OPTIONS.weights, nets, nets_of, None)
+    state = _initial_state(doc, parts)
+    movable = [position for position, part in enumerate(state.parts) if part.movable]
+    rng = random.Random(3)
+    seen = set()
+    for _ in range(150):
+        proposal = _propose(rng, state, movable, 8, DEFAULT_PLACEMENT_OPTIONS)
+        if proposal is None:
+            continue
+        for position, (col, row, rot) in zip(*proposal, strict=True):
+            state.set_placement(position, col, row, rot)
+        stood = dataclasses.replace(doc, components=tuple(
+            dataclasses.replace(
+                doc.components[part.doc_index], anchor=HoleCoord(state.col[k], state.row[k]), rotation=state.rot[k] * 90
+            )
+            for k, part in enumerate(state.parts)
+        ))
+        counted = scorer.full(state).wires_over
+        assert counted == _wires_over_parts(stood)
+        seen.add(counted)
+    assert len(seen) > 5, seen
+
+
+def test_the_wires_of_a_ready_pedal_lie_over_none_of_its_parts() -> None:
+    """The footswitch's five wires ran over the distortion's LED and hid it. Nothing else
+    about a board says so: it routed as cheaply as the one without."""
+    lookup = footprint_lookup()
+    design = _ready_circuit("guitar-booster", 20, 14)
+    # Without the second try, five wires of this one lie over a part.
+    placed = place_design(design, lookup, dataclasses.replace(DEFAULT_PLACEMENT_OPTIONS, seed=3))
+    assert not placed.unplaced and placed.plan is not None
+    assert placed.plan.after.wires_over == 0 == _wires_over_parts(placed.document)
 
 
 def test_a_parts_pins_follow_it_when_it_moves() -> None:

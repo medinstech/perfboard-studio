@@ -130,6 +130,8 @@ from .footprints import (
     wire_entry,
 )
 from .geometry import (
+    EDGE_DIRECTIONS,
+    FLYING_LEAD_LANE_MM,
     SubstrateEdges,
     all_pin_holes,
     bodies_clash,
@@ -141,6 +143,7 @@ from .geometry import (
     entry_run_mm,
     entry_side,
     fits_under_raised_board,
+    flying_lead_side,
     format_hole,
     hangs_over_edge,
     is_axis_aligned_box,
@@ -356,6 +359,14 @@ class PlacementWeights:
     #: four controllers each: more than half the plug lay over the board on 50 of them without
     #: it, on 13 at 1.0 and on 6 at this, and their wiring cost 15100, 15287 and 14186.
     plug: float = 2.0
+    #: Per wire of a part off the board that runs over another part's body on its way to the
+    #: edge. A preference: such a board works, but the wires hold down whatever they cross,
+    #: and on the ready distortion they hid its LED.
+    #:
+    #: Zero, and :func:`plan_placement` asks again with :data:`WIRE_OVER` where the answer has
+    #: such a wire: nearly every board has none, and priced from the start it laid out four
+    #: of the 14 examples differently for nothing.
+    wire_over: float = 0.0
     #: Per pair of pins on one strip, in different nets, with no hole between them to
     #: cut. Stripboard only; always zero on a pad-per-hole board.
     #:
@@ -481,6 +492,9 @@ class PlacementCost:
     usb_blocked: int = 0
     #: The board the modules' USB cables cross to reach the edge each socket faces.
     plug_mm: float = 0.0
+    #: Wires of parts off the board lying over another part, as ``flying_lead_routes`` draws
+    #: them, counted per (wire, part) pair.
+    wires_over: int = 0
 
     def total(self, weights: PlacementWeights) -> float:
         return (
@@ -508,6 +522,7 @@ class PlacementCost:
             + weights.under_module * self.under_module
             + weights.usb_blocked * self.usb_blocked
             + weights.plug * self.plug_mm
+            + weights.wire_over * self.wires_over
         )
 
     def warning_count(self, rule: str) -> int:
@@ -1551,6 +1566,13 @@ _MOUNT_SKIP_SLACK_MM = 1.0
 PAIR_MEMO_LIMIT = 1 << 17
 
 
+#: One wire of a part off the board: the box of its straight run to the edge (min x, max x,
+#: min y, max y), and the corners of the step aside before it, where it makes one.
+type _LeadWire = tuple[tuple[float, float, float, float], tuple[Point2, ...]]
+
+_ROOT_2 = math.sqrt(2.0)
+
+
 @dataclass(slots=True)
 class _Scorer:
     board_pitch: float
@@ -1603,6 +1625,13 @@ class _Scorer:
     #: on nearly every board, and then ``local`` asks nothing about a module at all.
     _raised_positions: tuple[int, ...] = field(default=(), repr=False, compare=False)
     _raised_parts: list[_Part] | None = field(default=None, repr=False, compare=False)
+    #: Where the parts off the board are in the same list, and where each one's wires run at
+    #: the places it has stood (:meth:`_wires`).
+    _wired_parts: list[_Part] | None = field(default=None, repr=False, compare=False)
+    _wired_positions: tuple[int, ...] = field(default=(), repr=False, compare=False)
+    _wire_memo: dict[tuple[int, int, int, int], tuple[_LeadWire, ...]] = (
+        field(default_factory=dict, repr=False, compare=False)
+    )
     #: The document's body clearance (``PerfDocument.body_clearance_mm``), or ``None`` for
     #: the courtyard rule. Read once, in :meth:`__post_init__`, to choose ``_pair_impl``.
     body_clearance: float | None = None
@@ -1932,6 +1961,81 @@ class _Scorer:
             (px + body.min_x, px + body.max_x, py + body.min_y, py + body.max_y),
         )
 
+    def wires_pair(self, state: _State, a: int, b: int) -> int:
+        """How many wires of one of the two, a part off the board, run over the other's body
+        on their way to the edge."""
+        return self._wires_over(state, a, b) + self._wires_over(state, b, a)
+
+    def _wires_over(self, state: _State, wired: int, other: int) -> int:
+        part, under = state.parts[wired], state.parts[other]
+        if part.archetype != "flying-leads" or under.archetype in ("flying-leads", None):
+            return 0
+        if part.side != under.side:
+            return 0
+        body = under.rel_body[state.rot[other]]
+        x, y = state.col[other] * self.board_pitch, state.row[other] * self.board_pitch
+        x0, x1, y0, y1 = x + body.min_x, x + body.max_x, y + body.min_y, y + body.max_y
+        count = 0
+        for (wx0, wx1, wy0, wy1), aside in self._wires(state, wired):
+            if (wx1 > x0 and x1 > wx0 and wy1 > y0 and y1 > wy0) or (
+                aside and convex_polygons_overlap(
+                    aside, (Point2(x0, y0), Point2(x1, y0), Point2(x1, y1), Point2(x0, y1)), 0.0
+                )
+            ):
+                count += 1
+        return count
+
+    def _wires(self, state: _State, position: int) -> tuple[_LeadWire, ...]:
+        """The board each wire of a part off the board covers, on the line
+        ``geometry.flying_lead_routes`` gives it, a lane wide."""
+        key = (position, state.rot[position], state.col[position], state.row[position])
+        known = self._wire_memo.get(key)
+        if known is not None:
+            return known
+        holes = [HoleCoord(col, row) for col, row in state.pins(position)]
+        edges, pitch, half = self.edges, self.board_pitch, FLYING_LEAD_LANE_MM / 2
+        d_col, d_row = EDGE_DIRECTIONS[flying_lead_side(holes, self.board)]
+        boxes = []
+        for hole in holes:
+            ahead = sum(
+                1
+                for other in holes
+                if other.col * d_row == hole.col * d_row
+                and other.row * d_col == hole.row * d_col
+                and (other.col - hole.col) * d_col + (other.row - hole.row) * d_row > 0
+            )
+            lane = ahead * FLYING_LEAD_LANE_MM
+            from_x, from_y = hole.col * pitch, hole.row * pitch
+            x, y = from_x + (d_col - d_row) * lane, from_y + (d_row + d_col) * lane
+            aside: tuple[Point2, ...] = ()
+            if lane:
+                # At 45 degrees, so the band's corners are this far off its line both ways.
+                off_x, off_y = (y - from_y) / lane * half / _ROOT_2, (from_x - x) / lane * half / _ROOT_2
+                aside = (
+                    Point2(from_x + off_x, from_y + off_y), Point2(x + off_x, y + off_y),
+                    Point2(x - off_x, y - off_y), Point2(from_x - off_x, from_y - off_y),
+                )
+            if d_col:
+                end = edges.max_x if d_col > 0 else edges.min_x
+                boxes.append(((min(x, end), max(x, end), y - half, y + half), aside))
+            else:
+                end = edges.max_y if d_row > 0 else edges.min_y
+                boxes.append(((x - half, x + half, min(y, end), max(y, end)), aside))
+        if len(self._wire_memo) >= PAIR_MEMO_LIMIT:
+            self._wire_memo.clear()
+        known = self._wire_memo[key] = tuple(boxes)
+        return known
+
+    def _wired(self, parts: list[_Part]) -> tuple[int, ...]:
+        """The positions of the parts off the board, worked out once per part list."""
+        if parts is not self._wired_parts:
+            self._wired_parts = parts
+            self._wire_memo.clear()
+            self._wired_positions = tuple(
+                position for position, part in enumerate(parts) if part.archetype == "flying-leads"
+            )
+        return self._wired_positions
+
     def _on_grid(self, state: _State, position: int) -> bool:
         return all(
             0 <= col < self.board_cols and 0 <= row < self.board_rows
@@ -2164,6 +2268,8 @@ class _Scorer:
         heat_pairs = 0
         under = 0
         plugs = 0
+        wires = 0
+        self._wired(state.parts)
         overlap = heat = 0.0
         for a in range(len(state.parts)):
             for b in range(a + 1, len(state.parts)):
@@ -2174,6 +2280,7 @@ class _Scorer:
                 blocked += self.entry_pair(state, a, b)
                 under += self.under_pair(state, a, b)
                 plugs += self.plug_pair(state, a, b)
+                wires += self.wires_pair(state, a, b)
                 if pair_heat:
                     heat_pairs += self.heat_pair(state, a, b)
 
@@ -2200,6 +2307,7 @@ class _Scorer:
             under_module=under,
             usb_blocked=plugs,
             plug_mm=plug_run,
+            wires_over=wires,
         )
 
     def local(self, state: _State, positions: tuple[int, ...]) -> float:
@@ -2320,6 +2428,19 @@ class _Scorer:
                     plugs = self.plug_pair(state, a, b)
                     if plugs:
                         total += weights.usb_blocked * plugs
+
+        # And the wires of the parts off the board, by the same argument.
+        wired: tuple[int, ...] = ()
+        if weights.wire_over:
+            wired = self._wired_positions if parts is self._wired_parts else self._wired(parts)
+        if wired:
+            for a in positions:
+                for b in range(count) if parts[a].archetype == "flying-leads" else wired:
+                    if b == a or (b in moved and b < a):
+                        continue
+                    wires = self.wires_pair(state, a, b)
+                    if wires:
+                        total += weights.wire_over * wires
 
         return total
 
@@ -3789,6 +3910,17 @@ def plan_placement(
     if isinstance(search, PlacementPlan):
         return search
     winner, _is_baseline, _key = search.ranked[0]
+    if (
+        winner.after.wires_over
+        and not options.weights.wire_over
+        and (should_stop is None or not should_stop())
+    ):
+        # Wires to a part off the board lie over a part here: once more, minding them. The
+        # board as it is competes there too, so this can only be as good or better.
+        minding = replace(options, weights=replace(options.weights, wire_over=WIRE_OVER))
+        again = plan_placement(doc, lookup, minding, should_stop=should_stop, mapper=mapper)
+        settled = search.settle(winner, doc, lookup, options)
+        return min(settled, again, key=lambda plan: _worth(plan, minding))
     # AFTER the winner is chosen, and only to the winner. Settling every candidate before
     # the choice changes what the router is shown and therefore which candidate wins --
     # measured on the dense fixture, where doing it that way left the mean routed cost
@@ -4698,7 +4830,9 @@ def _rank(
                     unfinished,
                     plan.after.physical_warnings,
                     # A USB cable over the board is worth some wire to be rid of.
-                    cost + PLUG_IN_WIRE * options.weights.plug * plan.after.plug_mm,
+                    cost
+                    + PLUG_IN_WIRE * options.weights.plug * plan.after.plug_mm
+                    + _wires_over_in_wire(plan, options),
                     plan.after.total(options.weights),  # Deterministic tie-break.
                 ),
                 plan,
@@ -4727,6 +4861,33 @@ def _rank(
     # What the shortlist left out follows.
     judged_plans = {id(plan) for _key, plan, _routed, _cost in scored}
     return ranked + [entry for entry in unrouted_order if id(entry[0]) not in judged_plans]
+
+
+#: What :attr:`PlacementWeights.wire_over` is when wires over parts are minded. Measured on
+#: the two ready pedals, three boards, eight seeds each, on the straight part of each wire:
+#: some lay over a part on 9 of the 24 layouts at zero, 6 at 4.0 and none at this, for the same
+#: wiring cost (534 against 528). At 16.0 the small board got stuck with some again, on 4.
+WIRE_OVER = 8.0
+
+#: A wire over a part against wire laid on the board, when routed boards are compared.
+WIRE_OVER_IN_WIRE = 2.0
+
+
+def _worth(plan: PlacementPlan, options: PlacementOptions) -> tuple[bool, int, int, float]:
+    """What two finished answers are compared on, in the order ``_pick_best`` ranks by."""
+    built = plan.after.total(options.weights) if plan.route_cost is None else (
+        plan.route_cost
+        + PLUG_IN_WIRE * options.weights.plug * plan.after.plug_mm
+        + _wires_over_in_wire(plan, options)
+    )
+    return not plan.after.is_legal, plan.route_unrouted or 0, plan.after.physical_warnings, built
+
+
+def _wires_over_in_wire(plan: PlacementPlan, options: PlacementOptions) -> float:
+    """What the wires lying over parts are worth in the router's cost, which knows nothing
+    of them: at the annealer's weight alone, a board that routed a little cheaper won with
+    the footswitch's five wires over the LED."""
+    return WIRE_OVER_IN_WIRE * options.weights.wire_over * plan.after.wires_over
 
 
 def _shorted_clips(plan: PlacementPlan, doc: PerfDocument) -> int:
@@ -4780,10 +4941,10 @@ def _settle_winner(
 
     unfinished, cost, routed = _judge_build(settled.document, lookup)
     # The same order ``_pick_best`` chose by: what cannot be built outranks what it costs.
-    if (unfinished, settled.after.physical_warnings, cost) <= (
+    if (unfinished, settled.after.physical_warnings, cost + _wires_over_in_wire(settled, options)) <= (
         plan.route_unrouted,
         plan.after.physical_warnings,
-        plan.route_cost,
+        plan.route_cost + _wires_over_in_wire(plan, options),
     ):
         return replace(
             settled,
