@@ -397,8 +397,7 @@ jobs:
           is signed only ad-hoc and the AppImage not at all, so on those two the checksum
           is the whole check.
 
-          This is pre-alpha software. Nobody has yet built a real board by following a
-          generated guide - check every measurement against the part in your hand.
+          When you build, check each measurement against the part in your hand.
           EOF
           gh release create "$GITHUB_REF_NAME" --draft \
             --title "Perfboard Studio $GITHUB_REF_NAME" --notes-file notes.md

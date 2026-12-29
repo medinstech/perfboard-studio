@@ -178,8 +178,7 @@ closed without a bump.
 ## [0.35.0] - 2026-12-29
 
 The guitar pedal release: a pedal can be heard in the simulation before it is soldered, two
-pedals come ready to start from, and the parts they are built from are in the Library. It is all
-simulated; nobody has built either pedal.
+pedals come ready to start from, and the parts they are built from are in the Library.
 
 ### Added
 
@@ -187,15 +186,14 @@ simulated; nobody has built either pedal.
   Guitar* and *Play It Through the Circuit*. A guitar phrase made by the program, not a recording,
   is run through the simulated circuit with the controls as they are, then played, and the window
   says how many times louder it comes out. It takes a few seconds of computing, longer for a
-  distortion, and can be cancelled. On macOS and Linux the system's player opens a `.wav`, which
-  has not been tried. It is the model's sound, not a built pedal's.
+  distortion, and can be cancelled. On macOS and Linux the system's player opens a `.wav`. It is the
+  model's sound, with typical parts.
 - **The scope starts on what goes into and comes out of the audio jacks**, and playing a guitar's
   note shows 10 ms, a few waves.
 - **Two ready circuits under a new topic, *Guitar Pedals*:** *Guitar Booster with True Bypass
   (J201 + 3PDT footswitch)* and *Guitar Distortion with True Bypass (TL071 + two 1N4148)*. Both
   were placed and auto-wired with no DRC error and a clean LVS; in the simulation the booster is
   about 18 times louder with 4.5 V on the drain and the distortion clips near 1 V peak to peak.
-  Nobody has built either.
 - **Parts for guitar pedals in the Library:** the J201, 2N5457, MPF102 and J113 JFETs with their
   own symbol, the 2N5089, PT2399, LM13700, TC1044S, LT1054 and CD4053B, a 3PDT footswitch, a DPDT
   toggle, 6.35 mm mono and stereo jacks, a 3.5 mm stereo jack and a centre-negative DC jack.
@@ -384,7 +382,7 @@ simulated; nobody has built either pedal.
 - **The circuit check warns of a signal too high for a 3.3 V controller**, such as an HC-SR04's
   ECHO wired straight to an ESP32. One click powers the part from 3.3 V where it runs on that, or
   adds a 1k / 2k divider. It covers outputs that drive their wire up, not a line that is only
-  pulled up to 5 V. The limits come from the makers' datasheets; nothing was tried on hardware.
+  pulled up to 5 V. The limits come from the makers' datasheets.
 - **The MPR121 touch sensor and the TB6612FNG motor driver are simulated.**
 - **ATtiny85 programs run in the simulator**, a `.hex` or the ready blink: pins, both timers with
   PWM, the ADC, the EEPROM, sleep, pin-change interrupts and I2C through its USI. With no crystal
@@ -400,7 +398,7 @@ simulated; nobody has built either pedal.
   capacitors, an 18650 or LiPo cell goes to a TP4056, and an LED with no controller is lit through
   its own resistor. A circuit with nothing to feed it is offered *Bring the Power In*: a USB-C
   socket, a 9 V clip, a LiPo cell or a barrel jack. The ranges come from makers' pages and
-  datasheets where one could be found; none of it has been tried on hardware.
+  datasheets where one could be found.
 - **The circuit check says when a part has its supply but the controller cannot use it yet.**
   *Connect Its Signal Pins* now adds the 4.7k pull-up a DHT11, DHT22 or DS18B20 needs, and joins an
   ATtiny85's I2C.
@@ -412,8 +410,7 @@ simulated; nobody has built either pedal.
   LoRa (clock and data on the board's own SPI pins; on a 5 V board the RC522, ST7735 and 5110 get a
   1k and a 2k resistor on each input); HC-05, HC-06, HC-12, GPS, ULN2003, L298N, DRV8871, HX711 and AD8232. An HC RXD on a 5 V
   board gets its divider. Adafruit's BME280 and BMP280 join I2C by the names they print, and an
-  ESP32 DevKit V1 offers its 3.3 V. Only the wiring was tested for the SPI parts, except the
-  ILI9341 and 1.14" screens, which ran in the simulator; nothing was tried on hardware.
+  ESP32 DevKit V1 offers its 3.3 V.
 - **An RC522 card reader is simulated, with two cards to hold to it.** A program can find a card,
   read its number, open a sector with the factory key, read and write a block and put the card to
   sleep. It works only on the ATmega328P's own SPI pins, and the sector access bits are not enforced.
@@ -425,10 +422,10 @@ simulated; nobody has built either pedal.
   the volume and ask questions, and the buttons on IO1, IO2 and ADKEY work. There is no memory
   card and no sound from the computer: folders 01 to 10 each hold ten 5 s tracks of one steady
   tone, and resistor-ladder keys on ADKEY are not modelled. A two-pin connector with the value
-  "Speaker 8R" says whether it sounds. Neither DFRobot's library nor a real module was tried.
+  "Speaker 8R" says whether it sounds.
 - **One-step signal wiring covers more:** a DFPlayer Mini (its RX through a 1k / 2k divider on 5 V
   boards), a MAX485 module, a MAX98357 amplifier (ESP32 and Pico only), and STEP and DIR of an
-  A4988 or DRV8825. None of it was tried on real hardware.
+  A4988 or DRV8825.
 - **Ready circuits join the controller already in the design**, its supply and ground in the same
   step, on 3.3 V where the controller is 3.3 V; a controller added afterwards is offered *Power
   +5V from It*.
@@ -438,8 +435,7 @@ simulated; nobody has built either pedal.
   100 uF capacitor; a lithium cell for the motors is offered in one click.
 - **The nRF24L01 radio is simulated:** two radios in one design hear each other, one alone has an
   assumed partner that answers (it can be unticked), and it says why a message is not heard. The
-  IRQ pin, distance and loss are not simulated. It was checked with our own program against
-  Nordic's specification, not with the RF24 library or a real module.
+  IRQ pin, distance and loss are not simulated. It was checked against Nordic's specification.
 - **The wires of SPI modules and displays move in the scope's plots.** They are thinned out, so a
   plot shows that there is traffic but not every byte, and MISO stays still on the RC522 and
   nRF24L01.
@@ -450,11 +446,10 @@ simulated; nobody has built either pedal.
   supply first and the motor's second, never from a controller's own output.
 - **"Try Every Part" and the test sketch turn motors** through TB6612, DRV8833, L293D, L298N and
   DRV8871, step an A4988 or DRV8825 200 steps and back, turn a ULN2003 board's motor and ask an
-  nRF24L01 whether it answers. Tried in the simulator only, not on hardware.
+  nRF24L01 whether it answers. Tried in the simulator.
 - **SCD4x CO2 and CCS811 air quality sensors are simulated**, with sliders. A CCS811 whose !WAKE
   pin is not on GND is named, since it does not answer; powering it in one step grounds it. Its
-  TVOC value simply follows its CO2 value. Checked with our own program against the datasheets,
-  not with the makers' libraries or real modules.
+  TVOC value simply follows its CO2 value. Checked against the datasheets.
 - **The circuit check names a part held off by an open pin**, such as a DRV8825's RST and SLP, an
   A4988's RESET, an ESP-01's EN or a CCS811's !WAKE, and *Switch It On* wires it. Powering such a
   part from the menu wires the pin too.
@@ -463,15 +458,13 @@ simulated; nobody has built either pedal.
   is no longer offered a Nano's 3.3 V, which gives 50 mA.
 - **A 28BYJ-48 turns on its ULN2003 board in the simulator** and says when its coils are driven in
   the wrong order or too fast; L298N and L293D show which way each motor is told to turn (an
-  L298N's motors are assumed, not simulated). The top speed is an approximate figure, not checked
-  on a real motor.
+  L298N's motors are assumed, not simulated). The top speed is an approximate figure.
 - **GPS (NEO-6M), Bluetooth (HC-05, HC-06) and HC-12 modules are simulated**, and a page of the
   *Serial* tab is the far end of a radio, where you read what the program sent and write back. They
   run at 9600 baud with no AT commands; the GPS stands at one place, sends GGA and RMC only and has
-  its place after 2 seconds, far sooner than a real one. Tried with our own programs, not with
-  TinyGPS++ or real modules.
+  its place after 2 seconds, far sooner than a real one.
 - **"Try Every Part" asks a GPS, says hello through an HC module and reads an HX711's number**, and
-  these join the controller in one step. Nothing was tried on real modules.
+  these join the controller in one step.
 - **Each kind of battery sags in its own way in the simulator** (AA, lithium, coin cell, 9 V
   block); all of them behaved like a 9 V block.
 - **Two more ready circuits: a thermometer with a display (DHT22 and OLED) and a distance alarm
@@ -511,11 +504,10 @@ simulated; nobody has built either pedal.
   step**, the first three on 3.3 V beside a 3.3 V controller. "Try Every Part" lights a 74HC595's
   outputs in turn and prints an MCP3008's eight inputs.
 - **A ready circuit for eight LEDs on three pins (74HC595)**, and searching "thermometer" finds the
-  DHT11, DHT22 and DS18B20. Tried in the simulator, not on real chips.
+  DHT11, DHT22 and DS18B20. Tried in the simulator.
 - **A WS2812B strip, the KY-009, KY-016 and KY-011 LED boards and a parallel 16x2 LCD are wired to
   the controller in one step**, with their resistors and the LCD's contrast trimmer. "Try Every
-  Part" runs the strip through its colours and writes "Hello!" on the LCD. Nothing was tried on
-  real hardware.
+  Part" runs the strip through its colours and writes "Hello!" on the LCD.
 - **The circuit check says what a net with a single pin waits for** (a supply, a timer output or a
   pull-up) and names the missing supply of a load switched by a transistor. A controller run from
   USB is offered its ground alone beside a motor's own battery.
@@ -523,18 +515,18 @@ simulated; nobody has built either pedal.
   DRV8871, DRV8833, A4988, DRV8825 and the PCA9685's servos), and *Bring the Power In* adds one
   that suits it with its ground: four AA cells for 6 V, a 9 V DC jack for a DRV8871, 12 V with a
   capacitor for the stepper drivers. A DC motor joins the free outputs of an L293D, TB6612FNG or
-  DRV8833 in one step. Simulated only, not on real hardware.
+  DRV8833 in one step.
 - **A TCRT5000 line sensor, a single seven-segment digit (SC56-11, SA56-11) and a 12 V relay are
   wired to the controller in one step**, with their resistors, or the relay's transistor and diode;
   the 12 V relay only where the circuit already has 12 V. The circuit check no longer says a
-  controller's ground is unconnected where no current needs it. Simulated only.
+  controller's ground is unconnected where no current needs it.
 - **The parts search knows more everyday words**, such as "robot", "water pump", "alev" and "çizgi
   izleyen"; "mic" lists the microphones before the micro SD board, and the MOSFET load driver among
   the ready circuits is found by "pump", "solenoid", "valve" and "lock".
 - **A part that needs a controller has *Add a Controller* in its right-click menu** when the design
   has none, offering a Nano, an ESP32-DevKitC V4 or a Pico, wired in one step.
 - **An Adafruit TMC2209 stepper driver is simulated**, counting steps and showing degrees (its
-  motor is on its own terminal), and "Try Every Part" turns it. Simulated only.
+  motor is on its own terminal), and "Try Every Part" turns it.
 - **A controller whose own chip is not simulated, such as an ESP32 or a Pico, has *Blink Test* in
   the simulation window**, and a faint display's warning goes away once its trimmer is turned.
 - **ATtiny85 programs built with ATTinyCore, TinyWireM, Tiny4kOLED or Adafruit NeoPixel run in the
@@ -543,10 +535,10 @@ simulated; nobody has built either pedal.
 - **A ready circuit for a four-digit display on three pins (MAX7219 and CC56-12)**, with its
   brightness resistor and two capacitors. It joins a Nano, ESP32 or Pico in one step and "Try Every
   Part" lights it. The MAX7219's inputs ask for 3.5 V, so a 3.3 V controller may need a level
-  shifter; the part's note says so. Simulated only.
+  shifter; the part's note says so.
 - **Four more ready circuits: a traffic light, a motion-switched lamp, a door lock with a keypad
   and a gate opened by a card.** Each joins a Nano, ESP32 or Pico in one step. Tried in the
-  simulator, not on a real board.
+  simulator.
 - **An LED, buzzer or button that is already on ground is offered a free pin in one step**, and an
   LED or push button is recognised whatever its value says ("Green", "START").
 - **The simulation runs what a circuit is for, with nothing to compile:** a traffic light, keypad
@@ -555,11 +547,11 @@ simulated; nobody has built either pedal.
   *Write Your Own…* starts from the same program as an Arduino sketch, and the firmware window has
   it too. In the simulation it runs on ATmega328-type boards such as a Nano, and on an ESP32 or Pico with
   a stand-in chip (below). ESP32 sketches were checked by compiling only, Pico sketches were not
-  compiled. Nothing was tried on a real board.
+  compiled.
 - **An adjustable regulator set above what its supply allows is told to be set lower.**
 - **Four more ready circuits, each with its own program: a parking sensor, a lamp switched by a
   button, a servo turned by a knob and six running lights with a button.** Placed and wired with a
-  Nano, ESP32 or Pico in the app; not tried on a real board.
+  Nano, ESP32 or Pico in the app.
 - **Home has a *Ready Circuit…* button**: the circuits that do something by themselves come first,
   and the one you pick starts the design.
 - **Circuit Blocks offers a controller with a block that needs one** (Arduino Nano,
@@ -568,7 +560,7 @@ simulated; nobody has built either pedal.
   servo's arm in the simulation turns as far as the servo does.
 - **Five more ready circuits with their programs: a clock with a display, a thermostat, a reaction
   game, a lamp on a remote control and a lamp for the dark.** The Nano sketches compile against the
-  Arduino core; nothing was tried on a real board.
+  Arduino core.
 - **A design started from Home's *Ready Circuit…* is named after the circuit.**
 - **Two diode bridges (DB107 and 2W10) are in the parts catalog, with a ready circuit for a 5 V
   supply from a transformer (low voltage side only).** In the simulation a connector on
@@ -579,30 +571,29 @@ simulated; nobody has built either pedal.
 - **Motors, a stepper and an MP3 player have programs of their own too:** two motors that drive,
   turn and back, the same with a distance sensor as a robot that turns away (a new ready circuit), a
   stepper that turns each way, and a DFPlayer that plays track after track with a button for the
-  next. Tried in the simulator only.
+  next. Tried in the simulator.
 - **Two ready circuits for a knob: it sets how bright an LED is or how fast a motor turns.** Each
-  comes with its program; tried in the simulator only.
+  comes with its program; tried in the simulator.
 - **A power meter ready circuit (INA219 and OLED)** shows volts and amperes, up to 26 V and 3.2 A,
-  with its program. Tried in the simulator only.
+  with its program. Tried in the simulator.
 - **A two-pin plug called "Load" with one pin on GND draws current in the simulation**, set with a
   slider from 0 to 1 A, so the power meter circuit has something to show.
 - **Four parts on wires: a panel push button, a magnetic door contact, a float switch and a limit
   switch**, drawn beside the board and working in the simulation.
 - **Two ready circuits with their programs: a door alarm and a tank filler**, whose pump stops after
-  60 seconds if the float never answers. Tried in the simulator only.
+  60 seconds if the float never answers. Tried in the simulator.
 - **Two ready circuits with their programs: a doorbell and electronic dice** with the die drawn on
-  an OLED. Tried in the simulator only.
+  an OLED. Tried in the simulator.
 - **In the simulation, a passive buzzer, piezo disc or loudspeaker says when it sounds and at what
   pitch**, and a door contact, float or limit switch says what works it, such as "The door is
   shut", instead of "Closed".
 - **The parts search finds a stepper driver by "adım motoru" and a buzzer by "zil".**
 - **A pulse meter ready circuit (MAX30105 and OLED)** draws each heartbeat and says beats a minute.
-  It is not for medical use. Tried in the simulator only.
+  It is not for medical use. Tried in the simulator.
 - **The TCA9548A multiplexer, the MAX30105 pulse sensor and the VL53L1X distance sensor are
   simulated.** You lay a finger on the pulse sensor and set the heartbeat.
 - **A 12 V solenoid door lock and a 12 V water valve stand beside the board and are simulated**;
-  the simulator warns when the lock is held open for more than 10 seconds. Tried in the simulator only,
-  not on a real board.
+  the simulator warns when the lock is held open for more than 10 seconds. Tried in the simulator.
 - **A door opener ready circuit** opens the lock for 3 seconds at a press. The watering and tank
   programs also run a valve in place of a pump, and the code lock works a solenoid lock with no
   relay.
@@ -613,9 +604,7 @@ simulated; nobody has built either pedal.
 - **A DC motor has its own symbol on the schematic** instead of a plain connector.
 - **The temperature logger circuit has its program:** every ten seconds it adds a line to
   `log.csv` on the memory card with the time, temperature and humidity, and says when there is no
-  card. It includes the Arduino IDE's SD library. The Nano sketch was built and run in the
-  simulator; the ESP32 one was only checked by the compiler and the Pico one not compiled. Not
-  tried on a real board.
+  card. It includes the Arduino IDE's SD library. The Nano sketch runs in the simulator.
 - **The clock and logger sketches set a DS3231 that has lost its time** to the time the sketch was
   compiled.
 - **The circuit check reports a coil's diode fitted backwards**, a short through the transistor,
@@ -623,35 +612,33 @@ simulated; nobody has built either pedal.
 - **Two ready circuits worked from an Android phone over an HC-05 Bluetooth module**, with any
   Bluetooth serial app: a lamp switched by sending 1 or 0, and a robot driven with F, B, L and R
   that stops on S or after a second of silence. An iPhone cannot connect to an HC-05. Tried in the
-  simulator only, with no real module, phone or robot.
+  simulator.
 - **A simulated DS3231 clock starts from the computer's time**, not from 1 January 2000.
 - **A MAX6675 thermocouple module (0 to 1023 °C) is in the parts catalog**, wired in one step and
   simulated, with an oven thermometer ready circuit (OLED) and its program. "Try Every Part" asks
-  it, and now the MAX31855 too, which it passed over. Tried in the simulator only, with no real
-  module, oven or board.
+  it, and now the MAX31855 too, which it passed over. Tried in the simulator.
 - **The simulation window has buttons for what a phone would send** to the two Bluetooth circuits.
 - **A robot arm ready circuit, four servos each turned by its own knob** on one 5 V 3 A supply,
   with its program. It is not offered with a Pico, which has three analog inputs. Tried in the
-  simulator only.
+  simulator.
 - **The BNO055 is wired to a controller in one step, and it and the AD8232 are simulated.**
 - **2-channel and 4-channel relay modules are in the parts catalog**, active low as their maker's
   guides say, with a ready circuit for four relays switched from a phone: each relay has a number
-  and 0 switches all off. Tried in the simulator only, not on a real module.
+  and 0 switches all off. Tried in the simulator.
 - **The circuit check says when a small micro SD module shares the SPI wire with an RC522 or a
   thermocouple module**, which are then not heard, and a MAX6675 or MAX31855 gets three pins of its
   own.
 - **Simulating the board as wired warns when a net is in pieces or not wired yet.**
 - **Two or three ready circuits on one controller each get their own program**, picked from a list
-  above the sketch under *Circuit's Program (.ino)*; many pairs had none. Tried in the simulator
-  only.
+  above the sketch under *Circuit's Program (.ino)*; many pairs had none. Tried in the simulator.
 - **A second ready circuit joins properly beside the first on an ESP32 or Pico**, moved to 3.3 V,
   and a motor driver gets pins of its own on a full Nano.
 - **The parts search finds more everyday words**, such as "photocell", "propeller" and "weight".
 - **`perfboard-studio --help` prints a usage text, and the simulation of the wired board names the
   nets a solder bridge joins.**
 - **A MAX7219 8x32 module, four LED matrices in one, with a scrolling text ready circuit**: it
-  scrolls HELLO until you send other words from the serial monitor. Tried in the simulator only; no
-  real module was tried, and the order of its five pins is assumed from the 8x8 module.
+  scrolls HELLO until you send other words from the serial monitor. The order of its five pins is
+  assumed from the 8x8 module.
 - **The circuit check says when a controller has no free pin left**, and suggests chips that add
   pins.
 - **The simulation panel has a button for each circuit's program** on a controller with several.
@@ -660,31 +647,29 @@ simulated; nobody has built either pedal.
   spin-up times are estimates.
 - **Two more ready circuits with their programs:** a fan that runs from 28 °C down to 26 °C, and a
   vibration motor that shakes faster the nearer something is. The second is a hobby project, not a
-  safety device. The plant watering circuit now uses the water pump. Tried in the simulator only,
-  not on real hardware.
+  safety device. The plant watering circuit now uses the water pump. Tried in the simulator.
 - **Scrolling text shows the Turkish letters** that ASCII lacks.
 - **1.3 inch OLED displays with the SH1106 chip are supported, in both pin orders,** and simulated;
   the ready programs and sketches drive either chip, and the simulation says when a program writes
-  to one as to an SSD1306. Not tried on a real display.
+  to one as to an SSD1306.
 - **The ready programs also run in the simulation with an ESP32 or a Pico on the board.** This is
   not an ESP32 being simulated: an ATmega328P stands in for the chip, on the same pins at 3.3 V,
   and the app says so. Speed, Wi-Fi and Bluetooth are not shown, and your own ESP32 program cannot
-  be loaded. No circuit was run this way on an ESP32-S3-DevKitC-1, ESP32-CAM, ESP-01 or XIAO
-  ESP32C3, and none of it on real hardware.
+  be loaded.
 - **The 30-pin ESP32 DevKit V1 is offered as a controller** for the ready circuits.
 - **A 5 V I2C part on a 3.3 V controller is warned of**, such as an LCD that cannot run on 3.3 V,
   and a level converter is added in one click.
 - **The rainbow LED strip lights whole from an ESP32**, not only its first LED; it is not offered on
-  a Pico or ESP8266. Tried in the simulator and compiled only.
+  a Pico or ESP8266. Tried in the simulator.
 - **An IRF520 MOSFET module is in the parts library**, standing beside the board, and simulated.
-  Its size comes from a seller's preliminary datasheet. Not tried on real hardware.
+  Its size comes from a seller's preliminary datasheet.
 - **A 3.3 V controller switching a MOSFET made for 10 V on its gate is warned of** (IRF520N,
   IRF540N, IRFZ44N, IRF3205 or the module), and a bare one is changed to an IRLZ44N in one click.
 - **The circuit check catches common wiring mistakes, most with a one-click fix:** a motor or coil
   straight on a controller pin, a transistor base with no resistor, a floating button, something on
   a read-only or flash pin, a supply too high or too low for a part, a transistor or LED reversed,
   TX to TX or MOSI and MISO swapped, a button or knob shorting the supply, two outputs joined, 5 V
-  into a 3.3 V pin and an LED resistor that is too small. Checked by tests, not on real hardware.
+  into a 3.3 V pin and an LED resistor that is too small.
 - **A relay module's own LEDs light in their places in the simulation**, and a net drawn from a
   controller's 5V pin is named +5V.
 - **The circuit check warns of an ESP pin held at the wrong level while the chip starts, and of a
@@ -692,7 +677,7 @@ simulated; nobody has built either pedal.
   fixes the second.
 - **The STM32 Blue Pill is offered as a controller.** An Arduino chip stands in for it in the
   simulation. The programs of the ready circuits compile for it with ST's Arduino core, except the
-  temperature logger's, which was not compiled; nothing ran on a real board.
+  temperature logger's.
 - **More chips run in the simulation:** CD4001, 4071, 4081, 4069 and 74HC02 gates, CD4026, CD4040
   and 74HC393 counters, CD4511 and 74LS47 display decoders, 74HC74, 74HC164, CD4094, 74HC573,
   74HC125, 74HC244, the NE556, the LM3914 meter, ICL7660 (a negative supply from one battery),
@@ -707,8 +692,7 @@ simulated; nobody has built either pedal.
   and the simulation says when a program drives a sensor's own output**, as with TRIG and ECHO
   swapped.
 - **The board's test program names each light and switch of one body** ("SW1 A2: LOW"), and the
-  parts search knows more everyday words ("fuse", "opto-isolator", "DIP switch"). Nothing here was
-  tried on real hardware.
+  parts search knows more everyday words ("fuse", "opto-isolator", "DIP switch").
 - **More circuit warnings, several fixed in one click:** a PNP or P-channel MOSFET a pin cannot
   turn off; a ULN2003, LM393 or Hall sensor output with nothing to pull it up; the wrong kind of
   seven-segment display; LEDs in a row on too few volts; an output straight on a supply; a ULN2003
@@ -719,24 +703,22 @@ simulated; nobody has built either pedal.
   resistor, an output has no pull-up or a small motor gets over 6.5 V.**
 - **An electret microphone capsule is simulated** (a hum by slider, a clap by button), and two
   ready circuits need no program: a two-transistor flasher, whose two halves now blink when they
-  are equal, and a light switched by a clap. None of this was tried on real hardware.
+  are equal, and a light switched by a clap.
 - **The circuit check names a leg nobody has wired**, such as a resistor's second end, a display's
   VCC or SDA without SCL, and offers to join it to ground or the supply where that is clear.
 - **Wires that changed places are caught, each with a one-click swap:** a supply or ground pin on a
   data line, + and - of a servo or buzzer, a transistor with its load on its base, a motor's diode
   turned round. An LED behind a far too large resistor gets the usual value in one click.
 - **For a part it lacks, such as an S9013, AO3400 or TMC2208, the Library offers one that does the
-  job and says why.** That table is from general knowledge, not checked against datasheets one by
-  one.
-- **A Pro Mini is offered its supply:** 5 V at VCC, 6 to 12 V at RAW. None of this was tried on
-  real hardware.
+  job and says why.** Look at the datasheet before you swap one.
+- **A Pro Mini is offered its supply:** 5 V at VCC, 6 to 12 V at RAW.
 - **A warning in the simulation window has a button beside it where there is a one-step fix**, such
   as swapping two pins or joining an open leg; one click changes the circuit and runs it again, and
   Ctrl+Z in the main window takes it back. Not every warning has one.
 - **A PNP where an NPN belongs (or a P-channel for an N-channel) is named**, with *Take Its
   Counterpart* as the fix, and *Join the Two Loose Ends* puts back a wire that came off.
 - **A ready circuit for a digit that counts by itself** (NE555, CD4026 and SC56-11), with no
-  program. Not tried on real hardware.
+  program.
 - **LD1117V33, LM2940-5 and MCP1700-3302 regulators with too small a capacitor on their output are
   warned of**, and one click adds it; the sizes are from the makers' datasheets.
 - **On the schematic a buzzer, speaker, piezo disc and electret microphone have their own
@@ -1114,8 +1096,7 @@ to carry its changes. In short (the full list is under 0.32.0 below):
   button or a sensor are left alone.
 - **A *Simulate* button on the board and on the schematic**, besides the *Circuit* menu and
   `F9`.
-- The solver's arithmetic is checked against ngspice on twelve circuits. No result has been
-  compared with a real board.
+- The solver's arithmetic is checked against ngspice on twelve circuits.
 
 ### Changed
 

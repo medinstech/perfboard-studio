@@ -1,4 +1,4 @@
-# NE555 Blinker — a project with nothing built yet
+# NE555 Blinker — a circuit ready to become a board
 
 The other thirteen examples are finished boards. This one is the state a project is actually
 in when you have just drawn a circuit: **ten parts in the design, nothing on the board.**

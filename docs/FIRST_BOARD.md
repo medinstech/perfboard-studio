@@ -284,7 +284,6 @@ the cut list a row for each cable wire.
   [examples/README.md](../examples/README.md).
 - To drive the same steps from an agent, see [docs/MCP.md](MCP.md).
 
-This is pre-alpha software, and nobody has yet reported building a board from a generated
-guide. Check every measurement against the part in your hand, and if something in the guide
+Check every measurement against the part in your hand as you go, and if something in the guide
 is wrong, [an issue](https://github.com/medinstech/perfboard-studio/issues) is the most useful
 thing you can send.

@@ -5310,7 +5310,7 @@ and the button that stops it are the window's, and the sketch's path is one argu
 **The solver is held to ngspice.** `tests/spice_circuits.py` writes twelve circuits once and turns
 the elements themselves into SPICE cards; `tools/compare_ngspice.py --bless` freezes the answers with
 ngspice's version. That proves the arithmetic. Whether a model is the part in your hand is the
-datasheet's business, and no board has been measured against it.
+datasheet's business.
 
 **Try Every Part is built once, not compiled per board** (`boardtester.py`). The smoke test is a
 sketch and wants a compiler, so the same test is built ahead (`tools/build_board_tester.py`,

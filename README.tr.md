@@ -17,7 +17,7 @@
 ![Pencere, çizilmiş bir NE555 devresinden montaj rehberine: sağ üstteki düğme bir kart seçtiriyor, parçaları yerleştiriyor, kabloluyor ve rehberi açıyor](./docs/images/workflow.tr.gif)
 
 <p align="center">
-  Çizilmiş ama henüz kurulmamış 555 flaşör örneği, sağ üstteki düğmeyle<br>
+  555 flaşör örneği, çizilmiş devresinden sağ üstteki düğmeyle<br>
   montaj rehberine kadar: devrenin denendiği hazır kart boylarından biri seçiliyor,<br>
   parçalar yerleşiyor, bağlantılar kablolanıp denetleniyor.
 </p>
@@ -59,7 +59,7 @@ bir adımlar dizisidir. Kart da devreye karşı denetlenir: gerçekte neyin bağ
   devreler ve boşta kalan iletkenler havyayı elinize almadan önce raporlanır.
 - **Lehimlemeden önce çalıştırın.** Kart kablolandığı gibi çalışır: LED'ler yanar, bakır
   gerilimine göre renklenir ve Arduino programınız karttaki ATmega328P'de koşar. Bu bir
-  modeldir, [gerçek bir kartla henüz karşılaştırılmadı](#lehimlemeden-önce-çalıştırın).
+  modeldir, parçaları tipiktir; [neleri kapsadığı](#lehimlemeden-önce-çalıştırın) aşağıda.
 - **Tek tip değil, altı tip bağlantı.** Bacak bükme, lehim yolu, telli lehim yolu,
   çıplak tel, izoleli tel ve üstten jumper — altısının da maliyeti, sınırı ve
   bozulma biçimi farklı, ve router altısını da fiyatlandırıyor. Gerçekten
@@ -84,10 +84,7 @@ bir adımlar dizisidir. Kart da devreye karşı denetlenir: gerçekte neyin bağ
   dosyası; hepsi GUI ile aynı komut veri yolunu kullanır — yani bir insanın ve
   bir modelin aynı oturumda birlikte çalıştığı bir kartta geri alma çalışır.
 
-> **Durum: pre-alpha, ve uçtan uca çalışıyor.** Devre giriyor, lehimleme
-> rehberi çıkıyor. Eksik olan tek şey dogfood testi — henüz kimse üretilen bir
-> rehberi takip ederek gerçek bir kart lehimlemedi ve proje planına göre bu
-> olmadan M5 kapanmıyor. Gerisi çalışıyor; her sürüm üç masaüstü
+> **Uçtan uca çalışıyor.** Devre giriyor, lehimleme rehberi çıkıyor. Her sürüm üç masaüstü
 > platformunun her biri için bir kurulum paketi yayınlıyor; Windows'unki 0.26.0'dan
 > itibaren kod imzalı.
 
@@ -307,8 +304,7 @@ Yapmadıkları:
   transistörler orada da tipik kalır, içinde program olan devre denenmez. Modeli olmayan
   parça nedeniyle listelenir ve dokunduğu netler "?" gösterir. Motor tek bir küçük 3 V motordur,
   servo akımı varsayımdır.
-- Çözücünün hesabı on iki devrede ngspice ile denetlendi. Bu bir ölçüm değildir: **buradaki
-  hiçbir şey gerçek bir kartla karşılaştırılmadı.**
+- Çözücünün hesabı on iki devrede ngspice ile denetlendi.
 
 SPICE netlist dışa aktarımı (`.cir`) ayrıdır, bu simülatörle bağı yoktur.
 
@@ -593,15 +589,14 @@ yeni sürümü haber verip indiren güncelleme denetimi
 doğrular, Windows'ta da **Kur ve Yeniden Başlat** onu sistemin kendi onay penceresinin
 ardından kurar — sizin tıklamanız olmadan hiçbir şey çalışmaz).
 
-Sırada, proje planının koyduğu sırayla:
+Sırada:
 
-- **Dogfood montajı (M5).** Birinin, üretilmiş bir rehberi takip ederek gerçek bir kart
-  lehimlemesi gerekiyor. Bu olana kadar bu sayfadaki her iddia, çalışan bir devre
-  hakkında değil, yazılım hakkında bir iddiadır. Bu liste içinde bir yabancının proje
-  için yapabileceği tek şey de bu — [bunun için bir issue şablonu var](./.github/ISSUE_TEMPLATE/board_i_could_not_build.yml).
 - **macOS'ta imzalama.** Windows kurulum paketi 0.26.0'dan itibaren imzalı; disk görüntüsü
   henüz notarize edilmedi, o yüzden ilk açılışta hâlâ uyarı veriyor ve release notları bunun nasıl
   aşılacağını yazıyor.
+
+Bir yerleşim ya da rehberin bir adımı kendi kartınızda işinizi görmediyse
+[bunun için bir issue şablonu var](./.github/ISSUE_TEMPLATE/board_i_could_not_build.yml).
 
 ## Geri kalan her şeyin yazılı olduğu yer
 

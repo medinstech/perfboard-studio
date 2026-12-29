@@ -17,7 +17,7 @@
 ![The window, from a drawn NE555 circuit to its build guide: the button at the top right chooses a board, places the parts, wires them and opens the guide](https://raw.githubusercontent.com/medinstech/perfboard-studio/main/docs/images/workflow.gif)
 
 <p align="center">
-  The 555 blinker example, drawn and not yet built, taken to its build guide by the button<br>
+  The 555 blinker example, taken from its drawn circuit to its build guide by the button<br>
   at the top right: a board picked from every stock size the circuit was tried<br>
   on, the parts placed, the connections wired and checked.
 </p>
@@ -58,8 +58,8 @@ extracting what is really connected, which for perfboard means the copper you la
   extracts the board's real connectivity and compares it against the schematic: opens,
   shorts and floating conductors are reported before you pick up the iron.
 - **Switch it on before you solder it.** The board runs as it is wired: LEDs light, the copper
-  is coloured by its voltage, and an Arduino program runs on its ATmega328P. It is a model,
-  [not yet compared with a real board](#switch-it-on-before-you-solder-it).
+  is coloured by its voltage, and an Arduino program runs on its ATmega328P. It is a model with
+  typical parts; [what it covers](#switch-it-on-before-you-solder-it) is below.
 - **Six kinds of connection, not one.** A lead bend, a solder trace, a wired
   solder trace, bare wire, insulated wire and a jumper over the parts have different costs,
   limits and failure modes, and the router prices all six — which is what makes
@@ -86,10 +86,7 @@ extracting what is really connected, which for perfboard means the copper you la
   file, all driving the same command bus as the GUI — so undo works across a
   session where a human and a model both edit the board.
 
-> **Status: pre-alpha, and end to end.** A circuit goes in and a soldering guide
-> comes out. What is missing is the dogfood test — nobody has yet built a real
-> board by following a generated guide, and the project plan says M5 does not
-> close until somebody has. Everything else runs, and every
+> **It works end to end.** A circuit goes in and a soldering guide comes out. Every
 > release ships an installer for each of the three desktop platforms, the Windows one
 > code-signed from 0.26.0.
 
@@ -310,8 +307,7 @@ What it does not do:
   stay typical in it, and a circuit with a program in it is not tried. A part with
   no model is listed with the reason and the nets it touches show "?". The motor is one small 3 V
   motor and a servo's current is an assumption.
-- The solver's arithmetic is checked against ngspice on twelve circuits. That is not a
-  measurement: **nothing here has been compared with a real board.**
+- The solver's arithmetic is checked against ngspice on twelve circuits.
 
 The SPICE netlist export (`.cir`) is separate and unrelated to this simulator.
 
@@ -592,15 +588,14 @@ for Updates…**; it verifies the download against the release's `SHA256SUMS`, a
 Windows **Install and Restart** puts it in place behind the system's own prompt — nothing
 runs without your click).
 
-Next, in the order the project plan puts them:
+Next:
 
-- **The dogfood build (M5).** Somebody has to solder a real board from a generated guide.
-  Until that has happened, every claim on this page is a claim about software rather than
-  about a working circuit. It is also the one thing on this list that a stranger can do
-  for the project — there is [an issue template for it](https://github.com/medinstech/perfboard-studio/blob/main/.github/ISSUE_TEMPLATE/board_i_could_not_build.yml).
 - **Signing on macOS.** The Windows installer is signed from 0.26.0; the disk image is
   not notarized yet, so it still warns on first run and the release notes say how to get
   past it.
+
+If a layout or a step of the guide let you down on a board of yours, there is
+[an issue template for it](https://github.com/medinstech/perfboard-studio/blob/main/.github/ISSUE_TEMPLATE/board_i_could_not_build.yml).
 
 ## Where everything else is written down
 

@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Perfboard Studio is pre-alpha (`0.x`). Security fixes are applied to `main` and shipped in
+Perfboard Studio is at `0.x`. Security fixes are applied to `main` and shipped in
 the next release; only the latest released `0.x` version and `main` are supported.
 
 ## Reporting a vulnerability

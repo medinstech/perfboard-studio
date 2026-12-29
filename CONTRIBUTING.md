@@ -1,7 +1,6 @@
 # Contributing to Perfboard Studio
 
-Thank you for looking. This is a pre-alpha, which means the useful contributions are
-not only code: a board you tried to design and could not, a rule that fired when it
+Thank you for looking. The useful contributions are not only code: a board you tried to design and could not, a rule that fired when it
 should not have, or a build guide step that did not match the part in your hand are all
 worth an issue.
 
