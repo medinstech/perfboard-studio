@@ -20,6 +20,14 @@ closed without a bump.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Hole addresses are not left floating beside the board**: those a part hides are said outside
+  the board only for three or more in a row, and never where a wire leaves it.
+- **Part names keep off each other better**: a name moves off another part's body where there is
+  room, and long names beside the board go on two lines. At the smallest zoom some still touch.
+- **Turning the board over in 3D is one turn**, without the bare copper flashing white on the way.
+
 ## [0.35.0] - 2026-12-29
 
 The guitar pedal release: a pedal can be heard in the simulation before it is soldered, two
