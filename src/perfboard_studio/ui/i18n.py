@@ -1103,6 +1103,7 @@ TURKISH: Mapping[str, str] = {
     "Joint under its own part": "Lehim noktası parçanın altında",
     "Bent leg too long": "Bükülen bacak fazla uzun",
     "Too close to a mounting hole": "Montaj deliğine fazla yakın",
+    "Mounting hole through the edge": "Montaj deliği kart kenarını kesiyor",
     "Pin on a mounting hole": "Montaj deliğinde pin",
     "No hole there": "Orada delik yok",
     "Not possible on a breadboard": "Breadboard'da olmaz",
@@ -1742,6 +1743,7 @@ TURKISH: Mapping[str, str] = {
     'Fit the jumper before the part, or take it round the part.': "Jumper'ı parçadan önce takın ya da parçanın etrafından dolaştırın.",
     "Bend the leg across fewer holes, and use a wire for the rest of the way.": "Bacağı daha az deliğe bükün, yolun kalanında tel kullanın.",
     "Move the part or the wire out from under the screw head.": "Parçayı ya da teli vida başının altından çıkarın.",
+    "Move the hole in from the edge, or make the board bigger under Properties.": "Deliği kenardan içeri alın ya da Özellikler’den kartı büyütün.",
     "Move the part so that no pin lands on the mounting hole.": "Hiçbir pin montaj deliğine düşmeyecek şekilde parçayı taşıyın.",
     "Lay it on the solder side, where the pads are.": "Pedlerin olduğu lehim yüzüne çizin.",
     "Move the part onto the breadboard's holes.": "Parçayı breadboard'un deliklerine taşıyın.",
@@ -7596,6 +7598,7 @@ TURKISH: Mapping[str, str] = {
                                                                                                                                                        "ona ulaşılamaz.",
     "Conductor {wire} ({hole} to {hole_b}) lies across mounting hole {mount} at {hole_c}, where the screw goes through. Lay it round the screw.": "{wire} iletkeni ({hole} – {hole_b}), {hole_c} deliğindeki {mount} montaj deliğinin üstünden geçiyor; vida tam oradan geçecek. Teli vidanın çevresinden dolaştırın.",
     "Conductor {wire} ({hole} to {hole_b}) lies under the {mm} mm screw head or nut of mounting hole {mount} at {hole_c}. The screw cannot be fitted without pressing on the wire. Lay it round the screw.": "{wire} iletkeni ({hole} – {hole_b}), {hole_c} deliğindeki {mount} montaj deliğinin {mm} mm vida başının ya da somununun altında kalıyor. Vida tele bastırmadan takılamaz. Teli vidanın çevresinden dolaştırın.",
+    "Mounting hole {mount} at {hole} breaks out through the edge of the board, {mm} mm past it: it is a notch and not a hole, and does not hold a screw. Move it in from the edge.": "{hole} deliğindeki {mount} montaj deliği kart kenarını {mm} mm aşıyor: bu bir delik değil çentik olur ve vidayı tutmaz. Deliği kenardan içeri alın.",
     '{ref} extends under the {mm} mm screw head of mounting hole {mount} at {hole}. The screw cannot be fitted without pressing on the part.': '{ref}, {hole} deliğindeki {mount} montaj deliğinin {mm} mm vida başının altına uzanıyor. Vida parçaya bastırmadan takılamaz.',
     "Pin {pin_no} of {ref} (net '{net}') is not connected to anything: no conductor touches it and it shares no hole with another pin.": "{ref} parçasının {pin_no}. pini ('{net}' neti) hiçbir şeye bağlı değil: ona hiçbir iletken değmiyor ve başka bir pinle delik paylaşmıyor.",
     '{ref} pin {pin_no} sits at {hole}, where mounting hole {mount} has removed the pad. There is nothing there to solder to — move the part, or move the mounting hole.': "{ref} pin {pin_no}, {hole} deliğinde; "

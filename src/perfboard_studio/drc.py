@@ -67,6 +67,7 @@ from .geometry import (
     TOUCHING_MM,
     FingerCell,
     all_pin_holes,
+    board_outline_mm,
     bodies_clash,
     body_gap_mm,
     box_centre_distance_mm,
@@ -95,6 +96,7 @@ from .geometry import (
     mounting_bore_crosses_run,
     mounting_head_covers_box,
     mounting_head_covers_run,
+    mounting_hole_centre_mm,
     neighbors4,
     neighbour_axis,
     on_edge_reach_mm,
@@ -2158,6 +2160,32 @@ def _check_mounting_hole_clearance(
     return violations
 
 
+def _check_mounting_hole_edges(doc: PerfDocument) -> list[DrcViolation]:
+    """A mounting hole whose bore runs out through the edge of the board: a notch."""
+    violations: list[DrcViolation] = []
+    outline = board_outline_mm(doc.board)
+    for mount in doc.mounting_holes:
+        centre = mounting_hole_centre_mm(mount, doc.board)
+        web = min(centre.x - outline.x, outline.x + outline.width - centre.x,
+                  centre.y - outline.y, outline.y + outline.height - centre.y)
+        past = mount.diameter / 2 - web
+        if past < 0.005:  # said to a hundredth of a millimetre
+            continue
+        violations.append(
+            DrcViolation(
+                rule="mounting-hole-breaks-edge",
+                severity="warning",
+                message=(
+                    f"Mounting hole {mount.id} at {_safe_hole(mount.at, doc.board)} breaks out through the "
+                    f"edge of the board, {past:.2f} mm past it: it is a notch and not a hole, and does not "
+                    f"hold a screw. Move it in from the edge."
+                ),
+                holes=(mount.at,),
+            )
+        )
+    return violations
+
+
 # ---------------------------------------------------------------------------
 # Rule 7 -- pad-lifting risk on phenolic board (warning) -- PLAN.md §5.2 R5''
 # ---------------------------------------------------------------------------
@@ -3092,6 +3120,7 @@ def run_drc(
         *_check_mounting_hole_conflicts(doc, lookup),
         *_check_edge_connector_conflicts(doc, lookup),
         *_check_mounting_hole_clearance(doc, lookup),
+        *_check_mounting_hole_edges(doc),
         *_check_cut_track_conflicts(doc, lookup),
         *_check_holeless_positions(doc, lookup),
         *_check_breadboard_conductors(doc),

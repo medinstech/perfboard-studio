@@ -59,6 +59,8 @@ def advice(group: str, rule: str) -> str:
                 "Fit the jumper before the part, or take it round the part."),
             "lead-bend-too-long": t(
                 "Bend the leg across fewer holes, and use a wire for the rest of the way."),
+            "mounting-hole-breaks-edge": t(
+                "Move the hole in from the edge, or make the board bigger under Properties."),
             "mounting-hole-clearance": t(
                 "Move the part or the wire out from under the screw head."),
             "mounting-hole-conflict": t(

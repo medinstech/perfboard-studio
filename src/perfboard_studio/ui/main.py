@@ -2822,6 +2822,7 @@ def _rule_title(rule: str) -> str:
         "joint-under-body": t("Joint under its own part"),
         "jumper-under-body": t("Jumper under a part"),
         "lead-bend-too-long": t("Bent leg too long"),
+        "mounting-hole-breaks-edge": t("Mounting hole through the edge"),
         "mounting-hole-clearance": t("Too close to a mounting hole"),
         "mounting-hole-conflict": t("Pin on a mounting hole"),
         "no-hole": t("No hole there"),

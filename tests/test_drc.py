@@ -335,6 +335,7 @@ PYTHON_ONLY_RULES = frozenset(
         "rail-without-bridge",
         "solder-gap-needs-spine",
         "copper-at-covered-pin",
+        "mounting-hole-breaks-edge",
     }
 )
 

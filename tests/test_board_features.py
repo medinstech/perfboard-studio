@@ -24,6 +24,7 @@ import dataclasses
 import pytest
 
 from perfboard_studio import persist
+from perfboard_studio.boardfamily import STANDARD_PRESETS, board_from_preset, preset_mounting_holes
 from perfboard_studio.command import CommandBus, CommandContext, create_id_generator
 from perfboard_studio.commands import (
     DEFAULT_BOARD,
@@ -41,6 +42,7 @@ from perfboard_studio.footprints import footprint_lookup
 from perfboard_studio.geometry import (
     consumed_holes,
     copper_gap_mm,
+    corner_mounting_holes,
     default_finger_length_mm,
     edge_connector_holes,
     edge_finger_rect,
@@ -332,6 +334,26 @@ def test_a_wire_soldered_at_the_bore_is_said_once() -> None:
         mounting_holes=(MountingHole(id="mh-1", at=HoleCoord(6, 6)),),
     )
     assert [v.rule for v in run_drc(doc, LOOKUP) if v.rule.startswith("mounting-hole")] == ["mounting-hole-conflict"]
+
+
+@pytest.mark.parametrize(("at", "dy", "notch"), [((6, 0), 0.0, True), ((6, 1), 0.0, False), ((6, 1), -2.3, True), ((6, 0), 0.5, False)])
+def test_a_screw_hole_through_the_edge_of_the_board_is_said(at: tuple[int, int], dy: float, notch: bool) -> None:
+    """The board ends half a pitch past the outer row, and an M3 bore reaches 1.6 mm."""
+    doc = _doc(mounting_holes=(MountingHole(id="mh-1", at=HoleCoord(*at), offset_y_mm=dy),))
+    found = [v for v in run_drc(doc, LOOKUP) if v.rule == "mounting-hole-breaks-edge"]
+    assert bool(found) is notch
+    assert all(v.severity == "warning" and v.holes == (HoleCoord(*at),) for v in found)
+
+
+def test_no_stock_board_has_a_screw_hole_through_its_edge() -> None:
+    drilled = 0
+    for preset in STANDARD_PRESETS:
+        board = board_from_preset(preset, DEFAULT_BOARD)
+        for holes in (preset_mounting_holes(preset, board), corner_mounting_holes(board, 3.2, 6.0)):
+            drilled += bool(holes)
+            doc = _doc(board, mounting_holes=holes)
+            assert not [v for v in run_drc(doc, LOOKUP) if v.rule == "mounting-hole-breaks-edge"], preset
+    assert drilled > len(STANDARD_PRESETS)
 
 
 def test_the_guide_says_to_drill_before_anything_is_soldered() -> None:

@@ -79,7 +79,8 @@ closed without a bump.
 - **A screw hole drilled through a strip parts it**, on stripboard and on a solderable breadboard.
   The strip used to count as whole, so a board that is open on the bench passed the check.
 - **Auto-wire lays no wire across a screw hole or under the screw's head** while there is a way
-  round, on every kind of board, and the board check says so of one drawn by hand.
+  round, on every kind of board, and the board check says so of one drawn by hand. It also warns
+  of a mounting hole that runs out through the edge of the board.
 - **Auto-wire on stripboard and solderable breadboards** no longer ends a link in a hole whose
   copper a screw hole or an edge contact took, and says so when a strip has no hole left that a
   link can be soldered into.

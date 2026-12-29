@@ -255,7 +255,9 @@ Four consumers, one fact:
   itself under a washer has to be wired all the same, and the finding says so. Two halves of a
   rail or a strip a bore has parted have the screw between them whichever holes are joined, so
   the straight and the one-bend styles take a grid path there and only there. A rail's end that
-  is all under the head, with nothing in it, is not joined at all.
+  is all under the head, with nothing in it, is not joined at all. `mounting-hole-breaks-edge` is
+  the bore that runs out through the edge of the board; no stock board has one
+  (`test_no_stock_board_has_a_screw_hole_through_its_edge`).
 - **`arrange._edge_rotation`** breaks the narrow/flat tie toward the rotation whose mouth
   faces out of the edge; a part without an entry breaks it exactly as before.
 
