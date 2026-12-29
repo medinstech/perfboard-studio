@@ -10,8 +10,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -36,12 +37,22 @@ from perfboard_studio.guide import Guide, GuideOptions, build_guide
 from perfboard_studio.guide_export import bom_to_csv, cut_list_to_csv
 from perfboard_studio.model import ConductorId, PerfDocument, WireConductor
 from perfboard_studio.phrasebook import guide_language
+from perfboard_studio.stock import StockReport
 from perfboard_studio.wiringstats import wiring_stats
 
 from . import theme
 from .analyticsdialog import AnalyticsPanel
 from .i18n import counted, language, t
+from .stockpanel import StockPanel, by_reference, compared, on_hand, to_buy_csv
 from .view2d import explicit_colour, named_insulation
+
+type BomTab = Literal["bom", "stock", "wires", "summary"]
+
+#: The tabs in the order they stand, by the name ``open_tab`` is asked for one.
+TABS: tuple[BomTab, ...] = ("bom", "stock", "wires", "summary")
+
+#: The bill of materials' last column.
+_ON_HAND = 4
 
 
 class _NumericItem(QTableWidgetItem):
@@ -112,6 +123,7 @@ class BomSummaryDialog(QDialog):
         on_straighten: Callable[[Sequence[ConductorId] | None], int],
         on_export_csv: Callable[[str, str], None],
         on_status: Callable[[str], None],
+        settings: Callable[[], QSettings],
         on_select_net: Callable[[str], None] | None = None,
     ) -> None:
         super().__init__(parent)
@@ -126,6 +138,8 @@ class BomSummaryDialog(QDialog):
         self._system: PerfDocument | None = None
         self._guide: Guide | None = None
         self._wire_rows: list[_WireRow] = []
+        self._report: StockReport | None = None
+        self._said: list[str] = []
         self._populating = False
 
         self.setWindowTitle(t("BOM and Wires"))
@@ -162,9 +176,9 @@ class BomSummaryDialog(QDialog):
         bom_layout.setContentsMargins(0, 12, 0, 0)
         bom_layout.setSpacing(10)
 
-        self.bom_table = QTableWidget(0, 4)
+        self.bom_table = QTableWidget(0, 5)
         self.bom_table.setHorizontalHeaderLabels(
-            [t("Qty"), t("Value"), t("Package"), t("References")]
+            [t("Qty"), t("Value"), t("Package"), t("References"), t("On Hand")]
         )
         self._configure_table(self.bom_table)
         self.bom_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -174,11 +188,18 @@ class BomSummaryDialog(QDialog):
         bom_header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         bom_header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         bom_header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        bom_header.setSectionResizeMode(_ON_HAND, QHeaderView.ResizeMode.ResizeToContents)
         self.bom_table.itemSelectionChanged.connect(self._on_bom_selected)
         bom_layout.addWidget(self.bom_table, 1)
 
         bom_buttons = QHBoxLayout()
         bom_buttons.addStretch(1)
+        self.btn_copy_missing = QPushButton(t("Copy What to Buy"))
+        self.btn_copy_missing.setAutoDefault(False)
+        self.btn_copy_missing.setToolTip(t("What the design needs and your list does not have, as CSV."))
+        self.btn_copy_missing.clicked.connect(self._on_copy_missing)
+        self.btn_copy_missing.hide()
+        bom_buttons.addWidget(self.btn_copy_missing)
         self.btn_copy_bom = QPushButton(t("Copy BOM CSV"))
         self.btn_copy_bom.setAutoDefault(False)
         self.btn_copy_bom.clicked.connect(self._on_copy_bom)
@@ -191,7 +212,14 @@ class BomSummaryDialog(QDialog):
 
         self.tabs.addTab(bom_page, t("Bill of Materials"))
 
-        # -- Tab 2: Wires & Cut List --------------------------------------------------
+        # -- Tab 2: what is in the drawer ---------------------------------------------
+        self.stock_panel = StockPanel(
+            settings, on_status=self._on_status, on_export_csv=self._on_export_csv, parent=self
+        )
+        self.stock_panel.changed.connect(self._show_stock)
+        self.tabs.addTab(self.stock_panel, t("Parts on Hand"))
+
+        # -- Tab 3: Wires & Cut List --------------------------------------------------
         wire_page = QWidget()
         wire_layout = QVBoxLayout(wire_page)
         wire_layout.setContentsMargins(0, 12, 0, 0)
@@ -257,7 +285,7 @@ class BomSummaryDialog(QDialog):
 
         self.tabs.addTab(wire_page, t("Wires and Cut List"))
 
-        # -- Tab 3: Design Summary & Analytics ---------------------------------------
+        # -- Tab 4: Design Summary & Analytics ---------------------------------------
         self.analytics_panel = AnalyticsPanel(
             self._lookup,
             on_select_net=on_select_net or (lambda _net_id: None),
@@ -265,7 +293,9 @@ class BomSummaryDialog(QDialog):
             parent=self,
         )
         self.tabs.addTab(self.analytics_panel, t("Design Summary"))
-        self.tabs.currentChanged.connect(lambda idx: self.search.setVisible(idx < 2))
+        self.tabs.currentChanged.connect(
+            lambda idx: self.search.setVisible(self.tabs.widget(idx) in (bom_page, wire_page))
+        )
 
         footer = QHBoxLayout()
         footer.addStretch(1)
@@ -347,7 +377,7 @@ class BomSummaryDialog(QDialog):
             said.append(wires_text + ", " + t("{length} mm to cut").format(
                 length=f"{total_cut_mm:.0f}"))
             said.append(bends_text)
-        self.summary_label.setText("  ·  ".join(said))
+        self._said = said
 
         self._populating = True
         try:
@@ -355,6 +385,7 @@ class BomSummaryDialog(QDialog):
             self._populate_wires(rows)
         finally:
             self._populating = False
+        self._show_stock()
 
         self._apply_filters()
         self.btn_copy_bom.setEnabled(bool(guide.bom))
@@ -365,9 +396,48 @@ class BomSummaryDialog(QDialog):
         self._update_straighten_selected_button()
         self.analytics_panel.refresh(doc, system)
 
-    def open_tab(self, index: int) -> None:
-        if 0 <= index < self.tabs.count():
-            self.tabs.setCurrentIndex(index)
+    def open_tab(self, tab: BomTab) -> None:
+        self.tabs.setCurrentIndex(TABS.index(tab))
+
+    def _show_stock(self) -> None:
+        """Beside each part, whether it is in the drawer. The whole design is compared and not
+        the board in front: a 10k given to the first board is not there for the second."""
+        document = self._system or self._document
+        if document is None:
+            return
+        report = compared(document, self._lookup, self.stock_panel.items)
+        self._report = report
+        self.stock_panel.show_report(report)
+        table = self.bom_table
+        where = by_reference(report) if report is not None else {}
+        table.setSortingEnabled(False)
+        for row in range(table.rowCount()):
+            first = table.item(row, 0)
+            refs = first.data(Qt.ItemDataRole.UserRole) if first is not None else ()
+            if report is None:
+                table.setItem(row, _ON_HAND, QTableWidgetItem(""))
+                continue
+            has = on_hand(refs, where)
+            cell = _NumericItem(has.said, float(has.missing))
+            cell.setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            cell.setForeground(QColor(theme.colour(has.role)))
+            cell.setToolTip(has.why)
+            table.setItem(row, _ON_HAND, cell)
+        table.setSortingEnabled(True)
+        table.setColumnHidden(_ON_HAND, report is None)
+        missing = report.missing if report is not None else 0
+        self.btn_copy_missing.setVisible(bool(missing))
+        said = list(self._said)
+        if report is not None:
+            # The rest of the line is about the board in front.
+            if document.boards:
+                buy = t("{count} part to buy for all the boards"), t("{count} parts to buy for all the boards")
+                have = t("every board's parts are on hand")
+            else:
+                buy = t("{count} part to buy"), t("{count} parts to buy")
+                have = t("every part is on hand")
+            said.append(counted(missing, *buy) if missing else have)
+        self.summary_label.setText("  ·  ".join(said))
 
     def refresh_theme(self) -> None:
         self.analytics_panel.refresh_theme()
@@ -427,7 +497,7 @@ class BomSummaryDialog(QDialog):
             if not needle:
                 self.bom_table.setRowHidden(row, False)
                 continue
-            haystack = self._row_text(self.bom_table, row, 4)
+            haystack = self._row_text(self.bom_table, row, 5)
             self.bom_table.setRowHidden(row, needle not in haystack)
 
         bent_only = self.bent_only.isChecked()
@@ -499,6 +569,11 @@ class BomSummaryDialog(QDialog):
         QApplication.clipboard().setText(bom_to_csv(self._guide))
         self._on_status(t("Copied BOM CSV to clipboard."))
 
+    def _on_copy_missing(self) -> None:
+        if self._report is not None:
+            QApplication.clipboard().setText(to_buy_csv(self._report.lines, self._lookup))
+            self._on_status(t("Copied what to buy to the clipboard."))
+
     def _on_copy_wires(self) -> None:
         if self._guide is None:
             return
@@ -516,4 +591,4 @@ class BomSummaryDialog(QDialog):
         self._on_export_csv("wires", cut_list_to_csv(self._guide))
 
 
-__all__ = ["BomSummaryDialog"]
+__all__ = ["TABS", "BomSummaryDialog", "BomTab"]

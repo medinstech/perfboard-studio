@@ -30,6 +30,11 @@ closed without a bump.
   jacks and switches go and whether the board fits too, drag them where you want them, and
   save a page at true size to tape on the case and drill through.
 
+- **Parts on Hand** (View menu, and a tab of BOM and Wires). Write down the parts you have once, or
+  paste them from a spreadsheet: every design's parts list then says which of them you have, which
+  value will do instead, and what to buy. When the board is built, one button takes its parts out
+  of the list.
+
 ### Changed
 
 - **Properties is one column of names and one of fields.** Which side a part is on, its

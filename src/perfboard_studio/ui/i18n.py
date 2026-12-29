@@ -8250,6 +8250,58 @@ TURKISH: Mapping[str, str] = {
     "Filter parts or wires…": "Parça veya tel filtrele…",
     "Qty": "Adet",
     "References": "Referanslar",
+    "Parts on Hand": "Elimdekiler",
+    "Par&ts on Hand…": "El&imdeki Parçalar…",
+    "Parts on hand": "Elimdeki parçalar",
+    "New part…": "Yeni parça…",
+    "On Hand": "Elinizde",
+    "The parts you have, compared with what this design needs: what to buy.": (
+        "Elinizdeki parçalar, bu tasarımın istedikleriyle karşılaştırılır: neyi almanız gerektiğini söyler."
+    ),
+    "Write down the parts you have once: every design is compared with them. Rows copied from a spreadsheet can be pasted here with Ctrl+V.": (
+        "Elinizdeki parçaları bir kez yazın, her tasarım bunlarla karşılaştırılır. Excel'den kopyaladığınız satırları buraya Ctrl+V ile yapıştırabilirsiniz."
+    ),
+    "A value or a part number: 10k, 100nF, NE555. Beside a code such as 104, write that it is a capacitor.": (
+        "Bir değer ya da parça numarası: 10k, 100nF, NE555. 104 gibi bir kodun yanına kondansatör yazın."
+    ),
+    "The package, as the Library calls it or as it is on the bag: TO-92, DIP-8. It may stay empty; you are then told to check it.": (
+        "Kılıfın Kütüphane'deki ya da poşetin üstündeki adı: TO-92, DIP-8. Boş kalabilir; o zaman bakmanız gerektiği söylenir."
+    ),
+    "Take Out This Design's Parts": "Bu Tasarımın Parçalarını Düş",
+    "When the board is built: what went into it leaves the list.": (
+        "Kart bittiğinde: içine girenler listeden düşer."
+    ),
+    "Import…": "İçe Aktar…",
+    "Import Parts on Hand": "Elimdeki Parçaları İçe Aktar",
+    "Export Parts on Hand": "Elimdeki Parçaları Dışa Aktar",
+    "Lists (*.csv *.tsv *.txt *.json);;All files (*)": "Listeler (*.csv *.tsv *.txt *.json);;Tüm dosyalar (*)",
+    "Added {count} row. Ctrl+Z takes it back.": "{count} satır eklendi. Ctrl+Z geri alır.",
+    "Added {count} rows. Ctrl+Z takes them back.": "{count} satır eklendi. Ctrl+Z geri alır.",
+    "Took {count} part out of the list. Ctrl+Z puts it back.": (
+        "{count} parça listeden düşüldü. Ctrl+Z geri koyar."
+    ),
+    "Took {count} parts out of the list. Ctrl+Z puts them back.": (
+        "{count} parça listeden düşüldü. Ctrl+Z geri koyar."
+    ),
+    "How many there are is a whole number.": "Adet bir tam sayı olmalı.",
+    "…and {count} more row": "…ve {count} satır daha",
+    "…and {count} more rows": "…ve {count} satır daha",
+    "none": "yok",
+    "yes": "var",
+    "yes, check": "var, bakın",
+    "{count} missing": "{count} eksik",
+    "{value} instead": "yerine {value}",
+    "{count} part to buy": "{count} parça alınacak",
+    "{count} parts to buy": "{count} parça alınacak",
+    "{count} part to buy for all the boards": "{count} parça alınacak (bütün kartlar için)",
+    "{count} parts to buy for all the boards": "{count} parça alınacak (bütün kartlar için)",
+    "every board's parts are on hand": "bütün kartların parçaları elinizde",
+    "every part is on hand": "bütün parçalar elinizde",
+    "Copy What to Buy": "Alınacakları Kopyala",
+    "What the design needs and your list does not have, as CSV.": (
+        "Tasarımın istediği ve listenizde olmayanlar, CSV olarak."
+    ),
+    "Copied what to buy to the clipboard.": "Alınacaklar panoya kopyalandı.",
     "Copy BOM CSV": "BOM CSV Kopyala",
     "Export BOM CSV…": "BOM CSV Dışa Aktar…",
     "Bill of Materials": "Malzeme Listesi (BOM)",

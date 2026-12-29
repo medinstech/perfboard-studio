@@ -469,7 +469,7 @@ from .boardcolors import choose as choose_board_colour
 from .boardcolors import chosen_key as chosen_board_colour
 from .boardpreview import render_board, with_arrangement, with_board
 from .boardstrip import SYSTEM_ENTRY, BoardStrip
-from .bomsummary import BomSummaryDialog
+from .bomsummary import BomSummaryDialog, BomTab
 from .brand import URL as BRAND_URL
 from .brand import BrandLink, open_home_page
 from .cabledialog import CableDialog
@@ -6956,6 +6956,11 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             )
         )
         self.act_bom_summary.triggered.connect(self.on_bom_summary)
+        self.act_parts_on_hand = view_menu.addAction(t("Par&ts on Hand…"))
+        self.act_parts_on_hand.setToolTip(
+            t("The parts you have, compared with what this design needs: what to buy.")
+        )
+        self.act_parts_on_hand.triggered.connect(lambda: self.on_bom_summary(tab="stock"))
         self.act_board_analytics = view_menu.addAction(
             icons.icon("analytics"), t("Board Analyti&cs…")
         )
@@ -14818,7 +14823,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.statusBar().showMessage(msg, 8000)
         return len(plan.straightened)
 
-    def on_bom_summary(self, *, tab: int = 0) -> None:
+    def on_bom_summary(self, *, tab: BomTab = "bom") -> None:
         """Open (or raise and refresh) the modeless Interactive BOM & Wire Summary dialog."""
         if self._bom_dialog is None:
             self._bom_dialog = BomSummaryDialog(
@@ -14829,6 +14834,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 on_straighten=self.on_straighten_wires,
                 on_export_csv=self._bom_export_csv,
                 on_status=lambda message: self.statusBar().showMessage(message, 5000),
+                settings=app_settings,
                 on_select_net=self._select_net,
             )
         self._bom_dialog.refresh(self.bus.document, self.bus.system_document)
@@ -14908,7 +14914,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
     def on_board_analytics(self) -> None:
         self.flush_pending_checks()
-        self.on_bom_summary(tab=2)
+        self.on_bom_summary(tab="summary")
 
     def _make_zoom_button(
         self,
@@ -15174,8 +15180,10 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.scene.select_conductors(ids)
 
     def _bom_export_csv(self, kind: str, csv_text: str) -> None:
-        title = t("Export BOM CSV") if kind == "bom" else t("Export Wire Cut List CSV")
-        suffix = "bom" if kind == "bom" else "wires"
+        title, suffix = {
+            "bom": (t("Export BOM CSV"), "bom"),
+            "stock": (t("Export Parts on Hand"), "parts-on-hand"),
+        }.get(kind, (t("Export Wire Cut List CSV"), "wires"))
         chosen = self._ask_where_to_export(
             title,
             f"{self._export_stem()}-{suffix}.csv",

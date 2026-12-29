@@ -1716,6 +1716,14 @@ Two parts the library gives one value and one package cannot be told apart: an R
 common anode and one with a common cathode, or two OLED modules whose pins come in another order.
 `tests/test_stock.py` covers every board in the repository with its own parts.
 
+In the window the drawer is a tab of BOM and Wires (`ui/stockpanel.py`), because its answer is
+one word beside each part there: yes, another value instead, or how many are missing. The column
+stands only once the list holds something. The list is kept in the settings (`stock/items`), as
+saved circuit blocks are; every edit is stored at once and Ctrl+Z takes it back, so neither
+Remove nor Take Out This Design's Parts asks. A bill of materials has a row for each span a
+resistor is drawn on where the report counts every 10k together, so `by_reference` hands the
+drawer's parts out reference by reference, and one 10k is never said to be there twice.
+
 ## Two kinds of sheet, and the document decides which
 
 **The sheet used to be a picture you could look at and not draw**, and the reason given for

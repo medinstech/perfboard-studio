@@ -460,7 +460,7 @@ def test_no_two_entries_in_a_menu_claim_the_same_accelerator() -> None:
         # clash in each language before it was listed here.
         "view": ["Show &Board", "Show &Schematic", "Show &3D View", "Show B&uild Guide",
                  "Show &Library", "Show &Nets", "Show &Problems", "Show P&arts",
-                 "BOM and W&ires…", "Board Analyti&cs…", "Wor&kspace Layout",
+                 "BOM and W&ires…", "Par&ts on Hand…", "Board Analyti&cs…", "Wor&kspace Layout",
                  "&Reset the Panel Layout", "&Fit Board", "&Zoom In", "Zoom &Out",
                  "Sho&w on the Board", "Measure &Distance", "E&xploded View",
                  "X-Ray 3D Bodi&es", "Show &Height Limit Plane",
