@@ -23,7 +23,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from .catalog import catalog_part_of
+from .catalog import catalog_part_placed_as
 from .connectivity import FootprintLookup
 from .i2caddress import SHIFTERS, answering, other_side
 from .model import (
@@ -516,7 +516,7 @@ def _on_own_spi(
     """Whether ``SPI`` can reach a part: it is on the pins ``SPI.begin()`` takes with nothing said.
     On an AVR that makes SS an output too, which nothing else may be driving."""
     names = {pin.macro_name: pin.pin_name for pin in pins}
-    known = catalog_part_of(chip.footprint_id, chip.value)
+    known = catalog_part_placed_as(chip)
     if known is None or tuple(names[constant] for constant in device.constants[:3]) != own_spi(known.id):
         return False
     driven = PANEL_KINDS | ON_SPI | {
@@ -536,7 +536,7 @@ _LEDS_TOGETHER: Mapping[str, bool] = {
 
 def _lit_low(part: ComponentInstance | SchematicPart) -> bool | None:
     """How one of ``_LEDS_TOGETHER`` is lit; None for any other part."""
-    known = catalog_part_of(part.footprint_id, part.value)
+    known = catalog_part_placed_as(part)
     return _LEDS_TOGETHER.get(known.id) if known is not None else None
 
 
@@ -707,24 +707,24 @@ def _pin_touches_ground(
 
 def _is_transistor(part: ComponentInstance | SchematicPart, fp: Footprint) -> bool:
     """A thermometer and a Hall switch come in a transistor's case and drive nothing."""
-    known = catalog_part_of(part.footprint_id, part.value)
+    known = catalog_part_placed_as(part)
     return fp.body.archetype in _TRANSISTOR_ARCHETYPES and (
         known is None or known.category in ("transistor", "mosfet"))
 
 
 def _is_panel_button(part: ComponentInstance | SchematicPart) -> bool:
-    known = catalog_part_of(part.footprint_id, part.value)
+    known = catalog_part_placed_as(part)
     return known is not None and known.id in ("push-button-panel", "dip-switch-4", "dip-switch-8")
 
 
 def _is_solenoid(part: ComponentInstance | SchematicPart) -> bool:
-    known = catalog_part_of(part.footprint_id, part.value)
+    known = catalog_part_placed_as(part)
     return known is not None and known.id in ("solenoid-lock-12v", "solenoid-valve-12v")
 
 
 def _is_reed(part: ComponentInstance | SchematicPart) -> bool:
     """A reed switch is a glass tube with a lead at each end, and is not on the way to anything."""
-    known = catalog_part_of(part.footprint_id, part.value)
+    known = catalog_part_placed_as(part)
     return known is not None and known.id == "reed-switch-glass"
 
 
@@ -777,7 +777,7 @@ def _trace_pin(
                             visited_nets.add(next_net.id)
                             queue.append((next_net, depth + 1, [*path, ref]))
                 continue
-            if (known := catalog_part_of(_part.footprint_id, _part.value)) is not None and known.id in SHIFTERS:
+            if (known := catalog_part_placed_as(_part)) is not None and known.id in SHIFTERS:
                 # The same wire at another voltage, and four of them in one part.
                 over = other_side(known.id, _pin_label(_part, fp, node.pin))
                 for other_pin, next_net in _other_nets_on_part(ref, node.pin, by_ref, by_pin=by_pin):

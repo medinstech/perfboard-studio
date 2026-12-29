@@ -23,7 +23,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from .catalog import catalog_part_of
+from .catalog import catalog_part_placed_as
 from .commands import AddPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
 from .i2caddress import holds_its_wires_up, lines_of
@@ -367,7 +367,7 @@ def _pins(part: _Part, lookup: FootprintLookup) -> list[tuple[str, NetNode]]:
 
 
 def _catalog_id(part: _Part) -> str:
-    known = catalog_part_of(part.footprint_id, part.value)
+    known = catalog_part_placed_as(part)
     return known.id if known is not None else ""
 
 

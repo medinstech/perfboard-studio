@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from itertools import count
 from typing import Any, Literal
 
-from .catalog import catalog_part, catalog_part_of, free_reference
+from .catalog import catalog_part, catalog_part_placed_as, free_reference
 from .clashes import at_its_own_volts, clashes, on_its_own_pin
 from .commands import (
     AddNetPayload,
@@ -462,7 +462,7 @@ def _swap_i2c_fix(doc: PerfDocument, lookup: FootprintLookup, ref: str, chip: st
     parts = {p.ref: p for p in circuit_parts(doc)}
     if ref not in parts or chip not in parts:
         return None
-    known = catalog_part_of(parts[chip].footprint_id, parts[chip].value)
+    known = catalog_part_placed_as(parts[chip])
     own = I2C_PINS.get(known.id) if known is not None else None
     nets = {node: net.id for net in doc.nets for node in net.nodes}
 
@@ -496,7 +496,7 @@ def _address_fix(doc: PerfDocument, lookup: FootprintLookup, refs: Sequence[str]
     nets = {node: net for net in doc.nets for node in net.nodes}
     for ref in reversed(clash.refs) if clash is not None else ():
         part = parts[ref]
-        known, footprint = catalog_part_of(part.footprint_id, part.value), lookup(part.footprint_id)
+        known, footprint = catalog_part_placed_as(part), lookup(part.footprint_id)
         if known is None or footprint is None or clash is None:
             continue
         pins = {(pin_name_of(part, p) or "").upper(): NetNode(ref, p.number) for p in footprint.pins}
@@ -679,14 +679,14 @@ def _is_diode(doc: PerfDocument, ref: str) -> bool:
 def _is_source(doc: PerfDocument, ref: str) -> bool:
     """A battery, or a jack or a connector called after a voltage."""
     part = next((one for one in circuit_parts(doc) if one.ref == ref), None)
-    known = None if part is None else catalog_part_of(part.footprint_id, part.value)
+    known = None if part is None else catalog_part_placed_as(part)
     return part is not None and (part.symbol in ("battery", "jack") or (known is not None and known.id in ("power-terminal-2", "power-header-2")))
 
 
 def _counterpart_fix(doc: PerfDocument, ref: str) -> QuickFix | None:
     """The transistor of the other kind with its legs in the same order."""
     part = next((one for one in circuit_parts(doc) if one.ref == ref), None)
-    known = None if part is None else catalog_part_of(part.footprint_id, part.value)
+    known = None if part is None else catalog_part_placed_as(part)
     new = None if known is None else catalog_part(COUNTERPART.get(known.id, ""))
     if part is None or new is None or new.footprint_id != part.footprint_id:
         return None

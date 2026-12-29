@@ -168,7 +168,7 @@ from collections.abc import Callable, Container, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
-from .catalog import catalog_part_of
+from .catalog import catalog_part_placed_as
 from .clashes import Clash, clashes
 from .connectivity import FootprintLookup
 from .halfwired import Half, half_wired
@@ -873,7 +873,7 @@ def _only_takes(part: ComponentInstance | SchematicPart) -> bool:
 def _taken_at(part: ComponentInstance | SchematicPart) -> frozenset[str]:
     """The pins such a part takes its supply at. One with no roles written on it is a board a
     controller talks to, and has one pin a supply can be: an L298N's second gives 5 V."""
-    known = catalog_part_of(part.footprint_id, part.value)
+    known = catalog_part_placed_as(part)
     if known is not None and known.id in GIVERS:
         return frozenset()
     if part.pin_roles or known is None or not talked_to(known.id):
@@ -980,7 +980,7 @@ _COILS = frozenset({"dc-motor-130", "vibration-motor", "water-pump-3v", "solenoi
 
 
 def _is_coil(part: _Part) -> bool:
-    known = catalog_part_of(part.footprint_id, part.value)
+    known = catalog_part_placed_as(part)
     return known is not None and known.id in _COILS
 
 
@@ -1238,7 +1238,7 @@ def _needs_no_ground(circuit: _Circuit, ref: str) -> bool:
     """A controller that gives its own voltage to what only its pins let through -- a digit's common
     anode on its 5 V and the segments on pins -- so that every current comes back through a pin.
     Not where a lead is open or anything has a ground: that lead, or that ground, is what is missing."""
-    known = catalog_part_of(circuit.parts[ref].footprint_id, circuit.parts[ref].value)
+    known = catalog_part_placed_as(circuit.parts[ref])
     giver = GIVERS.get(known.id) if known is not None else None
     footprint = circuit.footprints[ref]
     if giver is None or footprint is None or not any(
@@ -1276,7 +1276,7 @@ def _check_module_ground(circuit: _Circuit, ref: str, pins: tuple[_Pin, ...]) ->
 
 def _motor_pin(part: ComponentInstance | SchematicPart) -> str:
     """The pin a motor driver takes what it drives from, where this is one."""
-    known = catalog_part_of(part.footprint_id, part.value)
+    known = catalog_part_placed_as(part)
     return "" if known is None else (
         MOTOR_SUPPLY[known.id][0] if known.id in MOTOR_SUPPLY else ONE_FOR_ITS_MOTOR.get(known.id, ""))
 
@@ -1615,7 +1615,7 @@ def _check_i2c_pins(circuit: _Circuit) -> None:
     """``i2c-pins``, once for each part, with both of its wires where both are wrong."""
     chips = {}
     for ref, part in circuit.parts.items():
-        known = catalog_part_of(part.footprint_id, part.value)
+        known = catalog_part_placed_as(part)
         if known is not None and known.id in FIXED_I2C:
             chips[ref] = I2C_PINS[known.id]
     if not chips:

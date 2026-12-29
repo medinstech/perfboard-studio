@@ -18,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from .catalog import catalog_part_of
+from .catalog import catalog_part_placed_as
 from .commands import AddPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
 from .leadwiring import GIVERS
@@ -337,7 +337,7 @@ def _pins(part: _Part, lookup: FootprintLookup) -> dict[str, NetNode]:
 
 
 def _catalog_id(part: _Part) -> str:
-    known = catalog_part_of(part.footprint_id, part.value)
+    known = catalog_part_placed_as(part)
     return known.id if known is not None else ""
 
 

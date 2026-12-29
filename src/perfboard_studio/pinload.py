@@ -19,7 +19,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Literal
 
-from .catalog import catalog_part_of
+from .catalog import catalog_part_placed_as
 from .commands import PowerPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
 from .i2caddress import on_i2c
@@ -134,7 +134,7 @@ class Wires:
     def is_io(self, node: NetNode) -> bool:
         """A pin of a controller that a program has, and not a supply or a reset."""
         part = self.parts[node.component_ref]
-        known = catalog_part_of(part.footprint_id, part.value)
+        known = catalog_part_placed_as(part)
         return known is not None and dict(known.pin_roles).get(node.pin) in ("io", "in")
 
     def leads(self, ref: str) -> list[NetNode]:
@@ -231,7 +231,7 @@ def _stores(wires: Wires, node: NetNode) -> bool:
 def transistor(wires: Wires, node: NetNode) -> str:
     """Which kind of transistor ``node`` turns on, or nothing for any other lead."""
     part = wires.parts[node.component_ref]
-    known = catalog_part_of(part.footprint_id, part.value)
+    known = catalog_part_placed_as(part)
     kind = part.symbol or (known.symbol if known is not None else None) or ""
     return kind if wires.names[node] == {"npn": "B", "pnp": "B", "nmos": "G", "pmos": "G"}.get(kind) else ""
 
@@ -242,7 +242,7 @@ def only_from_a_pin(wires: Wires, node: NetNode) -> bool:
     roles = []
     for one in (node, *wires.others(node)):
         part = wires.parts[one.component_ref]
-        known = catalog_part_of(part.footprint_id, part.value)
+        known = catalog_part_placed_as(part)
         role = "" if known is None else dict(known.pin_roles).get(one.pin, "")
         if role not in ("power", "ground", "io", "in") or (role in ("power", "ground") and wires.kinds[one.component_ref] in GIVERS):
             return False

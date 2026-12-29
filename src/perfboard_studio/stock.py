@@ -26,7 +26,7 @@ from dataclasses import dataclass, replace
 from functools import cache
 from typing import Literal
 
-from .catalog import CABLED, CATALOG, NOT_A_THING, catalog_part_of
+from .catalog import CABLED, CATALOG, NOT_A_THING, catalog_part_of, catalog_part_placed_as
 from .connectivity import FootprintLookup
 from .footprints import get_footprint, offered_footprints
 from .ledcolour import LedColour, led_colour
@@ -476,7 +476,7 @@ def _wanted(part: ComponentInstance | SchematicPart, lookup: FootprintLookup) ->
     if symbol == "battery" and (volts := volts_in(value)) is not None:
         return it_is("battery", volts)
     if archetype in _LABELLED and symbol is None:
-        known = catalog_part_of(part.footprint_id, part.value)
+        known = catalog_part_placed_as(part)
         cabled = known is not None and CABLED in known.summary and known.id not in NOT_A_THING
         return it_is("name" if cabled else "label")
     if archetype == "potentiometer" or symbol == "potentiometer":

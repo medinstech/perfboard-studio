@@ -315,8 +315,11 @@ void tryPart(const Entry &one) {
         for (byte i = 0; i < one.count && !at; i += 2) at = findI2c(pins[i], pins[i + 1]);
         return sayI2c(one.name, at);
     }
-    case LCD: return sayI2c(one.name, tryLcd("Hello!"));
-    case OLED: return sayI2c(one.name, tryOled());
+    /* The third is its address, where there is another on the wires. */
+    case LCD: return sayI2c(one.name, tryLcd("Hello!", one.count > 2 ? pins[2] : 0));
+    case OLED:
+        oledFirst = says(one, PSTR("SH1106")) ? 2 : 0;
+        return sayI2c(one.name, tryOled(one.count > 2 ? pins[2] : 0));
     case TM1637: say(one, F(": counts")); return showNumber(pins[0], pins[1], millis() / 1000 % 10000);
     case MAX7219: say(one, F(": every other dot")); return tryMatrix(pins[0], pins[1], pins[2]);
     case TFT: say(one, F(": three stripes of colour")); return tryTft(pins[0], pins[1], pins[2], pins[3], pins[4]);

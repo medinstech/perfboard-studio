@@ -42,7 +42,7 @@ from .boardfamily import (
     preset_mounting_holes,
 )
 from .breadboard import board_problem, has_breadboard_pattern, is_breadboard, pattern_board
-from .catalog import USB_5V, catalog_part_of, stands_off_board
+from .catalog import USB_5V, catalog_part_placed_as, stands_off_board
 from .command import (
     CommandContext,
     CommandDefinition,
@@ -3814,7 +3814,7 @@ def _supply_names(doc: PerfDocument, nodes: Sequence[NetNode]) -> dict[str, str]
 
 
 def _gives_usb_volts(owner: ComponentInstance | SchematicPart, name: str) -> bool:
-    known = catalog_part_of(owner.footprint_id, owner.value)
+    known = catalog_part_placed_as(owner)
     return known is not None and USB_5V.get(known.id) == name.strip().upper()
 
 

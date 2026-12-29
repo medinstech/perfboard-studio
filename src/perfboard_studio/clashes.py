@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Literal
 
-from .catalog import catalog_part_of
+from .catalog import catalog_part_placed_as
 from .commands import PowerPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
 from .leadwiring import GIVERS, RECIPES
@@ -98,7 +98,7 @@ type _Carries = Callable[[Net], float | None]
 
 def _role(wires: Wires, node: NetNode) -> str:
     part = wires.parts[node.component_ref]
-    known = catalog_part_of(part.footprint_id, part.value)
+    known = catalog_part_placed_as(part)
     return "" if known is None else dict(known.pin_roles).get(node.pin, "")
 
 

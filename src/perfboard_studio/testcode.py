@@ -18,7 +18,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from .catalog import catalog_part_of
+from .catalog import catalog_part_placed_as
 from .i2caddress import Answering, lines_of
 from .model import ComponentInstance, Footprint, SchematicPart, pin_name_of
 
@@ -208,6 +208,10 @@ _ADDRESSES: Mapping[str, tuple[tuple[int, int], ...]] = {
     "24lc256": ((0x50, 0x57),),
     **dict.fromkeys(("mcp23017", "mcp23008", "pcf8574", "adafruit-pcf8574-qt"), ((0x20, 0x27),)),
 }
+#: Where the code of a display looks for it. It is told the one address only where something else is
+#: at the other: two of them on the same wires.
+_LOOKS_AT: Mapping[DeviceKind, tuple[tuple[int, int], ...]] = {
+    "lcd": ((0x27, 0x27), (0x3F, 0x3F)), "oled": ((0x3C, 0x3D),)}
 #: A PCF8574A is the same chip somewhere else.
 _PCF8574A = ((0x38, 0x3F),)
 
@@ -233,7 +237,7 @@ def devices(
     found = []
     for ref, pins in reached.items():
         part, footprint = parts[ref]
-        known = catalog_part_of(part.footprint_id, part.value)
+        known = catalog_part_placed_as(part)
         id_ = known.id if known is not None else ""
         name = part.value.strip() or (known.value if known is not None else "") or footprint.name
         if id_ in SECOND_DEVICE and SECOND_DEVICE[id_][1] in pins:
@@ -257,7 +261,9 @@ def devices(
         active_low = active_low or id_ in ("relay-module-2ch", "relay-module-4ch")
         if len(own) == len(wanted) or kind in _ANY_PIN:
             runs = _PCF8574A if id_ == "pcf8574" and "8574A" in part.value.upper() else _ADDRESSES.get(id_, ())
-            found.append(Device(kind, ref, name, own, _told_apart(ref, runs, on_wires), active_low))
+            looks_at = _LOOKS_AT.get(kind, runs)
+            told = _told_apart(ref, looks_at, on_wires)
+            found.append(Device(kind, ref, name, own, told if kind not in _LOOKS_AT or told != looks_at else (), active_low))
     return tuple(found)
 
 
@@ -423,9 +429,10 @@ void lcdByte(byte at, byte value, bool letter) {
   }
 }
 
-byte tryLcd(const char *words) {
-  byte at = findI2c(0x27, 0x27);
-  if (at == 0) at = findI2c(0x3F, 0x3F);
+// The one at an address, or the one there is.
+byte tryLcd(const char *words, byte at = 0) {
+  if (at) at = findI2c(at, at);
+  else if ((at = findI2c(0x27, 0x27)) == 0) at = findI2c(0x3F, 0x3F);
   if (at == 0) return 0;
   const byte wake[] = {0x33, 0x33, 0x32, 0x28, 0x0C, 0x06, 0x01};
   for (byte one : wake) {
@@ -449,9 +456,9 @@ void oledAt(byte at, byte row, byte x) {
   Wire.endTransmission();
 }
 
-// One of them, 128 x 64, switched on and ready for its dots.
-byte wakeOled() {
-  byte at = findI2c(0x3C, 0x3D);
+// One of them, 128 x 64, switched on and ready for its dots: the one at an address, or the one there is.
+byte wakeOled(byte at = 0) {
+  at = at ? findI2c(at, at) : findI2c(0x3C, 0x3D);
   if (at == 0) return 0;
   const byte wake[] = {0x00, 0xAE, 0xA8, 0x3F, 0x8D, 0x14, 0x20, 0x02, 0xDA, 0x12, 0x81, 0xCF,
                        0xA4, 0xA6, 0xA1, 0xC8, 0xAF};
@@ -462,10 +469,10 @@ byte wakeOled() {
 }
 
 // Squares, the other way round every time.
-byte tryOled() {
-  static bool other = false;
-  other = !other;
-  byte at = wakeOled();
+byte tryOled(byte at = 0) {
+  static bool others[2];
+  at = wakeOled(at);
+  bool other = others[at & 1] = !others[at & 1];
   for (int sent = 0; at && sent < 1024; sent += 16) {
     if (sent % 128 == 0) oledAt(at, sent / 128, 0);
     Wire.beginTransmission(at);
@@ -1066,10 +1073,14 @@ def _ident(ref: str) -> str:
     return "".join(c if c.isascii() and c.isalnum() else "_" for c in ref)
 
 
+def _first_column(one: Device) -> int:
+    return 2 if "SH1106" in one.name.upper() else 0
+
+
 def setup_lines(found: Sequence[Device]) -> list[str]:
     lines = []
     for one in found:
-        if one.kind == "oled" and "SH1106" in one.name.upper():
+        if one.kind == "oled" and _first_column(one):
             lines.append("oledFirst = 2;")
         elif one.kind in ("buzzer", "motor"):
             if one.active_low:
@@ -1185,9 +1196,11 @@ def _try(one: Device, said: str, *, serial: bool) -> list[str]:
                 looked = f"max({looked}, {look})" if looked else look
             return [f'sayI2c(F("{said}"), {looked});'] if looked else []
         case "lcd":
-            return [f'sayI2c(F("{said}"), tryLcd("Hello!"));']
+            return [f'sayI2c(F("{said}"), tryLcd("Hello!"{f", 0x{one.addresses[0][0]:02X}" if one.addresses else ""}));']
         case "oled":
-            return [f'sayI2c(F("{said}"), tryOled());']
+            if not one.addresses:
+                return [f'sayI2c(F("{said}"), tryOled());']
+            return [f"oledFirst = {_first_column(one)};", f'sayI2c(F("{said}"), tryOled(0x{one.addresses[0][0]:02X}));']
         case "tm1637":
             return [*_announce(f"{said}: counts", serial), f"showNumber({pins}, millis() / 1000 % 10000);"]
         case "max7219":

@@ -136,6 +136,8 @@ def _device(device: Device, pins: dict[str, int], *, rests_high: tuple[str, ...]
     elif device.kind == "i2c":
         if device.addresses:
             yield _entry("I2C", [end for run in device.addresses for end in run], name)
+    elif device.kind in ("lcd", "oled"):
+        yield _entry(_KIND_OF[device.kind], [*own, *(at for at, _last in device.addresses[:1])], name)
     elif device.kind in ("analog", "contact"):
         for (lead, _constant), pin in zip(device.pins, own, strict=True):
             yield _entry(_KIND_OF[device.kind], [pin], name if len(own) == 1 else f"{name} {lead}")

@@ -43,7 +43,7 @@ from typing import Literal
 
 from .atmega import ATmega328P
 from .attiny import ATtiny85
-from .catalog import catalog_part_of
+from .catalog import catalog_part_of, catalog_part_placed_as
 from .connectivity import FootprintLookup, extract_physical_nets
 from .geometry import all_pin_holes
 from .i2caddress import answering
@@ -1274,7 +1274,7 @@ class Simulation:
     ) -> None:
         """Keep an eye on what a part with no model is fed with: that is known all the same."""
         ground = next((nodes[n] for n, name in names.items() if name in ("GND", "VSS")), None)
-        known = catalog_part_of(part.footprint_id, part.value)
+        known = catalog_part_placed_as(part)
         limits = [
             (nodes[number], most)
             for number, most in supply_limits(known.id if known else "", names)
@@ -1553,7 +1553,7 @@ class Simulation:
                 return load
             if part.symbol is not None:
                 return model_for(view)
-            known = catalog_part_of(part.footprint_id, part.value)
+            known = catalog_part_placed_as(part)
             if known is not None and (known.category not in ("connector", "power")
                                       or known.id in _MODULES_ON_A_CABLE):
                 return Unmodelled("plugged-in")
@@ -1579,7 +1579,7 @@ class Simulation:
             for number in names
         }
         for part, footprint, names in parts:
-            known = catalog_part_of(part.footprint_id, part.value)
+            known = catalog_part_placed_as(part)
             pins = pins_of(part.value, known.id if known else "", footprint.body.archetype, names)
             if pins is None and known is not None:
                 self._find_stand_in(part, footprint, names, known.id)
@@ -3011,7 +3011,7 @@ class Simulation:
         """Each output of another part that a chip's pin is on, a resistor between them or not."""
         pins = {node: pin for pin, node in run.reached.items()}
         for part in circuit_parts(self._doc):
-            known = catalog_part_of(part.footprint_id, part.value)
+            known = catalog_part_placed_as(part)
             names = RISES.get(known.id, ()) if known is not None and part.ref in self.models else ()
             for (ref, number), name in self._pin_names.items():
                 if ref == part.ref and name in names:

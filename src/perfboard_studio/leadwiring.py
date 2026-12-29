@@ -17,7 +17,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 
-from .catalog import USB_5V, catalog_part, catalog_part_of
+from .catalog import USB_5V, catalog_part, catalog_part_of, catalog_part_placed_as
 from .commands import AddPartPayload, SupplyWiring
 from .connectivity import FootprintLookup
 from .ledcolour import led_colour
@@ -388,7 +388,7 @@ def _leads(part: ComponentInstance | SchematicPart, lookup: FootprintLookup) -> 
 def kind_of(part: ComponentInstance | SchematicPart) -> str:
     """A part's catalogue id. An LED or a push button has its own whatever it is called: its value is
     the builder's to say, "green" or "START", and it is wired the same."""
-    known = catalog_part_of(part.footprint_id, part.value)
+    known = catalog_part_placed_as(part)
     if known is not None:
         return known.id
     if part.footprint_id in ("led-5mm", "led-3mm"):

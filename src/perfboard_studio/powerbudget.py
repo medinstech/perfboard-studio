@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from typing import Literal
 
-from .catalog import USB_5V, catalog_part_of
+from .catalog import USB_5V, catalog_part_placed_as
 from .connectivity import FootprintLookup
 from .leadwiring import kind_of
 from .model import (
@@ -977,7 +977,7 @@ class _Sum:
 
     def _is_a_plug(self, ref: str) -> bool:
         part = self.parts[ref]
-        known = catalog_part_of(part.footprint_id, part.value)
+        known = catalog_part_placed_as(part)
         archetype = self.packages.get(ref, "")
         plain = archetype in ("pin-header", "box-header", "wire-to-board", "screw-terminal", "screw-terminal-vertical")
         if known is not None and any(_is_fed_at(name) for _, name in known.pin_names or ()):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -11,12 +12,17 @@ import pytest
 from perfboard_studio import boardtester, data_board_tester, testcode
 from perfboard_studio.boardtester import board_test
 from perfboard_studio.command import CommandBus
+from perfboard_studio.firmware import detect_mcus, generate_arduino_smoke_test
 from perfboard_studio.i2caddress import i2c_address
+from perfboard_studio.model import PerfDocument
 from perfboard_studio.powerup import bus_choices
 from perfboard_studio.signalpin import signal_choices
+from perfboard_studio.simbus import DotScreen
+from perfboard_studio.simlcd import LcdScreen
 from perfboard_studio.simulation import Simulation
 
 from .test_powerup import bench, power
+from .test_simchip import on_the_bus
 from .test_testcode import LOOKUP, report, wired
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,12 +31,16 @@ HERE = ROOT / "tools" / "board_tester"
 
 def said(bus: CommandBus, seconds: float) -> list[str]:
     """What the program sends on its serial port in the board's first moments."""
-    program = board_test(report(bus))
+    return tried(bus.document, seconds)[1]
+
+
+def tried(doc: PerfDocument, seconds: float) -> tuple[Simulation, list[str]]:
+    program = board_test(detect_mcus(doc, LOOKUP)[0])
     assert program is not None
-    run = Simulation(bus.document, LOOKUP, wiring="circuit", window=0.05, programs={"A1": program})
+    run = Simulation(doc, LOOKUP, wiring="circuit", window=0.05, programs={"A1": program})
     stop = time.monotonic() + 60
     run.advance(seconds, lambda: time.monotonic() < stop)
-    return bytes(run.chips["A1"].take_sent()).decode().split("\r\n")[:-1]
+    return run, bytes(run.chips["A1"].take_sent()).decode().split("\r\n")[:-1]
 
 
 def test_it_is_built_from_the_code_the_sketch_has() -> None:
@@ -64,6 +74,45 @@ def test_sensors_and_displays_answer() -> None:
     assert "U3 SHT31: answers at 0x44" in lines and "J1 LCD1602 I2C: answers at 0x27" in lines
     assert "BZ1 Buzzer: beeps" in lines and "DS1 TM1637: counts" in lines
     assert "SW1: HIGH" in lines
+
+
+@pytest.mark.parametrize("value", ["LCD1602 I2C 0x3F", "LCD1602 I2C 0x27", "LCD1602 I2C"])
+def test_a_display_whose_value_says_its_address_is_tried(value: str) -> None:
+    """It was none of the parts the program knew, and stood there with its blocks full."""
+    doc = on_the_bus(lcd=value)
+    run, lines = tried(doc, 0.5)
+    at = "0x3F" if "3F" in value else "0x27"
+    assert f"J1 {value}: answers at {at}" in lines and "U1 SSD1306 OLED: answers at 0x3C" in lines
+    letters = run.screen("J1")
+    assert isinstance(letters, LcdScreen) and letters.text == ("Hello!", "")
+    assert f'sayI2c(F("J1 {value}"), tryLcd("Hello!"));' in generate_arduino_smoke_test(detect_mcus(doc, LOOKUP)[0])
+
+
+def test_two_displays_of_a_kind_are_each_tried_at_their_own_address() -> None:
+    bus = wired(
+        {"A1": "arduino-nano", "J1": "lcd-1602-i2c", "J2": "lcd-1602-i2c", "U1": "ssd1306-i2c-gnd-vcc",
+         "U2": "sh1106-i2c-gnd-vcc"},
+        ("A1.+5V", "J1.VCC", "J2.VCC", "U1.VCC", "U2.VCC"), ("A1.GND", "J1.GND", "J2.GND", "U1.GND", "U2.GND"),
+        ("A1.A4", "J1.SDA", "J2.SDA", "U1.SDA", "U2.SDA"), ("A1.A5", "J1.SCL", "J2.SCL", "U1.SCL", "U2.SCL"))
+    values = {"J2": " 0x3F", "U2": " 0x3D"}
+    doc = replace(bus.document, parts=tuple(
+        replace(part, value=part.value + values.get(part.ref, "")) for part in bus.document.parts))
+    sketch = generate_arduino_smoke_test(detect_mcus(doc, LOOKUP)[0])
+    for call in ('tryLcd("Hello!", 0x27)', 'tryLcd("Hello!", 0x3F)', "tryOled(0x3C)", "tryOled(0x3D)"):
+        assert sketch.count(call) == 1
+    assert sketch.index("oledFirst = 0;", sketch.index("void loop")) < sketch.index("tryOled(0x3C)")
+    pictures = []
+    for seconds in (1.0, 3.0):
+        run, lines = tried(doc, seconds)
+        assert {line.split(": ")[1] for line in lines} == {f"answers at 0x{at}" for at in ("27", "3F", "3C", "3D")}
+        for ref in ("J1", "J2"):
+            letters = run.screen(ref)
+            assert isinstance(letters, LcdScreen) and letters.text == ("Hello!", "")
+        dots = [run.screen(ref) for ref in ("U1", "U2")]
+        assert all(isinstance(one, DotScreen) and any(one.pages) for one in dots)
+        pictures.append([bytes(one.pages) for one in dots if isinstance(one, DotScreen)])
+    # The squares change places on each, every round.
+    assert all(one != other for one, other in zip(*pictures, strict=True))
 
 
 @pytest.mark.parametrize("id_", sorted(testcode._ADDRESSES))

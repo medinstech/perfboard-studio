@@ -36,7 +36,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
-from typing import Literal
+from typing import Literal, Protocol
 
 from .insteadof import instead_of
 from .ledcolour import LED_COLOUR_WORDS, led_colour
@@ -48,7 +48,6 @@ from .model import (
     PinNames,
     PinRole,
     PinRoles,
-    SchematicPart,
 )
 from .system import references_in_use
 
@@ -5598,14 +5597,33 @@ for _part in CATALOG:
     _BY_PACKAGE_AND_VALUE.setdefault((_part.footprint_id, _part.placed_value), _part)
 
 
-def catalog_part_placed_as(component: ComponentInstance | SchematicPart) -> CatalogPart | None:
+class Placed(Protocol):
+    """What tells which catalog part something is: a part of the design or of the board, or one that
+    is about to be added."""
+
+    @property
+    def footprint_id(self) -> str: ...
+    @property
+    def value(self) -> str: ...
+    @property
+    def pin_names(self) -> PinNames: ...
+
+
+_ITS_ADDRESS = re.compile(r"\s+0x[0-9A-F]{2}$", re.IGNORECASE)
+
+
+def catalog_part_placed_as(component: Placed) -> CatalogPart | None:
     """The catalog part ``component`` was placed from, as far as the board can tell: the one
     with its package and its value. A value edited by hand is a part the catalog does not
-    know, and None -- but a module on a cable that has only been told more about, "WS2812B x8"
-    or "LCD1602 I2C 0x3F", is the module still."""
+    know, and None -- but one with its I2C address behind it, "SSD1306 OLED 0x3D", or a module
+    on a cable that has only been told more about, "WS2812B x8", is the module still."""
     known = catalog_part_of(component.footprint_id, component.value)
     if known is not None or not component.pin_names:
         return known
+    if (address := _ITS_ADDRESS.search(component.value)) is not None:
+        known = catalog_part_of(component.footprint_id, component.value[:address.start()])
+        if known is not None:
+            return known
     said = component.value.upper()
     for part in _CABLED_PARTS.get(component.footprint_id, ()):
         name = part.placed_value.upper()

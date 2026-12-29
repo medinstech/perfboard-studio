@@ -16,7 +16,7 @@ from __future__ import annotations
 from collections.abc import Container, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 
-from .catalog import catalog_part, catalog_part_of, free_reference
+from .catalog import catalog_part, catalog_part_placed_as, free_reference
 from .commands import (
     AddNetPayload,
     AddPartPayload,
@@ -479,7 +479,7 @@ def motor_entry(doc: PerfDocument, lookup: FootprintLookup, ref: str) -> InsertS
 
 def _turns(part: AddPartPayload, pin: str) -> bool:
     """Whether a motor runs from what is on this pin."""
-    known = catalog_part_of(part.footprint_id, part.value)
+    known = catalog_part_placed_as(part)
     if known is None:
         return False
     name = dict(known.pin_names).get(pin, "")
@@ -493,7 +493,7 @@ def fed(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPayload)
     and beside a 3.3 V controller what only gives that a signal runs on 3.3 V."""
     parts = {part.ref: part for part in circuit_parts(doc)}
     brought = {known.id for part in block.parts
-               if (known := catalog_part_of(part.footprint_id, part.value)) is not None}
+               if (known := catalog_part_placed_as(part)) is not None}
     if any(part.symbol == "battery" for part in block.parts) or brought & ({*_CONVERTERS, _CHARGER} - _REGULATORS.keys()):
         made: set[float] | None = None
     else:
@@ -582,7 +582,7 @@ def _only_signals(part: AddPartPayload | _Part, lookup: FootprintLookup) -> bool
     """A resistor, a capacitor, a button, a sensor that is a resistor or one that runs on 3.3 V as
     well, or a driver that hears against its logic supply: what is between a supply and a pin that
     reads it."""
-    known, footprint = catalog_part_of(part.footprint_id, part.value), lookup(part.footprint_id)
+    known, footprint = catalog_part_placed_as(part), lookup(part.footprint_id)
     if known is not None and (
             on_i2c(known.id) or known.id in HELD_UP or known.id in _READ_ON_3V3 or known.id in _HEARS_ITS_OWN):
         # What pulls its own wire up: to the voltage that is on it.
@@ -884,7 +884,7 @@ def _pair(leads: list[_Lead], names: tuple[str, str]) -> tuple[_Lead, _Lead] | N
 
 
 def _catalog_id(part: _Part) -> str:
-    known = catalog_part_of(part.footprint_id, part.value)
+    known = catalog_part_placed_as(part)
     return known.id if known is not None else ""
 
 

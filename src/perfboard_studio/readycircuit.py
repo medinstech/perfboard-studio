@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Container, Iterable
 from dataclasses import replace
 
-from .catalog import catalog_part, catalog_part_of, free_reference
+from .catalog import catalog_part, catalog_part_placed_as, free_reference
 from .command import CommandBus, CommandContext
 from .commands import (
     AddNetPayload,
@@ -39,7 +39,7 @@ def joined(doc: PerfDocument, lookup: FootprintLookup, block: InsertSnippetPaylo
     """``block`` with the wires to the one controller there is, and what those take."""
     block = fed(doc, lookup, block)
     controllers = [part for part in circuit_parts(doc)
-                   if (known := catalog_part_of(part.footprint_id, part.value)) is not None and known.id in GIVERS]
+                   if (known := catalog_part_placed_as(part)) is not None and known.id in GIVERS]
     if len(controllers) != 1:
         return block
     copy = CommandBus(doc, create_standard_registry(), CommandContext(create_document_id_generator(doc)))

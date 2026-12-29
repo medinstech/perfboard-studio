@@ -86,6 +86,8 @@ closed without a bump.
 - The build guide no longer asks for the legs of a pin header, a screw terminal, a button or a buzzer to
   be bent.
 - The circuit check knows an LCD or OLED whose value says its address, such as "LCD1602 I2C 0x3F".
+- *Try all the parts* and the Arduino test sketch leave out no display whose value says its address, and
+  two of a kind on the same wires are each tried at their own.
 - The circuit check says when SDA and SCL have only bare chips on them and no resistor holds them up, and
   one click adds the resistors.
 - The library's heading "Pins" no longer stands over a count of parts.
