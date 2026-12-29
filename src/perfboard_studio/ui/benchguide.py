@@ -428,18 +428,20 @@ def _rework_items(
         notes = (t("{count} of the {total} things soldered come out: a new board may be less work.").format(
             count=len(changed), total=len(soldered)),)
     # A trace that only goes on further has nothing to take off: its own step is to do again.
-    return [_rework_item(change, phase, board, staying, notes) for change in changed if change.take_out]
+    items = [_rework_item(change, phase, board, staying) for change in changed if change.take_out]
+    return [replace(items[0], notes=(*notes, *items[0].notes)), *items[1:]] if items else []
 
 
 def _rework_item(
-    change: Change, phase: ReworkPhase, board: Board, staying: Set[HoleCoord], notes: tuple[str, ...]
+    change: Change, phase: ReworkPhase, board: Board, staying: Set[HoleCoord]
 ) -> BenchItem:
     """Something to take out again, and what goes in its place."""
     was = change.was
     shared = [hole for hole in was.holes if hole in staying]
+    notes: tuple[str, ...] = ()
     if shared:
         notes = (t("Something else is soldered at {holes} too: look at that joint again afterwards.").format(
-            holes=", ".join(format_hole(hole, board) for hole in shared[:_HOLES_NAMED])), *notes)
+            holes=", ".join(format_hole(hole, board) for hole in shared[:_HOLES_NAMED])),)
     where = ", ".join(_bold(format_hole(hole, board)) for hole in was.holes[:_HOLES_NAMED])
     if len(was.holes) > _HOLES_NAMED:
         where += " …"
@@ -2238,8 +2240,10 @@ class BenchView(QWidget):
             self.facts.addWidget(name, row, 0, Qt.AlignmentFlag.AlignTop)
             self.facts.addWidget(shown_value, row, 1)
         self._fill_connections(item)
-        if item.next_step_preview:
-            self.up_next_text.setText(item.next_step_preview)
+        after = self._after(index)
+        if item.next_step_preview and after < len(self.items):
+            following = self.items[after]
+            self.up_next_text.setText(following.heading if following.kind == "part" else following.title)
             self.up_next_bar.setVisible(True)
         else:
             self.up_next_bar.setVisible(False)
@@ -2594,6 +2598,15 @@ class BenchView(QWidget):
         self.ticked.emit(key, on)
         self._fill_rail()
 
+    def _after(self, index: int) -> int:
+        """What comes after an item, or the number of them all after the last."""
+        after = index + 1
+        if self.items[index].kind == "rework" and after < len(self.items) and self.items[after].kind != "rework":
+            # Everything is out. What comes next is what goes in, not the first thing ever done.
+            return next((i for i, one in enumerate(self.items) if i != index and one.key not in self.done),
+                        len(self.items))
+        return after
+
     def done_and_next(self) -> None:
         """The item in front of you is done: ticked, and the next one shown -- or, after
         the last, the ending."""
@@ -2602,10 +2615,7 @@ class BenchView(QWidget):
         item = self.items[self.current]
         if item.key not in self.done:
             self._tick(item.key, True)
-        after = self.current + 1
-        if item.kind == "rework" and after < len(self.items) and self.items[after].kind != "rework":
-            # Everything is out. What comes next is what goes in, not the first thing ever done.
-            after = next((i for i, one in enumerate(self.items) if one.key not in self.done), len(self.items))
+        after = self._after(self.current)
         if after < len(self.items):
             self.show_item(after)
         else:

@@ -14,6 +14,7 @@ import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
+from perfboard_studio import system
 from perfboard_studio.commands import DeleteComponentPayload, UpdateComponentPayload
 from perfboard_studio.persist import parse_document_or_throw
 from perfboard_studio.ui import i18n
@@ -88,7 +89,7 @@ def test_a_part_changed_after_it_was_soldered_is_taken_out_first(opened: Opened)
     assert window.bench.items[0] is item and window.bench.current == 0
     assert "R1 10k" in item.title and "R1 4k7" in item.said
     # That step is to be done again, what was measured is to be measured again, and no more.
-    assert before - window.bench.done == {r1, *(key for key in before if key.startswith("check:"))}
+    assert before - window.bench.done == {r1, *(key for key in before if key.startswith(("check:", "measure:")))}
     # And the list beside it says the same.
     head = window.guide_tree.topLevelItem(0)
     assert head is not None and head.data(0, ROLE_PHASE_TITLE) == "Changed since soldering"
@@ -189,3 +190,90 @@ def test_clearing_the_progress_forgets_what_was_soldered(opened: Opened, monkeyp
     monkeypatch.setattr(MainWindow, "_confirm", lambda self, *_args: True)
     window.act_clear_progress.trigger()
     assert not _coming_out(window) and not window.bench.done and not window._soldered()
+
+
+def _checks(window: MainWindow) -> set[str]:
+    return {key for key in window.bench.done if key.startswith("check:")}
+
+
+def test_the_new_part_in_is_not_the_board_measured(opened: Opened) -> None:
+    """Straight to the step that changed, past what was to come out: the ticks of the checks came
+    back with it, on a board nobody had measured."""
+    window = opened()
+    _solder_everything(window)
+    before = _checks(window)
+    _value(window, "R1", "4k7")
+    assert not _checks(window) and before
+    window._on_bench_ticked(_id(window, "R1"), True)
+    _again(window)
+    assert not _coming_out(window) and not _checks(window)
+
+
+def test_a_part_added_to_a_finished_board_is_to_be_measured_with_it(opened: Opened) -> None:
+    window = opened()
+    _solder_everything(window)
+    r1 = _id(window, "R1")
+    window._on_bench_ticked(r1, False)
+    assert _checks(window)  # taking a tick off is no work done
+    window._on_bench_ticked(r1, True)
+    phases = {int(key.split(":")[1]) for key in _checks(window)}
+    assert phases <= {next(item.phase.number for item in window.bench.items if item.key == r1)}
+
+
+def test_a_check_made_on_the_way_stays_as_the_build_goes_on(opened: Opened) -> None:
+    window = opened()
+    ticked: set[str] = set()
+    for item in window.bench.items:
+        window._on_bench_ticked(item.key, True)
+        if item is [one for one in window.bench.items if one.phase is item.phase][-1]:
+            for check in item.phase.checkpoints:
+                ticked.add(f"check:{item.phase.number}:{check.title}")
+                window._on_bench_ticked(f"check:{item.phase.number}:{check.title}", True)
+    assert ticked and ticked <= window._done_steps()
+
+
+def test_what_comes_next_is_said_as_it_is(opened: Opened) -> None:
+    window = opened()
+    _solder_everything(window)
+    _value(window, "R1", "4k7")
+    said = window.bench.up_next_text.text()
+    window.bench.done_and_next()
+    assert said == window.bench.items[window.bench.current].heading and said.startswith("R1")
+
+
+def test_each_board_of_a_system_has_its_own_ticks(opened: Opened) -> None:
+    """Two boards both have a hole A1 to find and a rail to measure, and one tick was both's. What
+    was taken out of the one was forgotten as soon as the other was looked at."""
+    window = opened(example="relay-and-supply")
+    first, second = (board for board in system.board_ids(window.bus.system_document))
+    _solder_everything(window)
+    whole = set(window.bench.done)
+    window._on_board_picked(second)
+    _again(window)
+    assert not {key for key in window.bench.done if key.startswith(("task:", "check:"))} - {
+        key for key in whole if key.startswith("check:9:")}
+    _solder_everything(window)
+
+    _value(window, "R102", "1k8")
+    (item,) = _coming_out(window)
+    window._on_bench_ticked(item.key, True)
+    window._on_board_picked(first)
+    _again(window)
+    assert window.bench.done == whole and not _coming_out(window)
+    window._on_board_picked(second)
+    _again(window)
+    assert not _coming_out(window) and _id(window, "R102") not in window.bench.done
+
+
+def test_ticks_from_before_the_boards_were_told_apart_stay_on_their_parts(opened: Opened) -> None:
+    window = opened(example="relay-and-supply")
+    first, second = (board for board in system.board_ids(window.bus.system_document))
+    there = {one.id for one in system.board_document(window.bus.system_document, second).components}
+    here = {one.id for one in window.bus.document.components}
+    window._store_ticks(there | here)
+    assert window._done_steps() == here
+    window._on_board_picked(second)
+    assert window._done_steps() == there
+    window._store_done(there)
+    window._on_board_picked(first)
+    assert window._done_steps() == here

@@ -41,7 +41,7 @@ import sys
 import time
 import weakref
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import partial
 from html import escape
 from pathlib import Path
@@ -460,6 +460,7 @@ from .atomicfile import write_text_atomic
 from .autosave import INTERVAL_MS as AUTOSAVE_INTERVAL_MS
 from .autosave import Autosave, disk_state
 from .benchguide import (
+    HARNESS_PHASE,
     TAKEN_OUT,
     AssemblyMode,
     BenchItem,
@@ -467,6 +468,7 @@ from .benchguide import (
     KeepsItsKeys,
     bench_items,
     bench_phases,
+    check_key,
     phase_said,
     pin_names,
     step_pictures,
@@ -11297,29 +11299,62 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
     # -- progress through the build ---------------------------------------------------
 
-    def _done_steps(self) -> set[str]:
-        """The steps ticked off on this board, by what each is about (``step_focus``) --
-        an id, so a tick stays on its step when an edit renumbers the build. A board with
-        no file keeps its ticks in the window until it is saved, and they go with it."""
+    def _ticks_kept(self) -> set[str]:
+        """Every tick of this file, of all its boards, as they are kept (``_own_ticks``). A board
+        with no file keeps its ticks in the window until it is saved, and they go with it."""
         if self.current_path is None:
             return set(self._unsaved_progress)
-        done = _stored_strings(app_settings(), progress_key(self.current_path))
-        if not done and self._unsaved_progress:
-            done = set(self._unsaved_progress)
-            self._store_done(done)
-            self._unsaved_progress = set()
-        return done
+        kept = _stored_strings(app_settings(), progress_key(self.current_path))
+        if not kept and self._unsaved_progress:
+            kept, self._unsaved_progress = self._unsaved_progress, set()
+            self._store_ticks(kept)
+        return kept
 
-    def _store_done(self, done: set[str]) -> None:
+    def _store_ticks(self, kept: set[str]) -> None:
         if self.current_path is None:
-            self._unsaved_progress = set(done)
+            self._unsaved_progress = set(kept)
             return
         settings = app_settings()
         key = progress_key(self.current_path)
-        if done:
-            settings.setValue(key, sorted(done))
+        if kept:
+            settings.setValue(key, sorted(kept))
         else:
             settings.remove(key)
+
+    def _tick_kept_as(self, key: str) -> str:
+        """The first board's ticks are kept as they are, another's with the board before them: two
+        boards both have a hole A1 to find and a pair to measure. A cable is every board's."""
+        board = self.bus.board_id
+        shared = key.startswith(("cable:", f"check:{HARNESS_PHASE}:"))
+        return key if board == FIRST_BOARD or shared else f"@{board} {key}"
+
+    def _own_ticks(self, kept: set[str]) -> dict[str, str]:
+        """The ticks of the board in front, each with what it is kept as."""
+        system, board = self.bus.system_document, self.bus.board_id
+        plain = {key for key in kept if not key.startswith("@")}
+        if not system.boards:
+            return {key: key for key in plain}
+        # Ticks from before the boards were told apart: a part's own name says where it is, unless
+        # it was soldered on the first board and has been moved in the design since.
+        first = self._soldered(FIRST_BOARD)
+        there = {
+            one.id for other in system.boards if board in (FIRST_BOARD, other.id)
+            for one in (*other.components, *other.conductors)
+        } - first.keys()
+        if board == FIRST_BOARD:
+            return {key: key for key in plain - there}
+        before = f"@{board} "
+        own = {key.removeprefix(before): key for key in kept if key.startswith(before)}
+        return {key: key for key in plain if key in there or self._tick_kept_as(key) == key} | own
+
+    def _done_steps(self) -> set[str]:
+        """The steps ticked off on this board, by what each is about (``step_focus``) --
+        an id, so a tick stays on its step when an edit renumbers the build."""
+        return set(self._own_ticks(self._ticks_kept()))
+
+    def _store_done(self, done: set[str]) -> None:
+        kept = self._ticks_kept()
+        self._store_ticks(kept - set(self._own_ticks(kept).values()) | {self._tick_kept_as(key) for key in done})
 
     def _carry_progress(self, old: Path, new: Path) -> None:
         """A board saved under a new name takes its ticks with it, unless the new name
@@ -11354,19 +11389,41 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         else:
             app_settings().remove(soldered_key(self.current_path, board))
 
-    def _soldered_elsewhere(self) -> set[str]:
-        """What is on another board of the system. A tick is kept by what it is about, and a part
-        moved to this board is not in it yet."""
-        return {
-            focus for board in board_ids(self.bus.system_document) if board != self.bus.board_id
-            for focus in self._soldered(board)
-        }
+    def _still_measured(
+        self, guide: Guide, done: set[str], things: Iterable[Fitted], again: bool
+    ) -> set[str]:
+        """``done`` without the checks that were made of another board than there is once
+        ``things`` have gone on it, or come off: those of every later phase, and of its own the
+        ones about it. ``again`` where something else was in its place."""
+        ends: list[int] = []
+        for phase in guide.phases:
+            ends.append((ends[-1] if ends else 0) + len(phase.steps))
+        gone: set[str] = set()
+        for one in things:
+            at = 0 if one.order < 0 else next((n for n, end in enumerate(ends) if one.order < end), len(ends) - 1)
+            here = guide.phases[at]
+            others = {
+                check_key(here, check) for check in here.checkpoints
+                if not (one.name and any(pin.component_ref == one.name for pin in check.pins))
+                and not (again and set(check.holes) & set(one.holes))
+            }
+            for key in done:
+                kind, _, rest = key.partition(":")
+                if kind not in ("check", "measure"):
+                    continue
+                number = int(rest.partition(":")[0])
+                if here.number < number < HARNESS_PHASE or (
+                        number == here.number and kind == "check" and key not in others):
+                    gone.add(key)
+        return done - gone
 
     def _set_done(self, key: str, on: bool) -> None:
         """One thing ticked or unticked, and what it put on the board with it."""
         done, soldered = self._done_steps(), self._soldered()
         guide = self.current_guide()
-        if any(change.focus == key for change in changes(self.bus.document, guide, soldered)):
+        change = next((one for one in changes(self.bus.document, guide, soldered)
+                       if key in (one.focus, taken_out_key(one.focus))), None)
+        if change is not None and key == change.focus:
             # What was to come out is out, and its row with it.
             QTimer.singleShot(0, self, self._refresh_guide_panel)
         if on:
@@ -11375,9 +11432,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             if now is not None:
                 soldered[key] = now
                 done.discard(taken_out_key(key))
-            elif key.startswith(TAKEN_OUT):
-                # What was measured was the board before.
-                done = {one for one in done if not one.startswith("check:")}
+            things = [one for one in (now, change.was if change is not None else None) if one is not None]
+            done = self._still_measured(guide, done, things, again=change is not None)
         else:
             done.discard(key)
             soldered.pop(key, None)
@@ -11388,15 +11444,14 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         """The guide is written anew: what was ticked as taken out is off the board, and so is its
         tick. And a tick from before this was kept says what the design says today."""
         done, soldered = self._done_steps(), self._soldered()
-        elsewhere = self._soldered_elsewhere()
         out = {key.removeprefix(TAKEN_OUT) for key in done if key.startswith(TAKEN_OUT)}
         kept = {focus: was for focus, was in soldered.items() if focus not in out}
-        left = {key for key in done if key not in out - elsewhere and not key.startswith(TAKEN_OUT)}
+        left = {key for key in done if key not in out and not key.startswith(TAKEN_OUT)}
         # The very wire, laid again by Auto-Wire or brought back by undo, has another id.
         now_called = carried(self.bus.document, guide, kept)
         kept = {now_called.get(focus, focus): was for focus, was in kept.items()}
         left = {now_called.get(key, key) for key in left if not now_called.get(key, "").startswith("out:")}
-        for focus in left - kept.keys() - elsewhere:
+        for focus in left - kept.keys():
             now = fitted(self.bus.document, guide, focus)
             if now is not None:
                 kept[focus] = now
@@ -11408,15 +11463,12 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
     def _shown_done(self, changed: Sequence[Change] | None = None) -> set[str]:
         """The ticks as the guide shows them: a step whose part is on the board another way than
-        the design has it is to be done again."""
+        the design has it is to be done again, and so is what was measured with it there."""
+        guide = self.current_guide()
         if changed is None:
-            changed = self._changed_since(self.current_guide())
-        other_way = {change.focus for change in changed}
-        ticked = self._done_steps()
-        if changed:
-            # Nor has the board of the design been measured, or had power.
-            ticked = {key for key in ticked if not key.startswith("check:")}
-        return ticked - other_way - (self._soldered_elsewhere() - self._soldered().keys())
+            changed = self._changed_since(guide)
+        done = self._done_steps() - {change.focus for change in changed}
+        return self._still_measured(guide, done, (change.was for change in changed), again=True)
 
     def _guide_leaves(self) -> list[QTreeWidgetItem]:
         """Every row that is ticked off -- the tracks to cut, then the steps -- in build
@@ -11523,6 +11575,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         """A step, a cut or a check ticked on the bench: the same store the list keeps,
         and the list's own tick put right, so the two cannot disagree."""
         self._set_done(key, on)
+        shown = self._shown_done()
+        if shown != self.bench.done:
+            self.bench.set_done(shown)
         tree = self.guide_tree
         blocked = tree.blockSignals(True)
         for leaf in self._guide_leaves():
