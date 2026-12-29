@@ -6208,6 +6208,10 @@ class _AddCut:
                 f"This board is {doc.board.type}, which has no tracks to cut.",
             )
         assert_hole_on_board(p.at, doc.board, "Cut")
+        if any(cut.at == p.at for cut in doc.cuts):
+            raise CommandError(
+                "duplicate-cut", f"The track at {format_hole(p.at, doc.board)} is already cut."
+            )
         id_ = p.id if p.id is not None else ctx.next_id("cut")
         if any(c.id == id_ for c in doc.cuts):
             raise CommandError("duplicate-id", f'A cut with id "{id_}" already exists.')

@@ -1939,6 +1939,17 @@ def test_the_undo_stack_is_bounded():
     assert bus.history()[-1].endswith(f"N{limit + 4}")
 
 
+def test_a_track_is_cut_once_in_one_hole():
+    """Two cuts in a hole were counted twice in the guide, and taking one away left the track cut."""
+    bus = new_bus()
+    board = dataclasses.replace(bus.document.board, type="stripboard", strip_axis="horizontal")
+    assert bus.dispatch("board.set", SetBoardPayload(board=board)).ok
+    assert bus.dispatch("cut.add", AddCutPayload(at=HoleCoord(3, 3))).ok
+    result = bus.dispatch("cut.add", AddCutPayload(at=HoleCoord(3, 3)))
+    assert (result.ok, result.code) == (False, "duplicate-cut")
+    assert len(bus.document.cuts) == 1
+
+
 def test_cutting_a_pad_per_hole_board_says_what_the_board_is():
     bus = new_bus()
     result = bus.dispatch("cut.add", AddCutPayload(at=HoleCoord(3, 3)))

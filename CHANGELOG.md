@@ -39,6 +39,7 @@ closed without a bump.
 - **Gerber files of stripboard and solderable breadboards** keep a strip whole where it passes a
   screw hole. The strip was left out without a word, and the made board was open there. A track
   there is no room for is now named by its two holes.
+- **A track can be cut only once in the same hole**; a second cut there is refused.
 - **The simulation runs with a potentiometer whose two ends are joined** instead of stopping.
 - **Moving or aligning schematic symbols can no longer save a file that will not open**, and
   neither can a number too large to be read back.
