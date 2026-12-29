@@ -1121,6 +1121,11 @@ def _circuits() -> list[object]:
             {"+12V": ("SOL1.2", "D1.2", "J1.1"), "LOW": ("SOL1.1", "D1.1", "Q1.2"), "GATE": ("Q1.1", "J1.2"),
              "GND": ("Q1.3", "J1.3")},
         ),
+        # polarity-reversed: a regulator's diode
+        circuit(
+            [cat("U1", "lm317t"), cat("D1", "1n4007"), plain("J1", "hdr-1x3")],
+            {"VIN": ("U1.3", "D1.2", "J1.1"), "VOUT": ("U1.2", "D1.1", "J1.2"), "ADJ": ("U1.1", "J1.3")},
+        ),
         # i2c-pins, both and one
         circuit(
             [cat("A1", "arduino-nano"), cat("U1", "gy-521"), cat("U2", "gy-521")],

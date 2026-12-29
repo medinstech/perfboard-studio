@@ -628,6 +628,35 @@ def test_a_coil_a_transistor_switches_is_asked_for_its_diode() -> None:
     assert asked(low="J1.4") == []
 
 
+def test_a_diode_that_leads_round_a_regulator_is_the_wrong_way_round() -> None:
+    def told(regulator: SchematicPart, legs: str) -> list[tuple[str, ...]]:
+        """``legs`` is which of its legs the diode's anode and band are on: "IN OUT"."""
+        names = dict(regulator.pin_names)
+        nets = {name: [f"U1.{number}", f"J1.{number}"] for number, name in names.items()}
+        for number, leg in zip((2, 1), legs.split(), strict=True):
+            nets[leg].append(f"D1.{number}")
+        found = checked(circuit([regulator, cat("D1", "1n4007"), plain("J1", "hdr-1x3")],
+                                {f"N_{name}": tuple(pins) for name, pins in nets.items()}))
+        return [(*f.refs, f.message.rsplit(" ", 1)[1]) for f in found if f.rule == "polarity-reversed"]
+
+    for id_ in ("lm317t", "7805", "78l05", "mcp1700-3302", "ld1117v33"):
+        assert told(cat("U1", id_), "IN OUT") == [("D1", "U1", "N_IN.")]
+        # From its output back to its input: how the data sheets draw it.
+        assert told(cat("U1", id_), "OUT IN") == []
+    # Below ground the input is the lower one, and it is all the other way about.
+    for id_ in ("lm337t", "7905", "7912"):
+        assert told(cat("U1", id_), "OUT IN") == [("D1", "U1", "N_OUT.")]
+        assert told(cat("U1", id_), "IN OUT") == []
+    # As a netlist names it, "LM317" and not the catalog's LM317T.
+    named = dataclasses.replace(cat("U1", "lm317t"), value="LM317")
+    assert told(named, "IN OUT") == [("D1", "U1", "N_IN.")]
+    # The diode from ADJ to the output, and one that stands before the regulator, lead round nothing.
+    assert told(cat("U1", "lm317t"), "ADJ OUT") == []
+    before = circuit([cat("U1", "7805"), cat("D1", "1n4007"), plain("J1", "hdr-1x3")],
+                     {"RAW": ("J1.1", "D1.2"), "VIN": ("D1.1", "U1.1"), "GND": ("J1.2", "U1.2"), "+5V": ("U1.3", "J1.3")})
+    assert "polarity-reversed" not in {f.rule for f in checked(before)}
+
+
 def _leds(doc: PerfDocument) -> list[str]:
     return [f.message.split(" with ")[0] for f in checked(doc) if f.rule == "led-no-resistor"]
 

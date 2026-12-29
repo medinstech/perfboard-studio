@@ -33,7 +33,8 @@ is building a circuit with one, so an error has to be something nobody does on p
   LED with its anode on ground and its cathode on a supply, or a diode whose band is on the
   wrong end of a switched coil, or an LED between ground and the pin that should light it, turned the
   other way (``mixups``), or a diode from a supply straight to ground, or a Zener that a resistor
-  feeds and that lets it all through. Not a diode anywhere else: a diode from ground
+  feeds and that lets it all through, or the diode across a regulator that lets its input past it. Not
+  a diode anywhere else: a diode from ground
   to a rail is a clamp, and that is how half of them are used. And not on a NEGATIVE rail,
   where the + on ground is exactly right (``is_negative_rail``; KiCad's import classes
   ``-12V`` and ``VEE`` as power, so the class alone would be wrong here).
@@ -1446,7 +1447,11 @@ def _check_diode(circuit: _Circuit, ref: str, part: _Part, pins: tuple[_Pin, ...
     up, down = (circuit.joined(ref, by_name[name].number) for name in "AK")
     if up is None or down is None or up.id == down.id:
         return
-    if _is_positive_rail(up) and down.net_class == "ground":
+    regulator, band = _passed_by(circuit, up, down)
+    if band is not None:
+        said = (f"current goes through it past {regulator}, which then cannot hold its voltage. "
+                f"Its banded end belongs on {band.name}.")
+    elif _is_positive_rail(up) and down.net_class == "ground":
         said = f"like this it joins {up.name} to {down.name}, a short circuit. Its banded end belongs on {up.name}."
     elif part.symbol == "zener" and down.net_class == "ground" and (
             supply := _through_a_resistor(circuit, up, _is_positive_rail)) is not None:
@@ -1465,9 +1470,34 @@ def _check_diode(circuit: _Circuit, ref: str, part: _Part, pins: tuple[_Pin, ...
     else:
         return
     circuit.report(
-        "polarity-reversed", f"{ref} is the wrong way round: {said}", refs=(ref,),
+        "polarity-reversed", f"{ref} is the wrong way round: {said}", refs=(ref, regulator) if regulator else (ref,),
         pins=(NetNode(ref, by_name["A"].number), NetNode(ref, by_name["K"].number)), nets=(up, down),
     )
+
+
+#: The linear regulators that work below ground, where the input is the lower of the two.
+_BELOW_GROUND = re.compile(r"(?<!\d)(?:79[LM]?\d\d|337)(?!\d)", re.IGNORECASE)
+
+
+def _passed_by(circuit: _Circuit, up: Net, down: Net) -> tuple[str, Net | None]:
+    """The regulator a diode from ``up`` to ``down`` leads round, and the net its band belongs on.
+    From the output back to the input it guards the regulator when the supply goes first, and is off
+    while it works; the other way round the input goes straight to what is fed from it."""
+    for node in circuit.real_nodes[up.id]:
+        shape = circuit.footprints[node.component_ref]
+        if shape is None or not 3 <= len(shape.pins) <= 4:
+            continue
+        ref = node.component_ref
+        part = circuit.parts[ref]
+        nets = {_upper(pin_name_of(part, pin)): circuit.joined(ref, pin.number) for pin in shape.pins}
+        in_, out = (next((nets[name] for name in names if name in nets), None)
+                    for names in (("IN", "VI", "VIN"), ("OUT", "VO", "VOUT")))
+        if in_ is None or out is None or not nets.keys() & {"GND", "ADJ"}:
+            continue
+        below = _BELOW_GROUND.search(part.value) is not None or is_negative_rail(in_) or is_negative_rail(out)
+        if (up.id, down.id) == ((out.id, in_.id) if below else (in_.id, out.id)):
+            return ref, up  # Turned round, its band is where its other end is now.
+    return "", None
 
 
 def _through_a_resistor(circuit: _Circuit, net: Net, wanted: Callable[[Net], bool]) -> Net | None:

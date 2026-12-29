@@ -30,6 +30,8 @@ RULES: dict[str, tuple[str, ...]] = {
     "led-backwards": _TURNED, "led-reversed": _TURNED, "supply-reversed": _TURNED, "capacitor-reversed": _TURNED,
     "battery-backwards": _TURNED, "diode-backwards": _TURNED, "coil-diode-backwards": _TURNED,
     "zener-backwards": _TURNED,
+    # What lets its input past it, where that is why it does not come down.
+    "regulator-set-high": _TURNED,
     "base-over-current": ("base-no-resistor",),
     "output-needs-pull-up": ("only-pulls-down", "no-pull-up"),
     "stays-on": ("stays-on",),

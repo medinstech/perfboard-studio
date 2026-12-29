@@ -991,6 +991,7 @@ CHINESE: Mapping[str, str] = {
     "Put a 1N4007 across the coil, its banded end on the supply. Without it the transistor takes the kick each time it lets go. An ULN2003 has the diodes inside, with COM as their banded end.": "在线圈两端并联一只 1N4007，有色环的一端接电源。没有它，晶体管每次断开都要承受线圈的反冲。ULN2003 内部已有这些二极管，COM 就是有色环的一端。",
     "{ref} is the wrong way round: its - is on {net} and its + on {chip}.": "{ref} 接反了：它的负极在 {net} 上，正极接到了 {chip}。",
     "{ref} is the wrong way round: whenever {chip} is on, it is a short circuit. Its banded end belongs on {net}.": "{ref} 接反了：每当 {chip} 导通时就会短路。有色环的一端应接 {net}。",
+    "{ref} is the wrong way round: current goes through it past {ref_b}, which then cannot hold its voltage. Its banded end belongs on {net}.": "{ref} 接反了：电流会经它绕过 {ref_b}，稳压器就无法稳住电压。有色环的一端应接 {net}。",
     "{ref} is the wrong way round: like this it joins {net} to {net_b}, a short circuit. Its banded end belongs on {net_c}.": "{ref} 接反了：这样它把 {net} 与 {net_b} 直接相连，会短路。有色环的一端应接 {net_c}。",
     "{ref} is the wrong way round: current from {net} goes straight through it as through an ordinary diode, so it holds no voltage. Its banded end belongs on {net_b}.": "{ref} 接反了：来自 {net} 的电流像流过普通二极管一样直接通过，因此无法稳压。有色环的一端应接 {net_b}。",
     "{ref} stays on whatever the program does: its {lead} is on {volts} V, and {name} of {chip} goes up to {limit} V only, which does not switch it off.": "无论程序怎么做，{ref} 都一直导通：它的 {lead} 接在 {volts} V 上，而 {chip} 的 {name} 最高只有 {limit} V，无法把它关断。",

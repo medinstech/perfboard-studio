@@ -727,6 +727,7 @@ FINDING_TEMPLATES: tuple[str, ...] = (
     "{ref} is across the coil of {ref_b} the wrong way round: whenever {chip} is on, it is a short circuit. Its banded end belongs on {net}.",
     "{ref} is the wrong way round: its - is on {net} and its + on {chip}.",
     "{ref} is the wrong way round: whenever {chip} is on, it is a short circuit. Its banded end belongs on {net}.",
+    "{ref} is the wrong way round: current goes through it past {ref_b}, which then cannot hold its voltage. Its banded end belongs on {net}.",
     "{ref} is the wrong way round: like this it joins {net} to {net_b}, a short circuit. Its banded end belongs on {net_c}.",
     "{ref} is the wrong way round: current from {net} goes straight through it as through an ordinary diode, so it holds no voltage. Its banded end belongs on {net_b}.",
     "{ref} stays on whatever the program does: its {lead} is on {volts} V, and {name} of {chip} goes up to {limit} V only, which does not switch it off.",
