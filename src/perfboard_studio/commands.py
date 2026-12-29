@@ -155,6 +155,7 @@ from .system import (
     every_component,
     merge_board,
     placed_components,
+    references_in_use,
 )
 
 # ---------------------------------------------------------------------------
@@ -2907,6 +2908,7 @@ class _DeleteComponent:
             # next load. A component.delete removes the part from the DESIGN as well --
             # there is no schematic symbol left for the cell to be about.
             sheet=tuple(placement for placement in doc.sheet if placement.id != p.id),
+            sheet_loose_wires=_loose_let_go(doc, existing.ref),
         )
 
     def describe(self, p: DeleteComponentPayload, doc: PerfDocument) -> str:
@@ -3125,6 +3127,19 @@ class _DeleteParts:
         return f"Delete {count_noun(len(p.ids), 'part')} from the schematic"
 
 
+def _loose_let_go(doc: PerfDocument, ref: str) -> tuple[LooseWire, ...]:
+    """The loose wires with nothing at the end that was on ``ref``, which is going, or on a wire
+    to it. They stay on the sheet and are drawn as free, as they were anyway; but one that still
+    named the pin put a part that is gone on a net when it was continued, and took hold of the
+    next part to be given the name."""
+    return tuple(
+        dataclasses.replace(wire, pin=None, on=None)
+        if ref in {node.component_ref for node in (wire.pin, *(wire.on or ())) if node is not None}
+        else wire
+        for wire in doc.sheet_loose_wires
+    )
+
+
 def _nets_without(doc: PerfDocument, ref: str) -> tuple[Net, ...]:
     nets: list[Net] = []
     for net in doc.nets:
@@ -3156,6 +3171,7 @@ class _DeletePart:
             # persist drops such an entry with a warning on load; leaving one here would
             # mean a document this application itself wrote loaded with a complaint.
             sheet=tuple(placement for placement in doc.sheet if placement.id != p.id),
+            sheet_loose_wires=_loose_let_go(doc, existing.ref),
         )
 
     def describe(self, p: DeletePartPayload, doc: PerfDocument) -> str:
@@ -4953,6 +4969,22 @@ def _loose_named(doc: PerfDocument, id_: str) -> LooseWire:
     return found
 
 
+def _loose_as_drawn(doc: PerfDocument, loose: LooseWire) -> LooseWire:
+    """``loose`` starting on nothing where what it started on is gone: the part, the wire (or its
+    two pins sharing a net), the port. The sheet draws such a wire free at both ends, and it is
+    continued as what it is drawn as."""
+    if loose.pin is not None and loose.pin.component_ref not in references_in_use(doc):
+        return dataclasses.replace(loose, pin=None)
+    if loose.port is not None and all(port.id != loose.port for port in doc.sheet_ports):
+        return dataclasses.replace(loose, port=None)
+    if loose.on is not None:
+        try:
+            _check_loose_host(doc, loose.on)
+        except CommandError:
+            return dataclasses.replace(loose, on=None)
+    return loose
+
+
 class _AddLooseWire:
     """Draw a wire on the sheet with a free end on nothing. Never touches ``doc.nets``."""
 
@@ -5043,7 +5075,7 @@ class _ExtendLooseWire:
         self, doc: PerfDocument, p: ExtendLooseWirePayload, ctx: CommandContext
     ) -> PerfDocument:
         doc = _frozen(doc, p.freeze, ctx)
-        loose = _loose_named(doc, p.id)
+        loose = _loose_as_drawn(doc, _loose_named(doc, p.id))
         _check_square_path(p.path, "A wire")
         if sum(x is not None for x in (p.to_pin, p.to_on, p.to_port)) > 1:
             raise CommandError(
@@ -5133,7 +5165,7 @@ class _ExtendLooseWire:
         )
 
     def describe(self, p: ExtendLooseWirePayload, doc: PerfDocument) -> str:
-        loose = next((w for w in doc.sheet_loose_wires if w.id == p.id), None)
+        loose = next((_loose_as_drawn(doc, w) for w in doc.sheet_loose_wires if w.id == p.id), None)
         if loose is not None and loose.pin is not None and p.to_pin is not None:
             return f"Wire {_pin_name(loose.pin)} to {_pin_name(p.to_pin)}"
         if loose is not None and loose.pin is not None and p.to_on is not None:

@@ -14,6 +14,9 @@ from perfboard_studio.commands import (
     AddSheetPortPayload,
     AutoSymbolsPayload,
     DeleteLooseWiresPayload,
+    DeletePartPayload,
+    DeleteSheetPortsPayload,
+    DeleteSheetWiresPayload,
     DrawSheetWirePayload,
     ExtendLooseWirePayload,
     MoveSymbolsPayload,
@@ -304,6 +307,57 @@ def test_extending_bare_sheet_loose_wire_anchors_first_end() -> None:
     assert lw.pin == _pin("R1", "2")
     assert lw.path == (p12, start)
     assert bus.document.nets == ()
+
+
+@pytest.mark.parametrize("gone", ["the part", "the wire", "the port"])
+def test_a_loose_wire_whose_start_is_gone_is_a_free_one(gone: str) -> None:
+    """Drawn free, it was continued as if it were not: with its part deleted it put a pin of
+    that part on a net, and with its wire or its port gone it could not be joined to anything."""
+    bus = _bus()
+    r1, r2, r3 = _pin("R1", "2"), _pin("R2", "1"), _pin("R3", "1")
+    path = _ortho(_pin_at(bus, "R1", "2"), _pin_at(bus, "R2", "1"))
+    assert bus.dispatch("sheet.wire", DrawSheetWirePayload(SheetWire(a=r1, b=r2, path=path))).ok
+    (drawn,) = bus.document.sheet_wires
+    assert bus.dispatch("sheet.port.add", AddSheetPortPayload("label", "SDA", _p(100.0, 60.0))).ok
+    (port,) = bus.document.sheet_ports
+    start = {"the part": _pin_at(bus, "R2", "2"), "the wire": drawn.path[0], "the port": port.at}[gone]
+    free = _p(start.x, start.y + 20.0)
+    assert bus.dispatch("sheet.loose.add", AddLooseWirePayload(
+        path=(start, free),
+        pin=_pin("R2", "2") if gone == "the part" else None,
+        on=(r1, r2) if gone == "the wire" else None,
+        port=port.id if gone == "the port" else None,
+    )).ok
+    if gone == "the part":
+        part = next(part for part in bus.document.parts if part.ref == "R2")
+        assert bus.dispatch("part.delete", DeletePartPayload(part.id)).ok
+    elif gone == "the wire":
+        assert bus.dispatch("sheet.wire.delete", DeleteSheetWiresPayload((drawn,))).ok
+    else:
+        assert bus.dispatch("sheet.port.delete", DeleteSheetPortsPayload((port.id,))).ok
+    (shown,) = _drawing(bus).free_wires
+    assert shown.free_start
+    nets = bus.document.nets
+    (loose,) = bus.document.sheet_loose_wires
+    end = _pin_at(bus, "R3", "1")
+    result = bus.dispatch("sheet.loose.extend", ExtendLooseWirePayload(
+        loose.id, (start, free, _p(end.x, free.y), end), to_pin=r3))
+    assert result.ok, result.message
+    assert bus.document.nets == nets
+    (after,) = bus.document.sheet_loose_wires
+    assert (after.pin, after.on, after.port) == (r3, None, None)
+
+
+def test_a_new_part_does_not_take_up_the_wire_of_the_one_it_is_named_after() -> None:
+    bus = _bus()
+    start = _pin_at(bus, "R2", "2")
+    assert bus.dispatch("sheet.loose.add", AddLooseWirePayload(
+        path=(start, _p(start.x, start.y + 20.0)), pin=_pin("R2", "2"))).ok
+    part = next(part for part in bus.document.parts if part.ref == "R2")
+    assert bus.dispatch("part.delete", DeletePartPayload(part.id)).ok
+    assert bus.dispatch("part.add", AddPartPayload(ref="R2", footprint_id="r-axial-3")).ok
+    (loose,) = bus.document.sheet_loose_wires
+    assert loose.pin is None and _drawing(bus).free_wires[0].free_start
 
 
 def test_rename_reconnect_auto_and_new_board_handle_loose_wires() -> None:
