@@ -4088,6 +4088,21 @@ the step is ABOUT (`guide.step_focus`), never its number, which every edit renum
 board with no file keeps its ticks in the window until it has one, and Save As takes them
 to the new name.
 
+**A tick says that something was done, and what was done is kept beside it** (`rework.py`, pure):
+a resistor ticked at 10k and since made 1M was still a finished step. `fitted` is what stands on
+the board when a step is ticked, and `changes` holds that against the guide as it is now. A false
+alarm costs a joint, so it asks what differs on the board and not in the file: a new name, a value
+in another spelling, a resistor turned round in its own holes, a wire of another colour or thicker
+than it need be are no change. Auto-wire gives every wire it lays a new id, so `carried` finds the
+step a thing is now by what it is and where, and the tick goes with it, on an undo as well; two
+equal parts that changed places are left alone for the same reason. A column added on the left
+renames every hole and moves nothing, so each record has where the whole design was (`Layout`),
+and it is only taken to have moved where more than half went one way and nothing stayed: eight
+parts of ten dragged aside are in the wrong holes for the other two, and calling that a move would
+have the last two soldered wrongly. A tick with nothing beside it, from before this, is unknown
+and never listed. A track cut has no way back, so its sentence is to bridge it.
+`tests/test_rework.py` has a case for each.
+
 **So is the board in front, per board file** (`BOARD_IN_FRONT_GROUP`, the same hashed path): a
 document of several boards opens on the board it was left on, as a choice of view rather than
 an edit. Every way a file is opened makes its bus in `_new_bus` with its path already set, so

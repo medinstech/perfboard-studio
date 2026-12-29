@@ -162,7 +162,7 @@ def _says(value: str, package: str, symbol: PartSymbol | None) -> str:
         text += "uF"
     said = shown(text, kind, "letter")
     if kind != "other":
-        return said.replace(" ", "")  # "10m" is not "10M"
+        return said.replace(" ", "")
     words = said.casefold().split()
     # The address behind a module's name is a jumper on its back, and not another module.
     return " ".join(word for word in words if not word.startswith("0x"))
@@ -309,6 +309,9 @@ def _where(one: Fitted, guide: Guide) -> str:
     elif len(holes) > 2:
         holes = (HoleCoord(min(at.col for at in holes), min(at.row for at in holes)),
                  HoleCoord(max(at.col for at in holes), max(at.row for at in holes)))
+    else:
+        # In one order whichever way round it is in: which lead is where is said apart.
+        holes = tuple(sorted(holes, key=lambda at: (at.col, at.row)))
     return " – ".join(format_hole(at, guide.board) for at in holes)
 
 
@@ -324,7 +327,7 @@ def _what(one: Fitted, name: str, guide: Guide, why: Why, say: Phrasebook) -> st
     what = f"{name} {value}".strip()
     footprint = get_footprint(one.package)
     if why == "package" and footprint is not None:
-        return f"{what} ({say.footprint(footprint.name)})"
+        return say.clauses([what, say.footprint(footprint.name)])
     return what
 
 
