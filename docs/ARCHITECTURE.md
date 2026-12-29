@@ -1689,6 +1689,8 @@ place of another after them, the closest first. What makes two parts one is the 
 drawing: a resistor on a three hole span is the one on a four hole span, and "LOAD" on a terminal
 is no part number. What the list does not say (a case, a voltage, an LED's colour) is counted and
 said; another transistor or chip is never offered, because its pins may come in another order.
+Two parts the library gives one value and one package cannot be told apart: an RGB LED with a
+common anode and one with a common cathode, or two OLED modules whose pins come in another order.
 `tests/test_stock.py` covers every board in the repository with its own parts.
 
 ## Two kinds of sheet, and the document decides which
