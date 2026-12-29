@@ -41,7 +41,7 @@ import sys
 import time
 import weakref
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from html import escape
 from pathlib import Path
@@ -396,6 +396,9 @@ from perfboard_studio.project import DOCUMENT_SUFFIX, document_in, project_name
 from perfboard_studio.ratsnest import NetRatsnest, ratsnest, summarize
 from perfboard_studio.readycircuit import CONTROLLERS, joined, with_controller, with_each_controller
 from perfboard_studio.recovery import RecoveryRecord, is_worth_offering
+from perfboard_studio.rework import Change, Fitted, carried, changes, fitted
+from perfboard_studio.rework import dump as dump_fitted
+from perfboard_studio.rework import load as load_fitted
 from perfboard_studio.router import (
     CrossingPolicy,
     RouterOptions,
@@ -457,14 +460,17 @@ from .atomicfile import write_text_atomic
 from .autosave import INTERVAL_MS as AUTOSAVE_INTERVAL_MS
 from .autosave import Autosave, disk_state
 from .benchguide import (
+    TAKEN_OUT,
     AssemblyMode,
     BenchItem,
     BenchView,
     KeepsItsKeys,
     bench_items,
     bench_phases,
+    phase_said,
     pin_names,
     step_pictures,
+    taken_out_key,
     task_key,
 )
 from .boardcolors import SCHEMES as BOARD_SCHEMES
@@ -945,6 +951,15 @@ def progress_key(path: Path) -> str:
     ways, so it is normalised first."""
     normal = os.path.normcase(str(path.resolve()))
     return f"{PROGRESS_GROUP}/{hashlib.sha256(normal.encode('utf-8')).hexdigest()}"
+
+
+#: What each ticked step had put on the board, per file and board (``MainWindow._soldered``), so
+#: that a design changed afterwards can be told from what is on the bench.
+SOLDERED_GROUP = "buildSoldered"
+
+
+def soldered_key(path: Path, board: str) -> str:
+    return f"{SOLDERED_GROUP}/{progress_key(path).split('/', 1)[1]}/{board}"
 
 
 #: The board in front when a file was last left, per file, by the same hashed path as the
@@ -3654,6 +3669,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self._3d_trace_marks: list[Any] = []
         #: The steps ticked off on a board that has no file yet, kept until it has one.
         self._unsaved_progress: set[str] = set()
+        #: What those had put on the board, by board, while there is no file to keep it for.
+        self._unsaved_soldered: dict[str, str] = {}
         #: The document changed while the 3D panel was hidden, so it needs re-actoring
         #: before it is shown again.
         self._3d_stale = False
@@ -11114,7 +11131,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self._guide_stale = False
         guide = self.current_guide()
         steps = self._assembly_cached
-        done = self._done_steps()
+        self._put_away_what_came_out(guide)
+        changed = self._changed_since(guide)
+        done = self._shown_done(changed)
 
         # Nothing placed: the guide says it will write itself, and -- while a drawn circuit
         # is waiting -- offers the step that places it, as the header's next button does.
@@ -11140,6 +11159,29 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         blocked = tree.blockSignals(True)
         tree.clear()
         index = 0
+        items = bench_items(
+            guide,
+            list(steps),
+            self._cable_ends_here(),
+            pin_nets=self._bench_pin_nets(),
+            changed=changed,
+            soldered=self._soldered(),
+        )
+        again = [item for item in items if item.kind == "rework"]
+        if again:
+            head = QTreeWidgetItem([phase_said(again[0].phase)])
+            head.setData(0, ROLE_PHASE_TITLE, phase_said(again[0].phase))
+            head.setFlags(head.flags() & ~Qt.ItemFlag.ItemIsSelectable)
+            tree.addTopLevelItem(head)
+            for item in again:
+                row = QTreeWidgetItem([item.title])
+                row.setToolTip(0, "\n".join(line for line in (item.title, item.said) if line))
+                row.setData(0, ROLE_STEP_FOCUS, item.key)
+                row.setData(0, ROLE_HOLES, item.holes)
+                row.setFlags(row.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                row.setCheckState(0, Qt.CheckState.Checked if item.key in done else Qt.CheckState.Unchecked)
+                head.addChild(row)
+            head.setExpanded(True)
         for number, phase in enumerate(guide.phases):
             cuts = guide.track_cuts if number == 0 else ()
             # Preparation's jobs are rows as the bench's are, ticked in the one store under
@@ -11149,8 +11191,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                 # The order is physical, not editorial (guide.py), and a board simply may
                 # not need a phase. An empty heading reads as a step somebody forgot.
                 continue
-            head = QTreeWidgetItem([f"{phase.number}. {phase.title}"])
-            head.setData(0, ROLE_PHASE_TITLE, f"{phase.number}. {phase.title}")
+            head = QTreeWidgetItem([phase_said(phase)])
+            head.setData(0, ROLE_PHASE_TITLE, phase_said(phase))
             head.setFlags(head.flags() & ~Qt.ItemFlag.ItemIsSelectable)
             tree.addTopLevelItem(head)
             for task in phase.tasks:
@@ -11190,12 +11232,6 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         # Every step accounted for, or the panel and the slider are counting different
         # things and one of them is wrong.
         assert index == len(steps), f"{index} steps in phases, {len(steps)} in the flat list"
-        items = bench_items(
-            guide,
-            list(steps),
-            self._cable_ends_here(),
-            pin_nets=self._bench_pin_nets(),
-        )
         # A guide already on the bench is being REBUILT -- an edit made it stale -- and its
         # step is not news: shown on the board, it took the selection off the part just
         # turned over with Shift+M and Properties described the guide's part instead.
@@ -11292,6 +11328,95 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         ticks = _stored_strings(settings, progress_key(old))
         if ticks and not _stored_strings(settings, progress_key(new)):
             settings.setValue(progress_key(new), sorted(ticks))
+            for board in board_ids(self.bus.system_document):
+                if soldered := settings.value(soldered_key(old, board), ""):
+                    settings.setValue(soldered_key(new, board), soldered)
+
+    # -- what was soldered, and is another way in the design now --
+
+    def _soldered(self, board: str | None = None) -> dict[str, Fitted]:
+        """What each ticked step had put on a board, the one in front, when it was ticked."""
+        board = board or self.bus.board_id
+        if self.current_path is None:
+            return load_fitted(self._unsaved_soldered.get(board, ""))
+        kept = app_settings().value(soldered_key(self.current_path, board), "")
+        if not kept and board in self._unsaved_soldered:
+            kept = self._unsaved_soldered.pop(board)
+            app_settings().setValue(soldered_key(self.current_path, board), kept)
+        return load_fitted(str(kept or ""))
+
+    def _store_soldered(self, soldered: Mapping[str, Fitted]) -> None:
+        board, text = self.bus.board_id, dump_fitted(soldered) if soldered else ""
+        if self.current_path is None:
+            self._unsaved_soldered[board] = text
+        elif text:
+            app_settings().setValue(soldered_key(self.current_path, board), text)
+        else:
+            app_settings().remove(soldered_key(self.current_path, board))
+
+    def _soldered_elsewhere(self) -> set[str]:
+        """What is on another board of the system. A tick is kept by what it is about, and a part
+        moved to this board is not in it yet."""
+        return {
+            focus for board in board_ids(self.bus.system_document) if board != self.bus.board_id
+            for focus in self._soldered(board)
+        }
+
+    def _set_done(self, key: str, on: bool) -> None:
+        """One thing ticked or unticked, and what it put on the board with it."""
+        done, soldered = self._done_steps(), self._soldered()
+        guide = self.current_guide()
+        if any(change.focus == key for change in changes(self.bus.document, guide, soldered)):
+            # What was to come out is out, and its row with it.
+            QTimer.singleShot(0, self, self._refresh_guide_panel)
+        if on:
+            done.add(key)
+            now = fitted(self.bus.document, guide, key)
+            if now is not None:
+                soldered[key] = now
+                done.discard(taken_out_key(key))
+            elif key.startswith(TAKEN_OUT):
+                # What was measured was the board before.
+                done = {one for one in done if not one.startswith("check:")}
+        else:
+            done.discard(key)
+            soldered.pop(key, None)
+        self._store_done(done)
+        self._store_soldered(soldered)
+
+    def _put_away_what_came_out(self, guide: Guide) -> None:
+        """The guide is written anew: what was ticked as taken out is off the board, and so is its
+        tick. And a tick from before this was kept says what the design says today."""
+        done, soldered = self._done_steps(), self._soldered()
+        elsewhere = self._soldered_elsewhere()
+        out = {key.removeprefix(TAKEN_OUT) for key in done if key.startswith(TAKEN_OUT)}
+        kept = {focus: was for focus, was in soldered.items() if focus not in out}
+        left = {key for key in done if key not in out - elsewhere and not key.startswith(TAKEN_OUT)}
+        # The very wire, laid again by Auto-Wire or brought back by undo, has another id.
+        now_called = carried(self.bus.document, guide, kept)
+        kept = {now_called.get(focus, focus): was for focus, was in kept.items()}
+        left = {now_called.get(key, key) for key in left if not now_called.get(key, "").startswith("out:")}
+        for focus in left - kept.keys() - elsewhere:
+            now = fitted(self.bus.document, guide, focus)
+            if now is not None:
+                kept[focus] = now
+        self._store_done(left)
+        self._store_soldered(kept)
+
+    def _changed_since(self, guide: Guide) -> tuple[Change, ...]:
+        return changes(self.bus.document, guide, self._soldered())
+
+    def _shown_done(self, changed: Sequence[Change] | None = None) -> set[str]:
+        """The ticks as the guide shows them: a step whose part is on the board another way than
+        the design has it is to be done again."""
+        if changed is None:
+            changed = self._changed_since(self.current_guide())
+        other_way = {change.focus for change in changed}
+        ticked = self._done_steps()
+        if changed:
+            # Nor has the board of the design been measured, or had power.
+            ticked = {key for key in ticked if not key.startswith("check:")}
+        return ticked - other_way - (self._soldered_elsewhere() - self._soldered().keys())
 
     def _guide_leaves(self) -> list[QTreeWidgetItem]:
         """Every row that is ticked off -- the tracks to cut, then the steps -- in build
@@ -11351,14 +11476,9 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         focus = item.data(0, ROLE_STEP_FOCUS)
         if focus is None:
             return
-        done = self._done_steps()
-        if item.checkState(0) == Qt.CheckState.Checked:
-            done.add(str(focus))
-        else:
-            done.discard(str(focus))
-        self._store_done(done)
+        self._set_done(str(focus), item.checkState(0) == Qt.CheckState.Checked)
         self._show_guide_progress()
-        self.bench.set_done(done)
+        self.bench.set_done(self._shown_done())
 
     def _show_bench(self) -> None:
         self.guide_pages.setCurrentWidget(self.bench)
@@ -11402,12 +11522,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
     def _on_bench_ticked(self, key: str, on: bool) -> None:
         """A step, a cut or a check ticked on the bench: the same store the list keeps,
         and the list's own tick put right, so the two cannot disagree."""
-        done = self._done_steps()
-        if on:
-            done.add(key)
-        else:
-            done.discard(key)
-        self._store_done(done)
+        self._set_done(key, on)
         tree = self.guide_tree
         blocked = tree.blockSignals(True)
         for leaf in self._guide_leaves():
@@ -11695,6 +11810,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         ):
             return
         self._store_done(set())
+        self._store_soldered({})
         self._refresh_guide_panel()
 
     def _on_guide_step_selected(self) -> None:
@@ -18361,6 +18477,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self._judged = None
         self._placement_ready = None
         self._unsaved_progress = set()
+        self._unsaved_soldered = {}
         # A search typed over the last document -- "9V" -- is not what the next one needs,
         # and the Library opened on the new one showing two parts out of hundreds.
         if hasattr(self, "library_filter"):

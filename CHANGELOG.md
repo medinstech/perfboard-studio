@@ -76,6 +76,12 @@ closed without a bump.
 
 ### Fixed
 
+- **The build guide knows what is already soldered.** A step stayed ticked when its part was given
+  another value, moved, turned or deleted afterwards, and a deleted part dropped out of the list
+  while it was still on the board. The guide now begins with what has changed since: what to take
+  out, from which holes, and what goes in instead. Those steps are to be done again, and so are the
+  checks before power. Undo takes it back, and a wire that Auto-Wire lays again just as it was
+  keeps its tick.
 - **A key pressed in the build guide no longer changes the board behind it.** R turned the part
   the step was about, M mirrored it and L locked it, and C, J, T or W left the guide.
 - Home counts the last board's parts and nets in the window's language.

@@ -51,7 +51,7 @@ when it is used, and ``refresh_theme`` reads them again: the bench follows a liv
 from __future__ import annotations
 
 import itertools
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence, Set
 from dataclasses import dataclass, replace
 from html import escape
 from typing import Literal
@@ -130,6 +130,7 @@ from perfboard_studio.guide_export import harness_end
 from perfboard_studio.harness import HarnessCable, HarnessWire
 from perfboard_studio.model import Board, BoardSide, HoleCoord, PerfDocument, pin_name_of
 from perfboard_studio.phrasebook import Phrasebook, phrasebook
+from perfboard_studio.rework import Change, Fitted
 
 from . import theme
 from .bodies import (
@@ -172,9 +173,33 @@ class HarnessPhase:
     checkpoints: tuple[Checkpoint, ...]
 
 
-type BenchPhase = GuidePhase | HarnessPhase
+@dataclass(frozen=True, slots=True)
+class ReworkPhase:
+    """What was soldered and has been changed in the design since, before everything else: a new
+    part does not go into a hole with the old one still in it."""
 
-type ItemKind = Literal["task", "cut", "part", "conductor", "measure", "check", "cable"]
+    title: str
+    number: int = -1
+    checkpoints: tuple[Checkpoint, ...] = ()
+
+
+type BenchPhase = GuidePhase | HarnessPhase | ReworkPhase
+
+
+def phase_said(phase: BenchPhase) -> str:
+    """A phase by its number and its name. What is to come out is no part of the build, and has
+    no number in it."""
+    return phase.title if isinstance(phase, ReworkPhase) else f"{phase.number}. {phase.title}"
+
+
+#: What a thing to take out again is ticked under, before what it is about (``step_focus``).
+TAKEN_OUT = "taken:"
+
+
+def taken_out_key(focus: str) -> str:
+    return TAKEN_OUT + focus
+
+type ItemKind = Literal["task", "cut", "part", "conductor", "measure", "check", "cable", "rework"]
 
 #: What a meter reads, ticked as a row under an item rather than walked one by one: the
 #: last phase's are one item of them all (see the module's note).
@@ -261,16 +286,21 @@ def bench_items(
     steps: list[GuideStep],
     ends_here: Mapping[str, str] | None = None,
     pin_nets: Mapping[HoleCoord, tuple[str, str]] | None = None,
+    changed: Sequence[Change] = (),
+    soldered: Mapping[str, Fitted] | None = None,
 ) -> list[BenchItem]:
     """Everything done at the bench, in the guide's order (see the module's note).
 
     ``ends_here`` is each cable's connector on this board, by cable id: where a cable's
     step is pictured. A cable with no end on this board is pictured as the whole board.
+    ``soldered`` is what each ticked step put on the board, and ``changed`` what of it is not
+    that way in the design any more (``rework``).
     ``pin_nets`` maps a hole to ``(net_name, connected_partner_summary)`` for the right
     pane's connections table."""
     say = phrasebook(guide.language)
     board = guide.board
-    items: list[BenchItem] = []
+    again = ReworkPhase(t("Changed since soldering"))
+    items: list[BenchItem] = _rework_items(changed, soldered or {}, again, board)
     index = {id(step): number for number, step in enumerate(steps)}
     parts = {
         step.ref: step
@@ -342,7 +372,10 @@ def bench_phases(guide: Guide, items: Sequence[BenchItem]) -> list[BenchPhase]:
     """The guide's phases, then the harness's when ``items`` have one -- the very object
     the items carry, since the bench tells a phase by identity."""
     harness = next((item.phase for item in items if isinstance(item.phase, HarnessPhase)), None)
-    return [*guide.phases, *([harness] if harness is not None else [])]
+    again = next((item.phase for item in items if isinstance(item.phase, ReworkPhase)), None)
+    return [
+        *([again] if again is not None else []), *guide.phases, *([harness] if harness is not None else []),
+    ]
 
 
 def pin_names(
@@ -383,6 +416,58 @@ def _task_item(task: PhaseTask, phase: GuidePhase, board: Board) -> BenchItem:
         holes=task.holes, solder_side=False, polarity=None, facts=(), notes=(),
         kind="task", said=task.instruction, board=board,
     )
+
+
+def _rework_items(
+    changed: Sequence[Change], soldered: Mapping[str, Fitted], phase: ReworkPhase, board: Board
+) -> list[BenchItem]:
+    coming_out = {change.focus for change in changed}
+    staying = {hole for focus, was in soldered.items() if focus not in coming_out for hole in was.holes}
+    notes: tuple[str, ...] = ()
+    if len(changed) >= _MANY and 2 * len(changed) > len(soldered):
+        notes = (t("{count} of the {total} things soldered come out: a new board may be less work.").format(
+            count=len(changed), total=len(soldered)),)
+    # A trace that only goes on further has nothing to take off: its own step is to do again.
+    return [_rework_item(change, phase, board, staying, notes) for change in changed if change.take_out]
+
+
+def _rework_item(
+    change: Change, phase: ReworkPhase, board: Board, staying: Set[HoleCoord], notes: tuple[str, ...]
+) -> BenchItem:
+    """Something to take out again, and what goes in its place."""
+    was = change.was
+    shared = [hole for hole in was.holes if hole in staying]
+    if shared:
+        notes = (t("Something else is soldered at {holes} too: look at that joint again afterwards.").format(
+            holes=", ".join(format_hole(hole, board) for hole in shared[:_HOLES_NAMED])), *notes)
+    where = ", ".join(_bold(format_hole(hole, board)) for hole in was.holes[:_HOLES_NAMED])
+    if len(was.holes) > _HOLES_NAMED:
+        where += " …"
+    if was.kind == "part":
+        how: tuple[str, ...] = (t("Heat each joint and draw the lead out: {holes}.").format(holes=where),)
+        if change.put_in:
+            how += (t("Clear the holes with a solder pump or wick, or nothing new goes in."),)
+    elif was.kind == "conductor":
+        how = (
+            t("Take it off where it is soldered: {holes}.").format(holes=where),
+            t("Look for solder left between two pads."),
+        )
+    else:
+        how = ()
+    return BenchItem(
+        key=taken_out_key(change.focus), phase=phase, title=change.take_out, step_index=None,
+        holes=was.holes, solder_side=was.kind != "part", polarity=None, facts=(), notes=notes,
+        built=True, kind="rework",
+        said=change.put_in or (t("The design no longer has it.") if was.kind != "cut" else ""),
+        how=how, board=board,
+    )
+
+
+#: More holes than this are not a sentence, and the picture rings every one of them.
+_HOLES_NAMED = 6
+
+#: Fewer things than this to take out are less work than a new board, whatever share they are.
+_MANY = 6
 
 
 def _cut_item(cut: TrackCutJob, phase: GuidePhase, board: Board, say: Phrasebook) -> BenchItem:
@@ -2114,7 +2199,7 @@ class BenchView(QWidget):
         self.counter.setText(t("Step {n} of {total}").format(n=index + 1, total=len(self.items)))
         self._show_phase(item.phase)
         self._update_side_badge()
-        self.eyebrow.setText(f"{item.phase.number}. {item.phase.title}")
+        self.eyebrow.setText(phase_said(item.phase))
         pos, total_in_phase = item.phase_position
         if total_in_phase > 0:
             self.phase_badge.setText(f"{pos} / {total_in_phase}")
@@ -2284,7 +2369,7 @@ class BenchView(QWidget):
         self.phase_bar.set_phases(
             [
                 (
-                    f"{p.number}. {p.title}",
+                    phase_said(p),
                     sum(1 for i in self.items if i.phase is p),
                     sum(1 for i in self.items if i.phase is p and i.key in self.done),
                 )
@@ -2331,7 +2416,8 @@ class BenchView(QWidget):
                 continue
             complete = finished == len(members)
             head = QListWidgetItem(
-                f"{'✓' if complete else phase.number}  {phase.title}   {finished}/{len(members)}"
+                f"{'✓' if complete else '!' if isinstance(phase, ReworkPhase) else phase.number}"
+                f"  {phase.title}   {finished}/{len(members)}"
             )
             head.setFlags(Qt.ItemFlag.ItemIsEnabled)
             head.setFont(heading_font)
@@ -2404,7 +2490,7 @@ class BenchView(QWidget):
             for key, phase, check in open_checks:
                 if phase is not heading:
                     heading = phase
-                    name = QLabel(f"{phase.number}. {phase.title}")
+                    name = QLabel(phase_said(phase))
                     name.setWordWrap(True)
                     bold = name.font()
                     bold.setBold(True)
@@ -2516,8 +2602,12 @@ class BenchView(QWidget):
         item = self.items[self.current]
         if item.key not in self.done:
             self._tick(item.key, True)
-        if self.current + 1 < len(self.items):
-            self.show_item(self.current + 1)
+        after = self.current + 1
+        if item.kind == "rework" and after < len(self.items) and self.items[after].kind != "rework":
+            # Everything is out. What comes next is what goes in, not the first thing ever done.
+            after = next((i for i, one in enumerate(self.items) if one.key not in self.done), len(self.items))
+        if after < len(self.items):
+            self.show_item(after)
         else:
             self.show_ending()
 
