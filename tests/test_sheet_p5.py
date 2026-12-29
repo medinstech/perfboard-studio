@@ -256,6 +256,33 @@ def test_sheet_paste_direct_payload_preserves_offsets_and_skips_taken_refs() -> 
 # ---------------------------------------------------------------------------
 
 
+def test_a_port_carried_by_a_move_is_held_to_what_a_port_is() -> None:
+    """``sheet.align`` and ``symbol.move`` carry ports redrawn for where things went, and took
+    them as they came: a name of nothing was stored, and a file with it cannot be opened."""
+    bus = _bus()
+    ids = {p.ref: p.id for p in bus.document.parts}
+    assert bus.dispatch("sheet.port.add", AddSheetPortPayload(kind="ground", name="GND", at=_p(0, 0))).ok
+    (port,) = bus.document.sheet_ports
+    at = tuple(SymbolPlacement(id=ids[ref], at=_p(20.32 * k, 20.32)) for k, ref in enumerate(("R2", "C5")))
+    assert bus.dispatch("symbol.move", MoveSymbolsPayload(placements=at)).ok
+    two = (ids["R2"], ids["C5"])
+    before = bus.document
+    short = PortLink(pin=_pin("R2", "1"), path=(_p(0, 0),))
+    for bad in (
+        SheetPort(id=port.id, kind="ground", name=" ", at=port.at),
+        SheetPort(id=port.id, kind="earth", name="GND", at=port.at),  # type: ignore[arg-type]
+        SheetPort(id=port.id, kind="ground", name="GND", at=port.at, links=(short,)),
+    ):
+        for type_, payload in (
+            ("sheet.align", AlignSheetPayload(mode="top", ids=two, ports=(bad,))),
+            ("symbol.move", MoveSymbolsPayload(placements=at, ports=(bad,))),
+        ):
+            assert not bus.dispatch(type_, payload).ok, (type_, bad)
+            assert bus.document is before
+    good = SheetPort(id=port.id, kind="ground", name="GND", at=_p(5.08, 0))
+    assert bus.dispatch("sheet.align", AlignSheetPayload(mode="top", ids=two, ports=(good,))).ok
+
+
 def test_sheet_align_edges_and_distribute_in_one_undo_step() -> None:
     bus = _bus()
     ids = {p.ref: p.id for p in bus.document.parts}

@@ -3968,9 +3968,8 @@ class _MoveSymbols:
                         "unknown-port",
                         f'No port with id "{port.id}" is on the sheet.',
                     )
-                for link in port.links:
-                    _check_link(link)
                 ports_by_id[port.id] = port
+            _check_carried_ports(p.ports)
             sheet_ports = tuple(ports_by_id.get(port.id, port) for port in doc.sheet_ports)
         return dataclasses.replace(
             doc,
@@ -4652,6 +4651,15 @@ def _check_port_kind(kind: SheetPortKind, net: Net | None, name: str) -> None:
             f"{net.name} is a {net.net_class} net, so it is not {said}: put a label "
             f"with its name there instead.",
         )
+
+
+def _check_carried_ports(ports: Sequence[SheetPort]) -> None:
+    """What loading asks of a port, of one that a move of the sheet carries redrawn. Not its
+    net's class: that may have changed since the port was put down, and it still moves."""
+    for port in ports:
+        _check_port_kind(port.kind, None, port.name)
+        for link in port.links:
+            _check_link(link)
 
 
 def _check_link(link: PortLink) -> None:
@@ -5393,6 +5401,7 @@ class _AlignSheet:
             else pl
             for pl in doc.sheet
         )
+        _check_carried_ports(p.ports)
         ports_override = {port.id: port for port in p.ports}
         moved_ports = tuple(
             dataclasses.replace(
