@@ -290,6 +290,34 @@ def test_zoomed_out_no_name_covers_a_rail_or_leaves_the_sheet(path: Path) -> Non
                     assert not any(plate.intersects(glyph) for glyph in glyphs), (label.text, px)
 
 
+@pytest.mark.parametrize("path", sorted(EXAMPLES.glob("*.perf")), ids=lambda path: path.stem)
+def test_zoomed_out_no_nets_flag_hides_a_part(path: Path) -> None:
+    """J2 of the ATmega board was a flag that said RELAY_NO in a window of 1280, which opens it at
+    a little over one pixel to the millimetre."""
+    doc = persist.parse_document_or_throw(path.read_text(encoding="utf-8"))
+    for drawing in (build_schematic(doc, footprint_lookup()), _arranged(path)):
+        bodies = viewsch.body_lines(drawing)
+        for px in (0.9, 1.1, 1.3, *FITTED_ZOOMS):
+            transform = QTransform.fromScale(px, px)
+            sizes = _sizes(px)
+            places = viewsch.label_places(
+                drawing.labels, transform, sizes, wires=viewsch.label_lines(drawing), rails=drawing.rails,
+                bounds=QRectF(0, 0, drawing.width, drawing.height), bodies=bodies,
+            )
+            boxes = [
+                transform.mapRect(outline.boundingRect()) for body in bodies
+                if body[0] == body[-1]
+                and viewsch._is_body(outline := QPolygonF([viewsch._point(p) for p in body]))
+            ]
+            for index, (device, alignment) in places.items():
+                label = drawing.labels[index]
+                if label.kind == "net":
+                    plate = label_plate_rect(device, label.text, sizes["net"], alignment, bold=True)
+                    for box in boxes:
+                        shared = plate.intersected(box)
+                        assert shared.width() * shared.height() < box.width() * box.height() / 2, (label.text, px)
+
+
 def _part_text(drawing: SchematicDrawing, px: float) -> dict[int, QRectF]:
     """Each reference and value the panel draws at ``px``, as the box its text fills."""
     transform = QTransform.fromScale(px, px)

@@ -1292,7 +1292,8 @@ def label_places(
     next pin's name, and that name, held at a readable size, grew up over the glyph: U1's
     GND under XTAL1's flag on the ATmega board at the window's fitted zoom. Such a name
     tries ON its run, then under it (``_off_its_run``), where nothing but its own wire may
-    touch it, and where those are taken too it waits for a closer zoom like any other.
+    touch it, and where those are taken too it waits for a closer zoom like any other. So it
+    does where it would hide a part (``_covers``).
 
     And nothing past the sheet's edge (``bounds``, the sheet in millimetres): a fitted
     sheet fills the panel edge to edge, and a name held at a readable size by a pin at the
@@ -1361,6 +1362,8 @@ def label_places(
                 or (place and not run.contains(transform.map(_point(_on_its_run(label)))))
             ):
                 continue
+            if label.kind == "net" and any(_covers(rect, box) for box in boxes):
+                continue
             if label.kind in ("ref", "value"):
                 aside = _aside(
                     rect, solid, taken, edge, from_labels=True,
@@ -1381,6 +1384,13 @@ def label_places(
             taken.append(rect)
             break
     return kept
+
+
+def _covers(plate: QRectF, body: QRectF) -> bool:
+    """Whether a net's flag hides a part rather than touches it: a relay's two-way terminal at
+    the zoom the examples open at was a flag that said RELAY_NO, with half a pin at each end."""
+    shared = plate.intersected(body)
+    return shared.width() * shared.height() > 0.4 * body.width() * body.height()
 
 
 def _aside(
