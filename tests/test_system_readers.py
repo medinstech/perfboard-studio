@@ -320,6 +320,7 @@ BOARD_READERS: dict[str, str] = {
     "placer.py::design_entries": "the design arranged onto this board",
     "lightrow.py::_the_right_way_up": "the design arranged onto this board, turned only while it is bare",
     "guide.py::_measured_here": "the pins a probe can reach on the board being built",
+    "guide.py::_warnings": "the board being built, and the parts still on no board at all",
     "analytics.py::analyze_board": "computes utilization, height, and electrical metrics for the single board passed in",
     "quickfix.py::suggest_quick_fixes": "builds single-board DRC/LVS/ERC remediation commands for the board document shown",
     "ui/inspector.py::Inspector._show": "the selection, which is on the board shown",
