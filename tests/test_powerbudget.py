@@ -255,3 +255,24 @@ def test_a_circuit_the_run_knows_all_of_adds_up_to_what_its_supply_gives(name: s
     given = -next(amps for pin, amps in run.pin_amps().items() if run.node_of(*pin) == supply.plus
                   and pin[0] == supply.label)
     assert budget(doc).rails[0].typical == pytest.approx(given, rel=0.03)
+
+
+@pytest.mark.parametrize("language", ["tr", "zh"])
+def test_where_a_figure_is_from_is_said_in_the_windows_language(language: str) -> None:
+    from perfboard_studio.ui import i18n
+    from perfboard_studio.ui.engine_text import say_source
+
+    said = {"written on J1: 12V 2A", "written on +5V", "L7805: what it is made for", "what it gives +5V",
+            "what it gives +5V and 4 mA of its own"}
+    for path in EXAMPLES:
+        found = budget(load(path.stem))
+        said |= {draw.source for rail in found.rails for draw in rail.draws}
+        said |= {one.source for one in (*found.heats, *found.lives)} | {rail.limit_source for rail in found.rails}
+    said -= {"", "TI LM393-N", "TI LM339-N"}
+    was = i18n.language()
+    try:
+        i18n.set_language(language)
+        assert {text for text in said if say_source(text) == text} == set()
+        assert "4 mA" in say_source("what it gives +5V and 4 mA of its own")
+    finally:
+        i18n.set_language(was)

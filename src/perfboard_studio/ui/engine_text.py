@@ -40,6 +40,7 @@ from perfboard_studio.geometry import format_hole
 from perfboard_studio.guide import conductor_word
 from perfboard_studio.model import CONDUCTOR_WORDS, PerfDocument
 from perfboard_studio.phrasebook import clause_separator, guide_language, sentence_separator
+from perfboard_studio.powerbudget import SOURCES
 from perfboard_studio.snippets import BUILTIN_SNIPPETS
 
 from .i18n import language, t
@@ -847,6 +848,26 @@ _KIND_PATTERN = "|".join(
     sorted((*_CONDUCTOR_KINDS, *_KIND_OF_WORD), key=len, reverse=True)
 )
 
+#: Where a figure of the power budget is from (``powerbudget``): what it says of itself, and the
+#: sheets it quotes.
+BUDGET_TEMPLATES: tuple[str, ...] = (
+    "in the simulation",
+    "in the simulation, with the pin that turns it on held there",
+    "in the simulation, with its button pressed or its sensor at the other end",
+    "in the simulation, averaged",
+    "no figure for it at hand",
+    "what is plugged in there is not on the sheet",
+    "no figure for how it cools without a heatsink",
+    "no figure for how it cools",
+    "its capacity is not written on it, and differs from one to the next",
+    "what it gives {net} and {ma} mA of its own",
+    "what it gives {net}",
+    "written on {ref}: {value}",
+    "written on {net}",
+    "{value}: what it is made for",
+    *SOURCES,
+)
+
 #: What each field may be. Anything not named here is any text at all, shortest first.
 _FIELDS: dict[str, str] = {
     **{
@@ -950,6 +971,11 @@ def _compiled() -> tuple[tuple[str, re.Pattern[str]], ...]:
 @cache
 def _compiled_findings() -> tuple[tuple[str, re.Pattern[str]], ...]:
     return _compile(FINDING_TEMPLATES)
+
+
+@cache
+def _compiled_budget() -> tuple[tuple[str, re.Pattern[str]], ...]:
+    return _compile(BUDGET_TEMPLATES)
 
 
 def _compile(templates: tuple[str, ...]) -> tuple[tuple[str, re.Pattern[str]], ...]:
@@ -1310,6 +1336,13 @@ def say_finding(text: str) -> str:
                 board=_word("board", on["board"]), finding=_capitalised(finding)
             )
     return _capitalised(whole) if whole is not None else text
+
+
+def say_source(text: str) -> str:
+    """Where a figure of the power budget is from, in the window's language, whole or as it came."""
+    if language() == "en" or not text:
+        return text
+    return _match(text, _compiled_budget()) or text
 
 
 #: "On Relay driver: Net '+12V' is unrouted: ..." -- a finding on one board of a system.

@@ -1084,7 +1084,15 @@ def power_budget(
     )
 
 
+#: Every sheet a figure is quoted from, as ``source`` says it: for whoever shows them in another
+#: language.
+SOURCES: tuple[str, ...] = tuple(dict.fromkeys((
+    *(row.source for row in _DRAWS.values()), *(row[4] for row in _COOLING),
+    _NINE_VOLT_SAYS, _ROUND_AA_SAYS, _COIN_SAYS, _USB_SAYS, *(says for _, says in _PIN_GIVES.values()),
+)))
+
+
 __all__ = [
-    "Basis", "Draw", "GiverKind", "Heat", "Life", "NoBudget", "PowerBudget", "Rail", "power_budget",
+    "SOURCES", "Basis", "Draw", "GiverKind", "Heat", "Life", "NoBudget", "PowerBudget", "Rail", "power_budget",
     "stated_amps", "stated_mah",
 ]

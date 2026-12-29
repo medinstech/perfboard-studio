@@ -107,7 +107,7 @@ def loop_built_labels() -> set[str]:
     # read through ``t(template)`` when one is shown.
     from perfboard_studio.powerup import POWER_NOTES
     from perfboard_studio.quickfix import QUICKFIX_LABELS
-    from perfboard_studio.ui.engine_text import FINDING_TEMPLATES, TEMPLATES
+    from perfboard_studio.ui.engine_text import BUDGET_TEMPLATES, FINDING_TEMPLATES, TEMPLATES
     from perfboard_studio.ui.firmwaredialog import PULL_UP_TEMPLATE, SUMMARY_TEMPLATES
 
     return (
@@ -122,6 +122,7 @@ def loop_built_labels() -> set[str]:
         | set(POWER_NOTES)
         | set(TEMPLATES)
         | set(FINDING_TEMPLATES)
+        | set(BUDGET_TEMPLATES)
     )
 
 
