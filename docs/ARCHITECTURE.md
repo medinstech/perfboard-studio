@@ -5060,6 +5060,20 @@ under a twentieth of the guitar is not played: made as loud as the guitar, a shu
 would sound like a working pedal. `tests/test_simsound.py`, `test_simpedal.py` and
 `test_simpanel.py` pin it.
 
+**A tolerance is runs, not a formula** (`simspread.py`, on `simulation`, no Qt).
+`tolerance_spread` runs the circuit with each resistor and capacitor alone at the top of its
+tolerance, which says which part matters; then with all of them drawn at random, which is `low` to
+`high`; then with every part pushed the way that takes each net furthest, which is `worst_low` to
+`worst_high`. The two ranges are kept apart because a worst case takes every part being off at
+once, and shown as one range it reads as the usual. A net that stops swinging in some runs is
+counted (`stopped`) and puts no nought in its range of frequencies. An oscillator can have a
+resting point nobody would ever see it at (`examples/two-led-flasher.perf` does, and `settle` finds
+it), so the circuit is watched after it as well, in windows from a millisecond up. A run is settled
+by the document, the seed and its own number, so a `placer.Mapper` may run them in any order and
+`tests/test_simspread.py` holds the answers equal. What a search gives up on is counted in steps
+and never timed: a slower machine has to find the same circuit. A part's factor goes on the
+model's own element, not into its value as text, and a test holds the two to the same volts.
+
 ## A program runs beside the circuit, and each waits for the other
 
 An ATmega328P given a `.hex` runs it: a bare DIP-28, a Nano, a Pro Mini, and a shield that is only
