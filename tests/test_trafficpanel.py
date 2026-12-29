@@ -19,11 +19,11 @@ from PySide6.QtWidgets import QApplication, QTreeWidget
 from perfboard_studio.i2caddress import Wired
 from perfboard_studio.model import PerfDocument
 from perfboard_studio.persist import parse_document_or_throw
-from perfboard_studio.simtraffic import Called, Transfer
+from perfboard_studio.simtraffic import Called, Selected, Transfer
 from perfboard_studio.ui import i18n
 from perfboard_studio.ui.main import MainWindow
 from perfboard_studio.ui.simpanel import LoadedProgram, SimulationWindow
-from perfboard_studio.ui.trafficpanel import became, in_bytes, messages, waiting
+from perfboard_studio.ui.trafficpanel import became, heard, in_bytes, messages, waiting
 
 from .test_simchip import on_the_bus, program
 
@@ -182,6 +182,19 @@ def test_with_two_chips_a_line_says_which_of_them_called() -> None:
 def test_a_part_whose_wires_go_to_no_chip_is_trouble() -> None:
     (line,) = waiting([Wired("U1", 0x3C, "", "", "")])
     assert line == (("0x3C", "U1", "its two wires do not both go to a chip"), "U1", True)
+
+
+def test_a_part_with_its_two_wires_swapped_is_trouble_before_any_program() -> None:
+    (line,) = waiting([Wired("J1", 0x27, "A1", "A5", "A4", swapped=True)])
+    assert line == (("0x27", "J1", "wrong way round: SDA is on A5 and SCL on A4 of A1"), "J1", True)
+
+
+def test_a_part_on_spi_that_hears_nothing_comes_first_and_says_why() -> None:
+    lines = list(heard([Selected("A1", "U1", 40, 900, ""), Selected("A1", "J1", 0, 0, "never-selected", "SDA", "D8")]))
+    assert lines == [
+        (("SPI", "", "J1 is never selected: the program does not pull its SDA low, which is on D8"), "J1", True),
+        (("SPI", "40 times", "U1 hears what the program sends"), "U1", False),
+    ]
 
 
 def test_a_message_as_it_went_by() -> None:

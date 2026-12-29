@@ -149,7 +149,9 @@ def _until(life: Life) -> str:
     source = _capital(say_source(life.source))
     if life.ends_at is None or not life.ends_for or life.why == "too-low":
         return source
-    down = t("Counted down to {volts} V, where {part} stops.").format(volts=f"{life.ends_at:.3g}", part=life.ends_for)
+    words = (t("Counted down to {volts} V, which is as far as it may be emptied.") if life.ends_for == life.ref
+             else t("Counted down to {volts} V, where {part} stops."))
+    down = words.format(volts=f"{life.ends_at:.3g}", part=life.ends_for)
     return f"{down} {source}"
 
 

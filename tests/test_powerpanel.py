@@ -174,6 +174,8 @@ def test_what_a_battery_is_counted_down_to_is_told() -> None:
     life = Life("BT1", 500.0, True, 28.5, False, "Energizer 522", ends_at=7.0, ends_for="U1")
     ((_words, _tone, tip),) = answers(PowerBudget((), (), (life,)))
     assert tip.startswith("Counted down to 7 V, where U1 stops.")
+    ((_words, _tone, tip),) = answers(PowerBudget((), (), (replace(life, ends_at=3.0, ends_for="BT1"),)))
+    assert tip.startswith("Counted down to 3 V, which is as far as it may be emptied. Energizer")
 
 
 def test_the_window_answers_while_the_sums_are_done() -> None:

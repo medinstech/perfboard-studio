@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from perfboard_studio.i2caddress import Wired
-from perfboard_studio.simtraffic import Called, Transfer
+from perfboard_studio.simtraffic import Called, Selected, Transfer
 from perfboard_studio.simulation import Simulation
 
 from . import theme
@@ -80,14 +80,27 @@ def became(called: Sequence[Called]) -> Iterator[Line]:
     yield from (line([one]) for one in called if one.acked)
 
 
+def heard(selected: Sequence[Selected]) -> Iterator[Line]:
+    """A line for each part on SPI, where nobody has an address or says that they are there. The
+    ones that hear nothing first."""
+    several = len({one.chip for one in selected}) > 1
+    for one in sorted(selected, key=lambda one: not one.why):
+        times = t("{n} times").format(n=one.times) if one.times > 1 else t("once") if one.times else ""
+        yield ((f"{one.chip} → SPI" if several else "SPI", times, f"{one.who} {say_traffic(one.text)}"),
+               one.who, bool(one.why))
+
+
 def waiting(wired: Sequence[Wired]) -> Iterator[Line]:
     """What the wiring says before any program: where each part is, and what it is joined to."""
     for one in wired:
         joined = (
+            t("wrong way round: SDA is on {data} and SCL on {clock} of {chip}").format(
+                data=one.data_pin, clock=one.clock_pin, chip=one.controller)
+            if one.swapped else
             t("SDA is on {data} and SCL on {clock} of {chip}").format(
                 data=one.data_pin, clock=one.clock_pin, chip=one.controller)
             if one.controller else t("its two wires do not both go to a chip"))
-        yield (address_of(one.address), one.ref, joined), one.ref, not one.controller
+        yield (address_of(one.address), one.ref, joined), one.ref, one.swapped or not one.controller
 
 
 def in_bytes(one: Transfer) -> str:
@@ -208,7 +221,7 @@ class TrafficPanel(QWidget):
         """Whether there is, or will be, something to say here: a circuit with no such part and a
         program that calls nobody has no use for the tab."""
         run = self._run
-        return bool(self._wired) or (run is not None and bool(run.called or run.traffic or run.unseen_spi))
+        return bool(self._wired) or (run is not None and bool(run.called or run.selected or run.traffic or run.unseen_spi))
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
@@ -226,9 +239,11 @@ class TrafficPanel(QWidget):
             return
         self._written = perf_counter()
         running = bool(run.chips)
-        called = run.called
-        if called:
-            headers, people = [t("Address"), t("Called"), t("What became of it")], list(became(called))
+        called, selected = run.called, run.selected
+        if called or selected:
+            headers = [t("Address"), t("Called"), t("What became of it")]
+            # What is wrong first, on whichever of the two it is.
+            people = sorted([*became(called), *heard(selected)], key=lambda line: not line[2])
         else:
             headers, people = [t("Address"), t("Part"), t("Where it is joined")], list(waiting(self._wired))
         self.people.setHeaderLabels(headers)
@@ -242,7 +257,7 @@ class TrafficPanel(QWidget):
         if not running:
             self.told.setText(t("No program runs in this circuit, so nothing is said on these wires. "
                                 "A program for it has to call these addresses."))
-        elif not called and not spoken:
+        elif not called and not selected and not spoken:
             self.told.setText(t("The program has called nobody on I2C yet, and sent nothing on SPI."))
         else:
             self.told.clear()
