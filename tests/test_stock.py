@@ -241,6 +241,42 @@ def test_a_word_for_a_capacitor_is_no_word_for_every_capacitor() -> None:
     assert line(("10uF", "c-elec-d5-p2"), StockItem("10uF elektrolitik")).status == "enough"
 
 
+CHECK = "Its case is not on the list: check that it fits."
+OTHER = "It is in another case: its legs may not reach the same holes."
+
+
+@pytest.mark.parametrize(("want", "value", "case", "why"), [
+    (("Red LED", "led-5mm"), "5 mm kırmızı LED", "", ()),
+    (("Red LED", "led-5mm"), "kırmızı", "5mm", ()),
+    (("Red LED", "led-3mm"), "red", "3 mm LED", ()),
+    (("LED", "led-3mm"), "3 mm LED", "", ()),
+    (("Red LED", "led-5mm"), "kırmızı", "LED", (CHECK,)),
+    (("Red LED", "led-5mm"), "3 mm kırmızı LED", "", (OTHER,)),
+    (("Red LED", "led-5mm"), "5 mm LED", "", ("Its colour is not on the list: check it against Red LED.",)),
+    (("100nF", "c-disc-p2"), "100nF seramik", "", (CHECK,)),
+    (("100nF", "c-disc-p2"), "100nF", "ceramic", (CHECK,)),
+    (("100nF", "c-disc-p2"), "100nF", "polyester", (OTHER,)),
+    (("1uF", "c-film-p3"), "1uF", "film", (CHECK,)),  # and so no plus side to look for
+    (("10uF", "c-elec-d5-p2"), "10uF", "elektrolitik", (CHECK,)),
+    (("10uF", "c-elec-d5-p2"), "10uF electrolytic 5 mm", "", ()),
+    (("10k", "r-axial-3"), "10k", "metal film", (CHECK,)),
+    (("NE555", "dip-8"), "NE555", "entegre", (CHECK,)),
+])
+def test_the_sort_and_the_size_of_a_part_are_read_out_of_words(
+    want: tuple[str, str], value: str, case: str, why: tuple[str, ...]
+) -> None:
+    """They fell to a line that said no case is called that, and a 3 mm LED did for a 5 mm one."""
+    read = read_stock(f"value\tcase\tquantity\n{value}\t{case}\t5\n")
+    assert read.problems == ()
+    (use,) = line(want, read.items[0]).uses
+    assert use.why == why
+
+
+def test_an_electrolytic_in_words_is_no_ceramic_and_a_word_that_is_no_case_is_still_said() -> None:
+    assert line(("100nF", "c-disc-p2"), StockItem("100nF", "electrolytic")).status == "none"
+    assert len(read_stock("value,case,quantity\n10k,somewhere,2\nRGB LED,drawer 5,1\n").problems) == 2
+
+
 def test_a_value_is_not_a_number_of_parts() -> None:
     read = read_stock("value,quantity\n1k,10k\n2k,100 nF\n3k,5V\n4k,25 pcs\n5k,25 Stück\n6k,25个\n")
     assert [item.value for item in read.items] == ["4k", "5k", "6k"]

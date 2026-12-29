@@ -296,7 +296,7 @@ def _items(rows: list[tuple[int, dict[_Column, str]]]) -> StockList:
                 else f"Row {number} says no number of parts, and was left out.")
             continue
         item = StockItem(value, case, quantity_, note)
-        if case and _case(case) is None and not _rating(case, _WATTS) and volts_in(case) is None:
+        if case and not _says_a_case(value, case):
             problems.append(
                 f'Row {number}: no case is called "{case}". The part is counted, but check that it fits.')
         items.append(item)
@@ -346,6 +346,35 @@ def _case(text: str) -> Footprint | None:
     return get_footprint(id_)
 
 
+def _described_case(value: str, case: str) -> Footprint | None:
+    """The package a row describes and does not name, with its size: "5 mm LED", "elektrolitik
+    6,3 mm", whichever of the two columns says it. None where it says no size, or none there is."""
+    said = f"{value} {case}"
+    size = _MM.search(said)
+    if size is None or _MANY_COLOURS.search(said):
+        return None
+    mm = float(size[1].replace(",", "."))
+    if _A_LED.search(said) or led_colour(said):
+        return get_footprint(f"led-{mm:g}mm")
+    if _POLARISED.search(said):
+        return next((
+            footprint for id_ in offered_footprints() if (footprint := get_footprint(id_)) is not None
+            and footprint.body.archetype == "radial-electrolytic" and footprint.body.dims["diameter"] == mm), None)
+    return None
+
+
+def _made_of(said: str) -> BodyArchetype | None:
+    """What sort of capacitor a row says it is, in words."""
+    return next((archetype for words, archetype in _MADE_OF if words.search(said)), None)
+
+
+def _says_a_case(value: str, case: str) -> bool:
+    """Whether what stands under "case" is understood, as a package or as a sort of part."""
+    return bool(
+        _case(case) or _described_case(value, case) or _rating(case, _WATTS) or volts_in(case) is not None
+        or _made_of(case) or _A_LED.search(case) or _A_SORT_OF_PART.search(case))
+
+
 # ---------------------------------------------------------------------------
 # What a part is
 # ---------------------------------------------------------------------------
@@ -369,6 +398,22 @@ _A_CAPACITOR = re.compile(
     r"[^\W\d]*(?:kapas|kondan|capac|seram|ceram|\bdis[ck]\b|mylar|polyester|mlcc|ele[kc]trol|tantal|电容|瓷片)[^\W\d]*",
     re.IGNORECASE)
 _POLARISED = re.compile(r"ele[kc]trol|tantal|电解|钽", re.IGNORECASE)
+_A_LED = re.compile(r"(?<![^\W\d_])led(?![^\W\d_])|发光二极管", re.IGNORECASE)
+#: An LED of more than one colour: how many legs it has is not in its size.
+_MANY_COLOURS = re.compile(r"rgb|bicolou?r|iki renk|çift renk|双色|三色", re.IGNORECASE)
+_MM = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(?:mm\b|毫米)", re.IGNORECASE)
+#: What a capacitor is made of, which is most of what its case is.
+_MADE_OF: tuple[tuple[re.Pattern[str], BodyArchetype], ...] = (
+    (_POLARISED, "radial-electrolytic"),
+    (re.compile(r"seram|ceram|\bdis[ck]\b|mlcc|瓷", re.IGNORECASE), "disc-ceramic"),
+    (re.compile(r"film|mylar|polyester|\bmk[tps]\b|薄膜|涤纶", re.IGNORECASE), "box-film"),
+)
+#: What a person puts under "case" that says what the part is and not which package it is in: no
+#: case the list got wrong.
+_A_SORT_OF_PART = re.compile(
+    r"diren|resist|电阻|kapas|kondan|capac|电容|film|axial|eksenel|radial|radyal|diyot|diode|二极管|zener|"
+    r"transist|三极管|晶体管|mosfet|entegre|\bic\b|chip|yonga|集成|芯片|\bdip\b|kristal|crystal|晶振|"
+    r"tht\b|through[ -]hole|delikten", re.IGNORECASE)
 _A_RESISTOR = re.compile(r"diren|resist|电阻", re.IGNORECASE)
 _WATTS = re.compile(r"(?<![\w.,/])(?:(\d+)/(\d+)|(\d+(?:[.,]\d+)?))\s*W(?![A-Z])", re.IGNORECASE)
 _HERTZ = re.compile(r"(\d+(?:[.,]\d+)?)\s*([kM]?)Hz", re.IGNORECASE)
@@ -477,6 +522,8 @@ def _does_for(want: _Wanted, item: StockItem, tolerance: float, capacitor_tolera
     """Whether ``item`` is what is wanted, does in its place, or (None) neither."""
     have = _case(item.case)
     said = f"{item.value} {item.case}" if have is None else item.value
+    if have is None:
+        have = _described_case(item.value, item.case)
     archetype = have.body.archetype if have is not None else None
     whys: list[str] = []
     off = 0.0
@@ -536,16 +583,19 @@ def _does_for(want: _Wanted, item: StockItem, tolerance: float, capacitor_tolera
         if have is not None and archetype not in _CAPACITORS and archetype not in _AXIAL:
             return None
         unpolarised = want.footprint is not None and want.footprint.body.archetype in _UNPOLARISED
-        if unpolarised and (archetype == "radial-electrolytic" or (have is None and _POLARISED.search(words))):
+        made_of = _made_of(words) if have is None else None
+        if unpolarised and "radial-electrolytic" in (archetype, made_of):
             return None
         if not number_is_near(_farads(_A_CAPACITOR.sub("", value).strip() if a_capacitor else value, a_capacitor), capacitor_tolerance):
             return None
         # From a microfarad up, one with a plus and a minus is the likelier find.
-        if unpolarised and have is None and (want.number or 0.0) >= 1e-6 * (1 - 1e-6):
+        if unpolarised and have is None and made_of is None and (want.number or 0.0) >= 1e-6 * (1 - 1e-6):
             whys.append("Check that it has no plus and minus side.")
         volts = volts_in(want.value)
         if not rated(None if volts is None else (volts, f"{volts:g} V"), volts_in(said)):
             return None
+        if made_of is not None and want.footprint is not None and made_of != want.footprint.body.archetype:
+            whys.append(OTHER_CASE)
     elif want.kind == "inductor":
         if (have is not None and archetype not in _AXIAL) or not number_is_near(quantity(value, "henries"), tolerance):
             return None
@@ -565,7 +615,7 @@ def _does_for(want: _Wanted, item: StockItem, tolerance: float, capacitor_tolera
         if want.colour is None and colour == "infrared":
             return None  # nobody drew an LED to see nothing of it
         if want.colour is not None and colour != want.colour:
-            if colour is not None or _bare(value) not in ("", "led"):
+            if colour is not None or _bare(_MM.sub("", value)) not in ("", "led"):
                 return None
             whys.append(f"Its colour is not on the list: check it against {want.value}.")
     else:
@@ -588,7 +638,7 @@ def _does_for(want: _Wanted, item: StockItem, tolerance: float, capacitor_tolera
     if have is not None and want.footprint is not None and not _same_case(have, want.footprint):
         whys.append(OTHER_CASE)
     exact = not whys
-    sure = have is not None or small
+    sure = have is not None or small or OTHER_CASE in whys
     if not sure:
         whys.append(CHECK_CASE)
     return _Match(off, tuple(whys), exact, sure)
