@@ -164,7 +164,8 @@ class Example:
         self.seed = seed
         #: Optional stock board size name (e.g. ``"7 x 9 cm"``) and explicit
         #: ``ref -> (col, row, rotation)`` placements for decorative layouts whose geometry
-        #: IS the design (such as an LED heart) rather than an auto-placer output.
+        #: IS the design (such as an LED heart) rather than an auto-placer output, and for a board
+        #: people may have built already, which a corrected netlist must not lay out afresh.
         self.board_size = board_size
         self.placements = placements
 
@@ -252,6 +253,23 @@ CATALOGUE: tuple[Example, ...] = (
             "J2": "hdr-1x2",
         },
         values={"J1": "DC IN", "J2": "DC OUT"},
+        # Where the placer had put it all while the netlist had D1 the wrong way round, with D1
+        # turned end for end in its own two holes: whoever has built this board has one part to
+        # turn, and not another board.
+        board_size="3 x 7 cm",
+        placements={
+            "C1": (14, 7, 90),
+            "C2": (4, 7, 90),
+            "C3": (17, 7, 90),
+            "D1": (11, 7, 180),
+            "J1": (12, 8, 90),
+            "J2": (7, 0, 0),
+            "LED1": (4, 1, 270),
+            "R1": (10, 0, 0),
+            "R2": (1, 4, 0),
+            "RV1": (17, 3, 270),
+            "U1": (11, 4, 180),
+        },
     ),
     Example(
         stem="lpb1-booster",
@@ -500,7 +518,7 @@ def build(example: Example, lookup, *, write: bool) -> bool:
 
 @dataclass(frozen=True)
 class _FixedBoard:
-    """A chosen stock preset for an example whose decorative layout sets the board size."""
+    """A chosen stock preset for an example whose given layout sets the board size."""
 
     preset: object
     board: Board
@@ -513,7 +531,7 @@ class _Placed:
 
     bus: CommandBus
     chosen: object  # boardfit's recommended board: ``.preset`` and ``.board``
-    placement: DesignPlacement | None
+    placement: PlacePartsPayload
     parts: tuple[AddPartPayload, ...]
     nets: tuple[Net, ...]
 
@@ -589,7 +607,7 @@ def _placed(example: Example, parsed, lookup) -> _Placed | None:
         if not result.ok:
             print(f"  {example.stem}: placing refused [{result.code}] {result.message}")
             return None
-        return _Placed(bus, chosen, None, parts, nets)
+        return _Placed(bus, chosen, PlacePartsPayload(placements=explicit), parts, nets)
 
     # What was judged is what lands, exactly as Place on the Board does after the Board
     # step -- and when the reference was already the smallest board, nothing was tried,
@@ -612,7 +630,7 @@ def _placed(example: Example, parsed, lookup) -> _Placed | None:
     if not result.ok:
         print(f"  {example.stem}: placing refused [{result.code}] {result.message}")
         return None
-    return _Placed(bus, chosen, placed, parts, nets)
+    return _Placed(bus, chosen, placed.payload(), parts, nets)
 
 
 def _the_design(
@@ -1069,6 +1087,21 @@ SYSTEMS: tuple[SystemExample, ...] = (
                     title="Supply",
                     footprints=_SUPPLY_PARTS,
                     values={"J101": "DC IN", "J102": "12V OUT"},
+                    # As lm317-supply: the same board, with D101 turned in its own holes.
+                    board_size="6 x 8 cm",
+                    placements={
+                        "C101": (11, 0, 180),
+                        "C102": (12, 17, 90),
+                        "C103": (9, 11, 90),
+                        "D101": (12, 11, 90),
+                        "J101": (16, 0, 0),
+                        "J102": (6, 21, 0),
+                        "LED101": (9, 7, 0),
+                        "R101": (16, 19, 270),
+                        "R102": (6, 10, 270),
+                        "RV101": (25, 13, 90),
+                        "U101": (16, 13, 270),
+                    },
                 ),
             ),
         ),
@@ -1157,7 +1190,7 @@ def build_system(system: SystemExample, lookup, *, write: bool) -> bool:
         chosen = placed.chosen
         for type_, payload in (
             ("board.applyPreset", preset_payload(chosen.preset, chosen.board)),  # type: ignore[attr-defined]
-            ("part.place", placed.placement.payload()),
+            ("part.place", placed.placement),
         ):
             result = bus.dispatch(type_, payload)
             if not result.ok:

@@ -65,10 +65,13 @@ def _tool() -> ModuleType:
 #: crosses 4 where it crossed 3, and atmega328-relay's +5V and 1N4148 no longer touch,
 #: which costs it one bend (47) and 40 mm of wire (1360). The totals went the other way:
 #: crossings 12 -> 11, bends 179 -> 176, area 4139 -> 4032.
+#:
+#: And one when lm317-supply's diode was turned the right way round, which is another circuit:
+#: it crosses 3 where it crossed 2, with 26 bends for 31 and 587 mm of wire for 648.
 CEILINGS: dict[str, dict[str, float]] = {
     "arduino-io-shield": {"names": 4, "cross": 0, "bends": 19, "length": 405.0, "area": 330.0, "ov": 0},
     "atmega328-relay": {"names": 13, "cross": 4, "bends": 47, "length": 1365.0, "area": 990.0, "ov": 0},
-    "lm317-supply": {"names": 2, "cross": 2, "bends": 31, "length": 655.0, "area": 290.0, "ov": 0},
+    "lm317-supply": {"names": 2, "cross": 3, "bends": 26, "length": 590.0, "area": 290.0, "ov": 0},
     "lpb1-booster": {"names": 2, "cross": 1, "bends": 16, "length": 360.0, "area": 295.0, "ov": 0},
     "nano-relay": {"names": 3, "cross": 1, "bends": 17, "length": 400.0, "area": 770.0, "ov": 0},
     "ne555-astable": {"names": 0, "cross": 4, "bends": 16, "length": 335.0, "area": 245.0, "ov": 0},

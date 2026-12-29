@@ -1446,7 +1446,7 @@ def _ways_out(drawing: SchematicDrawing, net_id: str, x: float, y: float) -> set
 
 @pytest.mark.parametrize(
     ("name", "count"),
-    [("ne555-astable", 3), ("lm317-supply", 10), ("atmega328-relay", 6), ("relay-and-supply", 5)],
+    [("ne555-astable", 3), ("lm317-supply", 11), ("atmega328-relay", 6), ("relay-and-supply", 5)],
 )
 def test_a_dot_is_where_three_ways_of_one_net_meet(name: str, count: int) -> None:
     """The sheet drawn for you lays each connection pin to pin, and one net's wires share a

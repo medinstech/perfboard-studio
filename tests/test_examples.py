@@ -84,6 +84,26 @@ def test_a_relay_is_wired_by_what_its_pins_are(path: pathlib.Path) -> None:
                 assert net.name == name, f"{part.ref} pin {pin.number} is {name}, on {net.name}"
 
 
+@pytest.mark.parametrize(("stem", "regulator", "knob"), [("lm317-supply", "U1", "RV1"), ("relay-and-supply", "U101", "RV101")])
+def test_the_adjustable_supply_can_be_adjusted(stem: str, regulator: str, knob: str) -> None:
+    """Both shipped with the regulator's diode the wrong way round. The input went through it to
+    the output, which stayed at 11.3 V wherever the knob was, and every check was green."""
+    document = persist.parse_document_or_throw((EXAMPLES / f"{stem}.perf").read_text(encoding="utf-8"))
+
+    def output(turn: float) -> float:
+        run = Simulation(document, footprint_lookup())
+        run.set_control(knob, turn)
+        run.advance(1.0)
+        node = run.node_of(regulator, "2")
+        assert node is not None
+        return run.volts[node]
+
+    # 1.25 V and what the ADJ pin's own current adds; then up with the knob to what 12 V leaves.
+    assert output(0.0) == pytest.approx(1.28, abs=0.05)
+    assert output(0.2) == pytest.approx(1.25 * (1 + 1000 / 240), abs=0.15)
+    assert output(1.0) == pytest.approx(10.3, abs=0.3)
+
+
 @pytest.mark.parametrize("path", PERF_FILES, ids=lambda p: p.stem)
 def test_example_round_trips_byte_identical(path: pathlib.Path) -> None:
     text = path.read_text(encoding="utf-8")

@@ -1099,7 +1099,7 @@
         },
         {
           "componentRef": "D101",
-          "pin": "1"
+          "pin": "2"
         },
         {
           "componentRef": "R102",
@@ -1179,7 +1179,7 @@
         },
         {
           "componentRef": "D101",
-          "pin": "2"
+          "pin": "1"
         }
       ],
       "class": "signal"
@@ -1491,9 +1491,9 @@
           "footprintId": "d-do41",
           "anchor": {
             "col": 12,
-            "row": 15
+            "row": 11
           },
-          "rotation": 270,
+          "rotation": 90,
           "mirrored": false,
           "locked": false,
           "pinNames": {
