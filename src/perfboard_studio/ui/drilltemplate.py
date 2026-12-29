@@ -58,6 +58,7 @@ from .forms import Form
 from .i18n import t
 from .loadproblem import reason
 from .numberbox import NumberBox
+from .valuestyle import said as said_value
 
 #: What a dragged hole keeps to, in millimetres.
 SNAP_MM = 0.5
@@ -539,7 +540,8 @@ class DrillTemplateDialog(QDialog):
         if self.parts.count() != len(self._parts):
             self.parts.clear()
             for one in self._parts:
-                item = QListWidgetItem(f"{one.part.ref}  {one.part.value}".strip(), self.parts)
+                spelt = said_value(one.part.value, self._lookup(one.part.footprint_id), one.part.symbol)
+                item = QListWidgetItem(f"{one.part.ref}  {spelt}".strip(), self.parts)
                 item.setData(Qt.ItemDataRole.UserRole, one.part.id)
                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
         chosen = holes[self._selected].part if self._selected >= 0 else ""

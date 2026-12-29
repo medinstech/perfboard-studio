@@ -41,6 +41,7 @@ from .export_step import export_step
 from .i18n import t
 from .loadproblem import reason
 from .spreadsheet import write_csv
+from .valuestyle import as_shown, value_style
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,8 +142,8 @@ def _producers(
     file: ``build_guide`` runs DRC and LVS, and four files asking for it separately would
     pay for that four times and could in principle disagree.
     """
-    guide = build_guide(document, lookup, GuideOptions(language=language))
-    drawing = build_schematic(document, lookup)
+    guide = build_guide(document, lookup, GuideOptions(language=language, value_style=value_style()))
+    drawing = build_schematic(as_shown(document, lookup), lookup)
     svg = drawing_to_svg(drawing, title=document.meta.name) if drawing.symbols else None
 
     def board_pdf(target: Path) -> Path:

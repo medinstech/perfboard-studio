@@ -39,6 +39,7 @@ from perfboard_studio.phrasebook import GuideLanguage, guide_language
 from . import icons, motion
 from .i18n import language as current_language
 from .i18n import t
+from .valuestyle import value_style
 
 if TYPE_CHECKING:
     from .main import MainWindow  # noqa: F401
@@ -431,7 +432,7 @@ class Viewport3DMixin:
         """
         if self._assembly_doc is not self.bus.document or self._assembly_guide is None:
             self._assembly_doc = self.bus.document
-            options = GuideOptions(language=self._guide_language())
+            options = GuideOptions(language=self._guide_language(), value_style=value_style())
             guide = build_guide(self.bus.document, self.lookup, options)
             if self.bus.system_document.cables:
                 # The board in front's guide ends with the system's harness: every board's

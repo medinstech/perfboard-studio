@@ -37,6 +37,7 @@ from perfboard_studio.system import board_document, board_ids, board_title
 from . import theme
 from .i18n import language, t
 from .partnames import footprint_label
+from .valuestyle import said
 
 #: Where each column is. The order a person reads a part in: what it is called, what it
 #: is, what it looks like, where it is, and anything unusual about how it stands.
@@ -278,7 +279,7 @@ class PartListPanel(QWidget):
             component.id,
             PLACED,
             component.ref,
-            component.value,
+            said(component.value, lookup(component.footprint_id), component.symbol),
             component.footprint_id,
             lookup,
             hole if where is None else f"{where}: {hole}",
@@ -290,7 +291,8 @@ class PartListPanel(QWidget):
 
     def _design_row(self, part: SchematicPart, lookup: FootprintLookup) -> _Row:
         row = self._row(
-            part.id, IN_DESIGN, part.ref, part.value, part.footprint_id, lookup, "—", (1, 0, 0), ""
+            part.id, IN_DESIGN, part.ref, said(part.value, lookup(part.footprint_id), part.symbol),
+            part.footprint_id, lookup, "—", (1, 0, 0), "",
         )
         dim = QBrush(QColor(theme.colour("secondary")))
         for column in range(self.tree.columnCount()):

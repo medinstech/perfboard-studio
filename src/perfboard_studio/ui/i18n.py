@@ -597,6 +597,15 @@ TURKISH: Mapping[str, str] = {
     "Every part on the board, or every symbol on the sheet when the sheet has the keyboard.":
         "Karttaki bütün parçalar; klavye şemadaysa şemadaki bütün semboller.",
     "Space+drag": "Boşluk+sürükle",
+    "Component Values": "Parça Değerleri",
+    "As &Typed": "Yazıldığı &Gibi",
+    "Every value is shown the way it was typed.": "Her değer yazıldığı gibi gösterilir.",
+    "4.7k is shown as 4K7 and 2.2nF as 2n2, on the board, the schematic, the lists and the build guide. The file keeps what was typed.": (
+        "4.7k yerine 4K7, 2.2nF yerine 2n2 gösterilir: kartta, şemada, listelerde ve montaj rehberinde. Dosyada yazdığınız gibi kalır."
+    ),
+    "How 4.7k and 2.2nF are written on the board, the schematic, the lists and the guide.": (
+        "4.7k ve 2.2nF kartta, şemada, listelerde ve rehberde nasıl yazılsın."
+    ),
     "Mouse Wheel": "Fare Tekerleği",
     "&Zooms": "&Yakınlaştırır",
     "&Scrolls (Ctrl+Wheel Zooms)": "&Kaydırır (Ctrl+Tekerlek yakınlaştırır)",

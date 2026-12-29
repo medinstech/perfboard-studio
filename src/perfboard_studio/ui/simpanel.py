@@ -180,6 +180,7 @@ from .sketch import (
 )
 from .spreadsheet import write_csv
 from .updater import ElidingLabel
+from .valuestyle import as_shown, said
 from .view2d import BoardScene, ComponentItem, hole_to_screen, screen_to_hole
 
 #: How often a loaded program's file is looked at, to run it again when it has been saved.
@@ -2339,7 +2340,7 @@ class SimulationWindow(QDialog):
 
         return Bench(
             points=places, say_pin=say_pin, say_hole=say_hole,
-            values={part.ref: part.value for part in circuit_parts(system)}, look=look,
+            values=self._values(), look=look,
         )
 
     def _on_tab(self, _index: int) -> None:
@@ -2456,7 +2457,7 @@ class SimulationWindow(QDialog):
         elif not self._empty:
             if self._sheet_due:
                 # Not at every command on a board whose copper is what is shown.
-                self.sheet.show_sheet(build_schematic(system, self._lookup))
+                self.sheet.show_sheet(build_schematic(as_shown(system, self._lookup), self._lookup))
                 self._sheet_due = False
             self.shown_in.setCurrentWidget(self.sheet)
             self.sheet.set_corner(self.flow_tick)
@@ -2880,7 +2881,10 @@ class SimulationWindow(QDialog):
     def _values(self) -> dict[str, str]:
         if self._system is None:
             return {}
-        return {part.ref: part.value for part in circuit_parts(self._system)}
+        return {
+            part.ref: said(part.value, self._lookup(part.footprint_id), part.symbol)
+            for part in circuit_parts(self._system)
+        }
 
     # -- nets and the scope ------------------------------------------------
 

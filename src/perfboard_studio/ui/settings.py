@@ -28,13 +28,23 @@ from functools import cache
 
 from PySide6.QtCore import (
     QEasingCurve,
+    QMargins,
     QPointF,
     QRectF,
     QSize,
     Qt,
     QVariantAnimation,
 )
-from PySide6.QtGui import QAction, QColor, QPainter, QPainterPath, QPaintEvent, QPen
+from PySide6.QtGui import (
+    QAction,
+    QColor,
+    QFont,
+    QFontMetrics,
+    QPainter,
+    QPainterPath,
+    QPaintEvent,
+    QPen,
+)
 from PySide6.QtWidgets import (
     QAbstractButton,
     QButtonGroup,
@@ -281,6 +291,18 @@ class Switch(QAbstractButton):
         p.end()
 
 
+class _Segment(QPushButton):
+    """One of them, as wide as its words are once chosen: the sheet sets the chosen one
+    semibold, and a button sized for the plain weight cut the ends off "4K7, 2n2"."""
+
+    def sizeHint(self) -> QSize:
+        hint = super().sizeHint()
+        bold = QFont(self.font())
+        bold.setWeight(QFont.Weight.DemiBold)
+        plain_px = self.fontMetrics().horizontalAdvance(self.text())
+        return hint.grownBy(QMargins(0, 0, max(0, QFontMetrics(bold).horizontalAdvance(self.text()) - plain_px), 0))
+
+
 class Segments(QFrame):
     """A few short choices side by side, one pressed."""
 
@@ -295,7 +317,7 @@ class Segments(QFrame):
         self._group.setExclusive(True)
         self._buttons: dict[str, QPushButton] = {}
         for key, action in choice.actions.items():
-            button = QPushButton(plain(action.text()))
+            button = _Segment(plain(action.text()))
             button.setObjectName("settingsSegment")
             button.setCheckable(True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)

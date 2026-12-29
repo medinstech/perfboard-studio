@@ -188,6 +188,7 @@ from .partmodels import (
     wire_to_board_slices,
 )
 from .partmodels import model_for as _model_for
+from .valuestyle import said
 
 #: What ``vtk.`` means in this module: the thirteen of VTK's modules it draws with, and
 #: not ``import vtk``, which imports all forty -- the web exporter, volume rendering,
@@ -2563,7 +2564,7 @@ def _world_body(lookup: FootprintLookup, comp: Any, board: Board) -> _WorldBody 
         # From the document's own value, so the bands cannot disagree with the netlist.
         bands=resistor_bands(fp, comp.value) or (),
         entry=entry,
-        marking=_marking(fp, comp.value),
+        marking=_marking(fp, said(comp.value, fp, comp.symbol)),
         screws=screws,
         standing=upright_body_span(fp) if fp.body.archetype == "axial-upright" else None,
         flat=flat,

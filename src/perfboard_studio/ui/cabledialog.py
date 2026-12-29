@@ -39,6 +39,7 @@ from perfboard_studio.system import (
 from .engine_text import say
 from .i18n import counted, language, t
 from .numberbox import NumberBox
+from .valuestyle import said
 
 
 def connectors_on(doc: PerfDocument, board_id: BoardId, lookup: FootprintLookup) -> list[ComponentInstance]:
@@ -127,7 +128,8 @@ class CableDialog(QDialog):
         part.blockSignals(True)
         part.clear()
         for component in connectors_on(self._doc, board.currentData(), self._lookup):
-            part.addItem(f"{component.ref}  {component.value}".strip(), component.id)
+            value = said(component.value, self._lookup(component.footprint_id), component.symbol)
+            part.addItem(f"{component.ref}  {value}".strip(), component.id)
         part.blockSignals(False)
         self._update()
 

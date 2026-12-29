@@ -194,6 +194,7 @@ def test_every_row_is_one_of_the_windows_own_actions() -> None:
         expected = [
             *window.act_language.values(), window.act_start_on_home, *window.act_wheel.values(),
             *window.act_theme.values(), window.act_reduce_motion, *window.act_colour.values(),
+            *window.act_value_style.values(),
             window.act_ratsnest, window.act_rulers, window.act_pin_names, window.act_values,
             window.act_board_labels, window.act_problem_marks, window.act_far_side,
             window.act_net_names,

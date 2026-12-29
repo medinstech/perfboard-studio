@@ -1733,6 +1733,15 @@ nobody expects there, is left as it is. The guide takes it as `GuideOptions.valu
 the rewriting once, on its own copy of the document, so a step, the parts list and a check agree;
 its JSON says so only when it is not "as-written", as with the language.
 
+The window's side of it is `ui/valuestyle.py`: one choice, kept in the settings
+(`session/valueStyle`) and never in the file, `said` for a place that prints one value and
+`as_shown` for one that hands a whole document to the sheet's drawing. Everything that shows a
+value goes through one of the two -- the board's labels, a potentiometer's cover in 2D and 3D,
+the lists, the simulation, the exports. Three things do not: a field the value is edited in
+(what it shows is what would be stored), the finding or undo entry that quotes a command, and
+whatever another program reads (KiCad, SPICE, the clipboard). `tests/test_valuestyle.py` turns
+it on and off on a real board and checks each.
+
 In the window the drawer is a tab of BOM and Wires (`ui/stockpanel.py`), because its answer is
 one word beside each part there: yes, another value instead, or how many are missing. The column
 stands only once the list holds something. The list is kept in the settings (`stock/items`), as

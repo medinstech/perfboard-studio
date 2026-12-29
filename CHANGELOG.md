@@ -38,6 +38,10 @@ closed without a bump.
   value will do instead, and what to buy. When the board is built, one button takes its parts out
   of the list.
 
+- **Values written 4K7 and 2n2** (Settings, Appearance: Component Values). If that is how you
+  read them, the board, the schematic, the lists, the build guide and what you export write
+  them so. The file and the fields you type in keep what you typed.
+
 ### Changed
 
 - **Properties is one column of names and one of fields.** Which side a part is on, its

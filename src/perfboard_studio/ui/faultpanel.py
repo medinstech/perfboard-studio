@@ -34,10 +34,12 @@ from PySide6.QtWidgets import (
 
 from perfboard_studio.faultfinder import Fault, Findings, Measured, Point
 from perfboard_studio.model import HoleCoord
+from perfboard_studio.valueform import shown as spelt
 
 from . import theme
 from .i18n import t
 from .numberbox import NumberBox
+from .valuestyle import value_style
 
 type Pin = tuple[str, str]
 #: Looks for the faults under some readings, telling its second argument how far it is.
@@ -83,7 +85,8 @@ def fault_said(fault: Fault, bench: Bench) -> str:
         return t("{ref} is in the wrong way round.").format(ref=fault.refs[0])
     if fault.kind == "wrong-value":
         return t("{ref} is {value} where {meant} belongs: read its bands again.").format(
-            ref=fault.refs[0], value=fault.value, meant=bench.values.get(fault.refs[0], "?")
+            ref=fault.refs[0], value=spelt(fault.value, "resistor", value_style()),
+            meant=bench.values.get(fault.refs[0], "?")
         )
     return t("{a} and {b} are in each other's places.").format(a=fault.refs[0], b=fault.refs[1])
 

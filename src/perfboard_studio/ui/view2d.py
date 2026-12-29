@@ -303,6 +303,7 @@ from .theme import (
     NET_COLOURS,
 )
 from .topview import TopView, top_view
+from .valuestyle import said as said_value
 
 #: Qt's QWIDGETSIZE_MAX: what ``setMaximumWidth`` takes to mean "no limit".
 QWIDGETSIZE_MAX = (1 << 24) - 1
@@ -4611,6 +4612,7 @@ def _paint_top_marking(
     if archetype not in TOP_PRINTED_ARCHETYPES or not text:
         return
     if archetype == "potentiometer":
+        text = said_value(text, footprint, comp.symbol)
         _paint_pot_marking(painter, placement, comp, text, from_below, _top_marking_ink(footprint))
         return
     if rect is None:
@@ -7128,7 +7130,8 @@ class ComponentItem(QGraphicsItem):
         where = format_hole(comp.anchor, board)
         if comp.rotation:
             where += f"  {comp.rotation}°"
-        tip = f"{comp.ref}  {comp.value}\n{footprint_label(fp.name)}{lock_note}\n{where}"
+        value = said_value(comp.value, fp, comp.symbol)
+        tip = f"{comp.ref}  {value}\n{footprint_label(fp.name)}{lock_note}\n{where}"
         if names_left_off and show_pin_names:
             # Printed nowhere on the board for want of room, so said here instead.
             pins = ", ".join(f"{number} {name}" for number, name in names_left_off)
@@ -7527,7 +7530,7 @@ class ComponentItem(QGraphicsItem):
         scene = self.scene()
         if not getattr(scene, "show_values", False):
             return ""
-        return self.comp.value.strip()
+        return said_value(self.comp.value, self.fp, self.comp.symbol).strip()
 
     def faces_the_viewer(self) -> bool:
         """Whether this part is on the face the view looks at: drawn as a part, rather than
@@ -11036,7 +11039,8 @@ class BoardScene(QGraphicsScene):
         part = next((p for p in self.document.parts if p.id == self._armed_part_id), None)
         if part is None:
             return ""
-        return f"{part.ref} {part.value}".strip()
+        value = said_value(part.value, self.lookup(part.footprint_id), part.symbol)
+        return f"{part.ref} {value}".strip()
 
     @property
     def armed_footprint_id(self) -> str | None:

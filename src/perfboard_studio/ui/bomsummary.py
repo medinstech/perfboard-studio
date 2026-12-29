@@ -46,6 +46,7 @@ from . import theme
 from .analyticsdialog import AnalyticsPanel
 from .i18n import counted, language, t
 from .stockpanel import StockPanel, by_reference, compared, on_hand, to_buy_csv
+from .valuestyle import value_style
 from .view2d import explicit_colour, named_insulation
 
 type BomTab = Literal["bom", "stock", "wires", "summary"]
@@ -342,7 +343,7 @@ class BomSummaryDialog(QDialog):
         self._document = doc
         self._system = system
         lang = guide_language(language())
-        guide = build_guide(doc, self._lookup, GuideOptions(language=lang))
+        guide = build_guide(doc, self._lookup, GuideOptions(language=lang, value_style=value_style()))
         stats = wiring_stats(doc, self._lookup)
         self._guide = guide
 

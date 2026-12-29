@@ -556,6 +556,8 @@ from .systemview import SystemView
 from .toast import ToastCard, ToastHost, ToastKind
 from .tour import Spotlight, Tour
 from .tour import Stop as TourStop
+from .valuestyle import as_shown, set_value_style, value_style
+from .valuestyle import said as said_value
 from .view2d import (
     FOOTPRINT_MIME,
     BoardScene,
@@ -1066,6 +1068,7 @@ BOARD_LABELS_KEY = "session/showBoardLabels"
 PROBLEM_MARKS_KEY = "session/showProblemMarks"
 #: Whether the canvas wheel pans rather than zooms (View > Mouse Wheel).
 WHEEL_SCROLLS_KEY = "session/wheelScrolls"
+VALUE_STYLE_KEY = "session/valueStyle"
 ROUTING_STYLE_KEY = "session/routingStyle"
 GRID_WIRES_KEY = "session/gridWires"
 WIRE_PATH_KEY = "session/wirePath"
@@ -4632,7 +4635,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             )
             entries.append(
                 Entry(
-                    label=f"{component.ref}  {component.value}".strip(),
+                    label=f"{component.ref}  {self._value_of(component)}".strip(),
                     where=f"{on}  ·  {package(component.footprint_id)}",
                     keys="",
                     run=partial(self._from_home, partial(self._palette_go_to_component,
@@ -4643,7 +4646,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         for part in document.parts:
             entries.append(
                 Entry(
-                    label=f"{part.ref}  {part.value}".strip(),
+                    label=f"{part.ref}  {self._value_of(part)}".strip(),
                     where=f"{t('Part in the design')}  ·  {package(part.footprint_id)}",
                     keys="",
                     run=partial(self._from_home, partial(self._on_part_list_design_part,
@@ -7040,6 +7043,28 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             action.setToolTip(tip)
             action.triggered.connect(lambda _checked=False, s=scrolls: self.on_wheel_scrolls(s))
             self.act_wheel[scrolls] = action
+        # How a value is written where it is shown (``valuestyle``): the letter in the point's
+        # place is how pedal builders and Eastern European schematics write one.
+        values_menu = settings_menu.addMenu(t("Component Values"))
+        values_menu.setToolTipsVisible(True)
+        self.act_value_style: dict[str, QAction] = {}
+        for style, label, tip in (
+            ("as-written", t("As &Typed"), t("Every value is shown the way it was typed.")),
+            (
+                "letter",
+                "&4K7, 2n2",
+                t(
+                    "4.7k is shown as 4K7 and 2.2nF as 2n2, on the board, the schematic, the "
+                    "lists and the build guide. The file keeps what was typed."
+                ),
+            ),
+        ):
+            action = values_menu.addAction(label)
+            action.setCheckable(True)
+            action.setChecked(style == "as-written")
+            action.setToolTip(tip)
+            action.triggered.connect(lambda _checked=False, s=style: self.on_value_style(s))
+            self.act_value_style[style] = action
         view_menu.addSeparator()
 
         # What the board shows, in one submenu -- the same menu the board's corner opens
@@ -7962,7 +7987,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         in_hand = self._part_in_hand()
         if in_hand is not None:
             ref = in_hand.ref
-            described = f"{in_hand.value} {name}" if in_hand.value else name
+            described = f"{self._value_of(in_hand)} {name}" if in_hand.value else name
         # With the sheet in front there is no hole to click, and what comes next is a wire.
         if not self._is_in_front(getattr(self, "dock_schematic", None)):
             said = f"{t('Click a hole to place')} <b>{ref}</b> ({described}). {t('Esc cancels.')}"
@@ -8840,6 +8865,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             document.sheet_notes,
             document.cables,
             erc_shown,
+            value_style(),
         )
 
     def _refresh_schematic_panel(self) -> None:
@@ -8862,7 +8888,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             return
         self._schematic_stale = False
         self._last_schematic_sig = sig
-        drawing = build_schematic(sys_doc, self.lookup)
+        drawing = build_schematic(as_shown(sys_doc, self.lookup), self.lookup)
         # The circuit's findings ringed on the pins they are about: the sheet is where the
         # circuit is drawn, so it is where an unpowered VCC is looked for.
         # Said in the window's language: the ring's tooltip is the finding (engine_text).
@@ -19350,6 +19376,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         settings.setValue(BOARD_LABELS_KEY, self.act_board_labels.isChecked())
         settings.setValue(PROBLEM_MARKS_KEY, self.act_problem_marks.isChecked())
         settings.setValue(WHEEL_SCROLLS_KEY, self.view.wheel_scrolls)
+        settings.setValue(VALUE_STYLE_KEY, value_style())
         settings.setValue(ROUTING_STYLE_KEY, self._routing_style)
         settings.setValue(WIRE_PATH_KEY, self._wire_path)
         settings.setValue(BOTH_FACES_KEY, self._both_faces)
@@ -19408,6 +19435,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         self.act_board_labels.setChecked(_stored_bool(settings, BOARD_LABELS_KEY, True))
         self.act_problem_marks.setChecked(_stored_bool(settings, PROBLEM_MARKS_KEY, True))
         self.on_wheel_scrolls(_stored_bool(settings, WHEEL_SCROLLS_KEY, False))
+        self.on_value_style(str(settings.value(VALUE_STYLE_KEY, "as-written")))
         # The precedence motion.reduced() itself uses -- the environment variable, then an
         # offscreen platform, then the stored choice. Installing the stored choice alone beat
         # the offscreen default, so every screenshot script on a fresh profile captured its
@@ -19929,6 +19957,22 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         )
         _answer(dialog)
 
+    def _value_of(self, part: ComponentInstance | SchematicPart) -> str:
+        return said_value(part.value, self.lookup(part.footprint_id), part.symbol)
+
+    def on_value_style(self, style: str) -> None:
+        """Write every value as typed, or as 4K7, wherever one is shown."""
+        before = value_style()
+        now = set_value_style(style)
+        for key, action in self.act_value_style.items():
+            action.setChecked(key == now)
+        if now == before:
+            return
+        # Everything that says a value is drawn afresh, as after a command: the board, the
+        # sheet, the lists, the guide and the windows open beside this one.
+        self._assembly_doc = None
+        self._redraw_for(self.bus.system_document, None)
+
     def on_wheel_scrolls(self, scrolls: bool) -> None:
         """Make the wheel pan both canvases (Ctrl+wheel zooms), or zoom them."""
         self.view.wheel_scrolls = scrolls
@@ -20166,7 +20210,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         base = _base_without_suffix(chosen, (".html", ".htm"))
         stem = base.removesuffix("_guide")
         guide = build_guide(
-            self.bus.document, self.lookup, GuideOptions(language=self._guide_language())
+            self.bus.document, self.lookup,
+            GuideOptions(language=self._guide_language(), value_style=value_style()),
         )
 
         # One 3D render per step, before anything is written -- see _render_step_images.
@@ -20226,7 +20271,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
     def on_export_schematic_dialog(self) -> None:
         """Ask for page frame (Auto / A4 / A3) and optional title block, then export."""
-        drawing = build_schematic(self.bus.system_document, self.lookup)
+        drawing = build_schematic(as_shown(self.bus.system_document, self.lookup), self.lookup)
         if not drawing.symbols:
             QMessageBox.information(
                 self, t("Nothing to export"), t("This document has no parts to draw yet.")
@@ -20259,7 +20304,7 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
         the panel: the panel may never have been opened, and the export must not depend on
         whether somebody looked at it first.
         """
-        drawing = build_schematic(self.bus.system_document, self.lookup)
+        drawing = build_schematic(as_shown(self.bus.system_document, self.lookup), self.lookup)
         if not drawing.symbols:
             QMessageBox.information(
                 self, t("Nothing to export"), t("This document has no parts to draw yet.")
@@ -20803,6 +20848,10 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
                        SettingSwatches(self.act_colour,
                                        {scheme.key: scheme.fill for scheme in BOARD_SCHEMES}),
                        "Board Colour mask"),
+            SettingRow("appearance", t("Component Values"),
+                       t("How 4.7k and 2.2nF are written on the board, the schematic, the lists and the guide."),
+                       SettingChoice(self.act_value_style, segmented=True),
+                       "Component Values 4k7 2n2 4R7 letter notation değer direnç kondansatör"),
         ]
         shown = (
             (self.act_ratsnest, t("The lines between pins that still have to be joined.")),
