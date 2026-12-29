@@ -95,13 +95,16 @@ _ANSWERS: Mapping[str, tuple[int, Mapping[str, Mapping[Place, int]]]] = {
 
 
 #: Where else a part may be than its pins say here: by a jumper on its back, on another maker's board
-#: with the same chip, or for one a program can move, anywhere (None).
+#: with the same chip, or for one a program can move, anywhere (None). Each from its maker's sheet.
 _ELSEWHERE: Mapping[str, tuple[int, ...] | None] = {
-    "gy-bme280": (0x76, 0x77),
+    "gy-bme280": (0x76, 0x77),  # Bosch BST-BME280-DS002, 6.2: 111011x, x being SDO
+    # TI INA219, 8.5.5.1: 100 and four bits, sixteen of them from A0 and A1
     **dict.fromkeys(("adafruit-ina219", "adafruit-ina219-stemma-qt"), tuple(range(0x40, 0x50))),
+    # NXP PCA9685, 7.1.1: 1 and A5 to A0. All of them answer at 0x70 too, until told not to (7.1.2).
     "pca9685-servo-driver": tuple(range(0x40, 0x80)),
-    "adafruit-bno055": (0x28, 0x29),
-    "adafruit-ccs811": (0x5A, 0x5B),
+    "adafruit-bno055": (0x28, 0x29),  # Bosch BST-BNO055-DS000, 4.6: 0x29, or 0x28 with COM3 low
+    "adafruit-ccs811": (0x5A, 0x5B),  # ams CCS811 DS000459: ADDR low, ADDR high
+    # Microchip MCP4725 DS22039, 7.2: 1100, A2 and A1 as made (00 unless ordered), A0 a pin
     "adafruit-mcp4725": tuple(range(0x60, 0x68)),
     "pcf8574": (*_PCF8574, *_PCF8574A),
     "adafruit-pcf8574-qt": _PCF8574,
