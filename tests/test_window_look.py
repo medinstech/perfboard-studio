@@ -239,6 +239,7 @@ def test_the_pin_list_comes_to_rest_at_every_height(opened, monkeypatch) -> None
 
 def test_a_package_is_not_named_twice() -> None:
     assert inspector._package_id("dip-8", "DIP-8") == "DIP-8"
+    assert inspector._package_id("to92", "TO-92") == "TO-92"
     assert inspector._package_id("r-axial-10", "Axial, 10 mm").replace("\u200b", "") == "r-axial-10"
 
 

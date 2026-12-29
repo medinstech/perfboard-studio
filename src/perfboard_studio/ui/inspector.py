@@ -479,8 +479,8 @@ def _fact(text: str = "") -> QLabel:
 
 def _package_id(footprint_id: str, name: str) -> str:
     """What the Package row says: the id, or the name where the two are one word, which is
-    then not said again under the title ("DIP-8" and "dip-8")."""
-    if footprint_id.casefold() == name.casefold():
+    then not said again under the title ("DIP-8" and "dip-8", "TO-92" and "to92")."""
+    if footprint_id.casefold().replace("-", "") == name.casefold().replace("-", ""):
         return name
     # A long id may break after a hyphen: it is one word to the layout.
     return footprint_id.replace("-", "-\u200b")
@@ -676,6 +676,9 @@ class _StepCard(QWidget):
         self._notes_open = False
         self._has_links = False
         self.wiring_links = QWidget()
+        # The card's own ground shows through: it was a patch of the window's in the light
+        # theme, white behind three links and nothing else.
+        self.wiring_links.setProperty("clear", True)
         self._links = QVBoxLayout(self.wiring_links)
         self._links.setContentsMargins(0, 0, 0, 0)
         self._links.setSpacing(0)
