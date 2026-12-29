@@ -27,6 +27,7 @@ from perfboard_studio.readycircuit import with_each_controller
 from perfboard_studio.signalpin import waiting
 from perfboard_studio.snippets import plan_insert_snippet
 from perfboard_studio.ui.analyticsdialog import AnalyticsPanel
+from perfboard_studio.ui.bomsummary import TABS
 from perfboard_studio.ui.historydialog import HistoryDialog
 from perfboard_studio.ui.main import ROLE_FINDING_KEY, MainWindow
 from perfboard_studio.ui.snippetsdialog import SnippetsDialog
@@ -147,7 +148,7 @@ def test_analytics_panel_and_bom_tab() -> None:
     window = _window()
     window.on_board_analytics()
     assert window._bom_dialog is not None
-    assert window._bom_dialog.tabs.currentIndex() == 2
+    assert window._bom_dialog.tabs.currentIndex() == TABS.index("summary")
     assert isinstance(window._bom_dialog.analytics_panel, AnalyticsPanel)
     window._bom_dialog.close()
     window.close()
