@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import os
 
 import pytest
@@ -40,6 +41,7 @@ from perfboard_studio.model import (
 from perfboard_studio.schematic import (
     GRID_MM,
     SchematicDrawing,
+    _reanchored,
     build_schematic,
     loose_wires_after_move,
     pin_position,
@@ -448,6 +450,27 @@ def test_schematic_draws_free_wires_junctions_notes_and_svg() -> None:
     svg = drawing_to_svg(drawing)
     assert "<rect " in svg
     assert "end on nothing" in svg
+
+
+@pytest.mark.parametrize("path", [
+    ((0.0, 0.0), (0.0, 90.0), (-10.0, 90.0)),
+    ((0.0, 0.0), (40.0, 0.0), (40.0, 90.0)),
+    ((0.0, 0.0), (20.0, 0.0), (40.0, 0.0)),
+    ((0.0, 0.0), (0.0, 20.0), (30.0, 20.0), (30.0, 50.0)),
+    ((0.0, 0.0), (0.0, 20.0), (30.0, 20.0), (50.0, 20.0)),
+])
+def test_a_wire_stays_square_wherever_both_its_ends_go(path: tuple[tuple[float, float], ...]) -> None:
+    """The corner of a wire that has one is at the end of both its runs. With the start moved over
+    the end's column, the last run had no length left and was taken for the other way round."""
+    drawn = tuple(_p(x, y) for x, y in path)
+    places = [_p(x, y) for x in (-10.0, 0.0, 15.0, 40.0) for y in (-20.0, 0.0, 20.0, 90.0)]
+    for start in places:
+        for end in places:
+            if start == end:
+                continue
+            moved = _reanchored(drawn, start, end)
+            assert (moved[0], moved[-1]) == (start, end)
+            assert all(a.x == b.x or a.y == b.y for a, b in itertools.pairwise(moved)), (start, end, moved)
 
 
 def test_moving_symbol_stretches_wires_tees_loose_wires_and_port_links_in_one_step() -> None:

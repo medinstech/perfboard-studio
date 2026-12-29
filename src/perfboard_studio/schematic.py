@@ -2171,6 +2171,17 @@ def _reanchored(path: tuple[Point2, ...], start: Point2, end: Point2) -> tuple[P
     so the chain stays orthogonal. Everything in the middle is left exactly as drawn, so a
     route somebody took the trouble to lay out is not re-derived behind their back.
     """
+    moved = _ends_moved(path, start, end)
+    if all(abs(a.x - b.x) < _EPS or abs(a.y - b.y) < _EPS for a, b in _segments_of(moved)):
+        return moved
+    # It slid a point that is no corner: one on the way of a straight run, where the wire was
+    # once continued. Without those every run turns, and an end takes only its own along.
+    while (corners := _corners_only(_tidy(path))) != path:
+        path = corners
+    return _ends_moved(path, start, end)
+
+
+def _ends_moved(path: tuple[Point2, ...], start: Point2, end: Point2) -> tuple[Point2, ...]:
     if len(path) < 3:
         # Nothing in the middle to preserve, and the two fixups below would fight over the
         # same point -- on a two-point path, ``points[0]`` and ``points[-2]`` are the same
@@ -2180,13 +2191,16 @@ def _reanchored(path: tuple[Point2, ...], start: Point2, end: Point2) -> tuple[P
             return (start, end)
         return (start, _p(end.x, start.y), end)
     points = list(path)
+    # Which way the two end runs lie is read off the path AS DRAWN: a wire with one corner has it
+    # at the end of both, and moving the start can leave the last run with no length to tell by.
+    first, last = (
+        abs(a.y - b.y) < abs(a.x - b.x) for a, b in ((path[0], path[1]), (path[-1], path[-2]))
+    )
     if points[0] != start:
-        horizontal = abs(points[1].y - points[0].y) < abs(points[1].x - points[0].x)
-        points[1] = _p(points[1].x, start.y) if horizontal else _p(start.x, points[1].y)
+        points[1] = _p(points[1].x, start.y) if first else _p(start.x, points[1].y)
         points[0] = start
     if points[-1] != end:
-        horizontal = abs(points[-2].y - points[-1].y) < abs(points[-2].x - points[-1].x)
-        points[-2] = _p(points[-2].x, end.y) if horizontal else _p(end.x, points[-2].y)
+        points[-2] = _p(points[-2].x, end.y) if last else _p(end.x, points[-2].y)
         points[-1] = end
     return _tidy(points)
 

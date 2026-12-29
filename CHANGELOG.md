@@ -41,6 +41,8 @@ closed without a bump.
   there is no room for is now named by its two holes.
 - **A loose schematic wire whose part, wire or port was deleted** can be joined to something else.
   It was drawn as free, but joining it put a pin of the deleted part on a net, or was refused.
+- **A schematic wire with one corner stays square** when what is at both its ends is moved; now and
+  then it was drawn on a slant.
 - **A track can be cut only once in the same hole**; a second cut there is refused.
 - **The simulation runs with a potentiometer whose two ends are joined** instead of stopping.
 - **Moving or aligning schematic symbols can no longer save a file that will not open**, and
