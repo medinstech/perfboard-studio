@@ -82,6 +82,8 @@ closed without a bump.
   out, from which holes, and what goes in instead. Those steps are to be done again, and so are the
   checks before power. Undo takes it back, and a wire that Auto-Wire lays again just as it was
   keeps its tick.
+- Each board of a system has its own ticks for its preparation, its track cuts and its checks. One
+  tick was both boards', so the second was measured before anybody had touched it.
 - **A key pressed in the build guide no longer changes the board behind it.** R turned the part
   the step was about, M mirrored it and L locked it, and C, J, T or W left the guide.
 - Home counts the last board's parts and nets in the window's language.

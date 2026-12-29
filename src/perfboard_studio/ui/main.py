@@ -396,7 +396,7 @@ from perfboard_studio.project import DOCUMENT_SUFFIX, document_in, project_name
 from perfboard_studio.ratsnest import NetRatsnest, ratsnest, summarize
 from perfboard_studio.readycircuit import CONTROLLERS, joined, with_controller, with_each_controller
 from perfboard_studio.recovery import RecoveryRecord, is_worth_offering
-from perfboard_studio.rework import Change, Fitted, carried, changes, fitted
+from perfboard_studio.rework import Change, Fitted, as_it_was, carried, changes, fitted
 from perfboard_studio.rework import dump as dump_fitted
 from perfboard_studio.rework import load as load_fitted
 from perfboard_studio.router import (
@@ -954,6 +954,9 @@ def progress_key(path: Path) -> str:
     normal = os.path.normcase(str(path.resolve()))
     return f"{PROGRESS_GROUP}/{hashlib.sha256(normal.encode('utf-8')).hexdigest()}"
 
+
+#: The guide's items that are about one part or one wire, which their picture picks out.
+_ONE_THING = ("part", "conductor", "rework")
 
 #: What each ticked step had put on the board, per file and board (``MainWindow._soldered``), so
 #: that a design changed afterwards can be told from what is on the bench.
@@ -11649,16 +11652,21 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
             return None
         return icons.part_icon(fp, item.value or comp.value)
 
+    def _board_at(self, item: BenchItem) -> PerfDocument:
+        """The board as it stands with an item in front of you: what is to come out as it was put
+        in, and not as the design has it now."""
+        document = self.bus.document
+        if item.change is not None:
+            return as_it_was(document, item.change)
+        if item.built:
+            return document
+        return document_at_step(document, self.current_guide(), -1 if item.step_index is None else item.step_index)
+
     def _bench_picture(self, item: BenchItem, size: QSize, mini: QSize) -> tuple[QPixmap, QPixmap]:
         """The board AS IT STANDS at this step (``document_at_step``) -- a cut on the bare
         board -- zoomed onto the step's holes, cleanly focused without Qt's dashed blue
         selection box, seen from the side the step is done on; and the whole board beside it."""
-        document = self.bus.document
-        guide = self.current_guide()
-        if item.built:
-            at = document
-        else:
-            at = document_at_step(document, guide, -1 if item.step_index is None else item.step_index)
+        at = self._board_at(item)
         side: BoardSide = "bottom" if item.solder_side else "top"
         # The picture names the step's holes itself, at its edges and on its pins.
         scene = BoardScene(at, self.lookup, side=side, show_ratsnest=False, show_rulers=False,
@@ -11685,16 +11693,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
             if not view3d.offscreen_gl_available():
                 return None
-            document = self.bus.document
-            guide = self.current_guide()
-            at = (
-                document
-                if item.built
-                else document_at_step(
-                    document, guide, -1 if item.step_index is None else item.step_index
-                )
-            )
-            highlight = item.key if item.kind in ("part", "conductor") else None
+            at = self._board_at(item)
+            highlight = item.component_id or item.conductor_id if item.kind in _ONE_THING else None
             widget: Any = getattr(self, "_bench_vtk_widget", None)
             if widget is None:
                 from PySide6.QtCore import qVersion
@@ -11753,14 +11753,8 @@ class MainWindow(DrcPanelMixin, Viewport3DMixin, LibraryPanelMixin, QMainWindow)
 
         if not view3d.offscreen_gl_available():
             return None
-        document = self.bus.document
-        guide = self.current_guide()
-        at = (
-            document
-            if item.built
-            else document_at_step(document, guide, -1 if item.step_index is None else item.step_index)
-        )
-        highlight = item.key if item.kind in ("part", "conductor") else None
+        at = self._board_at(item)
+        highlight = item.component_id or item.conductor_id if item.kind in _ONE_THING else None
         tmp_path: Path | None = None
         try:
             with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as fh:

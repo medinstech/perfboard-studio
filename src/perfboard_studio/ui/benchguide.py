@@ -130,7 +130,7 @@ from perfboard_studio.guide_export import harness_end
 from perfboard_studio.harness import HarnessCable, HarnessWire
 from perfboard_studio.model import Board, BoardSide, HoleCoord, PerfDocument, pin_name_of
 from perfboard_studio.phrasebook import Phrasebook, phrasebook
-from perfboard_studio.rework import Change, Fitted
+from perfboard_studio.rework import Change, Fitted, soldered_at
 
 from . import theme
 from .bodies import (
@@ -233,6 +233,8 @@ class BenchItem:
     #: pictured as the board stands at the end, not at a step of its build.
     built: bool = False
     kind: ItemKind = "part"
+    #: What is to come out again, of a "rework" item: pictured as it was put in.
+    change: Change | None = None
     #: The large line at the top of the instruction ("R1  10k"), and the one under it (the
     #: package, in words). An empty headline is the title.
     headline: str = ""
@@ -422,7 +424,7 @@ def _rework_items(
     changed: Sequence[Change], soldered: Mapping[str, Fitted], phase: ReworkPhase, board: Board
 ) -> list[BenchItem]:
     coming_out = {change.focus for change in changed}
-    staying = {hole for focus, was in soldered.items() if focus not in coming_out for hole in was.holes}
+    staying = {hole for focus, was in soldered.items() if focus not in coming_out for hole in soldered_at(was)}
     notes: tuple[str, ...] = ()
     if len(changed) >= _MANY and 2 * len(changed) > len(soldered):
         notes = (t("{count} of the {total} things soldered come out: a new board may be less work.").format(
@@ -436,14 +438,14 @@ def _rework_item(
     change: Change, phase: ReworkPhase, board: Board, staying: Set[HoleCoord]
 ) -> BenchItem:
     """Something to take out again, and what goes in its place."""
-    was = change.was
-    shared = [hole for hole in was.holes if hole in staying]
+    was, joints = change.was, soldered_at(change.was)
+    shared = [hole for hole in joints if hole in staying]
     notes: tuple[str, ...] = ()
     if shared:
         notes = (t("Something else is soldered at {holes} too: look at that joint again afterwards.").format(
             holes=", ".join(format_hole(hole, board) for hole in shared[:_HOLES_NAMED])),)
-    where = ", ".join(_bold(format_hole(hole, board)) for hole in was.holes[:_HOLES_NAMED])
-    if len(was.holes) > _HOLES_NAMED:
+    where = ", ".join(_bold(format_hole(hole, board)) for hole in joints[:_HOLES_NAMED])
+    if len(joints) > _HOLES_NAMED:
         where += " …"
     if was.kind == "part":
         how: tuple[str, ...] = (t("Heat each joint and draw the lead out: {holes}.").format(holes=where),)
@@ -458,8 +460,10 @@ def _rework_item(
         how = ()
     return BenchItem(
         key=taken_out_key(change.focus), phase=phase, title=change.take_out, step_index=None,
-        holes=was.holes, solder_side=was.kind != "part", polarity=None, facts=(), notes=notes,
-        built=True, kind="rework",
+        holes=joints or was.holes, solder_side=was.side == "bottom", polarity=None, facts=(), notes=notes,
+        component_id=change.focus if was.kind == "part" else None,
+        conductor_id=change.focus if was.kind == "conductor" else None,
+        built=True, kind="rework", change=change,
         said=change.put_in or (t("The design no longer has it.") if was.kind != "cut" else ""),
         how=how, board=board,
     )

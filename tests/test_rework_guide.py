@@ -11,11 +11,15 @@ import pathlib
 from collections.abc import Callable, Iterator
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import QApplication
 
 from perfboard_studio import system
-from perfboard_studio.commands import DeleteComponentPayload, UpdateComponentPayload
+from perfboard_studio.commands import (
+    DeleteComponentPayload,
+    DeleteConductorPayload,
+    UpdateComponentPayload,
+)
 from perfboard_studio.persist import parse_document_or_throw
 from perfboard_studio.ui import i18n
 from perfboard_studio.ui.benchguide import BenchItem, taken_out_key
@@ -102,6 +106,31 @@ def test_a_part_changed_after_it_was_soldered_is_taken_out_first(opened: Opened)
     window.bench.done_and_next()
     _again(window)
     assert not _coming_out(window) and r1 in window.bench.done
+
+
+def test_the_picture_is_of_what_comes_out_and_not_of_what_goes_in(opened: Opened) -> None:
+    """It said to take out the 10k and showed a resistor with the bands of the 4k7."""
+    window = opened()
+    _solder_everything(window)
+    _value(window, "R1", "4k7")
+    (item,) = _coming_out(window)
+    assert next(one.value for one in window._board_at(item).components if one.ref == "R1") == "10k"
+    assert next(one.value for one in window.bus.document.components if one.ref == "R1") == "4k7"
+    assert item.component_id == _id(window, "R1")
+    picture, _whole = window._bench_picture(item, QSize(600, 400), QSize(150, 100))
+    assert not picture.isNull()
+
+
+def test_a_wire_comes_off_at_its_ends_and_not_where_it_bends(opened: Opened) -> None:
+    window = opened()
+    _solder_everything(window)
+    wire = next(one for one in window.bus.document.conductors
+                if one.kind in ("bare-wire", "insulated-wire") and len(one.path) > 2)
+    assert window.bus.dispatch("conductor.delete", DeleteConductorPayload(id=wire.id)).ok
+    _again(window)
+    item = next(item for item in _coming_out(window) if item.key == taken_out_key(wire.id))
+    assert item.holes == (wire.path[0], wire.path[-1])
+    assert any(one.id == wire.id for one in window._board_at(item).conductors)
 
 
 def test_undo_puts_every_tick_back(opened: Opened) -> None:

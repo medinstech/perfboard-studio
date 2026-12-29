@@ -4099,9 +4099,19 @@ equal parts that changed places are left alone for the same reason. A column add
 renames every hole and moves nothing, so each record has where the whole design was (`Layout`),
 and it is only taken to have moved where more than half went one way and nothing stayed: eight
 parts of ten dragged aside are in the wrong holes for the other two, and calling that a move would
-have the last two soldered wrongly. A tick with nothing beside it, from before this, is unknown
-and never listed. A track cut has no way back, so its sentence is to bridge it.
+have the last two soldered wrongly. A tick with nothing beside it, from before this, is never
+listed; the window writes down what the design says the first time it sees one. A track cut has no way back, so its sentence is to bridge it.
 `tests/test_rework.py` has a case for each.
+
+In the guide what comes out is a phase before the first (`ReworkPhase`), pictured as it was put in
+(`as_it_was`): the first version said to take out the 10k under a picture of the 4k7. Ticked, its
+row is still there to untick until the guide is written anew, and only then is the record dropped
+(`_put_away_what_came_out`). A measurement is of the board it was made on, so anything put on or
+taken off unticks the checks of every later phase (`_still_measured`): ticking the changed step
+itself, past what was to come out, brought forty checks back on a board nobody had measured. And a
+board that is not the first has its ticks under its own id (`_tick_kept_as`), because a job, a cut
+and a check are named by what they say, which two boards say alike; a cable's is every board's.
+`tests/test_rework_guide.py` walks each.
 
 **So is the board in front, per board file** (`BOARD_IN_FRONT_GROUP`, the same hashed path): a
 document of several boards opens on the board it was left on, as a choice of view rather than
